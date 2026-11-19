@@ -1,38 +1,42 @@
 # marslab_exploration
 
-Autonomous exploration on [MarsLab](https://github.com/kimhoyun-robotair/MarsLab) (NVIDIA Isaac Sim 5.x, ROS 2 Jazzy) with [GBPlanner](https://github.com/ntnu-arl/gbplanner_ros) (`gbplanner3`, ROS 1 Noetic), unmodified.
-
-MarsLab and GBPlanner run in separate containers. A small TCP relay connects them: ROS 2 topics go to ROS 1 and velocity commands come back.
+Autonomous exploration on [MarsLab](https://github.com/kimhoyun-robotair/MarsLab) (NVIDIA Isaac Sim 5.x, ROS 2 Jazzy) with
+[GBPlanner](https://github.com/ntnu-arl/gbplanner_ros) (`gbplanner3`), ported to ROS 2 Jazzy in `ros2/`.
+Everything runs on ROS 2; the ROS 1 original is kept only for equivalence tests (`legacy_ros1/`).
 
 ```
-MarsLab (Isaac Sim, ROS 2)                         GBPlanner (ROS 1 Noetic)
- /rover/GT_Trajectory ─┐                          ┌─ /gt_odom, TF world→Body_Chassis
- /rover/lidar/points  ─┼─ bridge/ros2_side.py ⇄ bridge/ros1_side.py ─┼─ /input_pointcloud (rover body removed)
- /clock               ─┘        (TCP)                                └─ /clock
- /rover/cmd_vel ◄──────────────────────────────── /cmd_vel ◄─ bridge/follower.py ◄─ /gbp/trajectory (PCI)
-                                                  bridge/elevation_map.py ─► /elevation_map (ground mode)
+MarsLab (Isaac Sim, ROS 2)            ROS 2 Jazzy container
+ /rover/GT_Trajectory  ──► nodes/marslab_adapter.py ─► /gt_odom, TF world→Body_Chassis(→lidar_link)
+ /rover/lidar/points   ──►                          ─► /input_pointcloud (rover body removed)
+                             nodes/elevation_map.py ─► /elevation_map ─┐
+                             gbplanner_node + pci_general_ros_node ◄───┘ ─► /gbp/trajectory
+ /rover/cmd_vel        ◄── nodes/follower.py ◄──────────────────────────────┘
 ```
+
+Upstream PRs for the port: ntnu-arl/gbplanner_ros#73, ntnu-arl/voxblox#1, ntnu-arl/pci_general#2,
+ntnu-arl/adaptive_obb_ros#2.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `thirdparty/MarsLab` | MarsLab, pinned |
-| `thirdparty/gbplanner/*` | GBPlanner and its non-simulator dependencies, pinned to `packages_exact.repos` (`config/gbplanner/deps.txt`) |
-| `bridge/` | ROS 2 / ROS 1 relay, elevation map, pure-pursuit follower |
-| `config/gbplanner/` | GBPlanner ground-mode settings for the Perseverance rover |
+| `ros2/` | ROS 2 port: GBPlanner, planner_common, map_manager, adaptive_obb, PCI, pci_general, voxblox, messages, `ros1_compat`, `mav_msgs` (ethz `ros2`) |
+| `nodes/` | MarsLab adapter, elevation map, pure-pursuit follower (rclpy); `lidar_rt.py` for FAST-LIO input |
+| `launch/gbplanner_marslab.launch.py` | Whole stack on MarsLab |
+| `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
-| `launch/gbplanner_marslab.launch` | GBPlanner + PCI (+ rosbag) |
-| `scripts/` | `setup.sh`, `run.sh`, `capture.sh`, `stop.sh` |
-| `tools/` | Track logger, top-down snapshot, camera grab, video |
+| `config/odometry/` | sparo-fast-lio settings (odometry integration not tested yet) |
+| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), sparo-kiss-icp, sparo-fast-lio |
+| `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
+| `tools/ros2_port/` | Scripts used for the mechanical part of the port |
+| `legacy_ros1/` | ROS 1 original driven through a TCP relay (for comparisons) |
 
 ## Run
 
 ```bash
 git clone --recursive git@github.com:sparolab/marslab_exploration.git && cd marslab_exploration
-ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac Sim licence
-scripts/run.sh                   # MarsLab, relay, GBPlanner; starts automatic exploration
-scripts/capture.sh               # optional: frames every 10 s → runs/explore.mp4
+ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac Sim licence; APT_MIRROR=... if needed
+scripts/run.sh                   # MarsLab + ROS 2 GBPlanner stack; starts automatic exploration
 scripts/stop.sh
 ```
 
@@ -41,22 +45,22 @@ What you need:
 - the `nvcr.io/nvidia/isaac-sim:5.1.0` image;
 - about 1 GB for the Jezero Plain scene, which `setup.sh` downloads from the MarsLab scene folder.
 
-Logs and outputs go to `runs/`.
+`LEGACY_ROS1=1 scripts/setup.sh` also builds the ROS 1 original (`legacy_ros1/run_ros1.sh` runs it).
 
 ## Changes needed to make it work
 
 1. **LiDAR vertical FOV.** The stock 3D LiDAR sits 2.2 m up with ±22.5 deg, so ground is first seen 5.3 m from the rover. The patch widens this to ±45 deg, so ground is seen from 2.2 m.
-2. **World origin.** The relay moves the world origin to the rover's start pose. Jezero ground is at z ≈ 17 m, but the GBPlanner configs assume ground near z = 0.
-3. **Ground mode needs `/elevation_map`.** `elevation_map.py` keeps the lowest LiDAR z per 1 m cell.
+2. **World origin.** `nodes/marslab_adapter.py` moves the world origin to the rover's start pose. Jezero ground is at z ≈ 17 m, but the GBPlanner configs assume ground near z = 0.
+3. **Ground mode needs `/elevation_map`.** `nodes/elevation_map.py` keeps the mean LiDAR z per 0.5 m cell (the minimum underestimates ground on slopes and puts the collision box into the terrain).
    - Cells under the rover are filled with the rover's own ground height, since the LiDAR never sees them.
    - Gaps between LiDAR rings are filled from at least 2 measured neighbours.
-4. **Final heading.** GBPlanner often picks a nearby viewpoint with a new heading, because the rear 140 deg of the LiDAR is blind. `follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
-5. **Build fixes.**
+4. **Final heading.** GBPlanner often picks a nearby viewpoint with a new heading, because the rear 140 deg of the LiDAR is blind. `nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
+5. **ROS 1 build fixes (legacy).**
    - Dependencies are pinned to `packages_exact.repos`, because current `kindr` master needs CMake ≥ 3.28.
    - The build uses the system CMake 3.16.
    - Simulator packages are blacklisted, and `manhole_detector_ros` is left out.
 
-## ROS 2 port of GBPlanner (no ROS 1 needed)
+## The ROS 2 port
 
 `ros2/` holds a ROS 2 Jazzy port of GBPlanner (`gbplanner3`), PCI, voxblox (NTNU fork) and the planner
 messages. The algorithm sources are unchanged; only the ROS API is ported:
@@ -72,15 +76,6 @@ messages. The algorithm sources are unchanged; only the ROS API is ported:
 - Fix: `Gbplanner::odometryCallback`/`processPose` left the pitch `state[4]` uninitialised; it now starts
   at zero (the ROS 1 original gives build-dependent gains because of this).
 
-MarsLab is ROS 2, so the port runs without any bridge: `nodes/` (start-pose world origin + TF + LiDAR
-body filter, elevation map, pure-pursuit follower) and `launch/gbplanner_marslab.launch.py`.
-
-```bash
-# inside a ROS 2 Jazzy container with this repo at /ws
-cd /ws && mkdir -p port_ws && ln -sfn ../ros2 port_ws/src && cd port_ws && colcon build
-source install/setup.bash && ROS_DOMAIN_ID=42 ros2 launch /ws/launch/gbplanner_marslab.launch.py
-ros2 service call /planner_control_interface/std_srvs/automatic_planning std_srvs/srv/Trigger
-```
 
 ### Equivalence with the ROS 1 original (`tests/`)
 
@@ -90,11 +85,11 @@ ros2 service call /planner_control_interface/std_srvs/automatic_planning std_srv
 | Same map, elevation map, pose and sampler seed (`GBPLANNER_SEED`), 3 seeds | Graph (vertices, edges), best-path gain and path bit-identical for all seeds |
 
 `tests/gbplanner_seed_ros1.patch` and `tests/gbplanner_state_zero_ros1.patch` apply the same seed hook
-and pitch initialisation to the ROS 1 original for these comparisons.
+and pitch initialisation to the ROS 1 original (`thirdparty/gbplanner`) for these comparisons.
 
 ## Current limitations
 
-- Odometry is ground truth (`/rover/GT_Trajectory`). Wheel odometry (`/rover/odom`) or LiDAR odometry is the next step.
+- Odometry is ground truth (`/rover/GT_Trajectory`). sparo-kiss-icp / sparo-fast-lio are built in the same Jazzy container but not wired in yet.
 - MarsLab renders with ray tracing at about 0.4× real time on an RTX A6000.
 - Only one rover, Perseverance, is tested.
 

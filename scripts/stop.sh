@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Stop everything started by run.sh. Patterns are passed through a script on stdin, not a command
-# line, so pkill never matches its own shell. SIGKILL follows for nodes blocked in socket calls.
+# Stop the ROS 2 stack and MarsLab. Patterns go through a script on stdin, not a command line,
+# so pkill never matches its own shell; SIGKILL follows for nodes blocked in calls.
 source "$(dirname "$0")/env.sh"
-docker exec -i "$NOETIC_CT" bash -s <<'IN'
-P="gbplanner_node pci_general_ros_node roslaunch rosbag/record /ws/bridge/ /ws/tools/track.py rosmaster roscore"
+docker exec -i "$JAZZY_CT" bash -s <<'IN'
+P="ros2 launch gbplanner_node pci_general_ros_node /ws/nodes/"
 for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
 IN
 docker exec -i "$ISAAC_CT" bash -s <<'IN'
-P="/ws/bridge/ros2_side.py marslab/main.py"
-for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
+for p in marslab/main.py; do pkill -f "$p"; done; sleep 3; pkill -9 -f marslab/main.py
 IN
