@@ -1,0 +1,20 @@
+--- a/gbplanner/src/gbplanner.cpp
++++ b/gbplanner/src/gbplanner.cpp
+@@ -1241,7 +1241,7 @@
+ }
+ 
+ void Gbplanner::processPose(const geometry_msgs::Pose& pose) {
+-  StateVec state;
++  StateVec state = StateVec::Zero();  // state[4] (pitch) was left uninitialised
+   state[0] = pose.position.x;
+   state[1] = pose.position.y;
+   state[2] = pose.position.z;
+@@ -1251,7 +1251,7 @@
+ }
+ 
+ void Gbplanner::odometryCallback(const nav_msgs::Odometry& odo) {
+-  StateVec state;
++  StateVec state = StateVec::Zero();  // state[4] (pitch) was left uninitialised
+   state[0] = odo.pose.pose.position.x;
+   state[1] = odo.pose.pose.position.y;
+   state[2] = odo.pose.pose.position.z;

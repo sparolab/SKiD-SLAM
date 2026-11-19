@@ -56,6 +56,42 @@ Logs and outputs go to `runs/`.
    - The build uses the system CMake 3.16.
    - Simulator packages are blacklisted, and `manhole_detector_ros` is left out.
 
+## ROS 2 port of GBPlanner (no ROS 1 needed)
+
+`ros2/` holds a ROS 2 Jazzy port of GBPlanner (`gbplanner3`), PCI, voxblox (NTNU fork) and the planner
+messages. The algorithm sources are unchanged; only the ROS API is ported:
+
+- `ros2/ros1_compat/` is a header-only shim for what the planner uses hundreds of times with one-to-one
+  rclcpp equivalents: logging, the global parameter getter, `ros::Time`/`Duration`, `tf` math, a
+  NodeHandle-style publisher/subscriber/service/timer wrapper and `tf::TransformListener`.
+- Execution model as in ROS 1: subscriptions, services and timers are processed one at a time inside
+  `spin()`/`spinOnce()`; service-client responses arrive on a separate thread.
+- Messages renamed for rosidl (`pci_geofence.srv` -> `PciGeofence.srv`, `kManual` -> `K_MANUAL`).
+- voxblox_ros: ported from the NTNU fork used by GBPlanner (ESDF/TSDF servers, transformer only), using
+  the voxblox ROS 2 work in ethz-asl/voxblox#413 as reference. `mav_msgs` is the official `ros2` branch.
+- Fix: `Gbplanner::odometryCallback`/`processPose` left the pitch `state[4]` uninitialised; it now starts
+  at zero (the ROS 1 original gives build-dependent gains because of this).
+
+MarsLab is ROS 2, so the port runs without any bridge: `nodes/` (start-pose world origin + TF + LiDAR
+body filter, elevation map, pure-pursuit follower) and `launch/gbplanner_marslab.launch.py`.
+
+```bash
+# inside a ROS 2 Jazzy container with this repo at /ws
+cd /ws && mkdir -p port_ws && ln -sfn ../ros2 port_ws/src && cd port_ws && colcon build
+source install/setup.bash && ROS_DOMAIN_ID=42 ros2 launch /ws/launch/gbplanner_marslab.launch.py
+ros2 service call /planner_control_interface/std_srvs/automatic_planning std_srvs/srv/Trigger
+```
+
+### Equivalence with the ROS 1 original (`tests/`)
+
+| Test | Result |
+|---|---|
+| Same input bag (60 s, 877 clouds) into both: voxblox TSDF | Same cloud sequence integrated; voxels bit-identical 85.8 % (ROS 1 vs ROS 1 rerun: 86.5 %, the `fast` integrator is not deterministic); observed voxels 206,134 vs 206,126 |
+| Same map, elevation map, pose and sampler seed (`GBPLANNER_SEED`), 3 seeds | Graph (vertices, edges), best-path gain and path bit-identical for all seeds |
+
+`tests/gbplanner_seed_ros1.patch` and `tests/gbplanner_state_zero_ros1.patch` apply the same seed hook
+and pitch initialisation to the ROS 1 original for these comparisons.
+
 ## Current limitations
 
 - Odometry is ground truth (`/rover/GT_Trajectory`). Wheel odometry (`/rover/odom`) or LiDAR odometry is the next step.

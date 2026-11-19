@@ -1,0 +1,14 @@
+gbplanner_node:
+  ros__parameters: {world_frame: world, use_tf_transforms: true, use_freespace_pointcloud: true,
+    tsdf_voxels_per_side: 16, tsdf_voxel_size: 0.3, max_ray_length_m: 30.0, truncation_distance: 1.0,
+    voxel_carving_enabled: true, use_sparsity_compensation_factor: true, sparsity_compensation_factor: 100.0,
+    color_mode: color, verbose: false, update_mesh_every_n_sec: 2.0, mesh_min_weight: 1e-4,
+    slice_level: 1.0, method: fast, integration_order_mode: sorted, max_consecutive_ray_collisions: 0,
+    publish_slices: false, publish_pointclouds: true, allow_clear: true, pointcloud_queue_size: 5,
+    min_time_between_msgs_sec: 0.0, publish_tsdf_info: false, publish_traversable: false,
+    traversability_radius: 1.0, enable_icp: false, icp_refine_roll_pitch: false, accumulate_icp_corrections: true,
+    timestamp_tolerance_sec: 0.001, publish_tsdf_map: true, publish_esdf_map: true,
+    tsdf_surface_distance_threshold_factor: 3.0, esdf_max_distance_m: 3.0, clear_sphere_for_planning: false,
+    clear_sphere_radius: 0.8, use_const_weight: false, use_weight_dropoff: true, use_symmetric_weight_drop_off: false,
+    max_weight: 50, clearing_ray_weight_factor: 0.01, weight_ray_by_range: false,
+    min_ray_length_m: 0.5, occupancy_min_distance_voxel_size_factor: 1.0, occupancy_distance_voxelsize_factor: 1.0}

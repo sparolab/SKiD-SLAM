@@ -246,7 +246,7 @@ PlanningParams:
   clustering_radius: 0.5
   path_interpolation_distance: -1.0 # 0.5
 
-  max_ground_height: 0.6 # All points will be projected to this height from ground
+  max_ground_height: 0.7 # All points will be projected to this height from ground
   robot_height: 0.05  # Height of robot's base frame from ground
   max_inclination: rad(30.0*pi/180)
   

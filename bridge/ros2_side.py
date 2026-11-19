@@ -12,7 +12,7 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2
 from geometry_msgs.msg import Twist
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 47011
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else 47011
 PC_HZ = 5.0
 
 def tsec(t): return t.sec + 1e-9 * t.nanosec

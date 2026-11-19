@@ -55,3 +55,9 @@
 [submodule "thirdparty/gbplanner/misc/protobuf_catkin"]
 	path = thirdparty/gbplanner/misc/protobuf_catkin
 	url = https://github.com/ethz-asl/protobuf_catkin.git
+[submodule "thirdparty/sparo-kiss-icp"]
+	path = thirdparty/sparo-kiss-icp
+	url = https://github.com/sparolab/sparo-kiss-icp.git
+[submodule "thirdparty/sparo-fast-lio"]
+	path = thirdparty/sparo-fast-lio
+	url = https://github.com/sparolab/sparo-fast-lio.git

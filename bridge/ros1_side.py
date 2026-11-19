@@ -26,6 +26,7 @@ srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 srv.bind(('127.0.0.1', port)); srv.listen(1)
 rospy.loginfo('waiting for MarsLab relay on %d', port)
 conn, _ = srv.accept(); lock = threading.Lock()
+conn.settimeout(None)   # rospy sets a default socket timeout; MarsLab may be silent for a while
 def on_cmd(m):
     b = pickle.dumps(('cmd', m.linear.x, m.angular.z), protocol=2)
     with lock: conn.sendall(struct.pack('!I', len(b)) + b)

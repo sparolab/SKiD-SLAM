@@ -2,7 +2,7 @@
 # Start MarsLab (headless), the relay, GBPlanner, the elevation map and the follower, then start exploring.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-docker exec -d "$ISAAC_CT" bash -lc "cd /ws/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless.yaml > /ws/runs/marslab.log 2>&1"
+docker exec -d "$ISAAC_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; cd /ws/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless.yaml > /ws/runs/marslab.log 2>&1"
 echo "waiting for MarsLab ..."; until grep -q "Wheel parking brake engaged" "$WS/runs/marslab.log" 2>/dev/null; do sleep 5; done
 docker exec -d "$NOETIC_CT" bash -lc "$ROS1_ENV; roscore -p $ROS1_PORT > /ws/runs/roscore.log 2>&1"; sleep 5
 docker exec -d "$NOETIC_CT" bash -lc "$ROS1_ENV; rosparam set use_sim_time true; python3 /ws/bridge/ros1_side.py > /ws/runs/relay1.log 2>&1"; sleep 2
