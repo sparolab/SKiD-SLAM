@@ -1,0 +1,17 @@
+diff --git a/configs/robots/perseverance.yaml b/configs/robots/perseverance.yaml
+index 290285c..31e9ae6 100644
+--- a/configs/robots/perseverance.yaml
++++ b/configs/robots/perseverance.yaml
+@@ -75,10 +75,10 @@ rover:
+     lidar_3d:
+       local_translation: [0.45, 0.25, 2.20]
+       local_orientation_rpy_deg: [0.0, 0.0, 0.0]
+-      range_min: 3.5
++      range_min: 1.0
+       range_max: 200.0
+       horizontal_fov_deg: 220.0
+-      vertical_fov_deg: 45.0
++      vertical_fov_deg: 90.0
+       rotation_rate_hz: 30.0
+       profile_name: OS1
+       profile_json_path: null

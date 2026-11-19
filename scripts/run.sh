@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Start MarsLab (headless), the relay, GBPlanner, the elevation map and the follower, then start exploring.
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+docker exec -d "$ISAAC_CT" bash -lc "cd /ws/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless.yaml > /ws/runs/marslab.log 2>&1"
+echo "waiting for MarsLab ..."; until grep -q "Wheel parking brake engaged" "$WS/runs/marslab.log" 2>/dev/null; do sleep 5; done
+docker exec -d "$NOETIC_CT" bash -lc "$ROS1_ENV; roscore -p $ROS1_PORT > /ws/runs/roscore.log 2>&1"; sleep 5
+docker exec -d "$NOETIC_CT" bash -lc "$ROS1_ENV; rosparam set use_sim_time true; python3 /ws/bridge/ros1_side.py > /ws/runs/relay1.log 2>&1"; sleep 2
+docker exec -d "$ISAAC_CT" bash -c "$(isaac_py_cmd /ws/bridge/ros2_side.py) > /ws/runs/relay2.log 2>&1"; sleep 20
+for n in elevation_map follower; do
+  docker exec -d "$NOETIC_CT" bash -lc "$ROS1_ENV; python3 /ws/bridge/$n.py trajectory:=/gbp/trajectory > /ws/runs/$n.log 2>&1"
+done
+docker exec -d "$NOETIC_CT" bash -lc "$ROS1_ENV; python3 /ws/tools/track.py > /ws/runs/track.log 2>&1"
+# GBPlanner warns per sample when something is off; cap the log size.
+docker exec -d "$NOETIC_CT" bash -lc "$ROS1_ENV; roslaunch /ws/launch/gbplanner_marslab.launch 2>&1 | head -c 200000000 > /ws/runs/gbplanner.log"
+sleep 25
+docker exec "$NOETIC_CT" bash -lc "$ROS1_ENV; rosservice call /planner_control_interface/std_srvs/automatic_planning"
+echo "exploring; scripts/capture.sh for frames, scripts/stop.sh to stop"

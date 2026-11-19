@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- GBPlanner (ground mode) on MarsLab. Needs bridge/ros1_side.py (/gt_odom, /input_pointcloud,
+     /clock, TF) and bridge/elevation_map.py (/elevation_map). -->
+<launch>
+  <param name="use_sim_time" value="true"/>
+  <arg name="cfg" default="$(dirname)/../config/gbplanner"/>
+  <arg name="odometry_topic" default="/gt_odom"/>
+  <arg name="record" default="true"/>
+  <node pkg="gbplanner" type="gbplanner_node" name="gbplanner_node" output="screen">
+    <remap from="odometry" to="$(arg odometry_topic)"/>
+    <remap from="/pointcloud" to="/input_pointcloud"/>
+    <rosparam command="load" file="$(arg cfg)/gbplanner_config.yaml"/>
+    <rosparam command="load" file="$(arg cfg)/voxblox_sim_config.yaml"/>
+    <param name="behavior_tree_path" value="$(arg cfg)/main_tree.xml"/>
+  </node>
+  <node pkg="pci_general" type="pci_general_ros_node" name="pci_general_ros_node" output="screen">
+    <remap from="command/trajectory" to="/gbp/trajectory"/>
+    <remap from="planner_server" to="gbplanner_ros"/>
+    <remap from="planner_homing_server" to="gbplanner/homing"/>
+    <remap from="odometry" to="$(arg odometry_topic)"/>
+    <rosparam command="load" file="$(arg cfg)/planner_control_interface_sim_config.yaml"/>
+  </node>
+  <node if="$(arg record)" pkg="rosbag" type="record" name="rec"
+        args="-o /ws/runs/gbp /gt_odom /gbp/trajectory /cmd_vel /gbplanner_path /vis/planning_global_graph"/>
+</launch>
