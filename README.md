@@ -121,6 +121,22 @@ articulation's physics pose unchanged, so the rover body itself shakes in the si
 rover stayed within 3.8 m and the elevation node lost transforms. Not diagnosed yet.
 `tests/closed_loop_metrics.py` records jumps over 1 m (`jumps` in its JSON) instead of adding them to the travel.
 
+### Follower and MarsLab steering
+
+MarsLab brakes, re-aligns the wheels and only then drives whenever the requested steering geometry (the w/v ratio)
+changes (`main_loop._coordinate_steering`). The original pure-pursuit law (`w = 1.2 e`, `v = V cos e`) changes it
+every 0.1 s, so the rover kept stopping and starting. `nodes/follower.py` now steers with three arcs only
+(straight or `+-w_arc` at constant `v`, switched with hysteresis, turn in place above `turn_in_place_rad`;
+`discrete_steer:=false` restores the old law). The arcs cut path bends by more than PCI's 1.75-2 m waypoint
+progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs stopped at ~22 m), so
+`path_progression_dist_thr(_min)` is 3 m.
+
+| Follower (GT odometry, 250 sim s, fresh start) | Farthest from start | Travel |
+|---|---|---|
+| Original law (6 runs above) | 3.8-54.7 m | - |
+| Discrete arcs, PCI progression 1.75-2 m (6 runs) | 86-89 m in 4 runs, 22 m in 2 (PCI stall) | 88-95 m / 24-27 m |
+| Discrete arcs, PCI progression 3 m (4 runs) | 103.2 / 87.8 / 91.4 / 102.9 m | 109 / 90 / 99 / 107 m |
+
 ## CUTE-Planner
 
 `thirdparty/CUTE_planner` is sparolab/CUTE_planner on branch `ros2_gbplanner3` (private; cloning needs sparolab
@@ -157,13 +173,39 @@ without IMU samples (scans skipped). Next: raise the MarsLab IMU rate, then rete
 ## GSAT traversability
 
 `thirdparty/GSAT_Traversability` (branch `ros2`): LiDAR self-supervised traversability (ICRA 2026); its data
-collector is ported to ROS 2 and built in `gsat_ws`. Plan: collect MarsLab drives (LiDAR, `/odom`, `/rover/cmd_vel`),
-train a Perseverance model, and feed its BEV traversability into CUTE's `/travel_map`.
+collector (`gsat_ros`) is ported to ROS 2 and built in `gsat_ws`; the training code is unchanged.
+
+Collection: `ros2 launch launch/gsat_collect.launch.py scene:=main_crater route:=floor|sw_rim` on a running MarsLab
+(adapter included; `route:=none` collects next to an exploration launch instead). Nodes:
+
+- `nodes/gsat_cloud.py`: adapter cloud (lidar_link) -> Body_Chassis frame, cropped to 15 m, `/gsat/points`. GSAT pairs
+  each scan with the odometry pose and projects the future path into it, so both must be in the same frame; the
+  ground is then at z ~ 0, inside GSAT's +-2 m range. The MarsLab LiDAR is a fixed 220 deg forward FOV at 30 Hz.
+- `nodes/route_drive.py`: drives a waypoint route (`config/gsat/routes_<scene>.yaml`) on GT at a steady 0.6 m/s, turns
+  in place and drives straight (see the steering note above), and backs out of rocks (stall or turn timeout).
+  The main_crater routes were planned with A* around the scene's 15.7k rock instances (`/World/Rocks/Instancer`,
+  3 m margin) and slope < 22 deg.
+- `nodes/cmd_ramp.py`: GSAT labels a sample by the robot's velocity against the command. Perseverance accelerates at
+  ~0.11 m/s^2 and stands ~2 s re-aligning the wheels before moving, so the label compares against the command
+  passed through that dead time and ramp (`/gsat/cmd_expected`); stops, turns and reversing are published as 0,
+  which the collector skips. The label scale is set for the rover's speed (`eta 300, v_th 0.02`: ~1 below 0.1 m/s
+  error, ~0 at 0.3 m/s).
+- `scripts/gsat_drop_start_lag.py`: drops the first 6 s after each drive start from data collected before the dead
+  time was modelled (those rows had label ~0 at every turn spot, independent of terrain).
+
+| main_crater route | Raw / kept samples | Label mean (kept) |
+|---|---|---|
+| floor: crater-floor ridges, slope 5-12 deg, 157 m x 2 | 2149 / 1629 | 0.99 |
+| sw_rim: south-west inner rim, 0.6 -> 12.7 m, slope up to ~18 deg, 257 m | 1849 / 1349 | 0.99 |
+
+The routes avoid rocks, so the data holds driven (traversable) footprints only; GSAT treats the rest as anomalies.
+Preprocessed with footprint 3.0 x 2.8 m, filter_range 2.5 m, 50 future poses. Next: train a Perseverance model and
+feed its BEV traversability into CUTE's `/travel_map`.
 
 ## Current limitations
 
 - Odometry is ground truth (`/rover/GT_Trajectory`). sparo-kiss-icp / sparo-fast-lio are built in the same Jazzy container but not wired in yet.
-- MarsLab renders with ray tracing at about 0.4× real time on an RTX A6000.
+- MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000.
 - Only one rover, Perseverance, is tested.
 
 ## Available in MarsLab
