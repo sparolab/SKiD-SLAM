@@ -5,9 +5,13 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"; cd "$WS"
 git submodule update --init --recursive
-mkdir -p runs port_ws cute_ws
+mkdir -p runs port_ws cute_ws odom_ws/src gsat_ws
 ln -sfn ../ros2 port_ws/src
 ln -sfn ../thirdparty/CUTE_planner/ros2_ws/src cute_ws/src
+# LiDAR odometry (odometry:=kiss|fastlio) and the GSAT data collector, each in its own workspace.
+ln -sfn ../../thirdparty/sparo-kiss-icp/ros odom_ws/src/kiss_icp
+ln -sfn ../../thirdparty/sparo-fast-lio/spark_fast_lio odom_ws/src/spark_fast_lio
+ln -sfn ../thirdparty/GSAT_Traversability gsat_ws/src
 
 # MarsLab: 1.0 m LiDAR min range and 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen).
 git -C thirdparty/MarsLab apply --reverse --check ../../config/marslab/perseverance_lidar.patch 2>/dev/null \
@@ -30,6 +34,8 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-exte
   ros-jazzy-tf2-geometry-msgs ros-jazzy-tf2-eigen ros-jazzy-cv-bridge >/dev/null
 source /opt/ros/jazzy/setup.bash
 cd /ws/port_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
-cd /ws/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
+cd /ws/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+cd /ws/odom_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+cd /ws/gsat_ws && colcon build --packages-select gsat_ros --cmake-args -DCMAKE_BUILD_TYPE=Release'
 [ "${LEGACY_ROS1:-0}" = 1 ] && bash legacy_ros1/setup_ros1.sh
 echo "Setup done: scripts/run.sh"

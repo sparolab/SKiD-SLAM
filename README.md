@@ -25,8 +25,8 @@ ntnu-arl/adaptive_obb_ros#2.
 | `launch/gbplanner_marslab.launch.py` | Whole stack on MarsLab |
 | `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
-| `config/odometry/` | sparo-fast-lio settings (odometry integration not tested yet) |
-| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio |
+| `config/odometry/` | KISS-ICP and sparo-fast-lio settings for `odometry:=kiss|fastlio` |
+| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`) |
 | `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
@@ -39,6 +39,7 @@ git clone --recursive git@github.com:sparolab/marslab_exploration.git && cd mars
 ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac Sim licence; APT_MIRROR=... if needed
 scripts/run.sh                   # MarsLab + ROS 2 GBPlanner stack; starts automatic exploration
 PLANNER=cute scripts/run.sh      # same with CUTE-Planner
+ODOMETRY=kiss scripts/run.sh     # LiDAR odometry instead of ground truth (kiss | fastlio; default gt)
 scripts/stop.sh
 ```
 
@@ -131,6 +132,33 @@ the Perseverance footprint; the traversability thresholds in `heuristic_travel` 
 First MarsLab trials (GT odometry, fresh start, 250 sim s): farthest from start 25.4 / 39.0 / 26.3 m
 (GBPlanner over five runs: 32-49 m). Not equivalence-tested against the ROS 1 CUTE original: the base moved
 from gbplanner2 to gbplanner3, so only the CUTE functions themselves can be compared.
+
+## LiDAR odometry
+
+`odometry:=gt|kiss|fastlio` (launch) / `ODOMETRY=` (run.sh). The adapter publishes what the robot uses, `/odom` and
+TF world->Body_Chassis, from ground truth or from the estimator (its pose relative to the start, placed in the world
+frame with the known start pose); `/gt_odom` stays ground truth for evaluation. Elevation map, planner and follower
+use `/odom`.
+
+GBPlanner, 250 sim s, Jezero Plain:
+
+| Odometry | Farthest from start | Position error at the end |
+|---|---|---|
+| GT | 53.1 m | 0 |
+| KISS-ICP | 9.3 / 6.8 m | 9.6 / 8.1 m (about 100 % of the path; yaw error 63 / 84 deg) |
+| sparo-fast-lio | diverges within 20 s (position error > 17 m) | - |
+
+KISS-ICP barely registers forward motion on the flat, featureless plain (ground-only scans, ~1 cm per scan at the
+rover's speed), so the estimate stays near the start. FAST-LIO: MarsLab's IMU reports Mars gravity (3.7 m/s^2) while
+FAST-LIO fixes 9.81 in the code and in its gravity manifold, which inflates accelerations 2.6x; a compile-time
+gravity option for sparo-fast-lio is prepared but not merged. Even with it, the 30 Hz IMU leaves LiDAR windows
+without IMU samples (scans skipped). Next: raise the MarsLab IMU rate, then retest.
+
+## GSAT traversability
+
+`thirdparty/GSAT_Traversability` (branch `ros2`): LiDAR self-supervised traversability (ICRA 2026); its data
+collector is ported to ROS 2 and built in `gsat_ws`. Plan: collect MarsLab drives (LiDAR, `/odom`, `/rover/cmd_vel`),
+train a Perseverance model, and feed its BEV traversability into CUTE's `/travel_map`.
 
 ## Current limitations
 

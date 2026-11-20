@@ -62,7 +62,7 @@ def on_odom(o):
     ii, jj = np.mgrid[ci - k:ci + k + 1, cj - k:cj + k + 1]
     ok = ((ii - ci) ** 2 + (jj - cj) ** 2 <= k * k) & (ii >= 0) & (jj >= 0) & (ii < N) & (jj < N)
     G[ii[ok], jj[ok]] = np.where(np.isfinite(G[ii[ok], jj[ok]]), G[ii[ok], jj[ok]], p.z - BASE_H)
-node.create_subscription(Odometry, '/gt_odom', on_odom, 10)
+node.create_subscription(Odometry, '/odom', on_odom, 10)
 def fill_holes(E, iters=3):
     # Fill isolated empty cells with the mean of valid 8-neighbours (LiDAR rings leave gaps).
     for _ in range(iters):

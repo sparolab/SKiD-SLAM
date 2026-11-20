@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""MarsLab -> GBPlanner inputs (ROS 2): GT odometry with the world origin at the rover's start,
+"""MarsLab -> GBPlanner inputs (ROS 2): odometry with the world origin at the rover's start,
 TF world->Body_Chassis(+lidar_link), and the LiDAR cloud with points on the rover removed.
+
+/gt_odom is always MarsLab ground truth (for evaluation). /odom and the TF are what the robot uses:
+odom_source 'gt' copies ground truth; any other value is an Odometry topic of an estimator giving the
+Body_Chassis pose relative to its start (e.g. KISS-ICP with base_frame Body_Chassis). That pose is put in the
+world frame with the ground-truth start pose (known start), so drift is the estimator's alone.
 
 (The ROS 1 setup did this in bridge/ros1_side.py.)"""
 import numpy as np
@@ -13,6 +18,22 @@ from geometry_msgs.msg import TransformStamped
 from tf2_ros import TransformBroadcaster, StaticTransformBroadcaster
 
 
+def quat_to_mat(x, y, z, w):
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def mat_to_quat(R):
+    w = np.sqrt(max(0.0, 1 + R[0, 0] + R[1, 1] + R[2, 2])) / 2
+    x = np.sqrt(max(0.0, 1 + R[0, 0] - R[1, 1] - R[2, 2])) / 2
+    y = np.sqrt(max(0.0, 1 - R[0, 0] + R[1, 1] - R[2, 2])) / 2
+    z = np.sqrt(max(0.0, 1 - R[0, 0] - R[1, 1] + R[2, 2])) / 2
+    x = np.copysign(x, R[2, 1] - R[1, 2]); y = np.copysign(y, R[0, 2] - R[2, 0]); z = np.copysign(z, R[1, 0] - R[0, 1])
+    n = np.sqrt(w * w + x * x + y * y + z * z)
+    return float(x / n), float(y / n), float(z / n), float(w / n)
+
+
 class Adapter(Node):
     def __init__(self):
         super().__init__('marslab_adapter')
@@ -23,13 +44,18 @@ class Adapter(Node):
         self.lo = np.array(self.declare_parameter('self_box_lo', [-2.2, -1.8, -2.4]).value)
         self.hi = np.array(self.declare_parameter('self_box_hi', [1.4, 1.3, 0.6]).value)
         self.origin = None
+        self.source = self.declare_parameter('odom_source', 'gt').value
+        self.T0 = None   # world <- Body_Chassis at the first GT sample (estimator mode)
         self.odom_pub = self.create_publisher(Odometry, '/gt_odom', 10)
+        self.robot_odom_pub = self.create_publisher(Odometry, '/odom', 10)
         self.pc_pub = self.create_publisher(PointCloud2, '/input_pointcloud', 2)
         self.tfb, self.stb = TransformBroadcaster(self), StaticTransformBroadcaster(self)
         st = TransformStamped(); st.header.frame_id, st.child_frame_id = self.body, 'lidar_link'
         st.transform.translation.x, st.transform.translation.y, st.transform.translation.z = map(float, self.lidar_xyz)
         st.transform.rotation.w = 1.0; self.stb.sendTransform(st)
         self.create_subscription(Odometry, '/rover/GT_Trajectory', self.on_gt, 10)
+        if self.source != 'gt':
+            self.create_subscription(Odometry, self.source, self.on_est, 10)
         self.create_subscription(PointCloud2, '/rover/lidar/points', self.on_pc, qos_profile_sensor_data)
 
     def on_gt(self, m):
@@ -41,6 +67,26 @@ class Adapter(Node):
         o.pose = m.pose; o.twist = m.twist
         o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = p.x - self.origin[0], p.y - self.origin[1], p.z - self.origin[2]
         self.odom_pub.publish(o)
+        if self.T0 is None:
+            q = o.pose.pose.orientation; pp = o.pose.pose.position
+            self.T0 = (np.array([pp.x, pp.y, pp.z]), quat_to_mat(q.x, q.y, q.z, q.w))
+        if self.source == 'gt':
+            self.publish_robot(o)
+
+    def on_est(self, m):
+        if self.T0 is None:
+            return
+        t0, R0 = self.T0; p = m.pose.pose.position; q = m.pose.pose.orientation
+        R = R0 @ quat_to_mat(q.x, q.y, q.z, q.w); t = t0 + R0 @ np.array([p.x, p.y, p.z])
+        o = Odometry(); o.header.stamp, o.header.frame_id, o.child_frame_id = m.header.stamp, self.world, self.body
+        o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = map(float, t)
+        qx, qy, qz, qw = mat_to_quat(R)
+        o.pose.pose.orientation.x, o.pose.pose.orientation.y, o.pose.pose.orientation.z, o.pose.pose.orientation.w = qx, qy, qz, qw
+        o.twist = m.twist
+        self.publish_robot(o)
+
+    def publish_robot(self, o):
+        self.robot_odom_pub.publish(o)
         t = TransformStamped(); t.header = o.header; t.child_frame_id = self.body
         t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = (
             o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z)

@@ -65,3 +65,7 @@
 	path = thirdparty/CUTE_planner
 	url = https://github.com/sparolab/CUTE_planner.git
 	branch = ros2_gbplanner3
+[submodule "thirdparty/GSAT_Traversability"]
+	path = thirdparty/GSAT_Traversability
+	url = https://github.com/sparolab/GSAT_Traversability.git
+	branch = ros2

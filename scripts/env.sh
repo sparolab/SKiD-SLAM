@@ -15,7 +15,7 @@ case "$PLANNER" in
   cute) PLANNER_WS=/ws/cute_ws; PLANNER_LAUNCH=/ws/launch/cute_marslab.launch.py ;;
   *) echo "PLANNER must be gbplanner or cute" >&2; exit 2 ;;
 esac
-ROS2_ENV="export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source $PLANNER_WS/install/setup.bash"
+ROS2_ENV="export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/odom_ws/install/setup.bash; source /ws/gsat_ws/install/setup.bash; source $PLANNER_WS/install/setup.bash"
 ROS1_ENV="export ROS_MASTER_URI=http://127.0.0.1:$ROS1_PORT ROS_IP=127.0.0.1; source /ws/catkin_ws/devel/setup.bash"
 ISAAC_ROS2_ENV="export ROS_DOMAIN_ID=$ROS_DOMAIN_ID RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib"
 # Run a Python file with Isaac Sim's Python and its bundled ROS 2 Jazzy rclpy.

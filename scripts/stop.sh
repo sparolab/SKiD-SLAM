@@ -3,7 +3,7 @@
 # so pkill never matches its own shell; SIGKILL follows for nodes blocked in calls.
 source "$(dirname "$0")/env.sh"
 docker exec -i "$JAZZY_CT" bash -s <<'IN'
-P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py"
+P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel kiss_icp_node spark_lio_mapping nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py"
 for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
 IN
 docker exec -i "$ISAAC_CT" bash -s <<'IN'

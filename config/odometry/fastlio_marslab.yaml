@@ -6,11 +6,11 @@
       imu_frame: imu_link
       map_frame: lio_odom
       base_frame: ""
-      visualization_frame: imu_link
+      visualization_frame: imu   # spark_fast_lio wants lidar | base | imu: pose of the IMU (= Body_Chassis origin)
     gravity_alignment:
       enable_gravity_alignment: false
     preprocess:
-      lidar_type: 2           # Velodyne-style fields from bridge/lidar_rt.py
+      lidar_type: 2           # Velodyne-style fields from nodes/lidar_rt.py
       scan_line: 128
       timestamp_unit: 0       # seconds
       blind: 1.0

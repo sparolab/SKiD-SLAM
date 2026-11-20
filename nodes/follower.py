@@ -20,7 +20,7 @@ class Follower(Node):
         self.V, self.W, self.LA, self.TURN = gp('v', 1.2), gp('w', 0.5), gp('lookahead', 2.5), gp('turn_in_place_rad', 1.0)
         self.path, self.goal_yaw, self.pose = [], None, None
         self.create_subscription(MultiDOFJointTrajectory, '/gbp/trajectory', self.on_traj, 1)
-        self.create_subscription(Odometry, '/gt_odom', self.on_odom, 1)
+        self.create_subscription(Odometry, '/odom', self.on_odom, 1)
         self.pub = self.create_publisher(Twist, gp('cmd_topic', '/rover/cmd_vel'), 1)
         self.create_timer(0.1, self.step)
 

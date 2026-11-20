@@ -13,8 +13,10 @@ class Conv(Node):
         super().__init__('lidar_rt')
         self.rings = self.declare_parameter('rings', 128).value
         self.fov = np.radians(self.declare_parameter('vertical_fov_deg', 90.0).value)
-        self.pub = self.create_publisher(PointCloud2, '/rover/lidar/points_rt', qos_profile_sensor_data)
-        self.create_subscription(PointCloud2, '/rover/lidar/points', self.cb, qos_profile_sensor_data)
+        # FAST-LIO subscribes reliable; input defaults to the adapter's cloud with the rover body removed.
+        self.pub = self.create_publisher(PointCloud2, '/rover/lidar/points_rt', 10)
+        self.create_subscription(PointCloud2, self.declare_parameter('input', '/input_pointcloud').value, self.cb,
+                                 qos_profile_sensor_data)
         self.dt = np.dtype([('x', '<f4'), ('y', '<f4'), ('z', '<f4'), ('intensity', '<f4'), ('time', '<f4'), ('ring', '<u2'), ('pad', '<u2')])
     def cb(self, m):
         a = np.frombuffer(bytes(m.data), np.float32).reshape(-1, m.point_step // 4)[:, :3]
