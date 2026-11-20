@@ -110,11 +110,13 @@ Fresh starts after the fixes (GT odometry, 150 sim s unless noted):
 |---|---|---|
 | Elevation fix only (upstream unknown-voxel rule) | 16.3 / 14.5 / 5.4 m | 7-22 vertices, 76-91 % of edges rejected as unknown |
 | Elevation fix + `box_unknown_ratio_max: 0.2` (default now) | 18.4 / 21.2 / 26.3 m | 400 vertices (cap), 0 % unknown rejections |
-| Same, 250 sim s | 49.3 / 22.0 / 3.8 m (travel 49.8 / 52.4 m) | 400 vertices |
+| Same, 250 sim s (6 runs) | 49.3 / 22.0 / 3.8 / 45.9 / 41.9 / 54.7 m | 400 vertices |
 
-Open issue: in the third 250 s run `/rover/GT_Trajectory` itself jumped (summed travel 43 km while the
-rover stayed within 3.8 m), and the elevation node then lost transforms. `tests/closed_loop_metrics.py` now
-records such jumps (`jumps` in its JSON) instead of adding them to the travel.
+Open issue: in 2 of these 6 runs `/rover/GT_Trajectory` itself jittered by sub-metre steps between messages
+(summed travel 43 km and 217 m against 1 Hz path lengths of a few metres and 48 m). MarsLab publishes the
+articulation's physics pose unchanged, so the rover body itself shakes in the simulation; in the 43 km run the
+rover stayed within 3.8 m and the elevation node lost transforms. Not diagnosed yet.
+`tests/closed_loop_metrics.py` records jumps over 1 m (`jumps` in its JSON) instead of adding them to the travel.
 
 ## Current limitations
 
