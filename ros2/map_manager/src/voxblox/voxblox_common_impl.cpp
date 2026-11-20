@@ -32,6 +32,8 @@ MapManagerVoxblox<SDFServerType, SDFVoxelType>::MapManagerVoxblox(
                   occupancy_distance_voxelsize_factor_);
   }
 
+  ros1_compat::getParam("box_unknown_ratio_max", box_unknown_ratio_max_);
+
   // Setup E/TsdfIntegratorBase::Config and object separately (also called in
   // e/tsdf_server_ ctor)
   tsdf_integrator_config_ =
@@ -275,6 +277,9 @@ VoxelStatus MapManagerVoxblox<SDFServerType, SDFVoxelType>::getBoxStatusInVoxels
 
   const float distance_thres =
       occupancy_distance_voxelsize_factor_ * sdf_layer_->voxel_size() + 1e-6;
+  // With a tolerance, keep scanning (occupied still wins) and decide on the unknown share at the end.
+  const bool tolerate = stop_at_unknown_voxel && box_unknown_ratio_max_ > 0.0F;
+  int n_total = 0, n_unknown = 0;
   voxblox::LongIndex voxel_index = box_center;
   for (voxel_index.x() = box_center.x() - box_voxels.x() / 2;
        voxel_index.x() < box_center.x() + std::ceil(box_voxels.x() / 2.0);
@@ -286,8 +291,10 @@ VoxelStatus MapManagerVoxblox<SDFServerType, SDFVoxelType>::getBoxStatusInVoxels
            voxel_index.z() < box_center.z() + std::ceil(box_voxels.z() / 2.0);
            voxel_index.z()++) {
         SDFVoxelType* voxel = sdf_layer_->getVoxelPtrByGlobalIndex(voxel_index);
+        ++n_total;
         if (checkUnknownStatus(voxel)) {
-          if (stop_at_unknown_voxel) {
+          ++n_unknown;
+          if (stop_at_unknown_voxel && !tolerate) {
             return VoxelStatus::kUnknown;
           }
           current_status = VoxelStatus::kUnknown;
@@ -296,6 +303,10 @@ VoxelStatus MapManagerVoxblox<SDFServerType, SDFVoxelType>::getBoxStatusInVoxels
         }
       }
     }
+  }
+  if (tolerate) {
+    return n_unknown > box_unknown_ratio_max_ * n_total ? VoxelStatus::kUnknown
+                                                        : VoxelStatus::kFree;
   }
   return current_status;
 }

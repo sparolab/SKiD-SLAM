@@ -234,6 +234,8 @@ class MapManagerVoxblox {
   // multiplier of a single voxel size to consider as a distance metric for
   // occupancy threshold
   float occupancy_distance_voxelsize_factor_;
+  // Share of unknown voxels a box check tolerates before reporting kUnknown (0 = any unknown voxel).
+  float box_unknown_ratio_max_ = 0.0F;
 
   // Separate object to setup because tsdf_server_ has
   // protected tsdf_integrator_, otherwise could use getConfig()

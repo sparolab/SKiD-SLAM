@@ -10,7 +10,7 @@ docker exec -i "$ISAAC_CT" bash -s <<'IN' >/dev/null 2>&1
 for p in marslab/main.py ros2_side.py; do pkill -9 -f "$p"; done
 IN
 docker exec -i "$JAZZY_CT" bash -s <<'IN' >/dev/null 2>&1
-for p in "ros2 launch" gbplanner_node pci_general_ros_node /ws/nodes/ cl_metrics; do pkill -9 -f "$p"; done
+for p in "ros2 launch" gbplanner_node pci_general_ros_node nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py cl_metrics; do pkill -9 -f "$p"; done
 IN
 sleep 5; rm -f runs/marslab.log
 if [ "$V" = ros1 ]; then

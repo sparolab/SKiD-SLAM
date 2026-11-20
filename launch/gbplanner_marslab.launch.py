@@ -6,8 +6,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-CFG = os.path.join(HERE, '..', 'config', 'gbplanner_ros2')
-NODES = os.path.join(HERE, '..', 'nodes')
+CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'gbplanner_ros2'))
+NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
 
 
 def generate_launch_description():

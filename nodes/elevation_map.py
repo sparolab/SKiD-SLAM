@@ -25,10 +25,26 @@ WORLD, MAXR = gp('world_frame', 'world'), gp('max_range', 40.0)
 N = int(2 * EXT / RES)   # global grid, cell (0,0) at (-EXT,-EXT)
 SUM = np.zeros((N, N), np.float64); CNT = np.zeros((N, N), np.int32)
 G = np.full((N, N), np.inf, np.float32)   # footprint fill for cells never measured
-buf = Buffer(); tfl = TransformListener(buf, node)
+# The listener spins in its own thread so transforms keep arriving while clouds wait for them;
+# clouds whose transform is not there yet are queued, never waited on inside a callback (a blocking
+# lookup on the single-threaded executor starved the listener and dropped every cloud in some runs).
+buf = Buffer(); tfl = TransformListener(buf, node, spin_thread=True)
+from collections import deque
+pending = deque(maxlen=30); dropped = [0]
 def on_pc(m):
-    try: tr = buf.lookup_transform(WORLD, m.header.frame_id, Time.from_msg(m.header.stamp), Duration(seconds=0.5))
-    except Exception as e: node.get_logger().warn(f'tf: {e}', throttle_duration_sec=5.0); return
+    pending.append(m); drain()
+def drain():
+    while pending:
+        m = pending[0]; st = Time.from_msg(m.header.stamp)
+        if buf.can_transform(WORLD, m.header.frame_id, st):
+            pending.popleft(); integrate(m, buf.lookup_transform(WORLD, m.header.frame_id, st))
+        elif (node.get_clock().now() - st).nanoseconds > 2e9:   # transform never came: give up on it
+            pending.popleft(); dropped[0] += 1
+            node.get_logger().warn(f'no tf for a cloud within 2 s ({dropped[0]} dropped)', throttle_duration_sec=5.0)
+        else:
+            return
+node.create_timer(0.05, drain)
+def integrate(m, tr):
     q, t = tr.transform.rotation, tr.transform.translation
     a = np.frombuffer(m.data, np.float32).reshape(-1, m.point_step // 4)[:, :3].astype(np.float64)
     a = a[np.isfinite(a).all(1) & (np.hypot(a[:, 0], a[:, 1]) < MAXR)]

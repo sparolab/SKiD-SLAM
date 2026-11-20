@@ -55,7 +55,12 @@ What you need:
    - Cells under the rover are filled with the rover's own ground height, since the LiDAR never sees them.
    - Gaps between LiDAR rings are filled from at least 2 measured neighbours.
 4. **Final heading.** GBPlanner often picks a nearby viewpoint with a new heading, because the rear 140 deg of the LiDAR is blind. `nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
-5. **ROS 1 build fixes (legacy).**
+5. **Unknown voxels in the collision box.** Ground mode checks a 3.0 x 2.8 x 0.6 m box 0.4-1.0 m above the
+   ground along every edge, and upstream rejects the edge if any of its ~180 voxels is unobserved. From 2.2 m
+   up, the LiDAR leaves that band only about half observed even in view, so almost every edge was rejected
+   and the graph stayed at 1-20 vertices. `map_manager` now has `box_unknown_ratio_max` (default 0 = upstream
+   behaviour); the MarsLab config sets 0.2, so a box passes with at most 20 % unknown voxels and no occupied one.
+6. **ROS 1 build fixes (legacy).**
    - Dependencies are pinned to `packages_exact.repos`, because current `kindr` master needs CMake ≥ 3.28.
    - The build uses the system CMake 3.16.
    - Simulator packages are blacklisted, and `manhole_detector_ros` is left out.
@@ -86,6 +91,30 @@ messages. The algorithm sources are unchanged; only the ROS API is ported:
 
 `tests/gbplanner_seed_ros1.patch` and `tests/gbplanner_state_zero_ros1.patch` apply the same seed hook
 and pitch initialisation to the ROS 1 original (`thirdparty/gbplanner`) for these comparisons.
+
+### Startup reliability (`tests/closed_loop.sh`, fresh MarsLab start each trial)
+
+Three bugs made the early closed-loop runs (ROS 1 and ROS 2 alike) range from 0.3 m to 44 m:
+
+- `stop.sh` matched `/ws/nodes/`, but launch starts the nodes as `/ws/launch/../nodes/...`, so every run left
+  its follower alive. Up to 11 followers published `/rover/cmd_vel` at once. The patterns now name the node
+  files, the launch file normalises the path, and `run.sh` stops leftovers first.
+- `nodes/elevation_map.py` waited for each cloud's transform inside the callback. On the single-threaded
+  executor that starved the TF listener, so in some runs every cloud was dropped and the elevation map stayed
+  empty (97 % of samples failed ground projection). The listener now has its own thread and clouds wait in a queue.
+- The unknown-voxel rejection above.
+
+Fresh starts after the fixes (GT odometry, 150 sim s unless noted):
+
+| Config | Farthest from start | First local graph |
+|---|---|---|
+| Elevation fix only (upstream unknown-voxel rule) | 16.3 / 14.5 / 5.4 m | 7-22 vertices, 76-91 % of edges rejected as unknown |
+| Elevation fix + `box_unknown_ratio_max: 0.2` (default now) | 18.4 / 21.2 / 26.3 m | 400 vertices (cap), 0 % unknown rejections |
+| Same, 250 sim s | 49.3 / 22.0 / 3.8 m (travel 49.8 / 52.4 m) | 400 vertices |
+
+Open issue: in the third 250 s run `/rover/GT_Trajectory` itself jumped (summed travel 43 km while the
+rover stayed within 3.8 m), and the elevation node then lost transforms. `tests/closed_loop_metrics.py` now
+records such jumps (`jumps` in its JSON) instead of adding them to the travel.
 
 ## Current limitations
 
