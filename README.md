@@ -26,7 +26,8 @@ ntnu-arl/adaptive_obb_ros#2.
 | `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
 | `config/odometry/` | sparo-fast-lio settings (odometry integration not tested yet) |
-| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), sparo-kiss-icp, sparo-fast-lio |
+| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio |
+| `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
 | `legacy_ros1/` | ROS 1 original driven through a TCP relay (for comparisons) |
@@ -37,6 +38,7 @@ ntnu-arl/adaptive_obb_ros#2.
 git clone --recursive git@github.com:sparolab/marslab_exploration.git && cd marslab_exploration
 ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac Sim licence; APT_MIRROR=... if needed
 scripts/run.sh                   # MarsLab + ROS 2 GBPlanner stack; starts automatic exploration
+PLANNER=cute scripts/run.sh      # same with CUTE-Planner
 scripts/stop.sh
 ```
 
@@ -117,6 +119,18 @@ Open issue: in 2 of these 6 runs `/rover/GT_Trajectory` itself jittered by sub-m
 articulation's physics pose unchanged, so the rover body itself shakes in the simulation; in the 43 km run the
 rover stayed within 3.8 m and the elevation node lost transforms. Not diagnosed yet.
 `tests/closed_loop_metrics.py` records jumps over 1 m (`jumps` in its JSON) instead of adding them to the travel.
+
+## CUTE-Planner
+
+`thirdparty/CUTE_planner` is sparolab/CUTE_planner on branch `ros2_gbplanner3` (private; cloning needs sparolab
+access): CUTE's changes re-applied on gbplanner3 behind `cute_enable`, plus its height mapping and heuristic
+traversability (`/travel_map`) ported to ROS 2. Its packages share names with `ros2/`, so `setup.sh` builds it in
+a separate workspace `cute_ws`. `config/cute_ros2/` is the MarsLab GBPlanner config with `cute_enable: true` and
+the Perseverance footprint; the traversability thresholds in `heuristic_travel` are still CUTE's lunar values.
+
+First MarsLab trials (GT odometry, fresh start, 250 sim s): farthest from start 25.4 / 39.0 / 26.3 m
+(GBPlanner over five runs: 32-49 m). Not equivalence-tested against the ROS 1 CUTE original: the base moved
+from gbplanner2 to gbplanner3, so only the CUTE functions themselves can be compared.
 
 ## Current limitations
 

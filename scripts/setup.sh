@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # One-time setup: submodules, MarsLab LiDAR patch + Jezero Plain scene, Isaac Sim and ROS 2 Jazzy
-# containers, and the ROS 2 GBPlanner port (ros2/). LEGACY_ROS1=1 also builds the ROS 1 original.
+# containers, the ROS 2 GBPlanner port (ros2/) and CUTE-Planner (thirdparty/CUTE_planner, branch ros2_gbplanner3)
+# in its own workspace cute_ws (same package names as ros2/). LEGACY_ROS1=1 also builds the ROS 1 original.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"; cd "$WS"
 git submodule update --init --recursive
-mkdir -p runs port_ws
+mkdir -p runs port_ws cute_ws
 ln -sfn ../ros2 port_ws/src
+ln -sfn ../thirdparty/CUTE_planner/ros2_ws/src cute_ws/src
 
 # MarsLab: 1.0 m LiDAR min range and 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen).
 git -C thirdparty/MarsLab apply --reverse --check ../../config/marslab/perseverance_lidar.patch 2>/dev/null \
@@ -27,6 +29,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-exte
   ros-jazzy-pcl-ros ros-jazzy-grid-map ros-jazzy-behaviortree-cpp ros-jazzy-interactive-markers \
   ros-jazzy-tf2-geometry-msgs ros-jazzy-tf2-eigen ros-jazzy-cv-bridge >/dev/null
 source /opt/ros/jazzy/setup.bash
-cd /ws/port_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
+cd /ws/port_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+cd /ws/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
 [ "${LEGACY_ROS1:-0}" = 1 ] && bash legacy_ros1/setup_ros1.sh
 echo "Setup done: scripts/run.sh"

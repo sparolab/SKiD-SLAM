@@ -61,3 +61,7 @@
 [submodule "thirdparty/sparo-fast-lio"]
 	path = thirdparty/sparo-fast-lio
 	url = https://github.com/sparolab/sparo-fast-lio.git
+[submodule "thirdparty/CUTE_planner"]
+	path = thirdparty/CUTE_planner
+	url = https://github.com/sparolab/CUTE_planner.git
+	branch = ros2_gbplanner3

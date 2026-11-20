@@ -1,0 +1,21 @@
+# CUTE height mapping on MarsLab (Perseverance). CUTE's moon values except topics/frames.
+height_mapping_local:
+  ros__parameters:
+    node:
+      lidar_topic: "/input_pointcloud"     # self-filtered OS1 cloud from nodes/marslab_adapter.py
+      rgbd_topic: "/sensor_processor/points"
+      pose_update_rate: 15.0
+      map_publish_rate: 15.0
+      remove_backward_points: true
+      debug_mode: false
+    frame_id:
+      robot: "Body_Chassis"
+      map: "world"
+    height_mapper:
+      estimator_type: "KalmanFilter"
+      frame_id: "world"
+      map_length_x: 20.0
+      map_length_y: 20.0
+      grid_resolution: 0.2
+      min_height_threshold: -3.0
+      max_height_threshold: 1.0
