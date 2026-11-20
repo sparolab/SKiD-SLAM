@@ -1,0 +1,13 @@
+diff --git a/configs/robots/perseverance.yaml b/configs/robots/perseverance.yaml
+index 290285c..66576f6 100644
+--- a/configs/robots/perseverance.yaml
++++ b/configs/robots/perseverance.yaml
+@@ -85,7 +85,7 @@ rover:
+       usd_profile: null
+       variant: OS1_REV6_128ch10hz1024res
+     imu:
+-      sampling_frequency_hz: 30
++      sampling_frequency_hz: 60
+       local_translation: [0.0, 0.0, 0.0]
+       local_orientation_rpy_deg: [0.0, 0.0, 0.0]
+       sigma_lin_acc: 0.05

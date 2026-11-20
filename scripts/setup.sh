@@ -14,8 +14,11 @@ ln -sfn ../../thirdparty/sparo-fast-lio/spark_fast_lio odom_ws/src/spark_fast_li
 ln -sfn ../thirdparty/GSAT_Traversability gsat_ws/src
 
 # MarsLab: 1.0 m LiDAR min range and 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen).
-git -C thirdparty/MarsLab apply --reverse --check ../../config/marslab/perseverance_lidar.patch 2>/dev/null \
-  || git -C thirdparty/MarsLab apply ../../config/marslab/perseverance_lidar.patch
+# IMU at 60 Hz (the physics rate; the stock 30 Hz is too sparse for FAST-LIO).
+for P in perseverance_lidar perseverance_imu60; do
+  git -C thirdparty/MarsLab apply --reverse --check ../../config/marslab/$P.patch 2>/dev/null \
+    || git -C thirdparty/MarsLab apply ../../config/marslab/$P.patch
+done
 sed -e 's/headless: false/headless: true/' thirdparty/MarsLab/configs/config.yaml > thirdparty/MarsLab/configs/config_headless.yaml
 SCENE=thirdparty/MarsLab/assets/scene/jezero_plain/jezero_plain.usdz   # from the MarsLab README's scene folder
 [ -f "$SCENE" ] || { mkdir -p "$(dirname "$SCENE")"; curl -L -o "$SCENE" "https://drive.usercontent.google.com/download?id=1T9kq7QLv0lZEskkLRqq-l-FMAhIW66aV&export=download&confirm=t"; }
@@ -35,7 +38,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-exte
 source /opt/ros/jazzy/setup.bash
 cd /ws/port_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 cd /ws/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
-cd /ws/odom_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+cd /ws/odom_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DFASTLIO_GRAVITY_E4=37200   # Mars gravity, matches MarsLab's IMU
 cd /ws/gsat_ws && colcon build --packages-select gsat_ros --cmake-args -DCMAKE_BUILD_TYPE=Release'
 [ "${LEGACY_ROS1:-0}" = 1 ] && bash legacy_ros1/setup_ros1.sh
 echo "Setup done: scripts/run.sh"

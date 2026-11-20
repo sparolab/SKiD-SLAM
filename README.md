@@ -25,11 +25,13 @@ ntnu-arl/adaptive_obb_ros#2.
 | `launch/gbplanner_marslab.launch.py` | Whole stack on MarsLab |
 | `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
+| `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
 | `config/odometry/` | KISS-ICP and sparo-fast-lio settings for `odometry:=kiss|fastlio` |
 | `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`) |
 | `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
+| `tools/odometry/` | Offline odometry check: bag replay into FAST-LIO and KISS-ICP against ground truth |
 | `legacy_ros1/` | ROS 1 original driven through a TCP relay (for comparisons) |
 
 ## Run
@@ -168,7 +170,7 @@ TF world->Body_Chassis, from ground truth or from the estimator (its pose relati
 frame with the known start pose); `/gt_odom` stays ground truth for evaluation. Elevation map, planner and follower
 use `/odom`.
 
-GBPlanner, 250 sim s, Jezero Plain:
+First closed-loop trials (GBPlanner, 250 sim s, Jezero Plain, stock 30 Hz IMU, Earth-gravity FAST-LIO build):
 
 | Odometry | Farthest from start | Position error at the end |
 |---|---|---|
@@ -176,11 +178,24 @@ GBPlanner, 250 sim s, Jezero Plain:
 | KISS-ICP | 9.3 / 6.8 m | 9.6 / 8.1 m (about 100 % of the path; yaw error 63 / 84 deg) |
 | sparo-fast-lio | diverges within 20 s (position error > 17 m) | - |
 
-KISS-ICP barely registers forward motion on the flat, featureless plain (ground-only scans, ~1 cm per scan at the
-rover's speed), so the estimate stays near the start. FAST-LIO: MarsLab's IMU reports Mars gravity (3.7 m/s^2) while
-FAST-LIO fixes 9.81 in the code and in its gravity manifold, which inflates accelerations 2.6x; a compile-time
-gravity option for sparo-fast-lio is prepared but not merged. Even with it, the 30 Hz IMU leaves LiDAR windows
-without IMU samples (scans skipped). Next: raise the MarsLab IMU rate, then retest.
+Two fixes for FAST-LIO:
+- Gravity. MarsLab's IMU reports Mars gravity (3.72 m/s^2). FAST-LIO hard-codes 9.81 in the code and in its
+  gravity manifold and rescales the accelerations to it (2.6x too large). sparo-fast-lio now has a compile-time
+  option; `setup.sh` builds it with `-DFASTLIO_GRAVITY_E4=37200`.
+- IMU rate. At 30 Hz FAST-LIO skipped LiDAR windows without IMU samples (304 in one run).
+  `config/marslab/perseverance_imu60.patch` raises the IMU to the 60 Hz physics rate.
+
+Offline check after both fixes (`tools/odometry/replay.sh`): Main Crater, straight-line route driver
+(`route:=floor`, waypoints 0-4), 184 sim s, 66 m, IMU 60 Hz, LiDAR 30 Hz, bag replayed at 3x.
+
+| Odometry | Position error, RMSE / max | End: position / yaw error | Drift at the end |
+|---|---|---|---|
+| sparo-fast-lio (Mars gravity, 60 Hz IMU) | 0.20 / 0.37 m | 0.24 m / 0.3 deg | 0.4 % |
+| KISS-ICP | 30.9 / 53.8 m | 53.3 m / 60 deg | 82 % |
+
+FAST-LIO now tracks the rover. This run does not separate the two fixes from the change of scene (Main Crater has
+rocks and relief, Jezero Plain is flat). KISS-ICP still drifts about 80 % even with rocks in view, so its setup
+(frames, thresholds) needs a separate look. Next: closed-loop exploration with `odometry:=fastlio`.
 
 ## GSAT traversability
 
@@ -216,7 +231,7 @@ feed its BEV traversability into CUTE's `/travel_map`.
 
 ## Current limitations
 
-- Odometry is ground truth (`/rover/GT_Trajectory`). sparo-kiss-icp / sparo-fast-lio are built in the same Jazzy container but not wired in yet.
+- Odometry defaults to ground truth (`/rover/GT_Trajectory`). `odometry:=fastlio` tracks within 0.4 % offline (see LiDAR odometry); closed-loop exploration with it is not tested yet, and KISS-ICP still drifts.
 - MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000.
 - Only one rover, Perseverance, is tested.
 
