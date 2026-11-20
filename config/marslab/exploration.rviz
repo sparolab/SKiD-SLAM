@@ -1,0 +1,42 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Value: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: LiDAR
+      Style: Points
+      Size (Pixels): 2
+      Topic:
+        Value: /input_pointcloud
+        Reliability Policy: Best Effort
+      Value: true
+    - Class: rviz_default_plugins/Odometry
+      Name: Rover odometry
+      Keep: 1
+      Topic:
+        Value: /gt_odom
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Name: Planned path
+      Topic:
+        Value: /gbplanner_path
+      Value: true
+    - Class: rviz_default_plugins/Image
+      Name: Rover RGB camera
+      Topic:
+        Value: /rover/rgb/image_raw
+        Reliability Policy: Best Effort
+      Transport Hint: raw
+      Value: true
+  Global Options:
+    Fixed Frame: world
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/FocusCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit

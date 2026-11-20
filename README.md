@@ -37,15 +37,27 @@ ntnu-arl/adaptive_obb_ros#2.
 ```bash
 git clone --recursive git@github.com:sparolab/marslab_exploration.git && cd marslab_exploration
 ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac Sim licence; APT_MIRROR=... if needed
-scripts/run.sh                   # MarsLab + ROS 2 GBPlanner stack; starts automatic exploration
-PLANNER=cute scripts/run.sh      # same with CUTE-Planner
-ODOMETRY=kiss scripts/run.sh     # LiDAR odometry instead of ground truth (kiss | fastlio; default gt)
+scripts/run.sh                   # Start automatic exploration with GBPlanner and open RViz
+PLANNER=cute scripts/run.sh      # Start automatic exploration with CUTE-Planner and open RViz
+ODOMETRY=kiss scripts/run.sh     # LiDAR odometry (kiss or fastlio, default gt)
 scripts/stop.sh
 ```
+
+Run the scripts from the same host account. The stack uses that account's numeric user ID so Fast DDS can use shared memory across the containers and the host.
+
+In a graphical session, `run.sh` opens RViz after the planner accepts the automatic exploration request. RViz uses the same ROS domain and displays LiDAR, rover odometry, the planned path, and the RGB camera. The fixed frame is `world`, and the camera uses Best Effort reliability.
+
+```bash
+scripts/run.sh --no-rviz         # Start exploration without opening RViz
+scripts/rviz.sh                  # Open RViz for an already running stack
+```
+
+Closing RViz leaves exploration running. Use `scripts/stop.sh` to stop the stack.
 
 What you need:
 - an RTX GPU with the NVIDIA container runtime;
 - the `nvcr.io/nvidia/isaac-sim:5.1.0` image;
+- ROS 2 Jazzy RViz (`ros-jazzy-rviz2`) on the host to open the GUI;
 - about 1 GB for the Jezero Plain scene, which `setup.sh` downloads from the MarsLab scene folder.
 
 `LEGACY_ROS1=1 scripts/setup.sh` also builds the ROS 1 original (`legacy_ros1/run_ros1.sh` runs it).
@@ -101,7 +113,7 @@ Three bugs made the early closed-loop runs (ROS 1 and ROS 2 alike) range from 0.
 
 - `stop.sh` matched `/ws/nodes/`, but launch starts the nodes as `/ws/launch/../nodes/...`, so every run left
   its follower alive. Up to 11 followers published `/rover/cmd_vel` at once. The patterns now name the node
-  files, the launch file normalises the path, and `run.sh` stops leftovers first.
+  files, the launch file normalises the path, and `run.sh` cleans up orphaned nodes before starting the stack.
 - `nodes/elevation_map.py` waited for each cloud's transform inside the callback. On the single-threaded
   executor that starved the TF listener, so in some runs every cloud was dropped and the elevation map stayed
   empty (97 % of samples failed ground projection). The listener now has its own thread and clouds wait in a queue.

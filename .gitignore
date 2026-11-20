@@ -1,5 +1,6 @@
 runs/
 catkin_ws/
 port_ws/
+cute_ws/
 ros2_ws/
 __pycache__/
