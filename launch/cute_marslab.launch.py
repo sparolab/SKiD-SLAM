@@ -28,19 +28,30 @@ PLANNER_REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplan
 def travel_nodes(context, sim):
     """travel_map for CUTE: heuristic (CUTE's slope / roughness / step height) or gsat (nodes/gsat_travel.py)."""
     travel = LaunchConfiguration('travel').perform(context)
+    # Both write travel_map_raw; nodes/travel_fill.py fills the never-seen cells under the rover -> travel_map.
+    raw = [r for r in PLANNER_REMAPS if r[0] != '/travel_map'] + [('/travel_map', 'travel_map_raw'),
+                                                                   ('travel_map', 'travel_map_raw')]
+    fill = Node(executable='python3', arguments=[os.path.join(NODES, 'travel_fill.py')], name='travel_fill',
+                parameters=[sim], output='screen')
     if travel == 'heuristic':
         return [Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
-                     parameters=[sim], remappings=PLANNER_REMAPS)]
+                     parameters=[sim], remappings=raw), fill]
     if travel != 'gsat':
         raise RuntimeError(f"travel must be heuristic or gsat, got '{travel}'")
+    # GSAT where it has seen the terrain (kept in a world grid), CUTE's heuristic elsewhere.
+    heur = [r for r in PLANNER_REMAPS if r[0] != '/travel_map'] + [('/travel_map', 'travel_map_heuristic')]
     return [
+        Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
+             parameters=[sim], remappings=heur),
         Node(executable='python3', arguments=[os.path.join(NODES, 'gsat_cloud.py')], name='gsat_cloud',
              parameters=[sim], output='screen'),
         # PyTorch lives in its own venv (scripts/setup.sh, GSAT=1); the checkpoint comes from GSAT's train.py.
         Node(executable=LaunchConfiguration('gsat_python').perform(context),
              arguments=[os.path.join(NODES, 'gsat_travel.py')], name='gsat_travel', output='screen',
-             parameters=[sim, {'checkpoint': LaunchConfiguration('gsat_checkpoint').perform(context)}],
-             remappings=PLANNER_REMAPS),
+             parameters=[sim, {'checkpoint': LaunchConfiguration('gsat_checkpoint').perform(context),
+                               'base_topic': 'travel_map_heuristic'}],
+             remappings=raw),
+        fill,
     ]
 
 

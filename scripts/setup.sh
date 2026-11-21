@@ -58,7 +58,8 @@ cd /ws/gsat_ws && colcon build --packages-select gsat_ros --cmake-args -DCMAKE_B
 cd /ws/skid_ws && src/SKiD-SLAM/scripts/build_fastlio.sh'
 # GSAT=1: PyTorch (CPU) venv for nodes/gsat_travel.py (CUTE travel:=gsat); sees the ROS 2 Python packages.
 [ "${GSAT:-0}" = 1 ] && docker exec "$JAZZY_CT" bash -c 'python3 -m venv --system-site-packages /ws/gsat_venv &&
-  /ws/gsat_venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.4.1'
+  /ws/gsat_venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 &&
+  /ws/gsat_venv/bin/pip install -q tqdm'
 # MarsLab run configs per scene: configs/config_headless_<scene>[_fleet<n>].yaml
 docker exec "$JAZZY_CT" python3 /ws/scripts/make_marslab_configs.py
 [ "${LEGACY_ROS1:-0}" = 1 ] && bash legacy_ros1/setup_ros1.sh

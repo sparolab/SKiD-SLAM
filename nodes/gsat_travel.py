@@ -2,13 +2,13 @@
 """ROS 2 (Jazzy): GSAT traversability as CUTE-Planner's travel map (replaces terrain_travel/heuristic_travel).
 
 Inputs (stack namespace): gsat/points (nodes/gsat_cloud.py, Body_Chassis), odom (adapter, world <- Body_Chassis),
-height_mapping/local/map (CUTE's local height map, grid_map in `world`). Every `period` s the latest scan goes through
+base_topic (CUTE's local height map, or heuristic_travel's travel map as the fallback for cells GSAT has not seen). Every `period` s the latest scan goes through
 GSAT's preprocessing (drop points within filter_range m, level with the rover's roll/pitch) and the trained model
 (thirdparty/GSAT_Traversability, checkpoint `checkpoint`), which gives an anomaly distance per 0.15 m BEV cell
 around the rover. travel_map is the height map with its `traversability` layer replaced by
     cost = cost_at_radius * distance / radius      (radius: GSAT's traversable radius from the checkpoint)
-so a cell at GSAT's boundary costs cost_at_radius (CUTE's cute_sample_max_cost is 0.4); cells GSAT did not see
-(no points) keep NaN. CPU inference (PyTorch); without GSAT's compiled voxel op, nodes/gsat_voxel_torch.py stands in.
+so a cell at GSAT's boundary costs cost_at_radius (CUTE's cute_sample_max_cost is 0.4); cells with fewer than
+min_points LiDAR points (unseen, or the sparse far rings, which GSAT reads as anomalies) keep NaN. CPU inference (PyTorch); without GSAT's compiled voxel op, nodes/gsat_voxel_torch.py stands in.
 """
 import os
 import sys
@@ -58,6 +58,12 @@ class GsatTravel(Node):
         self.filter_range = gp('filter_range', 2.5)
         self.cost_at_radius = gp('cost_at_radius', 0.4)
         self.period = gp('period', 1.0)
+        self.near_fill = gp('near_fill', 0.0)
+        self.min_points = gp('min_points', 3)   # sparse far rings read as anomalies: such cells stay unknown
+        # One scan fills only a few % of the height map's cells, so GSAT's costs are kept in a world grid (latest
+        # value per cell) and the travel map is read from it.
+        self.acc_half, self.acc_res = gp('memory_half_size', 200.0), None
+        self.acc = None
         torch.set_num_threads(gp('threads', 4))
         if not os.path.isfile(self.ckpt):
             raise RuntimeError(f'GSAT checkpoint not found: {self.ckpt!r}')
@@ -71,7 +77,10 @@ class GsatTravel(Node):
         self.points, self.pose, self.map_msg = None, None, None
         self.create_subscription(PointCloud2, 'gsat/points', lambda m: setattr(self, 'points', m), qos_profile_sensor_data)
         self.create_subscription(Odometry, 'odom', lambda m: setattr(self, 'pose', m), 10)
-        self.create_subscription(GridMap, 'height_mapping/local/map', lambda m: setattr(self, 'map_msg', m), 1)
+        # Base grid: CUTE's local height map, or a travel map (e.g. heuristic_travel's) whose traversability
+        # layer then fills the cells GSAT has not seen.
+        self.create_subscription(GridMap, gp('base_topic', 'height_mapping/local/map'),
+                                 lambda m: setattr(self, 'map_msg', m), 1)
         self.pub = self.create_publisher(GridMap, 'travel_map', 1)
         self.create_timer(self.period, self.step)
         self.get_logger().info(f'GSAT travel map: {self.ckpt}, radius {self.radius:.3f}')
@@ -93,11 +102,11 @@ class GsatTravel(Node):
         latent, _, _, _ = self.head(layer)
         _, C, H, W = latent.shape
         dist = torch.sqrt(((latent.permute(0, 2, 3, 1).reshape(-1, C) - self.center) ** 2).sum(1) + 1e-6).view(H, W).numpy()
-        seen = np.zeros((H, W), bool)
+        count = np.zeros((H, W), int)
         gx = np.clip(((pts[:, 0] - x0) / self.vox[0]).astype(int), 0, W - 1)
         gy = np.clip(((pts[:, 1] - y0) / self.vox[1]).astype(int), 0, H - 1)
-        seen[gy, gx] = True
-        dist[~seen] = np.nan
+        np.add.at(count, (gy, gx), 1)
+        dist[count < self.min_points] = np.nan
         return dist
 
     def step(self):
@@ -124,8 +133,29 @@ class GsatTravel(Node):
         ix, iy = np.floor((bx - x0) / self.vox[0]).astype(int), np.floor((by - y0) / self.vox[1]).astype(int)
         H, W = dist.shape
         inside = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+        now = np.full((rows, cols), np.nan, np.float32)
+        now[inside] = self.cost_at_radius * dist[iy[inside], ix[inside]] / self.radius
+        if self.acc is None:
+            self.acc_res = res
+            n = int(2 * self.acc_half / res)
+            self.acc = np.full((n, n), np.nan, np.float32)
+        ax = np.floor((wx + self.acc_half) / self.acc_res).astype(int)
+        ay = np.floor((wy + self.acc_half) / self.acc_res).astype(int)
+        ok = (ax >= 0) & (ax < self.acc.shape[0]) & (ay >= 0) & (ay < self.acc.shape[1])
+        fresh = ok & np.isfinite(now)
+        self.acc[ax[fresh], ay[fresh]] = now[fresh]
         cost = np.full((rows, cols), np.nan, np.float32)
-        cost[inside] = self.cost_at_radius * dist[iy[inside], ix[inside]] / self.radius
+        if 'traversability' in g.layers:   # fallback where GSAT has no value
+            base = g.data[g.layers.index('traversability')]
+            cost = np.array(base.data, np.float32).reshape(cols, rows).T.copy()
+        mem = np.full((rows, cols), np.nan, np.float32)
+        mem[ok] = self.acc[ax[ok], ay[ok]]
+        known = np.isfinite(mem)
+        cost[known] = mem[known]
+        # GSAT never sees within filter_range (its training drops the near field, where the rover body is);
+        # such cells without a value from an earlier scan get near_fill instead of the heuristic's.
+        near = (np.hypot(dx, dy) < self.filter_range) & ~known
+        cost[near] = self.near_fill
         out = GridMap()
         out.header, out.info = g.header, g.info
         out.basic_layers, out.outer_start_index, out.inner_start_index = g.basic_layers, g.outer_start_index, g.inner_start_index
