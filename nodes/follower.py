@@ -28,8 +28,8 @@ class Follower(Node):
         self.ARC_ON, self.ARC_OFF, self.ALIGNED = gp('arc_on_rad', 0.2), gp('arc_off_rad', 0.05), gp('aligned_rad', 0.08)
         self.arc, self.turning = 0, False
         self.path, self.goal_yaw, self.pose = [], None, None
-        self.create_subscription(MultiDOFJointTrajectory, '/gbp/trajectory', self.on_traj, 1)
-        self.create_subscription(Odometry, '/odom', self.on_odom, 1)
+        self.create_subscription(MultiDOFJointTrajectory, 'gbp/trajectory', self.on_traj, 1)
+        self.create_subscription(Odometry, 'odom', self.on_odom, 1)
         self.pub = self.create_publisher(Twist, gp('cmd_topic', '/rover/cmd_vel'), 1)
         self.create_timer(0.1, self.step)
 

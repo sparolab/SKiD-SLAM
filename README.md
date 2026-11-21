@@ -263,7 +263,25 @@ Check (Jezero Plain, 0.5 m/s for 25 sim s): `rover2` alone 10.47 m while `rover`
 10.49 m; same as a single rover (10.49 m). Both rovers publish LiDAR, IMU (60 Hz), camera, and GT. With two
 rovers the simulation runs at about 0.23x real time.
 
-Next: one namespaced exploration stack per rover (adapter, FAST-LIO, elevation map, GBPlanner, PCI, follower).
+### One exploration stack per rover
+
+`FLEET=2 scripts/run.sh` starts both rovers and one GBPlanner stack per rover
+(`launch/gbplanner_marslab.launch.py rover:=<rover> ns:=<rover>_explore`). A stack lives in its namespace with
+its own TF tree (`/<ns>/tf`), drives `/<rover>/cmd_vel`, and reads `/<rover>/lidar/points`, `/<rover>/imu`, and
+`/<rover>/GT_Trajectory`; each robot's `world` frame is its own start pose, and the stacks share nothing.
+Without `ns` the topics stay as before (`/odom`, `/input_pointcloud`, ...). Parameter files use `/**/<node>:`
+keys so they also match namespaced nodes; GBPlanner/PCI's absolute topics (`/robot_status`, `/gbplanner_path`,
+`/pci_general/path_following`) are remapped into the namespace. RViz is not opened with `FLEET=2`.
+
+First run (Jezero Plain, FAST-LIO, 250 sim s, no node died):
+
+| Rover | Travel | Farthest from start |
+|---|---|---|
+| `rover` | 154.9 m | 126.8 m |
+| `rover2` | 87.6 m | 74.7 m |
+
+The two rovers head in different directions (`rover` south-east, `rover2` north-east). FAST-LIO's drift on the
+rock-free plain (see LiDAR odometry) applies to each robot; maps are not shared or merged yet.
 
 ## Current limitations
 

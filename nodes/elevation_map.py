@@ -52,7 +52,7 @@ def integrate(m, tr):
     ij = np.floor((w[:, :2] + EXT) / RES).astype(np.int64)
     ok = (ij >= 0).all(1) & (ij < N).all(1)
     np.add.at(SUM, (ij[ok, 0], ij[ok, 1]), w[ok, 2]); np.add.at(CNT, (ij[ok, 0], ij[ok, 1]), 1)
-node.create_subscription(PointCloud2, '/input_pointcloud', on_pc, qos_profile_sensor_data)
+node.create_subscription(PointCloud2, 'input_pointcloud', on_pc, qos_profile_sensor_data)
 pose = [0.0, 0.0]
 FOOT_R, BASE_H = gp('footprint_radius', 2.5), gp('base_height', 0.05)
 def on_odom(o):
@@ -62,7 +62,7 @@ def on_odom(o):
     ii, jj = np.mgrid[ci - k:ci + k + 1, cj - k:cj + k + 1]
     ok = ((ii - ci) ** 2 + (jj - cj) ** 2 <= k * k) & (ii >= 0) & (jj >= 0) & (ii < N) & (jj < N)
     G[ii[ok], jj[ok]] = np.where(np.isfinite(G[ii[ok], jj[ok]]), G[ii[ok], jj[ok]], p.z - BASE_H)
-node.create_subscription(Odometry, '/odom', on_odom, 10)
+node.create_subscription(Odometry, 'odom', on_odom, 10)
 def fill_holes(E, iters=3):
     # Fill isolated empty cells with the mean of valid 8-neighbours (LiDAR rings leave gaps).
     for _ in range(iters):
@@ -72,7 +72,7 @@ def fill_holes(E, iters=3):
         c = sum(W[1 + di:W.shape[0] - 1 + di, 1 + dj:W.shape[1] - 1 + dj] for di in (-1, 0, 1) for dj in (-1, 0, 1) if di or dj)
         fill = ~v & (c >= 2); E[fill] = s[fill] / c[fill]
     return E
-pub = node.create_publisher(GridMap, '/elevation_map', 1)
+pub = node.create_publisher(GridMap, 'elevation_map', 1)
 n = int(2 * HALF / RES)
 def tick():
     cx, cy = (np.round(np.array(pose) / RES) * RES).tolist()

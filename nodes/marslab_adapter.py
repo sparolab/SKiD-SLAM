@@ -45,18 +45,21 @@ class Adapter(Node):
         self.hi = np.array(self.declare_parameter('self_box_hi', [1.4, 1.3, 0.6]).value)
         self.origin = None
         self.source = self.declare_parameter('odom_source', 'gt').value
+        # MarsLab namespace of the rover this stack drives (rover, rover2, ...). Outputs are relative
+        # names, so they land in the stack's namespace (/odom etc. when launched without one).
+        rover = self.declare_parameter('rover', 'rover').value
         self.T0 = None   # world <- Body_Chassis at the first GT sample (estimator mode)
-        self.odom_pub = self.create_publisher(Odometry, '/gt_odom', 10)
-        self.robot_odom_pub = self.create_publisher(Odometry, '/odom', 10)
-        self.pc_pub = self.create_publisher(PointCloud2, '/input_pointcloud', 2)
+        self.odom_pub = self.create_publisher(Odometry, 'gt_odom', 10)
+        self.robot_odom_pub = self.create_publisher(Odometry, 'odom', 10)
+        self.pc_pub = self.create_publisher(PointCloud2, 'input_pointcloud', 2)
         self.tfb, self.stb = TransformBroadcaster(self), StaticTransformBroadcaster(self)
         st = TransformStamped(); st.header.frame_id, st.child_frame_id = self.body, 'lidar_link'
         st.transform.translation.x, st.transform.translation.y, st.transform.translation.z = map(float, self.lidar_xyz)
         st.transform.rotation.w = 1.0; self.stb.sendTransform(st)
-        self.create_subscription(Odometry, '/rover/GT_Trajectory', self.on_gt, 10)
+        self.create_subscription(Odometry, f'/{rover}/GT_Trajectory', self.on_gt, 10)
         if self.source != 'gt':
             self.create_subscription(Odometry, self.source, self.on_est, 10)
-        self.create_subscription(PointCloud2, '/rover/lidar/points', self.on_pc, qos_profile_sensor_data)
+        self.create_subscription(PointCloud2, f'/{rover}/lidar/points', self.on_pc, qos_profile_sensor_data)
 
     def on_gt(self, m):
         p = m.pose.pose.position

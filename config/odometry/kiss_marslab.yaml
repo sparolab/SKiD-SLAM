@@ -1,6 +1,6 @@
 # KISS-ICP on MarsLab Perseverance: self-filtered OS1 cloud (/input_pointcloud, lidar_link), pose of Body_Chassis.
 # Isaac Sim captures each LiDAR message at one instant, so no deskew.
-kiss_icp_node:
+/**/kiss_icp_node:
   ros__parameters:
     base_frame: Body_Chassis
     lidar_odom_frame: kiss_odom

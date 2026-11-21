@@ -1,4 +1,4 @@
-gbplanner_node:
+/**/gbplanner_node:
   ros__parameters:
     RobotParams:
       type: kGroundRobot

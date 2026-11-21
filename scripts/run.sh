@@ -2,6 +2,8 @@
 # Start MarsLab (headless) and the ROS 2 planner stack (adapter, elevation map, planner, PCI,
 # follower), then start exploring and open RViz. PLANNER=cute selects CUTE-Planner.
 # ODOMETRY selects the robot odometry: fastlio (default), gt or kiss.
+# FLEET=2 starts two Perseverance rovers in one world, each with its own GBPlanner stack
+# (namespaces rover_explore and rover2_explore).
 set -euo pipefail
 
 fail() {
@@ -22,7 +24,14 @@ flock -n 9 || fail "MarsLab startup is already in progress."
 docker start "$ISAAC_CT" "$JAZZY_CT" >/dev/null
 docker exec "$JAZZY_CT" test -r "$PLANNER_WS/install/setup.bash" ||
     fail "The $PLANNER workspace has not been built. Run ACCEPT_EULA=Y scripts/setup.sh."
-isaac_process='marslab/main[.]py --config configs/config_headless[.]yaml'
+FLEET=${FLEET:-1}
+case "$FLEET" in
+    1) marslab_config=configs/config_headless.yaml; rovers=(rover) ;;
+    2) marslab_config=configs/config_headless_fleet2.yaml; rovers=(rover rover2)
+       [[ $PLANNER == gbplanner ]] || fail "FLEET=2 supports PLANNER=gbplanner only." ;;
+    *) fail "FLEET must be 1 or 2." ;;
+esac
+isaac_process='marslab/main[.]py --config configs/config_headless'
 planner_process='ros2 launch /ws/launch/(gbplanner|cute)_marslab[.]launch[.]py'
 if docker exec "$ISAAC_CT" pgrep -f "$isaac_process" >/dev/null ||
    docker exec "$JAZZY_CT" pgrep -f "$planner_process" >/dev/null; then
@@ -61,8 +70,8 @@ docker exec -d "${isaac_user[@]}" \
     --workdir /ws/thirdparty/MarsLab \
     "$ISAAC_CT" bash -c '
         exec marslab/isaac_python.sh marslab/main.py \
-            --config configs/config_headless.yaml > /ws/runs/marslab.log 2>&1
-    '
+            --config "$1" > /ws/runs/marslab.log 2>&1
+    ' bash "$marslab_config"
 echo "waiting for MarsLab ..."
 until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do
     sleep 5
@@ -70,26 +79,36 @@ until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do
         fail "MarsLab exited during startup. See runs/marslab.log."
 done
 # GBPlanner warns per sample when something is off; cap the log size.
-rm -f "runs/$PLANNER.log"
-docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-fastlio}" "$JAZZY_CT" bash -c "
-    {
-        $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\"
-    } 2>&1 | head -c 200000000 > '/ws/runs/$PLANNER.log'
-"
+# One stack per rover; with FLEET=2 each runs in its own namespace (topics, TF) and log.
+services=()
+for rover in "${rovers[@]}"; do
+    if [[ $FLEET == 1 ]]; then ns=''; log=$PLANNER.log; else ns=${rover}_explore; log=${PLANNER}_$rover.log; fi
+    rm -f "runs/$log"
+    docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-fastlio}" "$JAZZY_CT" bash -c "
+        {
+            $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ns:=$ns
+        } 2>&1 | head -c 200000000 > '/ws/runs/$log'
+    "
+    services+=("${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning")
+done
 echo "MarsLab is ready; waiting for $PLANNER to initialize ..."
 sleep 20
 # The PCI service can take a while to come up; retry with a timeout instead of blocking forever.
-for i in {1..12}; do
-    docker exec "$JAZZY_CT" pgrep -f "$planner_process" >/dev/null ||
-        fail "$PLANNER exited during startup. See runs/$PLANNER.log."
-    if docker exec "${jazzy_user[@]}" "$JAZZY_CT" bash -c "$ROS2_ENV && timeout 20 ros2 service call /planner_control_interface/std_srvs/automatic_planning std_srvs/srv/Trigger" 2>/dev/null | grep -F "success=True"; then
-        break
-    fi
-    [[ $i != 12 ]] || fail "planner trigger failed; see runs/$PLANNER.log"
-    sleep 5
+for service in "${services[@]}"; do
+    for i in {1..12}; do
+        docker exec "$JAZZY_CT" pgrep -f "$planner_process" >/dev/null ||
+            fail "$PLANNER exited during startup. See runs/$PLANNER*.log."
+        if docker exec "${jazzy_user[@]}" "$JAZZY_CT" bash -c "$ROS2_ENV && timeout 20 ros2 service call $service std_srvs/srv/Trigger" 2>/dev/null | grep -F "success=True"; then
+            break
+        fi
+        [[ $i != 12 ]] || fail "planner trigger failed ($service); see runs/$PLANNER*.log"
+        sleep 5
+    done
 done
 echo "exploring; scripts/stop.sh to stop"
 [[ ${1:-} != --no-rviz ]] || exit 0
+# The RViz layout shows the single-robot topics.
+[[ $FLEET == 1 ]] || { echo "FLEET=$FLEET: RViz is not opened (single-robot layout)."; exit 0; }
 if [[ -z ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
     echo "No graphical session detected. Run scripts/rviz.sh from a desktop terminal."
     exit 0
