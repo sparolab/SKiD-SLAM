@@ -64,7 +64,7 @@ What you need:
 - an RTX GPU with the NVIDIA container runtime;
 - the `nvcr.io/nvidia/isaac-sim:5.1.0` image;
 - ROS 2 Jazzy RViz (`ros-jazzy-rviz2`) on the host to open the GUI;
-- about 1 GB for the Jezero Plain scene, which `setup.sh` downloads from the MarsLab scene folder.
+- about 1.5 GB for the Jezero Plain and Main Crater scenes, which `setup.sh` downloads from the MarsLab scene folder.
 
 `LEGACY_ROS1=1 scripts/setup.sh` also builds the ROS 1 original (`legacy_ros1/run_ros1.sh` runs it).
 
@@ -266,10 +266,11 @@ namespaced).
 
 ```yaml
 extra_rovers:
-  - {namespace: rover2, xy: [0.0, 8.0], yaw_deg: 0.0}   # m from the primary's spawn
+  - {namespace: rover2, xy: [5.0, -30.0], yaw_deg: 180.0}   # m from the primary's spawn
 ```
 
-`setup.sh` writes `configs/config_headless_fleet2.yaml` (two Perseverance rovers, 8 m apart).
+`setup.sh` writes `configs/config_headless_fleet2.yaml`: two Perseverance rovers on Main Crater, 30 m apart and
+facing away (at 8 m side by side, `rover2`'s FAST-LIO locked onto `rover` driving in front of it; see SKiD-SLAM).
 
 Changes inside MarsLab: the loop's per-rover command and publish steps are split out (`_apply_rover_command`,
 `_publish_rover_step`) and run for every rover around a single `world.step`; assembly, post-reset, and the loop

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup: submodules, MarsLab LiDAR patch + Jezero Plain scene, Isaac Sim and ROS 2 Jazzy
+# One-time setup: submodules, MarsLab LiDAR patch + Jezero Plain / Main Crater scenes, Isaac Sim and ROS 2 Jazzy
 # containers, the ROS 2 GBPlanner port (ros2/) and CUTE-Planner (thirdparty/CUTE_planner, branch ros2_gbplanner3)
 # in its own workspace cute_ws (same package names as ros2/). LEGACY_ROS1=1 also builds the ROS 1 original.
 set -euo pipefail
@@ -26,10 +26,13 @@ for P in perseverance_lidar perseverance_imu60 multi_rover; do
     || git -C thirdparty/MarsLab apply ../../config/marslab/$P.patch
 done
 sed -e 's/headless: false/headless: true/' thirdparty/MarsLab/configs/config.yaml > thirdparty/MarsLab/configs/config_headless.yaml
-# Two Perseverance rovers, the second 8 m to the left of the first.
-{ cat thirdparty/MarsLab/configs/config_headless.yaml; cat config/marslab/fleet_2.yaml; } > thirdparty/MarsLab/configs/config_headless_fleet2.yaml
-SCENE=thirdparty/MarsLab/assets/scene/jezero_plain/jezero_plain.usdz   # from the MarsLab README's scene folder
-[ -f "$SCENE" ] || { mkdir -p "$(dirname "$SCENE")"; curl -L -o "$SCENE" "https://drive.usercontent.google.com/download?id=1T9kq7QLv0lZEskkLRqq-l-FMAhIW66aV&export=download&confirm=t"; }
+# Two Perseverance rovers on Main Crater, 30 m apart (fleet_2.yaml).
+{ sed 's#scene/jezero_plain/jezero_plain.usdz#scene/main_crater/main_crater.usdz#' thirdparty/MarsLab/configs/config_headless.yaml; cat config/marslab/fleet_2.yaml; } > thirdparty/MarsLab/configs/config_headless_fleet2.yaml
+# Scenes from the MarsLab README's scene folder: Jezero Plain (single rover), Main Crater (FLEET=2).
+for S in jezero_plain:1T9kq7QLv0lZEskkLRqq-l-FMAhIW66aV main_crater:1xQfSNdATxxLKDnyyQgm2n2u7dTERSIoK; do
+  SCENE=thirdparty/MarsLab/assets/scene/${S%%:*}/${S%%:*}.usdz
+  [ -f "$SCENE" ] || { mkdir -p "$(dirname "$SCENE")"; curl -L -o "$SCENE" "https://drive.usercontent.google.com/download?id=${S#*:}&export=download&confirm=t"; }
+done
 
 docker ps -a --format '{{.Names}}' | grep -qx "$ISAAC_CT" || docker run -d --init --name "$ISAAC_CT" --gpus all --network host --ipc host --user 0:0 \
   --entrypoint bash -e ACCEPT_EULA="${ACCEPT_EULA:?set ACCEPT_EULA=Y after reading the Isaac Sim licence}" -e PRIVACY_CONSENT=Y \
