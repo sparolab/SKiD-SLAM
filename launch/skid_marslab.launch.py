@@ -1,7 +1,7 @@
 """SKiD-SLAM (thirdparty/SKiD-SLAM, FAST-LIO front end) for the MarsLab rovers.
 
 Runs next to the exploration stacks (scripts/run.sh) and reads each rover's FAST-LIO, which the stack
-already runs: <ns>/fastlio/odometry and <ns>/cloud_registered_body. SKiD-SLAM robot names must end in a
+already runs (SOLiD's FAST-LIO SLAM): <ns>/solid/odometry and <ns>/cloud_registered_body. SKiD-SLAM robot names must end in a
 digit, so the MarsLab rovers rover, rover2, ... are rover1, rover2, ... here; rover1 anchors the global map.
 
   ros2 launch launch/skid_marslab.launch.py                       # FLEET=2: rover + rover2
@@ -42,7 +42,7 @@ def robots(context):
                 'save_poses': 'true',
                 'save_dir': LaunchConfiguration('save_dir').perform(context),
                 'frontend': 'fastlio',
-                'fastlio_odom': f'{prefix}/fastlio/odometry',
+                'fastlio_odom': f'{prefix}/solid/odometry',
                 'fastlio_cloud': f'{prefix}/cloud_registered_body',
             }.items()))
     return out

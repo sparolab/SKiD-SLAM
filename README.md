@@ -21,19 +21,21 @@ ntnu-arl/adaptive_obb_ros#2.
 | Path | What |
 |---|---|
 | `ros2/` | ROS 2 port: GBPlanner, planner_common, map_manager, adaptive_obb, PCI, pci_general, voxblox, messages, `ros1_compat`, `mav_msgs` (ethz `ros2`) |
-| `nodes/` | MarsLab adapter, elevation map, pure-pursuit follower (rclpy); `lidar_rt.py` for FAST-LIO input |
+| `nodes/` | MarsLab adapter, elevation map, pure-pursuit follower (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
 | `launch/gbplanner_marslab.launch.py` | Whole stack on MarsLab |
 | `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
 | `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
 | `config/marslab/multi_rover.patch`, `fleet_2.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
-| `config/odometry/` | KISS-ICP and sparo-fast-lio settings for `odometry:=kiss|fastlio` |
-| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`), SKiD-SLAM (`main`) |
-| `launch/skid_marslab.launch.py`, `config/skid/` | SKiD-SLAM map fusion for the rovers (FAST-LIO front end) |
+| `config/fastlio/` | `odometry:=fastlio`: FAST-LIO and SOLiD settings, FAST-LIO patches (Mars gravity, C++17 for Jazzy) |
+| `config/odometry/` | KISS-ICP settings for `odometry:=kiss` |
+| `launch/marslab_odometry.py` | Odometry nodes shared by the GBPlanner and CUTE launch files |
+| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, GSAT_Traversability (`ros2`), SKiD-SLAM (`main`) |
+| `launch/skid_marslab.launch.py`, `config/skid/` | SKiD-SLAM map fusion for the rovers (FAST-LIO front end); SKiD-SLAM's `thirdparty/SOLiD` also provides FAST-LIO + `solid_node` for `odometry:=fastlio` |
 | `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
-| `tools/odometry/` | Offline odometry check: bag replay into FAST-LIO and KISS-ICP against ground truth |
+| `tools/odometry/` | Offline odometry check: bag replay into FAST-LIO + SOLiD and KISS-ICP against ground truth |
 | `legacy_ros1/` | ROS 1 original driven through a TCP relay (for comparisons) |
 
 ## Run
@@ -199,7 +201,22 @@ Offline check after both fixes (`tools/odometry/replay.sh`): Main Crater, straig
 FAST-LIO now tracks the rover; the 60 Hz IMU cuts its error about 5x, but at 30 Hz it does not diverge either.
 KISS-ICP still drifts 60-80 % even with rocks in view, so its setup (frames, thresholds) needs a separate look.
 
-`odometry:=fastlio` with the 60 Hz IMU is now the default (`ODOMETRY=gt` for ground truth). Closed loop on
+### SOLiD's FAST-LIO SLAM (current `odometry:=fastlio`)
+
+`odometry:=fastlio` now runs [SOLiD](https://github.com/sparolab/SOLiD)'s FAST-LIO SLAM, taken from
+`thirdparty/SKiD-SLAM/thirdparty/SOLiD` and built in `skid_ws`: FAST-LIO (ROS 2 branch of hku-mars/FAST_LIO) +
+`solid_node`, which closes the rover's own loops (SOLiD + GICP + iSAM2). The rover drives on `solid_node`'s
+loop-closed pose (`solid/odometry`). sparo-fast-lio is no longer used. Upstream FAST-LIO needs three things on
+MarsLab, all applied by `setup.sh` or the launch file:
+- `config/fastlio/fast_lio_mars_gravity.patch`: gravity 3.72 m/s^2 (code and gravity manifold), as above;
+- `config/fastlio/fast_lio_jazzy_cxx17.patch`: it builds as C++14, Jazzy's rclcpp needs C++17;
+- `nodes/imu_reliable.py`: FAST-LIO subscribes to the IMU as reliable and MarsLab publishes it best effort, so no
+  IMU message arrived until this relay republishes it.
+
+Offline on the same Main Crater bag (`tools/odometry/replay.sh`, 66 m, 60 Hz IMU): FAST-LIO RMSE 0.12 m (max
+0.19 m, 0.2 % drift at the end); `solid_node` gives the same (no revisit on this route).
+
+`odometry:=fastlio` with the 60 Hz IMU is the default (`ODOMETRY=gt` for ground truth). Closed loop on
 Jezero Plain (GBPlanner, 250 sim s, 2 runs) the rover still explored 94 m from the start, but the estimate jumped
 12-13 m within the first 12 s while the rover stood still and ended 129 m off. Likely cause: Jezero Plain has no
 rocks, so the scans show only flat ground and cannot correct horizontal position or yaw; a small gravity-direction
@@ -286,11 +303,12 @@ rock-free plain (see LiDAR odometry) applies to each robot; maps are not shared 
 
 ## SKiD-SLAM: merging the rovers' maps
 
-`thirdparty/SKiD-SLAM` (sparolab/SKiD-SLAM `main`) is SKiD-SLAM v1, run with its FAST-LIO front end
-(`frontend:=fastlio`, node `skid_slam_fastlioMapping`): keyframes and an iSAM2 pose graph on top of FAST-LIO, and
-v1's map fusion (SOLiD descriptors, KISS-Matcher + small_gicp, PCM) unchanged. `setup.sh` builds it in `skid_ws`.
-It reads the FAST-LIO each exploration stack already runs (`/<ns>/fastlio/odometry`,
-`/<ns>/cloud_registered_body`), so FAST-LIO is not run twice.
+`thirdparty/SKiD-SLAM` (sparolab/SKiD-SLAM `main`) is SKiD-SLAM v1 with its FAST-LIO front end
+(`frontend:=fastlio`): per robot SOLiD's FAST-LIO SLAM (FAST-LIO + `solid_node`), and `skid_slam_fastlioKeyframes`
+hands the keyframes to v1's map fusion (SOLiD descriptors, KISS-Matcher + small_gicp, PCM), which is unchanged.
+`setup.sh` builds it in `skid_ws`. On MarsLab the exploration stacks already run FAST-LIO + `solid_node`
+(`odometry:=fastlio`), so SKiD-SLAM reads theirs (`/<ns>/solid/odometry`, `/<ns>/cloud_registered_body`) and
+FAST-LIO runs once per rover.
 
 ```bash
 FLEET=2 scripts/run.sh                       # two rovers exploring
@@ -302,14 +320,18 @@ Robot names: `rover` is `rover1` and `rover2` stays `rover2` (SKiD-SLAM needs a 
 the global map. Settings: `config/skid/marslab.yaml`. Keyframe poses (FAST-LIO, optimized, and in the global map
 once fused) are written to `runs/skid/` on shutdown.
 
-First run (Jezero Plain, 250 sim s): the whole chain runs (keyframes, descriptor exchange, one intra-robot loop
-per robot, no node died), but no inter-robot transform was found: FAST-LIO diverged on the rock-free plain
-(rover1's estimate ended kilometres away, see LiDAR odometry), so the keyframes are not usable. Next: the same on
-Main Crater, where FAST-LIO tracks within 0.4 %.
+Runs (250 sim s, two rovers 8 m apart side by side):
+- Jezero Plain, sparo-fast-lio front end: the chain runs, but FAST-LIO diverged on the rock-free plain, so no
+  inter-robot transform.
+- Main Crater, SOLiD's FAST-LIO SLAM: `rover` tracks within about 2 m over 93 m. `rover2`'s estimate follows
+  `rover`'s path instead of its own (49 m off at the end): at the start `rover` drives away right in front of
+  `rover2`, and `rover2`'s FAST-LIO registers against the moving rover. Map fusion verified 83 loops between the
+  rovers, but only 3 were mutually consistent (PCM), and no transform was published. The rovers see each other
+  (they are physical objects in the scene); next: start them apart.
 
 ## Current limitations
 
-- Odometry defaults to FAST-LIO (60 Hz IMU). It tracks within 0.4 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry); KISS-ICP drifts in both.
+- Odometry defaults to SOLiD's FAST-LIO SLAM (60 Hz IMU). It tracks within 0.2 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry); KISS-ICP drifts in both. A rover that drives through another rover's view can derail that rover's FAST-LIO (see SKiD-SLAM).
 - MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000.
 - Only one rover, Perseverance, is tested.
 

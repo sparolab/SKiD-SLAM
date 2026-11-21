@@ -9,10 +9,13 @@ from launch.actions import DeclareLaunchArgument, GroupAction, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, PushRosNamespace, SetRemap
 
+import sys
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from marslab_odometry import odometry_nodes  # noqa: E402
+
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'gbplanner_ros2'))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
-ODOM_CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'odometry'))
 # Absolute names inside GBPlanner / PCI, kept per stack.
 PLANNER_REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplanner_path'),
                   ('/pci_general/path_following', 'pci_general/path_following')]
@@ -26,19 +29,8 @@ def stack(context):
     py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(NODES, name)], name=name[:-3],
                                        parameters=[sim] + ([extra] if extra else []), output='screen')
     # The adapter publishes odom + TF world->Body_Chassis from ground truth or from the estimator's odometry.
-    nodes = [py('marslab_adapter.py', {'rover': rover,
-                                       'odom_source': {'gt': 'gt', 'kiss': 'kiss/odometry', 'fastlio': 'fastlio/odometry'}[src]})]
-    if src == 'fastlio':
-        # IMU at the Body_Chassis origin, so FAST-LIO's IMU pose is the body pose relative to its start.
-        nodes += [py('lidar_rt.py', {'output': f'/{rover}/lidar/points_rt'}),
-                  Node(package='spark_fast_lio', executable='spark_lio_mapping', name='lio_mapping', output='screen',
-                       parameters=[os.path.join(ODOM_CFG, 'fastlio_marslab.yaml'), sim],
-                       remappings=[('lidar', f'/{rover}/lidar/points_rt'), ('imu', f'/{rover}/imu'),
-                                   ('odometry', 'fastlio/odometry')])]
-    elif src == 'kiss':
-        nodes.append(Node(package='kiss_icp', executable='kiss_icp_node', name='kiss_icp_node', output='screen',
-                          parameters=[os.path.join(ODOM_CFG, 'kiss_marslab.yaml'), sim],
-                          remappings=[('pointcloud_topic', 'input_pointcloud')]))
+    source, odom_nodes = odometry_nodes(src, rover, sim)
+    nodes = [py('marslab_adapter.py', {'rover': rover, 'odom_source': source})] + odom_nodes
     nodes += [
         py('elevation_map.py'),
         Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
