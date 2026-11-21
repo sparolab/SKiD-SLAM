@@ -1,4 +1,3 @@
-# Two rovers 8 m apart side by side (the first FLEET=2 layout). Jezero Plain is rock-free and flat: FAST-LIO
-# degenerates here (README, LiDAR odometry).
+# FLEET=2: rover2 of fleet_3.yaml (spawns: marslab.yaml).
 extra_rovers:
-  - {namespace: rover2, xy: [0.0, 8.0], yaw_deg: 0.0}
+  - {namespace: rover2, xy: [-8.0, 24.0], yaw_deg: -72.0}

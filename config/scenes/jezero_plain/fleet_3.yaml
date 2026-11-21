@@ -1,0 +1,10 @@
+# FLEET=3 (spawns: marslab.yaml).
+extra_rovers:
+  - {namespace: rover2, xy: [-8.0, 24.0], yaw_deg: -72.0}
+  - {namespace: rover3, xy: [8.0, -24.0], yaw_deg: 108.0}
+# Every rover: small camera and no 2-D LiDAR (as in main_crater/fleet_3.yaml).
+rover:
+  sensors:
+    camera:
+      resolution: [160, 120]
+    lidar_2d: null

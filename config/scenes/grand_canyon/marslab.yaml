@@ -1,3 +1,11 @@
 # MarsLab settings for this scene, merged over configs/config.yaml by scripts/make_marslab_configs.py.
+# Rover spawns picked from the scene mesh (GT terrain): the flattest patch within 300 m of the DEM centre, 260 m north of it (most of the scene is 15-30 deg).
+# Each spawn has slope <= 9 deg within 4 m; the three are 26-49 m apart with mutual line of
+# sight at LiDAR height and face the middle of the group. extra_rovers xy (fleet_<n>.yaml) is relative to rover.
 scene:
   usdz_path: ../assets/scene/grand_canyon/grand_canyon.usdz
+rover:
+  spawn:
+    mode: dem_relative
+    xy: [118.0, 262.0]
+    orientation_rpy: [0.0, 0.0, 2.5133]   # 144 deg

@@ -25,9 +25,10 @@ PLANNER_REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplan
                   ('/height_mapping/local/map', 'height_mapping/local/map'), ('/travel_map', 'travel_map')]
 
 
-def travel_nodes(context, sim):
+def travel_nodes(context, sim, scene):
     """travel_map for CUTE: heuristic (CUTE's slope / roughness / step height) or gsat (nodes/gsat_travel.py)."""
     travel = LaunchConfiguration('travel').perform(context)
+    heur_cfg = merged(os.path.join(CFG, 'heuristic_travel.yaml'), scene, 'heuristic_travel.yaml')
     # Both write travel_map_raw; nodes/travel_fill.py fills the never-seen cells under the rover -> travel_map.
     raw = [r for r in PLANNER_REMAPS if r[0] != '/travel_map'] + [('/travel_map', 'travel_map_raw'),
                                                                    ('travel_map', 'travel_map_raw')]
@@ -35,24 +36,37 @@ def travel_nodes(context, sim):
                 parameters=[sim], output='screen')
     if travel == 'heuristic':
         return [Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
-                     parameters=[sim], remappings=raw), fill]
+                     parameters=[sim, heur_cfg], remappings=raw), fill]
     if travel != 'gsat':
         raise RuntimeError(f"travel must be heuristic or gsat, got '{travel}'")
     # GSAT where it has seen the terrain (kept in a world grid), CUTE's heuristic elsewhere.
     heur = [r for r in PLANNER_REMAPS if r[0] != '/travel_map'] + [('/travel_map', 'travel_map_heuristic')]
     return [
         Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
-             parameters=[sim], remappings=heur),
+             parameters=[sim, heur_cfg], remappings=heur),
         Node(executable='python3', arguments=[os.path.join(NODES, 'gsat_cloud.py')], name='gsat_cloud',
              parameters=[sim], output='screen'),
         # PyTorch lives in its own venv (scripts/setup.sh, GSAT=1); the checkpoint comes from GSAT's train.py.
         Node(executable=LaunchConfiguration('gsat_python').perform(context),
              arguments=[os.path.join(NODES, 'gsat_travel.py')], name='gsat_travel', output='screen',
-             parameters=[sim, {'checkpoint': LaunchConfiguration('gsat_checkpoint').perform(context),
+             parameters=[sim, merged(os.path.join(CFG, '..', 'gsat', 'gsat_travel.yaml'), scene, 'gsat_travel.yaml'),
+                         {'checkpoint': gsat_checkpoint(context, scene),
                                'base_topic': 'travel_map_heuristic'}],
              remappings=raw),
         fill,
     ]
+
+
+def gsat_checkpoint(context, scene):
+    """gsat_checkpoint, or by default the scene's own model (runs/gsat/marslab_<scene>.pth), else Main Crater's."""
+    ck = LaunchConfiguration('gsat_checkpoint').perform(context)
+    if ck:
+        return ck
+    for s in (scene, 'main_crater'):
+        ck = f'/ws/runs/gsat/marslab_{s}.pth'
+        if os.path.isfile(ck):
+            return ck
+    return ck
 
 
 def stack(context):
@@ -70,7 +84,7 @@ def stack(context):
         Node(package='height_mapping', executable='height_mapping_node', name='height_mapping_local', output='screen',
              parameters=[merged(os.path.join(CFG, 'height_mapping.yaml'), scene, 'height_mapping.yaml'), sim],
              remappings=PLANNER_REMAPS),
-    ] + travel_nodes(context, sim) + [
+    ] + travel_nodes(context, sim, scene) + [
         Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
              parameters=[sim, merged(os.path.join(CFG, 'gbplanner_config.yaml'), scene, 'cute.yaml'),
                          os.path.join(CFG, 'voxblox_config.yaml'),
@@ -95,7 +109,8 @@ def generate_launch_description():
         DeclareLaunchArgument('ns', default_value='', description='namespace of this stack (empty: single robot)'),
         DeclareLaunchArgument('scene', default_value=DEFAULT_SCENE, description='settings from config/scenes/<scene>/'),
         DeclareLaunchArgument('travel', default_value='heuristic', description='travel map: heuristic | gsat'),
-        DeclareLaunchArgument('gsat_checkpoint', default_value='/ws/runs/gsat/marslab_main_crater.pth'),
+        DeclareLaunchArgument('gsat_checkpoint', default_value='',
+                              description='GSAT model; default runs/gsat/marslab_<scene>.pth, else main_crater'),
         DeclareLaunchArgument('gsat_python', default_value='/ws/gsat_venv/bin/python3'),
         OpaqueFunction(function=stack),
     ])

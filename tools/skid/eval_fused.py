@@ -1,7 +1,8 @@
 """SKiD-SLAM fused keyframes vs MarsLab GT.
 usage: python3 eval_fused.py runs/skid_TAG runs/kf_TAG.npz [out.png]
 robot0 = rover (its keyframes are the global frame), robot<i>_keyframes_map.txt for the others (TUM). GT comes
-from tools/skid/kf_recorder.py (MarsLab world, whose origin is rover's start). Also fits each robot's own
+from tools/skid/kf_recorder.py (MarsLab world), expressed in rover's first recorded pose (x, y, yaw), the frame
+robot0's keyframes start in, so scenes whose spawn is not the world origin compare the same way. Also fits each robot's own
 keyframes to GT (2-D rigid) to separate odometry error from the fused transform's error."""
 import sys
 import numpy as np
@@ -22,11 +23,21 @@ def fit(A, B):
     return R, cb - R @ ca
 
 
+g0 = kf[f'{rovers[0]}_gt'][0]
+qx, qy, qz, qw = g0[3:7]
+yaw0 = np.arctan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz))
+R0 = np.array([[np.cos(yaw0), np.sin(yaw0)], [-np.sin(yaw0), np.cos(yaw0)]])   # world -> rover start
+
+
+def gt_xy(r):
+    return (kf[f'{r}_gt'][:, :2] - g0[:2]) @ R0.T
+
+
 curves = []
 for i, r in enumerate(rovers):
     if f'{r}_t' not in kf.files or not len(kf[f'{r}_t']):
         continue
-    t, g = kf[f'{r}_t'], kf[f'{r}_gt'][:, :2]
+    t, g = kf[f'{r}_t'], gt_xy(r)
     try:
         own = np.loadtxt(f'{skid}/robot{i}_keyframes.txt', ndmin=2)
         fused = own if i == 0 else np.loadtxt(f'{skid}/robot{i}_keyframes_map.txt', ndmin=2)

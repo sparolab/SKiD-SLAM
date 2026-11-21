@@ -1,3 +1,11 @@
 # MarsLab settings for this scene, merged over configs/config.yaml by scripts/make_marslab_configs.py.
+# Rover spawns picked from the scene mesh (GT terrain): the flat ground south-east of the habitat (buildings at x 0..79, y 115..231), so the rovers see it.
+# Each spawn has slope <= 3 deg within 4 m; the three are 25-50 m apart with mutual line of
+# sight at LiDAR height and face the middle of the group. extra_rovers xy (fleet_<n>.yaml) is relative to rover.
 scene:
   usdz_path: ../assets/scene/mars_base/mars_base.usdz
+rover:
+  spawn:
+    mode: dem_relative
+    xy: [60.0, 95.0]
+    orientation_rpy: [0.0, 0.0, 2.042]   # 117 deg

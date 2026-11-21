@@ -9,6 +9,8 @@ the base file and returns the path of the merged file (or the base file when the
     fast_lio.yaml, solid.yaml      odometry (config/fastlio/)
     gbplanner.yaml, pci.yaml       GBPlanner (config/gbplanner_ros2/)
     cute.yaml, height_mapping.yaml CUTE-Planner (config/cute_ros2/)
+    heuristic_travel.yaml          CUTE heuristic traversability thresholds (config/cute_ros2/)
+    gsat_travel.yaml               GSAT travel map (config/gsat/); model runs/gsat/marslab_<scene>.pth
     skid.yaml                      SKiD-SLAM (config/skid/marslab.yaml)
     routes.yaml                    fixed routes (GSAT collection, tools/skid)
 """
