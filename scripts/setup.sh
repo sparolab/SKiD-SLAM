@@ -18,16 +18,20 @@ FASTLIO=thirdparty/SKiD-SLAM/thirdparty/SOLiD/thirdparty/FAST_LIO_ROS2
 git -C "$FASTLIO" apply --reverse --check "$WS/config/fastlio/fast_lio_mars_gravity.patch" 2>/dev/null \
   || git -C "$FASTLIO" apply "$WS/config/fastlio/fast_lio_mars_gravity.patch"
 
-# MarsLab: 1.0 m LiDAR min range and 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen).
-# IMU at 60 Hz (the physics rate; the stock 30 Hz is too sparse for FAST-LIO).
+# MarsLab: LiDAR 1.0 m min range, 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen) and
+# 360 deg horizontal FOV (the stock 220 deg leaves the rear blind). IMU at 60 Hz (the physics rate; the stock
+# 30 Hz is too sparse for FAST-LIO). Both patch the stock perseverance.yaml, so it is reset first.
 # multi_rover: extra_rovers in the config spawns more rovers into the same world (/rover2/..., ...).
+git -C thirdparty/MarsLab checkout -- configs/robots/perseverance.yaml
 for P in perseverance_lidar perseverance_imu60 multi_rover; do
   git -C thirdparty/MarsLab apply --reverse --check ../../config/marslab/$P.patch 2>/dev/null \
     || git -C thirdparty/MarsLab apply ../../config/marslab/$P.patch
 done
 sed -e 's/headless: false/headless: true/' thirdparty/MarsLab/configs/config.yaml > thirdparty/MarsLab/configs/config_headless.yaml
-# Two Perseverance rovers on Main Crater, 30 m apart (fleet_2.yaml).
-{ sed 's#scene/jezero_plain/jezero_plain.usdz#scene/main_crater/main_crater.usdz#' thirdparty/MarsLab/configs/config_headless.yaml; cat config/marslab/fleet_2.yaml; } > thirdparty/MarsLab/configs/config_headless_fleet2.yaml
+# Two or three Perseverance rovers on Main Crater, 30 m apart (fleet_2.yaml, fleet_3.yaml).
+for N in 2 3; do
+  { sed 's#scene/jezero_plain/jezero_plain.usdz#scene/main_crater/main_crater.usdz#' thirdparty/MarsLab/configs/config_headless.yaml; cat config/marslab/fleet_$N.yaml; } > thirdparty/MarsLab/configs/config_headless_fleet$N.yaml
+done
 # Scenes from the MarsLab README's scene folder: Jezero Plain (single rover), Main Crater (FLEET=2).
 for S in jezero_plain:1T9kq7QLv0lZEskkLRqq-l-FMAhIW66aV main_crater:1xQfSNdATxxLKDnyyQgm2n2u7dTERSIoK; do
   SCENE=thirdparty/MarsLab/assets/scene/${S%%:*}/${S%%:*}.usdz

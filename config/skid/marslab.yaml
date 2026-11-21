@@ -95,18 +95,17 @@
       globalMapVisualizationRate: 1.0               # Hz, global map publishing rate
       globalMapVisualizationRawRange: 40.0          # meters, raw points kept per keyframe in the visualized map (0: all)
 
-    fastlio:                              # skid_slam_fastlioMapping (FAST-LIO front end)
+    fastlio:                              # skid_slam_fastlioKeyframes (FAST-LIO front end)
       odom_topic: "fastlio/odometry"       # set per robot by launch/skid_marslab.launch.py
       cloud_topic: "cloud_registered_body"
       keyframe_dist: 2.0                  # new keyframe after this much motion [m] ...
       keyframe_angle: 0.3                 # ... or rotation [rad]
-      submap_dist: 10.0                   # keyframe cloud = scans of the last this many m of path
+      submap_dist: 2.0                    # registration cloud = scans of the last this many m of path
+      lidar_offset: [0.45, 0.25, 2.2]     # LiDAR in FAST-LIO's body frame (descriptor scan is centered here)
       scan_voxel: 0.2
       feature_voxel: 0.4                  # cloud shared with the other robots (registration)
       crop_range: 60.0
       map_voxel: 0.5
-      odom_sigma_t: 0.05                  # FAST-LIO odometry between keyframes
-      odom_sigma_r: 0.005
 
     mapfusion:
       robot_initial: robot0               # robot whose odom frame anchors the global map
@@ -114,20 +113,21 @@
       frame: "base_link"
       local_topic: "skid_slam/mapping/cloud_info"
       loop_frame_threshold: 10            # keyframes between two loops used as an intra-robot constraint
+      use_latest_transform: true         # the default averages every estimate so far, early few-loop ones included
 
       solid:                              # SOLiD descriptor
         num_range: 40
         num_angle: 60
         num_height: 64
         min_range: 0.0
-        max_range: 40.0
-        fov_up: 45.0
+        max_range: 80.0                   # crater walls are visible far beyond 40 m
+        fov_up: 20.0                      # nothing above about +20 deg is hit (sky)
         fov_down: -45.0
         voxel_size: 0.0                   # <= 0 disables downsampling
 
       retrieval:
         num_nearest: 30                   # KD-tree candidates
-        num_candidates: 1                 # candidates passed to registration
+        num_candidates: 5                 # candidates passed to registration (registration decides, see min_kiss_inliers)
         loop_threshold: 0.5              # max SOLiD distance (1 - cosine similarity)
         use_position_search: false        # fall back to position search once robots are aligned
         position_search_radius_this: 5.0
@@ -135,6 +135,7 @@
 
       registration:
         voxel_size: 0.75
+        submap_keyframes: 11              # registration on submaps of 11 keyframes (+-5, about +-10 m)
         use_kiss_matcher: true            # false: small_gicp only (no global registration)
         kiss_matcher:
           normal_radius_gain: 3.5
@@ -152,6 +153,9 @@
           max_correspondence_distance: 1.0
         fitness_threshold: 1.2           # accept a loop if fitness score is below this
         fitness_max_distance: 100.0
+        min_overlap: 0.0                  # ground dominates the overlap ratio: no discrimination on MarsLab
+        require_kiss_valid: false         # KISS-Matcher reports 'valid' for ~1/3 of wrong pairs on MarsLab
+        min_kiss_inliers: 30              # MarsLab route run r1: true pairs median 69 inliers, wrong pairs 0 (p95 2)
 
       pcm:                                # pairwise consistency maximization
         enable: true

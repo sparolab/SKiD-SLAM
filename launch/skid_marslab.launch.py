@@ -5,6 +5,7 @@ already runs (SOLiD's FAST-LIO SLAM): <ns>/solid/odometry and <ns>/cloud_registe
 number and robot0 anchors the global map, so the MarsLab rovers rover, rover2, ... are robot0, robot1, ... here.
 
   ros2 launch launch/skid_marslab.launch.py                       # FLEET=2: rover + rover2
+  ros2 launch launch/skid_marslab.launch.py rovers:=rover,rover2,rover3   # FLEET=3
   ros2 launch launch/skid_marslab.launch.py rovers:=rover ns:=''  # one rover, stack without namespace
 """
 import os

@@ -9,8 +9,9 @@ index 290285c..31e9ae6 100644
 -      range_min: 3.5
 +      range_min: 1.0
        range_max: 200.0
-       horizontal_fov_deg: 220.0
+-      horizontal_fov_deg: 220.0
 -      vertical_fov_deg: 45.0
++      horizontal_fov_deg: 360.0
 +      vertical_fov_deg: 90.0
        rotation_rate_hz: 30.0
        profile_name: OS1

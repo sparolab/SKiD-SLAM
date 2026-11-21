@@ -3,7 +3,7 @@
 
 GSAT stores each scan with the robot pose and later projects the future trajectory into the scan, so the
 cloud must be in the frame the odometry describes (Body_Chassis), and its z range is about +-2 m around it.
-The MarsLab LiDAR is a fixed 220 deg forward field of view at 30 Hz, so one message is one scan."""
+The MarsLab LiDAR (360 deg, perseverance_lidar.patch) captures a frame at 30 Hz, so one message is one scan."""
 import numpy as np, rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data

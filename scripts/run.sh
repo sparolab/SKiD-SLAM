@@ -2,8 +2,8 @@
 # Start MarsLab (headless) and the ROS 2 planner stack (adapter, elevation map, planner, PCI,
 # follower), then start exploring and open RViz. PLANNER=cute selects CUTE-Planner.
 # ODOMETRY selects the robot odometry: fastlio (default), gt or kiss.
-# FLEET=2 starts two Perseverance rovers in one world, each with its own GBPlanner stack
-# (namespaces rover_explore and rover2_explore).
+# FLEET=2 (or 3) starts two (three) Perseverance rovers in one world, each with its own GBPlanner stack
+# (namespaces <rover>_explore).
 set -euo pipefail
 
 fail() {
@@ -27,9 +27,13 @@ docker exec "$JAZZY_CT" test -r "$PLANNER_WS/install/setup.bash" ||
 FLEET=${FLEET:-1}
 case "$FLEET" in
     1) marslab_config=configs/config_headless.yaml; rovers=(rover) ;;
-    2) marslab_config=configs/config_headless_fleet2.yaml; rovers=(rover rover2)
-       [[ $PLANNER == gbplanner ]] || fail "FLEET=2 supports PLANNER=gbplanner only." ;;
-    *) fail "FLEET must be 1 or 2." ;;
+    2) marslab_config=configs/config_headless_fleet2.yaml; rovers=(rover rover2) ;;
+    3) marslab_config=configs/config_headless_fleet3.yaml; rovers=(rover rover2 rover3) ;;
+    *) fail "FLEET must be 1, 2 or 3." ;;
+esac
+case "$FLEET" in
+    1) ;;
+    *) [[ $PLANNER == gbplanner ]] || fail "FLEET=$FLEET supports PLANNER=gbplanner only." ;;
 esac
 isaac_process='marslab/main[.]py --config configs/config_headless'
 planner_process='ros2 launch /ws/launch/(gbplanner|cute)_marslab[.]launch[.]py'
@@ -79,7 +83,7 @@ until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do
         fail "MarsLab exited during startup. See runs/marslab.log."
 done
 # GBPlanner warns per sample when something is off; cap the log size.
-# One stack per rover; with FLEET=2 each runs in its own namespace (topics, TF) and log.
+# One stack per rover; with FLEET>1 each runs in its own namespace (topics, TF) and log.
 services=()
 for rover in "${rovers[@]}"; do
     if [[ $FLEET == 1 ]]; then ns=''; log=$PLANNER.log; else ns=${rover}_explore; log=${PLANNER}_$rover.log; fi

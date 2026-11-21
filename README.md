@@ -24,9 +24,9 @@ ntnu-arl/adaptive_obb_ros#2.
 | `nodes/` | MarsLab adapter, elevation map, pure-pursuit follower (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
 | `launch/gbplanner_marslab.launch.py` | Whole stack on MarsLab |
 | `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
-| `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
+| `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m, vertical FOV 90 deg, horizontal FOV 360 deg |
 | `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
-| `config/marslab/multi_rover.patch`, `fleet_2.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
+| `config/marslab/multi_rover.patch`, `fleet_2.yaml`, `fleet_3.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
 | `config/fastlio/` | `odometry:=fastlio`: FAST-LIO and SOLiD settings, Mars gravity patch for FAST-LIO |
 | `config/odometry/` | KISS-ICP settings for `odometry:=kiss` |
 | `launch/marslab_odometry.py` | Odometry nodes shared by the GBPlanner and CUTE launch files |
@@ -36,6 +36,7 @@ ntnu-arl/adaptive_obb_ros#2.
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
 | `tools/odometry/` | Offline odometry check: bag replay into FAST-LIO + SOLiD and KISS-ICP against ground truth |
+| `tools/skid/`, `launch/odom_marslab.launch.py` | SKiD-SLAM check: three rovers on fixed routes (`nodes/route_drive.py`), keyframe recorder, fused-vs-GT evaluation |
 | `legacy_ros1/` | ROS 1 original driven through a TCP relay (for comparisons) |
 
 ## Run
@@ -75,7 +76,7 @@ What you need:
 3. **Ground mode needs `/elevation_map`.** `nodes/elevation_map.py` keeps the mean LiDAR z per 0.5 m cell (the minimum underestimates ground on slopes and puts the collision box into the terrain).
    - Cells under the rover are filled with the rover's own ground height, since the LiDAR never sees them.
    - Gaps between LiDAR rings are filled from at least 2 measured neighbours.
-4. **Final heading.** GBPlanner often picks a nearby viewpoint with a new heading, because the rear 140 deg of the LiDAR is blind. `nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
+4. **Final heading.** With the stock 220 deg LiDAR (rear 140 deg blind) GBPlanner often picked a nearby viewpoint with a new heading; the patch now makes the LiDAR 360 deg. `nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
 5. **Unknown voxels in the collision box.** Ground mode checks a 3.0 x 2.8 x 0.6 m box 0.4-1.0 m above the
    ground along every edge, and upstream rejects the edge if any of its ~180 voxels is unobserved. From 2.2 m
    up, the LiDAR leaves that band only about half observed even in view, so almost every edge was rejected
@@ -233,7 +234,7 @@ Collection: `ros2 launch launch/gsat_collect.launch.py scene:=main_crater route:
 
 - `nodes/gsat_cloud.py`: adapter cloud (lidar_link) -> Body_Chassis frame, cropped to 15 m, `/gsat/points`. GSAT pairs
   each scan with the odometry pose and projects the future path into it, so both must be in the same frame; the
-  ground is then at z ~ 0, inside GSAT's +-2 m range. The MarsLab LiDAR is a fixed 220 deg forward FOV at 30 Hz.
+  ground is then at z ~ 0, inside GSAT's +-2 m range. The MarsLab LiDAR (360 deg since the patch) captures a frame at 30 Hz.
 - `nodes/route_drive.py`: drives a waypoint route (`config/gsat/routes_<scene>.yaml`) on GT at a steady 0.6 m/s, turns
   in place and drives straight (see the steering note above), and backs out of rocks (stall or turn timeout).
   The main_crater routes were planned with A* around the scene's 15.7k rock instances (`/World/Rocks/Instancer`,
@@ -336,6 +337,20 @@ Runs (250 sim s, two rovers 8 m apart side by side):
   consistent). `rover2`'s keyframes in the fused frame (`rover`'s start) are within RMSE 1.41 m (max 2.08 m) of
   ground truth; its start is placed at (3.0, -29.6) m, 177 deg against the true (5.0, -30.0) m, 180 deg.
 
+Three rovers on fixed, overlapping routes (`tools/skid/route_run.sh`: `FLEET=3`, `nodes/route_drive.py` on
+ground truth, `launch/odom_marslab.launch.py` per rover, 360 deg LiDAR). Map fusion was wrong by 70-200 m in
+three-rover exploration runs; the causes and fixes (SKiD-SLAM `main`, settings in `config/skid/marslab.yaml`):
+- Loop check. The fitness score passed every wrong pair and KISS-Matcher called a third of them valid; its final
+  inlier count separates them (true pairs median 69, wrong pairs 0, 95th percentile 2), so loops need 30
+  (`min_kiss_inliers`). With places that do not overlap, SOLiD still returns a top candidate at similarity 0.99+.
+- Map fusion broadcast an identity robot-to-robot transform when PCM held a single loop for a pair; with three
+  robots this pulled `robot1`'s transform from 179 deg to 110 deg (fixed upstream).
+- Registration on centred submaps of 11 keyframes; up to 5 SOLiD candidates per keyframe.
+
+Result (`r5`, about 700 sim s, 88 / 91 / 130 keyframes): fused keyframes vs ground truth RMSE 0.42 / 0.68 /
+0.67 m (`rover` / `rover2` / `rover3`), the same as each rover's own FAST-LIO after a best rigid fit (0.41 / 0.68
+/ 0.69 m); the estimated starts are within 0.2 m and 0.5 deg. Evaluate with `tools/skid/eval_fused.py`.
+
 ## Current limitations
 
 - Odometry defaults to SOLiD's FAST-LIO SLAM (60 Hz IMU). It tracks within 0.2 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry); KISS-ICP drifts in both. A rover that drives through another rover's view can derail that rover's FAST-LIO (see SKiD-SLAM).
@@ -345,7 +360,7 @@ Runs (250 sim s, two rovers 8 m apart side by side):
 ## Available in MarsLab
 
 - **Rovers:**
-  - Perseverance: 3D LiDAR (Ouster OS1-128 profile, 220 deg horizontal), 2D LiDAR, RGB/depth.
+  - Perseverance: 3D LiDAR (Ouster OS1-128 profile, 220 deg horizontal; 360 deg with our patch), 2D LiDAR, RGB/depth.
   - Curiosity (16 cameras), Opportunity and Spirit (8 cameras each): no LiDAR in the stock profiles.
 - **Sensors:** RGB, depth, camera point cloud, 2D/3D LiDAR, IMU (raw/noisy), wheel odometry, ground truth.
 - **Scenes:** prebuilt USDZ, downloaded separately.

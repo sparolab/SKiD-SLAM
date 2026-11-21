@@ -1,5 +1,5 @@
 # FAST-LIO (ROS 2 branch of hku-mars/FAST_LIO, via thirdparty/SKiD-SLAM/thirdparty/SOLiD) on MarsLab Perseverance:
-# OS1-128 profile with 90 deg vertical FOV (config/marslab/perseverance_lidar.patch), 220 deg horizontal,
+# OS1-128 profile with 90 deg vertical and 360 deg horizontal FOV (config/marslab/perseverance_lidar.patch),
 # fed by nodes/lidar_rt.py (Velodyne-style x y z intensity time ring); IMU at Body_Chassis, 60 Hz.
 # Topics are set per rover by the SKiD-SLAM launch (lidar_topic / imu_topic).
 /**:
@@ -27,7 +27,7 @@
             gyr_cov: 0.1
             b_acc_cov: 0.0001
             b_gyr_cov: 0.0001
-            fov_degree: 220.0
+            fov_degree: 360.0
             det_range: 100.0
             extrinsic_est_en: false
             extrinsic_T: [0.45, 0.25, 2.2]          # lidar_link in Body_Chassis (= IMU)

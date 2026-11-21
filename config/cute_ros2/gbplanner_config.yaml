@@ -17,7 +17,7 @@ gbplanner_node:
         max_range: 30
         center_offset: [0.45, 0.25, 2.2]
         rotations: [0.0, 0.0, 0.0]
-        fov: [3.839724354387525, 0.7853981633974483]
+        fov: [6.283185307179586, 0.7853981633974483]   # 360 deg LiDAR (perseverance_lidar.patch)
         resolution: [0.17453292519943295, 0.17453292519943295]
         frontier_percentage_threshold: 0.05
       CamF:
