@@ -15,8 +15,8 @@ ln -sfn ../thirdparty/GSAT_Traversability gsat_ws/src
 # built by SKiD-SLAM's scripts/build_fastlio.sh. FAST-LIO gets Mars gravity first.
 ln -sfn ../../thirdparty/SKiD-SLAM skid_ws/src/SKiD-SLAM
 FASTLIO=thirdparty/SKiD-SLAM/thirdparty/SOLiD/thirdparty/FAST_LIO_ROS2
-git -C $FASTLIO apply --reverse --check ../../../../../config/fastlio/fast_lio_mars_gravity.patch 2>/dev/null \
-  || git -C $FASTLIO apply ../../../../../config/fastlio/fast_lio_mars_gravity.patch
+git -C "$FASTLIO" apply --reverse --check "$WS/config/fastlio/fast_lio_mars_gravity.patch" 2>/dev/null \
+  || git -C "$FASTLIO" apply "$WS/config/fastlio/fast_lio_mars_gravity.patch"
 
 # MarsLab: 1.0 m LiDAR min range and 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen).
 # IMU at 60 Hz (the physics rate; the stock 30 Hz is too sparse for FAST-LIO).
