@@ -186,6 +186,21 @@ First MarsLab trials (GT odometry, fresh start, 250 sim s): farthest from start 
 (GBPlanner over five runs: 32-49 m). Not equivalence-tested against the ROS 1 CUTE original: the base moved
 from gbplanner2 to gbplanner3, so only the CUTE functions themselves can be compared.
 
+Several rovers: `rover:=` / `ns:=` as for GBPlanner (`FLEET=2|3 PLANNER=cute`). `nodes/travel_fill.py` marks the
+never-seen cells under the rover traversable; without it a rover that had not moved yet found no feasible path.
+
+GSAT as the travel map (`travel:=gsat`): `nodes/gsat_travel.py` runs GSAT's model on every scan (CPU, `GSAT=1
+scripts/setup.sh` makes the PyTorch venv; checkpoint `gsat_checkpoint:=`, default `runs/gsat/marslab_main_crater.pth`)
+and writes GSAT's anomaly distance as CUTE's cost (0.4 at GSAT's radius), kept per world cell; cells GSAT has
+not seen keep the heuristic's value. Model: GSAT trained on our Main Crater collection (2036 train / 721 val
+scans, 23 epochs): traversed cells 99 % traversable, other seen cells 90 %, the rest mostly rocks and bumps.
+
+Main Crater, three rovers (600 sim s, FAST-LIO + SOLiD, SKiD-SLAM): with the heuristic travel map two of three
+rovers stopped within 15 m (footprints fully below cost 0.4 were 1.6-17 % of their local maps); with GSAT
+`rover` and `rover2` kept exploring (sampling graphs of about 190 vertices instead of 1-175). `rover3` (start
+(0, 30)) stays put with both: GSAT sees only 8 % of its map from a standing start, and the heuristic, which
+fills the rest, rates that ground rough (median cost 0.43). GBPlanner explores 190 m from the same start.
+
 ## LiDAR odometry
 
 `odometry:=fastlio|gt|kiss` (launch, default fastlio) / `ODOMETRY=` (run.sh). The adapter publishes what the robot uses, `/odom` and
@@ -372,8 +387,12 @@ Result (`r5`, about 700 sim s, 88 / 91 / 130 keyframes): fused keyframes vs grou
 ## Current limitations
 
 - Odometry defaults to SOLiD's FAST-LIO SLAM (60 Hz IMU). It tracks within 0.2 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry); KISS-ICP drifts in both. A rover that drives through another rover's view can derail that rover's FAST-LIO (see SKiD-SLAM).
-- MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000.
+- MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000 (one rover).
 - Only one rover, Perseverance, is tested.
+- CUTE's heuristic travel thresholds are its lunar values; on Main Crater they stop rovers on rough ground (see CUTE-Planner).
+- In one three-rover run one rover's FAST-LIO never started (its planner waited for odometry for 600 s); `tools/skid/topic_rates.py` checks every rover right after the start.
+- Three rovers run at 0.08-0.19x real time (planners and SKiD-SLAM share the CPU with MarsLab).
+- Grand Canyon and Mars Base have no rover layouts or tuned settings yet.
 
 ## Available in MarsLab
 
