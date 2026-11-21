@@ -1,8 +1,8 @@
 """SKiD-SLAM (thirdparty/SKiD-SLAM, FAST-LIO front end) for the MarsLab rovers.
 
 Runs next to the exploration stacks (scripts/run.sh) and reads each rover's FAST-LIO, which the stack
-already runs (SOLiD's FAST-LIO SLAM): <ns>/solid/odometry and <ns>/cloud_registered_body. SKiD-SLAM robot names must end in a
-digit, so the MarsLab rovers rover, rover2, ... are rover1, rover2, ... here; rover1 anchors the global map.
+already runs (SOLiD's FAST-LIO SLAM): <ns>/solid/odometry and <ns>/cloud_registered_body. SKiD-SLAM robot names end in their
+number and robot0 anchors the global map, so the MarsLab rovers rover, rover2, ... are robot0, robot1, ... here.
 
   ros2 launch launch/skid_marslab.launch.py                       # FLEET=2: rover + rover2
   ros2 launch launch/skid_marslab.launch.py rovers:=rover ns:=''  # one rover, stack without namespace
@@ -18,15 +18,12 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 PARAMS = os.path.normpath(os.path.join(HERE, '..', 'config', 'skid', 'marslab.yaml'))
 
 
-def skid_name(rover):
-    # rover -> rover1, rover2 -> rover2
-    return rover if rover[-1].isdigit() else rover + '1'
 
 
 def robots(context):
     rovers = [r.strip() for r in LaunchConfiguration('rovers').perform(context).split(',') if r.strip()]
     ns_mode = LaunchConfiguration('ns').perform(context)   # 'auto': <rover>_explore (FLEET>1), '': none
-    names = [skid_name(r) for r in rovers]
+    names = [f'robot{i}' for i in range(len(rovers))]   # map fusion anchors on robot number 0
     robot_launch = os.path.join(get_package_share_directory('skid_slam'), 'launch', 'include', 'robot.launch.py')
     out = []
     for rover, name in zip(rovers, names):

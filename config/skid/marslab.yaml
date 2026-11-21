@@ -109,7 +109,7 @@
       odom_sigma_r: 0.005
 
     mapfusion:
-      robot_initial: rover1               # robot whose odom frame anchors the global map
+      robot_initial: robot0               # robot whose odom frame anchors the global map
       topic: "context"                    # namespace of inter-robot messages
       frame: "base_link"
       local_topic: "skid_slam/mapping/cloud_info"

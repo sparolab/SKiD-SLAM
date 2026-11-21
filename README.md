@@ -316,8 +316,8 @@ docker exec -it marslab-jazzy bash -c "source /opt/ros/jazzy/setup.bash && sourc
   && ros2 launch /ws/launch/skid_marslab.launch.py"      # SKiD-SLAM for rover + rover2
 ```
 
-Robot names: `rover` is `rover1` and `rover2` stays `rover2` (SKiD-SLAM needs a trailing digit); `rover1` anchors
-the global map. Settings: `config/skid/marslab.yaml`. Keyframe poses (FAST-LIO, optimized, and in the global map
+Robot names: `rover`, `rover2`, ... are `robot0`, `robot1`, ... in SKiD-SLAM; map fusion anchors the global map on
+robot number 0 (with `rover1`/`rover2` it never published a transform). Settings: `config/skid/marslab.yaml`. Keyframe poses (FAST-LIO, optimized, and in the global map
 once fused) are written to `runs/skid/` on shutdown.
 
 Runs (250 sim s, two rovers 8 m apart side by side):
@@ -327,7 +327,13 @@ Runs (250 sim s, two rovers 8 m apart side by side):
   `rover`'s path instead of its own (49 m off at the end): at the start `rover` drives away right in front of
   `rover2`, and `rover2`'s FAST-LIO registers against the moving rover. Map fusion verified 83 loops between the
   rovers, but only 3 were mutually consistent (PCM), and no transform was published. The rovers see each other
-  (they are physical objects in the scene); next: start them apart.
+  (they are physical objects in the scene).
+- Main Crater, rovers 30 m apart facing away (`rover2` at (5, -30), yaw 180 deg): both FAST-LIO + SOLiD estimates
+  end within about 1.2 m of ground truth. Map fusion still published nothing: it anchors on robot number 0 and
+  the robots were named `rover1`/`rover2`.
+- Same, robots named `robot0`/`robot1`: map fusion merged the maps (11 of 68 verified inter-robot loops
+  consistent). `rover2`'s keyframes in the fused frame (`rover`'s start) are within RMSE 1.41 m (max 2.08 m) of
+  ground truth; its start is placed at (3.0, -29.6) m, 177 deg against the true (5.0, -30.0) m, 180 deg.
 
 ## Current limitations
 
