@@ -13,6 +13,7 @@ from launch_ros.actions import Node, PushRosNamespace, SetRemap
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from marslab_odometry import odometry_nodes  # noqa: E402
+from scene import DEFAULT as DEFAULT_SCENE  # noqa: E402
 
 NODES = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'nodes'))
 
@@ -22,7 +23,8 @@ def stack(context):
     rover = LaunchConfiguration('rover').perform(context)
     ns = LaunchConfiguration('ns').perform(context)
     sim = {'use_sim_time': True}
-    source, odom_nodes = odometry_nodes(src, rover, sim)
+    scene = LaunchConfiguration('scene').perform(context)
+    source, odom_nodes = odometry_nodes(src, rover, sim, scene)
     nodes = [Node(executable='python3', arguments=[os.path.join(NODES, 'marslab_adapter.py')], name='marslab_adapter',
                   parameters=[sim, {'rover': rover, 'odom_source': source}], output='screen')] + odom_nodes
     if not ns:
@@ -35,5 +37,6 @@ def generate_launch_description():
         DeclareLaunchArgument('odometry', default_value='fastlio', description='fastlio | gt | kiss'),
         DeclareLaunchArgument('rover', default_value='rover', description='MarsLab rover namespace'),
         DeclareLaunchArgument('ns', default_value='', description='namespace of this stack (empty: single robot)'),
+        DeclareLaunchArgument('scene', default_value=DEFAULT_SCENE, description='settings from config/scenes/<scene>/'),
         OpaqueFunction(function=stack),
     ])

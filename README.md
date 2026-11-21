@@ -26,7 +26,8 @@ ntnu-arl/adaptive_obb_ros#2.
 | `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m, vertical FOV 90 deg, horizontal FOV 360 deg |
 | `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
-| `config/marslab/multi_rover.patch`, `fleet_2.yaml`, `fleet_3.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
+| `config/marslab/multi_rover.patch` | Several rovers in one MarsLab world (`extra_rovers`; layouts in `config/scenes/<scene>/fleet_<n>.yaml`) |
+| `config/scenes/`, `launch/scene.py` | Per-scene settings (see Scenes) |
 | `config/fastlio/` | `odometry:=fastlio`: FAST-LIO and SOLiD settings, Mars gravity patch for FAST-LIO |
 | `config/odometry/` | KISS-ICP settings for `odometry:=kiss` |
 | `launch/marslab_odometry.py` | Odometry nodes shared by the GBPlanner and CUTE launch files |
@@ -47,8 +48,25 @@ ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac 
 scripts/run.sh                   # Start automatic exploration with GBPlanner and open RViz
 PLANNER=cute scripts/run.sh      # Start automatic exploration with CUTE-Planner and open RViz
 ODOMETRY=gt scripts/run.sh       # Ground-truth odometry instead of FAST-LIO (fastlio is the default; kiss also works)
+SCENE=jezero_plain scripts/run.sh   # another scene (default main_crater); FLEET=2 or 3 for several rovers
 scripts/stop.sh
 ```
+
+### Scenes
+
+Everything that differs between MarsLab scenes lives in `config/scenes/<scene>/`, with only the keys that
+differ, merged over the component's own settings by `launch/scene.py` (launch argument `scene:=`):
+
+| File | Over | |
+|---|---|---|
+| `marslab.yaml`, `fleet_<n>.yaml` | MarsLab `configs/config.yaml` | scene, rover layout for `FLEET=n` (`scripts/make_marslab_configs.py` writes `configs/config_headless_<scene>[_fleet<n>].yaml`) |
+| `fast_lio.yaml`, `solid.yaml` | `config/fastlio/` | odometry |
+| `gbplanner.yaml`, `pci.yaml` / `cute.yaml`, `height_mapping.yaml` | `config/gbplanner_ros2/` / `config/cute_ros2/` | planners |
+| `skid.yaml` | `config/skid/marslab.yaml` | SKiD-SLAM |
+| `routes.yaml` | | fixed routes (GSAT collection) |
+
+The base settings are the ones tuned on Main Crater. Jezero Plain has a two-rover layout; Grand Canyon and Mars
+Base only the scene so far (`SCENES="grand_canyon mars_base" scripts/setup.sh` downloads them).
 
 Run the scripts from the same host account. The stack uses that account's numeric user ID so Fast DDS can use shared memory across the containers and the host.
 
@@ -235,7 +253,7 @@ Collection: `ros2 launch launch/gsat_collect.launch.py scene:=main_crater route:
 - `nodes/gsat_cloud.py`: adapter cloud (lidar_link) -> Body_Chassis frame, cropped to 15 m, `/gsat/points`. GSAT pairs
   each scan with the odometry pose and projects the future path into it, so both must be in the same frame; the
   ground is then at z ~ 0, inside GSAT's +-2 m range. The MarsLab LiDAR (360 deg since the patch) captures a frame at 30 Hz.
-- `nodes/route_drive.py`: drives a waypoint route (`config/gsat/routes_<scene>.yaml`) on GT at a steady 0.6 m/s, turns
+- `nodes/route_drive.py`: drives a waypoint route (`config/scenes/<scene>/routes.yaml`) on GT at a steady 0.6 m/s, turns
   in place and drives straight (see the steering note above), and backs out of rocks (stall or turn timeout).
   The main_crater routes were planned with A* around the scene's 15.7k rock instances (`/World/Rocks/Instancer`,
   3 m margin) and slope < 22 deg.
@@ -270,7 +288,7 @@ extra_rovers:
   - {namespace: rover2, xy: [5.0, -30.0], yaw_deg: 180.0}   # m from the primary's spawn
 ```
 
-`setup.sh` writes `configs/config_headless_fleet2.yaml`: two Perseverance rovers on Main Crater, 30 m apart and
+`FLEET=2` on Main Crater (`config/scenes/main_crater/fleet_2.yaml`): two Perseverance rovers 30 m apart and
 facing away (at 8 m side by side, `rover2`'s FAST-LIO locked onto `rover` driving in front of it; see SKiD-SLAM).
 
 Changes inside MarsLab: the loop's per-rover command and publish steps are split out (`_apply_rover_command`,

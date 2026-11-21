@@ -9,7 +9,11 @@
 All topics are relative, so they land in the stack's namespace; FAST-LIO's absolute topic names are remapped into it.
 """
 import os
+import sys
 from launch_ros.actions import Node
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from scene import DEFAULT as DEFAULT_SCENE, merged  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
@@ -18,8 +22,9 @@ FASTLIO_CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'fastlio'))
 SOURCE = {'gt': 'gt', 'kiss': 'kiss/odometry', 'fastlio': 'solid/odometry'}
 
 
-def odometry_nodes(src, rover, sim):
-    """(odom_source for the adapter, extra nodes) for odometry:=src on MarsLab rover `rover`."""
+def odometry_nodes(src, rover, sim, scene=DEFAULT_SCENE):
+    """(odom_source for the adapter, extra nodes) for odometry:=src on MarsLab rover `rover` in `scene`
+    (config/scenes/<scene>/fast_lio.yaml and solid.yaml override config/fastlio/)."""
     py = lambda name, extra: Node(executable='python3', arguments=[os.path.join(NODES, name)], name=name[:-3],
                                   parameters=[sim, extra], output='screen')
     if src == 'gt':
@@ -37,12 +42,12 @@ def odometry_nodes(src, rover, sim):
         py('imu_reliable.py', {'input': f'/{rover}/imu', 'output': imu}),
         # IMU at the Body_Chassis origin, so FAST-LIO's IMU pose is the body pose relative to its start.
         Node(package='fast_lio', executable='fastlio_mapping', name='fastlio', output='screen',
-             parameters=[os.path.join(FASTLIO_CFG, 'fast_lio_marslab.yaml'), sim,
+             parameters=[merged(os.path.join(FASTLIO_CFG, 'fast_lio_marslab.yaml'), scene, 'fast_lio.yaml'), sim,
                          {'common.lid_topic': lidar, 'common.imu_topic': imu}],
              remappings=[('/Odometry', 'fastlio/odometry'), ('/cloud_registered', 'fastlio/cloud_registered'),
                          ('/cloud_registered_body', 'cloud_registered_body'), ('/cloud_effected', 'fastlio/cloud_effected'),
                          ('/Laser_map', 'fastlio/map'), ('/path', 'fastlio/path')]),
         Node(package='solid_ros', executable='solid_node', name='solid', output='screen',
-             parameters=[sim, {'config': os.path.join(FASTLIO_CFG, 'solid_marslab.yaml')}],
+             parameters=[sim, {'config': merged(os.path.join(FASTLIO_CFG, 'solid_marslab.yaml'), scene, 'solid.yaml')}],
              remappings=[('cloud', lidar), ('odom', 'fastlio/odometry')]),
     ]

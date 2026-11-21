@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup: submodules, MarsLab LiDAR patch + Jezero Plain / Main Crater scenes, Isaac Sim and ROS 2 Jazzy
+# One-time setup: submodules, MarsLab patches + scenes (SCENES), Isaac Sim and ROS 2 Jazzy
 # containers, the ROS 2 GBPlanner port (ros2/) and CUTE-Planner (thirdparty/CUTE_planner, branch ros2_gbplanner3)
 # in its own workspace cute_ws (same package names as ros2/). LEGACY_ROS1=1 also builds the ROS 1 original.
 set -euo pipefail
@@ -28,14 +28,13 @@ for P in perseverance_lidar perseverance_imu60 multi_rover; do
     || git -C thirdparty/MarsLab apply ../../config/marslab/$P.patch
 done
 sed -e 's/headless: false/headless: true/' thirdparty/MarsLab/configs/config.yaml > thirdparty/MarsLab/configs/config_headless.yaml
-# Two or three Perseverance rovers on Main Crater, 30 m apart (fleet_2.yaml, fleet_3.yaml).
-for N in 2 3; do
-  { sed 's#scene/jezero_plain/jezero_plain.usdz#scene/main_crater/main_crater.usdz#' thirdparty/MarsLab/configs/config_headless.yaml; cat config/marslab/fleet_$N.yaml; } > thirdparty/MarsLab/configs/config_headless_fleet$N.yaml
-done
-# Scenes from the MarsLab README's scene folder: Jezero Plain (single rover), Main Crater (FLEET=2).
-for S in jezero_plain:1T9kq7QLv0lZEskkLRqq-l-FMAhIW66aV main_crater:1xQfSNdATxxLKDnyyQgm2n2u7dTERSIoK; do
-  SCENE=thirdparty/MarsLab/assets/scene/${S%%:*}/${S%%:*}.usdz
-  [ -f "$SCENE" ] || { mkdir -p "$(dirname "$SCENE")"; curl -L -o "$SCENE" "https://drive.usercontent.google.com/download?id=${S#*:}&export=download&confirm=t"; }
+# Scenes from the MarsLab README's scene folder; SCENES picks which to download (Grand Canyon 1 GB, Mars Base
+# 1.9 GB on request). Settings per scene live in config/scenes/<scene>/ (README, Scenes).
+declare -A SCENE_ID=([jezero_plain]=1T9kq7QLv0lZEskkLRqq-l-FMAhIW66aV [main_crater]=1xQfSNdATxxLKDnyyQgm2n2u7dTERSIoK
+                     [grand_canyon]=16t84yvJ6PDeLnEove06I8X6cAjdMLyqP [mars_base]=1aNW-Ebpd9bsauHRJmXqsqQuZbCWqv5Om)
+for S in ${SCENES:-jezero_plain main_crater}; do
+  F=thirdparty/MarsLab/assets/scene/$S/$S.usdz
+  [ -f "$F" ] || { mkdir -p "$(dirname "$F")"; curl -L -o "$F" "https://drive.usercontent.google.com/download?id=${SCENE_ID[$S]}&export=download&confirm=t"; }
 done
 
 docker ps -a --format '{{.Names}}' | grep -qx "$ISAAC_CT" || docker run -d --init --name "$ISAAC_CT" --gpus all --network host --ipc host --user 0:0 \
@@ -57,5 +56,7 @@ cd /ws/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 cd /ws/odom_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 cd /ws/gsat_ws && colcon build --packages-select gsat_ros --cmake-args -DCMAKE_BUILD_TYPE=Release
 cd /ws/skid_ws && src/SKiD-SLAM/scripts/build_fastlio.sh'
+# MarsLab run configs per scene: configs/config_headless_<scene>[_fleet<n>].yaml
+docker exec "$JAZZY_CT" python3 /ws/scripts/make_marslab_configs.py
 [ "${LEGACY_ROS1:-0}" = 1 ] && bash legacy_ros1/setup_ros1.sh
 echo "Setup done: scripts/run.sh"

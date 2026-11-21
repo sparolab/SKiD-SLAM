@@ -1,16 +1,18 @@
 """GSAT data collection on MarsLab.
 
 ros2 launch launch/gsat_collect.launch.py scene:=main_crater [route:=floor] [out:=/ws/runs/gsat_data]
-  route:=<name>  standalone: starts the adapter and drives the route <name> from config/gsat/routes_<scene>.yaml
+  route:=<name>  standalone: starts the adapter and drives the route <name> from config/scenes/<scene>/routes.yaml
   route:=none    next to a running exploration stack (gbplanner_marslab / cute_marslab launch)
 Writes <out>/<scene>_<route>/original/{lidar/*.bin, supervision.csv}. Needs gsat_ws sourced. All on sim time."""
-import os, yaml
+import os, sys
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from scene import routes  # noqa: E402
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'gsat'))
 
@@ -27,8 +29,7 @@ def nodes(context):
           Node(package='gsat_ros', executable='data_collection', name='data_collection_node', output='screen',
                parameters=[os.path.join(CFG, 'data_collection_marslab.yaml'), sim, {'marslab.output_dir': out}])]
     if route != 'none':
-        with open(os.path.join(CFG, f'routes_{scene}.yaml')) as f:
-            prm = yaml.safe_load(f)[route]['route_drive']['ros__parameters']
+        prm = routes(scene)[route]['route_drive']['ros__parameters']
         ld += [py('marslab_adapter', parameters=[sim]), py('route_drive', parameters=[sim, prm])]
     return ld
 

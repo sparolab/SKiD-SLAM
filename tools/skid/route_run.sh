@@ -4,7 +4,7 @@
 # (launch/skid_marslab.launch.py). tools/skid/kf_recorder.py stores keyframes + GT for offline studies, and the
 # fused poses are compared with GT every 3 min (stops after two checks over 15 m).
 #   tools/skid/route_run.sh TAG        -> runs/skid_TAG/ (SKiD keyframes), runs/kf_TAG.npz, runs/TAG_*.log
-# Needs scripts/setup.sh (FLEET=3 config) and the skid_ws build. About 1.5 h (0.19x real time).
+# Main Crater only (routes below). Needs scripts/setup.sh and the skid_ws build. About 1.5 h (0.19x real time).
 set -uo pipefail
 source "$(dirname "$0")/../../scripts/env.sh"
 TAG=${1:?usage: route_run.sh TAG}
@@ -20,13 +20,13 @@ IN
 }
 stop_all
 docker exec "$JAZZY_CT" rm -rf "/ws/runs/skid_$TAG"
-docker exec -d "$ISAAC_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; cd /ws/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless_fleet3.yaml > /ws/runs/marslab.log 2>&1"
+docker exec -d "$ISAAC_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; cd /ws/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless_main_crater_fleet3.yaml > /ws/runs/marslab.log 2>&1"
 t=0; until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do sleep 5; t=$((t+5)); [ $t -gt 900 ] && { echo "MarsLab start timeout"; exit 1; }; done
 sleep 20
 for r in rover rover2 rover3; do
-  docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/launch/odom_marslab.launch.py rover:=$r ns:=${r}_explore 2>&1 | head -c 50000000 > /ws/runs/${TAG}_odom_$r.log"
+  docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/launch/odom_marslab.launch.py rover:=$r ns:=${r}_explore scene:=main_crater 2>&1 | head -c 50000000 > /ws/runs/${TAG}_odom_$r.log"
 done
-docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/launch/skid_marslab.launch.py rovers:=rover,rover2,rover3 save_dir:=/ws/runs/skid_$TAG 2>&1 | head -c 50000000 > /ws/runs/${TAG}_skid.log"
+docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/launch/skid_marslab.launch.py rovers:=rover,rover2,rover3 scene:=main_crater save_dir:=/ws/runs/skid_$TAG 2>&1 | head -c 50000000 > /ws/runs/${TAG}_skid.log"
 docker exec -d "$JAZZY_CT" bash -lc "$E; python3 /ws/tools/skid/kf_recorder.py /ws/runs/kf_$TAG.npz rover rover2 rover3 2.0 --ros-args -p use_sim_time:=true > /ws/runs/kf_$TAG.log 2>&1"
 sleep 40
 

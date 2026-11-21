@@ -3,7 +3,7 @@
 # follower), then start exploring and open RViz. PLANNER=cute selects CUTE-Planner.
 # ODOMETRY selects the robot odometry: fastlio (default), gt or kiss.
 # FLEET=2 (or 3) starts two (three) Perseverance rovers in one world, each with its own GBPlanner stack
-# (namespaces <rover>_explore).
+# (namespaces <rover>_explore). SCENE picks config/scenes/<scene>/ (default main_crater).
 set -euo pipefail
 
 fail() {
@@ -25,12 +25,16 @@ docker start "$ISAAC_CT" "$JAZZY_CT" >/dev/null
 docker exec "$JAZZY_CT" test -r "$PLANNER_WS/install/setup.bash" ||
     fail "The $PLANNER workspace has not been built. Run ACCEPT_EULA=Y scripts/setup.sh."
 FLEET=${FLEET:-1}
+SCENE=${SCENE:-main_crater}   # config/scenes/<scene>/ (MarsLab scene, rover layout, per-scene settings)
 case "$FLEET" in
-    1) marslab_config=configs/config_headless.yaml; rovers=(rover) ;;
-    2) marslab_config=configs/config_headless_fleet2.yaml; rovers=(rover rover2) ;;
-    3) marslab_config=configs/config_headless_fleet3.yaml; rovers=(rover rover2 rover3) ;;
+    1) marslab_config=configs/config_headless_$SCENE.yaml; rovers=(rover) ;;
+    2) marslab_config=configs/config_headless_${SCENE}_fleet2.yaml; rovers=(rover rover2) ;;
+    3) marslab_config=configs/config_headless_${SCENE}_fleet3.yaml; rovers=(rover rover2 rover3) ;;
     *) fail "FLEET must be 1, 2 or 3." ;;
 esac
+[[ -f thirdparty/MarsLab/$marslab_config ]] ||
+    fail "No $marslab_config: config/scenes/$SCENE/ needs marslab.yaml (and fleet_$FLEET.yaml for FLEET>1); then run scripts/make_marslab_configs.py in the jazzy container."
+[[ -f thirdparty/MarsLab/assets/scene/$SCENE/$SCENE.usdz ]] || fail "Scene $SCENE is not downloaded: SCENES=$SCENE scripts/setup.sh"
 case "$FLEET" in
     1) ;;
     *) [[ $PLANNER == gbplanner ]] || fail "FLEET=$FLEET supports PLANNER=gbplanner only." ;;
@@ -90,7 +94,7 @@ for rover in "${rovers[@]}"; do
     rm -f "runs/$log"
     docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-fastlio}" "$JAZZY_CT" bash -c "
         {
-            $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ns:=$ns
+            $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ns:=$ns scene:=$SCENE
         } 2>&1 | head -c 200000000 > '/ws/runs/$log'
     "
     services+=("${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning")
