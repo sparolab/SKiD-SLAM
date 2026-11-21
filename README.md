@@ -41,7 +41,7 @@ git clone --recursive git@github.com:sparolab/marslab_exploration.git && cd mars
 ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac Sim licence; APT_MIRROR=... if needed
 scripts/run.sh                   # Start automatic exploration with GBPlanner and open RViz
 PLANNER=cute scripts/run.sh      # Start automatic exploration with CUTE-Planner and open RViz
-ODOMETRY=kiss scripts/run.sh     # LiDAR odometry (kiss or fastlio, default gt)
+ODOMETRY=gt scripts/run.sh       # Ground-truth odometry instead of FAST-LIO (fastlio is the default; kiss also works)
 scripts/stop.sh
 ```
 
@@ -165,7 +165,7 @@ from gbplanner2 to gbplanner3, so only the CUTE functions themselves can be comp
 
 ## LiDAR odometry
 
-`odometry:=gt|kiss|fastlio` (launch) / `ODOMETRY=` (run.sh). The adapter publishes what the robot uses, `/odom` and
+`odometry:=fastlio|gt|kiss` (launch, default fastlio) / `ODOMETRY=` (run.sh). The adapter publishes what the robot uses, `/odom` and
 TF world->Body_Chassis, from ground truth or from the estimator (its pose relative to the start, placed in the world
 frame with the known start pose); `/gt_odom` stays ground truth for evaluation. Elevation map, planner and follower
 use `/odom`.
@@ -191,11 +191,18 @@ Offline check after both fixes (`tools/odometry/replay.sh`): Main Crater, straig
 | Odometry | Position error, RMSE / max | End: position / yaw error | Drift at the end |
 |---|---|---|---|
 | sparo-fast-lio (Mars gravity, 60 Hz IMU) | 0.20 / 0.37 m | 0.24 m / 0.3 deg | 0.4 % |
-| KISS-ICP | 30.9 / 53.8 m | 53.3 m / 60 deg | 82 % |
+| sparo-fast-lio (Mars gravity, 30 Hz IMU, same route) | 1.18 / 1.50 m | 1.41 m / 1.4 deg | 2.1 % |
+| KISS-ICP (60 Hz / 30 Hz bag) | 30.9 / 19.6 m RMSE | 53.3 / 38.7 m | 82 / 59 % |
 
-FAST-LIO now tracks the rover. This run does not separate the two fixes from the change of scene (Main Crater has
-rocks and relief, Jezero Plain is flat). KISS-ICP still drifts about 80 % even with rocks in view, so its setup
-(frames, thresholds) needs a separate look. Next: closed-loop exploration with `odometry:=fastlio`.
+FAST-LIO now tracks the rover; the 60 Hz IMU cuts its error about 5x, but at 30 Hz it does not diverge either.
+KISS-ICP still drifts 60-80 % even with rocks in view, so its setup (frames, thresholds) needs a separate look.
+
+`odometry:=fastlio` with the 60 Hz IMU is now the default (`ODOMETRY=gt` for ground truth). Closed loop on
+Jezero Plain (GBPlanner, 250 sim s, 2 runs) the rover still explored 94 m from the start, but the estimate jumped
+12-13 m within the first 12 s while the rover stood still and ended 129 m off. Likely cause: Jezero Plain has no
+rocks, so the scans show only flat ground and cannot correct horizontal position or yaw; a small gravity-direction
+error from initialising while the chassis settles (about 4 deg gives 0.26 m/s^2 on Mars) integrates freely. Not
+tested further. Options: use Main Crater, fuse MarsLab's wheel odometry, or initialise only after the rover settles.
 
 ## GSAT traversability
 
@@ -231,7 +238,7 @@ feed its BEV traversability into CUTE's `/travel_map`.
 
 ## Current limitations
 
-- Odometry defaults to ground truth (`/rover/GT_Trajectory`). `odometry:=fastlio` tracks within 0.4 % offline (see LiDAR odometry); closed-loop exploration with it is not tested yet, and KISS-ICP still drifts.
+- Odometry defaults to FAST-LIO (60 Hz IMU). It tracks within 0.4 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry); KISS-ICP drifts in both.
 - MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000.
 - Only one rover, Perseverance, is tested.
 

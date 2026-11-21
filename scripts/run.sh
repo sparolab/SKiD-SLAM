@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start MarsLab (headless) and the ROS 2 planner stack (adapter, elevation map, planner, PCI,
 # follower), then start exploring and open RViz. PLANNER=cute selects CUTE-Planner.
-# ODOMETRY=kiss or ODOMETRY=fastlio selects LiDAR odometry (default gt).
+# ODOMETRY selects the robot odometry: fastlio (default), gt or kiss.
 set -euo pipefail
 
 fail() {
@@ -71,7 +71,7 @@ until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do
 done
 # GBPlanner warns per sample when something is off; cap the log size.
 rm -f "runs/$PLANNER.log"
-docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-gt}" "$JAZZY_CT" bash -c "
+docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-fastlio}" "$JAZZY_CT" bash -c "
     {
         $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\"
     } 2>&1 | head -c 200000000 > '/ws/runs/$PLANNER.log'

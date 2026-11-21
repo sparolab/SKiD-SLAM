@@ -41,7 +41,7 @@ def generate_launch_description():
     py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(NODES, name)], name=name[:-3],
                                        parameters=[sim] + ([extra] if extra else []), output='screen')
     return LaunchDescription([
-        DeclareLaunchArgument('odometry', default_value='gt', description='gt | kiss | fastlio'),
+        DeclareLaunchArgument('odometry', default_value='fastlio', description='fastlio | gt | kiss'),
         OpaqueFunction(function=odometry_nodes),
         py('elevation_map.py'),
         Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
