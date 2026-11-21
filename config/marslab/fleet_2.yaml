@@ -1,0 +1,5 @@
+# Appended to MarsLab's config_headless.yaml by setup.sh (needs multi_rover.patch).
+# Each extra rover is another copy of the selected profile: xy is the offset (m) from the
+# primary's spawn point, yaw_deg its heading; topics under /<namespace>/.
+extra_rovers:
+  - {namespace: rover2, xy: [0.0, 8.0], yaw_deg: 0.0}

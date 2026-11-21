@@ -26,6 +26,7 @@ ntnu-arl/adaptive_obb_ros#2.
 | `config/gbplanner_ros2/` | GBPlanner ground-mode settings for the Perseverance rover |
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
 | `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
+| `config/marslab/multi_rover.patch`, `fleet_2.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
 | `config/odometry/` | KISS-ICP and sparo-fast-lio settings for `odometry:=kiss|fastlio` |
 | `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`) |
 | `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
@@ -235,6 +236,34 @@ Collection: `ros2 launch launch/gsat_collect.launch.py scene:=main_crater route:
 The routes avoid rocks, so the data holds driven (traversable) footprints only; GSAT treats the rest as anomalies.
 Preprocessed with footprint 3.0 x 2.8 m, filter_range 2.5 m, 50 future poses. Next: train a Perseverance model and
 feed its BEV traversability into CUTE's `/travel_map`.
+
+## Multiple rovers in one world
+
+MarsLab spawns one rover. `config/marslab/multi_rover.patch` (applied by `setup.sh`) adds `extra_rovers` to the
+MarsLab config: each entry is another copy of the selected rover profile with its own prim
+(`/World/Rover_<ns>`), ROS graph, rclpy node, and topics under `/<ns>/`, spawned at an offset from the primary
+rover. All rovers share one physics step, one `/clock`, and the atmosphere; the primary keeps `/rover/...`, so
+single-rover setups are unchanged. Only the primary broadcasts the wheel-odometry TF (frame names are not
+namespaced).
+
+```yaml
+extra_rovers:
+  - {namespace: rover2, xy: [0.0, 8.0], yaw_deg: 0.0}   # m from the primary's spawn
+```
+
+`setup.sh` writes `configs/config_headless_fleet2.yaml` (two Perseverance rovers, 8 m apart).
+
+Changes inside MarsLab: the loop's per-rover command and publish steps are split out (`_apply_rover_command`,
+`_publish_rover_step`) and run for every rover around a single `world.step`; assembly, post-reset, and the loop
+context build one set of handles per rover. Each rover node gets its own executor: alternating
+`rclpy.spin_once(node)` on the shared global executor delivered only the first 10 `cmd_vel` messages of the
+second node.
+
+Check (Jezero Plain, 0.5 m/s for 25 sim s): `rover2` alone 10.47 m while `rover` stayed put, then `rover`
+10.49 m; same as a single rover (10.49 m). Both rovers publish LiDAR, IMU (60 Hz), camera, and GT. With two
+rovers the simulation runs at about 0.23x real time.
+
+Next: one namespaced exploration stack per rover (adapter, FAST-LIO, elevation map, GBPlanner, PCI, follower).
 
 ## Current limitations
 

@@ -15,11 +15,14 @@ ln -sfn ../thirdparty/GSAT_Traversability gsat_ws/src
 
 # MarsLab: 1.0 m LiDAR min range and 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen).
 # IMU at 60 Hz (the physics rate; the stock 30 Hz is too sparse for FAST-LIO).
-for P in perseverance_lidar perseverance_imu60; do
+# multi_rover: extra_rovers in the config spawns more rovers into the same world (/rover2/..., ...).
+for P in perseverance_lidar perseverance_imu60 multi_rover; do
   git -C thirdparty/MarsLab apply --reverse --check ../../config/marslab/$P.patch 2>/dev/null \
     || git -C thirdparty/MarsLab apply ../../config/marslab/$P.patch
 done
 sed -e 's/headless: false/headless: true/' thirdparty/MarsLab/configs/config.yaml > thirdparty/MarsLab/configs/config_headless.yaml
+# Two Perseverance rovers, the second 8 m to the left of the first.
+{ cat thirdparty/MarsLab/configs/config_headless.yaml; cat config/marslab/fleet_2.yaml; } > thirdparty/MarsLab/configs/config_headless_fleet2.yaml
 SCENE=thirdparty/MarsLab/assets/scene/jezero_plain/jezero_plain.usdz   # from the MarsLab README's scene folder
 [ -f "$SCENE" ] || { mkdir -p "$(dirname "$SCENE")"; curl -L -o "$SCENE" "https://drive.usercontent.google.com/download?id=1T9kq7QLv0lZEskkLRqq-l-FMAhIW66aV&export=download&confirm=t"; }
 
