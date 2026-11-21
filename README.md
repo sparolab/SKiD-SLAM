@@ -28,7 +28,8 @@ ntnu-arl/adaptive_obb_ros#2.
 | `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
 | `config/marslab/multi_rover.patch`, `fleet_2.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
 | `config/odometry/` | KISS-ICP and sparo-fast-lio settings for `odometry:=kiss|fastlio` |
-| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`) |
+| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`), SKiD-SLAM (`fastlio-frontend`) |
+| `launch/skid_marslab.launch.py`, `config/skid/` | SKiD-SLAM map fusion for the rovers (FAST-LIO front end) |
 | `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
@@ -282,6 +283,29 @@ First run (Jezero Plain, FAST-LIO, 250 sim s, no node died):
 
 The two rovers head in different directions (`rover` south-east, `rover2` north-east). FAST-LIO's drift on the
 rock-free plain (see LiDAR odometry) applies to each robot; maps are not shared or merged yet.
+
+## SKiD-SLAM: merging the rovers' maps
+
+`thirdparty/SKiD-SLAM` (sparolab/SKiD-SLAM, branch `fastlio-frontend`) is SKiD-SLAM v1 with a FAST-LIO front end
+(`frontend:=fastlio`, node `skid_slam_fastlioMapping`): keyframes and an iSAM2 pose graph on top of FAST-LIO, and
+v1's map fusion (SOLiD descriptors, KISS-Matcher + small_gicp, PCM) unchanged. `setup.sh` builds it in `skid_ws`.
+It reads the FAST-LIO each exploration stack already runs (`/<ns>/fastlio/odometry`,
+`/<ns>/cloud_registered_body`), so FAST-LIO is not run twice.
+
+```bash
+FLEET=2 scripts/run.sh                       # two rovers exploring
+docker exec -it marslab-jazzy bash -c "source /opt/ros/jazzy/setup.bash && source /ws/skid_ws/install/setup.bash \
+  && ros2 launch /ws/launch/skid_marslab.launch.py"      # SKiD-SLAM for rover + rover2
+```
+
+Robot names: `rover` is `rover1` and `rover2` stays `rover2` (SKiD-SLAM needs a trailing digit); `rover1` anchors
+the global map. Settings: `config/skid/marslab.yaml`. Keyframe poses (FAST-LIO, optimized, and in the global map
+once fused) are written to `runs/skid/` on shutdown.
+
+First run (Jezero Plain, 250 sim s): the whole chain runs (keyframes, descriptor exchange, one intra-robot loop
+per robot, no node died), but no inter-robot transform was found: FAST-LIO diverged on the rock-free plain
+(rover1's estimate ended kilometres away, see LiDAR odometry), so the keyframes are not usable. Next: the same on
+Main Crater, where FAST-LIO tracks within 0.4 %.
 
 ## Current limitations
 

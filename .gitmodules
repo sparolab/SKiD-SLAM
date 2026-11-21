@@ -69,3 +69,7 @@
 	path = thirdparty/GSAT_Traversability
 	url = https://github.com/sparolab/GSAT_Traversability.git
 	branch = ros2
+[submodule "thirdparty/SKiD-SLAM"]
+	path = thirdparty/SKiD-SLAM
+	url = https://github.com/sparolab/SKiD-SLAM.git
+	branch = fastlio-frontend

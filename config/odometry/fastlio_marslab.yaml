@@ -28,6 +28,6 @@
     filter_size_map: 0.5
     publish:
       path_en: false
-      scan_publish_en: false
+      scan_publish_en: true          # needed for cloud_registered_body
       dense_publish_en: false
-      scan_bodyframe_pub_en: false
+      scan_bodyframe_pub_en: true   # SKiD-SLAM (launch/skid_marslab.launch.py) reads cloud_registered_body
