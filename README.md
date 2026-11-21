@@ -28,7 +28,7 @@ ntnu-arl/adaptive_obb_ros#2.
 | `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
 | `config/marslab/multi_rover.patch`, `fleet_2.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
 | `config/odometry/` | KISS-ICP and sparo-fast-lio settings for `odometry:=kiss|fastlio` |
-| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`), SKiD-SLAM (`fastlio-frontend`) |
+| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, sparo-fast-lio, GSAT_Traversability (`ros2`), SKiD-SLAM (`main`) |
 | `launch/skid_marslab.launch.py`, `config/skid/` | SKiD-SLAM map fusion for the rovers (FAST-LIO front end) |
 | `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
@@ -286,7 +286,7 @@ rock-free plain (see LiDAR odometry) applies to each robot; maps are not shared 
 
 ## SKiD-SLAM: merging the rovers' maps
 
-`thirdparty/SKiD-SLAM` (sparolab/SKiD-SLAM, branch `fastlio-frontend`) is SKiD-SLAM v1 with a FAST-LIO front end
+`thirdparty/SKiD-SLAM` (sparolab/SKiD-SLAM `main`) is SKiD-SLAM v1, run with its FAST-LIO front end
 (`frontend:=fastlio`, node `skid_slam_fastlioMapping`): keyframes and an iSAM2 pose graph on top of FAST-LIO, and
 v1's map fusion (SOLiD descriptors, KISS-Matcher + small_gicp, PCM) unchanged. `setup.sh` builds it in `skid_ws`.
 It reads the FAST-LIO each exploration stack already runs (`/<ns>/fastlio/odometry`,
