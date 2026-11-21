@@ -1,8 +1,8 @@
 # CUTE height mapping on MarsLab (Perseverance). CUTE's moon values except topics/frames.
-height_mapping_local:
+/**/height_mapping_local:
   ros__parameters:
     node:
-      lidar_topic: "/input_pointcloud"     # self-filtered OS1 cloud from nodes/marslab_adapter.py
+      lidar_topic: "input_pointcloud"      # self-filtered OS1 cloud from nodes/marslab_adapter.py (in the stack namespace)
       rgbd_topic: "/sensor_processor/points"
       pose_update_rate: 15.0
       map_publish_rate: 15.0

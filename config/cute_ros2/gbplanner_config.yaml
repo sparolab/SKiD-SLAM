@@ -1,5 +1,5 @@
 # MarsLab GBPlanner config with CUTE-Planner enabled (see PlanningParams cute_*).
-gbplanner_node:
+/**/gbplanner_node:
   ros__parameters:
     RobotParams:
       type: kGroundRobot
@@ -155,7 +155,7 @@ gbplanner_node:
       # CUTE-Planner (sparolab/CUTE_planner) on gbplanner3. Needs /travel_map from
       # ros2_cute (height_mapping + terrain_travel). Values are CUTE's except the footprint.
       cute_enable: true
-      cute_travel_map_topic: /travel_map
+      cute_travel_map_topic: travel_map    # relative: in the stack namespace
       cute_sample_max_cost: 0.4
       cute_sample_max_cost_adaptive: 0.3
       cute_visit_alpha: 0.2

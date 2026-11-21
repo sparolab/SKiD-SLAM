@@ -2,7 +2,7 @@
 # Start MarsLab (headless) and the ROS 2 planner stack (adapter, elevation map, planner, PCI,
 # follower), then start exploring and open RViz. PLANNER=cute selects CUTE-Planner.
 # ODOMETRY selects the robot odometry: fastlio (default), gt or kiss.
-# FLEET=2 (or 3) starts two (three) Perseverance rovers in one world, each with its own GBPlanner stack
+# FLEET=2 (or 3) starts two (three) Perseverance rovers in one world, each with its own planner stack
 # (namespaces <rover>_explore). SCENE picks config/scenes/<scene>/ (default main_crater).
 set -euo pipefail
 
@@ -35,10 +35,6 @@ esac
 [[ -f thirdparty/MarsLab/$marslab_config ]] ||
     fail "No $marslab_config: config/scenes/$SCENE/ needs marslab.yaml (and fleet_$FLEET.yaml for FLEET>1); then run scripts/make_marslab_configs.py in the jazzy container."
 [[ -f thirdparty/MarsLab/assets/scene/$SCENE/$SCENE.usdz ]] || fail "Scene $SCENE is not downloaded: SCENES=$SCENE scripts/setup.sh"
-case "$FLEET" in
-    1) ;;
-    *) [[ $PLANNER == gbplanner ]] || fail "FLEET=$FLEET supports PLANNER=gbplanner only." ;;
-esac
 isaac_process='marslab/main[.]py --config configs/config_headless'
 planner_process='ros2 launch /ws/launch/(gbplanner|cute)_marslab[.]launch[.]py'
 if docker exec "$ISAAC_CT" pgrep -f "$isaac_process" >/dev/null ||

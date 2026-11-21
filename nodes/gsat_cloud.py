@@ -16,8 +16,8 @@ class GsatCloud(Node):
         self.offset = np.array(self.declare_parameter('lidar_xyz', [0.45, 0.25, 2.2]).value, np.float32)
         self.frame = self.declare_parameter('body_frame', 'Body_Chassis').value
         self.r = self.declare_parameter('crop_xy', 15.0).value
-        self.pub = self.create_publisher(PointCloud2, '/gsat/points', 10)
-        self.create_subscription(PointCloud2, self.declare_parameter('input', '/input_pointcloud').value, self.cb,
+        self.pub = self.create_publisher(PointCloud2, 'gsat/points', 10)   # relative: in the stack namespace
+        self.create_subscription(PointCloud2, self.declare_parameter('input', 'input_pointcloud').value, self.cb,
                                  qos_profile_sensor_data)
 
     def cb(self, m):

@@ -4,3 +4,4 @@ port_ws/
 cute_ws/
 ros2_ws/
 __pycache__/
+gsat_venv/
