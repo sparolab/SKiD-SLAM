@@ -27,7 +27,7 @@ ntnu-arl/adaptive_obb_ros#2.
 | `config/marslab/perseverance_lidar.patch` | LiDAR minimum range 1.0 m and vertical FOV 90 deg |
 | `config/marslab/perseverance_imu60.patch` | IMU at 60 Hz (physics rate) for FAST-LIO |
 | `config/marslab/multi_rover.patch`, `fleet_2.yaml` | Several rovers in one MarsLab world (`extra_rovers`) |
-| `config/fastlio/` | `odometry:=fastlio`: FAST-LIO and SOLiD settings, FAST-LIO patches (Mars gravity, C++17 for Jazzy) |
+| `config/fastlio/` | `odometry:=fastlio`: FAST-LIO and SOLiD settings, Mars gravity patch for FAST-LIO |
 | `config/odometry/` | KISS-ICP settings for `odometry:=kiss` |
 | `launch/marslab_odometry.py` | Odometry nodes shared by the GBPlanner and CUTE launch files |
 | `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, GSAT_Traversability (`ros2`), SKiD-SLAM (`main`) |
@@ -209,7 +209,7 @@ KISS-ICP still drifts 60-80 % even with rocks in view, so its setup (frames, thr
 loop-closed pose (`solid/odometry`). sparo-fast-lio is no longer used. Upstream FAST-LIO needs three things on
 MarsLab, all applied by `setup.sh` or the launch file:
 - `config/fastlio/fast_lio_mars_gravity.patch`: gravity 3.72 m/s^2 (code and gravity manifold), as above;
-- `config/fastlio/fast_lio_jazzy_cxx17.patch`: it builds as C++14, Jazzy's rclcpp needs C++17;
+- C++17 for Jazzy (FAST-LIO builds as C++14): SKiD-SLAM's `scripts/build_fastlio.sh`, which `setup.sh` runs;
 - `nodes/imu_reliable.py`: FAST-LIO subscribes to the IMU as reliable and MarsLab publishes it best effort, so no
   IMU message arrived until this relay republishes it.
 
