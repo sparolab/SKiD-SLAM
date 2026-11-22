@@ -12,3 +12,10 @@
     slope_weight: 0.25
     roughness_weight: 0.5
     step_weight: 0.25
+    # Roughness and step measured from the local 7x7 ground plane, not as height differences: on a smooth slope
+    # CUTE's height differences grow with the slope, so a clean 20 deg slope cost 0.52 (> cute_sample_max_cost).
+    # One rover, Main Crater, 300 sim s: farthest from start 49 -> 61 m, no closer to rocks (none within 0.5 m).
+    # slope_window 7 (rover-sized plane) went farther (94 m) but drove over a 0.7 m rock; with that plane fitted
+    # without the rocks it kept 2.4 m from rocks but explored 38 m. Both off.
+    detrend: true
+    slope_window: 3

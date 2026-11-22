@@ -100,14 +100,15 @@ for rover in "${rovers[@]}"; do
     [[ $PLANNER != cute ]] || extra="travel:=$TRAVEL"
     docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-fastlio}" "$JAZZY_CT" bash -c "
         {
-            $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ns:=$ns scene:=$SCENE $extra
+            $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ${ns:+ns:=$ns} scene:=$SCENE $extra
         } 2>&1 | head -c 200000000 > '/ws/runs/$log'
     "
     services+=("${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning")
 done
 if [[ $SKID == 1 ]]; then
     rover_list=$(IFS=,; echo "${rovers[*]}")
-    docker exec -d "${jazzy_user[@]}" "$JAZZY_CT" bash -c "
+    # ASAN_OPTIONS only matters for a sanitizer build of skid_ws (leak report off: nodes are killed at the end)
+    docker exec -d "${jazzy_user[@]}" --env "ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0}" "$JAZZY_CT" bash -c "
         { $ROS2_ENV && ros2 launch /ws/launch/skid_marslab.launch.py rovers:=$rover_list scene:=$SCENE save_dir:=/ws/runs/skid; } 2>&1 | head -c 50000000 > /ws/runs/skid.log
     "
 fi
