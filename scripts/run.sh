@@ -4,6 +4,9 @@
 # ODOMETRY selects the robot odometry: fastlio (default), gt or kiss.
 # FLEET=2 (or 3) starts two (three) Perseverance rovers in one world, each with its own planner stack
 # (namespaces <rover>_explore). SCENE picks config/scenes/<scene>/ (default main_crater).
+# TRAVEL (PLANNER=cute only) picks CUTE's travel map: heuristic (default) or gsat (runs/gsat/marslab_<scene>.pth,
+# else Main Crater's). SKID=1 (FLEET>1) also starts SKiD-SLAM map fusion over the rovers (runs/skid.log,
+# results in runs/skid/ when stopped with scripts/stop.sh).
 set -euo pipefail
 
 fail() {
@@ -25,6 +28,11 @@ docker start "$ISAAC_CT" "$JAZZY_CT" >/dev/null
 docker exec "$JAZZY_CT" test -r "$PLANNER_WS/install/setup.bash" ||
     fail "The $PLANNER workspace has not been built. Run ACCEPT_EULA=Y scripts/setup.sh."
 FLEET=${FLEET:-1}
+TRAVEL=${TRAVEL:-heuristic}
+case "$TRAVEL" in heuristic|gsat) ;; *) fail "TRAVEL must be heuristic or gsat." ;; esac
+[[ $TRAVEL == heuristic || $PLANNER == cute ]] || fail "TRAVEL=$TRAVEL needs PLANNER=cute."
+SKID=${SKID:-0}
+[[ $SKID == 0 || $FLEET != 1 ]] || fail "SKID=1 needs FLEET=2 or 3 (map fusion between rovers)."
 SCENE=${SCENE:-main_crater}   # config/scenes/<scene>/ (MarsLab scene, rover layout, per-scene settings)
 case "$FLEET" in
     1) marslab_config=configs/config_headless_$SCENE.yaml; rovers=(rover) ;;
@@ -88,13 +96,21 @@ services=()
 for rover in "${rovers[@]}"; do
     if [[ $FLEET == 1 ]]; then ns=''; log=$PLANNER.log; else ns=${rover}_explore; log=${PLANNER}_$rover.log; fi
     rm -f "runs/$log"
+    extra=''
+    [[ $PLANNER != cute ]] || extra="travel:=$TRAVEL"
     docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-fastlio}" "$JAZZY_CT" bash -c "
         {
-            $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ns:=$ns scene:=$SCENE
+            $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ns:=$ns scene:=$SCENE $extra
         } 2>&1 | head -c 200000000 > '/ws/runs/$log'
     "
     services+=("${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning")
 done
+if [[ $SKID == 1 ]]; then
+    rover_list=$(IFS=,; echo "${rovers[*]}")
+    docker exec -d "${jazzy_user[@]}" "$JAZZY_CT" bash -c "
+        { $ROS2_ENV && ros2 launch /ws/launch/skid_marslab.launch.py rovers:=$rover_list scene:=$SCENE save_dir:=/ws/runs/skid; } 2>&1 | head -c 50000000 > /ws/runs/skid.log
+    "
+fi
 echo "MarsLab is ready; waiting for $PLANNER to initialize ..."
 sleep 20
 # The PCI service can take a while to come up; retry with a timeout instead of blocking forever.

@@ -49,7 +49,9 @@ scripts/run.sh                   # Start automatic exploration with GBPlanner an
 PLANNER=cute scripts/run.sh      # Start automatic exploration with CUTE-Planner and open RViz
 ODOMETRY=gt scripts/run.sh       # Ground-truth odometry instead of FAST-LIO (fastlio is the default; kiss also works)
 SCENE=jezero_plain scripts/run.sh   # another scene (default main_crater); FLEET=2 or 3 for several rovers
-scripts/stop.sh
+PLANNER=cute TRAVEL=gsat scripts/run.sh   # CUTE with the GSAT travel map (default TRAVEL=heuristic)
+FLEET=3 SKID=1 PLANNER=cute TRAVEL=gsat SCENE=mars_base scripts/run.sh   # everything: 3 rovers + SKiD-SLAM fusion
+scripts/stop.sh                  # SKiD-SLAM results go to runs/skid/
 ```
 
 ### Scenes
