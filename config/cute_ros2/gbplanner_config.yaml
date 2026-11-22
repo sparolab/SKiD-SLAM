@@ -16,8 +16,11 @@
         type: kLidar
         max_range: 30
         center_offset: [0.45, 0.25, 2.2]
-        rotations: [0.0, 0.0, 0.0]
-        fov: [6.283185307179586, 0.7853981633974483]   # 360 deg LiDAR (perseverance_lidar.patch)
+        # Gain model = what the LiDAR can fill: -45..+10 deg (55 deg, pitched 17.5 deg down). Above that it sees sky,
+        # which never returns, so a symmetric +-22.5 deg model keeps unknown voxels around the rover for ever and the
+        # best vertex stays next to it (c4: 78% of the paths under 2 m).
+        rotations: [0.0, 0.3054326190990077, 0.0]
+        fov: [6.283185307179586, 0.9599310885968813]   # 360 deg horizontal (perseverance_lidar.patch)
         resolution: [0.17453292519943295, 0.17453292519943295]
         frontier_percentage_threshold: 0.05
       CamF:

@@ -9,8 +9,9 @@
     smooth_heading_enable: false
     path_end_dist_thr: 1.75
     path_end_yaw_thr: 0.4
-    path_progression_dist_thr: 2.0
-    path_progression_dist_thr_min: 1.75
+    path_progression_dist_thr: 3.0      # follower drives fixed arcs (discrete_steer) and cuts bends by >2 m; with 2.0 PCI
+                                        # never sees progress and never asks for the next plan (q1heur, c4 rover2)
+    path_progression_dist_thr_min: 3.0
     path_progression_pitch_thr: 3.4
     path_progression_yaw_thr: 3.4
     path_progression_yaw_thr_min: 3.4
