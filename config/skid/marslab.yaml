@@ -106,6 +106,12 @@
       feature_voxel: 0.4                  # cloud shared with the other robots (registration)
       crop_range: 60.0
       map_voxel: 0.5
+      # Descriptor input. surface_height (terrain SOLiD): points > 0.3 m above a smooth ground surface fitted to
+      # the scan, one per (range, height, azimuth) cell, height above ground encoded as SOLiD's elevation angle
+      # (needs mapfusion.solid fov_down 0.3 / fov_up 20 / num_height 32). Offline (c6, g2, mb1 keyframes):
+      # inter-robot recall@5 (< 10 m) 0.59/0.64/0.21 -> 0.79/0.75/0.89 over the scan descriptor.
+      descriptor_mode: "surface_height"   # scan | surface_height
+      descriptor_range: 80.0
 
     mapfusion:
       robot_initial: robot0               # robot whose odom frame anchors the global map
@@ -118,17 +124,19 @@
       solid:                              # SOLiD descriptor
         num_range: 40
         num_angle: 60
-        num_height: 64
+        num_height: 32                    # scan descriptor: 64
         min_range: 0.0
         max_range: 80.0                   # crater walls are visible far beyond 40 m
-        fov_up: 20.0                      # nothing above about +20 deg is hit (sky)
-        fov_down: -45.0
+        fov_up: 20.0                      # surface_height: top of the height range [m]; scan: nothing above +20 deg
+        fov_down: 0.3                     # surface_height: bottom of the height range [m]; scan descriptor: -45.0
         voxel_size: 0.0                   # <= 0 disables downsampling
 
       retrieval:
         num_nearest: 30                   # KD-tree candidates
         num_candidates: 5                 # candidates passed to registration (registration decides, see min_kiss_inliers)
-        loop_threshold: 0.5              # max SOLiD distance (1 - cosine similarity)
+        loop_threshold: 0.4              # max SOLiD distance (1 - cosine similarity). surface_height, offline (c6/g2/mb1):
+                                          # recall@5 0.79/0.75/0.89; pairs 30-50 m apart pass 13/60/29% (0.3: 4/31/14%,
+                                          # recall@5 0.69/0.73/0.89). Wrong pairs are left to KISS inliers + PCM. Scan: 0.5
         use_position_search: false        # fall back to position search once robots are aligned
         position_search_radius_this: 5.0
         position_search_radius_other: 10.0

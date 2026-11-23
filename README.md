@@ -197,6 +197,15 @@ and writes GSAT's anomaly distance as CUTE's cost (0.4 at GSAT's radius), kept p
 not seen keep the heuristic's value. Model: GSAT trained on our Main Crater collection (2036 train / 721 val
 scans, 23 epochs): traversed cells 99 % traversable, other seen cells 90 %, the rest mostly rocks and bumps.
 
+Ground-tangent input (`config/gsat/gsat_travel.yaml`: `input: tangent_slope`, `slope_limit_deg: 25`): each scan's
+ground is fitted as a plane plus sine / cosine waves (24 and 12 m periods, `nodes/ground_tangent.py`, least squares
+on the 10th-percentile height of 1 m cells, rocks down-weighted); points get their height above that surface
+(along its normal) and the surface slope as a 4th channel (GSAT's `point_feature`, 8 pillar inputs), and the model
+is retrained on the same data. GSAT learns rocks but not slope (the rovers drove slopes), so cells steeper than
+`slope_limit_deg` are blocked. Against ground-truth rocks on the recorded scans: AUROC 0.935 -> 0.954 (rocks on
+slopes 0.907 -> 0.947), rock cells blocked 64 -> 79 % with 0.59 -> 0.26 % of other cells. `input: raw` keeps the
+original model.
+
 Main Crater, three rovers (600 sim s, FAST-LIO + SOLiD, SKiD-SLAM): with the heuristic travel map two of three
 rovers stopped within 15 m (footprints fully below cost 0.4 were 1.6-17 % of their local maps); with GSAT
 `rover` and `rover2` kept exploring (sampling graphs of about 190 vertices instead of 1-175). `rover3` (start
@@ -381,6 +390,16 @@ three-rover exploration runs; the causes and fixes (SKiD-SLAM `main`, settings i
 - Map fusion broadcast an identity robot-to-robot transform when PCM held a single loop for a pair; with three
   robots this pulled `robot1`'s transform from 179 deg to 110 deg (fixed upstream).
 - Registration on centred submaps of 11 keyframes; up to 5 SOLiD candidates per keyframe.
+- Random map-fusion crashes: PCM writes its consistency graph to a file and reads it back; a file left by an
+  earlier root run could not be overwritten, the stale graph's vertex ids indexed past the loop queues (heap
+  overflow). Only the last of a keyframe's candidates decided whether PCM ran, so a verified loop followed by a
+  rejected candidate was dropped (fixed upstream).
+- Descriptor: SOLiD on the raw scan barely ranks places on Mars terrain (inter-robot recall@5 within 10 m on
+  Main Crater / Main Crater / Mars Base keyframes 0.59 / 0.64 / 0.21; five random candidates 0.50 / 0.41 / 0.39).
+  `fastlio.descriptor_mode: surface_height` builds it on the height above a ground surface fitted to each scan
+  (SOLiD fov 0.3-20, 32 height bins, one point per cell): 0.79 / 0.75 / 0.89. SOLiD only picks the candidates
+  (`loop_threshold` 0.4); with an 80 m footprint scans 20-30 m apart look alike, and KISS-Matcher's inliers and
+  PCM decide.
 
 Result (`r5`, about 700 sim s, 88 / 91 / 130 keyframes): fused keyframes vs ground truth RMSE 0.42 / 0.68 /
 0.67 m (`rover` / `rover2` / `rover3`), the same as each rover's own FAST-LIO after a best rigid fit (0.41 / 0.68

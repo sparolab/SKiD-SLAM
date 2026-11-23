@@ -6,3 +6,6 @@
     min_points: 3            # cells with fewer LiDAR points stay unknown
     near_fill: 0.0
     period: 1.0
+    input: tangent_slope     # raw | tangent | tangent_slope: must match how the checkpoint was trained
+    slope_limit_deg: 25.0    # > 0: fitted ground steeper than this costs slope_cost (GSAT does not learn slope)
+    slope_cost: 1.0

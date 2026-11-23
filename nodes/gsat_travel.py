@@ -8,7 +8,12 @@ GSAT's preprocessing (drop points within filter_range m, level with the rover's 
 around the rover. travel_map is the height map with its `traversability` layer replaced by
     cost = cost_at_radius * distance / radius      (radius: GSAT's traversable radius from the checkpoint)
 so a cell at GSAT's boundary costs cost_at_radius (CUTE's cute_sample_max_cost is 0.4); cells with fewer than
-min_points LiDAR points (unseen, or the sparse far rings, which GSAT reads as anomalies) keep NaN. CPU inference (PyTorch); without GSAT's compiled voxel op, nodes/gsat_voxel_torch.py stands in.
+min_points LiDAR points (unseen, or the sparse far rings, which GSAT reads as anomalies) keep NaN.
+With input tangent / tangent_slope (models trained on nodes/ground_tangent.py's representation), the scan is
+first expressed relative to a smooth fitted ground surface: z becomes the offset along the surface normal (and,
+for tangent_slope, the surface slope is a 4th point feature). GSAT learns rocks well but not steep ground (the
+rover drove on slopes in its training data), so slope_limit_deg > 0 additionally costs slope_cost wherever the
+fitted surface is steeper than that. CPU inference (PyTorch); without GSAT's compiled voxel op, nodes/gsat_voxel_torch.py stands in.
 """
 import os
 import sys
@@ -35,6 +40,8 @@ except ImportError:
     sys.modules['ops.voxel_op'] = sys.modules['GSAT_Traversability.gsat.ops.voxel_op']
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', 'thirdparty', 'GSAT_Traversability', 'gsat')))
 from model import geo_feature, gsat_head  # noqa: E402
+sys.path.insert(0, HERE)
+from ground_tangent import fit_surface, surface_slope, to_tangent  # noqa: E402
 
 
 def quat_to_R(q):
@@ -59,6 +66,11 @@ class GsatTravel(Node):
         self.cost_at_radius = gp('cost_at_radius', 0.4)
         self.period = gp('period', 1.0)
         self.near_fill = gp('near_fill', 0.0)
+        self.input = gp('input', 'raw')               # raw | tangent | tangent_slope (as the checkpoint was trained)
+        self.slope_limit = gp('slope_limit_deg', 0.0)  # > 0: fitted ground steeper than this costs slope_cost
+        self.slope_cost = gp('slope_cost', 1.0)
+        if self.input not in ('raw', 'tangent', 'tangent_slope'):
+            raise RuntimeError(f'input must be raw, tangent or tangent_slope, not {self.input!r}')
         self.min_points = gp('min_points', 3)   # sparse far rings read as anomalies: such cells stay unknown
         # One scan fills only a few % of the height map's cells, so GSAT's costs are kept in a world grid (latest
         # value per cell) and the travel map is read from it.
@@ -68,7 +80,11 @@ class GsatTravel(Node):
         if not os.path.isfile(self.ckpt):
             raise RuntimeError(f'GSAT checkpoint not found: {self.ckpt!r}')
         ck = torch.load(self.ckpt, map_location='cpu')
-        self.geo = geo_feature(voxel_size=self.vox, point_cloud_range=self.range)
+        extra = {'point_feature': True} if self.input == 'tangent_slope' else {}
+        try:
+            self.geo = geo_feature(voxel_size=self.vox, point_cloud_range=self.range, **extra)
+        except TypeError as e:
+            raise RuntimeError('input tangent_slope needs GSAT_Traversability with geo_feature(point_feature=...)') from e
         self.geo.load_state_dict(ck['feature_model']); self.geo.eval()
         self.head = gsat_head(); self.head.load_state_dict(ck['head_model']); self.head.eval()
         self.center = ck['center_c'].reshape(1, -1).float()
@@ -87,7 +103,8 @@ class GsatTravel(Node):
 
     @torch.no_grad()
     def gsat_bev(self, pts, R_body):
-        """Anomaly distance per BEV cell (rows y, cols x) in the levelled body frame; NaN where there are no points."""
+        """Anomaly distance and fitted ground slope (deg; NaN without a surface) per BEV cell (rows y, cols x) in the
+        levelled body frame; NaN where there are no points."""
         roll, pitch, _ = roll_pitch_yaw(R_body)
         cr, sr, cp, sp = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch)
         R_rp = np.array([[cp, sp * sr, sp * cr], [0, cr, -sr], [-sp, cp * sr, cp * cr]])   # Ry(pitch) Rx(roll)
@@ -97,7 +114,12 @@ class GsatTravel(Node):
                   & (pts[:, 2] >= z0) & (pts[:, 2] <= z1)]
         if len(pts) < 50:
             return None
-        inp = torch.from_numpy(np.c_[pts, np.zeros(len(pts))].astype(np.float32))
+        surf = fit_surface(pts) if (self.input != 'raw' or self.slope_limit > 0) else None
+        if self.input == 'raw':
+            inp = np.c_[pts, np.zeros(len(pts))].astype(np.float32)
+        else:
+            inp = to_tangent(pts, surf)
+        inp = torch.from_numpy(inp)
         _, _, layer = self.geo([inp])
         latent, _, _, _ = self.head(layer)
         _, C, H, W = latent.shape
@@ -107,7 +129,11 @@ class GsatTravel(Node):
         gy = np.clip(((pts[:, 1] - y0) / self.vox[1]).astype(int), 0, H - 1)
         np.add.at(count, (gy, gx), 1)
         dist[count < self.min_points] = np.nan
-        return dist
+        slope = np.full((H, W), np.nan)
+        if surf is not None and self.slope_limit > 0:
+            iy, ix = np.where(count >= self.min_points)
+            slope[iy, ix] = surface_slope(surf, x0 + (ix + 0.5) * self.vox[0], y0 + (iy + 0.5) * self.vox[1])
+        return dist, slope
 
     def step(self):
         if self.points is None or self.pose is None or self.map_msg is None:
@@ -116,9 +142,10 @@ class GsatTravel(Node):
         pts = np.frombuffer(bytes(m.data), np.float32).reshape(-1, m.point_step // 4)[:, :3].astype(np.float64)
         p, q = self.pose.pose.pose.position, self.pose.pose.pose.orientation
         R = quat_to_R((q.x, q.y, q.z, q.w))
-        dist = self.gsat_bev(pts[np.isfinite(pts).all(1)], R)
-        if dist is None:
+        bev = self.gsat_bev(pts[np.isfinite(pts).all(1)], R)
+        if bev is None:
             return
+        dist, slope = bev
         g = self.map_msg
         rows, cols = g.data[0].layout.dim[1].size, g.data[0].layout.dim[0].size   # dims: column_index, row_index
         res, cx, cy = g.info.resolution, g.info.pose.position.x, g.info.pose.position.y
@@ -135,6 +162,9 @@ class GsatTravel(Node):
         inside = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
         now = np.full((rows, cols), np.nan, np.float32)
         now[inside] = self.cost_at_radius * dist[iy[inside], ix[inside]] / self.radius
+        steep = np.zeros_like(inside)
+        steep[inside] = slope[iy[inside], ix[inside]] > self.slope_limit   # NaN compares False
+        now[steep] = np.maximum(now[steep], self.slope_cost)
         if self.acc is None:
             self.acc_res = res
             n = int(2 * self.acc_half / res)
@@ -170,5 +200,6 @@ class GsatTravel(Node):
         self.pub.publish(out)
 
 
-rclpy.init()
-rclpy.spin(GsatTravel())
+if __name__ == '__main__':
+    rclpy.init()
+    rclpy.spin(GsatTravel())
