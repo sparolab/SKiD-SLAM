@@ -70,7 +70,7 @@ Visualization Manager:
       Selectable: true
       Use Fixed Frame: true
       Topic:
-        Value: /input_pointcloud
+        Value: /input_pointcloud_world
         Depth: 2
         Durability Policy: Volatile
         History Policy: Keep Last
