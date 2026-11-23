@@ -27,6 +27,7 @@
 
 #include <gtsam/geometry/Pose3.h>
 #include <Eigen/Eigenvalues>
+#include <unordered_set>
 
 #include <deque>
 #include <filesystem>
@@ -141,6 +142,113 @@ pcl::PointCloud<PointType>::Ptr dropGround(const pcl::PointCloud<PointType>& sca
     return out;
 }
 
+
+// Height of every point above a smooth curved ground surface (LiDAR frame, z up): 10th-percentile z per
+// `cell` m cell, empty cells filled from their neighbours, box-smoothed (3 passes ~ Gaussian); cells more than
+// 0.5 m above the surface (rocks) are replaced by it and the surface refitted. NaN outside the grid.
+std::vector<float> surfaceHeight(const pcl::PointCloud<PointType>& scan, double R, double cell = 2.0)
+{
+    const int n = static_cast<int>(2 * R / cell);
+    std::vector<std::vector<float>> zs(n * n);
+    std::vector<int> idx(scan.size(), -1);
+    for (size_t i = 0; i < scan.size(); ++i) {
+        const int ix = static_cast<int>((scan.points[i].x + R) / cell), iy = static_cast<int>((scan.points[i].y + R) / cell);
+        if (ix < 0 || iy < 0 || ix >= n || iy >= n) continue;
+        idx[i] = iy * n + ix;
+        zs[idx[i]].push_back(scan.points[i].z);
+    }
+    std::vector<float> G(n * n, NAN);
+    for (int c = 0; c < n * n; ++c)
+        if (zs[c].size() >= 1) {
+            auto& v = zs[c];
+            std::nth_element(v.begin(), v.begin() + v.size() / 10, v.end());
+            G[c] = v[v.size() / 10];
+        }
+    const std::vector<float> known = G;
+    std::vector<float> S(n * n);
+    for (int iter = 0; iter < 3; ++iter) {
+        std::vector<float> F = G;
+        for (int pass = 0; pass < 2 * n; ++pass) {       // fill holes from neighbours
+            bool any = false;
+            std::vector<float> F2 = F;
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x) {
+                    if (!std::isnan(F[y * n + x])) continue;
+                    float sum = 0; int cnt = 0;
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const int xx = x + dx, yy = y + dy;
+                            if (xx < 0 || yy < 0 || xx >= n || yy >= n || std::isnan(F[yy * n + xx])) continue;
+                            sum += F[yy * n + xx]; ++cnt;
+                        }
+                    if (cnt) { F2[y * n + x] = sum / cnt; any = true; }
+                }
+            F.swap(F2);
+            if (!any) break;
+        }
+        S = F;
+        for (int pass = 0; pass < 3; ++pass) {           // 3x3 box blur x3
+            std::vector<float> B(n * n);
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x) {
+                    float sum = 0; int cnt = 0;
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const int xx = x + dx, yy = y + dy;
+                            if (xx < 0 || yy < 0 || xx >= n || yy >= n || std::isnan(S[yy * n + xx])) continue;
+                            sum += S[yy * n + xx]; ++cnt;
+                        }
+                    B[y * n + x] = cnt ? sum / cnt : NAN;
+                }
+            S.swap(B);
+        }
+        bool bump = false;
+        for (int c = 0; c < n * n; ++c)
+            if (!std::isnan(known[c]) && !std::isnan(G[c]) && G[c] - S[c] > 0.5) { G[c] = S[c]; bump = true; }
+        if (!bump) break;
+    }
+    std::vector<float> h(scan.size(), NAN);
+    for (size_t i = 0; i < scan.size(); ++i) {
+        if (idx[i] < 0) continue;
+        const int ix = idx[i] % n, iy = idx[i] / n;
+        const float gx = (S[iy * n + std::min(ix + 1, n - 1)] - S[iy * n + std::max(ix - 1, 0)]) / (2 * cell);
+        const float gy = (S[std::min(iy + 1, n - 1) * n + ix] - S[std::max(iy - 1, 0) * n + ix]) / (2 * cell);
+        h[i] = (scan.points[i].z - S[idx[i]]) / std::sqrt(1 + gx * gx + gy * gy);
+    }
+    return h;
+}
+
+// Descriptor scan for SOLiD with height-above-ground bins: points more than `hmin` m above the curved ground
+// surface, one per (range, height, azimuth) cell, with z re-encoded so that SOLiD's elevation angle in degrees
+// equals the height above ground in metres (set solid fov_down / fov_up to the height range, e.g. 0.3 / 20).
+// One point per cell turns SOLiD's counts into occupied-azimuth counts, which removes the beam density.
+pcl::PointCloud<PointType>::Ptr surfaceDescriptor(const pcl::PointCloud<PointType>& scan, double R, double hmin,
+                                                  double hmax, double range_cell, int height_bins, int azimuth_bins)
+{
+    const std::vector<float> h = surfaceHeight(scan, R);
+    const double h_cell = (hmax - hmin) / height_bins;
+    pcl::PointCloud<PointType>::Ptr out(new pcl::PointCloud<PointType>());
+    std::unordered_set<long long> seen;
+    for (size_t i = 0; i < scan.size(); ++i) {
+        if (std::isnan(h[i]) || h[i] <= hmin) continue;
+        const auto& p = scan.points[i];
+        const double r = std::hypot(p.x, p.y);
+        if (r < 1e-3 || r > R) continue;
+        // Heights above hmax share SOLiD's top bin (as SOLiD clips them); capping also keeps tan() finite.
+        const double hh = std::min<double>(h[i], hmax - 1e-3);
+        const double az = std::atan2(p.y, p.x) + M_PI;
+        // cells aligned with SOLiD's: range r / range_cell, height (h - hmin) / h_cell, azimuth 360 / azimuth_bins
+        const long long key = (static_cast<long long>(r / range_cell) * 100000LL
+                               + static_cast<long long>((hh - hmin) / h_cell) * 1000LL
+                               + static_cast<long long>(az / (2 * M_PI) * azimuth_bins));
+        if (!seen.insert(key).second) continue;
+        PointType q = p;
+        q.z = static_cast<float>(r * std::tan(hh * M_PI / 180.0));
+        out->push_back(q);
+    }
+    return out;
+}
+
 }  // namespace
 
 class FastlioKeyframes : public ParamServer
@@ -168,7 +276,9 @@ class FastlioKeyframes : public ParamServer
     std::string odomTopicIn, cloudTopicIn;
     double kfDist, kfAngle, submapDist, scanVoxel, featureVoxel, cropRange, mapVoxel;
     Pose3 lidarInv;                               // LiDAR <- body
-    double groundDrop;                            // < 0: keep the ground in the descriptor scan
+    double groundDrop;
+    std::string descMode;
+    double descRange;                            // < 0: keep the ground in the descriptor scan
 
     std::mutex mtx;
     std::deque<nav_msgs::msg::Odometry::SharedPtr> odomQueue;
@@ -217,6 +327,10 @@ public:
         cropRange    = number("fastlio.crop_range", 60.0);
         mapVoxel     = number("fastlio.map_voxel", 0.5);
         groundDrop   = number("fastlio.descriptor_ground_drop", -1.0);
+        // descriptor_mode: scan (SOLiD on the scan, default) | surface_height (height above the curved ground,
+        // see surfaceDescriptor; needs mapfusion.solid fov_down/fov_up = descriptor height range in m)
+        descMode     = param<std::string>("fastlio.descriptor_mode", "scan");
+        descRange    = number("fastlio.descriptor_range", 80.0);
         const auto offset = param<std::vector<double>>("fastlio.lidar_offset", {0.0, 0.0, 0.0});
         if (offset.size() == 3)
             lidarInv = Pose3(gtsam::Rot3(), gtsam::Point3(-offset[0], -offset[1], -offset[2]));
@@ -334,7 +448,9 @@ private:
         info.imu_available = static_cast<int64_t>(k);   // keyframe index, as mapOptmization sets it
         info.odom_available = 1;
         pcl::PointCloud<PointType>::Ptr descScan = transformed(scan, lidarInv);
-        if (groundDrop >= 0.0)
+        if (descMode == "surface_height")
+            descScan = surfaceDescriptor(*descScan, descRange, 0.3, 20.0, descRange / 40.0, 32, 60);   // = solid fov_down/up, num_height
+        else if (groundDrop >= 0.0)
             descScan = dropGround(*descScan, groundDrop);
         pcl::toROSMsg(*descScan, info.cloud_deskewed);
         info.cloud_deskewed.header = info.header;
