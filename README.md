@@ -81,10 +81,26 @@ scripts/rviz.sh                  # Open RViz for an already running stack
 
 Closing RViz leaves exploration running. Use `scripts/stop.sh` to stop the stack.
 
+The layout in `config/rviz/marslab.rviz` also displays CUTE's `/travel_map` as a 2.5D surface:
+`elevation` sets the height and `traversability` sets the color (green = cost 0, red = cost 1;
+lower is better). The local map is 20 x 20 m at 0.2 m resolution. Missing elevation cells remain
+gaps, including the LiDAR blind spot beneath the rover. The color scale is continuous; the planner's
+sampling cutoff is configured separately (`cute_sample_max_cost: 0.4`). Toggle **Elevation** to inspect
+height colors instead, or select the saved **Top-down traversability** view. The view follows the rover.
+
+```bash
+PLANNER=cute TRAVEL=heuristic FLEET=1 SKID=0 SCENE=main_crater scripts/run.sh
+```
+
+`scripts/rviz.sh` uses host Jazzy when installed, or RViz in `$JAZZY_CT` over X11/XWayland with the
+current desktop user's Xauthority cookie. The container needs host networking, `ros-jazzy-rviz2` and
+`ros-jazzy-grid-map-rviz-plugin`. Set `ISAAC_CT`, `JAZZY_CT` and `ROS_DOMAIN_ID` consistently for
+`run.sh`, `rviz.sh` and `stop.sh` when using containers or a ROS domain other than the defaults.
+
 What you need:
 - an RTX GPU with the NVIDIA container runtime;
 - the `nvcr.io/nvidia/isaac-sim:5.1.0` image;
-- ROS 2 Jazzy RViz (`ros-jazzy-rviz2`) on the host to open the GUI;
+- ROS 2 Jazzy RViz and `ros-jazzy-grid-map-rviz-plugin` on the host or in the Jazzy container to open the GUI;
 - about 1.5 GB for the Jezero Plain and Main Crater scenes, which `setup.sh` downloads from the MarsLab scene folder.
 
 `LEGACY_ROS1=1 scripts/setup.sh` also builds the ROS 1 original (`legacy_ros1/run_ros1.sh` runs it).
@@ -182,7 +198,8 @@ progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs s
 access): CUTE's changes re-applied on gbplanner3 behind `cute_enable`, plus its height mapping and heuristic
 traversability (`/travel_map`) ported to ROS 2. Its packages share names with `ros2/`, so `setup.sh` builds it in
 a separate workspace `cute_ws`. `config/cute_ros2/` is the MarsLab GBPlanner config with `cute_enable: true` and
-the Perseverance footprint; the traversability thresholds in `heuristic_travel` are still CUTE's lunar values.
+the Perseverance footprint. `TRAVEL=heuristic` uses the current MarsLab-tuned thresholds and detrending in
+`config/cute_ros2/heuristic_travel.yaml`; it does not restore the upstream lunar parameter values.
 
 First MarsLab trials (GT odometry, fresh start, 250 sim s): farthest from start 25.4 / 39.0 / 26.3 m
 (GBPlanner over five runs: 32-49 m). Not equivalence-tested against the ROS 1 CUTE original: the base moved
