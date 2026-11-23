@@ -67,7 +67,10 @@ private:
     std::vector<std::unique_ptr<Peer>> _peers;
     std::mutex mtx;
 
+    // Written by the cloud callback and read by publishContextInfoThread: frame_id is a std::string, and an
+    // unguarded concurrent copy is a data race.
     std_msgs::msg::Header _cloud_header;
+    std::mutex _header_mtx;
     std::unique_ptr<skid_slam::MapFusion> _fusion;
 
     template <typename T>
@@ -243,7 +246,11 @@ private:
 
     void laserCloudInfoHandler(const CloudInfo::SharedPtr msgIn)
     {
-        _cloud_header = msgIn->header;
+        std_msgs::msg::Header header = msgIn->header;
+        {
+            std::lock_guard<std::mutex> lock(_header_mtx);
+            _cloud_header = header;
+        }
 
         pcl::PointCloud<PointType> cloud_deskewed, cloud_corner, cloud_surface;
         pcl::fromROSMsg(msgIn->cloud_deskewed, cloud_deskewed);
@@ -264,7 +271,7 @@ private:
         pose.yaw   = msgIn->initial_guess_yaw;
         pose.intensity = msgIn->imu_available;  // keyframe index, set by mapOptimization
 
-        Keyframe kf = _fusion->makeKeyframe(cloud_deskewed, features, pose, toSec(_cloud_header.stamp));
+        Keyframe kf = _fusion->makeKeyframe(cloud_deskewed, features, pose, toSec(header.stamp));
 
         for (auto& peer : _peers) {
             std::lock_guard<std::mutex> lock(peer->mtx);
@@ -280,7 +287,10 @@ private:
         context_info.robot_id = _robot_id;
         context_info.robot_id_receive = robot_to;
         context_info.header.stamp = rclcpp::Time(static_cast<int64_t>(kf.time * 1e9), RCL_ROS_TIME);
-        context_info.header.frame_id = _cloud_header.frame_id;
+        {
+            std::lock_guard<std::mutex> lock(_header_mtx);
+            context_info.header.frame_id = _cloud_header.frame_id;
+        }
 
         context_info.num_ring   = kf.descriptor.rsolid.size();
         context_info.num_sector = kf.descriptor.asolid.size();

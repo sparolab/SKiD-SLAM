@@ -25,6 +25,15 @@ add_subdirectory(${SKID_THIRDPARTY}/SOLiD/cpp ${CMAKE_CURRENT_BINARY_DIR}/solid 
 # Use the system TBB (libtbb-dev): the oneTBB it would otherwise download clashes with GCC 9's <execution>.
 set(USE_SYSTEM_TBB ON CACHE BOOL "" FORCE)
 add_subdirectory(${SKID_THIRDPARTY}/KISS-Matcher/cpp/kiss_matcher ${CMAKE_CURRENT_BINARY_DIR}/kiss_matcher EXCLUDE_FROM_ALL)
+# Build kiss_matcher_core with the Eigen definitions PCL gives its users (PCL_DEFINITIONS, e.g.
+# EIGEN_HAS_CXX17_OVERALIGN=0) so that Eigen's aligned new/delete agree between it and skid_core, which inlines
+# ~KISSMatcher. (A precaution: the map-fusion crashes were caused by a stale PCM graph file, see map_fusion.cpp.)
+find_package(PCL REQUIRED QUIET)
+string(REGEX MATCHALL "EIGEN_[A-Z0-9_]+=[0-9]+" _eigen_defs "${PCL_DEFINITIONS}")
+foreach(_d ${_eigen_defs})
+  target_compile_definitions(kiss_matcher_core PUBLIC ${_d})
+  message(STATUS "kiss_matcher_core: ${_d} (as PCL users)")
+endforeach()
 
 # small_gicp: local registration (koide3/small_gicp)
 set(BUILD_HELPER ON CACHE BOOL "" FORCE)

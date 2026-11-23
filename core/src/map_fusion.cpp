@@ -202,9 +202,17 @@ struct MapFusion::Impl
         if (_idx_nearest_list.empty() && _use_position_search)
             searchPosition(kf);
 
-        if (!getInitialGuesses(kf))
-            return;
+        // Every robot that got a new verified loop from this keyframe's candidates is updated (not only the
+        // robot of the last candidate: a rejected candidate after a verified one must not drop that loop's update).
+        for (const auto& robot : getInitialGuesses(kf)) {
+            _robot_this = robot;
+            _robot_this_th = robotID2Number(robot);
+            updateRobot();
+        }
+    }
 
+    void updateRobot()
+    {
         if (_use_pcm) {
             if (!incrementalPCM())
                 return;
@@ -336,12 +344,15 @@ struct MapFusion::Impl
         }
     }
 
-    bool getInitialGuesses(const Keyframe& kf)
+    // Robots (names) with a newly verified loop among this keyframe's candidates.
+    std::vector<std::string> getInitialGuesses(const Keyframe& kf)
     {
-        bool new_candidate_signal = false;
+        std::vector<std::string> updated;
         for (const auto& it : _idx_nearest_list)
-            new_candidate_signal = getInitialGuess(kf, it.first, it.second);
-        return new_candidate_signal;
+            if (getInitialGuess(kf, it.first, it.second)
+                && std::find(updated.begin(), updated.end(), _robot_this) == updated.end())
+                updated.push_back(_robot_this);
+        return updated;
     }
 
     bool getInitialGuess(Keyframe bin, int idx_nearest, float solid_yaw)
@@ -596,7 +607,13 @@ struct MapFusion::Impl
 
         Eigen::MatrixXi consistency_matrix = computePCMMatrix(_loop_queue[_robot_this_th]);
         std::string consistency_matrix_file = _pcm_matrix_dir + "/consistency_matrix_" + _robot_id + ".clq.mtx";
-        writePCMGraph(consistency_matrix, consistency_matrix_file);
+        // The clique finder reads the graph back from this file. If it cannot be written (e.g. a file left by
+        // another user), a stale graph would be read and its vertex ids would index past the loop queues.
+        if (!writePCMGraph(consistency_matrix, consistency_matrix_file)) {
+            logf(false, "[%s] PCM: cannot write %s; loops with %s not evaluated",
+                 _robot_id.c_str(), consistency_matrix_file.c_str(), _robot_this.c_str());
+            return false;
+        }
 
         // maximum clique of the consistency graph = largest set of mutually consistent loops
         FMC::CGraphIO gio;
@@ -604,6 +621,12 @@ struct MapFusion::Impl
         std::vector<int> max_clique_data;
         FMC::maxCliqueHeu(gio, max_clique_data);
         std::sort(max_clique_data.begin(), max_clique_data.end());
+        const int n_loops = (int)std::min(_loop_queue[_robot_this_th].size(), _pose_queue[_robot_this_th].size());
+        if (!max_clique_data.empty() && (max_clique_data.front() < 0 || max_clique_data.back() >= n_loops)) {
+            logf(false, "[%s] PCM: clique vertex %d outside the %d loops with %s (graph file %s); ignored",
+                 _robot_id.c_str(), max_clique_data.back(), n_loops, _robot_this.c_str(), consistency_matrix_file.c_str());
+            return false;
+        }
 
         logf(false, "[%s] PCM: %zu / %zu loops with %s are consistent",
                  _robot_id.c_str(), max_clique_data.size(), _loop_queue[_robot_this_th].size(), _robot_this.c_str());
@@ -657,7 +680,7 @@ struct MapFusion::Impl
     }
 
     // Writes the consistency graph in MatrixMarket format (read by the max-clique solver).
-    void writePCMGraph(const Eigen::MatrixXi& pcm_matrix, const std::string& file_name)
+    bool writePCMGraph(const Eigen::MatrixXi& pcm_matrix, const std::string& file_name)
     {
         int nb_consistent_measurements = 0;
         std::stringstream ss;
@@ -670,10 +693,12 @@ struct MapFusion::Impl
             }
         }
 
-        std::ofstream output_file(file_name);
+        std::ofstream output_file(file_name, std::ios::trunc);
         output_file << "%%MatrixMarket matrix coordinate pattern symmetric" << std::endl;
         output_file << pcm_matrix.rows() << " " << pcm_matrix.cols() << " " << nb_consistent_measurements << std::endl;
         output_file << ss.str();
+        output_file.close();
+        return !output_file.fail();
     }
 
     // Estimates the frame transform to _robot_this from all accepted loops.
