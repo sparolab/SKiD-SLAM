@@ -1,0 +1,183 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+        - /Traversability (green=0, red=1)1
+      Splitter Ratio: 0.55
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: Traversability (green=0, red=1)
+      Enabled: true
+      Value: true
+      Alpha: 1
+      Height Transformer: GridMapLayer
+      Height Layer: elevation
+      Color Transformer: GridMapLayer
+      Color Layer: traversability
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Use Rainbow: false
+      Min Color: 30; 210; 80
+      Max Color: 240; 40; 40
+      Show Grid Lines: true
+      History Length: 1
+      Topic:
+        Value: /travel_map
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Filter size: 10
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: Elevation (toggle separately)
+      Enabled: false
+      Value: false
+      Alpha: 1
+      Height Transformer: GridMapLayer
+      Height Layer: elevation
+      Color Transformer: GridMapLayer
+      Color Layer: elevation
+      Autocompute Intensity Bounds: true
+      Use Rainbow: true
+      Show Grid Lines: true
+      History Length: 1
+      Topic:
+        Value: /height_mapping/local/map
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Filter size: 10
+    - Class: rviz_default_plugins/PointCloud2
+      Name: LiDAR
+      Enabled: true
+      Value: true
+      Alpha: 0.35
+      Color Transformer: FlatColor
+      Color: 175; 190; 210
+      Position Transformer: XYZ
+      Style: Points
+      Size (Pixels): 2
+      Size (m): 0.03
+      Decay Time: 0
+      Selectable: true
+      Use Fixed Frame: true
+      Topic:
+        Value: /input_pointcloud_world
+        Depth: 2
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Filter size: 10
+    - Class: rviz_default_plugins/Path
+      Name: CUTE planned path
+      Enabled: true
+      Value: true
+      Color: 50; 190; 255
+      Alpha: 1
+      Buffer Length: 1
+      Line Style: Billboards
+      Line Width: 0.12
+      Offset: {X: 0, Y: 0, Z: 0.15}
+      Pose Style: None
+      Topic:
+        Value: /gbplanner_path
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Filter size: 10
+    - Class: rviz_default_plugins/Odometry
+      Name: Rover odometry
+      Enabled: true
+      Value: true
+      Keep: 1
+      Position Tolerance: 0.05
+      Angle Tolerance: 0.05
+      Covariance:
+        Value: false
+      Shape:
+        Value: Arrow
+        Alpha: 1
+        Color: 255; 220; 50
+        Head Length: 0.6
+        Head Radius: 0.3
+        Shaft Length: 1.2
+        Shaft Radius: 0.15
+      Topic:
+        Value: /odom
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Filter size: 10
+    - Class: rviz_default_plugins/Axes
+      Name: Rover axes
+      Enabled: true
+      Value: true
+      Reference Frame: Body_Chassis
+      Length: 1.5
+      Radius: 0.06
+    - Class: rviz_default_plugins/Image
+      Name: Rover RGB camera
+      Enabled: true
+      Value: true
+      Normalize Range: true
+      Min Value: 0
+      Max Value: 1
+      Median window: 5
+      Topic:
+        Value: /rover/rgb/image_raw
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Filter size: 10
+  Enabled: true
+  Global Options:
+    Background Color: 25; 30; 40
+    Fixed Frame: world
+    Frame Rate: 20
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/Measure
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Distance: 28
+      Focal Point: {X: 0, Y: 0, Z: -1}
+      Pitch: 0.9
+      Yaw: 3.9
+      Target Frame: Body_Chassis
+      Near Clip Distance: 0.01
+    Saved:
+      - Class: rviz_default_plugins/TopDownOrtho
+        Name: Top-down traversability
+        Scale: 35
+        Angle: 0
+        X: 0
+        Y: 0
+        Target Frame: Body_Chassis
+Window Geometry:
+  Width: 1500
+  Height: 950
+  X: 80
+  Y: 40
+  Hide Left Dock: false
+  Hide Right Dock: true

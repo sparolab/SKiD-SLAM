@@ -8,14 +8,18 @@ Body_Chassis pose relative to its start (e.g. KISS-ICP with base_frame Body_Chas
 world frame with the ground-truth start pose (known start), so drift is the estimator's alone.
 
 (The ROS 1 setup did this in bridge/ros1_side.py.)"""
+from collections import deque
+
 import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data, QoSProfile, DurabilityPolicy
+from rclpy.time import Time
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import PointCloud2, PointField
 from geometry_msgs.msg import TransformStamped
-from tf2_ros import TransformBroadcaster, StaticTransformBroadcaster
+from std_msgs.msg import Header
+from tf2_ros import Buffer, TransformBroadcaster, StaticTransformBroadcaster, TransformException
 
 
 def quat_to_mat(x, y, z, w):
@@ -52,10 +56,18 @@ class Adapter(Node):
         self.odom_pub = self.create_publisher(Odometry, 'gt_odom', 10)
         self.robot_odom_pub = self.create_publisher(Odometry, 'odom', 10)
         self.pc_pub = self.create_publisher(PointCloud2, 'input_pointcloud', 2)
+        # Jazzy's PointCloud2 transport display does not wait for delayed odometry
+        # TF. Give RViz a cloud already transformed at its original sensor stamp.
+        self.viz_pc_pub = self.create_publisher(PointCloud2, 'input_pointcloud_world', 2)
+        self.viz_tf = Buffer()
+        self.pending_viz_clouds = deque(maxlen=30)
+        self.first_tf_stamp = self.last_tf_stamp = None
         self.tfb, self.stb = TransformBroadcaster(self), StaticTransformBroadcaster(self)
         st = TransformStamped(); st.header.frame_id, st.child_frame_id = self.body, 'lidar_link'
         st.transform.translation.x, st.transform.translation.y, st.transform.translation.z = map(float, self.lidar_xyz)
         st.transform.rotation.w = 1.0; self.stb.sendTransform(st)
+        self.lidar_static_tf = st
+        self.viz_tf.set_transform_static(st, 'marslab_adapter')
         self.create_subscription(Odometry, f'/{rover}/GT_Trajectory', self.on_gt, 10)
         if self.source != 'gt':
             self.create_subscription(Odometry, self.source, self.on_est, 10)
@@ -95,6 +107,17 @@ class Adapter(Node):
             o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z)
         t.transform.rotation = o.pose.pose.orientation
         self.tfb.sendTransform(t)
+        stamp = Time.from_msg(t.header.stamp).nanoseconds
+        if self.last_tf_stamp is not None and stamp < self.last_tf_stamp:
+            self.pending_viz_clouds.clear()
+            self.viz_tf.clear()
+            self.viz_tf.set_transform_static(self.lidar_static_tf, 'marslab_adapter')
+            self.first_tf_stamp = None
+        if self.first_tf_stamp is None:
+            self.first_tf_stamp = stamp
+        self.last_tf_stamp = stamp
+        self.viz_tf.set_transform(t, 'marslab_adapter')
+        self.publish_viz_clouds()
 
     def on_pc(self, m):
         if m.point_step == 12 and m.height == 1:
@@ -102,6 +125,34 @@ class Adapter(Node):
             a = a[~np.all((a > self.lo) & (a < self.hi), axis=1)]
             m.width, m.row_step, m.data = len(a), 12 * len(a), a.tobytes()
         self.pc_pub.publish(m)
+        self.pending_viz_clouds.append(m)
+        self.publish_viz_clouds()
+
+    def publish_viz_clouds(self):
+        while self.pending_viz_clouds and self.first_tf_stamp is not None:
+            m = self.pending_viz_clouds[0]
+            stamp = Time.from_msg(m.header.stamp)
+            if stamp.nanoseconds < self.first_tf_stamp:
+                self.pending_viz_clouds.popleft()
+                continue
+            try:
+                tr = self.viz_tf.lookup_transform(self.world, m.header.frame_id, stamp)
+            except TransformException:
+                return  # keep the cloud until the matching odometry arrives
+            self.pending_viz_clouds.popleft()
+            # MarsLab publishes unorganised XYZ float32 clouds.
+            if m.point_step != 12 or m.height != 1 or m.is_bigendian:
+                continue
+            a = np.frombuffer(bytes(m.data), np.float32).reshape(-1, 3)
+            q, t = tr.transform.rotation, tr.transform.translation
+            world = (a @ quat_to_mat(q.x, q.y, q.z, q.w).T + [t.x, t.y, t.z]).astype(np.float32)
+            fields = [PointField(name=name, offset=4 * i, datatype=PointField.FLOAT32, count=1)
+                      for i, name in enumerate(('x', 'y', 'z'))]
+            self.viz_pc_pub.publish(PointCloud2(
+                header=Header(stamp=m.header.stamp, frame_id=self.world),
+                height=1, width=len(world), fields=fields, is_bigendian=False,
+                point_step=12, row_step=12 * len(world), is_dense=m.is_dense,
+                data=world.tobytes()))
 
 
 rclpy.init(); rclpy.spin(Adapter())

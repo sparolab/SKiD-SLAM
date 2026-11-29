@@ -82,6 +82,10 @@ Run the scripts from the same host account. The stack uses that account's numeri
 
 In a graphical session, `run.sh` opens RViz after the planner accepts the automatic exploration request. RViz uses the same ROS domain and displays LiDAR, rover odometry, the planned path, and the RGB camera. The fixed frame is `world`, and the camera uses Best Effort reliability.
 
+The LiDAR display uses `/input_pointcloud_world`: the adapter waits for odometry at the cloud's timestamp
+and transforms the cloud into `world` before publishing it. This avoids PointCloud2 display errors while
+FAST-LIO is still processing the newest scan. The planner receives the original `/input_pointcloud`.
+
 ```bash
 scripts/run.sh --no-rviz         # Start exploration without opening RViz
 scripts/rviz.sh                  # Open RViz for an already running stack
@@ -89,10 +93,26 @@ scripts/rviz.sh                  # Open RViz for an already running stack
 
 Closing RViz leaves exploration running. Use `scripts/stop.sh` to stop the stack.
 
+The layout in `config/rviz/marslab.rviz` also displays CUTE's `/travel_map` as a 2.5D surface:
+`elevation` sets the height and `traversability` sets the color (green = cost 0, red = cost 1;
+lower is better). The local map is 20 x 20 m at 0.2 m resolution. Missing elevation cells remain
+gaps, including the LiDAR blind spot beneath the rover. The color scale is continuous; the planner's
+sampling cutoff is configured separately (`cute_sample_max_cost: 0.4`). Toggle **Elevation** to inspect
+height colors instead, or select the saved **Top-down traversability** view. The view follows the rover.
+
+```bash
+PLANNER=cute TRAVEL=heuristic FLEET=1 SKID=0 SCENE=main_crater scripts/run.sh
+```
+
+`scripts/rviz.sh` uses host Jazzy when installed, or RViz in `$JAZZY_CT` over X11/XWayland with the
+current desktop user's Xauthority cookie. The container needs host networking, `ros-jazzy-rviz2` and
+`ros-jazzy-grid-map-rviz-plugin`. Set `ISAAC_CT`, `JAZZY_CT` and `ROS_DOMAIN_ID` consistently for
+`run.sh`, `rviz.sh` and `stop.sh` when using containers or a ROS domain other than the defaults.
+
 What you need:
 - an RTX GPU with the NVIDIA container runtime;
 - the `nvcr.io/nvidia/isaac-sim:5.1.0` image;
-- ROS 2 Jazzy RViz (`ros-jazzy-rviz2`) on the host to open the GUI;
+- ROS 2 Jazzy RViz and `ros-jazzy-grid-map-rviz-plugin` on the host or in the Jazzy container to open the GUI;
 - about 1.5 GB for the Jezero Plain and Main Crater scenes, which `setup.sh` downloads from the MarsLab scene folder.
 
 `LEGACY_ROS1=1 scripts/setup.sh` also builds the ROS 1 original (`legacy_ros1/run_ros1.sh` runs it).
@@ -190,7 +210,41 @@ progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs s
 access): CUTE's changes re-applied on gbplanner3 behind `cute_enable`, plus its height mapping and heuristic
 traversability (`/travel_map`) ported to ROS 2. Its packages share names with `ros2/`, so `setup.sh` builds it in
 a separate workspace `cute_ws`. `config/cute_ros2/` is the MarsLab GBPlanner config with `cute_enable: true` and
-the Perseverance footprint; the traversability thresholds in `heuristic_travel` are still CUTE's lunar values.
+the Perseverance footprint. `TRAVEL=heuristic` uses the current MarsLab-tuned thresholds and detrending in
+`config/cute_ros2/heuristic_travel.yaml`; it does not restore the upstream lunar parameter values.
+
+Before starting automatic CUTE exploration, `run.sh` calls `pci_initialization_trigger` and waits for
+PCI's `initMotion()` to finish. This is the same initialization service as the ROS 1 UI's **Initialization**
+button. The configured motion targets a 2.7 m advance (`init_motion.x_forward` in `config/cute_ros2/pci_config.yaml`)
+to observe the ground around the starting footprint. In `run_mode: kReal`, setting `init_motion_enable`
+alone does not execute this motion; the explicit service call is required.
+
+The CUTE collision box encloses the chassis mesh from `m2020_lidar.urdf` symmetrically around the
+body frame (3.3 x 1.9 x 1.3 m, centred about 1.2 m above ground); traversability checks cover
+the 3.0 x 2.8 m wheel footprint.
+
+Validation on 2026-11-23 (Main Crater, one rover, heuristic travel map, FAST-LIO + SOLiD):
+initialization was followed by three exploration trajectories, with 10.21 m of ground-truth travel
+recorded. Thirty sampled LiDAR point transforms agreed with an independent, timestamp-matched TF
+lookup within 0.0000073 m, and RViz displayed the point cloud, traversability map and path without
+the LiDAR transform error. The measurements are in
+[`tests/results/cute_main_crater_2026-11-23/`](tests/results/cute_main_crater_2026-11-23/).
+
+A later 19.92 s simulation-time tracking sample compared `/odom` with interpolated `/gt_odom` at
+the same timestamps, without fitting an extra alignment: horizontal localization RMSE was 4.27 cm
+(maximum 6.89 cm), and mean yaw error was 0.12 degrees. The recorded straight path segment had
+14.85 cm lateral tracking RMSE (maximum 26.97 cm), excluding approach before the path's start.
+Two steering changes took 1.9 and 3.2 simulation seconds to reach measured wheel alignment.
+See the [tracking comparison plot](tests/results/cute_main_crater_2026-11-23/tracking.png).
+These observations identify remaining follower/steering limitations; they are not a controller fix
+or a whole-mission bound on tracking error.
+
+The follower still uses a 2.5 m lookahead and straight or fixed-radius 8 m arcs. PCI's
+`path_progression_dist_thr` and `_min` both remain 3.0 m: this is the intermediate waypoint
+acceptance distance, not a tracking-accuracy target. The last waypoint uses `path_end_dist_thr`.
+PCI measures XYZ distance, while the ground follower uses XY and the CUTE path is at chassis-centre
+height (about 1.2 m above ground). Correct the height convention and follower behavior before
+tightening the acceptance distances; otherwise PCI can wait indefinitely for a waypoint.
 
 First MarsLab trials (GT odometry, fresh start, 250 sim s): farthest from start 25.4 / 39.0 / 26.3 m
 (GBPlanner over five runs: 32-49 m). Not equivalence-tested against the ROS 1 CUTE original: the base moved

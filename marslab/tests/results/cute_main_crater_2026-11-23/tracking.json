@@ -1,0 +1,102 @@
+{
+  "counts": {
+    "gt": 1195,
+    "odom": 539,
+    "wheel": 1186,
+    "cmd": 200,
+    "paths": 1,
+    "trajectory": 1,
+    "joints": 199
+  },
+  "sim_time": 106.816672237,
+  "gt_latest": [
+    106.80000557,
+    22.05307950824499,
+    -2.077336937189102,
+    0.9830706119537354,
+    0.2161023579685257,
+    0.08720780164003372,
+    0.0006502034375444055,
+    0.0007278508855961263
+  ],
+  "travel_m": 5.133111279885594,
+  "sim_seconds": 19.916667706,
+  "odom_xy_rmse": 0.04272947010454541,
+  "odom_xy_max": 0.06890133739711549,
+  "odom_yaw_mean_deg": 0.12204842645802748,
+  "odom_yaw_max_deg": 0.3530967107794399,
+  "odom_latest": [
+    106.733339899,
+    22.06348020727364,
+    -2.0458487424295244,
+    1.015742567745593,
+    0.21501252546791252,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "commands": {
+    "(0.0, -0.5)": 10,
+    "(1.2, 0.0)": 83,
+    "(1.2, 0.15)": 95,
+    "(1.2, -0.15)": 12
+  },
+  "tracking": {
+    "path_samples": 13,
+    "cross_track_n": 463,
+    "cross_track_rmse_m": 0.14845754173824435,
+    "cross_track_max_m": 0.2697084158548481,
+    "path_minus_rover_z_median_m": 1.258428364220595,
+    "measurement_note": "Path-start approach samples are excluded from lateral-error statistics; only the newly received straight segment was recorded."
+  },
+  "controller": {
+    "lookahead_m": 2.5,
+    "command_speed_m_s": 1.2,
+    "arc_yaw_rate_rad_s": 0.15,
+    "arc_radius_m": 8,
+    "pci_waypoint_threshold_m": 3.0,
+    "cmd_vel_publishers": 1
+  },
+  "measured_steering_alignment": [
+    {
+      "sim_stamp": 87.000004537,
+      "command": [
+        0.0,
+        -0.5
+      ],
+      "seconds_to_measured_alignment": 0.0
+    },
+    {
+      "sim_stamp": 87.900004584,
+      "command": [
+        1.2,
+        0.0
+      ],
+      "seconds_to_measured_alignment": null
+    },
+    {
+      "sim_stamp": 89.100004646,
+      "command": [
+        1.2,
+        0.15
+      ],
+      "seconds_to_measured_alignment": 1.9000000999999997
+    },
+    {
+      "sim_stamp": 98.600005142,
+      "command": [
+        1.2,
+        0.0
+      ],
+      "seconds_to_measured_alignment": 3.200000166999999
+    },
+    {
+      "sim_stamp": 105.700005512,
+      "command": [
+        1.2,
+        -0.15
+      ],
+      "seconds_to_measured_alignment": null
+    }
+  ]
+}

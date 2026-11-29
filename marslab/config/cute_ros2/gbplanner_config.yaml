@@ -3,7 +3,10 @@
   ros__parameters:
     RobotParams:
       type: kGroundRobot
-      size: [3.0, 2.8, 0.6]
+      # Symmetric bounds around Body_Chassis enclosing the chassis mesh and
+      # its visual origin in m2020_lidar.urdf; centre is 1.2 m above ground.
+      # The wheel footprint is checked separately by cute_footprint_* below.
+      size: [3.3, 1.9, 1.3]
       size_extension_min: [0.0, 0.0, 0.0]
       size_extension: [0.2, 0.2, 0.0]
       center_offset: [0.0, 0.0, 0.0]
@@ -151,7 +154,7 @@
       cluster_vertices_for_gain: false
       clustering_radius: 0.5
       path_interpolation_distance: -1.0
-      max_ground_height: 0.7
+      max_ground_height: 1.2      # chassis collision-box centre above the ground
       robot_height: 0.05
       max_inclination: 0.5235987755982988
       time_budget_limit: 5000      # CUTE uses 2400 (s); with auto_homing_enable the CUTE rule homes once it is used up
