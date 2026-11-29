@@ -77,7 +77,10 @@ fi
 rm -f runs/marslab.log
 docker exec -d "${isaac_user[@]}" \
     --env "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" \
+    --env "MARSLAB_TOPCAM=${MARSLAB_TOPCAM:-}" \
     --env "XDG_CACHE_HOME=$isaac_home/.cache" \
+    --env "MARSLAB_LIVESTREAM=${LIVESTREAM:-0}" \
+    --env "MARSLAB_LIVESTREAM_IP=${LIVESTREAM_IP:-}" \
     --env ISAAC_SIM_PATH=/isaac-sim \
     --workdir /ws/thirdparty/MarsLab \
     "$ISAAC_CT" bash -c '
@@ -114,6 +117,34 @@ if [[ $SKID == 1 ]]; then
 fi
 echo "MarsLab is ready; waiting for $PLANNER to initialize ..."
 sleep 20
+# kReal does not run PCI's init_motion automatically. CUTE needs this initial
+# motion to observe the ground in the LiDAR blind spot before building a graph.
+if [[ $PLANNER == cute ]]; then
+    for rover in "${rovers[@]}"; do
+        if [[ $FLEET == 1 ]]; then ns=''; log=$PLANNER.log; else ns=${rover}_explore; log=${PLANNER}_$rover.log; fi
+        service="${ns:+/$ns}/pci_initialization_trigger"
+        echo "initializing $rover: executing the configured PCI initialization motion ..."
+        for i in {1..12}; do
+            docker exec "$JAZZY_CT" pgrep -f "$planner_process" >/dev/null ||
+                fail "$PLANNER exited during initialization. See runs/$log."
+            if docker exec "${jazzy_user[@]}" "$JAZZY_CT" bash -c "$ROS2_ENV && timeout 20 ros2 service call $service planner_msgs/srv/PciInitialization" 2>/dev/null | grep -F "success=True"; then
+                break
+            fi
+            [[ $i != 12 ]] || fail "initialization trigger failed ($service); see runs/$log"
+            sleep 5
+        done
+        # The service acknowledges the request before initMotion() executes.
+        # Wait for PCI's completion marker before requesting automatic planning.
+        init_deadline=$((SECONDS + 180))
+        until grep -Fq 'initMotion() - Done' "runs/$log"; do
+            docker exec "$JAZZY_CT" pgrep -f "$planner_process" >/dev/null ||
+                fail "$PLANNER exited during initialization. See runs/$log."
+            (( SECONDS < init_deadline )) || fail "initialization timed out for $rover; see runs/$log"
+            sleep 2
+        done
+        echo "$rover initialization complete"
+    done
+fi
 # The PCI service can take a while to come up; retry with a timeout instead of blocking forever.
 for service in "${services[@]}"; do
     for i in {1..12}; do
