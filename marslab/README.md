@@ -45,6 +45,7 @@ ntnu-arl/adaptive_obb_ros#2.
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
 | `tools/odometry/` | Offline odometry check: bag replay into FAST-LIO + SOLiD and KISS-ICP against ground truth |
+| `tools/video/` | KROC videos: overhead and bystander camera recording, RViz screen capture, desktop overlay post-processing (see its README) |
 | `tools/skid/`, `launch/odom_marslab.launch.py` | SKiD-SLAM check: three rovers on fixed routes (`nodes/route_drive.py`), keyframe recorder, fused-vs-GT evaluation |
 | `legacy_ros1/` | ROS 1 original driven through a TCP relay (for comparisons) |
 

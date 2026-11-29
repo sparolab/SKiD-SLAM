@@ -1,0 +1,5 @@
+cd /tmp/claude-1000/-home-hogyun2/b762d201-bf40-4562-8136-e823d8ad3573/scratchpad/viz
+until timeout 30 ssh -o BatchMode=yes -p 2223 user@165.246.45.89 'grep -q SINGLE_DONE ~/Hogyun/mle/marslab_exploration/runs/single_video2.out' 2>/dev/null; do sleep 60; done
+timeout 600 ssh -p 2223 user@165.246.45.89 'cd ~/Hogyun/mle/marslab_exploration; docker exec --user 1000:1000 -e HOME=/ws/runs/home-1000/jazzy mle-jazzy bash -c "source /opt/ros/jazzy/setup.bash; source /ws/cute_ws/install/setup.bash 2>/dev/null; python3 /ws/runs/bag_single.py /ws/runs/video/v2_single/bag /ws/runs/single2_final.npz" 2>&1 | tail -1; cat runs/single_video2.out; cat runs/trials/v2_single/summary.txt'
+scp -q -P 2223 user@165.246.45.89:Hogyun/mle/marslab_exploration/runs/single2_final.npz v2/ && rsync -a -e "ssh -p 2223" user@165.246.45.89:Hogyun/mle/marslab_exploration/runs/video/v2_single/rover v2/
+rm -rf v2/outf && ../gsatenv/bin/python single_video.py v2/rover v2/topstatic v2/single2_final.npz v2/outf && ffmpeg -y -loglevel error -framerate 20 -i v2/outf/%05d.jpg -c:v libx264 -pix_fmt yuv420p -crf 26 -preset slow single_rover_v2.mp4 && ls -la single_rover_v2.mp4

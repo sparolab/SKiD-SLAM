@@ -21,8 +21,9 @@ git -C "$FASTLIO" apply --reverse --check "$WS/config/fastlio/fast_lio_mars_grav
 # 360 deg horizontal FOV (the stock 220 deg leaves the rear blind). IMU at 60 Hz (the physics rate; the stock
 # 30 Hz is too sparse for FAST-LIO). Both patch the stock perseverance.yaml, so it is reset first.
 # multi_rover: extra_rovers in the config spawns more rovers into the same world (/rover2/..., ...).
+# topcam: MARSLAB_TOPCAM="cx,cy,z,hfov_deg,width,height" adds a world-fixed overhead camera (/topcam/image_raw) for videos.
 git -C thirdparty/MarsLab checkout -- configs/robots/perseverance.yaml
-for P in perseverance_lidar perseverance_imu60 multi_rover; do
+for P in perseverance_lidar perseverance_imu60 multi_rover topcam; do
   git -C thirdparty/MarsLab apply --reverse --check ../../config/marslab/$P.patch 2>/dev/null \
     || git -C thirdparty/MarsLab apply ../../config/marslab/$P.patch
 done
