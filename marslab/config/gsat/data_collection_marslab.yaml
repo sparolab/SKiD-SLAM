@@ -6,7 +6,7 @@ data_collection_node:
   ros__parameters:
     dataset_name: "marslab"
     marslab:
-      output_dir: "/ws/runs/gsat_data/marslab/original"
+      output_dir: "/ws/marslab/runs/gsat_data/marslab/original"
       lidar_topic: "/gsat/points"
       odom_topic: "/gt_odom"
       cmd_vel_topic: "/gsat/cmd_expected"   # nodes/cmd_ramp.py: cmd_vel through the wheel accel limit

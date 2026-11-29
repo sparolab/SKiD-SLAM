@@ -34,7 +34,7 @@ if pa and pa.poses:
     p = np.array([[q.pose.position.x, q.pose.position.y] for q in pa.poses])
     ax.plot(p[:, 0], p[:, 1], color='red', lw=2, label='latest GBPlanner path')
 try:
-    import json; h = np.array(json.load(open('/ws/runs/track.json')))
+    import json; h = np.array(json.load(open('/ws/marslab/runs/track.json')))
     ax.plot(h[:, 0], h[:, 1], color='k', lw=1.2, label='rover track')
 except Exception: pass
 ax.plot(x0, y0, 'o', color='orange', ms=10, label='rover')

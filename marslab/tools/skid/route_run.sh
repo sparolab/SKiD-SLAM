@@ -9,7 +9,7 @@ set -uo pipefail
 source "$(dirname "$0")/../../scripts/env.sh"
 TAG=${1:?usage: route_run.sh TAG}
 cd "$WS"
-E="export PYTHONUNBUFFERED=1 RCUTILS_LOGGING_BUFFERED_STREAM=0 ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/skid_ws/install/setup.bash"
+E="export PYTHONUNBUFFERED=1 RCUTILS_LOGGING_BUFFERED_STREAM=0 ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/marslab/skid_ws/install/setup.bash"
 
 stop_all() {   # SIGINT first: SKiD-SLAM and the recorder save on shutdown. Patterns via stdin (no self-match).
   docker exec -i "$JAZZY_CT" bash -s <<'IN'
@@ -19,15 +19,15 @@ IN
   scripts/stop.sh >/dev/null 2>&1
 }
 stop_all
-docker exec "$JAZZY_CT" rm -rf "/ws/runs/skid_$TAG"
-docker exec -d "$ISAAC_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; cd /ws/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless_main_crater_fleet3.yaml > /ws/runs/marslab.log 2>&1"
+docker exec "$JAZZY_CT" rm -rf "/ws/marslab/runs/skid_$TAG"
+docker exec -d "$ISAAC_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; cd /ws/marslab/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless_main_crater_fleet3.yaml > /ws/marslab/runs/marslab.log 2>&1"
 t=0; until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do sleep 5; t=$((t+5)); [ $t -gt 900 ] && { echo "MarsLab start timeout"; exit 1; }; done
 sleep 20
 for r in rover rover2 rover3; do
-  docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/launch/odom_marslab.launch.py rover:=$r ns:=${r}_explore scene:=main_crater 2>&1 | head -c 50000000 > /ws/runs/${TAG}_odom_$r.log"
+  docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/marslab/launch/odom_marslab.launch.py rover:=$r ns:=${r}_explore scene:=main_crater 2>&1 | head -c 50000000 > /ws/marslab/runs/${TAG}_odom_$r.log"
 done
-docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/launch/skid_marslab.launch.py rovers:=rover,rover2,rover3 scene:=main_crater save_dir:=/ws/runs/skid_$TAG 2>&1 | head -c 50000000 > /ws/runs/${TAG}_skid.log"
-docker exec -d "$JAZZY_CT" bash -lc "$E; python3 /ws/tools/skid/kf_recorder.py /ws/runs/kf_$TAG.npz rover rover2 rover3 2.0 --ros-args -p use_sim_time:=true > /ws/runs/kf_$TAG.log 2>&1"
+docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/marslab/launch/skid_marslab.launch.py rovers:=rover,rover2,rover3 scene:=main_crater save_dir:=/ws/marslab/runs/skid_$TAG 2>&1 | head -c 50000000 > /ws/marslab/runs/${TAG}_skid.log"
+docker exec -d "$JAZZY_CT" bash -lc "$E; python3 /ws/marslab/tools/skid/kf_recorder.py /ws/marslab/runs/kf_$TAG.npz rover rover2 rover3 2.0 --ros-args -p use_sim_time:=true > /ws/marslab/runs/kf_$TAG.log 2>&1"
 sleep 40
 
 # Routes (MarsLab world x,y): rover and rover2 drive the same loop 30 m apart, rover3 crosses it three times
@@ -36,10 +36,10 @@ LOOP="7.0,-6.0,40.0,-10.0,54.0,-28.0,55.0,-30.0,30.0,-45.0,23.0,-38.0,5.0,-30.0"
 route() {   # rover, waypoints, priority, start delay [s]
   local others=() o
   for o in rover rover2 rover3; do [[ $o == "$1" ]] || others+=("\\\"/$o/GT_Trajectory\\\""); done
-  docker exec -d "$JAZZY_CT" bash -lc "$E; python3 /ws/nodes/route_drive.py --ros-args -r __node:=route_$1 \
+  docker exec -d "$JAZZY_CT" bash -lc "$E; python3 /ws/marslab/nodes/route_drive.py --ros-args -r __node:=route_$1 \
     -p use_sim_time:=true -p cmd_topic:=/$1/cmd_vel -p odom_topic:=/$1/GT_Trajectory \
     -p \"others:=[$(IFS=,; echo "${others[*]}")]\" -p \"waypoints:=[$2]\" -p loops:=1 -p priority:=$3 \
-    -p start_delay_s:=$4 > /ws/runs/route_${TAG}_$1.log 2>&1"
+    -p start_delay_s:=$4 > /ws/marslab/runs/route_${TAG}_$1.log 2>&1"
 }
 route rover  "$LOOP,0.0,0.0" 0 0.0
 route rover2 "0.0,0.0,$LOOP" 1 0.0
@@ -48,7 +48,7 @@ route rover3 "-2.0,14.0,4.0,-3.0,7.0,-6.0,30.0,-45.0,23.0,-38.0,5.0,-30.0,40.0,-
 bad=0; t=0
 while docker exec "$JAZZY_CT" pgrep -f nodes/route_drive.py >/dev/null; do
   sleep 180; t=$((t+180))
-  r=$(docker exec "$JAZZY_CT" bash -lc "$E; timeout 30 python3 /ws/tools/skid/fuse_check.py 2>/dev/null")
+  r=$(docker exec "$JAZZY_CT" bash -lc "$E; timeout 30 python3 /ws/marslab/tools/skid/fuse_check.py 2>/dev/null")
   echo "$(date +%H:%M) $r | died $(grep -c 'process has died' runs/${TAG}_skid.log)"
   if echo "$r" | grep -qE "robot[12] ([2-9][0-9]|1[5-9]|[0-9]{3})\."; then bad=$((bad+1)); else bad=0; fi
   [ $bad -ge 2 ] && { echo "fused pose more than 15 m off twice: stopping"; break; }

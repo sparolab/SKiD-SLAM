@@ -1,4 +1,4 @@
-"""SKiD-SLAM (thirdparty/SKiD-SLAM, FAST-LIO front end) for the MarsLab rovers.
+"""SKiD-SLAM (the repository root, FAST-LIO front end) for the MarsLab rovers.
 
 Runs next to the exploration stacks (scripts/run.sh) and reads each rover's FAST-LIO, which the stack
 already runs (SOLiD's FAST-LIO SLAM): <ns>/solid/odometry and <ns>/cloud_registered_body. SKiD-SLAM robot names end in their
@@ -55,7 +55,7 @@ def generate_launch_description():
         DeclareLaunchArgument('rovers', default_value='rover,rover2', description='MarsLab rover namespaces'),
         DeclareLaunchArgument('ns', default_value='auto',
                               description="stack namespace: auto (<rover>_explore), '' or a fixed one"),
-        DeclareLaunchArgument('save_dir', default_value='/ws/runs/skid'),
+        DeclareLaunchArgument('save_dir', default_value='/ws/marslab/runs/skid'),
         DeclareLaunchArgument('scene', default_value=DEFAULT_SCENE, description='settings from config/scenes/<scene>/'),
         OpaqueFunction(function=robots),
     ])

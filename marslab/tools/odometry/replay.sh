@@ -7,18 +7,18 @@
 # while nodes/lidar_rt.py runs. Results: runs/lio_eval/TAG_{fastlio,kiss}.txt
 set -uo pipefail
 source "$(dirname "$0")/../../scripts/env.sh"; cd "$WS"
-TAG=$1; BAG=${2:-/ws/runs/lio_bag}; FY=${3:-/ws/config/fastlio/fast_lio_marslab.yaml}
-KY=${4:-/ws/config/odometry/kiss_marslab.yaml}; RATE=${5:-3}
-E="export ROS_DOMAIN_ID=77; source /opt/ros/jazzy/setup.bash; source /ws/odom_ws/install/setup.bash; source /ws/skid_ws/install/setup.bash"
+TAG=$1; BAG=${2:-/ws/marslab/runs/lio_bag}; FY=${3:-/ws/marslab/config/fastlio/fast_lio_marslab.yaml}
+KY=${4:-/ws/marslab/config/odometry/kiss_marslab.yaml}; RATE=${5:-3}
+E="export ROS_DOMAIN_ID=77; source /opt/ros/jazzy/setup.bash; source /ws/marslab/odom_ws/install/setup.bash; source /ws/marslab/skid_ws/install/setup.bash"
 kill_replay() { docker exec "$JAZZY_CT" bash -c 'for p in fastlio_mapping solid_node imu_reliable.py kiss_icp_node odom_eval.py "ros2 bag play" static_transform_publisher; do pkill -9 -f "$p"; done' >/dev/null 2>&1; }
-kill_replay; docker exec "$JAZZY_CT" mkdir -p /ws/runs/lio_eval
+kill_replay; docker exec "$JAZZY_CT" mkdir -p /ws/marslab/runs/lio_eval
 docker exec -d "$JAZZY_CT" bash -c "$E; ros2 run tf2_ros static_transform_publisher --x 0.45 --y 0.25 --z 2.2 --frame-id Body_Chassis --child-frame-id lidar_link --ros-args -p use_sim_time:=true > /dev/null 2>&1"
-docker exec -d "$JAZZY_CT" bash -c "$E; python3 /ws/nodes/imu_reliable.py --ros-args -p use_sim_time:=true > /dev/null 2>&1"   # FAST-LIO wants a reliable IMU
-docker exec -d "$JAZZY_CT" bash -c "$E; ros2 run fast_lio fastlio_mapping --ros-args --params-file $FY -p use_sim_time:=true -p common.lid_topic:=/rover/lidar/points_rt -p common.imu_topic:=/rover/imu_reliable -r /Odometry:=/fastlio/odometry > /ws/runs/lio_eval/${TAG}_fastlio.log 2>&1"
-docker exec -d "$JAZZY_CT" bash -c "$E; ros2 run solid_ros solid_node --ros-args -p use_sim_time:=true -p config:=/ws/config/fastlio/solid_marslab.yaml -r cloud:=/rover/lidar/points_rt -r odom:=/fastlio/odometry > /ws/runs/lio_eval/${TAG}_solid.log 2>&1"
-docker exec -d "$JAZZY_CT" bash -c "$E; ros2 run kiss_icp kiss_icp_node --ros-args --params-file $KY -p use_sim_time:=true -r pointcloud_topic:=/rover/lidar/points_rt > /ws/runs/lio_eval/${TAG}_kiss.log 2>&1"
+docker exec -d "$JAZZY_CT" bash -c "$E; python3 /ws/marslab/nodes/imu_reliable.py --ros-args -p use_sim_time:=true > /dev/null 2>&1"   # FAST-LIO wants a reliable IMU
+docker exec -d "$JAZZY_CT" bash -c "$E; ros2 run fast_lio fastlio_mapping --ros-args --params-file $FY -p use_sim_time:=true -p common.lid_topic:=/rover/lidar/points_rt -p common.imu_topic:=/rover/imu_reliable -r /Odometry:=/fastlio/odometry > /ws/marslab/runs/lio_eval/${TAG}_fastlio.log 2>&1"
+docker exec -d "$JAZZY_CT" bash -c "$E; ros2 run solid_ros solid_node --ros-args -p use_sim_time:=true -p config:=/ws/marslab/config/fastlio/solid_marslab.yaml -r cloud:=/rover/lidar/points_rt -r odom:=/fastlio/odometry > /ws/marslab/runs/lio_eval/${TAG}_solid.log 2>&1"
+docker exec -d "$JAZZY_CT" bash -c "$E; ros2 run kiss_icp kiss_icp_node --ros-args --params-file $KY -p use_sim_time:=true -r pointcloud_topic:=/rover/lidar/points_rt > /ws/marslab/runs/lio_eval/${TAG}_kiss.log 2>&1"
 for s in fastlio solid kiss; do
-  docker exec -d "$JAZZY_CT" bash -c "$E; python3 /ws/tools/odometry/odom_eval.py /$s/odometry /ws/runs/lio_eval/${TAG}_$s.txt"
+  docker exec -d "$JAZZY_CT" bash -c "$E; python3 /ws/marslab/tools/odometry/odom_eval.py /$s/odometry /ws/marslab/runs/lio_eval/${TAG}_$s.txt"
 done
 sleep 8
 timeout 3600 docker exec "$JAZZY_CT" bash -c "$E; ros2 bag play $BAG -r $RATE --topics /rover/imu /rover/lidar/points_rt /gt_odom /clock > /dev/null 2>&1"

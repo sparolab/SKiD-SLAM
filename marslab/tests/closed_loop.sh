@@ -16,19 +16,19 @@ sleep 5; rm -f runs/marslab.log
 if [ "$V" = ros1 ]; then
   bash legacy_ros1/run_ros1.sh > $OUT/run.log 2>&1
 else
-  docker exec -d "$ISAAC_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; cd /ws/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless.yaml > /ws/runs/marslab.log 2>&1"
+  docker exec -d "$ISAAC_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; cd /ws/marslab/thirdparty/MarsLab && ISAAC_SIM_PATH=/isaac-sim marslab/isaac_python.sh marslab/main.py --config configs/config_headless.yaml > /ws/marslab/runs/marslab.log 2>&1"
   until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do sleep 5; done
-  docker exec -d "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/port_ws/install/setup.bash; ros2 launch /ws/launch/gbplanner_marslab.launch.py 2>&1 | head -c 200000000 > /ws/$OUT/gbplanner.log"
+  docker exec -d "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/marslab/port_ws/install/setup.bash; ros2 launch /ws/marslab/launch/gbplanner_marslab.launch.py 2>&1 | head -c 200000000 > /ws/marslab/$OUT/gbplanner.log"
   sleep 30
-  docker exec "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/port_ws/install/setup.bash; ros2 service call /planner_control_interface/std_srvs/automatic_planning std_srvs/srv/Trigger" > $OUT/run.log 2>&1
+  docker exec "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/marslab/port_ws/install/setup.bash; ros2 service call /planner_control_interface/std_srvs/automatic_planning std_srvs/srv/Trigger" > $OUT/run.log 2>&1
 fi
-docker exec "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; python3 /ws/tests/closed_loop_metrics.py $DUR /ws/$OUT/metrics.json" | tee -a $OUT/run.log
+docker exec "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; python3 /ws/marslab/tests/closed_loop_metrics.py $DUR /ws/marslab/$OUT/metrics.json" | tee -a $OUT/run.log
 if [ "$V" = ros1 ]; then
   cp runs/gbplanner.log $OUT/gbplanner.log
-  docker exec "$NOETIC_CT" bash -lc "$ROS1_ENV; rosservice call /gbplanner_node/save_map \"file_path: /ws/$OUT/map.vxblx\"" >/dev/null
+  docker exec "$NOETIC_CT" bash -lc "$ROS1_ENV; rosservice call /gbplanner_node/save_map \"file_path: /ws/marslab/$OUT/map.vxblx\"" >/dev/null
 else
-  docker exec "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/port_ws/install/setup.bash; ros2 service call /gbplanner_node/save_map voxblox_msgs/srv/FilePath \"{file_path: /ws/$OUT/map.vxblx}\"" >/dev/null
+  docker exec "$JAZZY_CT" bash -lc "export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/marslab/port_ws/install/setup.bash; ros2 service call /gbplanner_node/save_map voxblox_msgs/srv/FilePath \"{file_path: /ws/marslab/$OUT/map.vxblx}\"" >/dev/null
 fi
 sleep 3
-OBS=$(docker exec "$JAZZY_CT" bash -lc "/opt/rbenv/bin/python /ws/tests/compare_vxblx.py /ws/$OUT/map.vxblx /ws/$OUT/map.vxblx" | grep observed | awk '{print $5}')
+OBS=$(docker exec "$JAZZY_CT" bash -lc "/opt/rbenv/bin/python /ws/marslab/tests/compare_vxblx.py /ws/marslab/$OUT/map.vxblx /ws/marslab/$OUT/map.vxblx" | grep observed | awk '{print $5}')
 echo "$V $TAG observed_voxels $OBS plans $(grep -c 'Best path:  size' $OUT/gbplanner.log) no_feasible $(grep -c 'No feasible' $OUT/gbplanner.log)" | tee -a $OUT/run.log

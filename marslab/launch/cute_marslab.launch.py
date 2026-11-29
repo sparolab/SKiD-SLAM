@@ -1,6 +1,6 @@
 """CUTE-Planner on MarsLab (ROS 2): GBPlanner (gbplanner3 port, cute_enable) + CUTE height mapping and
 heuristic traversability (/travel_map), with the same adapter / elevation map / PCI / follower as
-gbplanner_marslab.launch.py (rover:= / ns:= as there, so several stacks can run side by side). Needs cute_ws (thirdparty/CUTE_planner/ros2_ws) sourced: PLANNER=cute scripts/run.sh. All on sim time."""
+gbplanner_marslab.launch.py (rover:= / ns:= as there, so several stacks can run side by side). Needs cute_ws (../thirdparty/CUTE_planner/ros2_ws) sourced: PLANNER=cute scripts/run.sh. All on sim time."""
 import os
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, OpaqueFunction
@@ -63,7 +63,7 @@ def gsat_checkpoint(context, scene):
     if ck:
         return ck
     for s in (scene, 'main_crater'):
-        ck = f'/ws/runs/gsat/marslab_{s}.pth'
+        ck = f'/ws/marslab/runs/gsat/marslab_{s}.pth'
         if os.path.isfile(ck):
             return ck
     return ck
@@ -111,6 +111,6 @@ def generate_launch_description():
         DeclareLaunchArgument('travel', default_value='heuristic', description='travel map: heuristic | gsat'),
         DeclareLaunchArgument('gsat_checkpoint', default_value='',
                               description='GSAT model; default runs/gsat/marslab_<scene>.pth, else main_crater'),
-        DeclareLaunchArgument('gsat_python', default_value='/ws/gsat_venv/bin/python3'),
+        DeclareLaunchArgument('gsat_python', default_value='/ws/marslab/gsat_venv/bin/python3'),
         OpaqueFunction(function=stack),
     ])

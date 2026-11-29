@@ -1,8 +1,15 @@
-# marslab_exploration
+# SKiD-SLAM++ on MarsLab
 
-Autonomous exploration on [MarsLab](https://github.com/kimhoyun-robotair/MarsLab) (NVIDIA Isaac Sim 5.x, ROS 2 Jazzy) with
+The MarsLab environment of SKiD-SLAM++: multi-rover SKiD-SLAM + CUTE-Planner + GSAT traversability on [MarsLab](https://github.com/kimhoyun-robotair/MarsLab) (NVIDIA Isaac Sim 5.x, ROS 2 Jazzy) with
 [GBPlanner](https://github.com/ntnu-arl/gbplanner_ros) (`gbplanner3`), ported to ROS 2 Jazzy in `ros2/`.
 Everything runs on ROS 2; the ROS 1 original is kept only for equivalence tests (`legacy_ros1/`).
+
+This folder holds only what is specific to MarsLab (MarsLab and GBPlanner submodules, configs, launch files, scripts).
+SKiD-SLAM itself is the repository root, and the shared components (`../thirdparty/SOLiD`, `CUTE_planner`,
+`GSAT_Traversability`, `sparo-kiss-icp`) come from the root `thirdparty/`. The containers mount the repository root
+at `/ws`; this folder is `/ws/marslab`. Other environments get their own folder next to this one.
+
+See Run below.
 
 ```
 MarsLab (Isaac Sim, ROS 2)            ROS 2 Jazzy container
@@ -31,8 +38,9 @@ ntnu-arl/adaptive_obb_ros#2.
 | `config/fastlio/` | `odometry:=fastlio`: FAST-LIO and SOLiD settings, Mars gravity patch for FAST-LIO |
 | `config/odometry/` | KISS-ICP settings for `odometry:=kiss` |
 | `launch/marslab_odometry.py` | Odometry nodes shared by the GBPlanner and CUTE launch files |
-| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned), CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, GSAT_Traversability (`ros2`), SKiD-SLAM (`main`) |
-| `launch/skid_marslab.launch.py`, `config/skid/` | SKiD-SLAM map fusion for the rovers (FAST-LIO front end); SKiD-SLAM's `thirdparty/SOLiD` also provides FAST-LIO + `solid_node` for `odometry:=fastlio` |
+| `thirdparty/` | MarsLab, GBPlanner ROS 1 original and dependencies (pinned) |
+| `../thirdparty/` (repository root) | CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, GSAT_Traversability (`ros2`), SOLiD |
+| `launch/skid_marslab.launch.py`, `config/skid/` | SKiD-SLAM map fusion for the rovers (FAST-LIO front end); the root `thirdparty/SOLiD` also provides FAST-LIO + `solid_node` for `odometry:=fastlio` |
 | `launch/cute_marslab.launch.py`, `config/cute_ros2/` | CUTE-Planner on MarsLab (`PLANNER=cute`) |
 | `tests/` | Equivalence tests against the ROS 1 original, closed-loop trials |
 | `tools/ros2_port/` | Scripts used for the mechanical part of the port |
@@ -43,7 +51,7 @@ ntnu-arl/adaptive_obb_ros#2.
 ## Run
 
 ```bash
-git clone --recursive git@github.com:sparolab/marslab_exploration.git && cd marslab_exploration
+git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git && cd SKiD-SLAM/marslab
 ACCEPT_EULA=Y scripts/setup.sh   # set ACCEPT_EULA only after reading the Isaac Sim licence; APT_MIRROR=... if needed
 scripts/run.sh                   # Start automatic exploration with GBPlanner and open RViz
 PLANNER=cute scripts/run.sh      # Start automatic exploration with CUTE-Planner and open RViz
@@ -138,7 +146,7 @@ and pitch initialisation to the ROS 1 original (`thirdparty/gbplanner`) for thes
 
 Three bugs made the early closed-loop runs (ROS 1 and ROS 2 alike) range from 0.3 m to 44 m:
 
-- `stop.sh` matched `/ws/nodes/`, but launch starts the nodes as `/ws/launch/../nodes/...`, so every run left
+- `stop.sh` matched `/ws/marslab/nodes/`, but launch starts the nodes as `/ws/marslab/launch/../nodes/...`, so every run left
   its follower alive. Up to 11 followers published `/rover/cmd_vel` at once. The patterns now name the node
   files, the launch file normalises the path, and `run.sh` cleans up orphaned nodes before starting the stack.
 - `nodes/elevation_map.py` waited for each cloud's transform inside the callback. On the single-threaded
@@ -178,7 +186,7 @@ progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs s
 
 ## CUTE-Planner
 
-`thirdparty/CUTE_planner` is sparolab/CUTE_planner on branch `ros2_gbplanner3` (private; cloning needs sparolab
+`../thirdparty/CUTE_planner` is sparolab/CUTE_planner on branch `ros2_gbplanner3` (private; cloning needs sparolab
 access): CUTE's changes re-applied on gbplanner3 behind `cute_enable`, plus its height mapping and heuristic
 traversability (`/travel_map`) ported to ROS 2. Its packages share names with `ros2/`, so `setup.sh` builds it in
 a separate workspace `cute_ws`. `config/cute_ros2/` is the MarsLab GBPlanner config with `cute_enable: true` and
@@ -249,7 +257,7 @@ KISS-ICP still drifts 60-80 % even with rocks in view, so its setup (frames, thr
 ### SOLiD's FAST-LIO SLAM (current `odometry:=fastlio`)
 
 `odometry:=fastlio` now runs [SOLiD](https://github.com/sparolab/SOLiD)'s FAST-LIO SLAM, taken from
-`thirdparty/SKiD-SLAM/thirdparty/SOLiD` and built in `skid_ws`: FAST-LIO (ROS 2 branch of hku-mars/FAST_LIO) +
+`../thirdparty/SOLiD` and built in `skid_ws`: FAST-LIO (ROS 2 branch of hku-mars/FAST_LIO) +
 `solid_node`, which closes the rover's own loops (SOLiD + GICP + iSAM2). The rover drives on `solid_node`'s
 loop-closed pose (`solid/odometry`). sparo-fast-lio is no longer used. Upstream FAST-LIO needs three things on
 MarsLab, all applied by `setup.sh` or the launch file:
@@ -270,7 +278,7 @@ tested further. Options: use Main Crater, fuse MarsLab's wheel odometry, or init
 
 ## GSAT traversability
 
-`thirdparty/GSAT_Traversability` (branch `ros2`): LiDAR self-supervised traversability (ICRA 2026); its data
+`../thirdparty/GSAT_Traversability` (branch `ros2`): LiDAR self-supervised traversability (ICRA 2026); its data
 collector (`gsat_ros`) is ported to ROS 2 and built in `gsat_ws`; the training code is unchanged.
 
 Collection: `ros2 launch launch/gsat_collect.launch.py scene:=main_crater route:=floor|sw_rim` on a running MarsLab
@@ -349,7 +357,7 @@ rock-free plain (see LiDAR odometry) applies to each robot; maps are not shared 
 
 ## SKiD-SLAM: merging the rovers' maps
 
-`thirdparty/SKiD-SLAM` (sparolab/SKiD-SLAM `main`) is SKiD-SLAM v1 with its FAST-LIO front end
+SKiD-SLAM (the repository root, branch `skid-slam-pp`) is SKiD-SLAM v1 with its FAST-LIO front end
 (`frontend:=fastlio`): per robot SOLiD's FAST-LIO SLAM (FAST-LIO + `solid_node`), and `skid_slam_fastlioKeyframes`
 hands the keyframes to v1's map fusion (SOLiD descriptors, KISS-Matcher + small_gicp, PCM), which is unchanged.
 `setup.sh` builds it in `skid_ws`. On MarsLab the exploration stacks already run FAST-LIO + `solid_node`
@@ -358,8 +366,8 @@ FAST-LIO runs once per rover.
 
 ```bash
 FLEET=2 scripts/run.sh                       # two rovers exploring
-docker exec -it marslab-jazzy bash -c "source /opt/ros/jazzy/setup.bash && source /ws/skid_ws/install/setup.bash \
-  && ros2 launch /ws/launch/skid_marslab.launch.py"      # SKiD-SLAM for rover + rover2
+docker exec -it marslab-jazzy bash -c "source /opt/ros/jazzy/setup.bash && source /ws/marslab/skid_ws/install/setup.bash \
+  && ros2 launch /ws/marslab/launch/skid_marslab.launch.py"      # SKiD-SLAM for rover + rover2
 ```
 
 Robot names: `rover`, `rover2`, ... are `robot0`, `robot1`, ... in SKiD-SLAM; map fusion anchors the global map on

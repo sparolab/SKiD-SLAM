@@ -1,4 +1,4 @@
-# CUTE's heuristic traversability (thirdparty/CUTE_planner terrain_travel/heuristic_travel). The node's defaults are
+# CUTE's heuristic traversability (../thirdparty/CUTE_planner terrain_travel/heuristic_travel). The node's defaults are
 # CUTE's lunar values (slope 20 deg, roughness 0.15, step 0.2, weights 0.5/0.7/0.25), which rate most of the Martian
 # floor around a standing Perseverance above cute_sample_max_cost; here CUTE's commented Mars values, with the slope
 # capped at Perseverance's rated 30 deg.

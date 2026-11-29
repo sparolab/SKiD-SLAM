@@ -5,3 +5,6 @@ cute_ws/
 ros2_ws/
 __pycache__/
 gsat_venv/
+skid_ws/
+odom_ws/
+gsat_ws/

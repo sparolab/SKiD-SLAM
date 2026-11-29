@@ -1,6 +1,6 @@
 """GSAT data collection on MarsLab.
 
-ros2 launch launch/gsat_collect.launch.py scene:=main_crater [route:=floor] [out:=/ws/runs/gsat_data]
+ros2 launch launch/gsat_collect.launch.py scene:=main_crater [route:=floor] [out:=/ws/marslab/runs/gsat_data]
   route:=<name>  standalone: starts the adapter and drives the route <name> from config/scenes/<scene>/routes.yaml
   route:=none    next to a running exploration stack (gbplanner_marslab / cute_marslab launch)
 Writes <out>/<scene>_<route>/original/{lidar/*.bin, supervision.csv}. Needs gsat_ws sourced. All on sim time."""
@@ -38,6 +38,6 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('scene', default_value='main_crater'),
         DeclareLaunchArgument('route', default_value='floor'),
-        DeclareLaunchArgument('out', default_value='/ws/runs/gsat_data'),
+        DeclareLaunchArgument('out', default_value='/ws/marslab/runs/gsat_data'),
         OpaqueFunction(function=nodes),
     ])

@@ -1,10 +1,10 @@
 """Robot odometry for the MarsLab stacks (imported by gbplanner_marslab / cute_marslab launch files).
 
   gt       MarsLab ground truth
-  fastlio  SOLiD's FAST-LIO SLAM from thirdparty/SKiD-SLAM/thirdparty/SOLiD (built in skid_ws): FAST-LIO
+  fastlio  SOLiD's FAST-LIO SLAM from ../thirdparty/SOLiD (built in skid_ws): FAST-LIO
            (hku-mars/FAST_LIO ROS 2, Mars gravity and C++17 patches from config/fastlio/) + solid_node, which closes
            the rover's own loops; the robot uses solid_node's loop-closed pose (solid/odometry).
-  kiss     KISS-ICP (thirdparty/sparo-kiss-icp, odom_ws)
+  kiss     KISS-ICP (../thirdparty/sparo-kiss-icp, odom_ws)
 
 All topics are relative, so they land in the stack's namespace; FAST-LIO's absolute topic names are remapped into it.
 """

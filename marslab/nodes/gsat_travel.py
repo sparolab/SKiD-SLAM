@@ -4,7 +4,7 @@
 Inputs (stack namespace): gsat/points (nodes/gsat_cloud.py, Body_Chassis), odom (adapter, world <- Body_Chassis),
 base_topic (CUTE's local height map, or heuristic_travel's travel map as the fallback for cells GSAT has not seen). Every `period` s the latest scan goes through
 GSAT's preprocessing (drop points within filter_range m, level with the rover's roll/pitch) and the trained model
-(thirdparty/GSAT_Traversability, checkpoint `checkpoint`), which gives an anomaly distance per 0.15 m BEV cell
+(../thirdparty/GSAT_Traversability, checkpoint `checkpoint`), which gives an anomaly distance per 0.15 m BEV cell
 around the rover. travel_map is the height map with its `traversability` layer replaced by
     cost = cost_at_radius * distance / radius      (radius: GSAT's traversable radius from the checkpoint)
 so a cell at GSAT's boundary costs cost_at_radius (CUTE's cute_sample_max_cost is 0.4); cells with fewer than

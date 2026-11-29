@@ -25,7 +25,7 @@
       saveScans: false                            # raw keyframe scans in the body frame (.pcd)
       saveWholeMap: false                         # raw keyframe scans stacked at global poses (.pcd)
       saveWholeMapLeafSize: 0.05                  # meters, voxel size of the whole map (0: keep every point)
-      saveDirectory: "/ws/runs/skid"
+      saveDirectory: "/ws/marslab/runs/skid"
 
       # Sensor Settings
       sensor: ouster                            # lidar sensor type, either 'velodyne' or 'ouster'

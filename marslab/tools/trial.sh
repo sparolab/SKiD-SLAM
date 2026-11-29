@@ -14,20 +14,20 @@ FLEET=${FLEET:-1}; SKID=${SKID:-0}
 case "$FLEET" in 1) rovers=(rover) ;; 2) rovers=(rover rover2) ;; 3) rovers=(rover rover2 rover3) ;; *) echo "FLEET 1-3"; exit 2 ;; esac
 OUT=runs/trials/$TAG
 mkdir -p "$OUT"
-U=(docker exec --user "$(id -u):$(id -g)" --env "HOME=/ws/runs/home-$(id -u)/jazzy" "$JAZZY_CT")
-E="source /opt/ros/jazzy/setup.bash; source /ws/skid_ws/install/setup.bash; export ROS_DOMAIN_ID=$ROS_DOMAIN_ID RMW_IMPLEMENTATION=rmw_fastrtps_cpp PYTHONUNBUFFERED=1"
+U=(docker exec --user "$(id -u):$(id -g)" --env "HOME=/ws/marslab/runs/home-$(id -u)/jazzy" "$JAZZY_CT")
+E="source /opt/ros/jazzy/setup.bash; source /ws/marslab/skid_ws/install/setup.bash; export ROS_DOMAIN_ID=$ROS_DOMAIN_ID RMW_IMPLEMENTATION=rmw_fastrtps_cpp PYTHONUNBUFFERED=1"
 
 { echo "TAG=$TAG SIM=$SIM SCENE=${SCENE:-main_crater} FLEET=$FLEET PLANNER=${PLANNER:-gbplanner} TRAVEL=${TRAVEL:-heuristic} SKID=$SKID ODOMETRY=${ODOMETRY:-fastlio}"; date; } > "$OUT/info.txt"
 scripts/run.sh --no-rviz > "$OUT/run.log" 2>&1 || { echo "run.sh failed:"; tail -5 "$OUT/run.log"; scripts/stop.sh >/dev/null 2>&1; exit 1; }
 
 for r in "${rovers[@]}"; do
-    "${U[@]}" bash -c "$E; python3 /ws/tests/closed_loop_metrics.py $SIM /ws/$OUT/$r.json /$r/GT_Trajectory > /ws/$OUT/$r.res 2>&1" &
+    "${U[@]}" bash -c "$E; python3 /ws/marslab/tests/closed_loop_metrics.py $SIM /ws/marslab/$OUT/$r.json /$r/GT_Trajectory > /ws/marslab/$OUT/$r.res 2>&1" &
 done
 if [[ $SKID == 1 ]]; then
-    "${U[@]}" bash -c "$E; python3 /ws/tools/skid/kf_recorder.py /ws/$OUT/kf.npz ${rovers[*]} 2.0 --ros-args -p use_sim_time:=true > /ws/$OUT/kf.log 2>&1" &
+    "${U[@]}" bash -c "$E; python3 /ws/marslab/tools/skid/kf_recorder.py /ws/marslab/$OUT/kf.npz ${rovers[*]} 2.0 --ros-args -p use_sim_time:=true > /ws/marslab/$OUT/kf.log 2>&1" &
 fi
 sleep 60
-rates=$("${U[@]}" bash -c "$E; python3 /ws/tools/skid/topic_rates.py 10 ${rovers[*]}" 2>/dev/null)
+rates=$("${U[@]}" bash -c "$E; python3 /ws/marslab/tools/skid/topic_rates.py 10 ${rovers[*]}" 2>/dev/null)
 echo "$rates" | tee "$OUT/rates.txt"
 # (single rover: the stack has no namespace, so topic_rates.py does not see its odometry topic)
 if [[ $FLEET != 1 ]] && echo "$rates" | grep -q "solid/odometry=0.0"; then

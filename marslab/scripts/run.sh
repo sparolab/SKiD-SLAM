@@ -44,7 +44,7 @@ esac
     fail "No $marslab_config: config/scenes/$SCENE/ needs marslab.yaml (and fleet_$FLEET.yaml for FLEET>1); then run scripts/make_marslab_configs.py in the jazzy container."
 [[ -f thirdparty/MarsLab/assets/scene/$SCENE/$SCENE.usdz ]] || fail "Scene $SCENE is not downloaded: SCENES=$SCENE scripts/setup.sh"
 isaac_process='marslab/main[.]py --config configs/config_headless'
-planner_process='ros2 launch /ws/launch/(gbplanner|cute)_marslab[.]launch[.]py'
+planner_process='ros2 launch /ws/marslab/launch/(gbplanner|cute)_marslab[.]launch[.]py'
 if docker exec "$ISAAC_CT" pgrep -f "$isaac_process" >/dev/null ||
    docker exec "$JAZZY_CT" pgrep -f "$planner_process" >/dev/null; then
     fail "MarsLab or a planner is already running. Use scripts/stop.sh before restarting."
@@ -58,9 +58,9 @@ mkdir -p "$runtime_home/isaac" "$runtime_home/jazzy"
 
 # Isaac Sim's installation directory is accessible to its image group.
 isaac_gid=$(docker exec "$ISAAC_CT" stat -c %g /isaac-sim)
-isaac_home="/ws/$runtime_home/isaac"
+isaac_home="/ws/marslab/$runtime_home/isaac"
 isaac_user=(--user "$host_uid:$isaac_gid" --env "HOME=$isaac_home")
-jazzy_user=(--user "$host_uid:$(id -g)" --env "HOME=/ws/$runtime_home/jazzy")
+jazzy_user=(--user "$host_uid:$(id -g)" --env "HOME=/ws/marslab/$runtime_home/jazzy")
 
 # Kit also writes caches inside its installation, even with XDG_CACHE_HOME set.
 kit_cache=/isaac-sim/kit/cache
@@ -82,10 +82,10 @@ docker exec -d "${isaac_user[@]}" \
     --env "MARSLAB_LIVESTREAM=${LIVESTREAM:-0}" \
     --env "MARSLAB_LIVESTREAM_IP=${LIVESTREAM_IP:-}" \
     --env ISAAC_SIM_PATH=/isaac-sim \
-    --workdir /ws/thirdparty/MarsLab \
+    --workdir /ws/marslab/thirdparty/MarsLab \
     "$ISAAC_CT" bash -c '
         exec marslab/isaac_python.sh marslab/main.py \
-            --config "$1" > /ws/runs/marslab.log 2>&1
+            --config "$1" > /ws/marslab/runs/marslab.log 2>&1
     ' bash "$marslab_config"
 echo "waiting for MarsLab ..."
 until grep -q "Wheel parking brake engaged" runs/marslab.log 2>/dev/null; do
@@ -104,7 +104,7 @@ for rover in "${rovers[@]}"; do
     docker exec -d "${jazzy_user[@]}" --env "ODOMETRY=${ODOMETRY:-fastlio}" "$JAZZY_CT" bash -c "
         {
             $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' odometry:=\"\$ODOMETRY\" rover:=$rover ${ns:+ns:=$ns} scene:=$SCENE $extra
-        } 2>&1 | head -c 200000000 > '/ws/runs/$log'
+        } 2>&1 | head -c 200000000 > '/ws/marslab/runs/$log'
     "
     services+=("${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning")
 done
@@ -112,7 +112,7 @@ if [[ $SKID == 1 ]]; then
     rover_list=$(IFS=,; echo "${rovers[*]}")
     # ASAN_OPTIONS only matters for a sanitizer build of skid_ws (leak report off: nodes are killed at the end)
     docker exec -d "${jazzy_user[@]}" --env "ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0}" "$JAZZY_CT" bash -c "
-        { $ROS2_ENV && ros2 launch /ws/launch/skid_marslab.launch.py rovers:=$rover_list scene:=$SCENE save_dir:=/ws/runs/skid; } 2>&1 | head -c 50000000 > /ws/runs/skid.log
+        { $ROS2_ENV && ros2 launch /ws/marslab/launch/skid_marslab.launch.py rovers:=$rover_list scene:=$SCENE save_dir:=/ws/marslab/runs/skid; } 2>&1 | head -c 50000000 > /ws/marslab/runs/skid.log
     "
 fi
 echo "MarsLab is ready; waiting for $PLANNER to initialize ..."
