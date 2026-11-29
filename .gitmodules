@@ -76,3 +76,12 @@
 	path = thirdparty/GSAT_Traversability
 	url = https://github.com/sparolab/GSAT_Traversability.git
 	branch = ros2
+[submodule "mare/thirdparty/MARE-Lunar-Simulator"]
+	path = envs/mare/thirdparty/MARE-Lunar-Simulator
+	url = https://github.com/raulcastar/MARE-Lunar-Simulator.git
+[submodule "mare/thirdparty/GNC-Moon-Simulator"]
+	path = envs/mare/thirdparty/GNC-Moon-Simulator
+	url = https://github.com/raulcastar/GNC-Moon-Simulator.git
+[submodule "mare/thirdparty/Unreal-Moon-Terrain-Generation"]
+	path = envs/mare/thirdparty/Unreal-Moon-Terrain-Generation
+	url = https://github.com/raulcastar/Unreal-Moon-Terrain-Generation.git
