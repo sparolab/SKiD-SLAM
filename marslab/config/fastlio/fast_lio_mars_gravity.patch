@@ -1,0 +1,26 @@
+diff --git a/include/common_lib.h b/include/common_lib.h
+index 69365e3..5ef83a2 100644
+--- a/include/common_lib.h
++++ b/include/common_lib.h
+@@ -15,7 +15,7 @@ using namespace Eigen;
+ #define USE_IKFOM
+ 
+ #define PI_M (3.14159265358)
+-#define G_m_s2 (9.81)         // Gravaty const in GuangDong/China
++#define G_m_s2 (3.72)         // Mars: MarsLab IMU measures 3.72 m/s^2 (marslab_exploration patch)
+ #define DIM_STATE (18)        // Dimension of states (Let Dim(SO(3)) = 3)
+ #define DIM_PROC_N (12)       // Dimension of process noise (Let Dim(SO(3)) = 3)
+ #define CUBE_LEN  (6.0)
+diff --git a/include/use-ikfom.hpp b/include/use-ikfom.hpp
+index fdd8f87..b38db8d 100644
+--- a/include/use-ikfom.hpp
++++ b/include/use-ikfom.hpp
+@@ -5,7 +5,7 @@
+ 
+ typedef MTK::vect<3, double> vect3;
+ typedef MTK::SO3<double> SO3;
+-typedef MTK::S2<double, 98090, 10000, 1> S2; 
++typedef MTK::S2<double, 37200, 10000, 1> S2;  // Mars gravity (marslab_exploration patch)
+ typedef MTK::vect<1, double> vect1;
+ typedef MTK::vect<2, double> vect2;
+ 

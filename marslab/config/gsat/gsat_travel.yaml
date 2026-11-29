@@ -1,0 +1,11 @@
+# nodes/gsat_travel.py: GSAT traversability as CUTE's travel map (see the node's docstring).
+/**/gsat_travel:
+  ros__parameters:
+    filter_range: 2.5        # m; GSAT's training drops the near field
+    cost_at_radius: 0.4      # cost at GSAT's traversable radius (= cute_sample_max_cost)
+    min_points: 3            # cells with fewer LiDAR points stay unknown
+    near_fill: 0.0
+    period: 1.0
+    input: tangent_slope     # raw | tangent | tangent_slope: must match how the checkpoint was trained
+    slope_limit_deg: 25.0    # > 0: fitted ground steeper than this costs slope_cost (GSAT does not learn slope)
+    slope_cost: 1.0

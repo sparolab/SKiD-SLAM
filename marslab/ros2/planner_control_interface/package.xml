@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>planner_control_interface</name>
+  <version>0.0.0</version>
+  <description>planner_control_interface (GBPlanner ROS 2 port)</description>
+  <maintainer email="hg.kim@inha.edu">Hogyun Kim</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>ros1_compat</depend>
+  <depend>planner_msgs</depend>
+  <depend>planner_semantic_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>interactive_markers</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

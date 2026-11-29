@@ -1,0 +1,3 @@
+# FLEET=2: rover2 of fleet_3.yaml (spawns: marslab.yaml).
+extra_rovers:
+  - {namespace: rover2, xy: [6.0, 26.0], yaw_deg: -115.0}

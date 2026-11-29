@@ -1,0 +1,47 @@
+# SOLiD (solid_node, loop closing) on MarsLab Perseverance with FAST-LIO. Based on SOLiD's ouster64.yaml;
+# changed: FOV (90 deg vertical), ranges, and the LiDAR-in-IMU extrinsic (FAST-LIO's odometry is the IMU pose,
+# the cloud is the raw scan in lidar_link).
+solid:
+  fov_up: 45.0
+  fov_down: -45.0
+  num_angle: 60
+  num_range: 40
+  num_height: 64
+  min_range: 1.0
+  max_range: 60.0
+  voxel_size: 0.4
+  use_weight: false
+  knn: 30
+  min_similarity: 0.0
+
+keyframe:
+  dist: 1.0
+  angle_deg: 10.0
+
+submap:
+  scans: 1
+  max_dist: 0.0
+
+loop:
+  exclude_recent: 50
+  min_score: 0.99
+  max_candidates: 1
+
+input:
+  cloud_in_world: false
+  extrinsic:              # lidar_link in Body_Chassis (FAST-LIO extrinsic_T / extrinsic_R)
+    t: [0.45, 0.25, 2.2]
+    R: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+  weight_field: ""
+
+loop_closing:
+  enable: true
+  submap_keyframes: 5
+  scan_voxel: 0.4
+  icp_voxel: 1.0
+  icp_max_dist: 2.0
+  icp_max_fitness: 0.3
+  odom_sigma_trans: 0.1
+  odom_sigma_rot_deg: 1.0
+  loop_sigma_trans: 0.5
+  loop_sigma_rot_deg: 3.0
