@@ -30,7 +30,7 @@ from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Float32MultiArray
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', 'thirdparty')))   # GSAT_Traversability.gsat...
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', '..', 'thirdparty')))   # the root thirdparty/: GSAT_Traversability.gsat...
 try:
     import GSAT_Traversability.gsat.ops.voxel_op  # noqa: F401  (compiled CUDA op)
 except ImportError:
@@ -38,7 +38,7 @@ except ImportError:
     import gsat_voxel_torch
     sys.modules['GSAT_Traversability.gsat.ops.voxel_op'] = types.SimpleNamespace(hard_voxelize=gsat_voxel_torch.hard_voxelize)
     sys.modules['ops.voxel_op'] = sys.modules['GSAT_Traversability.gsat.ops.voxel_op']
-sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', 'thirdparty', 'GSAT_Traversability', 'gsat')))
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', '..', 'thirdparty', 'GSAT_Traversability', 'gsat')))
 from model import geo_feature, gsat_head  # noqa: E402
 sys.path.insert(0, HERE)
 from ground_tangent import fit_surface, surface_slope, to_tangent  # noqa: E402
