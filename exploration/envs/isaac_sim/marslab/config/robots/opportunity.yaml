@@ -1,0 +1,40 @@
+# Opportunity (MarsLab profile opportunity; Spirit and Opportunity are the same MER rover). Rocker-bogie, 6 driven / 4 steered
+# wheels, wheel radius 0.13 m, wheelbase 1.21 m, track 0.95-1.06 m, chassis box 1.0 x 0.7 x 0.35 m (centre 0.48 m
+# above the ground); base_link = Body_Chassis at ground level. About half Perseverance's size.
+# The stock profile has no 3D lidar and an 8 Hz noiseless IMU: SKiD-SLAM++ adds an OS1-128 on the Pancam mast
+# (1.5 m) and a 60 Hz IMU with Perseverance's noise, and scales the size-dependent settings below.
+description: Opportunity (MER), OS1-128 lidar added on the Pancam mast
+model:
+  profile: opportunity
+  profile_overrides:
+    rover:
+      sensors:
+        lidar_3d: {local_translation: [0.30, 0.0, 1.50], local_orientation_rpy_deg: [0.0, 0.0, 0.0], range_min: 0.6,
+                   range_max: 200.0, horizontal_fov_deg: 360.0, vertical_fov_deg: 90.0, rotation_rate_hz: 30.0,
+                   profile_name: OS1, profile_json_path: null, usd_profile: null, variant: OS1_REV6_128ch10hz1024res}
+        imu: {sampling_frequency_hz: 60, local_translation: [0.0, 0.0, 0.0], local_orientation_rpy_deg: [0.0, 0.0, 0.0],
+              sigma_lin_acc: 0.05, sigma_ang_vel: 0.005}
+nodes:
+  marslab_adapter:
+    lidar_xyz: [0.30, 0.0, 1.50]
+    self_box_lo: [-1.2, -1.25, -1.6]       # the rover in the lidar frame: solar wings to +-1.13 m, wheels to -0.74 m
+    self_box_hi: [0.55, 1.25, 0.1]
+  elevation_map: {footprint_radius: 1.2}
+  travel_fill: {radius: 1.0}
+  follower: {v: 0.6, w: 0.4, lookahead: 1.5}
+eval:
+  gt_topic: GT_Trajectory
+  lever: [0.0, 0.0, 0.0]
+config:
+  fastlio/fast_lio_marslab.yaml:
+    mapping: {extrinsic_T: [0.30, 0.0, 1.50]}
+    preprocess: {blind: 0.6}
+  fastlio/solid_marslab.yaml:
+    input: {extrinsic: {t: [0.30, 0.0, 1.50]}}
+  skid/marslab.yaml:
+    fastlio: {lidar_offset: [0.30, 0.0, 1.50]}
+  cute_ros2/gbplanner_config.yaml:
+    # Chassis box 0.35-0.95 m above the ground (Perseverance 0.55-1.85): lower, the terrain filled it at every sample.
+    RobotParams: {size: [1.7, 1.4, 0.6], safety_extension: [0.25, 1.0, 0.05]}   # Perseverance 3.3 x 1.9 x 1.3, [0.5, 2.0]
+    SensorParams: {OS064: {center_offset: [0.30, 0.0, 1.50]}}
+    PlanningParams: {max_ground_height: 0.65, cute_footprint_length: 1.6, cute_footprint_width: 1.3}

@@ -39,39 +39,56 @@ the project's MuJoCo bridge does not build without it), runs MARE's smoke test, 
 cache stays in the Docker volume `mare-unreal-ddc`. Last, it starts the SKiD-SLAM++ container `$JAZZY_CT`
 (`ros:jazzy-ros-base` + rmw_zenoh, repository root at `/ws`) and builds `skid_ws` (SKiD-SLAM + SOLiD's FAST-LIO).
 
-### 3. Run
+### 3. Config
+
+Every script reads its options from `config/run.yaml`; a run can override them with another file (`CONFIG=`, same
+keys) or with environment variables (upper case). Every robot is a file in `config/robots/`.
 
 ```bash
-scripts/run.sh                                   # GNC services + Unreal headless on Lunar_Terrain_Raph, Play starts by itself
-LEVEL=/Game/Lunar_Terrain_Yutu scripts/run.sh    # the Yutu rover
-GUI=1 scripts/run.sh                             # the Unreal editor on your X display instead (press Play)
-GNC_EXTRA=mission_control_dashboard scripts/run.sh   # also the web mission control on http://127.0.0.1:5000
-scripts/check.sh                                 # topic rates and a 20 s drive at 0.3 m/s
-scripts/stop.sh                                  # stop Unreal and remove the GNC containers ($JAZZY_CT stays)
+scripts/run.sh                                  # config/run.yaml as it is
+CONFIG=my_run.yaml scripts/run.sh               # a file with the keys to change, e.g. "fleet: 3" and "skid: 1"
+FLEET=3 ROBOT=yutu scripts/run.sh               # environment variables win over both
+```
+
+| Option | Values (default first) | |
+|---|---|---|
+| `scene` | `lunar_terrain` | MARE's lunar terrain (one; the robot picks the Unreal level) |
+| `robot` | `leo_raph`, `yutu` | `config/robots/<robot>.yaml` (see Robots) |
+| `fleet`, `fleet_spacing` | `1`, `10` | rovers (rover 1 is the level's, no namespace; rover k is `/rover<k>`) and their spacing [m] |
+| `planner` | `cute`, `gbplanner` | CUTE-Planner, or the same planner with CUTE off (plain GBPlanner3, for comparisons) |
+| `odometry` | `fastlio`, `solid`, `gt` | FAST-LIO; FAST-LIO with SOLiD's loop correction; ground truth |
+| `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` > 1) |
+| `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
+| `gui` | `0` | `1`: the Unreal editor on your X display instead of headless (press Play) |
+| `lidar` | `360 60 1024 128 10 100 keep` | HFOV, VFOV [deg], columns, channels, Hz, range [m], camera follow; `stock`: the Blueprint's 320 x 240 at 1 Hz |
+| `gnc_extra` | | more GNC services, e.g. `mission_control_dashboard` (web UI on http://127.0.0.1:5000) |
+| `jazzy_ct` | `mare-jazzy` | SKiD-SLAM++ container (rmw_zenoh, ROS domain 0) |
+
+`LEVEL` overrides the robot's level (e.g. `/Game/Lunar_Terrain_Raph_MuJoCo`), `QUALITY` the camera render quality
+(see `mare.sh`). `explore.sh` writes the options it ran with, and the robot file, to `runs/explore_<tag>_config.yaml`.
+
+### 4. Run the simulator
+
+```bash
+scripts/run.sh            # GNC services + Unreal headless on the robot's level (fleet rovers); Play starts by itself
+scripts/check.sh          # topic rates and a 20 s drive at 0.3 m/s
+scripts/stop.sh           # stop Unreal and remove the GNC containers ($JAZZY_CT stays)
 ```
 
 Unreal's log is `runs/unreal.log`. `thirdparty/MARE-Lunar-Simulator/docker/linux/mare.sh play|stop|status`
 starts or stops Play in the running editor, and `docker/linux/progress.sh` there shows the shader compilation.
 Build the dashboard image first if you use it: `cd thirdparty/GNC-Moon-Simulator && docker compose build mission_control_dashboard`.
 
-| Variable | Default | |
-|---|---|---|
-| `LEVEL` | `/Game/Lunar_Terrain_Raph` | also `/Game/Lunar_Terrain_Yutu`, `/Game/Lunar_Terrain_Raph_MuJoCo` |
-| `GUI` | `0` | `1`: editor window instead of headless |
-| `GNC_EXTRA` | | more GNC services, e.g. `mission_control_dashboard component_stereo_depth component_path_planner` |
-| `LIDAR` | `360 60 1024 128 10 100 keep` | lidar pattern (see Integration notes); `stock` = the Blueprint's 320 x 240 at 1 Hz |
-| `QUALITY` | `high` | camera render quality (`project` keeps the project's settings); see `mare.sh` |
-
-### 4. FAST-LIO + SOLiD
+### 5. Odometry check
 
 ```bash
 scripts/run.sh                  # simulation first
-scripts/odometry.sh my_tag [mixed|outback]   # FAST-LIO + SOLiD in $JAZZY_CT, a drive compared with ground truth
+scripts/odometry.sh my_tag [mixed|outback]   # FAST-LIO + SOLiD in $JAZZY_CT (ROVER=rover2 ...), a drive vs ground truth
 ```
 
 `odometry.sh` launches `launch/odometry_mare.launch.py` (FAST-LIO, `config/fastlio/fast_lio_mare.yaml`, and SOLiD's
 `solid_node` for the rover's own loop closures, `config/fastlio/solid_mare.yaml`) in the
-SKiD-SLAM++ container on rmw_zenoh and runs `tools/odom_check.py`: a fixed `/cmd_vel` plan (straight, left and
+SKiD-SLAM++ container on rmw_zenoh and runs `../../common/tools/odom_check.py`: a fixed `/cmd_vel` plan (straight, left and
 right arcs, turn in place; about 125 sim s, 30-35 m) against GNC's `/odom` (Unreal's physics pose), with the
 estimate placed in the ground-truth frame at its first pose. `outback` drives 12 m out and back to the start, so
 SOLiD can close loops. Output: `runs/odom_<tag>_{fastlio,solid}.csv`, `runs/odometry_<tag>.log`.
@@ -85,18 +102,17 @@ check). FAST-LIO drifts so little here that the loop closures change nothing mea
 | out and back (`outback`), FAST-LIO | 25.4 m | 0.040 / 0.124 m | 0.065 m (0.26 %) | -0.23 deg |
 | same run, SOLiD (`solid/odometry`) | 25.4 m | 0.043 / 0.124 m | 0.067 m (0.26 %) | -0.23 deg |
 
-The commands are rate-limited (0.1 m/s^2, 0.2 rad/s^2): with step commands the rover tipped over twice in lunar
-gravity, once when stopping from 0.3 m/s and once at a switch from an arc to straight driving. A planner or path
+The commands are rate-limited (0.1 m/s^2, 0.2 rad/s^2): with step commands the rover tipped over twice, once when stopping from 0.3 m/s and once at a switch from an arc to straight driving. A planner or path
 follower on MARE needs the same limits.
 
-### 5. Exploration (CUTE-Planner)
+### 6. Exploration
 
 ```bash
 scripts/run.sh                  # simulation first
 scripts/explore.sh my_tag 300   # CUTE-Planner + FAST-LIO, PCI initialization, then 300 sim s of autonomous exploration
 GBPLANNER_PREFIX="gdb -batch -ex run -ex bt --args" scripts/explore.sh my_tag   # planner under gdb
 ODOMETRY=solid scripts/explore.sh my_tag   # FAST-LIO with SOLiD's loop-closing correction (gt: ground truth)
-FLEET=3 SKID=1 scripts/explore.sh my_tag 300   # every rover + SKiD-SLAM map fusion (runs/explore_my_tag_skid.log, runs/skid_my_tag/)
+PLANNER=gbplanner scripts/explore.sh my_tag 300   # the same planner with CUTE off (plain GBPlanner3), for comparisons
 ```
 
 `launch/cute_mare.launch.py` runs, in the namespace `explore` with its own TF tree (`explore/tf`: world ->
@@ -104,7 +120,7 @@ rover_base -> rover_lidar, so nothing clashes with GNC's `/odom` and `odom -> ba
 `envs/common/nodes/planner_adapter.py` (robot odometry in a world frame at the start, the cloud as xyz), the elevation map, CUTE's
 height mapping and heuristic travel map, GBPlanner with `cute_enable`, PCI, the pure-pursuit follower and
 `envs/common/nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are the shared nodes in `envs/common/nodes`.
-`tools/explore_check.py` reports travel, farthest distance from the start, odometry error and tilt; logs and CSV go
+`../../common/tools/explore_check.py` reports travel, farthest distance from the start, odometry error and tilt; logs and CSV go
 to `runs/explore_<tag>.*`.
 
 | Run (Lunar_Terrain_Raph, 300 sim s, fresh spawn, 2026-11-30) | Travel | Farthest | Odometry error RMSE / max | Max tilt |
@@ -144,7 +160,7 @@ SOLiD's loops on MARE (`tools/solid_record.py` + `tools/solid_analyze.py`, two 3
 back-end's correction stayed at 0.04-0.25 m and never jumped, and solid_node's own pose was as accurate as FAST-LIO's
 (0.05 vs 0.03-0.04 m RMSE). Harmless for one rover; to be tightened before SKiD-SLAM map fusion.
 
-### 6. Several rovers
+### 7. Several rovers
 
 ```bash
 FLEET=2 scripts/run.sh                       # rover 2 (and 3, ...) next to the level's rover
@@ -164,7 +180,52 @@ MARE puts one rover in a level and every link on a fixed port. `run.sh` with `FL
 Check (2 rovers): rover 1 drove 1.94 m forward while rover 2 turned in place, each lidar at 6.4 Hz (10 Hz with one
 rover: every lidar renders four depth captures), IMUs at 19 Hz.
 
-### 7. What runs
+
+### 8. Several rovers with map fusion (SKiD-SLAM)
+
+```bash
+FLEET=3 scripts/run.sh                                  # 1. the simulator with three rovers (FLEET_SPACING m behind each other)
+FLEET=3 SKID=1 scripts/explore.sh my_tag 300            # 2. a stack per rover + SKiD-SLAM over them, 300 sim s
+FLEET=3 SKID=1 PLANNER=gbplanner scripts/explore.sh my_tag 300   # the same with plain GBPlanner3 (CUTE off)
+scripts/stop.sh                                         # 3. stop the simulator
+```
+
+`SKID=1` (with `FLEET` > 1) starts `../../common/launch/skid_fleet.launch.py` next to the stacks: one SKiD-SLAM
+instance per rover reads that rover's FAST-LIO + SOLiD (`/<rover>/solid/odometry`, `cloud_registered_body`); rover 1 is
+`robot0` and anchors the fused map. Settings: `config/skid/mare.yaml`. It also records every rover's ground truth
+(GNC `/odom`, `/rover<k>/odom`: Unreal's physics pose) with `../../common/tools/gt_record.py`. When the time is up the stacks stop, SKiD-SLAM writes its keyframes and
+`explore.sh` prints, per robot, the fused keyframes against ground truth (`../../common/tools/eval_fused.py`):
+
+```
+SKiD-SLAM: runs/skid_my_tag (N fused transforms)
+robot0: 66 keyframes | fused vs GT RMSE ... m, max ... m | own odometry after a best 2-D fit RMSE ... m
+robot1: 70 keyframes | fused vs GT RMSE ... m ...       # or "not fused": no loop with the others yet
+```
+
+| Output | What |
+|---|---|
+| `runs/explore_<tag>_skid.log` | SKiD-SLAM: verified / rejected loops (`grep verified`), PCM, `frame transform` lines (robot-to-robot estimates) |
+| `runs/skid_<tag>/robot<i>_keyframes.txt` | keyframes of robot i in its own odometry frame (TUM) |
+| `runs/skid_<tag>/robot<i>_keyframes_map.txt` | the same in the fused frame (robot 0's), once robot i is merged |
+| `runs/skid_<tag>/gt_<i>.txt` | ground truth of robot i (TUM) |
+
+Robots merge once they have seen the same place: loops need SOLiD candidates that KISS-Matcher registers with at
+least `min_kiss_inliers` inliers and that PCM finds mutually consistent (`start_threshold` loops). Rovers that never
+come within a few metres of each other stay unmerged.
+
+### 9. Robots
+
+| Robot | Level | GNC rover | Lidar | Size-dependent settings |
+|---|---|---|---|---|
+| `leo_raph` | `/Game/Lunar_Terrain_Raph` | `leo_raph` | (0.185, 0, 0.465), 20 deg down | the base settings under `config/` (0.45 x 0.45 m rover) |
+| `yutu` | `/Game/Lunar_Terrain_Yutu` | `yutu` | (0.111, 0.084, 0.959), 20 deg down | box 1.5 x 1.2 m, footprint 1.4 x 1.0 m, base 0.17 m, travel limits for 0.17 m wheels, 0.2 m/s, 8 deg/s; drives 2 m forward before planning (its pitched lidar sees no ground within 1.5 m, so the planner has no edge out of the start) |
+
+A robot file has four parts: `model` (Unreal level, GNC rover type, Blueprint class copied for `fleet` > 1),
+`nodes` (parameters of the shared nodes), `eval` (ground-truth topic, lever arm) and `config` (overrides of the
+component settings, keyed by their path under `config/`, e.g. `fastlio/fast_lio_mare.yaml`). MARE has one rover per
+level, so the robot picks the level; GNC's rover node drives both types (`GNC_ROVER` selects its parameters and URDF).
+
+### 10. What runs
 
 ```
 Unreal (MARE, container mare-unreal)                 GNC-Moon-Simulator (one container per node, rmw_zenoh)
@@ -210,11 +271,12 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
 
 | Path | What |
 |---|---|
-| `scripts/` | `setup.sh`, `run.sh`, `stop.sh`, `check.sh`, `odometry.sh`, `explore.sh`, `env.sh` (shared settings) |
-| `config/fastlio/`, `config/cute_ros2/`, `launch/` | FAST-LIO, SOLiD and CUTE-Planner settings; `odometry_mare`, `cute_mare` and `gnc_rover` launch files |
-| `../../common/nodes/` | shared: `planner_adapter.py` (planner inputs), `cmd_limit.py` (acceleration limits), elevation map, follower, travel_fill |
+| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `check.sh`, `env.sh` (reads the config), `capture.sh`, `rviz_capture.sh` |
+| `config/run.yaml`, `config/robots/` | run options; one file per robot |
+| `config/fastlio/`, `config/cute_ros2/`, `config/skid/`, `launch/` | FAST-LIO, SOLiD, CUTE-Planner and SKiD-SLAM settings; `odometry_mare`, `cute_mare` and `gnc_rover` launch files |
+| `../../common/` | shared: `config.py`, `nodes/` (`planner_adapter.py`, `cmd_limit.py`, elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (`explore_check.py`, `odom_check.py`, `gt_record.py`, `eval_fused.py`) |
 | `unreal/` | Python run inside the Unreal editor: `remote_setup.py` (over Remote Execution), `spawn_rovers.py`, `lidar_config.py` (copied to MARE's `Saved/skidpp/` by `run.sh`) |
-| `tools/` | `drive_check.py` (`check.sh`), `odom_check.py` (`odometry.sh`), `explore_check.py` (`explore.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers) |
+| `tools/` | `drive_check.py` (`check.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers) |
 | `thirdparty/MARE-Lunar-Simulator` | Unreal project (levels, rovers, sensor plugins) and its Docker scripts (`docker/linux/`) |
 | `thirdparty/GNC-Moon-Simulator` | ROS 2 GNC stack (rover base, sensors, planner, mission control) |
 | `thirdparty/Unreal-Moon-Terrain-Generation` | Terrain Studio: terrain, craters, rocks, ground-truth masks |

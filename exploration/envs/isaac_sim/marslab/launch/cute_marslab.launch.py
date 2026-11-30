@@ -10,7 +10,8 @@ from launch_ros.actions import Node, PushRosNamespace, SetRemap
 import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from marslab_odometry import odometry_nodes  # noqa: E402
-from scene import DEFAULT as DEFAULT_SCENE, merged  # noqa: E402
+from scene import DEFAULT as DEFAULT_SCENE, DEFAULT_ROBOT, ROOT as ENV, merged  # noqa: E402
+from config import Robot  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'cute_ros2'))
@@ -28,15 +29,15 @@ PLANNER_REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplan
                   ('/height_mapping/local/map', 'height_mapping/local/map'), ('/travel_map', 'travel_map')]
 
 
-def travel_nodes(context, sim, scene):
+def travel_nodes(context, sim, scene, robot):
     """travel_map for CUTE: heuristic (CUTE's slope / roughness / step height) or gsat (nodes/gsat_travel.py)."""
     travel = LaunchConfiguration('travel').perform(context)
-    heur_cfg = merged(os.path.join(CFG, 'heuristic_travel.yaml'), scene, 'heuristic_travel.yaml')
+    heur_cfg = merged(os.path.join(CFG, 'heuristic_travel.yaml'), scene, 'heuristic_travel.yaml', robot)
     # Both write travel_map_raw; nodes/travel_fill.py fills the never-seen cells under the rover -> travel_map.
     raw = [r for r in PLANNER_REMAPS if r[0] != '/travel_map'] + [('/travel_map', 'travel_map_raw'),
                                                                    ('travel_map', 'travel_map_raw')]
     fill = Node(executable='python3', arguments=[os.path.join(COMMON, 'travel_fill.py')], name='travel_fill',
-                parameters=[sim], output='screen')
+                parameters=[sim, Robot(ENV, robot).node('travel_fill')], output='screen')
     if travel == 'heuristic':
         return [Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
                      parameters=[sim, heur_cfg], remappings=raw), fill]
@@ -52,7 +53,7 @@ def travel_nodes(context, sim, scene):
         # PyTorch lives in its own venv (scripts/setup.sh, GSAT=1); the checkpoint comes from GSAT's train.py.
         Node(executable=LaunchConfiguration('gsat_python').perform(context),
              arguments=[os.path.join(NODES, 'gsat_travel.py')], name='gsat_travel', output='screen',
-             parameters=[sim, merged(os.path.join(CFG, '..', 'gsat', 'gsat_travel.yaml'), scene, 'gsat_travel.yaml'),
+             parameters=[sim, merged(os.path.join(CFG, '..', 'gsat', 'gsat_travel.yaml'), scene, 'gsat_travel.yaml', robot),
                          {'checkpoint': gsat_checkpoint(context, scene),
                                'base_topic': 'travel_map_heuristic'}],
              remappings=raw),
@@ -80,27 +81,29 @@ def stack(context):
     rover = LaunchConfiguration('rover').perform(context)
     ns = LaunchConfiguration('ns').perform(context)
     scene = LaunchConfiguration('scene').perform(context)
+    robot = LaunchConfiguration('robot').perform(context)
+    R = Robot(ENV, robot)   # config/robots/<robot>.yaml
     sim = {'use_sim_time': True}
     py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(COMMON if name in COMMON_NODES else NODES, name)], name=name[:-3],
                                        parameters=[sim] + ([extra] if extra else []), output='screen')
-    source, odom_nodes = odometry_nodes(src, rover, sim, scene)
-    nodes = [py('marslab_adapter.py', {'rover': rover, 'odom_source': source})] + odom_nodes + [
-        py('elevation_map.py'),
+    source, odom_nodes = odometry_nodes(src, rover, sim, scene, robot)
+    nodes = [py('marslab_adapter.py', R.node('marslab_adapter', {'rover': rover, 'odom_source': source}))] + odom_nodes + [
+        py('elevation_map.py', R.node('elevation_map')),
         Node(package='height_mapping', executable='height_mapping_node', name='height_mapping_local', output='screen',
-             parameters=[merged(os.path.join(CFG, 'height_mapping.yaml'), scene, 'height_mapping.yaml'), sim],
+             parameters=[merged(os.path.join(CFG, 'height_mapping.yaml'), scene, 'height_mapping.yaml', robot), sim],
              remappings=PLANNER_REMAPS),
-    ] + travel_nodes(context, sim, scene) + [
+    ] + travel_nodes(context, sim, scene, robot) + [
         Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
-             parameters=[sim, merged(os.path.join(CFG, 'gbplanner_config.yaml'), scene, 'cute.yaml'),
+             parameters=[sim, merged(os.path.join(CFG, 'gbplanner_config.yaml'), scene, 'cute.yaml', robot),
                          os.path.join(CFG, 'voxblox_config.yaml'),
                          {'behavior_tree_path': os.path.join(CFG, 'main_tree.xml')}],
              remappings=[('odometry', 'odom'), ('/pointcloud', 'input_pointcloud'), ('pointcloud', 'input_pointcloud')]
              + PLANNER_REMAPS),
         Node(package='pci_general', executable='pci_general_ros_node', name='pci_general_ros_node', output='screen',
-             parameters=[sim, merged(os.path.join(CFG, 'pci_config.yaml'), scene, 'pci.yaml')],
+             parameters=[sim, merged(os.path.join(CFG, 'pci_config.yaml'), scene, 'pci.yaml', robot)],
              remappings=[('command/trajectory', 'gbp/trajectory'), ('planner_server', 'gbplanner_ros'),
                          ('planner_homing_server', 'gbplanner/homing'), ('odometry', 'odom')] + PLANNER_REMAPS),
-        py('follower.py', {'cmd_topic': f'/{rover}/cmd_vel'}),
+        py('follower.py', R.node('follower', {'cmd_topic': f'/{rover}/cmd_vel'})),
     ]
     if not ns:
         return nodes
@@ -109,7 +112,8 @@ def stack(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('odometry', default_value='fastlio', description='fastlio | gt | kiss'),
+        DeclareLaunchArgument('odometry', default_value='fastlio', description='fastlio | solid | gt | kiss'),
+        DeclareLaunchArgument('robot', default_value=DEFAULT_ROBOT, description='config/robots/<robot>.yaml'),
         DeclareLaunchArgument('rover', default_value='rover', description='MarsLab rover namespace'),
         DeclareLaunchArgument('ns', default_value='', description='namespace of this stack (empty: single robot)'),
         DeclareLaunchArgument('scene', default_value=DEFAULT_SCENE, description='settings from config/scenes/<scene>/'),

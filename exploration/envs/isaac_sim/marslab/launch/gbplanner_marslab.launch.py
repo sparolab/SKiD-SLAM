@@ -12,7 +12,8 @@ from launch_ros.actions import Node, PushRosNamespace, SetRemap
 import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from marslab_odometry import odometry_nodes  # noqa: E402
-from scene import DEFAULT as DEFAULT_SCENE, merged  # noqa: E402
+from scene import DEFAULT as DEFAULT_SCENE, DEFAULT_ROBOT, ROOT as ENV, merged  # noqa: E402
+from config import Robot  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'gbplanner_ros2'))
@@ -30,25 +31,27 @@ def stack(context):
     rover = LaunchConfiguration('rover').perform(context)
     ns = LaunchConfiguration('ns').perform(context)
     scene = LaunchConfiguration('scene').perform(context)
+    robot = LaunchConfiguration('robot').perform(context)
+    R = Robot(ENV, robot)   # config/robots/<robot>.yaml
     sim = {'use_sim_time': True}
     py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(COMMON if name in COMMON_NODES else NODES, name)], name=name[:-3],
                                        parameters=[sim] + ([extra] if extra else []), output='screen')
     # The adapter publishes odom + TF world->Body_Chassis from ground truth or from the estimator's odometry.
-    source, odom_nodes = odometry_nodes(src, rover, sim, scene)
-    nodes = [py('marslab_adapter.py', {'rover': rover, 'odom_source': source})] + odom_nodes
+    source, odom_nodes = odometry_nodes(src, rover, sim, scene, robot)
+    nodes = [py('marslab_adapter.py', R.node('marslab_adapter', {'rover': rover, 'odom_source': source}))] + odom_nodes
     nodes += [
-        py('elevation_map.py'),
+        py('elevation_map.py', R.node('elevation_map')),
         Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
-             parameters=[sim, merged(os.path.join(CFG, 'gbplanner_config.yaml'), scene, 'gbplanner.yaml'),
+             parameters=[sim, merged(os.path.join(CFG, 'gbplanner_config.yaml'), scene, 'gbplanner.yaml', robot),
                          os.path.join(CFG, 'voxblox_config.yaml'),
                          {'behavior_tree_path': os.path.join(CFG, 'main_tree.xml')}],
              remappings=[('odometry', 'odom'), ('/pointcloud', 'input_pointcloud'), ('pointcloud', 'input_pointcloud')]
              + PLANNER_REMAPS),
         Node(package='pci_general', executable='pci_general_ros_node', name='pci_general_ros_node', output='screen',
-             parameters=[sim, merged(os.path.join(CFG, 'pci_config.yaml'), scene, 'pci.yaml')],
+             parameters=[sim, merged(os.path.join(CFG, 'pci_config.yaml'), scene, 'pci.yaml', robot)],
              remappings=[('command/trajectory', 'gbp/trajectory'), ('planner_server', 'gbplanner_ros'),
                          ('planner_homing_server', 'gbplanner/homing'), ('odometry', 'odom')] + PLANNER_REMAPS),
-        py('follower.py', {'cmd_topic': f'/{rover}/cmd_vel'}),
+        py('follower.py', R.node('follower', {'cmd_topic': f'/{rover}/cmd_vel'})),
     ]
     if not ns:
         return nodes
@@ -57,7 +60,8 @@ def stack(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('odometry', default_value='fastlio', description='fastlio | gt | kiss'),
+        DeclareLaunchArgument('odometry', default_value='fastlio', description='fastlio | solid | gt | kiss'),
+        DeclareLaunchArgument('robot', default_value=DEFAULT_ROBOT, description='config/robots/<robot>.yaml'),
         DeclareLaunchArgument('rover', default_value='rover', description='MarsLab rover namespace'),
         DeclareLaunchArgument('ns', default_value='', description='namespace of this stack (empty: single robot)'),
         DeclareLaunchArgument('scene', default_value=DEFAULT_SCENE, description='settings from config/scenes/<scene>/'),

@@ -1,0 +1,28 @@
+# AgileX Scout v2 (benchmark_lunar scout_description) with the sensors of urdf/scout_skidpp.urdf.xacro.
+# Skid-steered, 0.925 x 0.38 m body, wheel radius 0.165 m, base_link 0.235 m above the ground.
+# VLP-16-like lidar (32 x 1024, 30 m) 0.538 m above base_link, IMU (imu_link) at (0.19, 0, 0.149).
+# The component settings under config/ are this robot's; other robots override them in `config:`.
+description: AgileX Scout v2, VLP-16-like lidar
+model:                                   # launch/sim.launch.py
+  urdf: urdf/scout_skidpp.urdf.xacro
+  spawn_z: 2.2                           # m above the world origin at the spawn point (dropped onto the terrain)
+  xacro_args:                            # passed to the xacro (with ns:=rover<k>)
+    lidar: true
+    lidar_gpu: true                      # GPU rays on Xvfb/Mesa; CPU rays stalled the sim against the heightmap
+    lidar_lasers: 32
+    lidar_samples: 1024
+    imu_rate: 100
+    wheel_mu: 0.5                        # mu 1 made the skid-steer stick-slip and the IMU yaw 1.63x the real one
+nodes:                                   # shared nodes (../../common/nodes), launch/cute.launch.py
+  planner_adapter:
+    lidar_xyz: [0.0, 0.0, 0.538]         # lidar in base_link
+    lidar_quat: [0.0, 0.0, 0.0, 1.0]
+    est_base_xyz: [-0.19, 0.0, -0.149]   # base_link in FAST-LIO's body (imu_link)
+  elevation_map: {res: 0.2, half_size: 20.0, footprint_radius: 0.6, base_height: 0.235}
+  travel_fill: {radius: 0.5}
+  follower: {discrete_steer: false, v: 0.3, w: 0.4, lookahead: 1.0, turn_in_place_rad: 0.8}   # continuous law (skid-steer)
+  cmd_limit: {}                          # defaults: 0.1 m/s^2, 0.2 rad/s^2
+eval:                                    # scripts/explore.sh SKID=1: fused keyframes vs ground truth
+  gt_topic: gt_odom                      # /<rover>/gt_odom (Gazebo p3d, base_link)
+  lever: [0.19, 0.0, 0.149]              # FAST-LIO's body (imu_link) in base_link
+config: {}                               # overrides of config/<file> (none: the files are tuned for this robot)

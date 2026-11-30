@@ -15,13 +15,17 @@ the base file and returns the path of the merged file (or the base file when the
     routes.yaml                    fixed routes (GSAT collection, tools/skid)
 """
 import os
+import sys
 import tempfile
 
 import yaml
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
 SCENES = os.path.join(ROOT, 'config', 'scenes')
-DEFAULT = os.environ.get('SCENE', 'main_crater')
+sys.path.insert(0, os.path.normpath(os.path.join(ROOT, '..', '..', 'common')))
+from config import Robot, run_options  # noqa: E402
+DEFAULT = str(run_options(ROOT)['scene'])
+DEFAULT_ROBOT = str(run_options(ROOT)['robot'])
 
 
 def scene_dir(scene):
@@ -40,17 +44,21 @@ def deep_merge(base, over):
     return over
 
 
-def merged(base_file, scene, name):
-    """base_file with config/scenes/<scene>/<name> merged over it (path to a temporary file if anything changed)."""
+def merged(base_file, scene, name, robot=None):
+    """base_file with config/scenes/<scene>/<name> and then the robot's overrides (config/robots/<robot>.yaml,
+    `config:` entry for this file) merged over it: path of the merged file, or base_file if nothing changes it."""
     over_file = os.path.join(scene_dir(scene), name)
-    if not os.path.exists(over_file):
+    over = None
+    if os.path.exists(over_file):
+        with open(over_file) as f:
+            over = yaml.safe_load(f) or None
+    if robot:
+        rel = os.path.relpath(os.path.normpath(base_file), os.path.join(ROOT, 'config'))
+        return Robot(ROOT, robot).file(rel, *([over] if over else []))
+    if not over:
         return base_file
     with open(base_file) as f:
         base = yaml.safe_load(f)
-    with open(over_file) as f:
-        over = yaml.safe_load(f) or {}
-    if not over:
-        return base_file
     tag = os.path.basename(os.path.dirname(base_file))
     out = os.path.join(tempfile.gettempdir(), f'marslab_{scene}_{tag}_{os.path.basename(base_file)}')
     with open(out, 'w') as f:

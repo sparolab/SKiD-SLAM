@@ -8,14 +8,14 @@ CYCLONE="export CYCLONEDDS_URI='<CycloneDDS><Domain><Discovery><ParticipantIndex
 ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$ENV_DIR/../../../.." && pwd)"
 TP="$ENV_DIR/thirdparty/benchmark_lunar"
+# Run options: config/run.yaml < the file in $CONFIG < environment variables (../../common/config.py), and the
+# robot's model / eval entries (config/robots/$ROBOT.yaml) as ROBOT_MODEL_* / ROBOT_EVAL_*.
+_cfg="$(python3 "$ENV_DIR/../../common/config.py" shell "$ENV_DIR")" || exit 1
+eval "$_cfg"
 : "${GZ_IMAGE:=skidpp/gazebo:humble}"
 : "${JAZZY_IMAGE:=ros:jazzy-ros-base}"
-GZ_CT=${GZ_CT:-gz-humble}
-JAZZY_CT=${JAZZY_CT:-gz-jazzy}
-: "${ROS_DOMAIN_ID:=81}"
-: "${FLEET:=1}"
-: "${FLEET_SPACING:=10}"
 W=/ws/exploration/envs/gazebo/benchmark_lunar
+C=/ws/exploration/envs/common
 GZ_ENV="$CYCLONE; export ROS_DOMAIN_ID=$ROS_DOMAIN_ID RMW_IMPLEMENTATION=rmw_cyclonedds_cpp; source /opt/ros/humble/setup.bash; source $W/gz_ws/install/setup.bash; \
 export GAZEBO_MODEL_PATH=$W/thirdparty/benchmark_lunar/scout_v2/scout_gazebo/models:\${GAZEBO_MODEL_PATH:-}"
 ROS2_ENV="$CYCLONE; export ROS_DOMAIN_ID=$ROS_DOMAIN_ID RMW_IMPLEMENTATION=rmw_cyclonedds_cpp; source /opt/ros/jazzy/setup.bash; source $W/skid_ws/install/setup.bash"

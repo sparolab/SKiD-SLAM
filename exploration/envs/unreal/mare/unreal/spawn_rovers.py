@@ -12,7 +12,7 @@ world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_wor
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 never = unreal.PropertyAccessChangeNotifyMode.NEVER
 rovers = [a for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor)
-          if a.get_class().get_name() in ('Leo_Raph_C', 'Yutu_C')]
+          if a.get_class().get_name() in ('Leo_Raph_C', 'Yutu_Rover_C')]   # Yutu's class is Yutu_Rover_C
 primary = [a for a in rovers if not a.get_actor_label().startswith('MARE_rover')]
 if not primary:
     raise RuntimeError('no rover in the level')

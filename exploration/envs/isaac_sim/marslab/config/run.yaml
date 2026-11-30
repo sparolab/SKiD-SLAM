@@ -1,0 +1,12 @@
+# Run options (all scripts). Override per run with CONFIG=<file> (same keys) or an environment variable (FLEET=3).
+scene: main_crater      # main_crater | jezero_plain | grand_canyon | mars_base (config/scenes/<scene>/)
+robot: perseverance     # config/robots/<robot>.yaml
+fleet: 1                # rovers rover, rover2, rover3 (placement per scene: config/scenes/<scene>/fleet_<n>.yaml)
+planner: cute           # cute | gbplanner (the earlier GBPlanner port in ros2/, for comparisons)
+travel: heuristic       # CUTE travel map: heuristic | gsat (config/gsat/marslab_<scene>.pth)
+odometry: fastlio       # fastlio (FAST-LIO) | solid (FAST-LIO with SOLiD's loop closures) | gt (ground truth) | kiss (KISS-ICP)
+skid: 0                 # 1: SKiD-SLAM map fusion over the rovers (fleet > 1)
+sim_s: 300              # explore.sh: exploration time [sim s]
+ros_domain_id: 73
+isaac_ct: marslab-isaac # container: Isaac Sim 5.1 + MarsLab
+jazzy_ct: marslab-jazzy # container: SKiD-SLAM++ on ROS 2 Jazzy

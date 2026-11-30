@@ -1,113 +1,160 @@
 # SKiD-SLAM++ on MarsLab
 
-Multi-rover SKiD-SLAM + CUTE-Planner + GSAT traversability on [MarsLab](https://github.com/kimhoyun-robotair/MarsLab)
-(NVIDIA Isaac Sim 5.1, ROS 2 Jazzy), with [GBPlanner](https://github.com/ntnu-arl/gbplanner_ros) (`gbplanner3`)
-ported to ROS 2 Jazzy in `ros2/`.
+Multi-rover exploration (CUTE-Planner, GSAT traversability, SKiD-SLAM map fusion) on
+[MarsLab](https://github.com/kimhoyun-robotair/MarsLab): NVIDIA Isaac Sim 5.1, Mars scenes, the NASA rovers, ROS 2 Jazzy.
+[GBPlanner](https://github.com/ntnu-arl/gbplanner_ros) (`gbplanner3`) is ported to ROS 2 Jazzy in `ros2/` for comparisons.
 
-This folder holds only what is specific to MarsLab (the MarsLab submodule, configs, launch files, scripts). SKiD-SLAM
-itself is the repository root (SOLiD in the root `thirdparty/`); CUTE_planner, GSAT_Traversability and sparo-kiss-icp
-are in `exploration/thirdparty/`, the simulator-independent nodes in `../../common` (overview: [`exploration/README.md`](../../../README.md)). The containers mount the repository root at
-`/ws`; this folder is `/ws/exploration/envs/isaac_sim/marslab`.
+This folder holds only what is specific to MarsLab (the MarsLab submodule, configs, launch files, scripts); the rest is
+shared (overview, options and the shared nodes: [`exploration/README.md`](../../../README.md)). The containers mount
+the repository root at `/ws`; this folder is `/ws/exploration/envs/isaac_sim/marslab`.
 
 ## Quick start
 
 ### 1. Requirements
 
 - Linux with an RTX GPU, Docker and the NVIDIA container runtime (tested on 4x RTX 3090 and an RTX A6000).
-- The `nvcr.io/nvidia/isaac-sim:5.1.0` image, and access to the private sparolab/CUTE_planner repository (for
-  `PLANNER=cute`; the recursive clone needs it).
+- The `nvcr.io/nvidia/isaac-sim:5.1.0` image, and access to the private sparolab/CUTE_planner repository (the
+  recursive clone needs it).
 - 0.7-1.9 GB per MarsLab scene (downloaded by `setup.sh`).
 - For the GUI only: ROS 2 Jazzy RViz with `ros-jazzy-grid-map-rviz-plugin` on the host, or an X server for RViz in
   the Jazzy container.
 
-### 2. Clone and set up (once)
+### 2. Set up (once)
 
 ```bash
 git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
 cd SKiD-SLAM/exploration/envs/isaac_sim/marslab
-ACCEPT_EULA=Y scripts/setup.sh            # read the Isaac Sim licence before setting ACCEPT_EULA
-```
-
-```bash
-GSAT=1 ACCEPT_EULA=Y scripts/setup.sh     # also the GSAT PyTorch venv, needed for TRAVEL=gsat
+ACCEPT_EULA=Y scripts/setup.sh                                  # read the Isaac Sim licence before setting ACCEPT_EULA
+GSAT=1 ACCEPT_EULA=Y scripts/setup.sh                           # also the GSAT PyTorch venv (travel: gsat)
 SCENES="main_crater mars_base" ACCEPT_EULA=Y scripts/setup.sh   # other scenes (default: jezero_plain main_crater)
 ```
 
 `setup.sh` initialises the submodules, applies the MarsLab patches (`config/marslab/*.patch`), downloads the
-scenes, starts two containers (`$ISAAC_CT` = Isaac Sim, `$JAZZY_CT` = ROS 2 Jazzy) and builds the workspaces:
-`port_ws` (GBPlanner port), `cute_ws` (CUTE-Planner), `skid_ws` (SKiD-SLAM + SOLiD's FAST-LIO), `odom_ws`
-(KISS-ICP) and `gsat_ws`. It can be re-run after pulling. `APT_MIRROR=kr.archive.ubuntu.com` changes the apt
-mirror. After moving the repository, delete the workspaces' `build/`, `install/`, `log/` and `gsat_venv/` and
+scenes, starts two containers (`isaac_ct` = Isaac Sim, `jazzy_ct` = ROS 2 Jazzy) and builds the workspaces:
+`cute_ws` (CUTE-Planner), `port_ws` (GBPlanner port), `skid_ws` (SKiD-SLAM + SOLiD's FAST-LIO, Mars gravity),
+`odom_ws` (KISS-ICP) and `gsat_ws`. It can be re-run after pulling. `APT_MIRROR=kr.archive.ubuntu.com` changes the
+apt mirror. After moving the repository, delete the workspaces' `build/`, `install/`, `log/` and `gsat_venv/` and
 run it again (the builds keep absolute paths).
 
-### 3. Run
+### 3. Config
+
+Every script reads its options from `config/run.yaml`; a run can override them with another file (`CONFIG=`, same
+keys) or with environment variables (upper case). Every robot is a file in `config/robots/`.
+
+```bash
+scripts/run.sh                                  # config/run.yaml as it is
+CONFIG=my_run.yaml scripts/run.sh               # a file with the keys to change, e.g. "fleet: 3" and "skid: 1"
+FLEET=3 ROBOT=curiosity scripts/run.sh          # environment variables win over both
+```
+
+| Option | Values (default first) | |
+|---|---|---|
+| `scene` | `main_crater`, `jezero_plain`, `grand_canyon`, `mars_base` | MarsLab scene and its settings (`config/scenes/<scene>/`) |
+| `robot` | `perseverance`, `curiosity`, `spirit`, `opportunity` | `config/robots/<robot>.yaml` (see Robots) |
+| `fleet` | `1`, `2`, `3` | rovers `rover`, `rover2`, `rover3`; placement per scene in `config/scenes/<scene>/fleet_<n>.yaml` |
+| `planner` | `cute`, `gbplanner` | CUTE-Planner, or the earlier GBPlanner port in `ros2/` (for comparisons) |
+| `travel` | `heuristic`, `gsat` | CUTE's traversability map (GSAT: `config/gsat/marslab_<scene>.pth`) |
+| `odometry` | `fastlio`, `solid`, `gt`, `kiss` | FAST-LIO; FAST-LIO with SOLiD's loop closures; ground truth; KISS-ICP |
+| `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` 2-3) |
+| `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
+| `ros_domain_id`, `isaac_ct`, `jazzy_ct` | `73`, `marslab-isaac`, `marslab-jazzy` | ROS 2 domain and containers (give each user their own) |
+
+`explore.sh` writes the options it ran with, and the robot file, to `runs/explore_<tag>_config.yaml`.
+
+### 4. Run the simulator
 
 Run every script from this folder, from the same host account (the stack uses its numeric user ID for Fast DDS
 shared memory).
 
 ```bash
-scripts/run.sh                                              # 1 rover, CUTE-Planner, FAST-LIO + SOLiD, Main Crater, RViz
-TRAVEL=gsat scripts/run.sh                                  # CUTE-Planner with the GSAT travel map
-FLEET=3 SKID=1 TRAVEL=gsat scripts/run.sh                   # full SKiD-SLAM++: 3 rovers + map fusion
-PLANNER=gbplanner scripts/run.sh                            # the earlier GBPlanner port (ros2/), for comparisons
-scripts/rviz.sh                                             # (re)open RViz for a running stack
-scripts/stop.sh                                             # stop everything; SKiD-SLAM saves to runs/skid/
+scripts/run.sh            # MarsLab headless with fleet x robot in scene; returns when the rovers are ready
+scripts/stop.sh           # stop everything (MarsLab and any stack)
 ```
 
-| Variable | Values (default first) | |
-|---|---|---|
-| `SCENE` | `main_crater`, `jezero_plain`, `grand_canyon`, `mars_base` | MarsLab scene and per-scene settings (`config/scenes/<scene>/`) |
-| `FLEET` | `1`, `2`, `3` | number of rovers, one exploration stack each (`<rover>_explore` namespaces) |
-| `PLANNER` | `cute`, `gbplanner` | exploration planner (`gbplanner`: the earlier GBPlanner port in `ros2/`) |
-| `TRAVEL` | `heuristic`, `gsat` | CUTE's traversability map (`PLANNER=cute` only) |
-| `ODOMETRY` | `fastlio`, `gt`, `kiss` | robot odometry (SOLiD's FAST-LIO SLAM, ground truth, KISS-ICP) |
-| `SKID` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`FLEET` 2-3) |
-| `ISAAC_CT`, `JAZZY_CT` | `marslab-isaac`, `marslab-jazzy` | container names (set them for `setup.sh`, `run.sh`, `rviz.sh`, `stop.sh` alike) |
-| `ROS_DOMAIN_ID` | `73` | ROS 2 domain of the whole stack |
+`LIVESTREAM=1` streams the viewport over WebRTC. Log: `runs/marslab.log`.
 
-`run.sh --no-rviz` skips RViz; RViz is not opened with `FLEET` > 1. Closing RViz leaves exploration running.
-Logs: `runs/marslab.log` (simulator), `runs/<planner>_<rover>.log`, `runs/skid.log`.
-
-### 4. Trials with metrics
+### 5. Odometry check
 
 ```bash
-FLEET=3 SKID=1 PLANNER=cute TRAVEL=gsat SCENE=main_crater tools/trial.sh my_trial 150   # 150 sim s
-cat runs/trials/my_trial/summary.txt
+scripts/odometry.sh my_tag mixed     # FAST-LIO + SOLiD on rover (ROVER=rover2 ...) and a fixed drive vs ground truth
 ```
 
-`trial.sh` takes the same variables as `run.sh`, records per rover the ground-truth travel and the farthest
-distance from the start (`tools/closed_loop_metrics.py`), SKiD-SLAM keyframes with ground truth
-(`tools/skid/kf_recorder.py`), and stops everything at the end. A rover whose odometry is silent 60 s after the
-start fails the trial. Fused keyframes vs ground truth: `tools/skid/eval_fused.py`.
+The fixed drive (`../../common/tools/odom_check.py`, `mixed`: straight, arcs, a turn; `outback`: out and back) prints
+the position RMSE, end error and yaw error of `fastlio/odometry` and `solid/odometry`; CSV in `runs/odom_<tag>_*.csv`.
 
-Reference (Main Crater, 150 sim s, CUTE + GSAT + SKiD-SLAM, 2026-11-30): two rovers 38 / 34 m travel, 127
-verified inter-robot loops; three rovers 55 / 51 / 33 m, 314 verified loops; no node died.
+### 6. Exploration
 
-### 5. Troubleshooting
+```bash
+scripts/explore.sh my_tag 300        # a stack per rover, PCI's initialization motion, 300 sim s of exploration
+TRAVEL=gsat scripts/explore.sh my_tag
+PLANNER=gbplanner scripts/explore.sh my_tag
+scripts/rviz.sh                      # RViz of the stack (fleet 1)
+```
+
+`explore.sh` starts one planner stack per rover (`launch/cute_marslab.launch.py` or `gbplanner_marslab.launch.py`;
+no namespace with fleet 1, else `<rover>_explore`), triggers the initialization and automatic planning, records every
+rover for `sim_s` (`../../common/tools/explore_check.py`) and stops the stacks; MarsLab keeps running. It prints per
+rover:
+
+```
+rover SUMMARY 300 sim s: travel 75.8 m, farthest 47.6 m, odom err RMSE 0.42 m (max 0.9), max tilt 9.7 deg
+rover: 'not clear' 0, nodes died during the run: 0
+```
+
+Logs: `runs/explore_<tag>_<rover>.log` (stack), `.csv` (`t, gt_x, gt_y, gt_z, odom_err, travel`).
+
+### 7. Several rovers with map fusion (SKiD-SLAM)
+
+```bash
+FLEET=3 scripts/run.sh
+FLEET=3 SKID=1 scripts/explore.sh my_tag 600
+```
+
+`skid: 1` starts `../../common/launch/skid_fleet.launch.py` next to the stacks (one SKiD-SLAM instance per rover on its
+FAST-LIO + SOLiD; `rover` is `robot0` and anchors the fused map; settings `config/skid/marslab.yaml`) and records every
+rover's ground truth (`/<rover>/GT_Trajectory`). At the end `explore.sh` prints the fused keyframes against ground
+truth per robot ("not fused" for a robot that never shared a place with the others). Loops and robot-to-robot
+transforms: `runs/explore_<tag>_skid.log`; keyframes and ground truth: `runs/skid_<tag>/`. Robots merge once they
+have seen the same place (see SKiD-SLAM below).
+
+### 8. Robots
+
+| Robot | MarsLab profile | Lidar (added by SKiD-SLAM++ where missing) | Size-dependent settings |
+|---|---|---|---|
+| `perseverance` | `perseverance` | OS1-128 on the mast, (0.45, 0.25, 2.2) | the base settings under `config/` |
+| `curiosity` | `curiosity` | OS1-128 added at Perseverance's mast position | Perseverance's (same size); the self-filter box reaches the arm turret, 1.8 m ahead of the lidar |
+| `spirit`, `opportunity` | `spirit`, `opportunity` (MER) | OS1-128 added on the Pancam mast, (0.3, 0, 1.5) | collision box 0.35-0.95 m above the ground, footprint 1.6 x 1.3 m, speeds; the self-filter box covers the solar wings (+-1.13 m) |
+
+A robot file has four parts: `model` (MarsLab profile and `profile_overrides`: lidar and IMU, written with the
+scene into `thirdparty/MarsLab/configs/skidpp_run.yaml` by `run.sh`), `nodes` (parameters of the adapter and the
+shared nodes), `eval` (ground-truth topic, lever arm) and `config` (overrides of the component settings, keyed by
+their path under `config/`, e.g. `fastlio/fast_lio_marslab.yaml`). A new robot is a new file. The stock Curiosity
+and MER profiles have no 3D lidar and an 8 Hz noiseless IMU; their lidar mounts are SKiD-SLAM++'s choice.
+
+### 9. Troubleshooting
 
 - **"Starting position is not clear" repeated, rover never moves**: the CUTE collision box intersects the
-  terrain; the box in `config/cute_ros2/gbplanner_config.yaml` must be the chassis box (`size: [3.3, 1.9, 1.3]`,
-  `max_ground_height: 1.2`).
-- **A rover never moves and its planner waits for odometry**: FAST-LIO did not start (rare); `tools/skid/topic_rates.py`
-  shows the per-rover rates, rerun the trial.
+  terrain; the box in `config/cute_ros2/gbplanner_config.yaml` (or the robot's override) must be the chassis box
+  (Perseverance: `size: [3.3, 1.9, 1.3]`, `max_ground_height: 1.2`).
+- **A rover never moves and its planner waits for odometry**: FAST-LIO did not start (rare);
+  `tools/skid/topic_rates.py` shows the per-rover rates; run `explore.sh` again.
 - **GSAT node fails at import**: `GSAT=1 scripts/setup.sh` builds the venv; the model needs GSAT_Traversability
   on branch `ros2` (with `point_feature`).
-- **Stale nodes from an earlier run**: `scripts/stop.sh`; `run.sh` also cleans orphans before starting.
-- Several users on one machine: give each their own `ISAAC_CT`, `JAZZY_CT` and `ROS_DOMAIN_ID`.
+- **Stale nodes from an earlier run**: `scripts/stop.sh`; `run.sh` and `explore.sh` also clean them first.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `scripts/` | `setup.sh`, `run.sh`, `stop.sh`, `rviz.sh`, `env.sh` (shared settings), `make_marslab_configs.py`, `gsat_drop_start_lag.py` |
+| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `rviz.sh`, `env.sh` (reads the config), `make_marslab_configs.py`, `gsat_drop_start_lag.py` |
 | `ros2/` | ROS 2 port: GBPlanner, planner_common, map_manager, adaptive_obb, PCI, pci_general, voxblox, messages, `ros1_compat`, `mav_msgs` (ethz `ros2`) |
 | `nodes/` | MarsLab adapter, GSAT travel map, route driver (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
-| `../../common/nodes/` | Environment-independent nodes shared with MARE: elevation map, pure-pursuit follower, travel_fill |
+| `../../common/` | shared with MARE and benchmark_lunar: `config.py` (run and robot config), `nodes/` (elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (explore_check, odom_check, gt_record, eval_fused) |
 | `launch/` | `gbplanner_marslab`, `cute_marslab`, `skid_marslab`, `gsat_collect`, `odom_marslab` launch files; `scene.py` (per-scene settings), `marslab_odometry.py` |
-| `config/` | per component: `gbplanner_ros2/`, `cute_ros2/`, `fastlio/`, `odometry/`, `skid/`, `gsat/`, `rviz/`; `marslab/*.patch` (MarsLab changes); `scenes/<scene>/` |
-| `thirdparty/` | MarsLab and GBPlanner's dependencies (pinned submodules) |
-| `../../thirdparty/` (repository root) | CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, GSAT_Traversability (`ros2`), SOLiD |
-| `tools/` | `trial.sh` + `closed_loop_metrics.py`; `skid/` (SKiD-SLAM checks and evaluation), `odometry/` (offline odometry replay), `video/` (KROC videos, see its README) |
+| `config/` | `run.yaml` (run options), `robots/<robot>.yaml`, `scenes/<scene>/`; per component: `gbplanner_ros2/`, `cute_ros2/`, `fastlio/`, `odometry/`, `skid/`, `gsat/`, `rviz/`; `marslab/*.patch` (MarsLab changes) |
+| `thirdparty/` | MarsLab (pinned submodule) |
+| `../../../thirdparty/` | CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, GSAT_Traversability (`ros2`); SOLiD in the repository root's `thirdparty/` |
+| `tools/` | `skid/` (SKiD-SLAM route runs and offline evaluation), `odometry/` (offline odometry replay), `video/` (KROC videos, see its README), `closed_loop_metrics.py` |
 | `runs/` | logs and results (not tracked) |
 
 ```
@@ -150,7 +197,7 @@ sampling cutoff is configured separately (`cute_sample_max_cost: 0.4`). Toggle *
 height colors instead, or select the saved **Top-down traversability** view. The view follows the rover.
 
 ```bash
-PLANNER=cute TRAVEL=heuristic FLEET=1 SKID=0 SCENE=main_crater scripts/run.sh
+scripts/run.sh && scripts/explore.sh my_tag 600 & scripts/rviz.sh
 ```
 
 `scripts/rviz.sh` uses host Jazzy when installed, or RViz in `$JAZZY_CT` over X11/XWayland with the
@@ -332,7 +379,7 @@ Offline check after both fixes (`tools/odometry/replay.sh`): Main Crater, straig
 FAST-LIO now tracks the rover; the 60 Hz IMU cuts its error about 5x, but at 30 Hz it does not diverge either.
 KISS-ICP still drifts 60-80 % even with rocks in view, so its setup (frames, thresholds) needs a separate look.
 
-### SOLiD's FAST-LIO SLAM (current `odometry:=fastlio`)
+### SOLiD's FAST-LIO SLAM (`odometry: fastlio` / `solid`)
 
 `odometry:=fastlio` now runs [SOLiD](https://github.com/sparolab/SOLiD)'s FAST-LIO SLAM, taken from
 `../../../../thirdparty/SOLiD` and built in `skid_ws`: FAST-LIO (ROS 2 branch of hku-mars/FAST_LIO) +
@@ -415,8 +462,8 @@ rovers the simulation runs at about 0.23x real time.
 
 ### One exploration stack per rover
 
-`FLEET=2 scripts/run.sh` starts both rovers and one GBPlanner stack per rover
-(`launch/gbplanner_marslab.launch.py rover:=<rover> ns:=<rover>_explore`). A stack lives in its namespace with
+`FLEET=2 scripts/run.sh` starts both rovers; `FLEET=2 scripts/explore.sh` one stack per rover
+(`launch/cute_marslab.launch.py rover:=<rover> ns:=<rover>_explore`, the same for `gbplanner_marslab`). A stack lives in its namespace with
 its own TF tree (`/<ns>/tf`), drives `/<rover>/cmd_vel`, and reads `/<rover>/lidar/points`, `/<rover>/imu`, and
 `/<rover>/GT_Trajectory`; each robot's `world` frame is its own start pose, and the stacks share nothing.
 Without `ns` the topics stay as before (`/odom`, `/input_pointcloud`, ...). Parameter files use `/**/<node>:`
@@ -439,18 +486,19 @@ SKiD-SLAM (the repository root, branch `skid-slam-pp`) is SKiD-SLAM v1 with its 
 (`frontend:=fastlio`): per robot SOLiD's FAST-LIO SLAM (FAST-LIO + `solid_node`), and `skid_slam_fastlioKeyframes`
 hands the keyframes to v1's map fusion (SOLiD descriptors, KISS-Matcher + small_gicp, PCM), which is unchanged.
 `setup.sh` builds it in `skid_ws`. On MarsLab the exploration stacks already run FAST-LIO + `solid_node`
-(`odometry:=fastlio`), so SKiD-SLAM reads theirs (`/<ns>/solid/odometry`, `/<ns>/cloud_registered_body`) and
+(`odometry: fastlio` or `solid`), so SKiD-SLAM reads theirs (`/<ns>/solid/odometry`, `/<ns>/cloud_registered_body`) and
 FAST-LIO runs once per rover.
 
 ```bash
-FLEET=2 scripts/run.sh                       # two rovers exploring
-docker exec -it "$JAZZY_CT" bash -c "source /opt/ros/jazzy/setup.bash && source /ws/exploration/envs/isaac_sim/marslab/skid_ws/install/setup.bash \
-  && ros2 launch /ws/exploration/envs/isaac_sim/marslab/launch/skid_marslab.launch.py"      # SKiD-SLAM for rover + rover2
+FLEET=2 scripts/run.sh
+FLEET=2 SKID=1 scripts/explore.sh my_tag 600   # two rovers exploring + SKiD-SLAM (../../common/launch/skid_fleet.launch.py)
 ```
+
+`launch/skid_marslab.launch.py` starts SKiD-SLAM alone next to running stacks (as `tools/skid/route_run.sh` does).
 
 Robot names: `rover`, `rover2`, ... are `robot0`, `robot1`, ... in SKiD-SLAM; map fusion anchors the global map on
 robot number 0 (with `rover1`/`rover2` it never published a transform). Settings: `config/skid/marslab.yaml`. Keyframe poses (FAST-LIO, optimized, and in the global map
-once fused) are written to `runs/skid/` on shutdown.
+once fused) are written to `runs/skid_<tag>/` on shutdown.
 
 Runs (250 sim s, two rovers 8 m apart side by side):
 - Jezero Plain, sparo-fast-lio front end: the chain runs, but FAST-LIO diverged on the rock-free plain, so no
@@ -493,7 +541,7 @@ Result (`r5`, about 700 sim s, 88 / 91 / 130 keyframes): fused keyframes vs grou
 
 ## Current limitations
 
-- Odometry defaults to SOLiD's FAST-LIO SLAM (60 Hz IMU). It tracks within 0.2 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry); KISS-ICP drifts in both. A rover that drives through another rover's view can derail that rover's FAST-LIO (see SKiD-SLAM).
+- Odometry defaults to FAST-LIO (SOLiD's FAST-LIO SLAM, 60 Hz IMU; `odometry: solid` uses solid_node's loop-closed pose). It tracks within 0.2 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry); KISS-ICP drifts in both. A rover that drives through another rover's view can derail that rover's FAST-LIO (see SKiD-SLAM).
 - MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000 (one rover).
 - Only one rover, Perseverance, is tested.
 - CUTE's heuristic travel thresholds are its lunar values; on Main Crater they stop rovers on rough ground (see CUTE-Planner).

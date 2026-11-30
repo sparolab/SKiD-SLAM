@@ -1,0 +1,13 @@
+# Run options (all scripts). Override per run with CONFIG=<file> (same keys) or an environment variable (FLEET=3).
+scene: lunar_terrain    # MARE's lunar terrain (the only one; the robot picks the Unreal level, config/robots/)
+robot: leo_raph         # config/robots/<robot>.yaml
+fleet: 1                # rover 1 (the level's, no namespace) + rover2..rover<fleet> spawned behind it
+fleet_spacing: 10.0     # m between rovers
+planner: cute           # cute | gbplanner (the same planner with CUTE off: plain GBPlanner3)
+odometry: fastlio       # fastlio (FAST-LIO) | solid (FAST-LIO with SOLiD's loop correction) | gt (ground truth)
+skid: 0                 # 1: SKiD-SLAM map fusion over the rovers (fleet > 1)
+sim_s: 300              # explore.sh: exploration time [sim s]
+gui: 0                  # 1: Unreal editor window instead of headless (press Play)
+lidar: 360 60 1024 128 10 100 keep   # HFOV VFOV [deg], columns, channels, Hz, range [m], camera follow; stock: the Blueprint's
+gnc_extra: ""           # more GNC services, e.g. mission_control_dashboard
+jazzy_ct: mare-jazzy    # container: SKiD-SLAM++ on ROS 2 Jazzy (rmw_zenoh)

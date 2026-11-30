@@ -1,0 +1,12 @@
+# Run options (all scripts). Override per run with CONFIG=<file> (same keys) or an environment variable (FLEET=3).
+scene: moon             # world: moon (benchmark_lunar's moon.world, the only one)
+robot: scout_v2         # config/robots/<robot>.yaml
+fleet: 1                # rovers rover1..rover<fleet>
+fleet_spacing: 10.0     # m: rover k starts (k - 1) x spacing to the left of rover 1
+planner: cute           # cute | gbplanner (the same planner with CUTE off: plain GBPlanner3)
+odometry: fastlio       # fastlio (FAST-LIO) | solid (FAST-LIO with SOLiD's loop correction) | gt (ground truth)
+skid: 0                 # 1: SKiD-SLAM map fusion over the rovers (fleet > 1)
+sim_s: 300              # explore.sh: exploration time [sim s]
+ros_domain_id: 81
+gz_ct: gz-humble        # container: Gazebo Classic 11 on ROS 2 Humble
+jazzy_ct: gz-jazzy      # container: SKiD-SLAM++ on ROS 2 Jazzy

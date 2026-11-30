@@ -1,0 +1,40 @@
+# Yutu (MARE level Lunar_Terrain_Yutu; GNC rover yutu: its wheel scale, URDF/TF and planner limits). Skid-steered,
+# 6 wheels of radius 0.1685 m on a rigid chassis, wheelbase 1.205 m, track 0.937 m; chassis 1.405 x 0.641 m from
+# 0.25 to 0.90 m above the ground, solar wings to 1.914 m wide; base_link 0.1685 m above the ground. Lidar on the mast
+# camera: (0.1114, 0.084, 0.9588) in base_link, pitched 20 deg down (GNC yutu.urdf).
+# The component settings under config/ are Leo_Raph's; the size-dependent ones are overridden below.
+description: Yutu rover, lidar on the mast camera
+model:
+  level: /Game/Lunar_Terrain_Yutu
+  gnc_rover: yutu
+  blueprint: Yutu_Rover_C
+nodes:
+  planner_adapter:
+    lidar_xyz: [0.1114, 0.084, 0.9588]
+    lidar_quat: [0.0, 0.17364818, 0.0, 0.98480775]   # 20 deg nose-down
+  elevation_map: {res: 0.2, half_size: 20.0, footprint_radius: 0.8, base_height: 0.1685}
+  travel_fill: {radius: 0.8}
+  follower: {discrete_steer: false, v: 0.2, w: 0.14, lookahead: 1.2, turn_in_place_rad: 0.8}   # GNC: 8 deg/s
+  cmd_limit: {}
+eval:
+  gt_topic: odom
+  lever: [0.0, 0.0, 0.0]
+config:
+  fastlio/fast_lio_mare.yaml:
+    mapping: {extrinsic_T: [0.1114, 0.084, 0.9588]}
+  fastlio/solid_mare.yaml:
+    input: {extrinsic: {t: [0.1114, 0.084, 0.9588]}}
+  skid/mare.yaml:
+    fastlio: {lidar_offset: [0.1114, 0.084, 0.9588]}
+  cute_ros2/gbplanner_config.yaml:
+    RobotParams: {size: [1.5, 1.2, 0.1], safety_extension: [0.4, 0.8, 0.05]}   # Leo_Raph 0.5 x 0.5
+    SensorParams: {OS064: {center_offset: [0.1114, 0.084, 0.9588]}}
+    PlanningParams: {max_ground_height: 0.55, cute_footprint_length: 1.4, cute_footprint_width: 1.0}
+  cute_ros2/pci_config.yaml:
+    # The pitched mast lidar never sees the ground within 1.5 m, so every edge out of the start crossed unknown ground
+    # (gbplanner: hanging) and no vertex was ever added. Drive forward 2 m first, over ground the lidar has seen.
+    init_motion_enable: true
+    init_motion: {x_forward: 2.0}
+  cute_ros2/heuristic_travel.yaml:        # wheels about twice Leo_Raph's
+    step_crit: 0.3
+    roughness_crit: 0.2

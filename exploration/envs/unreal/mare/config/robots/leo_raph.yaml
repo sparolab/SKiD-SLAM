@@ -1,0 +1,20 @@
+# Leo_Raph (MARE level Lunar_Terrain_Raph; GNC rover leo_raph). Skid-steered, 0.43 x 0.46 m, wheel radius 0.0885 m,
+# base_link 0.09 m above the ground. Lidar on Navcam_Center: (0.185, 0, 0.465) in base_link, pitched 20 deg down.
+# The component settings under config/ are this robot's; other robots override them in `config:`.
+description: Leo_Raph rover, lidar on the navigation camera mast
+model:
+  level: /Game/Lunar_Terrain_Raph        # Unreal level with this rover (scripts/run.sh)
+  gnc_rover: leo_raph                    # GNC_ROVER of the GNC stack (rover params, URDF/TF)
+  blueprint: Leo_Raph_C                  # class of the level rover, copied for FLEET > 1 (unreal/spawn_rovers.py)
+nodes:
+  planner_adapter:
+    lidar_xyz: [0.185, 0.0, 0.465]       # the lidar follows Navcam_Center: 20 deg nose-down (GNC /tf_static)
+    lidar_quat: [0.0, 0.17364818, 0.0, 0.98480775]
+  elevation_map: {res: 0.2, half_size: 20.0, footprint_radius: 0.35, base_height: 0.09}
+  travel_fill: {radius: 0.5}
+  follower: {discrete_steer: false, v: 0.25, w: 0.3, lookahead: 0.8, turn_in_place_rad: 0.8}
+  cmd_limit: {}                          # defaults: 0.1 m/s^2, 0.2 rad/s^2 (step commands tip Leo_Raph over)
+eval:
+  gt_topic: odom                         # GNC /odom, /rover<k>/odom (Unreal physics pose, base_link)
+  lever: [0.0, 0.0, 0.0]                 # FAST-LIO tracks base_link
+config: {}

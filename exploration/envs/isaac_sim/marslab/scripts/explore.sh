@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Autonomous exploration on a running MarsLab simulation (scripts/run.sh first, with the same fleet): one planner
+# stack per rover (launch/cute_marslab.launch.py or gbplanner_marslab.launch.py; rover in no namespace with fleet 1,
+# else <rover>_explore), PCI's initialization motion (CUTE), then automatic planning for all;
+# ../../common/tools/explore_check.py records SIM_S sim seconds per rover (travel, farthest from start, odometry
+# error, tilt) and the stacks are stopped (MarsLab keeps running; scripts/stop.sh stops it).
+#   scripts/explore.sh [TAG] [SIM_S]   options from config/run.yaml (CONFIG=<file>, or FLEET=3 PLANNER=... ODOMETRY=...):
+#   robot, fleet, planner (cute | gbplanner: the earlier GBPlanner port), travel (heuristic | gsat), odometry
+#   (fastlio | solid | gt | kiss), sim_s; skid=1 (fleet > 1): SKiD-SLAM map fusion over the rovers
+#   (../../common/launch/skid_fleet.launch.py, reads each rover's FAST-LIO + SOLiD) -> runs/explore_TAG_skid.log,
+#   keyframes and ground truth in runs/skid_TAG/, fused keyframes vs ground truth printed at the end
+#   -> runs/explore_TAG_<rover>.log (stack), .csv, runs/explore_TAG_config.yaml (options used), summary on stdout
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+cd "$WS"
+TAG=${1:-$(date +%m%d_%H%M)}; SIM_S=${2:-$SIM_S}
+python3 "$ENV_DIR/../../common/config.py" dump "$ENV_DIR" "$ENV_DIR/runs/explore_${TAG}_config.yaml"   # the options used
+M=/ws/exploration/envs/isaac_sim/marslab
+case "$TRAVEL" in heuristic|gsat) ;; *) echo "travel must be heuristic or gsat" >&2; exit 2 ;; esac
+[[ $TRAVEL == heuristic || $PLANNER == cute ]] || { echo "travel=$TRAVEL needs planner=cute" >&2; exit 2; }
+docker exec "$JAZZY_CT" test -r "$PLANNER_WS/install/setup.bash" ||
+    { echo "The $PLANNER workspace has not been built: ACCEPT_EULA=Y scripts/setup.sh" >&2; exit 1; }
+docker exec "$ISAAC_CT" pgrep -f 'marslab/main[.]py' >/dev/null || { echo "MarsLab is not running: scripts/run.sh" >&2; exit 1; }
+case "$FLEET" in 1) ROVERS=(rover) ;; 2) ROVERS=(rover rover2) ;; 3) ROVERS=(rover rover2 rover3) ;; *) exit 2 ;; esac
+J=(docker exec --user "$(id -u):$(id -g)" --env "HOME=$M/runs/home-$(id -u)/jazzy" "$JAZZY_CT")
+JD=(docker exec -d --user "$(id -u):$(id -g)" --env "HOME=$M/runs/home-$(id -u)/jazzy" "$JAZZY_CT")   # detached
+ns_of() { [ "$FLEET" = 1 ] && echo "" || echo "$1_explore"; }
+log_of() { echo "explore_${TAG}_$1"; }
+stop_stack() {   # every stack node (SKiD-SLAM first: it writes its keyframes on SIGINT); MarsLab keeps running
+  docker exec -i "$JAZZY_CT" bash -s <<'IN'
+if pgrep -f "skid_slam_[m]apFusion" >/dev/null; then
+    pkill -INT -f "skid_slam_[f]astlioKeyframes"; pkill -INT -f "skid_slam_[m]apFusion"
+    for i in $(seq 1 20); do pgrep -f "skid_slam_[m]apFusion" >/dev/null || break; sleep 1; done
+fi
+P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel kiss_icp_node fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/gsat_travel.py nodes/travel_fill.py"
+for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
+IN
+}
+call() { "${J[@]}" bash -c "$ROS2_ENV && timeout -s INT -k 3 20 ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
+stop_stack >/dev/null 2>&1 || true
+for r in "${ROVERS[@]}"; do
+  ns=$(ns_of "$r"); rm -f "runs/$(log_of "$r").log"
+  extra=''; [[ $PLANNER != cute ]] || extra="travel:=$TRAVEL"
+  "${JD[@]}" bash -c "{ $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' robot:=$ROBOT odometry:=$ODOMETRY rover:=$r ${ns:+ns:=$ns} \
+    scene:=$SCENE $extra; } 2>&1 | head -c 200000000 > $M/runs/$(log_of "$r").log"
+done
+sleep 20
+if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (the first rover) anchors the fused map
+  odom_ns=$(for r in "${ROVERS[@]}"; do echo -n "/$(ns_of "$r"),"; done)
+  "${JD[@]}" bash -c "{ $ROS2_ENV; ros2 launch /ws/exploration/envs/common/launch/skid_fleet.launch.py odom_ns:=${odom_ns%,} \
+    params:=\$(python3 /ws/exploration/envs/common/config.py file $M $ROBOT skid/marslab.yaml) save_dir:=$M/runs/skid_$TAG; } \
+    > $M/runs/explore_${TAG}_skid.log 2>&1"
+  gt_topics=$(for r in "${ROVERS[@]}"; do echo -n "/$r/$ROBOT_EVAL_GT_TOPIC "; done)   # ground truth for the evaluation at the end
+  "${JD[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/gt_record.py $M/runs/skid_$TAG $gt_topics > /dev/null 2>&1"
+fi
+# kReal does not run PCI's init_motion automatically; CUTE needs it to observe the ground in the lidar's blind spot.
+if [[ $PLANNER == cute ]]; then
+  for r in "${ROVERS[@]}"; do
+    ns=$(ns_of "$r"); log="runs/$(log_of "$r").log"
+    for i in $(seq 12); do call "${ns:+/$ns}/pci_initialization_trigger" planner_msgs/srv/PciInitialization && break
+      [ "$i" != 12 ] || { echo "$r: init trigger failed: $log"; stop_stack; exit 1; }; sleep 5; done
+  done
+  for r in "${ROVERS[@]}"; do
+    log="runs/$(log_of "$r").log"
+    for i in $(seq 90); do grep -Fq 'initMotion() - Done' "$log" && break; [ "$i" != 90 ] || { echo "init motion timed out: $log"; stop_stack; exit 1; }; sleep 2; done
+  done
+fi
+echo "initialized ${#ROVERS[@]} rover(s); starting automatic exploration for $SIM_S sim s"
+for r in "${ROVERS[@]}"; do
+  ns=$(ns_of "$r")
+  for i in $(seq 12); do call "${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning" std_srvs/srv/Trigger && break
+    [ "$i" != 12 ] || { echo "$r: planner trigger failed"; stop_stack; exit 1; }; sleep 5; done
+done
+[ "$FLEET" != 1 ] || echo "scripts/rviz.sh shows the stack"
+pids=()
+for r in "${ROVERS[@]}"; do
+  ns=$(ns_of "$r")
+  "${J[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/explore_check.py $SIM_S $M/runs/$(log_of "$r").csv ${ns:-.}" \
+    | sed -u "s/^rover /$r /" &
+  pids+=($!)
+done
+wait "${pids[@]}"
+for r in "${ROVERS[@]}"; do   # before the stop (SIGINT ends every node)
+  log="runs/$(log_of "$r").log"
+  echo "$r: 'not clear' $(grep -c 'not clear' "$log" || true), nodes died during the run: $(grep -c 'process has died' "$log" || true)"
+done
+stop_stack >/dev/null 2>&1 || true
+if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # keyframes are written on shutdown; then fused vs ground truth
+  docker exec "$JAZZY_CT" bash -c "pkill -INT -f [g]t_record.py" || true; sleep 10
+  echo "SKiD-SLAM: $ENV_DIR/runs/skid_$TAG ($(grep -c 'frame transform' "runs/explore_${TAG}_skid.log" || true) fused transforms)"
+  # lever: the estimator body in the ground-truth body (config/robots/$ROBOT.yaml, eval)
+  "${J[@]}" bash -c "python3 /ws/exploration/envs/common/tools/eval_fused.py $M/runs/skid_$TAG \
+    $(for k in $(seq 0 $((FLEET - 1))); do echo -n "$M/runs/skid_$TAG/gt_$k.txt "; done) --lever ${ROBOT_EVAL_LEVER// /,}" || true
+fi
