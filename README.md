@@ -35,25 +35,6 @@ Each robot maps on its own, and the maps merge into one as soon as the robots re
 
 <p align="center"><img src="assets/pipeline.png" alt="SKiD-SLAM pipeline" width="95%" /></p>
 
-### SKiD-SLAM++ (branch `skid-slam-pp`)
-
-This branch extends SKiD-SLAM into a multi-robot exploration stack: SKiD-SLAM map fusion (with a terrain
-descriptor, `fastlio.descriptor_mode: surface_height`) + [CUTE-Planner](https://github.com/sparolab/CUTE_planner)
-exploration + [GSAT](https://github.com/sparolab/GSAT_Traversability) traversability. The shared components live in
-`thirdparty/` (SOLiD, CUTE_planner, GSAT_Traversability, sparo-kiss-icp); each simulation or robot environment has
-its own folder under `envs/` that uses them, with its own run guide:
-
-| Folder | Environment | Status |
-|---|---|---|
-| [`envs/isaac_sim/marslab/`](envs/isaac_sim/marslab/README.md) | [MarsLab](https://github.com/kimhoyun-robotair/MarsLab) (Isaac Sim 5.1, ROS 2 Jazzy): Perseverance rovers, 1-3 per scene | full stack runs (exploration + traversability + map fusion) |
-| [`envs/unreal/mare/`](envs/unreal/mare/README.md) | [MARE](https://github.com/raulcastar/MARE-Lunar-Simulator) (Unreal Engine 5.7, ROS 2 Jazzy): lunar rovers Leo_Raph and Yutu | 1-3 rovers explore with CUTE-Planner on FAST-LIO; SKiD-SLAM fusion and GSAT not yet |
-| [`envs/gazebo/benchmark_lunar/`](envs/gazebo/benchmark_lunar/README.md) | [benchmark_lunar](https://github.com/er1c-cartman/benchmark_lunar) (Gazebo Classic 11 on ROS 2 Humble, SKiD-SLAM++ on Jazzy): AgileX Scout v2 rovers | 1-3 rovers explore with CUTE-Planner on FAST-LIO; SKiD-SLAM fusion and GSAT not yet |
-
-```bash
-git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
-cd SKiD-SLAM/envs/isaac_sim/marslab   # or envs/unreal/mare, envs/gazebo/benchmark_lunar; see the README there
-```
-
 ______________________________________________________________________
 
 ## :package: Installation
