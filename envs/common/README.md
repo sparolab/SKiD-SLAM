@@ -1,6 +1,6 @@
 # Shared environment nodes
 
-Nodes that do not depend on a simulator, used by several environments (`../marslab`, `../mare`); each environment
+Nodes that do not depend on a simulator, used by several environments (`../isaac_sim/marslab`, `../unreal/mare`); each environment
 sets their parameters in its own launch files.
 
 | Node | What |

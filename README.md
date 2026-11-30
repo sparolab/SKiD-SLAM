@@ -45,12 +45,12 @@ its own folder under `envs/` that uses them, with its own run guide:
 
 | Folder | Environment | Status |
 |---|---|---|
-| [`envs/marslab/`](envs/marslab/README.md) | [MarsLab](https://github.com/kimhoyun-robotair/MarsLab) (Isaac Sim 5.1, ROS 2 Jazzy): Perseverance rovers, 1-3 per scene | full stack runs (exploration + traversability + map fusion) |
-| [`envs/mare/`](envs/mare/README.md) | [MARE](https://github.com/raulcastar/MARE-Lunar-Simulator) (Unreal Engine 5.7, ROS 2 Jazzy): lunar rovers Leo_Raph and Yutu | simulator and its GNC stack run; SKiD-SLAM++ integration in progress |
+| [`envs/isaac_sim/marslab/`](envs/isaac_sim/marslab/README.md) | [MarsLab](https://github.com/kimhoyun-robotair/MarsLab) (Isaac Sim 5.1, ROS 2 Jazzy): Perseverance rovers, 1-3 per scene | full stack runs (exploration + traversability + map fusion) |
+| [`envs/unreal/mare/`](envs/unreal/mare/README.md) | [MARE](https://github.com/raulcastar/MARE-Lunar-Simulator) (Unreal Engine 5.7, ROS 2 Jazzy): lunar rovers Leo_Raph and Yutu | simulator and its GNC stack run; SKiD-SLAM++ integration in progress |
 
 ```bash
 git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
-cd SKiD-SLAM/envs/marslab   # or envs/mare; see the README there
+cd SKiD-SLAM/envs/isaac_sim/marslab   # or envs/unreal/mare; see the README there
 ```
 
 ______________________________________________________________________
