@@ -24,6 +24,8 @@ SKiD-SLAM comes from the repository root, CUTE-Planner from `exploration/thirdpa
 - About 90 GB of disk: the Unreal image `ghcr.io/epicgames/unreal-engine:dev-slim-5.7.4` is 73.5 GB, the
   repositories 1.2 GB with LFS, the GNC images about 3 GB (shared layers), plus the shader cache volume.
 - 32 GB of RAM or more.
+- Python 3 with PyYAML on the host (`common/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
+- GitHub access to the private sparolab/CUTE_planner repository (`setup.sh` fetches it).
 
 ### 2. Set up (once)
 

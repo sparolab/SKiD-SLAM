@@ -54,9 +54,9 @@ Every environment folder has the same parts:
 ## Install
 
 ```bash
-git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
+git clone -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
 cd SKiD-SLAM/exploration/envs/<simulator>/<env>
-scripts/setup.sh            # once; requirements in the environment's README
+scripts/setup.sh            # once: fetches the submodules it needs, builds; requirements in the environment's README
 ```
 
 | | MarsLab | MARE | benchmark_lunar |

@@ -18,6 +18,8 @@ CUTE-Planner from `exploration/thirdparty/`, the simulator-independent nodes fro
 
 - Linux with Docker; no GPU needed (the lidar is rendered by Mesa on a virtual X server).
 - About 6 GB of disk (the Gazebo image, the ROS 2 Jazzy image, the builds).
+- Python 3 with PyYAML on the host (`common/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
+- GitHub access to the private sparolab/CUTE_planner repository (`setup.sh` fetches it).
 
 ### 2. Set up (once)
 

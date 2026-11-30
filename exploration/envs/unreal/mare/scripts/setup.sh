@@ -4,7 +4,10 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 git lfs version >/dev/null 2>&1 || { echo "Git LFS is required (git lfs version failed)" >&2; exit 1; }
-git -C "$ROOT" submodule update --init exploration/envs/unreal/mare/thirdparty
+# Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
+# sparolab/CUTE_planner) and this environment's. SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
+git -C "$ROOT" submodule update --init thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
+  exploration/thirdparty/CUTE_planner exploration/envs/unreal/mare/thirdparty
 for r in MARE-Lunar-Simulator GNC-Moon-Simulator Unreal-Moon-Terrain-Generation; do git -C "$TP/$r" lfs pull; done
 
 # MARE's build runs git inside its container, which mounts only thirdparty/: MARE-Lunar-Simulator's git

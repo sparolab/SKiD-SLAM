@@ -5,7 +5,10 @@
 # which the Gazebo IMU measures) and cute_ws (CUTE-Planner).
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-git -C "$ROOT" submodule update --init exploration/envs/gazebo/benchmark_lunar/thirdparty/benchmark_lunar
+# Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
+# sparolab/CUTE_planner) and this environment's. SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
+git -C "$ROOT" submodule update --init thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
+  exploration/thirdparty/CUTE_planner exploration/envs/gazebo/benchmark_lunar/thirdparty/benchmark_lunar
 docker build -q -t "$GZ_IMAGE" "$ENV_DIR/docker" >/dev/null
 for ct in "$GZ_CT:$GZ_IMAGE" "$JAZZY_CT:$JAZZY_IMAGE"; do
   docker ps -a --format '{{.Names}}' | grep -qx "${ct%%:*}" ||

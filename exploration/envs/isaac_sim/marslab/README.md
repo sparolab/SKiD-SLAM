@@ -13,8 +13,10 @@ the repository root at `/ws`; this folder is `/ws/exploration/envs/isaac_sim/mar
 ### 1. Requirements
 
 - Linux with an RTX GPU, Docker and the NVIDIA container runtime (tested on 4x RTX 3090 and an RTX A6000).
-- The `nvcr.io/nvidia/isaac-sim:5.1.0` image, and access to the private sparolab/CUTE_planner repository (the
-  recursive clone needs it).
+- The `nvcr.io/nvidia/isaac-sim:5.1.0` image.
+- Python 3 with PyYAML on the host (`common/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
+- GitHub access to the private sparolab/CUTE_planner (and, for `odometry: kiss`, sparolab/sparo-kiss-icp)
+  repositories (`setup.sh` fetches them).
 - 0.7-1.9 GB per MarsLab scene (downloaded by `setup.sh`).
 - For the GUI only: ROS 2 Jazzy RViz with `ros-jazzy-grid-map-rviz-plugin` on the host, or an X server for RViz in
   the Jazzy container.

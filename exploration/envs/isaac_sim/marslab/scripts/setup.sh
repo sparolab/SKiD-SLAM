@@ -3,7 +3,12 @@
 # containers, the ROS 2 GBPlanner port (ros2/) and CUTE-Planner (../../../thirdparty/CUTE_planner, branch ros2_gbplanner3)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"; cd "$WS"
-git -C "$ROOT" submodule update --init --recursive
+# Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
+# sparolab/CUTE_planner) and this environment's (MarsLab; KISS-ICP for odometry: kiss, private:
+# sparolab/sparo-kiss-icp; GSAT). SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
+git -C "$ROOT" submodule update --init thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
+  exploration/thirdparty/CUTE_planner exploration/thirdparty/sparo-kiss-icp exploration/thirdparty/GSAT_Traversability \
+  exploration/envs/isaac_sim/marslab/thirdparty/MarsLab
 mkdir -p runs port_ws cute_ws odom_ws/src gsat_ws skid_ws/src
 ln -sfn ../ros2 port_ws/src
 ln -sfn ../../../../thirdparty/CUTE_planner/ros2_ws/src cute_ws/src
