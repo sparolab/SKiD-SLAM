@@ -1,0 +1,21 @@
+# CUTE height mapping on benchmark_lunar (Scout v2). CUTE's moon values except topics and frames.
+/**/height_mapping_local:
+  ros__parameters:
+    node:
+      lidar_topic: "input_pointcloud"      # xyz cloud in rover_lidar from common/nodes/planner_adapter.py
+      rgbd_topic: "/sensor_processor/points"
+      pose_update_rate: 15.0
+      map_publish_rate: 15.0
+      remove_backward_points: true
+      debug_mode: false
+    frame_id:
+      robot: "rover_base"
+      map: "world"
+    height_mapper:
+      estimator_type: "KalmanFilter"
+      frame_id: "world"
+      map_length_x: 20.0
+      map_length_y: 20.0
+      grid_resolution: 0.2
+      min_height_threshold: -3.0
+      max_height_threshold: 1.0

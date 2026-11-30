@@ -2,7 +2,7 @@
 /**/height_mapping_local:
   ros__parameters:
     node:
-      lidar_topic: "input_pointcloud"      # xyz cloud in rover_lidar from nodes/mare_adapter.py
+      lidar_topic: "input_pointcloud"      # xyz cloud in rover_lidar from common/nodes/planner_adapter.py
       rgbd_topic: "/sensor_processor/points"
       pose_update_rate: 15.0
       map_publish_rate: 15.0

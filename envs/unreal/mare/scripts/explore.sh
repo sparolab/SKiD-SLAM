@@ -24,13 +24,15 @@ stop_stack; sleep 2
 # Stacks start 15 s apart: about 30 nodes at once left an elevation_map node silent in rmw_zenoh's start-up, and that
 # rover's planner then never got a map (seen once with three rovers).
 for r in "${ROVERS[@]}"; do rm -f "$ENV_DIR/runs/$(log_of "$r").log"; launch_stack "$r"; sleep 15; done
-sleep 10
+# The first map needs odometry and a few scans: up to ~200 s of wall time (benchmark_lunar's fleets run at a real-time
+# factor of ~0.3), checked every <= 25 s.
+wait_map() { for _ in $(seq 8); do map_ok "$1" && return 0; done; return 1; }
 for r in "${ROVERS[@]}"; do
-  map_ok "$r" && continue
+  wait_map "$r" && continue
   echo "$(ns_of "$r"): no elevation map; restarting that stack"
   if [ -n "$r" ]; then stop_ns "$r"; else docker exec "$JAZZY_CT" bash -c "pkill -INT -f \"[c]ute_mare.launch.py odometry:=[a-z]*\$\" || true"; fi
-  sleep 5; launch_stack "$r"; sleep 25
-  map_ok "$r" || { echo "$(ns_of "$r"): still no elevation map: $ENV_DIR/runs/$(log_of "$r").log"; stop_stack; exit 1; }
+  sleep 5; launch_stack "$r"
+  wait_map "$r" || { echo "$(ns_of "$r"): still no elevation map: $ENV_DIR/runs/$(log_of "$r").log"; stop_stack; exit 1; }
 done
 for r in "${ROVERS[@]}"; do
   ns=$(ns_of "$r"); log="$ENV_DIR/runs/$(log_of "$r").log"

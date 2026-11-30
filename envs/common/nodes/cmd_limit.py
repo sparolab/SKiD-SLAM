@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rate limiter between the follower and the rover: cmd_vel_raw -> /cmd_vel at 20 Hz with acceleration limits.
-In lunar gravity a step from 0.3 m/s to 0, or a sudden steering change, tips MARE's Leo_Raph over. Without input
+In lunar gravity a step from 0.3 m/s to 0, or a sudden steering change, tipped MARE's Leo_Raph over. Without input
 for 0.5 s the target becomes 0 (ramped)."""
 import rclpy
 from geometry_msgs.msg import Twist

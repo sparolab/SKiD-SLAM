@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Records an exploration run on MARE: python3 explore_check.py SIM_S [OUT.csv] [NS=explore]. Reads /explore/gt_odom and /explore/odom from
-nodes/mare_adapter.py (both in the world frame at the rover's start); every 30 sim s and at the end: ground-truth
+common/nodes/planner_adapter.py (both in the world frame at the rover's start); every 30 sim s and at the end: ground-truth
 travel, farthest distance from the start, robot-odometry error against ground truth, tilt."""
 import math
 import sys

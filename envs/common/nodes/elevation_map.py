@@ -25,10 +25,12 @@ WORLD, MAXR = gp('world_frame', 'world'), gp('max_range', 40.0)
 N = int(2 * EXT / RES)   # global grid, cell (0,0) at (-EXT,-EXT)
 SUM = np.zeros((N, N), np.float64); CNT = np.zeros((N, N), np.int32)
 G = np.full((N, N), np.inf, np.float32)   # footprint fill for cells never measured
-# The listener spins in its own thread so transforms keep arriving while clouds wait for them;
-# clouds whose transform is not there yet are queued, never waited on inside a callback (a blocking
-# lookup on the single-threaded executor starved the listener and dropped every cloud in some runs).
-buf = Buffer(); tfl = TransformListener(buf, node, spin_thread=True)
+# Clouds whose transform is not there yet are queued and retried by a timer, never waited on inside a callback (a
+# blocking lookup on the single-threaded executor starved the listener and dropped every cloud in some runs). The
+# listener runs on the node's own executor: with spin_thread=True a second executor spun this same node, and with
+# several stacks starting together the node sometimes stalled for good in a futex wait (no map ever published: two MARE
+# and two benchmark_lunar fleet runs).
+buf = Buffer(); tfl = TransformListener(buf, node)
 from collections import deque
 pending = deque(maxlen=30); dropped = [0]
 def on_pc(m):

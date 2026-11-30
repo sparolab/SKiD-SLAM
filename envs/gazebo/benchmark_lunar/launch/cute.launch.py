@@ -1,0 +1,78 @@
+"""CUTE-Planner on benchmark_lunar (one stack per rover, run in $JAZZY_CT, scripts/explore.sh): SOLiD's FAST-LIO SLAM
+(odometry.launch.py, in /rover<k>), envs/common/nodes/planner_adapter.py, the elevation map, CUTE height mapping and
+heuristic travel map, GBPlanner (cute_enable) and PCI from config/cute_ros2 (scaled to the Scout v2), the pure-pursuit
+follower and cmd_limit.py, all in rover<k>_explore with its own TF tree (rover<k>_explore/tf: world -> rover_base ->
+rover_lidar). odometry:=fastlio (default) | solid | gt."""
+import os
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.conditions import UnlessCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch_ros.actions import Node, PushRosNamespace, SetRemap
+from launch.actions import GroupAction
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'cute_ros2'))
+SHARED = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'common', 'nodes'))
+REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplanner_path'),
+          ('/pci_general/path_following', 'pci_general/path_following'),
+          ('/height_mapping/local/map', 'height_mapping/local/map')]
+# odometry -> (odom_source, correction_source) of common/nodes/planner_adapter.py. solid: FAST-LIO at its 10 Hz with SOLiD's latest
+# loop-closing correction (solid_node's own odometry stalls during loop checks).
+SOURCES = {'solid': ('fastlio/odometry', 'solid/odometry'), 'fastlio': ('fastlio/odometry', ''), 'gt': ('gt', '')}
+
+
+def stack(context):
+    sim = {'use_sim_time': True}
+    rover = LaunchConfiguration('rover').perform(context)
+    gnc = '/' + rover                         # the rover's Gazebo topics and odometry namespace
+    src, corr = SOURCES[LaunchConfiguration('odometry').perform(context)]
+    src = src if src == 'gt' else gnc + '/' + src
+    corr = gnc + '/' + corr if corr else ''
+    py = lambda d, name, extra=None, remaps=None: Node(
+        executable='python3', arguments=[os.path.join(d, name)], name=name[:-3], output='screen',
+        parameters=[sim] + ([extra] if extra else []), remappings=remaps or [])
+    nodes = [
+        py(SHARED, 'planner_adapter.py', {'odom_source': src, 'correction_source': corr,
+                                         'gt_topic': gnc + '/gt_odom', 'cloud_topic': gnc + '/velodyne_points',
+                                         'lidar_xyz': [0.0, 0.0, 0.538], 'lidar_quat': [0.0, 0.0, 0.0, 1.0],
+                                         # FAST-LIO tracks imu_link, 0.19 m ahead of and 0.149 m above base_link
+                                         'est_base_xyz': [-0.19, 0.0, -0.149]}),
+        py(SHARED, 'elevation_map.py', {'res': 0.2, 'half_size': 20.0, 'footprint_radius': 0.6, 'base_height': 0.235}),
+        Node(package='height_mapping', executable='height_mapping_node', name='height_mapping_local', output='screen',
+             parameters=[os.path.join(CFG, 'height_mapping.yaml'), sim], remappings=REMAPS),
+        Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
+             parameters=[sim, os.path.join(CFG, 'heuristic_travel.yaml')],
+             remappings=REMAPS + [('/travel_map', 'travel_map_raw'), ('travel_map', 'travel_map_raw')]),
+        py(SHARED, 'travel_fill.py', {'radius': 0.5}),
+        Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
+             prefix=LaunchConfiguration('gbplanner_prefix'),
+             parameters=[sim, os.path.join(CFG, 'gbplanner_config.yaml'), os.path.join(CFG, 'voxblox_config.yaml'),
+                         {'behavior_tree_path': os.path.join(CFG, 'main_tree.xml')}],
+             remappings=[('odometry', 'odom'), ('/pointcloud', 'input_pointcloud'), ('pointcloud', 'input_pointcloud'),
+                         ('/travel_map', 'travel_map')] + REMAPS),
+        Node(package='pci_general', executable='pci_general_ros_node', name='pci_general_ros_node', output='screen',
+             parameters=[sim, os.path.join(CFG, 'pci_config.yaml')],
+             remappings=[('command/trajectory', 'gbp/trajectory'), ('planner_server', 'gbplanner_ros'),
+                         ('planner_homing_server', 'gbplanner/homing'), ('odometry', 'odom')] + REMAPS),
+        # The Scout is skid-steered: the continuous pure-pursuit law; cmd_limit ramps it.
+        py(SHARED, 'follower.py', {'cmd_topic': 'cmd_vel_raw', 'discrete_steer': False, 'v': 0.3, 'w': 0.4,
+                                   'lookahead': 1.0, 'turn_in_place_rad': 0.8}),
+        py(SHARED, 'cmd_limit.py', {'cmd_topic': gnc + '/cmd_vel'}),
+    ]
+    ns = rover + '_explore'
+    return [GroupAction([PushRosNamespace(ns), SetRemap('/tf', 'tf'), SetRemap('/tf_static', 'tf_static')] + nodes)]
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('gbplanner_prefix', default_value='',
+                              description='e.g. "gdb -batch -ex run -ex bt --args" to debug the planner'),
+        DeclareLaunchArgument("odometry", default_value="fastlio", description="fastlio | solid | gt"),
+        DeclareLaunchArgument('rover', default_value='rover1', description='rover1, rover2, ...'),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(HERE, 'odometry.launch.py')),
+                                 launch_arguments={'rover': LaunchConfiguration('rover')}.items(),
+                                 condition=UnlessCondition(PythonExpression(["'", LaunchConfiguration('odometry'), "' == 'gt'"]))),
+        OpaqueFunction(function=stack),
+    ])

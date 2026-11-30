@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""MARE -> CUTE / GBPlanner inputs: robot odometry with the world origin at the rover's start, TF
-world -> rover_base (-> rover_lidar), and the lidar cloud as plain xyz in rover_lidar.
+"""Simulator -> CUTE / GBPlanner inputs (MARE, benchmark_lunar): robot odometry with the world origin at the rover's
+start, TF world -> rover_base (-> rover_lidar), and the lidar cloud as plain xyz in rover_lidar.
 
-GNC already publishes /tf odom -> base_link from Unreal, so the planner stack uses its own frames (rover_base,
-rover_lidar) instead of reparenting base_link. gt_odom is always ground truth (GNC /odom, origin moved to the start);
+The simulators publish their own TF (MARE's GNC: odom -> base_link), so the planner stack uses its own frames
+(rover_base, rover_lidar) in its own TF tree. gt_odom is always ground truth (gt_topic, origin moved to the start);
 odom is what the robot uses: ground truth (odom_source gt) or an estimator's base_link pose relative to its start
-(e.g. /fastlio/odometry), placed in the world with the ground-truth start pose (known start).
+(e.g. /fastlio/odometry), placed in the world with the ground-truth start pose (known start). When the estimator
+tracks another body frame than base_link (FAST-LIO: the IMU), est_base_xyz is base_link's position in that frame.
+lidar_xyz / lidar_quat: the lidar in base_link.
 
 correction_source (e.g. /solid/odometry): a loop-closed version of odom_source. Its correction (corrected pose x
 odom_source pose^-1 at the same stamp) is applied to every odom_source message. solid_node verifies loops (GICP)
@@ -39,7 +41,7 @@ def mat_to_quat(R):
 
 class Adapter(Node):
     def __init__(self):
-        super().__init__('mare_adapter')
+        super().__init__('planner_adapter')
         gp = lambda n, d: self.declare_parameter(n, d).value
         self.world, self.body, self.lidar = gp('world_frame', 'world'), gp('body_frame', 'rover_base'), gp('lidar_frame', 'rover_lidar')
         self.source = gp('odom_source', 'gt')
@@ -47,7 +49,9 @@ class Adapter(Node):
         self.C = np.eye(4)                 # loop-closing correction (identity until correction_source publishes)
         self.recent = {}                   # odom_source stamp (ns) -> 4x4 pose, for matching correction messages
         self.min_range = gp('min_range', 0.3)
-        lidar_xyz, lidar_q = gp('lidar_xyz', [0.185, 0.0, 0.465]), gp('lidar_quat', [0.0, 0.17364818, 0.0, 0.98480775])
+        lidar_xyz, lidar_q = gp('lidar_xyz', [0.0, 0.0, 0.0]), gp('lidar_quat', [0.0, 0.0, 0.0, 1.0])
+        self.T_eb = np.eye(4); self.T_eb[:3, 3] = gp('est_base_xyz', [0.0, 0.0, 0.0])   # base_link in the estimator body
+        self.T_be = np.linalg.inv(self.T_eb)
         self.origin, self.T0 = None, None
         self.gt_pub = self.create_publisher(Odometry, 'gt_odom', 10)
         self.odom_pub = self.create_publisher(Odometry, 'odom', 10)
@@ -103,7 +107,8 @@ class Adapter(Node):
             if len(self.recent) > 600:      # 60 s at 10 Hz
                 for k in sorted(self.recent)[:100]:
                     del self.recent[k]
-        M = self.C @ E
+        # base_link in the world: GT start (base) -> estimator start frame (its body at t0) -> estimate -> base_link.
+        M = self.T_be @ self.C @ E @ self.T_eb
         t0, R0 = self.T0
         R = R0 @ M[:3, :3]; t = t0 + R0 @ M[:3, 3]
         o = Odometry(); o.header.stamp, o.header.frame_id, o.child_frame_id = m.header.stamp, self.world, self.body
@@ -122,7 +127,7 @@ class Adapter(Node):
         self.tfb.sendTransform(t)
 
     def on_pc(self, m):
-        # GNC's organized cloud (x y z intensity float32, ring column uint16): keep finite points beyond min_range.
+        # Any PointCloud2 with float32 x y z (organized or not): keep finite points beyond min_range.
         offs = {f.name: f.offset for f in m.fields}
         raw = np.frombuffer(bytes(m.data), np.uint8).reshape(-1, m.point_step)
         a = np.stack([raw[:, offs[k]:offs[k] + 4].copy().view(np.float32)[:, 0] for k in ('x', 'y', 'z')], 1)

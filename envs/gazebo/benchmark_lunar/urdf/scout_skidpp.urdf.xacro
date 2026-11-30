@@ -1,0 +1,119 @@
+<?xml version="1.0"?>
+<!-- AgileX Scout v2 for SKiD-SLAM++ on benchmark_lunar's lunar world: body and wheels from scout_description
+     (benchmark_lunar), the sensors and Gazebo plugins defined here, every ROS interface in the namespace `ns`:
+     ${ns}/cmd_vel (diff drive), ${ns}/odom (wheel odometry, no TF), ${ns}/imu/data (100 Hz, noise as upstream),
+     ${ns}/velodyne_points (frame ${ns}_vlp16, 32 x 1024 over 360 x 60 deg, 10 Hz, 30 m, GPU rays: Gazebo's CPU rays against the
+     heightmap stalled the simulation),
+     ${ns}/gt_odom (ground truth of base_link in the world, p3d). Upstream's VLP-16 is 24 x 940 to 10 m,
+     and its two diff drives both broadcast odom TF. -->
+<robot xmlns:xacro="http://ros.org/wiki/xacro" name="scout">
+  <xacro:arg name="ns" default="rover1"/>
+  <xacro:arg name="lidar_lasers" default="32"/>
+  <xacro:arg name="lidar_samples" default="1024"/>
+  <xacro:arg name="lidar" default="true"/>
+  <xacro:arg name="imu_rate" default="100"/>
+  <xacro:arg name="wheel_mu" default="0.5"/>
+  <xacro:arg name="lidar_gpu" default="true"/>
+  <xacro:property name="ns" value="$(arg ns)"/>
+  <xacro:property name="M_PI" value="3.14159"/>
+  <xacro:property name="base_x_size" value="0.925"/>
+  <xacro:property name="base_y_size" value="0.38"/>
+  <xacro:property name="base_z_size" value="0.21"/>
+  <xacro:property name="wheelbase" value="0.498"/>
+  <xacro:property name="track" value="0.58306"/>
+  <xacro:property name="wheel_vertical_offset" value="-0.0702"/>
+  <xacro:property name="wheel_radius" value="0.16459"/>
+  <xacro:property name="wheel_length" value="0.11653"/>
+  <xacro:include filename="$(find scout_description)/urdf/scout_wheel_type3.xacro"/>
+  <xacro:include filename="$(find velodyne_description)/urdf/VLP-16.urdf.xacro"/>
+
+  <link name="base_link">
+    <visual><geometry><mesh filename="file://$(find scout_description)/meshes/base_link.dae"/></geometry></visual>
+    <collision><origin xyz="0 0 0.008"/><geometry><box size="${base_x_size} ${base_y_size} ${base_z_size}"/></geometry></collision>
+  </link>
+  <link name="inertial_link">
+    <inertial><mass value="40"/><inertia ixx="2.288641" ixy="0" ixz="0" iyy="5.103976" iyz="0" izz="3.431465"/></inertial>
+  </link>
+  <joint name="inertial_joint" type="fixed"><parent link="base_link"/><child link="inertial_link"/></joint>
+  <link name="base_footprint"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <origin xyz="0 0 ${wheel_vertical_offset - wheel_radius}"/><parent link="base_link"/><child link="base_footprint"/>
+  </joint>
+  <xacro:scout_wheel_type3 wheel_prefix="front_right"><origin xyz="${wheelbase/2} ${-track/2} ${wheel_vertical_offset}" rpy="0 0 0"/></xacro:scout_wheel_type3>
+  <xacro:scout_wheel_type3 wheel_prefix="front_left"><origin xyz="${wheelbase/2} ${track/2} ${wheel_vertical_offset}" rpy="0 0 0"/></xacro:scout_wheel_type3>
+  <xacro:scout_wheel_type3 wheel_prefix="rear_left"><origin xyz="${-wheelbase/2} ${track/2} ${wheel_vertical_offset}" rpy="0 0 0"/></xacro:scout_wheel_type3>
+  <xacro:scout_wheel_type3 wheel_prefix="rear_right"><origin xyz="${-wheelbase/2} ${-track/2} ${wheel_vertical_offset}" rpy="0 0 0"/></xacro:scout_wheel_type3>
+
+  <!-- Wheel friction 0.5 (climbs ~27 deg). With Gazebo's default (mu 1) the skid-steered chassis stick-slipped when
+       turning, and the contact corrections rotated it without velocity: the link's angular velocity, which the IMU and
+       p3d's twist report, turned 1.63x the real yaw (gyro integral 169.5 vs 104.1 deg in one turn; 1.4 % at 0.5) and
+       FAST-LIO lost its heading on the smooth terrain. -->
+  <xacro:macro name="wheel_friction" params="wheel">
+    <gazebo reference="${wheel}_wheel_link"><mu1>$(arg wheel_mu)</mu1><mu2>$(arg wheel_mu)</mu2><kp>1e6</kp><kd>100</kd></gazebo>
+  </xacro:macro>
+  <xacro:wheel_friction wheel="front_left"/><xacro:wheel_friction wheel="front_right"/>
+  <xacro:wheel_friction wheel="rear_left"/><xacro:wheel_friction wheel="rear_right"/>
+
+  <!-- Lidar 0.5 m above base_link (as upstream), IMU at upstream's imu_link. -->
+  <link name="vlp16_link"/>
+  <joint name="vlp16_mount_joint" type="fixed"><origin xyz="0 0 0.5"/><parent link="base_link"/><child link="vlp16_link"/></joint>
+  <xacro:if value="$(arg lidar)">
+  <!-- name sets the plugin's ROS namespace (/${name}): with the same name on every rover, their plugins created the
+       same node and gzserver crashed when the second rover spawned. -->
+  <xacro:VLP-16 parent="vlp16_link" name="${ns}_vlp16" topic="/${ns}/velodyne_points" organize_cloud="false" hz="10" lasers="$(arg lidar_lasers)"
+                samples="$(arg lidar_samples)" collision_range="0.3" min_range="0.4" max_range="30.0" noise="0.008" min_angle="-${M_PI}"
+                max_angle="${M_PI}" gpu="$(arg lidar_gpu)">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </xacro:VLP-16>
+  </xacro:if>
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed"><origin xyz="0.19 0 0.149"/><parent link="base_link"/><child link="imu_link"/></joint>
+
+  <gazebo reference="imu_link">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>$(arg imu_rate)</update_rate>
+      <plugin filename="libgazebo_ros_imu_sensor.so" name="imu_plugin">
+        <ros><namespace>/${ns}</namespace><remapping>~/out:=imu/data</remapping></ros>
+        <initial_orientation_as_reference>false</initial_orientation_as_reference>
+        <frame_name>imu_link</frame_name>
+      </plugin>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev><bias_mean>7.5e-6</bias_mean><bias_stddev>8e-7</bias_stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev><bias_mean>7.5e-6</bias_mean><bias_stddev>8e-7</bias_stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev><bias_mean>7.5e-6</bias_mean><bias_stddev>8e-7</bias_stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev><bias_mean>0.1</bias_mean><bias_stddev>0.001</bias_stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev><bias_mean>0.1</bias_mean><bias_stddev>0.001</bias_stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev><bias_mean>0.1</bias_mean><bias_stddev>0.001</bias_stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+    </sensor>
+  </gazebo>
+  <gazebo>
+    <plugin name="diff_drive" filename="libgazebo_ros_diff_drive.so">
+      <ros><namespace>/${ns}</namespace></ros>
+      <num_wheel_pairs>2</num_wheel_pairs>
+      <left_joint>front_left_wheel_joint</left_joint><right_joint>front_right_wheel_joint</right_joint>
+      <left_joint>rear_left_wheel_joint</left_joint><right_joint>rear_right_wheel_joint</right_joint>
+      <wheel_separation>0.58306</wheel_separation><wheel_separation>0.58306</wheel_separation>
+      <wheel_diameter>0.33</wheel_diameter><wheel_diameter>0.33</wheel_diameter>
+      <update_rate>50</update_rate>
+      <max_wheel_torque>50</max_wheel_torque>
+      <max_wheel_acceleration>1.5</max_wheel_acceleration>
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>false</publish_odom_tf>
+      <publish_wheel_tf>false</publish_wheel_tf>
+    </plugin>
+    <plugin name="ground_truth" filename="libgazebo_ros_p3d.so">
+      <ros><namespace>/${ns}</namespace><remapping>odom:=gt_odom</remapping></ros>
+      <body_name>base_link</body_name>
+      <frame_name>world</frame_name>
+      <update_rate>50</update_rate>
+    </plugin>
+  </gazebo>
+</robot>

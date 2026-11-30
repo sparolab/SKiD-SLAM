@@ -100,9 +100,9 @@ ODOMETRY=solid scripts/explore.sh my_tag   # FAST-LIO with SOLiD's loop-closing 
 
 `launch/cute_mare.launch.py` runs, in the namespace `explore` with its own TF tree (`explore/tf`: world ->
 rover_base -> rover_lidar, so nothing clashes with GNC's `/odom` and `odom -> base_link`): FAST-LIO (+ SOLiD),
-`nodes/mare_adapter.py` (robot odometry in a world frame at the start, the cloud as xyz), the elevation map, CUTE's
+`envs/common/nodes/planner_adapter.py` (robot odometry in a world frame at the start, the cloud as xyz), the elevation map, CUTE's
 height mapping and heuristic travel map, GBPlanner with `cute_enable`, PCI, the pure-pursuit follower and
-`nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are the shared nodes in `envs/common/nodes`.
+`envs/common/nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are the shared nodes in `envs/common/nodes`.
 `tools/explore_check.py` reports travel, farthest distance from the start, odometry error and tilt; logs and CSV go
 to `runs/explore_<tag>.*`.
 
@@ -132,7 +132,7 @@ ground, 0.3 m/s). What it took:
   CUTE's travel cost (slope weight 0.25) alone never blocks a slope.
 - **SOLiD's odometry rate.** solid_node verifies each loop (GICP) inside its callback for 2-4 s, so `solid/odometry`
   came at 1.5-2 Hz instead of FAST-LIO's 10 Hz and the planner and follower drove on poses up to 2 m old (the
-  "2 m error" of the first SOLiD runs was this lag). With `ODOMETRY=solid`, `nodes/mare_adapter.py` applies SOLiD's
+  "2 m error" of the first SOLiD runs was this lag). With `ODOMETRY=solid`, `envs/common/nodes/planner_adapter.py` applies SOLiD's
   latest correction (solid pose x FAST-LIO pose^-1 at the same stamp) to every FAST-LIO pose instead.
 - **Planner crash fix** (`thirdparty/CUTE_planner`, `rrg.cpp`): CUTE keeps a vertex whose travel-map confidence fails
   in the graph without counting it towards `num_vertices_max`, so vertex ids passed the size of `edge_inclinations_`
@@ -203,7 +203,7 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
 - **Middleware.** GNC runs on rmw_zenoh; the SKiD-SLAM++ container (`$JAZZY_CT`, default `mare-jazzy`) runs on
   rmw_zenoh too (`ROS2_ENV` in `scripts/env.sh`).
 - **Tipping.** Step changes of `/cmd_vel` tip the rover over in lunar gravity (see FAST-LIO); exploration drives
-  through `nodes/cmd_limit.py`.
+  through `envs/common/nodes/cmd_limit.py`.
 
 ## Layout
 
@@ -211,7 +211,7 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
 |---|---|
 | `scripts/` | `setup.sh`, `run.sh`, `stop.sh`, `check.sh`, `odometry.sh`, `explore.sh`, `env.sh` (shared settings) |
 | `config/fastlio/`, `config/cute_ros2/`, `launch/` | FAST-LIO, SOLiD and CUTE-Planner settings; `odometry_mare`, `cute_mare` and `gnc_rover` launch files |
-| `nodes/` | `mare_adapter.py` (planner inputs), `cmd_limit.py` (acceleration limits) |
+| `../../common/nodes/` | shared: `planner_adapter.py` (planner inputs), `cmd_limit.py` (acceleration limits), elevation map, follower, travel_fill |
 | `unreal/` | Python run inside the Unreal editor: `remote_setup.py` (over Remote Execution), `spawn_rovers.py`, `lidar_config.py` (copied to MARE's `Saved/skidpp/` by `run.sh`) |
 | `tools/` | `drive_check.py` (`check.sh`), `odom_check.py` (`odometry.sh`), `explore_check.py` (`explore.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers) |
 | `thirdparty/MARE-Lunar-Simulator` | Unreal project (levels, rovers, sensor plugins) and its Docker scripts (`docker/linux/`) |

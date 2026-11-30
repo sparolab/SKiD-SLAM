@@ -85,3 +85,6 @@
 [submodule "mare/thirdparty/Unreal-Moon-Terrain-Generation"]
 	path = envs/unreal/mare/thirdparty/Unreal-Moon-Terrain-Generation
 	url = https://github.com/raulcastar/Unreal-Moon-Terrain-Generation.git
+[submodule "envs/gazebo/benchmark_lunar/thirdparty/benchmark_lunar"]
+	path = envs/gazebo/benchmark_lunar/thirdparty/benchmark_lunar
+	url = https://github.com/er1c-cartman/benchmark_lunar.git
