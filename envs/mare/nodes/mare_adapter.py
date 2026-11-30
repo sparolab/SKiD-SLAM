@@ -57,12 +57,12 @@ class Adapter(Node):
         st.transform.translation.x, st.transform.translation.y, st.transform.translation.z = map(float, lidar_xyz)
         (st.transform.rotation.x, st.transform.rotation.y, st.transform.rotation.z, st.transform.rotation.w) = map(float, lidar_q)
         self.stb.sendTransform(st)
-        self.create_subscription(Odometry, '/odom', self.on_gt, 20)
+        self.create_subscription(Odometry, gp('gt_topic', '/odom'), self.on_gt, 20)
         if self.source != 'gt':
             self.create_subscription(Odometry, self.source, self.on_est, qos_profile_sensor_data)
         if self.corr_source:
             self.create_subscription(Odometry, self.corr_source, self.on_corr, qos_profile_sensor_data)
-        self.create_subscription(PointCloud2, '/lidar/points', self.on_pc, qos_profile_sensor_data)
+        self.create_subscription(PointCloud2, gp('cloud_topic', '/lidar/points'), self.on_pc, qos_profile_sensor_data)
 
     def on_gt(self, m):
         p = m.pose.pose.position

@@ -1,7 +1,7 @@
 """Prepares a running MARE editor before Play over Python Remote Execution: stops Play, spawns rovers 2..FLEET
 (spawn_rovers.py), sets every rover's lidar pattern (lidar_config.py, skipped for LIDAR=stock), starts Play again.
 Run with the engine's Python in the mare/unreal image (scripts/run.sh does):
-  python3 -I remote_setup.py FLEET [HFOV VFOV HSAMPLES CHANNELS RATE MAX_RANGE FOLLOW | stock]"""
+  python3 -I remote_setup.py FLEET SPACING_M [HFOV VFOV HSAMPLES CHANNELS RATE MAX_RANGE FOLLOW | stock]"""
 import os
 import sys
 import time
@@ -51,10 +51,10 @@ def set_play(on):
         sys.exit("Play did not %s" % ("start" if on else "stop"))
 
 
-fleet, lidar = int(sys.argv[1]), sys.argv[2:]
+fleet, spacing, lidar = int(sys.argv[1]), sys.argv[2], sys.argv[3:]
 set_play(False)
 if fleet > 1:
-    run_file("spawn_rovers.py", [str(fleet)])
+    run_file("spawn_rovers.py", [str(fleet), spacing])
 if lidar and lidar[0] != "stock":
     run_file("lidar_config.py", lidar)
 set_play(True)

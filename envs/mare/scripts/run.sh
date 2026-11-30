@@ -2,7 +2,8 @@
 # Start the GNC services and MARE (Unreal, headless, Play starts by itself) on LEVEL.
 #   scripts/run.sh            headless (rendering offscreen; every sensor works)
 #   GUI=1 scripts/run.sh      the Unreal editor on your X display; press Play there
-#   FLEET=3 scripts/run.sh    three rovers: rovers 2..3 are spawned next to the level's rover before Play
+#   FLEET=3 scripts/run.sh    three rovers: rovers 2..3 are spawned FLEET_SPACING m (default 10) apart in a row
+#                             to the left of the level's rover before Play
 #                             (unreal/spawn_rovers.py) with ports +100 per rover, and get their own GNC rover,
 #                             lidar and IMU nodes in /rover<k> (launch/gnc_rover.launch.py)
 set -euo pipefail
@@ -41,7 +42,7 @@ echo "Rover connected."
 # set the lidars (unreal/lidar_config.py), play again.
 if [ "$FLEET" -gt 1 ] || [ "$LIDAR" != stock ]; then
   docker compose -f "$MARE/docker/linux/compose.yaml" run --rm -T -e MARE_SUITE unreal bash -lc \
-    "\$UE_ROOT/Engine/Binaries/ThirdParty/Python3/Linux/bin/python3 -I /work/MARE-Lunar-Simulator/Saved/skidpp/remote_setup.py $FLEET $LIDAR" \
+    "\$UE_ROOT/Engine/Binaries/ThirdParty/Python3/Linux/bin/python3 -I /work/MARE-Lunar-Simulator/Saved/skidpp/remote_setup.py $FLEET ${FLEET_SPACING:-10} $LIDAR" \
     2>&1 | grep -E "MARE_(LIDAR|FLEET|SETUP)" | tee -a "$ENV_DIR/runs/unreal.log"
 fi
 for k in $(seq 2 "$FLEET"); do
