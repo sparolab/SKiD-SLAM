@@ -119,10 +119,26 @@ config:   # overrides of the component settings, keyed by their path under confi
   cute_ros2/gbplanner_config.yaml: {RobotParams: {size: [...]}, PlanningParams: {cute_footprint_length: ...}}
   cute_ros2/heuristic_travel.yaml: {step_crit: ...}
   skid/<env>.yaml: {fastlio: {lidar_offset: [...]}}
+  cute_ros2/pci_config.yaml: {init_motion_enable: true, init_motion: {x_forward: 2.0}}
 ```
 
 The component files under `config/` are tuned for each environment's default robot; another robot overrides what
 differs (lidar mount, size, footprint, travel limits, speeds). A new robot is a new file.
+
+Every robot explores on its own with CUTE and FAST-LIO (2026-12-01, one rover, `explore.sh`, no "not clear" stop):
+
+| Environment | Robot | Sim s | Travel | Odometry error RMSE | What its file changes |
+|---|---|---|---|---|---|
+| Gazebo | `scout_v2` | 120 | 23.2 m | 1.68 m | (default) |
+| MARE | `leo_raph` | 120 | 25.9 m | 0.04 m | (default) |
+| MARE | `yutu` | 180 | 21.1 m | 0.04 m | size, speeds; drives 2 m before planning (its pitched lidar sees no ground within 1.5 m) |
+| MarsLab | `perseverance` | 180 | 11.1 m | 0.05 m | (default) |
+| MarsLab | `curiosity` | 180 | 33.1 m | 0.07 m | lidar added; self-filter box to the arm turret |
+| MarsLab | `spirit` | 120 | 29.5 m | 0.08 m | lidar added; half-size box, footprint, speeds; self-filter box over the solar wings |
+| MarsLab | `opportunity` | 180 | 33.1 m | 0.14 m | same as `spirit` |
+
+A robot that stays put with many "not clear" lines usually sees itself (widen the self filter: `min_range` or
+MarsLab's `self_box_*`) or has no edge out of its start (collision box in the terrain, or unseen ground around it).
 
 ## Results
 
