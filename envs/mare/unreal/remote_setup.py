@@ -1,6 +1,7 @@
-"""Sets the lidar pattern in a running MARE editor over Python Remote Execution: stops Play, runs
-lidar_config.py with the given arguments in the editor world, starts Play again. Run with the engine's Python
-in the mare/unreal image (scripts/run.sh does): python3 -I remote_lidar.py HFOV VFOV HSAMPLES CHANNELS RATE MAX_RANGE FOLLOW"""
+"""Prepares a running MARE editor before Play over Python Remote Execution: stops Play, spawns rovers 2..FLEET
+(spawn_rovers.py), sets every rover's lidar pattern (lidar_config.py, skipped for LIDAR=stock), starts Play again.
+Run with the engine's Python in the mare/unreal image (scripts/run.sh does):
+  python3 -I remote_setup.py FLEET [HFOV VFOV HSAMPLES CHANNELS RATE MAX_RANGE FOLLOW | stock]"""
 import os
 import sys
 import time
@@ -27,6 +28,12 @@ def run(code):
     return out
 
 
+def run_file(name, args):
+    code = "import sys\nsys.argv = %r\n" % ([name] + list(args)) + open(os.path.join(HERE, name)).read()
+    for line in run(code):
+        print(line)
+
+
 LES = "import unreal\nles = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)\n"
 
 
@@ -44,9 +51,11 @@ def set_play(on):
         sys.exit("Play did not %s" % ("start" if on else "stop"))
 
 
+fleet, lidar = int(sys.argv[1]), sys.argv[2:]
 set_play(False)
-code = "import sys\nsys.argv = %r\n" % (["lidar_config.py"] + sys.argv[1:]) + open(os.path.join(HERE, "lidar_config.py")).read()
-for line in run(code):
-    print(line)
+if fleet > 1:
+    run_file("spawn_rovers.py", [str(fleet)])
+if lidar and lidar[0] != "stock":
+    run_file("lidar_config.py", lidar)
 set_play(True)
-print("MARE_LIDAR Play restarted")
+print("MARE_SETUP Play restarted")

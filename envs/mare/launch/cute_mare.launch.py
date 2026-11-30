@@ -2,8 +2,8 @@
 (odometry_mare.launch.py), nodes/mare_adapter.py, the elevation map, CUTE height mapping and heuristic travel map,
 GBPlanner (cute_enable) and PCI from envs/mare/config/cute_ros2 (scaled to Leo_Raph), the pure-pursuit follower and
 nodes/cmd_limit.py, all in the namespace explore with its own TF tree (explore/tf: world -> rover_base -> rover_lidar),
-so nothing clashes with GNC (/odom, /tf odom -> base_link). The elevation map, travel_fill and follower are the environment-independent nodes of
-envs/marslab/nodes. odometry:=solid (default) | fastlio | gt."""
+so nothing clashes with GNC (/odom, /tf odom -> base_link). The elevation map, travel_fill and follower are the environment-independent nodes in
+envs/common/nodes. odometry:=solid (default) | fastlio | gt."""
 import os
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
@@ -16,7 +16,7 @@ from launch.actions import GroupAction
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'cute_ros2'))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
-SHARED = os.path.normpath(os.path.join(HERE, '..', '..', 'marslab', 'nodes'))
+SHARED = os.path.normpath(os.path.join(HERE, '..', '..', 'common', 'nodes'))
 REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplanner_path'),
           ('/pci_general/path_following', 'pci_general/path_following'),
           ('/height_mapping/local/map', 'height_mapping/local/map')]

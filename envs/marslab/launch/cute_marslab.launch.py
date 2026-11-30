@@ -15,6 +15,9 @@ from scene import DEFAULT as DEFAULT_SCENE, merged  # noqa: E402
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'cute_ros2'))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
+# Environment-independent nodes shared with the other environments (envs/common/nodes).
+COMMON = os.path.normpath(os.path.join(HERE, '..', '..', 'common', 'nodes'))
+COMMON_NODES = ('elevation_map.py', 'follower.py', 'travel_fill.py')
 
 
 
@@ -32,7 +35,7 @@ def travel_nodes(context, sim, scene):
     # Both write travel_map_raw; nodes/travel_fill.py fills the never-seen cells under the rover -> travel_map.
     raw = [r for r in PLANNER_REMAPS if r[0] != '/travel_map'] + [('/travel_map', 'travel_map_raw'),
                                                                    ('travel_map', 'travel_map_raw')]
-    fill = Node(executable='python3', arguments=[os.path.join(NODES, 'travel_fill.py')], name='travel_fill',
+    fill = Node(executable='python3', arguments=[os.path.join(COMMON, 'travel_fill.py')], name='travel_fill',
                 parameters=[sim], output='screen')
     if travel == 'heuristic':
         return [Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
@@ -76,7 +79,7 @@ def stack(context):
     ns = LaunchConfiguration('ns').perform(context)
     scene = LaunchConfiguration('scene').perform(context)
     sim = {'use_sim_time': True}
-    py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(NODES, name)], name=name[:-3],
+    py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(COMMON if name in COMMON_NODES else NODES, name)], name=name[:-3],
                                        parameters=[sim] + ([extra] if extra else []), output='screen')
     source, odom_nodes = odometry_nodes(src, rover, sim, scene)
     nodes = [py('marslab_adapter.py', {'rover': rover, 'odom_source': source})] + odom_nodes + [

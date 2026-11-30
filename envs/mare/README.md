@@ -6,7 +6,8 @@ ROS 2 Jazzy stack, all in Docker on Linux.
 
 **Status (2026-11-30):** one Leo_Raph rover explores autonomously with CUTE-Planner on FAST-LIO + SOLiD (71 m travelled,
 57 m from the start in 300 sim s, 0.19 m odometry RMSE); FAST-LIO + SOLiD track it within 0.04-0.08 m on fixed drives.
-Not yet: GSAT, several rovers and SKiD-SLAM map fusion.
+Several rovers run in one level (FLEET, see Several rovers); per-rover exploration, SKiD-SLAM map fusion and GSAT
+are next.
 
 This folder holds only what is specific to MARE. The three MARE repositories are submodules in `thirdparty/`;
 SKiD-SLAM and the shared components come from the repository root (`../../thirdparty/`), as for
@@ -101,7 +102,7 @@ ODOMETRY=solid scripts/explore.sh my_tag   # FAST-LIO with SOLiD's loop-closing 
 rover_base -> rover_lidar, so nothing clashes with GNC's `/odom` and `odom -> base_link`): FAST-LIO (+ SOLiD),
 `nodes/mare_adapter.py` (robot odometry in a world frame at the start, the cloud as xyz), the elevation map, CUTE's
 height mapping and heuristic travel map, GBPlanner with `cute_enable`, PCI, the pure-pursuit follower and
-`nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are envs/marslab's nodes.
+`nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are the shared nodes in `envs/common/nodes`.
 `tools/explore_check.py` reports travel, farthest distance from the start, odometry error and tilt; logs and CSV go
 to `runs/explore_<tag>.*`.
 
@@ -142,7 +143,27 @@ SOLiD's loops on MARE (`tools/solid_record.py` + `tools/solid_analyze.py`, two 3
 back-end's correction stayed at 0.04-0.25 m and never jumped, and solid_node's own pose was as accurate as FAST-LIO's
 (0.05 vs 0.03-0.04 m RMSE). Harmless for one rover; to be tightened before SKiD-SLAM map fusion.
 
-### 6. What runs
+### 6. Several rovers
+
+```bash
+FLEET=2 scripts/run.sh                       # rover 2 (and 3, ...) next to the level's rover
+docker exec $JAZZY_CT bash -c "$ROS2_ENV; python3 /ws/envs/mare/tools/fleet_check.py"   # drive both, rates
+```
+
+MARE puts one rover in a level and every link on a fixed port. `run.sh` with `FLEET=N` (default 1):
+- before Play, `unreal/spawn_rovers.py` (over Python Remote Execution, nothing saved) spawns rovers 2..N from the level
+  rover's Blueprint, 4 m apart (labels `MARE_rover<k>`), and moves every port of their components up by 100 (k - 1):
+  rover link 3103, lidar 3107, cameras 3104-3106 for rover 2; `lidar_config.py` sets every rover's lidar;
+- rovers 2..N get their own GNC rover, lidar and IMU nodes in containers `gnc-rover<k>-*` (the GNC images with
+  `launch/gnc_rover.launch.py`): namespace `/rover<k>` (`/rover2/cmd_vel`, `/rover2/odom`, `/rover2/lidar/points`,
+  `/rover2/imu/data`, TF in `/rover2/tf`), ports as above. GNC's params.yaml files are keyed by bare node names, which
+  ROS 2 applies only in the root namespace, so the launch file rewrites them under `/**`.
+- The simulation clock and the first rover stay as before (`/cmd_vel`, `/odom`, ...).
+
+Check (2 rovers): rover 1 drove 1.94 m forward while rover 2 turned in place, each lidar at 6.4 Hz (10 Hz with one
+rover: every lidar renders four depth captures), IMUs at 19 Hz.
+
+### 7. What runs
 
 ```
 Unreal (MARE, container mare-unreal)                 GNC-Moon-Simulator (one container per node, rmw_zenoh)
@@ -168,7 +189,7 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
   second, from the pose of `Navcam_Center`. `run.sh` turns it into a spinning lidar before Play starts
   (`LIDAR`, default `360 60 1024 128 10 100 keep`: HFOV, VFOV, columns, channels, Hz, max range, follow camera;
   `LIDAR=stock` keeps the Blueprint's pattern). The component builds its beams at BeginPlay, so
-  `unreal/remote_lidar.py` stops Play over Python Remote Execution, `unreal/lidar_config.py` sets the values in the
+  `unreal/remote_setup.py` stops Play over Python Remote Execution, `unreal/lidar_config.py` sets the values in the
   editor world without change notification (a notified edit re-runs the rover's construction script and breaks
   its component references), and Play starts again; no asset is changed. Fields: x, y, z, intensity, ring,
   column (no per-point time), frame `lidar`. With `GUI=1` the pattern is not changed.
@@ -189,10 +210,10 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
 | Path | What |
 |---|---|
 | `scripts/` | `setup.sh`, `run.sh`, `stop.sh`, `check.sh`, `odometry.sh`, `explore.sh`, `env.sh` (shared settings) |
-| `config/fastlio/`, `config/cute_ros2/`, `launch/` | FAST-LIO, SOLiD and CUTE-Planner settings; `odometry_mare` and `cute_mare` launch files |
+| `config/fastlio/`, `config/cute_ros2/`, `launch/` | FAST-LIO, SOLiD and CUTE-Planner settings; `odometry_mare`, `cute_mare` and `gnc_rover` launch files |
 | `nodes/` | `mare_adapter.py` (planner inputs), `cmd_limit.py` (acceleration limits) |
-| `unreal/` | Python run inside the Unreal editor: `remote_lidar.py`, `lidar_config.py` (copied to MARE's `Saved/skidpp/` by `run.sh`) |
-| `tools/` | `drive_check.py` (`check.sh`), `odom_check.py` (`odometry.sh`), `explore_check.py` (`explore.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth) |
+| `unreal/` | Python run inside the Unreal editor: `remote_setup.py` (over Remote Execution), `spawn_rovers.py`, `lidar_config.py` (copied to MARE's `Saved/skidpp/` by `run.sh`) |
+| `tools/` | `drive_check.py` (`check.sh`), `odom_check.py` (`odometry.sh`), `explore_check.py` (`explore.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers) |
 | `thirdparty/MARE-Lunar-Simulator` | Unreal project (levels, rovers, sensor plugins) and its Docker scripts (`docker/linux/`) |
 | `thirdparty/GNC-Moon-Simulator` | ROS 2 GNC stack (rover base, sensors, planner, mission control) |
 | `thirdparty/Unreal-Moon-Terrain-Generation` | Terrain Studio: terrain, craters, rocks, ground-truth masks |

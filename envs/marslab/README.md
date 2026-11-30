@@ -100,7 +100,8 @@ verified inter-robot loops; three rovers 55 / 51 / 33 m, 314 verified loops; no 
 |---|---|
 | `scripts/` | `setup.sh`, `run.sh`, `stop.sh`, `rviz.sh`, `env.sh` (shared settings), `make_marslab_configs.py`, `gsat_drop_start_lag.py` |
 | `ros2/` | ROS 2 port: GBPlanner, planner_common, map_manager, adaptive_obb, PCI, pci_general, voxblox, messages, `ros1_compat`, `mav_msgs` (ethz `ros2`) |
-| `nodes/` | MarsLab adapter, elevation map, pure-pursuit follower, GSAT travel map, route driver (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
+| `nodes/` | MarsLab adapter, GSAT travel map, route driver (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
+| `../common/nodes/` | Environment-independent nodes shared with MARE: elevation map, pure-pursuit follower, travel_fill |
 | `launch/` | `gbplanner_marslab`, `cute_marslab`, `skid_marslab`, `gsat_collect`, `odom_marslab` launch files; `scene.py` (per-scene settings), `marslab_odometry.py` |
 | `config/` | per component: `gbplanner_ros2/`, `cute_ros2/`, `fastlio/`, `odometry/`, `skid/`, `gsat/`, `rviz/`; `marslab/*.patch` (MarsLab changes); `scenes/<scene>/` |
 | `thirdparty/` | MarsLab and GBPlanner's dependencies (pinned submodules) |
@@ -112,9 +113,9 @@ verified inter-robot loops; three rovers 55 / 51 / 33 m, 314 verified loops; no 
 MarsLab (Isaac Sim, ROS 2)            ROS 2 Jazzy container
  /rover/GT_Trajectory  ──► nodes/marslab_adapter.py ─► /gt_odom, TF world→Body_Chassis(→lidar_link)
  /rover/lidar/points   ──►                          ─► /input_pointcloud (rover body removed)
-                             nodes/elevation_map.py ─► /elevation_map ─┐
+                             ../common/nodes/elevation_map.py ─► /elevation_map ─┐
                              gbplanner_node + pci_general_ros_node ◄───┘ ─► /gbp/trajectory
- /rover/cmd_vel        ◄── nodes/follower.py ◄──────────────────────────────┘
+ /rover/cmd_vel        ◄── ../common/nodes/follower.py ◄──────────────────────────────┘
 ```
 
 Upstream PRs for the port: ntnu-arl/gbplanner_ros#73, ntnu-arl/voxblox#1, ntnu-arl/pci_general#2,
@@ -160,10 +161,10 @@ current desktop user's Xauthority cookie. The container needs host networking, `
 
 1. **LiDAR vertical FOV.** The stock 3D LiDAR sits 2.2 m up with ±22.5 deg, so ground is first seen 5.3 m from the rover. The patch widens this to ±45 deg, so ground is seen from 2.2 m.
 2. **World origin.** `nodes/marslab_adapter.py` moves the world origin to the rover's start pose. Jezero ground is at z ≈ 17 m, but the GBPlanner configs assume ground near z = 0.
-3. **Ground mode needs `/elevation_map`.** `nodes/elevation_map.py` keeps the mean LiDAR z per 0.5 m cell (the minimum underestimates ground on slopes and puts the collision box into the terrain).
+3. **Ground mode needs `/elevation_map`.** `../common/nodes/elevation_map.py` keeps the mean LiDAR z per 0.5 m cell (the minimum underestimates ground on slopes and puts the collision box into the terrain).
    - Cells under the rover are filled with the rover's own ground height, since the LiDAR never sees them.
    - Gaps between LiDAR rings are filled from at least 2 measured neighbours.
-4. **Final heading.** With the stock 220 deg LiDAR (rear 140 deg blind) GBPlanner often picked a nearby viewpoint with a new heading; the patch now makes the LiDAR 360 deg. `nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
+4. **Final heading.** With the stock 220 deg LiDAR (rear 140 deg blind) GBPlanner often picked a nearby viewpoint with a new heading; the patch now makes the LiDAR 360 deg. `../common/nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
 5. **Unknown voxels in the collision box.** Ground mode checks a 3.0 x 2.8 x 0.6 m box 0.4-1.0 m above the
    ground along every edge, and upstream rejects the edge if any of its ~180 voxels is unobserved. From 2.2 m
    up, the LiDAR leaves that band only about half observed even in view, so almost every edge was rejected
@@ -193,7 +194,7 @@ Three bugs made the early closed-loop runs (ROS 1 and ROS 2 alike) range from 0.
 - `stop.sh` matched `/ws/envs/marslab/nodes/`, but launch starts the nodes as `/ws/envs/marslab/launch/../nodes/...`, so every run left
   its follower alive. Up to 11 followers published `/rover/cmd_vel` at once. The patterns now name the node
   files, the launch file normalises the path, and `run.sh` cleans up orphaned nodes before starting the stack.
-- `nodes/elevation_map.py` waited for each cloud's transform inside the callback. On the single-threaded
+- `../common/nodes/elevation_map.py` waited for each cloud's transform inside the callback. On the single-threaded
   executor that starved the TF listener, so in some runs every cloud was dropped and the elevation map stayed
   empty (97 % of samples failed ground projection). The listener now has its own thread and clouds wait in a queue.
 - The unknown-voxel rejection above.
@@ -216,7 +217,7 @@ rover stayed within 3.8 m and the elevation node lost transforms. Not diagnosed 
 
 MarsLab brakes, re-aligns the wheels and only then drives whenever the requested steering geometry (the w/v ratio)
 changes (`main_loop._coordinate_steering`). The original pure-pursuit law (`w = 1.2 e`, `v = V cos e`) changes it
-every 0.1 s, so the rover kept stopping and starting. `nodes/follower.py` now steers with three arcs only
+every 0.1 s, so the rover kept stopping and starting. `../common/nodes/follower.py` now steers with three arcs only
 (straight or `+-w_arc` at constant `v`, switched with hysteresis, turn in place above `turn_in_place_rad`;
 `discrete_steer:=false` restores the old law). The arcs cut path bends by more than PCI's 1.75-2 m waypoint
 progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs stopped at ~22 m), so
@@ -272,7 +273,7 @@ First MarsLab trials (GT odometry, fresh start, 250 sim s): farthest from start 
 (GBPlanner over five runs: 32-49 m). Not equivalence-tested against the ROS 1 CUTE original: the base moved
 from gbplanner2 to gbplanner3, so only the CUTE functions themselves can be compared.
 
-Several rovers: `rover:=` / `ns:=` as for GBPlanner (`FLEET=2|3 PLANNER=cute`). `nodes/travel_fill.py` marks the
+Several rovers: `rover:=` / `ns:=` as for GBPlanner (`FLEET=2|3 PLANNER=cute`). `../common/nodes/travel_fill.py` marks the
 never-seen cells under the rover traversable; without it a rover that had not moved yet found no feasible path.
 
 GSAT as the travel map (`travel:=gsat`): `nodes/gsat_travel.py` runs GSAT's model on every scan (CPU, `GSAT=1

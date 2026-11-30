@@ -10,7 +10,8 @@ export MARE_SUITE="$TP"   # what mare.sh sets; its compose file needs it
 # The GNC-Moon-Simulator services needed by SKiD-SLAM++: rover base (/cmd_vel in, /odom + TF out), sim clock,
 # lidar, IMU, static TF. GNC_EXTRA adds more (e.g. "mission_control_dashboard component_stereo_depth").
 GNC_SERVICES="zenoh_router component_rover_leo_raph component_sim_clock component_lidar component_imu component_robot_description ${GNC_EXTRA:-}"
-: "${LEVEL:=/Game/Lunar_Terrain_Raph}"   # /Game/Lunar_Terrain_Raph, /Game/Lunar_Terrain_Yutu, /Game/Lunar_Terrain_Raph_MuJoCo
+: "${LEVEL:=/Game/Lunar_Terrain_Raph}"
+: "${FLEET:=1}"   # rovers; 2..FLEET are spawned next to the level's rover (scripts/run.sh)   # /Game/Lunar_Terrain_Raph, /Game/Lunar_Terrain_Yutu, /Game/Lunar_Terrain_Raph_MuJoCo
 # LiDAR pattern set before Play (unreal/lidar_config.py): HFOV VFOV HSAMPLES CHANNELS RATE_HZ MAX_RANGE FOLLOW.
 # The rover Blueprint's own pattern is a 320 x 240 camera-like window at 1 Hz; LIDAR=stock keeps it.
 : "${LIDAR:=360 60 1024 128 10 100 keep}"

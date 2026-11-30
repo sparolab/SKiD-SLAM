@@ -8,7 +8,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 TAG=${1:-$(date +%m%d_%H%M)}; SIM_S=${2:-300}
 LOG=/ws/envs/mare/runs/explore_$TAG.log
-stop_stack() { docker exec "$JAZZY_CT" bash -c "pkill -INT -f '[c]ute_mare.launch|[f]astlio_mapping|[s]olid_node|[g]bplanner_node|[p]ci_general_ros|[h]eight_mapping_node|[h]euristic_travel|envs/m[a]re/nodes|marslab/nodes/[e]levation_map|marslab/nodes/[f]ollower|marslab/nodes/[t]ravel_fill' || true"; }
+stop_stack() { docker exec "$JAZZY_CT" bash -c "pkill -INT -f '[c]ute_mare.launch|[f]astlio_mapping|[s]olid_node|[g]bplanner_node|[p]ci_general_ros|[h]eight_mapping_node|[h]euristic_travel|envs/m[a]re/nodes|common/nodes/[e]levation_map|common/nodes/[f]ollower|common/nodes/[t]ravel_fill' || true"; }
 stop_stack; sleep 2
 docker exec -d "$JAZZY_CT" bash -c "{ $ROS2_ENV; source /ws/envs/mare/cute_ws/install/setup.bash; ros2 launch /ws/envs/mare/launch/cute_mare.launch.py odometry:=${ODOMETRY:-fastlio} ${GBPLANNER_PREFIX:+gbplanner_prefix:=\"$GBPLANNER_PREFIX\"}; } > $LOG 2>&1"
 call() { docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; source /ws/envs/mare/cute_ws/install/setup.bash; timeout 20 ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }

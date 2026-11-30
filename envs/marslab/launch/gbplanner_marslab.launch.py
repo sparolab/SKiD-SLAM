@@ -17,6 +17,9 @@ from scene import DEFAULT as DEFAULT_SCENE, merged  # noqa: E402
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'gbplanner_ros2'))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
+# Environment-independent nodes shared with the other environments (envs/common/nodes).
+COMMON = os.path.normpath(os.path.join(HERE, '..', '..', 'common', 'nodes'))
+COMMON_NODES = ('elevation_map.py', 'follower.py', 'travel_fill.py')
 # Absolute names inside GBPlanner / PCI, kept per stack.
 PLANNER_REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplanner_path'),
                   ('/pci_general/path_following', 'pci_general/path_following')]
@@ -28,7 +31,7 @@ def stack(context):
     ns = LaunchConfiguration('ns').perform(context)
     scene = LaunchConfiguration('scene').perform(context)
     sim = {'use_sim_time': True}
-    py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(NODES, name)], name=name[:-3],
+    py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(COMMON if name in COMMON_NODES else NODES, name)], name=name[:-3],
                                        parameters=[sim] + ([extra] if extra else []), output='screen')
     # The adapter publishes odom + TF world->Body_Chassis from ground truth or from the estimator's odometry.
     source, odom_nodes = odometry_nodes(src, rover, sim, scene)
