@@ -1,0 +1,47 @@
+# SOLiD (solid_node, the rover's own loop closing) on MARE's Leo_Raph with FAST-LIO. Based on SOLiD's ouster64.yaml;
+# changed: FOV (the 60 deg lidar set by scripts/run.sh), ranges and voxels for a small rover, and the lidar-in-IMU
+# extrinsic (FAST-LIO's odometry is the base_link pose, the cloud is the raw scan in frame lidar).
+solid:
+  fov_up: 30.0
+  fov_down: -30.0
+  num_angle: 60
+  num_range: 40
+  num_height: 32
+  min_range: 0.5
+  max_range: 50.0
+  voxel_size: 0.3
+  use_weight: false
+  knn: 30
+  min_similarity: 0.0
+
+keyframe:
+  dist: 1.0
+  angle_deg: 10.0
+
+submap:
+  scans: 1
+  max_dist: 0.0
+
+loop:
+  exclude_recent: 30
+  min_score: 0.99
+  max_candidates: 1
+
+input:
+  cloud_in_world: false
+  extrinsic:              # lidar in base_link (FAST-LIO extrinsic_T / extrinsic_R): 20 deg nose-down
+    t: [0.185, 0.0, 0.465]
+    R: [0.9396926, 0.0, 0.3420201, 0.0, 1.0, 0.0, -0.3420201, 0.0, 0.9396926]
+  weight_field: ""
+
+loop_closing:
+  enable: true
+  submap_keyframes: 5
+  scan_voxel: 0.3
+  icp_voxel: 0.5
+  icp_max_dist: 2.0
+  icp_max_fitness: 0.3
+  odom_sigma_trans: 0.1
+  odom_sigma_rot_deg: 1.0
+  loop_sigma_trans: 0.5
+  loop_sigma_rot_deg: 3.0

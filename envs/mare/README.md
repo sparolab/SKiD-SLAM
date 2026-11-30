@@ -4,9 +4,9 @@ The [MARE](https://github.com/raulcastar/MARE-Lunar-Simulator) environment of SK
 (Leo_Raph, Yutu) in Unreal Engine 5.7 with the [GNC-Moon-Simulator](https://github.com/raulcastar/GNC-Moon-Simulator)
 ROS 2 Jazzy stack, all in Docker on Linux.
 
-**Status (2026-11-30):** the simulator and the GNC services run headless, the rover drives from `/cmd_vel`, and
-FAST-LIO tracks it (0.08 m RMSE over 34 m, see FAST-LIO below). Next: SOLiD, CUTE-Planner, GSAT and SKiD-SLAM map
-fusion; one rover per level so far.
+**Status (2026-11-30):** one Leo_Raph rover explores autonomously with CUTE-Planner on FAST-LIO + SOLiD (71 m travelled,
+57 m from the start in 300 sim s, 0.19 m odometry RMSE); FAST-LIO + SOLiD track it within 0.04-0.08 m on fixed drives.
+Not yet: GSAT, several rovers and SKiD-SLAM map fusion.
 
 This folder holds only what is specific to MARE. The three MARE repositories are submodules in `thirdparty/`;
 SKiD-SLAM and the shared components come from the repository root (`../../thirdparty/`), as for
@@ -58,30 +58,91 @@ Build the dashboard image first if you use it: `cd thirdparty/GNC-Moon-Simulator
 | `LEVEL` | `/Game/Lunar_Terrain_Raph` | also `/Game/Lunar_Terrain_Yutu`, `/Game/Lunar_Terrain_Raph_MuJoCo` |
 | `GUI` | `0` | `1`: editor window instead of headless |
 | `GNC_EXTRA` | | more GNC services, e.g. `mission_control_dashboard component_stereo_depth component_path_planner` |
-| `LIDAR` | `360 60 1024 64 10 100 keep` | lidar pattern (see Integration notes); `stock` = the Blueprint's 320 x 240 at 1 Hz |
+| `LIDAR` | `360 60 1024 128 10 100 keep` | lidar pattern (see Integration notes); `stock` = the Blueprint's 320 x 240 at 1 Hz |
 | `QUALITY` | `high` | camera render quality (`project` keeps the project's settings); see `mare.sh` |
 
-### 4. FAST-LIO
+### 4. FAST-LIO + SOLiD
 
 ```bash
 scripts/run.sh                  # simulation first
-scripts/odometry.sh my_tag      # FAST-LIO in $JAZZY_CT + a 2 min drive compared with ground truth
+scripts/odometry.sh my_tag [mixed|outback]   # FAST-LIO + SOLiD in $JAZZY_CT, a drive compared with ground truth
 ```
 
-`odometry.sh` launches `launch/odometry_mare.launch.py` (FAST-LIO, `config/fastlio/fast_lio_mare.yaml`) in the
+`odometry.sh` launches `launch/odometry_mare.launch.py` (FAST-LIO, `config/fastlio/fast_lio_mare.yaml`, and SOLiD's
+`solid_node` for the rover's own loop closures, `config/fastlio/solid_mare.yaml`) in the
 SKiD-SLAM++ container on rmw_zenoh and runs `tools/odom_check.py`: a fixed `/cmd_vel` plan (straight, left and
 right arcs, turn in place; about 125 sim s, 30-35 m) against GNC's `/odom` (Unreal's physics pose), with the
-estimate placed in the ground-truth frame at its first pose. Output: `runs/odom_<tag>.csv`, `runs/fastlio_<tag>.log`.
+estimate placed in the ground-truth frame at its first pose. `outback` drives 12 m out and back to the start, so
+SOLiD can close loops. Output: `runs/odom_<tag>_{fastlio,solid}.csv`, `runs/odometry_<tag>.log`.
+
+On the way back SOLiD closed loops to the outbound keyframes (score 0.99, relative yaw 180-186 deg, about 2 s per
+check). FAST-LIO drifts so little here that the loop closures change nothing measurable.
 
 | Run (Lunar_Terrain_Raph, fresh spawn, 2026-11-30) | Path | Position RMSE / max | End error | End yaw error |
 |---|---|---|---|---|
 | FAST-LIO, LIDAR default, IMU from GNC | 34.5 m | 0.078 / 0.155 m | 0.10 m (0.29 %) | -0.18 deg |
+| out and back (`outback`), FAST-LIO | 25.4 m | 0.040 / 0.124 m | 0.065 m (0.26 %) | -0.23 deg |
+| same run, SOLiD (`solid/odometry`) | 25.4 m | 0.043 / 0.124 m | 0.067 m (0.26 %) | -0.23 deg |
 
 The commands are rate-limited (0.1 m/s^2, 0.2 rad/s^2): with step commands the rover tipped over twice in lunar
 gravity, once when stopping from 0.3 m/s and once at a switch from an arc to straight driving. A planner or path
 follower on MARE needs the same limits.
 
-### 5. What runs
+### 5. Exploration (CUTE-Planner)
+
+```bash
+scripts/run.sh                  # simulation first
+scripts/explore.sh my_tag 300   # CUTE-Planner + FAST-LIO, PCI initialization, then 300 sim s of autonomous exploration
+GBPLANNER_PREFIX="gdb -batch -ex run -ex bt --args" scripts/explore.sh my_tag   # planner under gdb
+ODOMETRY=solid scripts/explore.sh my_tag   # FAST-LIO with SOLiD's loop-closing correction (gt: ground truth)
+```
+
+`launch/cute_mare.launch.py` runs, in the namespace `explore` with its own TF tree (`explore/tf`: world ->
+rover_base -> rover_lidar, so nothing clashes with GNC's `/odom` and `odom -> base_link`): FAST-LIO (+ SOLiD),
+`nodes/mare_adapter.py` (robot odometry in a world frame at the start, the cloud as xyz), the elevation map, CUTE's
+height mapping and heuristic travel map, GBPlanner with `cute_enable`, PCI, the pure-pursuit follower and
+`nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are envs/marslab's nodes.
+`tools/explore_check.py` reports travel, farthest distance from the start, odometry error and tilt; logs and CSV go
+to `runs/explore_<tag>.*`.
+
+| Run (Lunar_Terrain_Raph, 300 sim s, fresh spawn, 2026-11-30) | Travel | Farthest | Odometry error RMSE / max | Max tilt |
+|---|---|---|---|---|
+| FAST-LIO | 74.0 m | 69.5 m | 0.32 / 0.67 m | 5.9 deg |
+| FAST-LIO (repeat) | 71.3 m | 40.9 m | 0.16 / 0.39 m | 12.6 deg |
+| SOLiD's own odometry (before the fix below) | 47.5 m | 15.0 m | 0.66 / 1.98 m | 7.9 deg |
+| FAST-LIO + SOLiD correction, `max_inclination` 20 deg | 70.6 m | 56.8 m | 0.19 / 0.62 m | 9.1 deg |
+
+`config/cute_ros2/` is envs/marslab's CUTE config scaled to Leo_Raph (0.45 x 0.45 m, base_link 0.09 m above the
+ground, 0.3 m/s). What it took:
+- **Collision box above the ground voxels.** The planner's vertices and box sit 0.4 m above the ground (box
+  0.35-0.45 m): centred on base_link every start was "not clear", at 0.24-0.36 m 98 % of the edges hit ground voxels
+  (0.15 m) on the 12 deg crater slopes. Terrain below the box is the wheel footprint's check on the travel map.
+- **Travel criteria.** CUTE's lunar values (slope 20 deg, roughness 0.15 m, step 0.2 m); criteria scaled to the
+  0.065 m wheels saturated so many cells that no edge left the start.
+- **Lidar density.** 128 channels and a 0.2 m height map: from 0.55 m the rings are 0.5 m apart 4 m away, and a
+  footprint with an unmeasured cell rejects the sample.
+- **CUTE height-mapping fix** (`thirdparty/CUTE_planner`, `height_mapping_node.cpp` and `global_mapping_node.cpp`):
+  the sensor origin for ray casting was composed as lidar<-base x base<-map instead of map<-base x base<-lidar. With
+  MarsLab's unrotated lidar this was nearly harmless; with MARE's 20 deg pitched lidar the origin went below the
+  ground in proportion to the distance from the start (1.3 m at 4.6 m), ray casting carved the height map down by
+  ~1 m around the rover and the travel map saturated: exploration stopped after the first plans.
+
+- **Slopes.** `max_inclination` 20 deg: with 30 deg the rover climbed a crater wall to about 35 deg and rolled back;
+  CUTE's travel cost (slope weight 0.25) alone never blocks a slope.
+- **SOLiD's odometry rate.** solid_node verifies each loop (GICP) inside its callback for 2-4 s, so `solid/odometry`
+  came at 1.5-2 Hz instead of FAST-LIO's 10 Hz and the planner and follower drove on poses up to 2 m old (the
+  "2 m error" of the first SOLiD runs was this lag). With `ODOMETRY=solid`, `nodes/mare_adapter.py` applies SOLiD's
+  latest correction (solid pose x FAST-LIO pose^-1 at the same stamp) to every FAST-LIO pose instead.
+- **Planner crash fix** (`thirdparty/CUTE_planner`, `rrg.cpp`): CUTE keeps a vertex whose travel-map confidence fails
+  in the graph without counting it towards `num_vertices_max`, so vertex ids passed the size of `edge_inclinations_`
+  (400) and `gbplanner_node` crashed in `Rrg::expandGraph()` (SIGSEGV, 2 of 4 runs before the fix); the table grows now.
+
+SOLiD's loops on MARE (`tools/solid_record.py` + `tools/solid_analyze.py`, two 300 s explorations): 13-14 of the
+36-50 verified loops are more than 0.5 m off ground truth (up to 1.65 m), between keyframes 1.5-5 m apart; the
+back-end's correction stayed at 0.04-0.25 m and never jumped, and solid_node's own pose was as accurate as FAST-LIO's
+(0.05 vs 0.03-0.04 m RMSE). Harmless for one rover; to be tightened before SKiD-SLAM map fusion.
+
+### 6. What runs
 
 ```
 Unreal (MARE, container mare-unreal)                 GNC-Moon-Simulator (one container per node, rmw_zenoh)
@@ -98,14 +159,14 @@ only one MARE simulation runs per machine. ROS 2 nodes that join must use `RMW_I
 (ROS domain 0).
 
 Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: all four links connected;
-`/lidar/points` 10.0 Hz, 64 x 1024 (360 x 60 deg); `/odom` 25 Hz; `/imu/data` 30 Hz; real-time factor 0.99;
+`/lidar/points` 10.0 Hz, 64 x 1024 (360 x 60 deg; 128 channels since); `/odom` 25 Hz; `/imu/data` 30 Hz; real-time factor 0.99;
 20 s of `/cmd_vel` 0.3 m/s moved the rover 0.9-6.7 m (it starts slowly from a standstill).
 
 ## Integration notes (SKiD-SLAM++ on MARE)
 
 - **LiDAR.** The rover Blueprint's UnrealLidarCam scans a camera-like 320 x 240 window (90 x 74 deg) once per
   second, from the pose of `Navcam_Center`. `run.sh` turns it into a spinning lidar before Play starts
-  (`LIDAR`, default `360 60 1024 64 10 100 keep`: HFOV, VFOV, columns, channels, Hz, max range, follow camera;
+  (`LIDAR`, default `360 60 1024 128 10 100 keep`: HFOV, VFOV, columns, channels, Hz, max range, follow camera;
   `LIDAR=stock` keeps the Blueprint's pattern). The component builds its beams at BeginPlay, so
   `unreal/remote_lidar.py` stops Play over Python Remote Execution, `unreal/lidar_config.py` sets the values in the
   editor world without change notification (a notified edit re-runs the rover's construction script and breaks
@@ -120,20 +181,22 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
   of ports per rover (and namespaced GNC nodes).
 - **Middleware.** GNC runs on rmw_zenoh; the SKiD-SLAM++ container (`$JAZZY_CT`, default `mare-jazzy`) runs on
   rmw_zenoh too (`ROS2_ENV` in `scripts/env.sh`).
-- **Tipping.** Step changes of `/cmd_vel` tip the rover over in lunar gravity (see FAST-LIO).
+- **Tipping.** Step changes of `/cmd_vel` tip the rover over in lunar gravity (see FAST-LIO); exploration drives
+  through `nodes/cmd_limit.py`.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `scripts/` | `setup.sh`, `run.sh`, `stop.sh`, `check.sh`, `odometry.sh`, `env.sh` (shared settings) |
-| `config/fastlio/`, `launch/` | FAST-LIO settings and launch file for MARE |
+| `scripts/` | `setup.sh`, `run.sh`, `stop.sh`, `check.sh`, `odometry.sh`, `explore.sh`, `env.sh` (shared settings) |
+| `config/fastlio/`, `config/cute_ros2/`, `launch/` | FAST-LIO, SOLiD and CUTE-Planner settings; `odometry_mare` and `cute_mare` launch files |
+| `nodes/` | `mare_adapter.py` (planner inputs), `cmd_limit.py` (acceleration limits) |
 | `unreal/` | Python run inside the Unreal editor: `remote_lidar.py`, `lidar_config.py` (copied to MARE's `Saved/skidpp/` by `run.sh`) |
-| `tools/` | `drive_check.py` (rates and a short drive, `check.sh`), `odom_check.py` (odometry vs ground truth, `odometry.sh`) |
+| `tools/` | `drive_check.py` (`check.sh`), `odom_check.py` (`odometry.sh`), `explore_check.py` (`explore.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth) |
 | `thirdparty/MARE-Lunar-Simulator` | Unreal project (levels, rovers, sensor plugins) and its Docker scripts (`docker/linux/`) |
 | `thirdparty/GNC-Moon-Simulator` | ROS 2 GNC stack (rover base, sensors, planner, mission control) |
 | `thirdparty/Unreal-Moon-Terrain-Generation` | Terrain Studio: terrain, craters, rocks, ground-truth masks |
-| `runs/`, `skid_ws/` | logs, build workspace (not tracked) |
+| `runs/`, `skid_ws/`, `cute_ws/` | logs, build workspaces (not tracked) |
 
 `setup.sh` keeps MARE-Lunar-Simulator's git directory inside its folder rather than under the root
 `.git/modules`: MARE's build runs git in its container, which mounts only `thirdparty/`.

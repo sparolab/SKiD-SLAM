@@ -31,7 +31,7 @@ fi
 # GNC-Moon-Simulator (ROS 2 Jazzy, rmw_zenoh): base image, then the services used here.
 ( cd "$GNC" && docker build -q -t gnc_moon_simulator/base:1.0 -f docker/base.Dockerfile docker >/dev/null \
   && docker compose build $GNC_SERVICES )
-# SKiD-SLAM++: ROS 2 Jazzy container on rmw_zenoh; skid_ws = SKiD-SLAM + SOLiD's FAST-LIO SLAM. FAST-LIO keeps
+# SKiD-SLAM++: ROS 2 Jazzy container on rmw_zenoh; skid_ws = SKiD-SLAM + SOLiD's FAST-LIO SLAM, cute_ws = CUTE-Planner. FAST-LIO keeps
 # 9.81 m/s^2: GNC's IMU (component_imu) adds that gravity, not the Moon's.
 docker ps -a --format '{{.Names}}' | grep -qx "$JAZZY_CT" ||
   docker run -d --init --name "$JAZZY_CT" --network host --ipc host -v "$ROOT":/ws "$JAZZY_IMAGE" sleep infinity
@@ -41,7 +41,11 @@ set -e; apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-extensions python3-numpy git cmake build-essential \
   libgoogle-glog-dev libgflags-dev libeigen3-dev libpcl-dev libflann-dev liblz4-dev libtbb-dev \
   libprotobuf-dev protobuf-compiler libzmq3-dev libopencv-dev ros-jazzy-cv-bridge ros-jazzy-interactive-markers \
-  ros-jazzy-rmw-zenoh-cpp ros-jazzy-pcl-ros ros-jazzy-tf2-geometry-msgs ros-jazzy-tf2-eigen ros-jazzy-gtsam >/dev/null
+  ros-jazzy-rmw-zenoh-cpp ros-jazzy-pcl-ros ros-jazzy-tf2-geometry-msgs ros-jazzy-tf2-eigen ros-jazzy-gtsam \
+  ros-jazzy-grid-map ros-jazzy-behaviortree-cpp >/dev/null
 source /opt/ros/jazzy/setup.bash
-mkdir -p /ws/envs/mare/skid_ws && cd /ws/envs/mare/skid_ws && /ws/scripts/build_fastlio.sh'
+mkdir -p /ws/envs/mare/skid_ws && cd /ws/envs/mare/skid_ws && /ws/scripts/build_fastlio.sh
+# cute_ws: CUTE-Planner (root thirdparty/CUTE_planner, branch ros2_gbplanner3) for scripts/explore.sh.
+mkdir -p /ws/envs/mare/cute_ws && ln -sfn ../../../thirdparty/CUTE_planner/ros2_ws/src /ws/envs/mare/cute_ws/src
+cd /ws/envs/mare/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
 echo "Setup done: scripts/run.sh"

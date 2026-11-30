@@ -7,7 +7,7 @@
 /**:
     ros__parameters:
         feature_extract_enable: false
-        point_filter_num: 2
+        point_filter_num: 4
         max_iteration: 3
         filter_size_surf: 0.3
         filter_size_map: 0.3
@@ -20,7 +20,7 @@
             time_offset_lidar_to_imu: 0.0
         preprocess:
             lidar_type: 3           # Ouster field layout; MARE's cloud has x y z intensity ring column, t is read as 0
-            scan_line: 64
+            scan_line: 128
             scan_rate: 10
             timestamp_unit: 3       # ns (unused: t = 0)
             blind: 0.5

@@ -13,7 +13,7 @@ GNC_SERVICES="zenoh_router component_rover_leo_raph component_sim_clock componen
 : "${LEVEL:=/Game/Lunar_Terrain_Raph}"   # /Game/Lunar_Terrain_Raph, /Game/Lunar_Terrain_Yutu, /Game/Lunar_Terrain_Raph_MuJoCo
 # LiDAR pattern set before Play (unreal/lidar_config.py): HFOV VFOV HSAMPLES CHANNELS RATE_HZ MAX_RANGE FOLLOW.
 # The rover Blueprint's own pattern is a 320 x 240 camera-like window at 1 Hz; LIDAR=stock keeps it.
-: "${LIDAR:=360 60 1024 64 10 100 keep}"
+: "${LIDAR:=360 60 1024 128 10 100 keep}"
 # The plugins are built with MuJoCo (see setup.sh), so every Unreal command runs with it.
 export MUJOCO=1
 # SKiD-SLAM++ side: a ROS 2 Jazzy container with the repository root at /ws (this folder is /ws/envs/mare), on
