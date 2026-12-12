@@ -15,7 +15,7 @@ the repository root at `/ws`; this folder is `/ws/exploration/envs/isaac_sim/mar
 - Linux with an RTX GPU, Docker and the NVIDIA container runtime (tested on 4x RTX 3090 and an RTX A6000).
 - The `nvcr.io/nvidia/isaac-sim:5.1.0` image.
 - Python 3 with PyYAML on the host (`common/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
-- GitHub access to the private sparolab/CUTE_planner (and, for `odometry: kiss`, sparolab/sparo-kiss-icp)
+- GitHub access to the private sparolab/CUTE-Planner (and, for `odometry: kiss`, sparolab/sparo-kiss-icp)
   repositories (`setup.sh` fetches them).
 - 0.7-1.9 GB per MarsLab scene (downloaded by `setup.sh`).
 - For the GUI only: ROS 2 Jazzy RViz with `ros-jazzy-grid-map-rviz-plugin` on the host, or an X server for RViz in
@@ -155,7 +155,7 @@ and MER profiles have no 3D lidar and an 8 Hz noiseless IMU; their lidar mounts 
 | `launch/` | `gbplanner_marslab`, `cute_marslab`, `skid_marslab`, `gsat_collect`, `odom_marslab` launch files; `scene.py` (per-scene settings), `marslab_odometry.py` |
 | `config/` | `run.yaml` (run options), `robots/<robot>.yaml`, `scenes/<scene>/`; per component: `gbplanner_ros2/`, `cute_ros2/`, `fastlio/`, `odometry/`, `skid/`, `gsat/`, `rviz/`; `marslab/*.patch` (MarsLab changes) |
 | `thirdparty/` | MarsLab (pinned submodule) |
-| `../../../thirdparty/` | CUTE_planner (`ros2_gbplanner3`, private), sparo-kiss-icp, GSAT_Traversability (`ros2`); SOLiD in the repository root's `thirdparty/` |
+| `../../../thirdparty/` | CUTE-Planner (private), sparo-kiss-icp, GSAT_Traversability (`ros2`); SOLiD in the repository root's `thirdparty/` |
 | `tools/` | `skid/` (SKiD-SLAM route runs and offline evaluation), `odometry/` (offline odometry replay), `video/` (KROC videos, see its README), `closed_loop_metrics.py` |
 | `runs/` | logs and results (not tracked) |
 
@@ -281,7 +281,7 @@ progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs s
 
 ## CUTE-Planner
 
-`../../../thirdparty/CUTE_planner` is sparolab/CUTE_planner on branch `ros2_gbplanner3` (private; cloning needs sparolab
+`../../../thirdparty/CUTE-Planner` is sparolab/CUTE-Planner (private; cloning needs sparolab
 access): CUTE's changes re-applied on gbplanner3 behind `cute_enable`, plus its height mapping and heuristic
 traversability (`/travel_map`) ported to ROS 2. Its packages share names with `ros2/`, so `setup.sh` builds it in
 a separate workspace `cute_ws`. `config/cute_ros2/` is the MarsLab GBPlanner config with `cute_enable: true` and

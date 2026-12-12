@@ -28,7 +28,7 @@ exploration/
 │   ├── unreal/mare/                MARE    (+ unreal/: Python run inside the Unreal editor)
 │   └── gazebo/benchmark_lunar/     Gazebo  (+ urdf/, docker/)
 └── thirdparty/
-    ├── CUTE_planner/               exploration planner (branch ros2_gbplanner3, private)
+    ├── CUTE-Planner/               exploration planner (private)
     ├── GSAT_Traversability/        learned traversability (branch ros2)
     └── sparo-kiss-icp/             KISS-ICP odometry (MarsLab, odometry: kiss)
 ```

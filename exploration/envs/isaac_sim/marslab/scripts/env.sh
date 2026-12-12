@@ -1,5 +1,5 @@
 # Shared settings. The SKiD-SLAM++ repository root is mounted at /ws in every container; this environment
-# (envs/isaac_sim/marslab/) is /ws/exploration/envs/isaac_sim/marslab. Shared components (SKiD-SLAM, thirdparty/{SOLiD,CUTE_planner,GSAT_Traversability,
+# (envs/isaac_sim/marslab/) is /ws/exploration/envs/isaac_sim/marslab. Shared components (SKiD-SLAM, thirdparty/{SOLiD,CUTE-Planner,GSAT_Traversability,
 # sparo-kiss-icp}) are taken from the repository root.
 WS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$WS/../../../.." && pwd)"
@@ -10,7 +10,7 @@ _cfg="$(python3 "$WS/../../common/config.py" shell "$WS")" || exit 1
 eval "$_cfg"
 : "${ISAAC_IMAGE:=nvcr.io/nvidia/isaac-sim:5.1.0}"
 : "${JAZZY_IMAGE:=ros:jazzy-ros-base}"
-# planner: cute (../../../thirdparty/CUTE_planner in cute_ws) or gbplanner (the earlier GBPlanner port, ros2/ in port_ws; kept for comparisons).
+# planner: cute (../../../thirdparty/CUTE-Planner in cute_ws) or gbplanner (the earlier GBPlanner port, ros2/ in port_ws; kept for comparisons).
 case "$PLANNER" in
   gbplanner) PLANNER_WS=/ws/exploration/envs/isaac_sim/marslab/port_ws; PLANNER_LAUNCH=/ws/exploration/envs/isaac_sim/marslab/launch/gbplanner_marslab.launch.py ;;
   cute) PLANNER_WS=/ws/exploration/envs/isaac_sim/marslab/cute_ws; PLANNER_LAUNCH=/ws/exploration/envs/isaac_sim/marslab/launch/cute_marslab.launch.py ;;

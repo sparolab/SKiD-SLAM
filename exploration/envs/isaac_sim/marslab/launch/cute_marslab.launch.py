@@ -1,6 +1,6 @@
 """CUTE-Planner on MarsLab (ROS 2): GBPlanner (gbplanner3 port, cute_enable) + CUTE height mapping and
 heuristic traversability (/travel_map), with the same adapter / elevation map / PCI / follower as
-gbplanner_marslab.launch.py (rover:= / ns:= as there, so several stacks can run side by side). Needs cute_ws (../../../thirdparty/CUTE_planner/ros2_ws) sourced: PLANNER=cute scripts/run.sh. All on sim time."""
+gbplanner_marslab.launch.py (rover:= / ns:= as there, so several stacks can run side by side). Needs cute_ws (../../../thirdparty/CUTE-Planner/ros2_ws) sourced: PLANNER=cute scripts/run.sh. All on sim time."""
 import os
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, OpaqueFunction

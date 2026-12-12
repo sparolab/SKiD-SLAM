@@ -6,9 +6,10 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 # Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
-# sparolab/CUTE_planner) and this environment's. SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
+# sparolab/CUTE-Planner) and this environment's. SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
 git -C "$ROOT" submodule update --init thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
-  exploration/thirdparty/CUTE_planner exploration/envs/gazebo/benchmark_lunar/thirdparty/benchmark_lunar
+  exploration/thirdparty/CUTE-Planner exploration/envs/gazebo/benchmark_lunar/thirdparty/benchmark_lunar
+BUILD=0 bash "$ROOT/exploration/thirdparty/CUTE-Planner/ros2/setup.sh"   # CUTE-Planner: its submodules and patches (built below in cute_ws)
 docker build -q -t "$GZ_IMAGE" "$ENV_DIR/docker" >/dev/null
 for ct in "$GZ_CT:$GZ_IMAGE" "$JAZZY_CT:$JAZZY_IMAGE"; do
   docker ps -a --format '{{.Names}}' | grep -qx "${ct%%:*}" ||
@@ -26,7 +27,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-exte
   ros-jazzy-behaviortree-cpp ros-jazzy-rmw-cyclonedds-cpp >/dev/null
 source /opt/ros/jazzy/setup.bash
 mkdir -p '$W'/skid_ws && cd '$W'/skid_ws && GRAVITY=1.62 /ws/scripts/build_fastlio.sh
-# cute_ws: CUTE-Planner (root thirdparty/CUTE_planner, branch ros2_gbplanner3) for scripts/explore.sh.
-mkdir -p '$W'/cute_ws && ln -sfn ../../../../thirdparty/CUTE_planner/ros2_ws/src '$W'/cute_ws/src
+# cute_ws: CUTE-Planner (thirdparty/CUTE-Planner, ROS 2 tree ros2/) for scripts/explore.sh.
+mkdir -p '$W'/cute_ws && ln -sfn ../../../../thirdparty/CUTE-Planner/ros2 '$W'/cute_ws/src
 cd '$W'/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
 echo "Setup done: scripts/run.sh"

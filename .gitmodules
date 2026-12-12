@@ -14,10 +14,10 @@
 [submodule "thirdparty/sparo-kiss-icp"]
 	path = exploration/thirdparty/sparo-kiss-icp
 	url = https://github.com/sparolab/sparo-kiss-icp.git
-[submodule "thirdparty/CUTE_planner"]
-	path = exploration/thirdparty/CUTE_planner
-	url = https://github.com/sparolab/CUTE_planner.git
-	branch = ros2_gbplanner3
+[submodule "thirdparty/CUTE-Planner"]
+	path = exploration/thirdparty/CUTE-Planner
+	url = https://github.com/sparolab/CUTE-Planner.git
+	branch = main
 [submodule "thirdparty/GSAT_Traversability"]
 	path = exploration/thirdparty/GSAT_Traversability
 	url = https://github.com/sparolab/GSAT_Traversability.git

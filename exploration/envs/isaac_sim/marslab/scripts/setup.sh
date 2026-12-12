@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # One-time setup: submodules, MarsLab patches + scenes (SCENES), Isaac Sim and ROS 2 Jazzy
-# containers, the ROS 2 GBPlanner port (ros2/) and CUTE-Planner (../../../thirdparty/CUTE_planner, branch ros2_gbplanner3)
+# containers, the ROS 2 GBPlanner port (ros2/) and CUTE-Planner (../../../thirdparty/CUTE-Planner)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"; cd "$WS"
 # Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
-# sparolab/CUTE_planner) and this environment's (MarsLab; KISS-ICP for odometry: kiss, private:
+# sparolab/CUTE-Planner) and this environment's (MarsLab; KISS-ICP for odometry: kiss, private:
 # sparolab/sparo-kiss-icp; GSAT). SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
 git -C "$ROOT" submodule update --init thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
-  exploration/thirdparty/CUTE_planner exploration/thirdparty/sparo-kiss-icp exploration/thirdparty/GSAT_Traversability \
+  exploration/thirdparty/CUTE-Planner exploration/thirdparty/sparo-kiss-icp exploration/thirdparty/GSAT_Traversability \
   exploration/envs/isaac_sim/marslab/thirdparty/MarsLab
+BUILD=0 bash "$ROOT/exploration/thirdparty/CUTE-Planner/ros2/setup.sh"   # CUTE-Planner: its submodules and patches (built below in cute_ws)
 mkdir -p runs port_ws cute_ws odom_ws/src gsat_ws skid_ws/src
 ln -sfn ../ros2 port_ws/src
-ln -sfn ../../../../thirdparty/CUTE_planner/ros2_ws/src cute_ws/src
+ln -sfn ../../../../thirdparty/CUTE-Planner/ros2 cute_ws/src
 # KISS-ICP (odometry:=kiss) and the GSAT data collector, each in its own workspace.
 ln -sfn ../../../../../thirdparty/sparo-kiss-icp/ros odom_ws/src/kiss_icp
 ln -sfn ../../../../thirdparty/GSAT_Traversability gsat_ws/src

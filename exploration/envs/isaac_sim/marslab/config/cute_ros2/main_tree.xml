@@ -1,11 +1,11 @@
 <root BTCPP_format="4">
-  <include path="../../../../../thirdparty/CUTE_planner/ros2_ws/src/exploration/gbplanner_ros/gbplanner/config/bt_xml/lge_insp.xml" />
-  <include path="../../../../../thirdparty/CUTE_planner/ros2_ws/src/exploration/gbplanner_ros/gbplanner/config/bt_xml/le_insp_opening.xml" />
-  <include path="../../../../../thirdparty/CUTE_planner/ros2_ws/src/exploration/gbplanner_ros/gbplanner/config/bt_xml/le_opening.xml" />
-  <include path="../../../../../thirdparty/CUTE_planner/ros2_ws/src/exploration/gbplanner_ros/gbplanner/config/bt_xml/lge_homing.xml" />
-  <include path="../../../../../thirdparty/CUTE_planner/ros2_ws/src/exploration/gbplanner_ros/gbplanner/config/bt_xml/active_homing.xml" />
-  <include path="../../../../../thirdparty/CUTE_planner/ros2_ws/src/exploration/gbplanner_ros/gbplanner/config/bt_xml/lnav.xml" />
-  <include path="../../../../../thirdparty/CUTE_planner/ros2_ws/src/exploration/gbplanner_ros/gbplanner/config/bt_xml/lge_homing_lnav.xml" />
+  <include path="../../../../../thirdparty/CUTE-Planner/ros2/thirdparty/gbplanner_ros/ros2/gbplanner/config/bt_xml/lge_insp.xml" />
+  <include path="../../../../../thirdparty/CUTE-Planner/ros2/thirdparty/gbplanner_ros/ros2/gbplanner/config/bt_xml/le_insp_opening.xml" />
+  <include path="../../../../../thirdparty/CUTE-Planner/ros2/thirdparty/gbplanner_ros/ros2/gbplanner/config/bt_xml/le_opening.xml" />
+  <include path="../../../../../thirdparty/CUTE-Planner/ros2/thirdparty/gbplanner_ros/ros2/gbplanner/config/bt_xml/lge_homing.xml" />
+  <include path="../../../../../thirdparty/CUTE-Planner/ros2/thirdparty/gbplanner_ros/ros2/gbplanner/config/bt_xml/active_homing.xml" />
+  <include path="../../../../../thirdparty/CUTE-Planner/ros2/thirdparty/gbplanner_ros/ros2/gbplanner/config/bt_xml/lnav.xml" />
+  <include path="../../../../../thirdparty/CUTE-Planner/ros2/thirdparty/gbplanner_ros/ros2/gbplanner/config/bt_xml/lge_homing_lnav.xml" />
   <BehaviorTree ID="MainTree">
     <Sequence>
       <ReactiveFallback>

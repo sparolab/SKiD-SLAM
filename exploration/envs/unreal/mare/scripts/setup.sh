@@ -5,9 +5,10 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 git lfs version >/dev/null 2>&1 || { echo "Git LFS is required (git lfs version failed)" >&2; exit 1; }
 # Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
-# sparolab/CUTE_planner) and this environment's. SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
+# sparolab/CUTE-Planner) and this environment's. SOLiD's FAST-LIO is fetched by scripts/build_fastlio.sh.
 git -C "$ROOT" submodule update --init thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
-  exploration/thirdparty/CUTE_planner exploration/envs/unreal/mare/thirdparty
+  exploration/thirdparty/CUTE-Planner exploration/envs/unreal/mare/thirdparty
+BUILD=0 bash "$ROOT/exploration/thirdparty/CUTE-Planner/ros2/setup.sh"   # CUTE-Planner: its submodules and patches (built below in cute_ws)
 for r in MARE-Lunar-Simulator GNC-Moon-Simulator Unreal-Moon-Terrain-Generation; do git -C "$TP/$r" lfs pull; done
 
 # MARE's build runs git inside its container, which mounts only thirdparty/: MARE-Lunar-Simulator's git
@@ -48,7 +49,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-exte
   ros-jazzy-grid-map ros-jazzy-behaviortree-cpp >/dev/null
 source /opt/ros/jazzy/setup.bash
 mkdir -p /ws/exploration/envs/unreal/mare/skid_ws && cd /ws/exploration/envs/unreal/mare/skid_ws && /ws/scripts/build_fastlio.sh
-# cute_ws: CUTE-Planner (root thirdparty/CUTE_planner, branch ros2_gbplanner3) for scripts/explore.sh.
-mkdir -p /ws/exploration/envs/unreal/mare/cute_ws && ln -sfn ../../../../thirdparty/CUTE_planner/ros2_ws/src /ws/exploration/envs/unreal/mare/cute_ws/src
+# cute_ws: CUTE-Planner (thirdparty/CUTE-Planner, ROS 2 tree ros2/) for scripts/explore.sh.
+mkdir -p /ws/exploration/envs/unreal/mare/cute_ws && ln -sfn ../../../../thirdparty/CUTE-Planner/ros2 /ws/exploration/envs/unreal/mare/cute_ws/src
 cd /ws/exploration/envs/unreal/mare/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
 echo "Setup done: scripts/run.sh"

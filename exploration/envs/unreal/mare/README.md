@@ -25,7 +25,7 @@ SKiD-SLAM comes from the repository root, CUTE-Planner from `exploration/thirdpa
   repositories 1.2 GB with LFS, the GNC images about 3 GB (shared layers), plus the shader cache volume.
 - 32 GB of RAM or more.
 - Python 3 with PyYAML on the host (`common/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
-- GitHub access to the private sparolab/CUTE_planner repository (`setup.sh` fetches it).
+- GitHub access to the private sparolab/CUTE-Planner repository (`setup.sh` fetches it).
 
 ### 2. Set up (once)
 
@@ -141,7 +141,7 @@ ground, 0.3 m/s). What it took:
   0.065 m wheels saturated so many cells that no edge left the start.
 - **Lidar density.** 128 channels and a 0.2 m height map: from 0.55 m the rings are 0.5 m apart 4 m away, and a
   footprint with an unmeasured cell rejects the sample.
-- **CUTE height-mapping fix** (`thirdparty/CUTE_planner`, `height_mapping_node.cpp` and `global_mapping_node.cpp`):
+- **CUTE height-mapping fix** (`thirdparty/CUTE-Planner`, `height_mapping_node.cpp` and `global_mapping_node.cpp`):
   the sensor origin for ray casting was composed as lidar<-base x base<-map instead of map<-base x base<-lidar. With
   MarsLab's unrotated lidar this was nearly harmless; with MARE's 20 deg pitched lidar the origin went below the
   ground in proportion to the distance from the start (1.3 m at 4.6 m), ray casting carved the height map down by
@@ -153,7 +153,7 @@ ground, 0.3 m/s). What it took:
   came at 1.5-2 Hz instead of FAST-LIO's 10 Hz and the planner and follower drove on poses up to 2 m old (the
   "2 m error" of the first SOLiD runs was this lag). With `ODOMETRY=solid`, `envs/common/nodes/planner_adapter.py` applies SOLiD's
   latest correction (solid pose x FAST-LIO pose^-1 at the same stamp) to every FAST-LIO pose instead.
-- **Planner crash fix** (`thirdparty/CUTE_planner`, `rrg.cpp`): CUTE keeps a vertex whose travel-map confidence fails
+- **Planner crash fix** (`thirdparty/CUTE-Planner`, `rrg.cpp`): CUTE keeps a vertex whose travel-map confidence fails
   in the graph without counting it towards `num_vertices_max`, so vertex ids passed the size of `edge_inclinations_`
   (400) and `gbplanner_node` crashed in `Rrg::expandGraph()` (SIGSEGV, 2 of 4 runs before the fix); the table grows now.
 

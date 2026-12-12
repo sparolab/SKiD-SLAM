@@ -156,7 +156,7 @@
       robot_height: 0.05
       max_inclination: 0.3490658503988659   # 20 deg (envs/unreal/mare: a rover rolled back on a ~35 deg crater wall with 30 deg)
       time_budget_limit: 5000      # CUTE uses 2400 (s); with auto_homing_enable the CUTE rule homes once it is used up
-      # CUTE-Planner (sparolab/CUTE_planner) on gbplanner3. Needs /travel_map from
+      # CUTE-Planner (sparolab/CUTE-Planner, GBPlanner 3). Needs /travel_map from
       # ros2_cute (height_mapping + terrain_travel). Values are CUTE's except the footprint.
       cute_enable: true
       cute_travel_map_topic: travel_map    # relative: in the stack namespace
