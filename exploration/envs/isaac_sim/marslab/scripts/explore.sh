@@ -36,7 +36,7 @@ P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic
 for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
 IN
 }
-call() { "${J[@]}" bash -c "$ROS2_ENV && timeout -s INT -k 3 20 ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
+call() { "${J[@]}" bash -c "$ROS2_ENV && timeout -s INT -k 3 ${3:-20} ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
 stop_stack >/dev/null 2>&1 || true
 for r in "${ROVERS[@]}"; do
   ns=$(ns_of "$r"); rm -f "runs/$(log_of "$r").log"
@@ -54,10 +54,11 @@ if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (the first rover) anch
   "${JD[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/gt_record.py $M/runs/skid_$TAG $gt_topics > /dev/null 2>&1"
 fi
 # kReal does not run PCI's init_motion automatically; CUTE needs it to observe the ground in the lidar's blind spot.
+# The call returns when the motion is done (tens of seconds on a slope): 120 s timeout.
 if [[ $PLANNER == cute ]]; then
   for r in "${ROVERS[@]}"; do
     ns=$(ns_of "$r"); log="runs/$(log_of "$r").log"
-    for i in $(seq 12); do call "${ns:+/$ns}/pci_initialization_trigger" planner_msgs/srv/PciInitialization && break
+    for i in $(seq 12); do call "${ns:+/$ns}/pci_initialization_trigger" planner_msgs/srv/PciInitialization 120 && break
       [ "$i" != 12 ] || { echo "$r: init trigger failed: $log"; stop_stack; exit 1; }; sleep 5; done
   done
   for r in "${ROVERS[@]}"; do
@@ -66,9 +67,15 @@ if [[ $PLANNER == cute ]]; then
   done
 fi
 echo "initialized ${#ROVERS[@]} rover(s); starting automatic exploration for $SIM_S sim s"
+if [ "${DEMO:-0}" = 1 ]; then   # README demo: travel map, planned path and pose of the first rover -> runs/demo_TAG.npz
+  docker exec -d "$JAZZY_CT" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/demo_record.py \
+    $M/runs/demo_$TAG.npz /$(ns_of "${ROVERS[0]}")/travel_map /$(ns_of "${ROVERS[0]}")/gbplanner_path /$(ns_of "${ROVERS[0]}")/odom > $M/runs/demo_$TAG.log 2>&1"
+fi
 for r in "${ROVERS[@]}"; do
   ns=$(ns_of "$r")
-  for i in $(seq 12); do call "${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning" std_srvs/srv/Trigger && break
+  # the reply can time out under load although PCI switched to auto mode: its log decides then
+  for i in $(seq 12); do { call "${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning" std_srvs/srv/Trigger ||
+      grep -q "Switch to auto mode" "runs/$(log_of "$r").log"; } && break
     [ "$i" != 12 ] || { echo "$r: planner trigger failed"; stop_stack; exit 1; }; sleep 5; done
 done
 [ "$FLEET" != 1 ] || echo "scripts/rviz.sh shows the stack"
@@ -80,6 +87,7 @@ for r in "${ROVERS[@]}"; do
   pids+=($!)
 done
 wait "${pids[@]}"
+[ "${DEMO:-0}" = 1 ] && { docker exec "$JAZZY_CT" bash -c "pkill -INT -f [d]emo_record.py" || true; sleep 5; }
 for r in "${ROVERS[@]}"; do   # before the stop (SIGINT ends every node)
   log="runs/$(log_of "$r").log"
   echo "$r: 'not clear' $(grep -c 'not clear' "$log" || true), nodes died during the run: $(grep -c 'process has died' "$log" || true)"
