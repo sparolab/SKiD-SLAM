@@ -4,7 +4,8 @@
 //
 //   outbox    /<a>/skid/out/<name>
 //   delivered /<b>/skid/link/<a>/<name>
-//   names     keyframe, transform, coop_known, coop_self, coop_status: broadcast, to every teammate b != a
+//   names     keyframe, transform, coop_known, coop_self, coop_status, coop_terrain, coop_auction: broadcast, to every
+//             teammate b != a
 //             scan_req_to_<b>, scan_resp_to_<b>: to b only
 // No other topic is relayed. Payloads are opaque (bytes only).
 #pragma once
@@ -26,7 +27,8 @@ namespace skid_link_relay {
 
 inline const std::vector<std::string>& broadcastNames()
 {
-    static const std::vector<std::string> names{"keyframe", "transform", "coop_known", "coop_self", "coop_status"};
+    static const std::vector<std::string> names{"keyframe", "transform", "coop_known", "coop_self", "coop_status",
+                                                "coop_terrain", "coop_auction"};
     return names;
 }
 inline const std::vector<std::string>& directedPrefixes()

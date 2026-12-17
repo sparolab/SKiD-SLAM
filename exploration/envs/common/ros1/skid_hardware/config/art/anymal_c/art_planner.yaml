@@ -1,3 +1,4 @@
+# NOTE (2026-12-18): our runs use tbai; limits are 12 deg along, 10 deg across, swing 0.08 m; these CHAMP numbers don't apply.
 # ART Planner robot parameters: ANYmal C as simulated here (CHAMP gait controller, payload housings, Livox Avia).
 # Sources: skid_hardware/generated/anymal_c.urdf (torso, hips, feet), champ anymal_c_config gait.yaml
 # (nominal_height 0.43, swing_height 0.06), skid_hardware/config/anymal_c/gait.yaml (0.3 m/s, 0.15 m/s,

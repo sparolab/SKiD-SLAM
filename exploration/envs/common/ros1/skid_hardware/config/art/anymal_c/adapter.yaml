@@ -1,3 +1,4 @@
+# NOTE (2026-12-18): our runs use tbai; limits are 12 deg along, 10 deg across, swing 0.08 m; these CHAMP numbers don't apply.
 # art_nav_adapter.py: ANYmal C, Livox Avia (forward, 0.25 m ahead of the body centre).
 # LiDAR (odometry frame) above the ground: -terrainUnderVehicle of config/navigation/anymal_c.yaml.
 sensor_height_m: 0.88
