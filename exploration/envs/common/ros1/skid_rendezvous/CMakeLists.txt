@@ -45,7 +45,7 @@ install(TARGETS rssi_planner_inlet_node RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN
 
 if(CATKIN_ENABLE_TESTING)
   foreach(test_name test_rssi_gradient test_rssi_grid test_rssi_viewpoint_cue test_gradient_paths test_active_merge_policy test_experiment_controls test_controller_log_guard test_rssi_anchor_fit
-                    test_whole_team_hold)
+                    test_whole_team_hold test_wait_excursion)
     catkin_add_gtest(${test_name} test/${test_name}.cpp)
     if(TARGET ${test_name})
       add_dependencies(${test_name} ${catkin_EXPORTED_TARGETS})

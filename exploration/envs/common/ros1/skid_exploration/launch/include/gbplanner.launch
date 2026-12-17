@@ -160,6 +160,9 @@
     <param name="whole_team_rendezvous" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
     <param name="whole_team_max_wait_s" type="double" value="$(optenv SKID_WHOLE_TEAM_MAX_WAIT_S 200)"/>
     <param name="whole_team_spacing_m" type="double" value="$(optenv SKID_WHOLE_TEAM_SPACING_M 2.0)"/>
+    <!-- SKID_WHOLE_TEAM_WAIT explore (default) | hold (= the standing hold before): rssi_planner_inlet waits by nearby
+         trips bounded by return time (skid_rendezvous/wait_excursion.hpp) -->
+    <param name="whole_team_wait" value="$(optenv SKID_WHOLE_TEAM_WAIT explore)"/>
     <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
          (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
     <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>
