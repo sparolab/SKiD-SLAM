@@ -48,6 +48,7 @@
 #include "skid_slam/coop/cbba.hpp"
 #include "skid_slam/coop/regions.hpp"
 #include "skid_slam/coop/steer.hpp"
+#include "skid_slam/coop/bidlog.hpp"
 #include "skid_slam/coop/terrain.hpp"
 #include "skid_slam/coop/wire.hpp"
 
@@ -411,6 +412,7 @@ private:
         logSteer(now, in, o, before, t);
         if (o.give_back) agent_->trigger(now, o.reason);
         publishTarget(o);
+        logBids();
         publishAssign(o.assigned_rule);
         if (now - status_t_ >= 1.0) {
             status_t_ = now;
@@ -425,6 +427,21 @@ private:
         }
     }
 
+    // logging only (no decision reads it): this round's bundle and bids, when they change
+    void logBids()
+    {
+        if (!round_res_ || !round_value_ || !log_.is_open()) return;
+        std::vector<double> way, gain;
+        for (const auto& g : round_res_->regions) {
+            way.push_back(g.way_m);
+            gain.push_back(g.gain_m3);
+        }
+        auto v = round_value_;
+        const std::string line = bidsJson(*agent_, way, gain, [v](int i) { return (*v)({i}); });
+        if (line == last_bids_) return;
+        last_bids_ = line;
+        event("bids", line, false);
+    }
     void logSteer(double now, const SteerInput& in, const SteerOutput& o, const std::string& before,
                   const std::optional<Agent::Target>& t)
     {
@@ -439,7 +456,8 @@ private:
                     for (int v : round_res_->regions[t->region].gain_cells) cur_.gain_pts.push_back(round_pl_->voxelCentre(v));
                 s << ",\"centre\":[" << num(in.region.x()) << "," << num(in.region.y()) << "],\"way_m\":" << num(in.way_m)
                   << ",\"gain_m3\":" << num(in.gain_m3) << ",\"speed\":" << num(speed_) << ",\"predicted_arrival_s\":"
-                  << num(cur_.predicted_s) << ",\"agreed\":" << (t && t->agreed ? 1 : 0);
+                  << num(cur_.predicted_s) << ",\"agreed\":" << (t && t->agreed ? 1 : 0)
+                  << ",\"pinned\":" << (t && !t->key.empty() && t->key == agent_->pinned() ? 1 : 0);
             } else if (e == "near") {
                 s << ",\"arrival_s\":" << num(now - cur_.t0) << ",\"predicted_arrival_s\":" << num(cur_.predicted_s);
             } else if (e.rfind("give_back", 0) == 0) {
@@ -533,6 +551,7 @@ private:
     TerrainLayer layer_;
     std::unique_ptr<Agent> agent_;
     Steer steer_{P_};
+    std::string last_bids_;
     std::ofstream log_;
     // own state
     Eigen::Vector3d pos_ = Eigen::Vector3d::Zero(), last_pos_ = Eigen::Vector3d::Zero();

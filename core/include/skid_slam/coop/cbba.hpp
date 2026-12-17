@@ -120,6 +120,7 @@ public:
     // the key each own region falls under ("" none); only ownRegionOf(key) is bid on
     const std::vector<std::string>& ownKeys() const { return own_key_; }
     std::string lastTrigger() const { return last_reason_; }
+    const std::string& pinned() const { return pinned_; }   // key pinned first this round ("" none)
     int rounds() const { return rounds_; }
     double changedAt() const { return changed_at_; }
 
