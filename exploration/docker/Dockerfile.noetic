@@ -37,6 +37,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       wget=1.20.3-1ubuntu2.1 ccache=3.7.7-1 \
     && rm -rf /var/lib/apt/lists/*
 RUN apt-get update && apt-get install -y \
+      libusb-dev=2:0.1.12-32 python3-bluez=0.22+really0.22-1build2 \
       iproute2=5.5.0-1ubuntu1 python3-pandas=0.25.3+dfsg-7 gdb=9.2-0ubuntu1~20.04.2 mesa-utils=8.4.0-1build1 \
       ros-noetic-ros-controllers=0.22.0-1focal.20250521.010050 \
       ros-noetic-amcl=1.17.3-1focal.20250521.001518 \
