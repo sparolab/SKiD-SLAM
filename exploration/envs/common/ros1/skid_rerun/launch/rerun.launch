@@ -14,6 +14,7 @@
     <param name="recording" value="$(eval (arg('log_dir') + '/skid.rrd') if arg('log_dir') else '')"/>
     <!-- a viewer to stream to, e.g. rerun+http://127.0.0.1:9876/proxy (empty: the recording only) -->
     <param name="connect" value="$(optenv SKID_RERUN_CONNECT)"/>
+    <param name="map_update_topic" value="/%s/skid/map_updates"/>
     <!-- the Team map is placed by this robot's own merge state (/<robot>/skid/map_merge/state) -->
     <param name="team_estimate" value="$(optenv SKID_RERUN_TEAM_ESTIMATE robot1)"/>
     <!-- columns: Team map | robot maps | chase views; tabs: Team map and robot maps as tabs -->

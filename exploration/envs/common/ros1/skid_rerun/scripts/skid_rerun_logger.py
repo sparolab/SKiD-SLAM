@@ -128,7 +128,7 @@ class Logger:
         self.layout = rospy.get_param('~layout', 'columns')
         # topics with %s = robot: the robot's own map stream (the keyframe adapter's local-frame map updates) and
         # its own merge state; GBPlanner's MarkerArrays are <planner_ns>vis/...
-        self.map_update_topic = rospy.get_param('~map_update_topic', '/%s/official_keyframe_adapter/unused/map_updates')
+        self.map_update_topic = rospy.get_param('~map_update_topic', '/%s/skid/map_updates')
         self.merge_state_topic = rospy.get_param('~merge_state_topic', '/%s/skid/map_merge/state')
         self.planner_ns = rospy.get_param('~planner_ns', '/%s/')
         self.planner_period = float(rospy.get_param('~planner_period_s', 1.0))

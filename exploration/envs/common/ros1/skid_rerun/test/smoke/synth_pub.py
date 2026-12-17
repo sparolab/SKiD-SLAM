@@ -57,7 +57,7 @@ def main():
         rospy.set_param('/%s/robot_description' % r, URDF)
         pubs[r] = dict(
             odom=rospy.Publisher('/%s/state_estimation' % r, Odometry, queue_size=5),
-            map=rospy.Publisher('/%s/official_keyframe_adapter/unused/map_updates' % r, CommergeMapUpdate,
+            map=rospy.Publisher('/%s/skid/map_updates' % r, CommergeMapUpdate,
                                 queue_size=5),
             state=rospy.Publisher('/%s/skid/map_merge/state' % r, CommergeMapMergeState, queue_size=5, latch=True),
             graph=rospy.Publisher('/%s/vis/planning_graph' % r, MarkerArray, queue_size=1),

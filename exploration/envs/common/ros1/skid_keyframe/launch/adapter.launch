@@ -19,17 +19,20 @@
        (terrainAnalysisExt/terrainUnderVehicle). -->
   <arg name="platform" default="scout"/>
   <arg name="inlier_ground_plane" default="ransac"/>
+  <!-- The robot's own map stream (CommergeMapUpdate); skid_robot.launch sets /<robot>/skid/map_updates (M3_PLAN.md
+       contract, read by skid_rerun). Default: an unused robot-local name. -->
+  <arg name="map_updates_topic" default="/$(arg robot)/official_keyframe_adapter/unused/map_updates"/>
   <node pkg="skid_keyframe" type="official_keyframe_adapter"
         ns="$(arg robot)" name="official_keyframe_adapter" required="true" output="screen">
     <!-- SKiD-SLAM++ interface contract (M3_PLAN.md): every adapter topic stays robot-local; nothing on /fleet.
          Scans are requested and served by this robot's skid_merge only. /<robot>/commergepp/uplink is already the
-         contract name. The fleet descriptor and map-update streams have no reader in SKiD-SLAM++; they go to unused
-         robot-local names (nothing subscribes, so nothing is serialized). -->
+         contract name. The fleet descriptor stream has no reader in SKiD-SLAM++; it goes to an unused robot-local name
+         (nothing subscribes, so nothing is serialized). The map-update stream goes to map_updates_topic. -->
     <remap from="/fleet/commerge_official/selected_scan_requests" to="/$(arg robot)/skid/scan_req"/>
     <remap from="/fleet/commerge_official/selected_scan_responses" to="/$(arg robot)/skid/scan_resp"/>
     <remap from="/$(arg robot)/commerge_transport/adapter/descriptors_out" to="/$(arg robot)/commergepp/descriptors_out"/>
     <remap from="/fleet/commerge_official/descriptors" to="/$(arg robot)/official_keyframe_adapter/unused/descriptors"/>
-    <remap from="/fleet/commerge_official/map_updates" to="/$(arg robot)/official_keyframe_adapter/unused/map_updates"/>
+    <remap from="/fleet/commerge_official/map_updates" to="$(arg map_updates_topic)"/>
     <rosparam command="load" file="$(find skid_keyframe)/config/solid_vlp16.yaml"/>
     <!-- Optional headroom for an asynchronous selector: descriptors may be
          evicted from a same-sized scan cache while the solver is working.

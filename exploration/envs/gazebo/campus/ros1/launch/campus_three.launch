@@ -10,7 +10,7 @@
       rssi_gradient_exploration x3        each robot's own RSSI controller, deciding only for that robot
                                           (include/rssi_gradient_exploration.launch, per-robot mode)
       sionna_observation                  simulated RSSI from anchor_1 at each robot (3D distance)
-      skid_robot.launch x3, skid_link_relay   (placeholders below; written separately)
+      skid_robot.launch x3, skid_link_relay   keyframe adapter, skid_merge (placeholder), coop_view; link relay
       skid_rerun                      live viewer, SKID_RERUN=true only
 
     Spawn poses go to the spawner and nowhere else; robots run in local frames. The experiment's end (STOP) is the
@@ -120,13 +120,24 @@
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
   </include>
 
-  <!-- Placeholders (M3_PLAN.md section 4, written separately): per robot the keyframe adapter, skid_merge and
-       coop_view; on the simulation side the link relay.
-  <include file="$(find skid_slam)/launch/skid_robot.launch"><arg name="robot" value="robot1"/><arg name="log_dir" value="$(arg log_dir)"/></include>
-  <include file="$(find skid_slam)/launch/skid_robot.launch"><arg name="robot" value="robot2"/><arg name="log_dir" value="$(arg log_dir)"/></include>
-  <include file="$(find skid_slam)/launch/skid_robot.launch"><arg name="robot" value="robot3"/><arg name="log_dir" value="$(arg log_dir)"/></include>
-  <include file="$(find skid_slam)/launch/skid_link_relay.launch"><arg name="robots" value="robot1,robot2,robot3"/><arg name="log_dir" value="$(arg log_dir)"/></include>
-  -->
+  <!-- Merge side (M3_PLAN.md section 4): per robot the keyframe adapter, skid_merge (placeholder inside) and coop_view
+       (SKID_GB_COOP=on|release); on the simulation side the link relay (ideal link, link_log.csv in the run folder). -->
+  <include file="$(find skid_exploration)/launch/include/skid_robot.launch">
+    <arg name="robot" value="robot1"/><arg name="index" value="1"/><arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="mates" value="$(eval ','.join(['robot2', 'robot3'][:int(arg('robot_count')) - 1]))"/>
+  </include>
+  <include file="$(find skid_exploration)/launch/include/skid_robot.launch">
+    <arg name="robot" value="robot2"/><arg name="index" value="2"/><arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="mates" value="$(eval ','.join(['robot1', 'robot3'][:int(arg('robot_count')) - 1]))"/>
+  </include>
+  <include if="$(eval arg('robot_count') == 3)" file="$(find skid_exploration)/launch/include/skid_robot.launch">
+    <arg name="robot" value="robot3"/><arg name="index" value="3"/><arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="mates" value="robot1,robot2"/>
+  </include>
+  <include file="$(find skid_link_relay)/launch/skid_link_relay.launch">
+    <arg name="robots" value="$(eval '[' + ', '.join(['robot1', 'robot2', 'robot3'][:int(arg('robot_count'))]) + ']')"/>
+    <arg name="link_log" value="$(arg log_dir)/link_log.csv"/>
+  </include>
 
   <!-- Display only: the live Rerun visualizer (SKID_RERUN=true; skid_rerun/README.md). -->
   <include if="$(eval optenv('SKID_RERUN', 'false') == 'true')" file="$(find skid_rerun)/launch/rerun.launch">

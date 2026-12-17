@@ -1,0 +1,51 @@
+<launch>
+  <!--
+    One robot's merge side (SKiD-SLAM++, M3_PLAN.md section 2 and interface contract), in the robot's namespace:
+      skid_keyframe adapter   keyframes, InLiER tokens, InLiER++ uplink (/<robot>/commergepp/uplink, descriptors_out),
+                              scans on /<robot>/skid/scan_req|scan_resp, its map stream on /<robot>/skid/map_updates
+      skid_merge              (placeholder below; M1 agent) -> /<robot>/skid/map_merge/state
+      coop_view               (skid_coop) this robot's coop view from its own merge state
+    The adapter arguments are the source stack's pipeline.launch ones (8cd9999) for its "ours" condition
+    (merge server commergepp_inlier): descriptor inlier, SKID_COMMERGEPP_BITS residual bits (default 4), ground
+    plane SKID_INLIER_GROUND (default level; a drone uses level_scan where the ground robots use level), keyframe
+    dump under <log_dir>/keyframes with SKID_KEYFRAME_DUMP=on.
+  -->
+  <arg name="robot"/>
+  <!-- the robot's index (1, 2, 3): selects SKID_R<i>_* -->
+  <arg name="index"/>
+  <arg name="mates"/>
+  <arg name="log_dir"/>
+  <!-- SKID_GB_COOP=off|on|release: coop_view runs with on / release, as the source stack's central relay did -->
+  <arg name="coop" default="$(optenv SKID_GB_COOP off)"/>
+
+  <arg name="platform" value="$(eval optenv('SKID_R%s_PLATFORM' % arg('index'), 'scout'))"/>
+  <arg name="aerial" value="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
+  <arg name="inlier_ground" value="$(eval {'ransac': 'ransac', 'level': 'level', 'attitude': 'attitude', 'guarded': 'guarded'}[optenv('SKID_INLIER_GROUND', 'level')])"/>
+
+  <include file="$(find skid_keyframe)/launch/adapter.launch">
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="aerial_mode" value="$(arg aerial)"/>
+    <arg name="descriptor" value="inlier"/>
+    <arg name="inlierpp_uplink_bits" value="$(eval int(optenv('SKID_COMMERGEPP_BITS', '4')))"/>
+    <arg name="platform" value="$(arg platform)"/>
+    <arg name="inlier_ground_plane" value="$(eval ('level_scan' if arg('inlier_ground') == 'level' else 'ransac') if arg('platform') == 'drone' else arg('inlier_ground'))"/>
+    <arg name="keyframe_dump_dir" value="$(eval arg('log_dir') + '/keyframes' if optenv('SKID_KEYFRAME_DUMP', 'off') == 'on' else '')"/>
+    <arg name="lidar_type" value="$(eval 'mid360' if arg('aerial') else optenv('SKID_R%s_LIDAR' % arg('index'), 'os1'))"/>
+    <arg name="lasers" value="$(eval optenv('SKID_R%s_LASERS' % arg('index'), '64'))"/>
+    <arg name="vfov_deg" value="$(eval optenv('SKID_R%s_VFOV' % arg('index'), '22.5'))"/>
+    <arg name="map_updates_topic" value="/$(arg robot)/skid/map_updates"/>
+  </include>
+
+  <!-- skid_merge (M1 agent: SKiD-SLAM ros1 skidMergeNode), one per robot:
+  <include file="$(find skid_slam)/launch/skid_merge.launch">
+    <arg name="robot" value="$(arg robot)"/> <arg name="mates" value="$(arg mates)"/> <arg name="log_dir" value="$(arg log_dir)"/>
+  </include>
+  -->
+
+  <include if="$(eval arg('coop') in ['on', 'release'])" file="$(find skid_coop)/launch/coop_view.launch">
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="mates" value="$(arg mates)"/>
+    <arg name="mode" value="$(arg coop)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+  </include>
+</launch>
