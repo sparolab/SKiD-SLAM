@@ -1,8 +1,10 @@
 // WaitExcursion (skid_rendezvous/wait_excursion.hpp): waiting at the anchor by nearby exploration.
 #include "skid_rendezvous/wait_excursion.hpp"
+#include "skid_rendezvous/whole_team_hold.hpp"
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <functional>
 
 using skid_rendezvous::WaitConfig;
@@ -274,4 +276,75 @@ TEST(WaitExcursion, ThreeUnjoinedRobotsMoveOneAtATimeInNameOrderSecondFirst) {
     if (t > 2) EXPECT_LE(away, 1) << "t=" << t;
   }
   EXPECT_EQ(movers, (std::vector<std::string>{"robot2", "robot3", "robot1"}));
+}
+
+// Steps at 10 Hz from t0 to t1 driving the robot toward the wait's goal at `speed` (straight, as a drone flies:
+// corners of the track are cut); returns the outputs and leaves the pose in *p.
+std::vector<WaitExcursion::Output> Follow(WaitExcursion& w, double t0, double t1, std::pair<double, double>* p,
+                                          double speed, bool joined = false,
+                                          std::set<std::string> unjoined = {"robot2"}) {
+  std::vector<WaitExcursion::Output> outs;
+  for (double t = t0; t < t1 - 1e-9; t += 0.1) {
+    outs.push_back(w.Step(t, p->first, p->second, 0, joined, unjoined));
+    const auto& o = outs.back();
+    if (!o.goal) continue;
+    const double dx = o.gx - p->first, dy = o.gy - p->second, d = std::hypot(dx, dy), s = std::min(d, speed * 0.1);
+    if (d > 1e-9) { p->first += s * dx / d; p->second += s * dy / d; }
+  }
+  return outs;
+}
+
+// anchor_run_qe2h41 (drone, sim 263-383 s): the way back passed a spur of the track (a short hairpin at its end)
+// without coming within ahead_m/2 of the spur's tip; at the track point where it stood, the point ahead_m back
+// along the track from that tip was that very point: the goal was where the robot already was, until the back
+// timeout (120 s). The poses are the logged ones (the track every >= 0.5 m, the return at 1 Hz).
+TEST(WaitExcursion, WayBackPastASpurOfTheTrackStillReachesTheAnchor) {
+  const std::pair<double, double> anchor{25.93, -2.74};
+  const std::vector<std::pair<double, double>> out_track = {
+      {27.18, -2.06}, {27.86, -1.65}, {27.78, -1.08}, {27.13, -0.65}, {26.29, -0.20}, {25.82, 0.01}, {25.01, 0.46},
+      {24.45, 1.07},  {23.87, 1.68},  {23.25, 2.34},  {22.90, 2.71},  {22.23, 3.41}, {21.87, 3.78}, {21.45, 4.19},
+      {21.05, 4.60},  {20.64, 5.01},  {20.23, 5.41},  {19.82, 5.82},  {19.42, 6.22}, {19.01, 6.63}, {18.70, 7.06},
+      {18.41, 7.49},  {18.07, 7.95},  {18.89, 8.53},  {19.39, 8.74},  {19.88, 8.96}};
+  const std::vector<std::pair<double, double>> way_back = {
+      {20.37, 9.18}, {20.79, 9.35}, {20.95, 9.36}, {20.85, 9.16}, {20.61, 8.83}, {20.34, 8.46}, {20.08, 8.08},
+      {19.81, 7.71}, {19.54, 7.34}, {19.27, 6.98}, {19.07, 6.70}, {19.01, 6.62}};
+  WaitExcursion w(Config());
+  w.Begin(0, anchor.first, anchor.second, 0);
+  Drive(w, 0, 10.15, [&](double) { return anchor; });
+  ASSERT_EQ(w.phase(), Phase::kOut);
+  double t = 10.15;
+  for (const auto& p : out_track) { w.Step(t, p.first, p.second, 0, false, {"robot2"}); t += 1.0; }
+  std::pair<double, double> p = out_track.back();
+  while (w.phase() != Phase::kBack && t < 120) { w.Step(t, p.first, p.second, 0, false, {"robot2"}); t += 0.1; }
+  ASSERT_EQ(w.phase(), Phase::kBack);
+  for (const auto& q : way_back) { w.Step(t, q.first, q.second, 0, false, {"robot2"}); t += 1.0; }
+  p = way_back.back();
+  const auto first = w.Step(t, p.first, p.second, 0, false, {"robot2"});
+  ASSERT_TRUE(first.goal);
+  EXPECT_GT(std::hypot(first.gx - p.first, first.gy - p.second), 1.0) << "the goal is where the robot stands";
+  const auto outs = Follow(w, t + 0.1, t + 60, &p, 0.5);
+  EXPECT_TRUE(Any(outs, "wait_at_anchor"));
+  EXPECT_FALSE(Any(outs, "wait_back_timeout"));
+}
+
+// anchor_run_qe2h41 (drone): the verified joint map ended the pre-merge phase before coop/joined came; the
+// inlet now starts the whole-team hold there as at the join (team joined: released at once), and that release
+// ends the wait. Here: the release reaching a robot on a trip ends its wait (release goal, then done).
+TEST(WaitExcursion, ReleaseOnATripWithTheTeamJoinedEndsTheWait) {
+  WaitExcursion w(Config());
+  w.Begin(0, 0, 0, 0);
+  Drive(w, 0, 10.15, [](double) { return kAnchor; });
+  Drive(w, 10.15, 20, [](double t) { return std::make_pair((t - 10.05) * 0.5, 0.0); });
+  ASSERT_EQ(w.phase(), Phase::kOut);
+  skid_rendezvous::WholeTeamHold hold;
+  hold.Start(20, /*team_joined=*/true);
+  ASSERT_EQ(hold.phase(), skid_rendezvous::WholeTeamHold::Phase::kReleased);
+  WaitExcursion::Output out;
+  w.Release(20, hold.release_cause(), &out);
+  EXPECT_TRUE(w.released());
+  std::pair<double, double> p{(20 - 10.05) * 0.5, 0.0};
+  const auto outs = Follow(w, 20, 80, &p, 0.5, /*joined=*/true, /*unjoined=*/{});
+  EXPECT_TRUE(Any(outs, "wait_done", "team_joined"));
+  EXPECT_EQ(w.phase(), Phase::kDone);
+  EXPECT_FALSE(outs.back().active);
 }

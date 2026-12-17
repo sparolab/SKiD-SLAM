@@ -474,8 +474,19 @@ class RssiPlannerInlet {
       premerge_active_ = false;
       Json::Value event;
       event["event"] = "premerge_ended";
+      if (wait_on_) {
+        // Waiting by exploration (whole_team_wait explore): the verified joint map can end the pre-merge phase
+        // before this robot's coop/joined comes (the robot whose join completes the team). As OnJoined does, the
+        // whole-team hold starts here (released at once when the team is joined), so that its release ends the
+        // wait; without it the wait went on after the join (anchor_run_qe2h41, drone). hold: unchanged (nothing
+        // to hold once the team is joined).
+        post_join_guidance_ = !TeamJoined();
+        whole_team_hold_.Start(ros::Time::now().toSec(), TeamJoined());
+        event["whole_team_rendezvous"] = true;
+        event["mates_joined"] = MatesJoined();
+      }
       Log(event, ros::Time::now().toSec());
-      PublishPostJoinGuidance();   // false: the phase ended before a join, no guidance after it
+      PublishPostJoinGuidance();   // false unless waiting (above): the phase ended before a join
     }
   }
 

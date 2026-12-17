@@ -268,6 +268,16 @@ class WaitExcursion {
   void Record(double x, double y, double z) {
     (void)z;
     if (phase_ == Phase::kBack || phase_ == Phase::kRevisit) {
+      // The way back may cut a corner of the track (a drone flies straight to the goal): the track is cut after its
+      // point nearest the robot first, else an end left behind kept the goal where the robot already is
+      // (anchor_run_qe2h41, drone: 120 s until the back timeout).
+      std::size_t nearest = track_.size();
+      double best = 1e18;
+      for (std::size_t i = 0; i < track_.size(); ++i) {
+        const double d = Dist(x, y, track_[i].first, track_[i].second);
+        if (d < best) { best = d; nearest = i; }
+      }
+      if (nearest < track_.size()) track_.resize(nearest + 1);
       while (!track_.empty() && Dist(x, y, track_.back().first, track_.back().second) <= c_.ahead_m * 0.5)
         track_.pop_back();
       return;
