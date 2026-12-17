@@ -55,7 +55,7 @@
          robot's own merge holds the whole team; at the hold level it holds until then or SKID_WHOLE_TEAM_MAX_WAIT_S
          (see configs/sspp.env for the value's derivation), keeping SKID_WHOLE_TEAM_SPACING_M from joined teammates. -->
     <param name="whole_team_rendezvous" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
-    <param name="whole_team_max_wait_s" type="double" value="$(optenv SKID_WHOLE_TEAM_MAX_WAIT_S 150)"/>
+    <param name="whole_team_max_wait_s" type="double" value="$(optenv SKID_WHOLE_TEAM_MAX_WAIT_S 200)"/>
     <param name="whole_team_spacing_m" type="double" value="$(optenv SKID_WHOLE_TEAM_SPACING_M 2.0)"/>
     <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
          (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
