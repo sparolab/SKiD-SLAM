@@ -164,6 +164,22 @@ TEST(Matching, InterRobotLoopsThroughPcm)
     EXPECT_EQ(t.last_robot_name, "jackal0");
     expectPose(t.last_robot, T_0_1, 0.01f, 0.001f);  // this robot's frame in jackal0's
     EXPECT_THROW(fusion.addInterRobotLoop(skid_slam::MapFusion::InterRobotLoop{"jackal1"}), std::invalid_argument);
+
+    // a first loop to a third robot (PCM not run yet: no factor for it), then a graph update from a received
+    // estimate: the third robot stays out of the graph and the transform to jackal0 is kept (it threw before)
+    skid_slam::MapFusion::InterRobotLoop l2;
+    l2.other = "jackal2";
+    l2.own_index = 30;
+    l2.other_index = 5;
+    l2.own_pose = synthetic::toPose6D(pair.odomPose(0, 30), 30);
+    l2.other_pose = synthetic::toPose6D(Eigen::Isometry3f::Identity(), 5);
+    l2.T_otherkf_ownkf = synthetic::toPose6D(Eigen::Isometry3f::Identity(), 0);
+    const auto p2 = fusion.addInterRobotLoop(l2);
+    EXPECT_FALSE(p2.pcm_ran);
+    const int before = t.map_transforms;
+    EXPECT_NO_THROW(fusion.addRobotTransform("jackal0", "jackal1", synthetic::toPose6D(T_0_1.inverse(), 0)));
+    EXPECT_GT(t.map_transforms, before);
+    expectPose(t.last_map, T_0_1, 0.01f, 0.001f);
 }
 
 TEST(Matching, PcmFilePerInstance)

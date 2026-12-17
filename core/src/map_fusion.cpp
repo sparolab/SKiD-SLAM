@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <set>
 #include <atomic>
 #include <cstdio>
 #include <cctype>
@@ -789,6 +790,7 @@ struct MapFusion::Impl
         bool ill_posed = true;
         std::vector<MapFusion::FrameGraph::Edge> frame_edges;  // only with callbacks.frame_graph
         bool own_constraints = true;
+        std::set<int> constrained{0};  // frames that some factor touches
         // measurements: frame of id_b in the frame of id_a. Asymmetric matching always has id_a < id_b; symmetric
         // matching inverts them when id_a > id_b so that each factor is id_0 = min -> id_1 = max.
         auto addConstraints = [&](int id_a, int id_b, const std::vector<Pose6D>& measurements) {
@@ -803,6 +805,8 @@ struct MapFusion::Impl
                     graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, oriented(m), betweenNoise));
 
             gtsam::Pose3 measurement_latest = oriented(measurements.back());
+            constrained.insert(id_0);
+            constrained.insert(id_1);
             if (callbacks.frame_graph)
                 frame_edges.push_back({id_0, id_1, toPose6D(measurement_latest), own_constraints});
             if (id_0 == 0) {
@@ -834,6 +838,11 @@ struct MapFusion::Impl
             return;
         if (ill_posed)
             return;
+        // A robot known only from a loop that PCM has not accepted yet has no factor; a value without a factor
+        // makes the optimizer throw, so it is left out until it has one (a graph that ran before is unchanged).
+        id_received.erase(std::remove_if(id_received.begin(), id_received.end(),
+                                         [&](int id) { return !constrained.count(id); }),
+                          id_received.end());
 
         // propagate initial guesses along the chain of known transforms
         bool terminate_signal = false;
