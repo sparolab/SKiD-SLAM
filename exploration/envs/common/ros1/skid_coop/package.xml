@@ -4,15 +4,18 @@
   <version>0.1.0</version>
   <description>One robot's view of the cooperative stage of the GBPlanner family (SKiD-SLAM++): joins, teammate
     frames, teammate-known cells and poses from the robot's own map merge; the per-robot replacement of the source stack's
-    central gbplanner_coop_team.py. The logic is ROS-free (skid_coop.coop_logic); coop_view.py wraps it for ROS 1.</description>
+    central gbplanner_coop_team.py. The logic is ROS-free (skid_coop.coop_logic); coop_view.py wraps it for ROS 1.
+    coop_node (SKID_COOP_CBBA=on): the region agreement after the merge, on SKiD core's coop library.</description>
   <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
   <license>BSD-3-Clause</license>
   <buildtool_depend>catkin</buildtool_depend>
+  <depend>roscpp</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <build_depend>eigen</build_depend>
   <exec_depend>rospy</exec_depend>
-  <exec_depend>std_msgs</exec_depend>
-  <exec_depend>geometry_msgs</exec_depend>
-  <exec_depend>nav_msgs</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>skid_msgs</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <test_depend>python3-pytest</test_depend>

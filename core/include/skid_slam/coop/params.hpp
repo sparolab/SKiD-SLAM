@@ -31,6 +31,7 @@ struct Params
     double tau_s = 120.0;              // value = gain * exp(-arrival / tau)
     double first_limit_s = 120.0;      // a robot with limit_first_region: its first region within this
     double no_progress_s = 60.0;       // new round when the robot's region shows no progress this long (part C)
+    double target_ahead_m = 15.0;      // part C: the planner's target, this far along the planned way to the region
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer

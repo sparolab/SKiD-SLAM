@@ -22,10 +22,10 @@ index 0b49018..bdb284c 100644
  
 diff --git a/gbplanner/include/gbplanner/coop_team.h b/gbplanner/include/gbplanner/coop_team.h
 new file mode 100644
-index 0000000..0788ba9
+index 0000000..636a207
 --- /dev/null
 +++ b/gbplanner/include/gbplanner/coop_team.h
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,457 @@
 +#ifndef GBPLANNER_COOP_TEAM_H_
 +#define GBPLANNER_COOP_TEAM_H_
 +
@@ -55,9 +55,11 @@ index 0000000..0788ba9
 +
 +#include <cmath>
 +#include <cstddef>
++#include <limits>
 +#include <map>
 +#include <string>
 +#include <unordered_set>
++#include <vector>
 +
 +namespace coop_team {
 +
@@ -438,11 +440,51 @@ index 0000000..0788ba9
 +  std::map<int, double> since_;
 +};
 +
++// ---- Region agreement (PlanningParams/coop_cbba, default false; skid_coop coop_node) ----------------------------
++// The node decides who steers and where (SKiD core coop/steer.hpp); the planner only obeys two topics:
++//   gbplanner/coop_target  a point on the way to this robot's region: while it is set (and fresh), every planning
++//                          step is a global step to the graph vertex nearest it, if the graph holds one clearly
++//                          (one planner step) closer to it than the robot is; else the normal local step. NaN: none.
++//   gbplanner/coop_assign  centres of the regions every robot holds (intensity 1: this robot's). Newly opened space
++//                          (rule 2's place) belongs to this robot when the nearest assigned centre is its own. The
++//                          distance is the straight line (asked per graph vertex; a way along the map would cost a
++//                          search per vertex). Empty: rule 2.
++struct AssignedRegion {
++  double x = 0, y = 0;
++  bool mine = false;
++};
++
++// 1: the nearest assigned region is this robot's, 0: a teammate's, -1: no assignment (rule 2 decides).
++inline int AssignedMine(double x, double y, const std::vector<AssignedRegion>& regions) {
++  int best = -1;
++  double bd = std::numeric_limits<double>::infinity();
++  for (const auto& r : regions) {
++    const double d = std::hypot(r.x - x, r.y - y);
++    if (d < bd) { bd = d; best = r.mine ? 1 : 0; }
++  }
++  return best;
++}
++
++struct CoopTarget {
++  bool set = false;
++  double x = 0, y = 0, stamp = -1.0;
++  // the node resends every second; older than max_age_s: the node is gone, the target no longer holds
++  bool Fresh(double now, double max_age_s = 5.0) const { return set && now - stamp <= max_age_s && now >= stamp - 1.0; }
++  // whether the step must be a global one: some place (vertex) is clearly closer to the target than the robot
++  template <class Places>
++  bool CloserPlace(double rx, double ry, const Places& places, double step_m) const {
++    const double own = std::hypot(x - rx, y - ry);
++    for (const auto& p : places)
++      if (std::hypot(p.first - x, p.second - y) < own - step_m) return true;
++    return false;
++  }
++};
++
 +}  // namespace coop_team
 +
 +#endif  // GBPLANNER_COOP_TEAM_H_
 diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
-index 5187915..7e36789 100644
+index 5187915..83eadac 100644
 --- a/gbplanner/include/gbplanner/rrg.h
 +++ b/gbplanner/include/gbplanner/rrg.h
 @@ -11,6 +11,8 @@
@@ -474,7 +516,7 @@ index 5187915..7e36789 100644
  #include "planner_common/geofence_manager.h"
  #include "planner_common/graph.h"
  #include "planner_common/graph_base.h"
-@@ -461,6 +469,166 @@ class Rrg {
+@@ -461,6 +469,177 @@ class Rrg {
    // CUTE: raise the vertex confidence from the confidence layer; false if the layer has no value there.
    bool cuteUpdateVertexConfidence(std::shared_ptr<GraphManager> graph_manager, Vertex* v);
  
@@ -550,6 +592,17 @@ index 5187915..7e36789 100644
 +  double coopFrontierFactor(const Vertex* frontier);
 +  // Rule 2: false for a place a joined teammate reaches sooner (always true while this robot helps).
 +  bool coopMine(const StateVec& state);
++  // Region agreement (PlanningParams/coop_cbba; off: none of this runs). See coop_team.h, CoopTarget.
++  void coopTargetCallback(const geometry_msgs::PointStamped& msg);
++  void coopAssignCallback(const sensor_msgs::PointCloud2& msg);
++  bool coopTargetPending();
++  void coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
++  bool coop_cbba_ = false;
++  bool coop_forced_now_ = false;       // this global step goes to the coop target's vertex
++  int coop_target_vertex_ = -1, coop_target_steps_ = 0;
++  coop_team::CoopTarget coop_target_;
++  std::vector<coop_team::AssignedRegion> coop_assign_;
++  ros::Subscriber coop_target_sub_, coop_assign_sub_;
 +  // Global step: which of the reachable stored frontiers are this robot's; none = this robot helps.
 +  void coopBeginGlobal(const std::vector<Vertex*>& frontiers);
 +  bool coop_enable_ = false;
@@ -929,14 +982,15 @@ index 0000000..3bff798
 +
 +}  // namespace rssi_guidance
 diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
-index ea69779..67affd6 100644
+index ea69779..3d4f1f8 100644
 --- a/gbplanner/src/rrg.cpp
 +++ b/gbplanner/src/rrg.cpp
-@@ -2424,6 +2424,45 @@ void Rrg::correctYaw() {
+@@ -2424,6 +2424,47 @@ void Rrg::correctYaw() {
  }
  
  Rrg::GraphStatus Rrg::evaluateGraph() {
 +  if (!coop_enable_ || planning_params_.only_opening_traversal) return coopEvaluateGraph();
++  coop_forced_now_ = false;
 +  // First what is new to the team (rules 1 and 2).
 +  const int low_before = num_low_gain_iters_;
 +  const bool trig_before = auto_global_planner_trig_;
@@ -946,6 +1000,7 @@ index ea69779..67affd6 100644
 +  Rrg::GraphStatus status = coopEvaluateGraph();
 +  coop_anchor_scope_ = false;
 +  if (rssi_enable_ && rssi_forced_now_) return status;   // the RSSI stage asked for the global step
++  if (coop_forced_now_) return status;                   // the region agreement asked for it
 +  const bool ok = status == Rrg::GraphStatus::OK;
 +  const bool exhausted = status == Rrg::GraphStatus::CONSEC_LOW_GAIN;
 +  if (!ok && !exhausted && status != Rrg::GraphStatus::NO_GAIN) return status;   // an error of the evaluation
@@ -978,7 +1033,7 @@ index ea69779..67affd6 100644
    Rrg::GraphStatus gstatus = Rrg::GraphStatus::OK;
  
    if(planning_params_.only_opening_traversal) {
-@@ -2446,6 +2485,7 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2446,6 +2487,7 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
  
    correctYaw();
  
@@ -986,7 +1041,7 @@ index ea69779..67affd6 100644
    // Gain calculation for each vertex.
    computeExplorationGain(planning_params_.leafs_only_for_volumetric_gain,
                           planning_params_.cluster_vertices_for_gain);
-@@ -2459,6 +2499,19 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2459,6 +2501,19 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
    int best_path_id = 0;
    int num_leaf_vertices = leaf_vertices.size();
    bool frontier_exists = false;
@@ -1006,7 +1061,7 @@ index ea69779..67affd6 100644
    std::vector<int> negative_edge_leafs;
    std::vector<Eigen::Vector3d> inadmissible_negative_edges;
    int path_len_count = 0, path_dir_count = 0;
-@@ -2482,6 +2535,9 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2482,6 +2537,9 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
          double vol_gain =
              v_id->vol_gain.gain *
              exp(-v_id->is_hanging * planning_params_.hanging_vertex_penalty);
@@ -1016,7 +1071,7 @@ index ea69779..67affd6 100644
  
          // if (ind > 0 && robot_params_.type == RobotType::kGroundRobot) {
          //   double inclination =
-@@ -2510,8 +2566,18 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2510,8 +2568,18 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
            path_gain += vol_gain * exp(-lambda * path_length);
            v_id->vol_gain.accumulative_gain = path_gain;
            num_unknown_voxels += v_id->vol_gain.num_unknown_voxels;
@@ -1036,7 +1091,7 @@ index ea69779..67affd6 100644
          }
        }
        path_len_time += tc.endTimer();
-@@ -2529,8 +2595,24 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2529,8 +2597,24 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
            Trajectory::computeDistanceBetweenTrajectoryAndDirection(
                path_list, exploring_direction_, 0.2, true);
        path_gain *= exp(-lambda2 * fw_ratio);
@@ -1061,7 +1116,7 @@ index ea69779..67affd6 100644
  
        if (path_gain > best_gain) {
          best_gain = path_gain;
-@@ -2540,6 +2622,83 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2540,6 +2624,92 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
        path_dir_time += tc.endTimer();
      }
    }
@@ -1142,10 +1197,19 @@ index ea69779..67affd6 100644
 +    auto_global_planner_trig_ = true;
 +    return Rrg::GraphStatus::CONSEC_LOW_GAIN;
 +  }
++  // The region agreement: while its target is set, the step goes to the graph vertex nearest it (never in the same
++  // step as the RSSI stage's; the node keeps the target off while the rendezvous owns the robot).
++  if (coop_cbba_ && !(rssi_enable_ && rssi_forced_now_) && planning_params_.auto_global_planner_enable &&
++      coopTargetPending()) {
++    coop_forced_now_ = true;
++    num_low_gain_iters_ = 0;
++    auto_global_planner_trig_ = true;
++    return Rrg::GraphStatus::CONSEC_LOW_GAIN;
++  }
    ROS_WARN_COND(global_verbosity >= Verbosity::DEBUG, "Mean path len timer: %f", path_len_time / path_len_count);
    ROS_WARN_COND(global_verbosity >= Verbosity::DEBUG, "Mean path dir timer: %f", path_dir_time / path_dir_count);
  
-@@ -2547,7 +2706,8 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2547,7 +2717,8 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
    double dt;
  
    if (planning_params_.auto_global_planner_enable) {
@@ -1155,7 +1219,7 @@ index ea69779..67affd6 100644
        ++num_low_gain_iters_;
        ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "No frontier found in this round. Total rounds: %d",
                 num_low_gain_iters_);
-@@ -3823,6 +3983,82 @@ bool Rrg::loadParams(bool shared_params) {
+@@ -3823,6 +3994,89 @@ bool Rrg::loadParams(bool shared_params) {
    if (planning_params_.cute_enable && traversability_map_sub_.getTopic().empty())
      traversability_map_sub_ = nh_.subscribe(planning_params_.cute_travel_map_topic, 1,
                                              &Rrg::traversabilityCallback, this);
@@ -1178,6 +1242,8 @@ index ea69779..67affd6 100644
 +  }
 +  if (!ros::param::get(rssi_ns + "/rssi_whole_team", rssi_whole_team_)) rssi_whole_team_ = false;
 +  if (!ros::param::get(rssi_ns + "/coop_enable", coop_enable_)) coop_enable_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_cbba", coop_cbba_)) coop_cbba_ = false;
++  coop_cbba_ = coop_cbba_ && coop_enable_;   // the region agreement works inside the cooperative stage only
 +  if (!ros::param::get(rssi_ns + "/coop_cell_m", coop_cell_)) coop_cell_ = -1.0;
 +  if (!ros::param::get(rssi_ns + "/coop_period_s", coop_period_s_)) coop_period_s_ = 2.0;
 +  if (!ros::param::get(rssi_ns + "/coop_pose_timeout_s", coop_pose_timeout_s_)) coop_pose_timeout_s_ = -1.0;
@@ -1201,6 +1267,11 @@ index ea69779..67affd6 100644
 +    coop_known_sub_ = nh_.subscribe("gbplanner/coop/team_known", 200, &Rrg::coopKnownCallback, this);
 +    coop_mate_sub_ = nh_.subscribe("gbplanner/coop/mate", 20, &Rrg::coopMateCallback, this);
 +    coop_hold_sub_ = nh_.subscribe("rf_arrival_hold", 2, &Rrg::coopHoldCallback, this);
++    if (coop_cbba_) {
++      coop_target_sub_ = nh_.subscribe("gbplanner/coop_target", 2, &Rrg::coopTargetCallback, this);
++      coop_assign_sub_ = nh_.subscribe("gbplanner/coop_assign", 2, &Rrg::coopAssignCallback, this);
++      ROS_INFO("[Rrg] region agreement on: gbplanner/coop_target, gbplanner/coop_assign");
++    }
 +    coop_timer_ = nh_.createTimer(ros::Duration(coop_period_s_), &Rrg::coopTimerCallback, this);
 +    ROS_INFO("[Rrg] cooperative stage: cell %.2f m, announcements every %.1f s, sensor range %.1f m, speed %s "
 +             "(configured %.2f m/s, horizon %.1f m)", coop_cell_, coop_period_s_, coop_range_,
@@ -1238,7 +1309,7 @@ index ea69779..67affd6 100644
    return true;
  }
  
-@@ -4144,6 +4380,8 @@ void Rrg::computeExplorationGain(bool only_leaf_vertices, bool clustering) {
+@@ -4144,6 +4398,8 @@ void Rrg::computeExplorationGain(bool only_leaf_vertices, bool clustering) {
  void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
                                  bool vis_en) {
    vgain.reset();
@@ -1247,7 +1318,7 @@ index ea69779..67affd6 100644
    double step_size = planning_params_.exp_gain_voxel_size;
    // Scan winthin a local space and sensor range.
    // Compute the local bound.
-@@ -4226,6 +4464,8 @@ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
+@@ -4226,6 +4482,8 @@ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
                  map_manager_->getRayStatus(origin, voxel, true);
              if (vs_ray != VoxelStatus::kOccupied) {
                VoxelStatus vs = map_manager_->getVoxelStatus(voxel);
@@ -1256,7 +1327,7 @@ index ea69779..67affd6 100644
                if (vs == VoxelStatus::kUnknown) {
                  ++num_unknown_voxels;
                } else if (vs == VoxelStatus::kFree) {
-@@ -4296,6 +4536,13 @@ void Rrg::computeInspectionGainRayModel(Vertex* vert) {
+@@ -4296,6 +4554,13 @@ void Rrg::computeInspectionGainRayModel(Vertex* vert) {
  void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
                                          bool vis_en, bool iterative) {
    vgain.reset();
@@ -1270,7 +1341,7 @@ index ea69779..67affd6 100644
  
    std::vector<std::tuple<int, int, int, int>> gain_log;
    std::vector<std::pair<Eigen::Vector3d, VoxelStatus>> voxel_log;
-@@ -4341,6 +4588,16 @@ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
+@@ -4341,6 +4606,16 @@ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
      for (auto& vl : voxel_log_tmp) {
        Eigen::Vector3d voxel = vl.first;
        VoxelStatus vs = vl.second;
@@ -1287,7 +1358,7 @@ index ea69779..67affd6 100644
        if (vs == VoxelStatus::kUnknown) ++raw_unk_voxels_count;
        if (vs == VoxelStatus::kOccupied) ++raw_occ_voxels_count;
        if (global_space_params_.isInsideSpace(voxel)) {
-@@ -4443,6 +4700,7 @@ void Rrg::computeVolumetricGainRayModelNoBound(StateVec& state,
+@@ -4443,6 +4718,7 @@ void Rrg::computeVolumetricGainRayModelNoBound(StateVec& state,
      for (auto& vl : voxel_log_tmp) {
        Eigen::Vector3d voxel = vl.first;
        VoxelStatus vs = vl.second;
@@ -1295,7 +1366,7 @@ index ea69779..67affd6 100644
        if (global_space_params_.isInsideSpace(voxel)) {
          // valid voxel.
          if (vs == VoxelStatus::kUnknown) {
-@@ -5167,7 +5425,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPathSimplified()
+@@ -5167,7 +5443,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPathSimplified()
      double seg_length = (p1 - p0).norm();
      traverse_length += seg_length;
      traverse_time += seg_length / planning_params_.v_max;
@@ -1304,7 +1375,7 @@ index ea69779..67affd6 100644
          (traverse_time > planning_params_.traverse_time_max)) {
        break;
      }
-@@ -5407,7 +5665,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
+@@ -5407,7 +5683,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
      double seg_length = (p1 - p0).norm();
      traverse_length += seg_length;
      traverse_time += seg_length / planning_params_.v_max;
@@ -1313,7 +1384,7 @@ index ea69779..67affd6 100644
          (traverse_time > planning_params_.traverse_time_max)) {
        break;
      }
-@@ -7556,6 +7814,7 @@ bool Rrg::addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
+@@ -7556,6 +7832,7 @@ bool Rrg::addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
  }
  
  void Rrg::setState(StateVec& state) {
@@ -1321,45 +1392,49 @@ index ea69779..67affd6 100644
    if (!odometry_ready) {
      // First time receive the pose/odometry for planning purpose.
      // Reset the octomap
-@@ -8680,6 +8939,8 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+@@ -8680,6 +8957,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
        feasible_global_frontiers.push_back(f);
      }
    }
 +  if (rssi_enable_) rssiAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  if (coop_cbba_) coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
 +  if (coop_enable_) coopBeginGlobal(feasible_global_frontiers);
    ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
              (int)feasible_global_frontiers.size());
    if (feasible_global_frontiers.size() <= 0) {
-@@ -8733,6 +8994,8 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+@@ -8733,6 +9013,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
                          exp(-kGDistancePenalty * current_to_frontier_distance);
      }
      exp_gain *= time_spare;
 +    if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
 +    if (coop_enable_) exp_gain *= coopFrontierFactor(f);
++    if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
      frontier_exp_gain[f->id] = exp_gain;
      if (exp_gain > best_gain) {
        best_gain = exp_gain;
-@@ -9077,7 +9340,9 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+@@ -9077,7 +9360,10 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
          }
        }
      }
 -    ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
 +    if (rssi_enable_) rssiAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  if (coop_cbba_) coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
 +  if (coop_enable_) coopBeginGlobal(feasible_global_frontiers);
 +  ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
               (int)feasible_global_frontiers.size());
      if (feasible_global_frontiers.size() <= 0) {
        ROS_INFO_COND(global_verbosity >= Verbosity::INFO, 
-@@ -9130,6 +9395,8 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+@@ -9130,6 +9416,9 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
                            exp(-kGDistancePenalty * current_to_frontier_distance);
        }
        if (!ignore_time) exp_gain *= time_spare;
 +      if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
 +    if (coop_enable_) exp_gain *= coopFrontierFactor(f);
++    if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
        frontier_exp_gain[f->id] = exp_gain;
        if (exp_gain > best_gain) {
          best_gain = exp_gain;
-@@ -9460,6 +9727,594 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
+@@ -9460,6 +9749,684 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
    return max_gain;
  }
  
@@ -1599,6 +1674,83 @@ index ea69779..67affd6 100644
 +  coop_held_ = msg.data;
 +}
 +
++void Rrg::coopTargetCallback(const geometry_msgs::PointStamped& msg) {
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_target_.set = std::isfinite(msg.point.x) && std::isfinite(msg.point.y) &&
++                     (msg.header.frame_id.empty() || msg.header.frame_id == planning_params_.global_frame_id);
++  coop_target_.x = msg.point.x;
++  coop_target_.y = msg.point.y;
++  coop_target_.stamp = ros::Time::now().toSec();
++}
++
++void Rrg::coopAssignCallback(const sensor_msgs::PointCloud2& msg) {
++  pcl::PointCloud<pcl::PointXYZI> cloud;
++  pcl::fromROSMsg(msg, cloud);
++  std::vector<coop_team::AssignedRegion> regions;
++  for (const auto& p : cloud.points) {
++    if (!std::isfinite(p.x + p.y + p.intensity)) continue;
++    coop_team::AssignedRegion r;
++    r.x = p.x;
++    r.y = p.y;
++    r.mine = p.intensity > 0.5f;
++    regions.push_back(r);
++  }
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_assign_.swap(regions);
++}
++
++bool Rrg::coopTargetPending() {
++  coop_team::CoopTarget t;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    t = coop_target_;
++  }
++  if (!t.Fresh(ros::Time::now().toSec()) || !global_graph_) return false;
++  std::vector<std::pair<double, double>> places;
++  places.reserve(global_graph_->vertices_map_.size());
++  for (const auto& item : global_graph_->vertices_map_)
++    if (item.second) places.emplace_back(item.second->state[0], item.second->state[1]);
++  return t.CloserPlace(current_state_[0], current_state_[1], places, planning_params_.traverse_length_max);
++}
++
++void Rrg::coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
++  if (!coop_forced_now_) return;
++  coop_team::CoopTarget t;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    t = coop_target_;
++  }
++  const double own = std::hypot(t.x - current_state_[0], t.y - current_state_[1]);
++  Vertex* best = NULL;
++  double best_remaining = own - planning_params_.traverse_length_max;   // worth a move only if clearly closer
++  if (from_robot.status)
++    for (const auto& item : global_graph_->vertices_map_) {
++      Vertex* v = item.second;
++      if (!v || from_robot.distance_map.count(v->id) == 0) continue;
++      const double route = from_robot.distance_map.at(v->id);
++      if (!std::isfinite(route) || route >= 1e6) continue;    // not connected to the robot
++      const double remaining = std::hypot(v->state[0] - t.x, v->state[1] - t.y);
++      if (remaining < best_remaining) { best_remaining = remaining; best = v; }
++    }
++  char text[300];
++  if (!best) {
++    coop_forced_now_ = false;   // no connected place is closer: this global step is the planner's own
++    coop_target_vertex_ = -1;
++    std::snprintf(text, sizeof(text), "{\"event\":\"coop_target_step\",\"stamp_s\":%.2f,\"vertex\":-1,"
++                  "\"target\":[%.2f,%.2f],\"own_m\":%.1f}", ros::Time::now().toSec(), t.x, t.y, own);
++  } else {
++    coop_target_vertex_ = best->id;
++    ++coop_target_steps_;
++    if (std::find(candidates.begin(), candidates.end(), best) == candidates.end()) candidates.push_back(best);
++    std::snprintf(text, sizeof(text), "{\"event\":\"coop_target_step\",\"stamp_s\":%.2f,\"vertex\":%d,"
++                  "\"target\":[%.2f,%.2f],\"own_m\":%.1f,\"remaining_m\":%.1f,\"steps\":%d}",
++                  ros::Time::now().toSec(), best->id, t.x, t.y, own, best_remaining, coop_target_steps_);
++  }
++  std_msgs::String out;
++  out.data = text;
++  coop_status_pub_.publish(out);
++}
++
 +bool Rrg::coopRayCounts(const Eigen::Vector3d& origin, const Eigen::Vector3d& voxel, bool unknown, bool team) {
 +  if (!team) return true;
 +  const double o[3] = {origin[0], origin[1], origin[2]};
@@ -1661,6 +1813,7 @@ index ea69779..67affd6 100644
 +}
 +
 +double Rrg::coopFrontierFactor(const Vertex* frontier) {
++  if (coop_cbba_ && coop_forced_now_) return 1.0;   // the region agreement's step (exp_gain set by the caller)
 +  if (coop_global_plain_) return 1.0;               // this step chooses on the robot's own map
 +  if (!coop_tier_on_) return coopMine(frontier->state) ? 1.0 : 0.0;   // no joined teammate
 +  const auto it = coop_tier_.find(frontier->id);
@@ -1681,6 +1834,14 @@ index ea69779..67affd6 100644
 +  const double p[3] = {state[0], state[1], state[2]};
 +  const double own[3] = {current_state_[0], current_state_[1], current_state_[2]};
 +  std::lock_guard<std::mutex> lock(coop_mutex_);
++  if (coop_cbba_) {   // the region agreement: the nearest assigned region decides (none assigned: rule 2)
++    const int a = coop_team::AssignedMine(state[0], state[1], coop_assign_);
++    if (a == 1) return true;
++    if (a == 0) {
++      ++coop_vertices_skipped_;
++      return false;
++    }
++  }
 +  if (coop_team_.Mine(p, own, coop_speed_now_, ros::Time::now().toSec(), coop_pose_timeout_s_)) return true;
 +  ++coop_vertices_skipped_;
 +  return false;
@@ -1701,6 +1862,10 @@ index ea69779..67affd6 100644
 +  }
 +  if (rssi_enable_ && rssi_forced_now_) {
 +    coop_global_plain_ = true;   // a step the RSSI stage forced is that stage's
++    return;
++  }
++  if (coop_cbba_ && coop_forced_now_) {
++    coop_global_plain_ = true;   // a step the region agreement forced goes to its target's vertex
 +    return;
 +  }
 +  if (joined > 0) {
@@ -1956,10 +2121,10 @@ index ea69779..67affd6 100644
    grid_map::GridMapRosConverter::fromMessage(msg, ele_map_);
 diff --git a/gbplanner/test/test_coop_team.cpp b/gbplanner/test/test_coop_team.cpp
 new file mode 100644
-index 0000000..1e3cb1a
+index 0000000..c438e2b
 --- /dev/null
 +++ b/gbplanner/test/test_coop_team.cpp
-@@ -0,0 +1,467 @@
+@@ -0,0 +1,491 @@
 +// Unit tests of coop_team.h (no ROS): g++ -std=c++17 -Iinclude test/test_coop_team.cpp -lgtest -lgtest_main -lpthread
 +#include <cmath>
 +
@@ -2426,6 +2591,30 @@ index 0000000..1e3cb1a
 +  division.Add(2, false, 400.0);
 +  c = division.Finish(400.0, 60.0);
 +  EXPECT_NEAR(c.oldest_s, 0.0, 1e-9);
++}
++
++// Region agreement (PlanningParams/coop_cbba): newly opened space and the forced step toward the coop target.
++TEST(CoopTeam, AssignedRegionDecidesNewSpaceElseRule2) {
++  std::vector<coop_team::AssignedRegion> none;
++  EXPECT_EQ(coop_team::AssignedMine(3, 4, none), -1) << "no assignment: rule 2 decides (the planner as before)";
++  std::vector<coop_team::AssignedRegion> a(2);
++  a[0].x = 10; a[0].y = 0; a[0].mine = true;
++  a[1].x = -10; a[1].y = 0; a[1].mine = false;
++  EXPECT_EQ(coop_team::AssignedMine(4, 5, a), 1);
++  EXPECT_EQ(coop_team::AssignedMine(-1, 0, a), 0);
++}
++
++TEST(CoopTeam, CoopTargetForcesAGlobalStepOnlyTowardACloserPlace) {
++  coop_team::CoopTarget t;
++  EXPECT_FALSE(t.Fresh(100.0)) << "never set";
++  t.set = true; t.x = 40; t.y = 0; t.stamp = 100.0;
++  EXPECT_TRUE(t.Fresh(103.0));
++  EXPECT_FALSE(t.Fresh(106.0)) << "the node resends every second; 5 s old: gone";
++  std::vector<std::pair<double, double>> places{{0, 0}, {5, 0}, {20, 1}};
++  EXPECT_TRUE(t.CloserPlace(0, 0, places, 10.0)) << "a vertex 20 m closer than the robot";
++  EXPECT_FALSE(t.CloserPlace(15, 0, places, 10.0)) << "nothing a planner step (10 m) closer: local planning";
++  t.set = false;
++  EXPECT_FALSE(t.Fresh(100.5)) << "NaN target = none";
 +}
 diff --git a/gbplanner/test/test_rssi_guidance.cpp b/gbplanner/test/test_rssi_guidance.cpp
 new file mode 100644

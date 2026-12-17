@@ -73,6 +73,10 @@
     <param name="behavior_tree_path" value="$(find gbplanner)/config/uav/gzc/cave_exploration/main_tree.xml"/>
     <param name="PlanningParams/global_frame_id" value="$(arg map_frame)"/>
     <param if="$(arg coop)" name="PlanningParams/coop_enable" value="true"/>
+    <!-- SKID_COOP_CBBA=on (default off; with coop only): the planner follows the region agreement (skid_coop
+         coop_node): gbplanner/coop_target (a forced global step toward it while it is set) and gbplanner/coop_assign
+         (newly opened space: the nearest assigned region; empty = rule 2). Off: the planner as before. -->
+    <param if="$(eval str(arg('coop')).lower() == 'true' and optenv('SKID_COOP_CBBA', 'off') == 'on' and optenv('SKID_GB_COOP', 'off') == 'on')" name="PlanningParams/coop_cbba" value="true"/>
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), $(arg z_min)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg z_max)]</rosparam>

@@ -1,0 +1,90 @@
+// Who steers the robot after the merge, the rendezvous or the region agreement (ROS-free). Part C of the cooperative
+// exploration (DESIGN.md; Coauthor Manager 2026-12-18). The coop node calls Steer::step() every tick; the planner only
+// obeys its outputs (gbplanner/coop_target, gbplanner/coop_assign), so the priority lives here, in one place.
+//
+// Priority (the forced global step has two users, never both at once):
+//   1. The rendezvous: a robot guided to the anchor (RSSI guidance before its join, or after it under the whole-team
+//      rendezvous), held there (rf_arrival_hold), or waiting by the anchor (WaitExcursion phases dwell, out, ring,
+//      back, group, release goal, revisit, revisit dwell). The agreement may go on meanwhile, but coop does not steer
+//      and newly opened space follows rule 2.
+//   2. Coop, from the release on (WaitExcursion kReleased / kDone, or no wait at all), once the robot is joined and
+//      its region is agreed (or start_after_s passed): the target is the point target_ahead_m (15 m) along the
+//      planned way to its region (chosen by the node) until that way is within near_region_m (10 m); then normal
+//      local planning. Newly opened space goes to the nearest assigned region.
+//   A comeback to the anchor (revisit) interrupts coop; the region is kept if the progress clock (no_progress_s,
+//   60 s, running on through the interruption) has not run out when the robot is free again, else it is given back.
+//
+// Progress: the way to the region shrinks by a path cell (path_cell_m), or, within near_region_m of it, the region's
+// gain shrinks by a coop cell (cell_m^3). No progress for no_progress_s: give back (the node starts a new round).
+// Region exhausted (no longer among the robot's regions): give back at once; rule 2 until the new round settles.
+// Option off: every output is off (the planner behaves as without coop).
+#pragma once
+
+#include <cmath>
+#include <limits>
+#include <string>
+#include <vector>
+
+#include <Eigen/Core>
+
+#include "skid_slam/coop/params.hpp"
+
+namespace skid_slam {
+namespace coop {
+
+// skid_rendezvous::WaitExcursion::Phase (wait_excursion.hpp, branch m3-wait) by name; kNone: no wait (kIdle).
+enum class WaitPhase { kNone, kDwell, kOut, kRing, kBack, kGroup, kReleaseGoal, kReleased, kRevisit, kRevisitDwell, kDone };
+// "dwell", "out", ... as the inlet names them (kIdle / "" / unknown: kNone)
+WaitPhase waitPhaseOf(const std::string& name);
+const char* waitPhaseName(WaitPhase p);
+
+struct SteerInput
+{
+    double now = 0;
+    Eigen::Vector2d pos = Eigen::Vector2d::Zero();
+    bool option = false;            // SKID_COOP_CBBA
+    bool joined = false;            // merged with at least one teammate
+    bool guided_to_anchor = false;  // RSSI guidance toward the anchor is on (before the join, or the whole-team phase)
+    bool hold = false;              // rf_arrival_hold
+    WaitPhase wait = WaitPhase::kNone;
+    // the agreement (Agent::target and the node's latest plan)
+    bool assigned = false;          // the robot has a region to drive to (agreed, or start_after_s passed)
+    std::string key;                // the region's key
+    Eigen::Vector2d region = Eigen::Vector2d::Zero();  // its centre
+    Eigen::Vector2d ahead = Eigen::Vector2d::Zero();   // the point the node chose on the way to it
+    double way_m = std::numeric_limits<double>::infinity();  // the way to it (inf: none)
+    double gain_m3 = 0;             // what is left of it for this robot
+    bool exhausted = false;         // it is no longer among the robot's regions
+};
+
+struct SteerOutput
+{
+    enum class Owner { kNone, kRendezvous, kCoop };
+    Owner owner = Owner::kNone;
+    bool target = false;            // publish the target (else: clear it)
+    Eigen::Vector2d target_xy = Eigen::Vector2d::Zero();
+    bool assigned_rule = false;     // newly opened space: nearest assigned region (else rule 2)
+    bool give_back = false;         // the node triggers a new round (reason)
+    std::string reason;
+    std::vector<std::string> events;  // "assigned", "changed", "interrupted", "resumed", "near", "give_back:<why>"
+};
+
+class Steer
+{
+public:
+    explicit Steer(const Params& P = Params()) : P_(P) {}
+    SteerOutput step(const SteerInput& in);
+    static bool rendezvousOwns(const SteerInput& in);
+    const std::string& key() const { return key_; }
+    double lastProgress() const { return t_prog_; }
+
+private:
+    Params P_;
+    std::string key_;
+    double best_way_ = 0, best_gain_ = 0, t_prog_ = 0;
+    bool interrupted_ = false, near_ = false;
+    std::string given_back_;        // the key given back last (not taken again until the agreement moves on)
+};
+
+}  // namespace coop
+}  // namespace skid_slam

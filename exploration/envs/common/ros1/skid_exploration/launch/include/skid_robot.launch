@@ -5,6 +5,7 @@
                               scans on /<robot>/skid/scan_req|scan_resp, its map stream on /<robot>/skid/map_updates
       skid_merge              per-robot merge (Commerge++ worker + SKiD back end) -> /<robot>/skid/map_merge/state
       coop_view               (skid_coop) this robot's coop view from its own merge state
+      coop_node               (skid_coop, SKID_COOP_CBBA=on) the region agreement after the merge
     The adapter arguments are the source stack's pipeline.launch ones (8cd9999) for its "ours" condition
     (merge server commergepp_inlier): descriptor inlier, SKID_COMMERGEPP_BITS residual bits (default 4), ground
     plane SKID_INLIER_GROUND (default level; a drone uses level_scan where the ground robots use level), keyframe
@@ -17,6 +18,10 @@
   <arg name="log_dir"/>
   <!-- SKID_GB_COOP=off|on|release: coop_view runs with on / release, as the source stack's central relay did -->
   <arg name="coop" default="$(optenv SKID_GB_COOP off)"/>
+  <!-- SKID_COOP_CBBA=off|on (default off): the region agreement after the merge (skid_coop coop_node, SKiD core
+       core/include/skid_slam/coop; DESIGN.md part C). Only with SKID_GB_COOP=on; the planner side is
+       PlanningParams/coop_cbba (gbplanner.launch). Off: nothing of it runs and the planner is unchanged. -->
+  <arg name="coop_cbba" default="$(eval optenv('SKID_COOP_CBBA', 'off') == 'on' and arg('coop') == 'on')"/>
 
   <arg name="platform" value="$(eval optenv('SKID_R%s_PLATFORM' % arg('index'), 'scout'))"/>
   <arg name="aerial" value="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
@@ -50,4 +55,12 @@
     <arg name="mode" value="$(arg coop)"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
   </include>
+
+  <node if="$(arg coop_cbba)" pkg="skid_coop" type="coop_node" name="coop_node" ns="$(arg robot)" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="mates" value="$(arg mates)"/>
+    <param name="platform" value="$(arg platform)"/>
+    <param name="config_dir" value="$(find skid_hardware)/config/coop"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
 </launch>

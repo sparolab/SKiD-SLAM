@@ -1,0 +1,116 @@
+// Who steers: the rendezvous or the region agreement. See steer.hpp.
+#include "skid_slam/coop/steer.hpp"
+
+namespace skid_slam {
+namespace coop {
+
+namespace {
+const char* kNames[] = {"", "dwell", "out", "ring", "back", "group", "release_goal", "released", "revisit",
+                        "revisit_dwell", "done"};
+}
+
+WaitPhase waitPhaseOf(const std::string& name)
+{
+    for (int i = 1; i <= int(WaitPhase::kDone); ++i)
+        if (name == kNames[i]) return WaitPhase(i);
+    return WaitPhase::kNone;
+}
+
+const char* waitPhaseName(WaitPhase p) { return kNames[int(p)]; }
+
+bool Steer::rendezvousOwns(const SteerInput& in)
+{
+    if (in.guided_to_anchor || in.hold) return true;
+    switch (in.wait) {
+    case WaitPhase::kNone:
+    case WaitPhase::kReleased:
+    case WaitPhase::kDone:
+        return false;
+    default:
+        return true;  // waiting by the anchor, its release goal, or a comeback
+    }
+}
+
+SteerOutput Steer::step(const SteerInput& in)
+{
+    SteerOutput o;
+    if (!in.option) return o;
+    const bool had = !key_.empty();
+    auto giveBack = [&](const std::string& why) {
+        o.give_back = true;
+        o.reason = why;
+        o.events.push_back("give_back:" + why);
+        given_back_ = key_;
+        key_.clear();
+        interrupted_ = near_ = false;
+    };
+    if (rendezvousOwns(in)) {
+        o.owner = SteerOutput::Owner::kRendezvous;
+        if (had && !interrupted_) {
+            interrupted_ = true;
+            o.events.push_back("interrupted");
+        }
+        return o;  // no target, rule 2; the agreement goes on in the node
+    }
+    if (!in.joined || !in.assigned || in.key.empty()) {
+        if (had && !in.assigned) {  // the agreement dropped it (a new round): nothing to give back
+            key_.clear();
+            interrupted_ = near_ = false;
+        }
+        return o;  // rule 2 until the agreement settles
+    }
+    if (in.key == given_back_) return o;  // given back, the new round has not moved on yet
+    given_back_.clear();
+    if (in.key != key_) {
+        o.events.push_back(key_.empty() ? "assigned" : "changed");
+        key_ = in.key;
+        best_way_ = in.way_m;
+        best_gain_ = in.gain_m3;
+        t_prog_ = in.now;
+        interrupted_ = near_ = false;
+    } else if (interrupted_) {
+        interrupted_ = false;
+        o.events.push_back("resumed");
+        if (in.now - t_prog_ > P_.no_progress_s) {
+            giveBack("no_progress_after_comeback");
+            return o;
+        }
+    }
+    if (in.exhausted) {
+        giveBack("exhausted");
+        return o;
+    }
+    // progress
+    const bool near = std::isfinite(in.way_m) && in.way_m <= P_.near_region_m;
+    if (near && !near_) {
+        near_ = true;
+        best_gain_ = in.gain_m3;
+        t_prog_ = in.now;
+        o.events.push_back("near");
+    }
+    const double cell3 = P_.cell_m * P_.cell_m * P_.cell_m;
+    if (!near && std::isfinite(in.way_m) && in.way_m <= best_way_ - P_.path_cell_m) {
+        best_way_ = in.way_m;
+        t_prog_ = in.now;
+    } else if (near && in.gain_m3 <= best_gain_ - cell3) {
+        best_gain_ = in.gain_m3;
+        t_prog_ = in.now;
+    } else if (!std::isfinite(best_way_) && std::isfinite(in.way_m)) {
+        best_way_ = in.way_m;
+        t_prog_ = in.now;
+    }
+    if (in.now - t_prog_ > P_.no_progress_s) {
+        giveBack("no_progress");
+        return o;
+    }
+    o.owner = SteerOutput::Owner::kCoop;
+    o.assigned_rule = true;
+    if (!near && std::isfinite(in.way_m)) {
+        o.target = true;
+        o.target_xy = in.ahead;
+    }
+    return o;
+}
+
+}  // namespace coop
+}  // namespace skid_slam
