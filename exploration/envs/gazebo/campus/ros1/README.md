@@ -27,8 +27,23 @@ livox_laser_simulation, champ, champ_robots, husky, yocs_velocity_smoother, CUTE
 environment's submodules or trees are touched: SKiD-SLAM#'s MarsLab (ROS 2) uses only CUTE-Planner's own ROS 2
 patch and never gets `after_cute/`. A new environment adds its own case in `setup.sh`.
 
-The workspace holds the whole repository (SKiD-SLAM's `ros1/` package and `exploration/thirdparty/`; `ros2/` and
-the root `thirdparty/` carry CATKIN_IGNORE) and CUTE-Planner's `ros1/src`. The Dockerfile lives in
+The workspace never links the repository root, and setup writes no marker files (CATKIN_IGNORE) into the
+submodules. `SSPP_WS` gets links to exactly this environment's packages, so other branches' packages (e.g.
+SKiD-SLAM#'s ament packages under `exploration/envs/`) never enter it:
+
+| `src/` link | Source |
+|---|---|
+| `SKiD-SLAM/{ros1,core,thirdparty}` | SKiD-SLAM's ros1 package, with `core/` and the root `thirdparty/` beside it (ros1 reaches `../core`, core reaches `../thirdparty`; the root `thirdparty/` keeps its CATKIN_IGNORE) |
+| `exploration/{aede,champ,champ_robots,livox_laser_simulation,ugv_gazebo_sim,yocs_velocity_smoother}` | the whole submodule |
+| `exploration/husky_description` | only Husky's description |
+| `exploration/{art_planner,art_planner_ros,art_planner_msgs,ode}` | ART Planner without the learned motion cost |
+| `cute_planner` | `CUTE-Planner/ros1/src` (GBPlanner 3 + CUTE, as Hexplore links it); CUTE-Planner's root gets no marker |
+| `exploration/envs_common_ros1`, `exploration/campus_ros1` | our ROS 1 packages in `envs/common/ros1` (once it exists) and this folder |
+| `tbai_ros_msgs` | tbai's messages, when `setup_tbai.sh` has been run |
+
+Checked on a test workspace: 84 catkin packages, no duplicate names.
+
+The Dockerfile lives in
 `exploration/docker/`, not in the root `docker/`: everything exploration needs stays in `exploration/`, so the
 merge into SKiD-SLAM `main` is one folder and the root stays as on `main`.
 

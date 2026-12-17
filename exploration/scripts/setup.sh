@@ -10,8 +10,8 @@
 #   SSPP_AEDE_ASSETS  folder that already holds the AEDE scenes (campus/ forest/ garage/ indoor/ tunnel/); they are
 #                     linked instead of downloaded (default: download the official archive once, ~1 GB)
 #   SSPP_FETCH_ASSETS 0 = leave the scene meshes alone (default 1)
-#   SSPP_WS           catkin workspace to create or reuse (default: none, only prepare the sources); it gets this
-#                     repository (SKiD-SLAM's ros1 package + exploration/thirdparty) and CUTE-Planner's ROS 1 sources
+#   SSPP_WS           catkin workspace to create or reuse (default: none, only prepare the sources). It gets links
+#                     to exactly the environment's packages (step 6), never the repository root
 #   SSPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
 set -euo pipefail
 expl="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # exploration/
@@ -36,13 +36,26 @@ case "$env_name" in
                 CUTE-Planner)
     patch_set=(aede art_planner champ husky livox_laser_simulation ugv_gazebo_sim)
     cute_ros1_after=1   # step 3: CUTE-Planner's ROS 1 tree + patches/after_cute/
+    aede_assets=1       # step 5
+    # step 6: workspace link (under src/) = source (relative to exploration/thirdparty/ unless absolute).
+    # Husky: only its description; ART Planner: not the learned motion cost (PyTorch).
+    ws_packages=(
+      "exploration/aede=aede" "exploration/champ=champ" "exploration/champ_robots=champ_robots"
+      "exploration/livox_laser_simulation=livox_laser_simulation" "exploration/ugv_gazebo_sim=ugv_gazebo_sim"
+      "exploration/yocs_velocity_smoother=yocs_velocity_smoother"
+      "exploration/husky_description=husky/husky_description"
+      "exploration/art_planner=art_planner/art_planner" "exploration/art_planner_ros=art_planner/art_planner_ros"
+      "exploration/art_planner_msgs=art_planner/art_planner_msgs" "exploration/ode=art_planner/ode"
+      "cute_planner=CUTE-Planner/ros1/src"
+      "exploration/envs_common_ros1=$expl/envs/common/ros1"
+      "exploration/campus_ros1=$expl/envs/gazebo/campus/ros1"
+    )
     ;;
   "") usage ;;
   *) echo "unknown environment: $env_name (known: campus-ros1)" >&2; exit 2 ;;
 esac
 echo "environment: $env_name"
 
-ignore() { [[ -e "$1/CATKIN_IGNORE" ]] || touch "$1/CATKIN_IGNORE"; }
 link() { [[ "$(readlink "$2" 2>/dev/null)" == "$1" ]] || ln -sfn "$1" "$2"; }
 
 # 1. Submodules of this environment. ART Planner without its git LFS file (the learned motion cost, not used).
@@ -109,21 +122,14 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     git -C "$gb" apply --directory=ros1 "$gb_aerial" && echo "gbplanner_ros: aerial patch applied"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   fi
-  # Only CUTE-Planner's catkin source space (ros1/src) goes into the workspace (SSPP_WS links it). Note: colcon
-  # honours CATKIN_IGNORE too, so a ROS 2 workspace must not reach CUTE-Planner through its root folder.
-  ignore "$third/CUTE-Planner"
 fi
 
-# 4. Packages not built. Husky: only its description. ART Planner: not the learned motion cost (PyTorch).
-for skip in husky_control husky_desktop husky_gazebo husky_msgs husky_navigation husky_simulator husky_viz; do
-  ignore "$third/husky/$skip"
-done
-ignore "$third/art_planner/art_planner_motion_cost"
+# 4. (No marker files: what is not built is simply not linked into the workspace, step 6.)
 
 # 5. AEDE scene meshes (campus, forest, garage, indoor, tunnel) in aede's mesh folder.
 mesh="$third/aede/src/vehicle_simulator/mesh"
 envs=(campus forest garage indoor tunnel)
-if [[ "${SSPP_FETCH_ASSETS:-1}" == 1 ]]; then
+if [[ "${aede_assets:-0}" == 1 && "${SSPP_FETCH_ASSETS:-1}" == 1 ]]; then
   if [[ -n "${SSPP_AEDE_ASSETS:-}" ]]; then
     for env in "${envs[@]}"; do link "$SSPP_AEDE_ASSETS/$env" "$mesh/$env"; done
   else
@@ -145,11 +151,18 @@ if [[ "${SSPP_FETCH_ASSETS:-1}" == 1 ]]; then
   echo "AEDE scenes ready: $mesh"
 fi
 
-# 6. Workspace.
+# 6. Workspace: links to exactly this environment's packages. Never the repository root (another branch's ament
+#    packages under exploration/envs/ must not enter a catkin workspace) and no marker files in shared checkouts.
+#    SKiD-SLAM's ros1 package goes in as src/SKiD-SLAM/{ros1,core,thirdparty}: ros1/ reaches ../core and core/
+#    reaches ../thirdparty by path, so the three keep their relative places (root thirdparty/ has its CATKIN_IGNORE).
 if [[ -n "${SSPP_WS:-}" ]]; then
-  mkdir -p "$SSPP_WS/src"
-  link "$repo" "$SSPP_WS/src/SKiD-SLAM"
-  link "$third/CUTE-Planner/ros1/src" "$SSPP_WS/src/cute_planner"
+  mkdir -p "$SSPP_WS/src/SKiD-SLAM" "$SSPP_WS/src/exploration"
+  for part in ros1 core thirdparty; do link "$repo/$part" "$SSPP_WS/src/SKiD-SLAM/$part"; done
+  for entry in "${ws_packages[@]}"; do
+    name="${entry%%=*}"; src="${entry#*=}"
+    [[ "$src" == /* ]] || src="$third/$src"
+    [[ -d "$src" ]] && link "$src" "$SSPP_WS/src/$name"
+  done
   # tbai's messages, when its environment has been built (setup_tbai.sh)
   tbai_msgs="${SSPP_TBAI_ENV:-/opt/tbai}/ws/src/tbai_ros/tbai_ros_msgs"
   [[ -d "$tbai_msgs" ]] && link "$tbai_msgs" "$SSPP_WS/src/tbai_ros_msgs"
