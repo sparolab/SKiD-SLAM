@@ -36,6 +36,9 @@ struct Params
     // held one) continues the assignment; the no-progress timer keeps running across rounds, so a stuck robot still
     // loses it after no_progress_s. Off: every new key is a new assignment (its timer starts again).
     bool keep_while_progressing = false;
+    // pin fix, default off (SKID_COOP_NO_EXHAUSTED_PIN): a busy robot is not pinned to an own region nearer a centre
+    // it gave back as exhausted than its old target (2FQ3AA drone, 558.4 s). Only the pin skips it; bids are unchanged.
+    bool no_exhausted_pin = false;
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer

@@ -129,6 +129,7 @@ public:
         P_.terrain_fit = readRobotConfig(dir + "/anymal_c.yaml").fit;
         // part C option (a), SKID_COOP_KEEP (default off): the same region keeps its assignment across rounds
         P_.keep_while_progressing = pn_.param("keep_while_progressing", false);
+        P_.no_exhausted_pin = pn_.param("no_exhausted_pin", false);
         steer_ = Steer(P_);
         layer_ = TerrainLayer(P_);
         if (!log_dir.empty()) log_.open(log_dir + "/coop_cbba_" + robot_ + ".jsonl", std::ios::app);
@@ -159,7 +160,8 @@ public:
         status_pub_ = nh_.advertise<std_msgs::String>(r + "coop/cbba_status", 50);
         timer_ = nh_.createTimer(ros::Duration(tick), &CoopNode::onTick, this);
         event("start", "{\"platform\":\"" + cfg_.platform + "\",\"enabled\":" + (enabled_ ? "true" : "false") +
-                         ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") + "}");
+                         ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") +
+                         ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") + "}");
     }
 
 private:

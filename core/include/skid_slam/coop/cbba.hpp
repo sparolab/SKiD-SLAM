@@ -157,6 +157,7 @@ private:
     bool driving_ = false;
     bool lifted_ = false;
     std::optional<Eigen::Vector2d> last_target_;           // own frame, for the pin of the next round
+    std::vector<Eigen::Vector2d> exhausted_;               // own frame: targets given back as exhausted
     bool dirty_ = true;
     double last_sent_ = -1e9, changed_at_ = 0;
     std::string last_reason_;

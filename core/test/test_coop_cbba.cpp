@@ -238,3 +238,67 @@ TEST(CoopCbbaAgent, TwoPiecesOfOneRobotKeepTheirOwnKeys)
         EXPECT_EQ(k.size(), one ? 3u : 1u) << (one ? "one to one" : "first rule");
     }
 }
+
+// Pin fix (Params::no_exhausted_pin, SKID_COOP_NO_EXHAUSTED_PIN): the 2FQ3AA drone case. It gave back (58.8, 5.2) as
+// exhausted, drove to (73.2, 2.8), and a join while driving pinned it back to (58.8, 5.2), 14.6 m from its target.
+namespace {
+std::string pinAfterExhausted(bool fix)
+{
+    Params P;
+    P.no_exhausted_pin = fix;
+    auto regions = std::make_shared<std::vector<Eigen::Vector2d>>();
+    Agent a("robot3", P, skid_slam::coop::Body(), [regions]() {
+        OwnRegions o;
+        for (const auto& c : *regions) { o.centre.push_back(c); o.gain_m3.push_back(1500); }
+        o.value = [regions](const std::vector<int>& path) {
+            double v = 0;
+            for (int i : path) v += 1000.0 / (1.0 + (*regions)[i].norm() / 100.0);
+            return v;
+        };
+        return o;
+    });
+    std::map<std::string, Eigen::Matrix4d> team{{"robot1", Eigen::Matrix4d::Identity()}};
+    *regions = {{58.8, 5.2}};
+    a.setTeam(0.0, team);                       // round 1
+    auto t = a.target(10.0);                    // start_after_s passed: drives to (58.8, 5.2)
+    EXPECT_TRUE(t && (t->centre - Eigen::Vector2d(58.8, 5.2)).norm() < 1e-3);
+    *regions = {{73.2, 2.8}};
+    a.trigger(20.0, "exhausted");               // round 2
+    t = a.target(30.0);
+    EXPECT_TRUE(t && (t->centre - Eigen::Vector2d(73.2, 2.8)).norm() < 1e-3);
+    *regions = {{58.8, 5.2}, {120.0, 40.0}};    // the next round: only the spent spot is within 15 m of the target
+    team["robot2"] = Eigen::Matrix4d::Identity();
+    a.setTeam(40.0, team);                      // a join while driving: busy, pin
+    return a.pinned();
+}
+}  // namespace
+
+TEST(CoopCbbaAgent, PinFixNeverPinsBackToAnExhaustedRegion)
+{
+    EXPECT_EQ(pinAfterExhausted(false), "robot3:3:0") << "as in 2FQ3AA: pinned back to the exhausted spot";
+    EXPECT_EQ(pinAfterExhausted(true), "") << "fix: not pinned";
+}
+
+TEST(CoopCbbaAgent, PinFixStillPinsTheRegionAtTheTarget)
+{
+    Params P;
+    P.no_exhausted_pin = true;
+    auto regions = std::make_shared<std::vector<Eigen::Vector2d>>();
+    Agent a("robot3", P, skid_slam::coop::Body(), [regions]() {
+        OwnRegions o;
+        for (const auto& c : *regions) { o.centre.push_back(c); o.gain_m3.push_back(1500); }
+        o.value = [](const std::vector<int>& path) { return 100.0 * path.size(); };
+        return o;
+    });
+    std::map<std::string, Eigen::Matrix4d> team{{"robot1", Eigen::Matrix4d::Identity()}};
+    *regions = {{58.8, 5.2}};
+    a.setTeam(0.0, team);
+    a.target(10.0);
+    *regions = {{73.2, 2.8}};
+    a.trigger(20.0, "exhausted");
+    a.target(30.0);
+    *regions = {{58.8, 5.2}, {72.0, 3.5}};      // the target's region moved 1.4 m: still pinned
+    team["robot2"] = Eigen::Matrix4d::Identity();
+    a.setTeam(40.0, team);
+    EXPECT_EQ(a.pinned(), "robot3:3:1");
+}

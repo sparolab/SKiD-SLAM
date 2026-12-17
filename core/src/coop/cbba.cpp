@@ -108,7 +108,11 @@ void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T)
     else changed(now);  // a young round takes the newcomer in
 }
 
-void Agent::trigger(double now, const std::string& reason) { enterRound(round_ + 1, now, false, reason); }
+void Agent::trigger(double now, const std::string& reason)
+{
+    if (reason == "exhausted" && last_target_) exhausted_.push_back(*last_target_);
+    enterRound(round_ + 1, now, false, reason);
+}
 
 void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string& reason)
 {
@@ -137,7 +141,13 @@ void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string
     if (pin) {  // a busy robot keeps its first region: the key of its own region nearest the old target
         double best = P_.match_radius_m;
         for (const auto& kv : own_of_rep_) {
-            double d = (own_.centre[kv.second] - *pin).norm();
+            const Eigen::Vector2d& c = own_.centre[kv.second];
+            double d = (c - *pin).norm();
+            if (P_.no_exhausted_pin) {  // nearer a spot it gave back as exhausted than its old target: not pinned
+                bool spent = false;
+                for (const auto& e : exhausted_) spent = spent || (c - e).norm() < d;
+                if (spent) continue;
+            }
             if (d <= best) { best = d; pinned_ = kv.first; }
         }
         if (!pinned_.empty()) driving_ = true;  // it is already on its way
