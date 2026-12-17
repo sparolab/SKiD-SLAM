@@ -1,6 +1,7 @@
 // matching: symmetric. Robot 0 matches too, and frame transforms are oriented whichever robot number is larger.
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <filesystem>
 
 #include "pair_runner.hpp"
@@ -180,6 +181,47 @@ TEST(Matching, InterRobotLoopsThroughPcm)
     EXPECT_NO_THROW(fusion.addRobotTransform("jackal0", "jackal1", synthetic::toPose6D(T_0_1.inverse(), 0)));
     EXPECT_GT(t.map_transforms, before);
     expectPose(t.last_map, T_0_1, 0.01f, 0.001f);
+}
+
+TEST(Matching, CollinearLoopsKeepRotationWithSeparateSigmas)
+{
+    // five loops along a straight line 30 m from the frame origin, exact rotations, +-0.2 m of translation scatter
+    // across the line: with one variance on all six components the fit takes its yaw from the scattered translations;
+    // with rotation 0.01 rad / translation 0.3 m it keeps the loops' rotation
+    Eigen::Isometry3f T_0_1 = Eigen::Isometry3f::Identity();
+    T_0_1.linear() = Eigen::AngleAxisf(0.3f, Eigen::Vector3f::UnitZ()).toRotationMatrix();
+    T_0_1.translation() = Eigen::Vector3f(5, -2, 0);
+    auto yawError = [&](double rot_sigma, double trans_sigma, const std::string& dir) {
+        synthetic::Transcript t;
+        skid_slam::MapFusion fusion(symmetricConfig("jackal1", dir), synthetic::recordInto(t));
+        size_t accepted = 0;
+        for (int k = 0; k < 5; ++k) {
+            Eigen::Isometry3f X1 = Eigen::Isometry3f::Identity();
+            X1.translation() = Eigen::Vector3f(30.0f + 0.5f * k, 0, 0);
+            Eigen::Isometry3f X0 = T_0_1 * X1;
+            X0.translation() += Eigen::Vector3f(0.4f, 0.2f, 0);
+            Eigen::Isometry3f rel = X0.inverse() * T_0_1 * X1;
+            rel.translation() += Eigen::Vector3f(0, (k % 2 ? -0.2f : 0.2f) + (k == 4 ? 0.2f : 0.0f), 0);
+            skid_slam::MapFusion::InterRobotLoop l;
+            l.other = "jackal0";
+            l.own_index = k;
+            l.other_index = 100 + k;
+            l.own_pose = synthetic::toPose6D(X1, k);
+            l.other_pose = synthetic::toPose6D(X0, 100 + k);
+            l.T_otherkf_ownkf = synthetic::toPose6D(rel, 0);
+            l.noise_variance = 0.01f;
+            l.rot_sigma_rad = rot_sigma;
+            l.trans_sigma_m = trans_sigma;
+            accepted = fusion.addInterRobotLoop(l).accepted.size();
+        }
+        EXPECT_EQ(accepted, 5u);
+        EXPECT_GT(t.robot_transforms, 0);
+        return std::abs(std::remainder(t.last_robot.yaw - 0.3, 2 * M_PI));
+    };
+    const double before = yawError(0, 0, "collinear_before");
+    const double sigmas = yawError(0.01, 0.3, "collinear_sigmas");
+    EXPECT_GT(before, 0.005) << "the case does not show the effect";
+    EXPECT_LT(sigmas, 0.001) << "the rotation of the loops was not kept";
 }
 
 TEST(Matching, PcmFilePerInstance)

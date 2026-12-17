@@ -187,7 +187,10 @@ public:
         std::string other;
         int own_index = 0, other_index = 0;
         Pose6D own_pose, other_pose, T_otherkf_ownkf;
-        float noise_variance = 1.0f;
+        float noise_variance = 1.0f;  // PCM, and the frame-transform fit when the sigmas below are 0
+        // frame-transform fit: separate standard deviations of the loop's rotation (rad) and translation (m)
+        // (default 0 = noise_variance on all six components, the behaviour before)
+        double rot_sigma_rad = 0.0, trans_sigma_m = 0.0;
     };
     struct LoopVerdict
     {

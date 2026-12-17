@@ -136,6 +136,8 @@ struct MapFusion::Impl
 
     // first: source pose; second: source pose in target; third: fitness score
     std::unordered_map<int, std::vector<std::tuple<gtsam::Pose3, gtsam::Pose3, float>>> _pose_queue;
+    // addInterRobotLoop with separate sigmas: robot -> loop number -> variances (rotation x3, translation x3)
+    std::unordered_map<int, std::map<int, gtsam::Vector6>> _loop_variances;
     // first: target, second: source, third: relative transform
     std::unordered_map<int, std::vector<std::tuple<int, int, gtsam::Pose3>>> _loop_queue;
     // first: robot id, second: accepted loop ids in _loop_queue
@@ -290,6 +292,12 @@ struct MapFusion::Impl
         const gtsam::Pose3 pose_target = toPose3(loop.other_pose);
         const gtsam::Pose3 pose_to = pose_target * toPose3(loop.T_otherkf_ownkf);
         _pose_queue[other].emplace_back(pose_from, pose_to, loop.noise_variance);
+        if (loop.rot_sigma_rad > 0 && loop.trans_sigma_m > 0) {
+            gtsam::Vector6 var;
+            const double r2 = loop.rot_sigma_rad * loop.rot_sigma_rad, t2 = loop.trans_sigma_m * loop.trans_sigma_m;
+            var << r2, r2, r2, t2, t2, t2;  // Pose3 tangent: rotation first
+            _loop_variances[other][(int)_pose_queue[other].size() - 1] = var;
+        }
         _loop_queue[other].emplace_back(id_own, id_other, pose_to.between(pose_target));
 
         MapFusion::LoopVerdict v;
@@ -733,7 +741,12 @@ struct MapFusion::Impl
             if (noiseScore == 0)  // 0 indicates an inter-robot outlier
                 continue;
             gtsam::Pose3_ predicted = transformTo(trans, p);
-            auto measurementNoise = gtsam::noiseModel::Diagonal::Variances(gtsam::Vector6::Constant(noiseScore));
+            const auto lv = _loop_variances.find(_robot_this_th);
+            const auto v = lv == _loop_variances.end() ? nullptr : &lv->second;
+            const auto vi = v ? v->find(i) : std::map<int, gtsam::Vector6>::const_iterator();
+            auto measurementNoise = (v && vi != v->end())
+                ? gtsam::noiseModel::Diagonal::Variances(vi->second)
+                : gtsam::noiseModel::Diagonal::Variances(gtsam::Vector6::Constant(noiseScore));
             graph.addExpressionFactor(predicted, measurement, measurementNoise);
         }
         gtsam::Values result = gtsam::LevenbergMarquardtOptimizer(graph, initial).optimize();

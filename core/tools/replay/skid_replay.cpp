@@ -80,6 +80,9 @@ struct Settings
     bool backend = true;           // SKiD back end: per-robot MapFusion, estimates shared over the link (default on;
                                    // off = each robot keeps only its own worker's joins, no transform messages)
     bool graph_log = false;        // graph_<robot>.jsonl for the viewer (default off; off = no graph file, results alike)
+    // full: standard deviations of a loop's rotation and translation in the frame-transform fit (default 0.01 rad and
+    // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
+    double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
 };
 
 std::vector<std::string> split(const std::string& s, char c)
@@ -98,7 +101,7 @@ void usage()
                  "  [--python PY] [--robots robot1,robot2,robot3] [--link ideal|rssi] [--threshold-dbm -70]\n"
                  "  [--bytes-per-second 0] [--latency-s 0] [--guided on|off] [--rssi on|off] [--hold 10:0.5|off]\n"
                  "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--tail-s 60]\n"
-                 "  [--graph-log off|on] [--backend on|off|full]\n";
+                 "  [--graph-log off|on] [--backend on|off|full] [--loop-rot-sigma-rad 0.01] [--loop-trans-sigma-m 0.3]\n";
 }
 
 Settings parse(int argc, char** argv)
@@ -127,6 +130,8 @@ Settings parse(int argc, char** argv)
         else if (k == "--scan-timeout-s") s.scan_timeout_s = std::stod(v);
         else if (k == "--tail-s") s.tail_s = std::stod(v);
         else if (k == "--graph-log") s.graph_log = v == "on";
+        else if (k == "--loop-rot-sigma-rad") s.loop_rot_sigma_rad = std::stod(v);
+        else if (k == "--loop-trans-sigma-m") s.loop_trans_sigma_m = std::stod(v);
         else if (k == "--backend") { s.backend = v == "on" || v == "full"; s.full = v == "full"; }
         else { usage(); throw std::invalid_argument("unknown option " + k); }
     }
@@ -715,6 +720,8 @@ int main(int argc, char** argv)
                     l.other_pose = toPose6D(own_target ? M("X_source") : M("X_target"));
                     l.T_otherkf_ownkf = toPose6D(own_target ? Eigen::Matrix4d(T.inverse()) : T);
                     l.noise_variance = 0.01f;  // every cross alike (Commerge++ weighs them alike above its fit floor)
+                    l.rot_sigma_rad = s.loop_rot_sigma_rad;
+                    l.trans_sigma_m = s.loop_trans_sigma_m;
                     now = t;
                     const auto v = r.fusion->addInterRobotLoop(l);
                     const std::string other = own_target ? source : target;
@@ -900,6 +907,10 @@ int main(int argc, char** argv)
         cfg["rssi"] = s.rssi;
         cfg["hold"] = s.hold;
         cfg["graph_log"] = s.graph_log;
+        if (s.full) {
+            cfg["loop_rot_sigma_rad"] = s.loop_rot_sigma_rad;
+            cfg["loop_trans_sigma_m"] = s.loop_trans_sigma_m;
+        }
         if (s.full)
             cfg["backend"] = "full";
         else
