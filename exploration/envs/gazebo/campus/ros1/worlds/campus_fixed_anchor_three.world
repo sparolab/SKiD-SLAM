@@ -1,0 +1,30 @@
+<sdf version='1.6'>
+  <world name='default'>
+    <include><uri>model://sun</uri></include>
+    <physics name='default_physics' default='1' type='ode'>
+      <gravity>0 0 -9.8</gravity>
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+    <scene><ambient>0.8 0.8 0.8 1</ambient><background>0.3 0.3 0.3 1</background><shadows>0</shadows></scene>
+    <model name='map'>
+      <static>1</static>
+      <link name='link'>
+        <collision name='collision'><geometry><mesh><uri>model://campus/meshes/campus.dae</uri></mesh></geometry></collision>
+        <visual name='visual'><geometry><mesh><uri>model://campus/meshes/campus.dae</uri></mesh></geometry></visual>
+      </link>
+      <pose>0 0 1 0 0 0</pose>
+    </model>
+    <!-- Infrastructure only. No collision or navigation plugin; coordinates
+         belong to RF physics and isolated display/post-hoc truth, not TARE. -->
+    <model name='anchor_1'>
+      <static>true</static><pose>4 -12 2.8706375 0 0 0</pose>
+      <link name='antenna'>
+        <visual name='marker'><geometry><sphere><radius>0.15</radius></sphere></geometry>
+          <material><ambient>1 0.65 0 1</ambient><diffuse>1 0.65 0 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

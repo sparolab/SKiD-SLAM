@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>sspp_campus</name>
+  <version>0.1.0</version>
+  <description>SKiD-SLAM++ on AEDE's campus (Gazebo, ROS 1): the scene launch and world, from Hexplore's fixed-anchor campus (8cd9999).</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <exec_depend>gazebo_ros</exec_depend>
+  <exec_depend>hexplore_server_bringup</exec_depend>
+  <exec_depend>hexplore_rf_sim</exec_depend>
+  <exec_depend>hexplore_rf_exploration</exec_depend>
+  <exec_depend>hexplore_rerun</exec_depend>
+  <exec_depend>vehicle_simulator</exec_depend>
+</package>
