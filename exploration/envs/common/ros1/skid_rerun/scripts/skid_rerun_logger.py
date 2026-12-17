@@ -602,25 +602,21 @@ class Logger:
         own = [m for m in msg.markers if m.action == markers.DELETEALL or
                m.header.frame_id.lstrip('/') in ('', view.id + '/map')]
         routed = markers.route(layer, markers.convert(own, self.planner_segments))
-        logged = view.planner_logged.get(layer, set())
-        now = set() if routed is markers.CLEARED else set(routed)
-        for path in sorted(logged - now):
-            rr.log(root + path, rr.Clear(recursive=True))
+        now = {}
         if routed is not markers.CLEARED:
             for path, g in routed.items():
-                frontier = path.startswith(markers.FRONTIER_LAYER + '/')
                 if g.strips:
-                    rr.log(root + path + '/edges', rr.LineStrips3D(g.strips, colors=np.array(g.strip_colors),
-                                                                   radii=g.strip_radii))
-                else:
-                    rr.log(root + path + '/edges', rr.Clear(recursive=False))
+                    now[root + path + '/edges'] = rr.LineStrips3D(g.strips, colors=np.array(g.strip_colors),
+                                                                  radii=g.strip_radii)
                 if g.points:
-                    rr.log(root + path + '/vertices', rr.Points3D(
-                        np.array(g.points), colors=np.array(g.point_colors),
-                        radii=[0.45] if frontier else g.point_radii))
-                else:
-                    rr.log(root + path + '/vertices', rr.Clear(recursive=False))
-        view.planner_logged[layer] = now
+                    frontier = path.startswith(markers.FRONTIER_LAYER + '/')
+                    now[root + path + '/vertices'] = rr.Points3D(np.array(g.points), colors=np.array(g.point_colors),
+                                                                 radii=[0.45] if frontier else g.point_radii)
+        for entity in sorted(view.planner_logged.get(layer, set()) - set(now)):
+            rr.log(entity, rr.Clear(recursive=False))
+        for entity, archetype in now.items():
+            rr.log(entity, archetype)
+        view.planner_logged[layer] = set(now)
 
     def _log_grid(self, view, msg):
         info = msg.info
