@@ -51,6 +51,8 @@
 #             /sspp_ws/pydeps). Same topics/frames for all (skid_exploration/launch/include/lio_backend.launch).
 #             SKID_R1_LIO_BACKEND / _R2_ / _R3_ override it per robot
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
+# SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
+#             single-robot comparisons before any merge (outputs/turn_cost/README.md). Default: the whole fleet
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
 # SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
 # SKID_REFERENCE_SCENE=large_mine|campus  copy that scene's experimental settings; small_maze defaults to large_mine
@@ -302,6 +304,10 @@ if [ -n "${SKID_CONFIG:-}" ]; then
   export SKID_CONFIG_FILE=$(readlink -f "$SKID_CONFIG_FILE")
 fi
 export SKID_SCENE=${SKID_SCENE:-campus}
+case "${SKID_SOLO:=}" in
+  ''|robot1|robot2|robot3) export SKID_SOLO ;;
+  *) echo 'SKID_SOLO must be empty, robot1, robot2 or robot3.' >&2; exit 2 ;;
+esac
 export SKID_GAZEBO_SEED=${SKID_GAZEBO_SEED:-103}
 if ! [[ "$SKID_GAZEBO_SEED" =~ ^[0-9]{1,10}$ ]] || (( 10#$SKID_GAZEBO_SEED > 2147483647 )); then
   echo 'SKID_GAZEBO_SEED must be a non-negative signed 32-bit integer.' >&2

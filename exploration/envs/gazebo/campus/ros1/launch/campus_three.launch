@@ -29,6 +29,13 @@
   <arg name="rf_config" default="$(find skid_rf_sim)/config/campus_fixed_anchor_three.yaml"/>
   <arg name="independent_rssi" value="$(eval optenv('SKID_INDEPENDENT_RSSI', 'false') == 'true')"/>
   <arg name="robot_count" value="$(eval int(optenv('SKID_ROBOT_COUNT', '3')))"/>
+  <!-- SKID_SOLO=robotN: only that robot of the three is spawned and run, with its settings, pose, RSSI controller and
+       merge side as in the three-robot run (teammate lists unchanged: before the first contact they change nothing).
+       For short single-robot comparisons before any merge. Empty (default): all robots of robot_count. -->
+  <arg name="solo" value="$(optenv SKID_SOLO)"/>
+  <arg name="run1" value="$(eval arg('solo') in ('', 'robot1'))"/>
+  <arg name="run2" value="$(eval (arg('solo') == '' and arg('robot_count') > 1) or arg('solo') == 'robot2')"/>
+  <arg name="run3" value="$(eval (arg('solo') == '' and arg('robot_count') == 3) or arg('solo') == 'robot3')"/>
   <!-- Optional experiment overrides; original spawn poses are the defaults. -->
   <arg name="robot1_x" value="$(optenv SKID_R1_X -20)"/><arg name="robot1_y" value="$(optenv SKID_R1_Y -27)"/>
   <arg name="robot1_z" value="$(optenv SKID_R1_Z 1.9268399)"/><arg name="robot1_yaw" value="$(optenv SKID_R1_YAW 0)"/>
@@ -59,6 +66,7 @@
       <param name="readiness_timeout" value="300.0"/>
       <param name="anymal_controller" value="$(optenv SKID_ANYMAL_CONTROLLER champ)"/>
       <param name="enabled_robot_count" type="int" value="$(arg robot_count)"/>
+      <param name="only_robot" value="$(arg solo)"/>
       <rosparam param="robots" subst_value="true">
         - {name: robot1, platform: $(optenv SKID_R1_PLATFORM scout), x: $(arg robot1_x), y: $(arg robot1_y), z: $(arg robot1_z), yaw: $(arg robot1_yaw)}
         - {name: robot2, platform: $(optenv SKID_R2_PLATFORM scout), x: $(arg robot2_x), y: $(arg robot2_y), z: $(arg robot2_z), roll: $(arg robot2_roll), pitch: $(arg robot2_pitch), yaw: $(arg robot2_yaw)}
@@ -66,7 +74,7 @@
       </rosparam>
     </node>
 
-    <include file="$(find skid_exploration)/launch/include/robot.launch">
+    <include if="$(arg run1)" file="$(find skid_exploration)/launch/include/robot.launch">
       <arg name="robot" value="robot1"/><arg name="scenario" value="$(arg scenario)"/>
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>
       <arg name="lidar_type" value="$(eval 'mid360' if optenv('SKID_R1_PLATFORM', 'scout') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial' else optenv('SKID_R1_LIDAR', 'os1'))"/>
@@ -76,7 +84,7 @@
       <arg name="lidar_lasers" value="$(optenv SKID_R1_LASERS 64)"/><arg name="lidar_vfov_deg" value="$(optenv SKID_R1_VFOV 22.5)"/>
       <arg name="log_dir" value="$(arg log_dir)"/><arg name="gazebo_seed" value="$(arg gazebo_seed)"/>
     </include>
-    <include if="$(eval arg('robot_count') > 1)" file="$(find skid_exploration)/launch/include/robot.launch">
+    <include if="$(arg run2)" file="$(find skid_exploration)/launch/include/robot.launch">
       <arg name="robot" value="robot2"/><arg name="scenario" value="$(arg scenario)"/>
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>
       <arg name="lidar_type" value="$(eval 'mid360' if optenv('SKID_R2_PLATFORM', 'scout') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial' else optenv('SKID_R2_LIDAR', 'os1'))"/>
@@ -84,7 +92,7 @@
       <arg name="lidar_lasers" value="$(optenv SKID_R2_LASERS 64)"/><arg name="lidar_vfov_deg" value="$(optenv SKID_R2_VFOV 22.5)"/>
       <arg name="log_dir" value="$(arg log_dir)"/><arg name="gazebo_seed" value="$(arg gazebo_seed)"/>
     </include>
-    <include if="$(eval arg('robot_count') == 3)" file="$(find skid_exploration)/launch/include/robot.launch">
+    <include if="$(arg run3)" file="$(find skid_exploration)/launch/include/robot.launch">
       <arg name="robot" value="robot3"/><arg name="scenario" value="$(arg scenario)"/>
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>
       <arg name="lidar_type" value="$(eval 'mid360' if optenv('SKID_R3_PLATFORM', 'scout') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial' else optenv('SKID_R3_LIDAR', 'os1'))"/>
@@ -96,6 +104,7 @@
     <!-- Simulation side: the RF sensor of every robot (RSSI of anchor_1 at its antenna). -->
     <include file="$(find skid_rf_sim)/launch/observation.launch">
       <arg name="robot_count" value="$(arg robot_count)"/>
+      <arg name="solo" value="$(arg solo)"/>
       <arg name="propagation_model" value="distance_only"/>
       <arg name="config" value="$(arg rf_config)"/>
       <arg name="log_dir" value="$(arg log_dir)/sionna"/>
@@ -104,17 +113,17 @@
   </group>
 
   <!-- Each robot's RSSI-gradient exploration (rendezvous cue, start, arrival samples, stop), one per robot. -->
-  <include file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
+  <include if="$(arg run1)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
     <arg name="robot" value="robot1"/><arg name="independent_rssi" value="$(arg independent_rssi)"/>
     <arg name="log_dir" value="$(arg log_dir)"/><arg name="startup_hold_s" value="$(arg startup_hold_s)"/>
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
   </include>
-  <include if="$(eval arg('robot_count') > 1)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
+  <include if="$(arg run2)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
     <arg name="robot" value="robot2"/><arg name="independent_rssi" value="$(arg independent_rssi)"/>
     <arg name="log_dir" value="$(arg log_dir)"/><arg name="startup_hold_s" value="$(arg startup_hold_s)"/>
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
   </include>
-  <include if="$(eval arg('robot_count') == 3)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
+  <include if="$(arg run3)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
     <arg name="robot" value="robot3"/><arg name="independent_rssi" value="$(arg independent_rssi)"/>
     <arg name="log_dir" value="$(arg log_dir)"/><arg name="startup_hold_s" value="$(arg startup_hold_s)"/>
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
@@ -122,15 +131,15 @@
 
   <!-- Merge side (M3_PLAN.md section 4): per robot the keyframe adapter, skid_merge (placeholder inside) and coop_view
        (SKID_GB_COOP=on|release); on the simulation side the link relay (ideal link, link_log.csv in the run folder). -->
-  <include file="$(find skid_exploration)/launch/include/skid_robot.launch">
+  <include if="$(arg run1)" file="$(find skid_exploration)/launch/include/skid_robot.launch">
     <arg name="robot" value="robot1"/><arg name="index" value="1"/><arg name="log_dir" value="$(arg log_dir)"/>
     <arg name="mates" value="$(eval ','.join(['robot2', 'robot3'][:int(arg('robot_count')) - 1]))"/>
   </include>
-  <include file="$(find skid_exploration)/launch/include/skid_robot.launch">
+  <include if="$(eval arg('solo') in ('', 'robot2'))" file="$(find skid_exploration)/launch/include/skid_robot.launch">
     <arg name="robot" value="robot2"/><arg name="index" value="2"/><arg name="log_dir" value="$(arg log_dir)"/>
     <arg name="mates" value="$(eval ','.join(['robot1', 'robot3'][:int(arg('robot_count')) - 1]))"/>
   </include>
-  <include if="$(eval arg('robot_count') == 3)" file="$(find skid_exploration)/launch/include/skid_robot.launch">
+  <include if="$(arg run3)" file="$(find skid_exploration)/launch/include/skid_robot.launch">
     <arg name="robot" value="robot3"/><arg name="index" value="3"/><arg name="log_dir" value="$(arg log_dir)"/>
     <arg name="mates" value="robot1,robot2"/>
   </include>

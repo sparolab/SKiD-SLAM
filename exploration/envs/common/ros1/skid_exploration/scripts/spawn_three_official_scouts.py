@@ -159,6 +159,12 @@ class SequentialScoutSpawner:
         if enabled_count not in (1, 2, 3) or len(self._robots) < enabled_count:
             raise RuntimeError("enabled_robot_count must select one to three listed robots")
         self._robots = self._robots[:enabled_count]
+        # SKID_SOLO (campus_three.launch): only that robot, with its listed pose.
+        only = str(rospy.get_param("~only_robot", "") or "")
+        if only:
+            self._robots = [r for r in rospy.get_param("~robots") if r.get("name") == only]
+            if not self._robots:
+                raise RuntimeError("only_robot %s is not in the listed robots" % only)
 
     def _model_states_callback(self, message):
         with self._model_lock:
