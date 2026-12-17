@@ -126,7 +126,7 @@
 #                            (commerge: the selected region stands in for the matched sequence, skid_muitare/README.md)
 # SKID_MUITARE_PREMERGE=tare|rssi|ours what a robot does before the merge while no active merging drives it (default rssi;
 #                            tare with SKID_TEAM_PLANNER=muitare). tare: native TARE without RSSI guidance (sets
-#                            SKID_FLEET_TARE_RSSI_MIX=false). rssi: TARE under our RSSI-gradient rendezvous as in the
+#                            SKID_RSSI_CUE_MIX=false). rssi: TARE under our RSSI-gradient rendezvous as in the
 #                            M-TARE condition; SKID_TEAM_PLANNER=muitare SKID_MUITARE_PREMERGE=rssi is "MUI-TARE + Ours"
 #                            ours (with SKID_MTARE_COOPERATIVE=true and robots on gbplanner/cute): each such robot
 #                            explores with its own planner as in configs/ours.env, TARE runs beside it from the start
@@ -365,7 +365,7 @@ esac
 if [ "${SKID_TEAM_PLANNER:-mtare}" = heha ] && { [ "$SKID_ACTIVE_MERGE" = on ] || [ "$SKID_MUITARE_PREMERGE" = tare ]; }; then
   echo 'SKID_ACTIVE_MERGE=on and SKID_MUITARE_PREMERGE=tare are not available with SKID_TEAM_PLANNER=heha (HEHA drives its robots itself).' >&2; exit 2
 fi
-if [ "$SKID_MUITARE_PREMERGE" = tare ]; then export SKID_FLEET_TARE_RSSI_MIX=false; fi
+if [ "$SKID_MUITARE_PREMERGE" = tare ]; then export SKID_RSSI_CUE_MIX=false; fi
 # One switch for the HEHA + Ours condition: the rendezvous of the M-TARE condition before the merge, the
 # team HEHA in Commerge's common frame after it (no M-TARE handoff).
 if [ "${SKID_TEAM_PLANNER:-mtare}" = heha ] && [ "${SKID_HEHA_PREMERGE:-heha}" = rssi ]; then

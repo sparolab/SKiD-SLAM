@@ -141,7 +141,7 @@ class GradientExplorationNode {
     p_.param("stop_on_first_merged_map",controls_.stop_on_first_merged_map,true);
     p_.param("gradient_only_premerge",controls_.gradient_only_premerge,false);
     p_.param("independent_rssi",independent_rssi_,false);
-    p_.param("fleet_tare_rssi_mix_premerge",fleet_tare_rssi_mix_premerge_,false);
+    p_.param("rssi_cue_mix_premerge",rssi_cue_mix_premerge_,false);
     p_.param("independent_rssi_q_spatial_support",independent_q_spatial_support_,false);
     if(independent_q_spatial_support_ && !independent_rssi_)
       throw std::invalid_argument("spatial q support requires independent RSSI exploration");
@@ -194,9 +194,9 @@ class GradientExplorationNode {
     if(independent_rssi_ && (!fixedAnchor() || official_commerge_enabled_ || controls_.gradient_only_premerge ||
                              controls_.active_observation_enabled || !std::isfinite(touch_dbm_)))
       throw std::invalid_argument("independent RSSI requires a fixed anchor and independent local planning");
-    if(fleet_tare_rssi_mix_premerge_ &&
+    if(rssi_cue_mix_premerge_ &&
        (independent_rssi_ || !fixedAnchor() || !official_commerge_enabled_ || !controls_.gradient_only_premerge))
-      throw std::invalid_argument("fleet RSSI mix requires fixed-anchor official Commerge premerge mode");
+      throw std::invalid_argument("RSSI cue mix requires fixed-anchor official Commerge premerge mode");
     if(robot_ids_.size()==3 && !independent_rssi_) {
       if(!fixedAnchor() || !official_commerge_enabled_ || controls_.active_observation_enabled ||
          !controls_.gradient_only_premerge || !controls_.stationary_robot_id.empty())
@@ -789,7 +789,7 @@ class GradientExplorationNode {
     auto& receiver=robots_.at(m.rx_id);
     if(receiver.source_failed)return;
     const bool newest=m.source_stamp.toSec()>=receiver.latest_rf_attempt_s;
-    if((independent_rssi_ || fleet_tare_rssi_mix_premerge_) && newest && receiver.latest_rf_session!=std::to_string(m.run_id)) {
+    if((independent_rssi_ || rssi_cue_mix_premerge_) && newest && receiver.latest_rf_session!=std::to_string(m.run_id)) {
       receiver.recent_power.clear();receiver.last_power_stamp=0.;receiver.signal_span_db=0.;receiver.spatial_excitation_ratio=0.;
       receiver.progress_reference_m=3.;
     }
@@ -947,7 +947,7 @@ class GradientExplorationNode {
       context.current_rf_valid=s.latest_rf_valid;context.unavailable_reuse_allowed=s.latest_rf_safe_absence;
       context.current_rf_status=s.latest_rf_status;context.current_rf_session=s.latest_rf_session;
       s.viewpoint_cue=s.viewpoint_cue_cache.update(guarded,s.direction,context,t);
-      if(independent_rssi_ || fleet_tare_rssi_mix_premerge_) {
+      if(independent_rssi_ || rssi_cue_mix_premerge_) {
         // Only cost metadata is appended. The direction, RF identity, timestamp
         // and NO_PATH lifetime belong entirely to the existing grid cue cache.
         if(context.current_rf_valid) {
@@ -975,7 +975,7 @@ class GradientExplorationNode {
       if(cue_requires_identifiable_ && s.direction.status!="IDENTIFIABLE" && s.viewpoint_cue["usable"].asBool()) {
         s.viewpoint_cue["usable"]=false;s.viewpoint_cue["vector_xy"]=Json::Value();
         s.viewpoint_cue["effective_lambda"]=0.;s.viewpoint_cue["reason"]="cue_gate_requires_IDENTIFIABLE";
-        if(independent_rssi_ || fleet_tare_rssi_mix_premerge_)s.viewpoint_cue["signal_confidence"]=0.;
+        if(independent_rssi_ || rssi_cue_mix_premerge_)s.viewpoint_cue["signal_confidence"]=0.;
       }
       s.viewpoint_cue["rssi_viewpoint_guidance_enabled"]=rssi_viewpoint_guidance_enabled_ &&
         !(controls_.gradient_only_premerge && mergeComplete());
@@ -1710,7 +1710,7 @@ class GradientExplorationNode {
   bool independent_rssi_{false}, independent_q_spatial_support_{false};
   bool anchor_estimate_enabled_{false};
   double anchor_estimate_exponent_{2.}, anchor_estimate_max_dbm_{-46.}, anchor_estimate_min_baseline_m_{20.};
-  bool fleet_tare_rssi_mix_premerge_{false};
+  bool rssi_cue_mix_premerge_{false};
   double touch_dbm_{-34.};
   bool touch_stage_enabled_{true};
   bool rssi_viewpoint_cue_enabled_{false}, rssi_viewpoint_guidance_enabled_{false};
