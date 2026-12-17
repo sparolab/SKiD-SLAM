@@ -39,3 +39,8 @@
 [submodule "exploration/thirdparty/yocs_velocity_smoother"]
 	path = exploration/thirdparty/yocs_velocity_smoother
 	url = https://github.com/chvmp/yocs_velocity_smoother.git
+[submodule "thirdparty/CUTE-Planner"]
+	path = exploration/thirdparty/CUTE-Planner
+	url = https://github.com/sparolab/CUTE-Planner.git
+	branch = main
+	ignore = untracked
