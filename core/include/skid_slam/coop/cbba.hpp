@@ -8,10 +8,12 @@
 // bundle release (rebuilding the path in bundle order) is not used: a released region is removed from the path,
 // which keeps its order.
 //
-// Regions are matched between robots by position: all regions announced in the round (own and teammates', moved into
-// this robot's frame) are taken largest gain first, and one becomes a key ("representative") when it is more than
-// match_radius_m from every key before it. Each own region maps to the nearest key within match_radius_m; the robot
-// bids on those keys only, with its own valuation.
+// Regions are matched between robots by position, one to one (Params::match_one_to_one, the default): all regions
+// announced in the round (own and teammates', moved into this robot's frame) are paired closest first within
+// match_radius_m; two groups join only when they hold no region of the same robot, so a key holds at most one region
+// of each robot; the key is the group's largest-gain region. The robot bids on its own region of each key, with its
+// own valuation. The first rule (match_one_to_one false): keys by gain, more than match_radius_m apart, each own region
+// to the nearest key; pieces of one robot under one key are not bid on.
 //
 // Rounds: a round number, the highest wins. A new round starts on a join (unless the current round is younger than
 // start_after_s: it takes the newcomer in as it is), when the node reports that the robot's region has nothing left,
@@ -115,6 +117,8 @@ public:
     std::vector<std::string> keys() const;     // representatives
     std::optional<Eigen::Vector2d> keyCentre(const std::string& key) const;  // own frame
     int ownRegionOf(const std::string& key) const;
+    // the key each own region falls under ("" none); only ownRegionOf(key) is bid on
+    const std::vector<std::string>& ownKeys() const { return own_key_; }
     std::string lastTrigger() const { return last_reason_; }
     int rounds() const { return rounds_; }
     double changedAt() const { return changed_at_; }
@@ -142,6 +146,7 @@ private:
     std::vector<std::string> reps_;
     std::map<std::string, Eigen::Vector2d> rep_pos_;
     std::map<std::string, int> own_of_rep_;
+    std::vector<std::string> own_key_;
     std::map<std::string, double> y_;
     std::map<std::string, std::string> z_;
     Stamps s_;

@@ -183,3 +183,58 @@ TEST(CoopCbbaAgent, FirstRegionLimitIsLiftedWhenTheRobotGetsNone)
     ASSERT_TRUE(L.ag[1]->target(10).has_value()) << "the limit was lifted";
     EXPECT_NE(L.ag[0]->target(10)->key, L.ag[1]->target(10)->key);
 }
+
+TEST(CoopCbbaAgent, OneToOneMatchingNeverPutsTwoOwnRegionsUnderOneKey)
+{
+    // the default matching rule (Params::match_one_to_one): different lists per robot, still one agreement
+    Params P;
+    EXPECT_TRUE(P.match_one_to_one);
+    synth::World W = synth::grid(12, 3);
+    Loop L;
+    for (int r = 0; r < 3; ++r) L.ag.push_back(synth::agent(W, r, P, 7));
+    synth::joinAll(L.ag, 0.0);
+    for (double t = 0; t < 10; t += 0.05) L.step(t);
+    auto rep = synth::check(L.ag);
+    EXPECT_TRUE(rep.ok) << rep.text;
+    for (auto& a : L.ag) {
+        std::set<std::string> seen;
+        for (const auto& k : a->ownKeys()) {
+            if (k.empty()) continue;
+            EXPECT_TRUE(seen.insert(k).second) << a->name() << ": two own regions under " << k;
+        }
+    }
+    // the first rule merges pieces of one list when they are within 15 m
+    Params D;
+    D.match_one_to_one = false;
+    Loop L2;
+    for (int r = 0; r < 3; ++r) L2.ag.push_back(synth::agent(W, r, D, 7));
+    synth::joinAll(L2.ag, 0.0);
+    for (double t = 0; t < 10; t += 0.05) L2.step(t);
+    int shared = 0;
+    for (auto& a : L2.ag) {
+        std::map<std::string, int> c;
+        for (const auto& k : a->ownKeys())
+            if (!k.empty() && ++c[k] == 2) ++shared;
+    }
+    std::printf("first rule: %d keys hold two or more regions of one robot\n", shared);
+}
+
+TEST(CoopCbbaAgent, TwoPiecesOfOneRobotKeepTheirOwnKeys)
+{
+    // three pieces of one robot within 15 m of each other (a region split at 15 m): the first rule puts them under one
+    // key (only the largest is bid on); one to one gives each piece its own key
+    for (bool one : {false, true}) {
+        Params P;
+        P.match_one_to_one = one;
+        synth::World W;
+        W.robots = {{Eigen::Vector2d(0, 0), 0.5, false}, {Eigen::Vector2d(40, 0), 0.5, false}};
+        W.regions = {{Eigen::Vector2d(10, 0), 3000}, {Eigen::Vector2d(20, 0), 2000}, {Eigen::Vector2d(15, 1), 2500}};
+        Loop L;
+        for (int r = 0; r < 2; ++r) L.ag.push_back(synth::agent(W, r, P));  // both see the same three pieces
+        synth::joinAll(L.ag, 0.0);
+        for (double t = 0; t < 2; t += 0.05) L.step(t);
+        std::set<std::string> k(L.ag[0]->ownKeys().begin(), L.ag[0]->ownKeys().end());
+        k.erase("");
+        EXPECT_EQ(k.size(), one ? 3u : 1u) << (one ? "one to one" : "first rule");
+    }
+}

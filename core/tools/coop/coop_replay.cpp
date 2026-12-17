@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -131,6 +132,9 @@ struct ModeOut
     int cbba_msgs = 0;
     double cbba_settle_s = 0;
     std::string cbba_check;
+    // the agreement as robot r saw it: key of each own region, its bundle (keys in bid order), winners of all keys
+    std::map<std::string, std::vector<std::string>> own_key, bundle, pathk;
+    std::map<std::string, std::string> winner;
 };
 
 }  // namespace
@@ -196,6 +200,7 @@ int main(int argc, char** argv)
         r.kfs = readKfdump(run + "/keyframes/" + r.name + ".kfdump");
         if (r.cells_tj.empty() || r.kfs.empty() || r.track.empty()) { std::cerr << "empty input of " << r.name << "\n"; return 1; }
     }
+    if (const char* m = std::getenv("COOP_MATCH")) P.match_one_to_one = std::string(m) == "one2one";
     // the terrain plane every robot fits and sends: the one the ANYmal's limits are defined on
     for (auto& r : R)
         if (r.cfg.fit.radius_m > 0) P.terrain_fit = r.cfg.fit;
@@ -503,7 +508,11 @@ int main(int argc, char** argv)
             mo.path[R[r].name] = p;
             mo.value[R[r].name] = (*bv[r])(p);
             mo.lifted[R[r].name] = bv[r]->lifted();
+            mo.own_key[R[r].name] = ag[r]->ownKeys();
+            mo.bundle[R[r].name] = ag[r]->bundle();
+            mo.pathk[R[r].name] = ag[r]->path();
         }
+        for (const auto& k : ks) mo.winner[k] = ag[0]->winner(k);
     }
 
     // ---- team judge (var.py judge, on each mode's own regions; a cell counts once for the team) ----
@@ -605,11 +614,108 @@ int main(int argc, char** argv)
         std::map<std::string, double> vo;
         double gapo;
         judge(mo, oldp, vo, gapo);
+        // old rule without the limit of 3 (CM ext.py oldx): all its own regions, nearest first
+        std::map<std::string, std::vector<int>> olda;
+        {
+            Params Pa = P;
+            for (int r = 0; r < n; ++r) {
+                const auto& rr = mo.res[R[r].name];
+                std::vector<int> mine, all;
+                for (std::size_t k = 0; k < rr.regions.size(); ++k) {
+                    if (!std::isfinite(rr.regions[k].way_m)) continue;
+                    all.push_back(int(k));
+                    const Vector2d c = rr.regions[k].centre;
+                    const double me = (c - at(R[r], tj).head<2>()).norm() / R[r].speed;
+                    bool first = true;
+                    for (int m = 0; m < n; ++m) {
+                        if (m == r) continue;
+                        Vector2d qm = (Test(r, m) * at(R[m], tj).homogeneous()).head<2>();
+                        if ((c - qm).norm() / R[m].speed < me) first = false;
+                    }
+                    if (first) mine.push_back(int(k));
+                }
+                if (mine.empty()) mine = all;
+                std::vector<int> L;
+                int pr = -1;
+                while (!mine.empty()) {
+                    auto it = std::min_element(mine.begin(), mine.end(), [&](int a, int b) {
+                        double da = pr < 0 ? rr.regions[a].way_m : rr.between_m[pr][a];
+                        double db = pr < 0 ? rr.regions[b].way_m : rr.between_m[pr][b];
+                        return da < db;
+                    });
+                    L.push_back(*it);
+                    pr = *it;
+                    mine.erase(it);
+                }
+                olda[R[r].name] = L;
+            }
+            (void)Pa;
+        }
+        // continuation (CM ext.py ext, the same for both rules): the robot that finishes first goes on to the
+        // nearest region nobody holds, until 300 s. A region of robot r is held when half or more of its cells
+        // (common frame) are in regions already on someone's list (robots' region lists differ; no keys here).
+        auto extend = [&](std::map<std::string, std::vector<int>> p) {
+            std::set<std::int64_t> heldc;
+            for (int r = 0; r < n; ++r)
+                for (int k : p[R[r].name]) heldc.insert(mo.common_cells[R[r].name][k].begin(), mo.common_cells[R[r].name][k].end());
+            auto held = [&](int r, int k) {
+                const auto& S = mo.common_cells[R[r].name][k];
+                if (S.empty()) return true;
+                std::size_t c = 0;
+                for (auto x : S) c += heldc.count(x);
+                return 2 * c >= S.size();
+            };
+            while (true) {
+                double bt = kInf, btr = kInf;
+                int br = -1, bk = -1;
+                for (int r = 0; r < n; ++r) {
+                    const auto& rr = mo.res[R[r].name];
+                    double t = 0;
+                    int pr = -1;
+                    for (int k : p[R[r].name]) {
+                        double d = pr < 0 ? rr.regions[k].way_m : rr.between_m[pr][k];
+                        if (!std::isfinite(d)) continue;
+                        t += d / R[r].speed + rr.regions[k].gain_m3 / R[r].rate;
+                        pr = k;
+                    }
+                    if (t >= 300) continue;
+                    for (std::size_t k = 0; k < rr.regions.size(); ++k) {
+                        if (std::find(p[R[r].name].begin(), p[R[r].name].end(), int(k)) != p[R[r].name].end()) continue;
+                        if (held(r, int(k))) continue;
+                        double d = pr < 0 ? rr.regions[k].way_m : rr.between_m[pr][k];
+                        if (!std::isfinite(d)) continue;
+                        double tr = d / R[r].speed;
+                        if (t < bt - 1e-9 || (std::fabs(t - bt) <= 1e-9 && tr < btr)) { bt = t; btr = tr; br = r; bk = int(k); }
+                    }
+                }
+                if (br < 0) break;
+                p[R[br].name].push_back(bk);
+                const auto& S = mo.common_cells[R[br].name][bk];
+                heldc.insert(S.begin(), S.end());
+            }
+            return p;
+        };
+        std::map<std::string, std::map<std::string, double>> vx;
+        for (const auto& np : std::vector<std::pair<std::string, std::map<std::string, std::vector<int>>>>{
+                 {"cbba_cont", extend(mo.path)}, {"old_cont", extend(oldp)}, {"old_all", olda}}) {
+            double g;
+            judge(mo, np.second, vx[np.first], g);
+        }
         o << (firstm ? "" : ",") << "\"" << mode << "\":{\"cbba_ms\":" << num(mo.cbba_ms) << ",\"cbba_msgs\":" << mo.cbba_msgs
           << ",\"cbba_settle_s\":" << num(mo.cbba_settle_s) << ",\"cbba_check\":\"" << mo.cbba_check << "\",\"gap\":" << num(gap);
         for (const auto& kv : v) o << ",\"" << kv.first << "\":" << num(kv.second);
         o << ",\"old\":{\"gap\":" << num(gapo);
         for (const auto& kv : vo) o << ",\"" << kv.first << "\":" << num(kv.second);
+        o << "}";
+        for (const auto& kv : vx) {
+            o << ",\"" << kv.first << "\":{\"v120\":" << num(kv.second.at("v120")) << ",\"v180\":" << num(kv.second.at("v180"))
+              << ",\"v300\":" << num(kv.second.at("v300")) << "}";
+        }
+        o << ",\"winner\":{";
+        {
+            bool f = true;
+            for (const auto& kv : mo.winner) { o << (f ? "" : ",") << "\"" << kv.first << "\":\"" << kv.second << "\""; f = false; }
+        }
         o << "}";
         // the 120 s analysis: the team value with one robot on its old-rule list and the others on CBBA's
         o << ",\"swap_old\":{";
@@ -655,7 +761,32 @@ int main(int argc, char** argv)
             for (std::size_t i = 0; i < mo.path[nm].size(); ++i) o << (i ? "," : "") << mo.path[nm][i];
             o << "],\"old_path\":[";
             for (std::size_t i = 0; i < oldp[nm].size(); ++i) o << (i ? "," : "") << oldp[nm][i];
-            o << "],\"pos\":" << vec2(at(R[r], tj).head<2>()) << ",\"regions\":[";
+            o << "],\"pos\":" << vec2(at(R[r], tj).head<2>()) << ",\"own_key\":[";
+            for (std::size_t i = 0; i < mo.own_key[nm].size(); ++i) o << (i ? "," : "") << "\"" << mo.own_key[nm][i] << "\"";
+            o << "],\"bundle\":[";
+            for (std::size_t i = 0; i < mo.bundle[nm].size(); ++i) o << (i ? "," : "") << "\"" << mo.bundle[nm][i] << "\"";
+            o << "],\"pathk\":[";
+            for (std::size_t i = 0; i < mo.pathk[nm].size(); ++i) o << (i ? "," : "") << "\"" << mo.pathk[nm][i] << "\"";
+            // overlap of each region's cells with every teammate region (common frame): [robot, region, shared cells]
+            o << "],\"ncells\":[";
+            for (std::size_t g = 0; g < mo.common_cells[nm].size(); ++g) o << (g ? "," : "") << mo.common_cells[nm][g].size();
+            o << "],\"overlap\":[";
+            {
+                bool f = true;
+                for (std::size_t g = 0; g < mo.common_cells[nm].size(); ++g)
+                    for (int m = 0; m < n; ++m) {
+                        if (m == r) continue;
+                        const auto& Om = mo.common_cells[R[m].name];
+                        for (std::size_t h2 = 0; h2 < Om.size(); ++h2) {
+                            std::size_t c = 0;
+                            for (auto x : mo.common_cells[nm][g]) c += Om[h2].count(x);
+                            if (!c) continue;
+                            o << (f ? "" : ",") << "[" << g << ",\"" << R[m].name << "\"," << h2 << "," << c << "]";
+                            f = false;
+                        }
+                    }
+            }
+            o << "],\"regions\":[";
             for (std::size_t g = 0; g < rr.regions.size(); ++g) {
                 const Region& G = rr.regions[g];
                 o << (g ? "," : "") << "{\"c\":" << vec2(mo.common_centre[nm][g]) << ",\"c_own\":" << vec2(G.centre) << ",\"gain\":" << num(G.gain_m3)

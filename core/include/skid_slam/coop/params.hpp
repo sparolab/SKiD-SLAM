@@ -35,6 +35,11 @@ struct Params
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer
     int bundle_max = 3;                // ordered list of at most this many regions
+    // region matching between robots (cbba.hpp). true (default since 2026-12-18): one to one, closest pairs within
+    // match_radius_m first, a key never holds two regions of the same robot. false: the first rule (keys by gain
+    // within match_radius_m, every own region to the nearest key): in the replay 46-74 % of a robot's regions shared
+    // a key with another of its own and were never bid on
+    bool match_one_to_one = true;
 
     // grids of the offline test (feas2x.py / feas3x.py / ter.py)
     double cell_m = 0.8;               // coop_known cell (the planners' announced cells)

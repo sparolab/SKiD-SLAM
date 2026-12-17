@@ -2,6 +2,7 @@
 #include "skid_slam/coop/cbba.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -164,23 +165,68 @@ void Agent::recomputeReps()
     std::sort(all.begin(), all.end(), [](const A& a, const A& b) { return a.g != b.g ? a.g > b.g : a.key < b.key; });
     reps_.clear();
     rep_pos_.clear();
-    for (const auto& a : all) {
-        bool far = true;
-        for (const auto& r : reps_)
-            if ((rep_pos_[r] - a.c).norm() <= P_.match_radius_m) { far = false; break; }
-        if (far) { reps_.push_back(a.key); rep_pos_[a.key] = a.c; }
-    }
     own_of_rep_.clear();
-    std::map<std::string, double> best_gain;
-    for (std::size_t i = 0; i < own_.centre.size(); ++i) {
-        std::string key;
-        double bd = P_.match_radius_m + kEps;
-        for (const auto& r : reps_) {
-            double d = (rep_pos_[r] - own_.centre[i]).norm();
-            if (d <= bd) { bd = d; key = r; }
+    own_key_.assign(own_.centre.size(), "");
+    auto ownIndex = [&](const std::string& key) {  // "<name>:<round>:<i>" of this robot -> i
+        if (key.compare(0, name_.size() + 1, name_ + ":") != 0) return -1;
+        return std::stoi(key.substr(key.rfind(':') + 1));
+    };
+    auto robotOf = [](const std::string& key) { return key.substr(0, key.find(':')); };
+    if (P_.match_one_to_one) {
+        // closest pairs of different robots first; two groups join only when they share no robot. The group's key
+        // is its largest-gain member (the first in `all`).
+        std::vector<int> grp(all.size());
+        std::vector<std::set<std::string>> robots(all.size());
+        for (std::size_t i = 0; i < all.size(); ++i) { grp[i] = int(i); robots[i] = {robotOf(all[i].key)}; }
+        std::function<int(int)> find = [&](int i) { return grp[i] == i ? i : grp[i] = find(grp[i]); };
+        struct Pr { double d; std::size_t a, b; };
+        std::vector<Pr> pr;
+        for (std::size_t a = 0; a < all.size(); ++a)
+            for (std::size_t b = a + 1; b < all.size(); ++b) {
+                if (robotOf(all[a].key) == robotOf(all[b].key)) continue;
+                double d = (all[a].c - all[b].c).norm();
+                if (d <= P_.match_radius_m) pr.push_back({d, a, b});
+            }
+        std::sort(pr.begin(), pr.end(), [](const Pr& x, const Pr& y) { return x.d != y.d ? x.d < y.d : (x.a != y.a ? x.a < y.a : x.b < y.b); });
+        for (const auto& q : pr) {
+            int ra = find(int(q.a)), rb = find(int(q.b));
+            if (ra == rb) continue;
+            bool clash = false;
+            for (const auto& r : robots[rb])
+                if (robots[ra].count(r)) clash = true;
+            if (clash) continue;
+            int lo = std::min(ra, rb), hi = std::max(ra, rb);  // lower index = larger gain = the key
+            grp[hi] = lo;
+            robots[lo].insert(robots[hi].begin(), robots[hi].end());
         }
-        if (key.empty()) continue;
-        if (!best_gain.count(key) || own_.gain_m3[i] > best_gain[key]) { best_gain[key] = own_.gain_m3[i]; own_of_rep_[key] = int(i); }
+        for (std::size_t i = 0; i < all.size(); ++i)
+            if (find(int(i)) == int(i)) { reps_.push_back(all[i].key); rep_pos_[all[i].key] = all[i].c; }
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            int o = ownIndex(all[i].key);
+            if (o < 0 || o >= int(own_key_.size())) continue;
+            const std::string& key = all[find(int(i))].key;
+            own_key_[o] = key;
+            own_of_rep_[key] = o;
+        }
+    } else {
+        for (const auto& a : all) {
+            bool far = true;
+            for (const auto& r : reps_)
+                if ((rep_pos_[r] - a.c).norm() <= P_.match_radius_m) { far = false; break; }
+            if (far) { reps_.push_back(a.key); rep_pos_[a.key] = a.c; }
+        }
+        std::map<std::string, double> best_gain;
+        for (std::size_t i = 0; i < own_.centre.size(); ++i) {
+            std::string key;
+            double bd = P_.match_radius_m + kEps;
+            for (const auto& r : reps_) {
+                double d = (rep_pos_[r] - own_.centre[i]).norm();
+                if (d <= bd) { bd = d; key = r; }
+            }
+            if (key.empty()) continue;
+            own_key_[i] = key;
+            if (!best_gain.count(key) || own_.gain_m3[i] > best_gain[key]) { best_gain[key] = own_.gain_m3[i]; own_of_rep_[key] = int(i); }
+        }
     }
     if (!pinned_.empty() && !own_of_rep_.count(pinned_)) {  // the pinned key was merged into another key
         std::string moved;
