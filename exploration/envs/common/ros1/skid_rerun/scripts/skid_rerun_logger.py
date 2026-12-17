@@ -2,13 +2,20 @@
 """Live Rerun visualizer of an exploration run (SKID_RERUN=true), the same script on ROS 1 and on ROS 2 (rospy shim).
 
 Display only: it subscribes, it publishes nothing. Runs with the interpreter of the Rerun environment
-(ros1/tools/setup/setup_rerun.sh). Timeline "sim" = simulated time. Layout (README.md):
-  left, large   the server's map view: each robot's map in its own local frame until the merge server aligns it,
-                then animated into the aligned pose; the maps of aligned robots in one group colour
-  right column  one chase view per robot: Campus terrain, its traversability (or occupancy), planned path, trail,
-                its URDF model posed from TF
-  bottom        RSSI, events, speed, distance, real-time factor
-The recording goes to ~recording (default <run folder>/skid.rrd) and, when ~connect is set, to a live viewer.
+(ros1/tools/setup/setup_rerun.sh). Timeline "sim" = simulated time. The replay viewer's layout
+(skid_rerun/layout.py; ~layout columns | tabs):
+  Team map      each robot's map in its own local frame at the view origin until one robot's own merge
+                (~team_estimate, default robot1: /<robot>/skid/map_merge/state) holds a frame for it, then
+                animated into that estimate and re-placed whenever the robot re-optimises its frames; maps of
+                placed robots in one group colour; trajectories and robot models
+  robotN map    robotN's own map only, in its own frame, followed by a chase camera: trajectory, model, the
+                planner's frontiers (no text), planned path and goal, GBPlanner's local and global graphs and
+                paths (/<robot>/vis/...); analysis layers hidden at start
+  chase column  one chase view per robot: the scene, its traversability (or occupancy), planned path, trail, its
+                URDF model posed from TF
+  plots row     RSSI, events, event log, speed, distance, real-time factor
+No pose graph is drawn (no live source yet). The recording goes to ~recording (default <run folder>/skid.rrd)
+and, when ~connect is set, to a live viewer.
 """
 import json
 import math
@@ -20,19 +27,20 @@ import numpy as np
 import rospy
 from gazebo_msgs.msg import ModelStates
 from grid_map_msgs.msg import GridMap
-from skid_msgs.msg import CommergeMapMergeState, CommergeMapUpdate, CommergeRegistrationResult
+from skid_msgs.msg import CommergeMapMergeState, CommergeMapUpdate
 from nav_msgs.msg import Odometry, Path
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool, String
 from tf2_msgs.msg import TFMessage
+from visualization_msgs.msg import MarkerArray
 
 import rerun as rr
-import rerun.blueprint as rrb
 
-from skid_rerun import colors, frames, grids, models
+from skid_rerun import colors, frames, grids, layout, markers, models
+from skid_rerun.layout import ROBOT_LABEL
+from skid_rerun.team import MergeState, StateEvents, TeamPlacement
 from skid_rerun.tf_tree import TfTree
 
-ROBOT_LABEL = {'scout': 'Scout', 'husky': 'Husky', 'go1': 'Go1', 'anymal_c': 'ANYmal C', 'drone': 'Drone'}
 # Events plot: one lane per kind of event (the legend gives the lane), the point in the colour of the robot
 EVENT_ROW = {'guidance_on': 5.0, 'guidance_off': 5.0, 'hold_on': 4.0, 'hold_off': 4.0, 'joined_team': 3.0,
              'post_join_guidance_ended': 2.0, 'merge_accepted': 1.0, 'merge_rejected': 1.0,
@@ -44,6 +52,9 @@ FLEET_EVENT_COLOR = (236, 236, 236)
 # chase camera, (behind, above, looks ahead of) the robot in m (~chase/ground, ~chase/drone): close, the robot fills
 # the view; the drone flies a few metres up, so further back and higher to keep the ground in the view
 CHASE = {'ground': (5.0, 3.5, 2.0), 'drone': (7.0, 5.0, 2.0)}
+MAP_CHASE = (16.0, 20.0, 4.0)  # robot maps: the same camera, further back and higher (behind, above, ahead m)
+MAP_MODEL_SCALE = 3.0  # robot models in the Team and robot maps drawn 3x (true size in the chase views)
+GOAL_COLOR = (255, 255, 255)
 
 
 def pose_of(p):
@@ -89,6 +100,9 @@ class RobotView:
         self.fixed_logged = False
         self.heading = None  # filtered yaw of the chase camera
         self.chase_up = None  # filtered height of the chase camera above the robot
+        self.map_heading = None  # filtered yaw of the robot map's camera
+        self.planner_logged = {}  # planner layer -> entity paths logged under /<robot>_map
+        self.latest_planner = {}  # planner layer -> MarkerArray not logged yet
 
 
 class Logger:
@@ -109,15 +123,29 @@ class Logger:
                       for kind, value in CHASE.items()}
         self.scene_cell = float(rospy.get_param('~scene_mesh_cell_m', 0.6))
         self.cache_dir = rospy.get_param('~mesh_cache', os.path.expanduser('~/.cache/skid_rerun'))
+        # the Team map is placed by this robot's own merge state (its estimate of every robot frame)
+        self.team_estimate = rospy.get_param('~team_estimate', 'robot1')
+        self.layout = rospy.get_param('~layout', 'columns')
+        # topics with %s = robot: the robot's own map stream (the keyframe adapter's local-frame map updates) and
+        # its own merge state; GBPlanner's MarkerArrays are <planner_ns>vis/...
+        self.map_update_topic = rospy.get_param('~map_update_topic', '/%s/official_keyframe_adapter/unused/map_updates')
+        self.merge_state_topic = rospy.get_param('~merge_state_topic', '/%s/skid/map_merge/state')
+        self.planner_ns = rospy.get_param('~planner_ns', '/%s/')
+        self.planner_period = float(rospy.get_param('~planner_period_s', 1.0))
+        self.planner_segments = int(rospy.get_param('~planner_max_segments', 4000))
+        self.map_chase = [float(v) for v in rospy.get_param('~map_chase', list(MAP_CHASE))]
         self.views = {}
         for robot in self.robots:
             platform = rospy.get_param('~platforms/' + robot, 'scout')
             self.views[robot] = RobotView(robot, platform, rospy.get_param('~traversability/' + robot, 'none'))
-        self.animator = frames.MergeAnimator(self.robots, self.animation)
+        if self.team_estimate not in self.robots:
+            raise ValueError('~team_estimate %r is not one of ~robots %s' % (self.team_estimate, self.robots))
+        self.team = TeamPlacement(self.robots, self.team_estimate, self.animation)
+        self.state_events = StateEvents(self.team_estimate)
         self.lock = threading.Lock()
         self.events = []  # (sim s, kind, robot or '', text)
         self.rssi = []  # (sim s, robot, dbm)
-        self.merge_state = None
+        self.merge_states = []  # (robot, msg) not processed yet
         self._flags = {}
         self.inlet_offsets = {}
         self.last = {}
@@ -149,6 +177,14 @@ class Logger:
         rr.log('/plots/rssi/hold', rr.SeriesLines(colors=[(200, 200, 200)], widths=[1.0], names=['hold -40 dBm']),
                static=True)
         for robot, view in self.views.items():
+            root = '/%s_map' % robot
+            rr.log(root, rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
+            # the robot map's camera, following the robot (no frustum)
+            rr.log(root + '/chase', rr.Pinhole(fov_y=0.9, aspect_ratio=1.6, image_plane_distance=0.2,
+                                               color=[0, 0, 0, 0], line_width=0.0), static=True)
+            rr.log(root + '/frame_axes', rr.Arrows3D(vectors=[[4, 0, 0], [0, 4, 0], [0, 0, 4]],
+                                                     colors=[(230, 60, 60), (60, 230, 60), (60, 90, 240)],
+                                                     radii=[0.12], labels=['%s/map' % robot, '', '']), static=True)
             # the camera of the chase view (wide: the views of the right column are wide)
             rr.log('/world/%s/local/chase' % robot, rr.Pinhole(fov_y=0.9, aspect_ratio=2.4, image_plane_distance=0.2,
                                                                color=[0, 0, 0, 0], line_width=0.0),  # no frustum
@@ -165,35 +201,8 @@ class Logger:
                    static=True)
 
     def _blueprint(self):
-        chase = []
-        for robot in self.robots:
-            view = self.views[robot]
-            # the view looks through /world/<robot>/local/chase (a pinhole camera that follows the robot)
-            controls = rrb.EyeControls3D(kind=rrb.Eye3DKind.FirstPerson,
-                                         tracking_entity='/world/%s/local/chase' % robot)
-            chase.append(rrb.Spatial3DView(
-                origin='/world', name='%s (%s): chase view' % (robot, ROBOT_LABEL.get(view.platform, view.platform)),
-                contents=['+ /world/terrain/**', '+ /world/%s/**' % robot],
-                background=[22, 24, 28], line_grid=rrb.LineGrid3D(visible=False), eye_controls=controls))
-        server = rrb.Spatial3DView(origin='/server', name='Server map (each robot in its own frame until merged)',
-                                   background=[18, 19, 22], line_grid=rrb.LineGrid3D(visible=True, spacing=10.0,
-                                                                                     color=[60, 60, 66, 255]),
-                                   eye_controls=rrb.EyeControls3D(kind=rrb.Eye3DKind.Orbital,
-                                                                  position=[-45.0, -55.0, 55.0],
-                                                                  look_target=[0.0, 0.0, 0.0], eye_up=[0, 0, 1]))
-        plots = rrb.Horizontal(
-            rrb.TimeSeriesView(origin='/plots/rssi', name='RSSI (dBm)'),
-            rrb.TimeSeriesView(origin='/plots/events', name='Events (lane per kind, colour per robot)',
-                               axis_y=rrb.ScalarAxis(range=(-0.5, 5.5), zoom_lock=True)),
-            rrb.TextLogView(origin='/events', name='Event log'),
-            rrb.TimeSeriesView(origin='/plots/speed', name='Speed (m/s)'),
-            rrb.TimeSeriesView(origin='/plots/distance', name='Distance (m)'),
-            rrb.TimeSeriesView(origin='/plots/rtf', name='Real-time factor'))
-        return rrb.Blueprint(
-            rrb.Vertical(rrb.Horizontal(server, rrb.Vertical(*chase), column_shares=[2, 1]), plots,
-                         row_shares=[3, 1]),
-            rrb.TimePanel(timeline='sim', state='collapsed'),
-            collapse_panels=True)
+        platforms = {r: v.platform for r, v in self.views.items()}
+        return layout.blueprint(self.robots, platforms, self.layout, self.team_estimate)
 
     # ------------------------------------------------------------------ subscriptions
     def _subscribe(self):
@@ -227,16 +236,22 @@ class Logger:
                                  queue_size=1, buff_size=1 << 22)
             if view.platform == 'drone':  # the drone's path: aerial navigation, not GBPlanner's topic
                 rospy.Subscriber('/%s/aerial/planned_path' % robot, Path, keep('path'), queue_size=1)
+            # the robot's own map (its local frame) and its own merge (anchor = this robot)
+            rospy.Subscriber(self._topic(self.map_update_topic, robot), CommergeMapUpdate, self._map_update, robot,
+                             queue_size=30, buff_size=1 << 24)
+            rospy.Subscriber(self._topic(self.merge_state_topic, robot), CommergeMapMergeState, self._merge_state,
+                             robot, queue_size=5)
+            # GBPlanner's graphs, paths and analysis markers (in <robot>/map)
+            for topic, layer in markers.PLANNER_TOPICS.items():
+                rospy.Subscriber(self._topic(self.planner_ns, robot) + topic, MarkerArray, keep('planner:' + layer),
+                                 queue_size=1, buff_size=1 << 24)
         rospy.Subscriber('/tf', TFMessage, self._tf, False, queue_size=200)
         rospy.Subscriber('/tf_static', TFMessage, self._tf, True, queue_size=50)
         self._gt = rospy.Subscriber('/gazebo/model_states', ModelStates, self._ground_truth, queue_size=1)
-        rospy.Subscriber('/fleet/commerge_official/map_updates', CommergeMapUpdate, self._map_update,
-                         queue_size=30, buff_size=1 << 24)
-        rospy.Subscriber('/fleet/map_merge/state', CommergeMapMergeState, self._merge_state, queue_size=5)
-        rospy.Subscriber('/fleet/commerge_transport/server/registration_results', CommergeRegistrationResult,
-                         self._registration, queue_size=20)
-        rospy.Subscriber('/fleet/map_merge/registration_locked', Bool, self._flag,
-                         ('', 'verified_joint_map', None), queue_size=2)
+
+    @staticmethod
+    def _topic(pattern, robot):
+        return pattern % robot if '%s' in pattern else pattern
 
     def _event(self, t, kind, robot, text):
         with self.lock:
@@ -265,15 +280,12 @@ class Logger:
             with self.lock:
                 self.rssi.append((t, robot, dbm))
 
-    def _registration(self, msg):
-        kind = 'merge_accepted' if msg.accepted else 'merge_rejected'
-        text = '%s <- %s %s%s' % (msg.target_robot_id, msg.source_robot_id, 'accepted' if msg.accepted else
-                                  'rejected', '' if msg.accepted else ' (%s)' % msg.failure_reason)
-        self._event(stamp(msg.header.stamp) or rospy.get_time(), kind, msg.source_robot_id, text)
-
-    def _merge_state(self, msg):
+    def _merge_state(self, msg, robot):
+        if msg.anchor_robot and msg.anchor_robot != robot:
+            rospy.logwarn_throttle(30.0, '%s: merge state with anchor %s ignored', robot, msg.anchor_robot)
+            return
         with self.lock:
-            self.merge_state = msg
+            self.merge_states.append((robot, msg))
 
     def _odometry(self, msg, view):
         with self.lock:
@@ -322,9 +334,9 @@ class Logger:
         t, local_from_sensor = view.local_from_sensor
         return t, frames.compose(local_from_sensor, sensor_from_root)
 
-    def _map_update(self, msg):
-        view = self.views.get(msg.robot_id)
-        if view is None or msg.cloud.header.frame_id != msg.robot_id + '/map':
+    def _map_update(self, msg, robot):
+        view = self.views[robot]
+        if (msg.robot_id and msg.robot_id != robot) or msg.cloud.header.frame_id.lstrip('/') != robot + '/map':
             return
         points = grids.cloud_xyz([(f.name, f.offset, f.datatype) for f in msg.cloud.fields], msg.cloud.point_step,
                                  msg.cloud.data, msg.cloud.width * msg.cloud.height)
@@ -345,48 +357,59 @@ class Logger:
                 if joint.kind == 'fixed':
                     with self.lock:
                         view.tf.set(robot + '/' + joint.parent, robot + '/' + joint.child, joint.origin)
-            base = '/world/%s/local/model' % robot
-            for k, visual in enumerate(view.model.visuals):
-                path = base + '/' + view.model.entity_path(visual.link)
-                entity = '%s/visual_%d' % (path.rstrip('/'), k)
-                rr.log(entity, rr_transform(visual.origin), static=True)
-                color = None
-                if visual.color:
-                    color = [int(255 * c) for c in visual.color[:3]]
-                if visual.kind == 'mesh':
-                    try:
-                        source = models.resolve_uri(visual.mesh, self._package_path)
-                        glb = self.mesh_cache.glb(source, visual.scale)
-                        rr.log(entity, rr.Asset3D(path=glb), static=True)
-                    except Exception as error:  # a missing mesh leaves that part out, not the run
-                        rospy.logwarn('%s: mesh %s not shown: %s', robot, visual.mesh, error)
-                elif visual.kind == 'box':
-                    rr.log(entity, rr.Boxes3D(sizes=[visual.size], colors=[color or view.color],
-                                              fill_mode='solid'), static=True)
-                elif visual.kind == 'cylinder':
-                    rr.log(entity, rr.Cylinders3D(radii=[visual.size[0]], lengths=[visual.size[1]],
-                                                  colors=[color or view.color], fill_mode='solid'), static=True)
-                elif visual.kind == 'sphere':
-                    rr.log(entity, rr.Ellipsoids3D(half_sizes=[[visual.size[0]] * 3], colors=[color or view.color],
-                                                   fill_mode='solid'), static=True)
-            if view.platform == 'drone':
-                # the URDF has a 0.5 m box and a rotor guard: a quadrotor drawn around it, visible from the chase view
-                arms = [frames.quat_from_rpy(0.0, 0.0, math.pi / 4), frames.quat_from_rpy(0.0, 0.0, -math.pi / 4)]
-                rr.log(base + '/quadrotor/arms', rr.Boxes3D(sizes=[[1.5, 0.1, 0.06]] * 2, quaternions=arms,
-                                                            colors=[view.color], fill_mode='solid'), static=True)
-                rotors = [[x, y, 0.08] for x in (-0.53, 0.53) for y in (-0.53, 0.53)]
-                rr.log(base + '/quadrotor/rotors', rr.Cylinders3D(centers=rotors, radii=[0.3] * 4, lengths=[0.03] * 4,
-                                                                  colors=[(220, 230, 245)], fill_mode='solid'),
-                       static=True)
-            # marker of the robot in the server view
+            self._log_model('/world/%s/local/model' % robot, view)
+            # the Team and robot maps: the same model 3x, its joints at their URDF origins (legs move in the chase
+            # view only)
             label = '%s %s' % (robot, ROBOT_LABEL.get(view.platform, view.platform))
-            rr.log('/server/%s/body/marker' % robot,
-                   rr.Boxes3D(sizes=[[1.0, 0.7, 0.5]], colors=[view.color], fill_mode='solid'), static=True)
-            # the labels one above the other: at the start all robots stand at the view origin
+            for base in ('/server/%s/body/model' % robot, '/%s_map/body/model' % robot):
+                rr.log(base, rr.Transform3D(scale=MAP_MODEL_SCALE), static=True)
+                self._log_model(base, view)
+                for joint in view.model.joints:
+                    rr.log(base + '/' + view.model.entity_path(joint.child), rr_transform(joint.origin), static=True)
+            # the labels one above the other: at the start all robots stand at the Team map's origin
             height = 2.0 + 3.0 * self.robots.index(robot)
             rr.log('/server/%s/body/label' % robot,
                    rr.Points3D([[0.0, 0.0, height]], radii=[-0.1], colors=[view.color], labels=[label],
                                show_labels=True), static=True)
+            rr.log('/%s_map/body/label' % robot,
+                   rr.Points3D([[0.0, 0.0, 2.0]], radii=[-0.1], colors=[view.color], labels=[label],
+                               show_labels=True), static=True)
+
+    def _log_model(self, base, view):
+        """The URDF visuals of a robot under `base` (one entity per link, along the kinematic chain)."""
+        robot = view.id
+        for k, visual in enumerate(view.model.visuals):
+            path = base + '/' + view.model.entity_path(visual.link)
+            entity = '%s/visual_%d' % (path.rstrip('/'), k)
+            rr.log(entity, rr_transform(visual.origin), static=True)
+            color = None
+            if visual.color:
+                color = [int(255 * c) for c in visual.color[:3]]
+            if visual.kind == 'mesh':
+                try:
+                    source = models.resolve_uri(visual.mesh, self._package_path)
+                    glb = self.mesh_cache.glb(source, visual.scale)
+                    rr.log(entity, rr.Asset3D(path=glb), static=True)
+                except Exception as error:  # a missing mesh leaves that part out, not the run
+                    rospy.logwarn('%s: mesh %s not shown: %s', robot, visual.mesh, error)
+            elif visual.kind == 'box':
+                rr.log(entity, rr.Boxes3D(sizes=[visual.size], colors=[color or view.color],
+                                          fill_mode='solid'), static=True)
+            elif visual.kind == 'cylinder':
+                rr.log(entity, rr.Cylinders3D(radii=[visual.size[0]], lengths=[visual.size[1]],
+                                              colors=[color or view.color], fill_mode='solid'), static=True)
+            elif visual.kind == 'sphere':
+                rr.log(entity, rr.Ellipsoids3D(half_sizes=[[visual.size[0]] * 3], colors=[color or view.color],
+                                               fill_mode='solid'), static=True)
+        if view.platform == 'drone':
+            # the URDF has a 0.5 m box and a rotor guard: a quadrotor drawn around it, visible from the chase view
+            arms = [frames.quat_from_rpy(0.0, 0.0, math.pi / 4), frames.quat_from_rpy(0.0, 0.0, -math.pi / 4)]
+            rr.log(base + '/quadrotor/arms', rr.Boxes3D(sizes=[[1.5, 0.1, 0.06]] * 2, quaternions=arms,
+                                                        colors=[view.color], fill_mode='solid'), static=True)
+            rotors = [[x, y, 0.08] for x in (-0.53, 0.53) for y in (-0.53, 0.53)]
+            rr.log(base + '/quadrotor/rotors', rr.Cylinders3D(centers=rotors, radii=[0.3] * 4, lengths=[0.03] * 4,
+                                                              colors=[(220, 230, 245)], fill_mode='solid'),
+                   static=True)
 
     @staticmethod
     def _package_path(package):
@@ -446,19 +469,20 @@ class Logger:
 
     def _log_merge(self, t):
         with self.lock:
-            state, self.merge_state = self.merge_state, None
-        if state is not None:
-            aligned = {}
-            for i, robot in enumerate(state.aligned_robots):
-                if i < len(state.transforms_common_from_local):
-                    aligned[robot] = transform_of(state.transforms_common_from_local[i])
-            for robot in self.animator.update(t, state.anchor_robot, aligned):
-                self._event(t, 'merge_animation', robot, '%s moves to its aligned pose' % robot)
-        moving = any(self.animator.moving(r, t) for r in self.robots)
+            states, self.merge_states = self.merge_states, []
+        for robot, msg in states:
+            poses = [transform_of(x) for x in msg.transforms_common_from_local]
+            state = MergeState.from_lists(robot, msg.aligned_robots[:len(poses)], poses,
+                                          msg.rejected_alignment_count, msg.all_configured_robots_aligned)
+            for kind, who, text in self.state_events.update(state):
+                self._event(t, kind, who, text)
+            for moved in self.team.update(t, state):
+                self._event(t, 'team_placement', moved, '%s placed by %s' % (moved, self.team_estimate))
+        moving = self.team.moving(t)
         if moving or self.due('server_pose', t, 1.0):
             for robot in self.robots:
-                rr.log('/server/%s' % robot, rr_transform(self.animator.pose(robot, t)))
-        map_colors = colors.map_colors(self.robots, lambda r: self.animator.aligned(r, t))
+                rr.log('/server/%s' % robot, rr_transform(self.team.pose(robot, t)))
+        map_colors = colors.map_colors(self.robots, lambda r: self.team.placed(r, t))
         for robot, view in self.views.items():
             if map_colors[robot] != view.map_color:
                 view.map_color = map_colors[robot]
@@ -480,13 +504,20 @@ class Logger:
             if len(fresh):
                 rr.log('/server/%s/map/%d' % (robot, view.map_chunks),
                        rr.Points3D(fresh, radii=[-0.9], colors=[view.map_color or view.color]))  # 0.9 ui points
+                rr.log('/%s_map/map/%d' % (robot, view.map_chunks),
+                       rr.Points3D(fresh, radii=[-0.9], colors=[view.color]))
                 view.map_chunks += 1
         # pose, trail, speed
         pose = self._local_from_root(view)
         if pose is not None and self.due(robot + '/pose', t, self.pose_period):
             stamp_s, local_from_root = pose
             rr.log('/server/%s/body' % robot, rr_transform(local_from_root))
+            rr.log('/%s_map/body' % robot, rr_transform(local_from_root))
             rr.log('/world/%s/local/model' % robot, rr_transform(local_from_root))
+            # the robot map's camera follows the robot as the chase view does, from further back and higher
+            view.map_heading = frames.follow_angle(view.map_heading, frames.yaw_of(local_from_root[1]), 0.08)
+            eye, look = frames.chase_camera(local_from_root[0], view.map_heading, *self.map_chase)
+            rr.log('/%s_map/chase' % robot, rr.Transform3D(translation=eye, quaternion=look))
             # the chase view's camera: behind and above the robot, turning slowly with it
             view.heading = frames.follow_angle(view.heading, frames.yaw_of(local_from_root[1]), 0.08)
             back, up, ahead = self.chase['drone' if view.platform == 'drone' else 'ground']
@@ -508,7 +539,8 @@ class Logger:
                     view.distance += float(np.linalg.norm(position - view.trail[-1]))
                 view.trail.append(position.copy())
                 strip = np.array(view.trail)
-                rr.log('/server/%s/trail' % robot, rr.LineStrips3D([strip], radii=[0.06], colors=[view.color]))
+                rr.log('/server/%s/trail' % robot, rr.LineStrips3D([strip], radii=[0.15], colors=[view.color]))
+                rr.log('/%s_map/trajectory' % robot, rr.LineStrips3D([strip], radii=[0.15], colors=[view.color]))
                 rr.log('/world/%s/local/trail' % robot, rr.LineStrips3D([strip], radii=[0.08],
                                                                         colors=[colors.TRAIL]))
             if self.due(robot + '/speed', t, 0.5):
@@ -540,6 +572,17 @@ class Logger:
                 strip = np.array([[p.pose.position.x, p.pose.position.y, p.pose.position.z] for p in msg.poses])
                 rr.log('/world/%s/local/planned_path' % robot,
                        rr.LineStrips3D([strip], radii=[0.1], colors=[colors.PLANNED_PATH]))
+                rr.log('/%s_map/planner/planned_path' % robot,
+                       rr.LineStrips3D([strip], radii=[0.25], colors=[colors.PLANNED_PATH]))
+                rr.log('/%s_map/planner/goal' % robot, rr.Points3D(strip[-1:], radii=[0.7], colors=[GOAL_COLOR]))
+        # GBPlanner's markers
+        planner = {k.split(':', 1)[1]: m for k, m in latest.items() if k.startswith('planner:')}
+        for layer, msg in planner.items():
+            view.latest_planner[layer] = msg
+        if view.latest_planner and self.due(robot + '/planner', t, self.planner_period):
+            pending, view.latest_planner = view.latest_planner, {}
+            for layer, msg in pending.items():
+                self._log_planner(view, layer, msg)
         # traversability
         if 'grid' in latest and self.due(robot + '/grid', t, self.grid_period):
             self._log_grid(view, latest['grid'])
@@ -551,6 +594,33 @@ class Logger:
                                           msg.data, msg.width * msg.height)
                     pts = grids.voxel_downsample(pts, 0.3)
                     rr.log('/world/%s/local/%s' % (robot, key), rr.Points3D(pts, radii=[0.15], colors=[color]))
+
+    def _log_planner(self, view, layer, msg):
+        """One GBPlanner MarkerArray in the robot map; what the previous array of the layer drew and this one does
+        not is cleared."""
+        root = '/%s_map/' % view.id
+        own = [m for m in msg.markers if m.action == markers.DELETEALL or
+               m.header.frame_id.lstrip('/') in ('', view.id + '/map')]
+        routed = markers.route(layer, markers.convert(own, self.planner_segments))
+        logged = view.planner_logged.get(layer, set())
+        now = set() if routed is markers.CLEARED else set(routed)
+        for path in sorted(logged - now):
+            rr.log(root + path, rr.Clear(recursive=True))
+        if routed is not markers.CLEARED:
+            for path, g in routed.items():
+                frontier = path.startswith(markers.FRONTIER_LAYER + '/')
+                if g.strips:
+                    rr.log(root + path + '/edges', rr.LineStrips3D(g.strips, colors=np.array(g.strip_colors),
+                                                                   radii=g.strip_radii))
+                else:
+                    rr.log(root + path + '/edges', rr.Clear(recursive=False))
+                if g.points:
+                    rr.log(root + path + '/vertices', rr.Points3D(
+                        np.array(g.points), colors=np.array(g.point_colors),
+                        radii=[0.45] if frontier else g.point_radii))
+                else:
+                    rr.log(root + path + '/vertices', rr.Clear(recursive=False))
+        view.planner_logged[layer] = now
 
     def _log_grid(self, view, msg):
         info = msg.info
