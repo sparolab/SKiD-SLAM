@@ -8,3 +8,9 @@
 [submodule "thirdparty/small_gicp"]
 	path = thirdparty/small_gicp
 	url = https://github.com/koide3/small_gicp.git
+[submodule "thirdparty/InLiER"]
+	path = thirdparty/InLiER
+	url = https://github.com/LTU-RAI/InLiER.git
+[submodule "thirdparty/Commerge"]
+	path = thirdparty/Commerge
+	url = https://github.com/sparolab/Commerge.git
