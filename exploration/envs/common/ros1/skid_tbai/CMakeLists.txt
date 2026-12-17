@@ -41,5 +41,5 @@ install(TARGETS skid_tbai_joint_controller skid_tbai_state skid_tbai_contact
         LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION})
 install(FILES controller_plugins.xml DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
 install(DIRECTORY config DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
-catkin_install_python(PROGRAMS scripts/tbai_supervisor.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
+catkin_install_python(PROGRAMS scripts/tbai_supervisor.py scripts/twist_log.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(PROGRAMS scripts/tbai_env.sh DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})

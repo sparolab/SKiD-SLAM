@@ -224,6 +224,8 @@
 #                            (SKID_ANYMAL_TILT_SLOW_DEG) is then off by default, and ART's slope limits default
 #                            to this controller's: 10 deg across, 12 deg along, plane radius 0.75 m
 #                            (SKID_ART_SLOPE_*; reasons in launch/include/robot.launch)
+# SKID_TBAI_TWIST=on          tbai: commanded vs measured base twist at 5 Hz to <run folder>/tbai_twist.jsonl (logging only;
+#                            default off; SKID_TBAI_TWIST_LOG=<file> sets the file)
 # SKID_TBAI_FALL_LOG          tbai: file with one JSON line per fall (default <run folder>/tbai_falls.jsonl). A fall is
 #                            recovered (nodes restarted, robot set upright where it lies) and stays a fall
 # SKID_COMPARE_LOCAL_GRAPH=true  run one read-only independent shadow graph;
@@ -545,6 +547,7 @@ case "${SKID_ANYMAL_CONTROLLER:-champ}" in
 esac
 mkdir -p "$OUT"; RUN=$(mktemp -d "$OUT/anchor_run_XXXXXX"); echo "$RUN" > "$LAST"
 [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] && export SKID_TBAI_FALL_LOG=${SKID_TBAI_FALL_LOG:-$RUN/tbai_falls.jsonl}
+[ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] && [ "${SKID_TBAI_TWIST:-off}" = on ] && export SKID_TBAI_TWIST_LOG=${SKID_TBAI_TWIST_LOG:-$RUN/tbai_twist.jsonl}
 export ROS_LOG_DIR=$RUN/ros_logs
 export SKID_SCENE_RUN_ID=$RUN
 LAUNCH=0

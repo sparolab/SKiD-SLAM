@@ -49,6 +49,12 @@
       <!-- SKID_TBAI_FALL_LOG: file that gets one JSON line per fall (a recovered fall is still a fall) -->
       <param name="fall_log" value="$(optenv SKID_TBAI_FALL_LOG -)"/>
     </node>
+    <!-- SKID_TBAI_TWIST_LOG=<file> (default -: off): commanded vs measured base twist at 5 Hz (logging only) -->
+    <node unless="$(eval optenv('SKID_TBAI_TWIST_LOG', '-') in ['-', ''])" name="twist_log" pkg="skid_tbai"
+          type="twist_log.py" output="screen">
+      <param name="robot" value="$(arg robot)"/>
+      <param name="file" value="$(optenv SKID_TBAI_TWIST_LOG -)"/>
+    </node>
   </group>
   <!-- Only ros_control publishes measured joint states in simulation. -->
   <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" output="screen" required="true">
