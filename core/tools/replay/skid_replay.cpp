@@ -152,9 +152,13 @@ Settings parse(int argc, char** argv)
 
 // ------------------------------------------------------------------------------------------------ GT placement
 // A robot's local map in the world: SE(2) of GT * inverse odometry at the first record with both, z offset alike.
+// Placement for the replay itself (link RSSI, anchor levels) only, NOT for evaluation: GT is the model base and the
+// odometry the LiDAR reference, so this leaves out the LiDAR mount (ANYmal 0.25 m ahead). Merge errors are evaluated
+// in the LiDAR frame from the raw records kept here (origins.json gt_t0 / odom_t0) by eval_frames.py / merge_eval.py.
 struct Origin
 {
     double x = 0, y = 0, yaw = 0, dz = 0, t = 0;
+    double gt[6] = {0, 0, 0, 0, 0, 0}, odom[6] = {0, 0, 0, 0, 0, 0};  // the records used (x y z, roll pitch yaw deg)
     bool known = false;
     Eigen::Vector3d apply(const Eigen::Vector3d& p) const
     {
@@ -190,6 +194,10 @@ std::map<std::string, Origin> readOrigins(const std::string& path, const std::ve
             o.y = g[1].asDouble() - (s * l[0].asDouble() + c * l[1].asDouble());
             o.dz = g[2].asDouble() - l[2].asDouble();
             o.t = r["t"].asDouble();
+            for (int i = 0; i < 6; ++i) {
+                o.gt[i] = g[i].asDouble();
+                o.odom[i] = l[i].asDouble();
+            }
             o.known = true;
             out[robot] = o;
         }
@@ -432,6 +440,10 @@ int main(int argc, char** argv)
         Json::Value o;
         for (const auto& [id, org] : origins) {
             o[id]["x"] = org.x; o[id]["y"] = org.y; o[id]["yaw_rad"] = org.yaw; o[id]["dz"] = org.dz; o[id]["t"] = org.t;
+            for (int i = 0; i < 6; ++i) {  // for evaluation in the LiDAR frame (eval_frames.py)
+                o[id]["gt_t0"].append(org.gt[i]);
+                o[id]["odom_t0"].append(org.odom[i]);
+            }
             o[id]["fusion_name"] = robots[id].merge->fusionName();
             o[id]["keyframes"] = Json::UInt64(robots[id].keyframes.size());
         }
