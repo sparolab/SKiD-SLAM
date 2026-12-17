@@ -13,6 +13,15 @@ namespace coop {
 
 // The design's fixed numbers (first guesses: keep them fixed, do not tune per scene; ask before changing) and the
 // grid sizes of the offline feasibility test they were checked with.
+// ART's terrain plane (exploration/patches/art_planner.patch, estimateSlope), the measure behind the ANYmal's slope
+// limits: fitted by each robot on its own 0.2 m ground cells, sent per 0.4 m cell. radius_m 0: no gradient is fitted.
+struct SlopeFit
+{
+    double radius_m = 0.0;        // robot.launch slope_fit_radius_m (tbai)
+    double off_plane_m = 0.0;     // art_planner.patch fit_object_m: cells this far off the plane are refitted out
+    double min_radius_m = 0.0;    // footprint radius (torso length + width) / 4 (art_planner.yaml): min-cell rule
+};
+
 struct Params
 {
     // fixed by the design
@@ -33,6 +42,8 @@ struct Params
     double terrain_cell_m = 0.2;       // height grid of the robot's own clouds
     double terrain_resend_m = 0.03;    // a terrain cell is sent again when ground or step moved this far from the
                                        // value last sent (Coauthor Manager 2026-12-18)
+    double terrain_resend_grad = 0.04; // ... or its gradient (dz/dx or dz/dy) this far (3 cm over the 0.75 m radius)
+    SlopeFit terrain_fit;              // set from the ANYmal's config (readRobotConfig: fit); default none
     double pad_m = 24.0;               // the map grid reaches this far beyond the known cells
     double band_cells = 3;             // columns are judged on this many cells above the ground cell
     double terrain_radius_m = 12.0;    // own scan points used for terrain up to this range
@@ -62,10 +73,20 @@ struct SensorModel
 // What ground the robot can take.
 struct Body
 {
+    enum class Slope { kPlane, kEdge };
     bool air = false;                   // drone: known free space at flight height
     double step_m = 0.15;               // highest step (obstacle height)
+    // kPlane (ANYmal, ART's SlopeMotionValidator): the sender's terrain plane at both ends of an edge, its slope
+    //   along and across the motion against along_deg / across_deg; within start_free_m of the robot at most
+    //   start_free_max_deg both ways (leaving steep ground)
+    // kEdge (GBPlanner's getProjectedEdgeStatus, max_inclination): rise over run between the edge's ground points
+    //   (spacing 2 x the map voxel: edge_spacing_m) against along_deg; nothing across (across_deg 90)
+    Slope slope = Slope::kEdge;
     double along_deg = 25.0;            // steepest slope along the motion
-    double across_deg = 25.0;           // steepest slope across the motion
+    double across_deg = 90.0;           // steepest slope across the motion
+    double start_free_m = 0.0;
+    double start_free_max_deg = 0.0;
+    double edge_spacing_m = 0.4;
     double half_width_m = 0.47;         // obstacles are inflated by this
     // same or stricter limits than `o`: ground o has driven over is passable for this robot (never for a drone)
     bool atLeastAsStrictAs(const Body& o) const
@@ -81,15 +102,21 @@ struct RobotConfig
     SensorModel sensor;
     Body body;
     bool limit_first_region = false;    // ANYmal: first region within Params::first_limit_s (lifted if none)
+    SlopeFit fit;                       // slope: plane: the terrain plane its limits are defined on
 };
 
 // SensorParams of the first entry of sensor_list in a gbplanner_config.yaml (fov / max_range; rad(...) expressions of
 // pi as the planner configs write them). Throws std::runtime_error when the file or the entries are missing.
 SensorModel readGbplannerSensor(const std::string& path);
 
-// A coop robot file (flat "key: value" lines, '#' comments):
-//   platform, planner_config (path relative to this file), air, step_m, along_deg, across_deg, half_width_m,
-//   limit_first_region. The sensor is read from planner_config. Throws std::runtime_error.
+// A coop robot file (flat "key: value" lines, '#' comments; paths relative to this file):
+//   platform, planner_config, air, step_m, half_width_m, limit_first_region, slope (plane | edge).
+//   slope: edge  along_deg = planner_config max_inclination, edge_spacing_m = 2 x tsdf_voxel_size of
+//                voxblox_config.yaml beside it
+//   slope: plane art_launch (robot.launch: the tbai defaults of slope_along_deg, slope_cross_deg, slope_fit_radius_m,
+//                slope_start_free_max_deg), art_planner (art_planner.yaml: start_free_m, torso length / width),
+//                art_patch (art_planner.patch: fit_object_m default)
+// The sensor is read from planner_config. Throws std::runtime_error.
 RobotConfig readRobotConfig(const std::string& path);
 
 }  // namespace coop

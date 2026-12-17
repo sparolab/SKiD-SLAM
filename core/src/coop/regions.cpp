@@ -168,16 +168,28 @@ struct RegionPlanner::World
         int x = int(std::floor((p.x() - lo.x()) / h)), y = int(std::floor((p.y() - lo.y()) / h));
         return (x < 0 || y < 0 || x >= px || y >= py) ? -1 : x * py + y;
     }
+    Body::Slope slope_kind = Body::Slope::kEdge;
+    double tan_start = 0, h_path = 0.4, start_free_m = 0;
+    Eigen::Vector2d start = Eigen::Vector2d::Zero();
+    std::vector<std::uint8_t> near_start;  // path nodes within start_free_m of the robot (kPlane)
+    // dx, dy: the edge in path cells (8-connected neighbours)
     bool edgeOk(int a, int b, double dx, double dy) const
     {
         if (air) return true;
         double n = std::hypot(dx, dy);
+        if (slope_kind == Body::Slope::kEdge) {
+            // GBPlanner: rise over run between the ground points of the edge (spacing 2 x voxel = one path cell);
+            // only between ground of the same robot (never a slope from two robots' heights)
+            if (tsrc[a] < 0 || tsrc[a] != tsrc[b] || !std::isfinite(tg[a]) || !std::isfinite(tg[b])) return true;
+            return std::fabs(tg[b] - tg[a]) <= tan_along * n * h_path + 1e-6;
+        }
         dx /= n;
         dy /= n;
         for (int k : {a, b}) {
-            if (!slope_ok[k]) continue;
+            if (!slope_ok[k]) continue;  // no plane (too few cells): the step check only
+            const double ta = near_start[k] ? tan_start : tan_along, tc = near_start[k] ? tan_start : tan_across;
             double al = gx[k] * dx + gy[k] * dy, ac = -gx[k] * dy + gy[k] * dx;
-            if (std::fabs(al) > tan_along || std::fabs(ac) > tan_across) return false;
+            if (std::fabs(al) > ta || std::fabs(ac) > tc) return false;
         }
         return true;
     }
@@ -355,6 +367,7 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
     const int np = w.px * w.py;
     std::vector<float> tg(np, std::numeric_limits<float>::quiet_NaN()), tst(np, 0);
     std::vector<int> tsrc(np, -1);  // 0 own, m + 1 teammate m
+    std::vector<float> tgx(np, std::numeric_limits<float>::quiet_NaN()), tgy = tgx;  // the sender's plane
     const int oxp = int(std::lround(w.lo.x() / h)), oyp = int(std::lround(w.lo.y() / h));
     if (s.own_terrain)
         for (const auto& kv : *s.own_terrain) {
@@ -364,6 +377,8 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
             tg[k] = kv.second.ground;
             tst[k] = kv.second.step;
             tsrc[k] = 0;
+            tgx[k] = kv.second.gx;
+            tgy[k] = kv.second.gy;
         }
     for (std::size_t m = 0; m < s.mates.size(); ++m) {
         const Mate& mt = s.mates[m];
@@ -377,11 +392,21 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
             if (x < 0 || y < 0 || x >= w.px || y >= w.py) continue;
             int k = x * w.py + y;
             if (tsrc[k] == 0) continue;  // own cells win
+            // the gradient turns with the sender's frame: z = g_m . p_m = (R g_m) . p_own + c
+            Eigen::Vector2d g = T.block<2, 2>(0, 0) * Eigen::Vector2d(kv.second.gx, kv.second.gy);
             if (tsrc[k] < 0) {
                 tg[k] = float(p.z());
                 tst[k] = kv.second.step;
                 tsrc[k] = int(m) + 1;
+                tgx[k] = float(g.x());
+                tgy[k] = float(g.y());
             } else {
+                // two cells of one sender (or of two) in one node: the steeper plane
+                if (kv.second.hasGradient() &&
+                    (!std::isfinite(tgx[k]) || g.squaredNorm() > double(tgx[k]) * tgx[k] + double(tgy[k]) * tgy[k])) {
+                    tgx[k] = float(g.x());
+                    tgy[k] = float(g.y());
+                }
                 tst[k] = std::max(tst[k], kv.second.step);  // steps only from senders, never from two heights
                 if (tsrc[k] == int(m) + 1) tg[k] = std::min(tg[k], float(p.z()));
             }
@@ -404,35 +429,28 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
                     }
             }
     }
-    // ground gradient: plane through the cells of the SAME source within 5 x 5 (at least 70 % of them)
+    // ground gradient: the sender's own plane (ART's fit on its 0.2 m cells, TerrainCell::gx/gy); none: step only
     w.gx.assign(np, 0);
     w.gy.assign(np, 0);
     w.slope_ok.assign(np, 0);
+    w.near_start.assign(np, 0);
     if (!B.air)
-        for (int x = 0; x < w.px; ++x)
-            for (int y = 0; y < w.py; ++y) {
-                int k = x * w.py + y;
-                if (tsrc[k] < 0) continue;
-                Eigen::Matrix3d A = Eigen::Matrix3d::Zero();
-                Eigen::Vector3d r = Eigen::Vector3d::Zero();
-                int n = 0;
-                for (int a = -2; a <= 2; ++a)
-                    for (int b = -2; b <= 2; ++b) {
-                        int u = x + a, v = y + b;
-                        if (u < 0 || v < 0 || u >= w.px || v >= w.py) continue;
-                        int j = u * w.py + v;
-                        if (tsrc[j] != tsrc[k]) continue;
-                        Eigen::Vector3d f(1, a * h, b * h);
-                        A += f * f.transpose();
-                        r += f * tg[j];
-                        ++n;
-                    }
-                if (n < 18) continue;
-                Eigen::Vector3d sol = A.ldlt().solve(r);
-                w.gx[k] = float(sol[1]);
-                w.gy[k] = float(sol[2]);
-                w.slope_ok[k] = 1;
+        for (int k = 0; k < np; ++k) {
+            if (tsrc[k] < 0 || !std::isfinite(tgx[k]) || !std::isfinite(tgy[k])) continue;
+            w.gx[k] = tgx[k];
+            w.gy[k] = tgy[k];
+            w.slope_ok[k] = 1;
+        }
+    if (!B.air && B.slope == Body::Slope::kPlane && B.start_free_m > 0) {
+        const int rr = int(std::ceil(B.start_free_m / h)) + 1;
+        const int x0 = int(std::floor((s.pos.x() - w.lo.x()) / h)), y0 = int(std::floor((s.pos.y() - w.lo.y()) / h));
+        for (int x = x0 - rr; x <= x0 + rr; ++x)
+            for (int y = y0 - rr; y <= y0 + rr; ++y) {
+                if (x < 0 || y < 0 || x >= w.px || y >= w.py) continue;
+                Eigen::Vector2d c(w.lo.x() + (x + 0.5) * h, w.lo.y() + (y + 0.5) * h);
+                if ((c - s.pos.head<2>()).norm() <= B.start_free_m) w.near_start[x * w.py + y] = 1;
             }
+    }
     res.timing.terrain_ms = ms(t0);
 
     // ---- ground per column and band features ---------------------------------------------------------------
@@ -563,7 +581,10 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         }
     }
     w.tan_along = std::tan(B.along_deg * M_PI / 180.0);
-    w.tan_across = std::tan(B.across_deg * M_PI / 180.0);
+    w.tan_across = std::tan(std::min(B.across_deg, 89.9) * M_PI / 180.0);
+    w.tan_start = std::tan(B.start_free_max_deg * M_PI / 180.0);
+    w.slope_kind = B.slope;
+    w.h_path = P_.path_cell_m;
     w.air = B.air;
     auto edge_ok = [&](int a, int b, double dx, double dy) { return w.edgeOk(a, b, dx, dy); };
     // edges between path nodes (8-connected); slope checked per edge

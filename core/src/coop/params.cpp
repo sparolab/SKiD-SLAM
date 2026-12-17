@@ -43,6 +43,51 @@ double radExprToDeg(std::string e)
     return std::stod(e) * 180.0 / M_PI;
 }
 
+std::string slurp(const std::string& path)
+{
+    std::ifstream f(path);
+    if (!f) throw std::runtime_error("coop: cannot open " + path);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
+double match(const std::string& text, const std::string& rx, const std::string& what)
+{
+    std::smatch m;
+    if (!std::regex_search(text, m, std::regex(rx))) throw std::runtime_error("coop: " + what + " not found");
+    return std::stod(m[1].str());
+}
+
+// the tbai default of a robot.launch slope argument: optenv('SKID_ART_SLOPE_<NAME>', '<value>' if ...
+double launchDefault(const std::string& launch, const std::string& env)
+{
+    return match(launch, "optenv\\('" + env + "',\\s*'([0-9.]+)'", env + " default in robot.launch");
+}
+
+// "key: value" under the first "<block>:" of a yaml file (indentation only)
+double yamlValue(const std::string& path, const std::string& block, const std::string& key)
+{
+    std::ifstream f(path);
+    if (!f) throw std::runtime_error("coop: cannot open " + path);
+    bool in = block.empty();
+    int bi = -1;
+    for (std::string l; std::getline(f, l);) {
+        std::string c = stripComment(l), t = trim(c);
+        if (t.empty()) continue;
+        if (!in) {
+            if (t == block + ":") { in = true; bi = indent(c); }
+            continue;
+        }
+        if (bi >= 0 && indent(c) <= bi) break;
+        if (t.rfind(key + ":", 0) == 0) {
+            std::string v = trim(t.substr(key.size() + 1));
+            return v.rfind("rad(", 0) == 0 ? radExprToDeg(v) : std::stod(v);
+        }
+    }
+    throw std::runtime_error("coop: " + (block.empty() ? "" : block + ".") + key + " not in " + path);
+}
+
 }  // namespace
 
 SensorModel readGbplannerSensor(const std::string& path)
@@ -125,21 +170,42 @@ RobotConfig readRobotConfig(const std::string& path)
         auto it = kv.find(k);
         return it != kv.end() && (it->second == "true" || it->second == "True" || it->second == "1");
     };
+    const auto sl = path.find_last_of('/');
+    const std::string dir = sl == std::string::npos ? std::string(".") : path.substr(0, sl);
+    auto rel = [&](const std::string& k) {
+        std::string p = need(k);
+        return (!p.empty() && p[0] == '/') ? p : dir + "/" + p;
+    };
     RobotConfig c;
     c.platform = need("platform");
     c.body.air = boolean("air");
+    const std::string pc = rel("planner_config");
     if (!c.body.air) {
         c.body.step_m = std::stod(need("step_m"));
-        c.body.along_deg = std::stod(need("along_deg"));
-        c.body.across_deg = std::stod(need("across_deg"));
         c.body.half_width_m = std::stod(need("half_width_m"));
+        const std::string sl = need("slope");
+        if (sl == "edge") {
+            c.body.slope = Body::Slope::kEdge;
+            c.body.along_deg = yamlValue(pc, "PlanningParams", "max_inclination");
+            c.body.across_deg = 90.0;
+            const std::string vb = pc.substr(0, pc.find_last_of('/')) + "/voxblox_config.yaml";
+            c.body.edge_spacing_m = 2.0 * yamlValue(vb, "", "tsdf_voxel_size");
+        } else if (sl == "plane") {
+            c.body.slope = Body::Slope::kPlane;
+            const std::string L = slurp(rel("art_launch"));
+            c.body.along_deg = launchDefault(L, "SKID_ART_SLOPE_ALONG_DEG");
+            c.body.across_deg = launchDefault(L, "SKID_ART_SLOPE_CROSS_DEG");
+            c.body.start_free_max_deg = launchDefault(L, "SKID_ART_SLOPE_START_FREE_MAX_DEG");
+            c.fit.radius_m = launchDefault(L, "SKID_ART_SLOPE_FIT_RADIUS_M");
+            const std::string ap = rel("art_planner");
+            c.body.start_free_m = yamlValue(ap, "slope", "start_free_m");
+            c.fit.min_radius_m = (yamlValue(ap, "torso", "length") + yamlValue(ap, "torso", "width")) * 0.25;
+            c.fit.off_plane_m = match(slurp(rel("art_patch")), "fit_object_m\\{([0-9.]+)\\}", "fit_object_m in art_planner.patch");
+        } else {
+            throw std::runtime_error("coop: slope must be plane or edge in " + path);
+        }
     }
     c.limit_first_region = boolean("limit_first_region");
-    std::string pc = need("planner_config");
-    if (!pc.empty() && pc[0] != '/') {
-        auto s = path.find_last_of('/');
-        pc = (s == std::string::npos ? std::string(".") : path.substr(0, s)) + "/" + pc;
-    }
     c.sensor = readGbplannerSensor(pc);
     return c;
 }

@@ -196,6 +196,9 @@ int main(int argc, char** argv)
         r.kfs = readKfdump(run + "/keyframes/" + r.name + ".kfdump");
         if (r.cells_tj.empty() || r.kfs.empty() || r.track.empty()) { std::cerr << "empty input of " << r.name << "\n"; return 1; }
     }
+    // the terrain plane every robot fits and sends: the one the ANYmal's limits are defined on
+    for (auto& r : R)
+        if (r.cfg.fit.radius_m > 0) P.terrain_fit = r.cfg.fit;
     const int n = 3;
     auto Test = [&](int a, int b) { Matrix4d T = R[a].Test.inverse() * R[b].Test; return T; };    // a <- b
     auto Ttrue = [&](int a, int b) { Matrix4d T = R[a].Ttrue.inverse() * R[b].Ttrue; return T; };
@@ -429,7 +432,6 @@ int main(int argc, char** argv)
             } else {
                 res = pl->plan(s);
             }
-            if (mode == "layer" && R[r].platform == "anymal_c") slope_json = slopeAnalysis(r, s, *pl, res);
             plan_ms[mode][R[r].name] = {res.timing.map_ms, res.timing.terrain_ms, res.timing.graph_ms, res.timing.regions_ms,
                                         res.timing.gain_ms, res.timing.ways_ms};
             auto& cc = mo.common_cells[R[r].name];
@@ -609,7 +611,18 @@ int main(int argc, char** argv)
         o << ",\"old\":{\"gap\":" << num(gapo);
         for (const auto& kv : vo) o << ",\"" << kv.first << "\":" << num(kv.second);
         o << "}";
-        if (mode == "layer") o << ",\"slope\":" << slope_json;
+        // the 120 s analysis: the team value with one robot on its old-rule list and the others on CBBA's
+        o << ",\"swap_old\":{";
+        for (int r = 0; r < n; ++r) {
+            auto mix = mo.path;
+            mix[R[r].name] = oldp[R[r].name];
+            std::map<std::string, double> vm;
+            double gm;
+            judge(mo, mix, vm, gm);
+            o << (r ? "," : "") << "\"" << R[r].name << "\":{\"v120\":" << num(vm["v120"]) << ",\"v180\":" << num(vm["v180"])
+              << ",\"v300\":" << num(vm["v300"]) << "}";
+        }
+        o << "}";
         o << ",\"robots\":{";
         firstm = false;
         for (int r = 0; r < n; ++r) {
@@ -640,10 +653,12 @@ int main(int argc, char** argv)
             o << "],\"groups\":" << rr.frontier_groups << ",\"parts\":" << rr.split_regions << ",\"dropped\":" << rr.dropped
               << ",\"lifted\":" << (mo.lifted[nm] ? "true" : "false") << ",\"value\":" << num(mo.value[nm]) << ",\"path\":[";
             for (std::size_t i = 0; i < mo.path[nm].size(); ++i) o << (i ? "," : "") << mo.path[nm][i];
-            o << "],\"regions\":[";
+            o << "],\"old_path\":[";
+            for (std::size_t i = 0; i < oldp[nm].size(); ++i) o << (i ? "," : "") << oldp[nm][i];
+            o << "],\"pos\":" << vec2(at(R[r], tj).head<2>()) << ",\"regions\":[";
             for (std::size_t g = 0; g < rr.regions.size(); ++g) {
                 const Region& G = rr.regions[g];
-                o << (g ? "," : "") << "{\"c\":" << vec2(mo.common_centre[nm][g]) << ",\"gain\":" << num(G.gain_m3)
+                o << (g ? "," : "") << "{\"c\":" << vec2(mo.common_centre[nm][g]) << ",\"c_own\":" << vec2(G.centre) << ",\"gain\":" << num(G.gain_m3)
                   << ",\"way\":" << num(G.way_m) << ",\"coarse\":" << (G.way_coarse ? 1 : 0) << ",\"mate_terrain\":" << (G.way_mate_terrain ? 1 : 0);
                 // ways to this region's frontier under every mode (the same grid)
                 o << ",\"way_in\":{";

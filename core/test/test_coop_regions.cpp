@@ -40,6 +40,9 @@ TerrainCells flatLayer(double x0, double x1, double y0, double y1, double step =
             double x = (ix + 0.5) * 0.4, y = (iy + 0.5) * 0.4;
             TerrainCell t;
             t.ground = z ? float(z(x, y)) : 0.f;
+            // the sender's plane: the gradient of z (central difference over a cell)
+            t.gx = z ? float((z(x + 0.2, y) - z(x - 0.2, y)) / 0.4) : 0.f;
+            t.gy = z ? float((z(x, y + 0.2) - z(x, y - 0.2)) / 0.4) : 0.f;
             t.step = (bump && bump(x, y)) ? float(step) : 0.f;
             c[cellKey(ix, iy)] = t;
         }
@@ -62,6 +65,18 @@ TEST(CoopConfig, ReadsTheRobotsSensorsAndLimits)
     EXPECT_NEAR(a.body.step_m, 0.10, 1e-9);
     EXPECT_NEAR(a.body.along_deg, 12, 1e-9);
     EXPECT_NEAR(a.body.across_deg, 10, 1e-9);
+    // read from robot.launch / art_planner.yaml / art_planner.patch, not from the coop file
+    EXPECT_TRUE(a.body.slope == Body::Slope::kPlane);
+    EXPECT_NEAR(a.fit.radius_m, 0.75, 1e-9);
+    EXPECT_NEAR(a.fit.off_plane_m, 0.10, 1e-9);
+    EXPECT_NEAR(a.fit.min_radius_m, (1.30 + 0.90) / 4, 1e-9);
+    EXPECT_NEAR(a.body.start_free_m, 1.3, 1e-9);
+    EXPECT_NEAR(a.body.start_free_max_deg, 15, 1e-9);
+    // the Scout: GBPlanner's max_inclination along the edge, nothing across, points 2 x 0.2 m voxel apart
+    EXPECT_TRUE(s.body.slope == Body::Slope::kEdge);
+    EXPECT_NEAR(s.body.along_deg, 25, 1e-9);
+    EXPECT_NEAR(s.body.across_deg, 90, 1e-9);
+    EXPECT_NEAR(s.body.edge_spacing_m, 0.4, 1e-9);
     EXPECT_TRUE(a.limit_first_region);
     EXPECT_FALSE(s.limit_first_region);
     // the ANYmal's ground is the Scout's, not the reverse; the drone's never
@@ -100,7 +115,7 @@ TEST(CoopTerrain, StepIsTheObstacleHeightAndSurvivesTheWire)
         EXPECT_NEAR(back.at(kv.first).ground, kv.second.ground, 0.006);
         EXPECT_NEAR(back.at(kv.first).step, kv.second.step, 0.006);
     }
-    EXPECT_LT(b.size(), 3.5 * ch.size() + 64);  // about 3 bytes a cell
+    EXPECT_LT(b.size(), 5.5 * ch.size() + 64);  // about 5 bytes a cell (ground 2, step 1, gradient 2)
     b.pop_back();
     EXPECT_THROW(decodeTerrain(b), std::runtime_error);
 }
@@ -213,27 +228,31 @@ TEST(CoopRegions, TeammatesTerrainStepsMeetEachBodysOwnLimit)
 }
 
 namespace {
-// a ramp rising `deg` along x from x = 8 m; does a body reach the top (x 30 m)?
-bool reachesTop(const RobotConfig& cfg, double deg)
+// ground z(x, y); does a body starting at (4, 20) reach x = 30 m?
+bool reachesTop(const RobotConfig& cfg, std::function<double(double, double)> zf)
 {
     Params P;
-    const double t = std::tan(deg * M_PI / 180);
-    auto rampz = [&](double x, double) { return x > 8 ? (x - 8) * t : 0.0; };
     std::vector<KnownCell> cells;
     for (double x = 0.4; x < 40; x += 0.8)
         for (double y = 0.4; y < 40; y += 0.8) {
-            double g = rampz(x, y);
+            double g = zf(x, y);
             cells.push_back({float(x), float(y), float(g - 0.4), -0.8f});
             for (double z = 0.4; z < 3.2; z += 0.8) cells.push_back({float(x), float(y), float(g + z), 0.8f});
         }
-    TerrainCells own = flatLayer(0, 40, 0, 40, 0, nullptr, rampz);
+    TerrainCells own = flatLayer(0, 40, 0, 40, 0, nullptr, zf);
     Snapshot s;
-    s.pos = {4, 20, 0.8};
+    s.pos = {4, 20, zf(4, 20) + 0.8};
     s.own_cells = &cells;
     s.own_terrain = &own;
     RegionPlanner pl(P, cfg);
     pl.plan(s);
     return (pl.nodeAt({30, 20}) & 2) != 0;
+}
+// a ramp rising `deg` along x from x = 8 m
+bool reachesTop(const RobotConfig& cfg, double deg)
+{
+    const double t = std::tan(deg * M_PI / 180);
+    return reachesTop(cfg, [t](double x, double) { return x > 8 ? (x - 8) * t : 0.0; });
 }
 }  // namespace
 
@@ -246,7 +265,96 @@ TEST(CoopRegions, SlopeIsCheckedAlongAndAcrossTheMotion)
     RobotConfig wide = a;
     wide.body.across_deg = 12;  // the same diagonal is within 12 / 12
     EXPECT_TRUE(reachesTop(wide, 15));
-    EXPECT_TRUE(reachesTop(scout(), 20));
+}
+
+TEST(CoopRegions, ScoutChecksTheRiseAlongTheEdgeOnly)
+{
+    RobotConfig s = scout();  // 25 deg along (GBPlanner max_inclination), nothing across
+    EXPECT_TRUE(reachesTop(s, 20));
+    // 30 deg: straight up rises 30 deg per edge, a diagonal edge 22.2 deg: GBPlanner's measure lets it zigzag
+    EXPECT_TRUE(reachesTop(s, 30));
+    // 40 deg: a diagonal still rises 30.6 deg
+    EXPECT_FALSE(reachesTop(s, 40));
+    // a side slope of 20 deg (rising in y) while driving along x: no rise along the edge, nothing checked across
+    const double t20 = std::tan(20 * M_PI / 180);
+    auto side = [t20](double, double y) { return y * t20; };
+    EXPECT_TRUE(reachesTop(s, side));
+    EXPECT_FALSE(reachesTop(anymal(), side)) << "the ANYmal's plane: 20 deg across > 10";
+}
+
+TEST(CoopTerrain, ArtPlaneFlatTiltedOutliersAndTooFewCells)
+{
+    const RobotConfig a = anymal();
+    const double R = a.fit.radius_m, off = a.fit.off_plane_m, mr = a.fit.min_radius_m, res = 0.2;
+    const double t10 = std::tan(10 * M_PI / 180);
+    double gx, gy;
+    // flat
+    auto flat = [](int, int, float& z) { z = 0.5f; return true; };
+    ASSERT_TRUE(planeSlopeAt(flat, res, 0.2, 0.2, R, off, mr, gx, gy));
+    EXPECT_NEAR(gx, 0, 1e-9);
+    EXPECT_NEAR(gy, 0, 1e-9);
+    // a 10 deg plane rising along (1, 1) / sqrt 2
+    auto tilt = [&](int i, int j, float& z) {
+        z = float(((i + 0.5) * res + (j + 0.5) * res) / std::sqrt(2.0) * t10);
+        return true;
+    };
+    ASSERT_TRUE(planeSlopeAt(tilt, res, 0.2, 0.2, R, off, mr, gx, gy));
+    EXPECT_NEAR(std::atan(std::hypot(gx, gy)) * 180 / M_PI, 10.0, 0.01);
+    EXPECT_NEAR(gx, gy, 1e-5);
+    // outliers: three cells of a 0.4 m box on the plane are refitted out; without the refit they tilt the plane
+    auto box = [&](int i, int j, float& z) {
+        tilt(i, j, z);
+        if ((i == 2 && j == 1) || (i == 2 && j == 2) || (i == 3 && j == 1)) z += 0.4f;
+        return true;
+    };
+    ASSERT_TRUE(planeSlopeAt(box, res, 0.2, 0.2, R, off, mr, gx, gy));
+    EXPECT_NEAR(std::atan(std::hypot(gx, gy)) * 180 / M_PI, 10.0, 0.05);
+    double nx, ny;
+    ASSERT_TRUE(planeSlopeAt(box, res, 0.2, 0.2, R, 0.0, mr, nx, ny));
+    EXPECT_GT(std::fabs(std::atan(std::hypot(nx, ny)) * 180 / M_PI - 10.0), 1.0);
+    // too few cells: ART's rule at 0.2 m, radius 0.75, footprint 0.55 m: max(4, min(21, 23)) = 21 cells
+    auto firstN = [&](int n) {
+        return [n, res](int i, int j, float& z) {
+            z = 0;
+            // count the disc cells in a fixed order and keep the first n
+            int k = 0;
+            for (int a = -4; a <= 4; ++a)
+                for (int b = -4; b <= 4; ++b) {
+                    const double x = (a + 0.5) * res - 0.2, y = (b + 0.5) * res - 0.2;
+                    if (x * x + y * y > 0.75 * 0.75 + 1e-9) continue;
+                    if (a == i && b == j) return k < n;
+                    ++k;
+                }
+            return false;
+        };
+    };
+    EXPECT_FALSE(planeSlopeAt(firstN(20), res, 0.2, 0.2, R, off, mr, gx, gy));
+    EXPECT_TRUE(planeSlopeAt(firstN(21), res, 0.2, 0.2, R, off, mr, gx, gy));
+}
+
+TEST(CoopTerrain, LayerSendsTheSendersPlane)
+{
+    // scans of a 10 deg ramp (rising along x): the layer's gradient is the plane's and survives the wire; a lone
+    // strip of ground has too few cells for a plane
+    const RobotConfig a = anymal();
+    Params P;
+    P.terrain_fit = a.fit;
+    TerrainLayer L(P);
+    const double t10 = std::tan(10 * M_PI / 180);
+    std::vector<Eigen::Vector3f> pts;
+    for (double x = 0.02; x < 4; x += 0.05)
+        for (double y = 0.02; y < 4; y += 0.05) pts.push_back({float(x), float(y), float(x * t10)});
+    for (double x = 10.02; x < 10.4; x += 0.05) pts.push_back({float(x), 0.1f, 0.f});  // 2 cells
+    L.addScan(pts, {2, 2, 1}, {});
+    TerrainCells ch = L.update();
+    const TerrainCell& c = ch.at(cellKey(5, 5));
+    ASSERT_TRUE(c.hasGradient());
+    EXPECT_NEAR(c.gx, t10, 0.011);
+    EXPECT_NEAR(c.gy, 0, 0.011);
+    EXPECT_FALSE(ch.at(cellKey(25, 0)).hasGradient());
+    TerrainCells w = decodeTerrain(encodeTerrain("r1", 1.0, ch));
+    EXPECT_NEAR(w.at(cellKey(5, 5)).gx, c.gx, 1e-6);
+    EXPECT_FALSE(w.at(cellKey(25, 0)).hasGradient());
 }
 
 TEST(CoopRegions, BundleValueDiscountsArrivalAndMappingTime)

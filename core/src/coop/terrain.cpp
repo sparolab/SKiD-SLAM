@@ -88,17 +88,56 @@ TerrainCells TerrainLayer::update()
             }
         if (gs.empty()) continue;
         std::nth_element(gs.begin(), gs.begin() + gs.size() / 2, gs.end());
-        TerrainCell c{q01(gs[gs.size() / 2]), q01(std::clamp(step, 0.f, 2.55f))};
-        cells_[ck] = c;
-        auto s = sent_.find(ck);
-        // resend when the value differs by resend_m from the value last SENT (not the previous one): a slow drift
-        // is sent once it adds up to resend_m
-        if (s == sent_.end() || std::fabs(s->second.ground - c.ground) >= P_.terrain_resend_m - 1e-4f ||
-            std::fabs(s->second.step - c.step) >= P_.terrain_resend_m - 1e-4f) {
-            sent_[ck] = c;
-            out[ck] = c;
+        TerrainCell& c = cells_[ck];
+        c.ground = q01(gs[gs.size() / 2]);
+        c.step = q01(std::clamp(step, 0.f, 2.55f));
+    }
+    // gradients: the dirty cells and every cell whose fit disc reaches a dirty one
+    std::set<CellKey> regrad;
+    const TerrainCell none;
+    if (P_.terrain_fit.radius_m > 0) {
+        const int g = int(std::ceil((P_.terrain_fit.radius_m + P_.terrain_cell_m) / P_.path_cell_m));
+        for (CellKey ck : dirty_)
+            for (int a = -g; a <= g; ++a)
+                for (int b = -g; b <= g; ++b) {
+                    CellKey k = cellKey(cellX(ck) + a, cellY(ck) + b);
+                    if (cells_.count(k)) regrad.insert(k);
+                }
+        const double f = P_.terrain_cell_m, c4 = P_.path_cell_m;
+        auto fine = [&](int ix, int iy, float& z) {
+            z = ground(ix, iy);
+            return std::isfinite(z);
+        };
+        for (CellKey ck : regrad) {
+            double gx, gy;
+            TerrainCell& c = cells_[ck];
+            if (planeSlopeAt(fine, f, (cellX(ck) + 0.5) * c4, (cellY(ck) + 0.5) * c4, P_.terrain_fit.radius_m,
+                             P_.terrain_fit.off_plane_m, P_.terrain_fit.min_radius_m, gx, gy)) {
+                c.gx = std::clamp(std::round(float(gx) * 100.f) / 100.f, -1.27f, 1.27f);
+                c.gy = std::clamp(std::round(float(gy) * 100.f) / 100.f, -1.27f, 1.27f);
+            } else {
+                c.gx = c.gy = none.gx;
+            }
         }
     }
+    for (const std::set<CellKey>* S : {&dirty_, &regrad})
+        for (CellKey ck : *S) {
+            auto it = cells_.find(ck);
+            if (it == cells_.end()) continue;
+            const TerrainCell& c = it->second;
+            auto s = sent_.find(ck);
+            // resend when the value differs by resend_m from the value last SENT (not the previous one): a slow drift
+            // is sent once it adds up to resend_m; the gradient likewise, or when it appears or goes
+            bool send = s == sent_.end() || std::fabs(s->second.ground - c.ground) >= P_.terrain_resend_m - 1e-4f ||
+                        std::fabs(s->second.step - c.step) >= P_.terrain_resend_m - 1e-4f ||
+                        s->second.hasGradient() != c.hasGradient() ||
+                        (c.hasGradient() && (std::fabs(s->second.gx - c.gx) >= P_.terrain_resend_grad - 1e-4f ||
+                                             std::fabs(s->second.gy - c.gy) >= P_.terrain_resend_grad - 1e-4f));
+            if (send) {
+                sent_[ck] = c;
+                out[ck] = c;
+            }
+        }
     dirty_.clear();
     return out;
 }
@@ -114,30 +153,51 @@ bool TerrainLayer::fineGround(int ix, int iy, float& z) const
     return true;
 }
 
+namespace {
+// ART's minimum-cell count for a fit disc of `radius` on a grid of `res` (estimateSlope's n_min)
+std::size_t artMinCells(double res, double radius, double min_radius)
+{
+    auto disc = [&](double r) {
+        const int k = int(r / res + 1e-9);
+        std::size_t n = 0;
+        for (int a = -k; a <= k; ++a)
+            for (int b = -k; b <= k; ++b)
+                if ((a * a + b * b) * res * res <= r * r + 1e-9) ++n;
+        return n;
+    };
+    std::size_t fit = disc(std::max(radius, res));
+    return std::max<std::size_t>(4, std::min(disc(min_radius), (fit + 1) / 2));
+}
+}  // namespace
+
 bool planeSlope(const std::function<bool(int, int, float&)>& height, double res, int ci, int cj, double radius,
                 double off_plane, double min_radius, double& gx, double& gy)
 {
     float z0;
-    if (!height(ci, cj, z0)) return false;
-    const int k = std::max(1, int(radius / res + 1e-9));
-    std::vector<std::pair<int, int>> off;
-    for (int a = -k; a <= k; ++a)
-        for (int b = -k; b <= k; ++b)
-            if ((a * a + b * b) * res * res <= radius * radius + 1e-9) off.emplace_back(a, b);
-    std::size_t n_fp = 0;
-    const int km = int(min_radius / res + 1e-9);
-    for (int a = -km; a <= km; ++a)
-        for (int b = -km; b <= km; ++b)
-            if ((a * a + b * b) * res * res <= min_radius * min_radius + 1e-9) ++n_fp;
-    const std::size_t n_min = std::max<std::size_t>(4, std::min(n_fp, (off.size() + 1) / 2));
+    if (!height(ci, cj, z0)) return false;  // ART: no estimate without a height at the cell itself
+    return planeSlopeAt(height, res, (ci + 0.5) * res, (cj + 0.5) * res, radius, off_plane, min_radius, gx, gy);
+}
+
+bool planeSlopeAt(const std::function<bool(int, int, float&)>& height, double res, double cx, double cy,
+                  double radius, double off_plane, double min_radius, double& gx, double& gy)
+{
+    const std::size_t n_min = artMinCells(res, radius, min_radius);
     std::vector<double> px, py, pz;
-    for (const auto& o : off) {
-        float z;
-        if (!height(ci + o.first, cj + o.second, z)) continue;
-        px.push_back(o.first * res);
-        py.push_back(o.second * res);
-        pz.push_back(z - z0);
-    }
+    const int i0 = int(std::floor((cx - radius) / res)), i1 = int(std::floor((cx + radius) / res));
+    const int j0 = int(std::floor((cy - radius) / res)), j1 = int(std::floor((cy + radius) / res));
+    double zr = 0;
+    bool have = false;
+    for (int i = i0; i <= i1; ++i)
+        for (int j = j0; j <= j1; ++j) {
+            const double x = (i + 0.5) * res - cx, y = (j + 0.5) * res - cy;
+            if (x * x + y * y > radius * radius + 1e-9) continue;
+            float z;
+            if (!height(i, j, z)) continue;
+            if (!have) { zr = z; have = true; }
+            px.push_back(x);
+            py.push_back(y);
+            pz.push_back(z - zr);
+        }
     for (int it = 0; it < 4; ++it) {
         if (px.size() < n_min) return false;
         Eigen::Matrix3d A = Eigen::Matrix3d::Zero();
@@ -190,7 +250,7 @@ struct Reader
         return v;
     }
 };
-constexpr std::uint32_t kMagic = 0x31525443;  // "CTR1"
+constexpr std::uint32_t kMagic = 0x32525443;  // "CTR2" (with the gradient)
 }  // namespace
 
 std::vector<std::uint8_t> encodeTerrain(const std::string& sender, double stamp, const TerrainCells& cells)
@@ -220,6 +280,9 @@ std::vector<std::uint8_t> encodeTerrain(const std::string& sender, double stamp,
         for (const auto& c : t.second) {
             put<std::int16_t>(b, std::int16_t(std::clamp(std::lround(c.second.ground * 100.f), -32768l, 32767l)));
             put<std::uint8_t>(b, std::uint8_t(std::clamp(std::lround(c.second.step * 100.f), 0l, 255l)));
+            for (float g : {c.second.gx, c.second.gy})
+                put<std::int8_t>(b, c.second.hasGradient() ? std::int8_t(std::clamp(std::lround(g * 100.f), -127l, 127l))
+                                                           : std::int8_t(-128));
         }
     }
     return b;
@@ -247,6 +310,11 @@ TerrainCells decodeTerrain(const std::vector<std::uint8_t>& b, std::string* send
             TerrainCell c;
             c.ground = r.get<std::int16_t>() / 100.f;
             c.step = r.get<std::uint8_t>() / 100.f;
+            const std::int8_t gx = r.get<std::int8_t>(), gy = r.get<std::int8_t>();
+            if (gx != -128 && gy != -128) {
+                c.gx = gx / 100.f;
+                c.gy = gy / 100.f;
+            }
             out[cellKey(tx * 16 + j / 16, ty * 16 + j % 16)] = c;
         }
     }

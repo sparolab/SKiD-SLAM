@@ -2,7 +2,6 @@
 platform: scout
 planner_config: ../gbplanner/scout/cute/gbplanner_config.yaml   # LiDAR model: SensorParams, first of sensor_list
 step_m: 0.15          # obstacleHeightThre (navigation/scout)
-along_deg: 25         # GBPlanner max_inclination
-across_deg: 25
 half_width_m: 0.47    # half the footprint width
+slope: edge           # GBPlanner's own measure: max_inclination of planner_config along the edge, nothing across
 limit_first_region: false
