@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>hexplore_commerge</name><version>0.1.0</version>
+  <description>SKiD-SLAM++ robot-side keyframe adapter (SOLiD + InLiER tokens, InLiER++ uplink, scan cache), from Hexplore's hexplore_commerge.</description>
+  <maintainer email="maintainer@example.com">Scout integration</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>roscpp</depend><depend>sensor_msgs</depend><depend>nav_msgs</depend>
+  <depend>std_msgs</depend><depend>geometry_msgs</depend><depend>message_filters</depend>
+  <depend>hexplore_merge</depend>
+  <depend>zlib</depend><exec_depend>hexplore_hardware</exec_depend>
+</package>

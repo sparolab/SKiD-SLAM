@@ -1,0 +1,8 @@
+<launch>
+  <param name="link_log_path" value="/tmp/skid_link_relay_test_link_log.csv"/>
+  <node pkg="skid_link_relay" type="skid_link_relay_node" name="skid_link_relay" output="screen">
+    <rosparam param="robots">[r1, r2, r3]</rosparam>
+    <param name="link_log" value="/tmp/skid_link_relay_test_link_log.csv"/>
+  </node>
+  <test test-name="relay_fanout" pkg="skid_link_relay" type="test_relay.py" time-limit="60"/>
+</launch>
