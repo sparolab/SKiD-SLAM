@@ -15,6 +15,7 @@
 #include <inlier_core/encoder.hpp>
 #include <std_msgs/UInt8MultiArray.h>
 #include "skid_keyframe/contract.hpp"
+#include "skid_keyframe/scan_match.hpp"
 #include "skid_keyframe/inlierpp_uplink.hpp"
 #include "skid_keyframe/inlier_ground.hpp"
 
@@ -246,15 +247,8 @@ class Adapter {
     const bool target=r->target_robot_id==robot_,source=r->source_robot_id==robot_;
     if(!target&&!source)return;
     const auto id=target?r->target_keyframe_id:r->source_keyframe_id;
-    const auto epoch=target?r->target_origin_epoch:r->source_origin_epoch;
-    const auto stamp=target?r->target_source_stamp:r->source_source_stamp;
-    const auto origin=target?r->target_origin_source_stamp:r->source_origin_source_stamp;
-    const auto frame=target?r->target_map_frame:r->source_map_frame;
-    const auto sensor=target?r->target_sensor_frame:r->source_sensor_frame;
-    const auto mode=target?r->target_pose_reference_mode:r->source_pose_reference_mode;
     const auto it=cache_.find(id);
-    if(!origin_.origin_initialized||it==cache_.end()||it->second.origin_epoch!=epoch||it->second.source_stamp!=stamp||
-       it->second.origin_source_stamp!=origin||it->second.local_map_frame!=frame||it->second.sensor_frame!=sensor||mode!="local_origin") {
+    if(!origin_.origin_initialized||it==cache_.end()||!skid_keyframe::scanMatches(it->second,*r,target)) {
       so::msg::CommergeScanResponse missing;missing.request_id=r->request_id;missing.robot_id=robot_;
       missing.keyframe_id=id;missing.available=false;missing.failure_reason="selected_keyframe_unavailable_or_wrong_session";
       responses_.publish(missing);return;

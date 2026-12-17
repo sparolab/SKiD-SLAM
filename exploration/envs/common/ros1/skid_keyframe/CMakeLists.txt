@@ -36,3 +36,13 @@ target_link_libraries(official_keyframe_adapter PRIVATE solid::core inlier_core 
 add_dependencies(official_keyframe_adapter ${catkin_EXPORTED_TARGETS})
 install(TARGETS official_keyframe_adapter RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(DIRECTORY launch config DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
+
+# The merge node's own-scan request against the adapter's cache match (header only on both sides).
+if(CATKIN_ENABLE_TESTING)
+  catkin_add_gtest(test_own_scan_request test/test_own_scan_request.cpp)
+  if(TARGET test_own_scan_request)
+    target_include_directories(test_own_scan_request PRIVATE include "${SKID_REPO_ROOT}/ros1/include" ${catkin_INCLUDE_DIRS})
+    target_link_libraries(test_own_scan_request gtest_main ${catkin_LIBRARIES})
+    add_dependencies(test_own_scan_request ${catkin_EXPORTED_TARGETS})
+  endif()
+endif()

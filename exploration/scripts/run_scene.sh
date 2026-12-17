@@ -559,6 +559,9 @@ cleanup() {
   [ "$REG_WATCH" -gt 0 ] && wait "$REG_WATCH" 2>/dev/null
   [ "$COOP_WATCH" -gt 0 ] && wait "$COOP_WATCH" 2>/dev/null
   [ "$COMPARE" -gt 0 ] && wait "$COMPARE" 2>/dev/null
+  # Scan health of the merge (scans asked / with points / unavailable, guided checks with points); a report only,
+  # loud when every scan came back empty. Also in $RUN/scan_health.txt.
+  python3 "$HERE/scene_runs/scan_health.py" "$RUN" 2>&1 | tee "$RUN/scan_health.txt" || true
   gzip -1 "$RUN"/cpp_controller.jsonl "$RUN"/cpp_controller_robot?.jsonl "$RUN"/robot?_viewpoint.jsonl 2>/dev/null || true
   # tbai's child logs (controller, MPC; tbai_supervisor.py writes them to /tmp/skid_tbai/<port>_<robot>, which
   # the next run on this port overwrites) go with the run, so a fall keeps its cause. Logging only.

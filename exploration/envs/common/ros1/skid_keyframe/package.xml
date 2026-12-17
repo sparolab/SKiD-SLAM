@@ -8,5 +8,5 @@
   <depend>roscpp</depend><depend>sensor_msgs</depend><depend>nav_msgs</depend>
   <depend>std_msgs</depend><depend>geometry_msgs</depend><depend>message_filters</depend>
   <depend>skid_msgs</depend>
-  <depend>zlib</depend><exec_depend>skid_hardware</exec_depend>
+  <depend>zlib</depend><test_depend>rosunit</test_depend><exec_depend>skid_hardware</exec_depend>
 </package>

@@ -259,6 +259,14 @@ void RobotMerge::sync(double t)
     for (const auto& e : worker_->sync(t)) {
         const std::string ev = e["event"].asString();
         graphLoops(e, t);
+        if (ev == "guided" && e.isMember("prior_check")) {
+            const auto& pts = e["prior_check"]["points"];
+            const bool both = pts.isArray() && pts.size() == 2 && pts[0].asUInt64() > 0 && pts[1].asUInt64() > 0;
+            auto& g = health_["guided"][e["target_robot_id"].asString() + "-" + e["source_robot_id"].asString()];
+            g["checks"] = g.get("checks", 0).asUInt64() + 1;
+            g["with_points"] = g.get("with_points", 0).asUInt64() + (both ? 1 : 0);
+            healthChanged();
+        }
         if (ev == "join") {
             // T = T_target_source of the joined pair (the worker's pose graph after the join)
             const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
@@ -329,8 +337,9 @@ void RobotMerge::sync(double t)
             for (const auto& q : e["scans"]) {
                 const std::string owner = q[0].asString();
                 const std::uint64_t k = q[1].asUInt64();
+                health_["owners"][owner]["asked"] = health_["owners"][owner].get("asked", 0).asUInt64() + 1;
                 if (owner == id_) own.emplace_back(owner, k);
-                else if (!fusion_of_robot_.count(owner)) worker_->scan(owner, k, nullptr);
+                else if (!fusion_of_robot_.count(owner)) { worker_->scan(owner, k, nullptr); scanAnswered(owner, nullptr); }
                 else if (!asked_.count({owner, k})) {
                     asked_[{owner, k}] = t;
                     outbox_.send(owner, "scan_request", kScanRequestBytes, t,
@@ -341,6 +350,7 @@ void RobotMerge::sync(double t)
             collecting_own_scans_ = true;
             for (const auto& [owner, k] : own) {
                 own_scan_(k, [this, owner = owner, k = k](const std::vector<Eigen::Vector3f>* pts) {
+                    scanAnswered(owner, pts);
                     worker_->scan(owner, k, pts);
                     if (!collecting_own_scans_)
                         sync(now_);
@@ -397,6 +407,7 @@ void RobotMerge::receive(const link::Message& m, double at)
         const auto& q = *std::static_pointer_cast<const ScanResponseMsg>(m.payload);
         if (!asked_.erase({m.from, q.keyframe}))
             return;  // already answered as missing (timeout)
+        scanAnswered(m.from, q.points);
         worker_->scan(m.from, q.keyframe, q.points);
         sync(at);
     } else if (m.type == "transform") {
@@ -412,11 +423,45 @@ void RobotMerge::receive(const link::Message& m, double at)
     }
 }
 
+void RobotMerge::scanAnswered(const std::string& owner, const std::vector<Eigen::Vector3f>* pts, bool timeout)
+{
+    auto& o = health_["owners"][owner];
+    const bool with = pts && !pts->empty();
+    const char* key = with ? "with_points" : timeout ? "timeouts" : "unavailable";
+    o[key] = o.get(key, 0).asUInt64() + 1;
+    if (with) o["points"] = o.get("points", 0).asUInt64() + pts->size();
+    healthChanged();
+}
+
+bool RobotMerge::scanHealthAlarm() const
+{
+    std::uint64_t asked = 0, with = 0, checks = 0, guided_with = 0;
+    for (const auto& o : health_["owners"]) {
+        asked += o.get("asked", 0).asUInt64();
+        with += o.get("with_points", 0).asUInt64();
+    }
+    for (const auto& g : health_["guided"]) {
+        checks += g.get("checks", 0).asUInt64();
+        guided_with += g.get("with_points", 0).asUInt64();
+    }
+    return (asked >= 3 && with == 0) || (checks >= 1 && guided_with == 0);
+}
+
+void RobotMerge::healthChanged()
+{
+    ++health_updates_;
+    health_["robot"] = id_;
+    health_["alarm"] = scanHealthAlarm();
+    std::ofstream f(o_.out_dir + "/scan_health_" + id_ + ".json");
+    f << json(health_) << "\n";
+}
+
 void RobotMerge::timeouts(double t)
 {
     bool any = false;
     for (auto it = asked_.begin(); it != asked_.end();) {
         if (t - it->second > o_.scan_timeout_s) {
+            scanAnswered(it->first.first, nullptr, true);
             worker_->scan(it->first.first, it->first.second, nullptr);
             it = asked_.erase(it);
             any = true;
