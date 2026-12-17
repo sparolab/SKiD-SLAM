@@ -1,0 +1,185 @@
+// Cooperative exploration, part B: the CBBA receive rule (Choi, Brunet, How 2009, Table 1), the message encoding and
+// the agent in a synchronous loop.
+#include <gtest/gtest.h>
+
+#include <cmath>
+
+#include "coop_synthetic.hpp"
+#include "skid_slam/coop/cbba.hpp"
+#include "skid_slam/coop/wire.hpp"
+
+using namespace skid_slam::coop;
+
+namespace {
+// i = receiver "r1", k = sender "r2", m = "r3", n = "r4"
+const std::string I = "r1", K = "r2", M = "r3", N = "r4", NONE = "";
+Action act(const std::string& zk, double yk, const std::string& zi, double yi, Stamps sk = {}, Stamps si = {})
+{
+    return decide(K, I, zk, yk, zi, yi, sk, si);
+}
+const Stamps newer3{{M, 5}}, older3{{M, 1}};  // k's stamp of m: 5 or 1; i's: 3
+const Stamps i3{{M, 3}, {N, 3}};
+}  // namespace
+
+TEST(CoopCbbaRule, SenderThinksItWins)
+{
+    EXPECT_EQ(act(K, 10, I, 5), Action::Update);
+    EXPECT_EQ(act(K, 5, I, 10), Action::Leave);
+    EXPECT_EQ(act(K, 5, I, 5), Action::Leave);  // tie: "r1" < "r2", i keeps it
+    EXPECT_EQ(act(K, 5, K, 9), Action::Update);
+    EXPECT_EQ(act(K, 5, NONE, 0), Action::Update);
+    EXPECT_EQ(act(K, 5, M, 9, newer3, i3), Action::Update);  // newer about m
+    EXPECT_EQ(act(K, 10, M, 9, older3, i3), Action::Update); // higher bid
+    EXPECT_EQ(act(K, 5, M, 9, older3, i3), Action::Leave);
+}
+
+TEST(CoopCbbaRule, SenderThinksReceiverWins)
+{
+    EXPECT_EQ(act(I, 5, I, 5), Action::Leave);
+    EXPECT_EQ(act(I, 5, K, 5), Action::Reset);
+    EXPECT_EQ(act(I, 5, M, 5, newer3, i3), Action::Reset);
+    EXPECT_EQ(act(I, 5, M, 5, older3, i3), Action::Leave);
+    EXPECT_EQ(act(I, 5, NONE, 0), Action::Leave);
+}
+
+TEST(CoopCbbaRule, SenderThinksAThirdWins)
+{
+    EXPECT_EQ(act(M, 10, I, 5, newer3, i3), Action::Update);
+    EXPECT_EQ(act(M, 4, I, 5, newer3, i3), Action::Leave);   // newer but lower
+    EXPECT_EQ(act(M, 10, I, 5, older3, i3), Action::Leave);  // higher but older
+    EXPECT_EQ(act(M, 5, K, 5, newer3, i3), Action::Update);
+    EXPECT_EQ(act(M, 5, K, 5, older3, i3), Action::Reset);
+    EXPECT_EQ(act(M, 5, M, 3, newer3, i3), Action::Update);
+    EXPECT_EQ(act(M, 5, M, 3, older3, i3), Action::Leave);
+    EXPECT_EQ(act(M, 5, NONE, 0, newer3, i3), Action::Update);
+    EXPECT_EQ(act(M, 5, NONE, 0, older3, i3), Action::Leave);
+    // receiver thinks a fourth robot n wins
+    EXPECT_EQ(act(M, 1, N, 9, {{M, 5}, {N, 5}}, i3), Action::Update);  // newer about m and n
+    EXPECT_EQ(act(M, 9, N, 1, {{M, 5}, {N, 1}}, i3), Action::Update);  // newer about m and higher
+    EXPECT_EQ(act(M, 1, N, 9, {{M, 5}, {N, 1}}, i3), Action::Leave);
+    // newer about n, i newer about m: reset (the case feas2x.py's table misses)
+    EXPECT_EQ(act(M, 1, N, 9, {{M, 1}, {N, 5}}, i3), Action::Reset);
+    EXPECT_EQ(act(M, 1, N, 9, {{M, 1}, {N, 1}}, i3), Action::Leave);
+}
+
+TEST(CoopCbbaRule, SenderThinksNobodyWins)
+{
+    EXPECT_EQ(act(NONE, 0, I, 5), Action::Leave);
+    EXPECT_EQ(act(NONE, 0, K, 5), Action::Update);
+    EXPECT_EQ(act(NONE, 0, M, 5, newer3, i3), Action::Update);
+    EXPECT_EQ(act(NONE, 0, M, 5, older3, i3), Action::Leave);
+    EXPECT_EQ(act(NONE, 0, NONE, 0), Action::Leave);
+}
+
+TEST(CoopCbbaWire, AuctionRoundTrip)
+{
+    AuctionMsg m;
+    m.sender = "robot2";
+    m.round = 7;
+    m.stamp = 123.25;
+    m.body.step_m = 0.1;
+    m.body.along_deg = 12;
+    m.body.across_deg = 10;
+    m.stamps = {{"robot1", 120.5}, {"robot2", 123.25}};
+    m.ads = {{"robot2:7:0", {1.5, -2.25}, 812.5}, {"robot2:7:1", {30, 4}, 400}};
+    m.bids = {{"robot2:7:0", 512.25, "robot2"}, {"robot1:7:3", 0, ""}};
+    m.path = {"robot2:7:0"};
+    auto b = encodeAuction(m);
+    AuctionMsg d = decodeAuction(b);
+    EXPECT_EQ(d.sender, m.sender);
+    EXPECT_EQ(d.round, 7u);
+    EXPECT_DOUBLE_EQ(d.stamp, 123.25);
+    EXPECT_FLOAT_EQ(float(d.body.across_deg), 10.f);
+    EXPECT_EQ(d.stamps, m.stamps);
+    ASSERT_EQ(d.ads.size(), 2u);
+    EXPECT_EQ(d.ads[1].key, "robot2:7:1");
+    EXPECT_FLOAT_EQ(float(d.ads[0].centre.y()), -2.25f);
+    ASSERT_EQ(d.bids.size(), 2u);
+    EXPECT_EQ(d.bids[0].z, "robot2");
+    EXPECT_DOUBLE_EQ(d.bids[0].y, 512.25);
+    EXPECT_EQ(d.path, m.path);
+    b.resize(b.size() - 3);
+    EXPECT_THROW(decodeAuction(b), std::runtime_error);
+}
+
+// ---- agents in a synchronous loop: every message reaches everyone at the next step ----
+namespace {
+struct Loop
+{
+    std::vector<std::unique_ptr<Agent>> ag;
+    void step(double t)
+    {
+        std::vector<AuctionMsg> q;
+        for (auto& a : ag)
+            if (auto m = a->poll(t)) q.push_back(decodeAuction(encodeAuction(*m)));
+        for (const auto& m : q)
+            for (auto& a : ag) a->receive(m, t);
+        for (auto& a : ag) a->target(t);
+    }
+};
+}  // namespace
+
+TEST(CoopCbbaAgent, ThreeRobotsAgreeWithoutConflicts)
+{
+    synth::World W = synth::grid(12, 1);
+    Loop L;
+    for (int r = 0; r < 3; ++r) L.ag.push_back(synth::agent(W, r, Params()));
+    synth::joinAll(L.ag, 0.0);
+    for (double t = 0; t < 10; t += 0.05) L.step(t);
+    auto rep = synth::check(L.ag);
+    EXPECT_TRUE(rep.ok) << rep.text;
+    for (auto& a : L.ag) {
+        auto t = a->target(10);
+        if (t) std::printf("%s first %s (%.1f %.1f) path %zu\n", a->name().c_str(), t->key.c_str(), t->centre.x(), t->centre.y(), a->path().size());
+    }
+    EXPECT_EQ(rep.robots_with_target, 3);
+    EXPECT_EQ(rep.dup_place, 0);
+    // close to the best assignment of the same bundle values
+    EXPECT_GT(synth::teamValue(W, L.ag, Params()), 0.9 * synth::greedyTeamValue(W, Params()));
+}
+
+TEST(CoopCbbaAgent, BusyRobotsKeepTheirFirstRegionInANewRound)
+{
+    synth::World W = synth::grid(12, 2);
+    Loop L;
+    for (int r = 0; r < 3; ++r) L.ag.push_back(synth::agent(W, r, Params()));
+    synth::joinAll(L.ag, 0.0);
+    for (double t = 0; t < 10; t += 0.05) L.step(t);
+    auto c1 = L.ag[1]->target(10.0)->centre, c2 = L.ag[2]->target(10.0)->centre;
+    L.ag[0]->trigger(10.0, "region done");
+    for (double t = 10; t < 20; t += 0.05) L.step(t);
+    EXPECT_EQ(L.ag[1]->round(), L.ag[0]->round());
+    EXPECT_LT((L.ag[1]->target(20.0)->centre - c1).norm(), 1e-6);
+    EXPECT_LT((L.ag[2]->target(20.0)->centre - c2).norm(), 1e-6);
+    EXPECT_TRUE(synth::check(L.ag).ok);
+}
+
+TEST(CoopCbbaAgent, DrivesAfterFiveSecondsWithoutAnAnswer)
+{
+    synth::World W = synth::grid(6, 3);
+    auto a = synth::agent(W, 0, Params());
+    a->setTeam(0.0, {{"robot2", Eigen::Matrix4d::Identity()}});
+    EXPECT_FALSE(a->target(4.9).has_value());
+    auto t = a->target(5.0);
+    ASSERT_TRUE(t.has_value());
+    EXPECT_FALSE(t->agreed);
+}
+
+TEST(CoopCbbaAgent, FirstRegionLimitIsLiftedWhenTheRobotGetsNone)
+{
+    // one region only, near the Scout, 100 s away for the ANYmal-like robot 1 (limit 60 s here): the Scout wins it;
+    // the other robot lifts its limit 5 s into the round and bids on the rest
+    synth::World W;
+    W.robots = {{{0, 0}, 1.0, false}, {{0, 0}, 0.25, true}};
+    W.regions = {{{20, 0}, 3000}, {{-40, 0}, 900}};
+    Params P;
+    P.first_limit_s = 60;
+    P.bundle_max = 1;
+    Loop L;
+    for (int r = 0; r < 2; ++r) L.ag.push_back(synth::agent(W, r, P));
+    synth::joinAll(L.ag, 0.0);
+    for (double t = 0; t < 10; t += 0.05) L.step(t);
+    ASSERT_TRUE(L.ag[0]->target(10).has_value());
+    ASSERT_TRUE(L.ag[1]->target(10).has_value()) << "the limit was lifted";
+    EXPECT_NE(L.ag[0]->target(10)->key, L.ag[1]->target(10)->key);
+}

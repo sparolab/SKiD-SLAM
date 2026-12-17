@@ -62,6 +62,9 @@ target_link_libraries(skid_core
   PUBLIC solid::core ${PCL_LIBRARIES} gtsam
   PRIVATE kiss_matcher::kiss_matcher_core small_gicp fast_max_clique_finder)
 
+# Cooperative exploration after the merge (regions, bids, CBBA; Eigen only). Tests: -DSKID_COOP_BUILD_TESTS=ON
+add_subdirectory(src/coop)
+
 # InLiER descriptor (descriptor: inlier). OFF (default) = the build before: SOLiD only.
 option(SKID_WITH_INLIER "Build the InLiER descriptor and token database (thirdparty/InLiER)" OFF)
 if(SKID_WITH_INLIER)

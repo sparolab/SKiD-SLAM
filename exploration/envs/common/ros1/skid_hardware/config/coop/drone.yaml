@@ -1,0 +1,5 @@
+# Cooperative exploration (core/include/skid_slam/coop): what this robot bids with. Off unless coop is switched on.
+platform: drone
+planner_config: ../gbplanner/drone/gbplanner3/gbplanner_config.yaml   # MID360 x2, 360 x 104.4 deg, 16 m
+air: true             # way: known free space at flight height
+limit_first_region: false

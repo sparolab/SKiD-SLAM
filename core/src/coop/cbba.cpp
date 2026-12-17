@@ -1,0 +1,367 @@
+// CBBA agreement between robots. See cbba.hpp.
+#include "skid_slam/coop/cbba.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numeric>
+
+namespace skid_slam {
+namespace coop {
+
+namespace {
+constexpr double kEps = 1e-9;
+double at(const Stamps& s, const std::string& r)
+{
+    auto it = s.find(r);
+    return it == s.end() ? -std::numeric_limits<double>::infinity() : it->second;
+}
+}  // namespace
+
+Action decide(const std::string& k, const std::string& i, const std::string& zk, double yk, const std::string& zi,
+              double yi, const Stamps& sk, const Stamps& si)
+{
+    // newer: k's information about robot m is newer than i's
+    auto newer = [&](const std::string& m) { return at(sk, m) > at(si, m); };
+    // k's bid beats i's (ties: smaller robot name)
+    const bool higher = yk > yi + kEps || (std::fabs(yk - yi) <= kEps && !zk.empty() && !zi.empty() && zk < zi);
+    const bool zi_none = zi.empty(), zk_none = zk.empty();
+    if (zk == k) {
+        if (zi == i) return higher ? Action::Update : Action::Leave;
+        if (zi == k) return Action::Update;
+        if (zi_none) return Action::Update;
+        return (newer(zi) || higher) ? Action::Update : Action::Leave;  // zi = m
+    }
+    if (zk == i) {
+        if (zi == i) return Action::Leave;
+        if (zi == k) return Action::Reset;
+        if (zi_none) return Action::Leave;
+        return newer(zi) ? Action::Reset : Action::Leave;  // zi = m
+    }
+    if (!zk_none) {  // zk = m, not i or k
+        const std::string& m = zk;
+        if (zi == i) return (newer(m) && higher) ? Action::Update : Action::Leave;
+        if (zi == k) return newer(m) ? Action::Update : Action::Reset;
+        if (zi == m) return newer(m) ? Action::Update : Action::Leave;
+        if (zi_none) return newer(m) ? Action::Update : Action::Leave;
+        // zi = n, not i, k, m
+        const std::string& n = zi;
+        if (newer(m) && newer(n)) return Action::Update;
+        if (newer(m) && higher) return Action::Update;
+        if (newer(n) && at(si, m) > at(sk, m)) return Action::Reset;
+        return Action::Leave;
+    }
+    // zk none
+    if (zi == i) return Action::Leave;
+    if (zi == k) return Action::Update;
+    if (zi_none) return Action::Leave;
+    return newer(zi) ? Action::Update : Action::Leave;  // zi = m
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+Agent::Agent(std::string name, const Params& P, const Body& body, Compute compute)
+    : name_(std::move(name)), P_(P), body_(body), compute_(std::move(compute))
+{
+}
+
+std::string Agent::winner(const std::string& key) const
+{
+    auto it = z_.find(key);
+    return it == z_.end() ? "" : it->second;
+}
+double Agent::bid(const std::string& key) const
+{
+    auto it = y_.find(key);
+    return it == y_.end() ? 0.0 : it->second;
+}
+std::vector<std::string> Agent::keys() const { return reps_; }
+std::optional<Eigen::Vector2d> Agent::keyCentre(const std::string& key) const
+{
+    auto it = rep_pos_.find(key);
+    if (it == rep_pos_.end()) return std::nullopt;
+    return it->second;
+}
+int Agent::ownRegionOf(const std::string& key) const
+{
+    auto it = own_of_rep_.find(key);
+    return it == own_of_rep_.end() ? -1 : it->second;
+}
+
+void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T)
+{
+    bool fresh = false;
+    for (const auto& kv : T)
+        if (kv.first != name_ && !team_.count(kv.first)) fresh = true;
+    const bool first = team_.empty();
+    team_.clear();
+    for (const auto& kv : T)
+        if (kv.first != name_) team_[kv.first] = kv.second;
+    if (!fresh) {
+        recomputeReps();  // refined transforms move the teammates' regions
+        releaseLost();
+        buildBundle();
+        return;
+    }
+    if (first || round_ == 0) enterRound(round_ + 1, now, false, "join");
+    else if (now - round_start_ >= P_.start_after_s) enterRound(round_ + 1, now, driving_, "join");
+    else changed(now);  // a young round takes the newcomer in
+}
+
+void Agent::trigger(double now, const std::string& reason) { enterRound(round_ + 1, now, false, reason); }
+
+void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string& reason)
+{
+    std::optional<Eigen::Vector2d> pin = (busy && driving_) ? last_target_ : std::nullopt;
+    round_ = r;
+    round_start_ = now;
+    ++rounds_;
+    last_reason_ = reason;
+    ads_.clear();
+    y_.clear();
+    z_.clear();
+    s_.clear();
+    b_.clear();
+    p_.clear();
+    agree_.clear();
+    pinned_.clear();
+    driving_ = false;
+    lifted_ = false;
+    own_ = compute_ ? compute_() : OwnRegions();
+    auto& mine = ads_[name_];
+    // as the teammates will see them (float on the wire), so that every robot orders the regions alike
+    for (std::size_t i = 0; i < own_.centre.size(); ++i)
+        mine.push_back({name_ + ":" + std::to_string(r) + ":" + std::to_string(i), own_.centre[i].cast<float>().cast<double>(),
+                        double(float(own_.gain_m3[i]))});
+    recomputeReps();
+    if (pin) {  // a busy robot keeps its first region: the key of its own region nearest the old target
+        double best = P_.match_radius_m;
+        for (const auto& kv : own_of_rep_) {
+            double d = (own_.centre[kv.second] - *pin).norm();
+            if (d <= best) { best = d; pinned_ = kv.first; }
+        }
+        if (!pinned_.empty()) driving_ = true;  // it is already on its way
+    }
+    buildBundle();
+    changed(now);
+}
+
+void Agent::recomputeReps()
+{
+    struct A { std::string key; Eigen::Vector2d c; double g; };
+    std::vector<A> all;
+    for (const auto& kv : ads_) {
+        Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
+        if (kv.first != name_) {
+            auto t = team_.find(kv.first);
+            if (t == team_.end()) continue;
+            T = t->second;
+        }
+        for (const auto& a : kv.second) {
+            Eigen::Vector4d p = T * Eigen::Vector4d(a.centre.x(), a.centre.y(), 0, 1);
+            all.push_back({a.key, p.head<2>(), a.gain_m3});
+        }
+    }
+    std::sort(all.begin(), all.end(), [](const A& a, const A& b) { return a.g != b.g ? a.g > b.g : a.key < b.key; });
+    reps_.clear();
+    rep_pos_.clear();
+    for (const auto& a : all) {
+        bool far = true;
+        for (const auto& r : reps_)
+            if ((rep_pos_[r] - a.c).norm() <= P_.match_radius_m) { far = false; break; }
+        if (far) { reps_.push_back(a.key); rep_pos_[a.key] = a.c; }
+    }
+    own_of_rep_.clear();
+    std::map<std::string, double> best_gain;
+    for (std::size_t i = 0; i < own_.centre.size(); ++i) {
+        std::string key;
+        double bd = P_.match_radius_m + kEps;
+        for (const auto& r : reps_) {
+            double d = (rep_pos_[r] - own_.centre[i]).norm();
+            if (d <= bd) { bd = d; key = r; }
+        }
+        if (key.empty()) continue;
+        if (!best_gain.count(key) || own_.gain_m3[i] > best_gain[key]) { best_gain[key] = own_.gain_m3[i]; own_of_rep_[key] = int(i); }
+    }
+    if (!pinned_.empty() && !own_of_rep_.count(pinned_)) {  // the pinned key was merged into another key
+        std::string moved;
+        for (const auto& b : b_)
+            if (b == pinned_) moved = b;
+        pinned_.clear();
+    }
+}
+
+void Agent::releaseLost()
+{
+    std::size_t n = 0;
+    for (; n < b_.size(); ++n)
+        if (winner(b_[n]) != name_ || !own_of_rep_.count(b_[n])) break;
+    if (n == b_.size()) return;
+    for (std::size_t j = n; j < b_.size(); ++j) {
+        const std::string& k = b_[j];
+        if (winner(k) == name_) { y_[k] = 0; z_[k] = ""; }
+        if (k == pinned_) pinned_.clear();
+    }
+    std::set<std::string> keep(b_.begin(), b_.begin() + n);
+    b_.resize(n);
+    std::vector<std::string> np;
+    for (const auto& k : p_)
+        if (keep.count(k)) np.push_back(k);
+    p_.swap(np);
+}
+
+void Agent::buildBundle()
+{
+    if (!own_.value) return;
+    auto own_path = [&](const std::vector<std::string>& p) {
+        std::vector<int> o;
+        for (const auto& k : p) o.push_back(own_of_rep_.at(k));
+        return o;
+    };
+    if (!pinned_.empty() && b_.empty() && own_of_rep_.count(pinned_)) {
+        double v = own_.value({own_of_rep_[pinned_]});
+        if (std::isfinite(v)) {
+            b_.push_back(pinned_);
+            p_.push_back(pinned_);
+            y_[pinned_] = kPin + v;
+            z_[pinned_] = name_;
+        }
+    }
+    while (int(b_.size()) < P_.bundle_max) {
+        const double base = own_.value(own_path(p_));
+        double cap = std::numeric_limits<double>::infinity();
+        for (const auto& k : b_) cap = std::min(cap, y_[k]);
+        double bg = P_.min_bid;
+        std::string bj;
+        std::size_t bpos = 0;
+        const std::size_t first = (!p_.empty() && p_[0] == pinned_) ? 1 : 0;
+        for (const auto& kv : own_of_rep_) {
+            const std::string& j = kv.first;
+            if (std::find(b_.begin(), b_.end(), j) != b_.end()) continue;
+            double g = -std::numeric_limits<double>::infinity();
+            std::size_t gp = first;
+            for (std::size_t pos = first; pos <= p_.size(); ++pos) {
+                std::vector<std::string> q = p_;
+                q.insert(q.begin() + pos, j);
+                double v = own_.value(own_path(q)) - base;
+                if (v > g) { g = v; gp = pos; }
+            }
+            g = std::min(g, cap);  // diminishing marginal gain, as CBBA needs
+            const double y = bid(j);
+            const std::string z = winner(j);
+            const bool beats = g > y + kEps || (std::fabs(g - y) <= kEps && !z.empty() && name_ < z);
+            if (beats && g > bg) { bg = g; bj = j; bpos = gp; }
+        }
+        if (bj.empty()) break;
+        b_.push_back(bj);
+        p_.insert(p_.begin() + bpos, bj);
+        y_[bj] = bg;
+        z_[bj] = name_;
+    }
+}
+
+bool Agent::agreesWith(const AuctionMsg& m) const
+{
+    if (m.round != round_) return false;
+    for (const auto& e : m.bids) {
+        auto it = z_.find(e.key);
+        if (it == z_.end()) {
+            if (!e.z.empty()) return false;
+            continue;
+        }
+        if (it->second != e.z) return false;
+    }
+    for (const auto& k : b_) {  // the sender must know of every region this robot holds
+        bool seen = false;
+        for (const auto& e : m.bids)
+            if (e.key == k) { seen = e.z == name_; break; }
+        if (!seen) return false;
+    }
+    return true;
+}
+
+void Agent::receive(const AuctionMsg& m, double now)
+{
+    if (m.sender == name_ || !team_.count(m.sender)) return;
+    if (m.round < round_) { dirty_ = true; return; }  // it will catch up from this robot's next message
+    if (m.round > round_) enterRound(m.round, now, true, "adopt");
+    const std::string& k = m.sender;
+    if (m.stamp < at(s_, k)) return;  // older than what this robot already knows of k
+    // the sender's regions
+    auto& ad = ads_[k];
+    bool ads_changed = ad.size() != m.ads.size();
+    for (std::size_t j = 0; !ads_changed && j < ad.size(); ++j)
+        ads_changed = ad[j].key != m.ads[j].key || (ad[j].centre - m.ads[j].centre).norm() > 1e-6;
+    if (ads_changed) {
+        ad = m.ads;
+        recomputeReps();
+        releaseLost();
+    }
+    const auto before_z = z_;
+    const auto before_p = p_;
+    Stamps sk = m.stamps;
+    sk[k] = m.stamp;
+    for (const auto& e : m.bids) {
+        Action a = decide(k, name_, e.z, e.y, winner(e.key), bid(e.key), sk, s_);
+        if (a == Action::Update) { y_[e.key] = e.y; z_[e.key] = e.z; }
+        else if (a == Action::Reset) { y_[e.key] = 0; z_[e.key] = ""; }
+    }
+    for (const auto& kv : sk)
+        if (kv.first != name_) s_[kv.first] = std::max(at(s_, kv.first), kv.second);
+    releaseLost();
+    buildBundle();
+    if (agreesWith(m)) agree_.insert(k);
+    else agree_.erase(k);
+    if (z_ != before_z || p_ != before_p || ads_changed) {
+        changed(now);
+        agree_.clear();  // what the teammates said no longer covers this state
+        if (agreesWith(m)) agree_.insert(k);
+    }
+}
+
+std::optional<AuctionMsg> Agent::poll(double now)
+{
+    if (round_ == 0 || team_.empty()) return std::nullopt;
+    if (!((dirty_ && now - last_sent_ >= min_gap_s) || now - last_sent_ >= heartbeat_s)) return std::nullopt;
+    AuctionMsg m;
+    m.sender = name_;
+    m.round = round_;
+    m.stamp = now;
+    m.body = body_;
+    m.stamps = s_;
+    m.stamps[name_] = now;
+    m.ads = ads_[name_];
+    std::set<std::string> ks(reps_.begin(), reps_.end());
+    for (const auto& kv : z_) ks.insert(kv.first);
+    for (const auto& key : ks) m.bids.push_back({key, bid(key), winner(key)});
+    m.path = p_;
+    last_sent_ = now;
+    dirty_ = false;
+    return m;
+}
+
+std::optional<Agent::Target> Agent::target(double now)
+{
+    if (p_.empty() && !lifted_ && own_.lift && now - round_start_ >= P_.start_after_s) {
+        lifted_ = true;
+        if (own_.lift()) {
+            buildBundle();
+            changed(now);
+        }
+    }
+    if (p_.empty()) return std::nullopt;
+    bool all = !team_.empty();
+    for (const auto& kv : team_)
+        if (!agree_.count(kv.first)) all = false;
+    if (!driving_ && !all && now - round_start_ < P_.start_after_s) return std::nullopt;
+    driving_ = true;
+    Target t;
+    t.key = p_[0];
+    t.region = own_of_rep_.at(t.key);
+    t.centre = own_.centre[t.region];
+    t.agreed = all;
+    last_target_ = t.centre;
+    return t;
+}
+
+}  // namespace coop
+}  // namespace skid_slam

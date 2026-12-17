@@ -1,0 +1,10 @@
+# Cooperative exploration (core/include/skid_slam/coop): what this robot bids with. Off unless coop is switched on.
+# Limits of the tbai controller our runs use (NOT the CHAMP numbers in art/anymal_c): step 0.10 m (obstacle height,
+# checked against the ANYmal's tracks, Coauthor Manager 2026-12-17), 12 deg along, 10 deg across, swing 0.08 m.
+platform: anymal_c
+planner_config: ../gbplanner/anymal_c/cute/gbplanner_config.yaml   # Livox Avia 70.4 x 77.2 deg, 20 m
+step_m: 0.10
+along_deg: 12
+across_deg: 10
+half_width_m: 0.45
+limit_first_region: true   # first region within 120 s; lifted when no region is
