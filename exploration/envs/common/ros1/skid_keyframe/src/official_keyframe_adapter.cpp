@@ -39,6 +39,17 @@ class Adapter {
   int accumulate_scans_{1};std::deque<commerge::Cloud> recent_;
   std::uint64_t sequence_{0},bytes_{0},max_bytes_;
   int max_cache_;double period_,slop_;
+  // Scan cache record (logging only): keyframes put in and evicted, requests served and not served by reason;
+  // a throttled WARN per request not served, and a "scan_cache_stats" line every 10 s (read by scan_health.py).
+  std::uint64_t inserts_{0},evictions_{0},evicted_upto_{0},served_{0},miss_origin_{0},miss_not_cached_{0},miss_identity_{0};
+  ros::SteadyTimer stats_timer_;
+  void logStats() {
+    ROS_INFO_STREAM(robot_<<" scan_cache_stats {\"robot\":\""<<robot_<<"\",\"inserts\":"<<inserts_<<",\"evictions\":"<<evictions_
+      <<",\"evicted_upto_id\":"<<evicted_upto_<<",\"cached\":"<<cache_.size()<<",\"cached_bytes\":"<<bytes_
+      <<",\"oldest_cached_id\":"<<(cache_.empty()?0:cache_.begin()->first)<<",\"served\":"<<served_
+      <<",\"not_served\":{\"origin_not_initialized\":"<<miss_origin_<<",\"not_cached\":"<<miss_not_cached_
+      <<",\"identity_mismatch\":"<<miss_identity_<<"}}");
+  }
   // Keyframe dump (keyframe_dump_dir, default off): every published keyframe's InLiER input and output
   // appended to <dir>/<robot>.kfdump for offline replays. Nothing on the wire changes.
   std::ofstream dump_;std::unique_ptr<inlier::Encoder> dump_encoder_;
@@ -131,6 +142,7 @@ class Adapter {
         origin_=*s;
       });
     request_sub_=n_.subscribe("/fleet/commerge_official/selected_scan_requests",100,&Adapter::fetch,this);
+    stats_timer_=n_.createSteadyTimer(ros::WallDuration(10.0),[this](const ros::SteadyTimerEvent&){logStats();});
     cloud_.subscribe(n_,"/"+robot_+"/registered_scan",5);
     odom_.subscribe(n_,"/"+robot_+"/state_estimation",30);
     sync_=std::make_unique<message_filters::Synchronizer<Sync>>(Sync(30),cloud_,odom_);
@@ -209,9 +221,10 @@ class Adapter {
       response.cloud=so::encode(sensor,h);response.serialized_bytes=ros::serialization::serializationLength(response.cloud);
       d.cached_scan_bytes=response.serialized_bytes;
       if(d.cached_scan_bytes>max_bytes_){ROS_WARN_STREAM_THROTTLE(5,robot_<<" keyframe skipped: scan larger than cache");return;}
-      cache_[d.keyframe_id]=std::move(response);bytes_+=d.cached_scan_bytes;
+      cache_[d.keyframe_id]=std::move(response);bytes_+=d.cached_scan_bytes;++inserts_;
       while(cache_.size()>std::size_t(max_cache_)||bytes_>max_bytes_) {
-        bytes_-=cache_.begin()->second.serialized_bytes;cache_.erase(cache_.begin());
+        bytes_-=cache_.begin()->second.serialized_bytes;evicted_upto_=cache_.begin()->first;cache_.erase(cache_.begin());
+        ++evictions_;
       }
       last_=d.source_stamp;descriptors_.publish(d);local_descriptors_.publish(d);
       if(uplink_bits_>=0) {
@@ -249,11 +262,16 @@ class Adapter {
     const auto id=target?r->target_keyframe_id:r->source_keyframe_id;
     const auto it=cache_.find(id);
     if(!origin_.origin_initialized||it==cache_.end()||!skid_keyframe::scanMatches(it->second,*r,target)) {
+      const char* why=!origin_.origin_initialized?"origin_not_initialized":it==cache_.end()?"not_cached":"identity_mismatch";
+      ++(!origin_.origin_initialized?miss_origin_:it==cache_.end()?miss_not_cached_:miss_identity_);
+      ROS_WARN_STREAM_THROTTLE(1,robot_<<" scan request "<<r->request_id<<" keyframe "<<id<<" not served: "<<why
+        <<" (cached "<<cache_.size()<<", oldest id "<<(cache_.empty()?0:cache_.begin()->first)<<", evicted up to id "
+        <<evicted_upto_<<"; not served so far "<<miss_origin_+miss_not_cached_+miss_identity_<<")");
       so::msg::CommergeScanResponse missing;missing.request_id=r->request_id;missing.robot_id=robot_;
       missing.keyframe_id=id;missing.available=false;missing.failure_reason="selected_keyframe_unavailable_or_wrong_session";
       responses_.publish(missing);return;
     }
-    auto response=it->second;response.request_id=r->request_id;responses_.publish(response);
+    auto response=it->second;response.request_id=r->request_id;responses_.publish(response);++served_;
   }
 };
 int main(int argc,char** argv){ros::init(argc,argv,"official_keyframe_adapter");try{Adapter a;ros::spin();}

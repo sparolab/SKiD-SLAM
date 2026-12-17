@@ -12,6 +12,8 @@
 //        instantaneous simulated_rx_power_dbm as the central server used it; level at 1 m from the rf_sim params
 //   out  skid/map_merge/state (skid_msgs/CommergeMapMergeState, latched)  anchor = this robot,
 //        transforms_common_from_local[i] = T(<robot>/map <- aligned_robots[i]/map)
+//   out  skid/mate_anchor_level (std_msgs/String, JSON mate_anchor_level_v1)  per teammate keyframe received:
+//        its robot, stamp and own anchor level (the waiting robot's arrival message, rssi_planner_inlet)
 // Cross-robot (bytes of core/merge/wire.hpp in std_msgs/UInt8MultiArray; the link relay forwards them unparsed):
 //   out  skid/out/{keyframe, transform}  (broadcast), skid/out/scan_req_to_<b>, skid/out/scan_resp_to_<b>
 //   in   skid/link/<mate>/{keyframe, transform, scan_req_to_<robot>, scan_resp_to_<robot>}
@@ -24,6 +26,7 @@
 #include <skid_msgs/CommergeScanRequest.h>
 #include <skid_msgs/CommergeScanResponse.h>
 #include <skid_rf_sim/SionnaLinkObservation.h>
+#include <std_msgs/String.h>
 #include <std_msgs/UInt8MultiArray.h>
 
 #include <algorithm>
@@ -136,6 +139,9 @@ public:
         out_["transform"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/transform", 50);
         scan_req_ = nh_.advertise<skid_msgs::CommergeScanRequest>(ns + "/skid/scan_req", 50);
         state_ = nh_.advertise<skid_msgs::CommergeMapMergeState>(ns + "/skid/map_merge/state", 1, true);
+        // every teammate keyframe the link delivers carries that teammate's own anchor level: its arrival message
+        // for the waiting robot (rssi_planner_inlet, whole-team rendezvous)
+        mate_level_ = nh_.advertise<std_msgs::String>(ns + "/skid/mate_anchor_level", 50);
 
         merge::RobotMerge::Outbox outbox;
         outbox.send = [this](const std::string& to, const std::string& type, std::uint64_t, double,
@@ -308,7 +314,17 @@ private:
         m.type = type;
         m.bytes = data.size();
         try {
-            if (type == "keyframe") m.payload = merge::wire::decodeKeyframe(data);
+            if (type == "keyframe") {
+                const auto k = merge::wire::decodeKeyframe(data);
+                m.payload = k;
+                std_msgs::String level;
+                std::ostringstream text;
+                text.precision(12);
+                text << "{\"schema\":\"mate_anchor_level_v1\",\"robot\":\"" << from << "\",\"stamp_s\":" << k->stamp
+                     << ",\"level_dbm\":" << k->level_dbm << "}";
+                level.data = text.str();
+                mate_level_.publish(level);
+            }
             else if (type == "transform") m.payload = merge::wire::decodeTransform(data);
             else if (type == "scan_request") m.payload = merge::wire::decodeScanRequest(data);
             else m.payload = merge::wire::decodeScanResponse(data);
@@ -327,6 +343,10 @@ private:
         const double t = now();
         for (auto it = own_scans_.begin(); it != own_scans_.end();) {
             if (t - it->second.first > own_scan_timeout_s_) {
+                // logging only: the keyframe node gave no answer at all (neither the scan nor "unavailable")
+                ROS_WARN_STREAM("[skid_merge " << robot_ << "] own scan request " << it->first
+                                << " not answered by the keyframe node within " << own_scan_timeout_s_
+                                << " s (counted unavailable; total " << ++own_scan_timeouts_ << ")");
                 auto done = std::move(it->second.second);
                 it = own_scans_.erase(it);
                 run([&] { done(nullptr); });
@@ -365,7 +385,7 @@ private:
     std::vector<std::string> fleet_;
     std::unique_ptr<merge::RobotMerge> merge_;
     std::map<std::string, ros::Publisher> out_;
-    ros::Publisher scan_req_, state_;
+    ros::Publisher scan_req_, state_, mate_level_;
     std::vector<ros::Subscriber> subs_;
     ros::Timer timer_;
     std::map<std::uint64_t, Bytes> payloads_;
@@ -374,6 +394,7 @@ private:
     std::map<std::uint64_t, std::pair<double, std::function<void(const std::vector<Eigen::Vector3f>*)>>> own_scans_;
     std::uint64_t next_request_ = 1, state_updates_ = ~0ull;
     double level_dbm_ = 0, own_scan_timeout_s_ = 15.0;
+    std::uint64_t own_scan_timeouts_ = 0;
 };
 
 }  // namespace

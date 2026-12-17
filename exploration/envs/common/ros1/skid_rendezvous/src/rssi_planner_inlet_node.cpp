@@ -27,6 +27,13 @@
 //      a joined teammate closer than whole_team_spacing_m at the hold is kept at a distance (skid_rendezvous/
 //      whole_team_hold.hpp). Events whole_team_* in the log.
 //
+//   6. with whole_team_rendezvous and whole_team_wait explore (the default under it; hold = the standing hold
+//      before): a robot held at the hold level, before or after its join, waits by nearby exploration bounded by
+//      return time instead of standing (skid_rendezvous/wait_excursion.hpp): the arrival judge is paused, not
+//      released, during a trip; the way back and the ring fallback go out on rf_arrival_retreat; teammates'
+//      arrival messages come from skid_merge (/<robot>/skid/mate_anchor_level, from the keyframes the link
+//      delivers). Events wait_* in the log.
+//
 //   log  <log_dir>/<robot>_rssi_inlet.jsonl: judge transitions, a state line per second, and the planner's
 //        own report of every local planning step (/<robot>/gbplanner/rssi_status).
 //
@@ -35,6 +42,7 @@
 
 #include "local_coverage_planner/rf_arrival_state.h"
 #include "local_coverage_planner/rssi_viewpoint_scoring.h"
+#include "skid_rendezvous/wait_excursion.hpp"
 #include "skid_rendezvous/whole_team_hold.hpp"
 
 #include <geometry_msgs/PointStamped.h>
@@ -113,6 +121,22 @@ class RssiPlannerInlet {
     p_.param("whole_team_spacing_m", whole_team.spacing_m, 2.0);
     p_.param("whole_team_spacing_timeout_s", whole_team.spacing_timeout_s, 30.0);
     whole_team_hold_ = skid_rendezvous::WholeTeamHold(whole_team);
+    // How a held robot waits (whole-team rendezvous only): explore (default) = nearby trips bounded by return time;
+    // hold = the standing hold before. Development selector for the before/after comparison.
+    std::string wait_mode;
+    p_.param<std::string>("whole_team_wait", wait_mode, "explore");
+    if (wait_mode != "explore" && wait_mode != "hold") throw std::invalid_argument("~whole_team_wait: explore or hold");
+    wait_on_ = whole_team_ && !independent_ && wait_mode == "explore";
+    skid_rendezvous::WaitConfig wait;
+    wait.hold_dbm = arrival.hold_dbm;
+    wait.limit_s = whole_team.max_wait_s;
+    p_.param("wait_return_s", wait.return_s, 45.0);
+    p_.param("wait_dwell_s", wait.dwell_s, 10.0);
+    p_.param("wait_check_s", wait.check_s, 15.0);
+    p_.param("wait_revisit_s", wait.revisit_s, 100.0);
+    p_.param("wait_prior_speed", wait.prior_speed, 0.3);
+    p_.param("wait_ring_max_m", wait.ring_max_m, 6.0);
+    wait_ = skid_rendezvous::WaitExcursion(wait, robot_);
 
     std::string log_dir;
     p_.param<std::string>("log_dir", log_dir, "");
@@ -154,6 +178,8 @@ class RssiPlannerInlet {
     // spacing at the hold.
     if (!independent_ && whole_team_ && whole_team.spacing_m > 0)
       subs_.push_back(n_.subscribe(ns + "/gbplanner/coop/mate", 20, &RssiPlannerInlet::OnMate, this));
+    if (wait_on_)
+      subs_.push_back(n_.subscribe(ns + "/skid/mate_anchor_level", 50, &RssiPlannerInlet::OnMateLevel, this));
 
     Json::Value started;
     started["event"] = "started";
@@ -165,6 +191,16 @@ class RssiPlannerInlet {
       config["max_wait_s"] = whole_team.max_wait_s;
       config["spacing_m"] = whole_team.spacing_m;
       config["spacing_timeout_s"] = whole_team.spacing_timeout_s;
+      config["wait"] = wait_mode;
+      if (wait_on_) {
+        config["wait_return_s"] = wait.return_s;
+        config["wait_dwell_s"] = wait.dwell_s;
+        config["wait_check_s"] = wait.check_s;
+        config["wait_revisit_s"] = wait.revisit_s;
+        config["wait_prior_speed"] = wait.prior_speed;
+        config["wait_ring_max_m"] = wait.ring_max_m;
+        config["wait_limit_s"] = wait.limit_s;
+      }
       started["whole_team_rendezvous"] = config;
     }
     Log(started, 0.);
@@ -347,6 +383,43 @@ class RssiPlannerInlet {
     mate.stamp = message->header.stamp.toSec();
   }
 
+  // A teammate's own anchor level at its keyframe (skid_merge, from the keyframes the link delivers).
+  void OnMateLevel(const std_msgs::String::ConstPtr& message) {
+    Json::Value value;
+    if (!Parse(message->data, &value) || value["schema"] != "mate_anchor_level_v1" || !value["robot"].isString() ||
+        !value["stamp_s"].isNumeric() || !value["level_dbm"].isNumeric()) return;
+    const std::string mate = value["robot"].asString();
+    if (mate == robot_ || !team_joined_.count(mate)) return;
+    wait_.MateLevel(mate, value["stamp_s"].asDouble(), value["level_dbm"].asDouble());
+  }
+
+  // The teammates not joined to this robot in its view: before its join all of them; after it, those whose own
+  // join (coop/joined) has not come.
+  std::set<std::string> Unjoined() const {
+    std::set<std::string> out;
+    for (const auto& mate : team_joined_)
+      if (mate.first != robot_ && (premerge_active_ || !mate.second)) out.insert(mate.first);
+    return out;
+  }
+
+  void LogWait(const skid_rendezvous::WaitExcursion::Output& out, double now) {
+    for (const auto& e : out.events) {
+      Json::Value event;
+      event["event"] = e.name;
+      if (!e.cause.empty()) event["cause"] = e.cause;
+      event["value"] = Number(e.value);
+      event["pose"] = Point(x_, y_);
+      event["anchor"] = Point(wait_.anchor_x(), wait_.anchor_y());
+      event["phase"] = skid_rendezvous::WaitExcursion::Name(wait_.phase());
+      event["speed"] = wait_.Speed();
+      event["joined"] = !premerge_active_;
+      event["rssi_dbm"] = Number(Level());
+      if (out.goal) event["goal"] = Point(out.gx, out.gy);
+      ROS_WARN_STREAM(robot_ << ": wait " << e.name << (e.cause.empty() ? "" : " (" + e.cause + ")"));
+      Log(event, now);
+    }
+  }
+
   Json::Value MatesJoined() const {
     Json::Value list(Json::arrayValue);
     for (const auto& mate : team_joined_)
@@ -401,8 +474,19 @@ class RssiPlannerInlet {
       premerge_active_ = false;
       Json::Value event;
       event["event"] = "premerge_ended";
+      if (wait_on_) {
+        // Waiting by exploration (whole_team_wait explore): the verified joint map can end the pre-merge phase
+        // before this robot's coop/joined comes (the robot whose join completes the team). As OnJoined does, the
+        // whole-team hold starts here (released at once when the team is joined), so that its release ends the
+        // wait; without it the wait went on after the join (anchor_run_qe2h41, drone). hold: unchanged (nothing
+        // to hold once the team is joined).
+        post_join_guidance_ = !TeamJoined();
+        whole_team_hold_.Start(ros::Time::now().toSec(), TeamJoined());
+        event["whole_team_rendezvous"] = true;
+        event["mates_joined"] = MatesJoined();
+      }
       Log(event, ros::Time::now().toSec());
-      PublishPostJoinGuidance();   // false: the phase ended before a join, no guidance after it
+      PublishPostJoinGuidance();   // false unless waiting (above): the phase ended before a join
     }
   }
 
@@ -454,7 +538,9 @@ class RssiPlannerInlet {
         Log(event, now);
       }
     }
-    const bool active = judged || post_join_guidance_;
+    // after a wait that ended before the join (limit): normal exploration, without the cue (wait_excursion.hpp
+    // brings the robot back to the anchor point it keeps)
+    const bool active = (judged && !(wait_on_ && wait_.released())) || post_join_guidance_;
 
     // 1. The cue for the planner; the guidance ends with the pre-merge phase, as TARE's.
     const char* rejection = rssi_viewpoint::CueRejectionReason(cue_, frame_, now);
@@ -475,10 +561,18 @@ class RssiPlannerInlet {
       cue_sent_ = now;
     }
 
-    // 2. The arrival judge.
+    // 2. The arrival judge; paused (not updated, its state kept) while a waiting robot is on a trip, and for good
+    // once the wait has ended before the join (released: the robot is no longer held at the anchor).
     double tx = 0, ty = 0, tz = 0;
-    const auto mode = arrival_.Update(now, judged, x_, y_, z_, &tx, &ty, &tz);
-    for (const auto& transition : arrival_.Transitions()) {
+    using WaitPhase = skid_rendezvous::WaitExcursion::Phase;
+    const auto wait_phase = wait_.phase();
+    const bool judge_paused = wait_on_ && judged &&
+        (wait_.released() || wait_phase == WaitPhase::kOut || wait_phase == WaitPhase::kRing ||
+         wait_phase == WaitPhase::kBack);
+    const auto mode = judge_paused ? (wait_.released() ? rf_arrival::Mode::kPlan : judge_mode_)
+                                   : arrival_.Update(now, judged, x_, y_, z_, &tx, &ty, &tz);
+    if (!judge_paused) judge_mode_ = mode;
+    for (const auto& transition : judge_paused ? std::vector<std::string>() : arrival_.Transitions()) {
       ROS_WARN_STREAM(robot_ << ": RF arrival " << transition);
       Json::Value event;
       event["event"] = "rf_arrival_transition";
@@ -488,7 +582,23 @@ class RssiPlannerInlet {
       event["rssi_dbm"] = Number(Level());
       Log(event, now);
     }
-    const int hold = mode == rf_arrival::Mode::kHold || whole_team_hold ? 1 : 0;
+    // 2b. Waiting at the anchor (whole_team_wait explore): begins when the robot is held there (the judge before
+    // the join, the whole-team hold after it), ends as a release when the whole-team hold releases.
+    skid_rendezvous::WaitExcursion::Output wait_out;
+    if (wait_on_) {
+      if (!post_join_guidance_ && !premerge_active_ && whole_team_hold_.phase() == skid_rendezvous::WholeTeamHold::Phase::kReleased)
+        wait_.Release(now, whole_team_hold_.release_cause(), &wait_out);
+      if (wait_.phase() == WaitPhase::kIdle &&
+          ((judged && mode == rf_arrival::Mode::kHold) || whole_team_hold))
+        wait_.Begin(now, x_, y_, z_, &wait_out);
+      const auto step = wait_.Step(now, x_, y_, z_, !premerge_active_, Unjoined());
+      wait_out.active = step.active; wait_out.hold = step.hold; wait_out.goal = step.goal;
+      wait_out.gx = step.gx; wait_out.gy = step.gy; wait_out.gz = step.gz;
+      wait_out.events.insert(wait_out.events.end(), step.events.begin(), step.events.end());
+      LogWait(wait_out, now);
+    }
+    const int hold = wait_out.active ? (wait_out.hold ? 1 : 0)
+                     : (mode == rf_arrival::Mode::kHold && !judge_paused) || whole_team_hold ? 1 : 0;
     if (hold != hold_last_) {
       std_msgs::Bool message;
       message.data = hold;
@@ -497,7 +607,13 @@ class RssiPlannerInlet {
     }
 
     // 3. The return to the arrival point.
-    if (mode == rf_arrival::Mode::kRetreat) {
+    if (wait_out.goal) {   // waiting: the way back, a ring point or the release goal, driven to as the return point is
+      geometry_msgs::PointStamped target;
+      target.header.frame_id = frame_;
+      target.header.stamp.fromSec(now);
+      target.point.x = wait_out.gx; target.point.y = wait_out.gy; target.point.z = wait_out.gz;
+      retreat_pub_.publish(target);
+    } else if (mode == rf_arrival::Mode::kRetreat) {
       geometry_msgs::PointStamped target;
       target.header.frame_id = frame_;
       target.header.stamp.fromSec(now);
@@ -531,6 +647,7 @@ class RssiPlannerInlet {
       state["planner_steps_rssi_changed"] = steps_changed_;
       state["planner_steps_rssi_rescued"] = steps_rescued_;
       if (whole_team_) state["whole_team_phase"] = skid_rendezvous::WholeTeamHold::Name(whole_team_hold_.phase());
+      if (wait_on_) state["wait_phase"] = skid_rendezvous::WaitExcursion::Name(wait_.phase());
       Log(state, now);
     }
   }
@@ -568,6 +685,9 @@ class RssiPlannerInlet {
   bool guide_until_team_joined_ = false, post_join_guidance_ = false;
   bool whole_team_ = false;
   skid_rendezvous::WholeTeamHold whole_team_hold_;
+  bool wait_on_ = false;
+  skid_rendezvous::WaitExcursion wait_;
+  rf_arrival::Mode judge_mode_ = rf_arrival::Mode::kPlan;
   std::map<std::string, skid_rendezvous::MatePose> mates_;
   double hold_dbm_ = std::numeric_limits<double>::quiet_NaN();
   std::map<std::string, bool> team_joined_;

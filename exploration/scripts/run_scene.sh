@@ -152,6 +152,16 @@
 #                            estimate), holds at the hold level until then or SKID_WHOLE_TEAM_MAX_WAIT_S (default 200 s,
 #                            derivation in configs/sspp.env), keeping SKID_WHOLE_TEAM_SPACING_M (default 2.0; 0 = off)
 #                            from joined teammates, and never returns by itself (default false = the behaviour before)
+# SKID_WHOLE_TEAM_WAIT=explore|hold  with SKID_WHOLE_TEAM_RENDEZVOUS=true: how a robot held at the hold level waits,
+#                            before or after its join (default explore: nearby trips bounded by a 45 s return on the
+#                            known way back, the arrival judge paused; robots not joined to each other stand 25 s, then
+#                            move one at a time; 200 s limit also before the join, then normal exploration with comebacks;
+#                            outputs/whole_team_rendezvous/WAITING_DESIGN.md; hold = the behaviour before: standing hold.
+#                            Development selector for the before/after comparison: hold goes, or becomes test-only, once
+#                            explore has proven out)
+# SKID_WAIT_MAP_SNAPSHOTS=true  with SKID_WHOLE_TEAM_WAIT=explore: the planner map of a waiting robot is saved at
+#                            wait_start, wait_turn_back and wait_release (<= 12 per robot, <run>/wait_maps; logging only;
+#                            default false = none)
 # SKID_KEYFRAME_RECORDER=on|off  with SKID_KEYFRAME_DUMP=on and no merge pipeline (independent robots without Commerge,
 #                            e.g. HEHA-Oracle): the keyframe adapters run alone and only record the dumps (default on;
 #                            off = the behaviour before: no dumps without the merge pipeline)
@@ -371,6 +381,10 @@ case "${SKID_WHOLE_TEAM_RENDEZVOUS:-false}" in
       echo 'SKID_WHOLE_TEAM_RENDEZVOUS=true needs SKID_RSSI_GBPLANNER=true, SKID_GB_COOP=on|release and the fleet mode.' >&2; exit 2
     fi ;;
   *) echo 'SKID_WHOLE_TEAM_RENDEZVOUS must be true or false.' >&2; exit 2 ;;
+esac
+case "${SKID_WHOLE_TEAM_WAIT:=explore}" in
+  explore|hold) export SKID_WHOLE_TEAM_WAIT ;;
+  *) echo 'SKID_WHOLE_TEAM_WAIT must be explore or hold.' >&2; exit 2 ;;
 esac
 case "${SKID_KEYFRAME_RECORDER:-on}" in
   on|off) ;;
@@ -607,6 +621,10 @@ if [ "${SKID_REG_LOG:-1}" != 0 ] && [ "${SKID_INDEPENDENT_RSSI:-false}" != true 
   setsid python3 -u "$HERE/registration_watch.py" "$RUN" --follow \
     --parent-pid "$$" --output "$RUN/registration.log" 9>&- &
   REG_WATCH=$!
+fi
+if [ "${SKID_WAIT_MAP_SNAPSHOTS:-false}" = true ]; then
+  echo "Waiting robots' planner maps at wait_start / wait_turn_back / wait_release -> $RUN/wait_maps"
+  setsid python3 -u "$HERE/wait_map_snapshots.py" "$RUN" --parent-pid "$$" 9>&- > /dev/null 2>&1 &
 fi
 MASTER_READY=false
 for ((i=0; i<30; i++)); do

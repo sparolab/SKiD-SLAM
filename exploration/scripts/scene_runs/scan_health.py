@@ -45,6 +45,39 @@ def alarm(h):
     return (asked >= 3 and with_points == 0) or (checks >= 1 and guided_with == 0)
 
 
+def cache_records(run):
+    """The keyframe nodes' scan cache record (official_keyframe_adapter "scan_cache_stats", last line per robot) and
+    the merge nodes' own scan requests the keyframe node never answered, from <run>/ros_logs/*/rosout.log."""
+    stats, unanswered = {}, {}
+    for path in glob.glob(os.path.join(run, 'ros_logs', '*', 'rosout*.log')):
+        with open(path, errors='replace') as stream:
+            for line in stream:
+                if 'scan_cache_stats {' in line:
+                    try:
+                        v = json.loads(line[line.index('scan_cache_stats {') + len('scan_cache_stats '):].split('] ')[0]
+                                       .strip().split('}}')[0] + '}}')
+                        stats[v['robot']] = v
+                    except (ValueError, KeyError):
+                        pass
+                elif 'not answered by the keyframe node' in line and '[skid_merge ' in line:
+                    robot = line.split('[skid_merge ', 1)[1].split(']', 1)[0]
+                    unanswered[robot] = unanswered.get(robot, 0) + 1
+    if not stats and not unanswered:
+        return
+    print('keyframe node scan cache (last record) / own scan requests never answered')
+    for robot in sorted(set(stats) | set(unanswered)):
+        v = stats.get(robot)
+        if v:
+            n = v['not_served']
+            print('  %-7s put in %5d  evicted %5d (up to id %d)  cached %4d (%.0f MiB, oldest id %d)  served %5d  '
+                  'not served: origin %d, not cached %d, identity %d  | never answered %d' % (
+                      robot, v['inserts'], v['evictions'], v['evicted_upto_id'], v['cached'],
+                      v['cached_bytes'] / 2 ** 20, v['oldest_cached_id'], v['served'], n['origin_not_initialized'],
+                      n['not_cached'], n['identity_mismatch'], unanswered.get(robot, 0)))
+        else:
+            print('  %-7s no cache record  | never answered %d' % (robot, unanswered.get(robot, 0)))
+
+
 def main():
     run = sys.argv[1]
     merge = os.path.join(run, 'skid_merge')
@@ -75,6 +108,7 @@ def main():
             print('  nothing asked')
         if alarm(h):
             loud.append(h['robot'])
+    cache_records(run)
     if loud:
         print('!' * 78)
         print('SCAN HEALTH ALARM: %s: every scan / guided check came back without points' % ', '.join(loud))
