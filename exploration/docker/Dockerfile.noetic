@@ -1,0 +1,98 @@
+# syntax=docker/dockerfile:1.7
+# ROS 1 (Noetic) image for SKiD-SLAM++ exploration: Gazebo, the Hexplore fleet's thirdparty (CUTE / GBPlanner 3,
+# ART, aerial GBPlanner, AEDE, CHAMP, Scout, Husky, Livox) and SKiD-SLAM's ros1 package. Sources are not copied in: the
+# repository is mounted and built in /sspp_ws (exploration/scripts/setup.sh with SSPP_WS=/sspp_ws).
+#
+# Build context = this folder (nothing from the repository is needed):
+#   docker build -f exploration/docker/Dockerfile.noetic -t sspp-explore:noetic exploration/docker
+# Build arguments: USERNAME/HOST_UID/HOST_GID (container user, default sspp 1000:1000), TZ.
+#
+# The system packages follow Hexplore's ros1/docker/Dockerfile (same base image and pinned versions, so the planners
+# build as they do there), without its desktop/VNC tools and without its baked Python environments (tbai:
+# exploration/scripts/setup_tbai.sh; Commerge++ / Rerun come later). Added: SKiD-SLAM's GTSAM 4.0, FLANN, LZ4.
+
+# osrf/ros:noetic-desktop-full as of 2025-06-10 (ROS 1 Noetic final; apt source snapshots.ros.org/noetic/final).
+ARG BASE=osrf/ros:noetic-desktop-full@sha256:7dbfb9576d8e6d226c31e06129a82aaab8702695f38eca2116918cb9b9308797
+FROM ${BASE}
+
+ARG USERNAME=sspp
+ARG HOST_UID=1000
+ARG HOST_GID=1000
+ARG TZ=Asia/Seoul
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ENV DEBIAN_FRONTEND=noninteractive DISABLE_ROS1_EOL_WARNINGS=1
+
+# 1. Hexplore's build packages (versions as in hexplore-ros1, dpkg-query 2026-12-16): AEDE base (as for TARE), the
+#    navigation and Gazebo plugin packages of the fleet, GBPlanner 3 / CUTE + voxblox (protobuf, glog, gflags),
+#    OMPL for ART Planner, OpenMP / yaml-cpp / Eigen, bzip2 for tbai's micromamba.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      curl=7.68.0-1ubuntu2.25 git=1:2.25.1-1ubuntu3.14 git-lfs=2.9.2-1 \
+      libceres-dev=1.14.0-4ubuntu1.1 libopencv-dev=4.2.0+dfsg-5 libpcl-dev=1.10.0+dfsg-5ubuntu1 \
+      python3-catkin-tools=0.9.4-1 \
+      ros-noetic-cv-bridge=1.16.2-1focal.20250519.235655 ros-noetic-rviz=1.14.26-1focal.20250520.002916 \
+      unzip=6.0-25ubuntu1.2 xvfb=2:1.20.13-1ubuntu1~20.04.20 libjsoncpp-dev=1.7.4-3.1ubuntu2 \
+      pkg-config=0.29.1-0ubuntu4 python3-pip=20.0.2-5ubuntu1.11 python3-scipy=1.3.3-3build1 \
+      python3-numpy=1:1.17.4-5ubuntu3.1 libtbb-dev=2020.1-2 libomp-dev=1:10.0-50~exp1 \
+      wget=1.20.3-1ubuntu2.1 ccache=3.7.7-1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y \
+      iproute2=5.5.0-1ubuntu1 python3-pandas=0.25.3+dfsg-7 gdb=9.2-0ubuntu1~20.04.2 mesa-utils=8.4.0-1build1 \
+      ros-noetic-ros-controllers=0.22.0-1focal.20250521.010050 \
+      ros-noetic-amcl=1.17.3-1focal.20250521.001518 \
+      ros-noetic-base-local-planner=1.17.3-1focal.20250521.005206 \
+      ros-noetic-dwa-local-planner=1.17.3-1focal.20250521.005823 \
+      ros-noetic-ecl-threads=0.62.3-1focal.20250426.005404 \
+      ros-noetic-global-planner=1.17.3-1focal.20250521.005728 \
+      ros-noetic-gmapping=1.4.2-1focal.20250520.001832 \
+      ros-noetic-hector-gazebo-plugins=0.5.4-1focal.20250521.004734 \
+      ros-noetic-hector-mapping=0.5.2-4focal.20250520.002912 \
+      ros-noetic-hector-sensors-description=0.5.2-1focal.20250521.015046 \
+      ros-noetic-lms1xx=0.3.0-2focal.20250519.235421 \
+      ros-noetic-map-server=1.17.3-1focal.20250519.233856 \
+      ros-noetic-move-base=1.17.3-1focal.20250521.010519 \
+      ros-noetic-navfn=1.17.3-1focal.20250521.005304 \
+      ros-noetic-octomap=1.9.8-1focal.20250426.005809 \
+      ros-noetic-octomap-server=0.6.8-1focal.20250521.011425 \
+      ros-noetic-pointcloud-to-laserscan=1.4.1-1focal.20250520.002930 \
+      ros-noetic-robot-localization=2.7.7-1focal.20250520.002042 \
+      ros-noetic-rosserial=0.9.2-1focal.20250520.004616 \
+      ros-noetic-rosserial-python=0.9.2-1focal.20250519.232510 \
+    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-noetic-joy=1.15.1-1focal.20250520.004901 ros-noetic-twist-mux=3.1.3-1focal.20250520.020007 \
+      ros-noetic-interactive-marker-twist-server=1.2.2-1focal.20250520.002900 \
+      ros-noetic-octomap-msgs=0.3.5-1focal.20250426.012548 ros-noetic-octomap-ros=0.4.1-1focal.20250520.004725 \
+      ros-noetic-grid-map-core=1.6.4-1focal.20250426.005149 ros-noetic-grid-map-filters=1.6.4-1focal.20250520.004257 \
+      ros-noetic-grid-map-msgs=1.6.4-1focal.20250519.230715 ros-noetic-grid-map-ros=1.6.4-1focal.20250520.002124 \
+      ros-noetic-grid-map-cv=1.6.4-1focal.20250520.001506 \
+      libgoogle-glog-dev=0.4.0-1build1 libgflags-dev=2.2.2-1build1 \
+      libprotobuf-dev=3.6.1.3-2ubuntu5.2 protobuf-compiler=3.6.1.3-2ubuntu5.2 \
+      autoconf=2.69-11.1 libtool=2.4.6-14 \
+      ros-noetic-ompl=1.6.0-1focal.20230117.010101 \
+      libyaml-cpp-dev=0.6.2-4ubuntu1 libeigen3-dev=3.3.7-2 bzip2=1.0.8-2 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. SKiD-SLAM (docker/Dockerfile.noetic): GTSAM 4.0 from the borglab PPA, FLANN, LZ4.
+RUN apt-get update && apt-get install -y --no-install-recommends software-properties-common \
+    && add-apt-repository -y ppa:borglab/gtsam-release-4.0 \
+    && apt-get update && apt-get install -y --no-install-recommends \
+      libgtsam-dev libgtsam-unstable-dev libflann-dev liblz4-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# 3. CMake 3.30.9 in /usr/local (shadows focal's 3.16), as in Hexplore's image, where the planners are built with it.
+#    (Hexplore's pybind11 / PyRCH serve only the HEHA baseline and are left out.)
+RUN pip3 install --no-cache-dir --no-deps cmake==3.30.9 && cmake --version | head -1
+
+# 4. User and workspace folder (the mounted repository keeps the host's owner, so builds run as this user).
+RUN groupadd --gid "${HOST_GID}" "${USERNAME}" \
+    && useradd --uid "${HOST_UID}" --gid "${HOST_GID}" --create-home --shell /bin/bash "${USERNAME}" \
+    && install -d -o "${USERNAME}" -g "${USERNAME}" /sspp_ws /opt/tbai \
+    && ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime && echo "${TZ}" > /etc/timezone \
+    && printf '\n# SKiD-SLAM++: the workspace when it has been built, else ROS.\nif [ -f /sspp_ws/devel/setup.bash ]; then\n  . /sspp_ws/devel/setup.bash\nelse\n  . /opt/ros/noetic/setup.bash\nfi\n' \
+       >> "/home/${USERNAME}/.bashrc"
+
+ENV TZ=${TZ} QT_X11_NO_MITSHM=1 NVIDIA_DRIVER_CAPABILITIES=all
+USER ${USERNAME}
+WORKDIR /sspp_ws
+CMD ["sleep", "infinity"]
