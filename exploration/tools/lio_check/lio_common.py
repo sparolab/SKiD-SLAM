@@ -16,6 +16,16 @@ SENSOR = {"robot1": "os1", "robot2": "avia", "robot3": "mid360"}
 P3D = {"robot3": "/robot3/aerial/ground_truth/body_odometry"}
 
 
+def read_messages(bag_paths, topics):
+    """Messages of a bag or of split parts, in order. bag_paths: path, comma-separated paths, or list."""
+    if isinstance(bag_paths, str):
+        bag_paths = bag_paths.split(",")
+    for path in bag_paths:
+        with rosbag.Bag(path) as b:
+            for item in b.read_messages(topics=topics):
+                yield item
+
+
 def quat_to_R(q):
     """q = (x, y, z, w), array (...,4) -> (...,3,3)."""
     q = np.asarray(q, float)
@@ -40,8 +50,8 @@ def load_gt(bag_path, robot, source=None):
     """Returns dict t, p (body origin, world), R (world<-body), v, w (world axes)."""
     topic = source or P3D.get(robot, "/gazebo/model_states")
     T, P, Q, V, W = [], [], [], [], []
-    with rosbag.Bag(bag_path) as b:
-        for _, m, t in b.read_messages(topics=[topic]):
+    if True:
+        for _, m, t in read_messages(bag_path, [topic]):
             if topic.endswith("model_states"):
                 if robot not in m.name:
                     continue
@@ -68,8 +78,8 @@ def gt_lidar(gt, robot):
 def load_imu(bag_path, robot, topic=None):
     topic = topic or "/%s/imu/data" % robot
     T, A, G = [], [], []
-    with rosbag.Bag(bag_path) as b:
-        for _, m, _ in b.read_messages(topics=[topic]):
+    if True:
+        for _, m, _ in read_messages(bag_path, [topic]):
             T.append(m.header.stamp.to_sec())
             A.append([m.linear_acceleration.x, m.linear_acceleration.y, m.linear_acceleration.z])
             G.append([m.angular_velocity.x, m.angular_velocity.y, m.angular_velocity.z])

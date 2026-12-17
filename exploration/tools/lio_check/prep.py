@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Per-robot estimator input bag: closed-loop cloud filter + start gate, GT-free.
 
-usage: prep.py RAW_BAG ROBOT OUT_BAG [--imu-topic /robotN/imu/data]
+usage: prep.py RAW_BAG[,PART2,...] ROBOT OUT_BAG [--imu-topic /robotN/imu/data]
 Start gate = fastlio_cloud_filter's: the first continuous 1 s of IMU with gyro norm < 0.05 rad/s, specific force
 > 1 m/s^2 and |mean specific force| within 0.5 of 9.81, no gap > 0.05 s, at least 3 s after the robot's first scan
 (stand-in for the spawner's ready flag + 3 s settle). Everything from that IMU stamp on is written:
@@ -13,7 +13,7 @@ import argparse, os, sys
 import rosbag, rospy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from lio_common import SENSOR
+from lio_common import SENSOR, read_messages
 from cloud_io import filtered, make_cloud
 
 
@@ -21,8 +21,8 @@ def gate(bag, imu_topic, cloud_topic):
     first_cloud = None
     win = []
     last = None
-    with rosbag.Bag(bag) as b:
-        for top, m, _ in b.read_messages(topics=[imu_topic, cloud_topic]):
+    if True:
+        for top, m, _ in read_messages(bag, [imu_topic, cloud_topic]):
             if top == cloud_topic:
                 if first_cloud is None:
                     first_cloud = m.header.stamp.to_sec()
@@ -57,8 +57,8 @@ def main():
     t0 = gate(a.raw, imu_topic, cloud_topic)
     print("start %.3f" % t0)
     n_c = n_i = 0
-    with rosbag.Bag(a.raw) as b, rosbag.Bag(a.out, "w") as o:
-        for top, m, t in b.read_messages(topics=[imu_topic, cloud_topic]):
+    with rosbag.Bag(a.out, "w") as o:
+        for top, m, t in read_messages(a.raw, [imu_topic, cloud_topic]):
             st = m.header.stamp
             if st.to_sec() < t0:
                 continue

@@ -7,7 +7,8 @@
 #   STOP=600 /sspp_outputs/lio_check_20261217/record_lio.sh            # waits for the next new LAST_RUN
 #   STOP=600 /sspp_outputs/lio_check_20261217/record_lio.sh /sspp_outputs/anchor_run_XXXX   # explicit run dir
 # Env: STOP (sim s, default 600), SLOT (as run_scene.sh, default 0), OUT (default /sspp_outputs/lio_check_20261217),
-#      CORES (default 18,19).
+#      CORES (default 18,19), SPLIT_S (sim s per bag part, default 300; parts <run>_lio_<i>.bag, a part is
+#      final once the next part exists).
 set -u
 taskset -cp "${CORES:-18,19}" $$ >/dev/null 2>&1; renice -n 19 -p $$ >/dev/null 2>&1
 OUTS=${SKID_OUTPUTS:-/sspp_outputs}
@@ -15,6 +16,7 @@ LAST=$OUTS/LAST_RUN${SLOT:+_$SLOT}
 STOP=${STOP:-600}
 OUT=${OUT:-$OUTS/lio_check_20261217}
 CORES=${CORES:-18,19}
+SPLIT_S=${SPLIT_S:-300}
 RUN=${1:-}
 if [ -z "$RUN" ]; then
   old=$(cat "$LAST" 2>/dev/null)
@@ -34,7 +36,7 @@ for r in robot1 robot2 robot3; do
 done
 echo "record_lio: run $RUN master $ROS_MASTER_URI -> $BAG until sim ${STOP} s"
 # rosbag uses sim time (/use_sim_time is set by the run); every message gets the sim receipt time.
-nice -n 19 taskset -c "$CORES" rosbag record --lz4 --tcpnodelay -b 2048 -O "$BAG" "${TOPICS[@]}" \
+nice -n 19 taskset -c "$CORES" rosbag record --lz4 --tcpnodelay -b 2048 --split --duration="$SPLIT_S" -O "$BAG" "${TOPICS[@]}" \
   __name:=lio_check_bag > "$OUT/bags/${NAME}_record.log" 2>&1 &
 REC=$!
 trap 'kill -INT $REC 2>/dev/null; wait $REC' EXIT INT TERM
@@ -45,5 +47,7 @@ while sleep 5; do
   [ "$s" -ge "$STOP" ] && { echo "record_lio: sim $s s >= STOP, stopping"; break; }
 done
 kill -INT $REC 2>/dev/null; wait $REC; trap - EXIT
-[ -f "$BAG.active" ] && { echo "record_lio: reindexing"; rosbag reindex "$BAG.active" && mv "$BAG.active" "$BAG"; }
+for a in "$OUT/bags/${NAME}"_lio_*.bag.active; do
+  [ -f "$a" ] && { echo "record_lio: reindexing $a"; rosbag reindex "$a" && mv "$a" "${a%.active}"; }
+done
 ls -la "$OUT/bags/" | grep "$NAME"
