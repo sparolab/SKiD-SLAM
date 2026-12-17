@@ -343,6 +343,10 @@ private:
         const double t = now();
         for (auto it = own_scans_.begin(); it != own_scans_.end();) {
             if (t - it->second.first > own_scan_timeout_s_) {
+                // logging only: the keyframe node gave no answer at all (neither the scan nor "unavailable")
+                ROS_WARN_STREAM("[skid_merge " << robot_ << "] own scan request " << it->first
+                                << " not answered by the keyframe node within " << own_scan_timeout_s_
+                                << " s (counted unavailable; total " << ++own_scan_timeouts_ << ")");
                 auto done = std::move(it->second.second);
                 it = own_scans_.erase(it);
                 run([&] { done(nullptr); });
@@ -390,6 +394,7 @@ private:
     std::map<std::uint64_t, std::pair<double, std::function<void(const std::vector<Eigen::Vector3f>*)>>> own_scans_;
     std::uint64_t next_request_ = 1, state_updates_ = ~0ull;
     double level_dbm_ = 0, own_scan_timeout_s_ = 15.0;
+    std::uint64_t own_scan_timeouts_ = 0;
 };
 
 }  // namespace
