@@ -9,6 +9,8 @@
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/nonlinear/LevenbergMarquardtOptimizer.h>
 #include <gtsam/nonlinear/ExpressionFactorGraph.h>
+#include <gtsam/nonlinear/Marginals.h>
+#include <Eigen/Eigenvalues>
 #include <gtsam/slam/expressions.h>
 #include <gtsam/slam/PriorFactor.h>
 #include <gtsam/slam/BetweenFactor.h>
@@ -146,6 +148,12 @@ struct MapFusion::Impl
     std::unordered_map<std::string, std::vector<Pose6D>> _global_odom_trans;
     std::unordered_map<int, std::vector<Pose6D>> _global_map_trans;
     std::unordered_map<int, Pose6D> _global_map_trans_optimized;
+    // robot_graph_noise marginal: covariance of the latest own fit to a robot (erased when a later own estimate has
+    // none), of the latest received estimate per key of _global_odom_trans, and of the estimate last reported per robot
+    std::unordered_map<int, gtsam::Matrix6> _global_map_cov;
+    std::unordered_map<std::string, gtsam::Matrix6> _global_odom_cov;
+    std::unordered_map<int, gtsam::Matrix6> _reported_cov;
+    bool _marginal_noise = false;
 
     Pose6D _trans_to_publish;
 
@@ -175,6 +183,10 @@ struct MapFusion::Impl
             + "_" + std::to_string(instances++) + ".clq.mtx";
 
         _robot_id_th = robotID2Number(_robot_id);
+        if (cfg.robot_graph_noise == "marginal")
+            _marginal_noise = true;
+        else if (cfg.robot_graph_noise != "constant")
+            throw std::invalid_argument("robot_graph_noise: \"" + cfg.robot_graph_noise + "\" (constant | marginal)");
         _descriptor_type = parseDescriptorType(cfg.descriptor);
         _matching = parseMatchingPolicy(cfg.matching);
         if (_descriptor_type == DescriptorType::SOLiD) {
@@ -226,10 +238,15 @@ struct MapFusion::Impl
         callbacks.log(debug, buf);
     }
 
-    void addRobotTransform(const std::string& robot_publish, const std::string& robot_child, Pose6D pose)
+    void addRobotTransform(const std::string& robot_publish, const std::string& robot_child, Pose6D pose,
+                           const gtsam::Matrix6* covariance = nullptr)
     {
         pose.intensity = robotID2Number(robot_child);  // intensity serves as the robot index
         _global_odom_trans[robot_child + robot_publish].push_back(pose);
+        if (covariance)
+            _global_odom_cov[robot_child + robot_publish] = *covariance;
+        else
+            _global_odom_cov.erase(robot_child + robot_publish);
 
         gtsamFactorGraph();
         sendMapOutputMessage();
@@ -247,12 +264,14 @@ struct MapFusion::Impl
         pose.intensity = 0;
         _global_map_trans[id].push_back(pose);
         _global_map_trans_optimized[id] = pose;
+        _global_map_cov.erase(id);  // no covariance for this estimate
         _robot_this = other;
         _robot_this_th = id;
         logf(false, "[%s] pairwise estimate to %s: x %.2f y %.2f z %.2f yaw %.2f deg", _robot_id.c_str(), other.c_str(),
              pose.x, pose.y, pose.z, pose.yaw * 180.0 / M_PI);
         gtsamFactorGraph();
         sendMapOutputMessage();
+        _reported_cov.erase(id);
         if (callbacks.robot_transform)
             callbacks.robot_transform(other, pose);
     }
@@ -736,6 +755,8 @@ struct MapFusion::Impl
 
         gtsam::Pose3 p, measurement;
         float noiseScore;
+        gtsam::Vector6 variance_sum = gtsam::Vector6::Zero();  // marginal: fallback covariance
+        int n_used = 0;
         for (int i : accepted) {
             std::tie(measurement, p, noiseScore) = poses[i];
             if (noiseScore == 0)  // 0 indicates an inter-robot outlier
@@ -748,9 +769,28 @@ struct MapFusion::Impl
                 ? gtsam::noiseModel::Diagonal::Variances(vi->second)
                 : gtsam::noiseModel::Diagonal::Variances(gtsam::Vector6::Constant(noiseScore));
             graph.addExpressionFactor(predicted, measurement, measurementNoise);
+            variance_sum += (v && vi != v->end()) ? vi->second : gtsam::Vector6::Constant(noiseScore);
+            ++n_used;
         }
         gtsam::Values result = gtsam::LevenbergMarquardtOptimizer(graph, initial).optimize();
         gtsam::Pose3 est = result.at<gtsam::Pose3>(0);
+        if (_marginal_noise && n_used > 0) {
+            // covariance of the fitted frame transform: its marginal, else the mean loop variance / n loops
+            gtsam::Matrix6 cov;
+            bool marginal = false;
+            try {
+                cov = gtsam::Marginals(graph, result).marginalCovariance(0);
+                marginal = cov.allFinite() && Eigen::SelfAdjointEigenSolver<gtsam::Matrix6>(cov).eigenvalues().minCoeff() > 0;
+            } catch (const std::exception&) {
+            }
+            if (!marginal)
+                cov = gtsam::Matrix6((variance_sum / double(n_used) / double(n_used)).asDiagonal());
+            _global_map_cov[_robot_this_th] = cov;
+            logf(false, "[%s] frame transform to %s: %s covariance, sigma rot %.3f %.3f %.3f deg trans %.3f %.3f %.3f m",
+                 _robot_id.c_str(), _robot_this.c_str(), marginal ? "marginal" : "fallback (loop variance / n)",
+                 std::sqrt(cov(0, 0)) * 180.0 / M_PI, std::sqrt(cov(1, 1)) * 180.0 / M_PI,
+                 std::sqrt(cov(2, 2)) * 180.0 / M_PI, std::sqrt(cov(3, 3)), std::sqrt(cov(4, 4)), std::sqrt(cov(5, 5)));
+        }
 
         Pose6D map_trans_this;
         map_trans_this.x = est.translation().x();
@@ -806,12 +846,25 @@ struct MapFusion::Impl
         std::set<int> constrained{0};  // frames that some factor touches
         // measurements: frame of id_b in the frame of id_a. Asymmetric matching always has id_a < id_b; symmetric
         // matching inverts them when id_a > id_b so that each factor is id_0 = min -> id_1 = max.
-        auto addConstraints = [&](int id_a, int id_b, const std::vector<Pose6D>& measurements) {
+        auto addConstraints = [&](int id_a, int id_b, const std::vector<Pose6D>& measurements,
+                                  const gtsam::Matrix6* covariance) {
             int id_0 = std::min(id_a, id_b);
             int id_1 = std::max(id_a, id_b);
             const bool invert = symmetric() && id_a > id_b;
             auto oriented = [invert](const Pose6D& m) { return invert ? toPose3(m).inverse() : toPose3(m); };
-            if (cfg.use_latest_transform)
+            if (_marginal_noise) {
+                // the latest estimate of this source, with its covariance (none: the constant model)
+                gtsam::SharedNoiseModel noise = betweenNoise;
+                if (covariance) {
+                    gtsam::Matrix6 c = *covariance;
+                    if (invert) {  // (T exp(xi))^-1 = T^-1 exp(-Ad_T xi)
+                        const gtsam::Matrix6 A = toPose3(measurements.back()).AdjointMap();
+                        c = A * c * A.transpose();
+                    }
+                    noise = gtsam::noiseModel::Gaussian::Covariance(0.5 * (c + c.transpose()));
+                }
+                graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, oriented(measurements.back()), noise));
+            } else if (cfg.use_latest_transform)
                 graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, oriented(measurements.back()), betweenNoise));
             else
                 for (const auto& m : measurements)
@@ -833,15 +886,19 @@ struct MapFusion::Impl
         };
 
         // own estimates: this robot's frame in robot ite.first's frame
-        for (const auto& ite : _global_map_trans)
-            addConstraints(ite.first, _robot_id_th, ite.second);
+        for (const auto& ite : _global_map_trans) {
+            const auto c = _global_map_cov.find(ite.first);
+            addConstraints(ite.first, _robot_id_th, ite.second, c == _global_map_cov.end() ? nullptr : &c->second);
+        }
 
         own_constraints = false;
         // received: the publisher's frame (key's last digit) in the child's frame (intensity)
         for (const auto& ite : _global_odom_trans) {
+            const auto c = _global_odom_cov.find(ite.first);
+            const gtsam::Matrix6* cov = c == _global_odom_cov.end() ? nullptr : &c->second;
             auto ids = symmetric()
-                ? addConstraints((int)ite.second[0].intensity, robotID2Number(ite.first), ite.second)
-                : addConstraints(robotID2Number(ite.first), ite.second[0].intensity, ite.second);
+                ? addConstraints((int)ite.second[0].intensity, robotID2Number(ite.first), ite.second, cov)
+                : addConstraints(robotID2Number(ite.first), ite.second[0].intensity, ite.second, cov);
             for (int id : {ids.first, ids.second})
                 if (std::find(id_received.begin(), id_received.end(), id) == id_received.end())
                     id_received.push_back(id);
@@ -918,7 +975,9 @@ struct MapFusion::Impl
             if (_global_map_trans_optimized.find(robot_id_initial) == _global_map_trans_optimized.end()) {
                 _global_map_trans_optimized.emplace(robot_id_initial, _trans_to_publish);
             } else {
-                _global_map_trans[robot_id_initial].push_back(_trans_to_publish);
+                // marginal: the graph's own output is not a measurement (it would count the graph's factors again)
+                if (!_marginal_noise)
+                    _global_map_trans[robot_id_initial].push_back(_trans_to_publish);
                 _global_map_trans_optimized[robot_id_initial] = _trans_to_publish;
             }
         }
@@ -941,6 +1000,19 @@ struct MapFusion::Impl
         // loops). Before that the entry would be a default (identity) pose, which the receivers would add to
         // their frame-transform graph as "this robot's frame equals that robot's frame".
         auto est = _global_map_trans_optimized.find(_robot_this_th);
+        if (_marginal_noise) {
+            // the own fit with its covariance (an independent measurement for the receivers), not the graph output
+            const auto fit = _global_map_trans.find(_robot_this_th);
+            const auto cov = _global_map_cov.find(_robot_this_th);
+            if (fit != _global_map_trans.end() && !fit->second.empty() && cov != _global_map_cov.end()) {
+                _reported_cov[_robot_this_th] = cov->second;
+                if (callbacks.robot_transform)
+                    callbacks.robot_transform(_robot_this, fit->second.back());
+                sendGlobalLoopMessage();
+                return;
+            }
+            _reported_cov.erase(_robot_this_th);
+        }
         if (callbacks.robot_transform && est != _global_map_trans_optimized.end())
             callbacks.robot_transform(_robot_this, est->second);
         sendGlobalLoopMessage();
@@ -1101,6 +1173,22 @@ void MapFusion::addRobotTransform(const std::string& robot_publish, const std::s
                                   const Pose6D& transform)
 {
     impl_->addRobotTransform(robot_publish, robot_child, transform);
+}
+
+void MapFusion::addRobotTransform(const std::string& robot_publish, const std::string& robot_child,
+                                  const Pose6D& transform, const Covariance6& covariance)
+{
+    const gtsam::Matrix6 c = covariance;
+    impl_->addRobotTransform(robot_publish, robot_child, transform, &c);
+}
+
+bool MapFusion::reportedCovariance(const std::string& other, Covariance6& covariance) const
+{
+    const auto it = impl_->_reported_cov.find(robotID2Number(other));
+    if (it == impl_->_reported_cov.end())
+        return false;
+    covariance = it->second;
+    return true;
 }
 
 void MapFusion::publishMapTransform()

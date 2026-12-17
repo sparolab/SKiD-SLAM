@@ -62,6 +62,8 @@ struct TransformMsg
 {
     std::string publisher, child;  // fusion names
     Pose6D T_child_publisher;
+    // robot_graph_noise marginal: the estimate's covariance (Pose3 tangent, rotation first); none in constant
+    std::optional<Eigen::Matrix<double, 6, 6>> covariance;
 };
 
 // wire sizes as the replay counted them
@@ -75,6 +77,7 @@ inline std::uint64_t scanResponseBytes(const std::vector<Eigen::Vector3f>* pts)
     return 8 + 4 + 1 + (pts ? 12 * pts->size() : 0);
 }
 constexpr std::uint64_t kTransformBytes = 6 * 8 + 16;
+constexpr std::uint64_t kTransformCovarianceBytes = 21 * 8;  // added when the covariance is sent
 
 // ------------------------------------------------------------------------------------------------ pose helpers
 Pose6D toPose6D(const Eigen::Matrix4d& T);
@@ -95,6 +98,10 @@ struct MergeOptions
     // full: standard deviations of a loop's rotation and translation in the frame-transform fit (default 0.01 rad and
     // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
     double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
+    // MapFusionConfig::robot_graph_noise of the robot-frame graph: "constant" (default, the behaviour before: variance
+    // 1 on every Between, every estimate so far) | "marginal" (latest estimate per pair and source with its covariance;
+    // the covariance is sent with the shared estimate)
+    std::string robot_graph_noise = "constant";
 };
 
 class RobotMerge

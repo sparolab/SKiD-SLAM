@@ -17,6 +17,9 @@
   <arg name="rssi" default="true"/>
   <arg name="anchor_id" default="anchor_1"/>
   <arg name="graph_log" default="false"/>
+  <!-- robot-frame graph Betweens: constant (default: variance 1, every estimate so far) | marginal (latest estimate
+       per pair and source, with the marginal covariance of its fit; sent with the shared estimate) -->
+  <arg name="robot_graph_noise" default="$(optenv SKID_ROBOT_GRAPH_NOISE constant)"/>
 
   <node pkg="skid_slam" type="skid_slam_skidMerge" name="skid_merge" ns="$(arg robot)" output="log" required="false">
     <param name="robot" value="$(arg robot)"/>
@@ -33,5 +36,6 @@
     <param name="graph_log" value="$(arg graph_log)"/>
     <param name="loop_rot_sigma_rad" value="0.01"/>
     <param name="loop_trans_sigma_m" value="0.3"/>
+    <param name="robot_graph_noise" value="$(arg robot_graph_noise)"/>
   </node>
 </launch>
