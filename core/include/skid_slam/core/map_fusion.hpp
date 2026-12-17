@@ -11,6 +11,7 @@
 
 #include <functional>
 #include <memory>
+#include <map>
 #include <string>
 
 #include <pcl/point_cloud.h>
@@ -135,6 +136,20 @@ bool isValidRobotName(const std::string& robot);
 class MapFusion
 {
 public:
+    // The robot-frame graph after an optimization (for viewers; built only when Callbacks::frame_graph is set).
+    // Robots by number (robotID2Number: the name's last digit); poses in robot 0's frame (its prior).
+    struct FrameGraph
+    {
+        struct Edge
+        {
+            int a, b;      // factor: frame of b in the frame of a (a < b)
+            Pose6D T_a_b;
+            bool own;      // this robot's estimate (else received from another robot)
+        };
+        std::map<int, Pose6D> frames;
+        std::vector<Edge> edges;
+    };
+
     struct Callbacks
     {
         std::function<void(const Pose6D&)> map_transform;                         // odom -> global map of this robot
@@ -142,6 +157,7 @@ public:
         std::function<void(const LoopConstraint&)> local_loop;                   // constraint for this robot's back-end
         std::function<void(const LoopConstraint&)> global_loop;                  // constraint for another robot's back-end
         std::function<void(bool debug, const std::string&)> log;
+        std::function<void(const FrameGraph&)> frame_graph;                      // optional (default unset: not built)
     };
 
     MapFusion(const MapFusionConfig& config, Callbacks callbacks);

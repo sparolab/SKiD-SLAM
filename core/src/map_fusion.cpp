@@ -41,6 +41,14 @@ inline gtsam::Pose3 toPose3(const Pose6D& p) {
     return gtsam::Pose3(gtsam::Rot3::RzRyRx(p.roll, p.pitch, p.yaw), gtsam::Point3(p.x, p.y, p.z));
 }
 
+inline Pose6D toPose6D(const gtsam::Pose3& T) {
+    Pose6D p;
+    p.x = T.translation().x(); p.y = T.translation().y(); p.z = T.translation().z();
+    p.roll = T.rotation().roll(); p.pitch = T.rotation().pitch(); p.yaw = T.rotation().yaw();
+    p.intensity = 0;
+    return p;
+}
+
 inline int robotID2Number(const std::string& robot) {
     return robotNumber(robot);
 }
@@ -711,6 +719,8 @@ struct MapFusion::Impl
         initialEstimate.insert(0, gtsam::Pose3());
 
         bool ill_posed = true;
+        std::vector<MapFusion::FrameGraph::Edge> frame_edges;  // only with callbacks.frame_graph
+        bool own_constraints = true;
         // measurements: frame of id_b in the frame of id_a. Asymmetric matching always has id_a < id_b; symmetric
         // matching inverts them when id_a > id_b so that each factor is id_0 = min -> id_1 = max.
         auto addConstraints = [&](int id_a, int id_b, const std::vector<Pose6D>& measurements) {
@@ -725,6 +735,8 @@ struct MapFusion::Impl
                     graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, oriented(m), betweenNoise));
 
             gtsam::Pose3 measurement_latest = oriented(measurements.back());
+            if (callbacks.frame_graph)
+                frame_edges.push_back({id_0, id_1, toPose6D(measurement_latest), own_constraints});
             if (id_0 == 0) {
                 if (!initialEstimate.exists(id_1))
                     initialEstimate.insert(id_1, measurement_latest);
@@ -739,6 +751,7 @@ struct MapFusion::Impl
         for (const auto& ite : _global_map_trans)
             addConstraints(ite.first, _robot_id_th, ite.second);
 
+        own_constraints = false;
         // received: the publisher's frame (key's last digit) in the child's frame (intensity)
         for (const auto& ite : _global_odom_trans) {
             auto ids = symmetric()
@@ -789,6 +802,13 @@ struct MapFusion::Impl
 
         gtsam::Values result = gtsam::LevenbergMarquardtOptimizer(graph, initialEstimate).optimize();
         gtsam::Pose3 est = result.at<gtsam::Pose3>(_robot_id_th);
+        if (callbacks.frame_graph) {
+            MapFusion::FrameGraph g;
+            for (const auto& kv : result)
+                g.frames[(int)kv.key] = toPose6D(result.at<gtsam::Pose3>(kv.key));
+            g.edges = std::move(frame_edges);
+            callbacks.frame_graph(g);
+        }
 
         _trans_to_publish.x = est.translation().x();
         _trans_to_publish.y = est.translation().y();

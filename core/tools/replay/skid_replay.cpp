@@ -18,7 +18,9 @@
 // linear between keyframes, + the antenna height (rf_sim: 0.8 m above the base).
 //
 // Outputs in --out: events_<robot>.jsonl (the worker's events + replay_time), fusion_<robot>.jsonl (MapFusion's
-// estimates and published frames), link_log.csv, origins.json, replay.json (settings).
+// estimates and published frames), link_log.csv, origins.json, replay.json (settings); with --graph-log on also
+// graph_<robot>.jsonl: nodes (keyframes held, local pose of the owner), edges (odometry, inter-robot loops with
+// status, robot-frame estimates) and after each robot-frame optimization every owner frame in this robot's frame.
 #include <json/json.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -71,6 +73,7 @@ struct Settings
     double antenna_height = 0.8;
     double scan_timeout_s = 15.0;  // Hexplore's guided_scan_timeout_s
     double tail_s = 60.0;          // replayed after the last keyframe
+    bool graph_log = false;        // graph_<robot>.jsonl for the viewer (default off; off = no graph file, results alike)
 };
 
 std::vector<std::string> split(const std::string& s, char c)
@@ -88,7 +91,8 @@ void usage()
     std::cerr << "usage: skid_replay --run RUN_DIR --out OUT_DIR --worker commergepp_worker.py --config commergepp_inlier.yaml\n"
                  "  [--python PY] [--robots robot1,robot2,robot3] [--link ideal|rssi] [--threshold-dbm -70]\n"
                  "  [--bytes-per-second 0] [--latency-s 0] [--guided on|off] [--rssi on|off] [--hold 10:0.5|off]\n"
-                 "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--tail-s 60]\n";
+                 "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--tail-s 60]\n"
+                 "  [--graph-log off|on]\n";
 }
 
 Settings parse(int argc, char** argv)
@@ -116,6 +120,7 @@ Settings parse(int argc, char** argv)
         else if (k == "--antenna-height") s.antenna_height = std::stod(v);
         else if (k == "--scan-timeout-s") s.scan_timeout_s = std::stod(v);
         else if (k == "--tail-s") s.tail_s = std::stod(v);
+        else if (k == "--graph-log") s.graph_log = v == "on";
         else { usage(); throw std::invalid_argument("unknown option " + k); }
     }
     if (s.run.empty() || s.out.empty() || s.worker.empty() || s.config.empty()) {
@@ -154,6 +159,16 @@ Pose6D toPose6D(const Eigen::Matrix4d& T)
     p.pitch = std::asin(std::clamp(-R(2, 0), -1.0, 1.0));
     p.yaw = std::atan2(R(1, 0), R(0, 0));
     return p;
+}
+
+Eigen::Matrix4d toMatrix(const Pose6D& p)
+{
+    Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
+    T.topLeftCorner<3, 3>() = (Eigen::AngleAxisd(p.yaw, Eigen::Vector3d::UnitZ())
+                               * Eigen::AngleAxisd(p.pitch, Eigen::Vector3d::UnitY())
+                               * Eigen::AngleAxisd(p.roll, Eigen::Vector3d::UnitX())).toRotationMatrix();
+    T(0, 3) = p.x; T(1, 3) = p.y; T(2, 3) = p.z;
+    return T;
 }
 
 Json::Value poseJson(const Pose6D& p)
@@ -366,6 +381,7 @@ private:
 struct KeyframeMsg
 {
     std::string robot;
+    std::uint64_t id;
     double stamp;
     std::vector<std::uint8_t> payload;
     double level_dbm;
@@ -395,6 +411,8 @@ struct Robot
     std::unique_ptr<Worker> worker;
     std::unique_ptr<skid_slam::MapFusion> fusion;
     std::ofstream fusion_log;
+    std::ofstream graph_log;  // only with --graph-log on
+    std::map<std::string, std::uint64_t> last_node;  // owner -> last keyframe held (odometry edges)
     // guided registration: scans asked of teammates, (owner, keyframe) -> time asked
     std::map<std::pair<std::string, std::uint64_t>, double> asked;
 };
@@ -471,6 +489,8 @@ int main(int argc, char** argv)
                 if (o != id) order.push_back(o);
             r.worker = std::make_unique<Worker>(s, order, s.out + "/events_" + id + ".jsonl");
             r.fusion_log.open(s.out + "/fusion_" + id + ".jsonl");
+            if (s.graph_log)
+                r.graph_log.open(s.out + "/graph_" + id + ".jsonl");
         }
         double now = 0;
         for (const auto& id : s.robots) {
@@ -506,13 +526,111 @@ int main(int argc, char** argv)
                 v["text"] = text;
                 rp->fusion_log << json(v) << "\n";
             };
+            if (s.graph_log)
+                cb.frame_graph = [rp, &now, &robot_of_fusion](const skid_slam::MapFusion::FrameGraph& g) {
+                    // robot frames in this robot's frame (MapFusion's are in robot 0's), edges as factors
+                    const std::string own_name = rp->fusion_name;
+                    const int own = own_name.back() - '0';
+                    if (!g.frames.count(own))
+                        return;
+                    const Eigen::Matrix4d inv_own = toMatrix(g.frames.at(own)).inverse();
+                    Json::Value v;
+                    v["type"] = "frames";
+                    v["replay_time"] = now;
+                    for (const auto& [n, p] : g.frames)
+                        v["frames"][robot_of_fusion.at("r" + std::to_string(n))] = poseJson(toPose6D(inv_own * toMatrix(p)));
+                    v["edges"] = Json::Value(Json::arrayValue);
+                    for (const auto& e : g.edges) {
+                        Json::Value x;
+                        x["type"] = "robot_frame";
+                        x["a"] = robot_of_fusion.at("r" + std::to_string(e.a));
+                        x["b"] = robot_of_fusion.at("r" + std::to_string(e.b));
+                        x["T_a_b"] = poseJson(e.T_a_b);
+                        x["own"] = e.own;
+                        x["status"] = "accepted";
+                        v["edges"].append(x);
+                    }
+                    rp->graph_log << json(v) << "\n";
+                };
             r.fusion = std::make_unique<skid_slam::MapFusion>(cfg, cb);
         }
+
+        // --graph-log: a keyframe the robot holds (own or a teammate's), in its owner's local frame; the frames
+        // records place every owner's frame in this robot's frame after each optimization
+        auto graphNode = [&](Robot& r, const std::string& owner, std::uint64_t k, double t) {
+            if (!s.graph_log)
+                return;
+            const Robot& o = robots.at(owner);
+            const auto it = o.by_id.find(k);
+            if (it == o.by_id.end())
+                return;
+            Json::Value v;
+            v["type"] = "node";
+            v["replay_time"] = t;
+            v["id"] = Json::UInt64(k);
+            v["owner"] = owner;
+            v["own"] = owner == r.id;
+            v["pose_local"] = matrixJson(o.keyframes[it->second].T_local_sensor);
+            r.graph_log << json(v) << "\n";
+            const auto last = r.last_node.find(owner);
+            if (last != r.last_node.end()) {
+                Json::Value e;
+                e["type"] = "edge";
+                e["kind"] = "odometry";
+                e["status"] = "accepted";
+                e["replay_time"] = t;
+                e["from"] = Json::Value(Json::arrayValue);
+                e["from"].append(owner); e["from"].append(Json::UInt64(last->second));
+                e["to"] = Json::Value(Json::arrayValue);
+                e["to"].append(owner); e["to"].append(Json::UInt64(k));
+                r.graph_log << json(e) << "\n";
+            }
+            r.last_node[owner] = k;
+        };
+        // inter-robot loops from the worker's events: a pair's hypotheses (in the PCM clique: pending until the
+        // join, then accepted; out of it: pcm_rejected), RSSI rejections, registrations that did not fit
+        auto graphLoops = [&](Robot& r, const Json::Value& e, double t) {
+            if (!s.graph_log)
+                return;
+            const std::string ev = e["event"].asString();
+            auto edge = [&](const Json::Value& h, const std::string& status, const std::string& kind) {
+                Json::Value x;
+                x["type"] = "edge";
+                x["kind"] = kind;
+                x["status"] = status;
+                x["replay_time"] = t;
+                x["from"] = Json::Value(Json::arrayValue);
+                x["from"].append(h["target_robot_id"]); x["from"].append(h["target_keyframe_id"]);
+                x["to"] = Json::Value(Json::arrayValue);
+                x["to"].append(h["source_robot_id"]); x["to"].append(h["source_keyframe_id"]);
+                x["T_target_source"] = h["T"];
+                x["fit"] = h["fit"];
+                r.graph_log << json(x) << "\n";
+            };
+            if (ev == "pair" || ev == "join") {
+                std::set<int> clique;
+                if (ev == "pair")
+                    for (const auto& c : e["clique"]) clique.insert(c.asInt());
+                int i = 0;
+                for (const auto& h : e["hypotheses"]) {
+                    const bool in = ev == "join" || clique.count(i);
+                    edge(h, ev == "join" ? "accepted" : in ? "pending" : "pcm_rejected", "inter_robot_loop");
+                    ++i;
+                }
+            } else if (ev == "rssi_rejected") {
+                edge(e, "rssi_rejected", "inter_robot_loop");
+            } else if (ev == "region") {
+                for (const auto& h : e["registrations"])
+                    if (!h["hypothesis"].asBool())
+                        edge(h, h.get("rssi_rejected", false).asBool() ? "rssi_rejected" : "fit_rejected", "inter_robot_loop");
+            }
+        };
 
         // a worker's events: joins go to MapFusion, scans it wants are served (own) or asked over the link
         std::function<void(Robot&, double)> sync = [&](Robot& r, double t) {
             for (const auto& e : r.worker->sync(t)) {
                 const std::string ev = e["event"].asString();
+                graphLoops(r, e, t);
                 if (ev == "join") {
                     // T = T_target_source of the joined pair (the worker's pose graph after the join)
                     const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
@@ -561,6 +679,7 @@ int main(int argc, char** argv)
                     if (s.rssi)
                         r.worker->level(k.robot, k.stamp, k.level_dbm, level_1m, s.anchor_id);
                     r.worker->keyframe(k.robot, k.stamp, k.payload);
+                    graphNode(r, k.robot, k.id, at);
                     sync(r, at);
                 } else if (m.type == "scan_request") {
                     const auto& q = *std::static_pointer_cast<const ScanRequestMsg>(m.payload);
@@ -622,11 +741,12 @@ int main(int argc, char** argv)
             if (s.rssi)
                 r.worker->level(r.id, ev.t, level, level_1m, s.anchor_id);
             r.worker->keyframe(r.id, ev.t, r.payloads[ev.k]);
+            graphNode(r, r.id, r.keyframes[ev.k].id, ev.t);
             sync(r, ev.t);
             const auto& p = r.payloads[ev.k];
             // payload + robot index + stamp + the measured anchor level (as an R record)
             bus.broadcast(r.id, "keyframe", p.size() + 9 + 25 + s.anchor_id.size(), ev.t,
-                          std::make_shared<KeyframeMsg>(KeyframeMsg{r.id, ev.t, p, level}));
+                          std::make_shared<KeyframeMsg>(KeyframeMsg{r.id, r.keyframes[ev.k].id, ev.t, p, level}));
             if (++done % 100 == 0)
                 std::cerr << "replayed " << done << " / " << events.size() << " keyframes, t = " << ev.t << "\n";
         }
@@ -658,6 +778,7 @@ int main(int argc, char** argv)
         cfg["guided"] = s.guided;
         cfg["rssi"] = s.rssi;
         cfg["hold"] = s.hold;
+        cfg["graph_log"] = s.graph_log;
         cfg["anchor"] = Json::Value(Json::arrayValue);
         for (int i = 0; i < 3; ++i) cfg["anchor"].append(s.anchor(i));
         cfg["antenna_height"] = s.antenna_height;

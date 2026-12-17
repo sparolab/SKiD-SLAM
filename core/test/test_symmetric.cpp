@@ -91,7 +91,10 @@ TEST(Matching, PairwiseEstimatesComposeOverThreeRobots)
     T_0_1.translation() = Eigen::Vector3f(-6, 2, 0);
 
     synthetic::Transcript t;
-    skid_slam::MapFusion fusion(symmetricConfig("jackal2", "compose"), synthetic::recordInto(t));
+    auto callbacks = synthetic::recordInto(t);
+    skid_slam::MapFusion::FrameGraph graph;
+    callbacks.frame_graph = [&graph](const skid_slam::MapFusion::FrameGraph& g) { graph = g; };
+    skid_slam::MapFusion fusion(symmetricConfig("jackal2", "compose"), callbacks);
     fusion.addPairwiseEstimate("jackal1", synthetic::toPose6D(T_1_2, 0));
     EXPECT_FALSE(t.has_map);  // no path to jackal0 yet
     ASSERT_EQ(t.robot_transforms, 1);  // shared with the others
@@ -99,6 +102,14 @@ TEST(Matching, PairwiseEstimatesComposeOverThreeRobots)
     fusion.addRobotTransform("jackal1", "jackal0", synthetic::toPose6D(T_0_1, 0));
     ASSERT_TRUE(t.has_map);
     expectPose(t.last_map, T_0_1 * T_1_2, 1e-3f, 1e-4f);
+    // the frame graph after the optimization: three frames, the own estimate and the received one
+    ASSERT_EQ(graph.frames.size(), 3u);
+    ASSERT_EQ(graph.edges.size(), 2u);
+    EXPECT_TRUE(graph.edges[0].own);
+    EXPECT_EQ(graph.edges[0].a, 1);
+    EXPECT_EQ(graph.edges[0].b, 2);
+    EXPECT_FALSE(graph.edges[1].own);
+    expectPose(graph.frames.at(2), T_0_1 * T_1_2, 1e-3f, 1e-4f);
 
     // the lower-numbered side: jackal0 holds jackal1's frame -> its own (asymmetric needs the higher robot)
     synthetic::Transcript t0;

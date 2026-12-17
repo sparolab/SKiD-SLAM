@@ -224,9 +224,10 @@ TEST(Commerge, RejectsTooFewPoints)
 TEST(Commerge, RejectsDifferentPlaces)
 {
     synthetic::Pair pair;
-    // two scans 30 m apart, the source moved onto the target's position: no consistent registration
+    // the same pose in two different worlds (other box layout): no consistent registration. (Two places of one
+    // world are not used: the corridor's parallel walls let distant scans register consistently.)
     const auto target = synthetic::scan(pair.world_points, pair.worldPose(0, 2));
-    const auto source = synthetic::scan(pair.world_points, pair.worldPose(0, 26));
+    const auto source = synthetic::scan(synthetic::world(1234), pair.worldPose(0, 2));
     skid_slam::CommergeRegistrationConfig cfg;
     auto reg = skid_slam::makeCommergeRegistration(cfg);
     const auto r = reg->align(source, target);
