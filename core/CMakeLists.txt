@@ -55,8 +55,59 @@ target_compile_options(fast_max_clique_finder PRIVATE -w)
 find_package(PCL REQUIRED COMPONENTS common filters kdtree)
 find_package(GTSAM REQUIRED)
 
-add_library(skid_core STATIC src/map_fusion.cpp)
+add_library(skid_core STATIC src/map_fusion.cpp src/retrieval.cpp src/registration.cpp
+  src/link/link_model.cpp src/replay/kfdump.cpp)
 target_include_directories(skid_core PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include ${PCL_INCLUDE_DIRS})
 target_link_libraries(skid_core
   PUBLIC solid::core ${PCL_LIBRARIES} gtsam
   PRIVATE kiss_matcher::kiss_matcher_core small_gicp fast_max_clique_finder)
+
+# InLiER descriptor (descriptor: inlier). OFF (default) = the build before: SOLiD only.
+option(SKID_WITH_INLIER "Build the InLiER descriptor and token database (thirdparty/InLiER)" OFF)
+if(SKID_WITH_INLIER)
+  if(NOT EXISTS ${SKID_THIRDPARTY}/InLiER/README.md)
+    message(FATAL_ERROR "thirdparty/InLiER is empty. Run: git submodule update --init thirdparty/InLiER")
+  endif()
+  # inlier_core only (no Python bindings); fetches nanoflann when the system has none
+  add_subdirectory(${SKID_THIRDPARTY}/InLiER/cpp/inlier_core ${CMAKE_CURRENT_BINARY_DIR}/inlier EXCLUDE_FROM_ALL)
+  set_target_properties(inlier_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_compile_definitions(skid_core PUBLIC SKID_WITH_INLIER)
+  target_link_libraries(skid_core PRIVATE inlier_core)
+endif()
+
+# Replay tool (M2, tools/replay/skid_replay.cpp): distributed Commerge++ merge replayed from a Hexplore run's keyframe
+# dumps through the link model. OFF (default) = the build before. Needs SKID_WITH_INLIER, jsoncpp and zlib; at run
+# time the Commerge++ environment of commergepp/setup_env.sh.
+option(SKID_BUILD_REPLAY "Build the skid_replay tool" OFF)
+if(SKID_BUILD_REPLAY)
+  if(NOT SKID_WITH_INLIER)
+    message(FATAL_ERROR "SKID_BUILD_REPLAY needs SKID_WITH_INLIER=ON")
+  endif()
+  find_package(ZLIB REQUIRED)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(JSONCPP REQUIRED jsoncpp)
+  add_executable(skid_replay tools/replay/skid_replay.cpp)
+  target_include_directories(skid_replay PRIVATE ${JSONCPP_INCLUDE_DIRS})
+  target_link_libraries(skid_replay PRIVATE skid_core inlier_core ZLIB::ZLIB ${JSONCPP_LIBRARIES})
+endif()
+
+# Unit tests (gtest), OFF by default: cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON; run: ctest -j1 (one process per test)
+option(SKID_CORE_BUILD_TESTS "Build the skid_core unit tests" OFF)
+if(SKID_CORE_BUILD_TESTS)
+  find_package(GTest REQUIRED)
+  add_executable(skid_core_tests test/single_thread.cpp test/test_default_path.cpp test/test_symmetric.cpp test/test_interfaces.cpp
+    test/test_link.cpp)
+  target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/test/data")
+  target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main tbb pthread)
+  # One process per test (ctest -j1): KISS-Matcher v1.0.2 leaks memory on every registration (~23 MB per call on a
+  # 53k-point scan pair; ~7.6 GB over one synthetic pair run, on SKiD-SLAM main too), so tests in one process add up.
+  enable_testing()
+  # Every test (and the discovery) runs under prlimit --as=SKID_TEST_MEMORY_LIMIT bytes (default 16 GiB; "" = none).
+  set(SKID_TEST_MEMORY_LIMIT "17179869184" CACHE STRING "Address-space cap per test process in bytes (empty: none)")
+  find_program(PRLIMIT prlimit)
+  if(PRLIMIT AND NOT SKID_TEST_MEMORY_LIMIT STREQUAL "")
+    set_property(TARGET skid_core_tests PROPERTY CROSSCOMPILING_EMULATOR "${PRLIMIT};--as=${SKID_TEST_MEMORY_LIMIT}")
+  endif()
+  include(GoogleTest)
+  gtest_discover_tests(skid_core_tests DISCOVERY_TIMEOUT 60)
+endif()

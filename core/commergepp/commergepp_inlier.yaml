@@ -1,0 +1,21 @@
+# From sparolab/Hexplore fed155c, ros1/server/merge/hexplore_commerge/config/commergepp_inlier.yaml (unchanged below).
+# Commerge++ merge server (HEX_MERGE_SERVER=commergepp_inlier): the run YAML commergepp.inlier.load() reads
+# (sparolab/Commerge, branch commergepp). Everything not set here is that branch's default, among them
+#   commergepp.join:     min_clique 3, min_span 10 m, pcm_chi2 16.8, graph_chi2 100
+#   commergepp.commerge: affinity ratio, threshold 0.30, min_area 6, every 5, fit 0.08 (fit_score query)
+#   inlierpp.inlier:     InLiER's default configuration, which is also what the adapters encode with
+uplink:
+  incremental: false     # the adapters send every keyframe whole (the incremental stream needs InLiER++'s robot-side tracker)
+  residual_bits: 4       # = HEX_COMMERGEPP_BITS, the adapters' inlierpp_uplink_bits
+commergepp:
+  join:
+    max_span: 20         # m: the branch's online regions (README, "Online regions"), off by default (0). Without them
+                         # a region is only taken once both robots have left it, so a place the robots keep sharing
+                         # gives its one hypothesis with unbounded delay. Tile = 2 x min_span: no hypothesis waits for
+                         # more path than twice the span the join asks for. Not part of the acceptance: min_clique,
+                         # min_span and the chi2 gates are the branch's defaults
+  commerge:
+    solver: highs        # the branch's default is gurobi, which needs a licence
+    max_edges: 100       # a region's cells into MEWC, the best first (default 200, sized for Gurobi): with HiGHS a
+                         # 200-cell problem returns no clique within the branch's 10 s limit on a loaded machine and
+                         # the region is lost; 100 cells solve in about 6 s

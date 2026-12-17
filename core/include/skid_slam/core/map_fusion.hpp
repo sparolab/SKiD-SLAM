@@ -1,8 +1,8 @@
 // SKiD-SLAM inter-robot map fusion core (ROS-independent).
 //
 // Pipeline per incoming keyframe:
-//   1. Descriptor retrieval (SOLiD database) against keyframes of other robots.
-//   2. Coarse-to-fine registration: KISS-Matcher (global) -> small_gicp (local).
+//   1. Descriptor retrieval against keyframes of other robots (retrieval.hpp: SOLiD database, or InLiER tokens).
+//   2. Registration (registration.hpp: KISS-Matcher -> small_gicp, or Commerge's with its two-way checks).
 //   3. Pairwise consistency maximization (PCM) to reject outlier loops.
 //   4. Pose-graph optimization of the inter-robot frame transforms (GTSAM).
 //
@@ -11,16 +11,20 @@
 
 #include <functional>
 #include <memory>
+#include <map>
 #include <string>
+#include <vector>
 
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <solid/config.hpp>
 #include <solid/descriptor.hpp>
 
-namespace skid_slam {
+#include "skid_slam/core/descriptor.hpp"
+#include "skid_slam/core/registration.hpp"
+#include "skid_slam/core/retrieval.hpp"
 
-using PointType = pcl::PointXYZI;
+namespace skid_slam {
 
 // 6-DoF pose; `intensity` carries context-dependent metadata (keyframe index, fitness, ...).
 struct Pose6D
@@ -30,14 +34,14 @@ struct Pose6D
     float roll = 0, pitch = 0, yaw = 0;
 };
 
-// One keyframe shared between robots: SOLiD descriptor + feature cloud + odometry pose.
+// One keyframe shared between robots: descriptor (SOLiD or InLiER) + registration cloud + odometry pose.
 struct Keyframe
 {
     std::string robotname;
     double time = 0;
     Pose6D pose;  // intensity holds the keyframe index of the owner robot
     pcl::PointCloud<PointType>::Ptr cloud;
-    solid::Descriptor descriptor;
+    KeyframeDescriptor descriptor;  // kf.descriptor.rsolid / .asolid as before; .type says which payload is set
 };
 
 // Relative pose between two keyframes of one robot, derived from inter-robot loops.
@@ -54,12 +58,30 @@ struct MapFusionConfig
 {
     std::string robot_id = "jackal0";
     std::string robot_initial = "jackal0";  // robot whose frame anchors the global map
-    std::string pcm_matrix_dir = "/tmp";
+    std::string pcm_matrix_dir = "/tmp";  // PCM graph file, one per instance: consistency_matrix_<robot>_<pid>_<n>.clq.mtx
     int loop_frame_threshold = 10;
     bool use_latest_transform = false;  // frame-transform graph: only the latest estimate per robot pair
                                         // (false: every estimate so far, equally weighted)
 
+    // descriptor: "solid" | "inlier" (default "solid"; "solid" = the behaviour before).
+    //   inlier: makeKeyframe encodes InLiER tokens + keypoints (Hexplore's adapter), retrieval by BEAM score.
+    //   Needs skid_core built with SKID_WITH_INLIER.
+    std::string descriptor = "solid";
     solid::Config solid;  // descriptor + database (knn, min_similarity)
+    double inlier_voxel_size = 0.5;            // scan voxel before InLiER encoding (Hexplore's inlier/voxel_size)
+    InlierRetrievalConfig inlier_retrieval;    // BEAM gates + score threshold (defaults = Hexplore's server)
+
+    // registration: "kiss_gicp" | "commerge" (default "kiss_gicp"; "kiss_gicp" = the behaviour before).
+    //   commerge: Commerge's register_submaps + two-way small_gicp + Hexplore's acceptance checks (commerge below);
+    //   the kiss_gicp fields (reg_voxel_size ... min_kiss_inliers) are then not used.
+    std::string registration = "kiss_gicp";
+    CommergeRegistrationConfig commerge;
+
+    // matching: "asymmetric" | "symmetric" (default "asymmetric"; "asymmetric" = the behaviour before).
+    //   asymmetric: a robot matches only pairs with a lower-numbered robot and sends its keyframes only to
+    //               higher-numbered peers; robot 0 never matches.
+    //   symmetric:  every robot matches its keyframes against every peer's and sends to every peer.
+    std::string matching = "asymmetric";
 
     // retrieval
     int num_candidates = 1;
@@ -97,6 +119,17 @@ struct MapFusionConfig
     float pcm_threshold = 5.0;
 };
 
+enum class MatchingPolicy
+{
+    Asymmetric,
+    Symmetric,
+};
+// "asymmetric" | "symmetric"
+MatchingPolicy parseMatchingPolicy(const std::string& name);
+
+// Whether a robot should send its keyframes to `peer` under `policy` (for the ROS layer).
+bool sendsKeyframesTo(MatchingPolicy policy, const std::string& robot, const std::string& peer);
+
 // Robots are named <prefix><digit>; the digit is the robot index.
 int robotNumber(const std::string& robot);
 bool isValidRobotName(const std::string& robot);
@@ -104,6 +137,20 @@ bool isValidRobotName(const std::string& robot);
 class MapFusion
 {
 public:
+    // The robot-frame graph after an optimization (for viewers; built only when Callbacks::frame_graph is set).
+    // Robots by number (robotID2Number: the name's last digit); poses in robot 0's frame (its prior).
+    struct FrameGraph
+    {
+        struct Edge
+        {
+            int a, b;      // factor: frame of b in the frame of a (a < b)
+            Pose6D T_a_b;
+            bool own;      // this robot's estimate (else received from another robot)
+        };
+        std::map<int, Pose6D> frames;
+        std::vector<Edge> edges;
+    };
+
     struct Callbacks
     {
         std::function<void(const Pose6D&)> map_transform;                         // odom -> global map of this robot
@@ -111,19 +158,52 @@ public:
         std::function<void(const LoopConstraint&)> local_loop;                   // constraint for this robot's back-end
         std::function<void(const LoopConstraint&)> global_loop;                  // constraint for another robot's back-end
         std::function<void(bool debug, const std::string&)> log;
+        std::function<void(const FrameGraph&)> frame_graph;                      // optional (default unset: not built)
     };
 
     MapFusion(const MapFusionConfig& config, Callbacks callbacks);
     ~MapFusion();
 
     const MapFusionConfig& config() const;
+    MatchingPolicy matchingPolicy() const;
+    // Whether this robot sends its keyframes to `peer` (asymmetric: only higher-numbered peers).
+    bool sendsKeyframesTo(const std::string& peer) const;
 
-    // Builds a keyframe of this robot: SOLiD descriptor of `scan`, `features` as the registration cloud.
+    // Builds a keyframe of this robot: descriptor of `scan` (SOLiD or InLiER, per config), `features` as the
+    // registration cloud.
     Keyframe makeKeyframe(const pcl::PointCloud<PointType>& scan, pcl::PointCloud<PointType>::Ptr features,
                           const Pose6D& pose, double time) const;
 
     // Adds a keyframe (own or received) and runs retrieval, registration, PCM and optimization.
     void processKeyframe(const Keyframe& keyframe);
+
+    // An inter-robot loop found outside MapFusion's retrieval/registration (e.g. a Commerge++ registration): this
+    // robot's keyframe `own_index` (pose in this robot's frame) seen from robot `other`'s keyframe `other_index`
+    // (pose in other's frame) at T_otherkf_ownkf. It enters the loop queue of `other` as a verified loop does, and
+    // the same PCM -> frame transform (expression graph) -> frame-transform graph runs (needs matching
+    // "symmetric"). noise_variance: the loop's variance in the frame-transform estimate.
+    struct InterRobotLoop
+    {
+        std::string other;
+        int own_index = 0, other_index = 0;
+        Pose6D own_pose, other_pose, T_otherkf_ownkf;
+        float noise_variance = 1.0f;
+    };
+    struct LoopVerdict
+    {
+        int index = -1;             // the loop's number among the loops with `other`
+        bool pcm_ran = false;       // false: fewer loops than pcm_start_threshold so far
+        std::vector<int> accepted;  // PCM's consistent set (every loop when use_pcm is false), loop numbers
+        bool updated = false;       // the frame transform to `other` was estimated again
+    };
+    LoopVerdict addInterRobotLoop(const InterRobotLoop& loop);
+
+    // Adds this robot's own estimate of its frame in robot `other`'s frame (T_other_this), made outside MapFusion's
+    // retrieval/registration (e.g. a Commerge++ join, already verified by its clique): it enters the frame-transform
+    // graph as the estimates of verified loops do (no PCM), the odom -> map transform is updated and the estimate is
+    // reported through robot_transform for the other robots. Needs matching "symmetric" when `other` has a higher
+    // number than this robot (the asymmetric graph orients every estimate from the higher-numbered robot).
+    void addPairwiseEstimate(const std::string& other, const Pose6D& T_other_this);
 
     // Adds a frame transform estimated by another robot (`robot_publish` -> `robot_child`).
     void addRobotTransform(const std::string& robot_publish, const std::string& robot_child, const Pose6D& transform);
