@@ -15,6 +15,10 @@ of the pre-merge phase releases the hold, starts PCI again and ends the relay of
 
 Team case (guide_until_team_joined, robot3): after robot3's join the guidance goes on until robot1 has joined, as
 the latched /robot3/rssi_post_join_guidance shows (true at the join, false when robot1 joins).
+
+Whole-team case (whole_team_rendezvous, robot4 of robot4..6): partial join -> guidance goes on -> at the hold level
+0.6 m from a joined teammate it first drives to 2.5 m from it (rf_arrival_retreat) -> holds -> released by max_wait
+-> no return on a strong signal or a late join; the whole_team_* events in the log.
 """
 import json
 import os
@@ -284,6 +288,80 @@ try:
     check('team: log has joined_team (guidance_continues) and post_join_guidance_ended (team_joined)',
           lambda: any(e.get('event') == 'joined_team' and e.get('guidance_continues') is True for e in events())
           and any(e.get('event') == 'post_join_guidance_ended' and e.get('why') == 'team_joined' for e in events()))
+
+    # ------------------------------------------------------------------ whole-team case (whole_team_rendezvous)
+    # robot4 of a team robot4,robot5,robot6: joined with robot5 only, it keeps the guidance, keeps its distance from
+    # robot5 (shared pose 0.6 m away) at the hold level, holds, is released by max_wait (4 s here) and stays released.
+    wt_log = tempfile.mkdtemp(prefix='rssi_inlet_whole_team_log.')
+    wt = {'guidance': None, 'hold': None, 'retreat': None}
+    rospy.set_param('/rssi_planner_inlet_whole_team', {
+        'robot': 'robot4', 'independent_rssi': False, 'rf_arrival_hold_dbm': '-40', 'rf_arrival_touch_dbm': '-34',
+        'guide_until_team_joined': True, 'team': 'robot4,robot5,robot6', 'whole_team_rendezvous': True,
+        'whole_team_max_wait_s': 4.0, 'whole_team_spacing_m': 2.0, 'log_dir': wt_log})
+    fleet.append(subprocess.Popen(['rosrun', 'skid_rendezvous', 'rssi_planner_inlet_node',
+                                   '__name:=rssi_planner_inlet_whole_team']))
+    rospy.Subscriber('/robot4/rssi_post_join_guidance', Bool, lambda m: wt.__setitem__('guidance', m.data))
+    rospy.Subscriber('/robot4/rf_arrival_hold', Bool, lambda m: wt.__setitem__('hold', m.data))
+    rospy.Subscriber('/robot4/rf_arrival_retreat', PointStamped, lambda m: wt.__setitem__('retreat', m))
+    joined4 = rospy.Publisher('/robot4/coop/joined', Bool, queue_size=1, latch=True)
+    joined5 = rospy.Publisher('/robot5/coop/joined', Bool, queue_size=1, latch=True)
+    joined6 = rospy.Publisher('/robot6/coop/joined', Bool, queue_size=1, latch=True)
+    odom4 = rospy.Publisher('/robot4/state_estimation', Odometry, queue_size=5)
+    sample4 = rospy.Publisher('/robot4/rf_arrival_sample', String, queue_size=50)
+    mate4 = rospy.Publisher('/robot4/gbplanner/coop/mate', Odometry, queue_size=5)
+    deadline = time.time() + 30.0
+    while time.time() < deadline and not (joined4.get_num_connections() and joined6.get_num_connections() and
+                                          sample4.get_num_connections() and mate4.get_num_connections()):
+        time.sleep(0.1)
+    time.sleep(1.0)
+
+    def samples4(level, x, y, seconds=1.0, mate=None):
+        end = time.time() + seconds
+        while time.time() < end:
+            now = rospy.get_time()
+            m = Odometry()
+            m.header.stamp, m.header.frame_id = rospy.Time.now(), 'robot4/map'
+            m.pose.pose.position.x, m.pose.pose.position.y, m.pose.pose.orientation.w = x, y, 1.0
+            odom4.publish(m)
+            if mate is not None:
+                o = Odometry()
+                o.header.stamp, o.header.frame_id, o.child_frame_id = rospy.Time.now(), 'robot4/map', 'robot5/map'
+                o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.orientation.w = mate[0], mate[1], 1.0
+                mate4.publish(o)
+            sample4.publish(String(json.dumps({
+                'schema': 'rf_arrival_sample_v1', 'frame_id': 'robot4/map', 'origin_epoch': 7,
+                'origin_source_stamp_s': origin, 'source_stamp_s': now - 0.01, 'rssi_dbm': level,
+                'rf_source_mode': 'fixed_anchor', 'rf_source_id': 'anchor_1'})))
+            time.sleep(0.1)
+
+    def wt_events():
+        return [json.loads(line) for line in open(wt_log + '/robot4_rssi_inlet.jsonl') if line.strip()]
+    samples4(-45.0, 0.0, 0.0)
+    joined5.publish(Bool(True))
+    joined4.publish(Bool(True))
+    check('whole team: joined with robot5 only: the guidance goes on', lambda: wt['guidance'] is True)
+    samples4(-45.0, 0.0, 0.0, mate=(0.6, 0.0))
+    check('whole team: below the hold level: no hold', lambda: wt['hold'] is False and wt['retreat'] is None)
+    samples4(-39.0, 0.0, 0.0, mate=(0.6, 0.0))
+    check('whole team: hold level reached 0.6 m from robot5: drive to 2.5 m from it first',
+          lambda: wt['hold'] is False and wt['retreat'] is not None and abs(wt['retreat'].point.x + 1.9) < 0.05
+          and abs(wt['retreat'].point.y) < 0.05)
+    samples4(-39.0, -1.8, 0.0, mate=(0.6, 0.0))
+    check('whole team: 2.4 m from robot5: hold', lambda: wt['hold'] is True and wt['guidance'] is True)
+    held_at = time.time()
+    samples4(-39.0, -1.8, 0.0, seconds=2.0)
+    check('whole team: still held before max_wait', lambda: wt['hold'] is True, wait_s=0.0)
+    check('whole team: released by max_wait (4 s)', lambda: wt['hold'] is False and wt['guidance'] is False,
+          wait_s=8.0)
+    check('whole team: the release came after about max_wait', lambda: time.time() - held_at > 3.0, wait_s=0.0)
+    joined6.publish(Bool(True))
+    samples4(-30.0, -1.8, 0.0, seconds=1.5)
+    check('whole team: no return after the timeout (strong signal, late join)',
+          lambda: wt['hold'] is False and wt['guidance'] is False, wait_s=0.0)
+    check('whole team: log has arrival, spacing, hold_start and release (max_wait)',
+          lambda: [e['event'] for e in wt_events() if e['event'].startswith('whole_team_')] ==
+          ['whole_team_arrival', 'whole_team_spacing', 'whole_team_hold_start', 'whole_team_release'] and
+          [e.get('cause') for e in wt_events() if e['event'] == 'whole_team_release'] == ['max_wait'])
 finally:
     if failures or sys.exc_info()[0] is not None:
         os.system('tail -n 6 %s/robot1_rssi_inlet.jsonl' % log_dir)

@@ -79,6 +79,10 @@
     <!-- SKID_RSSI_GB_STALL_CHECK (default true; false = the behaviour before): a back-and-forth under the cue without a
          frontier counts as a low-gain round, so that the global step leads around a wall (rrg.cpp, rssiSelectPath). -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_stall_check" type="bool" value="$(optenv SKID_RSSI_GB_STALL_CHECK true)"/>
+    <!-- SKID_WHOLE_TEAM_RENDEZVOUS: while the inlet guides after a partial join (rssi_post_join_guidance), the anchor
+         side is exempt from the coop rules and paths toward the anchor stay eligible (rrg.h, rssi_whole_team) -->
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_whole_team" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_whole_team_topic" value="/$(arg robot)/rssi_post_join_guidance"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), -$(arg bound_z)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg bound_z)]</rosparam>
     <param name="world_frame" value="$(arg map_frame)"/>
@@ -150,6 +154,12 @@
     <!-- as in gbplanner_rssi.launch: guidance after the join while a teammate is not joined -->
     <param name="guide_until_team_joined" value="$(optenv SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
     <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
+    <!-- SKID_WHOLE_TEAM_RENDEZVOUS (default false = as before): after the join, guidance toward the anchor until this
+         robot's own merge holds the whole team; at the hold level it holds until then or SKID_WHOLE_TEAM_MAX_WAIT_S
+         (see configs/sspp.env for the value's derivation), keeping SKID_WHOLE_TEAM_SPACING_M from joined teammates. -->
+    <param name="whole_team_rendezvous" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
+    <param name="whole_team_max_wait_s" type="double" value="$(optenv SKID_WHOLE_TEAM_MAX_WAIT_S 140)"/>
+    <param name="whole_team_spacing_m" type="double" value="$(optenv SKID_WHOLE_TEAM_SPACING_M 2.0)"/>
     <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
          (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
     <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>

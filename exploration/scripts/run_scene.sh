@@ -146,6 +146,12 @@
 # SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED=true  a joined GBPlanner 3 / CUTE robot keeps the anchor cue until the whole team
 #                            has joined or its RSSI reaches the hold level (default true; false = the behaviour before:
 #                            the cue stops at the robot's own join)
+# SKID_WHOLE_TEAM_RENDEZVOUS=true  with SKID_RSSI_GBPLANNER and SKID_GB_COOP: after a partial join a robot keeps the anchor
+#                            guidance until its own merge holds the whole team (paths toward the anchor stay eligible,
+#                            the anchor side is exempt from the coop rules; with no such path it drives to its own anchor
+#                            estimate), holds at the hold level until then or SKID_WHOLE_TEAM_MAX_WAIT_S (default 140 s,
+#                            derivation in configs/sspp.env), keeping SKID_WHOLE_TEAM_SPACING_M (default 2.0; 0 = off)
+#                            from joined teammates, and never returns by itself (default false = the behaviour before)
 # SKID_KEYFRAME_RECORDER=on|off  with SKID_KEYFRAME_DUMP=on and no merge pipeline (independent robots without Commerge,
 #                            e.g. HEHA-Oracle): the keyframe adapters run alone and only record the dumps (default on;
 #                            off = the behaviour before: no dumps without the merge pipeline)
@@ -357,6 +363,14 @@ esac
 case "${SKID_GB_WAY_BACK:=all}" in
   all|art) export SKID_GB_WAY_BACK ;;
   *) echo 'SKID_GB_WAY_BACK must be all or art.' >&2; exit 2 ;;
+esac
+case "${SKID_WHOLE_TEAM_RENDEZVOUS:-false}" in
+  false) ;;
+  true)
+    if [ "${SKID_RSSI_GBPLANNER:-false}" != true ] || [ "${SKID_GB_COOP:-off}" = off ] || [ "${SKID_INDEPENDENT_RSSI:-false}" = true ]; then
+      echo 'SKID_WHOLE_TEAM_RENDEZVOUS=true needs SKID_RSSI_GBPLANNER=true, SKID_GB_COOP=on|release and the fleet mode.' >&2; exit 2
+    fi ;;
+  *) echo 'SKID_WHOLE_TEAM_RENDEZVOUS must be true or false.' >&2; exit 2 ;;
 esac
 case "${SKID_KEYFRAME_RECORDER:-on}" in
   on|off) ;;
