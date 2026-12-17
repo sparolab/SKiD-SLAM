@@ -13,6 +13,7 @@
 #include <memory>
 #include <map>
 #include <string>
+#include <vector>
 
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
@@ -175,6 +176,27 @@ public:
 
     // Adds a keyframe (own or received) and runs retrieval, registration, PCM and optimization.
     void processKeyframe(const Keyframe& keyframe);
+
+    // An inter-robot loop found outside MapFusion's retrieval/registration (e.g. a Commerge++ registration): this
+    // robot's keyframe `own_index` (pose in this robot's frame) seen from robot `other`'s keyframe `other_index`
+    // (pose in other's frame) at T_otherkf_ownkf. It enters the loop queue of `other` as a verified loop does, and
+    // the same PCM -> frame transform (expression graph) -> frame-transform graph runs (needs matching
+    // "symmetric"). noise_variance: the loop's variance in the frame-transform estimate.
+    struct InterRobotLoop
+    {
+        std::string other;
+        int own_index = 0, other_index = 0;
+        Pose6D own_pose, other_pose, T_otherkf_ownkf;
+        float noise_variance = 1.0f;
+    };
+    struct LoopVerdict
+    {
+        int index = -1;             // the loop's number among the loops with `other`
+        bool pcm_ran = false;       // false: fewer loops than pcm_start_threshold so far
+        std::vector<int> accepted;  // PCM's consistent set (every loop when use_pcm is false), loop numbers
+        bool updated = false;       // the frame transform to `other` was estimated again
+    };
+    LoopVerdict addInterRobotLoop(const InterRobotLoop& loop);
 
     // Adds this robot's own estimate of its frame in robot `other`'s frame (T_other_this), made outside MapFusion's
     // retrieval/registration (e.g. a Commerge++ join, already verified by its clique): it enters the frame-transform

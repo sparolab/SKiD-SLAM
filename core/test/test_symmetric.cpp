@@ -1,6 +1,8 @@
 // matching: symmetric. Robot 0 matches too, and frame transforms are oriented whichever robot number is larger.
 #include <gtest/gtest.h>
 
+#include <filesystem>
+
 #include "pair_runner.hpp"
 
 namespace {
@@ -119,4 +121,83 @@ TEST(Matching, PairwiseEstimatesComposeOverThreeRobots)
     synthetic::Transcript ta;
     skid_slam::MapFusion asym(synthetic::baseConfig("jackal0", synthetic::tempDir("compose_asym")), synthetic::recordInto(ta));
     EXPECT_THROW(asym.addPairwiseEstimate("jackal1", synthetic::toPose6D(T_0_1, 0)), std::invalid_argument);
+}
+
+TEST(Matching, InterRobotLoopsThroughPcm)
+{
+    // jackal1's keyframes seen from jackal0's (Commerge++ registrations): four right loops and one 10 m off
+    Eigen::Isometry3f T_0_1 = Eigen::Isometry3f::Identity();
+    T_0_1.linear() = Eigen::AngleAxisf(0.5f, Eigen::Vector3f::UnitZ()).toRotationMatrix();
+    T_0_1.translation() = Eigen::Vector3f(7, -3, 0.2f);
+    synthetic::Pair pair;
+    synthetic::Transcript t;
+    skid_slam::MapFusion fusion(symmetricConfig("jackal1", "loops"), synthetic::recordInto(t));
+    auto loop = [&](int k, float off) {
+        const Eigen::Isometry3f X1 = pair.odomPose(0, k);                          // own keyframe, own frame
+        Eigen::Isometry3f X0 = T_0_1 * X1;                                          // other's keyframe near it
+        X0.translation() += Eigen::Vector3f(0.5f, -0.3f, 0);
+        Eigen::Isometry3f rel = X0.inverse() * T_0_1 * X1;                          // own kf in other's kf frame
+        rel.translation() += Eigen::Vector3f(off, 0, 0);
+        skid_slam::MapFusion::InterRobotLoop l;
+        l.other = "jackal0";
+        l.own_index = k;
+        l.other_index = 100 + k;
+        l.own_pose = synthetic::toPose6D(X1, k);
+        l.other_pose = synthetic::toPose6D(X0, 100 + k);
+        l.T_otherkf_ownkf = synthetic::toPose6D(rel, 0);
+        l.noise_variance = 0.01f;
+        return fusion.addInterRobotLoop(l);
+    };
+    const auto v0 = loop(2, 0);
+    EXPECT_EQ(v0.index, 0);
+    EXPECT_FALSE(v0.pcm_ran);  // pcm_start_threshold 2
+    EXPECT_FALSE(v0.updated);
+    EXPECT_EQ(t.robot_transforms, 0);
+    loop(8, 0);
+    const auto bad = loop(12, 10.0f);
+    loop(16, 0);
+    const auto v = loop(22, 0);
+    ASSERT_TRUE(v.pcm_ran);
+    EXPECT_EQ(std::count(v.accepted.begin(), v.accepted.end(), bad.index), 0) << "the 10 m outlier passed PCM";
+    EXPECT_EQ(v.accepted.size(), 4u);
+    ASSERT_GT(t.robot_transforms, 0);
+    EXPECT_EQ(t.last_robot_name, "jackal0");
+    expectPose(t.last_robot, T_0_1, 0.01f, 0.001f);  // this robot's frame in jackal0's
+    EXPECT_THROW(fusion.addInterRobotLoop(skid_slam::MapFusion::InterRobotLoop{"jackal1"}), std::invalid_argument);
+}
+
+TEST(Matching, PcmFilePerInstance)
+{
+    // two instances with the same robot id and pcm_matrix_dir, alive at once, PCM run in turns: each keeps its own
+    // graph file (before: one consistency_matrix_<robot>.clq.mtx for both), and both files go with the instances
+    const std::string dir = synthetic::tempDir("pcm_per_instance");
+    for (const auto& f : std::filesystem::directory_iterator(dir))
+        std::filesystem::remove_all(f.path());  // left by an earlier, killed run
+    Eigen::Isometry3f T_0_1 = Eigen::Isometry3f::Identity();
+    T_0_1.translation() = Eigen::Vector3f(4, 1, 0);
+    synthetic::Pair pair;
+    {
+        synthetic::Transcript ta, tb;
+        skid_slam::MapFusion a(symmetricConfig("jackal1", "pcm_per_instance"), synthetic::recordInto(ta));
+        skid_slam::MapFusion b(symmetricConfig("jackal1", "pcm_per_instance"), synthetic::recordInto(tb));
+        std::vector<skid_slam::MapFusion::LoopVerdict> va, vb;
+        for (int k = 0; k < 6; ++k) {
+            const Eigen::Isometry3f X1 = pair.odomPose(0, 3 * k), X0 = T_0_1 * X1;
+            skid_slam::MapFusion::InterRobotLoop l;
+            l.other = "jackal0";
+            l.own_index = 3 * k;
+            l.other_index = 3 * k;
+            l.own_pose = synthetic::toPose6D(X1, 3 * k);
+            l.other_pose = synthetic::toPose6D(X0, 3 * k);
+            l.T_otherkf_ownkf = synthetic::toPose6D(Eigen::Isometry3f::Identity(), 0);
+            l.noise_variance = 0.01f;
+            va.push_back(a.addInterRobotLoop(l));
+            if (k == 5) l.T_otherkf_ownkf = synthetic::toPose6D(Eigen::Isometry3f(Eigen::Translation3f(30, 0, 0)), 0);
+            vb.push_back(b.addInterRobotLoop(l));
+        }
+        EXPECT_EQ(va.back().accepted.size(), 6u);
+        EXPECT_EQ(vb.back().accepted.size(), 5u);  // b's own outlier, not a's graph
+        EXPECT_EQ(std::distance(std::filesystem::directory_iterator(dir), std::filesystem::directory_iterator()), 2);
+    }
+    EXPECT_EQ(std::distance(std::filesystem::directory_iterator(dir), std::filesystem::directory_iterator()), 0);
 }

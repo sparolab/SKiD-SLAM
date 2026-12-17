@@ -91,7 +91,7 @@ if(SKID_BUILD_REPLAY)
   target_link_libraries(skid_replay PRIVATE skid_core inlier_core ZLIB::ZLIB ${JSONCPP_LIBRARIES})
 endif()
 
-# Unit tests (gtest), OFF by default: cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON
+# Unit tests (gtest), OFF by default: cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON; run: ctest -j1 (one process per test)
 option(SKID_CORE_BUILD_TESTS "Build the skid_core unit tests" OFF)
 if(SKID_CORE_BUILD_TESTS)
   find_package(GTest REQUIRED)
@@ -99,6 +99,15 @@ if(SKID_CORE_BUILD_TESTS)
     test/test_link.cpp)
   target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/test/data")
   target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main tbb pthread)
+  # One process per test (ctest -j1): KISS-Matcher v1.0.2 leaks memory on every registration (~23 MB per call on a
+  # 53k-point scan pair; ~7.6 GB over one synthetic pair run, on SKiD-SLAM main too), so tests in one process add up.
   enable_testing()
-  add_test(NAME skid_core_tests COMMAND skid_core_tests)
+  # Every test (and the discovery) runs under prlimit --as=SKID_TEST_MEMORY_LIMIT bytes (default 16 GiB; "" = none).
+  set(SKID_TEST_MEMORY_LIMIT "17179869184" CACHE STRING "Address-space cap per test process in bytes (empty: none)")
+  find_program(PRLIMIT prlimit)
+  if(PRLIMIT AND NOT SKID_TEST_MEMORY_LIMIT STREQUAL "")
+    set_property(TARGET skid_core_tests PROPERTY CROSSCOMPILING_EMULATOR "${PRLIMIT};--as=${SKID_TEST_MEMORY_LIMIT}")
+  endif()
+  include(GoogleTest)
+  gtest_discover_tests(skid_core_tests DISCOVERY_TIMEOUT 60)
 endif()

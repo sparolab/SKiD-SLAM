@@ -35,6 +35,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -74,6 +75,8 @@ struct Settings
     double antenna_height = 0.8;
     double scan_timeout_s = 15.0;  // Hexplore's guided_scan_timeout_s
     double tail_s = 60.0;          // replayed after the last keyframe
+    bool full = false;             // --backend full: SKiD PCM over every Commerge++ registration (cross events) ->
+                                   // frame transform -> frame-transform graph; joins are logged, not used
     bool backend = true;           // SKiD back end: per-robot MapFusion, estimates shared over the link (default on;
                                    // off = each robot keeps only its own worker's joins, no transform messages)
     bool graph_log = false;        // graph_<robot>.jsonl for the viewer (default off; off = no graph file, results alike)
@@ -95,7 +98,7 @@ void usage()
                  "  [--python PY] [--robots robot1,robot2,robot3] [--link ideal|rssi] [--threshold-dbm -70]\n"
                  "  [--bytes-per-second 0] [--latency-s 0] [--guided on|off] [--rssi on|off] [--hold 10:0.5|off]\n"
                  "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--tail-s 60]\n"
-                 "  [--graph-log off|on] [--backend on|off]\n";
+                 "  [--graph-log off|on] [--backend on|off|full]\n";
 }
 
 Settings parse(int argc, char** argv)
@@ -124,7 +127,7 @@ Settings parse(int argc, char** argv)
         else if (k == "--scan-timeout-s") s.scan_timeout_s = std::stod(v);
         else if (k == "--tail-s") s.tail_s = std::stod(v);
         else if (k == "--graph-log") s.graph_log = v == "on";
-        else if (k == "--backend") s.backend = v == "on";
+        else if (k == "--backend") { s.backend = v == "on" || v == "full"; s.full = v == "full"; }
         else { usage(); throw std::invalid_argument("unknown option " + k); }
     }
     if (s.run.empty() || s.out.empty() || s.worker.empty() || s.config.empty()) {
@@ -261,6 +264,8 @@ public:
             setenv("HEX_COMMERGEPP_RSSI_REACH_M", std::to_string(s.rssi_reach_m).c_str(), 1);
             setenv("HEX_COMMERGEPP_RSSI_MARGIN_M", std::to_string(s.rssi_margin_m).c_str(), 1);
             setenv("HEX_COMMERGEPP_RSSI_FLOOR_DBM", std::to_string(s.rssi_floor_dbm).c_str(), 1);
+            if (s.full)
+                setenv("SSPP_COMMERGEPP_CROSSES", "on", 1);
             std::vector<std::string> args{s.python, s.worker, s.config};
             args.insert(args.end(), order.begin(), order.end());
             std::vector<char*> argv;
@@ -416,7 +421,10 @@ struct Robot
     std::unique_ptr<skid_slam::MapFusion> fusion;
     std::ofstream fusion_log;
     std::ofstream graph_log;  // only with --graph-log on
-    std::map<std::string, std::uint64_t> last_node;  // owner -> last keyframe held (odometry edges)
+    std::map<std::string, std::uint64_t> last_node;
+    // --graph-log: held keyframes -> pose in this robot's frame last written (none before the first frames)
+    std::map<std::pair<std::string, std::uint64_t>, std::optional<Eigen::Matrix4d>> node_map;
+    std::map<std::string, std::vector<int>> loop_cross;  // --backend full: teammate -> cross ids of its loops, in order  // owner -> last keyframe held (odometry edges)
     // guided registration: scans asked of teammates, (owner, keyframe) -> time asked
     std::map<std::pair<std::string, std::uint64_t>, double> asked;
 };
@@ -525,15 +533,16 @@ int main(int argc, char** argv)
                 if (backend)
                     bus.broadcast(rp->id, "transform", 6 * 8 + 16, now, m);
             };
-            cb.log = [rp](bool debug, const std::string& text) {
+            cb.log = [rp, &now](bool debug, const std::string& text) {
                 if (debug) return;
                 Json::Value v;
                 v["event"] = "log";
+                v["replay_time"] = now;
                 v["text"] = text;
                 rp->fusion_log << json(v) << "\n";
             };
             if (s.graph_log)
-                cb.frame_graph = [rp, &now, &robot_of_fusion](const skid_slam::MapFusion::FrameGraph& g) {
+                cb.frame_graph = [rp, &now, &robot_of_fusion, &robots](const skid_slam::MapFusion::FrameGraph& g) {
                     // robot frames in this robot's frame (MapFusion's are in robot 0's), edges as factors
                     const std::string own_name = rp->fusion_name;
                     const int own = own_name.back() - '0';
@@ -557,6 +566,30 @@ int main(int argc, char** argv)
                         v["edges"].append(x);
                     }
                     rp->graph_log << json(v) << "\n";
+                    // node_update: the held keyframes whose pose in this robot's frame (owner's frame placed by
+                    // this optimization x pose_local) moved > 1 cm since last written (pose_local itself is fixed)
+                    std::map<std::string, Eigen::Matrix4d> frame;
+                    for (const auto& [n, p] : g.frames)
+                        frame[robot_of_fusion.at("r" + std::to_string(n))] = inv_own * toMatrix(p);
+                    for (const auto& [key, last] : rp->node_map) {
+                        const auto f = frame.find(key.first);
+                        if (f == frame.end())
+                            continue;
+                        const Robot& o = robots.at(key.first);
+                        const Eigen::Matrix4d& L = o.keyframes[o.by_id.at(key.second)].T_local_sensor;
+                        const Eigen::Matrix4d P = f->second * L;
+                        if (last.has_value() && (P.topRightCorner<3, 1>() - last->topRightCorner<3, 1>()).norm() <= 0.01)
+                            continue;
+                        rp->node_map[key] = P;
+                        Json::Value u;
+                        u["type"] = "node_update";
+                        u["replay_time"] = now;
+                        u["id"] = Json::UInt64(key.second);
+                        u["owner"] = key.first;
+                        u["pose_local"] = matrixJson(L);
+                        u["pose_map"] = matrixJson(P);
+                        rp->graph_log << json(u) << "\n";
+                    }
                 };
             r.fusion = std::make_unique<skid_slam::MapFusion>(cfg, cb);
         }
@@ -592,6 +625,7 @@ int main(int argc, char** argv)
                 r.graph_log << json(e) << "\n";
             }
             r.last_node[owner] = k;
+            r.node_map[{owner, k}] = std::nullopt;
         };
         // inter-robot loops from the worker's events: a pair's hypotheses (in the PCM clique: pending until the
         // join, then accepted; out of it: pcm_rejected), RSSI rejections, registrations that did not fit
@@ -646,12 +680,66 @@ int main(int argc, char** argv)
                     for (int i = 0; i < 4; ++i)
                         for (int j = 0; j < 4; ++j) T(i, j) = e["T"][i][j].asDouble();
                     now = t;
+                    if (s.full)
+                        continue;  // full: the frame transform comes from SKiD's PCM over the crosses
                     if (source == r.id)
                         r.fusion->addPairwiseEstimate(robots[target].fusion_name, toPose6D(T));
                     else if (target == r.id)
                         r.fusion->addPairwiseEstimate(robots[source].fusion_name, toPose6D(T.inverse()));
                     else  // two teammates joined in this robot's worker: kept here, not shared (only own estimates are)
                         r.fusion->addRobotTransform(robots[source].fusion_name, robots[target].fusion_name, toPose6D(T));
+                } else if (ev == "cross" && s.full) {
+                    const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
+                    const bool own_target = target == r.id, own_source = source == r.id;
+                    if (own_target == own_source || !robots.count(target) || !robots.count(source))
+                        continue;  // a cross between two teammates: Commerge++'s, not this robot's loop
+                    auto M = [&](const char* key) {
+                        Eigen::Matrix4d X;
+                        for (int i = 0; i < 4; ++i)
+                            for (int j = 0; j < 4; ++j) X(i, j) = e[key][i][j].asDouble();
+                        return X;
+                    };
+                    const Eigen::Matrix4d T = M("T");  // target kf <- source kf
+                    skid_slam::MapFusion::InterRobotLoop l;
+                    l.other = robots[own_target ? source : target].fusion_name;
+                    l.own_index = (own_target ? e["target_keyframe_id"] : e["source_keyframe_id"]).asInt();
+                    l.other_index = (own_target ? e["source_keyframe_id"] : e["target_keyframe_id"]).asInt();
+                    l.own_pose = toPose6D(own_target ? M("X_target") : M("X_source"));
+                    l.other_pose = toPose6D(own_target ? M("X_source") : M("X_target"));
+                    l.T_otherkf_ownkf = toPose6D(own_target ? Eigen::Matrix4d(T.inverse()) : T);
+                    l.noise_variance = 0.01f;  // every cross alike (Commerge++ weighs them alike above its fit floor)
+                    now = t;
+                    const auto v = r.fusion->addInterRobotLoop(l);
+                    const std::string other = own_target ? source : target;
+                    auto& ids = r.loop_cross[other];
+                    ids.push_back(e["cross_id"].asInt());
+                    if (s.graph_log) {
+                        Json::Value x;
+                        x["type"] = "pcm";
+                        x["replay_time"] = t;
+                        x["other"] = other;
+                        x["cross_id"] = e["cross_id"];
+                        x["commerge_stage"] = e["stage"];
+                        x["guided"] = e["guided"];
+                        x["pcm_ran"] = v.pcm_ran;
+                        x["updated"] = v.updated;
+                        x["loops"] = Json::Value(Json::arrayValue);
+                        for (int id : ids) x["loops"].append(id);
+                        x["accepted"] = Json::Value(Json::arrayValue);
+                        for (int i : v.accepted)
+                            if (i >= 0 && i < (int)ids.size()) x["accepted"].append(ids[i]);
+                        r.graph_log << json(x) << "\n";
+                    }
+                } else if (ev == "cross_verdict" && s.full) {
+                    if (s.graph_log) {
+                        Json::Value x;
+                        x["type"] = "commerge_verdict";
+                        x["replay_time"] = t;
+                        x["cross_id"] = e["cross_id"];
+                        x["accepted"] = e["accepted"];
+                        x["gate"] = e["gate"];
+                        r.graph_log << json(x) << "\n";
+                    }
                 } else if (ev == "scans_wanted") {
                     std::vector<std::pair<std::string, std::uint64_t>> own;
                     for (const auto& q : e["scans"]) {
@@ -738,7 +826,21 @@ int main(int argc, char** argv)
                                                    < std::find(s.robots.begin(), s.robots.end(), b.robot));
         });
         size_t done = 0;
+        // -70 dBm link: every pair's level and state once a second (link_state.csv)
+        std::ostringstream link_state;
+        double next_sample = 0;
+        auto sampleLink = [&](double t) {
+            if (s.link.mode != "rssi")
+                return;
+            for (; next_sample <= t; next_sample += 1.0)
+                for (size_t i = 0; i < s.robots.size(); ++i)
+                    for (size_t j = i + 1; j < s.robots.size(); ++j)
+                        link_state << next_sample << ',' << s.robots[i] << ',' << s.robots[j] << ','
+                                   << link.rssiDbm(s.robots[i], s.robots[j], next_sample) << ','
+                                   << (link.up(s.robots[i], s.robots[j], next_sample) ? 1 : 0) << '\n';
+        };
         for (const auto& ev : events) {
+            sampleLink(ev.t);
             bus.runUntil(ev.t);
             timeouts(ev.t);
             now = ev.t;
@@ -768,6 +870,8 @@ int main(int argc, char** argv)
         }
 
         std::ofstream(s.out + "/link_log.csv") << link.logCsv();
+        if (s.link.mode == "rssi")
+            std::ofstream(s.out + "/link_state.csv") << "t,a,b,rssi_dbm,up\n" << link_state.str();
         Json::Value o;
         for (const auto& [id, org] : origins) {
             o[id]["x"] = org.x; o[id]["y"] = org.y; o[id]["yaw_rad"] = org.yaw; o[id]["dz"] = org.dz; o[id]["t"] = org.t;
@@ -785,7 +889,10 @@ int main(int argc, char** argv)
         cfg["rssi"] = s.rssi;
         cfg["hold"] = s.hold;
         cfg["graph_log"] = s.graph_log;
-        cfg["backend"] = s.backend;
+        if (s.full)
+            cfg["backend"] = "full";
+        else
+            cfg["backend"] = s.backend;
         cfg["anchor"] = Json::Value(Json::arrayValue);
         for (int i = 0; i < 3; ++i) cfg["anchor"].append(s.anchor(i));
         cfg["antenna_height"] = s.antenna_height;

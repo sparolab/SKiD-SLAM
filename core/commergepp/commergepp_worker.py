@@ -138,7 +138,31 @@ class Worker:
                         c.rssi_rejected = True
                         self.say("rssi_rejected", stamp=float(this.now), **self.hypothesis(c), **c.rssi)
                         return
+                if not self.crosses:
+                    super()._hypothesis(c)
+                    return
+                both = c.ra in this.graph.joined and c.rb in this.graph.joined
+                c.cross_id, self.cross_id = self.cross_id, self.cross_id + 1
+                self.say("cross", stamp=float(this.now), cross_id=c.cross_id, target_robot_id=self.id[c.ra],
+                         source_robot_id=self.id[c.rb], target_keyframe_id=int(c.a), source_keyframe_id=int(c.b),
+                         fit=float(c.score), T=rows(c.T), X_target=rows(c.X_a), X_source=rows(c.X_b),
+                         guided=bool(getattr(c, "guided", False)), stage="after_join" if both else "before_join")
                 super()._hypothesis(c)
+                if both:     # gated against the worker's graph at once
+                    self.say("cross_verdict", stamp=float(this.now), cross_id=c.cross_id, accepted=bool(c.accepted),
+                             gate="graph_chi2")
+                else:
+                    self.pending.append(c)
+                still = []
+                for d in self.pending:      # a pool is emptied by its join: in the clique (or agreeing) or not
+                    pair = this.pairs.get((d.ra, d.rb)) or this.pairs.get((d.rb, d.ra))
+                    pool = pair.pool if pair is not None else []
+                    if d.accepted or not any(x is d for x in pool):
+                        self.say("cross_verdict", stamp=float(this.now), cross_id=d.cross_id, accepted=bool(d.accepted),
+                                 gate="join_clique")
+                    else:
+                        still.append(d)
+                self.pending = still
 
             def _select(this, final):
                 """The branch's selection, then (HEX_COMMERGEPP_HOLD_REGIONS) the tiles a robot is still in but
@@ -207,6 +231,10 @@ class Worker:
         self.pair_said, self.pair_looked = {}, 0
         # HEX_COMMERGEPP_HOLD_REGIONS = KEYFRAMES:METRES (a robot whose last KEYFRAMES keyframes lie within METRES
         # stands still) | off
+        # (SKiD-SLAM++) SSPP_COMMERGEPP_CROSSES=on: every hypothesis is reported as a "cross" event with both
+        # keyframes' poses, and Commerge++'s verdict on it as "cross_verdict" (default off: no such events)
+        self.crosses = os.environ.get("SSPP_COMMERGEPP_CROSSES", "off") == "on"
+        self.pending, self.cross_id = [], 0
         hold = os.environ.get("HEX_COMMERGEPP_HOLD_REGIONS", "off")
         self.hold = None if hold in ("", "off") else (int(hold.split(":")[0]), float(hold.split(":")[1]))
         if self.hold is not None and (self.hold[0] < 2 or self.hold[1] <= 0):

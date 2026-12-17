@@ -254,6 +254,61 @@ struct MapFusion::Impl
             callbacks.robot_transform(other, pose);
     }
 
+    // A keyframe known only by its pose (no cloud, no descriptor): kept for PCM and the loop bookkeeping, not
+    // inserted into the retrieval database or the position search.
+    int poseOnlyBin(const std::string& robot, int index, const Pose6D& pose)
+    {
+        auto& by_index = _bin_by_robot[robot];
+        const auto it = by_index.find(index);
+        if (it != by_index.end())
+            return it->second;
+        const int id = _num_bin++;
+        Keyframe kf;
+        kf.robotname = robot;
+        kf.pose = pose;
+        kf.pose.intensity = (float)index;
+        _bin_with_id.emplace(id, kf);
+        by_index[index] = id;
+        return id;
+    }
+
+    MapFusion::LoopVerdict addInterRobotLoop(const MapFusion::InterRobotLoop& loop)
+    {
+        const int other = robotID2Number(loop.other);
+        if (other == _robot_id_th)
+            throw std::invalid_argument("addInterRobotLoop: " + loop.other + " is this robot");
+        if (!symmetric())
+            throw std::invalid_argument("addInterRobotLoop needs matching symmetric");
+        if (std::find(_robot_received_list.begin(), _robot_received_list.end(), other) == _robot_received_list.end())
+            _robot_received_list.push_back(other);
+        const int id_own = poseOnlyBin(_robot_id, loop.own_index, loop.own_pose);
+        const int id_other = poseOnlyBin(loop.other, loop.other_index, loop.other_pose);
+
+        // as getInitialGuess stores a verified loop: the own keyframe's pose in other's frame (pose_to)
+        const gtsam::Pose3 pose_from = toPose3(loop.own_pose);
+        const gtsam::Pose3 pose_target = toPose3(loop.other_pose);
+        const gtsam::Pose3 pose_to = pose_target * toPose3(loop.T_otherkf_ownkf);
+        _pose_queue[other].emplace_back(pose_from, pose_to, loop.noise_variance);
+        _loop_queue[other].emplace_back(id_own, id_other, pose_to.between(pose_target));
+
+        MapFusion::LoopVerdict v;
+        v.index = (int)_loop_queue[other].size() - 1;
+        _robot_this = loop.other;
+        _robot_this_th = other;
+        logf(false, "[%s] loop %s <-> %s added (keyframes %d / %d, variance %.4f)", _robot_id.c_str(),
+             _robot_id.c_str(), loop.other.c_str(), loop.own_index, loop.other_index, loop.noise_variance);
+        const auto before = _global_map_trans[other].size();
+        v.pcm_ran = !_use_pcm || (int)_pose_queue[other].size() >= _pcm_start_threshold;
+        updateRobot();
+        v.updated = _global_map_trans[other].size() != before;
+        if (_global_map_trans[other].empty())
+            _global_map_trans.erase(other);
+        const auto acc = _loop_accept_queue.find(other);
+        if (acc != _loop_accept_queue.end())
+            v.accepted = acc->second;
+        return v;
+    }
+
     void run(const Keyframe& kf)
     {
         addKeyframe(kf);
@@ -1008,6 +1063,11 @@ bool MapFusion::sendsKeyframesTo(const std::string& peer) const
 void MapFusion::processKeyframe(const Keyframe& keyframe)
 {
     impl_->run(keyframe);
+}
+
+MapFusion::LoopVerdict MapFusion::addInterRobotLoop(const InterRobotLoop& loop)
+{
+    return impl_->addInterRobotLoop(loop);
 }
 
 void MapFusion::addPairwiseEstimate(const std::string& other, const Pose6D& T_other_this)
