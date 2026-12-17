@@ -94,21 +94,27 @@ done
 # 3. CUTE-Planner's ROS 1 tree, only for environments that set cute_ros1_after (GBPlanner 3 + CUTE; cute_enable:
 #    false = plain GBPlanner 3). Its own ROS 1 setup fetches its submodules and applies the CUTE patch (SIM=0:
 #    without GBPlanner's simulators). patches/after_cute/ goes on top: gbplanner_ros.patch (RSSI guidance,
-#    coop_team.h; off unless enabled), then gbplanner_ros_aerial.patch. CUTE's setup only knows its own patch, so
-#    ours come off before it runs and go on again after it. A stamp in the fork's git folder records which patch
-#    versions are on; if they all match, nothing is touched.
+#    coop_team.h; off unless enabled), then gbplanner_ros_aerial.patch, then adaptive_obb_min_points.patch (with
+#    < 3 local surface points the adaptive box keeps the configured box instead of pcl::PCA throwing and failing the
+#    planning call). CUTE's setup only knows its own patch, so ours come off before it runs and go on again after it.
+#    A stamp in the fork's git folder records which patch versions are on; if they all match, nothing is touched.
 if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb="$third/CUTE-Planner/ros1/thirdparty/gbplanner_ros"
   gb_rssi="$patches/after_cute/gbplanner_ros.patch"
   gb_aerial="$patches/after_cute/gbplanner_ros_aerial.patch"
-  want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" | sha256sum | cut -c1-16)"
+  gb_obb="$patches/after_cute/adaptive_obb_min_points.patch"
+  want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" | sha256sum |
+          cut -c1-16)"
   stamp=""
   [[ -d "$gb/ros1" ]] && stamp="$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   if [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
-     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_aerial" 2>/dev/null; then
-    echo "gbplanner_ros: CUTE + RSSI + aerial patches already applied"
+     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_obb" 2>/dev/null; then
+    echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box patches already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_obb" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_obb"
+      fi
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_aerial" 2>/dev/null; then
         git -C "$gb" apply --directory=ros1 --reverse "$gb_aerial"
       fi
@@ -124,6 +130,7 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     SIM=0 BUILD=0 bash "$third/CUTE-Planner/ros1/setup.sh"
     git -C "$gb" apply --directory=ros1 "$gb_rssi" && echo "gbplanner_ros: RSSI guidance patch applied"
     git -C "$gb" apply --directory=ros1 "$gb_aerial" && echo "gbplanner_ros: aerial patch applied"
+    git -C "$gb" apply --directory=ros1 "$gb_obb" && echo "gbplanner_ros: adaptive box patch applied"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   fi
 fi

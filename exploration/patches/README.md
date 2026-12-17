@@ -17,7 +17,8 @@ the source stack `main`). Change them there first, or here with a note, so the t
 | `livox_laser_simulation.patch` | `thirdparty/livox_laser_simulation` | opt-in raw-beam scanner (range-bounded) for the drone's extra sensor, with a test |
 | `ugv_gazebo_sim.patch` | `thirdparty/ugv_gazebo_sim` | Scout's skid-steer Gazebo plugin and controller |
 | `after_cute/gbplanner_ros.patch` | CUTE-Planner's `gbplanner_ros/ros1`, after CUTE's own patch | RSSI guidance in GBPlanner 3 / CUTE and the cooperative stage `gbplanner/coop_team.h` (off unless enabled) |
-| `after_cute/gbplanner_ros_aerial.patch` | the same, last | the flying robot's part of the RSSI metrics |
+| `after_cute/gbplanner_ros_aerial.patch` | the same, after `gbplanner_ros.patch` | the flying robot's part of the RSSI metrics |
+| `after_cute/adaptive_obb_min_points.patch` | the same, last | adaptive bounding box (`kPca`): with < 3 local surface points after the 1 m voxel filter (robot centre in an occupied voxel) it keeps the configured local box instead of `pcl::PCA` throwing and failing every `gbplanner_ros` call; unchanged with >= 3 points; gtest `test_adaptive_obb`. Not from the source stack (written here 2026-12-17; Hexplore copy in `outputs/hexplore_pca_fix/`) |
 
 ## Fixes from the source stack's 2026-12-16/17 baseline round (campus, seed 103)
 
