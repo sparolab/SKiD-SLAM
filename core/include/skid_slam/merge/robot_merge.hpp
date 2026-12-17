@@ -137,11 +137,21 @@ public:
     // the number of robot-frame graph optimizations so far (changes whenever frames() may have)
     std::uint64_t frameUpdates() const { return frame_updates_; }
 
+    // Scan health, per owner of the scans the worker asked for (this robot's own and each teammate's): asked, answered
+    // with points, answered without (unavailable / empty), timed out, points; and the guided checks with their
+    // assembled points. alarm: at least 3 scans asked and none came with points, or at least 1 guided check and
+    // none had points on both sides. Also written to <out_dir>/scan_health_<robot>.json on every change.
+    const Json::Value& scanHealth() const { return health_; }
+    bool scanHealthAlarm() const;
+    std::uint64_t scanHealthUpdates() const { return health_updates_; }
+
 private:
     void sync(double t);
     void graphNode(const std::string& owner, std::uint64_t k, double t);
     void graphLoops(const Json::Value& e, double t);
     void onFrameGraph(const MapFusion::FrameGraph& g);
+    void scanAnswered(const std::string& owner, const std::vector<Eigen::Vector3f>* pts, bool timeout = false);
+    void healthChanged();
 
     MergeOptions o_;
     std::vector<std::string> fleet_;
@@ -158,6 +168,8 @@ private:
     // graph log: held keyframes -> pose in this robot's frame last written (none before the first frames)
     std::map<std::pair<std::string, std::uint64_t>, std::optional<Eigen::Matrix4d>> node_map_;
     std::map<std::string, std::vector<int>> loop_cross_;  // full: teammate -> cross ids of its loops, in order
+    Json::Value health_;
+    std::uint64_t health_updates_ = 0;
     // guided registration: scans asked of teammates, (owner, keyframe) -> time asked
     std::map<std::pair<std::string, std::uint64_t>, double> asked_;
     std::map<std::string, Eigen::Matrix4d> frames_;

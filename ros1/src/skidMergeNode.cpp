@@ -19,6 +19,7 @@
 #include <sensor_msgs/point_cloud2_iterator.h>
 #include <skid_msgs/CommergeDescriptor.h>
 #include "skid_slam/merge_state.hpp"
+#include "skid_slam/own_scan_request.hpp"
 #include <skid_msgs/CommergeMapMergeState.h>
 #include <skid_msgs/CommergeScanRequest.h>
 #include <skid_msgs/CommergeScanResponse.h>
@@ -250,17 +251,9 @@ private:
             done(nullptr);
             return;
         }
-        skid_msgs::CommergeScanRequest q;
-        q.header.stamp = ros::Time::now();
-        q.header.frame_id = d->second->local_map_frame;
-        q.request_id = next_request_++;
-        q.target_robot_id = robot_;
-        q.target_keyframe_id = k;
-        q.target_source_stamp = d->second->source_stamp;
-        q.target_map_frame = d->second->local_map_frame;
-        q.target_sensor_frame = d->second->sensor_frame;
-        q.target_origin_epoch = d->second->origin_epoch;
-        q.target_pose_reference_mode = d->second->pose_reference_mode;
+        // every identity field the keyframe node matches, the origin source stamp included (without it every own
+        // scan came back unavailable and no guided check had points)
+        const auto q = skid_slam::ros1::ownScanRequest(*d->second, next_request_++, robot_, ros::Time::now());
         own_scans_[q.request_id] = {now(), std::move(done)};
         scan_req_.publish(q);
     }

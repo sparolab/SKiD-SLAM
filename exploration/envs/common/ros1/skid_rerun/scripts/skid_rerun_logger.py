@@ -148,6 +148,7 @@ class Logger:
         self.merge_states = []  # (robot, msg) not processed yet
         self._flags = {}
         self.inlet_offsets = {}
+        self.scan_health = {}  # robot -> last scan-health text logged
         self.last = {}
         self.wall_reference = None
         self.mesh_cache = models.MeshCache(self.cache_dir)
@@ -477,6 +478,7 @@ class Logger:
                 self._log_robot(view, t)
             self._log_events_and_rssi()
             self._tail_inlet_logs()
+            self._poll_scan_health()
             if self.stop_s > 0 and t >= self.stop_s:
                 self._mark_end('STOP=%g s reached' % self.stop_s)
 
@@ -716,6 +718,44 @@ class Logger:
                     if event.get('event') == 'post_join_guidance_ended':
                         self._event(float(event.get('sim_s', rospy.get_time())), 'post_join_guidance_ended',
                                     robot, '%s post-join guidance ended' % robot)
+
+
+    def _poll_scan_health(self):
+        """The merge node's scan health (<run_dir>/skid_merge/scan_health_<robot>.json): a line on each change,
+        WARN and a status line when every scan the guided checks asked for came back without points."""
+        if not self.run_dir or not self.due('scan_health', rospy.get_time(), 5.0):
+            return
+        for robot in self.robots:
+            path = os.path.join(self.run_dir, 'skid_merge', 'scan_health_%s.json' % robot)
+            try:
+                with open(path) as stream:
+                    health = json.load(stream)
+            except (OSError, ValueError):
+                continue
+            text = scan_health_text(health)
+            if self.scan_health.get(robot) == text:
+                continue
+            self.scan_health[robot] = text
+            t = rospy.get_time()
+            rr.set_time('sim', duration=t)
+            alarm = bool(health.get('alarm'))
+            rr.log('/events', rr.TextLog('[%.1f s] %s%s' % (t, 'SCAN HEALTH ALARM ' if alarm else '', text),
+                                         level='WARN' if alarm else 'INFO'))
+            if alarm:
+                rr.log('/status', rr.TextDocument('# SCAN HEALTH ALARM\n\n%s: no scan came with points\n\n%s'
+                                                  % (robot, text), media_type=rr.MediaType.MARKDOWN))
+
+
+def scan_health_text(health):
+    """One line: per owner asked / with points / unavailable / timed out / points, per pair guided checks."""
+    parts = []
+    for owner, o in sorted(health.get('owners', {}).items()):
+        parts.append('%s scans %d asked %d with points %d unavailable %d timeout %d pts' % (
+            owner, o.get('asked', 0), o.get('with_points', 0), o.get('unavailable', 0), o.get('timeouts', 0),
+            o.get('points', 0)))
+    for pair, g in sorted(health.get('guided', {}).items()):
+        parts.append('guided %s %d/%d with points' % (pair, g.get('with_points', 0), g.get('checks', 0)))
+    return '%s scan health: %s' % (health.get('robot', '?'), '; '.join(parts) or 'nothing asked')
 
 
 if __name__ == '__main__':
