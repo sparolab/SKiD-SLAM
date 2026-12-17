@@ -55,7 +55,8 @@ target_compile_options(fast_max_clique_finder PRIVATE -w)
 find_package(PCL REQUIRED COMPONENTS common filters kdtree)
 find_package(GTSAM REQUIRED)
 
-add_library(skid_core STATIC src/map_fusion.cpp src/retrieval.cpp src/registration.cpp)
+add_library(skid_core STATIC src/map_fusion.cpp src/retrieval.cpp src/registration.cpp
+  src/link/link_model.cpp src/replay/kfdump.cpp)
 target_include_directories(skid_core PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include ${PCL_INCLUDE_DIRS})
 target_link_libraries(skid_core
   PUBLIC solid::core ${PCL_LIBRARIES} gtsam
@@ -78,7 +79,8 @@ endif()
 option(SKID_CORE_BUILD_TESTS "Build the skid_core unit tests" OFF)
 if(SKID_CORE_BUILD_TESTS)
   find_package(GTest REQUIRED)
-  add_executable(skid_core_tests test/test_default_path.cpp test/test_symmetric.cpp test/test_interfaces.cpp)
+  add_executable(skid_core_tests test/test_default_path.cpp test/test_symmetric.cpp test/test_interfaces.cpp
+    test/test_link.cpp)
   target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/test/data")
   target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main pthread)
   enable_testing()
