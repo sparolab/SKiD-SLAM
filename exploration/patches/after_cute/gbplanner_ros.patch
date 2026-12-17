@@ -22,10 +22,10 @@ index 0b49018..bdb284c 100644
  
 diff --git a/gbplanner/include/gbplanner/coop_team.h b/gbplanner/include/gbplanner/coop_team.h
 new file mode 100644
-index 0000000..636a207
+index 0000000..1bf8e0b
 --- /dev/null
 +++ b/gbplanner/include/gbplanner/coop_team.h
-@@ -0,0 +1,457 @@
+@@ -0,0 +1,499 @@
 +#ifndef GBPLANNER_COOP_TEAM_H_
 +#define GBPLANNER_COOP_TEAM_H_
 +
@@ -480,11 +480,53 @@ index 0000000..636a207
 +  }
 +};
 +
++// Route gate (PlanningParams/coop_route_gate, default false): the forced step needs a graph vertex the robot can
++// reach whose straight distance to the target is at least one planner step (step_m) smaller than the robot's, and
++// among those the one with the shortest route + straight remainder, at most detour x the robot's own distance.
++// The straight gate (CoopTarget::CloserPlace) asks only for a closer vertex, reachable or not.
++struct RoutePlace {
++  int id = -1;
++  double x = 0, y = 0;
++  double route_m = std::numeric_limits<double>::infinity();   // graph distance from the robot; inf: unreachable
++};
++struct RouteChoice {
++  bool fire = false;
++  int id = -1;                       // the chosen vertex
++  double remaining_m = std::numeric_limits<double>::infinity(), route_m = std::numeric_limits<double>::infinity();
++  // for the log when it does not fire: the vertex nearest the target (any), how much closer it is than the robot
++  int nearest_id = -1;
++  double nearest_gain_m = -std::numeric_limits<double>::infinity(), nearest_route_m = std::numeric_limits<double>::infinity();
++  double own_m = 0;
++};
++inline RouteChoice ChooseByRoute(double rx, double ry, double tx, double ty, const std::vector<RoutePlace>& places,
++                                 double step_m, double detour) {
++  RouteChoice c;
++  c.own_m = std::hypot(tx - rx, ty - ry);
++  double best_total = std::numeric_limits<double>::infinity();
++  for (const auto& p : places) {
++    const double rem = std::hypot(p.x - tx, p.y - ty);
++    if (c.own_m - rem > c.nearest_gain_m) {
++      c.nearest_gain_m = c.own_m - rem;
++      c.nearest_id = p.id;
++      c.nearest_route_m = p.route_m;
++    }
++    if (!std::isfinite(p.route_m) || rem > c.own_m - step_m) continue;
++    const double total = p.route_m + rem;
++    if (total > detour * c.own_m || total >= best_total) continue;
++    best_total = total;
++    c.fire = true;
++    c.id = p.id;
++    c.remaining_m = rem;
++    c.route_m = p.route_m;
++  }
++  return c;
++}
++
 +}  // namespace coop_team
 +
 +#endif  // GBPLANNER_COOP_TEAM_H_
 diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
-index 5187915..83eadac 100644
+index 5187915..5f09562 100644
 --- a/gbplanner/include/gbplanner/rrg.h
 +++ b/gbplanner/include/gbplanner/rrg.h
 @@ -11,6 +11,8 @@
@@ -516,7 +558,7 @@ index 5187915..83eadac 100644
  #include "planner_common/geofence_manager.h"
  #include "planner_common/graph.h"
  #include "planner_common/graph_base.h"
-@@ -461,6 +469,177 @@ class Rrg {
+@@ -461,6 +469,180 @@ class Rrg {
    // CUTE: raise the vertex confidence from the confidence layer; false if the layer has no value there.
    bool cuteUpdateVertexConfidence(std::shared_ptr<GraphManager> graph_manager, Vertex* v);
  
@@ -599,6 +641,9 @@ index 5187915..83eadac 100644
 +  void coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
 +  bool coop_cbba_ = false;
 +  bool coop_forced_now_ = false;       // this global step goes to the coop target's vertex
++  bool coop_route_gate_ = false;       // PlanningParams/coop_route_gate: route length instead of straight line
++  double coop_route_detour_ = 2.0;     // route + remainder at most this x the robot's straight distance
++  double coop_skip_logged_ = -1e9;     // last "coop_target_skip" line (sim s)
 +  int coop_target_vertex_ = -1, coop_target_steps_ = 0;
 +  coop_team::CoopTarget coop_target_;
 +  std::vector<coop_team::AssignedRegion> coop_assign_;
@@ -982,7 +1027,7 @@ index 0000000..3bff798
 +
 +}  // namespace rssi_guidance
 diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
-index ea69779..3d4f1f8 100644
+index ea69779..d8d7014 100644
 --- a/gbplanner/src/rrg.cpp
 +++ b/gbplanner/src/rrg.cpp
 @@ -2424,6 +2424,47 @@ void Rrg::correctYaw() {
@@ -1219,7 +1264,7 @@ index ea69779..3d4f1f8 100644
        ++num_low_gain_iters_;
        ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "No frontier found in this round. Total rounds: %d",
                 num_low_gain_iters_);
-@@ -3823,6 +3994,89 @@ bool Rrg::loadParams(bool shared_params) {
+@@ -3823,6 +3994,91 @@ bool Rrg::loadParams(bool shared_params) {
    if (planning_params_.cute_enable && traversability_map_sub_.getTopic().empty())
      traversability_map_sub_ = nh_.subscribe(planning_params_.cute_travel_map_topic, 1,
                                              &Rrg::traversabilityCallback, this);
@@ -1244,6 +1289,8 @@ index ea69779..3d4f1f8 100644
 +  if (!ros::param::get(rssi_ns + "/coop_enable", coop_enable_)) coop_enable_ = false;
 +  if (!ros::param::get(rssi_ns + "/coop_cbba", coop_cbba_)) coop_cbba_ = false;
 +  coop_cbba_ = coop_cbba_ && coop_enable_;   // the region agreement works inside the cooperative stage only
++  if (!ros::param::get(rssi_ns + "/coop_route_gate", coop_route_gate_)) coop_route_gate_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
 +  if (!ros::param::get(rssi_ns + "/coop_cell_m", coop_cell_)) coop_cell_ = -1.0;
 +  if (!ros::param::get(rssi_ns + "/coop_period_s", coop_period_s_)) coop_period_s_ = 2.0;
 +  if (!ros::param::get(rssi_ns + "/coop_pose_timeout_s", coop_pose_timeout_s_)) coop_pose_timeout_s_ = -1.0;
@@ -1309,7 +1356,7 @@ index ea69779..3d4f1f8 100644
    return true;
  }
  
-@@ -4144,6 +4398,8 @@ void Rrg::computeExplorationGain(bool only_leaf_vertices, bool clustering) {
+@@ -4144,6 +4400,8 @@ void Rrg::computeExplorationGain(bool only_leaf_vertices, bool clustering) {
  void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
                                  bool vis_en) {
    vgain.reset();
@@ -1318,7 +1365,7 @@ index ea69779..3d4f1f8 100644
    double step_size = planning_params_.exp_gain_voxel_size;
    // Scan winthin a local space and sensor range.
    // Compute the local bound.
-@@ -4226,6 +4482,8 @@ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
+@@ -4226,6 +4484,8 @@ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
                  map_manager_->getRayStatus(origin, voxel, true);
              if (vs_ray != VoxelStatus::kOccupied) {
                VoxelStatus vs = map_manager_->getVoxelStatus(voxel);
@@ -1327,7 +1374,7 @@ index ea69779..3d4f1f8 100644
                if (vs == VoxelStatus::kUnknown) {
                  ++num_unknown_voxels;
                } else if (vs == VoxelStatus::kFree) {
-@@ -4296,6 +4554,13 @@ void Rrg::computeInspectionGainRayModel(Vertex* vert) {
+@@ -4296,6 +4556,13 @@ void Rrg::computeInspectionGainRayModel(Vertex* vert) {
  void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
                                          bool vis_en, bool iterative) {
    vgain.reset();
@@ -1341,7 +1388,7 @@ index ea69779..3d4f1f8 100644
  
    std::vector<std::tuple<int, int, int, int>> gain_log;
    std::vector<std::pair<Eigen::Vector3d, VoxelStatus>> voxel_log;
-@@ -4341,6 +4606,16 @@ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
+@@ -4341,6 +4608,16 @@ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
      for (auto& vl : voxel_log_tmp) {
        Eigen::Vector3d voxel = vl.first;
        VoxelStatus vs = vl.second;
@@ -1358,7 +1405,7 @@ index ea69779..3d4f1f8 100644
        if (vs == VoxelStatus::kUnknown) ++raw_unk_voxels_count;
        if (vs == VoxelStatus::kOccupied) ++raw_occ_voxels_count;
        if (global_space_params_.isInsideSpace(voxel)) {
-@@ -4443,6 +4718,7 @@ void Rrg::computeVolumetricGainRayModelNoBound(StateVec& state,
+@@ -4443,6 +4720,7 @@ void Rrg::computeVolumetricGainRayModelNoBound(StateVec& state,
      for (auto& vl : voxel_log_tmp) {
        Eigen::Vector3d voxel = vl.first;
        VoxelStatus vs = vl.second;
@@ -1366,7 +1413,7 @@ index ea69779..3d4f1f8 100644
        if (global_space_params_.isInsideSpace(voxel)) {
          // valid voxel.
          if (vs == VoxelStatus::kUnknown) {
-@@ -5167,7 +5443,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPathSimplified()
+@@ -5167,7 +5445,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPathSimplified()
      double seg_length = (p1 - p0).norm();
      traverse_length += seg_length;
      traverse_time += seg_length / planning_params_.v_max;
@@ -1375,7 +1422,7 @@ index ea69779..3d4f1f8 100644
          (traverse_time > planning_params_.traverse_time_max)) {
        break;
      }
-@@ -5407,7 +5683,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
+@@ -5407,7 +5685,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
      double seg_length = (p1 - p0).norm();
      traverse_length += seg_length;
      traverse_time += seg_length / planning_params_.v_max;
@@ -1384,7 +1431,7 @@ index ea69779..3d4f1f8 100644
          (traverse_time > planning_params_.traverse_time_max)) {
        break;
      }
-@@ -7556,6 +7832,7 @@ bool Rrg::addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
+@@ -7556,6 +7834,7 @@ bool Rrg::addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
  }
  
  void Rrg::setState(StateVec& state) {
@@ -1392,7 +1439,7 @@ index ea69779..3d4f1f8 100644
    if (!odometry_ready) {
      // First time receive the pose/odometry for planning purpose.
      // Reset the octomap
-@@ -8680,6 +8957,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+@@ -8680,6 +8959,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
        feasible_global_frontiers.push_back(f);
      }
    }
@@ -1402,7 +1449,7 @@ index ea69779..3d4f1f8 100644
    ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
              (int)feasible_global_frontiers.size());
    if (feasible_global_frontiers.size() <= 0) {
-@@ -8733,6 +9013,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+@@ -8733,6 +9015,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
                          exp(-kGDistancePenalty * current_to_frontier_distance);
      }
      exp_gain *= time_spare;
@@ -1412,7 +1459,7 @@ index ea69779..3d4f1f8 100644
      frontier_exp_gain[f->id] = exp_gain;
      if (exp_gain > best_gain) {
        best_gain = exp_gain;
-@@ -9077,7 +9360,10 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+@@ -9077,7 +9362,10 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
          }
        }
      }
@@ -1424,7 +1471,7 @@ index ea69779..3d4f1f8 100644
               (int)feasible_global_frontiers.size());
      if (feasible_global_frontiers.size() <= 0) {
        ROS_INFO_COND(global_verbosity >= Verbosity::INFO, 
-@@ -9130,6 +9416,9 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+@@ -9130,6 +9418,9 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
                            exp(-kGDistancePenalty * current_to_frontier_distance);
        }
        if (!ignore_time) exp_gain *= time_spare;
@@ -1434,7 +1481,7 @@ index ea69779..3d4f1f8 100644
        frontier_exp_gain[f->id] = exp_gain;
        if (exp_gain > best_gain) {
          best_gain = exp_gain;
-@@ -9460,6 +9749,684 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
+@@ -9460,6 +9751,754 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
    return max_gain;
  }
  
@@ -1706,11 +1753,61 @@ index ea69779..3d4f1f8 100644
 +    t = coop_target_;
 +  }
 +  if (!t.Fresh(ros::Time::now().toSec()) || !global_graph_) return false;
-+  std::vector<std::pair<double, double>> places;
++  const double step = planning_params_.traverse_length_max;
++  const double now = ros::Time::now().toSec();
++  bool fire = false;
++  if (!coop_route_gate_) {   // the straight gate, as before
++    std::vector<std::pair<double, double>> xy;
++    xy.reserve(global_graph_->vertices_map_.size());
++    for (const auto& item : global_graph_->vertices_map_)
++      if (item.second) xy.emplace_back(item.second->state[0], item.second->state[1]);
++    fire = t.CloserPlace(current_state_[0], current_state_[1], xy, step);
++    if (fire || now - coop_skip_logged_ < 5.0) return fire;   // routes are computed below only for the log
++  }
++  // the vertices with their route from the robot (graph distance from the vertex nearest the robot; read only)
++  Timer route_timer;
++  std::vector<coop_team::RoutePlace> places;
 +  places.reserve(global_graph_->vertices_map_.size());
-+  for (const auto& item : global_graph_->vertices_map_)
-+    if (item.second) places.emplace_back(item.second->state[0], item.second->state[1]);
-+  return t.CloserPlace(current_state_[0], current_state_[1], places, planning_params_.traverse_length_max);
++  ShortestPathsReport rep;
++  Vertex* nv = NULL;
++  StateVec s = current_state_;
++  double base = 0;
++  const bool routed = global_graph_->getNumVertices() > 0 && global_graph_->getNearestVertex(&s, &nv) && nv &&
++                      global_graph_->findShortestPaths(nv->id, rep);
++  if (routed) base = std::hypot(nv->state[0] - current_state_[0], nv->state[1] - current_state_[1]);
++  for (const auto& item : global_graph_->vertices_map_) {
++    if (!item.second) continue;
++    coop_team::RoutePlace p;
++    p.id = item.second->id;
++    p.x = item.second->state[0];
++    p.y = item.second->state[1];
++    if (routed && rep.distance_map.count(p.id)) {
++      const double d = rep.distance_map.at(p.id);
++      if (std::isfinite(d) && d < 1e6) p.route_m = base + d;
++    }
++    places.push_back(p);
++  }
++  const coop_team::RouteChoice ch =
++      coop_team::ChooseByRoute(current_state_[0], current_state_[1], t.x, t.y, places, step, coop_route_detour_);
++  if (coop_route_gate_) fire = ch.fire;
++  const double route_ms = route_timer.endTimer();
++  // logging only: why the step did not fire (every 5 s at most), with either gate
++  if (!fire && now - coop_skip_logged_ >= 5.0) {
++    coop_skip_logged_ = now;
++    char text[480];
++    std::snprintf(text, sizeof(text),
++                  "{\"event\":\"coop_target_skip\",\"stamp_s\":%.2f,\"gate\":\"%s\",\"target\":[%.2f,%.2f],"
++                  "\"own_m\":%.1f,\"nearest_vertex\":%d,\"nearest_gain_m\":%.1f,\"nearest_route_m\":%.1f,"
++                  "\"limit_m\":%.1f,\"route_best_vertex\":%d,\"routed\":%d,\"vertices\":%d,\"route_ms\":%.2f}",
++                  now, coop_route_gate_ ? "route" : "straight", t.x, t.y, ch.own_m, ch.nearest_id,
++                  std::isfinite(ch.nearest_gain_m) ? ch.nearest_gain_m : -1.0,
++                  std::isfinite(ch.nearest_route_m) ? ch.nearest_route_m : -1.0, step, ch.id, routed ? 1 : 0,
++                  int(places.size()), route_ms);
++    std_msgs::String out;
++    out.data = text;
++    coop_status_pub_.publish(out);
++  }
++  return fire;
 +}
 +
 +void Rrg::coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
@@ -1723,7 +1820,27 @@ index ea69779..3d4f1f8 100644
 +  const double own = std::hypot(t.x - current_state_[0], t.y - current_state_[1]);
 +  Vertex* best = NULL;
 +  double best_remaining = own - planning_params_.traverse_length_max;   // worth a move only if clearly closer
-+  if (from_robot.status)
++  if (coop_route_gate_ && from_robot.status) {   // route + remainder (coop_team::ChooseByRoute)
++    std::vector<coop_team::RoutePlace> places;
++    for (const auto& item : global_graph_->vertices_map_) {
++      Vertex* v = item.second;
++      if (!v || from_robot.distance_map.count(v->id) == 0) continue;
++      const double route = from_robot.distance_map.at(v->id);
++      if (!std::isfinite(route) || route >= 1e6) continue;
++      coop_team::RoutePlace p;
++      p.id = v->id;
++      p.x = v->state[0];
++      p.y = v->state[1];
++      p.route_m = route;
++      places.push_back(p);
++    }
++    const coop_team::RouteChoice ch = coop_team::ChooseByRoute(current_state_[0], current_state_[1], t.x, t.y, places,
++                                                               planning_params_.traverse_length_max, coop_route_detour_);
++    if (ch.fire && global_graph_->vertices_map_.count(ch.id)) {
++      best = global_graph_->vertices_map_.at(ch.id);
++      best_remaining = ch.remaining_m;
++    }
++  } else if (from_robot.status)
 +    for (const auto& item : global_graph_->vertices_map_) {
 +      Vertex* v = item.second;
 +      if (!v || from_robot.distance_map.count(v->id) == 0) continue;
@@ -2121,10 +2238,10 @@ index ea69779..3d4f1f8 100644
    grid_map::GridMapRosConverter::fromMessage(msg, ele_map_);
 diff --git a/gbplanner/test/test_coop_team.cpp b/gbplanner/test/test_coop_team.cpp
 new file mode 100644
-index 0000000..c438e2b
+index 0000000..93aae78
 --- /dev/null
 +++ b/gbplanner/test/test_coop_team.cpp
-@@ -0,0 +1,491 @@
+@@ -0,0 +1,530 @@
 +// Unit tests of coop_team.h (no ROS): g++ -std=c++17 -Iinclude test/test_coop_team.cpp -lgtest -lgtest_main -lpthread
 +#include <cmath>
 +
@@ -2615,6 +2732,45 @@ index 0000000..c438e2b
 +  EXPECT_FALSE(t.CloserPlace(15, 0, places, 10.0)) << "nothing a planner step (10 m) closer: local planning";
 +  t.set = false;
 +  EXPECT_FALSE(t.Fresh(100.5)) << "NaN target = none";
++}
++
++// Route gate (PlanningParams/coop_route_gate): route length instead of straight line.
++TEST(CoopTeam, RouteGateNeedsAReachableCloserVertex) {
++  const double inf = std::numeric_limits<double>::infinity();
++  // robot at 0,0; target 40,0; one vertex 25 m closer but unreachable (behind a wall, another graph piece)
++  std::vector<coop_team::RoutePlace> P(1);
++  P[0].id = 7; P[0].x = 25; P[0].y = 0; P[0].route_m = inf;
++  coop_team::CoopTarget t;
++  t.set = true; t.x = 40; t.y = 0; t.stamp = 0;
++  EXPECT_TRUE(t.CloserPlace(0, 0, std::vector<std::pair<double, double>>{{25, 0}}, 10.0)) << "straight gate fires";
++  coop_team::RouteChoice c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  EXPECT_FALSE(c.fire) << "route gate does not";
++  EXPECT_EQ(c.nearest_id, 7);
++  EXPECT_NEAR(c.nearest_gain_m, 25.0, 1e-9) << "logged: the nearest vertex is 25 m closer";
++}
++
++TEST(CoopTeam, RouteGatePrefersTheShortRouteAndRefusesLongDetours) {
++  std::vector<coop_team::RoutePlace> P(2);
++  // a: 30 m closer but reached by a 70 m detour (west and around); b: 15 m closer, 16 m route
++  P[0].id = 1; P[0].x = 30; P[0].y = 0; P[0].route_m = 70;
++  P[1].id = 2; P[1].x = 15; P[1].y = 1; P[1].route_m = 16;
++  coop_team::RouteChoice c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  ASSERT_TRUE(c.fire);
++  EXPECT_EQ(c.id, 2) << "16 + 25 < 70 + 10";
++  P.pop_back();
++  c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 1.5);
++  EXPECT_FALSE(c.fire) << "70 + 10 > 1.5 x 40: the detour is refused";
++  c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  EXPECT_TRUE(c.fire) << "80 <= 2 x 40";
++}
++
++TEST(CoopTeam, RouteGateNothingCloserIsLocalPlanning) {
++  std::vector<coop_team::RoutePlace> P(1);
++  P[0].id = 3; P[0].x = 5; P[0].y = 0; P[0].route_m = 5;
++  coop_team::RouteChoice c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  EXPECT_FALSE(c.fire) << "5 m closer < one 10 m step";
++  EXPECT_NEAR(c.nearest_gain_m, 5.0, 1e-9);
++  EXPECT_NEAR(c.own_m, 40.0, 1e-9);
 +}
 diff --git a/gbplanner/test/test_rssi_guidance.cpp b/gbplanner/test/test_rssi_guidance.cpp
 new file mode 100644

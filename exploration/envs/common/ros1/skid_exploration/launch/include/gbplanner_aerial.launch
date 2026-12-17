@@ -77,6 +77,9 @@
          coop_node): gbplanner/coop_target (a forced global step toward it while it is set) and gbplanner/coop_assign
          (newly opened space: the nearest assigned region; empty = rule 2). Off: the planner as before. -->
     <param if="$(eval str(arg('coop')).lower() == 'true' and optenv('SKID_COOP_CBBA', 'off') == 'on' and optenv('SKID_GB_COOP', 'off') == 'on')" name="PlanningParams/coop_cbba" value="true"/>
+    <!-- SKID_COOP_ROUTE_GATE=on (default off): the coop target step is gated and chosen by route length on the graph
+         (route + straight remainder <= 2 x straight distance) instead of a straight-line closer vertex. -->
+    <param if="$(eval optenv('SKID_COOP_ROUTE_GATE', 'off') == 'on')" name="PlanningParams/coop_route_gate" value="true"/>
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), $(arg z_min)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg z_max)]</rosparam>
