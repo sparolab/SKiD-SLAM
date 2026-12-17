@@ -80,3 +80,32 @@ TEST(Matching, SymmetricOrientsTransformFromLowerRobot)
     ASSERT_TRUE(t.has_map);
     expectPose(t.last_map, pair.T_w_o1, 1e-3f, 1e-4f);
 }
+
+TEST(Matching, PairwiseEstimatesComposeOverThreeRobots)
+{
+    // jackal2 estimates its frame in jackal1's (a Commerge++ join); jackal1 shares its frame in jackal0's.
+    Eigen::Isometry3f T_1_2 = Eigen::Isometry3f::Identity(), T_0_1 = Eigen::Isometry3f::Identity();
+    T_1_2.linear() = Eigen::AngleAxisf(-0.7f, Eigen::Vector3f::UnitZ()).toRotationMatrix();
+    T_1_2.translation() = Eigen::Vector3f(10, 4, 0.5f);
+    T_0_1.linear() = Eigen::AngleAxisf(0.3f, Eigen::Vector3f::UnitZ()).toRotationMatrix();
+    T_0_1.translation() = Eigen::Vector3f(-6, 2, 0);
+
+    synthetic::Transcript t;
+    skid_slam::MapFusion fusion(symmetricConfig("jackal2", "compose"), synthetic::recordInto(t));
+    fusion.addPairwiseEstimate("jackal1", synthetic::toPose6D(T_1_2, 0));
+    EXPECT_FALSE(t.has_map);  // no path to jackal0 yet
+    ASSERT_EQ(t.robot_transforms, 1);  // shared with the others
+    EXPECT_EQ(t.last_robot_name, "jackal1");
+    fusion.addRobotTransform("jackal1", "jackal0", synthetic::toPose6D(T_0_1, 0));
+    ASSERT_TRUE(t.has_map);
+    expectPose(t.last_map, T_0_1 * T_1_2, 1e-3f, 1e-4f);
+
+    // the lower-numbered side: jackal0 holds jackal1's frame -> its own (asymmetric needs the higher robot)
+    synthetic::Transcript t0;
+    skid_slam::MapFusion f0(symmetricConfig("jackal0", "compose0"), synthetic::recordInto(t0));
+    EXPECT_NO_THROW(f0.addPairwiseEstimate("jackal1", synthetic::toPose6D(T_0_1.inverse(), 0)));
+    EXPECT_THROW(f0.addPairwiseEstimate("jackal0", synthetic::toPose6D(T_0_1, 0)), std::invalid_argument);
+    synthetic::Transcript ta;
+    skid_slam::MapFusion asym(synthetic::baseConfig("jackal0", synthetic::tempDir("compose_asym")), synthetic::recordInto(ta));
+    EXPECT_THROW(asym.addPairwiseEstimate("jackal1", synthetic::toPose6D(T_0_1, 0)), std::invalid_argument);
+}

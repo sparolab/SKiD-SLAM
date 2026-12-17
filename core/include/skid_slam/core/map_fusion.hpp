@@ -160,6 +160,13 @@ public:
     // Adds a keyframe (own or received) and runs retrieval, registration, PCM and optimization.
     void processKeyframe(const Keyframe& keyframe);
 
+    // Adds this robot's own estimate of its frame in robot `other`'s frame (T_other_this), made outside MapFusion's
+    // retrieval/registration (e.g. a Commerge++ join, already verified by its clique): it enters the frame-transform
+    // graph as the estimates of verified loops do (no PCM), the odom -> map transform is updated and the estimate is
+    // reported through robot_transform for the other robots. Needs matching "symmetric" when `other` has a higher
+    // number than this robot (the asymmetric graph orients every estimate from the higher-numbered robot).
+    void addPairwiseEstimate(const std::string& other, const Pose6D& T_other_this);
+
     // Adds a frame transform estimated by another robot (`robot_publish` -> `robot_child`).
     void addRobotTransform(const std::string& robot_publish, const std::string& robot_child, const Pose6D& transform);
 

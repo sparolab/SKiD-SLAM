@@ -75,6 +75,22 @@ if(SKID_WITH_INLIER)
   target_link_libraries(skid_core PRIVATE inlier_core)
 endif()
 
+# Replay tool (M2, tools/replay/skid_replay.cpp): distributed Commerge++ merge replayed from a Hexplore run's keyframe
+# dumps through the link model. OFF (default) = the build before. Needs SKID_WITH_INLIER, jsoncpp and zlib; at run
+# time the Commerge++ environment of commergepp/setup_env.sh.
+option(SKID_BUILD_REPLAY "Build the skid_replay tool" OFF)
+if(SKID_BUILD_REPLAY)
+  if(NOT SKID_WITH_INLIER)
+    message(FATAL_ERROR "SKID_BUILD_REPLAY needs SKID_WITH_INLIER=ON")
+  endif()
+  find_package(ZLIB REQUIRED)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(JSONCPP REQUIRED jsoncpp)
+  add_executable(skid_replay tools/replay/skid_replay.cpp)
+  target_include_directories(skid_replay PRIVATE ${JSONCPP_INCLUDE_DIRS})
+  target_link_libraries(skid_replay PRIVATE skid_core inlier_core ZLIB::ZLIB ${JSONCPP_LIBRARIES})
+endif()
+
 # Unit tests (gtest), OFF by default: cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON
 option(SKID_CORE_BUILD_TESTS "Build the skid_core unit tests" OFF)
 if(SKID_CORE_BUILD_TESTS)

@@ -211,6 +211,28 @@ struct MapFusion::Impl
         sendMapOutputMessage();
     }
 
+    void addPairwiseEstimate(const std::string& other, Pose6D pose)
+    {
+        const int id = robotID2Number(other);
+        if (id == _robot_id_th)
+            throw std::invalid_argument("addPairwiseEstimate: " + other + " is this robot");
+        if (!symmetric() && id > _robot_id_th)
+            throw std::invalid_argument("addPairwiseEstimate: an estimate to a higher-numbered robot needs matching symmetric");
+        if (std::find(_robot_received_list.begin(), _robot_received_list.end(), id) == _robot_received_list.end())
+            _robot_received_list.push_back(id);
+        pose.intensity = 0;
+        _global_map_trans[id].push_back(pose);
+        _global_map_trans_optimized[id] = pose;
+        _robot_this = other;
+        _robot_this_th = id;
+        logf(false, "[%s] pairwise estimate to %s: x %.2f y %.2f z %.2f yaw %.2f deg", _robot_id.c_str(), other.c_str(),
+             pose.x, pose.y, pose.z, pose.yaw * 180.0 / M_PI);
+        gtsamFactorGraph();
+        sendMapOutputMessage();
+        if (callbacks.robot_transform)
+            callbacks.robot_transform(other, pose);
+    }
+
     void run(const Keyframe& kf)
     {
         addKeyframe(kf);
@@ -953,6 +975,11 @@ bool MapFusion::sendsKeyframesTo(const std::string& peer) const
 void MapFusion::processKeyframe(const Keyframe& keyframe)
 {
     impl_->run(keyframe);
+}
+
+void MapFusion::addPairwiseEstimate(const std::string& other, const Pose6D& T_other_this)
+{
+    impl_->addPairwiseEstimate(other, T_other_this);
 }
 
 void MapFusion::addRobotTransform(const std::string& robot_publish, const std::string& robot_child,

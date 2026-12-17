@@ -1,0 +1,16 @@
+# From sparolab/Hexplore fed155c, ros1/server/merge/hexplore_commerge/commergepp_requirements.txt (unchanged below).
+# The environment of the Commerge++ merge server (HEX_MERGE_SERVER=commergepp_inlier), apart from ROS: Python >= 3.10
+# (inlier 1.2.1 asks for it; ROS 1 Noetic's system Python is 3.8, so this is an interpreter of its own, given to the
+# server as HEX_COMMERGEPP_PYTHON, default /opt/commergepp/bin/python):
+#
+#   python3.11 -m venv /opt/commergepp && /opt/commergepp/bin/pip install -r commergepp_requirements.txt
+#
+# inlier builds its C++ core from source: a C++17 compiler, CMake >= 3.15 and Eigen 3 must be there.
+commergepp[highs,inlier] @ git+https://github.com/sparolab/Commerge.git@f6bf3585874af9e7a6ca3da3b0ff8f880168fd4d   # branch commergepp, 0.2.0
+inlier @ git+https://github.com/LTU-RAI/InLiER.git@d053dc96c69114257303a8b2231647bc4e0ebb36                         # v1.2.1
+gtsam==4.3.0
+highspy==1.16.1
+numpy==1.26.4
+pyyaml==6.0.4
+scipy==1.17.1
+small-gicp==1.0.1
