@@ -1,0 +1,137 @@
+diff --git a/gbplanner/CMakeLists.txt b/gbplanner/CMakeLists.txt
+index 141f313..5ad1471 100644
+--- a/gbplanner/CMakeLists.txt
++++ b/gbplanner/CMakeLists.txt
+@@ -32,6 +32,7 @@ target_link_libraries(gbplanner_node ${PROJECT_NAME} ${planner_common_LIBRARIES}
+ if(CATKIN_ENABLE_TESTING)
+   # ROS-free logic of the RSSI guidance (PlanningParams/rssi_enable).
+   catkin_add_gtest(test_rssi_guidance test/test_rssi_guidance.cpp)
++  catkin_add_gtest(test_rssi_guidance_aerial test/test_rssi_guidance_aerial.cpp)
+ endif()
+ 
+ cs_install()
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index f8aae51..9514285 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -513,6 +513,10 @@ class Rrg {
+   // Global step: factor on the gain of a frontier to re-position to.
+   double rssiFrontierFactor(const Vertex* frontier) const;
+   bool rssi_enable_ = false;
++  // Path length of the RSSI metrics is the horizontal one: true for a flying robot (RobotParams/type
++  // kAerialRobot), whose height is decided by the terrain and its body envelope, not by the signal;
++  // PlanningParams/rssi_planar_length overrides the choice by robot type.
++  bool rssi_planar_length_ = false;
+   double rssi_weight_max_ = 0.85;      // largest weight of the RSSI term in the local mix (TARE: 0.85)
+   double rssi_validity_s_ = 10.0;      // the cue's weight decays linearly to zero over this age (TARE: 10 s)
+   double rssi_frontier_lambda_ = 0.5;  // frontier gain x (1 + lambda * signal * cosine) (TARE: 0.5)
+diff --git a/gbplanner/include/gbplanner/rssi_guidance.h b/gbplanner/include/gbplanner/rssi_guidance.h
+index ac3b615..f2c14bf 100644
+--- a/gbplanner/include/gbplanner/rssi_guidance.h
++++ b/gbplanner/include/gbplanner/rssi_guidance.h
+@@ -106,7 +106,9 @@ struct Metrics {
+ };
+ 
+ // tare_planner gradient_path::Evaluate.
+-inline Metrics Evaluate(const std::vector<Point>& path, double gx, double gy) {
++// planar_length (a flying robot): the length of the metrics is the horizontal one, so a change of height is
++// neither an advance nor a detour; the cue and the advance along it are horizontal for every robot.
++inline Metrics Evaluate(const std::vector<Point>& path, double gx, double gy, bool planar_length = false) {
+   constexpr double kPrefixLength = 0.75;
+   Metrics m;
+   const double norm = std::hypot(gx, gy);
+@@ -128,6 +130,7 @@ inline Metrics Evaluate(const std::vector<Point>& path, double gx, double gy) {
+   if (!std::isfinite(m.length) || m.planar_length <= 1e-12 || prefix_length <= 1e-12) return Metrics{};
+   m.mean_cosine = m.net_projection / m.planar_length;
+   m.prefix_cosine = prefix_projection / prefix_length;
++  if (planar_length) m.length = m.planar_length;
+   m.valid = true;
+   return m;
+ }
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 97ab827..d95fe19 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -3852,6 +3852,10 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/rssi_ascent_step_m", rssi_ascent_step_m_)) rssi_ascent_step_m_ = -1.0;
+   if (!ros::param::get(rssi_ns + "/rssi_revisit_radius", rssi_revisit_radius_)) rssi_revisit_radius_ = -1.0;
+   if (!ros::param::get(rssi_ns + "/rssi_revisit_window_s", rssi_revisit_window_s_)) rssi_revisit_window_s_ = -1.0;
++  if (!ros::param::get(rssi_ns + "/rssi_planar_length", rssi_planar_length_))
++    rssi_planar_length_ = robot_params_.type == RobotType::kAerialRobot;
++  if (rssi_enable_ && rssi_planar_length_)
++    ROS_INFO("[Rrg] RSSI guidance: horizontal path length in the RSSI metrics (flying robot)");
+   {
+     const double step = planning_params_.traverse_length_max, speed = std::max(0.05, planning_params_.v_max);
+     if (rssi_ascent_step_m_ < 0) rssi_ascent_step_m_ = step / 3.0;
+@@ -9640,7 +9644,7 @@ rssi_guidance::Candidate Rrg::rssiCandidate(int id, double gain, const std::vect
+   c.dx = prefix.back()[0] - prefix.front()[0];
+   c.dy = prefix.back()[1] - prefix.front()[1];
+   if (!rssi_guide_.valid) return c;
+-  c.metrics = rssi_guidance::Evaluate(prefix, rssi_guide_.gx, rssi_guide_.gy);
++  c.metrics = rssi_guidance::Evaluate(prefix, rssi_guide_.gx, rssi_guide_.gy, rssi_planar_length_);
+   c.revisit = rssi_guidance::OnTrail(prefix.back()[0], prefix.back()[1], prefix.front()[0], prefix.front()[1],
+                                      rssi_trail_, ros::Time::now().toSec(), rssi_revisit_window_s_,
+                                      rssi_revisit_radius_);
+diff --git a/b/gbplanner/test/test_rssi_guidance_aerial.cpp b/gbplanner/test/test_rssi_guidance_aerial.cpp
+new file mode 100644
+index 0000000..3000ce7
+--- /dev/null
++++ b/gbplanner/test/test_rssi_guidance_aerial.cpp
+@@ -0,0 +1,57 @@
++// The RSSI metrics of a flying robot: the path length is the horizontal one (Evaluate(..., planar_length)).
++#include <gtest/gtest.h>
++
++#include "gbplanner/rssi_guidance.h"
++
++using rssi_guidance::Evaluate;
++using rssi_guidance::Point;
++using rssi_guidance::RssiCost;
++using rssi_guidance::UphillSupport;
++
++namespace {
++const std::vector<Point> kLevel = {{0, 0, 0}, {2, 0, 0}, {4, 0, 0}};
++const std::vector<Point> kClimb = {{0, 0, 0}, {2, 0, 1.5}, {4, 0, 3}};      // the same track, 3 m higher at the end
++const std::vector<Point> kVertical = {{0, 0, 0}, {0, 0, 1.5}, {0, 0, 3}};
++}  // namespace
++
++TEST(RssiGuidanceAerial, GroundRobotLengthIsUnchanged) {
++  const auto level = Evaluate(kLevel, 1, 0), climb = Evaluate(kClimb, 1, 0);
++  EXPECT_DOUBLE_EQ(level.length, 4.0);
++  EXPECT_DOUBLE_EQ(climb.length, 5.0);
++  EXPECT_DOUBLE_EQ(climb.planar_length, 4.0);
++  // With the 3D length the climb is the worse path for the same horizontal advance.
++  EXPECT_GT(RssiCost(climb, 3.0), RssiCost(level, 3.0));
++}
++
++TEST(RssiGuidanceAerial, ClimbCountsLikeTheLevelPath) {
++  const auto level = Evaluate(kLevel, 1, 0, true), climb = Evaluate(kClimb, 1, 0, true);
++  EXPECT_DOUBLE_EQ(climb.length, 4.0);
++  EXPECT_DOUBLE_EQ(RssiCost(climb, 3.0), RssiCost(level, 3.0));
++  EXPECT_DOUBLE_EQ(UphillSupport(climb, 3.0), UphillSupport(level, 3.0));
++  EXPECT_DOUBLE_EQ(climb.net_projection, level.net_projection);
++}
++
++TEST(RssiGuidanceAerial, LevelPathIsTheSameForBothRobotTypes) {
++  const auto ground = Evaluate(kLevel, 0.6, 0.8), aerial = Evaluate(kLevel, 0.6, 0.8, true);
++  EXPECT_DOUBLE_EQ(RssiCost(ground, 3.0), RssiCost(aerial, 3.0));
++  EXPECT_DOUBLE_EQ(UphillSupport(ground, 3.0), UphillSupport(aerial, 3.0));
++}
++
++TEST(RssiGuidanceAerial, SupportLimitUsesTheHorizontalLength) {
++  // 7.5 m of track with a climb of 4 m: 8.5 m in 3D (beyond TARE's 8 m support range), 7.5 m horizontally.
++  const std::vector<Point> path = {{0, 0, 0}, {7.5, 0, 4}};
++  EXPECT_DOUBLE_EQ(UphillSupport(Evaluate(path, 1, 0), 3.0), 0.0);
++  EXPECT_GT(UphillSupport(Evaluate(path, 1, 0, true), 3.0), 0.9);
++}
++
++TEST(RssiGuidanceAerial, VerticalPathHasNoRssiValue) {
++  const auto m = Evaluate(kVertical, 1, 0, true);
++  EXPECT_FALSE(m.valid);
++  EXPECT_DOUBLE_EQ(RssiCost(m, 3.0), 0.5);       // neutral: neither towards nor away
++  EXPECT_DOUBLE_EQ(UphillSupport(m, 3.0), 0.0);
++}
++
++int main(int argc, char** argv) {
++  ::testing::InitGoogleTest(&argc, argv);
++  return RUN_ALL_TESTS();
++}

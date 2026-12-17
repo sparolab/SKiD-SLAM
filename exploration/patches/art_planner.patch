@@ -1,0 +1,734 @@
+diff --git a/art_planner/CMakeLists.txt b/art_planner/CMakeLists.txt
+index c8d3638..c4f1878 100644
+--- a/art_planner/CMakeLists.txt
++++ b/art_planner/CMakeLists.txt
+@@ -6,6 +6,11 @@ project(art_planner)
+ find_package(catkin REQUIRED grid_map_core)
+ 
+ find_package(ompl REQUIRED)
++# ros-noetic-ompl 1.6.0 puts a bare "ode" into OMPL_LIBRARIES (its OpenDE extension). Where libode-dev is
++# installed (libgazebo11-dev pulls it in) "-lode" resolves to the system libode.so.8, which is built with
++# double precision, while this package is compiled against the single-precision catkinized ODE headers.
++# Link the catkinized ODE only; libompl.so keeps its own dependency on libode.so.8.
++list(REMOVE_ITEM OMPL_LIBRARIES ode)
+ 
+ find_package(ODE REQUIRED ode)
+ 
+@@ -86,9 +91,9 @@ add_library(${PROJECT_NAME}
+ 
+ # Specify libraries to link a library or executable target against
+ target_link_libraries(${PROJECT_NAME}
++  ${ODE_LIBRARIES}
+   ${catkin_LIBRARIES}
+   ${OMPL_LIBRARIES}
+-  ${ODE_LIBRARIES}
+ )
+ 
+ ### Install
+diff --git a/art_planner/include/art_planner/params.h b/art_planner/include/art_planner/params.h
+index 24c7d9c..ed84c6d 100644
+--- a/art_planner/include/art_planner/params.h
++++ b/art_planner/include/art_planner/params.h
+@@ -25,6 +25,16 @@ struct Params {
+     bool           snap_goal_to_map{true};
+     bool           unknown_space_untraversable{true};
+ 
++    // hexplore: slope limits of a motion relative to its direction (validity_checker/slope_motion_validator.h).
++    struct {
++      double       max_cross_deg{0.0};   // tilt of the terrain across the motion; 0: no limit
++      double       max_along_deg{0.0};   // rise or fall along it; 0: no limit
++      double       start_free_m{0.0};    // a motion from a start that is over a limit for it: not judged this far
++      double       start_free_max_deg{0.0}; // ... except against this one limit, across and along; 0: none
++      double       fit_radius_m{0.0};    // the terrain plane is fitted over this radius; 0: (torso length + width) / 4
++      double       fit_object_m{0.10};   // cells this far off the plane are left out of it; 0: none
++    } slope;
++
+     struct {
+       double       foothold_margin{0.0};
+       double       foothold_margin_max_hole_size{0.0};
+diff --git a/art_planner/include/art_planner/planner.h b/art_planner/include/art_planner/planner.h
+index 603f8c7..c90fd47 100644
+--- a/art_planner/include/art_planner/planner.h
++++ b/art_planner/include/art_planner/planner.h
+@@ -11,6 +11,7 @@
+ #include "art_planner/planner_status.h"
+ #include "art_planner/sampler.h"
+ #include "art_planner/validity_checker/validity_checker.h"
++#include "art_planner/validity_checker/slope_motion_validator.h"
+ 
+ 
+ 
+@@ -45,6 +46,9 @@ protected:
+   std::shared_ptr<StateSpace> space_;
+   std::shared_ptr<StateValidityChecker> checker_;
+ 
++  // hexplore: set only when a slope limit is given (planner/slope).
++  std::shared_ptr<SlopeMotionValidator> slope_validator_;
++
+   std::shared_ptr<Map> map_;
+   mutable std::mutex map_mutex_;
+ 
+diff --git a/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h b/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
+index 7560033..82f1d54 100644
+--- a/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
++++ b/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
+@@ -56,6 +56,13 @@ public:
+ 
+   void setMaintainer(std::unique_ptr<LazyPRMStarMinUpdateMaintainer>&& maintainer);
+ 
++  // hexplore: for Planner::setMap. The background connection checker reads the map and the collision height
++  // fields: beginMapChange stops it, keeps it stopped and returns once it is outside its critical section;
++  // endMapChange lets it go on if it was running.
++  bool beginMapChange();
++
++  void endMapChange(bool was_cleaning);
++
+   virtual void clear() override;
+ 
+   virtual void setup() override;
+@@ -82,6 +89,7 @@ class LazyPRMStarMinUpdateMaintainer {
+   ParamsConstPtr params_;
+ 
+   std::atomic<bool> can_clean_{false};
++  std::atomic<bool> hold_cleaning_{false};   // hexplore: a map change is in progress
+   std::atomic<bool> shutdown_requested_{false};
+   std::thread connection_checker_thread_;
+ 
+@@ -122,8 +130,20 @@ public:
+     can_clean_ = false;
+   }
+ 
++  // hexplore: stop the checker and keep it stopped until releaseCleaning(); returns whether it was allowed
++  // to run.
++  inline bool holdCleaning() {
++    hold_cleaning_ = true;
++    return can_clean_.exchange(false);
++  }
++
++  inline void releaseCleaning(bool resume) {
++    hold_cleaning_ = false;
++    if (resume) can_clean_ = true;
++  }
++
+   inline void continueCleaning() {
+-    can_clean_ = true;
++    if (!hold_cleaning_) can_clean_ = true;
+   }
+ 
+ };
+diff --git a/art_planner/include/art_planner/utils.h b/art_planner/include/art_planner/utils.h
+index f491564..3ae01aa 100644
+--- a/art_planner/include/art_planner/utils.h
++++ b/art_planner/include/art_planner/utils.h
+@@ -144,6 +144,20 @@ grid_map::Matrix dilateMatrix(const grid_map::Matrix& mat, int size);
+ 
+ 
+ 
++// hexplore: the terrain's gradient (dz/dx, dz/dy) per cell as layers "slope_x" and "slope_y": the least-squares
++// plane over the cells within radius of the cell for which observed_layer is above 0.5 (every finite cell if
++// the layer does not exist). Cells farther than off_plane from the plane are left out and the plane is fitted
++// again, at most three times (objects on the ground; 0: none left out). No estimate (NaN) where fewer cells
++// are left than a disc of min_radius holds (the footprint), or than half of the disc if that is less.
++void estimateSlope(grid_map::GridMap& map,
++                   double radius,
++                   double off_plane,
++                   double min_radius,
++                   const std::string& input_layer,
++                   const std::string& observed_layer = "observed");
++
++
++
+ void estimateNormals(grid_map::GridMap& map,
+                      double estimation_radius,
+                      const std::string& input_layer,
+diff --git a/art_planner/include/art_planner/validity_checker/slope_motion_validator.h b/art_planner/include/art_planner/validity_checker/slope_motion_validator.h
+new file mode 100644
+index 0000000..932b172
+--- /dev/null
++++ b/art_planner/include/art_planner/validity_checker/slope_motion_validator.h
+@@ -0,0 +1,175 @@
++#pragma once
++
++// hexplore: slope limits of a motion, relative to its direction.
++//
++// ART has no limit on the attitude the ground asks of the robot: a pose is valid when the torso box is free and
++// the footholds are reachable. The gait simulated in Hexplore (CHAMP's open-loop trot on the ANYmal C)
++// falls or slides when it walks across a slope and stalls when it walks up one. So a motion from one state to
++// another is valid only if, at every point of the straight line between them, the terrain rises or falls along
++// the line by no more than planner/slope/max_along_deg and tilts across it by no more than
++// planner/slope/max_cross_deg. The along limit holds in both directions: the roadmap is undirected, and a
++// descent the robot cannot climb back is a one-way move. A limit of 0 is no limit; with both 0 this validator
++// is not installed and the slope layers are not computed.
++//
++// The terrain's slope is the layers "slope_x", "slope_y" (estimateSlope in utils.cpp): a least-squares plane
++// over the observed cells within planner/slope/fit_radius_m. ART's normal layers are not used: with cells of
++// 0.2 m they come from the four cells next to a cell, and on a height map from a walking robot's LiDAR they
++// read several degrees where the ground has two (Hexplore ART notes, slope section).
++//
++// The robot can come to stand on ground the rule would not let it enter (it slid, the map changed, the path
++// follower carried it a cell past the end of its path, it was started there). It is not held there: when the
++// terrain at the start of the query is over a limit for a motion that begins there, that motion is not judged
++// within planner/slope/start_free_m of the start, provided its other end is on ground that keeps the limits
++// for it: the robot may leave such ground, it may not go on over it. Within that distance the motion still has
++// to keep planner/slope/start_free_max_deg across and along it (0: no limit there, the behaviour before):
++// leaving is allowed over ground the controller was seen to walk, not over a bank or a curb.
++
++#include <cmath>
++#include <memory>
++#include <mutex>
++
++#include <ompl/base/DiscreteMotionValidator.h>
++#include <ompl/base/SpaceInformation.h>
++#include <ompl/base/spaces/SE3StateSpace.h>
++
++#include "art_planner/map/map.h"
++#include "art_planner/params.h"
++
++namespace ob = ompl::base;
++
++namespace art_planner {
++
++class SlopeMotionValidator : public ob::DiscreteMotionValidator {
++
++  std::shared_ptr<Map> map_;
++  double tan_cross_{0.0};
++  double tan_along_{0.0};
++  double start_free_{0.0};
++  double tan_free_{0.0};
++
++  mutable std::mutex start_mutex_;
++  double start_x_{0.0};
++  double start_y_{0.0};
++  bool has_start_{false};
++
++  // Terrain gradient (dz/dx, dz/dy) at a position, from the map's slope layers. False where there is none.
++  bool gradientAt(const double x, const double y, double& gx, double& gy) const {
++    try {
++      const grid_map::GridMap& map = map_->getMap();
++      if (!map.exists("slope_x") || !map.exists("slope_y")) return false;
++      const grid_map::Position pos(x, y);
++      grid_map::Index ind;
++      if (!map.getIndex(pos, ind)) return false;
++      gx = map.at("slope_x", ind);
++      gy = map.at("slope_y", ind);
++      return std::isfinite(gx) && std::isfinite(gy);
++    } catch (const std::exception&) {
++      return false;
++    }
++  }
++
++  // True if the terrain at (x, y) keeps the limits for a motion in direction (ux, uy); also where there is no
++  // terrain estimate (the other checks decide there).
++  bool sampleOk(const double x, const double y, const double ux, const double uy) const {
++    return sampleWithin(x, y, ux, uy, tan_cross_, tan_along_);
++  }
++
++  bool sampleWithin(const double x, const double y, const double ux, const double uy,
++                    const double tan_cross, const double tan_along) const {
++    double gx, gy;
++    if (!gradientAt(x, y, gx, gy)) return true;
++    if (tan_along > 0.0 && std::abs(gx * ux + gy * uy) > tan_along) return false;
++    if (tan_cross > 0.0 && std::abs(gy * ux - gx * uy) > tan_cross) return false;
++    return true;
++  }
++
++public:
++
++  SlopeMotionValidator(const ob::SpaceInformationPtr& si,
++                       const std::shared_ptr<Map>& map,
++                       const ParamsConstPtr& params)
++      : ob::DiscreteMotionValidator(si), map_(map) {
++    const double deg = M_PI / 180.0;
++    if (params->planner.slope.max_cross_deg > 0.0) tan_cross_ = std::tan(params->planner.slope.max_cross_deg * deg);
++    if (params->planner.slope.max_along_deg > 0.0) tan_along_ = std::tan(params->planner.slope.max_along_deg * deg);
++    start_free_ = std::max(0.0, params->planner.slope.start_free_m);
++    if (params->planner.slope.start_free_max_deg > 0.0) tan_free_ = std::tan(params->planner.slope.start_free_max_deg * deg);
++  }
++
++  // The start of the next query (after the search for a valid start state).
++  void setStart(const double x, const double y) {
++    std::lock_guard<std::mutex> lock(start_mutex_);
++    start_x_ = x;
++    start_y_ = y;
++    has_start_ = true;
++  }
++
++  // True if the straight line between the two states keeps the limits.
++  bool slopeOk(const ob::State* s1, const ob::State* s2) const {
++    const auto* a = s1->as<ob::SE3StateSpace::StateType>();
++    const auto* b = s2->as<ob::SE3StateSpace::StateType>();
++    const double dx = b->getX() - a->getX();
++    const double dy = b->getY() - a->getY();
++    const double length = std::hypot(dx, dy);
++    if (length < 1e-3) return true;   // a turn on the spot has no direction
++    const double ux = dx / length;
++    const double uy = dy / length;
++
++    double step = 0.1;
++    try {
++      step = std::max(0.02, 0.5 * map_->getMap().getResolution());
++    } catch (const std::exception&) {
++    }
++    const int n = std::max(1, static_cast<int>(std::ceil(length / step)));
++
++    // A motion that begins (or, the roadmap being undirected, ends) where the robot stands, on terrain over a
++    // limit for it: free within start_free_ of the start, except at its other end.
++    bool free_start = false;
++    int far_end = -1;
++    double sx = 0.0, sy = 0.0;
++    if (start_free_ > 0.0) {
++      bool a_is_start = false, b_is_start = false;
++      {
++        std::lock_guard<std::mutex> lock(start_mutex_);
++        if (has_start_) {
++          sx = start_x_;
++          sy = start_y_;
++          a_is_start = std::hypot(a->getX() - sx, a->getY() - sy) < 1e-4;
++          b_is_start = std::hypot(b->getX() - sx, b->getY() - sy) < 1e-4;
++        }
++      }
++      if ((a_is_start || b_is_start) && !sampleOk(sx, sy, ux, uy)) {
++        free_start = true;
++        far_end = a_is_start ? n : 0;
++      }
++    }
++
++    for (int i = 0; i <= n; ++i) {
++      const double x = a->getX() + dx * i / n;
++      const double y = a->getY() + dy * i / n;
++      if (free_start && i != far_end && std::hypot(x - sx, y - sy) <= start_free_) {
++        if (tan_free_ > 0.0 && !sampleWithin(x, y, ux, uy, tan_free_, tan_free_)) return false;
++        continue;
++      }
++      if (!sampleOk(x, y, ux, uy)) return false;
++    }
++    return true;
++  }
++
++  bool checkMotion(const ob::State* s1, const ob::State* s2) const override {
++    return slopeOk(s1, s2) && ob::DiscreteMotionValidator::checkMotion(s1, s2);
++  }
++
++  bool checkMotion(const ob::State* s1, const ob::State* s2,
++                   std::pair<ob::State*, double>& last_valid) const override {
++    if (!slopeOk(s1, s2)) {
++      if (last_valid.first != nullptr) si_->copyState(last_valid.first, s1);
++      last_valid.second = 0.0;
++      return false;
++    }
++    return ob::DiscreteMotionValidator::checkMotion(s1, s2, last_valid);
++  }
++
++};
++
++}
+diff --git a/art_planner/src/map/processors/basic.cpp b/art_planner/src/map/processors/basic.cpp
+index ba34bef..3e14a5a 100644
+--- a/art_planner/src/map/processors/basic.cpp
++++ b/art_planner/src/map/processors/basic.cpp
+@@ -46,6 +46,16 @@ void Basic::setMaskedElevationAndTraversability(const GridMapPtr& map) {
+ 
+   estimateNormals(*map, (params_->robot.torso.length + params_->robot.torso.width)*0.25, params_->planner.elevation_layer);
+ 
++  // hexplore: the terrain plane for the slope limits of a motion (validity_checker/slope_motion_validator.h),
++  // only when a limit is given. Here the unknown cells are filled in already; the plane takes the observed ones.
++  if (params_->planner.slope.max_cross_deg > 0.0 || params_->planner.slope.max_along_deg > 0.0) {
++    const double footprint_radius = (params_->robot.torso.length + params_->robot.torso.width) * 0.25;
++    const double fit_radius = params_->planner.slope.fit_radius_m > 0.0 ? params_->planner.slope.fit_radius_m
++                                                                         : footprint_radius;
++    estimateSlope(*map, fit_radius, params_->planner.slope.fit_object_m, footprint_radius,
++                  params_->planner.elevation_layer);
++  }
++
+   if (params_->planner.unknown_space_untraversable) {
+     const auto size = map->getSize();
+     map->get(params_->planner.traversability_layer) =
+diff --git a/art_planner/src/planner.cpp b/art_planner/src/planner.cpp
+index 6c780b1..3fe9569 100644
+--- a/art_planner/src/planner.cpp
++++ b/art_planner/src/planner.cpp
+@@ -126,6 +126,12 @@ Planner::Planner(const ParamsConstPtr& params)
+   checker_->setMap(map_);
+   ss_->setStateValidityChecker(checker_);
+ 
++  // hexplore: slope limits of a motion relative to its direction; without a limit OMPL's own validator stays.
++  if (params_->planner.slope.max_cross_deg > 0.0 || params_->planner.slope.max_along_deg > 0.0) {
++    slope_validator_ = std::make_shared<SlopeMotionValidator>(si, map_, params_);
++    si->setMotionValidator(slope_validator_);
++  }
++
+   // Set objective.
+   ss_->setOptimizationObjective(getObjective(si, params_));
+ }
+@@ -157,9 +163,19 @@ void Planner::setMap(std::unique_ptr<grid_map::GridMap>&& map) {
+ 
+   std::lock_guard<std::mutex> lock(map_mutex_);
+ 
++  // hexplore: the planner's background connection checker validates states against the map and the height
++  // fields; keep it out while they are replaced (plan() and with it solve() hold map_mutex_).
++  LazyPRMStarMinUpdate* lazy_prm = params_->planner.name == "lazy_prm_star_min_update" ?
++      ss_->getPlanner()->as<LazyPRMStarMinUpdate>() : nullptr;
++  const bool was_cleaning = lazy_prm ? lazy_prm->beginMapChange() : false;
++
+   space_->setBounds(bounds);
+   map_->setMap(std::move(map));
+   checker_->updateHeightField();
++
++  if (lazy_prm) {
++    lazy_prm->endMapChange(was_cleaning);
++  }
+ }
+ 
+ 
+@@ -174,6 +190,10 @@ void Planner::setStartAndGoal(const ob::ScopedState<>& start,
+   start_state.setThreshold(params_->planner.start_goal_search.start_radius);
+   start_state.setMaxNumSamples(params_->planner.start_goal_search.n_iter);
+   start_state.sampleGoal(start_valid.get());
++  if (slope_validator_) {
++    const auto* start_ptr = start_valid->as<StateType>();
++    slope_validator_->setStart(start_ptr->getX(), start_ptr->getY());
++  }
+ 
+   ss_->setStartState(start_valid);
+ 
+diff --git a/art_planner/src/planners/lazy_prm_star_min_update.cpp b/art_planner/src/planners/lazy_prm_star_min_update.cpp
+index d6f816f..4aca646 100644
+--- a/art_planner/src/planners/lazy_prm_star_min_update.cpp
++++ b/art_planner/src/planners/lazy_prm_star_min_update.cpp
+@@ -159,9 +159,14 @@ void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
+ 
+       while (can_clean_) {
+         // Sample new vertex.
++        // hexplore: leave when the planner or a map update asks for the graph; upstream samples until a
++        // state is valid, with the graph mutex held.
++        bool sampled = false;
+         do {
+           p_->sampler_->sampleUniform(work_state.get());
+-        } while (!p_->si_->isValid(work_state.get()));
++          sampled = p_->si_->isValid(work_state.get());
++        } while (!sampled && can_clean_);
++        if (!sampled) break;
+         const auto vert1 = p_->addValidMilestone(p_->si_->cloneState(work_state.get()));
+         ++n_samples;
+ 
+@@ -304,6 +309,23 @@ void LazyPRMStarMinUpdate::updateVertices() {
+ 
+ 
+ 
++bool LazyPRMStarMinUpdate::beginMapChange() {
++  const bool was_cleaning = maintainer_ ? maintainer_->holdCleaning() : false;
++  // The checker tests can_clean_ before every use of the map while it holds mutex_.
++  std::lock_guard<std::mutex> lock(mutex_);
++  return was_cleaning;
++}
++
++
++
++void LazyPRMStarMinUpdate::endMapChange(bool was_cleaning) {
++  if (maintainer_) {
++    maintainer_->releaseCleaning(was_cleaning);
++  }
++}
++
++
++
+ 
+ bool LazyPRMStarMinUpdate::checkIfValid(const Vertex& v) {
+   const ob::State *st = stateProperty_[v];
+@@ -577,7 +599,7 @@ ob::PlannerStatus LazyPRMStarMinUpdate::baseSolve(const ob::PlannerTerminationCo
+             do
+             {
+                 solution = constructSolution(startV, goalV);
+-            } while (!solution && vertexComponentProperty_[startV] == vertexComponentProperty_[goalV]);
++            } while (!solution && !ptc && vertexComponentProperty_[startV] == vertexComponentProperty_[goalV]);
+             if (solution)
+             {
+                 someSolutionFound = true;
+diff --git a/art_planner/src/utils.cpp b/art_planner/src/utils.cpp
+index 08f0d9e..e88b4c2 100644
+--- a/art_planner/src/utils.cpp
++++ b/art_planner/src/utils.cpp
+@@ -1,5 +1,9 @@
+ #include "art_planner/utils.h"
+ 
++#include <cmath>
++#include <limits>
++#include <utility>
++
+ #include <grid_map_core/iterators/CircleIterator.hpp>
+ #include <grid_map_core/iterators/GridMapIterator.hpp>
+ #include <opencv2/photo/photo.hpp>
+@@ -324,3 +328,123 @@ void art_planner::estimateNormals(grid_map::GridMap& map,
+   }
+ 
+ }
++
++
++
++// hexplore: see utils.h. estimateNormals above averages cross products of the vectors from a cell to the cells
++// up to estimation_radius away along the grid axes and diagonals; with a radius of 0.55 m and cells of 0.2 m
++// that is the four cells next to it (a base of 0.4 m), which a few centimetres of height error turn by several
++// degrees. Here every cell of the disc takes part.
++void art_planner::estimateSlope(grid_map::GridMap& map,
++                                double radius,
++                                double off_plane,
++                                double min_radius,
++                                const std::string& input_layer,
++                                const std::string& observed_layer) {
++  map.add("slope_x");
++  map.add("slope_y");
++  const grid_map::Matrix& z = map.get(input_layer);
++  const bool has_observed = map.exists(observed_layer);
++  const grid_map::Matrix* observed = has_observed ? &map.get(observed_layer) : nullptr;
++  grid_map::Matrix& slope_x = map.get("slope_x");
++  grid_map::Matrix& slope_y = map.get("slope_y");
++  slope_x.setConstant(std::numeric_limits<grid_map::DataType>::quiet_NaN());
++  slope_y.setConstant(std::numeric_limits<grid_map::DataType>::quiet_NaN());
++
++  const double res = map.getResolution();
++  const Eigen::Index rows = z.rows();
++  const Eigen::Index cols = z.cols();
++  if (rows < 2 || cols < 2 || res <= 0.0) return;
++
++  // Position step per index step (the grid is axis aligned; the map is used with start index zero, as in
++  // estimateNormals).
++  grid_map::Position p00, p10, p01;
++  map.getPosition(grid_map::Index(0, 0), p00);
++  map.getPosition(grid_map::Index(1, 0), p10);
++  map.getPosition(grid_map::Index(0, 1), p01);
++  const double xi = p10.x() - p00.x(), yi = p10.y() - p00.y();
++  const double xj = p01.x() - p00.x(), yj = p01.y() - p00.y();
++
++  const int k = std::max(1, static_cast<int>(radius / res + 1e-9));
++  std::vector<std::pair<int, int> > offsets;
++  for (int a = -k; a <= k; ++a) {
++    for (int b = -k; b <= k; ++b) {
++      if ((a * a + b * b) * res * res <= radius * radius + 1e-9) offsets.emplace_back(a, b);
++    }
++  }
++  std::size_t n_footprint = 0;
++  const int k_min = static_cast<int>(min_radius / res + 1e-9);
++  for (int a = -k_min; a <= k_min; ++a) {
++    for (int b = -k_min; b <= k_min; ++b) {
++      if ((a * a + b * b) * res * res <= min_radius * min_radius + 1e-9) ++n_footprint;
++    }
++  }
++  const std::size_t n_min = std::max<std::size_t>(4, std::min(n_footprint, (offsets.size() + 1) / 2));
++
++  std::vector<double> px, py, pz;
++  px.reserve(offsets.size());
++  py.reserve(offsets.size());
++  pz.reserve(offsets.size());
++  for (Eigen::Index i = 0; i < rows; ++i) {
++    for (Eigen::Index j = 0; j < cols; ++j) {
++      if (!std::isfinite(z(i, j))) continue;
++      px.clear();
++      py.clear();
++      pz.clear();
++      for (const auto& o : offsets) {
++        const Eigen::Index ii = i + o.first;
++        const Eigen::Index jj = j + o.second;
++        if (ii < 0 || jj < 0 || ii >= rows || jj >= cols) continue;
++        const double h = z(ii, jj);
++        if (!std::isfinite(h)) continue;
++        if (has_observed && !((*observed)(ii, jj) > 0.5f)) continue;
++        px.push_back(o.first * xi + o.second * xj);
++        py.push_back(o.first * yi + o.second * yj);
++        pz.push_back(h - z(i, j));
++      }
++      bool solved = false;
++      Eigen::Vector3d plane = Eigen::Vector3d::Zero();   // z = plane.x * x + plane.y * y + plane.z
++      for (int round = 0; round < 4 && px.size() >= n_min; ++round) {
++        double sxx = 0.0, sxy = 0.0, syy = 0.0, sx = 0.0, sy = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0;
++        for (std::size_t q = 0; q < px.size(); ++q) {
++          sxx += px[q] * px[q];
++          sxy += px[q] * py[q];
++          syy += py[q] * py[q];
++          sx += px[q];
++          sy += py[q];
++          sxz += px[q] * pz[q];
++          syz += py[q] * pz[q];
++          sz += pz[q];
++        }
++        const double n = static_cast<double>(px.size());
++        Eigen::Matrix3d A;
++        A << sxx, sxy, sx,
++             sxy, syy, sy,
++             sx,  sy,  n;
++        // Cells on one line give no plane.
++        if (std::abs(A.determinant()) < 1e-6 * sxx * syy * n) break;
++        plane = A.ldlt().solve(Eigen::Vector3d(sxz, syz, sz));
++        solved = true;
++        if (off_plane <= 0.0) break;
++        std::size_t kept = 0;
++        for (std::size_t q = 0; q < px.size(); ++q) {
++          if (std::abs(plane.x() * px[q] + plane.y() * py[q] + plane.z() - pz[q]) <= off_plane) {
++            px[kept] = px[q];
++            py[kept] = py[q];
++            pz[kept] = pz[q];
++            ++kept;
++          }
++        }
++        if (kept == px.size()) break;      // nothing left out: this is the plane
++        px.resize(kept);
++        py.resize(kept);
++        pz.resize(kept);
++        solved = false;                    // fit again without them (or give up below n_min)
++      }
++      if (solved) {
++        slope_x(i, j) = plane.x();
++        slope_y(i, j) = plane.y();
++      }
++    }
++  }
++}
+diff --git a/art_planner_ros/CMakeLists.txt b/art_planner_ros/CMakeLists.txt
+index 9b60f2f..f731bca 100644
+--- a/art_planner_ros/CMakeLists.txt
++++ b/art_planner_ros/CMakeLists.txt
+@@ -4,12 +4,18 @@ project(art_planner_ros)
+ ## Compile as C++14
+  add_compile_options(-std=c++14)
+ 
++option(ART_PLANNER_MOTION_COST "Build the prm_motion_cost planner interface (needs art_planner_motion_cost)" OFF)
++if(ART_PLANNER_MOTION_COST)
++  set(ART_PLANNER_MOTION_COST_PACKAGE art_planner_motion_cost)
++  add_definitions(-DART_PLANNER_MOTION_COST)
++endif()
++
+ find_package(
+ catkin
+ REQUIRED
+   actionlib
+   art_planner
+-  art_planner_motion_cost
++  ${ART_PLANNER_MOTION_COST_PACKAGE}
+   art_planner_msgs
+   geometry_msgs
+   grid_map_msgs
+@@ -35,7 +41,7 @@ catkin_package(
+   CATKIN_DEPENDS
+     actionlib
+     art_planner
+-    art_planner_motion_cost
++    ${ART_PLANNER_MOTION_COST_PACKAGE}
+     art_planner_msgs
+     geometry_msgs
+     grid_map_msgs
+diff --git a/art_planner_ros/package.xml b/art_planner_ros/package.xml
+index 072a4f7..c052b59 100644
+--- a/art_planner_ros/package.xml
++++ b/art_planner_ros/package.xml
+@@ -39,7 +39,7 @@
+   <buildtool_depend>catkin</buildtool_depend>
+   <depend>actionlib</depend>
+   <depend>art_planner</depend>
+-  <depend>art_planner_motion_cost</depend>
++  <!-- art_planner_motion_cost: only with -DART_PLANNER_MOTION_COST=ON (add the dependency back then) -->
+   <depend>art_planner_msgs</depend>
+   <depend>geometry_msgs</depend>
+   <depend>grid_map_msgs</depend>
+diff --git a/art_planner_ros/src/planner_ros.cpp b/art_planner_ros/src/planner_ros.cpp
+index c724e0f..baeb009 100644
+--- a/art_planner_ros/src/planner_ros.cpp
++++ b/art_planner_ros/src/planner_ros.cpp
+@@ -4,7 +4,9 @@
+ 
+ #include <art_planner/planners/prm_motion_cost.h> // TODO: This include is kind of ugly.
+ #include <art_planner/objectives/motion_cost_objective.h> // TODO: This include is kind of ugly.
++#ifdef ART_PLANNER_MOTION_COST
+ #include <art_planner_motion_cost/costQuery.h>
++#endif
+ #include <grid_map_ros/GridMapRosConverter.hpp>
+ #include <ros/spinner.h>
+ #include <std_msgs/Float64.h>
+@@ -214,7 +216,20 @@ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
+     publishPath(res.plan);
+     return true;
+   } else {
+-    return false;
++    static const bool report_status = nh_.param("plan_service_report_status", false);
++    if (!report_status) return false;
++    const char* name = "UNKNOWN";
++    switch (result) {
++      case PlannerStatus::INVALID_GOAL: name = "INVALID_GOAL"; break;
++      case PlannerStatus::INVALID_START: name = "INVALID_START"; break;
++      case PlannerStatus::NO_MAP: name = "NO_MAP"; break;
++      case PlannerStatus::NOT_SOLVED: name = "NO_SOLUTION"; break;
++      default: break;
++    }
++    res.plan.poses.clear();
++    res.plan.header.frame_id = std::string("status:") + name;
++    res.plan.header.stamp = ros::Time::now();
++    return true;
+   }
+ }
+ 
+@@ -239,6 +254,7 @@ PlannerRos::~PlannerRos() {
+ 
+ 
+ void PlannerRos::visualizePlannerGraph(const std::string& ns_prefix, bool get_invalid) {
++  if (params_->planner.name != "prm_motion_cost") return;   // the cast below is valid for this planner only
+   ob::PlannerData dat(ss_->getSpaceInformation());
+   ss_->getPlanner()->as<PRMMotionCost>()->getPlannerData(dat, get_invalid);
+ 
+@@ -268,6 +284,12 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+   plan_srv_ = nh_.advertiseService("plan", &PlannerRos::getPlanService, this);
+ 
+   // Cost service handling.
++#ifndef ART_PLANNER_MOTION_COST
++  if (params_->planner.name == "prm_motion_cost") {
++    throw std::runtime_error("planner/name prm_motion_cost: art_planner_ros was built without "
++                             "art_planner_motion_cost (-DART_PLANNER_MOTION_COST=ON)");
++  }
++#else
+   if (params_->planner.name == "prm_motion_cost") {
+     // Wait for services.
+     cost_srv_client_ = nh_.serviceClient<art_planner_motion_cost::costQuery>("cost_query");
+@@ -316,6 +338,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+                                                     std::make_unique<MotionCostObjective::MotionCostFunc>(
+                                                          std::bind(cost_func, std::placeholders::_1, std::placeholders::_2, cost_no_update_srv_client_))));
+   }
++#endif
+ }
+ 
+ 
+diff --git a/art_planner_ros/src/utils.cpp b/art_planner_ros/src/utils.cpp
+index a0dd9f7..45cad3f 100644
+--- a/art_planner_ros/src/utils.cpp
++++ b/art_planner_ros/src/utils.cpp
+@@ -52,6 +52,15 @@ ParamsPtr art_planner::loadRosParameters(const ros::NodeHandle& nh) {
+                                  "planner/unknown_space_untraversable",
+                                  params->planner.unknown_space_untraversable);
+ 
++  // Planner / Slope (hexplore). Read without a warning when absent: absent means off.
++
++  nh.param("planner/slope/max_cross_deg", params->planner.slope.max_cross_deg, params->planner.slope.max_cross_deg);
++  nh.param("planner/slope/max_along_deg", params->planner.slope.max_along_deg, params->planner.slope.max_along_deg);
++  nh.param("planner/slope/start_free_m", params->planner.slope.start_free_m, params->planner.slope.start_free_m);
++  nh.param("planner/slope/start_free_max_deg", params->planner.slope.start_free_max_deg, params->planner.slope.start_free_max_deg);
++  nh.param("planner/slope/fit_radius_m", params->planner.slope.fit_radius_m, params->planner.slope.fit_radius_m);
++  nh.param("planner/slope/fit_object_m", params->planner.slope.fit_object_m, params->planner.slope.fit_object_m);
++
+   // Planner / Safety
+ 
+   params->planner.safety.foothold_margin =
+diff --git a/ode/CMakeLists.txt b/ode/CMakeLists.txt
+index e2b8ffc..06aaf08 100644
+--- a/ode/CMakeLists.txt
++++ b/ode/CMakeLists.txt
+@@ -17,12 +17,12 @@ option(ODE_16BIT_INDICES "Use 16-bit indices for trimeshes (default is 32-bit)."
+ option(ODE_NO_BUILTIN_THREADING_IMPL "Disable built-in multithreaded threading implementation." OFF)
+ option(ODE_NO_THREADING_INTF "Disable threading interface support (external implementations cannot be assigned." OFF)
+ option(ODE_OLD_TRIMESH "Use old OPCODE trimesh-trimesh collider." OFF)
+-option(ODE_WITH_DEMOS "Builds the demo applications and DrawStuff library." ON)
++option(ODE_WITH_DEMOS "Builds the demo applications and DrawStuff library." OFF)
+ option(ODE_WITH_GIMPACT "Use GIMPACT for trimesh collisions (experimental)." OFF)
+ option(ODE_WITH_LIBCCD "Use libccd for handling some collision tests absent in ODE." OFF)
+ option(ODE_WITH_OPCODE "Use old OPCODE trimesh-trimesh collider." ON)
+ option(ODE_WITH_OU "Use TLS for global caches (allows threaded collision checks for separated spaces)." OFF)
+-option(ODE_WITH_TESTS "Builds the unit test application." ON)
++option(ODE_WITH_TESTS "Builds the unit test application." OFF)
+ 
+ cmake_dependent_option(ODE_WITH_LIBCCD_BOX_CYL "Use libccd for box-cylinder." ON "ODE_WITH_LIBCCD" OFF)
+ cmake_dependent_option(ODE_WITH_LIBCCD_CAP_CYL "Use libccd for capsule-cylinder." ON "ODE_WITH_LIBCCD" OFF)

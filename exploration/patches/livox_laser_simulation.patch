@@ -1,0 +1,427 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d031e37..e88abf2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2,10 +2,11 @@ cmake_minimum_required(VERSION 2.8.3)
+ project(livox_laser_simulation)
+ 
+ ## Compile as C++11, supported in ROS Kinetic and newer
+-add_compile_options(-std=c++11)
++add_compile_options(-std=c++17)
+ 
+ find_package(catkin REQUIRED COMPONENTS
+   roscpp
++  sensor_msgs
+   tf
+ )
+ 
+@@ -36,3 +37,10 @@ add_library(livox_laser_simulation SHARED src/livox_points_plugin.cpp src/livox_
+ target_link_libraries(livox_laser_simulation ${catkin_LIBRARIES} RayPlugin)
+ 
+ target_link_libraries(livox_laser_simulation libprotobuf.so.9)
++
++if(CATKIN_ENABLE_TESTING)
++  catkin_add_gtest(test_raw_contact test/test_raw_contact.cpp)
++  if(TARGET test_raw_contact)
++    target_link_libraries(test_raw_contact gazebo_ode)
++  endif()
++endif()
+diff --git a/include/livox_laser_simulation/livox_ode_multiray_shape.h b/include/livox_laser_simulation/livox_ode_multiray_shape.h
+index d0f498d..e5d276e 100644
+--- a/include/livox_laser_simulation/livox_ode_multiray_shape.h
++++ b/include/livox_laser_simulation/livox_ode_multiray_shape.h
+@@ -7,7 +7,9 @@
+ #include <gazebo/physics/MultiRayShape.hh>
+ #include <gazebo/util/system.hh>
+ #include <gazebo/ode/common.h>
+-#include <ignition/math4/ignition/math.hh>
++#include <ignition/math.hh>
++#include <gazebo/common/Time.hh>
++#include <unordered_set>
+ 
+ namespace gazebo{
+ namespace physics{
+@@ -25,6 +27,18 @@ class GZ_PHYSICS_VISIBLE LivoxOdeMultiRayShape : public MultiRayShape{
+     public: virtual void Init();
+ 
+     public: std::vector<RayShapePtr> &RayShapes(){return rays;}
++    // Optional raw beam contract for the additional aerial sensor only.
++    public: void EnableBeamStatus(bool enabled){trackBeamStatus=enabled;}
++    public: bool BeamHit(unsigned int index) const {
++        return index<rays.size()&&measuredHits.count(rays[index].get())!=0;
++    }
++    public: bool BeamInconsistent(unsigned int index) const {
++        return index>=rays.size()||inconsistentRays.count(rays[index].get())!=0;
++    }
++    public: common::Time MeasurementTime() const{return measurementTime;}
++    // The upstream custom Init does not initialize MultiRayShape's private
++    // min/max members. Bound only the opt-in raw scanner to its real SDF range.
++    public: void UpdateRaw(double minimum, double maximum);
+     /// \brief Ray-intersection callback.
+     /// \param[in] _data Pointer to user data.
+     /// \param[in] _o1 First geom to check for collisions.
+@@ -45,6 +59,10 @@ class GZ_PHYSICS_VISIBLE LivoxOdeMultiRayShape : public MultiRayShape{
+ 
+  private:
+     std::vector<RayShapePtr> livoxRays;
++    bool trackBeamStatus=false;
++    std::unordered_set<const RayShape*> measuredHits;
++    std::unordered_set<const RayShape*> inconsistentRays;
++    common::Time measurementTime;
+ };
+ }
+ }
+diff --git a/include/livox_laser_simulation/livox_points_plugin.h b/include/livox_laser_simulation/livox_points_plugin.h
+index 566dd0c..9215757 100644
+--- a/include/livox_laser_simulation/livox_points_plugin.h
++++ b/include/livox_laser_simulation/livox_points_plugin.h
+@@ -93,6 +93,11 @@ class LivoxPointsPlugin : public RayPlugin {
+     std::shared_ptr<ros::NodeHandle> rosNode;
+     ros::Publisher rosPointPub;
+     std::shared_ptr<tf::TransformBroadcaster> tfBroadcaster;
++    // Optional SDF settings; defaults keep the original behaviour.
++    bool pointcloud2 = false;   // <pointcloud2>: publish sensor_msgs/PointCloud2
++    bool publishTf = true;      // <publish_tf>: broadcast the parent -> sensor TF
++    bool rawBeamStatus = false; // <raw_beam_status>: measured HIT/MISS/INVALID, opt-in
++    std::string frameId;        // <frame_id>: header frame (default: sensor name)
+ 
+     int64_t samplesStep = 0;
+     int64_t currStartIndex = 0;
+diff --git a/include/livox_laser_simulation/raw_contact.h b/include/livox_laser_simulation/raw_contact.h
+new file mode 100644
+index 0000000..9dbbb5f
+--- /dev/null
++++ b/include/livox_laser_simulation/raw_contact.h
+@@ -0,0 +1,44 @@
++#pragma once
++
++#include <gazebo/ode/collision.h>
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++
++namespace gazebo {
++namespace physics {
++// Validate only a direct ODE box against its actual world transform and size.
++// A captured nearly parallel ray produced a positive ODE contact outside the
++// box's finite face. Such contradictory evidence is INVALID, never a free ray.
++inline bool rawBoxContactConsistent(dGeomID ray, dGeomID box,
++                                    const dContactGeom& contact) {
++    if(dGeomGetClass(ray)!=dRayClass||dGeomGetClass(box)!=dBoxClass)return false;
++    dVector3 origin,direction,lengths;
++    dGeomRayGet(ray,origin,direction);dGeomBoxGetLengths(box,lengths);
++    const dReal* center=dGeomGetPosition(box);
++    const dReal* rotation=dGeomGetRotation(box);
++    if(!std::isfinite(contact.depth)||contact.depth<0)return false;
++    const double tolerance=1e-6*(1.+std::max({double(lengths[0]),double(lengths[1]),double(lengths[2]),contact.depth}));
++    if(contact.depth>dGeomRayGetLength(ray)+tolerance)return false;
++    double nearest_face=1e100;
++    for(int axis=0;axis<3;++axis) {
++        if(!std::isfinite(contact.pos[axis])||!std::isfinite(origin[axis])||!std::isfinite(direction[axis]))return false;
++        if(std::abs(contact.pos[axis]-(origin[axis]+contact.depth*direction[axis]))>tolerance)return false;
++        double local=0;
++        for(int row=0;row<3;++row)local+=rotation[row*4+axis]*(contact.pos[row]-center[row]);
++        const double half=lengths[axis]*.5;
++        if(!std::isfinite(local)||std::abs(local)>half+tolerance)return false;
++        nearest_face=std::min(nearest_face,std::abs(std::abs(local)-half));
++    }
++    return nearest_face<=tolerance;
++}
++
++inline uint8_t rawBeamStatus(double measured,bool contact,bool inconsistent,
++                             double minimum,double maximum) {
++    if(inconsistent||!std::isfinite(measured)||!(maximum>minimum)||minimum<0)return 0;
++    if(contact&&measured>minimum&&measured<maximum)return 1;
++    if(!contact&&std::abs(measured-maximum)<1e-8)return 2;
++    return 0;
++}
++}  // namespace physics
++}  // namespace gazebo
+diff --git a/src/livox_ode_multiray_shape.cpp b/src/livox_ode_multiray_shape.cpp
+index 4459183..6449bed 100644
+--- a/src/livox_ode_multiray_shape.cpp
++++ b/src/livox_ode_multiray_shape.cpp
+@@ -12,7 +12,9 @@
+ #include <gazebo/physics/ode/ODERayShape.hh>
+ #include <gazebo/physics/ode/ODEMultiRayShape.hh>
+ #include "livox_laser_simulation/livox_ode_multiray_shape.h"
+-#include <ignition/math4/ignition/math.hh>
++#include "livox_laser_simulation/raw_contact.h"
++#include <ignition/math.hh>
++#include <cmath>
+ 
+ using namespace gazebo;
+ using namespace physics;
+@@ -52,6 +54,21 @@ LivoxOdeMultiRayShape::~LivoxOdeMultiRayShape()
+ }
+ 
+ //////////////////////////////////////////////////
++void LivoxOdeMultiRayShape::UpdateRaw(double minimum, double maximum)
++{
++    ODEPhysicsPtr ode = boost::dynamic_pointer_cast<ODEPhysics>(GetWorld()->Physics());
++    if (!ode) gzthrow("Invalid physics engine. Must use ODE.");
++    // Capture ray world transforms and the collision timestamp in one physics
++    // tick. UpdateRays takes the same recursive mutex for the intersection pass.
++    boost::recursive_mutex::scoped_lock lock(*ode->GetPhysicsUpdateMutex());
++    for (const auto& ray : rays) {
++        ray->SetLength(maximum-minimum);
++        ray->SetRetro(0.0);
++        ray->Update();
++    }
++    UpdateRays();
++}
++
+ void LivoxOdeMultiRayShape::UpdateRays()
+ {
+     ODEPhysicsPtr ode = boost::dynamic_pointer_cast<ODEPhysics>(
+@@ -65,6 +82,12 @@ void LivoxOdeMultiRayShape::UpdateRays()
+     {
+         boost::recursive_mutex::scoped_lock lock(*ode->GetPhysicsUpdateMutex());
+ 
++        if(trackBeamStatus) {
++            measuredHits.clear();
++            inconsistentRays.clear();
++            measurementTime=GetWorld()->SimTime();
++        }
++
+         // Do collision detection
+         dSpaceCollide2((dGeomID) (this->superSpaceId),
+                        (dGeomID) (ode->GetSpaceId()),
+@@ -148,6 +171,19 @@ void LivoxOdeMultiRayShape::UpdateCallback(void *_data, dGeomID _o1, dGeomID _o2
+             {
+                 RayShapePtr shape = boost::static_pointer_cast<RayShape>(
+                     rayCollision->GetShape());
++                if(self->trackBeamStatus) {
++                    const dGeomID rayGeom=dGeomGetClass(_o1)==dRayClass?_o1:_o2;
++                    const dGeomID hitGeom=rayGeom==_o1?_o2:_o1;
++                    // Do not infer a transformed geometry's world transform.
++                    // The observed defect is in a direct ODE box contact.
++                    if(dGeomGetClass(hitGeom)==dBoxClass&&
++                       !rawBoxContactConsistent(rayGeom,hitGeom,contact)) {
++                        self->inconsistentRays.insert(shape.get());
++                        return;
++                    }
++                }
++                if(self->trackBeamStatus&&std::isfinite(contact.depth)&&contact.depth>=0&&contact.depth<=shape->GetLength())
++                    self->measuredHits.insert(shape.get());
+                 if (contact.depth < shape->GetLength())
+                 {
+                     // gzerr << "LivoxOdeMultiRayShape UpdateCallback dSpaceCollide2 "
+diff --git a/src/livox_points_plugin.cpp b/src/livox_points_plugin.cpp
+index efe098e..1f45160 100644
+--- a/src/livox_points_plugin.cpp
++++ b/src/livox_points_plugin.cpp
+@@ -5,6 +5,13 @@
+ #include "livox_laser_simulation/livox_points_plugin.h"
+ #include <ros/ros.h>
+ #include <sensor_msgs/PointCloud.h>
++#include <sensor_msgs/PointCloud2.h>
++#include <sensor_msgs/point_cloud_conversion.h>
++#include <sensor_msgs/point_cloud2_iterator.h>
++#include <limits>
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
+ #include <gazebo/physics/Model.hh>
+ #include <gazebo/physics/MultiRayShape.hh>
+ #include <gazebo/physics/PhysicsEngine.hh>
+@@ -13,6 +20,7 @@
+ #include <gazebo/transport/Node.hh>
+ #include "livox_laser_simulation/csv_reader.hpp"
+ #include "livox_laser_simulation/livox_ode_multiray_shape.h"
++#include "livox_laser_simulation/raw_contact.h"
+ 
+ namespace gazebo {
+ 
+@@ -56,11 +64,19 @@ void LivoxPointsPlugin::Load(gazebo::sensors::SensorPtr _parent, sdf::ElementPtr
+     ROS_INFO_STREAM("ros topic name:" << curr_scan_topic);
+     ros::init(argc, argv, curr_scan_topic);
+     rosNode.reset(new ros::NodeHandle);
+-    rosPointPub = rosNode->advertise<sensor_msgs::PointCloud>(curr_scan_topic, 5);
++    if (sdf->HasElement("pointcloud2")) pointcloud2 = sdf->Get<bool>("pointcloud2");
++    if (sdf->HasElement("publish_tf")) publishTf = sdf->Get<bool>("publish_tf");
++    if (sdf->HasElement("raw_beam_status")) rawBeamStatus = sdf->Get<bool>("raw_beam_status");
++    if(rawBeamStatus)pointcloud2=true;
++    frameId = sdf->HasElement("frame_id") ? sdf->Get<std::string>("frame_id") : _parent->Name();
++    if (pointcloud2)
++        rosPointPub = rosNode->advertise<sensor_msgs::PointCloud2>(curr_scan_topic, 5);
++    else
++        rosPointPub = rosNode->advertise<sensor_msgs::PointCloud>(curr_scan_topic, 5);
+ 
+     raySensor = _parent;
+     auto sensor_pose = raySensor->Pose();
+-    SendRosTf(sensor_pose, raySensor->ParentName(), raySensor->Name());
++    if (publishTf) SendRosTf(sensor_pose, raySensor->ParentName(), raySensor->Name());
+ 
+     node = transport::NodePtr(new transport::Node());
+     node->Init(raySensor->WorldName());
+@@ -80,6 +96,7 @@ void LivoxPointsPlugin::Load(gazebo::sensors::SensorPtr _parent, sdf::ElementPtr
+     laserCollision->SetRelativePose(_parent->Pose());
+     laserCollision->SetInitialRelativePose(_parent->Pose());
+     rayShape.reset(new gazebo::physics::LivoxOdeMultiRayShape(laserCollision));
++    rayShape->EnableBeamStatus(rawBeamStatus);
+     laserCollision->SetShape(rayShape);
+     samplesStep = sdfPtr->Get<int>("samples");
+     downSample = sdfPtr->Get<int>("downsample");
+@@ -101,7 +118,9 @@ void LivoxPointsPlugin::Load(gazebo::sensors::SensorPtr _parent, sdf::ElementPtr
+         ignition::math::Quaterniond ray;
+         ray.Euler(ignition::math::Vector3d(0.0, rotate_info.zenith, rotate_info.azimuth));
+         auto axis = offset.Rot() * ray * ignition::math::Vector3d(1.0, 0.0, 0.0);
+-        start_point = minDist * axis + offset.Pos();
++        // Raw mode detects the first physical occluder even inside the sensor's
++        // reporting blind range; such contacts become INVALID, never free rays.
++        start_point = (rawBeamStatus ? 0.0 : minDist) * axis + offset.Pos();
+         end_point = maxDist * axis + offset.Pos();
+         rayShape->AddRay(start_point, end_point);
+     }
+@@ -111,13 +130,46 @@ void LivoxPointsPlugin::OnNewLaserScans() {
+     if (rayShape) {
+         std::vector<std::pair<int, AviaRotateInfo>> points_pair;
+         InitializeRays(points_pair, rayShape);
+-        rayShape->Update();
++        if(rawBeamStatus)rayShape->UpdateRaw(0.0,maxDist);
++        else rayShape->Update();
++
++        if(rawBeamStatus) {
++            // This branch is used only by the added Mid360. The original
++            // registration sensor retains its historical output unchanged.
++            sensor_msgs::PointCloud2 cloud;
++            const auto stamp=rayShape->MeasurementTime();
++            cloud.header.stamp=ros::Time(stamp.sec,stamp.nsec);
++            cloud.header.frame_id=frameId;
++            sensor_msgs::PointCloud2Modifier fields(cloud);
++            fields.setPointCloud2Fields(5,"x",1,sensor_msgs::PointField::FLOAT32,
++                "y",1,sensor_msgs::PointField::FLOAT32,"z",1,sensor_msgs::PointField::FLOAT32,
++                "intensity",1,sensor_msgs::PointField::FLOAT32,"beam_status",1,sensor_msgs::PointField::UINT8);
++            fields.resize(points_pair.size());cloud.is_dense=false;
++            sensor_msgs::PointCloud2Iterator<float> x(cloud,"x"),y(cloud,"y"),z(cloud,"z"),intensity(cloud,"intensity");
++            sensor_msgs::PointCloud2Iterator<uint8_t> status(cloud,"beam_status");
++            for(const auto& pair:points_pair) {
++                // Raw ODE rays start at the optical origin to retain close
++                // self occluders. Contacts within minDist are invalid below.
++                const double measured=rayShape->RayShapes()[pair.first]->GetLength();
++                const bool contact=rayShape->BeamHit(pair.first);
++                const uint8_t validity=physics::rawBeamStatus(measured,contact,
++                    rayShape->BeamInconsistent(pair.first),minDist,maxDist);
++                const double range=validity==1?measured:(validity==2?maxDist:std::numeric_limits<double>::quiet_NaN());
++                ignition::math::Quaterniond ray;
++                ray.Euler(ignition::math::Vector3d(0,pair.second.zenith,pair.second.azimuth));
++                const auto p=range*(ray*ignition::math::Vector3d(1,0,0));
++                *x=p.X();*y=p.Y();*z=p.Z();*intensity=rayShape->GetRetro(pair.first);*status=validity;
++                ++x;++y;++z;++intensity;++status;
++            }
++            rosPointPub.publish(cloud);
++            return;
++        }
+ 
+         msgs::Set(laserMsg.mutable_time(), world->SimTime());
+         msgs::LaserScan *scan = laserMsg.mutable_scan();
+         InitializeScan(scan);
+ 
+-        SendRosTf(parentEntity->WorldPose(), world->Name(), raySensor->ParentName());
++        if (publishTf) SendRosTf(parentEntity->WorldPose(), world->Name(), raySensor->ParentName());
+ 
+         auto rayCount = RayCount();
+         auto verticalRayCount = VerticalRayCount();
+@@ -128,7 +180,7 @@ void LivoxPointsPlugin::OnNewLaserScans() {
+ 
+         sensor_msgs::PointCloud scan_point;
+         scan_point.header.stamp = ros::Time::now();
+-        scan_point.header.frame_id = raySensor->Name();
++        scan_point.header.frame_id = frameId;
+         auto &scan_points = scan_point.points;
+ 
+         for (auto &pair : points_pair) {
+@@ -170,7 +222,17 @@ void LivoxPointsPlugin::OnNewLaserScans() {
+             //}
+         }
+         if (scanPub && scanPub->HasConnections()) scanPub->Publish(laserMsg);
+-        rosPointPub.publish(scan_point);
++        if (pointcloud2) {
++            // Rays without a return carry range 0, i.e. a point at the origin; drop them.
++            auto &p = scan_point.points;
++            p.erase(std::remove_if(p.begin(), p.end(), [](const geometry_msgs::Point32 &q) {
++                        return q.x == 0.f && q.y == 0.f && q.z == 0.f; }), p.end());
++            sensor_msgs::PointCloud2 cloud;
++            sensor_msgs::convertPointCloudToPointCloud2(scan_point, cloud);
++            rosPointPub.publish(cloud);
++        } else {
++            rosPointPub.publish(scan_point);
++        }
+         ros::spinOnce();
+     }
+ }
+@@ -190,7 +252,7 @@ void LivoxPointsPlugin::InitializeRays(std::vector<std::pair<int, AviaRotateInfo
+         auto &rotate_info = aviaInfos[index];
+         ray.Euler(ignition::math::Vector3d(0.0, rotate_info.zenith, rotate_info.azimuth));
+         auto axis = offset.Rot() * ray * ignition::math::Vector3d(1.0, 0.0, 0.0);
+-        start_point = minDist * axis + offset.Pos();
++        start_point = (rawBeamStatus ? 0.0 : minDist) * axis + offset.Pos();
+         end_point = maxDist * axis + offset.Pos();
+         if (ray_index < ray_size) {
+             rays[ray_index]->SetPoints(start_point, end_point);
+diff --git a/test/test_raw_contact.cpp b/test/test_raw_contact.cpp
+new file mode 100644
+index 0000000..50faff7
+--- /dev/null
++++ b/test/test_raw_contact.cpp
+@@ -0,0 +1,59 @@
++#include <gtest/gtest.h>
++#include <livox_laser_simulation/raw_contact.h>
++#include <gazebo/ode/odeinit.h>
++#include <gazebo/ode/rotation.h>
++#include <limits>
++
++using gazebo::physics::rawBeamStatus;
++using gazebo::physics::rawBoxContactConsistent;
++
++class RawContact : public testing::Test {
++protected:
++    void SetUp() override {dInitODE();box=dCreateBox(0,.5,.5,.12);ray=dCreateRay(0,20.);}
++    void TearDown() override {dGeomDestroy(ray);dGeomDestroy(box);dCloseODE();}
++    int cast(double x,double y,double z,double dx,double dy,double dz) {
++        dGeomRaySet(ray,x,y,z,dx,dy,dz);dGeomRaySetParams(ray,0,0);dGeomRaySetClosestHit(ray,1);
++        contact=dContactGeom{};return dCollide(ray,box,1,&contact,sizeof(contact));
++    }
++    dGeomID box,ray;dContactGeom contact{};
++};
++
++TEST_F(RawContact,CapturedNearlyParallelBoxContradictionIsInvalid) {
++    // Actual CSV row 765849 through Gazebo's rounded SDF sensor rotation.
++    const int count=cast(.44,0,.15,-6.13364357e-7,.921774242,-.387727027);
++    ASSERT_EQ(count,1);EXPECT_NEAR(contact.depth,.23212206992403753,1e-8);
++    EXPECT_GT(contact.pos[0],.43);EXPECT_FALSE(rawBoxContactConsistent(ray,box,contact));
++    EXPECT_EQ(rawBeamStatus(20.,false,true,.1,20.),0); // never turn contradiction into MISS
++    EXPECT_EQ(rawBeamStatus(.15,true,true,.1,20.),0); // later valid contact cannot hide ambiguity
++}
++
++TEST_F(RawContact,ValidFaceContactStaysHit) {
++    ASSERT_EQ(cast(0,0,1,0,0,-1),1);EXPECT_TRUE(rawBoxContactConsistent(ray,box,contact));
++    EXPECT_NEAR(contact.depth,.94,1e-12);EXPECT_EQ(rawBeamStatus(contact.depth,true,false,.1,20.),1);
++}
++
++TEST_F(RawContact,ValidEdgeCornerAndTangentContactsArePreserved) {
++    ASSERT_EQ(cast(1,1,.06,-1,-1,0),1);EXPECT_TRUE(rawBoxContactConsistent(ray,box,contact));
++    ASSERT_EQ(cast(1,1,1,-.75,-.75,-.94),1);EXPECT_TRUE(rawBoxContactConsistent(ray,box,contact));
++    ASSERT_EQ(cast(.25,-1,0,0,1,0),1);EXPECT_TRUE(rawBoxContactConsistent(ray,box,contact));
++}
++
++TEST_F(RawContact,ValidRotatedTranslatedBoxContactIsPreserved) {
++    dMatrix3 rotation;dRFromAxisAndAngle(rotation,0,0,1,-2.82517);dGeomSetRotation(box,rotation);dGeomSetPosition(box,5.75664,-1.66622,3.68366);
++    ASSERT_EQ(cast(5.75664,-1.66622,4.68366,0,0,-1),1);EXPECT_TRUE(rawBoxContactConsistent(ray,box,contact));
++}
++
++TEST_F(RawContact,ActualNoContactRemainsExplicitMiss) {
++    EXPECT_EQ(cast(.5,0,1,0,0,-1),0);EXPECT_EQ(rawBeamStatus(20.,false,false,.1,20.),2);
++}
++
++TEST_F(RawContact,PhysicalNearFieldHitRemainsInvalid) {
++    ASSERT_EQ(cast(0,0,.1,0,0,-1),1);EXPECT_TRUE(rawBoxContactConsistent(ray,box,contact));
++    EXPECT_NEAR(contact.depth,.04,1e-12);EXPECT_EQ(rawBeamStatus(contact.depth,true,false,.1,20.),0);
++    EXPECT_EQ(rawBeamStatus(std::numeric_limits<double>::quiet_NaN(),false,false,.1,20.),0);
++}
++
++int main(int argc,char** argv) {
++    testing::InitGoogleTest(&argc,argv);
++    return RUN_ALL_TESTS();
++}

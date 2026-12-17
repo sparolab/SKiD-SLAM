@@ -1,0 +1,105 @@
+Husky description from https://github.com/dongjineee/husky (9238e49), a fork of
+clearpathrobotics/husky. Hexplore turns the fork's hard-wired VLP-16, Hector IMU and GPS
+and the RealSense off by default and loads the optional Blackfly and LMS1xx
+dependencies only when requested; chassis, wheels and transmissions are unchanged.
+
+diff --git a/husky_description/package.xml b/husky_description/package.xml
+index d2ac563..257b6e0 100644
+--- a/husky_description/package.xml
++++ b/husky_description/package.xml
+@@ -20,11 +20,8 @@
+ 
+   <buildtool_depend>catkin</buildtool_depend>
+   <build_depend>roslaunch</build_depend>
+-  <run_depend>cpr_onav_description</run_depend>
+-  <run_depend>fath_pivot_mount_description</run_depend>
+-  <run_depend>flir_camera_description</run_depend>
+-  <run_depend>lms1xx</run_depend>
+-  <run_depend>realsense2_description</run_depend>
++  <!-- Optional camera and OutdoorNav packages are only needed when those
++       upstream accessories are enabled; Hexplore uses its own Avia/IMU. -->
+   <run_depend>urdf</run_depend>
+   <run_depend>velodyne_description</run_depend>
+   <run_depend>xacro</run_depend>
+diff --git a/husky_description/urdf/husky.urdf.xacro b/husky_description/urdf/husky.urdf.xacro
+index 2f83f33..edd3667 100644
+--- a/husky_description/urdf/husky.urdf.xacro
++++ b/husky_description/urdf/husky.urdf.xacro
+@@ -79,7 +79,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
+   <xacro:arg name="laser_3d_secondary_rpy"        default="$(optenv HUSKY_LASER_3D_SECONDARY_RPY 0 0 -3.14159)" />
+ 
+   <!-- Realsense Camera Primary and Secondary -->
+-  <xacro:arg name="realsense_enabled"             default="$(optenv HUSKY_REALSENSE_ENABLED 1)" />
++  <xacro:arg name="realsense_enabled"             default="$(optenv HUSKY_REALSENSE_ENABLED 0)" />
+   <xacro:arg name="realsense_model"               default="$(optenv HUSKY_REALSENSE_MODEL d435)"/>
+   <xacro:arg name="realsense_topic"               default="$(optenv HUSKY_REALSENSE_TOPIC realsense)" />
+   <xacro:arg name="realsense_prefix"              default="$(optenv HUSKY_REALSENSE_PREFIX camera)" />
+@@ -127,6 +127,9 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
+ 
+   <!-- Extras -->
+   <xacro:arg name="robot_namespace" default="$(optenv ROBOT_NAMESPACE /)" />
++  <!-- The upstream fork hard-wires a VLP-16, Hector IMU and GPS. Hexplore mounts
++       its own namespaced sensor suite instead; enable these only if needed. -->
++  <xacro:arg name="upstream_sensors_enabled" default="false" />
+   <xacro:arg name="urdf_extras"     default="$(optenv HUSKY_URDF_EXTRAS empty.urdf)" />
+   <xacro:arg name="cpr_urdf_extras" default="$(optenv CPR_URDF_EXTRAS empty.urdf)" />
+ 
+@@ -137,9 +140,23 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
+   <!-- Included URDF/XACRO Files -->
+   <xacro:include filename="$(find husky_description)/urdf/accessories/hokuyo_ust10.urdf.xacro" />
+   <xacro:include filename="$(find husky_description)/urdf/accessories/intel_realsense.urdf.xacro"/>
+-  <xacro:include filename="$(find husky_description)/urdf/accessories/flir_blackfly_mount.urdf.xacro"/>
++  <xacro:if value="$(arg blackfly_enabled)">
++    <xacro:include filename="$(find husky_description)/urdf/accessories/flir_blackfly_mount.urdf.xacro"/>
++  </xacro:if>
++  <xacro:unless value="$(arg blackfly_enabled)">
++    <xacro:if value="$(arg blackfly_secondary_enabled)">
++      <xacro:include filename="$(find husky_description)/urdf/accessories/flir_blackfly_mount.urdf.xacro"/>
++    </xacro:if>
++  </xacro:unless>
+   <xacro:include filename="$(find husky_description)/urdf/accessories/sensor_arch.urdf.xacro"/>
+-  <xacro:include filename="$(find husky_description)/urdf/accessories/sick_lms1xx_mount.urdf.xacro"/>
++  <xacro:if value="$(arg laser_enabled)">
++    <xacro:include filename="$(find husky_description)/urdf/accessories/sick_lms1xx_mount.urdf.xacro"/>
++  </xacro:if>
++  <xacro:unless value="$(arg laser_enabled)">
++    <xacro:if value="$(arg laser_secondary_enabled)">
++      <xacro:include filename="$(find husky_description)/urdf/accessories/sick_lms1xx_mount.urdf.xacro"/>
++    </xacro:if>
++  </xacro:unless>
+   <xacro:include filename="$(find husky_description)/urdf/accessories/vlp16_mount.urdf.xacro"/>
+   <xacro:include filename="$(find husky_description)/urdf/decorations.urdf.xacro" />
+   <xacro:include filename="$(find husky_description)/urdf/wheel.urdf.xacro" />
+@@ -366,10 +383,12 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
+     <xacro:outdoornav_sensors outdoornav_configuration="$(arg outdoornav_configuration)" />
+   </xacro:if>
+ 
+-  <xacro:include filename="$(find velodyne_description)/urdf/VLP-16.urdf.xacro"/>
+-  <xacro:VLP-16 parent="base_link" name="velodyne" topic="/velodyne_points" hz="10" samples="440" gpu="1">
+-    <origin xyz="0 0 0.4" rpy="0 0 0" />
+-  </xacro:VLP-16>
++  <xacro:if value="$(arg upstream_sensors_enabled)">
++    <xacro:include filename="$(find velodyne_description)/urdf/VLP-16.urdf.xacro"/>
++    <xacro:VLP-16 parent="base_link" name="velodyne" topic="/velodyne_points" hz="10" samples="440" gpu="1">
++      <origin xyz="0 0 0.4" rpy="0 0 0" />
++    </xacro:VLP-16>
++  </xacro:if>
+   
+   <gazebo>
+     <plugin name="gazebo_ros_control" filename="libgazebo_ros_control.so">
+@@ -378,6 +397,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
+     </plugin>
+   </gazebo>
+ 
++  <xacro:if value="$(arg upstream_sensors_enabled)">
+   <gazebo>
+     <plugin name="imu_controller" filename="libhector_gazebo_ros_imu.so">
+       <robotNamespace>$(arg robot_namespace)</robotNamespace>
+@@ -408,6 +428,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
+       <drift>0.0001 0.0001 0.0001</drift>
+     </plugin>
+   </gazebo>
++  </xacro:if>
+ 
+   <!-- Optional custom includes. -->
+   <xacro:include filename="$(arg urdf_extras)" />

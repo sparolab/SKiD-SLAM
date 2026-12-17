@@ -1,0 +1,15 @@
+diff --git a/champ_base/src/quadruped_controller.cpp b/champ_base/src/quadruped_controller.cpp
+index 95b5e64..8ec44f8 100644
+--- a/champ_base/src/quadruped_controller.cpp
++++ b/champ_base/src/quadruped_controller.cpp
+@@ -135,7 +135,9 @@ void QuadrupedController::publishJoints_(float target_joints[12])
+     if(publish_joint_control_)
+     {
+         trajectory_msgs::JointTrajectory joints_cmd_msg;
+-        joints_cmd_msg.header.stamp = ros::Time::now();
++        // Zero stamp = start on arrival. A now() stamp is already in the past when the
++        // simulation runs slower than real time, and the trajectory controller drops it.
++        joints_cmd_msg.header.stamp = ros::Time(0);
+         joints_cmd_msg.joint_names = joint_names_;
+ 
+         trajectory_msgs::JointTrajectoryPoint point;
