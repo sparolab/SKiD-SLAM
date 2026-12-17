@@ -1,0 +1,18 @@
+# Pinned upstream SOLiD VLP-16 sensor profile (slam/config/vlp16.yaml).
+# Gazebo: 16 rings, +/-15 deg, 350 azimuth samples, 5 Hz. Descriptor max_range
+# is an 80 m ROI, not the plugin's 130 m sensing limit. No selection thresholds
+# are changed by this profile. The previous 32-height/3 m profile is preserved
+# in git and in the original execution manifest / sensor-profile audit.
+fov_up: 22.5
+fov_down: -22.5
+num_range: 40
+num_angle: 60
+num_height: 64
+min_range: 1.6
+max_range: 80.0
+voxel_size: 0.4
+# Single sensor-frame keyframes, not overlapping 10-scan rolling submaps.
+keyframe_period_s: 1.0
+maximum_cached_keyframes: 256
+maximum_cache_mebibytes: 256
+maximum_sync_slop_s: 0.05
