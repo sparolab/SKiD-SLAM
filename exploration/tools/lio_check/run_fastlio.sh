@@ -5,8 +5,8 @@
 set -eu
 BAG=$1; SENSOR=$2; OUT=$3; PORT=$4; RATE=${5:-1}
 HERE=$(cd "$(dirname "$0")" && pwd)
-source /opt/ros/noetic/setup.bash
-source "${FASTLIO_WS:-/sspp_outputs/lio_check_20261217/build/ws}/devel/setup.bash"
+set +u; source /opt/ros/noetic/setup.bash
+source "${FASTLIO_WS:-/sspp_outputs/lio_check_20261217/build/ws}/devel/setup.bash"; set -u
 export ROS_MASTER_URI=http://127.0.0.1:$PORT ROS_IP=127.0.0.1
 LOG=$OUT.log; : > "$LOG"
 rosmaster --core -p "$PORT" >> "$LOG" 2>&1 & MASTER=$!

@@ -3,9 +3,9 @@
 # usage: run_all.sh RAW_BAG OUT_DIR [IMU_TOPIC_FMT]   (inside a container with ROS Noetic + the FAST-LIO build)
 # SETTLE: s after the first scan before the start gate may open (3; 0 when the bag starts after the spawn).
 set -u
-RAW=$1; OUT=$2; IMUF=${3:-/{r}/imu/data}
+RAW=$1; OUT=$2; IMUF=${3:-}; [ -n "$IMUF" ] || IMUF='/{r}/imu/data'
 T=$(cd "$(dirname "$0")" && pwd)
-source /opt/ros/noetic/setup.bash
+set +u; source /opt/ros/noetic/setup.bash; set -u
 export PYTHONPATH=${KISS_PY:-/sspp_outputs/lio_check_20261217/build/py}:${PYTHONPATH:-}
 mkdir -p "$OUT"; cd "$OUT"
 python3 "$T/imu_check.py" "$RAW" --out . --imu-topic-fmt "$IMUF" > imu_check.log 2>&1 &
@@ -23,3 +23,10 @@ for r in robot1 robot2 robot3; do
 done
 wait
 python3 "$T/summarize.py" . | tee summary.md
+# fail loudly: any missing or empty result is an error
+bad=0
+for r in robot1 robot2 robot3; do for m in fastlio kiss; do
+  [ -s eval_${m}_$r.json ] || { echo "MISSING eval_${m}_$r.json (see prep_$r.log, ${m}_$r.log)" >&2; bad=1; }
+done; done
+[ -s imu_check_robot1.json ] || { echo "MISSING imu_check (see imu_check.log)" >&2; bad=1; }
+exit $bad
