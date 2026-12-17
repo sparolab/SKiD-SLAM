@@ -28,7 +28,7 @@
 #include <inlier_core/plane.hpp>
 #include <inlier_core/types.hpp>
 
-namespace hexplore_commerge::ground {
+namespace skid_keyframe::ground {
 
 enum class Mode { kRansac, kLevel, kAttitude, kLevelScan, kGuarded };
 
@@ -106,4 +106,4 @@ inline Choice choose(const Setting& s,const inlier::InLiERConfig& c,
   return out;
 }
 
-}  // namespace hexplore_commerge::ground
+}  // namespace skid_keyframe::ground

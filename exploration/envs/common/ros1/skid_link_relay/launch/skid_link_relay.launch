@@ -1,7 +1,7 @@
 <launch>
   <!-- One per simulation. robots: the robot namespaces as a YAML list. -->
   <arg name="robots" default="[robot1, robot2, robot3]"/>
-  <arg name="link_log" default="$(optenv HEX_RUN_DIR /tmp)/link_log.csv"/>
+  <arg name="link_log" default="$(optenv SKID_RUN_DIR /tmp)/link_log.csv"/>
   <arg name="link_mode" default="ideal"/>
   <node pkg="skid_link_relay" type="skid_link_relay_node" name="skid_link_relay" required="true" output="screen">
     <rosparam param="robots" subst_value="true">$(arg robots)</rosparam>

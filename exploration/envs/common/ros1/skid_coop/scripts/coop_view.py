@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One robot's view of the cooperative stage (ROS 1 wrapper of skid_coop.coop_logic.CoopView).
 
-Replaces, per robot, Hexplore's central gbplanner_coop_team.py (merge mode): the team is what this robot's own
+Replaces, per robot, the source stack's central gbplanner_coop_team.py (merge mode): the team is what this robot's own
 merge holds, the transforms are its own, and the teammates' announcements come over the link.
 
 Params:  ~robot (default: the namespace), ~mates (list or comma-separated), ~mode on|release (default on),
@@ -31,7 +31,7 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2, PointField
 from std_msgs.msg import Bool, String
 
-from hexplore_merge.msg import CommergeMapMergeState
+from skid_msgs.msg import CommergeMapMergeState
 from skid_coop import coop_logic as C
 
 

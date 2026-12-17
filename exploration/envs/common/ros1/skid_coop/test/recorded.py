@@ -1,9 +1,10 @@
-"""Readers for the recorded Hexplore run (central relay) and the M2 replay (per-robot merges), and a stand-in for
+"""Readers for the recorded source-stack run (central relay) and the M2 replay (per-robot merges), and a stand-in for
 the planner's side of the cooperative stage (gbplanner coop_team.h: Team::SetFrame / AddKnown / KnownCells), so
 that a replay of CoopView can be compared with what the central relay gave the planners in that run.
 
-  HEXPLORE_RUN  the Hexplore ours run with HEX_GB_COOP=on, frames=merge
-                (default ~/coauthor_ws/Hexplore/outputs/ros1/anchor_run_dNyG2D)
+  SKID_CENTRAL_COOP_RUN  the source stack's "ours" run with the central coop relay (GB_COOP=on, frames=merge), run
+                dNyG2D: its coop_team.jsonl, coop_known_<robot>.bin, coop_status_<robot>.jsonl
+                (default ~/research_ws/SKiD-SLAMpp/outputs/reference_central_coop_dNyG2D)
   SSPP_M2_RUN   the M2 replay of that run (per-robot merges; graph_<robot>.jsonl "frames" events)
                 (default ~/research_ws/SKiD-SLAMpp/m2_results_20261217/m2_ideal_guided)
 """
@@ -14,17 +15,17 @@ import struct
 
 import numpy as np
 
-HEXPLORE_RUN = os.environ.get('HEXPLORE_RUN',
-                              os.path.expanduser('~/coauthor_ws/Hexplore/outputs/ros1/anchor_run_dNyG2D'))
+CENTRAL_RUN = os.environ.get('SKID_CENTRAL_COOP_RUN',
+                             os.path.expanduser('~/research_ws/SKiD-SLAMpp/outputs/reference_central_coop_dNyG2D'))
 M2_RUN = os.environ.get('SSPP_M2_RUN',
                         os.path.expanduser('~/research_ws/SKiD-SLAMpp/m2_results_20261217/m2_ideal_guided'))
 ROBOTS = ['robot1', 'robot2', 'robot3']
 
 
 def available():
-    need = [os.path.join(HEXPLORE_RUN, 'coop_team.jsonl')]
-    need += [os.path.join(HEXPLORE_RUN, 'coop_known_%s.bin' % r) for r in ROBOTS]
-    need += [os.path.join(HEXPLORE_RUN, 'coop_status_%s.jsonl' % r) for r in ROBOTS]
+    need = [os.path.join(CENTRAL_RUN, 'coop_team.jsonl')]
+    need += [os.path.join(CENTRAL_RUN, 'coop_known_%s.bin' % r) for r in ROBOTS]
+    need += [os.path.join(CENTRAL_RUN, 'coop_status_%s.jsonl' % r) for r in ROBOTS]
     need += [os.path.join(M2_RUN, 'graph_%s.jsonl' % r) for r in ROBOTS]
     return all(os.path.exists(p) for p in need)
 
@@ -43,7 +44,7 @@ def pose6d(p):
 
 def known_announcements(robot):
     """[(stamp, N x 4 float32)] of coop_known_<robot>.bin (float64 stamp, uint32 n, n x 4 float32)."""
-    data = open(os.path.join(HEXPLORE_RUN, 'coop_known_%s.bin' % robot), 'rb').read()
+    data = open(os.path.join(CENTRAL_RUN, 'coop_known_%s.bin' % robot), 'rb').read()
     out, i = [], 0
     while i < len(data):
         stamp, n = struct.unpack_from('<dI', data, i)
@@ -54,13 +55,13 @@ def known_announcements(robot):
 
 
 def central_events():
-    return [json.loads(line) for line in open(os.path.join(HEXPLORE_RUN, 'coop_team.jsonl'))]
+    return [json.loads(line) for line in open(os.path.join(CENTRAL_RUN, 'coop_team.jsonl'))]
 
 
 def central_status(robot):
     """[(stamp, joined, team_cells)] of the planner's counters in the central run."""
     rows = []
-    for line in open(os.path.join(HEXPLORE_RUN, 'coop_status_%s.jsonl' % robot)):
+    for line in open(os.path.join(CENTRAL_RUN, 'coop_status_%s.jsonl' % robot)):
         v = json.loads(line)
         if v.get('event') == 'state':
             rows.append((v['stamp_s'], v['joined'], v['team_cells']))

@@ -10,13 +10,13 @@
 #include <ros/ros.h>
 #include <ros/serialization.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
-#include <hexplore_merge/CommergeDescriptor.h>
-#include <hexplore_merge/CommergeScanRequest.h>
-#include <hexplore_merge/CommergeScanResponse.h>
-#include "hexplore_commerge/commerge_types.hpp"  // SKiD-SLAM++: Commerge++ (commergepp) has no C++ library
+#include <skid_msgs/CommergeDescriptor.h>
+#include <skid_msgs/CommergeScanRequest.h>
+#include <skid_msgs/CommergeScanResponse.h>
+#include "skid_keyframe/commerge_types.hpp"  // SKiD-SLAM++: Commerge++ (commergepp) has no C++ library
 
-namespace hexplore_commerge {
-namespace msg = hexplore_merge;
+namespace skid_keyframe {
+namespace msg = skid_msgs;
 inline constexpr const char* kBackend = "solid_official_v2";
 // SOLiD is still computed (logged, used when affinity:=solid); tokens are added.
 inline constexpr const char* kInlierBackend = "solid_official_v2+inlier_515759c";
@@ -127,4 +127,4 @@ inline bool matches(const msg::CommergeScanResponse& r,const msg::CommergeDescri
      r.local_map_frame!=d.local_map_frame || r.sensor_frame!=d.sensor_frame) return false;
   try{return (matrix(r.local_sensor_pose)-matrix(d.local_sensor_pose)).norm()<1e-6;}catch(...){return false;}
 }
-}  // namespace hexplore_commerge
+}  // namespace skid_keyframe

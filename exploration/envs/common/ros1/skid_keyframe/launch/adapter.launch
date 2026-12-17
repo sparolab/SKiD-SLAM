@@ -6,20 +6,20 @@
   <arg name="lasers" default="64"/>
   <arg name="vfov_deg" default="22.5"/>
   <!-- solid | inlier: inlier also sends InLiER keypoint tokens with each keyframe. -->
-  <arg name="descriptor" default="$(optenv HEX_AFFINITY solid)"/>
-  <!-- Keyframe dump for offline replays (pipeline.launch: HEX_KEYFRAME_DUMP=on); empty = off, no parameter set. -->
+  <arg name="descriptor" default="$(optenv SKID_AFFINITY solid)"/>
+  <!-- Keyframe dump for offline replays (pipeline.launch: SKID_KEYFRAME_DUMP=on); empty = off, no parameter set. -->
   <arg name="keyframe_dump_dir" default=""/>
   <!-- 0-8: also send each keyframe as an InLiER++ PROTOCOL v1 payload with this many residual bits per keypoint
        coordinate, for the Commerge++ merge server (needs descriptor inlier); -1: off. -->
   <arg name="inlierpp_uplink_bits" default="-1"/>
-  <!-- Ground plane InLiER encodes against (hexplore_commerge/inlier_ground.hpp): ransac = the encoder's own plane
+  <!-- Ground plane InLiER encodes against (skid_keyframe/inlier_ground.hpp): ransac = the encoder's own plane
        (as before, no parameter set) | level = the level plane under the sensor | attitude = that plane tilted with
        the robot | guarded = the encoder's plane where plausible, else the level one. All but ransac take the
        sensor's height above the ground from the platform's navigation configuration
        (terrainAnalysisExt/terrainUnderVehicle). -->
   <arg name="platform" default="scout"/>
   <arg name="inlier_ground_plane" default="ransac"/>
-  <node pkg="hexplore_commerge" type="official_keyframe_adapter"
+  <node pkg="skid_keyframe" type="official_keyframe_adapter"
         ns="$(arg robot)" name="official_keyframe_adapter" required="true" output="screen">
     <!-- SKiD-SLAM++ interface contract (M3_PLAN.md): every adapter topic stays robot-local; nothing on /fleet.
          Scans are requested and served by this robot's skid_merge only. /<robot>/commergepp/uplink is already the
@@ -30,19 +30,19 @@
     <remap from="/$(arg robot)/commerge_transport/adapter/descriptors_out" to="/$(arg robot)/commergepp/descriptors_out"/>
     <remap from="/fleet/commerge_official/descriptors" to="/$(arg robot)/official_keyframe_adapter/unused/descriptors"/>
     <remap from="/fleet/commerge_official/map_updates" to="/$(arg robot)/official_keyframe_adapter/unused/map_updates"/>
-    <rosparam command="load" file="$(find hexplore_commerge)/config/solid_vlp16.yaml"/>
+    <rosparam command="load" file="$(find skid_keyframe)/config/solid_vlp16.yaml"/>
     <!-- Optional headroom for an asynchronous selector: descriptors may be
          evicted from a same-sized scan cache while the solver is working.
          When unset, retain the existing YAML limits and behavior exactly. -->
-    <param if="$(eval optenv('HEX_COMMERGE_CACHE_KEYFRAMES', '') != '')" name="maximum_cached_keyframes" type="int" value="$(optenv HEX_COMMERGE_CACHE_KEYFRAMES)"/>
-    <param if="$(eval optenv('HEX_COMMERGE_CACHE_MIB', '') != '')" name="maximum_cache_mebibytes" type="int" value="$(optenv HEX_COMMERGE_CACHE_MIB)"/>
+    <param if="$(eval optenv('SKID_COMMERGE_CACHE_KEYFRAMES', '') != '')" name="maximum_cached_keyframes" type="int" value="$(optenv SKID_COMMERGE_CACHE_KEYFRAMES)"/>
+    <param if="$(eval optenv('SKID_COMMERGE_CACHE_MIB', '') != '')" name="maximum_cache_mebibytes" type="int" value="$(optenv SKID_COMMERGE_CACHE_MIB)"/>
     <param name="robot_id" value="$(arg robot)"/>
     <param name="descriptor" value="$(arg descriptor)"/>
     <param if="$(eval keyframe_dump_dir != '')" name="keyframe_dump_dir" value="$(arg keyframe_dump_dir)"/>
     <param if="$(eval int(inlierpp_uplink_bits) >= 0)" name="inlierpp_uplink_bits" type="int" value="$(arg inlierpp_uplink_bits)"/>
     <param if="$(eval inlier_ground_plane != 'ransac')" name="inlier/ground_plane" value="$(arg inlier_ground_plane)"/>
     <rosparam if="$(eval inlier_ground_plane != 'ransac')" command="load" ns="platform_navigation"
-              file="$(find hexplore_hardware)/config/navigation/$(arg platform).yaml"/>
+              file="$(find skid_hardware)/config/navigation/$(arg platform).yaml"/>
     <!-- Livox: SOLiD gets the sensor's vertical FOV (Mid-360 is mounted upside down) and 64 elevation bins. -->
     <!-- Livox: 1 s of non-repetitive scans per keyframe (a single 0.1 s scan is too sparse). -->
     <param name="accumulate_scans" type="int" value="$(eval 1 if arg('lidar_type') == 'os1' else 10)"/>

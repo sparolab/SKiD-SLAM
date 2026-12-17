@@ -7,18 +7,18 @@
 #include <message_filters/synchronizer.h>
 #include <message_filters/sync_policies/approximate_time.h>
 #include <nav_msgs/Odometry.h>
-#include <hexplore_merge/PoseReferenceStatus.h>
-#include <hexplore_merge/CommergeMapUpdate.h>
+#include <skid_msgs/PoseReferenceStatus.h>
+#include <skid_msgs/CommergeMapUpdate.h>
 #include <solid/extractor.hpp>
 #include <unordered_map>
 #include <deque>
 #include <inlier_core/encoder.hpp>
 #include <std_msgs/UInt8MultiArray.h>
-#include "hexplore_commerge/contract.hpp"
-#include "hexplore_commerge/inlierpp_uplink.hpp"
-#include "hexplore_commerge/inlier_ground.hpp"
+#include "skid_keyframe/contract.hpp"
+#include "skid_keyframe/inlierpp_uplink.hpp"
+#include "skid_keyframe/inlier_ground.hpp"
 
-namespace so=hexplore_commerge;
+namespace so=skid_keyframe;
 class Adapter {
   using Sync=message_filters::sync_policies::ApproximateTime<sensor_msgs::PointCloud2,nav_msgs::Odometry>;
   ros::NodeHandle n_,p_{"~"};
@@ -27,7 +27,7 @@ class Adapter {
   std::unique_ptr<message_filters::Synchronizer<Sync>> sync_;
   ros::Subscriber origin_sub_,request_sub_;
   ros::Publisher descriptors_,local_descriptors_,responses_,updates_;
-  hexplore_merge::PoseReferenceStatus origin_;
+  skid_msgs::PoseReferenceStatus origin_;
   std::unique_ptr<solid::Extractor> extractor_;
   std::unique_ptr<inlier::Encoder> inlier_;double inlier_voxel_{.5};
   std::map<std::uint64_t,so::msg::CommergeScanResponse> cache_;
@@ -81,7 +81,7 @@ class Adapter {
       if(!dump_)throw std::runtime_error("cannot open keyframe dump");
       if(!inlier_){p_.param("inlier/voxel_size",inlier_voxel_,.5);dump_encoder_=std::make_unique<inlier::Encoder>(inlier::InLiERConfig());}
     }
-    // Ground plane for InLiER (hexplore_commerge/inlier_ground.hpp). ransac, the default, is the encoder alone.
+    // Ground plane for InLiER (skid_keyframe/inlier_ground.hpp). ransac, the default, is the encoder alone.
     std::string ground;p_.param<std::string>("inlier/ground_plane",ground,"ransac");ground_.mode=so::ground::mode(ground);
     if(ground_.mode!=so::ground::Mode::kRansac) {
       if(!inlier_&&!dump_encoder_)throw std::runtime_error("inlier/ground_plane needs descriptor inlier");
@@ -116,8 +116,8 @@ class Adapter {
     local_descriptors_=n_.advertise<so::msg::CommergeDescriptor>("/"+robot_+"/commerge_transport/adapter/descriptors_out",100);
     responses_=n_.advertise<so::msg::CommergeScanResponse>("/fleet/commerge_official/selected_scan_responses",20);
     updates_=n_.advertise<so::msg::CommergeMapUpdate>("/fleet/commerge_official/map_updates",5);
-    origin_sub_=n_.subscribe<hexplore_merge::PoseReferenceStatus>("/"+robot_+"/pose_reference_status",3,
-      [this](const hexplore_merge::PoseReferenceStatus::ConstPtr& s){
+    origin_sub_=n_.subscribe<skid_msgs::PoseReferenceStatus>("/"+robot_+"/pose_reference_status",3,
+      [this](const skid_msgs::PoseReferenceStatus::ConstPtr& s){
         if(s->robot_id==robot_&&!s->origin_initialized) {
           origin_.origin_initialized=false;cache_.clear();bytes_=0;return;
         }

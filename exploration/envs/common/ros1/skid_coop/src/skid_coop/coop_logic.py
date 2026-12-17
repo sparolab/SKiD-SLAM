@@ -1,10 +1,10 @@
 """One robot's view of the cooperative stage of the GBPlanner family, without ROS.
 
-The merge mode of Hexplore's central relay (hexplore_server_bringup/scripts/gbplanner_coop_team.py, 8cd9999),
+The merge mode of the source stack's central relay (skid_exploration/scripts/gbplanner_coop_team.py, 8cd9999),
 restricted to one robot: the team is what this robot's own map merge holds, and the transforms are this robot's own.
 The ROS 1 node (scripts/coop_view.py) is a thin wrapper; a ROS 2 node can wrap the same class.
 
-  joined   this robot's merge state holds a frame for at least one teammate (one-way, as in Hexplore). A teammate is
+  joined   this robot's merge state holds a frame for at least one teammate (one-way, as in the source stack). A teammate is
            joined, in this robot's view, from the first state that holds its frame.
   rule 1   teammate-known voxels give no gain: the teammates' known cells (as they announced them, in their own frame)
            are buffered from t = 0; when a teammate joins, all of its cells so far are handed to the planner at once,
