@@ -17,7 +17,7 @@ from lio_common import SENSOR, read_messages
 from cloud_io import filtered, make_cloud
 
 
-def gate(bag, imu_topic, cloud_topic):
+def gate(bag, imu_topic, cloud_topic, settle=3.0):
     first_cloud = None
     win = []
     last = None
@@ -30,7 +30,7 @@ def gate(bag, imu_topic, cloud_topic):
             t = m.header.stamp.to_sec()
             a = np.array([m.linear_acceleration.x, m.linear_acceleration.y, m.linear_acceleration.z])
             g = np.linalg.norm([m.angular_velocity.x, m.angular_velocity.y, m.angular_velocity.z])
-            if first_cloud is None or t < first_cloud + 3.0:
+            if first_cloud is None or t < first_cloud + settle:
                 last = t; continue
             if last is not None and t - last > 0.05:
                 win = []
@@ -51,10 +51,12 @@ def gate(bag, imu_topic, cloud_topic):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("raw"); ap.add_argument("robot"); ap.add_argument("out"); ap.add_argument("--imu-topic")
+    ap.add_argument("--settle", type=float, default=3.0, help="s after the first scan before the gate may open "
+                    "(3 = the spawn settle; 0 for a bag that starts after the spawn)")
     a = ap.parse_args()
     r = a.robot; sensor = SENSOR[r]
     imu_topic = a.imu_topic or "/%s/imu/data" % r; cloud_topic = "/%s/velodyne_points" % r
-    t0 = gate(a.raw, imu_topic, cloud_topic)
+    t0 = gate(a.raw, imu_topic, cloud_topic, a.settle)
     print("start %.3f" % t0)
     n_c = n_i = 0
     with rosbag.Bag(a.out, "w") as o:

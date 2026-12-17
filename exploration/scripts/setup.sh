@@ -53,7 +53,10 @@ case "$env_name" in
       "cute_planner=CUTE-Planner/ros1/src"
       "exploration/envs_common_ros1=$expl/envs/common/ros1"
       "exploration/campus_ros1=$expl/envs/gazebo/campus/ros1"
+      "exploration/fast_lio=$repo/thirdparty/SOLiD/thirdparty/FAST_LIO"
+      "exploration/livox_ros_driver=$repo/thirdparty/SOLiD/thirdparty/livox_ros_driver"
     )
+    solid_lio=1   # step 1b: FAST-LIO (ROS 1) + livox_ros_driver from SOLiD, kiss-icp into $SSPP_WS/pydeps
     ;;
   "") usage ;;
   *) echo "unknown environment: $env_name (known: campus-ros1)" >&2; exit 2 ;;
@@ -71,6 +74,17 @@ git -C "$third/champ" submodule update --init --recursive
 if [[ "$(git -C "$third/ugv_gazebo_sim" config --bool core.sparseCheckout)" != true ]]; then
   git -C "$third/ugv_gazebo_sim" sparse-checkout init --cone
   git -C "$third/ugv_gazebo_sim" sparse-checkout set scout/scout_description scout/scout_gazebo_sim
+fi
+
+# 1b. Odometry backends for SKID_LIO_BACKEND=fastlio|kissicp: SOLiD's pinned FAST-LIO (ROS 1 branch) and
+#     livox_ros_driver (FAST-LIO's message dependency), unmodified; kiss-icp 1.3.0 (PyPI) into $SSPP_WS/pydeps, which
+#     kiss_odom.py puts on its own PYTHONPATH (it brings its own numpy; nothing else imports from there).
+if [[ "${solid_lio:-0}" == 1 ]]; then
+  git -C "$repo" submodule update --init thirdparty/SOLiD
+  git -C "$repo/thirdparty/SOLiD" submodule update --init --recursive thirdparty/FAST_LIO thirdparty/livox_ros_driver
+  if [[ -n "${SSPP_WS:-}" && ! -d "$SSPP_WS/pydeps/kiss_icp" ]]; then
+    python3 -m pip install -q --target "$SSPP_WS/pydeps" kiss-icp==1.3.0
+  fi
 fi
 
 # 2. patches/<name>.patch of this environment's set: the whole change to thirdparty/<name>, from the pinned commit to

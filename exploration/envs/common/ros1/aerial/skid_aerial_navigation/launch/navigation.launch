@@ -1,7 +1,8 @@
 <launch>
   <arg name="robot"/>
   <arg name="log_dir"/>
-  <arg name="use_gt_odometry_twist" value="true"/>
+  <!-- true only for GT odometry (its twist is exact); estimated odometry: velocity from the node's own pose derivative. -->
+  <arg name="use_gt_odometry_twist" default="true"/>
   <!-- hop: every goal is flown rest to rest and a waypoint that comes during a flight waits for its end (as
        before). continuous: cruise at the speed limit between a smooth start and stop, and a new waypoint is
        taken in flight (SKID_DRONE_FLIGHT, set by robot.launch for the drone on GBPlanner 3). -->

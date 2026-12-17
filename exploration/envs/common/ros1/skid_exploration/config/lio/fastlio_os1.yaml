@@ -1,0 +1,39 @@
+# FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1) for the Gazebo os1 model. One set per sensor type, never per run.
+# Input = /<robot>/fastlio/points + /<robot>/fastlio/imu, the fastlio_cloud_filter output (offline: prep.py, the same
+# filter), already in the level LiDAR/IMU frame, so the LiDAR-IMU extrinsic is identity (lio_imu.urdf.xacro co-locates the IMU with that frame).
+# lidar_type 4 (MARSIM handler): PointXYZI, every point at the scan stamp (Gazebo ray sensors capture a scan at one
+# simulated instant; there is no per-point time to de-skew with).
+common:
+    lid_topic: "/points"  # remapped in lio_backend.launch
+    imu_topic: "/imu"
+    time_sync_en: false
+    time_offset_lidar_to_imu: 0.0
+preprocess:
+    lidar_type: 4
+    scan_line: 64
+    blind: 1.0
+mapping:
+    acc_cov: 0.1
+    gyr_cov: 0.1
+    b_acc_cov: 0.0001
+    b_gyr_cov: 0.0001
+    fov_degree: 360
+    det_range: 100.0
+    extrinsic_est_en: false
+    extrinsic_T: [0.0, 0.0, 0.0]
+    extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+publish:
+    path_en: false
+    scan_publish_en: false
+    dense_publish_en: false
+    scan_bodyframe_pub_en: false
+pcd_save:
+    pcd_save_en: false
+    interval: -1
+feature_extract_enable: false
+point_filter_num: 4
+max_iteration: 3
+filter_size_surf: 0.5
+filter_size_map: 0.5
+cube_side_length: 1000
+runtime_pos_log_enable: false

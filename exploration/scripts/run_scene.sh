@@ -46,7 +46,10 @@
 #                    RF sample (no receiver pose within its 0.25 s tolerance), so the RSSI guidance has no input. A
 #                    fleet with a CPU Livox sensor runs at 0.13-0.25 x by itself and keeps 10 Hz
 # SKID_RF_MODEL=distance_only  required: only 3D antenna distance changes RSSI
-# SKID_LIO_BACKEND=gt  required: use Gazebo ground truth for all robot odometry
+# SKID_LIO_BACKEND=gt|fastlio|kissicp  robot odometry (default gt: Gazebo ground truth). fastlio: FAST-LIO on the
+#             robot's LiDAR + IMU; kissicp: KISS-ICP on its LiDAR (needs kiss-icp in SKID_KISS_PYTHONPATH, default
+#             /sspp_ws/pydeps). Same topics/frames for all (skid_exploration/launch/include/lio_backend.launch).
+#             SKID_R1_LIO_BACKEND / _R2_ / _R3_ override it per robot
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
 # SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
@@ -246,7 +249,7 @@
 #                            apart, each flown rest to rest (0.3 m/s on average at most). continuous: the straight
 #                            stretches of the path, cruising at the backend's speed limit, the next stretch taken
 #                            in flight. The drone on TARE: SKID_TARE_AERIAL_FOLLOW
-# Explicit SKID_* variables override profiles, except the required RF/GT models.
+# Explicit SKID_* variables override profiles, except the required RF model.
 #
 # Writes $SKID_OUTPUTS/anchor_run_XXXXXX/ and records its path in $SKID_OUTPUTS/LAST_RUN.
 set -u

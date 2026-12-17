@@ -62,6 +62,8 @@ def load_gt(bag_path, robot, source=None):
             P.append([pose.position.x, pose.position.y, pose.position.z])
             Q.append([pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w])
             V.append([tw.linear.x, tw.linear.y, tw.linear.z]); W.append([tw.angular.x, tw.angular.y, tw.angular.z])
+    if not T and source is None and topic != "/gazebo/model_states":
+        return load_gt(bag_path, robot, "/gazebo/model_states")  # p3d off (non-GT backend): model pose
     T = np.array(T); o = np.argsort(T, kind="stable")
     T = T[o]
     keep = np.concatenate([np.diff(T) > 0, [True]])  # one GT sample per receipt stamp (the latest)
