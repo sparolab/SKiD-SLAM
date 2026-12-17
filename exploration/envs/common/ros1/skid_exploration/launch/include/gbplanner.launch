@@ -43,6 +43,9 @@
   <arg name="rssi_guidance" default="$(optenv SKID_RSSI_GBPLANNER false)"/>
   <arg name="independent_rssi" default="false"/>
   <arg name="coop" default="$(eval str(optenv('SKID_GB_COOP', 'off')) in ['on', 'release'] and not arg('independent_rssi'))"/>
+  <!-- SKID_MASK_TEAMMATES=on (default off): voxblox gets the scan without the teammates' bodies (skid_coop
+       teammate_crop.py; from the join on, while a teammate's pose is known). The local navigation keeps them. -->
+  <arg name="mask_teammates" default="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and arg('coop'))"/>
   <!-- with rssi_guidance: the RSSI node's estimate of where the anchor is (SKID_RSSI_ANCHOR_ESTIMATE) as the
        planner's target (local direction, global frontier choice, go-to, re-positioning without progress) -->
   <!-- SKID_MERGE_VERIFY=on (the Commerge++ merge server's active verification): the bridge follows the server's
@@ -93,7 +96,8 @@
     <rosparam if="$(arg art)" param="GeofenceParams/AreaList">[]</rosparam>
     <param unless="$(arg visualize)" name="update_mesh_every_n_sec" value="0.0"/>
     <remap from="odometry" to="gbplanner/odometry"/>
-    <remap from="pointcloud" to="sensor_scan"/>
+    <remap unless="$(arg mask_teammates)" from="pointcloud" to="sensor_scan"/>
+    <remap if="$(arg mask_teammates)" from="pointcloud" to="sensor_scan_crop"/>
     <remap from="transform" to="gbplanner/sensor_transform"/>
     <remap from="elevation_map" to="gbplanner/elevation_map"/>
     <remap from="/gbplanner_path" to="gbplanner/planned_path"/>
@@ -203,4 +207,12 @@
       <param name="odometry_topic" value="/$(arg robot)/state_estimation"/>
     </node>
   </group>
+  <node if="$(arg mask_teammates)" pkg="skid_coop" type="teammate_crop.py" name="teammate_crop" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="platform" value="$(arg platform)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <remap from="~cloud_in" to="sensor_scan"/>
+    <remap from="~cloud_out" to="sensor_scan_crop"/>
+    <remap from="~transform" to="gbplanner/sensor_transform"/>
+  </node>
 </launch>

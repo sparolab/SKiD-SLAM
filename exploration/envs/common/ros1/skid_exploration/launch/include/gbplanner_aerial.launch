@@ -51,6 +51,9 @@
   <!-- Cooperative stage (SKID_GB_COOP=on|release, fleet mode; off = planner as without it), as for a ground robot
        (include/gbplanner.launch): the same planner source, so the same two conditions on its volumetric gain. -->
   <arg name="coop" default="$(eval str(optenv('SKID_GB_COOP', 'off')) in ['on', 'release'] and not arg('independent_rssi'))"/>
+  <!-- SKID_MASK_TEAMMATES=on (default off): voxblox gets the scan without the teammates' bodies (skid_coop
+       teammate_crop.py; from the join on, while a teammate's pose is known). The local navigation keeps them. -->
+  <arg name="mask_teammates" default="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and arg('coop'))"/>
   <!-- goal_height_floor: goals are kept a margin above the lower end of the flight backend's height band, also over
        ground the backend has not measured yet (gbplanner_aerial_bridge.py). On with the RSSI guidance, which sends the
        drone to one place and keeps it there; without the guidance the adapter is as it was. -->
@@ -79,7 +82,8 @@
     <param name="world_frame" value="$(arg map_frame)"/>
     <param unless="$(arg visualize)" name="update_mesh_every_n_sec" value="0.0"/>
     <remap from="odometry" to="gbplanner/odometry"/>
-    <remap from="pointcloud" to="gbplanner/pointcloud"/>
+    <remap unless="$(arg mask_teammates)" from="pointcloud" to="gbplanner/pointcloud"/>
+    <remap if="$(arg mask_teammates)" from="pointcloud" to="gbplanner/pointcloud_crop"/>
     <remap from="freespace_pointcloud" to="gbplanner/freespace_pointcloud"/>
     <remap from="transform" to="gbplanner/sensor_transform"/>
     <remap from="elevation_map" to="gbplanner/elevation_map"/>
@@ -150,5 +154,13 @@
     <param if="$(arg goal_height_floor)" name="goal_height_floor" value="true"/>
     <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
     <param name="flight_mode" value="$(arg flight_mode)"/>
+  </node>
+  <node if="$(arg mask_teammates)" pkg="skid_coop" type="teammate_crop.py" name="teammate_crop" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="platform" value="$(arg platform)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <remap from="~cloud_in" to="gbplanner/pointcloud"/>
+    <remap from="~cloud_out" to="gbplanner/pointcloud_crop"/>
+    <remap from="~transform" to="gbplanner/sensor_transform"/>
   </node>
 </launch>
