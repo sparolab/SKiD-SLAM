@@ -1,0 +1,31 @@
+# AgileX Scout, Ouster OS1-64 (360 x 45 deg): settings of the Hexplore nodes around GBPlanner 3 / CUTE
+# (hexplore_server_bringup/scripts/gbplanner_robot_bridge.py, gbplanner_elevation_map.py, gbplanner_travel_fill.py).
+# Loaded into the private namespace of each of the three nodes; a node ignores the keys of the others.
+
+# LiDAR (odometry frame) above the ground: -terrainUnderVehicle of config/navigation/<platform>.yaml.
+sensor_height_m: 0.75
+
+# gbplanner_robot_bridge.py
+lookahead_m: 2.0            # waypoint sent to the AEDE local planner: this far along the planner's path
+path_step_m: 0.1            # PCI sends the planner's vertices (0.5 m apart): points are filled in at this spacing
+waypoint_rate_hz: 5.0
+odometry_rate_hz: 20.0      # body-centre odometry for gbplanner_node and PCI
+start_delay_s: 5.0          # after the first odometry and start_exploration, before automatic planning is requested
+start_forward_m: 0.0        # then drive this far straight ahead before the first planning request
+                            # (0: the OS1 sees all round)
+start_forward_timeout_s: 30.0
+stall_s: 40.0               # no new path and no motion for this long: stop + request automatic planning again
+planner_retry_s: 5.0        # a planning call failed and no path followed for this long: the same restart
+log_period_s: 1.0           # waypoint lines in <log_dir>/<robot>_gbplanner_waypoints.jsonl
+
+# gbplanner_elevation_map.py
+resolution_m: 0.4           # planarVoxelSize of terrainAnalysisExt, the source of the ground points
+half_size_m: 25.0           # published window around the robot (GBPlanner's Local box is +-20 m)
+ground_band_m: 0.15         # terrain_map_ext points this close to the terrain estimate are ground
+footprint_radius_m: 1.5     # never-measured cells under the robot get the ground height at the robot
+publish_rate_hz: 2.0
+cloud_rate_hz: 2.0          # terrain_map_ext is cumulative: skipped messages lose nothing
+
+# gbplanner_travel_fill.py (CUTE only)
+travel_fill_radius_m: 1.5   # NaN traversability under the robot gets travel_fill_cost
+travel_fill_cost: 0.0

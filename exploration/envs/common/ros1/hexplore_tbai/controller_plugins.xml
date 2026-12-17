@@ -1,0 +1,6 @@
+<library path="lib/libhexplore_tbai_joint_controller">
+  <class name="hexplore_tbai/JointController" type="hexplore_tbai::JointController"
+         base_class_type="controller_interface::ControllerBase">
+    <description>Joint torque = feed-forward + PD on the commands of the tbai controller (tbai_ros_msgs/JointCommandArray).</description>
+  </class>
+</library>

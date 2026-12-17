@@ -1,0 +1,24 @@
+# BODY-origin positions in the robot's own estimator map frame.
+std_msgs/Header header
+# Zero starts a planning cycle; subsequent queries pin this immutable map.
+uint64 snapshot_id
+geometry_msgs/Point[] positions
+---
+std_msgs/Header header
+uint64 map_revision
+uint64 snapshot_id
+bool snapshot_valid
+# Measured BODY Z in this same immutable snapshot, independent of ground fits.
+float64 current_body_height
+bool[] ground_known
+float64[] ground_height
+float64[] ground_confidence
+# A height reference is not a ground measurement; ground_height stays NaN if unknown.
+uint8 HEIGHT_UNAVAILABLE=0
+uint8 MEASURED_GROUND=1
+uint8 CURRENT_HEIGHT=2
+uint8[] height_mode
+float64[] reference_height
+# 0 UNKNOWN, 1 FREE including body envelope and height policy, 2 OCCUPIED,
+# 3 invalid measured AGL or current-height hold band
+uint8[] state

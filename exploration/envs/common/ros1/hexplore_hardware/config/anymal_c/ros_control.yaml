@@ -1,0 +1,19 @@
+# Overrides for the imported ANYmal C physical model, after upstream gains.
+# With upstream D=30, a two-physics-step oscillation occurred at dt=0.001 s while
+# CHAMP requested a fixed standing pose. The URDF inertia/explicit-PD analysis
+# is unstable at D=30 and decays at D=5 across the sampled configurations.
+# Preserve upstream P=500 and I=1; physical standing/walking remains unverified.
+joint_group_position_controller:
+  gains:
+    LF_HAA: {d: 5.0}
+    LF_HFE: {d: 5.0}
+    LF_KFE: {d: 5.0}
+    RF_HAA: {d: 5.0}
+    RF_HFE: {d: 5.0}
+    RF_KFE: {d: 5.0}
+    LH_HAA: {d: 5.0}
+    LH_HFE: {d: 5.0}
+    LH_KFE: {d: 5.0}
+    RH_HAA: {d: 5.0}
+    RH_HFE: {d: 5.0}
+    RH_KFE: {d: 5.0}

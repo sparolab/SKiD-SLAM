@@ -1,0 +1,22 @@
+# Derived from dongjineee/husky husky_control/config/control.yaml at
+# 9238e4907963cabab5b9c32fc7f3e4fee1a322c6 (BSD-3-Clause).
+husky_joint_publisher:
+  type: joint_state_controller/JointStateController
+  publish_rate: 50
+husky_velocity_controller:
+  type: diff_drive_controller/DiffDriveController
+  left_wheel: [front_left_wheel, rear_left_wheel]
+  right_wheel: [front_right_wheel, rear_right_wheel]
+  publish_rate: 50
+  pose_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.03]
+  twist_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.03]
+  cmd_vel_timeout: 0.25
+  velocity_rolling_window_size: 2
+  enable_odom_tf: false
+  base_frame_id: base_link
+  wheel_separation_multiplier: 1.875
+  wheel_radius_multiplier: 1.0
+  linear:
+    x: {has_velocity_limits: true, max_velocity: 1.0, has_acceleration_limits: true, max_acceleration: 1.0}
+  angular:
+    z: {has_velocity_limits: true, max_velocity: 2.0, has_acceleration_limits: true, max_acceleration: 3.0}

@@ -1,0 +1,9 @@
+# The Python environment of the Rerun logger (ros1/tools/setup/setup_rerun.sh), CPython 3.10.
+# rerun-sdk: the viewer that opens the recordings must be this version (README.md).
+rerun-sdk==0.46.1
+numpy==1.26.4
+trimesh==4.5.3
+pycollada==0.8
+pyyaml==6.0.2
+rospkg==1.5.1
+catkin-pkg==1.0.0

@@ -1,0 +1,3 @@
+# Nominal CHAMP stance 0.43 m + physical LiDAR mount 0.45 m.
+# Environment collision/connectivity thresholds remain scene-owned.
+kViewPointHeightFromTerrain: 0.88

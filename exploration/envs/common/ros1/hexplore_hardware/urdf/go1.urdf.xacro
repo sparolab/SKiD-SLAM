@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<robot name="go1" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!--
+    Unitree Go1 (chvmp/unitree_ros go1_description, the URDF CHAMP's go1_config uses)
+    with the same LiDAR + IMU as the Scouts. The sensor file mounts on "base_link";
+    here base_link is a massless frame under the trunk, placed so the LiDAR sits
+    sensor_height_m above the trunk origin (Scout: 0.4877 above its base_link).
+  -->
+  <xacro:arg name="sensor_height_m" default="0.12"/>
+  <xacro:include filename="$(find go1_description)/xacro/go1.champ.urdf"/>
+  <link name="base_link"/>
+  <joint name="hexplore_sensor_mount_joint" type="fixed">
+    <parent link="trunk"/>
+    <child link="base_link"/>
+    <origin xyz="0.15 0 ${$(arg sensor_height_m) - 0.4877}" rpy="0 0 0"/>
+  </joint>
+  <xacro:include filename="$(find hexplore_hardware)/urdf/official_scout_os1_64.urdf.xacro"/>
+</robot>

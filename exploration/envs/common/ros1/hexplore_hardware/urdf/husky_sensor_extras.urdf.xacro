@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- The shared sensor origin is 0.4877 m above base_link. This post joins
+       its housing to the upstream Husky top plate at approximately 0.245 m. -->
+  <link name="hexplore_lidar_mast">
+    <visual>
+      <geometry><cylinder radius="0.015" length="0.21"/></geometry>
+      <material name="hexplore_lidar_mast_dark"><color rgba="0.15 0.15 0.15 1"/></material>
+    </visual>
+    <collision><geometry><cylinder radius="0.015" length="0.21"/></geometry></collision>
+  </link>
+  <joint name="hexplore_lidar_mast_joint" type="fixed">
+    <parent link="base_link"/><child link="hexplore_lidar_mast"/>
+    <origin xyz="0 0 0.35" rpy="0 0 0"/>
+  </joint>
+  <xacro:include filename="$(find hexplore_hardware)/urdf/official_scout_os1_64.urdf.xacro"/>
+</robot>

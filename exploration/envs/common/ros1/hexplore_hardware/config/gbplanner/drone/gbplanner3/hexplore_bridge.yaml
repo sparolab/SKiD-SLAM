@@ -1,0 +1,36 @@
+# Drone, two Livox Mid-360: settings of the Hexplore nodes around GBPlanner 3 in its aerial mode
+# (hexplore_server_bringup/scripts/gbplanner_aerial_bridge.py, gbplanner_aerial_scan.py).
+# Loaded into the private namespace of both nodes; a node ignores the keys of the other.
+
+# gbplanner_aerial_bridge.py
+hop_m: 3.0                  # one goal for the flight backend: this far along the planner's path (3D arc length).
+                            # The backend flies to it, stops and only then takes the next one. The end of
+                            # the path is the goal when it is within 1.5 hop_m
+min_hop_m: 0.6              # a goal the backend has not observed free is replaced by hop_m / 2, / 4, not nearer than this
+# flight_mode (set by gbplanner_aerial.launch from HEX_DRONE_FLIGHT): hop = the two lines above. continuous: the
+# goal is the end of the straight stretch of the path ahead instead of hop_m (no path point leaves the chord to
+# it by more than chord_tolerance_m; default: the backend's body_radius, 0.55 m), halved in the same way when it
+# is not observed free; the stretch after it is sent while the drone still flies, at the braking distance of
+# the backend's cruise profile plus the way flown during its hand-over lead and two periods of this node
+# (0.75 v^2 / a + v (retarget_lead + 2 / waypoint_rate_hz) = 1.38 m with the backend's 0.6 m/s, 0.5 m/s^2, 1 s).
+path_step_m: 0.1            # PCI sends the planner's vertices: points are filled in at this spacing
+arrive_m: 0.35              # this close to the end of the path (3D): wait for the next path
+waypoint_rate_hz: 5.0
+odometry_rate_hz: 20.0      # body odometry for gbplanner_node and PCI
+start_delay_s: 5.0          # after the first odometry, start_exploration and "airborne and ready"
+goal_settle_s: 2.0          # after a new goal, wait this long for the backend to report FLYING before judging it
+end_wait_s: 4.0             # at the end of the path without a new one for this long: stop + automatic planning again
+reject_restart_s: 6.0       # no point of the path the backend can fly to for this long: the same restart
+stall_s: 30.0               # no new path and no motion for this long: the same restart
+planner_retry_s: 5.0        # a planning call failed and no path followed for this long: the same restart
+agl_margin_m: 0.3           # a goal outside the backend's height band is moved this far inside it
+log_period_s: 1.0           # waypoint lines in <log_dir>/<robot>_gbplanner_waypoints.jsonl
+
+# gbplanner_aerial_scan.py
+miss_range_m: 20.0          # a ray without a return becomes a point this far away: beyond voxblox' max_ray_length_m
+                            # (16 m), so voxblox clears along it up to 16 m and adds no surface
+min_range_m: 0.1            # Mid-360 minimum range
+upper_sensor_above_lower_m: 0.40   # drone.urdf.xacro: the two Mid-360 are 0.20 m below / above the body centre
+self_radius_m: 0.45         # hits inside this cylinder around the body centre are the drone itself (rotor guard
+self_half_height_m: 0.30    # 0.40 m, sensor housings): removed, as the flight backend does
+scan_stride: 1              # use every n-th scan of each sensor (10 Hz each)

@@ -1,0 +1,26 @@
+std_msgs/Header header
+
+float64 auxiliary_power_w
+float64 rolling_power_w
+float64 turning_power_w
+float64 kinetic_power_w
+float64 grade_power_w
+float64 external_power_w
+float64 total_power_w
+
+float64 battery_voltage_v
+float64 battery_current_a
+float64 remaining_charge_ah
+float64 remaining_energy_wh
+float64 soc
+
+float64 left_tread_speed_mps
+float64 right_tread_speed_mps
+float64 yaw_rate_radps
+
+string runtime_mode
+string terrain_profile
+
+bool warning
+bool cutoff
+bool power_limited

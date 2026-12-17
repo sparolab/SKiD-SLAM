@@ -1,0 +1,18 @@
+std_msgs/Header header
+uint64 snapshot_id
+geometry_msgs/Point[] starts
+geometry_msgs/Point[] goals
+bool allow_search
+# Certify the preferred height profile (measured ground or current-height hold)
+# without the independent 3-D A* fallback.
+bool ground_following_only
+---
+std_msgs/Header header
+uint64 map_revision
+uint64 snapshot_id
+bool snapshot_valid
+bool[] valid
+nav_msgs/Path[] paths
+# Geometric 3D length; disconnected pairs are positive infinity, never Euclidean fallback.
+float64[] costs
+string[] reason

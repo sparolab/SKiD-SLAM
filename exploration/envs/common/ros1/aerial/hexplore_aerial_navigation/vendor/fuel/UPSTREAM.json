@@ -1,0 +1,38 @@
+{
+  "repository": "https://github.com/HKUST-Aerial-Robotics/FUEL",
+  "commit": "662dd23c7b52b258d3c4a0155ff6632118e8984f",
+  "files": {
+    "include/plan_env/raycast.h": {
+      "upstream_path": "fuel_planner/plan_env/include/plan_env/raycast.h",
+      "upstream_sha256": "608367c1ab411636a39c477d3d26fdd7467745fe042e9979629f98ec59db2349"
+    },
+    "src/raycast.cpp": {
+      "upstream_path": "fuel_planner/plan_env/src/raycast.cpp",
+      "upstream_sha256": "cf603c371c5974d2b41af7e4de9cbf49e7ca57aafdc421d06dced25165d90d13"
+    },
+    "include/path_searching/astar2.h": {
+      "upstream_path": "fuel_planner/path_searching/include/path_searching/astar2.h",
+      "upstream_sha256": "2f595cac0b7b6fd0ccd228046f3482b7e1c5a4fa0c8b1115e988b05ee21e4347"
+    },
+    "include/path_searching/matrix_hash.h": {
+      "upstream_path": "fuel_planner/path_searching/include/path_searching/matrix_hash.h",
+      "upstream_sha256": "f4cec335063435d6cd1625e2b2704f8cb7b65b18b8e42b7de00d7f805241e296"
+    },
+    "src/astar2.cpp": {
+      "upstream_path": "fuel_planner/path_searching/src/astar2.cpp",
+      "upstream_sha256": "d964b37851f5c55f37d1394088dfddcf48ba5e85d20554636169aec57666c24f"
+    },
+    "include/poly_traj/polynomial_traj.h": {
+      "upstream_path": "fuel_planner/poly_traj/include/poly_traj/polynomial_traj.h",
+      "upstream_sha256": "5695d27eb08fab3aa693143910e914b85d52df3a2768b0ff96455ee1391ff7c5"
+    },
+    "src/polynomial_traj.cpp": {
+      "upstream_path": "fuel_planner/poly_traj/src/polynomial_traj.cpp",
+      "upstream_sha256": "6fae29e876a57b604a95f27c87c85c8a05088b24f6428e3ca686dd63607eddc3"
+    },
+    "LICENSE": {
+      "upstream_path": "LICENSE",
+      "upstream_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    }
+  }
+}

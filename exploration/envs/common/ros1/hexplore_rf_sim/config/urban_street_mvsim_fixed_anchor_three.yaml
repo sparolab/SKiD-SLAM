@@ -1,0 +1,29 @@
+# Distance-only RF; the anchor agrees with the generated Gazebo world.
+scenario: urban_street
+config_id: urban_street_mvsim_fixed_anchor_three_v1
+frequency_hz: 2412000000.0
+antenna_pattern: iso
+polarization: V
+update_hz: 5.0
+max_ipc_bytes: 65536
+max_snapshot_age_s: 2.0
+max_result_age_s: 5.0
+status_publish_hz: 2.0
+worker_startup_timeout_s: 30.0
+publish_ground_truth_markers: false
+fixed_radio_ids: [anchor_1]
+active_robot_ids: [robot1, robot2, robot3]
+radios:
+  anchor_1:
+    source_type: fixed_anchor
+    model_name: ''
+    verify_gazebo_model_name: anchor_1
+    fixed_position: [50.0, -50.0, 2.0]
+    fixed_orientation_sionna: [0.0, 0.0, 0.0]
+    tx_power_dbm: 12.0
+    installation: {floor_world_z_m: 0.0, height_above_floor_m: 2.0}
+  robot1: {source_type: moving_peer, model_name: robot1, base_to_antenna_xyz: [0.0, 0.0, 0.8], base_to_antenna_rpy: [0.0, 0.0, 0.0], tx_power_dbm: 12.0}
+  robot2: {source_type: moving_peer, model_name: robot2, base_to_antenna_xyz: [0.0, 0.0, 0.8], base_to_antenna_rpy: [0.0, 0.0, 0.0], tx_power_dbm: 12.0}
+  robot3: {source_type: moving_peer, model_name: robot3, base_to_antenna_xyz: [0.0, 0.0, 0.8], base_to_antenna_rpy: [0.0, 0.0, 0.0], tx_power_dbm: 12.0}
+scene_bounds: {minimum: [-190.0, -190.0, -5.0], maximum: [190.0, 190.0, 60.0], validation_margin_m: 2.0}
+logging: {directory: /tmp/mvsim_urban_radio, snapshot_jsonl: snapshots.jsonl, observation_jsonl: observations.jsonl, worker_jsonl: worker.jsonl, worker_stderr: worker.stderr.log}

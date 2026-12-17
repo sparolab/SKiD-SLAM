@@ -1,0 +1,15 @@
+# This acknowledges removal from the source robot only. The fleet allocator
+# must first update the named target through its set_exploration_assignment
+# service; this service does not contact or mutate the target namespace.
+uint64 source_assignment_generation
+string target_robot_id
+string[] relayed_cell_ids
+string[] relayed_viewpoint_ids
+string[] relayed_task_ids
+---
+bool accepted
+uint64 resulting_assignment_generation
+string[] remaining_cell_ids
+string[] remaining_viewpoint_ids
+string[] remaining_task_ids
+string message

@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>hexplore_rerun</name>
+  <version>0.1.0</version>
+  <description>Live Rerun (rerun.io) visualizer of a Hexplore run (HEX_RERUN=true): the server's map view with the
+    merge animation, one chase view per robot, RSSI and event plots. Display only.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>rospy</depend>
+  <exec_depend>gazebo_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>grid_map_msgs</exec_depend>
+  <exec_depend>hexplore_merge</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>tf2_msgs</exec_depend>
+  <test_depend>rosunit</test_depend>
+</package>

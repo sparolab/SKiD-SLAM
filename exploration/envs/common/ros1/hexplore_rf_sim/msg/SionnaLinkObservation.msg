@@ -1,0 +1,23 @@
+time source_stamp
+uint64 run_id
+uint64 snapshot_id
+string tx_id
+# Physical transmitter class; identity is tx_id. No source coordinates.
+string tx_source_type
+string rx_id
+uint64 compute_start_monotonic_ns
+uint64 compute_end_monotonic_ns
+float64 compute_duration_s
+float64 observation_age_s
+float64 path_gain_linear
+float64 path_gain_db
+float64 simulated_rx_power_dbm
+uint32 path_count
+string status
+string detail
+string scene_id
+string config_id
+string sionna_version
+string mitsuba_version
+string drjit_version
+string backend

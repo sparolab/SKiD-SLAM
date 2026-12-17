@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>hexplore_rf_exploration</name>
+  <version>0.1.0</version>
+  <description>RSSI-gradient exploration before map merging: gradient estimation, TARE viewpoint cue, active merge policy.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>geometry_msgs</depend>
+  <depend>hexplore_aerial_navigation</depend>
+  <depend>hexplore_merge</depend>
+  <depend>hexplore_rf_sim</depend>
+  <depend>nav_msgs</depend>
+  <depend>roscpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>libjsoncpp-dev</depend>
+  <test_depend>rosunit</test_depend>
+</package>

@@ -1,0 +1,18 @@
+# Shared by all six scenes; Campus RSSI/gradient settings (2026-11-23).
+# RF power depends only on 3D antenna distance: no wall/material/RT effects,
+# random fading or injected measurement noise. Scene radio files retain the
+# anchor locations; every scene uses 2.412 GHz, 12 dBm and 5 Hz observations.
+HEX_RF_MODEL: distance_only
+HEX_GRAD_RADIUS_M: 4.0
+HEX_GRAD_WINDOW_S: 30.0
+# Estimator uncertainty floor, NOT noise added to the generated RSSI.
+HEX_GRAD_NOISE_DB: 1.0
+HEX_GRAD_CORR_M: 1.0
+HEX_GRAD_LOF_ALPHA: 0.01
+HEX_GRAD_MIN_RESULTANT: 0.7
+# Pass usable raw gradient cues without the statistical IDENTIFIABLE gate.
+# Actual RF/pose validity, finite-vector and history checks still apply.
+HEX_CUE_REQUIRE_ID: false
+HEX_ARRIVAL_DBM: -40
+HEX_TOUCH_DBM: -34
+HEX_TOUCH_TIMEOUT_S: 25

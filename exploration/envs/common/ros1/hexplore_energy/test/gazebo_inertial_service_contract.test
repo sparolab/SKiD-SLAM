@@ -1,0 +1,44 @@
+<launch>
+  <param name="/use_sim_time" value="false"/>
+
+  <group ns="robot1">
+    <node pkg="hexplore_energy" type="energy_system_node"
+          name="energy_system" output="log" required="true">
+      <param name="robot_id" value="robot1"/>
+      <param name="runtime_mode" value="gazebo_dynamics"/>
+      <param name="model_name" value="robot1"/>
+      <param name="model_states_topic" value="/gazebo/model_states"/>
+      <param name="joint_states_topic" value="joint_states"/>
+      <param name="use_gazebo_model_inertials" value="true"/>
+      <param name="require_gazebo_model_inertials" value="true"/>
+      <param name="inertial_reference_link" value="base_link"/>
+      <param name="inertial_retry_period_s" value="0.05"/>
+      <param name="runtime_state_timeout_s" value="0.25"/>
+      <param name="update_rate_hz" value="50.0"/>
+
+      <param name="terrain_profile" value="custom"/>
+      <param name="profiles/custom/traction_k_n" value="1.0"/>
+      <param name="profiles/custom/turn_friction_mu" value="0.1"/>
+      <param name="profiles/custom/effective_icr_half_width_m" value="0.42"/>
+      <param name="power_model/auxiliary_power_w" value="5.0"/>
+
+      <param name="battery_model_type" value="open_circuit_linear"/>
+      <param name="battery/parameterization" value="direct"/>
+      <param name="battery/nominal_voltage_v" value="24.0"/>
+      <param name="battery/capacity_ah" value="15.0"/>
+      <param name="battery/initial_soc" value="0.8"/>
+      <param name="battery/warning_voltage_v" value="5.0"/>
+      <param name="battery/cutoff_voltage_v" value="1.0"/>
+      <param name="battery/max_discharge_current_a" value="30.0"/>
+      <param name="battery/direct/internal_resistance_ohm" value="0.05"/>
+      <param name="charging/enabled_by_default" value="false"/>
+      <param name="charger/frame_id" value="map"/>
+      <param name="charger/x" value="1000.0"/>
+      <param name="charger/y" value="1000.0"/>
+    </node>
+  </group>
+
+  <test pkg="hexplore_energy"
+        type="test_gazebo_inertial_service_contract.py"
+        test-name="gazebo_inertial_service_contract" time-limit="30.0"/>
+</launch>

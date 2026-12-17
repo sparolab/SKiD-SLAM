@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<!--
+  RSSI guidance of one GBPlanner 3 / CUTE robot (HEX_RSSI_GBPLANNER=true), the part that is the same for a ground
+  robot and a drone: the planner's rssi_* parameters and rssi_planner_inlet_node (the cue's contract, TARE's
+  arrival judge, the return to the arrival point, the anchor estimate as the planner's target). Included inside the
+  robot's namespace, beside the planner node. Names and values are those gbplanner.launch sets inline; the
+  drone's gbplanner_aerial.launch includes this file, and gbplanner.launch can include it in place of its inline
+  lines (same parameters, same node: checked with roslaunch's parameter dump, see drone_gb/NOTES.md).
+
+  pose_topic / arrival_sample_topic: where the inlet reads the robot's position and the arrival samples, when
+  that is not /<robot>/state_estimation and /<robot>/rf_arrival_sample (a drone: the body centre, and the level
+  referred to the ground robots' antenna height).
+-->
+<launch>
+  <arg name="robot"/>
+  <arg name="map_frame" default="$(arg robot)/map"/>
+  <arg name="log_dir"/>
+  <arg name="independent_rssi" default="false"/>
+  <!-- the RSSI node's estimate of where the anchor is (HEX_RSSI_ANCHOR_ESTIMATE) as the planner's target -->
+  <arg name="rssi_target" default="$(eval str(optenv('HEX_RSSI_ANCHOR_ESTIMATE', 'false')).lower() == 'true')"/>
+  <arg name="planner_node" default="gbplanner_node"/>
+  <arg name="pose_topic" default=""/>
+  <arg name="arrival_sample_topic" default=""/>
+
+  <param name="$(arg planner_node)/PlanningParams/rssi_enable" value="true"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_cue_topic" value="/$(arg robot)/gbplanner/rssi_cue"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_status_topic" value="/$(arg robot)/gbplanner/rssi_status"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_weight_max" type="double" value="$(optenv HEX_RSSI_GB_WEIGHT_MAX 0.85)"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_frontier_lambda" type="double" value="$(optenv HEX_RSSI_GB_FRONTIER_LAMBDA 0.5)"/>
+  <param if="$(arg rssi_target)" name="$(arg planner_node)/PlanningParams/rssi_target_topic" value="/$(arg robot)/gbplanner/rssi_target"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_ascent_signal" type="double" value="$(optenv HEX_RSSI_GB_ASCENT_SIGNAL 0.3)"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_revisit_radius" type="double" value="$(optenv HEX_RSSI_GB_REVISIT_RADIUS -1)"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_stall_check" type="bool" value="$(optenv HEX_RSSI_GB_STALL_CHECK true)"/>
+
+  <node pkg="hexplore_rf_exploration" type="rssi_planner_inlet_node" name="rssi_planner_inlet"
+        output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="frame_id" value="$(arg map_frame)"/>
+    <param name="rssi_source_mode" value="fixed_anchor"/>
+    <param name="rssi_source_id" value="anchor_1"/>
+    <param name="independent_rssi" value="$(arg independent_rssi)"/>
+    <param name="target_enabled" value="$(arg rssi_target)"/>
+    <param name="rf_arrival_hold_dbm" type="str" value="$(optenv HEX_ARRIVAL_DBM -40)"/>
+    <param name="rf_arrival_touch_dbm" type="str" value="$(optenv HEX_TOUCH_DBM -34)"/>
+    <param name="rf_arrival_touch_timeout_s" type="double" value="$(optenv HEX_TOUCH_TIMEOUT_S 25.0)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <!-- after the join, guidance toward the anchor goes on while a teammate is not joined and until this robot
+         reaches the hold level once (HEX_RSSI_GUIDE_UNTIL_TEAM_JOINED; false: guidance ends at the join) -->
+    <param name="guide_until_team_joined" value="$(optenv HEX_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
+    <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('HEX_ROBOT_COUNT', '3'))]))"/>
+    <remap unless="$(eval arg('pose_topic') == '')" from="/$(arg robot)/state_estimation" to="$(arg pose_topic)"/>
+    <remap unless="$(eval arg('arrival_sample_topic') == '')" from="/$(arg robot)/rf_arrival_sample" to="$(arg arrival_sample_topic)"/>
+  </node>
+</launch>

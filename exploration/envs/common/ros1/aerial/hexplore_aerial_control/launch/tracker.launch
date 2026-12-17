@@ -1,0 +1,10 @@
+<launch>
+  <arg name="robot" default="robot3"/>
+  <group ns="$(arg robot)">
+    <node pkg="hexplore_aerial_control" type="aerial_trajectory_tracker" name="aerial_tracker" output="screen" required="true">
+      <rosparam file="$(find hexplore_aerial_control)/config/tracker.yaml"/>
+      <param name="map_frame" value="$(arg robot)/map"/>
+      <param name="body_frame" value="$(arg robot)/drone_body"/>
+    </node>
+  </group>
+</launch>

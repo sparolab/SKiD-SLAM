@@ -1,0 +1,12 @@
+# BODY origin, physical sensor is 0.20 m below it. This node receives the
+# backend's estimator-derived body_odometry and never subscribes to Gazebo GT.
+control_rate_hz: 50.0
+position_gain: 1.2
+yaw_gain: 1.5
+maximum_speed_mps: 0.6
+maximum_acceleration_mps2: 0.8
+maximum_yaw_rate_radps: 0.6
+maximum_yaw_acceleration_radps2: 1.0
+maximum_odometry_age_s: 0.6
+maximum_setpoint_age_s: 0.3
+maximum_stop_age_s: 1.5

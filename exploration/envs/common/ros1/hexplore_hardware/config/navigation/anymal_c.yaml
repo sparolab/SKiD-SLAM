@@ -1,0 +1,33 @@
+# GBPlanner's ANYmal C includes front/rear payload housings (~1.2 m long).
+# Allow a wider envelope for the moving legs; this is not an online calibration.
+# With the forward-facing Avia, robot.launch disables reverse in both AEDE
+# nodes. pathFollower rotates toward the selected path before forward motion.
+localPlanner:
+  vehicleLength: 1.30
+  vehicleWidth: 0.90
+  sensorOffsetX: 0.25
+  sensorOffsetY: 0.0
+  obstacleHeightThre: 0.10
+  maxSpeed: 0.3
+  autonomySpeed: 0.3
+pathFollower:
+  sensorOffsetX: 0.25
+  sensorOffsetY: 0.0
+  maxSpeed: 0.3
+  autonomySpeed: 0.3
+terrainAnalysis:
+  # The forward Avia loses sight of the floor under the body as it approaches.
+  # Keep the existing voxel history long enough to cover that blind interval;
+  # scene profiles set noDecayDis to 0, so the history remains bounded.
+  # Current collision and dynamic-obstacle checks remain active.
+  decayTime: 30.0
+  # The analyzer treats every stored return within minDyObsDis as a dynamic
+  # obstacle before testing its height. At 0.30 m this removes observed floor
+  # around the forward-mounted Avia, including the body reference point.
+  # Even a 0.05 m unconditional disk suppresses an entire 0.2 m terrain
+  # cell. Do not mark points dynamic based on distance alone: the normal
+  # height/FOV tests, current collision checks, and history expiry still run.
+  minDyObsDis: 0.0
+terrainAnalysisExt:
+  # Nominal standing base height 0.43 + scan mount 0.45, not constant gait height.
+  terrainUnderVehicle: -0.88

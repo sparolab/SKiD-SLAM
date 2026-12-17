@@ -1,0 +1,17 @@
+# Loaded in /<robot>, not in a fleet-wide namespace.
+# Existing Scout v2 AEDE values; generic path/collision policy remains in robot.launch.
+localPlanner:
+  vehicleLength: 0.925
+  vehicleWidth: 0.700
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  obstacleHeightThre: 0.15
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+pathFollower:
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+terrainAnalysisExt:
+  terrainUnderVehicle: -0.75

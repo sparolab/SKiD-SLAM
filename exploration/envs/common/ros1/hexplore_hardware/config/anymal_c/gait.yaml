@@ -1,0 +1,6 @@
+# Overrides of the pinned CHAMP anymal_c_config. Nominal height 0.43 m,
+# swing 0.06 m, stance 0.3 s and knee orientation >< remain upstream values.
+# Initial conservative simulation limits; uneven-terrain stability is untested.
+max_linear_velocity_x: 0.3
+max_linear_velocity_y: 0.15
+max_angular_velocity_z: 0.5

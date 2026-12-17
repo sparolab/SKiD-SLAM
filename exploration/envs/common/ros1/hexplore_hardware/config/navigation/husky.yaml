@@ -1,0 +1,18 @@
+# Default upstream chassis collision box and wheel envelope, in metres.
+# The body is 0.9874 m long; track 0.5708 + wheel width 0.1143 = 0.6851 m.
+localPlanner:
+  vehicleLength: 0.9874
+  vehicleWidth: 0.6851
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  obstacleHeightThre: 0.15
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+pathFollower:
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+terrainAnalysisExt:
+  # Wheel radius 0.1651 - axle offset 0.03282 + LiDAR mount 0.4877 m.
+  terrainUnderVehicle: -0.61998

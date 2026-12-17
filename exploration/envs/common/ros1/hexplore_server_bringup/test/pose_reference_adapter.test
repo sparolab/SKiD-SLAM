@@ -1,0 +1,94 @@
+<launch>
+  <group ns="pose_reference_adapter_test">
+    <node pkg="hexplore_server_bringup" type="world_offset_adapter"
+          name="robot1_adapter" output="screen" required="true">
+      <param name="robot_namespace" value="robot1"/>
+      <param name="pose_reference_mode" value="local_origin"/>
+      <param name="local_map_frame" value="robot1/map"/>
+      <param name="expected_odom_frame" value="map"/>
+      <param name="expected_odom_child_frame" value="sensor"/>
+      <param name="expected_cloud_frame" value="map"/>
+      <param name="input_odom_topic" value="/pose_test/robot1/odom_in"/>
+      <param name="output_odom_topic" value="/pose_test/robot1/odom_out"/>
+      <param name="input_cloud_topic" value="/pose_test/robot1/cloud_in"/>
+      <param name="output_cloud_topic" value="/pose_test/robot1/cloud_out"/>
+      <param name="input_path_topic" value="/pose_test/robot1/path_in"/>
+      <param name="output_path_topic" value="/pose_test/robot1/path_out"/>
+      <param name="input_free_paths_topic" value="/pose_test/robot1/free_in"/>
+      <param name="output_free_paths_topic" value="/pose_test/robot1/free_out"/>
+      <param name="status_topic" value="/pose_test/robot1/status"/>
+      <param name="local_origin/required_consecutive_samples" value="2"/>
+      <param name="local_origin/minimum_stable_duration_s" value="0.1"/>
+      <param name="local_origin/maximum_position_spread_m" value="0.01"/>
+      <param name="local_origin/maximum_yaw_spread_rad" value="0.01"/>
+      <param name="local_origin/require_spawn_ready" value="false"/>
+      <param name="local_origin/use_gazebo_velocity_gate" value="false"/>
+    </node>
+
+    <node pkg="hexplore_server_bringup" type="world_offset_adapter"
+          name="robot2_adapter" output="screen" required="true">
+      <param name="robot_namespace" value="robot2"/>
+      <param name="pose_reference_mode" value="local_origin"/>
+      <param name="local_map_frame" value="robot2/map"/>
+      <param name="expected_odom_frame" value="map"/>
+      <param name="expected_odom_child_frame" value="sensor"/>
+      <param name="expected_cloud_frame" value="map"/>
+      <param name="input_odom_topic" value="/pose_test/robot2/odom_in"/>
+      <param name="output_odom_topic" value="/pose_test/robot2/odom_out"/>
+      <param name="input_cloud_topic" value="/pose_test/robot2/cloud_in"/>
+      <param name="output_cloud_topic" value="/pose_test/robot2/cloud_out"/>
+      <param name="input_path_topic" value="/pose_test/robot2/path_in"/>
+      <param name="output_path_topic" value="/pose_test/robot2/path_out"/>
+      <param name="input_free_paths_topic" value="/pose_test/robot2/free_in"/>
+      <param name="output_free_paths_topic" value="/pose_test/robot2/free_out"/>
+      <param name="status_topic" value="/pose_test/robot2/status"/>
+      <param name="local_origin/required_consecutive_samples" value="2"/>
+      <param name="local_origin/minimum_stable_duration_s" value="0.1"/>
+      <param name="local_origin/maximum_position_spread_m" value="0.01"/>
+      <param name="local_origin/maximum_yaw_spread_rad" value="0.01"/>
+      <param name="local_origin/require_spawn_ready" value="false"/>
+      <param name="local_origin/use_gazebo_velocity_gate" value="false"/>
+    </node>
+
+    <node pkg="hexplore_server_bringup" type="world_offset_adapter"
+          name="robot3_adapter" output="screen" required="true">
+      <param name="robot_namespace" value="robot3"/>
+      <param name="pose_reference_mode" value="local_origin"/>
+      <param name="local_map_frame" value="robot3/map"/>
+      <param name="expected_odom_frame" value="map"/>
+      <param name="expected_odom_child_frame" value="sensor"/>
+      <param name="expected_cloud_frame" value="map"/>
+      <param name="input_odom_topic" value="/pose_test/robot3/odom_in"/>
+      <param name="output_odom_topic" value="/pose_test/robot3/odom_out"/>
+      <param name="input_cloud_topic" value="/pose_test/robot3/cloud_in"/>
+      <param name="output_cloud_topic" value="/pose_test/robot3/cloud_out"/>
+      <param name="input_path_topic" value="/pose_test/robot3/path_in"/>
+      <param name="output_path_topic" value="/pose_test/robot3/path_out"/>
+      <param name="input_free_paths_topic" value="/pose_test/robot3/free_in"/>
+      <param name="output_free_paths_topic" value="/pose_test/robot3/free_out"/>
+      <param name="status_topic" value="/pose_test/robot3/status"/>
+      <param name="local_origin/required_consecutive_samples" value="2"/>
+      <param name="local_origin/minimum_stable_duration_s" value="0.1"/>
+      <param name="local_origin/maximum_position_spread_m" value="0.01"/>
+      <param name="local_origin/maximum_yaw_spread_rad" value="0.01"/>
+      <param name="local_origin/require_spawn_ready" value="false"/>
+      <param name="local_origin/use_gazebo_velocity_gate" value="false"/>
+    </node>
+  </group>
+
+  <!-- One process owns heterogeneous relays and repairs every embedded Path
+       header without touching numeric data. -->
+  <node pkg="hexplore_server_bringup" type="frame_contract_relay"
+        name="synthetic_frame_contract_relay" output="screen" required="true">
+    <rosparam param="relays">
+      - {message_type: nav_msgs/Path, input_topic: /pose_test/relay/path_in, output_topic: /pose_test/relay/path_out, output_frame: robot1/map, expected_input_frame: map}
+      - {message_type: geometry_msgs/PointStamped, input_topic: /pose_test/relay/point_in, output_topic: /pose_test/relay/point_out, output_frame: robot1/map, expected_input_frame: map}
+    </rosparam>
+  </node>
+
+
+  <test test-name="pose_reference_adapter_three_robot"
+        pkg="hexplore_server_bringup"
+        type="test_pose_reference_adapter.py"
+        time-limit="45"/>
+</launch>

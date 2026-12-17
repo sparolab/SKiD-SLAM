@@ -1,0 +1,20 @@
+# Go1 uses CHAMP, not the Scout skid-steer controller.
+# Preserve the conservative legacy 0.925 x 0.700 m navigation envelope: the
+# trunk collision box alone is NOT the full moving-leg/gait footprint.
+# AEDE consumes LiDAR-centred odometry; URDF puts the LiDAR 0.15 m ahead of trunk.
+localPlanner:
+  vehicleLength: 0.925
+  vehicleWidth: 0.700
+  sensorOffsetX: 0.15
+  sensorOffsetY: 0.0
+  obstacleHeightThre: 0.12
+  maxSpeed: 0.3
+  autonomySpeed: 0.3
+pathFollower:
+  sensorOffsetX: 0.15
+  sensorOffsetY: 0.0
+  maxSpeed: 0.3
+  autonomySpeed: 0.3
+terrainAnalysisExt:
+  # CHAMP nominal_height 0.28 + go1 sensor_height_m 0.12.
+  terrainUnderVehicle: -0.40

@@ -1,0 +1,208 @@
+# Active Scout 2.0 Gazebo simulation profile.
+#
+# Mechanical values in this file are derived from the exact upstream URDF
+# pinned by this workspace.  They are NOT Scout Mini values.  The Scout v2 URDF
+# contains no battery pack specification, so battery/charging numbers below are
+# explicit simulation seeds and remain CALIBRATION_REQUIRED.
+
+schema_version: 1
+profile_id: scout_v2_workspace_urdf_sim
+robot_variant: scout_v2
+profile_status: CALIBRATION_REQUIRED
+
+runtime_mode: auto
+battery_model_type: tremblay_li_ion
+battery_parameterization: discharge_curve
+terrain_profile: concrete
+terrain_selection_mode: manual_only
+
+metadata:
+  mechanical_source: ACTIVE_WORKSPACE_URDF_DERIVED
+  mechanical_source_commit: 27633a956c845903ee630538afeb17fe70afdd84
+  mechanical_source_file: scout_description/urdf/scout_v2.xacro
+  battery_source: PROVISIONAL_SIMULATION_SEED_NO_SCOUT_V2_PACK_DATA_IN_URDF
+  scout_mini_values_inherited_as_scout_v2_facts: false
+  scientific_use_ready: false
+  calibration_required_token: CALIBRATION_REQUIRED
+  calibration_required_fields:
+    - power_model.auxiliary_power_w
+    - power_model.dynamic_efficiency
+    - terrain_profiles.*.traction_k_n
+    - terrain_profiles.*.turn_friction_mu
+    - terrain_profiles.*.effective_icr_half_width_m
+    - battery.nominal_voltage_v
+    - battery.capacity_ah
+    - battery.warning_voltage_v
+    - battery.cutoff_voltage_v
+    - battery.direct.e0_v
+    - battery.direct.polarization_k
+    - battery.direct.exponential_a_v
+    - battery.direct.exponential_b_per_ah
+    - battery.direct.internal_resistance_ohm
+    - battery.discharge_curve.full_voltage_v
+    - battery.discharge_curve.exponential_zone_capacity_ah
+    - battery.discharge_curve.exponential_zone_voltage_v
+    - battery.discharge_curve.nominal_zone_capacity_ah
+    - battery.discharge_curve.nominal_zone_voltage_v
+    - battery.discharge_curve.reference_discharge_current_a
+    - battery.discharge_curve.internal_resistance_ohm
+    - battery.max_discharge_current_a
+    - charging.max_charge_current_a
+    - charging.charge_efficiency
+    - charging.taper_start_soc
+    - charging.auxiliary_while_charging_w
+  urdf_derived_not_calibrated_fields:
+    - power_model.mass_kg
+    - power_model.yaw_inertia_kg_m2
+    - power_model.com_offset_z_m
+    - power_model.wheel_radius_m
+    - power_model.track_width_m
+    - power_model.wheelbase_m
+  unset_fields:
+    - motor_metadata.rated_power_each_w
+    - battery.num_cells
+
+runtime_state:
+  # launch must replace this with robot1/robot2/robot3 for each instance.
+  model_name: scout
+  model_name_requires_launch_override: true
+  model_states_topic: /gazebo/model_states
+  joint_states_topic: joint_states
+  odometry_topic: state_estimation
+
+  # Runtime audit: velocity is populated, effort stays zero during motion.
+  use_joint_effort_for_power: false
+  wheel_effort_diagnostic_validated: false
+  wheel_joint_0: front_right_wheel
+  wheel_joint_1: front_left_wheel
+  wheel_joint_2: rear_left_wheel
+  wheel_joint_3: rear_right_wheel
+  wheel_direction_sign_0: 1.0
+  wheel_direction_sign_1: -1.0
+  wheel_direction_sign_2: -1.0
+  wheel_direction_sign_3: 1.0
+
+  # A-LOAM pose is useful for planning, but its Odometry twist is zero in this
+  # workspace.  AUTO should prefer Gazebo dynamics when both sources exist.
+  aede_odometry_twist_validated: false
+  prefer_gazebo_dynamics_in_auto: true
+
+power_model:
+  model_type: morales_pentzer_skid_steer
+  normal_load_mode: static_com
+  regeneration_enabled: false
+  gravity_mps2: 9.80665
+
+  # Exact scalar geometry/mass inventory derived from the active expanded URDF.
+  mass_kg: 52.84
+  wheel_radius_m: 0.16459
+  track_width_m: 0.58306
+  wheelbase_m: 0.498
+  outer_wheel_width_m: 0.69959
+  base_collision_length_m: 0.925
+
+  # Parallel-axis aggregate from the raw URDF links.  Prefer live Gazebo model
+  # inertials/COM when fixed-joint reduction exposes authoritative values.
+  yaw_inertia_kg_m2: 8.064858953
+  yaw_inertia_status: URDF_DERIVED_APPROXIMATION_NOT_CALIBRATED
+  com_offset_x_m: 0.0
+  com_offset_y_m: 0.0
+  com_offset_z_m: -0.008218537
+  com_offset_status: URDF_DERIVED_APPROXIMATION_NOT_CALIBRATED
+
+  auxiliary_power_w: 35.0             # CALIBRATION_REQUIRED seed only
+  dynamic_efficiency: 0.75            # CALIBRATION_REQUIRED seed only
+
+  velocity_filter_tau_s: 0.20
+  acceleration_filter_tau_s: 0.30
+  vertical_velocity_filter_tau_s: 0.40
+
+  # Order: front-right, front-left, rear-left, rear-right.
+  wheel_contact_positions_m:
+    - {x: 0.249,  y: -0.29153}
+    - {x: 0.249,  y:  0.29153}
+    - {x: -0.249, y:  0.29153}
+    - {x: -0.249, y: -0.29153}
+
+motor_metadata:
+  motor_count: 4
+  motor_count_source: ACTIVE_URDF_WHEEL_COUNT
+  # The requirement's 150 W rating belongs to Scout Mini and is not copied.
+  rated_power_each_w: 0.0
+  rated_power_status: UNSET_NO_SCOUT_V2_SOURCE
+  use_rated_power_as_locomotion_load: false
+
+battery:
+  model_type: tremblay_li_ion
+  parameterization: discharge_curve
+
+  # Operational simulation seeds only.  These are deliberately not labelled
+  # as official Scout v2 pack values.
+  nominal_voltage_v: 24.0             # CALIBRATION_REQUIRED for Scout v2
+  capacity_ah: 15.0                   # CALIBRATION_REQUIRED for Scout v2
+  initial_soc: 1.0
+  warning_voltage_v: 22.5             # CALIBRATION_REQUIRED for Scout v2
+  cutoff_voltage_v: 20.5              # CALIBRATION_REQUIRED for Scout v2
+  max_discharge_current_a: 30.0       # CALIBRATION_REQUIRED seed only
+
+  filtered_current_tau_s: 30.0
+  capacity_denominator_epsilon_ah: 1.0e-6
+  bisection_iterations: 32
+  regeneration_enabled: false
+
+  # Cell count is absent from both the active URDF and supplied source data.
+  num_cells: 0
+  num_cells_configured: false
+  publish_cell_voltage: false
+
+  discharge_curve:
+    full_voltage_v: 29.2               # CALIBRATION_REQUIRED
+    exponential_zone_capacity_ah: 0.5  # CALIBRATION_REQUIRED, discharged Ah
+    exponential_zone_voltage_v: 27.0   # CALIBRATION_REQUIRED
+    nominal_zone_capacity_ah: 13.0     # CALIBRATION_REQUIRED, discharged Ah
+    nominal_zone_voltage_v: 24.0       # CALIBRATION_REQUIRED
+    reference_discharge_current_a: 1.0 # CALIBRATION_REQUIRED
+    internal_resistance_ohm: 0.05      # CALIBRATION_REQUIRED
+
+  direct:
+    enabled: false
+    e0_v: 0.0                          # CALIBRATION_REQUIRED
+    polarization_k: 0.0                # CALIBRATION_REQUIRED
+    exponential_a_v: 0.0               # CALIBRATION_REQUIRED
+    exponential_b_per_ah: 0.0          # CALIBRATION_REQUIRED
+    internal_resistance_ohm: 0.0       # CALIBRATION_REQUIRED
+
+charging:
+  # The six simulation launches assign an explicit home charger to each robot.
+  # Keep this true there so docking can enter physical charging automatically;
+  # the enable_charging service remains the runtime safety gate.
+  enabled_by_default: true
+  max_charge_current_a: 10.0           # CALIBRATION_REQUIRED for Scout v2
+  max_charge_current_source: PROVISIONAL_SIMULATION_SEED
+  charge_efficiency: 0.90              # CALIBRATION_REQUIRED seed only
+  target_soc: 0.95
+  taper_enabled: true
+  taper_start_soc: 0.80                # CALIBRATION_REQUIRED seed only
+  auxiliary_while_charging_w: 20.0     # CALIBRATION_REQUIRED seed only
+  instantaneous_soc_reset_allowed: false
+
+mission:
+  # Charging starts only after the final stop is active and Gazebo truth has
+  # remained below both executed-motion limits for this dwell. These are
+  # conservative validation thresholds, not calibrated drivetrain constants.
+  docking_max_linear_speed_mps: 0.05
+  docking_max_angular_speed_radps: 0.05
+  docking_settle_duration_s: 0.50
+  # stop_arbiter republishes an unchanged final stop at 1 Hz.
+  final_stop_timeout_s: 1.50
+  # Enter conservatively inside the configured charger radius, then retain the
+  # dock latch through a small exit band to avoid localization-boundary chatter.
+  docking_entry_margin_m: 0.10
+  docking_exit_hysteresis_m: 0.15
+
+terrain:
+  profile_file: terrain_profiles.yaml
+  profile: concrete
+  selection_mode: manual_only
+  automatic_classification_enabled: false
+  use_terrain_map_intensity_as_friction: false

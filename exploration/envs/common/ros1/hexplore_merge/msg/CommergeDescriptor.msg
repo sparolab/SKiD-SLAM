@@ -1,0 +1,19 @@
+std_msgs/Header header
+string robot_id
+string pose_reference_mode
+uint64 origin_epoch
+time origin_source_stamp
+uint64 keyframe_id
+time source_stamp
+string local_map_frame
+string sensor_frame
+geometry_msgs/Pose local_sensor_pose
+uint32 submap_scan_count
+uint32 point_count
+uint64 cached_scan_bytes
+string descriptor_backend
+float32[] solid_range
+float32[] solid_angle
+float32[] scan_context
+# InLiER mixed-radix keypoint tokens (LTU-RAI/InLiER), when the adapter runs descriptor:=inlier.
+uint64[] inlier_tokens

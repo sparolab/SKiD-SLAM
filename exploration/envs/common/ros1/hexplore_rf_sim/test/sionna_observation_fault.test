@@ -1,0 +1,19 @@
+<launch>
+  <param name="use_sim_time" value="true"/>
+  <node pkg="hexplore_rf_sim" type="sionna_observation_node.py"
+        name="sionna_observation" output="screen" required="false">
+    <rosparam command="load"
+              file="$(find hexplore_rf_sim)/config/garage.yaml"/>
+    <param name="scenario" value="garage"/>
+    <param name="propagation_model" value="distance_only"/>
+    <param name="worker_script"
+           value="$(find hexplore_rf_sim)/scripts/sionna_rt_worker.py"/>
+    <param name="logging/directory"
+           value="/tmp/multi_robot_tare_sionna_fault_test"/>
+    <param name="update_hz" value="2.0"/>
+  </node>
+
+  <test test-name="sionna_observation_fault_contract"
+        pkg="hexplore_rf_sim"
+        type="test_sionna_observation_ros.py" time-limit="90"/>
+</launch>

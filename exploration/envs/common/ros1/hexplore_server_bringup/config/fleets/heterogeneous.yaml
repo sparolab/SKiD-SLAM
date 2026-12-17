@@ -1,0 +1,13 @@
+# Common roster for every scene. Names stay robot1/2/3 for topic compatibility.
+# These are existing upstream models/sensors, not new robot controllers.
+HEX_R1_PLATFORM: scout
+HEX_R1_LIDAR: os1
+HEX_R1_LASERS: 64
+HEX_R1_VFOV: 22.5
+HEX_R2_PLATFORM: anymal_c
+HEX_R2_LIDAR: avia
+HEX_R3_PLATFORM: drone
+HEX_R3_LIDAR: mid360
+# Planar is fixed-altitude; aerial uses one inverted MID360 and AGL control.
+# This is only the spawn offset from the scene Scout z, not measured AGL.
+HEX_DRONE_ALT: 2.0

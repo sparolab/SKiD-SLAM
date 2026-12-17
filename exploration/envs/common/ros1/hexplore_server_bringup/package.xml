@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>hexplore_server_bringup</name>
+  <version>0.1.0</version>
+  <description>Robot side of Hexplore's bringup (copied from Hexplore 8cd9999): per-robot launch, odometry adapters, GBPlanner / ART / aerial bridges, spawner.</description>
+  <maintainer email="maintainer@example.com">multi_robot_tare maintainers</maintainer>
+  <license>BSD-3-Clause</license>
+  <license>Apache-2.0</license>
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <depend>gazebo_msgs</depend>
+  <exec_depend>hexplore_rerun</exec_depend>
+  <!-- HEX_PLANNER=gbplanner|cute (launch/include/gbplanner.launch); built from thirdparty/CUTE-Planner. -->
+  <exec_depend>gbplanner</exec_depend>
+  <exec_depend>pci_general</exec_depend>
+  <exec_depend>height_mapping</exec_depend>
+  <!-- HEX_NAV=art (launch/include/art_nav.launch); built from thirdparty/art_planner. -->
+  <exec_depend>art_planner_ros</exec_depend>
+  <exec_depend>terrain_travel</exec_depend>
+  <exec_depend>grid_map_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+  <build_depend>gazebo_dev</build_depend>
+  <depend>geometry_msgs</depend>
+  <!-- Upstream A-LOAM's package.xml omits these compile-time requirements. -->
+  <build_depend>cv_bridge</build_depend>
+  <build_depend>libpcl-all-dev</build_depend>
+  <depend>nav_msgs</depend>
+  <depend>pcl_ros</depend>
+  <depend>rosgraph_msgs</depend>
+  <depend>roscpp</depend>
+  <depend>rospy</depend>
+  <depend>hexplore_merge</depend>
+  <exec_depend>hexplore_rf_exploration</exec_depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>visualization_msgs</depend>
+  <depend>xmlrpcpp</depend>
+
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>champ_base</exec_depend>
+  <exec_depend>anymal_c_config</exec_depend>
+  <exec_depend>hexplore_hardware</exec_depend>
+  <exec_depend>hexplore_aerial_navigation</exec_depend>
+  <exec_depend>hexplore_aerial_control</exec_depend>
+  <exec_depend>effort_controllers</exec_depend>
+  <exec_depend>joint_state_controller</exec_depend>
+  <exec_depend>diff_drive_controller</exec_depend>
+  <exec_depend>velocity_controllers</exec_depend>
+  <exec_depend>topic_tools</exec_depend>
+  <exec_depend>livox_laser_simulation</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>controller_manager_msgs</exec_depend>
+  <exec_depend>gazebo_ros</exec_depend>
+  <exec_depend>gazebo_ros_control</exec_depend>
+  <exec_depend>local_planner</exec_depend>
+  <exec_depend>loam_interface</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>scout_description</exec_depend>
+  <exec_depend>hexplore_rf_sim</exec_depend>
+  <exec_depend>scout_gazebo_sim</exec_depend>
+  <exec_depend>hexplore_energy</exec_depend>
+  <exec_depend>sensor_scan_generation</exec_depend>
+  <exec_depend>terrain_analysis</exec_depend>
+  <exec_depend>terrain_analysis_ext</exec_depend>
+  <exec_depend>tf</exec_depend>
+  <exec_depend>vehicle_simulator</exec_depend>
+  <exec_depend>velodyne_description</exec_depend>
+  <exec_depend>velodyne_gazebo_plugins</exec_depend>
+  <exec_depend>xacro</exec_depend>
+
+  <test_depend>rostest</test_depend>
+  <test_depend>rosunit</test_depend>
+  <export>
+    <gazebo_ros plugin_path="${prefix}/../../lib"/>
+  </export>
+</package>

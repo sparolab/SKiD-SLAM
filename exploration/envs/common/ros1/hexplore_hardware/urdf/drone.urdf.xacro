@@ -1,0 +1,117 @@
+<?xml version="1.0"?>
+<robot name="drone" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Aerial: lower inverted MID360 for localization/mapping and planning;
+       upper upright MID360 for TARE and flight clearance only. -->
+  <xacro:arg name="sensor_namespace" default="robot1"/>
+  <xacro:arg name="lidar_type" default="mid360"/>
+  <xacro:arg name="lidar_hz" default="10"/>
+  <xacro:arg name="enable_lio_imu" default="true"/>
+  <!-- Opt-in 3D force/torque controlled simulator; original planar branch is unchanged.
+       This is a simplified fully-actuated body, not a rotor aerodynamic model. -->
+  <xacro:arg name="aerial_mode" default="false"/>
+  <!-- Explicit GT pose source for the requested aerial GT-odometry mode.
+       Ground and occupancy remain measured LiDAR observations. -->
+  <xacro:arg name="gt_odometry" default="false"/>
+  <link name="drone_body">
+    <inertial>
+      <mass value="1.5"/>
+      <origin xyz="0 0 0"/>
+      <inertia ixx="0.03" ixy="0" ixz="0" iyy="0.03" iyz="0" izz="0.05"/>
+    </inertial>
+    <visual>
+      <geometry><box size="0.5 0.5 0.12"/></geometry>
+    </visual>
+    <collision>
+      <geometry><box size="0.5 0.5 0.12"/></geometry>
+    </collision>
+    <xacro:if value="$(arg aerial_mode)">
+      <!-- Added simulator rotor-guard envelope. No propellers existed in the
+           legacy model. r=.40 physical guard; planning retains r=.55 margin. -->
+      <visual name="aerial_rotor_guard">
+        <geometry><cylinder radius="0.40" length="0.12"/></geometry>
+        <material name="aerial_guard"><color rgba="0.15 0.3 0.7 0.6"/></material>
+      </visual>
+      <collision name="aerial_rotor_guard">
+        <geometry><cylinder radius="0.40" length="0.12"/></geometry>
+      </collision>
+    </xacro:if>
+  </link>
+  <gazebo reference="drone_body">
+    <gravity>$(arg aerial_mode)</gravity>
+  </gazebo>
+  <link name="base_link"/>
+  <joint name="hexplore_sensor_mount_joint" type="fixed">
+    <parent link="drone_body"/>
+    <child link="base_link"/>
+    <!-- LiDAR 0.12 m below the body centre. -->
+    <origin xyz="0 0 ${-0.12 - 0.4877}" rpy="0 0 0"/>
+  </joint>
+  <gazebo>
+    <xacro:unless value="$(arg aerial_mode)">
+    <plugin name="drone_planar_move" filename="libgazebo_ros_planar_move.so">
+      <robotNamespace>/$(arg sensor_namespace)</robotNamespace>
+      <commandTopic>cmd_vel</commandTopic>
+      <!-- The plugin always publishes an odometry topic and TF; give them names no node uses. -->
+      <odometryTopic>gz_planar_move/odom</odometryTopic>
+      <odometryFrame>gz_planar_move_odom</odometryFrame>
+      <robotBaseFrame>gz_planar_move_base</robotBaseFrame>
+      <odometryRate>1.0</odometryRate>
+    </plugin>
+    </xacro:unless>
+    <xacro:if value="$(arg aerial_mode)">
+      <plugin name="drone_aerial_actuator" filename="libhexplore_aerial_actuator.so">
+        <robotNamespace>/$(arg sensor_namespace)</robotNamespace>
+        <bodyLink>drone_body</bodyLink>
+        <bodyFrame>$(arg sensor_namespace)/drone_body</bodyFrame>
+        <maximumSpeed>0.6</maximumSpeed>
+        <maximumAcceleration>0.8</maximumAcceleration>
+        <commandTimeout>0.3</commandTimeout>
+      </plugin>
+      <xacro:if value="$(arg gt_odometry)">
+        <plugin name="aerial_stamped_body_ground_truth" filename="libgazebo_ros_p3d.so">
+          <robotNamespace>/$(arg sensor_namespace)</robotNamespace>
+          <bodyName>drone_body</bodyName>
+          <topicName>aerial/ground_truth/body_odometry</topicName>
+          <frameName>world</frameName>
+          <updateRate>200</updateRate>
+          <gaussianNoise>0</gaussianNoise>
+          <xyzOffset>0 0 0</xyzOffset><rpyOffset>0 0 0</rpyOffset>
+          <localTwist>false</localTwist>
+        </plugin>
+      </xacro:if>
+    </xacro:if>
+  </gazebo>
+  <xacro:unless value="$(arg aerial_mode)">
+    <xacro:include filename="$(find hexplore_hardware)/urdf/official_scout_os1_64.urdf.xacro"/>
+  </xacro:unless>
+  <xacro:if value="$(arg aerial_mode)">
+    <xacro:include filename="$(find hexplore_hardware)/urdf/livox_sim.urdf.xacro"/>
+    <xacro:include filename="$(find hexplore_hardware)/urdf/lio_imu.urdf.xacro"/>
+    <!-- Level estimator/IMU axes at the optical origin. Raw returns use the
+         separate physical optical frame; fastlio_cloud_filter applies Rx(pi). -->
+    <link name="/$(arg sensor_namespace)/velodyne"/>
+    <joint name="aerial_lidar_reference_joint" type="fixed">
+      <parent link="drone_body"/><child link="/$(arg sensor_namespace)/velodyne"/>
+      <origin xyz="0 0 -0.20" rpy="0 0 0"/>
+    </joint>
+    <xacro:livox-sim parent="/$(arg sensor_namespace)/velodyne" name="/$(arg sensor_namespace)/mid360_optical"
+        topic="/$(arg sensor_namespace)/velodyne_points" model="mid360"
+        hz="$(arg lidar_hz)" samples="10000" min_range="0.1" max_range="200.0"
+        frame_id="$(arg sensor_namespace)/mid360_optical" roll="0"
+        raw_beam_status="true" visual_body="true" housing_z_offset="-0.035">
+      <origin xyz="0 0 0" rpy="${pi} 0 0"/>
+    </xacro:livox-sim>
+    <!-- Independent acquisition. Never connected to the localization/map
+         registration chain; navigation transforms it at its own source time. -->
+    <xacro:livox-sim parent="drone_body" name="/$(arg sensor_namespace)/mid360_top_optical"
+        topic="/$(arg sensor_namespace)/mid360_top/points" model="mid360"
+        hz="$(arg lidar_hz)" samples="10000" min_range="0.1" max_range="200.0"
+        frame_id="$(arg sensor_namespace)/mid360_top_optical" roll="0"
+        raw_beam_status="true" visual_body="true" housing_z_offset="-0.035">
+      <origin xyz="0 0 0.20" rpy="0 0 0"/>
+    </xacro:livox-sim>
+    <xacro:if value="$(arg enable_lio_imu)">
+      <xacro:lio-imu sensor_namespace="$(arg sensor_namespace)"/>
+    </xacro:if>
+  </xacro:if>
+</robot>

@@ -1,0 +1,57 @@
+# All positions and AGL refer to drone_body, not the under-slung LiDAR.
+resolution: 0.20
+max_ray_length: 16.0
+local_map_radius: 24.0
+body_radius: 0.55
+body_half_height: 0.27
+sensor_to_body_z: 0.20
+# Both measured ray streams feed planning only. Global mapping uses the lower.
+use_upper_lidar: true
+nominal_agl: 2.0
+min_agl: 0.8
+max_agl: 5.0
+ground_resolution: 0.6
+ground_fit_radius: 1.6
+ground_bootstrap_radius: 3.0
+ground_max_slope: 0.58
+ground_max_residual: 0.075
+ground_support_max_age: 3.0
+# A joint terrain snapshot is computed asynchronously from an accumulated map.
+# For a contradictory voxel already inside the current drone clearance body,
+# retain a recent locally measured free observation while handling terrain updates.
+# Current local LiDAR hits and shared obstacles outside that body still block.
+shared_body_free_max_age: 5.0
+# A stationary aircraft can occlude part of its own clearance volume from
+# both LiDARs. Anchor recently measured local free evidence when the body
+# enters the voxel, and retain it only while the body remains at that pose.
+# A new local hit always cancels it.
+stationary_body_free_override: true
+# A real Mine hover moved about 0.20 m peak-to-peak, so 0.15 m repeatedly
+# discarded locally measured body clearance even though the aircraft hovered.
+stationary_body_anchor_max_distance: 0.23
+stationary_body_anchor_recent_free: true
+# Each route section uses measured ground where available, or the planning
+# snapshot BODY Z as a reference where it is not. This never marks unknown occupancy free.
+# Following rechecks collision and unknown occupancy, not the ground height.
+allow_unknown_ground: true
+current_height_tolerance: 0.20
+# Change altitude only through observed-free 3-D space; no floor is invented.
+# Known ground still enforces the configured AGL limits.
+allow_unknown_ground_vertical_motion: true
+unknown_ground_max_vertical_change: 5.0
+max_speed: 0.6
+max_acceleration: 0.5
+max_yaw_rate: 0.6
+max_yaw_acceleration: 0.6
+# flight_mode continuous: a waypoint that comes during a flight is planned for the state the flown trajectory
+# has this many seconds later and takes over there. It covers the planning of one goal (a new map snapshot took
+# up to 0.8 s of wall time in the measured runs, route, polynomial and checks about 0.02 s) at a real-time
+# factor of 1; a plan that is not ready by then is dropped and the flown trajectory is kept.
+retarget_lead: 1.0
+arrival_distance: 0.20
+arrival_speed: 0.12
+map_timeout: 1.5
+astar/resolution_astar: 0.4
+astar/lambda_heu: 1.0
+astar/max_search_time: 0.15
+astar/allocate_num: 40000

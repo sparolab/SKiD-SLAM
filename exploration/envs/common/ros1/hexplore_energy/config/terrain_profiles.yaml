@@ -1,0 +1,74 @@
+# Manually selected skid-steer energy profiles.
+#
+# None of these coefficients has been identified from pack-power data yet.
+# Numeric values are engineering seeds for integration/smoke tests only.  Every
+# coefficient is CALIBRATION_REQUIRED and must not be used for scientific
+# energy claims before fitting and validation.
+
+schema_version: 1
+selection_mode: manual_only
+default_profile: concrete
+automatic_classification_enabled: false
+use_terrain_map_intensity_as_friction: false
+terrain_map_intensity_semantics: traversability_cost_not_energy_friction
+atomic_switch_preserves_soc: true
+
+metadata:
+  profile_status: CALIBRATION_REQUIRED
+  scientific_use_ready: false
+  coefficient_source: ENGINEERING_SEED_NO_MEASURED_PACK_POWER_DATA
+  calibration_required_token: CALIBRATION_REQUIRED
+  calibration_required_fields:
+    - profiles.*.traction_k_n
+    - profiles.*.turn_friction_mu
+    - profiles.*.effective_icr_half_width_m
+  allowed_profiles:
+    - indoor_smooth
+    - concrete
+    - asphalt
+    - grass_soil
+    - concrete_rough
+    - custom
+
+profiles:
+  indoor_smooth:
+    calibration_status: CALIBRATION_REQUIRED
+    validated: false
+    traction_k_n: 4.0                    # CALIBRATION_REQUIRED [N]
+    turn_friction_mu: 0.12               # CALIBRATION_REQUIRED [-]
+    effective_icr_half_width_m: 0.36     # CALIBRATION_REQUIRED [m]
+
+  concrete:
+    calibration_status: CALIBRATION_REQUIRED
+    validated: false
+    traction_k_n: 5.5                    # CALIBRATION_REQUIRED [N]
+    turn_friction_mu: 0.20               # CALIBRATION_REQUIRED [-]
+    effective_icr_half_width_m: 0.42     # CALIBRATION_REQUIRED [m]
+
+  asphalt:
+    calibration_status: CALIBRATION_REQUIRED
+    validated: false
+    traction_k_n: 6.0                    # CALIBRATION_REQUIRED [N]
+    turn_friction_mu: 0.22               # CALIBRATION_REQUIRED [-]
+    effective_icr_half_width_m: 0.43     # CALIBRATION_REQUIRED [m]
+
+  grass_soil:
+    calibration_status: CALIBRATION_REQUIRED
+    validated: false
+    traction_k_n: 8.5                    # CALIBRATION_REQUIRED [N]
+    turn_friction_mu: 0.32               # CALIBRATION_REQUIRED [-]
+    effective_icr_half_width_m: 0.50     # CALIBRATION_REQUIRED [m]
+
+  concrete_rough:
+    calibration_status: CALIBRATION_REQUIRED
+    validated: false
+    traction_k_n: 7.0                    # CALIBRATION_REQUIRED [N]
+    turn_friction_mu: 0.28               # CALIBRATION_REQUIRED [-]
+    effective_icr_half_width_m: 0.46     # CALIBRATION_REQUIRED [m]
+
+  custom:
+    calibration_status: CALIBRATION_REQUIRED
+    validated: false
+    traction_k_n: 5.5                    # CALIBRATION_REQUIRED [N]
+    turn_friction_mu: 0.20               # CALIBRATION_REQUIRED [-]
+    effective_icr_half_width_m: 0.42     # CALIBRATION_REQUIRED [m]

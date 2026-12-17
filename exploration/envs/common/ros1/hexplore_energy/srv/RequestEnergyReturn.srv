@@ -1,0 +1,8 @@
+bool request
+string charger_id
+string reason
+---
+bool accepted
+uint8 mission_mode
+string mission_mode_name
+string message

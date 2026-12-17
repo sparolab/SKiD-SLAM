@@ -1,0 +1,13 @@
+# Explicit legacy roster; HEX_FLEET=scouts keeps the original three-Scout setup.
+HEX_R1_PLATFORM: scout
+HEX_R2_PLATFORM: scout
+HEX_R3_PLATFORM: scout
+HEX_R1_LIDAR: os1
+HEX_R2_LIDAR: os1
+HEX_R3_LIDAR: os1
+HEX_R1_LASERS: 64
+HEX_R2_LASERS: 64
+HEX_R3_LASERS: 64
+HEX_R1_VFOV: 22.5
+HEX_R2_VFOV: 22.5
+HEX_R3_VFOV: 22.5

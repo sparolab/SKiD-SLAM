@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Livox LiDAR on the same link name and topic as the OS1-style sensor, so the
+       rest of the stack is unchanged. Uses Livox-SDK/livox_laser_simulation (non-repetitive
+       scan pattern from its scan_mode/*.csv), patched in vendor/ to publish PointCloud2
+       in the link frame and not broadcast its own TF.
+       model: avia (70.4 x 77.2 deg) | mid360 (CSV elevation -7.2123..52.164 deg).
+       samples: rays per update (the real Avia/Mid-360 give 240k/200k points/s). -->
+  <xacro:macro name="livox-sim" params="*origin parent:=base_link name:=velodyne topic:=/velodyne_points model:=avia hz:=10 samples:=10000 frame_id:=velodyne min_range:=0.1 max_range:=200.0 roll:=0 raw_beam_status:=false visual_body:=false housing_z_offset:=-0.03">
+    <joint name="${name}_base_mount_joint" type="fixed">
+      <xacro:insert_block name="origin"/>
+      <parent link="${parent}"/>
+      <child link="${name}"/>
+    </joint>
+    <link name="${name}">
+      <inertial>
+        <mass value="0.5"/>
+        <origin xyz="0 0 0"/>
+        <inertia ixx="1e-4" ixy="0" ixz="0" iyy="1e-4" iyz="0" izz="1e-4"/>
+      </inertial>
+      <xacro:if value="${visual_body}">
+        <visual><origin xyz="0 0 ${housing_z_offset}"/>
+          <geometry><box size="0.09 0.09 0.06"/></geometry>
+          <material name="livox_housing"><color rgba="0.2 0.25 0.3 1"/></material>
+        </visual>
+      </xacro:if>
+      <collision>
+        <origin xyz="0 0 ${housing_z_offset}"/>
+        <geometry><box size="0.09 0.09 0.06"/></geometry>
+      </collision>
+    </link>
+    <xacro:property name="h_min" value="${-35.2 if model == 'avia' else 0.0}"/>
+    <xacro:property name="h_max" value="${35.2 if model == 'avia' else 360.0}"/>
+    <xacro:property name="v_min" value="${-38.6 if model == 'avia' else -7.22}"/>
+    <xacro:property name="v_max" value="${38.6 if model == 'avia' else 55.22}"/>
+    <gazebo reference="${name}">
+      <sensor type="ray" name="${name}_livox_${model}">
+        <!-- roll=pi hangs a Mid-360 upside down (as on most ground robots) so its CSV -7.2123..52.164 deg
+             band looks at nearby ground. Only the ray sensor turns: the link, and the IMU on it,
+             stay level, and fastlio_cloud_filter (mount_roll_rad) rotates the cloud back. -->
+        <pose>0 0 0 ${roll} 0 0</pose>
+        <!-- Without always_on, Gazebo 11 updates a ray sensor only while its Gazebo topic has a subscriber. -->
+        <always_on>true</always_on>
+        <visualize>false</visualize>
+        <update_rate>${hz}</update_rate>
+        <plugin name="${name}_livox_controller" filename="liblivox_laser_simulation.so">
+          <ray>
+            <scan>
+              <horizontal><samples>100</samples><resolution>1</resolution>
+                <min_angle>${h_min*pi/180.0}</min_angle><max_angle>${h_max*pi/180.0}</max_angle></horizontal>
+              <vertical><samples>50</samples><resolution>1</resolution>
+                <min_angle>${v_min*pi/180.0}</min_angle><max_angle>${v_max*pi/180.0}</max_angle></vertical>
+            </scan>
+            <range><min>${min_range}</min><max>${max_range}</max><resolution>0.002</resolution></range>
+            <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+          </ray>
+          <visualize>false</visualize>
+          <samples>${samples}</samples>
+          <downsample>1</downsample>
+          <csv_file_name>package://livox_laser_simulation/scan_mode/${model}.csv</csv_file_name>
+          <ros_topic>${topic}</ros_topic>
+          <pointcloud2>true</pointcloud2>
+          <!-- Raw hits/misses for aerial mapping; registration must retain hits only. -->
+          <raw_beam_status>${raw_beam_status}</raw_beam_status>
+          <frame_id>${frame_id}</frame_id>
+          <publish_tf>false</publish_tf>
+        </plugin>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+</robot>

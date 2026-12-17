@@ -1,0 +1,71 @@
+{
+  "profile_id": "gazebo_maps_materials_v1",
+  "frequency_hz": 2412000000.0,
+  "calibrated_measurement": false,
+  "description": "Declared material proxies, not recovered real-world composition. Fixed before RF comparison; no RSSI/GT fitting.",
+  "sources": {
+    "itu": "https://nvlabs.github.io/sionna/v2.1.0/rt/api/radio_materials.html",
+    "slab": "https://nvlabs.github.io/sionna/v2.1.0/_modules/sionna/rt/path_solvers/path_solver.html",
+    "rock": "https://doi.org/10.1016/j.jmrt.2026.01.074",
+    "vegetation_limitation": "https://www.itu.int/rec/R-REC-P.833-10-202109-I/en"
+  },
+  "thin_box_policy": {
+    "maximum_thickness_m": 1.0,
+    "maximum_thickness_to_next_extent": 0.2,
+    "eligible_names": ["digital_wall", "fire_station/front_top", "fire_station/roof_back", "fire_station/roof_front", "fire_station/roof_base"],
+    "note": "Only explicit architectural panels: one RF mid-plane, material thickness equals SDF short extent. Gazebo geometry unchanged. Finite edge faces omitted by the thin-slab approximation. Columns, solid buildings, terrain, roof filler overlaps and unknown boxes are NOT flattened."
+  },
+  "materials": {
+    "ground_dry_assumed": {
+      "plugin": "itu-radio-material", "itu_type": "very_dry_ground", "thickness_m": 0.1,
+      "color": [0.55, 0.39, 0.21], "status": "assumed",
+      "basis": "Ground/terrain object identity; dry-soil state is an uncalibrated assumption. 0.1 m is per-surface effective slab, NOT soil depth."
+    },
+    "rock_granite_proxy": {
+      "plugin": "radio-material", "relative_permittivity": 5.308, "loss_factor": 0.468,
+      "reference_frequency_hz": 2450000000.0, "thickness_m": 0.1,
+      "color": [0.55, 0.55, 0.58], "status": "literature_proxy",
+      "basis": "RockWall texture identifies rock surfaces, NOT mineral type. Granite proxy: Table 3, 2.45 GHz, 25 C, doi:10.1016/j.jmrt.2026.01.074. Epsilon real/imag held fixed over the small shift to 2.412 GHz; sigma=2*pi*f*eps0*loss_factor. Thickness remains an unknown effective surface slab, NOT bulk rock propagation."
+    },
+    "building_concrete_assumed": {
+      "plugin": "itu-radio-material", "itu_type": "concrete", "thickness_m": 0.1,
+      "color": [0.82, 0.61, 0.39], "status": "assumed",
+      "basis": "Building/panel object identity; concrete composition assumed. Explicit thin panels use SDF thickness once; other surfaces retain the legacy 0.1 m effective shell. Solid building collision proxies do not encode actual interior walls."
+    },
+    "vehicle_metal_assumed": {
+      "plugin": "itu-radio-material", "itu_type": "metal", "thickness_m": 0.005,
+      "color": [0.20, 0.43, 0.75], "status": "assumed",
+      "basis": "Static tank/aircraft object identity; metal-dominant 5 mm shell proxy. Windows, tires, internal components and actual armor thickness not separately calibrated."
+    },
+    "sign_metal_assumed": {
+      "plugin": "itu-radio-material", "itu_type": "metal", "thickness_m": 0.003,
+      "color": [0.18, 0.66, 0.80], "status": "assumed",
+      "basis": "Stop-sign object identity; 3 mm metal sheet/shell proxy, not measured thickness."
+    },
+    "wood_bark_assumed": {
+      "plugin": "itu-radio-material", "itu_type": "wood", "thickness_m": 0.05,
+      "color": [0.39, 0.20, 0.08], "status": "assumed",
+      "basis": "Only source submesh named Bark: ITU wood, 5 cm effective surface slab. Not calibrated living-tree moisture or trunk volume."
+    },
+    "foliage_unresolved": {
+      "plugin": "itu-radio-material", "itu_type": "concrete", "thickness_m": 0.1,
+      "color": [0.16, 0.60, 0.26], "status": "unresolved_legacy_preserved",
+      "basis": "Branch submesh renders alpha-cutout foliage; collision polygons do not describe leaf density or traversed foliage volume. Keep numerical legacy properties, explicitly NOT a concrete-tree or calibrated vegetation model."
+    },
+    "human_unresolved": {
+      "plugin": "itu-radio-material", "itu_type": "concrete", "thickness_m": 0.1,
+      "color": [0.75, 0.28, 0.67], "status": "unresolved_legacy_preserved",
+      "basis": "Static soldier/officer artwork contains mixed body/clothing/equipment. No tissue/garment classification; legacy numeric properties preserved, NOT human dielectric modeling."
+    },
+    "fire_unresolved": {
+      "plugin": "itu-radio-material", "itu_type": "concrete", "thickness_m": 0.1,
+      "color": [0.92, 0.27, 0.10], "status": "unresolved_legacy_preserved",
+      "basis": "Original fire-model collision box retained. Flame artwork is not a measured RF obstacle; legacy numerical properties do not model fire/plasma."
+    },
+    "unclassified_legacy": {
+      "plugin": "itu-radio-material", "itu_type": "concrete", "thickness_m": 0.1,
+      "color": [0.65, 0.20, 0.20], "status": "unresolved_legacy_preserved",
+      "basis": "Unclassified original collision object. No material guessed from RGB; legacy numerical properties preserved."
+    }
+  }
+}

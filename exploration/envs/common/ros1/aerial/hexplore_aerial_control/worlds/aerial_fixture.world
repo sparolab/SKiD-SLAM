@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <!-- Small instrumented simulation fixture. Geometry is NOT an online planner
+       input. All terrain/occupancy must come from simulated sensor returns.
+       Flat floor x<2; 1:6 slope x≈2..8 rises 1 m; elevated floor x>=8.
+       A low wall intersects the nominal flight envelope on the slope. -->
+  <world name="aerial_fixture">
+    <gravity>0 0 -9.81</gravity>
+    <physics name="ode" type="ode"><max_step_size>0.002</max_step_size><real_time_update_rate>500</real_time_update_rate><ode><solver><iters>60</iters></solver></ode></physics>
+    <scene><ambient>0.5 0.5 0.5 1</ambient><background>0.7 0.8 0.9 1</background><shadows>false</shadows></scene>
+    <light name="sun" type="directional"><pose>0 0 6 0 0 0</pose><diffuse>0.8 0.8 0.8 1</diffuse><direction>0.2 0.2 -1</direction><cast_shadows>false</cast_shadows></light>
+    <model name="floor"><static>true</static><link name="link">
+      <collision name="collision"><geometry><box><size>18 10 0.2</size></box></geometry><pose>3.5 0 -0.1 0 0 0</pose></collision>
+      <visual name="visual"><geometry><box><size>18 10 0.2</size></box></geometry><pose>3.5 0 -0.1 0 0 0</pose><material><ambient>0.45 0.45 0.45 1</ambient></material></visual>
+    </link></model>
+    <model name="slope"><static>true</static><pose>5 0 0.4013606 0 -0.1651486774 0</pose><link name="link">
+      <collision name="collision"><geometry><box><size>6.08276253 8 0.2</size></box></geometry></collision>
+      <visual name="visual"><geometry><box><size>6.08276253 8 0.2</size></box></geometry><material><ambient>0.6 0.48 0.3 1</ambient></material></visual>
+    </link></model>
+    <model name="upper_floor"><static>true</static><pose>10.25 0 0.5 0 0 0</pose><link name="link">
+      <collision name="collision"><geometry><box><size>4.5 8 1</size></box></geometry></collision>
+      <visual name="visual"><geometry><box><size>4.5 8 1</size></box></geometry><material><ambient>0.5 0.5 0.5 1</ambient></material></visual>
+    </link></model>
+    <model name="partial_height_wall"><static>true</static><pose>4.2 0 1.0833 0 0 0</pose><link name="link">
+      <collision name="collision"><geometry><box><size>0.3 2 2.1666</size></box></geometry></collision>
+      <visual name="visual"><geometry><box><size>0.3 2 2.1666</size></box></geometry><material><ambient>0.8 0.3 0.15 1</ambient></material></visual>
+    </link></model>
+    <model name="room"><static>true</static><link name="link">
+      <collision name="north"><pose>3.5 4.1 2.75 0 0 0</pose><geometry><box><size>18 0.2 5.5</size></box></geometry></collision>
+      <visual name="north"><pose>3.5 4.1 2.75 0 0 0</pose><geometry><box><size>18 0.2 5.5</size></box></geometry><material><ambient>0.65 0.7 0.75 1</ambient></material></visual>
+      <collision name="south"><pose>3.5 -4.1 2.75 0 0 0</pose><geometry><box><size>18 0.2 5.5</size></box></geometry></collision>
+      <visual name="south"><pose>3.5 -4.1 2.75 0 0 0</pose><geometry><box><size>18 0.2 5.5</size></box></geometry><material><ambient>0.65 0.7 0.75 1</ambient></material></visual>
+      <collision name="west"><pose>-5.5 0 2.75 0 0 0</pose><geometry><box><size>0.2 8 5.5</size></box></geometry></collision>
+      <visual name="west"><pose>-5.5 0 2.75 0 0 0</pose><geometry><box><size>0.2 8 5.5</size></box></geometry></visual>
+      <collision name="east"><pose>12.5 0 2.75 0 0 0</pose><geometry><box><size>0.2 8 5.5</size></box></geometry></collision>
+      <visual name="east"><pose>12.5 0 2.75 0 0 0</pose><geometry><box><size>0.2 8 5.5</size></box></geometry></visual>
+      <collision name="ceiling"><pose>3.5 0 5.6 0 0 0</pose><geometry><box><size>18 8 0.2</size></box></geometry></collision>
+      <visual name="ceiling"><pose>3.5 0 5.6 0 0 0</pose><geometry><box><size>18 8 0.2</size></box></geometry><material><ambient>0.8 0.8 0.8 1</ambient></material></visual>
+    </link></model>
+    <model name="landmark_one"><static>true</static><pose>-2.5 2 1.5 0 0 0.2</pose><link name="link">
+      <collision name="collision"><geometry><box><size>0.6 0.7 3</size></box></geometry></collision><visual name="visual"><geometry><box><size>0.6 0.7 3</size></box></geometry></visual>
+    </link></model>
+    <model name="landmark_two"><static>true</static><pose>1 -2.8 1.3 0 0 -0.4</pose><link name="link">
+      <collision name="collision"><geometry><box><size>0.8 0.6 2.6</size></box></geometry></collision><visual name="visual"><geometry><box><size>0.8 0.6 2.6</size></box></geometry></visual>
+    </link></model>
+    <model name="landmark_three"><static>true</static><pose>8 2.8 2 0 0 0.3</pose><link name="link">
+      <collision name="collision"><geometry><box><size>0.6 0.6 2</size></box></geometry></collision><visual name="visual"><geometry><box><size>0.6 0.6 2</size></box></geometry></visual>
+    </link></model>
+  </world>
+</sdf>

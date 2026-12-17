@@ -1,0 +1,11 @@
+string charger_id
+geometry_msgs/PoseStamped pose
+float64 docking_radius_m
+float64 maximum_charge_current_a
+float64 charge_efficiency
+float64 target_soc
+float64 taper_start_soc
+---
+bool success
+string active_charger_id
+string message

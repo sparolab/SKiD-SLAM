@@ -1,0 +1,21 @@
+<launch>
+  <!-- Included in one robot namespace. AEDE remains the path controller. -->
+  <arg name="robot"/>
+  <arg name="lidar_type" default="avia"/>
+  <arg name="lidar_hz" default="10"/>
+  <arg name="lidar_lasers" default="64"/>
+  <arg name="lidar_vfov_deg" default="22.5"/>
+  <param name="robot_description"
+         command="$(find xacro)/xacro '$(find husky_description)/urdf/husky.urdf.xacro' robot_namespace:=/$(arg robot) realsense_enabled:=0 realsense_secondary_enabled:=0 blackfly_enabled:=0 blackfly_secondary_enabled:=0 laser_enabled:=0 laser_secondary_enabled:=0 laser_3d_enabled:=0 laser_3d_secondary_enabled:=0 upstream_sensors_enabled:=false cpr_urdf_extras:=$(find husky_description)/urdf/empty.urdf urdf_extras:=$(find hexplore_hardware)/urdf/husky_sensor_extras.urdf.xacro scout_wheels:=false sensor_namespace:=$(arg robot) lidar_hz:=$(arg lidar_hz) lidar_samples:=512 lidar_type:=$(arg lidar_type) lidar_visual:=true lidar_lasers:=$(arg lidar_lasers) lidar_vfov_deg:=$(arg lidar_vfov_deg) enable_lio_imu:=true"/>
+  <rosparam command="load" file="$(find hexplore_hardware)/config/husky/control.yaml"/>
+  <node name="controller_spawner" pkg="controller_manager" type="spawner" output="screen"
+        args="--no-timeout husky_joint_publisher husky_velocity_controller"/>
+  <!-- The controller runs inside Gazebo, so a remap on the spawner cannot
+       redirect it. Relay the arbitrated AEDE command to its actual input. -->
+  <node name="husky_cmd_vel_relay" pkg="topic_tools" type="relay"
+        args="/$(arg robot)/cmd_vel /$(arg robot)/husky_velocity_controller/cmd_vel"
+        output="screen" required="true"/>
+  <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" output="screen" required="true">
+    <param name="tf_prefix" value="$(arg robot)"/>
+  </node>
+</launch>
