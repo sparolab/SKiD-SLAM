@@ -7,17 +7,25 @@ drone + aerial GBPlanner 3), each robot with its own SKiD-SLAM map fusion and no
 ## Build
 
 ```bash
-# sources: submodules, patches, AEDE scenes (~1 GB once); a second run changes nothing
-exploration/scripts/setup.sh
+# sources of this environment only: its submodules, its patch set, AEDE scenes (~1 GB once);
+# a second run changes nothing
+exploration/scripts/setup.sh --env campus-ros1
 # image (Gazebo, the fleet's build dependencies, GTSAM 4.0)
 docker build -f exploration/docker/Dockerfile.noetic -t sspp-explore:noetic exploration/docker
 # container: the repository at the same path (git worktrees and submodules keep working), workspace inside
 docker run -d --name sspp-explore-dev --init --net=host -v "$PWD:$PWD" sspp-explore:noetic
-docker exec sspp-explore-dev bash -c "SSPP_FETCH_ASSETS=0 SSPP_WS=/sspp_ws $PWD/exploration/scripts/setup.sh && \
+docker exec sspp-explore-dev bash -c "SSPP_FETCH_ASSETS=0 SSPP_WS=/sspp_ws $PWD/exploration/scripts/setup.sh --env campus-ros1 && \
   cd /sspp_ws && nice -n 19 catkin build -j4 -p2"
 # ANYmal C walking (tbai, conda, ~9 GB, 40-60 min), outside the catkin tree; then setup.sh links its messages
 docker exec sspp-explore-dev bash -c "$PWD/exploration/scripts/setup_tbai.sh"
 ```
+
+`--env` is required and has no default. `campus-ros1` uses: art_planner, aede, ugv_gazebo_sim,
+livox_laser_simulation, champ, champ_robots, husky, yocs_velocity_smoother, CUTE-Planner; patch set
+`patches/{aede,art_planner,champ,husky,livox_laser_simulation,ugv_gazebo_sim}.patch`, and on CUTE-Planner's
+**ROS 1** GBPlanner 3 tree CUTE's own patch followed by `patches/after_cute/gbplanner_ros*.patch`. No other
+environment's submodules or trees are touched: SKiD-SLAM#'s MarsLab (ROS 2) uses only CUTE-Planner's own ROS 2
+patch and never gets `after_cute/`. A new environment adds its own case in `setup.sh`.
 
 The workspace holds the whole repository (SKiD-SLAM's `ros1/` package and `exploration/thirdparty/`; `ros2/` and
 the root `thirdparty/` carry CATKIN_IGNORE) and CUTE-Planner's `ros1/src`. The Dockerfile lives in

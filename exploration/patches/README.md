@@ -1,8 +1,9 @@
 # Patches
 
 Our changes to the projects in `../thirdparty/`. The submodules stay at their upstream commits;
-`../scripts/setup.sh` applies these patches once (a second run changes nothing; a tree with an earlier version of a
-patch goes back to the pinned commit first). Never commit inside a submodule.
+`../scripts/setup.sh --env <environment>` applies the patch set of that environment only (today `campus-ros1`:
+all files here) once; a second run changes nothing, and a tree with an earlier version of a patch goes back to the
+pinned commit first. Never commit inside a submodule.
 
 The files are copied unchanged from Hexplore (`ros1/robot/patches/` at 8cd9999, worktree `wt_tare_fix`, not yet on
 Hexplore `main`). Change them there first, or here with a note, so the two do not drift apart.
