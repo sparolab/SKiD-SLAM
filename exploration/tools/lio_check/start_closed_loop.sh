@@ -12,6 +12,9 @@ echo "$(date) explore-dev free"
 gz sspp-turn && echo "$(date) turn reference running" || echo "$(date) no turn reference appeared in ${WAIT_TURN_S:-300} s"
 while gz sspp-turn || gz sspp-explore-dev; do sleep 20; done; }
 echo "$(date) explore-dev and turn free"
+# FAST-LIO never beside another full run: refuse if any container other than sspp-turn (singles) has a live gzserver
+for c in $(docker ps --format '{{.Names}}'); do [ "$c" = sspp-turn ] && continue; gz "$c" && { echo "NOT STARTED: live gzserver in $c"; exit 1; }; done
+echo "load $(cut -d' ' -f1-3 /proc/loadavg)"
 free_gb=$(free -g | awk '/Mem:/{print $7}'); echo "available ${free_gb} GB"
 [ "$free_gb" -ge 31 ] || { echo "NOT STARTED: only ${free_gb} GB available (need 16 GB container + 15 GB free)"; exit 1; }
 L=/home/hogyun2/research_ws/SKiD-SLAMpp/outputs/LAST_RUN_1; old=$(cat $L 2>/dev/null)
@@ -19,5 +22,5 @@ docker exec -d sspp-m3h env -u ROS_MASTER_URI bash -c "cd /home/hogyun2/research
 n=0; until [ "$(cat $L 2>/dev/null)" != "$old" ]; do sleep 2; n=$((n+1)); [ $n -gt 150 ] && { echo "NO NEW RUN DIR after 300 s"; tail -5 $O/$TAG.log; exit 1; }; done
 RUN=$(cat $L); echo "run dir $RUN"
 docker exec -d sspp-m3h env -u ROS_MASTER_URI bash -c "SLOT=1 STOP=$STOP LIGHT=1 SPLIT_S=100000 bash /sspp_outputs/lio_check_20261217/record_lio.sh $RUN > /sspp_outputs/lio_check_20261217/${TAG}_rec.log 2>&1"
-docker exec -d sspp-m3h env -u ROS_MASTER_URI bash -c "set +u; source /opt/ros/noetic/setup.bash; export ROS_MASTER_URI=http://127.0.0.1:14621 ROS_IP=127.0.0.1; until rostopic list >/dev/null 2>&1; do sleep 1; done; taskset -c 18,19 nice -n 5 python3 /home/hogyun2/research_ws/SKiD-SLAMpp/wt_m3h/exploration/tools/lio_check/stream_check.py /sspp_outputs/lio_check_20261217/${TAG}_streams.jsonl > /sspp_outputs/lio_check_20261217/${TAG}_streams.log 2>&1"
+docker exec -d sspp-m3h env -u ROS_MASTER_URI bash -c "set +u; source /opt/ros/noetic/setup.bash; export ROS_MASTER_URI=http://127.0.0.1:14621 ROS_IP=127.0.0.1; until rostopic list >/dev/null 2>&1; do sleep 1; done; taskset -c 18,19 nice -n 5 python3 /home/hogyun2/research_ws/SKiD-SLAMpp/wt_m3h/exploration/tools/lio_check/stream_check.py /sspp_outputs/lio_check_20261217/${TAG}_streams.jsonl --raw /sspp_outputs/lio_check_20261217/${TAG}_streams_raw.npz > /sspp_outputs/lio_check_20261217/${TAG}_streams.log 2>&1"
 echo "$(date) STARTED $TAG ($RUN); quota $(docker inspect sspp-m3h --format '{{.HostConfig.NanoCpus}}')"
