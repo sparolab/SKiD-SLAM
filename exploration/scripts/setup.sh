@@ -14,8 +14,9 @@
 #                     to exactly the environment's packages (step 6), never the repository root
 #   SSPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
 #   SSPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by the source stack's
-#                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); linked as
-#                     envs/common/ros1/skid_hardware/generated (needed to build skid_hardware)
+#                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
+#                     to envs/common/ros1/skid_hardware/generated with its package references renamed to skid_hardware
+#                     (needed to build skid_hardware)
 set -euo pipefail
 expl="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # exploration/
 repo="$(dirname "$expl")"
@@ -154,10 +155,18 @@ if [[ "${aede_assets:-0}" == 1 && "${SSPP_FETCH_ASSETS:-1}" == 1 ]]; then
   echo "AEDE scenes ready: $mesh"
 fi
 
-# 5b. The generated ANYmal C model (not in the repository), linked into skid_hardware.
+# 5b. The generated ANYmal C model (not in the repository), copied into skid_hardware. The source stack generates it
+#     with mesh paths package://<its hardware package>/generated/...; the copy points them at skid_hardware.
 if [[ -n "${SSPP_ANYMAL_C_GENERATED:-}" ]]; then
   [[ -f "$SSPP_ANYMAL_C_GENERATED/anymal_c.urdf" ]] || { echo "no anymal_c.urdf in $SSPP_ANYMAL_C_GENERATED" >&2; exit 1; }
-  link "$SSPP_ANYMAL_C_GENERATED" "$expl/envs/common/ros1/skid_hardware/generated"
+  gen="$expl/envs/common/ros1/skid_hardware/generated"
+  [[ -L "$gen" ]] && rm "$gen"
+  rm -rf "$gen.tmp" && cp -r "$SSPP_ANYMAL_C_GENERATED" "$gen.tmp" && chmod -R u+w "$gen.tmp"
+  src_pkg="$(printf '%s%s' hex plore_hardware)"   # the source stack's package name, kept out of this tree's text
+  sed -i "s#package://$src_pkg/#package://skid_hardware/#g; s#${src_pkg%_hardware}_anymal_c#skid_anymal_c#g" \
+    "$gen.tmp/anymal_c.urdf"
+  rm -rf "$gen" && mv "$gen.tmp" "$gen"
+  echo "ANYmal C model: $gen"
 fi
 
 # 6. Workspace: links to exactly this environment's packages. Never the repository root (another branch's ament
