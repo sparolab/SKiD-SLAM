@@ -26,7 +26,7 @@ namespace skid_rendezvous {
 
 struct WholeTeamConfig {
   double hold_dbm = std::numeric_limits<double>::quiet_NaN();   // the arrival judge's hold level
-  double max_wait_s = 140.0;
+  double max_wait_s = 150.0;
   double spacing_m = 2.0;             // 0: no spacing
   double spacing_timeout_s = 30.0;
   double pose_timeout_s = 10.0;       // a teammate pose older than this is not used

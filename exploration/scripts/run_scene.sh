@@ -149,7 +149,7 @@
 # SKID_WHOLE_TEAM_RENDEZVOUS=true  with SKID_RSSI_GBPLANNER and SKID_GB_COOP: after a partial join a robot keeps the anchor
 #                            guidance until its own merge holds the whole team (paths toward the anchor stay eligible,
 #                            the anchor side is exempt from the coop rules; with no such path it drives to its own anchor
-#                            estimate), holds at the hold level until then or SKID_WHOLE_TEAM_MAX_WAIT_S (default 140 s,
+#                            estimate), holds at the hold level until then or SKID_WHOLE_TEAM_MAX_WAIT_S (default 150 s,
 #                            derivation in configs/sspp.env), keeping SKID_WHOLE_TEAM_SPACING_M (default 2.0; 0 = off)
 #                            from joined teammates, and never returns by itself (default false = the behaviour before)
 # SKID_KEYFRAME_RECORDER=on|off  with SKID_KEYFRAME_DUMP=on and no merge pipeline (independent robots without Commerge,

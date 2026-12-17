@@ -109,7 +109,7 @@ class RssiPlannerInlet {
     p_.param("whole_team_rendezvous", whole_team_, false);
     skid_rendezvous::WholeTeamConfig whole_team;
     whole_team.hold_dbm = arrival.hold_dbm;
-    p_.param("whole_team_max_wait_s", whole_team.max_wait_s, 140.0);
+    p_.param("whole_team_max_wait_s", whole_team.max_wait_s, 150.0);
     p_.param("whole_team_spacing_m", whole_team.spacing_m, 2.0);
     p_.param("whole_team_spacing_timeout_s", whole_team.spacing_timeout_s, 30.0);
     whole_team_hold_ = skid_rendezvous::WholeTeamHold(whole_team);
