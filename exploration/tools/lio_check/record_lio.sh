@@ -7,7 +7,7 @@
 #   STOP=600 /sspp_outputs/lio_check_20261217/record_lio.sh            # waits for the next new LAST_RUN
 #   STOP=600 /sspp_outputs/lio_check_20261217/record_lio.sh /sspp_outputs/anchor_run_XXXX   # explicit run dir
 # Env: STOP (sim s, default 600), SLOT (as run_scene.sh, default 0), OUT (default /sspp_outputs/lio_check_20261217),
-#      CORES (default 18,19), SPLIT_S (sim s per bag part, default 300; parts <run>_lio_<i>.bag, a part is
+#      LIGHT=1 (odometry + GT topics only, for closed-loop runs), CORES (default 18,19), SPLIT_S (sim s per bag part, default 300; parts <run>_lio_<i>.bag, a part is
 #      final once the next part exists).
 set -u
 taskset -cp "${CORES:-18,19}" $$ >/dev/null 2>&1; renice -n 19 -p $$ >/dev/null 2>&1
@@ -32,7 +32,11 @@ mkdir -p "$OUT/bags"
 BAG=$OUT/bags/${NAME}_lio.bag
 TOPICS=(/tf_static /gazebo/model_states /robot3/aerial/ground_truth/body_odometry)
 for r in robot1 robot2 robot3; do
-  TOPICS+=(/$r/velodyne_points /$r/imu/data /$r/fastlio/odometry)
+  if [ "${LIGHT:-0}" = 1 ]; then   # closed-loop evaluation: odometry + GT only, no clouds
+    TOPICS+=(/$r/fastlio/odometry /$r/lio_core/odometry /$r/state_estimation)
+  else
+    TOPICS+=(/$r/velodyne_points /$r/imu/data /$r/fastlio/odometry)
+  fi
 done
 echo "record_lio: run $RUN master $ROS_MASTER_URI -> $BAG until sim ${STOP} s"
 # rosbag uses sim time (/use_sim_time is set by the run); every message gets the sim receipt time.
