@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(catkin REQUIRED COMPONENTS roscpp std_msgs geometry_msgs nav_msgs sensor_msgs)
 catkin_python_setup()
 catkin_package()
-catkin_install_python(PROGRAMS scripts/coop_view.py scripts/map_dump.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
+catkin_install_python(PROGRAMS scripts/coop_view.py scripts/map_dump.py scripts/teammate_crop.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(DIRECTORY launch DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
 # tests: python3 -m pytest test   (no ROS needed; see test/recorded.py for the recorded runs)
 
