@@ -64,6 +64,7 @@ public:
         at_ += n;
         return out;
     }
+    bool atEnd() const { return at_ == b_.size(); }
     void end() const
     {
         if (at_ != b_.size())
@@ -140,6 +141,9 @@ Bytes encode(const TransformMsg& m)
     putString(out, m.child);
     const auto& p = m.T_child_publisher;
     for (double v : {double(p.x), double(p.y), double(p.z), double(p.roll), double(p.pitch), double(p.yaw)}) put(out, v);
+    if (m.covariance)  // optional (robot_graph_noise marginal): upper triangle, row by row; absent = no bytes
+        for (int i = 0; i < 6; ++i)
+            for (int j = i; j < 6; ++j) put(out, (*m.covariance)(i, j));
     return out;
 }
 
@@ -195,6 +199,12 @@ std::shared_ptr<TransformMsg> decodeTransform(const Bytes& b)
     auto& p = m->T_child_publisher;
     p.x = r.get<double>(); p.y = r.get<double>(); p.z = r.get<double>();
     p.roll = r.get<double>(); p.pitch = r.get<double>(); p.yaw = r.get<double>();
+    if (!r.atEnd()) {
+        Eigen::Matrix<double, 6, 6> c;
+        for (int i = 0; i < 6; ++i)
+            for (int j = i; j < 6; ++j) c(i, j) = c(j, i) = r.get<double>();
+        m->covariance = c;
+    }
     r.end();
     return m;
 }

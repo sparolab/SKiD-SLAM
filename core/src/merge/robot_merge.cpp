@@ -88,6 +88,7 @@ RobotMerge::RobotMerge(const MergeOptions& o, const std::vector<std::string>& fl
     cfg.robot_initial = "r0";
     cfg.matching = "symmetric";
     cfg.pcm_matrix_dir = o_.out_dir;
+    cfg.robot_graph_noise = o_.robot_graph_noise;
     MapFusion::Callbacks cb;
     cb.map_transform = [this](const Pose6D& p) {
         Json::Value v;
@@ -102,10 +103,15 @@ RobotMerge::RobotMerge(const MergeOptions& o, const std::vector<std::string>& fl
         v["replay_time"] = now_;
         v["other"] = robot_of_fusion_.at(other);
         v["T_other_this"] = poseJson(p);
-        fusion_log_ << json(v) << "\n";
         auto m = std::make_shared<TransformMsg>(TransformMsg{fusion_name_, other, p});
+        MapFusion::Covariance6 cov;
+        if (fusion_ && fusion_->reportedCovariance(other, cov)) {
+            m->covariance = cov;
+            for (int i = 0; i < 6; ++i) v["sigma"].append(std::sqrt(cov(i, i)));  // rotation (rad), translation (m)
+        }
+        fusion_log_ << json(v) << "\n";
         if (o_.backend)
-            outbox_.broadcast("transform", kTransformBytes, now_, m);
+            outbox_.broadcast("transform", kTransformBytes + (m->covariance ? kTransformCovarianceBytes : 0), now_, m);
     };
     cb.log = [this](bool debug, const std::string& text) {
         if (debug) return;
@@ -407,8 +413,13 @@ void RobotMerge::receive(const link::Message& m, double at)
         v["from"] = robot_of_fusion_.at(q.publisher);
         v["other"] = robot_of_fusion_.at(q.child);
         v["T_other_publisher"] = poseJson(q.T_child_publisher);
+        if (q.covariance)
+            for (int i = 0; i < 6; ++i) v["sigma"].append(std::sqrt((*q.covariance)(i, i)));
         fusion_log_ << json(v) << "\n";
-        fusion_->addRobotTransform(q.publisher, q.child, q.T_child_publisher);
+        if (q.covariance)
+            fusion_->addRobotTransform(q.publisher, q.child, q.T_child_publisher, *q.covariance);
+        else
+            fusion_->addRobotTransform(q.publisher, q.child, q.T_child_publisher);
     }
 }
 

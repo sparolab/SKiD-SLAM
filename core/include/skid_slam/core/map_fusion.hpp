@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include <Eigen/Core>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <solid/config.hpp>
@@ -62,6 +63,17 @@ struct MapFusionConfig
     int loop_frame_threshold = 10;
     bool use_latest_transform = false;  // frame-transform graph: only the latest estimate per robot pair
                                         // (false: every estimate so far, equally weighted)
+    // robot_graph_noise: "constant" | "marginal" (default "constant"; "constant" = the behaviour before).
+    //   constant: every Between of the frame-transform graph has variance 1 on all six components (1 rad weighs as
+    //             1 m), and every estimate so far is a Between (use_latest_transform false), so a pair re-fitted 20
+    //             times weighs 20 times.
+    //   marginal: one Between per robot pair and per source (this robot's own fit; each teammate's shared estimate),
+    //             the latest, with its covariance: for an own fit the marginal covariance of the expression-graph
+    //             fit (fallback when it cannot be computed: the mean loop variance / n loops); for a received
+    //             estimate the covariance its publisher sent (none sent, e.g. a Commerge++ join: variance 1 as in
+    //             constant). The robot's own published odom -> map transform is not added back as a measurement,
+    //             and the estimate shared with the teammates is the own fit (with covariance), not the graph output.
+    std::string robot_graph_noise = "constant";
 
     // descriptor: "solid" | "inlier" (default "solid"; "solid" = the behaviour before).
     //   inlier: makeKeyframe encodes InLiER tokens + keypoints (Hexplore's adapter), retrieval by BEAM score.
@@ -210,6 +222,13 @@ public:
 
     // Adds a frame transform estimated by another robot (`robot_publish` -> `robot_child`).
     void addRobotTransform(const std::string& robot_publish, const std::string& robot_child, const Pose6D& transform);
+    // The same with the estimate's covariance (Pose3 tangent, rotation first; robot_graph_noise marginal uses it).
+    using Covariance6 = Eigen::Matrix<double, 6, 6>;
+    void addRobotTransform(const std::string& robot_publish, const std::string& robot_child, const Pose6D& transform,
+                           const Covariance6& covariance);
+    // robot_graph_noise marginal: the covariance of the estimate last reported through robot_transform for robot
+    // `other` (false when none: constant, or an estimate without one, e.g. addPairwiseEstimate).
+    bool reportedCovariance(const std::string& other, Covariance6& covariance) const;
 
     // Re-emits the current odom -> global map transform (if known) through `map_transform`.
     void publishMapTransform();

@@ -50,6 +50,17 @@ TEST(MergeWire, RoundTrips)
     EXPECT_EQ(t2->child, "r0");
     EXPECT_FLOAT_EQ(t2->T_child_publisher.x, 3);
     EXPECT_FLOAT_EQ(t2->T_child_publisher.yaw, 0.5f);
+    EXPECT_FALSE(t2->covariance);  // none sent: the bytes as before
+    EXPECT_EQ(w::encode(t).size(), 2 + 4 + 4 + 6 * 8u);
+
+    Eigen::Matrix<double, 6, 6> c = Eigen::Matrix<double, 6, 6>::Identity() * 0.01;
+    c(0, 5) = c(5, 0) = 1e-4;
+    c(2, 3) = c(3, 2) = -2e-5;
+    t.covariance = c;
+    const auto t3 = w::decodeTransform(w::encode(t));
+    ASSERT_TRUE(t3->covariance);
+    EXPECT_EQ(*t3->covariance, c);
+    EXPECT_EQ(w::encode(t).size(), 2 + 4 + 4 + 6 * 8u + 21 * 8u);
 }
 
 TEST(MergeWire, RejectsCutAndWrongKind)

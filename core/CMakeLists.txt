@@ -103,7 +103,7 @@ option(SKID_CORE_BUILD_TESTS "Build the skid_core unit tests" OFF)
 if(SKID_CORE_BUILD_TESTS)
   find_package(GTest REQUIRED)
   add_executable(skid_core_tests test/single_thread.cpp test/test_default_path.cpp test/test_symmetric.cpp test/test_interfaces.cpp
-    test/test_link.cpp)
+    test/test_link.cpp test/test_robot_graph_noise.cpp)
   target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/test/data")
   target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main tbb pthread)
   if(TARGET skid_merge)  # the merge library's own tests (wire encoding)

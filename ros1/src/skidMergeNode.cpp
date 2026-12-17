@@ -121,6 +121,7 @@ public:
         o.graph_log = pnh.param<bool>("graph_log", false);
         o.loop_rot_sigma_rad = pnh.param<double>("loop_rot_sigma_rad", o.loop_rot_sigma_rad);
         o.loop_trans_sigma_m = pnh.param<double>("loop_trans_sigma_m", o.loop_trans_sigma_m);
+        o.robot_graph_noise = pnh.param<std::string>("robot_graph_noise", o.robot_graph_noise);  // constant | marginal
         own_scan_timeout_s_ = o.scan_timeout_s;
         rssi_ = o.worker.rssi;
 
