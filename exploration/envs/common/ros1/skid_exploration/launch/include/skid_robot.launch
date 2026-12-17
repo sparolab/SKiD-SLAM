@@ -62,5 +62,8 @@
     <param name="platform" value="$(arg platform)"/>
     <param name="config_dir" value="$(find skid_hardware)/config/coop"/>
     <param name="log_dir" value="$(arg log_dir)"/>
+    <!-- SKID_COOP_KEEP=off|on (default off): part C option (a), a new round's key for the same region continues the
+         assignment, and its no-progress timer keeps running -->
+    <param name="keep_while_progressing" value="$(eval optenv('SKID_COOP_KEEP', 'off') == 'on')"/>
   </node>
 </launch>

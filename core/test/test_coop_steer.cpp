@@ -173,3 +173,63 @@ TEST(CoopSteer, WaitPhaseNamesRoundTrip)
     EXPECT_EQ(waitPhaseOf("idle"), WaitPhase::kNone);
     EXPECT_EQ(waitPhaseOf("something"), WaitPhase::kNone);
 }
+
+// Option (a), keep_while_progressing (default off): the same region under a new round's key.
+namespace {
+// keys change every 20 s (new rounds), the centre moves by 5 m each time; way: as given per time
+template <class Way>
+double firstGiveBack(bool option, Way way, double* last_progress_seen = nullptr, int* continued = nullptr)
+{
+    Params P;
+    P.keep_while_progressing = option;
+    Steer s(P);
+    for (double t = 0; t < 300; t += 1) {
+        const int round = int(t / 20);
+        SteerInput in = freeIn(t, way(t), 2000, "robot2:" + std::to_string(round + 1) + ":0");
+        in.region = {40.0 + 5.0 * (round % 2), 0};
+        if (int(t) % 20 == 0 && t > 0) in.assigned = false, in.key.clear();  // the round settles for one tick
+        SteerOutput o = s.step(in);
+        if (continued && has(o, "continued")) ++*continued;
+        if (o.give_back) return t;
+    }
+    if (last_progress_seen) *last_progress_seen = s.lastProgress();
+    return -1;
+}
+}  // namespace
+
+TEST(CoopSteer, KeepOffResetsTheTimerAtEveryNewKey)
+{
+    // stuck (way never shrinks): off, every new key starts the timer again, so it is never given back
+    EXPECT_LT(firstGiveBack(false, [](double) { return 40.0; }), 0);
+}
+
+TEST(CoopSteer, KeepOnStuckRobotLosesItsRegionAcrossRounds)
+{
+    int continued = 0;
+    const double t = firstGiveBack(true, [](double) { return 40.0; }, nullptr, &continued);
+    EXPECT_GT(continued, 0);
+    EXPECT_GE(t, 60.0);
+    EXPECT_LE(t, 62.0) << "the no-progress timer runs across rounds";
+}
+
+TEST(CoopSteer, KeepOnProgressingRobotKeepsItsRegion)
+{
+    int continued = 0;
+    // 0.2 m/s toward the region: progress at every key; never near within 300 s (way 70 -> 10)
+    EXPECT_LT(firstGiveBack(true, [](double t) { return 70.0 - 0.2 * t; }, nullptr, &continued), 0);
+    EXPECT_GE(continued, 10);
+}
+
+TEST(CoopSteer, KeepOnAFarNewRegionIsANewAssignment)
+{
+    Params P;
+    P.keep_while_progressing = true;
+    Steer s(P);
+    SteerInput in = freeIn(0, 40, 2000, "robot2:1:0");
+    EXPECT_TRUE(has(s.step(in), "assigned"));
+    in = freeIn(30, 40, 2000, "robot2:2:0");
+    in.region = {40, 30};  // 30 m away: another region
+    SteerOutput o = s.step(in);
+    EXPECT_TRUE(has(o, "changed"));
+    EXPECT_DOUBLE_EQ(s.lastProgress(), 30.0);
+}

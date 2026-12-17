@@ -66,7 +66,8 @@ struct SteerOutput
     bool assigned_rule = false;     // newly opened space: nearest assigned region (else rule 2)
     bool give_back = false;         // the node triggers a new round (reason)
     std::string reason;
-    std::vector<std::string> events;  // "assigned", "changed", "interrupted", "resumed", "near", "give_back:<why>"
+    std::vector<std::string> events;  // "assigned", "changed", "continued", "interrupted", "resumed", "near",
+                                      // "give_back:<why>"
 };
 
 class Steer
@@ -84,6 +85,8 @@ private:
     double best_way_ = 0, best_gain_ = 0, t_prog_ = 0;
     bool interrupted_ = false, near_ = false;
     std::string given_back_;        // the key given back last (not taken again until the agreement moves on)
+    Eigen::Vector2d region_ = Eigen::Vector2d::Zero();  // centre of the held region (keep_while_progressing)
+    bool held_ = false;             // keep_while_progressing: a region is held across a round's settling
 };
 
 }  // namespace coop

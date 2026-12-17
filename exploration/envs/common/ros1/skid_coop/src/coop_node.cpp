@@ -126,6 +126,9 @@ public:
         cfg_ = readRobotConfig(dir + "/" + platform + ".yaml");
         // the terrain plane every robot fits and sends: the one the ANYmal's limits are defined on
         P_.terrain_fit = readRobotConfig(dir + "/anymal_c.yaml").fit;
+        // part C option (a), SKID_COOP_KEEP (default off): the same region keeps its assignment across rounds
+        P_.keep_while_progressing = pn_.param("keep_while_progressing", false);
+        steer_ = Steer(P_);
         layer_ = TerrainLayer(P_);
         if (!log_dir.empty()) log_.open(log_dir + "/coop_cbba_" + robot_ + ".jsonl", std::ios::app);
         agent_ = std::make_unique<Agent>(robot_, P_, cfg_.body, [this]() { return computeRegions(); });
@@ -154,7 +157,8 @@ public:
         assign_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(r + "gbplanner/coop_assign", 2, true);
         status_pub_ = nh_.advertise<std_msgs::String>(r + "coop/cbba_status", 50);
         timer_ = nh_.createTimer(ros::Duration(tick), &CoopNode::onTick, this);
-        event("start", "{\"platform\":\"" + cfg_.platform + "\",\"enabled\":" + (enabled_ ? "true" : "false") + "}");
+        event("start", "{\"platform\":\"" + cfg_.platform + "\",\"enabled\":" + (enabled_ ? "true" : "false") +
+                         ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") + "}");
     }
 
 private:
