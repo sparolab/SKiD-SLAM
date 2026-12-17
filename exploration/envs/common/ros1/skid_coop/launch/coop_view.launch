@@ -1,0 +1,20 @@
+<launch>
+  <!-- One robot's coop view (SKiD-SLAM++ M3 interface contract). Include once per robot, e.g.
+         <include file="$(find skid_coop)/launch/coop_view.launch">
+           <arg name="robot" value="robot1"/> <arg name="mates" value="robot2,robot3"/>
+         </include>
+       The rendezvous inlet of the same robot reads this robot's view of its teammates' joins:
+         <remap from="/robot2/coop/joined" to="/robot1/skid/mates/robot2/joined"/> (one per mate). -->
+  <arg name="robot"/>
+  <arg name="mates"/>
+  <arg name="mode" default="on"/>
+  <arg name="period_s" default="2.0"/>
+  <arg name="log_dir" default=""/>
+  <node pkg="skid_coop" type="coop_view.py" name="coop_view" ns="$(arg robot)" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="mates" value="$(arg mates)"/>
+    <param name="mode" value="$(arg mode)"/>
+    <param name="period_s" value="$(arg period_s)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+</launch>
