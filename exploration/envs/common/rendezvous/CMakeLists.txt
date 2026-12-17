@@ -1,0 +1,27 @@
+# RSSI rendezvous logic (no ROS): header-only, with its unit tests.
+#   cmake -S . -B build && cmake --build build && ctest --test-dir build
+cmake_minimum_required(VERSION 3.10)
+project(sspp_rendezvous CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_library(sspp_rendezvous INTERFACE)
+target_include_directories(sspp_rendezvous INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+if(PROJECT_IS_TOP_LEVEL OR CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  find_package(GTest QUIET)
+  if(NOT GTest_FOUND AND EXISTS /usr/src/googletest/CMakeLists.txt)
+    add_subdirectory(/usr/src/googletest ${CMAKE_CURRENT_BINARY_DIR}/googletest EXCLUDE_FROM_ALL)
+    add_library(GTest::gtest_main ALIAS gtest_main)
+  endif()
+  if(TARGET GTest::gtest_main)
+    enable_testing()
+    foreach(name test_rf_arrival_state test_rssi_viewpoint_scoring)
+      add_executable(${name} test/${name}.cpp)
+      target_link_libraries(${name} sspp_rendezvous GTest::gtest_main)
+      add_test(NAME ${name} COMMAND ${name})
+    endforeach()
+  else()
+    message(WARNING "GoogleTest not found: tests not built")
+  endif()
+endif()
