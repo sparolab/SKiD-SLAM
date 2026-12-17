@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.0.2)
+project(skid_coop)
+find_package(catkin REQUIRED)
+catkin_python_setup()
+catkin_package()
+catkin_install_python(PROGRAMS scripts/coop_view.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
+install(DIRECTORY launch DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
+# tests: python3 -m pytest test   (no ROS needed; see test/recorded.py for the recorded runs)
