@@ -541,8 +541,10 @@ int main(int argc, char** argv)
                 v["text"] = text;
                 rp->fusion_log << json(v) << "\n";
             };
-            if (s.graph_log)
-                cb.frame_graph = [rp, &now, &robot_of_fusion, &robots](const skid_slam::MapFusion::FrameGraph& g) {
+            // the robot-frame graph after each optimization: a "frames" line in fusion_<robot>.jsonl (always; a
+            // few per run), with --graph-log also in graph_<robot>.jsonl plus node_update records
+            cb.frame_graph = [rp, &now, &robot_of_fusion, &robots, graph_log = s.graph_log](
+                                 const skid_slam::MapFusion::FrameGraph& g) {
                     // robot frames in this robot's frame (MapFusion's are in robot 0's), edges as factors
                     const std::string own_name = rp->fusion_name;
                     const int own = own_name.back() - '0';
@@ -565,6 +567,11 @@ int main(int argc, char** argv)
                         x["status"] = "accepted";
                         v["edges"].append(x);
                     }
+                    v["event"] = "frames";
+                    rp->fusion_log << json(v) << "\n";
+                    if (!graph_log)
+                        return;
+                    v.removeMember("event");
                     rp->graph_log << json(v) << "\n";
                     // node_update: the held keyframes whose pose in this robot's frame (owner's frame placed by
                     // this optimization x pose_local) moved > 1 cm since last written (pose_local itself is fixed)
@@ -713,7 +720,7 @@ int main(int argc, char** argv)
                     const std::string other = own_target ? source : target;
                     auto& ids = r.loop_cross[other];
                     ids.push_back(e["cross_id"].asInt());
-                    if (s.graph_log) {
+                    {
                         Json::Value x;
                         x["type"] = "pcm";
                         x["replay_time"] = t;
@@ -728,7 +735,11 @@ int main(int argc, char** argv)
                         x["accepted"] = Json::Value(Json::arrayValue);
                         for (int i : v.accepted)
                             if (i >= 0 && i < (int)ids.size()) x["accepted"].append(ids[i]);
-                        r.graph_log << json(x) << "\n";
+                        if (s.graph_log)
+                            r.graph_log << json(x) << "\n";
+                        x.removeMember("type");
+                        x["event"] = "pcm";
+                        r.fusion_log << json(x) << "\n";
                     }
                 } else if (ev == "cross_verdict" && s.full) {
                     if (s.graph_log) {

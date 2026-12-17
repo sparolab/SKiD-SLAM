@@ -10,6 +10,9 @@
 #include <fstream>
 #include <sstream>
 
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "pair_runner.hpp"
 
 namespace {
@@ -33,6 +36,38 @@ std::string fullTranscript()
     return "== jackal0\n" + transcriptOf("jackal0") + "== jackal1\n" + transcriptOf("jackal1");
 }
 
+// The transcript of robot `robot`, computed in a child process. KISS-Matcher v1.0.2 keeps about 7.5 GB per
+// synthetic pair run (also on SKiD-SLAM main), so two runs in one process would hold twice that.
+std::string transcriptInChild(const std::string& robot)
+{
+    int fds[2];
+    if (pipe(fds) != 0) return "pipe failed";
+    const pid_t pid = fork();
+    if (pid < 0) return "fork failed";
+    if (pid == 0) {
+        close(fds[0]);
+        const std::string text = transcriptOf(robot);
+        size_t done = 0;
+        while (done < text.size()) {
+            const ssize_t n = write(fds[1], text.data() + done, text.size() - done);
+            if (n <= 0) _exit(2);
+            done += static_cast<size_t>(n);
+        }
+        close(fds[1]);
+        _exit(0);
+    }
+    close(fds[1]);
+    std::string text;
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(fds[0], buf, sizeof(buf))) > 0) text.append(buf, static_cast<size_t>(n));
+    close(fds[0]);
+    int status = 0;
+    waitpid(pid, &status, 0);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) return "child failed, status " + std::to_string(status);
+    return text;
+}
+
 }  // namespace
 
 TEST(DefaultPath, SameAsSkidSlamMain)
@@ -54,7 +89,11 @@ TEST(DefaultPath, Deterministic)
 {
     for (const auto& f : std::filesystem::directory_iterator(synthetic::tempDir("default_jackal1")))
         std::filesystem::remove_all(f.path());  // left by an earlier, killed run
-    EXPECT_EQ(transcriptOf("jackal1"), transcriptOf("jackal1"));
+    // each pass in its own process (see transcriptInChild); the check is the same
+    const std::string first = transcriptInChild("jackal1");
+    const std::string second = transcriptInChild("jackal1");
+    EXPECT_FALSE(first.empty());
+    EXPECT_EQ(first, second);
     // the PCM graph files are removed with their instances
     for (const auto& f : std::filesystem::directory_iterator(synthetic::tempDir("default_jackal1")))
         ADD_FAILURE() << "left behind: " << f.path();
