@@ -1,6 +1,6 @@
 # Curiosity (MarsLab profile curiosity). Rocker-bogie like Perseverance: 6 driven / 4 steered wheels, wheel radius
 # 0.25 m, chassis box 1.8 x 1.2 x 0.48 m (centre 0.84 m above the ground); base_link = Body_Chassis at ground level.
-# The stock profile has no 3D lidar and an 8 Hz noiseless IMU: SKiD-SLAM++ adds Perseverance's OS1-128 at the same mast
+# The stock profile has no 3D lidar and an 8 Hz noiseless IMU: SKiD-SLAM# adds Perseverance's OS1-128 at the same mast
 # position (Curiosity's Remote Sensing Mast is about as high) and a 60 Hz IMU with Perseverance's noise.
 # Everything else is Perseverance's (the component settings under config/ are tuned for it).
 description: Curiosity, OS1-128 lidar added on the mast

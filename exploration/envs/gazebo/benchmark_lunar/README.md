@@ -1,7 +1,7 @@
-# SKiD-SLAM++ on benchmark_lunar (Gazebo)
+# SKiD-SLAM# on benchmark_lunar (Gazebo)
 
-The [benchmark_lunar](https://github.com/er1c-cartman/benchmark_lunar) environment of SKiD-SLAM++: AgileX Scout v2
-rovers on its lunar world (Gazebo Classic 11, ROS 2 Humble, gravity 1.62 m/s^2) with the SKiD-SLAM++ stack on ROS 2 Jazzy.
+The [benchmark_lunar](https://github.com/er1c-cartman/benchmark_lunar) environment of SKiD-SLAM#: AgileX Scout v2
+rovers on its lunar world (Gazebo Classic 11, ROS 2 Humble, gravity 1.62 m/s^2) with the SKiD-SLAM# stack on ROS 2 Jazzy.
 
 **Status (2026-11-30):** one to three rovers explore autonomously with CUTE-Planner on FAST-LIO (three rovers, 300
 sim s: 73-79 m travelled each, odometry RMSE 0.2-1.0 m). SKiD-SLAM map fusion runs with `SKID=1`: on three rovers it merged rover2 and rover3 (start within 0.9 m, 1 deg) but
@@ -9,7 +9,7 @@ not rover1 in 300 sim s (settings not tuned yet). Not yet: GSAT.
 
 benchmark_lunar is a submodule (`thirdparty/benchmark_lunar`); only its simulator packages are built (scout_description,
 scout_gazebo, scout_msgs, velodyne_description, velodyne_gazebo_plugins), not its Nav2 / elevation-mapping benchmark.
-The rover model with SKiD-SLAM++'s sensors is `urdf/scout_skidpp.urdf.xacro`. SKiD-SLAM comes from the repository root,
+The rover model with SKiD-SLAM#'s sensors is `urdf/scout_skidpp.urdf.xacro`. SKiD-SLAM comes from the repository root,
 CUTE-Planner from `exploration/thirdparty/`, the simulator-independent nodes from `../../common` (overview: [`exploration/README.md`](../../../README.md)).
 
 ## Quick start
@@ -24,14 +24,14 @@ CUTE-Planner from `exploration/thirdparty/`, the simulator-independent nodes fro
 ### 2. Set up (once)
 
 ```bash
-git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
+git clone --recursive -b skid-slam-sharp git@github.com:sparolab/SKiD-SLAM.git
 cd SKiD-SLAM/exploration/envs/gazebo/benchmark_lunar
 scripts/setup.sh
 ```
 
 `setup.sh` builds the image `skidpp/gazebo:humble` (`docker/Dockerfile`: ROS 2 Humble + Gazebo Classic 11 + Xvfb),
 starts two containers with the repository root at `/ws` (`$GZ_CT` = `gz-humble`, the simulator; `$JAZZY_CT` =
-`gz-jazzy`, SKiD-SLAM++), builds `gz_ws` (the simulator packages), `skid_ws` (SKiD-SLAM + SOLiD's FAST-LIO, built with
+`gz-jazzy`, SKiD-SLAM#), builds `gz_ws` (the simulator packages), `skid_ws` (SKiD-SLAM + SOLiD's FAST-LIO, built with
 `GRAVITY=1.62`: the Gazebo IMU measures the Moon's gravity) and `cute_ws` (CUTE-Planner).
 
 ### 3. Config

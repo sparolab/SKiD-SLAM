@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup: benchmark_lunar (submodule), the Gazebo image and gz_ws (only the simulator's packages: scout_description,
 # scout_gazebo, scout_msgs, velodyne_description, velodyne_gazebo_plugins; benchmark_lunar's Nav2 / elevation-mapping
-# stack is not built), and the SKiD-SLAM++ Jazzy container with skid_ws (FAST-LIO built for the Moon's 1.62 m/s^2,
+# stack is not built), and the SKiD-SLAM# Jazzy container with skid_ws (FAST-LIO built for the Moon's 1.62 m/s^2,
 # which the Gazebo IMU measures) and cute_ws (CUTE-Planner).
 set -euo pipefail
 source "$(dirname "$0")/env.sh"

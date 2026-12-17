@@ -10,4 +10,4 @@ sim_s: 300              # explore.sh: exploration time [sim s]
 gui: 0                  # 1: Unreal editor window instead of headless (press Play)
 lidar: 360 60 1024 128 10 100 keep   # HFOV VFOV [deg], columns, channels, Hz, range [m], camera follow; stock: the Blueprint's
 gnc_extra: ""           # more GNC services, e.g. mission_control_dashboard
-jazzy_ct: mare-jazzy    # container: SKiD-SLAM++ on ROS 2 Jazzy (rmw_zenoh)
+jazzy_ct: mare-jazzy    # container: SKiD-SLAM# on ROS 2 Jazzy (rmw_zenoh)

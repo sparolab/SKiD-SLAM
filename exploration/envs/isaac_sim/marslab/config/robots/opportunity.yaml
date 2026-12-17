@@ -1,7 +1,7 @@
 # Opportunity (MarsLab profile opportunity; Spirit and Opportunity are the same MER rover). Rocker-bogie, 6 driven / 4 steered
 # wheels, wheel radius 0.13 m, wheelbase 1.21 m, track 0.95-1.06 m, chassis box 1.0 x 0.7 x 0.35 m (centre 0.48 m
 # above the ground); base_link = Body_Chassis at ground level. About half Perseverance's size.
-# The stock profile has no 3D lidar and an 8 Hz noiseless IMU: SKiD-SLAM++ adds an OS1-128 on the Pancam mast
+# The stock profile has no 3D lidar and an 8 Hz noiseless IMU: SKiD-SLAM# adds an OS1-128 on the Pancam mast
 # (1.5 m) and a 60 Hz IMU with Perseverance's noise, and scales the size-dependent settings below.
 description: Opportunity (MER), OS1-128 lidar added on the Pancam mast
 model:

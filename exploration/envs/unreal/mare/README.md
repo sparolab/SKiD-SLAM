@@ -1,6 +1,6 @@
-# SKiD-SLAM++ on MARE
+# SKiD-SLAM# on MARE
 
-The [MARE](https://github.com/raulcastar/MARE-Lunar-Simulator) environment of SKiD-SLAM++: lunar rovers
+The [MARE](https://github.com/raulcastar/MARE-Lunar-Simulator) environment of SKiD-SLAM#: lunar rovers
 (Leo_Raph, Yutu) in Unreal Engine 5.7 with the [GNC-Moon-Simulator](https://github.com/raulcastar/GNC-Moon-Simulator)
 ROS 2 Jazzy stack, all in Docker on Linux.
 
@@ -30,7 +30,7 @@ SKiD-SLAM comes from the repository root, CUTE-Planner from `exploration/thirdpa
 ### 2. Set up (once)
 
 ```bash
-git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
+git clone --recursive -b skid-slam-sharp git@github.com:sparolab/SKiD-SLAM.git
 cd SKiD-SLAM/exploration/envs/unreal/mare
 scripts/setup.sh
 ```
@@ -38,7 +38,7 @@ scripts/setup.sh
 `setup.sh` pulls the LFS content, builds the Unreal image and MARE's plugins (`mare.sh build`, with MuJoCo:
 the project's MuJoCo bridge does not build without it), runs MARE's smoke test, which compiles the shaders once
 (about 20 min on 20 cores; `SMOKE=0` skips it) and loads every level, and builds the GNC images. The shader
-cache stays in the Docker volume `mare-unreal-ddc`. Last, it starts the SKiD-SLAM++ container `$JAZZY_CT`
+cache stays in the Docker volume `mare-unreal-ddc`. Last, it starts the SKiD-SLAM# container `$JAZZY_CT`
 (`ros:jazzy-ros-base` + rmw_zenoh, repository root at `/ws`) and builds `skid_ws` (SKiD-SLAM + SOLiD's FAST-LIO).
 
 ### 3. Config
@@ -64,7 +64,7 @@ FLEET=3 ROBOT=yutu scripts/run.sh               # environment variables win over
 | `gui` | `0` | `1`: the Unreal editor on your X display instead of headless (press Play) |
 | `lidar` | `360 60 1024 128 10 100 keep` | HFOV, VFOV [deg], columns, channels, Hz, range [m], camera follow; `stock`: the Blueprint's 320 x 240 at 1 Hz |
 | `gnc_extra` | | more GNC services, e.g. `mission_control_dashboard` (web UI on http://127.0.0.1:5000) |
-| `jazzy_ct` | `mare-jazzy` | SKiD-SLAM++ container (rmw_zenoh, ROS domain 0) |
+| `jazzy_ct` | `mare-jazzy` | SKiD-SLAM# container (rmw_zenoh, ROS domain 0) |
 
 `LEVEL` overrides the robot's level (e.g. `/Game/Lunar_Terrain_Raph_MuJoCo`), `QUALITY` the camera render quality
 (see `mare.sh`). `explore.sh` writes the options it ran with, and the robot file, to `runs/explore_<tag>_config.yaml`.
@@ -90,7 +90,7 @@ scripts/odometry.sh my_tag [mixed|outback]   # FAST-LIO + SOLiD in $JAZZY_CT (RO
 
 `odometry.sh` launches `launch/odometry_mare.launch.py` (FAST-LIO, `config/fastlio/fast_lio_mare.yaml`, and SOLiD's
 `solid_node` for the rover's own loop closures, `config/fastlio/solid_mare.yaml`) in the
-SKiD-SLAM++ container on rmw_zenoh and runs `../../common/tools/odom_check.py`: a fixed `/cmd_vel` plan (straight, left and
+SKiD-SLAM# container on rmw_zenoh and runs `../../common/tools/odom_check.py`: a fixed `/cmd_vel` plan (straight, left and
 right arcs, turn in place; about 125 sim s, 30-35 m) against GNC's `/odom` (Unreal's physics pose), with the
 estimate placed in the ground-truth frame at its first pose. `outback` drives 12 m out and back to the start, so
 SOLiD can close loops. Output: `runs/odom_<tag>_{fastlio,solid}.csv`, `runs/odometry_<tag>.log`.
@@ -247,7 +247,7 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
 `/lidar/points` 10.0 Hz, 64 x 1024 (360 x 60 deg; 128 channels since); `/odom` 25 Hz; `/imu/data` 30 Hz; real-time factor 0.99;
 20 s of `/cmd_vel` 0.3 m/s moved the rover 0.9-6.7 m (it starts slowly from a standstill).
 
-## Integration notes (SKiD-SLAM++ on MARE)
+## Integration notes (SKiD-SLAM# on MARE)
 
 - **LiDAR.** The rover Blueprint's UnrealLidarCam scans a camera-like 320 x 240 window (90 x 74 deg) once per
   second, from the pose of `Navcam_Center`. `run.sh` turns it into a spinning lidar before Play starts
@@ -264,7 +264,7 @@ Check on BARO (4x RTX 3090), `Lunar_Terrain_Raph`, headless, default `LIDAR`: al
   as Ouster fields (`lidar_type: 3`) with t = 0. Its Velodyne handler would invent per-point times from the azimuth.
 - **One rover per level.** The rover links use fixed ports, so several rovers need one Blueprint and one set
   of ports per rover (and namespaced GNC nodes).
-- **Middleware.** GNC runs on rmw_zenoh; the SKiD-SLAM++ container (`$JAZZY_CT`, default `mare-jazzy`) runs on
+- **Middleware.** GNC runs on rmw_zenoh; the SKiD-SLAM# container (`$JAZZY_CT`, default `mare-jazzy`) runs on
   rmw_zenoh too (`ROS2_ENV` in `scripts/env.sh`).
 - **Tipping.** Step changes of `/cmd_vel` tip the rover over in lunar gravity (see FAST-LIO); exploration drives
   through `envs/common/nodes/cmd_limit.py`.

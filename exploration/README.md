@@ -1,4 +1,4 @@
-# SKiD-SLAM++: Multi-Robot Exploration
+# SKiD-SLAM#: Multi-Robot Exploration
 
 Multi-rover autonomous exploration on top of SKiD-SLAM: each rover runs **FAST-LIO + SOLiD** (odometry with its
 own loop closures), **CUTE-Planner** (graph-based exploration with a traversability map: heuristic or **GSAT**), and
@@ -11,7 +11,7 @@ simulators.
 | [MARE](https://github.com/raulcastar/MARE-Lunar-Simulator) (Unreal Engine 5.7) | [`envs/unreal/mare`](envs/unreal/mare/README.md) | Leo_Raph, Yutu; 1-3 | exploration + map fusion |
 | [benchmark_lunar](https://github.com/er1c-cartman/benchmark_lunar) (Gazebo Classic 11) | [`envs/gazebo/benchmark_lunar`](envs/gazebo/benchmark_lunar/README.md) | AgileX Scout v2; 1-3 | exploration + map fusion |
 
-Everything runs in Docker; ROS 2 Jazzy on the SKiD-SLAM++ side. The SKiD-SLAM core (`../ros2`, `../core`) and its
+Everything runs in Docker; ROS 2 Jazzy on the SKiD-SLAM# side. The SKiD-SLAM core (`../ros2`, `../core`) and its
 dependencies (`../thirdparty/{SOLiD,KISS-Matcher,small_gicp}`) are the repository's own; this folder holds the rest.
 
 ## Layout
@@ -54,7 +54,7 @@ Every environment folder has the same parts:
 ## Install
 
 ```bash
-git clone -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
+git clone -b skid-slam-sharp git@github.com:sparolab/SKiD-SLAM.git
 cd SKiD-SLAM/exploration/envs/<simulator>/<env>
 scripts/setup.sh            # once: fetches the submodules it needs, builds; requirements in the environment's README
 ```

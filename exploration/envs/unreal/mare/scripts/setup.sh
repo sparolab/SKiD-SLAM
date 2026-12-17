@@ -35,7 +35,7 @@ fi
 # GNC-Moon-Simulator (ROS 2 Jazzy, rmw_zenoh): base image, then the services used here.
 ( cd "$GNC" && docker build -q -t gnc_moon_simulator/base:1.0 -f docker/base.Dockerfile docker >/dev/null \
   && docker compose build $GNC_SERVICES )
-# SKiD-SLAM++: ROS 2 Jazzy container on rmw_zenoh; skid_ws = SKiD-SLAM + SOLiD's FAST-LIO SLAM, cute_ws = CUTE-Planner. FAST-LIO keeps
+# SKiD-SLAM#: ROS 2 Jazzy container on rmw_zenoh; skid_ws = SKiD-SLAM + SOLiD's FAST-LIO SLAM, cute_ws = CUTE-Planner. FAST-LIO keeps
 # 9.81 m/s^2: GNC's IMU (component_imu) adds that gravity, not the Moon's.
 docker ps -a --format '{{.Names}}' | grep -qx "$JAZZY_CT" ||
   docker run -d --init --name "$JAZZY_CT" --network host --ipc host -v "$ROOT":/ws "$JAZZY_IMAGE" sleep infinity

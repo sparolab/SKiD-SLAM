@@ -1,4 +1,4 @@
-# SKiD-SLAM++ on MarsLab
+# SKiD-SLAM# on MarsLab
 
 Multi-rover exploration (CUTE-Planner, GSAT traversability, SKiD-SLAM map fusion) on
 [MarsLab](https://github.com/kimhoyun-robotair/MarsLab): NVIDIA Isaac Sim 5.1, Mars scenes, the NASA rovers, ROS 2 Jazzy.
@@ -24,7 +24,7 @@ the repository root at `/ws`; this folder is `/ws/exploration/envs/isaac_sim/mar
 ### 2. Set up (once)
 
 ```bash
-git clone --recursive -b skid-slam-pp git@github.com:sparolab/SKiD-SLAM.git
+git clone --recursive -b skid-slam-sharp git@github.com:sparolab/SKiD-SLAM.git
 cd SKiD-SLAM/exploration/envs/isaac_sim/marslab
 ACCEPT_EULA=Y scripts/setup.sh                                  # read the Isaac Sim licence before setting ACCEPT_EULA
 GSAT=1 ACCEPT_EULA=Y scripts/setup.sh                           # also the GSAT PyTorch venv (travel: gsat)
@@ -121,7 +121,7 @@ have seen the same place (see SKiD-SLAM below).
 
 ### 8. Robots
 
-| Robot | MarsLab profile | Lidar (added by SKiD-SLAM++ where missing) | Size-dependent settings |
+| Robot | MarsLab profile | Lidar (added by SKiD-SLAM# where missing) | Size-dependent settings |
 |---|---|---|---|
 | `perseverance` | `perseverance` | OS1-128 on the mast, (0.45, 0.25, 2.2) | the base settings under `config/` |
 | `curiosity` | `curiosity` | OS1-128 added at Perseverance's mast position | Perseverance's (same size); the self-filter box reaches the arm turret, 1.8 m ahead of the lidar |
@@ -131,7 +131,7 @@ A robot file has four parts: `model` (MarsLab profile and `profile_overrides`: l
 scene into `thirdparty/MarsLab/configs/skidpp_run.yaml` by `run.sh`), `nodes` (parameters of the adapter and the
 shared nodes), `eval` (ground-truth topic, lever arm) and `config` (overrides of the component settings, keyed by
 their path under `config/`, e.g. `fastlio/fast_lio_marslab.yaml`). A new robot is a new file. The stock Curiosity
-and MER profiles have no 3D lidar and an 8 Hz noiseless IMU; their lidar mounts are SKiD-SLAM++'s choice.
+and MER profiles have no 3D lidar and an 8 Hz noiseless IMU; their lidar mounts are SKiD-SLAM#'s choice.
 
 ### 9. Troubleshooting
 
@@ -484,7 +484,7 @@ rock-free plain (see LiDAR odometry) applies to each robot; maps are not shared 
 
 ## SKiD-SLAM: merging the rovers' maps
 
-SKiD-SLAM (the repository root, branch `skid-slam-pp`) is SKiD-SLAM v1 with its FAST-LIO front end
+SKiD-SLAM (the repository root, branch `skid-slam-sharp`) is SKiD-SLAM v1 with its FAST-LIO front end
 (`frontend:=fastlio`): per robot SOLiD's FAST-LIO SLAM (FAST-LIO + `solid_node`), and `skid_slam_fastlioKeyframes`
 hands the keyframes to v1's map fusion (SOLiD descriptors, KISS-Matcher + small_gicp, PCM), which is unchanged.
 `setup.sh` builds it in `skid_ws`. On MarsLab the exploration stacks already run FAST-LIO + `solid_node`

@@ -9,4 +9,4 @@ skid: 0                 # 1: SKiD-SLAM map fusion over the rovers (fleet > 1)
 sim_s: 300              # explore.sh: exploration time [sim s]
 ros_domain_id: 73
 isaac_ct: marslab-isaac # container: Isaac Sim 5.1 + MarsLab
-jazzy_ct: marslab-jazzy # container: SKiD-SLAM++ on ROS 2 Jazzy
+jazzy_ct: marslab-jazzy # container: SKiD-SLAM# on ROS 2 Jazzy

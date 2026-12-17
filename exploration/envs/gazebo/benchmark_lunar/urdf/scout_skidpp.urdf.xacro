@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- AgileX Scout v2 for SKiD-SLAM++ on benchmark_lunar's lunar world: body and wheels from scout_description
+<!-- AgileX Scout v2 for SKiD-SLAM# on benchmark_lunar's lunar world: body and wheels from scout_description
      (benchmark_lunar), the sensors and Gazebo plugins defined here, every ROS interface in the namespace `ns`:
      ${ns}/cmd_vel (diff drive), ${ns}/odom (wheel odometry, no TF), ${ns}/imu/data (100 Hz, noise as upstream),
      ${ns}/velodyne_points (frame ${ns}_vlp16, 32 x 1024 over 360 x 60 deg, 10 Hz, 30 m, GPU rays: Gazebo's CPU rays against the

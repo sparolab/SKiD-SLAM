@@ -1,5 +1,5 @@
 # Shared settings for benchmark_lunar's lunar world (envs/gazebo/benchmark_lunar). The repository root is mounted at /ws
-# in both containers: $GZ_CT (ROS 2 Humble + Gazebo Classic 11, the simulator) and $JAZZY_CT (ROS 2 Jazzy, SKiD-SLAM++).
+# in both containers: $GZ_CT (ROS 2 Humble + Gazebo Classic 11, the simulator) and $JAZZY_CT (ROS 2 Jazzy, SKiD-SLAM#).
 # Both use Cyclone DDS on ROS_DOMAIN_ID: with Fast DDS, Jazzy participants joining while gzserver started (Humble's Fast
 # DDS 2.6: "sequence size exceeds remaining buffer" on their discovery data) left gzserver at 100 % CPU with no /clock.
 # Cyclone numbers the participants of a domain on a host and gives up after ~10 by default ("Failed to find a free

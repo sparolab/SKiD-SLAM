@@ -1,4 +1,4 @@
-# Shared settings. The SKiD-SLAM++ repository root is mounted at /ws in every container; this environment
+# Shared settings. The SKiD-SLAM# repository root is mounted at /ws in every container; this environment
 # (envs/isaac_sim/marslab/) is /ws/exploration/envs/isaac_sim/marslab. Shared components (SKiD-SLAM, thirdparty/{SOLiD,CUTE-Planner,GSAT_Traversability,
 # sparo-kiss-icp}) are taken from the repository root.
 WS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
