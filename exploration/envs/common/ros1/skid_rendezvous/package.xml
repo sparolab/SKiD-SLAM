@@ -17,4 +17,5 @@
   <depend>visualization_msgs</depend>
   <depend>libjsoncpp-dev</depend>
   <test_depend>rosunit</test_depend>
+  <test_depend>skid_slam</test_depend>
 </package>

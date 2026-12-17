@@ -33,6 +33,7 @@
 #include "skid_rendezvous/controlled_measurement_route.hpp"
 #include "skid_rendezvous/controller_log_guard.hpp"
 #include "skid_rendezvous/rssi_anchor_fit.hpp"
+#include "skid_rendezvous/own_merge_check.hpp"
 
 namespace skid_rendezvous {
 namespace {
@@ -565,18 +566,8 @@ class GradientExplorationNode {
   }
   // Per-robot mode: does this robot's own merge state hold the whole team in its own frame?
   std::string ownMergeHoldsTeam(const CommergeMapMergeState& m) const {
-    const auto n=m.aligned_robots.size();
-    if(m.anchor_robot!=per_robot_id_)return "anchor_is_not_this_robot";
-    if(m.pose_reference_modes.size()!=n || m.origin_epochs.size()!=n || m.origin_source_stamps.size()!=n ||
-       m.local_map_frames.size()!=n || m.transforms_common_from_local.size()!=n)return "malformed_map_relationship_rows";
-    if(!m.all_configured_robots_aligned)return "not_all_configured_robots_aligned";
-    if(std::set<std::string>(m.aligned_robots.begin(),m.aligned_robots.end())!=team_)return "aligned_robots_are_not_the_team";
     const auto& s=robots_.at(per_robot_id_);
-    if(!s.origin_valid)return "own_origin_not_valid";
-    for(std::size_t i=0;i<n;++i) if(m.aligned_robots[i]==per_robot_id_ &&
-        (m.origin_epochs[i]!=s.origin.origin_epoch || m.origin_source_stamps[i].toSec()!=s.origin.origin_source_stamp_s ||
-         m.local_map_frames[i]!=s.frame || m.pose_reference_modes[i]!="local_origin"))return "own_origin_mismatch";
-    return {};
+    return rssi::ownMergeHoldsTeam(m,per_robot_id_,team_,s.origin_valid,s.origin,s.frame);
   }
   bool mergedMapVerified() const {
     if(!per_robot_id_.empty())return own_merge_complete_;

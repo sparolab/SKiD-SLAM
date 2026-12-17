@@ -18,6 +18,7 @@
 #include <ros/ros.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
 #include <skid_msgs/CommergeDescriptor.h>
+#include "skid_slam/merge_state.hpp"
 #include <skid_msgs/CommergeMapMergeState.h>
 #include <skid_msgs/CommergeScanRequest.h>
 #include <skid_msgs/CommergeScanResponse.h>
@@ -60,15 +61,6 @@ Eigen::Matrix4d poseMatrix(const geometry_msgs::Pose& p)
         Eigen::Quaterniond(p.orientation.w, p.orientation.x, p.orientation.y, p.orientation.z).normalized().toRotationMatrix();
     T(0, 3) = p.position.x; T(1, 3) = p.position.y; T(2, 3) = p.position.z;
     return T;
-}
-
-geometry_msgs::Transform transformMsg(const Eigen::Matrix4d& T)
-{
-    geometry_msgs::Transform m;
-    m.translation.x = T(0, 3); m.translation.y = T(1, 3); m.translation.z = T(2, 3);
-    const Eigen::Quaterniond q(Eigen::Matrix3d(T.topLeftCorner<3, 3>()));
-    m.rotation.x = q.x(); m.rotation.y = q.y(); m.rotation.z = q.z(); m.rotation.w = q.w();
-    return m;
 }
 
 std::vector<Eigen::Vector3f> cloudPoints(const sensor_msgs::PointCloud2& c)
@@ -205,6 +197,17 @@ private:
         if (d->robot_id != robot_)
             return;
         descriptors_[d->keyframe_id] = d;
+        // this robot's origin as its keyframe node states it: the own row of the state carries it, as the
+        // per-robot controller checks (epoch, origin stamp, map frame, pose reference "local_origin")
+        if (!own_origin_ || own_origin_->origin_epoch != d->origin_epoch
+            || own_origin_->origin_source_stamp != d->origin_source_stamp
+            || own_origin_->local_map_frame != d->local_map_frame
+            || own_origin_->pose_reference_mode != d->pose_reference_mode) {
+            const bool first = !own_origin_;
+            own_origin_ = d;
+            if (!first)
+                publishState();  // the own row changed
+        }
         take(d->keyframe_id);
     }
     void take(std::uint64_t id)
@@ -357,28 +360,8 @@ private:
     void publishState()
     {
         state_updates_ = merge_->frameUpdates();
-        skid_msgs::CommergeMapMergeState s;
-        s.header.stamp = ros::Time::now();
-        const auto own_frame = merge_->local_map_frames.find(robot_);
-        s.header.frame_id = own_frame != merge_->local_map_frames.end() ? own_frame->second : robot_ + "/map";
-        s.anchor_robot = robot_;
-        auto add = [&](const std::string& r, const Eigen::Matrix4d& T) {
-            const auto f = merge_->local_map_frames.find(r);
-            s.aligned_robots.push_back(r);
-            s.pose_reference_modes.push_back("");
-            s.origin_epochs.push_back(0);
-            s.origin_source_stamps.push_back(ros::Time());
-            s.local_map_frames.push_back(f != merge_->local_map_frames.end() ? f->second : r + "/map");
-            s.transforms_common_from_local.push_back(transformMsg(T));
-        };
-        add(robot_, Eigen::Matrix4d::Identity());
-        for (const auto& [r, T] : merge_->frames())
-            if (r != robot_)
-                add(r, T);
-        s.accepted_alignment_count = s.aligned_robots.size() - 1;
-        s.rejected_alignment_count = 0;
-        s.all_configured_robots_aligned = s.aligned_robots.size() == fleet_.size();
-        s.implementation_source = "skid_merge";
+        const auto s = skid_slam::ros1::mergeState(robot_, fleet_.size(), merge_->frames(), merge_->local_map_frames,
+                                                   own_origin_.get(), ros::Time::now());
         state_.publish(s);
     }
 
@@ -394,6 +377,7 @@ private:
     ros::Timer timer_;
     std::map<std::uint64_t, Bytes> payloads_;
     std::map<std::uint64_t, skid_msgs::CommergeDescriptor::ConstPtr> descriptors_;
+    skid_msgs::CommergeDescriptor::ConstPtr own_origin_;  // the latest own descriptor (origin of the own row)
     std::map<std::uint64_t, std::pair<double, std::function<void(const std::vector<Eigen::Vector3f>*)>>> own_scans_;
     std::uint64_t next_request_ = 1, state_updates_ = ~0ull;
     double level_dbm_ = 0, own_scan_timeout_s_ = 15.0;
