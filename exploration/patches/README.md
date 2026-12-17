@@ -1,0 +1,29 @@
+# Patches
+
+Our changes to the projects in `../thirdparty/`. The submodules stay at their upstream commits;
+`../scripts/setup.sh` applies these patches once (a second run changes nothing; a tree with an earlier version of a
+patch goes back to the pinned commit first). Never commit inside a submodule.
+
+The files are copied unchanged from Hexplore (`ros1/robot/patches/` at 8cd9999, worktree `wt_tare_fix`, not yet on
+Hexplore `main`). Change them there first, or here with a note, so the two do not drift apart.
+
+| Patch | Applied to | What it changes |
+|---|---|---|
+| `aede.patch` | `thirdparty/aede` | local planner / path follower: optional minimum command speed while following an aligned path |
+| `art_planner.patch` | `thirdparty/art_planner` | links the catkinized ODE with Noetic's OMPL 1.6, slope limits per motion, ROS side without the learned motion cost |
+| `champ.patch` | `thirdparty/champ` | quadruped controller: zero-stamped joint trajectories, so slower-than-real-time sims do not drop them |
+| `husky.patch` | `thirdparty/husky` | the fork's VLP-16, IMU, GPS and RealSense off by default; optional dependencies only on request |
+| `livox_laser_simulation.patch` | `thirdparty/livox_laser_simulation` | opt-in raw-beam scanner (range-bounded) for the drone's extra sensor, with a test |
+| `ugv_gazebo_sim.patch` | `thirdparty/ugv_gazebo_sim` | Scout's skid-steer Gazebo plugin and controller |
+| `after_cute/gbplanner_ros.patch` | CUTE-Planner's `gbplanner_ros/ros1`, after CUTE's own patch | RSSI guidance in GBPlanner 3 / CUTE and the cooperative stage `gbplanner/coop_team.h` (off unless enabled) |
+| `after_cute/gbplanner_ros_aerial.patch` | the same, last | the flying robot's part of the RSSI metrics |
+
+## Fixes from Hexplore's 2026-12-16/17 baseline round (campus, seed 103)
+
+Hexplore's list (`outputs/main_20261216/baseline_fixes.md`) also fixed the parts that ours uses. Only the rows
+that concern our own method are kept here; the HEHA and M-TARE / MUI-TARE fixes stay in Hexplore with those
+baselines. "Verified" means the fix ran and its path fired in a full 900 s run.
+
+| Fix | Commit | Carried here | Status |
+|---|---|---|---|
+| `HEX_GB_WAY_BACK`: way back along the robot's own track for GBPlanner / CUTE robots without ART | 6c46806 | Hexplore package (GBPlanner robot bridge), not in this tree yet | not yet |

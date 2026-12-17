@@ -1,0 +1,104 @@
+diff --git a/scout/scout_gazebo_sim/include/scout_gazebo/scout_skid_steer.hpp b/scout/scout_gazebo_sim/include/scout_gazebo/scout_skid_steer.hpp
+index 5d64b82..2ef4152 100755
+--- a/scout/scout_gazebo_sim/include/scout_gazebo/scout_skid_steer.hpp
++++ b/scout/scout_gazebo_sim/include/scout_gazebo/scout_skid_steer.hpp
+@@ -18,7 +18,8 @@
+ namespace wescore {
+ class ScoutSkidSteer {
+  public:
+-  ScoutSkidSteer(ros::NodeHandle *nh, std::string robot_name = "");
++  ScoutSkidSteer(ros::NodeHandle *nh, std::string robot_name = "",
++                 double wheel_speed_scale = 1.4);
+ 
+   void SetupSubscription();
+ 
+@@ -29,6 +30,7 @@ class ScoutSkidSteer {
+   std::string motor_rl_topic_;
+   std::string motor_rr_topic_;
+   std::string cmd_topic_;
++  double wheel_speed_scale_;
+ 
+   const double SCOUT_WHEELBASE = 0.498;
+   const double SCOUT_WHEEL_RADIUS = 0.16459;
+diff --git a/scout/scout_gazebo_sim/src/scout_skid_steer.cpp b/scout/scout_gazebo_sim/src/scout_skid_steer.cpp
+index 56a6887..d4d6b9f 100755
+--- a/scout/scout_gazebo_sim/src/scout_skid_steer.cpp
++++ b/scout/scout_gazebo_sim/src/scout_skid_steer.cpp
+@@ -13,8 +13,9 @@
+ #include <std_msgs/Float64.h>
+ 
+ namespace wescore {
+-ScoutSkidSteer::ScoutSkidSteer(ros::NodeHandle *nh, std::string robot_name)
+-    : nh_(nh), robot_name_(robot_name) {
++ScoutSkidSteer::ScoutSkidSteer(ros::NodeHandle *nh, std::string robot_name,
++                               double wheel_speed_scale)
++    : robot_name_(robot_name), wheel_speed_scale_(wheel_speed_scale), nh_(nh) {
+   motor_fr_topic_ = robot_name_ + "/scout_motor_fr_controller/command";
+   motor_fl_topic_ = robot_name_ + "/scout_motor_fl_controller/command";
+   motor_rl_topic_ = robot_name_ + "/scout_motor_rl_controller/command";
+@@ -37,7 +38,6 @@ void ScoutSkidSteer::SetupSubscription() {
+ void ScoutSkidSteer::TwistCmdCallback(
+     const geometry_msgs::Twist::ConstPtr &msg) {
+   std_msgs::Float64 motor_cmd[4];
+-  double k = 1.4;
+   double driving_vel = msg->linear.x;
+   double steering_vel = msg->angular.z;
+ 
+@@ -46,10 +46,10 @@ void ScoutSkidSteer::TwistCmdCallback(
+   double right_side_velocity =
+       (driving_vel + steering_vel * SCOUT_WHEELBASE) / SCOUT_WHEEL_RADIUS;
+ 
+-  motor_cmd[0].data = right_side_velocity *k;
+-  motor_cmd[1].data = -left_side_velocity *k;
+-  motor_cmd[2].data = -left_side_velocity *k;
+-  motor_cmd[3].data = right_side_velocity *k;
++  motor_cmd[0].data = right_side_velocity * wheel_speed_scale_;
++  motor_cmd[1].data = -left_side_velocity * wheel_speed_scale_;
++  motor_cmd[2].data = -left_side_velocity * wheel_speed_scale_;
++  motor_cmd[3].data = right_side_velocity * wheel_speed_scale_;
+ 
+   motor_fr_pub_.publish(motor_cmd[0]);
+   motor_fl_pub_.publish(motor_cmd[1]);
+@@ -57,4 +57,4 @@ void ScoutSkidSteer::TwistCmdCallback(
+   motor_rr_pub_.publish(motor_cmd[3]);
+ }
+ 
+-}  // namespace wescore
+\ No newline at end of file
++}  // namespace wescore
+diff --git a/scout/scout_gazebo_sim/src/scout_skid_steer_controller.cpp b/scout/scout_gazebo_sim/src/scout_skid_steer_controller.cpp
+index ccaa453..a03f762 100755
+--- a/scout/scout_gazebo_sim/src/scout_skid_steer_controller.cpp
++++ b/scout/scout_gazebo_sim/src/scout_skid_steer_controller.cpp
+@@ -4,6 +4,7 @@
+ #include <tf/transform_broadcaster.h>
+ 
+ #include <string>
++#include <cmath>
+ 
+ #include "scout_gazebo/scout_skid_steer.hpp"
+ 
+@@ -18,13 +19,19 @@ int main(int argc, char **argv) {
+   std::string robot_namespace;
+   private_node.param<std::string>("robot_namespace", robot_namespace,
+                                   std::string("scout_default"));
++  double wheel_speed_scale;
++  private_node.param("wheel_speed_scale", wheel_speed_scale, 1.4);
++  if (!std::isfinite(wheel_speed_scale) || wheel_speed_scale <= 0.0) {
++    ROS_FATAL("wheel_speed_scale must be finite and positive");
++    return 1;
++  }
+ 
+-  ROS_INFO("Namespace: %s", robot_namespace.c_str());
++  ROS_INFO("Namespace: %s, wheel_speed_scale: %.3f", robot_namespace.c_str(), wheel_speed_scale);
+ 
+-  ScoutSkidSteer skid_steer_controller(&node, robot_namespace);
++  ScoutSkidSteer skid_steer_controller(&node, robot_namespace, wheel_speed_scale);
+   skid_steer_controller.SetupSubscription();
+ 
+   ros::spin();
+ 
+   return 0;
+-}
+\ No newline at end of file
++}

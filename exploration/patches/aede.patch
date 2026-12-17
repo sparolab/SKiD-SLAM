@@ -1,0 +1,549 @@
+diff --git a/src/local_planner/include/minimum_moving_speed.h b/src/local_planner/include/minimum_moving_speed.h
+new file mode 100644
+index 0000000..c7ed546
+--- /dev/null
++++ b/src/local_planner/include/minimum_moving_speed.h
+@@ -0,0 +1,24 @@
++#ifndef LOCAL_PLANNER_MINIMUM_MOVING_SPEED_H
++#define LOCAL_PLANNER_MINIMUM_MOVING_SPEED_H
++
++#include <algorithm>
++#include <cmath>
++
++// Optional minimum command while following a valid, aligned path. Starting,
++// stopping, turning, short paths and safety holds remain allowed to reach 0.
++// A nonzero floor can introduce a command step at motion onset; it is an
++// experimental speed setting, not an acceleration guarantee.
++inline double ApplyMinimumMovingSpeed(double command, double target, double minimum,
++                                      double end_distance, double slowdown_distance,
++                                      bool eligible)
++{
++  if (!eligible || !std::isfinite(command) || !std::isfinite(target) ||
++      !std::isfinite(minimum) || !std::isfinite(end_distance) ||
++      !std::isfinite(slowdown_distance) || minimum <= 0.0 ||
++      command == 0.0 || command * target <= 0.0 || end_distance <= slowdown_distance)
++    return command;
++  const double floor = std::min(minimum, std::abs(target));
++  return std::copysign(std::max(std::abs(command), floor), command);
++}
++
++#endif
+diff --git a/src/local_planner/src/localPlanner.cpp b/src/local_planner/src/localPlanner.cpp
+index 69d0a06..9d884f5 100644
+--- a/src/local_planner/src/localPlanner.cpp
++++ b/src/local_planner/src/localPlanner.cpp
+@@ -2,6 +2,7 @@
+ #include <time.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <algorithm>
+ #include <ros/ros.h>
+ 
+ #include <message_filters/subscriber.h>
+@@ -59,6 +60,15 @@ double maxSpeed = 1.0;
+ double dirWeight = 0.02;
+ double dirThre = 90.0;
+ bool dirToVehicle = false;
++// Optional preference for a recently selected direction, evaluated only among
++// paths that passed the current obstacle check. Disabled for other platforms.
++double pathContinuityTime = 0.0;
++double pathContinuityScoreRatio = 0.6;
++double pathContinuityAngleDeg = 20.0;
++double pathContinuityDistance = 0.75;
++bool havePathDirection = false;
++double pathDirection = 0.0, pathDirectionTime = 0.0;
++double pathDirectionX = 0.0, pathDirectionY = 0.0;
+ double pathScale = 1.0;
+ double minPathScale = 0.75;
+ double pathScaleStep = 0.25;
+@@ -122,6 +132,26 @@ double joyTime = 0;
+ float vehicleRoll = 0, vehiclePitch = 0, vehicleYaw = 0;
+ float vehicleX = 0, vehicleY = 0, vehicleZ = 0;
+ 
++double pathHeading(int candidate, double scale)
++{
++  const int rotation = candidate / groupNum;
++  const int group = candidate % groupNum;
++  const auto& points = startPaths[group]->points;
++  double heading = 0.0;
++  for (const auto& p : points) {
++    if (hypot(p.x, p.y) * scale >= 0.5) {
++      heading = atan2(p.y, p.x);
++      break;
++    }
++  }
++  return vehicleYaw + (10.0 * rotation - 180.0) * PI / 180.0 + heading;
++}
++
++double headingDifference(double a, double b)
++{
++  return fabs(atan2(sin(a-b), cos(a-b)));
++}
++
+ pcl::VoxelGrid<pcl::PointXYZI> laserDwzFilter, terrainDwzFilter;
+ 
+ void odometryHandler(const nav_msgs::Odometry::ConstPtr& odom)
+@@ -520,6 +550,10 @@ int main(int argc, char** argv)
+   nhPrivate.getParam("dirWeight", dirWeight);
+   nhPrivate.getParam("dirThre", dirThre);
+   nhPrivate.getParam("dirToVehicle", dirToVehicle);
++  nhPrivate.param("pathContinuityTime", pathContinuityTime, 0.0);
++  nhPrivate.param("pathContinuityScoreRatio", pathContinuityScoreRatio, 0.6);
++  nhPrivate.param("pathContinuityAngleDeg", pathContinuityAngleDeg, 20.0);
++  nhPrivate.param("pathContinuityDistance", pathContinuityDistance, 0.75);
+   nhPrivate.getParam("pathScale", pathScale);
+   nhPrivate.getParam("minPathScale", minPathScale);
+   nhPrivate.getParam("pathScaleStep", pathScaleStep);
+@@ -826,6 +860,46 @@ int main(int argc, char** argv)
+           }
+         }
+ 
++        if (selectedGroupID >= 0 && pathContinuityTime > 0.0 && autonomyMode) {
++          // Hold a world-frame direction briefly, not a vehicle-frame path:
++          // the robot can rotate while the current obstacle cloud is checked
++          // again on every cycle. A blocked, badly scored, expired or
++          // goal-opposed direction is replaced immediately.
++          const double goalHeading = atan2(goalY-vehicleY, goalX-vehicleX);
++          const bool retain = havePathDirection && odomTime >= pathDirectionTime &&
++              odomTime-pathDirectionTime < pathContinuityTime &&
++              hypot(vehicleX-pathDirectionX, vehicleY-pathDirectionY) < pathContinuityDistance &&
++              headingDifference(goalHeading, pathDirection) < 75.0*PI/180.0;
++          int compatible = -1;
++          double compatibleScore = 0.0;
++          const double maxAngle = std::max(1.0, pathContinuityAngleDeg)*PI/180.0;
++          if (retain) {
++            for (int i = 0; i < 36 * groupNum; ++i) {
++              const int rotation = i / groupNum;
++              const double rotAng = (10.0*rotation-180.0)*PI/180.0;
++              double rotDeg = 10.0*rotation;
++              if (rotDeg > 180.0) rotDeg -= 360.0;
++              if (!((rotAng*180.0/PI > minObsAngCW && rotAng*180.0/PI < minObsAngCCW) ||
++                    (rotDeg > minObsAngCW && rotDeg < minObsAngCCW && twoWayDrive) || !checkRotObstacle))
++                continue;
++              const double score = clearPathPerGroupScore[i];
++              const double difference = headingDifference(pathHeading(i, pathScale), pathDirection);
++              if (score < maxScore*pathContinuityScoreRatio || score <= 0.0 || difference > maxAngle)
++                continue;
++              const double preference = score*(1.0-0.15*difference/maxAngle);
++              if (preference > compatibleScore) { compatibleScore = preference; compatible = i; }
++            }
++          }
++          if (compatible >= 0) selectedGroupID = compatible;
++          else {
++            pathDirection = pathHeading(selectedGroupID, pathScale);
++            pathDirectionTime = odomTime;
++            pathDirectionX = vehicleX;
++            pathDirectionY = vehicleY;
++            havePathDirection = true;
++          }
++        }
++
+         if (selectedGroupID >= 0) {
+           int rotDir = int(selectedGroupID / groupNum);
+           float rotAng = (10.0 * rotDir - 180.0) * PI / 180;
+@@ -916,6 +990,7 @@ int main(int argc, char** argv)
+       pathScale = defPathScale;
+ 
+       if (!pathFound) {
++        havePathDirection = false;
+         path.poses.resize(1);
+         path.poses[0].pose.position.x = 0;
+         path.poses[0].pose.position.y = 0;
+diff --git a/src/local_planner/src/pathFollower.cpp b/src/local_planner/src/pathFollower.cpp
+index 2ed45b0..451accf 100644
+--- a/src/local_planner/src/pathFollower.cpp
++++ b/src/local_planner/src/pathFollower.cpp
+@@ -2,6 +2,9 @@
+ #include <time.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
+ #include <ros/ros.h>
+ 
+ #include <message_filters/subscriber.h>
+@@ -13,6 +16,7 @@
+ #include <nav_msgs/Path.h>
+ #include <nav_msgs/Odometry.h>
+ #include <geometry_msgs/TwistStamped.h>
++#include <geometry_msgs/PointStamped.h>
+ #include <sensor_msgs/Imu.h>
+ #include <sensor_msgs/PointCloud2.h>
+ #include <sensor_msgs/Joy.h>
+@@ -26,6 +30,8 @@
+ #include <pcl/filters/voxel_grid.h>
+ #include <pcl/kdtree/kdtree_flann.h>
+ 
++#include "minimum_moving_speed.h"
++
+ using namespace std;
+ 
+ const double PI = 3.1415926;
+@@ -35,11 +41,39 @@ double sensorOffsetY = 0;
+ int pubSkipNum = 1;
+ int pubSkipCount = 0;
+ bool twoWayDrive = true;
++bool alignRearGoal = false;
++bool aligningRearGoal = false;
++bool goalValid = false;
++double goalX = 0, goalY = 0;
++ros::Time goalReceipt;
++std::string odomFrame, goalFrame;
++// Husky's forward-facing Avia must observe a new waypoint direction before
++// translation. Repeated messages for the same waypoint are just heartbeats.
++bool waypointObservationEnabled = false;
++bool waypointObservationReady = false;
++bool waypointReusesForwardScan = false;
++ros::Time waypointTargetSince;
++ros::Time waypointAlignedSince, latestScanStamp, latestTerrainStamp, latestPathStamp;
++ros::Time latestTerrainReceipt, latestPathReceipt;
++ros::Time observedScanStamp, observedTerrainStamp, observedTerrainReceipt;
++std::string latestPathFrame;
++uint64_t observationCallbackSequence = 0, latestTerrainSequence = 0, latestPathSequence = 0;
++uint64_t observedTerrainSequence = 0;
++double observedGoalX = 0, observedGoalY = 0;
++bool haveObservedGoal = false;
++// Optional cooperative observation request. A level-1 stop forbids all
++// translation; only this fresh target may request in-place yaw in that mode.
++bool observationEnabled = false, observationValid = false;
++double observationX = 0, observationY = 0;
++ros::Time observationReceipt;
++std::string observationFrame;
+ double lookAheadDis = 0.5;
+ double yawRateGain = 7.5;
+ double stopYawRateGain = 7.5;
+ double maxYawRate = 45.0;
+ double maxSpeed = 1.0;
++// Opt-in only; zero preserves the original follower command exactly.
++double minMovingSpeed = 0.0;
+ double maxAccel = 1.0;
+ double switchTimeThre = 1.0;
+ double dirDiffThre = 0.1;
+@@ -64,6 +98,7 @@ float joySpeed = 0;
+ float joySpeedRaw = 0;
+ float joyYaw = 0;
+ int safetyStop = 0;
++ros::Time safetyStopSince;
+ 
+ float vehicleX = 0;
+ float vehicleY = 0;
+@@ -96,6 +131,7 @@ nav_msgs::Path path;
+ void odomHandler(const nav_msgs::Odometry::ConstPtr& odomIn)
+ {
+   odomTime = odomIn->header.stamp.toSec();
++  odomFrame = odomIn->header.frame_id;
+ 
+   double roll, pitch, yaw;
+   geometry_msgs::Quaternion geoQuat = odomIn->pose.pose.orientation;
+@@ -117,6 +153,91 @@ void odomHandler(const nav_msgs::Odometry::ConstPtr& odomIn)
+   }
+ }
+ 
++void goalHandler(const geometry_msgs::PointStamped::ConstPtr& goal)
++{
++  goalValid = std::isfinite(goal->point.x) && std::isfinite(goal->point.y) &&
++              !goal->header.frame_id.empty() && goal->header.frame_id == odomFrame;
++  if (goalValid) {
++    goalX = goal->point.x;
++    goalY = goal->point.y;
++    goalFrame = goal->header.frame_id;
++    goalReceipt = ros::Time::now();
++    if (waypointObservationEnabled &&
++        (!haveObservedGoal || hypot(goalX-observedGoalX, goalY-observedGoalY) > .30)) {
++      // A refreshed goal already inside Avia's forward field of view can use
++      // the just-received scan. It still needs a subsequent terrain update
++      // and a newly planned AEDE path for this particular goal.
++      const double error = atan2(sin(atan2(goalY-vehicleY,goalX-vehicleX)-vehicleYaw),
++                                 cos(atan2(goalY-vehicleY,goalX-vehicleX)-vehicleYaw));
++      const double scanAge = (goalReceipt-latestScanStamp).toSec();
++      waypointReusesForwardScan = waypointObservationReady && safetyStop < 2 &&
++          odomTime > 0 && goalReceipt.toSec() >= odomTime && goalReceipt.toSec()-odomTime <= 1.0 &&
++          !latestScanStamp.isZero() && scanAge >= 0 && scanAge <= .6 &&
++          std::isfinite(error) && fabs(error) < .35;
++      observedGoalX = goalX; observedGoalY = goalY; haveObservedGoal = true;
++      waypointTargetSince = goalReceipt;
++      waypointObservationReady = false;
++      waypointAlignedSince = waypointReusesForwardScan ? goalReceipt : ros::Time();
++      observedScanStamp = waypointReusesForwardScan ? latestScanStamp : ros::Time();
++      observedTerrainStamp = observedTerrainReceipt = ros::Time();
++    }
++  } else {
++    aligningRearGoal = false;
++    waypointObservationReady = false;
++    waypointReusesForwardScan = false;
++    waypointAlignedSince = ros::Time();
++  }
++}
++
++void scanHandler(const sensor_msgs::PointCloud2::ConstPtr& scan)
++{
++  const ros::Time now = ros::Time::now();
++  if (scan->width && scan->height && !scan->data.empty() && !scan->header.stamp.isZero() &&
++      scan->header.stamp <= now && now-scan->header.stamp <= ros::Duration(2.0))
++    latestScanStamp = scan->header.stamp;
++}
++
++void terrainHandler(const sensor_msgs::PointCloud2::ConstPtr& terrain)
++{
++  const ros::Time now = ros::Time::now();
++  if (!terrain->header.stamp.isZero() && terrain->header.stamp <= now &&
++      now-terrain->header.stamp <= ros::Duration(2.0)) {
++    latestTerrainStamp = terrain->header.stamp;
++    latestTerrainReceipt = now;
++    latestTerrainSequence = ++observationCallbackSequence;
++  }
++}
++
++void observationHandler(const geometry_msgs::PointStamped::ConstPtr& goal)
++{
++  const ros::Time now = ros::Time::now();
++  observationValid = std::isfinite(goal->point.x) && std::isfinite(goal->point.y) &&
++      std::isfinite(goal->point.z) && !goal->header.stamp.isZero() &&
++      goal->header.stamp <= now && (now - goal->header.stamp).toSec() <= .6 &&
++      !goal->header.frame_id.empty() && goal->header.frame_id == odomFrame;
++  if (observationValid) {
++    observationX = goal->point.x;
++    observationY = goal->point.y;
++    observationFrame = goal->header.frame_id;
++    observationReceipt = ros::Time::now();
++  }
++}
++
++float observationYawRate()
++{
++  const double now = ros::Time::now().toSec();
++  const double age = (ros::Time::now() - observationReceipt).toSec();
++  if (!observationValid || !autonomyMode || observationFrame != odomFrame ||
++      age < 0 || age > .6 || odomTime <= 0 || now < odomTime || now-odomTime > 1.0 ||
++      (stopInitTime > 0 && odomTime < stopInitTime + stopTime) ||
++      !std::isfinite(vehicleX) || !std::isfinite(vehicleY) || !std::isfinite(vehicleYaw) ||
++      hypot(observationX-vehicleX, observationY-vehicleY) < .4) return 0;
++  const double error = atan2(sin(atan2(observationY-vehicleY, observationX-vehicleX)-vehicleYaw),
++                             cos(atan2(observationY-vehicleY, observationX-vehicleX)-vehicleYaw));
++  const double limit = std::min(maxYawRate, 30.0) * PI / 180.0;
++  return fabs(error) < .12 ? 0 : std::max(-limit, std::min(limit, stopYawRateGain*error));
++}
++
+ void pathHandler(const nav_msgs::Path::ConstPtr& pathIn)
+ {
+   int pathSize = pathIn->poses.size();
+@@ -136,6 +257,67 @@ void pathHandler(const nav_msgs::Path::ConstPtr& pathIn)
+ 
+   pathPointID = 0;
+   pathInit = true;
++  latestPathStamp = pathIn->header.stamp;
++  latestPathReceipt = ros::Time::now();
++  latestPathFrame = pathIn->header.frame_id;
++  latestPathSequence = ++observationCallbackSequence;
++}
++
++// Returns true while translation must wait. Yaw never checks swept space;
++// the normal local planner still selects and checks the translational path.
++bool waypointObservationHold(float& yawRate)
++{
++  if (!waypointObservationEnabled) return false;
++  const ros::Time now = ros::Time::now();
++  yawRate = 0;
++  // A full stop forbids observation progress as well as motion. A brief
++  // supervisor handshake must not erase an already completed observation.
++  if (safetyStop >= 2) return true;
++  const double age = (now-goalReceipt).toSec();
++  if (!goalValid || goalFrame != odomFrame || age < 0 || age > 2.0 ||
++      odomTime <= 0 || now.toSec() < odomTime || now.toSec()-odomTime > 1.0 ||
++      !std::isfinite(vehicleX) || !std::isfinite(vehicleY) || !std::isfinite(vehicleYaw))
++    return true;
++  const double dx = goalX-vehicleX, dy = goalY-vehicleY;
++  if (hypot(dx, dy) <= stopDisThre) return true;
++  if (waypointObservationReady) return false;
++  const double error = atan2(sin(atan2(dy,dx)-vehicleYaw), cos(atan2(dy,dx)-vehicleYaw));
++  if (fabs(error) >= (waypointReusesForwardScan ? .35 : .12)) {
++    waypointReusesForwardScan = false;
++    waypointAlignedSince = observedScanStamp = observedTerrainStamp = observedTerrainReceipt = ros::Time();
++    const double limit = maxYawRate*PI/180.0;
++    yawRate = std::max(-limit, std::min(limit, stopYawRateGain*error));
++    return true;
++  }
++  if (waypointAlignedSince.isZero()) waypointAlignedSince = now;
++  // Accumulate several forward Avia scans after alignment, then require a
++  // terrain update from that scan and an AEDE path published after it.
++  if (observedScanStamp.isZero() && latestScanStamp >= waypointAlignedSince+ros::Duration(.4))
++    observedScanStamp = latestScanStamp;
++  if (!observedScanStamp.isZero() && now-observedScanStamp > ros::Duration(2.0))
++    observedScanStamp = observedTerrainStamp = observedTerrainReceipt = ros::Time();
++  if (!observedScanStamp.isZero() && observedTerrainStamp.isZero() &&
++      latestTerrainStamp >= observedScanStamp && latestTerrainReceipt >= waypointAlignedSince) {
++    observedTerrainStamp = latestTerrainStamp;
++    observedTerrainReceipt = latestTerrainReceipt;
++    observedTerrainSequence = latestTerrainSequence;
++  }
++  if (!observedTerrainStamp.isZero() && latestPathFrame == "vehicle" && path.poses.size() >= 2 &&
++      latestPathStamp >= observedTerrainStamp && latestPathSequence > observedTerrainSequence &&
++      latestPathStamp >= waypointTargetSince &&
++      latestPathStamp <= now && now-latestPathStamp <= ros::Duration(2.0)) {
++    const auto& first = path.poses.front().pose.position;
++    const auto& last = path.poses.back().pose.position;
++    const double px = last.x-first.x, py = last.y-first.y;
++    const double gx = cos(vehicleYawRec)*(goalX-vehicleXRec)+sin(vehicleYawRec)*(goalY-vehicleYRec);
++    const double gy = -sin(vehicleYawRec)*(goalX-vehicleXRec)+cos(vehicleYawRec)*(goalY-vehicleYRec);
++    if (std::isfinite(px) && std::isfinite(py) && hypot(px,py) > .1 && px*gx+py*gy > 0) {
++      waypointObservationReady = true;
++      waypointReusesForwardScan = false;
++      return false;
++    }
++  }
++  return true;
+ }
+ 
+ void joystickHandler(const sensor_msgs::Joy::ConstPtr& joy)
+@@ -175,7 +357,26 @@ void speedHandler(const std_msgs::Float32::ConstPtr& speed)
+ 
+ void stopHandler(const std_msgs::Int8::ConstPtr& stop)
+ {
++  const bool wasFullStop = safetyStop >= 2;
++  if (stop->data >= 2 && safetyStop < 2) safetyStopSince = ros::Time::now();
+   safetyStop = stop->data;
++  if (safetyStop >= 2) {
++    observationValid = false;
++    if (waypointObservationEnabled) {
++      // After a sustained stop, observe again. Short stop pulses still stop
++      // immediately but do not repeatedly restart an already completed scan.
++      const ros::Duration stopped = ros::Time::now()-safetyStopSince;
++      if (stopped.toSec() < 0 || stopped.toSec() >= 2.0) waypointObservationReady = false;
++      waypointReusesForwardScan = false;
++      waypointAlignedSince = observedScanStamp = observedTerrainStamp = observedTerrainReceipt = ros::Time();
++    }
++  } else {
++    if (wasFullStop && waypointObservationEnabled) {
++      const double stopped = (ros::Time::now()-safetyStopSince).toSec();
++      if (stopped < 0 || stopped >= 2.0) waypointObservationReady = false;
++    }
++    safetyStopSince = ros::Time();
++  }
+ }
+ 
+ int main(int argc, char** argv)
+@@ -188,11 +389,20 @@ int main(int argc, char** argv)
+   nhPrivate.getParam("sensorOffsetY", sensorOffsetY);
+   nhPrivate.getParam("pubSkipNum", pubSkipNum);
+   nhPrivate.getParam("twoWayDrive", twoWayDrive);
++  nhPrivate.param("alignRearGoal", alignRearGoal, false);
++  nhPrivate.param("observationEnabled", observationEnabled, false);
++  nhPrivate.param("waypointObservationEnabled", waypointObservationEnabled, false);
+   nhPrivate.getParam("lookAheadDis", lookAheadDis);
+   nhPrivate.getParam("yawRateGain", yawRateGain);
+   nhPrivate.getParam("stopYawRateGain", stopYawRateGain);
+   nhPrivate.getParam("maxYawRate", maxYawRate);
+   nhPrivate.getParam("maxSpeed", maxSpeed);
++  nhPrivate.param("minMovingSpeed", minMovingSpeed, 0.0);
++  if (!std::isfinite(minMovingSpeed) || minMovingSpeed < 0.0 ||
++      (minMovingSpeed > 0.0 && (!std::isfinite(maxSpeed) || minMovingSpeed > maxSpeed))) {
++    ROS_FATAL("minMovingSpeed must be finite and between zero and maxSpeed");
++    return 1;
++  }
+   nhPrivate.getParam("maxAccel", maxAccel);
+   nhPrivate.getParam("switchTimeThre", switchTimeThre);
+   nhPrivate.getParam("dirDiffThre", dirDiffThre);
+@@ -217,6 +427,18 @@ int main(int argc, char** argv)
+ 
+   ros::Subscriber subPath = nh.subscribe<nav_msgs::Path> ("/path", 5, pathHandler);
+ 
++  ros::Subscriber subGoal = nh.subscribe<geometry_msgs::PointStamped> ("/way_point", 5, goalHandler);
++
++  ros::Subscriber subObservation;
++  if (observationEnabled)
++    subObservation = nh.subscribe<geometry_msgs::PointStamped>("/observation_goal", 1, observationHandler);
++
++  ros::Subscriber subScan, subTerrain;
++  if (waypointObservationEnabled) {
++    subScan = nh.subscribe<sensor_msgs::PointCloud2>("/registered_scan", 1, scanHandler);
++    subTerrain = nh.subscribe<sensor_msgs::PointCloud2>("/terrain_map", 1, terrainHandler);
++  }
++
+   ros::Subscriber subJoystick = nh.subscribe<sensor_msgs::Joy> ("/joy", 5, joystickHandler);
+ 
+   ros::Subscriber subSpeed = nh.subscribe<std_msgs::Float32> ("/speed", 5, speedHandler);
+@@ -239,7 +461,7 @@ int main(int argc, char** argv)
+   while (status) {
+     ros::spinOnce();
+ 
+-    if (pathInit) {
++    if (pathInit && !path.poses.empty()) {
+       float vehicleXRel = cos(vehicleYawRec) * (vehicleX - vehicleXRec) 
+                         + sin(vehicleYawRec) * (vehicleY - vehicleYRec);
+       float vehicleYRel = -sin(vehicleYawRec) * (vehicleX - vehicleXRec) 
+@@ -321,11 +543,39 @@ int main(int argc, char** argv)
+         else if (vehicleSpeed < 0) vehicleSpeed += maxAccel / 100.0;
+       }
+ 
++      // AVIA's rear goal must be observed from the front before advancing.
++      // Keep the real local path for collision-checked translation; this only
++      // commands yaw and cannot manufacture a route through unknown space.
++      const double goalAge = (ros::Time::now() - goalReceipt).toSec();
++      if (alignRearGoal && !waypointObservationEnabled && !twoWayDrive && autonomyMode && joySpeed > 0 && goalValid && goalFrame == odomFrame &&
++          goalAge >= 0 && goalAge <= 2.0 && hypot(goalX - vehicleX, goalY - vehicleY) > stopDisThre) {
++        const double error = atan2(sin(atan2(goalY - vehicleY, goalX - vehicleX) - vehicleYaw),
++                                   cos(atan2(goalY - vehicleY, goalX - vehicleX) - vehicleYaw));
++        if (fabs(error) > PI / 2) aligningRearGoal = true;
++        if (fabs(error) < 0.35) aligningRearGoal = false;
++        if (aligningRearGoal) {
++          vehicleSpeed = 0;
++          vehicleYawRate = std::max(-maxYawRate * PI / 180.0,
++                                   std::min(maxYawRate * PI / 180.0, stopYawRateGain * error));
++        }
++      } else {
++        aligningRearGoal = false;
++      }
++
++      float waypointYaw = 0;
++      if (waypointObservationHold(waypointYaw)) {
++        vehicleSpeed = 0;
++        vehicleYawRate = waypointYaw;
++      }
++
++      if (observationEnabled && safetyStop == 1) {
++        vehicleSpeed = 0;
++        vehicleYawRate = observationYawRate();
++      }
+       if (odomTime < stopInitTime + stopTime && stopInitTime > 0) {
+         vehicleSpeed = 0;
+         vehicleYawRate = 0;
+       }
+-
+       if (safetyStop >= 1) vehicleSpeed = 0;
+       if (safetyStop >= 2) vehicleYawRate = 0;
+ 
+@@ -334,9 +584,33 @@ int main(int argc, char** argv)
+         cmd_vel.header.stamp = ros::Time().fromSec(odomTime);
+         if (fabs(vehicleSpeed) <= maxAccel / 100.0) cmd_vel.twist.linear.x = 0;
+         else cmd_vel.twist.linear.x = vehicleSpeed;
++        // Do not floor turns, stops, short paths, or a sign-changing command.
++        // Existing collision-checked local paths and every safety stop remain
++        // authoritative. See minimum_moving_speed.h for the acceleration caveat.
++        cmd_vel.twist.linear.x = ApplyMinimumMovingSpeed(
++            cmd_vel.twist.linear.x, joySpeed3, minMovingSpeed, endDis, slowDwnDisThre,
++            autonomyMode && pathSize > 1 && safetyStop == 0 && !aligningRearGoal &&
++            fabs(dirDiff) < dirDiffThre && dis > stopDisThre);
+         cmd_vel.twist.angular.z = vehicleYawRate;
+         pubSpeed.publish(cmd_vel);
+ 
++        pubSkipCount = pubSkipNum;
++      }
++    } else if ((observationEnabled && safetyStop >= 1) || (waypointObservationEnabled && safetyStop == 0)) {
++      // The active observation exists specifically to recover when no
++      // collision-checked path has been produced yet.
++      vehicleSpeed = 0;
++      float waypointYaw = 0;
++      const bool waypointHold = waypointObservationHold(waypointYaw);
++      vehicleYawRate = safetyStop == 1 && observationValid ? observationYawRate() :
++                       safetyStop == 0 && waypointHold ? waypointYaw : 0;
++      if (odomTime < stopInitTime + stopTime && stopInitTime > 0) vehicleYawRate = 0;
++      pubSkipCount--;
++      if (pubSkipCount < 0) {
++        cmd_vel.header.stamp = ros::Time().fromSec(odomTime);
++        cmd_vel.twist.linear.x = 0;
++        cmd_vel.twist.angular.z = vehicleYawRate;
++        pubSpeed.publish(cmd_vel);
+         pubSkipCount = pubSkipNum;
+       }
+     }
