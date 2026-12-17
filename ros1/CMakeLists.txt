@@ -32,6 +32,13 @@ find_package(Eigen3 REQUIRED)
 ## Core ##
 ##########
 # ROS-independent fusion core and the third-party libraries (git submodules in ../thirdparty)
+# skid_merge node (SKiD-SLAM++ distributed merge, src/skidMergeNode.cpp): OFF (default) = the build before. ON needs
+# the skid_msgs and skid_rf_sim packages, jsoncpp (core/merge) and, at run time, the Commerge++ environment of
+# core/commergepp/setup_env.sh. Also export SKID_MERGE_NODE=ON so catkin orders them first (package.xml).
+option(SKID_BUILD_MERGE_NODE "Build the skid_merge node" OFF)
+if(SKID_BUILD_MERGE_NODE)
+  set(SKID_BUILD_MERGE ON CACHE BOOL "" FORCE)
+endif()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../core ${CMAKE_CURRENT_BINARY_DIR}/skid_core)
 
 ##############
@@ -104,3 +111,14 @@ target_link_libraries(${PROJECT_NAME}_imuPreintegration ${catkin_LIBRARIES} ${PC
 add_executable(${PROJECT_NAME}_mapFusion src/mapFusion.cpp)
 add_dependencies(${PROJECT_NAME}_mapFusion ${catkin_EXPORTED_TARGETS} ${PROJECT_NAME}_generate_messages_cpp)
 target_link_libraries(${PROJECT_NAME}_mapFusion ${catkin_LIBRARIES} ${PCL_LIBRARIES} skid_core)
+
+# Per-robot distributed merge (thin ROS wrapper around core/merge's RobotMerge), with SKID_BUILD_MERGE_NODE
+if(SKID_BUILD_MERGE_NODE)
+  find_package(skid_msgs REQUIRED)
+  find_package(skid_rf_sim REQUIRED)
+  add_executable(${PROJECT_NAME}_skidMerge src/skidMergeNode.cpp)
+  target_include_directories(${PROJECT_NAME}_skidMerge PRIVATE ${skid_msgs_INCLUDE_DIRS} ${skid_rf_sim_INCLUDE_DIRS})
+  add_dependencies(${PROJECT_NAME}_skidMerge ${catkin_EXPORTED_TARGETS} ${skid_msgs_EXPORTED_TARGETS}
+    ${skid_rf_sim_EXPORTED_TARGETS})
+  target_link_libraries(${PROJECT_NAME}_skidMerge ${catkin_LIBRARIES} skid_merge)
+endif()

@@ -79,16 +79,23 @@ endif()
 # dumps through the link model. OFF (default) = the build before. Needs SKID_WITH_INLIER, jsoncpp and zlib; at run
 # time the Commerge++ environment of commergepp/setup_env.sh.
 option(SKID_BUILD_REPLAY "Build the skid_replay tool" OFF)
+# Per-robot distributed merge library (src/merge: Commerge++ worker process + SKiD back end glue), shared by the replay
+# and the ROS nodes. OFF (default) = the build before (no skid_merge library); ON with SKID_BUILD_REPLAY. Needs jsoncpp.
+option(SKID_BUILD_MERGE "Build the skid_merge library" OFF)
+if(SKID_BUILD_MERGE OR SKID_BUILD_REPLAY)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(JSONCPP REQUIRED jsoncpp)
+  add_library(skid_merge STATIC src/merge/commergepp_worker.cpp src/merge/robot_merge.cpp src/merge/wire.cpp)
+  target_include_directories(skid_merge PUBLIC ${JSONCPP_INCLUDE_DIRS})
+  target_link_libraries(skid_merge PUBLIC skid_core ${JSONCPP_LIBRARIES})
+endif()
 if(SKID_BUILD_REPLAY)
   if(NOT SKID_WITH_INLIER)
     message(FATAL_ERROR "SKID_BUILD_REPLAY needs SKID_WITH_INLIER=ON")
   endif()
   find_package(ZLIB REQUIRED)
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(JSONCPP REQUIRED jsoncpp)
   add_executable(skid_replay tools/replay/skid_replay.cpp)
-  target_include_directories(skid_replay PRIVATE ${JSONCPP_INCLUDE_DIRS})
-  target_link_libraries(skid_replay PRIVATE skid_core inlier_core ZLIB::ZLIB ${JSONCPP_LIBRARIES})
+  target_link_libraries(skid_replay PRIVATE skid_merge inlier_core ZLIB::ZLIB)
 endif()
 
 # Unit tests (gtest), OFF by default: cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON; run: ctest -j1 (one process per test)
@@ -99,6 +106,10 @@ if(SKID_CORE_BUILD_TESTS)
     test/test_link.cpp)
   target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/test/data")
   target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main tbb pthread)
+  if(TARGET skid_merge)  # the merge library's own tests (wire encoding)
+    target_sources(skid_core_tests PRIVATE test/test_merge_wire.cpp)
+    target_link_libraries(skid_core_tests PRIVATE skid_merge)
+  endif()
   # One process per test (ctest -j1): KISS-Matcher v1.0.2 leaks memory on every registration (~23 MB per call on a
   # 53k-point scan pair; ~7.6 GB over one synthetic pair run, on SKiD-SLAM main too), so tests in one process add up.
   enable_testing()

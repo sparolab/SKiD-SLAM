@@ -1,0 +1,169 @@
+// One robot's distributed merge (ROS-free): its Commerge++ worker (own robot first) and the SKiD back end
+// (MapFusion, matching symmetric) above it, with the glue between them moved unchanged from
+// tools/replay/skid_replay.cpp. The offline replay and the ROS nodes both drive it; everything that goes to a
+// teammate leaves through the Outbox, everything from a teammate comes in through receive().
+//
+// Per robot:
+//   - the worker gets the robot's own keyframes and anchor levels, and what reached the robot over the link:
+//     teammates' keyframes (InLiER++ PROTOCOL v1 payload + the anchor level the teammate measured) and, for guided
+//     registration, the teammates' scans it asked for.
+//   - backend on: a join of the worker that involves the robot (pairwise T) is its estimate of the teammate's frame
+//     (addPairwiseEstimate); estimates are shared over the link (addRobotTransform) and the robot-frame graph
+//     combines them; map_transform is the frame the robot publishes (fleet[0] anchors the frames).
+//   - backend full (SKiD back end): every Commerge++ registration that involves the robot (cross event) goes to
+//     SKiD's PCM (addInterRobotLoop) -> frame transform -> frame-transform graph; joins are logged, not used.
+//   - backend off: no estimates are shared (each robot's frames come from its own worker's joins only).
+// Outputs in out_dir: events_<robot>.jsonl, fusion_<robot>.jsonl, and with graph_log graph_<robot>.jsonl.
+#pragma once
+
+#include <json/json.h>
+
+#include <cstdint>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <Eigen/Core>
+
+#include "skid_slam/core/map_fusion.hpp"
+#include "skid_slam/link/link_model.hpp"
+#include "skid_slam/merge/commergepp_worker.hpp"
+
+namespace skid_slam {
+namespace merge {
+
+// ------------------------------------------------------------------------------------------------ messages
+struct KeyframeMsg
+{
+    std::string robot;
+    std::uint64_t id;
+    double stamp;
+    std::vector<std::uint8_t> payload;
+    double level_dbm;
+    Eigen::Matrix4d T_local_sensor = Eigen::Matrix4d::Identity();  // also in the payload; kept for the graph log
+    std::string local_map_frame;  // the sender's local map frame name (ROS nodes; empty in the replay)
+};
+struct ScanRequestMsg
+{
+    std::uint64_t keyframe;
+};
+struct ScanResponseMsg
+{
+    std::uint64_t keyframe;
+    const std::vector<Eigen::Vector3f>* points;  // nullptr: not there
+    std::shared_ptr<const std::vector<Eigen::Vector3f>> owned;  // optional storage behind points
+};
+struct TransformMsg
+{
+    std::string publisher, child;  // fusion names
+    Pose6D T_child_publisher;
+};
+
+// wire sizes as the replay counted them
+inline std::uint64_t keyframeBytes(const KeyframeMsg& k, const std::string& anchor_id)
+{
+    return k.payload.size() + 9 + 25 + anchor_id.size();  // payload + robot index + stamp + an R record
+}
+constexpr std::uint64_t kScanRequestBytes = 8 + 8 + 4;
+inline std::uint64_t scanResponseBytes(const std::vector<Eigen::Vector3f>* pts)
+{
+    return 8 + 4 + 1 + (pts ? 12 * pts->size() : 0);
+}
+constexpr std::uint64_t kTransformBytes = 6 * 8 + 16;
+
+// ------------------------------------------------------------------------------------------------ pose helpers
+Pose6D toPose6D(const Eigen::Matrix4d& T);
+Eigen::Matrix4d toMatrix(const Pose6D& p);
+Json::Value poseJson(const Pose6D& p);
+Json::Value matrixJson(const Eigen::Matrix4d& M);
+
+struct MergeOptions
+{
+    WorkerOptions worker;
+    std::string out_dir;
+    std::string anchor_id = "anchor_1";
+    double level_1m = 0;          // anchor level at 1 m (dBm), with worker.rssi
+    double scan_timeout_s = 15.0;  // a scan asked of a teammate and not answered by then is missing
+    bool backend = true;           // SKiD back end on (default; off = no transform messages)
+    bool full = false;             // SKiD PCM over every registration (default off = joins as estimates)
+    bool graph_log = false;        // graph_<robot>.jsonl (default off = no graph file, results alike)
+    // full: standard deviations of a loop's rotation and translation in the frame-transform fit (default 0.01 rad and
+    // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
+    double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
+};
+
+class RobotMerge
+{
+public:
+    struct Outbox
+    {
+        std::function<void(const std::string& to, const std::string& type, std::uint64_t bytes, double t,
+                           std::shared_ptr<const void> payload)> send;
+        std::function<void(const std::string& type, std::uint64_t bytes, double t, std::shared_ptr<const void> payload)>
+            broadcast;
+    };
+    // The robot's own scan of keyframe k, handed to done (nullptr: not there). done may be called at once (replay)
+    // or later (ROS: after the keyframe node answered).
+    using OwnScan = std::function<void(std::uint64_t k, std::function<void(const std::vector<Eigen::Vector3f>*)> done)>;
+
+    // fleet: all robots in order (fleet[0] anchors the frames); id: this robot
+    RobotMerge(const MergeOptions& o, const std::vector<std::string>& fleet, const std::string& id, Outbox outbox,
+               OwnScan own_scan);
+    ~RobotMerge();
+
+    const std::string& id() const { return id_; }
+    const std::string& fusionName() const { return fusion_name_; }
+    std::string robotOfFusion(const std::string& fusion_name) const { return robot_of_fusion_.at(fusion_name); }
+
+    // the robot's own keyframe at t with the anchor level it measured; it is also broadcast to the teammates
+    void ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& T_local_sensor,
+                     const std::vector<std::uint8_t>& payload, double level_dbm);
+    // a message a teammate sent (keyframe, scan_request, scan_response, transform), delivered at `at`
+    void receive(const link::Message& m, double at);
+    // scans asked of a teammate and not answered within scan_timeout_s: missing
+    void timeouts(double t);
+    // end of the run: the worker finishes, its last events are processed
+    void finish(double t);
+
+    // the robot-frame graph after the last optimization, in this robot's frame (empty before the first)
+    const std::map<std::string, Eigen::Matrix4d>& frames() const { return frames_; }
+    // local map frame names last received from each robot's keyframes (own: set by the caller)
+    std::map<std::string, std::string> local_map_frames;
+    // the number of robot-frame graph optimizations so far (changes whenever frames() may have)
+    std::uint64_t frameUpdates() const { return frame_updates_; }
+
+private:
+    void sync(double t);
+    void graphNode(const std::string& owner, std::uint64_t k, double t);
+    void graphLoops(const Json::Value& e, double t);
+    void onFrameGraph(const MapFusion::FrameGraph& g);
+
+    MergeOptions o_;
+    std::vector<std::string> fleet_;
+    std::string id_, fusion_name_;
+    std::map<std::string, std::string> robot_of_fusion_, fusion_of_robot_;
+    Outbox outbox_;
+    OwnScan own_scan_;
+    double now_ = 0;
+    std::unique_ptr<CommergeppWorker> worker_;
+    std::unique_ptr<MapFusion> fusion_;
+    std::ofstream fusion_log_, graph_log_;
+    std::map<std::pair<std::string, std::uint64_t>, Eigen::Matrix4d> local_pose_;  // keyframes held
+    std::map<std::string, std::uint64_t> last_node_;  // owner -> last keyframe held (odometry edges)
+    // graph log: held keyframes -> pose in this robot's frame last written (none before the first frames)
+    std::map<std::pair<std::string, std::uint64_t>, std::optional<Eigen::Matrix4d>> node_map_;
+    std::map<std::string, std::vector<int>> loop_cross_;  // full: teammate -> cross ids of its loops, in order
+    // guided registration: scans asked of teammates, (owner, keyframe) -> time asked
+    std::map<std::pair<std::string, std::uint64_t>, double> asked_;
+    std::map<std::string, Eigen::Matrix4d> frames_;
+    bool collecting_own_scans_ = false;
+    std::uint64_t frame_updates_ = 0;
+};
+
+}  // namespace merge
+}  // namespace skid_slam

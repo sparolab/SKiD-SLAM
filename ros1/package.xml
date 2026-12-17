@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<package format="2">
+<package format="3">
   <name>skid_slam</name>
   <version>1.0.0</version>
   <description>SKiD-SLAM: Robust, lightweight, and distributed multi-robot LiDAR SLAM</description>
@@ -23,6 +23,9 @@
   <depend>visualization_msgs</depend>
   <depend>libpcl-all-dev</depend>
   <depend>gtsam</depend>
+  <!-- only for the skid_merge node (cmake -DSKID_BUILD_MERGE_NODE=ON with SKID_MERGE_NODE=ON in the environment) -->
+  <depend condition="$SKID_MERGE_NODE == ON">skid_msgs</depend>
+  <depend condition="$SKID_MERGE_NODE == ON">skid_rf_sim</depend>
 
   <build_depend>message_generation</build_depend>
   <build_export_depend>message_runtime</build_export_depend>

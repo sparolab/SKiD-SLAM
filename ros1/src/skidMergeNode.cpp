@@ -1,0 +1,415 @@
+// skid_merge: one robot's distributed merge as a ROS 1 node. A thin wrapper: all merge, link-facing and back-end
+// logic is core/'s skid_slam::merge::RobotMerge (the class the offline replay drives); this file only maps topics.
+//
+// Robot-local, in the robot's namespace /<robot> (robot1, robot2, ...):
+//   in   commergepp/uplink (std_msgs/UInt8MultiArray)        keyframes as InLiER++ PROTOCOL v1 payloads (keyframe node)
+//   in   commergepp/descriptors_out (skid_msgs/CommergeDescriptor)  their stamp, local sensor pose and map frame
+//   out  skid/scan_req (skid_msgs/CommergeScanRequest)       own dense scans the worker asks for (keyframe node)
+//   in   skid/scan_resp (skid_msgs/CommergeScanResponse)
+//   in   /sionna_observation/links (skid_rf_sim/SionnaLinkObservation; ~rf_config + "/links"), sim side: this
+//        robot's own radio measurement of the fixed anchor ~anchor_id (rx = this robot, VALID, a distance-only
+//        backend), the last one before each keyframe goes with it to the worker's RSSI gate (~rssi, default on),
+//        instantaneous simulated_rx_power_dbm as the central server used it; level at 1 m from the rf_sim params
+//   out  skid/map_merge/state (skid_msgs/CommergeMapMergeState, latched)  anchor = this robot,
+//        transforms_common_from_local[i] = T(<robot>/map <- aligned_robots[i]/map)
+// Cross-robot (bytes of core/merge/wire.hpp in std_msgs/UInt8MultiArray; the link relay forwards them unparsed):
+//   out  skid/out/{keyframe, transform}  (broadcast), skid/out/scan_req_to_<b>, skid/out/scan_resp_to_<b>
+//   in   skid/link/<mate>/{keyframe, transform, scan_req_to_<robot>, scan_resp_to_<robot>}
+#include <ros/ros.h>
+#include <sensor_msgs/point_cloud2_iterator.h>
+#include <skid_msgs/CommergeDescriptor.h>
+#include <skid_msgs/CommergeMapMergeState.h>
+#include <skid_msgs/CommergeScanRequest.h>
+#include <skid_msgs/CommergeScanResponse.h>
+#include <skid_rf_sim/SionnaLinkObservation.h>
+#include <std_msgs/UInt8MultiArray.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <Eigen/Geometry>
+
+#include "skid_slam/link/link_model.hpp"
+#include "skid_slam/merge/robot_merge.hpp"
+#include "skid_slam/merge/wire.hpp"
+
+namespace {
+
+using Bytes = std::vector<std::uint8_t>;
+namespace merge = skid_slam::merge;
+
+std::vector<std::string> split(const std::string& s, char c)
+{
+    std::vector<std::string> out;
+    std::stringstream in(s);
+    std::string item;
+    while (std::getline(in, item, c))
+        if (!item.empty()) out.push_back(item);
+    return out;
+}
+
+Eigen::Matrix4d poseMatrix(const geometry_msgs::Pose& p)
+{
+    Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
+    T.topLeftCorner<3, 3>() =
+        Eigen::Quaterniond(p.orientation.w, p.orientation.x, p.orientation.y, p.orientation.z).normalized().toRotationMatrix();
+    T(0, 3) = p.position.x; T(1, 3) = p.position.y; T(2, 3) = p.position.z;
+    return T;
+}
+
+geometry_msgs::Transform transformMsg(const Eigen::Matrix4d& T)
+{
+    geometry_msgs::Transform m;
+    m.translation.x = T(0, 3); m.translation.y = T(1, 3); m.translation.z = T(2, 3);
+    const Eigen::Quaterniond q(Eigen::Matrix3d(T.topLeftCorner<3, 3>()));
+    m.rotation.x = q.x(); m.rotation.y = q.y(); m.rotation.z = q.z(); m.rotation.w = q.w();
+    return m;
+}
+
+std::vector<Eigen::Vector3f> cloudPoints(const sensor_msgs::PointCloud2& c)
+{
+    std::vector<Eigen::Vector3f> out;
+    out.reserve(c.width * c.height);
+    sensor_msgs::PointCloud2ConstIterator<float> x(c, "x"), y(c, "y"), z(c, "z");
+    for (; x != x.end(); ++x, ++y, ++z) out.emplace_back(*x, *y, *z);
+    return out;
+}
+
+std_msgs::UInt8MultiArray bytesMsg(Bytes b)
+{
+    std_msgs::UInt8MultiArray m;
+    m.data = std::move(b);
+    return m;
+}
+
+class SkidMergeNode
+{
+public:
+    SkidMergeNode(ros::NodeHandle& nh, ros::NodeHandle& pnh) : nh_(nh)
+    {
+        robot_ = pnh.param<std::string>("robot", "robot1");
+        fleet_ = split(pnh.param<std::string>("fleet", "robot1,robot2,robot3"), ',');
+        std::string backend = pnh.param<std::string>("backend", "on");  // on (default) | full | off
+        if (backend != "on" && backend != "full" && backend != "off")
+            throw std::invalid_argument("~backend must be on, full or off");
+        merge::MergeOptions o;
+        o.backend = backend != "off";
+        o.full = backend == "full";
+        o.out_dir = pnh.param<std::string>("out_dir", "/tmp/skid_merge_" + robot_);
+        std::filesystem::create_directories(o.out_dir);
+        o.worker.python = pnh.param<std::string>("python", o.worker.python);
+        o.worker.worker = pnh.param<std::string>("worker", "");
+        o.worker.config = pnh.param<std::string>("config", "");
+        if (o.worker.worker.empty() || o.worker.config.empty())
+            throw std::invalid_argument("~worker (commergepp_worker.py) and ~config (its yaml) are required");
+        o.worker.guided = pnh.param<bool>("guided", true);
+        o.worker.hold = pnh.param<std::string>("hold", o.worker.hold);
+        o.worker.guided_max_error = pnh.param<double>("guided_max_error", o.worker.guided_max_error);
+        o.worker.guided_reach_m = pnh.param<double>("guided_reach_m", o.worker.guided_reach_m);
+        rf_config_ = pnh.param<std::string>("rf_config", "/sionna_observation");
+        rssi_models_ = pnh.param<std::vector<std::string>>("rssi_models", {"distance_only"});
+        o.worker.rssi = pnh.param<bool>("rssi", true);  // the worker's RSSI gate (default on, as in M2)
+        o.worker.rssi_sigma_db = pnh.param<double>("rssi_sigma_db", o.worker.rssi_sigma_db);
+        o.worker.rssi_reach_m = pnh.param<double>("rssi_reach_m", o.worker.rssi_reach_m);
+        o.worker.rssi_margin_m = pnh.param<double>("rssi_margin_m", o.worker.rssi_margin_m);
+        o.worker.rssi_floor_dbm = pnh.param<double>("rssi_floor_dbm", o.worker.rssi_floor_dbm);
+        o.anchor_id = pnh.param<std::string>("anchor_id", o.anchor_id);
+        anchor_id_ = o.anchor_id;
+        // level at 1 m: free space at the rf_sim's frequency and the anchor's power (as the central server)
+        double frequency = 2.412e9, power = 12.0;
+        nh_.getParam(rf_config_ + "/frequency_hz", frequency);
+        nh_.getParam(rf_config_ + "/radios/" + o.anchor_id + "/tx_power_dbm", power);
+        o.level_1m = skid_slam::link::freeSpaceRssiDbm(1.0, frequency, power);
+        o.scan_timeout_s = pnh.param<double>("scan_timeout_s", o.scan_timeout_s);
+        o.graph_log = pnh.param<bool>("graph_log", false);
+        o.loop_rot_sigma_rad = pnh.param<double>("loop_rot_sigma_rad", o.loop_rot_sigma_rad);
+        o.loop_trans_sigma_m = pnh.param<double>("loop_trans_sigma_m", o.loop_trans_sigma_m);
+        own_scan_timeout_s_ = o.scan_timeout_s;
+        rssi_ = o.worker.rssi;
+
+        const std::string ns = "/" + robot_;
+        for (const auto& mate : fleet_) {
+            if (mate == robot_)
+                continue;
+            out_[  "scan_req_to_" + mate] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/scan_req_to_" + mate, 50);
+            out_["scan_resp_to_" + mate] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/scan_resp_to_" + mate, 50);
+        }
+        out_["keyframe"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/keyframe", 200);
+        out_["transform"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/transform", 50);
+        scan_req_ = nh_.advertise<skid_msgs::CommergeScanRequest>(ns + "/skid/scan_req", 50);
+        state_ = nh_.advertise<skid_msgs::CommergeMapMergeState>(ns + "/skid/map_merge/state", 1, true);
+
+        merge::RobotMerge::Outbox outbox;
+        outbox.send = [this](const std::string& to, const std::string& type, std::uint64_t, double,
+                             std::shared_ptr<const void> payload) { send(to, type, payload); };
+        outbox.broadcast = [this](const std::string& type, std::uint64_t, double, std::shared_ptr<const void> payload) {
+            send("", type, payload);
+        };
+        auto own_scan = [this](std::uint64_t k, std::function<void(const std::vector<Eigen::Vector3f>*)> done) {
+            askOwnScan(k, std::move(done));
+        };
+        merge_ = std::make_unique<merge::RobotMerge>(o, fleet_, robot_, outbox, own_scan);
+        ROS_INFO("[skid_merge %s] fleet %s, backend %s, output %s", robot_.c_str(),
+                 pnh.param<std::string>("fleet", "robot1,robot2,robot3").c_str(), backend.c_str(), o.out_dir.c_str());
+
+        subs_.push_back(nh_.subscribe(ns + "/commergepp/uplink", 400, &SkidMergeNode::uplink, this));
+        subs_.push_back(nh_.subscribe(ns + "/commergepp/descriptors_out", 400, &SkidMergeNode::descriptor, this));
+        subs_.push_back(nh_.subscribe(ns + "/skid/scan_resp", 50, &SkidMergeNode::scanResponse, this));
+        if (o.worker.rssi)
+            subs_.push_back(nh_.subscribe(rf_config_ + "/links", 600, &SkidMergeNode::link, this));
+        for (const auto& mate : fleet_) {
+            if (mate == robot_)
+                continue;
+            for (const std::string name : {"keyframe", "transform", "scan_req_to_" + robot_, "scan_resp_to_" + robot_}) {
+                const std::string type = name == "keyframe" ? "keyframe" : name == "transform" ? "transform"
+                                       : name.rfind("scan_req", 0) == 0 ? "scan_request" : "scan_response";
+                subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(
+                    ns + "/skid/link/" + mate + "/" + name, 200,
+                    [this, mate, type](const std_msgs::UInt8MultiArray::ConstPtr& m) { inbox(mate, type, m->data); }));
+            }
+        }
+        timer_ = nh_.createTimer(ros::Duration(1.0), [this](const ros::TimerEvent&) { tick(); });
+        publishState();
+    }
+
+    ~SkidMergeNode()
+    {
+        if (merge_)
+            merge_->finish(now());
+    }
+
+private:
+    static double now() { return ros::Time::now().toSec(); }
+
+    // ---- own keyframes: the payload and its descriptor are joined by keyframe id (either may come first)
+    void uplink(const std_msgs::UInt8MultiArray::ConstPtr& m)
+    {
+        std::uint64_t id;
+        try {
+            id = merge::wire::payloadKeyframeId(m->data);
+        } catch (const std::exception&) {
+            ROS_WARN_THROTTLE(5, "[skid_merge %s] uplink payload without a keyframe id", robot_.c_str());
+            return;
+        }
+        payloads_[id] = m->data;
+        take(id);
+    }
+    void descriptor(const skid_msgs::CommergeDescriptor::ConstPtr& d)
+    {
+        if (d->robot_id != robot_)
+            return;
+        descriptors_[d->keyframe_id] = d;
+        take(d->keyframe_id);
+    }
+    void take(std::uint64_t id)
+    {
+        const auto p = payloads_.find(id);
+        const auto d = descriptors_.find(id);
+        if (p == payloads_.end() || d == descriptors_.end())
+            return;
+        if (!d->second->local_map_frame.empty())
+            merge_->local_map_frames[robot_] = d->second->local_map_frame;
+        if (rssi_ && !have_level_)
+            ROS_WARN_THROTTLE(10, "[skid_merge %s] no anchor level yet: keyframe sent with %.1f dBm", robot_.c_str(),
+                              level_dbm_);
+        run([&] {
+            merge_->ownKeyframe(d->second->source_stamp.toSec(), id, poseMatrix(d->second->local_sensor_pose), p->second,
+                                level_dbm_);
+        });
+        payloads_.erase(p);
+        // the descriptor is kept: a teammate's guided registration may ask for this keyframe's scan later
+        while (payloads_.size() > 256) payloads_.erase(payloads_.begin());
+    }
+    void link(const skid_rf_sim::SionnaLinkObservation::ConstPtr& m)
+    {
+        if (m->rx_id != robot_ || m->tx_id != anchor_id_ || m->tx_source_type != "fixed_anchor" || m->status != "VALID")
+            return;
+        if (std::find(rssi_models_.begin(), rssi_models_.end(), m->backend) == rssi_models_.end()) {
+            ROS_WARN_ONCE("[skid_merge %s] anchor levels of backend %s are not a function of distance: not used",
+                          robot_.c_str(), m->backend.c_str());
+            return;
+        }
+        level_dbm_ = m->simulated_rx_power_dbm;
+        have_level_ = true;
+    }
+
+    // ---- own dense scans, from the keyframe node's scan cache
+    void askOwnScan(std::uint64_t k, std::function<void(const std::vector<Eigen::Vector3f>*)> done)
+    {
+        const auto d = descriptors_.find(k);
+        if (d == descriptors_.end()) {
+            done(nullptr);
+            return;
+        }
+        skid_msgs::CommergeScanRequest q;
+        q.header.stamp = ros::Time::now();
+        q.header.frame_id = d->second->local_map_frame;
+        q.request_id = next_request_++;
+        q.target_robot_id = robot_;
+        q.target_keyframe_id = k;
+        q.target_source_stamp = d->second->source_stamp;
+        q.target_map_frame = d->second->local_map_frame;
+        q.target_sensor_frame = d->second->sensor_frame;
+        q.target_origin_epoch = d->second->origin_epoch;
+        q.target_pose_reference_mode = d->second->pose_reference_mode;
+        own_scans_[q.request_id] = {now(), std::move(done)};
+        scan_req_.publish(q);
+    }
+    void scanResponse(const skid_msgs::CommergeScanResponse::ConstPtr& m)
+    {
+        const auto it = own_scans_.find(m->request_id);
+        if (it == own_scans_.end() || m->robot_id != robot_)
+            return;
+        auto done = std::move(it->second.second);
+        own_scans_.erase(it);
+        if (!m->available) {
+            run([&] { done(nullptr); });
+            return;
+        }
+        const auto pts = cloudPoints(m->cloud);
+        run([&] { done(&pts); });
+    }
+
+    // ---- the link
+    void send(const std::string& to, const std::string& type, const std::shared_ptr<const void>& payload)
+    {
+        Bytes b;
+        std::string name;
+        if (type == "keyframe") {
+            b = merge::wire::encode(*std::static_pointer_cast<const merge::KeyframeMsg>(payload));
+            name = "keyframe";
+        } else if (type == "transform") {
+            b = merge::wire::encode(*std::static_pointer_cast<const merge::TransformMsg>(payload));
+            name = "transform";
+        } else if (type == "scan_request") {
+            b = merge::wire::encode(*std::static_pointer_cast<const merge::ScanRequestMsg>(payload));
+            name = "scan_req_to_" + to;
+        } else if (type == "scan_response") {
+            b = merge::wire::encode(*std::static_pointer_cast<const merge::ScanResponseMsg>(payload));
+            name = "scan_resp_to_" + to;
+        } else {
+            ROS_ERROR("[skid_merge %s] no outbox topic for %s", robot_.c_str(), type.c_str());
+            return;
+        }
+        const auto pub = out_.find(name);
+        if (pub == out_.end()) {
+            ROS_ERROR("[skid_merge %s] no outbox topic %s", robot_.c_str(), name.c_str());
+            return;
+        }
+        pub->second.publish(bytesMsg(std::move(b)));
+    }
+    void inbox(const std::string& from, const std::string& type, const Bytes& data)
+    {
+        skid_slam::link::Message m;
+        m.from = from;
+        m.to = robot_;
+        m.type = type;
+        m.bytes = data.size();
+        try {
+            if (type == "keyframe") m.payload = merge::wire::decodeKeyframe(data);
+            else if (type == "transform") m.payload = merge::wire::decodeTransform(data);
+            else if (type == "scan_request") m.payload = merge::wire::decodeScanRequest(data);
+            else m.payload = merge::wire::decodeScanResponse(data);
+        } catch (const std::exception& e) {
+            ROS_WARN("[skid_merge %s] %s from %s dropped: %s", robot_.c_str(), type.c_str(), from.c_str(), e.what());
+            return;
+        }
+        const double t = now();
+        m.sent = t;
+        run([&] { merge_->receive(m, t); });
+    }
+
+    // ---- once a second: scans that did not come back, the state
+    void tick()
+    {
+        const double t = now();
+        for (auto it = own_scans_.begin(); it != own_scans_.end();) {
+            if (t - it->second.first > own_scan_timeout_s_) {
+                auto done = std::move(it->second.second);
+                it = own_scans_.erase(it);
+                run([&] { done(nullptr); });
+            } else ++it;
+        }
+        run([&] { merge_->timeouts(t); });
+    }
+
+    // every call into the merge, then the state if the robot-frame graph changed
+    template <typename F>
+    void run(F&& f)
+    {
+        try {
+            f();
+        } catch (const std::exception& e) {
+            ROS_FATAL("[skid_merge %s] %s", robot_.c_str(), e.what());
+            ros::shutdown();
+            return;
+        }
+        if (merge_->frameUpdates() != state_updates_)
+            publishState();
+    }
+
+    void publishState()
+    {
+        state_updates_ = merge_->frameUpdates();
+        skid_msgs::CommergeMapMergeState s;
+        s.header.stamp = ros::Time::now();
+        const auto own_frame = merge_->local_map_frames.find(robot_);
+        s.header.frame_id = own_frame != merge_->local_map_frames.end() ? own_frame->second : robot_ + "/map";
+        s.anchor_robot = robot_;
+        auto add = [&](const std::string& r, const Eigen::Matrix4d& T) {
+            const auto f = merge_->local_map_frames.find(r);
+            s.aligned_robots.push_back(r);
+            s.pose_reference_modes.push_back("");
+            s.origin_epochs.push_back(0);
+            s.origin_source_stamps.push_back(ros::Time());
+            s.local_map_frames.push_back(f != merge_->local_map_frames.end() ? f->second : r + "/map");
+            s.transforms_common_from_local.push_back(transformMsg(T));
+        };
+        add(robot_, Eigen::Matrix4d::Identity());
+        for (const auto& [r, T] : merge_->frames())
+            if (r != robot_)
+                add(r, T);
+        s.accepted_alignment_count = s.aligned_robots.size() - 1;
+        s.rejected_alignment_count = 0;
+        s.all_configured_robots_aligned = s.aligned_robots.size() == fleet_.size();
+        s.implementation_source = "skid_merge";
+        state_.publish(s);
+    }
+
+    ros::NodeHandle& nh_;
+    std::string robot_, rf_config_, anchor_id_;
+    std::vector<std::string> rssi_models_;
+    bool rssi_ = true, have_level_ = false;
+    std::vector<std::string> fleet_;
+    std::unique_ptr<merge::RobotMerge> merge_;
+    std::map<std::string, ros::Publisher> out_;
+    ros::Publisher scan_req_, state_;
+    std::vector<ros::Subscriber> subs_;
+    ros::Timer timer_;
+    std::map<std::uint64_t, Bytes> payloads_;
+    std::map<std::uint64_t, skid_msgs::CommergeDescriptor::ConstPtr> descriptors_;
+    std::map<std::uint64_t, std::pair<double, std::function<void(const std::vector<Eigen::Vector3f>*)>>> own_scans_;
+    std::uint64_t next_request_ = 1, state_updates_ = ~0ull;
+    double level_dbm_ = 0, own_scan_timeout_s_ = 15.0;
+};
+
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    ros::init(argc, argv, "skid_merge");
+    ros::NodeHandle nh, pnh("~");
+    try {
+        SkidMergeNode node(nh, pnh);
+        ros::spin();
+    } catch (const std::exception& e) {
+        ROS_FATAL("[skid_merge] %s", e.what());
+        return 1;
+    }
+    return 0;
+}

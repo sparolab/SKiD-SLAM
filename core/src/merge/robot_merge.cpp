@@ -1,0 +1,435 @@
+#include "skid_slam/merge/robot_merge.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+#include <Eigen/Geometry>
+
+namespace skid_slam {
+namespace merge {
+
+Json::Value matrixJson(const Eigen::Matrix4d& M)
+{
+    Json::Value out(Json::arrayValue);
+    for (int i = 0; i < 4; ++i) {
+        Json::Value row(Json::arrayValue);
+        for (int j = 0; j < 4; ++j) row.append(M(i, j));
+        out.append(row);
+    }
+    return out;
+}
+
+Pose6D toPose6D(const Eigen::Matrix4d& T)
+{
+    Pose6D p;
+    const Eigen::Matrix3d R = T.topLeftCorner<3, 3>();
+    p.x = T(0, 3); p.y = T(1, 3); p.z = T(2, 3);
+    p.roll = std::atan2(R(2, 1), R(2, 2));
+    p.pitch = std::asin(std::clamp(-R(2, 0), -1.0, 1.0));
+    p.yaw = std::atan2(R(1, 0), R(0, 0));
+    return p;
+}
+
+Eigen::Matrix4d toMatrix(const Pose6D& p)
+{
+    Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
+    T.topLeftCorner<3, 3>() = (Eigen::AngleAxisd(p.yaw, Eigen::Vector3d::UnitZ())
+                               * Eigen::AngleAxisd(p.pitch, Eigen::Vector3d::UnitY())
+                               * Eigen::AngleAxisd(p.roll, Eigen::Vector3d::UnitX())).toRotationMatrix();
+    T(0, 3) = p.x; T(1, 3) = p.y; T(2, 3) = p.z;
+    return T;
+}
+
+Json::Value poseJson(const Pose6D& p)
+{
+    Json::Value v(Json::arrayValue);
+    for (double x : {p.x, p.y, p.z, p.roll, p.pitch, p.yaw}) v.append(x);
+    return v;
+}
+
+namespace {
+Eigen::Matrix4d matrixOf(const Json::Value& e, const char* key)
+{
+    Eigen::Matrix4d X;
+    for (int i = 0; i < 4; ++i)
+        for (int j = 0; j < 4; ++j) X(i, j) = e[key][i][j].asDouble();
+    return X;
+}
+}  // namespace
+
+RobotMerge::RobotMerge(const MergeOptions& o, const std::vector<std::string>& fleet, const std::string& id,
+                       Outbox outbox, OwnScan own_scan)
+    : o_(o), fleet_(fleet), id_(id), outbox_(std::move(outbox)), own_scan_(std::move(own_scan))
+{
+    const auto self = std::find(fleet_.begin(), fleet_.end(), id_);
+    if (self == fleet_.end())
+        throw std::invalid_argument("robot " + id_ + " is not in the fleet");
+    for (size_t i = 0; i < fleet_.size(); ++i) {
+        const std::string f = "r" + std::to_string(i);  // robot number i: fleet[0] anchors the frames
+        robot_of_fusion_[f] = fleet_[i];
+        fusion_of_robot_[fleet_[i]] = f;
+    }
+    fusion_name_ = fusion_of_robot_.at(id_);
+
+    std::vector<std::string> order{id_};
+    for (const auto& r : fleet_)
+        if (r != id_) order.push_back(r);
+    WorkerOptions w = o_.worker;
+    if (o_.full)
+        w.crosses = true;
+    worker_ = std::make_unique<CommergeppWorker>(w, order, o_.out_dir + "/events_" + id_ + ".jsonl");
+    fusion_log_.open(o_.out_dir + "/fusion_" + id_ + ".jsonl");
+    if (o_.graph_log)
+        graph_log_.open(o_.out_dir + "/graph_" + id_ + ".jsonl");
+
+    MapFusionConfig cfg;
+    cfg.robot_id = fusion_name_;
+    cfg.robot_initial = "r0";
+    cfg.matching = "symmetric";
+    cfg.pcm_matrix_dir = o_.out_dir;
+    MapFusion::Callbacks cb;
+    cb.map_transform = [this](const Pose6D& p) {
+        Json::Value v;
+        v["event"] = "map_transform";
+        v["replay_time"] = now_;
+        v["T_map_odom"] = poseJson(p);
+        fusion_log_ << json(v) << "\n";
+    };
+    cb.robot_transform = [this](const std::string& other, const Pose6D& p) {
+        Json::Value v;
+        v["event"] = "estimate";
+        v["replay_time"] = now_;
+        v["other"] = robot_of_fusion_.at(other);
+        v["T_other_this"] = poseJson(p);
+        fusion_log_ << json(v) << "\n";
+        auto m = std::make_shared<TransformMsg>(TransformMsg{fusion_name_, other, p});
+        if (o_.backend)
+            outbox_.broadcast("transform", kTransformBytes, now_, m);
+    };
+    cb.log = [this](bool debug, const std::string& text) {
+        if (debug) return;
+        Json::Value v;
+        v["event"] = "log";
+        v["replay_time"] = now_;
+        v["text"] = text;
+        fusion_log_ << json(v) << "\n";
+    };
+    // the robot-frame graph after each optimization: a "frames" line in fusion_<robot>.jsonl (always; a few per
+    // run), with graph_log also in graph_<robot>.jsonl plus node_update records
+    cb.frame_graph = [this](const MapFusion::FrameGraph& g) { onFrameGraph(g); };
+    fusion_ = std::make_unique<MapFusion>(cfg, cb);
+}
+
+RobotMerge::~RobotMerge() = default;
+
+void RobotMerge::onFrameGraph(const MapFusion::FrameGraph& g)
+{
+    // robot frames in this robot's frame (MapFusion's are in robot 0's), edges as factors
+    const int own = fusion_name_.back() - '0';
+    if (!g.frames.count(own))
+        return;
+    const Eigen::Matrix4d inv_own = toMatrix(g.frames.at(own)).inverse();
+    Json::Value v;
+    v["type"] = "frames";
+    v["replay_time"] = now_;
+    for (const auto& [n, p] : g.frames)
+        v["frames"][robot_of_fusion_.at("r" + std::to_string(n))] = poseJson(toPose6D(inv_own * toMatrix(p)));
+    v["edges"] = Json::Value(Json::arrayValue);
+    for (const auto& e : g.edges) {
+        Json::Value x;
+        x["type"] = "robot_frame";
+        x["a"] = robot_of_fusion_.at("r" + std::to_string(e.a));
+        x["b"] = robot_of_fusion_.at("r" + std::to_string(e.b));
+        x["T_a_b"] = poseJson(e.T_a_b);
+        x["own"] = e.own;
+        x["status"] = "accepted";
+        v["edges"].append(x);
+    }
+    v["event"] = "frames";
+    fusion_log_ << json(v) << "\n";
+    std::map<std::string, Eigen::Matrix4d> frame;
+    for (const auto& [n, p] : g.frames)
+        frame[robot_of_fusion_.at("r" + std::to_string(n))] = inv_own * toMatrix(p);
+    frames_ = frame;
+    ++frame_updates_;
+    if (!o_.graph_log)
+        return;
+    v.removeMember("event");
+    graph_log_ << json(v) << "\n";
+    // node_update: the held keyframes whose pose in this robot's frame (owner's frame placed by this optimization x
+    // pose_local) moved > 1 cm since last written (pose_local itself is fixed)
+    for (const auto& [key, last] : node_map_) {
+        const auto f = frame.find(key.first);
+        if (f == frame.end())
+            continue;
+        const Eigen::Matrix4d& L = local_pose_.at(key);
+        const Eigen::Matrix4d P = f->second * L;
+        if (last.has_value() && (P.topRightCorner<3, 1>() - last->topRightCorner<3, 1>()).norm() <= 0.01)
+            continue;
+        node_map_[key] = P;
+        Json::Value u;
+        u["type"] = "node_update";
+        u["replay_time"] = now_;
+        u["id"] = Json::UInt64(key.second);
+        u["owner"] = key.first;
+        u["pose_local"] = matrixJson(L);
+        u["pose_map"] = matrixJson(P);
+        graph_log_ << json(u) << "\n";
+    }
+}
+
+// graph log: a keyframe the robot holds (own or a teammate's), in its owner's local frame; the frames records place
+// every owner's frame in this robot's frame after each optimization
+void RobotMerge::graphNode(const std::string& owner, std::uint64_t k, double t)
+{
+    if (!o_.graph_log)
+        return;
+    const auto it = local_pose_.find({owner, k});
+    if (it == local_pose_.end())
+        return;
+    Json::Value v;
+    v["type"] = "node";
+    v["replay_time"] = t;
+    v["id"] = Json::UInt64(k);
+    v["owner"] = owner;
+    v["own"] = owner == id_;
+    v["pose_local"] = matrixJson(it->second);
+    graph_log_ << json(v) << "\n";
+    const auto last = last_node_.find(owner);
+    if (last != last_node_.end()) {
+        Json::Value e;
+        e["type"] = "edge";
+        e["kind"] = "odometry";
+        e["status"] = "accepted";
+        e["replay_time"] = t;
+        e["from"] = Json::Value(Json::arrayValue);
+        e["from"].append(owner); e["from"].append(Json::UInt64(last->second));
+        e["to"] = Json::Value(Json::arrayValue);
+        e["to"].append(owner); e["to"].append(Json::UInt64(k));
+        graph_log_ << json(e) << "\n";
+    }
+    last_node_[owner] = k;
+    node_map_[{owner, k}] = std::nullopt;
+}
+
+// inter-robot loops from the worker's events: a pair's hypotheses (in the PCM clique: pending until the join, then
+// accepted; out of it: pcm_rejected), RSSI rejections, registrations that did not fit
+void RobotMerge::graphLoops(const Json::Value& e, double t)
+{
+    if (!o_.graph_log)
+        return;
+    const std::string ev = e["event"].asString();
+    auto edge = [&](const Json::Value& h, const std::string& status, const std::string& kind) {
+        Json::Value x;
+        x["type"] = "edge";
+        x["kind"] = kind;
+        x["status"] = status;
+        x["replay_time"] = t;
+        x["from"] = Json::Value(Json::arrayValue);
+        x["from"].append(h["target_robot_id"]); x["from"].append(h["target_keyframe_id"]);
+        x["to"] = Json::Value(Json::arrayValue);
+        x["to"].append(h["source_robot_id"]); x["to"].append(h["source_keyframe_id"]);
+        x["T_target_source"] = h["T"];
+        x["fit"] = h["fit"];
+        graph_log_ << json(x) << "\n";
+    };
+    if (ev == "pair" || ev == "join") {
+        std::set<int> clique;
+        if (ev == "pair")
+            for (const auto& c : e["clique"]) clique.insert(c.asInt());
+        int i = 0;
+        for (const auto& h : e["hypotheses"]) {
+            const bool in = ev == "join" || clique.count(i);
+            edge(h, ev == "join" ? "accepted" : in ? "pending" : "pcm_rejected", "inter_robot_loop");
+            ++i;
+        }
+    } else if (ev == "rssi_rejected") {
+        edge(e, "rssi_rejected", "inter_robot_loop");
+    } else if (ev == "region") {
+        for (const auto& h : e["registrations"])
+            if (!h["hypothesis"].asBool())
+                edge(h, h.get("rssi_rejected", false).asBool() ? "rssi_rejected" : "fit_rejected", "inter_robot_loop");
+    }
+}
+
+// the worker's events: joins / crosses go to MapFusion, scans it wants are served (own) or asked over the link
+void RobotMerge::sync(double t)
+{
+    for (const auto& e : worker_->sync(t)) {
+        const std::string ev = e["event"].asString();
+        graphLoops(e, t);
+        if (ev == "join") {
+            // T = T_target_source of the joined pair (the worker's pose graph after the join)
+            const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
+            if (!fusion_of_robot_.count(target) || !fusion_of_robot_.count(source) || target == source)
+                continue;
+            const Eigen::Matrix4d T = matrixOf(e, "T");
+            now_ = t;
+            if (o_.full)
+                continue;  // full: the frame transform comes from SKiD's PCM over the crosses
+            if (source == id_)
+                fusion_->addPairwiseEstimate(fusion_of_robot_.at(target), toPose6D(T));
+            else if (target == id_)
+                fusion_->addPairwiseEstimate(fusion_of_robot_.at(source), toPose6D(T.inverse()));
+            else  // two teammates joined in this robot's worker: kept here, not shared (only own estimates are)
+                fusion_->addRobotTransform(fusion_of_robot_.at(source), fusion_of_robot_.at(target), toPose6D(T));
+        } else if (ev == "cross" && o_.full) {
+            const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
+            const bool own_target = target == id_, own_source = source == id_;
+            if (own_target == own_source || !fusion_of_robot_.count(target) || !fusion_of_robot_.count(source))
+                continue;  // a cross between two teammates: Commerge++'s, not this robot's loop
+            const Eigen::Matrix4d T = matrixOf(e, "T");  // target kf <- source kf
+            MapFusion::InterRobotLoop l;
+            l.other = fusion_of_robot_.at(own_target ? source : target);
+            l.own_index = (own_target ? e["target_keyframe_id"] : e["source_keyframe_id"]).asInt();
+            l.other_index = (own_target ? e["source_keyframe_id"] : e["target_keyframe_id"]).asInt();
+            l.own_pose = toPose6D(own_target ? matrixOf(e, "X_target") : matrixOf(e, "X_source"));
+            l.other_pose = toPose6D(own_target ? matrixOf(e, "X_source") : matrixOf(e, "X_target"));
+            l.T_otherkf_ownkf = toPose6D(own_target ? Eigen::Matrix4d(T.inverse()) : T);
+            l.noise_variance = 0.01f;  // every cross alike (Commerge++ weighs them alike above its fit floor)
+            l.rot_sigma_rad = o_.loop_rot_sigma_rad;
+            l.trans_sigma_m = o_.loop_trans_sigma_m;
+            now_ = t;
+            const auto v = fusion_->addInterRobotLoop(l);
+            const std::string other = own_target ? source : target;
+            auto& ids = loop_cross_[other];
+            ids.push_back(e["cross_id"].asInt());
+            Json::Value x;
+            x["type"] = "pcm";
+            x["replay_time"] = t;
+            x["other"] = other;
+            x["cross_id"] = e["cross_id"];
+            x["commerge_stage"] = e["stage"];
+            x["guided"] = e["guided"];
+            x["pcm_ran"] = v.pcm_ran;
+            x["updated"] = v.updated;
+            x["loops"] = Json::Value(Json::arrayValue);
+            for (int id : ids) x["loops"].append(id);
+            x["accepted"] = Json::Value(Json::arrayValue);
+            for (int i : v.accepted)
+                if (i >= 0 && i < (int)ids.size()) x["accepted"].append(ids[i]);
+            if (o_.graph_log)
+                graph_log_ << json(x) << "\n";
+            x.removeMember("type");
+            x["event"] = "pcm";
+            fusion_log_ << json(x) << "\n";
+        } else if (ev == "cross_verdict" && o_.full) {
+            if (o_.graph_log) {
+                Json::Value x;
+                x["type"] = "commerge_verdict";
+                x["replay_time"] = t;
+                x["cross_id"] = e["cross_id"];
+                x["accepted"] = e["accepted"];
+                x["gate"] = e["gate"];
+                graph_log_ << json(x) << "\n";
+            }
+        } else if (ev == "scans_wanted") {
+            std::vector<std::pair<std::string, std::uint64_t>> own;
+            for (const auto& q : e["scans"]) {
+                const std::string owner = q[0].asString();
+                const std::uint64_t k = q[1].asUInt64();
+                if (owner == id_) own.emplace_back(owner, k);
+                else if (!fusion_of_robot_.count(owner)) worker_->scan(owner, k, nullptr);
+                else if (!asked_.count({owner, k})) {
+                    asked_[{owner, k}] = t;
+                    outbox_.send(owner, "scan_request", kScanRequestBytes, t,
+                                 std::make_shared<ScanRequestMsg>(ScanRequestMsg{k}));
+                }
+            }
+            // own scans: handed over at once (replay; one sync after all) or later (each followed by a sync)
+            collecting_own_scans_ = true;
+            for (const auto& [owner, k] : own) {
+                own_scan_(k, [this, owner = owner, k = k](const std::vector<Eigen::Vector3f>* pts) {
+                    worker_->scan(owner, k, pts);
+                    if (!collecting_own_scans_)
+                        sync(now_);
+                });
+            }
+            collecting_own_scans_ = false;
+            if (!own.empty())
+                sync(t);
+        }
+    }
+}
+
+void RobotMerge::ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& T_local_sensor,
+                             const std::vector<std::uint8_t>& payload, double level_dbm)
+{
+    now_ = t;
+    local_pose_[{id_, id}] = T_local_sensor;
+    if (o_.worker.rssi)
+        worker_->level(id_, t, level_dbm, o_.level_1m, o_.anchor_id);
+    worker_->keyframe(id_, t, payload);
+    graphNode(id_, id, t);
+    sync(t);
+    auto m = std::make_shared<KeyframeMsg>(KeyframeMsg{id_, id, t, payload, level_dbm, T_local_sensor, ""});
+    const auto own_frame = local_map_frames.find(id_);
+    if (own_frame != local_map_frames.end())
+        m->local_map_frame = own_frame->second;
+    outbox_.broadcast("keyframe", keyframeBytes(*m, o_.anchor_id), t, m);
+}
+
+void RobotMerge::receive(const link::Message& m, double at)
+{
+    now_ = at;
+    if (m.type == "keyframe") {
+        const auto& k = *std::static_pointer_cast<const KeyframeMsg>(m.payload);
+        local_pose_[{k.robot, k.id}] = k.T_local_sensor;
+        if (!k.local_map_frame.empty())
+            local_map_frames[k.robot] = k.local_map_frame;
+        if (o_.worker.rssi)
+            worker_->level(k.robot, k.stamp, k.level_dbm, o_.level_1m, o_.anchor_id);
+        worker_->keyframe(k.robot, k.stamp, k.payload);
+        graphNode(k.robot, k.id, at);
+        sync(at);
+    } else if (m.type == "scan_request") {
+        const auto& q = *std::static_pointer_cast<const ScanRequestMsg>(m.payload);
+        const std::string to = m.from;
+        const std::uint64_t k = q.keyframe;
+        own_scan_(k, [this, to, k, at](const std::vector<Eigen::Vector3f>* pts) {
+            // answered at once (replay: at) or later (ROS: the time it was answered)
+            const double t = std::max(at, now_);
+            outbox_.send(to, "scan_response", scanResponseBytes(pts), t,
+                         std::make_shared<ScanResponseMsg>(ScanResponseMsg{k, pts, nullptr}));
+        });
+    } else if (m.type == "scan_response") {
+        const auto& q = *std::static_pointer_cast<const ScanResponseMsg>(m.payload);
+        if (!asked_.erase({m.from, q.keyframe}))
+            return;  // already answered as missing (timeout)
+        worker_->scan(m.from, q.keyframe, q.points);
+        sync(at);
+    } else if (m.type == "transform") {
+        const auto& q = *std::static_pointer_cast<const TransformMsg>(m.payload);
+        Json::Value v;
+        v["event"] = "received_estimate";
+        v["replay_time"] = at;
+        v["from"] = robot_of_fusion_.at(q.publisher);
+        v["other"] = robot_of_fusion_.at(q.child);
+        v["T_other_publisher"] = poseJson(q.T_child_publisher);
+        fusion_log_ << json(v) << "\n";
+        fusion_->addRobotTransform(q.publisher, q.child, q.T_child_publisher);
+    }
+}
+
+void RobotMerge::timeouts(double t)
+{
+    bool any = false;
+    for (auto it = asked_.begin(); it != asked_.end();) {
+        if (t - it->second > o_.scan_timeout_s) {
+            worker_->scan(it->first.first, it->first.second, nullptr);
+            it = asked_.erase(it);
+            any = true;
+        } else ++it;
+    }
+    if (any) sync(t);
+}
+
+void RobotMerge::finish(double t)
+{
+    worker_->finish();
+    sync(t);
+}
+
+}  // namespace merge
+}  // namespace skid_slam

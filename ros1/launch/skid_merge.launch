@@ -1,0 +1,37 @@
+<launch>
+  <!--
+    skid_merge: one robot's distributed merge (SKiD-SLAM++; src/skidMergeNode.cpp, a thin wrapper around
+    core/merge's RobotMerge). Built with -DSKID_BUILD_MERGE_NODE=ON. Topics: see the node's header.
+    The fleet is the robot and its mates in name order; its first robot anchors the robot frames.
+  -->
+  <arg name="robot"/>
+  <arg name="mates"/>
+  <arg name="log_dir"/>
+  <!-- on: Commerge++ joins as frame estimates; full (default): SKiD's PCM and frame-transform graph over every
+       Commerge++ registration of this robot (rotation / translation sigmas below); off: no estimates shared -->
+  <arg name="backend" default="$(optenv SKID_MERGE_BACKEND full)"/>
+  <arg name="python" default="$(optenv SKID_COMMERGEPP_PYTHON /sspp_outputs/commergepp_env/bin/python)"/>
+  <arg name="worker" default="$(find skid_slam)/../core/commergepp/commergepp_worker.py"/>
+  <arg name="config" default="$(find skid_slam)/../core/commergepp/commergepp_inlier.yaml"/>
+  <arg name="guided" default="true"/>
+  <arg name="rssi" default="true"/>
+  <arg name="anchor_id" default="anchor_1"/>
+  <arg name="graph_log" default="false"/>
+
+  <node pkg="skid_slam" type="skid_slam_skidMerge" name="skid_merge" ns="$(arg robot)" output="log" required="false">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="fleet" value="$(eval ','.join(sorted([arg('robot')] + [m for m in arg('mates').split(',') if m])))"/>
+    <param name="backend" value="$(arg backend)"/>
+    <param name="out_dir" value="$(arg log_dir)/skid_merge"/>
+    <param name="python" value="$(arg python)"/>
+    <param name="worker" value="$(arg worker)"/>
+    <param name="config" value="$(arg config)"/>
+    <param name="guided" value="$(arg guided)"/>
+    <param name="rssi" value="$(arg rssi)"/>
+    <param name="rf_config" value="/sionna_observation"/>
+    <param name="anchor_id" value="$(arg anchor_id)"/>
+    <param name="graph_log" value="$(arg graph_log)"/>
+    <param name="loop_rot_sigma_rad" value="0.01"/>
+    <param name="loop_trans_sigma_m" value="0.3"/>
+  </node>
+</launch>
