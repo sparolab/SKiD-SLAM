@@ -15,6 +15,7 @@ import rospy
 
 ap = argparse.ArgumentParser()
 ap.add_argument("out"); ap.add_argument("--robots", default="robot1,robot2,robot3")
+ap.add_argument("--raw", help="also write every (stamp, sim receipt) per topic to this .npz at each interval")
 a, _ = ap.parse_known_args()
 rospy.init_node("lio_stream_check", anonymous=True, disable_signals=True)
 TOPICS = []
@@ -49,3 +50,6 @@ while not rospy.is_shutdown():
                                 late_max=float(late.max()), late_p99=float(np.percentile(late, 99)),
                                 late_n=int((late > med).sum()), dup=int((d == 0).sum()))
     out.write(json.dumps(row) + "\n"); out.flush()
+    if a.raw:
+        np.savez_compressed(a.raw + ".tmp.npz", **{t.strip("/").replace("/", "__"): v for t, v in snap.items()})
+        __import__("os").replace(a.raw + ".tmp.npz", a.raw)
