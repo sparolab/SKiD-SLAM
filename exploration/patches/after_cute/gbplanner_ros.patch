@@ -1,8 +1,8 @@
 diff --git a/gbplanner/CMakeLists.txt b/gbplanner/CMakeLists.txt
-index 0b49018..bdb284c 100644
+index 0b49018..72a7ff7 100644
 --- a/gbplanner/CMakeLists.txt
 +++ b/gbplanner/CMakeLists.txt
-@@ -29,6 +29,17 @@ cs_add_library(
+@@ -29,6 +29,19 @@ cs_add_library(
  cs_add_executable(gbplanner_node src/gbplanner_ros_node.cpp)
  target_link_libraries(gbplanner_node ${PROJECT_NAME} ${planner_common_LIBRARIES})
  
@@ -16,6 +16,8 @@ index 0b49018..bdb284c 100644
 +if(CATKIN_ENABLE_TESTING)
 +  # ROS-free logic of the cooperative stage (PlanningParams/coop_enable).
 +  catkin_add_gtest(test_coop_team test/test_coop_team.cpp)
++  # ROS-free turn cost of a local path (turn_cost.h).
++  catkin_add_gtest(test_turn_cost test/test_turn_cost.cpp)
 +endif()
 +
  cs_export(LIBRARIES)
@@ -526,7 +528,7 @@ index 0000000..1bf8e0b
 +
 +#endif  // GBPLANNER_COOP_TEAM_H_
 diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
-index 5187915..5f09562 100644
+index 5187915..f8c8934 100644
 --- a/gbplanner/include/gbplanner/rrg.h
 +++ b/gbplanner/include/gbplanner/rrg.h
 @@ -11,6 +11,8 @@
@@ -549,16 +551,17 @@ index 5187915..5f09562 100644
  #include <std_msgs/Bool.h>
  #include <std_msgs/Float32MultiArray.h>
  #include <std_srvs/Trigger.h>
-@@ -35,6 +41,8 @@
+@@ -35,6 +41,9 @@
  
  #include "adaptive_obb/adaptive_obb.h"
  #include "gbplanner/gbplanner_rviz.h"
 +#include "gbplanner/rssi_guidance.h"
 +#include "gbplanner/coop_team.h"
++#include "gbplanner/turn_cost.h"
  #include "planner_common/geofence_manager.h"
  #include "planner_common/graph.h"
  #include "planner_common/graph_base.h"
-@@ -461,6 +469,180 @@ class Rrg {
+@@ -461,6 +470,191 @@ class Rrg {
    // CUTE: raise the vertex confidence from the confidence layer; false if the layer has no value there.
    bool cuteUpdateVertexConfidence(std::shared_ptr<GraphManager> graph_manager, Vertex* v);
  
@@ -665,6 +668,17 @@ index 5187915..5f09562 100644
 +    int up, level, down, low;
 +  };
 +  std::vector<CoopRoundGain> coop_round_gains_;
++  // Turn cost of a local path (turn_cost.h): heading mode (aerial: free; ground: reversible while the robot's
++  // pathFollower/twoWayDrive is true, else face), achieved travel speed and in-place turn rate
++  // (PlanningParams/turn_cost_speed, turn_cost_yaw_rate; outputs/turn_cost/achieved_turn.txt).
++  turn_cost::HeadingMode turn_mode_ = turn_cost::HeadingMode::kFace;
++  double turn_speed_ = 0.0, turn_rate_ = 0.0;
++  // Logging only (event "round"): why samples of the last local graph were rejected.
++  struct CoopSampleStats {
++    int calls = 0, found = 0, outside = 0, cute_visits = 0, cute_travel = 0, geofence = 0, no_ground = 0,
++        box_not_free = 0;
++    int expand_ok = 0, expand_kdtree = 0, expand_collision = 0, expand_short = 0, expand_geofence = 0;
++  } coop_sample_stats_;
 +  coop_team::AchievedSpeed coop_speed_;
 +  double coop_speed_now_ = 0.0;        // the speed announced last, also this robot's own in rule 2
 +  bool coop_held_ = false;             // newest rf_arrival_hold
@@ -1026,11 +1040,224 @@ index 0000000..3bff798
 +}
 +
 +}  // namespace rssi_guidance
+diff --git a/gbplanner/include/gbplanner/turn_cost.h b/gbplanner/include/gbplanner/turn_cost.h
+new file mode 100644
+index 0000000..25e0ab7
+--- /dev/null
++++ b/gbplanner/include/gbplanner/turn_cost.h
+@@ -0,0 +1,85 @@
++// Turn cost of a local path (ROS-free): the time a robot needs to turn toward the start of a path, next to the time
++// it needs to travel it.
++//
++//   travel time T = L / v + theta / w
++//   factor       = (L / v) / T          (1 without a turn; the path gain is multiplied by it)
++//
++// L      path length, m
++// v      the robot's achieved travel speed, m/s (GT, while moving)
++// w      the robot's achieved in-place turn rate, rad/s (GT)
++// theta  the turn before the path, rad: the angle between the robot's heading and the direction to the first path
++//        point at least kLeadM along the path (the first vertex can lie a few cm from the root)
++//
++// The factor is the share of the path's time spent travelling, so it needs no weight of its own. It scales every
++// candidate, never makes a positive gain zero, and leaves a robot that need not face its goal unchanged:
++//   kFace        turns to face the path (a forward-only LiDAR, e.g. ANYmal C with the Avia; pathFollower twoWayDrive
++//                false): theta as above, in [0, pi]
++//   kReversible  drives backward as well (pathFollower twoWayDrive true, e.g. Scout): min(theta, pi - theta)
++//   kFree        heading-free (the aerial robot: its flight backend chooses the heading, its LiDARs see all round):
++//                no turn, factor 1
++#ifndef GBPLANNER_TURN_COST_H_
++#define GBPLANNER_TURN_COST_H_
++
++#include <algorithm>
++#include <cmath>
++#include <string>
++#include <vector>
++
++namespace turn_cost {
++
++enum class HeadingMode { kFace, kReversible, kFree };
++
++constexpr double kLeadM = 0.3;      // the start direction is taken this far along the path
++constexpr double kMinLengthM = 0.05;  // a shorter path counts as this long (no division by zero, factor > 0)
++
++inline const char* Name(HeadingMode m) {
++  return m == HeadingMode::kFace ? "face" : (m == HeadingMode::kReversible ? "reversible" : "free");
++}
++
++inline double WrapAngle(double a) {
++  a = std::fmod(a + M_PI, 2 * M_PI);
++  if (a < 0) a += 2 * M_PI;
++  return a - M_PI;
++}
++
++// The planar direction from the path's first point to its point kLeadM along it (interpolated; the last point when
++// the path is shorter). False when the path has no planar extent.
++template <typename Point>
++bool StartDirection(const std::vector<Point>& path, double* dx, double* dy, double lead_m = kLeadM) {
++  if (path.size() < 2) return false;
++  const double x0 = path[0][0], y0 = path[0][1];
++  double walked = 0;
++  for (std::size_t i = 1; i < path.size(); ++i) {
++    const double ax = path[i - 1][0], ay = path[i - 1][1];
++    const double bx = path[i][0], by = path[i][1];
++    const double seg = std::hypot(bx - ax, by - ay);
++    if (walked + seg >= lead_m && seg > 0) {
++      const double s = (lead_m - walked) / seg;
++      *dx = ax + s * (bx - ax) - x0;
++      *dy = ay + s * (by - ay) - y0;
++      return std::hypot(*dx, *dy) > 1e-6;
++    }
++    walked += seg;
++  }
++  *dx = path.back()[0] - x0;
++  *dy = path.back()[1] - y0;
++  return std::hypot(*dx, *dy) > 1e-6;
++}
++
++// The turn before a path that starts in direction (dx, dy), for a robot with heading yaw, rad in [0, pi].
++inline double Turn(double yaw, double dx, double dy, HeadingMode mode) {
++  if (mode == HeadingMode::kFree) return 0;
++  const double theta = std::fabs(WrapAngle(std::atan2(dy, dx) - yaw));
++  return mode == HeadingMode::kReversible ? std::min(theta, M_PI - theta) : theta;
++}
++
++// (L / v) / (L / v + theta / w); 1 when there is no turn or no valid speed or turn rate.
++inline double Factor(double length_m, double turn_rad, double speed, double turn_rate) {
++  if (!(turn_rad > 0) || !(speed > 0) || !(turn_rate > 0)) return 1;
++  const double travel = std::max(length_m, kMinLengthM) / speed;
++  return travel / (travel + turn_rad / turn_rate);
++}
++
++}  // namespace turn_cost
++
++#endif  // GBPLANNER_TURN_COST_H_
 diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
-index ea69779..d8d7014 100644
+index ea69779..93e7492 100644
 --- a/gbplanner/src/rrg.cpp
 +++ b/gbplanner/src/rrg.cpp
-@@ -2424,6 +2424,47 @@ void Rrg::correctYaw() {
+@@ -406,6 +406,7 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+   reduced_global_space.min_val += 0.5 * robot_box_size_;
+   reduced_global_space.max_val -= 0.5 * robot_box_size_;
+ 
++  ++coop_sample_stats_.calls;   // logging only
+   while (!found && while_thres--) {
+     hanging = false;
+     random_sampler_.generate(root_vertex_->state, state);
+@@ -414,9 +415,12 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+     Eigen::Vector3d sample = state.head(3);
+     if (planning_params_.cute_enable) {
+       // CUTE: visit-count rejection and footprint traversability replace the space check.
+-      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha)) continue;
+-      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost)) continue;
+-    } else if (!reduced_global_space.isInsideSpace(sample)) continue;
++      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha)) { ++coop_sample_stats_.cute_visits; continue; }
++      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost)) {
++        ++coop_sample_stats_.cute_travel;
++        continue;
++      }
++    } else if (!reduced_global_space.isInsideSpace(sample)) { ++coop_sample_stats_.outside; continue; }
+ 
+     // Check if in geofence areas.
+     if ((planning_params_.geofence_checking_enable) &&
+@@ -424,8 +428,10 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+          geofence_manager_->getBoxStatus(
+              Eigen::Vector2d(state[0] + robot_params_.center_offset[0],
+                              state[1] + robot_params_.center_offset[1]),
+-             Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1]))))
++             Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1])))) {
++      ++coop_sample_stats_.geofence;
+       continue;
++    }
+ 
+     if (robot_params_.type == RobotType::kGroundRobot) {
+       Eigen::Vector3d sample;
+@@ -433,7 +439,7 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+                robot_params_.center_offset;
+       VoxelStatus vs;
+       double ground_dist = projectSampleEleMap(sample, vs);
+-      if (ground_dist < 0.0) continue;
++      if (ground_dist < 0.0) { ++coop_sample_stats_.no_ground; continue; }
+       if (vs == VoxelStatus::kUnknown) {
+         hanging = true;
+       }
+@@ -452,7 +458,9 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+             robot_box_size_, true)) {
+       random_sampler_.pushSample(state, true);  // for debug purpose.
+       found = true;
++      ++coop_sample_stats_.found;
+     } else {
++      ++coop_sample_stats_.box_not_free;
+       stat_->num_vertices_fail++;
+       random_sampler_.pushSample(state, false);
+     }
+@@ -473,14 +481,21 @@ bool Rrg::sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
+   BoundedSpaceParams reduced_global_space = global_space_params_;
+   reduced_global_space.min_val += 0.5 * robot_box_size_;
+   reduced_global_space.max_val -= 0.5 * robot_box_size_;
++  ++coop_sample_stats_.calls;   // logging only
+   while (!found && while_thres--) {
+     hanging = false;
+     random_sampler.generate(root_state, state);
+     Eigen::Vector3d sample = state.head(3);
+     if (planning_params_.cute_enable) {
+-      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha_adaptive)) continue;
+-      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost_adaptive)) continue;
+-    } else if (!reduced_global_space.isInsideSpace(sample)) continue;
++      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha_adaptive)) {
++        ++coop_sample_stats_.cute_visits;
++        continue;
++      }
++      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost_adaptive)) {
++        ++coop_sample_stats_.cute_travel;
++        continue;
++      }
++    } else if (!reduced_global_space.isInsideSpace(sample)) { ++coop_sample_stats_.outside; continue; }
+ 
+     if (robot_params_.type == RobotType::kGroundRobot) {
+       Eigen::Vector3d sample;
+@@ -488,7 +503,7 @@ bool Rrg::sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
+                robot_params_.center_offset;
+       VoxelStatus vs;
+       double ground_dist = projectSampleEleMap(sample, vs);
+-      if (ground_dist < 0.0) continue;
++      if (ground_dist < 0.0) { ++coop_sample_stats_.no_ground; continue; }
+       if (vs == VoxelStatus::kUnknown) {
+         hanging = true;
+       }
+@@ -506,7 +521,9 @@ bool Rrg::sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
+             robot_box_size_, !planning_params_.cute_enable)) {
+       random_sampler.pushSample(state, true);  // for debug purpose.
+       found = true;
++      ++coop_sample_stats_.found;
+     } else {
++      ++coop_sample_stats_.box_not_free;
+       stat_->num_vertices_fail++;
+       random_sampler.pushSample(state, false);
+       // hanging = false;
+@@ -2039,6 +2056,7 @@ Rrg::GraphStatus Rrg::buildGraph() {
+   auto t2 = t1;
+ 
+ 
++  coop_sample_stats_ = CoopSampleStats();   // logging only
+   bool use_edge_limit = true;
+   for(int i=0;i<4;i++){
+     if (init_pdf_type[i] == RandomSamplerBase::RandomDistributionType::kNormalUniform){
+@@ -2095,6 +2113,14 @@ Rrg::GraphStatus Rrg::buildGraph() {
+       num_vertices += rep.num_vertices_added;
+       num_edges += rep.num_edges_added;
+     }
++    switch (rep.status) {   // logging only
++      case ExpandGraphStatus::kSuccess: ++coop_sample_stats_.expand_ok; break;
++      case ExpandGraphStatus::kErrorKdTree: ++coop_sample_stats_.expand_kdtree; break;
++      case ExpandGraphStatus::kErrorCollisionEdge: ++coop_sample_stats_.expand_collision; break;
++      case ExpandGraphStatus::kErrorShortEdge: ++coop_sample_stats_.expand_short; break;
++      case ExpandGraphStatus::kErrorGeofenceViolated: ++coop_sample_stats_.expand_geofence; break;
++      default: break;
++    }
+ 
+     if (!planning_params_.cute_enable &&
+         (loop_count >= planning_params_.num_loops_cutoff) &&
+@@ -2424,6 +2450,50 @@ void Rrg::correctYaw() {
  }
  
  Rrg::GraphStatus Rrg::evaluateGraph() {
@@ -1074,11 +1301,14 @@ index ea69779..d8d7014 100644
 +  return status;
 +}
 +
++// Turn cost (turn_cost.h): false = computed and logged only, true = the path gain is multiplied by it.
++static constexpr bool kTurnCostApplied = false;
++
 +Rrg::GraphStatus Rrg::coopEvaluateGraph() {
    Rrg::GraphStatus gstatus = Rrg::GraphStatus::OK;
  
    if(planning_params_.only_opening_traversal) {
-@@ -2446,6 +2487,7 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2446,6 +2516,7 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
  
    correctYaw();
  
@@ -1086,7 +1316,7 @@ index ea69779..d8d7014 100644
    // Gain calculation for each vertex.
    computeExplorationGain(planning_params_.leafs_only_for_volumetric_gain,
                           planning_params_.cluster_vertices_for_gain);
-@@ -2459,6 +2501,19 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2459,6 +2530,20 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
    int best_path_id = 0;
    int num_leaf_vertices = leaf_vertices.size();
    bool frontier_exists = false;
@@ -1097,6 +1327,7 @@ index ea69779..d8d7014 100644
 +    int id;
 +    double volume, total, unknown_m;
 +    bool frontier;
++    double length, turn, end_x, end_y, turn_factor;   // turn cost (turn_cost.h): turn before the path, its factor
 +  };
 +  std::vector<CoopRoundPath> coop_round_paths;
 +  std::vector<int> coop_round_frontiers;
@@ -1106,7 +1337,7 @@ index ea69779..d8d7014 100644
    std::vector<int> negative_edge_leafs;
    std::vector<Eigen::Vector3d> inadmissible_negative_edges;
    int path_len_count = 0, path_dir_count = 0;
-@@ -2482,6 +2537,9 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2482,6 +2567,9 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
          double vol_gain =
              v_id->vol_gain.gain *
              exp(-v_id->is_hanging * planning_params_.hanging_vertex_penalty);
@@ -1116,7 +1347,7 @@ index ea69779..d8d7014 100644
  
          // if (ind > 0 && robot_params_.type == RobotType::kGroundRobot) {
          //   double inclination =
-@@ -2510,8 +2568,18 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2510,8 +2598,18 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
            path_gain += vol_gain * exp(-lambda * path_length);
            v_id->vol_gain.accumulative_gain = path_gain;
            num_unknown_voxels += v_id->vol_gain.num_unknown_voxels;
@@ -1136,10 +1367,18 @@ index ea69779..d8d7014 100644
          }
        }
        path_len_time += tc.endTimer();
-@@ -2529,8 +2597,24 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2529,8 +2627,37 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
            Trajectory::computeDistanceBetweenTrajectoryAndDirection(
                path_list, exploring_direction_, 0.2, true);
        path_gain *= exp(-lambda2 * fw_ratio);
++      // Turn cost (turn_cost.h): the turn from the robot's heading to the start of the path, and the share of the
++      // path's time spent travelling. Logged only.
++      double start_dx = 0, start_dy = 0;
++      const double turn = turn_cost::StartDirection(path_list, &start_dx, &start_dy)
++                              ? turn_cost::Turn(current_state_[3], start_dx, start_dy, turn_mode_)
++                              : 0.0;
++      const double path_length = local_graph_->getShortestDistance(id, local_graph_rep_);
++      const double turn_factor = turn_cost::Factor(path_length, turn, turn_speed_, turn_rate_);
 +      const double coop_round_volume = path_gain;   // logging only: the gain before CUTE's confidence factor
        if (planning_params_.cute_enable)
          path_gain *= computeConfidenceGain(path, planning_params_.cute_conf_threshold);
@@ -1149,6 +1388,11 @@ index ea69779..d8d7014 100644
 +        entry.volume = coop_round_volume;
 +        entry.total = path_gain;
 +        entry.unknown_m = num_unknown_voxels * map_manager_->getResolution();
++        entry.length = path_length;
++        entry.turn = turn;
++        entry.end_x = path_list.back()[0];
++        entry.end_y = path_list.back()[1];
++        entry.turn_factor = turn_factor;
 +        entry.frontier = false;
 +        for (const Vertex* v : path) entry.frontier = entry.frontier || (v->vol_gain.is_frontier && !v->is_hanging);
 +        coop_round_paths.push_back(entry);
@@ -1161,7 +1405,7 @@ index ea69779..d8d7014 100644
  
        if (path_gain > best_gain) {
          best_gain = path_gain;
-@@ -2540,6 +2624,92 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2540,6 +2667,118 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
        path_dir_time += tc.endTimer();
      }
    }
@@ -1230,8 +1474,34 @@ index ea69779..d8d7014 100644
 +                  consistent ? "true" : "false", frontier_exists ? "true" : "false", coop_round_frontiers.size(),
 +                  coop_round_frontier_max_m, rays[2], num_low_gain_iters_, current_state_[0], current_state_[1],
 +                  current_state_[2]);
++    // Turn cost and the local graph (logging only): the robot's heading and the planner's exploring direction, the
++    // heading mode, the graph's vertices, why samples were rejected, and every candidate as
++    // [id, length m, turn deg, end x, end y, gain (the one compared), turn factor].
++    std::string round_text(text);
++    if (!round_text.empty() && round_text.back() == '}') round_text.pop_back();
++    char extra[900];
++    const CoopSampleStats& ss = coop_sample_stats_;
++    std::snprintf(extra, sizeof(extra),
++                  ",\"yaw\":%.3f,\"exploring_direction\":%.3f,\"turn_mode\":\"%s\",\"turn_speed\":%.3f,"
++                  "\"turn_rate\":%.3f,\"turn_cost_applied\":%s,\"vertices\":%d,"
++                  "\"samples\":{\"calls\":%d,\"found\":%d,\"outside\":%d,\"cute_visits\":%d,\"cute_travel\":%d,"
++                  "\"geofence\":%d,\"no_ground\":%d,\"box_not_free\":%d,\"expand_ok\":%d,\"expand_kdtree\":%d,"
++                  "\"expand_collision\":%d,\"expand_short\":%d,\"expand_geofence\":%d},\"candidates\":[",
++                  current_state_[3], exploring_direction_, turn_cost::Name(turn_mode_), turn_speed_, turn_rate_,
++                  kTurnCostApplied ? "true" : "false", local_graph_->getNumVertices(), ss.calls, ss.found,
++                  ss.outside, ss.cute_visits, ss.cute_travel, ss.geofence, ss.no_ground, ss.box_not_free,
++                  ss.expand_ok, ss.expand_kdtree, ss.expand_collision, ss.expand_short, ss.expand_geofence);
++    round_text += extra;
++    for (std::size_t i = 0; i < coop_round_paths.size(); ++i) {
++      const CoopRoundPath& c = coop_round_paths[i];
++      char one_path[160];
++      std::snprintf(one_path, sizeof(one_path), "%s[%d,%.2f,%.1f,%.2f,%.2f,%.6g,%.3f]", i ? "," : "", c.id,
++                    c.length, c.turn * 180.0 / M_PI, c.end_x, c.end_y, c.total, c.turn_factor);
++      round_text += one_path;
++    }
++    round_text += "]}";
 +    std_msgs::String round_status;
-+    round_status.data = text;
++    round_status.data = round_text;
 +    coop_status_pub_.publish(round_status);
 +  }
 +  if (rssi_enable_ && rssi_force_global_ && planning_params_.auto_global_planner_enable) {
@@ -1254,7 +1524,7 @@ index ea69779..d8d7014 100644
    ROS_WARN_COND(global_verbosity >= Verbosity::DEBUG, "Mean path len timer: %f", path_len_time / path_len_count);
    ROS_WARN_COND(global_verbosity >= Verbosity::DEBUG, "Mean path dir timer: %f", path_dir_time / path_dir_count);
  
-@@ -2547,7 +2717,8 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+@@ -2547,7 +2786,8 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
    double dt;
  
    if (planning_params_.auto_global_planner_enable) {
@@ -1264,7 +1534,7 @@ index ea69779..d8d7014 100644
        ++num_low_gain_iters_;
        ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "No frontier found in this round. Total rounds: %d",
                 num_low_gain_iters_);
-@@ -3823,6 +3994,91 @@ bool Rrg::loadParams(bool shared_params) {
+@@ -3823,6 +4063,107 @@ bool Rrg::loadParams(bool shared_params) {
    if (planning_params_.cute_enable && traversability_map_sub_.getTopic().empty())
      traversability_map_sub_ = nh_.subscribe(planning_params_.cute_travel_map_topic, 1,
                                              &Rrg::traversabilityCallback, this);
@@ -1286,6 +1556,22 @@ index ea69779..d8d7014 100644
 +    if (rssi_revisit_window_s_ < 0) rssi_revisit_window_s_ = 20.0 * step / speed;
 +  }
 +  if (!ros::param::get(rssi_ns + "/rssi_whole_team", rssi_whole_team_)) rssi_whole_team_ = false;
++  // Turn cost of a local path (turn_cost.h). The heading mode follows the robot: aerial = free (its flight backend
++  // chooses the heading); ground = reversible while its path follower drives both ways (pathFollower/twoWayDrive),
++  // else it turns to face the path.
++  if (!ros::param::get(rssi_ns + "/turn_cost_speed", turn_speed_)) turn_speed_ = 0.0;
++  if (!ros::param::get(rssi_ns + "/turn_cost_yaw_rate", turn_rate_)) turn_rate_ = 0.0;
++  {
++    bool two_way = false;
++    const std::string follower = ros::this_node::getNamespace() + "/pathFollower/twoWayDrive";
++    const bool known = ros::param::get(follower, two_way);
++    turn_mode_ = robot_params_.type == RobotType::kAerialRobot
++                     ? turn_cost::HeadingMode::kFree
++                     : (two_way ? turn_cost::HeadingMode::kReversible : turn_cost::HeadingMode::kFace);
++    ROS_INFO("[Rrg] turn cost: heading %s (%s %s), travel speed %.3f m/s, turn rate %.3f rad/s",
++             turn_cost::Name(turn_mode_), follower.c_str(),
++             known ? (two_way ? "true" : "false") : "not set", turn_speed_, turn_rate_);
++  }
 +  if (!ros::param::get(rssi_ns + "/coop_enable", coop_enable_)) coop_enable_ = false;
 +  if (!ros::param::get(rssi_ns + "/coop_cbba", coop_cbba_)) coop_cbba_ = false;
 +  coop_cbba_ = coop_cbba_ && coop_enable_;   // the region agreement works inside the cooperative stage only
@@ -1356,7 +1642,7 @@ index ea69779..d8d7014 100644
    return true;
  }
  
-@@ -4144,6 +4400,8 @@ void Rrg::computeExplorationGain(bool only_leaf_vertices, bool clustering) {
+@@ -4144,6 +4485,8 @@ void Rrg::computeExplorationGain(bool only_leaf_vertices, bool clustering) {
  void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
                                  bool vis_en) {
    vgain.reset();
@@ -1365,7 +1651,7 @@ index ea69779..d8d7014 100644
    double step_size = planning_params_.exp_gain_voxel_size;
    // Scan winthin a local space and sensor range.
    // Compute the local bound.
-@@ -4226,6 +4484,8 @@ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
+@@ -4226,6 +4569,8 @@ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
                  map_manager_->getRayStatus(origin, voxel, true);
              if (vs_ray != VoxelStatus::kOccupied) {
                VoxelStatus vs = map_manager_->getVoxelStatus(voxel);
@@ -1374,7 +1660,7 @@ index ea69779..d8d7014 100644
                if (vs == VoxelStatus::kUnknown) {
                  ++num_unknown_voxels;
                } else if (vs == VoxelStatus::kFree) {
-@@ -4296,6 +4556,13 @@ void Rrg::computeInspectionGainRayModel(Vertex* vert) {
+@@ -4296,6 +4641,13 @@ void Rrg::computeInspectionGainRayModel(Vertex* vert) {
  void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
                                          bool vis_en, bool iterative) {
    vgain.reset();
@@ -1388,7 +1674,7 @@ index ea69779..d8d7014 100644
  
    std::vector<std::tuple<int, int, int, int>> gain_log;
    std::vector<std::pair<Eigen::Vector3d, VoxelStatus>> voxel_log;
-@@ -4341,6 +4608,16 @@ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
+@@ -4341,6 +4693,16 @@ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
      for (auto& vl : voxel_log_tmp) {
        Eigen::Vector3d voxel = vl.first;
        VoxelStatus vs = vl.second;
@@ -1405,7 +1691,7 @@ index ea69779..d8d7014 100644
        if (vs == VoxelStatus::kUnknown) ++raw_unk_voxels_count;
        if (vs == VoxelStatus::kOccupied) ++raw_occ_voxels_count;
        if (global_space_params_.isInsideSpace(voxel)) {
-@@ -4443,6 +4720,7 @@ void Rrg::computeVolumetricGainRayModelNoBound(StateVec& state,
+@@ -4443,6 +4805,7 @@ void Rrg::computeVolumetricGainRayModelNoBound(StateVec& state,
      for (auto& vl : voxel_log_tmp) {
        Eigen::Vector3d voxel = vl.first;
        VoxelStatus vs = vl.second;
@@ -1413,7 +1699,7 @@ index ea69779..d8d7014 100644
        if (global_space_params_.isInsideSpace(voxel)) {
          // valid voxel.
          if (vs == VoxelStatus::kUnknown) {
-@@ -5167,7 +5445,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPathSimplified()
+@@ -5167,7 +5530,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPathSimplified()
      double seg_length = (p1 - p0).norm();
      traverse_length += seg_length;
      traverse_time += seg_length / planning_params_.v_max;
@@ -1422,7 +1708,7 @@ index ea69779..d8d7014 100644
          (traverse_time > planning_params_.traverse_time_max)) {
        break;
      }
-@@ -5407,7 +5685,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
+@@ -5407,7 +5770,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
      double seg_length = (p1 - p0).norm();
      traverse_length += seg_length;
      traverse_time += seg_length / planning_params_.v_max;
@@ -1431,7 +1717,7 @@ index ea69779..d8d7014 100644
          (traverse_time > planning_params_.traverse_time_max)) {
        break;
      }
-@@ -7556,6 +7834,7 @@ bool Rrg::addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
+@@ -7556,6 +7919,7 @@ bool Rrg::addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
  }
  
  void Rrg::setState(StateVec& state) {
@@ -1439,7 +1725,7 @@ index ea69779..d8d7014 100644
    if (!odometry_ready) {
      // First time receive the pose/odometry for planning purpose.
      // Reset the octomap
-@@ -8680,6 +8959,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+@@ -8680,6 +9044,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
        feasible_global_frontiers.push_back(f);
      }
    }
@@ -1449,7 +1735,7 @@ index ea69779..d8d7014 100644
    ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
              (int)feasible_global_frontiers.size());
    if (feasible_global_frontiers.size() <= 0) {
-@@ -8733,6 +9015,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+@@ -8733,6 +9100,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
                          exp(-kGDistancePenalty * current_to_frontier_distance);
      }
      exp_gain *= time_spare;
@@ -1459,7 +1745,7 @@ index ea69779..d8d7014 100644
      frontier_exp_gain[f->id] = exp_gain;
      if (exp_gain > best_gain) {
        best_gain = exp_gain;
-@@ -9077,7 +9362,10 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+@@ -9077,7 +9447,10 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
          }
        }
      }
@@ -1471,7 +1757,7 @@ index ea69779..d8d7014 100644
               (int)feasible_global_frontiers.size());
      if (feasible_global_frontiers.size() <= 0) {
        ROS_INFO_COND(global_verbosity >= Verbosity::INFO, 
-@@ -9130,6 +9418,9 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+@@ -9130,6 +9503,9 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
                            exp(-kGDistancePenalty * current_to_frontier_distance);
        }
        if (!ignore_time) exp_gain *= time_spare;
@@ -1481,7 +1767,7 @@ index ea69779..d8d7014 100644
        frontier_exp_gain[f->id] = exp_gain;
        if (exp_gain > best_gain) {
          best_gain = exp_gain;
-@@ -9460,6 +9751,754 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
+@@ -9460,6 +9836,754 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
    return max_gain;
  }
  
@@ -3034,4 +3320,97 @@ index 0000000..81604e6
 +    ASSERT_DOUBLE_EQ(a.score, b.score);
 +    ASSERT_EQ(a.toward_overrides, 0);
 +  }
++}
+diff --git a/gbplanner/test/test_turn_cost.cpp b/gbplanner/test/test_turn_cost.cpp
+new file mode 100644
+index 0000000..8839146
+--- /dev/null
++++ b/gbplanner/test/test_turn_cost.cpp
+@@ -0,0 +1,87 @@
++// Unit test of gbplanner/turn_cost.h (ROS-free).
++#include "gbplanner/turn_cost.h"
++
++#include <array>
++#include <gtest/gtest.h>
++
++using namespace turn_cost;
++
++namespace {
++using P = std::array<double, 3>;
++// ANYmal C, outputs/turn_cost/achieved_turn.txt: travel speed 0.232 m/s, in-place turn rate 0.299 rad/s.
++constexpr double kV = 0.232, kW = 0.299;
++constexpr double kDeg = M_PI / 180;
++}  // namespace
++
++TEST(TurnCost, WrapAngle) {
++  EXPECT_NEAR(WrapAngle(3 * M_PI / 2), -M_PI / 2, 1e-12);
++  EXPECT_NEAR(WrapAngle(-3 * M_PI / 2), M_PI / 2, 1e-12);
++  EXPECT_NEAR(WrapAngle(0.3), 0.3, 1e-12);
++  EXPECT_NEAR(std::fabs(WrapAngle(M_PI)), M_PI, 1e-12);
++}
++
++TEST(TurnCost, NoTurnNoCost) {
++  EXPECT_DOUBLE_EQ(Factor(1.0, 0.0, kV, kW), 1.0);
++  EXPECT_DOUBLE_EQ(Turn(0.5, std::cos(0.5), std::sin(0.5), HeadingMode::kFace), 0.0);
++}
++
++TEST(TurnCost, HeadingModes) {
++  // A path straight behind the robot (heading +x, path -x).
++  EXPECT_NEAR(Turn(0, -1, 0, HeadingMode::kFace), M_PI, 1e-12);
++  EXPECT_NEAR(Turn(0, -1, 0, HeadingMode::kReversible), 0.0, 1e-12);   // drives backward
++  EXPECT_DOUBLE_EQ(Turn(0, -1, 0, HeadingMode::kFree), 0.0);
++  // Beside it: a reversible robot also turns 90 degrees.
++  EXPECT_NEAR(Turn(0, 0, 1, HeadingMode::kFace), M_PI / 2, 1e-12);
++  EXPECT_NEAR(Turn(0, 0, 1, HeadingMode::kReversible), M_PI / 2, 1e-12);
++  // 135 degrees: a reversible robot backs off at 45.
++  EXPECT_NEAR(Turn(0, -1, 1, HeadingMode::kReversible), M_PI / 4, 1e-12);
++  // Across the +-pi seam.
++  EXPECT_NEAR(Turn(170 * kDeg, std::cos(-170 * kDeg), std::sin(-170 * kDeg), HeadingMode::kFace), 20 * kDeg, 1e-9);
++  // A heading-free robot is never charged, whatever the speeds.
++  EXPECT_DOUBLE_EQ(Factor(1.0, Turn(0, -1, 0, HeadingMode::kFree), kV, kW), 1.0);
++}
++
++TEST(TurnCost, RunAFG0YAat48s) {
++  // anchor_run_aFG0YA, sim 48.2 s: the ANYmal (yaw 0.807 rad) chose a 1.42 m path to (4.0, -0.27) from (4.73, 0.95).
++  const double theta = Turn(0.807, 4.0 - 4.73, -0.27 - 0.95, HeadingMode::kFace);
++  EXPECT_NEAR(theta / kDeg, 166.0, 2.0);
++  const double f = Factor(1.42, theta, kV, kW);
++  // (1.42 / 0.232) / (1.42 / 0.232 + theta / 0.299) = 6.12 / (6.12 + 9.7)
++  EXPECT_NEAR(f, 0.387, 0.01);
++  // A 0.5 m path ahead (10 degrees off) keeps nearly all its gain.
++  EXPECT_GT(Factor(0.5, 10 * kDeg, kV, kW), 0.73);
++  // The same 168-degree turn before a 0.5 m path: most of its time is the turn.
++  EXPECT_LT(Factor(0.5, 168 * kDeg, kV, kW), 0.2);
++}
++
++TEST(TurnCost, FactorBounds) {
++  for (double L : {0.0, 0.01, 0.3, 1.0, 5.0})
++    for (double th : {0.01, 1.0, M_PI}) {
++      const double f = Factor(L, th, kV, kW);
++      EXPECT_GT(f, 0.0) << L << " " << th;   // a positive gain stays positive
++      EXPECT_LE(f, 1.0);
++    }
++  // Longer paths and smaller turns cost less.
++  EXPECT_LT(Factor(0.5, 1.0, kV, kW), Factor(2.0, 1.0, kV, kW));
++  EXPECT_LT(Factor(1.0, 2.0, kV, kW), Factor(1.0, 1.0, kV, kW));
++  // Without a valid speed or turn rate nothing is charged.
++  EXPECT_DOUBLE_EQ(Factor(1.0, 1.0, 0.0, kW), 1.0);
++  EXPECT_DOUBLE_EQ(Factor(1.0, 1.0, kV, 0.0), 1.0);
++}
++
++TEST(TurnCost, StartDirection) {
++  double dx = 0, dy = 0;
++  // The first vertex lies 5 cm from the root, the path then turns: the direction is taken 0.3 m along it.
++  const std::vector<P> path{{0, 0, 0}, {0.05, 0, 0}, {0.05, 1.0, 0}};
++  ASSERT_TRUE(StartDirection(path, &dx, &dy));
++  EXPECT_NEAR(dx, 0.05, 1e-12);
++  EXPECT_NEAR(dy, 0.25, 1e-12);
++  // Shorter than the lead: the last point.
++  const std::vector<P> shorter{{1, 1, 0}, {1.1, 1.1, 0}};
++  ASSERT_TRUE(StartDirection(shorter, &dx, &dy));
++  EXPECT_NEAR(dx, 0.1, 1e-12);
++  EXPECT_NEAR(dy, 0.1, 1e-12);
++  // No planar extent (a vertical step) or a single point: no direction.
++  EXPECT_FALSE(StartDirection(std::vector<P>{{0, 0, 0}, {0, 0, 1}}, &dx, &dy));
++  EXPECT_FALSE(StartDirection(std::vector<P>{{0, 0, 0}}, &dx, &dy));
 +}
