@@ -13,6 +13,8 @@ if(CATKIN_ENABLE_TESTING)
   catkin_add_nosetests(test/test_colors.py)
   catkin_add_nosetests(test/test_models.py)
   catkin_add_nosetests(test/test_grids.py)
+  catkin_add_nosetests(test/test_team.py)
+  catkin_add_nosetests(test/test_markers.py)
 endif()
 
 catkin_install_python(PROGRAMS scripts/skid_rerun_logger.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
