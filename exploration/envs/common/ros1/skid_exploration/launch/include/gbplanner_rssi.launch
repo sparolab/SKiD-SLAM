@@ -31,6 +31,9 @@
   <param name="$(arg planner_node)/PlanningParams/rssi_ascent_signal" type="double" value="$(optenv SKID_RSSI_GB_ASCENT_SIGNAL 0.3)"/>
   <param name="$(arg planner_node)/PlanningParams/rssi_revisit_radius" type="double" value="$(optenv SKID_RSSI_GB_REVISIT_RADIUS -1)"/>
   <param name="$(arg planner_node)/PlanningParams/rssi_stall_check" type="bool" value="$(optenv SKID_RSSI_GB_STALL_CHECK true)"/>
+  <!-- SKID_WHOLE_TEAM_RENDEZVOUS: as in gbplanner.launch -->
+  <param name="$(arg planner_node)/PlanningParams/rssi_whole_team" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_whole_team_topic" value="/$(arg robot)/rssi_post_join_guidance"/>
 
   <node pkg="skid_rendezvous" type="rssi_planner_inlet_node" name="rssi_planner_inlet"
         output="screen" required="true">
@@ -48,6 +51,12 @@
          reaches the hold level once (SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED; false: guidance ends at the join) -->
     <param name="guide_until_team_joined" value="$(optenv SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
     <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
+    <!-- SKID_WHOLE_TEAM_RENDEZVOUS (default false = as before): after the join, guidance toward the anchor until this
+         robot's own merge holds the whole team; at the hold level it holds until then or SKID_WHOLE_TEAM_MAX_WAIT_S
+         (see configs/sspp.env for the value's derivation), keeping SKID_WHOLE_TEAM_SPACING_M from joined teammates. -->
+    <param name="whole_team_rendezvous" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
+    <param name="whole_team_max_wait_s" type="double" value="$(optenv SKID_WHOLE_TEAM_MAX_WAIT_S 200)"/>
+    <param name="whole_team_spacing_m" type="double" value="$(optenv SKID_WHOLE_TEAM_SPACING_M 2.0)"/>
     <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
          (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
     <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>

@@ -20,6 +20,13 @@
 //      (/<robot>/rssi_anchor_estimate, rssi_anchor_estimate_v1), checked like the cue and handed to the planner
 //      as /<robot>/gbplanner/rssi_target (PointStamped: x, y, z = radius of the estimate in metres).
 //
+//   5. with whole_team_rendezvous (SKID_WHOLE_TEAM_RENDEZVOUS, default false = none of this): after this robot's
+//      join, the guidance toward the anchor goes on until its own merge holds the whole team (the planner keeps the
+//      anchor side eligible: gbplanner rssi_whole_team); at the hold level the robot holds (rf_arrival_hold) until
+//      the whole team is joined or whole_team_max_wait_s has passed, then explores and never returns by itself;
+//      a joined teammate closer than whole_team_spacing_m at the hold is kept at a distance (skid_rendezvous/
+//      whole_team_hold.hpp). Events whole_team_* in the log.
+//
 //   log  <log_dir>/<robot>_rssi_inlet.jsonl: judge transitions, a state line per second, and the planner's
 //        own report of every local planning step (/<robot>/gbplanner/rssi_status).
 //
@@ -28,6 +35,7 @@
 
 #include "local_coverage_planner/rf_arrival_state.h"
 #include "local_coverage_planner/rssi_viewpoint_scoring.h"
+#include "skid_rendezvous/whole_team_hold.hpp"
 
 #include <geometry_msgs/PointStamped.h>
 #include <geometry_msgs/Vector3Stamped.h>
@@ -97,6 +105,14 @@ class RssiPlannerInlet {
       if (end > start) team_joined_[team.substr(start, end - start)] = false;
       start = end + 1;
     }
+    // Whole-team rendezvous (off by default; off = this node as before).
+    p_.param("whole_team_rendezvous", whole_team_, false);
+    skid_rendezvous::WholeTeamConfig whole_team;
+    whole_team.hold_dbm = arrival.hold_dbm;
+    p_.param("whole_team_max_wait_s", whole_team.max_wait_s, 200.0);
+    p_.param("whole_team_spacing_m", whole_team.spacing_m, 2.0);
+    p_.param("whole_team_spacing_timeout_s", whole_team.spacing_timeout_s, 30.0);
+    whole_team_hold_ = skid_rendezvous::WholeTeamHold(whole_team);
 
     std::string log_dir;
     p_.param<std::string>("log_dir", log_dir, "");
@@ -127,18 +143,30 @@ class RssiPlannerInlet {
     // Cooperative stage of the GBPlanner family (SKID_GB_COOP): the team node says when this robot's frame is
     // joined to the team's; that ends its pre-merge phase like the verified joint map does.
     if (!independent_) subs_.push_back(n_.subscribe(ns + "/coop/joined", 1, &RssiPlannerInlet::OnJoined, this));
-    if (!independent_ && guide_until_team_joined_)
+    if (!independent_ && (guide_until_team_joined_ || whole_team_))
       for (const auto& mate : team_joined_)
         if (mate.first != robot_)
           subs_.push_back(n_.subscribe<std_msgs::Bool>("/" + mate.first + "/coop/joined", 1,
               boost::function<void(const std_msgs::Bool::ConstPtr&)>(
                   [this, name = mate.first](const std_msgs::Bool::ConstPtr& m) { if (m->data) team_joined_[name] = true; })));
 
+    // The joined teammates' poses in this robot's frame (coop_view, from what they share over the link): the
+    // spacing at the hold.
+    if (!independent_ && whole_team_ && whole_team.spacing_m > 0)
+      subs_.push_back(n_.subscribe(ns + "/gbplanner/coop/mate", 20, &RssiPlannerInlet::OnMate, this));
+
     Json::Value started;
     started["event"] = "started";
     started["independent_rssi"] = independent_;
     started["hold_dbm"] = arrival_.Enabled() ? Json::Value(arrival.hold_dbm) : Json::Value();
     started["touch_dbm"] = arrival_.TouchEnabled() ? Json::Value(arrival.touch_dbm) : Json::Value();
+    if (whole_team_) {
+      Json::Value config;
+      config["max_wait_s"] = whole_team.max_wait_s;
+      config["spacing_m"] = whole_team.spacing_m;
+      config["spacing_timeout_s"] = whole_team.spacing_timeout_s;
+      started["whole_team_rendezvous"] = config;
+    }
     Log(started, 0.);
     timer_ = n_.createTimer(ros::Duration(0.1), &RssiPlannerInlet::Tick, this);
   }
@@ -295,13 +323,76 @@ class RssiPlannerInlet {
   void OnJoined(const std_msgs::Bool::ConstPtr& message) {
     if (message->data && premerge_active_) {   // one-way as well
       premerge_active_ = false;
-      post_join_guidance_ = guide_until_team_joined_ && !TeamJoined();
+      post_join_guidance_ = (guide_until_team_joined_ || whole_team_) && !TeamJoined();
       Json::Value event;
       event["event"] = "joined_team";
       event["guidance_continues"] = post_join_guidance_;
+      if (whole_team_) {
+        whole_team_hold_.Start(ros::Time::now().toSec(), TeamJoined());
+        event["whole_team_rendezvous"] = true;
+        event["mates_joined"] = MatesJoined();
+      }
       Log(event, ros::Time::now().toSec());
       PublishPostJoinGuidance();
     }
+  }
+
+  void OnMate(const nav_msgs::Odometry::ConstPtr& message) {
+    const auto& p = message->pose.pose.position;
+    if (message->child_frame_id.empty() || message->header.frame_id != frame_ ||
+        !std::isfinite(p.x + p.y + p.z)) return;
+    skid_rendezvous::MatePose& mate = mates_[message->child_frame_id];
+    mate.name = message->child_frame_id;
+    mate.x = p.x; mate.y = p.y; mate.z = p.z;
+    mate.stamp = message->header.stamp.toSec();
+  }
+
+  Json::Value MatesJoined() const {
+    Json::Value list(Json::arrayValue);
+    for (const auto& mate : team_joined_)
+      if (mate.first != robot_ && mate.second) list.append(mate.first);
+    return list;
+  }
+
+  // Whole-team rendezvous, once per tick after the join: the hold state machine and its log.
+  bool WholeTeamStep(double now, bool* hold, bool* goal, double* gx, double* gy, double* gz) {
+    std::vector<skid_rendezvous::MatePose> mates;
+    for (const auto& item : mates_) mates.push_back(item.second);
+    const double level = Level();
+    const auto out = whole_team_hold_.Step(now, level, TeamJoined(), x_, y_, z_, mates);
+    using Event = skid_rendezvous::WholeTeamHold::Event;
+    for (const Event e : out.events) {
+      Json::Value event;
+      event["pose"] = Point(x_, y_);
+      event["rssi_dbm"] = Number(level);
+      event["mates_joined"] = MatesJoined();
+      if (e == Event::kArrival) {
+        event["event"] = "whole_team_arrival";
+        event["hold_dbm"] = hold_dbm_;
+      } else if (e == Event::kSpacingStart) {
+        event["event"] = "whole_team_spacing";
+        event["mate"] = whole_team_hold_.nearest();
+        event["distance_m"] = whole_team_hold_.spacing_from();
+        event["goal"] = Point(out.gx, out.gy);
+      } else if (e == Event::kHoldStart) {
+        event["event"] = "whole_team_hold_start";
+        event["max_wait_s"] = whole_team_hold_.config().max_wait_s;
+        event["spacing_timed_out"] = whole_team_hold_.spacing_timed_out();
+        const double nearest = whole_team_hold_.Nearest(now, x_, y_, z_, mates, nullptr, nullptr, nullptr);
+        event["nearest_mate_m"] = Number(nearest);
+      } else {
+        event["event"] = "whole_team_release";
+        event["cause"] = e == Event::kReleaseMaxWait ? "max_wait" : "team_joined";
+        event["held_s"] = whole_team_hold_.hold_since() >= 0 ? Json::Value(now - whole_team_hold_.hold_since())
+                                                             : Json::Value();
+      }
+      ROS_WARN_STREAM(robot_ << ": whole-team rendezvous " << event["event"].asString());
+      Log(event, now);
+    }
+    *hold = out.hold;
+    *goal = out.goal;
+    *gx = out.gx; *gy = out.gy; *gz = out.gz;
+    return out.guidance;
   }
 
   void OnPremerge(const std_msgs::Bool::ConstPtr& message) {
@@ -341,7 +432,14 @@ class RssiPlannerInlet {
     const double now = Now();
     if (now <= 0) return;
     const bool judged = independent_ || premerge_active_;   // the arrival judge (hold) ends at the join
-    if (post_join_guidance_) {
+    bool whole_team_hold = false, whole_team_goal = false;
+    double goal_x = 0, goal_y = 0, goal_z = 0;
+    if (whole_team_ && post_join_guidance_) {
+      if (!WholeTeamStep(now, &whole_team_hold, &whole_team_goal, &goal_x, &goal_y, &goal_z)) {
+        post_join_guidance_ = false;   // released: never again
+        PublishPostJoinGuidance();
+      }
+    } else if (post_join_guidance_) {
       const double level = Level();
       const char* why = TeamJoined() ? "team_joined" : (std::isfinite(level) && std::isfinite(hold_dbm_) &&
                                                          level >= hold_dbm_) ? "hold_level_reached" : nullptr;
@@ -390,7 +488,7 @@ class RssiPlannerInlet {
       event["rssi_dbm"] = Number(Level());
       Log(event, now);
     }
-    const int hold = mode == rf_arrival::Mode::kHold ? 1 : 0;
+    const int hold = mode == rf_arrival::Mode::kHold || whole_team_hold ? 1 : 0;
     if (hold != hold_last_) {
       std_msgs::Bool message;
       message.data = hold;
@@ -404,6 +502,12 @@ class RssiPlannerInlet {
       target.header.frame_id = frame_;
       target.header.stamp.fromSec(now);
       target.point.x = tx; target.point.y = ty; target.point.z = tz;
+      retreat_pub_.publish(target);
+    } else if (whole_team_goal) {   // whole-team rendezvous: the spacing point, driven to as the return point is
+      geometry_msgs::PointStamped target;
+      target.header.frame_id = frame_;
+      target.header.stamp.fromSec(now);
+      target.point.x = goal_x; target.point.y = goal_y; target.point.z = goal_z;
       retreat_pub_.publish(target);
     }
 
@@ -426,6 +530,7 @@ class RssiPlannerInlet {
       state["planner_steps_rssi_active"] = steps_active_;
       state["planner_steps_rssi_changed"] = steps_changed_;
       state["planner_steps_rssi_rescued"] = steps_rescued_;
+      if (whole_team_) state["whole_team_phase"] = skid_rendezvous::WholeTeamHold::Name(whole_team_hold_.phase());
       Log(state, now);
     }
   }
@@ -461,6 +566,9 @@ class RssiPlannerInlet {
   double x_ = 0, y_ = 0, z_ = 0, pose_stamp_ = 0;
   bool premerge_active_ = true;
   bool guide_until_team_joined_ = false, post_join_guidance_ = false;
+  bool whole_team_ = false;
+  skid_rendezvous::WholeTeamHold whole_team_hold_;
+  std::map<std::string, skid_rendezvous::MatePose> mates_;
   double hold_dbm_ = std::numeric_limits<double>::quiet_NaN();
   std::map<std::string, bool> team_joined_;
   bool TeamJoined() const {
