@@ -1,0 +1,122 @@
+<launch>
+  <param name="/use_sim_time" value="false"/>
+
+  <!-- Planner-only fixture for graph-lock promotion.  It deliberately has no
+       energy_system_node publisher on energy_return_active, so the integration
+       test controls the return rising edge and input freshness independently. -->
+  <group ns="lock_promotion">
+    <node pkg="skid_energy" type="tare_graph_return_planner"
+          name="tare_graph_return_planner" output="log" required="false">
+      <param name="lookahead_distance_m" value="1.5"/>
+      <param name="max_robot_graph_connection_m" value="2.0"/>
+      <param name="max_charger_graph_connection_m" value="1.5"/>
+      <param name="charger_pose_topic" value="fixture_charger_pose"/>
+      <param name="odometry_topic" value="fixture_odometry"/>
+      <param name="graph_freshness_timeout_s" value="0.8"/>
+      <param name="odometry_freshness_timeout_s" value="0.25"/>
+      <param name="charger_freshness_timeout_s" value="0.25"/>
+      <param name="future_stamp_tolerance_s" value="0.02"/>
+    </node>
+  </group>
+
+  <group ns="robot1">
+    <node pkg="skid_energy" type="stop_arbiter_node"
+          name="stop_arbiter" output="log" required="true">
+      <param name="existing_enabled" value="false"/>
+      <param name="battery_enabled" value="true"/>
+      <param name="operator_enabled" value="false"/>
+      <param name="battery_timeout_s" value="0.5"/>
+      <param name="battery_stale_policy" value="full_stop"/>
+      <param name="publish_rate_hz" value="40.0"/>
+    </node>
+
+    <node pkg="skid_energy" type="tare_graph_return_planner"
+          name="tare_graph_return_planner" output="log" required="false">
+      <param name="lookahead_distance_m" value="1.5"/>
+      <param name="max_robot_graph_connection_m" value="2.0"/>
+      <param name="max_charger_graph_connection_m" value="1.5"/>
+      <param name="charger_pose_topic" value="fixture_charger_pose"/>
+      <param name="odometry_topic" value="fixture_odometry"/>
+      <param name="graph_freshness_timeout_s" value="0.25"/>
+      <param name="odometry_freshness_timeout_s" value="0.25"/>
+      <param name="charger_freshness_timeout_s" value="0.25"/>
+      <param name="future_stamp_tolerance_s" value="0.02"/>
+    </node>
+
+    <node pkg="skid_energy" type="energy_waypoint_mux"
+          name="energy_waypoint_mux" output="log" required="true"/>
+
+    <node pkg="skid_energy" type="tare_exploration_input_gate"
+          name="tare_exploration_input_gate" output="log" required="true"/>
+
+    <node pkg="skid_energy" type="energy_system_node"
+          name="energy_system" output="log" required="true">
+      <param name="robot_id" value="robot1"/>
+      <param name="runtime_mode" value="aede_kinematic"/>
+      <!-- This non-default topic is shared by runtime state and the docking
+           freshness subscriber; the test publishes no state_estimation. -->
+      <param name="odometry_topic" value="fixture_odometry"/>
+      <param name="runtime_state_timeout_s" value="0.3"/>
+      <param name="update_rate_hz" value="40.0"/>
+      <param name="max_integration_dt_s" value="0.25"/>
+
+      <param name="terrain_profile" value="custom"/>
+      <param name="profiles/custom/traction_k_n" value="1.0"/>
+      <param name="profiles/custom/turn_friction_mu" value="0.1"/>
+      <param name="profiles/custom/effective_icr_half_width_m" value="0.42"/>
+      <param name="effective_icr_half_width_m" value="0.42"/>
+      <param name="power_model/auxiliary_power_w" value="0.0"/>
+      <param name="power_model/dynamic_efficiency" value="0.8"/>
+
+      <param name="battery_model_type" value="open_circuit_linear"/>
+      <param name="battery/parameterization" value="direct"/>
+      <param name="battery/nominal_voltage_v" value="24.0"/>
+      <param name="battery/capacity_ah" value="0.01"/>
+      <param name="battery/initial_soc" value="0.80"/>
+      <!-- Linear OCV is 19.4 V at 80% and 10.2 V at 40%. The test lowers SOC
+           after observing normal exploration, then exercises warning-triggered
+           route acquisition without treating warning as an immediate stop. -->
+      <param name="battery/warning_voltage_v" value="15.0"/>
+      <param name="battery/cutoff_voltage_v" value="1.0"/>
+      <param name="battery/max_discharge_current_a" value="20.0"/>
+      <param name="battery/filtered_current_tau_s" value="0.05"/>
+      <param name="battery/direct/internal_resistance_ohm" value="0.01"/>
+
+      <!-- Required energy is deliberately between 40% and 80% SOC, so the
+           graph-conditioned task is infeasible before recharge and feasible
+           after it. -->
+      <param name="prediction/reference_speed_mps" value="0.5"/>
+      <param name="prediction/reference_yaw_rate_radps" value="0.5"/>
+      <param name="prediction/relative_uncertainty" value="0.05"/>
+      <param name="prediction/fixed_uncertainty_wh" value="0.0"/>
+      <param name="prediction/uncertainty_per_meter_wh" value="0.0"/>
+      <param name="mission/fixed_margin_wh" value="0.06"/>
+      <param name="mission/uncertainty_multiplier" value="1.0"/>
+      <param name="mission/next_task_execution_energy_wh" value="0.01"/>
+      <param name="mission/critical_recovery_soc" value="0.10"/>
+      <param name="mission/return_route_acquisition_grace_s" value="0.60"/>
+
+      <param name="charging/max_charge_current_a" value="10.0"/>
+      <param name="charging/enabled_by_default" value="true"/>
+      <param name="charging/charge_efficiency" value="1.0"/>
+      <param name="charging/target_soc" value="0.80"/>
+      <param name="charging/taper_start_soc" value="0.80"/>
+      <param name="charging/auxiliary_while_charging_w" value="0.0"/>
+      <param name="charger/id" value="home"/>
+      <param name="charger/frame_id" value="map"/>
+      <param name="charger/x" value="0.0"/>
+      <param name="charger/y" value="0.0"/>
+      <param name="charger/z" value="0.0"/>
+      <param name="charger/docking_radius_m" value="0.25"/>
+      <param name="charger/maximum_charge_current_a" value="10.0"/>
+      <param name="charger/charge_efficiency" value="1.0"/>
+      <param name="charger/target_soc" value="0.80"/>
+      <param name="charger/taper_start_soc" value="0.80"/>
+      <param name="charger/auxiliary_while_charging_w" value="0.0"/>
+      <param name="charger/input_power_w" value="240.0"/>
+    </node>
+  </group>
+
+  <test pkg="skid_energy" type="test_energy_graph_return_integration.py"
+        test-name="energy_graph_return_integration" time-limit="45.0"/>
+</launch>

@@ -6,7 +6,7 @@ from gazebo_msgs.msg import ModelStates
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Twist
 from tf.transformations import euler_from_quaternion as eul
-from hexplore_msgs.msg import CooperativePlan, ExplorationInfo, RevisionedCloud
+from skid_msgs.msg import CooperativePlan, ExplorationInfo, RevisionedCloud
 from sensor_msgs.msg import PointField
 
 out = open(sys.argv[1], 'w')
@@ -103,12 +103,12 @@ def coordinator_callback(m):
 
 rospy.init_node('gt_diag_logger', anonymous=True)
 rospy.Subscriber('/gazebo/model_states', ModelStates, on_gt, queue_size=1)
-if os.environ.get('HEX_MTARE_COOPERATIVE') == 'true':
+if os.environ.get('SKID_MTARE_COOPERATIVE') == 'true':
     rospy.Subscriber('/robot1/exploration_info', ExplorationInfo, coordinator_callback, queue_size=1)
 for r in ('robot1', 'robot2', 'robot3'):
     rospy.Subscriber('/%s/state_estimation' % r, Odometry, mk(r), queue_size=1)
     rospy.Subscriber('/%s/cmd_vel' % r, Twist, command_callback(r), queue_size=1)
-    if os.environ.get('HEX_MTARE_COOPERATIVE') == 'true':
+    if os.environ.get('SKID_MTARE_COOPERATIVE') == 'true':
         rospy.Subscriber('/%s/mtare/planner/cooperative_plan' % r, CooperativePlan,
                          plan_callback(r), queue_size=1)
         rospy.Subscriber('/cooperative_observation_recorder/robots/%s/revisioned_scan' % r,

@@ -2,7 +2,7 @@
 
 Where the cooperative stage decides **which place belongs to which robot**. Nothing is built here yet.
 
-## Today (default = coop_team rule 2, the Hexplore behaviour)
+## Today (default = coop_team rule 2, the the source stack behaviour)
 
 The decision lives inside GBPlanner 3 / CUTE, in `gbplanner/coop_team.h` (added by
 `exploration/patches/after_cute/gbplanner_ros.patch`):

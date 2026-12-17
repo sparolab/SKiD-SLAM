@@ -1,0 +1,24 @@
+<launch>
+  <arg name="robot"/>
+  <arg name="log_dir"/>
+  <arg name="use_gt_odometry_twist" value="true"/>
+  <!-- hop: every goal is flown rest to rest and a waypoint that comes during a flight waits for its end (as
+       before). continuous: cruise at the speed limit between a smooth start and stop, and a new waypoint is
+       taken in flight (SKID_DRONE_FLIGHT, set by robot.launch for the drone on GBPlanner 3). -->
+  <arg name="flight_mode" default="hop"/>
+  <group ns="$(arg robot)">
+    <node pkg="skid_aerial_navigation" type="aerial_navigation_node" name="aerial_navigation" output="screen" required="true">
+      <rosparam command="load" file="$(find skid_aerial_navigation)/config/aerial.yaml"/>
+      <param name="min_agl" type="double" value="$(optenv SKID_DRONE_MIN_AGL 0.8)"/>
+      <param name="max_agl" type="double" value="$(optenv SKID_DRONE_MAX_AGL 5.0)"/>
+      <!-- Extra planning-only body clearance; 0 preserves the old behavior. -->
+      <param name="planning_clearance_margin" type="double" value="$(optenv SKID_AERIAL_PLANNING_CLEARANCE_MARGIN 0.0)"/>
+      <!-- Default remains the existing behavior; enable only in a tested trial. -->
+      <param name="min_agl_recovery_enabled" type="bool" value="$(optenv SKID_AERIAL_MIN_AGL_RECOVERY false)"/>
+      <param name="map_frame" value="$(arg robot)/map"/>
+      <param name="use_gt_odometry_twist" value="$(arg use_gt_odometry_twist)"/>
+      <param name="flight_mode" value="$(arg flight_mode)"/>
+      <param name="log_path" value="$(arg log_dir)/$(arg robot)_aerial_events.jsonl"/>
+    </node>
+  </group>
+</launch>

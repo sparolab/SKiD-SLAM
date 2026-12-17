@@ -1,6 +1,0 @@
-# Independent route-cost controls. RF, gradient and arrival use rssi_common.yaml.
-HEX_RSSI_WEIGHTED: true
-HEX_RSSI_ROUTE_GATE: true
-HEX_RSSI_GROUND_VIEWPOINT_ONLY: false
-# Projected uphill distance for full ground-route advance credit, in metres.
-HEX_RSSI_FULL_PROGRESS_M: 1.5

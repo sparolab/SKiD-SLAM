@@ -1,5 +1,5 @@
 Husky description from https://github.com/dongjineee/husky (9238e49), a fork of
-clearpathrobotics/husky. Hexplore turns the fork's hard-wired VLP-16, Hector IMU and GPS
+clearpathrobotics/husky. the source stack turns the fork's hard-wired VLP-16, Hector IMU and GPS
 and the RealSense off by default and loads the optional Blackfly and LMS1xx
 dependencies only when requested; chassis, wheels and transmissions are unchanged.
 
@@ -17,7 +17,7 @@ index d2ac563..257b6e0 100644
 -  <run_depend>lms1xx</run_depend>
 -  <run_depend>realsense2_description</run_depend>
 +  <!-- Optional camera and OutdoorNav packages are only needed when those
-+       upstream accessories are enabled; Hexplore uses its own Avia/IMU. -->
++       upstream accessories are enabled; the source stack uses its own Avia/IMU. -->
    <run_depend>urdf</run_depend>
    <run_depend>velodyne_description</run_depend>
    <run_depend>xacro</run_depend>
@@ -38,7 +38,7 @@ index 2f83f33..edd3667 100644
  
    <!-- Extras -->
    <xacro:arg name="robot_namespace" default="$(optenv ROBOT_NAMESPACE /)" />
-+  <!-- The upstream fork hard-wires a VLP-16, Hector IMU and GPS. Hexplore mounts
++  <!-- The upstream fork hard-wires a VLP-16, Hector IMU and GPS. the source stack mounts
 +       its own namespaced sensor suite instead; enable these only if needed. -->
 +  <xacro:arg name="upstream_sensors_enabled" default="false" />
    <xacro:arg name="urdf_extras"     default="$(optenv HUSKY_URDF_EXTRAS empty.urdf)" />

@@ -1,0 +1,33 @@
+# art_nav_adapter.py: ANYmal C, Livox Avia (forward, 0.25 m ahead of the body centre).
+# LiDAR (odometry frame) above the ground: -terrainUnderVehicle of config/navigation/anymal_c.yaml.
+sensor_height_m: 0.88
+# Ground steeper than max_slope_deg is not traversable for ART (a layer "traversability" next to the heights; ART
+# has no slope limit of its own: it asks for a free torso box and ground under the feet). 0: no such layer.
+# Off: the slope of the 0.2 m height map does not separate ground the ANYmal walks from ground it does not.
+# Measured on Campus with 12 deg: the short rises the robot does not climb (13 to 17 deg by this measure) were
+# closed, but so was ground the exploration planner kept sending the robot to (one run 38 s UNREACHABLE). With 20 deg (the body tilt at which the path follower stops the ANYmal, inclThre): 31 to 44 % of
+# the known cells were closed, the number changed by up to half between two maps 0.5 s apart (800 to 1900
+# cells), and ART had no path for 14 s on ground whose slope was 2 to 10 deg. For ground the robot does not get
+# over, the rule for a robot that does not get on applies instead (stuck_s in ../adapter.yaml).
+max_slope_deg: 0.0
+slope_span_m: 0.4           # the slope is the height difference of the 3 x 3 cell means this far to either side
+# Ground under the feet along a path (see ../adapter.yaml); 0 for either = that check off, the behaviour before.
+# Both checks are OFF here. The numbers they would take are measured for the simulated ANYmal C (CHAMP trot,
+# 80 N m joints) against the ground of the Campus world, 36 exploration runs and the crossing test
+# (test/anymal_crossing.launch):
+#   roll 4 deg:  walking on ground that asks less than 4 deg of roll of the footprint: 1 fall in 1679 m; on
+#                4 deg and more: 4 falls in 84 m, and 5 falls in 85 m of the crossing test (none in 119 m below).
+#   climb 6 deg: forward speed at 0.3 m/s commanded: 0.27 m/s on a rise of 2 to 4 deg, 0.20 on 4 to 6, 0.06 on
+#                6 to 8 (62 % of the time under 0.10 m/s); straight up 8.5 to 11 deg: 0 of 10 passes arrived, no
+#                fall. A descent needs no limit: straight down the same slope 10 of 10 passes, no fall.
+# Why off: a refused pose is closed for ART as a disc, for every heading, although the ground is refused for one
+# heading only. On the recorded maps of the place of three falls the check refused 33 of 63 straight paths, all
+# of them rightly (the world's ground asks more than 4 deg there); but in the offline node test the 15 deg ramp,
+# which has to be entered along its fall line, was walled off by five such discs and the goal on the platform
+# was not reached. Until the planner itself takes the heading into account, the ANYmal relies on the slow-down
+# on measured roll (SKID_ANYMAL_TILT_SLOW_DEG, robot.launch) and on the rule for a robot that does not get on.
+# The check still computes and reports path_roll_deg / path_climb_deg of every path (status, adapter log).
+footprint_roll_deg: 0.0
+footprint_climb_deg: 0.0
+footprint_half_length_m: 0.45   # the feet of the ANYmal C stand 0.9 x 0.6 m apart
+footprint_half_width_m: 0.30

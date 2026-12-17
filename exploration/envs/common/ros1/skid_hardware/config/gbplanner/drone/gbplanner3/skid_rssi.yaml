@@ -1,0 +1,9 @@
+# rssi_aerial_arrival_level.py (SKID_RSSI_GBPLANNER=true on a drone): the arrival level referred to the antenna
+# height of the robots on the ground. Transmit power, frequency, the anchor antenna's mounting height and this
+# robot's antenna offset are read from the RF configuration (/sionna_observation/...), not repeated here.
+
+# Antenna height above ground of the robots the arrival levels were set for (SKID_ARRIVAL_DBM, SKID_TOUCH_DBM):
+# the Scout, 0.8 m above its base origin, which stands 0.10 m above the floor (measured near the Campus anchor).
+reference_antenna_height_m: 0.90
+# A status of the flight backend older than this is not used for the height.
+status_max_age_s: 2.0

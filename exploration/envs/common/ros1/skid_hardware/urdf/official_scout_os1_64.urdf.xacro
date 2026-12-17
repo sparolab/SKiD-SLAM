@@ -1,0 +1,103 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!--
+    Integration-only sensor extension for the upstream AgileX Scout v2 URDF.
+
+    The Scout model itself comes from scout_description.  This file is passed
+    through its supported `urdf_extras` argument and instantiates the upstream
+    AEDE velodyne_description macro without changing either upstream package.
+  -->
+  <xacro:arg name="sensor_namespace" default="scout"/>
+  <xacro:arg name="lidar_hz" default="5"/>
+  <xacro:arg name="lidar_samples" default="350"/>
+  <!-- The installed Velodyne GPU plugin preserves the OS1 cloud layout.
+       Livox's CSV/ODE plugin is independent of this OS1-only switch. -->
+  <xacro:arg name="os1_gpu" default="$(optenv SKID_OS1_GPU true)"/>
+  <!-- Rings and symmetric vertical half-FOV, so robots can carry different LiDARs
+       (OS1-64: 64 / 22.5, VLP-16: 16 / 15, OS0-128: 128 / 45). -->
+  <!-- os1 (spinning, rings/FOV below) | avia | mid360 (Livox, non-repetitive). -->
+  <xacro:arg name="lidar_type" default="os1"/>
+  <xacro:arg name="lidar_visual" default="false"/>
+  <xacro:arg name="lidar_lasers" default="64"/>
+  <xacro:arg name="lidar_vfov_deg" default="22.5"/>
+  <xacro:arg name="enable_lio_imu" default="false"/>
+  <!-- false when this file only adds the sensors to another platform (go1.urdf.xacro). -->
+  <xacro:arg name="scout_wheels" default="true"/>
+
+  <!-- The upstream contact profile is in an unreferenced <gazebo> block;
+       URDF-to-SDF conversion does not apply it to any wheel collision.
+       Preserve its intended values but attach them explicitly to all four
+       wheel links.  kd is CONTACT damping, not wheel-joint rotational damping.
+       These values are not newly calibrated from an online driving result. -->
+  <xacro:macro name="scout_wheel_contact_profile" params="wheel_prefix">
+    <gazebo reference="${wheel_prefix}_wheel_link">
+      <mu1>1.0</mu1>
+      <mu2>0.9</mu2>
+      <kp>10000000.0</kp>
+      <kd>1.0</kd>
+      <fdir1>1 0 0</fdir1>
+      <minDepth>0.001</minDepth>
+      <maxContacts>64</maxContacts>
+    </gazebo>
+  </xacro:macro>
+  <xacro:if value="$(arg scout_wheels)">
+  <xacro:scout_wheel_contact_profile wheel_prefix="front_right"/>
+  <xacro:scout_wheel_contact_profile wheel_prefix="front_left"/>
+  <xacro:scout_wheel_contact_profile wheel_prefix="rear_left"/>
+  <xacro:scout_wheel_contact_profile wheel_prefix="rear_right"/>
+  </xacro:if>
+
+  <xacro:include filename="$(find skid_hardware)/urdf/ouster_os1_64_sim.urdf.xacro"/>
+  <xacro:include filename="$(find skid_hardware)/urdf/livox_sim.urdf.xacro"/>
+
+  <xacro:property name="lidar_type" value="$(arg lidar_type)"/>
+  <xacro:unless value="${lidar_type == 'os1'}">
+    <xacro:livox-sim parent="base_link" name="/$(arg sensor_namespace)/velodyne"
+        topic="/$(arg sensor_namespace)/velodyne_points" model="${lidar_type}" hz="$(arg lidar_hz)"
+        frame_id="$(arg sensor_namespace)/velodyne" roll="${pi if lidar_type == 'mid360' else 0}"
+        visual_body="$(arg lidar_visual)">
+      <origin xyz="0 0 0.4877" rpy="0 0 0"/>
+    </xacro:livox-sim>
+  </xacro:unless>
+  <xacro:if value="${lidar_type == 'os1'}">
+  <xacro:OS1-64-sim
+      parent="base_link"
+      name="/$(arg sensor_namespace)/velodyne"
+      topic="/$(arg sensor_namespace)/velodyne_points"
+      hz="$(arg lidar_hz)"
+      gpu="$(arg os1_gpu)"
+      samples="$(arg lidar_samples)"
+      lasers="$(arg lidar_lasers)"
+      vfov_deg="$(arg lidar_vfov_deg)"
+      min_range="0.1"
+      organize_cloud="true">
+    <origin xyz="0 0 0.45" rpy="0 0 0"/>
+  </xacro:OS1-64-sim>
+  </xacro:if>
+
+  <!-- FAST-LIO tracks its IMU frame.  Put this simulated IMU at the existing
+       LiDAR scan origin, with identical axes, so its body pose is also the
+       LiDAR pose consumed by the navigation adapter.  Attaching a sensor to
+       the existing link adds no mass, joint, or collision geometry. -->
+  <xacro:if value="$(arg enable_lio_imu)">
+    <gazebo reference="/$(arg sensor_namespace)/velodyne">
+      <sensor name="$(arg sensor_namespace)_lio_imu" type="imu">
+        <pose>0 0 0 0 0 0</pose>
+        <always_on>true</always_on>
+        <update_rate>1000</update_rate>
+        <visualize>false</visualize>
+        <plugin name="$(arg sensor_namespace)_lio_imu_plugin"
+                filename="libscout_ros_imu_sensor.so">
+          <robotNamespace>/$(arg sensor_namespace)</robotNamespace>
+          <topicName>imu/data</topicName>
+          <frameName>$(arg sensor_namespace)/velodyne</frameName>
+          <updateRateHZ>200</updateRateHZ>
+          <gaussianNoise>0.0002</gaussianNoise>
+          <averageSamples>true</averageSamples>
+          <kinematicDerivatives>$(optenv SKID_IMU_FROM_POSE false)</kinematicDerivatives>
+          <initialOrientationAsReference>false</initialOrientationAsReference>
+        </plugin>
+      </sensor>
+    </gazebo>
+  </xacro:if>
+</robot>

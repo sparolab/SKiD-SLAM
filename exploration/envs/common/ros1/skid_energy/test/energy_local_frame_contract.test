@@ -1,0 +1,52 @@
+<launch>
+  <param name="/use_sim_time" value="false"/>
+
+  <group ns="scout_local">
+    <node pkg="skid_energy" type="tare_graph_return_planner"
+          name="tare_graph_return_planner" output="log" required="true">
+      <param name="pose_reference_mode" value="local_origin"/>
+      <param name="expected_navigation_frame" value="scout_local/map"/>
+      <param name="odometry_topic" value="fixture_odometry"/>
+      <param name="graph_freshness_timeout_s" value="0.8"/>
+      <param name="odometry_freshness_timeout_s" value="0.4"/>
+      <param name="charger_freshness_timeout_s" value="0.4"/>
+      <param name="future_stamp_tolerance_s" value="0.02"/>
+      <param name="required_consecutive_graph_markers" value="2"/>
+    </node>
+
+    <node pkg="skid_energy" type="energy_waypoint_mux"
+          name="energy_waypoint_mux" output="log" required="true">
+      <param name="pose_reference_mode" value="local_origin"/>
+      <param name="expected_navigation_frame" value="scout_local/map"/>
+    </node>
+
+    <node pkg="skid_energy" type="energy_system_node"
+          name="energy_system" output="log" required="true">
+      <rosparam command="load"
+                file="$(find skid_energy)/config/scout_v2_sim_energy.yaml"/>
+      <rosparam command="load"
+                file="$(find skid_energy)/config/terrain_profiles.yaml"/>
+      <param name="robot_id" value="scout_local"/>
+      <param name="runtime_mode" value="aede_kinematic"/>
+      <param name="pose_reference_mode" value="local_origin"/>
+      <param name="expected_navigation_frame" value="scout_local/map"/>
+      <param name="odometry_topic" value="fixture_odometry"/>
+      <param name="runtime_state_timeout_s" value="0.3"/>
+      <param name="runtime_state_startup_grace_s" value="0.1"/>
+      <param name="runtime_state_stale_stop_grace_s" value="0.1"/>
+      <param name="update_rate_hz" value="30.0"/>
+      <param name="battery/parameterization" value="curve_points"/>
+      <param name="battery/initial_soc" value="1.0"/>
+      <param name="charger/id" value="scout_local_home"/>
+      <param name="charger/frame_id" value="scout_local/map"/>
+      <param name="charger/x" value="0.0"/>
+      <param name="charger/y" value="0.0"/>
+      <param name="charger/z" value="0.0"/>
+      <param name="charger/docking_radius_m" value="0.5"/>
+    </node>
+  </group>
+
+  <test pkg="skid_energy"
+        type="test_energy_local_frame_contract.py"
+        test-name="energy_local_frame_contract" time-limit="40.0"/>
+</launch>

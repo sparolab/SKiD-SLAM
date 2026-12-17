@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<robot name="anymal_c" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="sensor_namespace" default="robot2"/>
+  <!-- champ (default) | tbai: adds the base state publisher and the four foot contact sensors the tbai controller
+       reads (package skid_tbai); the model itself (masses, collisions, limits, sensors) is the same. -->
+  <xacro:arg name="controller" default="champ"/>
+  <xacro:include filename="$(find skid_hardware)/generated/anymal_c.urdf"/>
+  <gazebo>
+    <plugin name="gazebo_ros_control" filename="libgazebo_ros_control.so">
+      <robotNamespace>/$(arg sensor_namespace)</robotNamespace>
+      <robotParam>/$(arg sensor_namespace)/robot_description</robotParam>
+      <robotSimType>gazebo_ros_control/DefaultRobotHWSim</robotSimType>
+    </plugin>
+  </gazebo>
+  <xacro:if value="${'$(arg controller)' == 'tbai'}">
+    <gazebo>
+      <plugin name="skid_tbai_state" filename="libskid_tbai_state.so">
+        <stateTopic>/$(arg sensor_namespace)/tbai/state</stateTopic>
+        <baseName>base</baseName>
+        <updateRate>400</updateRate>
+        <jointNames>LF_HAA LF_HFE LF_KFE LH_HAA LH_HFE LH_KFE RF_HAA RF_HFE RF_KFE RH_HAA RH_HFE RH_KFE</jointNames>
+        <contactTopics>/$(arg sensor_namespace)/tbai/contact/lf /$(arg sensor_namespace)/tbai/contact/rf /$(arg sensor_namespace)/tbai/contact/lh /$(arg sensor_namespace)/tbai/contact/rh</contactTopics>
+      </plugin>
+    </gazebo>
+    <!-- the foot is the sphere at the end of each SHANK link (fixed joints are lumped: collision ..._collision_3) -->
+    <xacro:macro name="tbai_foot_contact" params="leg topic">
+      <gazebo reference="${leg}_SHANK">
+        <sensor name="$(arg sensor_namespace)_${topic}_foot_contact" type="contact">
+          <plugin name="${topic}_contact_plugin" filename="libskid_tbai_contact.so">
+            <topic>/$(arg sensor_namespace)/tbai/contact/${topic}</topic>
+            <updateRate>200</updateRate>
+          </plugin>
+          <contact><collision>${leg}_SHANK_fixed_joint_lump__${leg}_FOOT_collision_3_collision_3</collision></contact>
+        </sensor>
+      </gazebo>
+    </xacro:macro>
+    <xacro:tbai_foot_contact leg="LF" topic="lf"/>
+    <xacro:tbai_foot_contact leg="RF" topic="rf"/>
+    <xacro:tbai_foot_contact leg="LH" topic="lh"/>
+    <xacro:tbai_foot_contact leg="RH" topic="rh"/>
+  </xacro:if>
+  <!-- Avia/OS1/Mid-360 + IMU above the original perception payload. The shared
+       sensor macro adds 0.4877 m; actual base -> scan is (0.25, 0, 0.45). -->
+  <link name="base_link"/>
+  <joint name="skid_sensor_mount_joint" type="fixed">
+    <parent link="base"/><child link="base_link"/>
+    <origin xyz="0.25 0 -0.0377" rpy="0 0 0"/>
+  </joint>
+  <xacro:include filename="$(find skid_hardware)/urdf/official_scout_os1_64.urdf.xacro"/>
+</robot>

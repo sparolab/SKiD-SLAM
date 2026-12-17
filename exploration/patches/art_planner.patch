@@ -33,7 +33,7 @@ index 24c7d9c..ed84c6d 100644
      bool           snap_goal_to_map{true};
      bool           unknown_space_untraversable{true};
  
-+    // hexplore: slope limits of a motion relative to its direction (validity_checker/slope_motion_validator.h).
++    // skid: slope limits of a motion relative to its direction (validity_checker/slope_motion_validator.h).
 +    struct {
 +      double       max_cross_deg{0.0};   // tilt of the terrain across the motion; 0: no limit
 +      double       max_along_deg{0.0};   // rise or fall along it; 0: no limit
@@ -62,7 +62,7 @@ index 603f8c7..c90fd47 100644
    std::shared_ptr<StateSpace> space_;
    std::shared_ptr<StateValidityChecker> checker_;
  
-+  // hexplore: set only when a slope limit is given (planner/slope).
++  // skid: set only when a slope limit is given (planner/slope).
 +  std::shared_ptr<SlopeMotionValidator> slope_validator_;
 +
    std::shared_ptr<Map> map_;
@@ -76,7 +76,7 @@ index 7560033..82f1d54 100644
  
    void setMaintainer(std::unique_ptr<LazyPRMStarMinUpdateMaintainer>&& maintainer);
  
-+  // hexplore: for Planner::setMap. The background connection checker reads the map and the collision height
++  // skid: for Planner::setMap. The background connection checker reads the map and the collision height
 +  // fields: beginMapChange stops it, keeps it stopped and returns once it is outside its critical section;
 +  // endMapChange lets it go on if it was running.
 +  bool beginMapChange();
@@ -90,7 +90,7 @@ index 7560033..82f1d54 100644
    ParamsConstPtr params_;
  
    std::atomic<bool> can_clean_{false};
-+  std::atomic<bool> hold_cleaning_{false};   // hexplore: a map change is in progress
++  std::atomic<bool> hold_cleaning_{false};   // skid: a map change is in progress
    std::atomic<bool> shutdown_requested_{false};
    std::thread connection_checker_thread_;
  
@@ -98,7 +98,7 @@ index 7560033..82f1d54 100644
      can_clean_ = false;
    }
  
-+  // hexplore: stop the checker and keep it stopped until releaseCleaning(); returns whether it was allowed
++  // skid: stop the checker and keep it stopped until releaseCleaning(); returns whether it was allowed
 +  // to run.
 +  inline bool holdCleaning() {
 +    hold_cleaning_ = true;
@@ -124,7 +124,7 @@ index f491564..3ae01aa 100644
  
  
  
-+// hexplore: the terrain's gradient (dz/dx, dz/dy) per cell as layers "slope_x" and "slope_y": the least-squares
++// skid: the terrain's gradient (dz/dx, dz/dy) per cell as layers "slope_x" and "slope_y": the least-squares
 +// plane over the cells within radius of the cell for which observed_layer is above 0.5 (every finite cell if
 +// the layer does not exist). Cells farther than off_plane from the plane are left out and the plane is fitted
 +// again, at most three times (objects on the ground; 0: none left out). No estimate (NaN) where fewer cells
@@ -149,10 +149,10 @@ index 0000000..932b172
 @@ -0,0 +1,175 @@
 +#pragma once
 +
-+// hexplore: slope limits of a motion, relative to its direction.
++// skid: slope limits of a motion, relative to its direction.
 +//
 +// ART has no limit on the attitude the ground asks of the robot: a pose is valid when the torso box is free and
-+// the footholds are reachable. The gait simulated in Hexplore (CHAMP's open-loop trot on the ANYmal C)
++// the footholds are reachable. The gait simulated in the source stack (CHAMP's open-loop trot on the ANYmal C)
 +// falls or slides when it walks across a slope and stalls when it walks up one. So a motion from one state to
 +// another is valid only if, at every point of the straight line between them, the terrain rises or falls along
 +// the line by no more than planner/slope/max_along_deg and tilts across it by no more than
@@ -163,7 +163,7 @@ index 0000000..932b172
 +// The terrain's slope is the layers "slope_x", "slope_y" (estimateSlope in utils.cpp): a least-squares plane
 +// over the observed cells within planner/slope/fit_radius_m. ART's normal layers are not used: with cells of
 +// 0.2 m they come from the four cells next to a cell, and on a height map from a walking robot's LiDAR they
-+// read several degrees where the ground has two (Hexplore ART notes, slope section).
++// read several degrees where the ground has two (the source stack ART notes, slope section).
 +//
 +// The robot can come to stand on ground the rule would not let it enter (it slid, the map changed, the path
 +// follower carried it a cell past the end of its path, it was started there). It is not held there: when the
@@ -330,7 +330,7 @@ index ba34bef..3e14a5a 100644
  
    estimateNormals(*map, (params_->robot.torso.length + params_->robot.torso.width)*0.25, params_->planner.elevation_layer);
  
-+  // hexplore: the terrain plane for the slope limits of a motion (validity_checker/slope_motion_validator.h),
++  // skid: the terrain plane for the slope limits of a motion (validity_checker/slope_motion_validator.h),
 +  // only when a limit is given. Here the unknown cells are filled in already; the plane takes the observed ones.
 +  if (params_->planner.slope.max_cross_deg > 0.0 || params_->planner.slope.max_along_deg > 0.0) {
 +    const double footprint_radius = (params_->robot.torso.length + params_->robot.torso.width) * 0.25;
@@ -351,7 +351,7 @@ index 6c780b1..3fe9569 100644
    checker_->setMap(map_);
    ss_->setStateValidityChecker(checker_);
  
-+  // hexplore: slope limits of a motion relative to its direction; without a limit OMPL's own validator stays.
++  // skid: slope limits of a motion relative to its direction; without a limit OMPL's own validator stays.
 +  if (params_->planner.slope.max_cross_deg > 0.0 || params_->planner.slope.max_along_deg > 0.0) {
 +    slope_validator_ = std::make_shared<SlopeMotionValidator>(si, map_, params_);
 +    si->setMotionValidator(slope_validator_);
@@ -364,7 +364,7 @@ index 6c780b1..3fe9569 100644
  
    std::lock_guard<std::mutex> lock(map_mutex_);
  
-+  // hexplore: the planner's background connection checker validates states against the map and the height
++  // skid: the planner's background connection checker validates states against the map and the height
 +  // fields; keep it out while they are replaced (plan() and with it solve() hold map_mutex_).
 +  LazyPRMStarMinUpdate* lazy_prm = params_->planner.name == "lazy_prm_star_min_update" ?
 +      ss_->getPlanner()->as<LazyPRMStarMinUpdate>() : nullptr;
@@ -399,7 +399,7 @@ index d6f816f..4aca646 100644
  
        while (can_clean_) {
          // Sample new vertex.
-+        // hexplore: leave when the planner or a map update asks for the graph; upstream samples until a
++        // skid: leave when the planner or a map update asks for the graph; upstream samples until a
 +        // state is valid, with the graph mutex held.
 +        bool sampled = false;
          do {
@@ -465,7 +465,7 @@ index 08f0d9e..e88b4c2 100644
 +
 +
 +
-+// hexplore: see utils.h. estimateNormals above averages cross products of the vectors from a cell to the cells
++// skid: see utils.h. estimateNormals above averages cross products of the vectors from a cell to the cells
 +// up to estimation_radius away along the grid axes and diagonals; with a radius of 0.55 m and cells of 0.2 m
 +// that is the four cells next to it (a base of 0.4 m), which a few centimetres of height error turn by several
 +// degrees. Here every cell of the disc takes part.
@@ -701,7 +701,7 @@ index a0dd9f7..45cad3f 100644
                                   "planner/unknown_space_untraversable",
                                   params->planner.unknown_space_untraversable);
  
-+  // Planner / Slope (hexplore). Read without a warning when absent: absent means off.
++  // Planner / Slope (skid). Read without a warning when absent: absent means off.
 +
 +  nh.param("planner/slope/max_cross_deg", params->planner.slope.max_cross_deg, params->planner.slope.max_cross_deg);
 +  nh.param("planner/slope/max_along_deg", params->planner.slope.max_along_deg, params->planner.slope.max_along_deg);

@@ -13,9 +13,9 @@
 #   SSPP_WS           catkin workspace to create or reuse (default: none, only prepare the sources). It gets links
 #                     to exactly the environment's packages (step 6), never the repository root
 #   SSPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
-#   SSPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by Hexplore's
-#                     ros1/tools/setup/setup_anymal_c.py, e.g. Hexplore's assets/anymal_c_generated); linked as
-#                     envs/common/ros1/hexplore_hardware/generated (needed to build hexplore_hardware)
+#   SSPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by the source stack's
+#                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); linked as
+#                     envs/common/ros1/skid_hardware/generated (needed to build skid_hardware)
 set -euo pipefail
 expl="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # exploration/
 repo="$(dirname "$expl")"
@@ -73,7 +73,7 @@ if [[ "$(git -C "$third/ugv_gazebo_sim" config --bool core.sparseCheckout)" != t
 fi
 
 # 2. patches/<name>.patch of this environment's set: the whole change to thirdparty/<name>, from the pinned commit to
-#    the tree that runs (taken from Hexplore, see patches/README.md). Applied once; a tree with an earlier version of
+#    the tree that runs (taken from the source stack, see patches/README.md). Applied once; a tree with an earlier version of
 #    the patch goes back to the pinned commit first.
 for name in "${patch_set[@]}"; do
   patch="$patches/$name.patch"
@@ -154,10 +154,10 @@ if [[ "${aede_assets:-0}" == 1 && "${SSPP_FETCH_ASSETS:-1}" == 1 ]]; then
   echo "AEDE scenes ready: $mesh"
 fi
 
-# 5b. The generated ANYmal C model (not in the repository), linked into hexplore_hardware.
+# 5b. The generated ANYmal C model (not in the repository), linked into skid_hardware.
 if [[ -n "${SSPP_ANYMAL_C_GENERATED:-}" ]]; then
   [[ -f "$SSPP_ANYMAL_C_GENERATED/anymal_c.urdf" ]] || { echo "no anymal_c.urdf in $SSPP_ANYMAL_C_GENERATED" >&2; exit 1; }
-  link "$SSPP_ANYMAL_C_GENERATED" "$expl/envs/common/ros1/hexplore_hardware/generated"
+  link "$SSPP_ANYMAL_C_GENERATED" "$expl/envs/common/ros1/skid_hardware/generated"
 fi
 
 # 6. Workspace: links to exactly this environment's packages. Never the repository root (another branch's ament

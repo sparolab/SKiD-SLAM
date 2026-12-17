@@ -1,0 +1,80 @@
+<launch>
+  <!-- Crossing test of the simulated ANYmal C: the robot alone in a world with its gait controller, no LiDAR
+       processing, no planner. anymal_crossing_driver.py sets it on each line, lets it walk the line at a fixed
+       heading and speed, records roll, pitch, sideways drift and joint efforts, puts it back and repeats.
+       Used to measure the fall rate of a gait setting on known ground (test/anymal_crossing.sh). -->
+  <arg name="lines"/>        <!-- "NAME,x,y,z_ground,yaw_deg,length_m[,passes[,first]];..." in the world frame -->
+  <arg name="out"/>          <!-- result file (JSON lines) -->
+  <arg name="passes" default="10"/>
+  <arg name="vary" default="true"/>      <!-- start beside the line and a few degrees off it, by a fixed table per pass -->
+  <arg name="speed" default="0.3"/>
+  <arg name="yaw_rate" default="0.0"/>   <!-- > 0: the yaw command alternates +-this every 2 s on top of the heading hold -->
+  <arg name="robot" default="robot1"/>
+  <arg name="world_file" default="$(find skid_exploration)/worlds/campus_fixed_anchor_three.world"/>
+  <!-- the settings under test; the defaults are the files the experiments load -->
+  <arg name="gait_file" default="$(find skid_hardware)/config/anymal_c/gait.yaml"/>
+  <arg name="control_file" default="$(find skid_hardware)/config/anymal_c/ros_control.yaml"/>
+  <arg name="gait_setting" default="reference"/>   <!-- a named setting, as SKID_ANYMAL_GAIT: config/anymal_c/setting_NAME.yaml -->
+  <!-- champ | tbai, as SKID_ANYMAL_CONTROLLER (skid_hardware/launch/anymal_c.launch); with tbai the gait and control
+       files above are not read, and the driver has the robot set down on each line by tbai's supervisor -->
+  <arg name="controller" default="$(optenv SKID_ANYMAL_CONTROLLER champ)"/>
+  <arg name="gazebo_seed" default="103"/>
+  <arg name="lidar_hz" default="1"/>
+  <!-- > 0: the command goes through the experiments' cmd_vel_bridge node with its slow-down on measured roll -->
+  <arg name="tilt_slow_start_deg" default="0.0"/>
+  <arg name="tilt_slow_end_deg" default="0.0"/>
+  <arg name="tilt_slow_scale" default="0.5"/>
+  <arg name="tilt_slow_hold_s" default="1.0"/>
+  <arg name="first" default=""/>         <!-- "x y z yaw_rad" of the spawn; set by anymal_crossing.sh from the first line -->
+
+  <group>
+    <env name="GAZEBO_MODEL_PATH" value="$(find skid_exploration)/../../assets/aede_models::$(optenv GAZEBO_MODEL_PATH)"/>
+    <include file="$(find gazebo_ros)/launch/empty_world.launch">
+      <arg name="extra_gazebo_args" value="--seed $(arg gazebo_seed)"/>
+      <arg name="world_name" value="$(arg world_file)"/>
+      <arg name="paused" value="false"/>
+      <arg name="use_sim_time" value="true"/>
+      <arg name="gui" value="false"/>
+      <arg name="headless" value="true"/>
+      <arg name="server_required" value="true"/>
+    </include>
+  </group>
+
+  <group ns="$(arg robot)">
+    <include file="$(find skid_hardware)/launch/anymal_c.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="gait_setting" value="$(arg gait_setting)"/>
+      <arg name="controller" value="$(arg controller)"/>
+      <arg name="lidar_hz" value="$(arg lidar_hz)"/>   <!-- nothing reads the LiDAR here; its rays cost simulation time -->
+    </include>
+    <!-- loaded after the files of anymal_c.launch, so these values are the ones the controllers read -->
+    <rosparam command="load" ns="gait" file="$(arg gait_file)"/>
+    <rosparam command="load" file="$(arg control_file)"/>
+    <rosparam unless="$(eval arg('gait_setting') == 'reference')" command="load"
+              file="$(find skid_hardware)/config/anymal_c/setting_$(arg gait_setting).yaml"/>
+    <node if="$(eval float(arg('tilt_slow_start_deg')) &gt; 0)" name="cmd_vel_bridge" pkg="skid_exploration"
+          type="twist_stamped_to_twist" output="screen">
+      <param name="input_topic" value="cross/cmd_vel_stamped"/>
+      <param name="output_topic" value="cmd_vel"/>
+      <param name="tilt_topic" value="cross/odom"/>
+      <param name="tilt_slow_start_deg" value="$(arg tilt_slow_start_deg)"/>
+      <param name="tilt_slow_end_deg" value="$(arg tilt_slow_end_deg)"/>
+      <param name="tilt_slow_scale" value="$(arg tilt_slow_scale)"/>
+      <param name="tilt_slow_hold_s" value="$(arg tilt_slow_hold_s)"/>
+    </node>
+    <node name="spawn_model" pkg="gazebo_ros" type="spawn_model" output="screen"
+          args="-urdf -param robot_description -model $(arg robot) -robot_namespace /$(arg robot) $(arg first)"/>
+  </group>
+
+  <node name="anymal_crossing_driver" pkg="skid_exploration" type="anymal_crossing_driver.py" output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="lines" value="$(arg lines)"/>
+    <param name="out" value="$(arg out)"/>
+    <param name="passes" value="$(arg passes)"/>
+    <param name="speed" value="$(arg speed)"/>
+    <param name="yaw_rate" value="$(arg yaw_rate)"/>
+    <param name="vary" value="$(arg vary)"/>
+    <param name="controller" value="$(arg controller)"/>
+    <param name="via_bridge" value="$(eval float(arg('tilt_slow_start_deg')) &gt; 0)"/>
+  </node>
+</launch>

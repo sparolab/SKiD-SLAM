@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>skid_energy</name>
+  <version>0.1.0</version>
+  <description>Nonlinear Scout locomotion power, Tremblay battery, and TARE mission-energy integration.</description>
+  <maintainer email="maintainer@example.com">multi_robot_tare maintainers</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+  <build_depend>message_generation</build_depend>
+  <depend>gazebo_dev</depend>
+  <depend>gazebo_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>roscpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2</depend>
+  <depend>visualization_msgs</depend>
+  <!-- Set SCOUT_ENERGY_WITH_CTU=1 for a clean source-overlay build with
+       explicit catkin dependency ordering. Undefined/0 keeps these optional
+       dependencies inactive and preserves the standalone default build. -->
+  <build_depend condition="$SCOUT_ENERGY_WITH_CTU == '1'">cras_msgs</build_depend>
+  <build_depend condition="$SCOUT_ENERGY_WITH_CTU == '1'">gazebo_ros_battery</build_depend>
+  <build_export_depend condition="$SCOUT_ENERGY_WITH_CTU == '1'">cras_msgs</build_export_depend>
+  <build_export_depend condition="$SCOUT_ENERGY_WITH_CTU == '1'">gazebo_ros_battery</build_export_depend>
+  <exec_depend condition="$SCOUT_ENERGY_WITH_CTU == '1'">cras_msgs</exec_depend>
+  <exec_depend condition="$SCOUT_ENERGY_WITH_CTU == '1'">gazebo_ros_battery</exec_depend>
+  <exec_depend>gazebo_ros</exec_depend>
+  <exec_depend>message_runtime</exec_depend>
+  <exec_depend>python3-matplotlib</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-pandas</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <!--
+    Optional source-overlay integration: when both gazebo_ros_battery and
+    cras_msgs are discoverable, CMake builds the consumer against the real CTU
+    BatteryConsumerBase/PowerStamped ABI. SCOUT_ENERGY_WITH_CTU=1 activates
+    the package-format-3 conditional dependencies and strict CMake selection;
+    SCOUT_ENERGY_CTU_ADAPTER=ON is the direct CMake equivalent after the
+    dependencies have been built. The standalone default does not import or
+    impersonate cras_msgs.
+  -->
+
+  <test_depend>rostest</test_depend>
+  <test_depend>rosgraph_msgs</test_depend>
+  <test_depend>rosunit</test_depend>
+  <export>
+  </export>
+</package>

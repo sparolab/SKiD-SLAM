@@ -1,0 +1,13 @@
+# Explicit legacy roster; SKID_FLEET=scouts keeps the original three-Scout setup.
+SKID_R1_PLATFORM: scout
+SKID_R2_PLATFORM: scout
+SKID_R3_PLATFORM: scout
+SKID_R1_LIDAR: os1
+SKID_R2_LIDAR: os1
+SKID_R3_LIDAR: os1
+SKID_R1_LASERS: 64
+SKID_R2_LASERS: 64
+SKID_R3_LASERS: 64
+SKID_R1_VFOV: 22.5
+SKID_R2_VFOV: 22.5
+SKID_R3_VFOV: 22.5

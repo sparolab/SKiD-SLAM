@@ -1,0 +1,6 @@
+<library path="lib/libskid_tbai_joint_controller">
+  <class name="skid_tbai/JointController" type="skid_tbai::JointController"
+         base_class_type="controller_interface::ControllerBase">
+    <description>Joint torque = feed-forward + PD on the commands of the tbai controller (tbai_ros_msgs/JointCommandArray).</description>
+  </class>
+</library>

@@ -1,0 +1,39 @@
+<launch>
+  <param name="/use_sim_time" value="false"/>
+
+  <group ns="robot1">
+    <node pkg="skid_energy" type="stop_arbiter_node"
+          name="stop_arbiter" output="log" required="true">
+      <param name="existing_enabled" value="false"/>
+      <param name="battery_enabled" value="true"/>
+      <param name="operator_enabled" value="false"/>
+      <param name="battery_timeout_s" value="0.5"/>
+      <param name="battery_stale_policy" value="full_stop"/>
+      <param name="publish_rate_hz" value="50.0"/>
+    </node>
+
+    <node pkg="skid_energy" type="energy_system_node"
+          name="energy_system" output="log" required="false">
+      <rosparam command="load"
+                file="$(find skid_energy)/config/scout_v2_sim_energy.yaml"/>
+      <rosparam command="load"
+                file="$(find skid_energy)/config/terrain_profiles.yaml"/>
+      <param name="robot_id" value="robot1"/>
+      <param name="runtime_mode" value="aede_kinematic"/>
+      <param name="odometry_topic" value="state_estimation"/>
+      <param name="runtime_state_timeout_s" value="0.10"/>
+      <param name="runtime_state_startup_grace_s" value="0.10"/>
+      <param name="runtime_state_stale_stop_grace_s" value="0.10"/>
+      <param name="update_rate_hz" value="50.0"/>
+      <param name="max_integration_dt_s" value="0.25"/>
+      <param name="battery/initial_soc" value="0.8"/>
+      <param name="battery/warning_voltage_v" value="1.0"/>
+      <param name="battery/cutoff_voltage_v" value="0.5"/>
+      <param name="charger/x" value="1000.0"/>
+      <param name="charger/y" value="1000.0"/>
+    </node>
+  </group>
+
+  <test pkg="skid_energy" type="test_runtime_state_fail_safe.py"
+        test-name="runtime_state_fail_safe" time-limit="35.0"/>
+</launch>

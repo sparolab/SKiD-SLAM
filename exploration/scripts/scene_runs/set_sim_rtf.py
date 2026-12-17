@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""set_sim_rtf.py FACTOR [HOLD_S]: cap the running simulation at FACTOR x real time (HEX_SIM_RTF_MAX of run_scene.sh)
+"""set_sim_rtf.py FACTOR [HOLD_S]: cap the running simulation at FACTOR x real time (SKID_SIM_RTF_MAX of run_scene.sh)
 and keep the cap in force.   set_sim_rtf.py --read: print the cap in force now (one line; exit 1 if no answer).
 
 Gazebo's max_update_rate is set to FACTOR / time step through /gazebo/set_physics_properties; every other physics

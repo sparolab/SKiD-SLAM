@@ -6,4 +6,4 @@ datasets/
 __pycache__/
 *.pyc
 # generated ANYmal C model, linked by exploration/scripts/setup.sh (SSPP_ANYMAL_C_GENERATED)
-exploration/envs/common/ros1/hexplore_hardware/generated
+exploration/envs/common/ros1/skid_hardware/generated

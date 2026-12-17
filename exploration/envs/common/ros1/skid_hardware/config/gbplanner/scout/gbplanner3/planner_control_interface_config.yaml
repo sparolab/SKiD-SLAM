@@ -1,0 +1,54 @@
+# AgileX Scout, Ouster OS1-64 (360 x 45 deg): planner_control_interface (pci_general) for the the source stack stack.
+# Generated from CUTE-Planner gbplanner/config/ugv/cute_smb/planner_control_interface_sim_config.yaml;
+# every value that differs from that file is marked "skid:". world_frame_id is set by gbplanner.launch.
+run_mode: kReal   # skid: kSim calls the global /gazebo/unpause_physics at start
+trigger_mode: kManual
+robot_type: kGround
+output_type: kAction
+init_motion_enable: false
+planner_trigger_lead_time: 0.0
+smooth_heading_enable: true
+# skid: the AEDE local planner drives the robot, not a trajectory tracker. PCI only watches the odometry,
+# so its progress test must tolerate AEDE cutting corners and choosing its own heading (defaults: 0.5 m,
+# 0.5 rad yaw, 0.1 rad pitch; with them PCI stalls on the first waypoint and never plans again).
+#
+# PCI keeps an index into the path it executes and steps it only while the robot is within a threshold of the
+# indexed point; it never searches forward, so a robot that has passed that point at a larger distance stays
+# "on the path" for ever and PCI never asks for the next one. The threshold is the progression threshold, but
+# path_end_dist_thr at the last point and at every point that is followed by a point at the same place. PCI's
+# own interpolation (0.125 m steps) repeats the planner's vertex whenever a segment is a multiple of the step,
+# which the planner's paths are: 6 to 10 repeated points in a 7 m path (measured, pci_watch.py). The robot then
+# has to pass within 1 m of each of them. It does not when AEDE swings out, or when it is already past: the
+# next path is requested 1 m before the end and planned from the pose at that moment, and at 2 m/s the robot
+# is 2 m further when the path arrives (Large Mine: 3 such paths in 300 s, each ended by the bridge's 40 s
+# stall timer).
+#   interpolate_traj false            PCI executes the planner's own vertices (no repeated points); the bridge
+#                                     interpolates the trajectory for its look-ahead point
+#   path_progression_dist_thr 1000    the index runs through the vertices at once; the path is finished when
+#                                     the robot is within path_end_dist_thr of its end
+path_end_dist_thr: 1.0
+path_progression_dist_thr: 1000.0       # skid: default 0.5
+path_progression_dist_thr_min: 1000.0   # skid: default path_end_dist_thr
+interpolate_traj: false                 # skid: default true
+path_progression_yaw_thr: 3.4
+path_progression_yaw_thr_min: 3.4
+path_progression_pitch_thr: 3.4
+# skid: do not prepend a connection segment from the robot to the path (default true).
+reconnect_path: false
+init_motion:
+  z_takeoff: 2.5
+  z_drop: 1.7
+  x_forward: 3.0
+
+# Group related parameters to be shared between nodes.
+RobotDynamics:
+  # skid: the limits only time-stamp the trajectory PCI publishes (the bridge ignores the stamps); the speed
+  # the planner assumes for its time budget is v_max in gbplanner_config.yaml. With interpolate_traj true they
+  # also set the spacing of the path points (dt * v_max) and so the speed of PCI's path index (one point per
+  # tick): they must then be above every speed the stack drives at (0.3-2.0 m/s; with 0.5 the robot waited at
+  # 9 of 26 path ends).
+  v_max: 2.5
+  v_init_max: 0.3
+  v_homing_max: 2.5
+  yaw_rate_max: 2.5
+  dt: 0.05

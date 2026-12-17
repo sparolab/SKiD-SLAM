@@ -1,0 +1,196 @@
+<?xml version="1.0"?>
+<!--
+  GBPlanner 3 or CUTE (GBPlanner 3 + traversability) as the exploration planner of one ground
+  robot, instead of TARE. Included by robot.launch inside the robot's namespace when
+  SKID_PLANNER / SKID_R<n>_PLANNER is gbplanner or cute; everything below runs in /<robot>.
+
+  The robot keeps its AEDE stack (terrain analysis, local planner, path follower), the waypoint
+  relay/mux/guard chain and the energy nodes. Only the source of /<robot>/way_point_raw_frame_raw
+  changes: gbplanner_robot_bridge.py follows the planner's path with a look-ahead point.
+
+  Multi-robot rules kept here: every topic and service is under /<robot> (the nodes' absolute
+  names are remapped), every frame is <robot>/map, <robot>/base_link or <robot>/velodyne.
+  Configuration and every value changed from CUTE's: skid_hardware/config/gbplanner/README.md.
+-->
+<launch>
+  <arg name="robot"/>
+  <arg name="platform"/>                      <!-- scout | husky | anymal_c -->
+  <arg name="planner"/>                       <!-- gbplanner | cute -->
+  <arg name="scenario"/>
+  <arg name="log_dir"/>
+  <arg name="sensor_offset_x" default="0.0"/> <!-- LiDAR ahead of the body centre, m -->
+  <arg name="map_frame" default="$(arg robot)/map"/>
+  <!-- true with SKID_NAV=art: ART Planner plans the way to the waypoint, so the bridge sends the end of the
+       planner's path instead of a look-ahead point and gives a path end ART cannot reach back to the planner. -->
+  <arg name="art" default="false"/>
+  <arg name="variant" value="$(eval 'cute' if arg('planner') == 'cute' else 'gbplanner3')"/>
+  <arg name="config_folder" default="$(find skid_hardware)/config/gbplanner/$(arg platform)/$(arg variant)"/>
+  <!-- Global planning box in <robot>/map: +-bound_xy, +-bound_z around the robot's start. The start pose and the
+       heading of <robot>/map in the scene are not known to the robot, so the default is the scene's diagonal
+       (Campus model 336 x 311 x 62 m, Large Mine 295 x 150 x 17 m): it contains the scene from any start.
+       Other scenes keep CUTE's +-1000 / +-30 m. CUTE itself does not test this box (it uses the travel map). -->
+  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'large_mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
+  <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', {'campus': 65.0, 'large_mine': 20.0}.get(arg('scenario'), 30.0))))"/>
+  <!-- voxblox mesh (RViz only): off in headless runs. -->
+  <arg name="visualize" default="$(optenv SKID_RVIZ false)"/>
+  <!-- false: start planning without waiting for the fleet controller's start_exploration. -->
+  <arg name="wait_for_start" default="$(optenv SKID_GB_WAIT_FOR_START true)"/>
+  <!-- The start signal the bridge waits for (robot.launch: after the ANYmal's look-around, SKID_ANYMAL_START_LOOK_AROUND). -->
+  <arg name="start_topic" default="/$(arg robot)/start_exploration"/>
+  <!-- RSSI guidance inside the planner (SKID_RSSI_GBPLANNER=true; false = planner and bridge as without it): the
+       RSSI term of the local path choice and of the global frontier choice (gbplanner/rssi_guidance.h, from
+       ros1/robot/patches/after_cute/gbplanner_ros.patch), fed and judged by rssi_planner_inlet_node. -->
+  <arg name="rssi_guidance" default="$(optenv SKID_RSSI_GBPLANNER false)"/>
+  <arg name="independent_rssi" default="false"/>
+  <arg name="coop" default="$(eval str(optenv('SKID_GB_COOP', 'off')) in ['on', 'release'] and not arg('independent_rssi'))"/>
+  <!-- with rssi_guidance: the RSSI node's estimate of where the anchor is (SKID_RSSI_ANCHOR_ESTIMATE) as the
+       planner's target (local direction, global frontier choice, go-to, re-positioning without progress) -->
+  <!-- SKID_MERGE_VERIFY=on (the Commerge++ merge server's active verification): the bridge follows the server's
+       verification drive for this robot (/<robot>/merge_verification/active, goal), the planner stopped meanwhile. -->
+  <arg name="merge_verification" default="$(eval {'off': False, 'on': True}[optenv('SKID_MERGE_VERIFY', 'off')] and optenv('SKID_MERGE_SERVER', 'commerge') == 'commergepp_inlier')"/>
+  <arg name="rssi_target" default="$(eval arg('rssi_guidance') and str(optenv('SKID_RSSI_ANCHOR_ESTIMATE', 'false')).lower() == 'true')"/>
+
+  <!-- ================= GBPlanner 3 (voxblox TSDF server inside) ================= -->
+  <node pkg="gbplanner" type="gbplanner_node" name="gbplanner_node" output="screen" required="true">
+    <rosparam command="load" file="$(arg config_folder)/gbplanner_config.yaml"/>
+    <rosparam command="load" file="$(arg config_folder)/voxblox_config.yaml"/>
+    <!-- CUTE's tree; its includes are relative to the gbplanner package, so it is used in place. -->
+    <param name="behavior_tree_path" value="$(find gbplanner)/config/ugv/cute_smb/main_tree.xml"/>
+    <param name="PlanningParams/global_frame_id" value="$(arg map_frame)"/>
+    <param name="PlanningParams/cute_travel_map_topic" value="/$(arg robot)/gbplanner/travel_map"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_enable" value="true"/>
+    <!-- Cooperative stage (SKID_GB_COOP=on|release; off = planner as without it): the planner announces the cells
+         of its map that have become known, and counts as gain only what no joined teammate knows (team map) and
+         no joined teammate reaches sooner (division by travel time); gbplanner/coop_team.h. The team node
+         (gbplanner_coop_team.py, experiment.launch) joins the robots and relays between them. -->
+    <param if="$(arg coop)" name="PlanningParams/coop_enable" value="true"/>
+    <!-- the speed a robot announces for the division: achieved (default; mean on its own odometry since its first
+         motion, the arrival hold left out) or configured (the planner's v_max) -->
+    <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_cue_topic" value="/$(arg robot)/gbplanner/rssi_cue"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_status_topic" value="/$(arg robot)/gbplanner/rssi_status"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_weight_max" type="double" value="$(optenv SKID_RSSI_GB_WEIGHT_MAX 0.85)"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_frontier_lambda" type="double" value="$(optenv SKID_RSSI_GB_FRONTIER_LAMBDA 0.5)"/>
+    <param if="$(arg rssi_target)" name="PlanningParams/rssi_target_topic" value="/$(arg robot)/gbplanner/rssi_target"/>
+    <!-- strong-signal ascent (signal threshold; 2 = never) and the no-way-back radius (0 = off; -1 = half of the
+         planner's own step, traverse_length_max) -->
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_ascent_signal" type="double" value="$(optenv SKID_RSSI_GB_ASCENT_SIGNAL 0.3)"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_revisit_radius" type="double" value="$(optenv SKID_RSSI_GB_REVISIT_RADIUS -1)"/>
+    <!-- SKID_RSSI_GB_STALL_CHECK (default true; false = the behaviour before): a back-and-forth under the cue without a
+         frontier counts as a low-gain round, so that the global step leads around a wall (rrg.cpp, rssiSelectPath). -->
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_stall_check" type="bool" value="$(optenv SKID_RSSI_GB_STALL_CHECK true)"/>
+    <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), -$(arg bound_z)]</rosparam>
+    <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg bound_z)]</rosparam>
+    <param name="world_frame" value="$(arg map_frame)"/>
+    <!-- SKID_NAV=art: the bridge reports ground the robot did not get over on gbplanner/untraversable_polygon
+         (the planner's own input for untraversable areas, kept as geofence areas). The planner uses them only
+         with the geofence check on; the three areas of the SMB configuration (around its start) are not loaded. -->
+    <param if="$(arg art)" name="PlanningParams/geofence_checking_enable" value="true"/>
+    <rosparam if="$(arg art)" param="GeofenceParams/AreaList">[]</rosparam>
+    <param unless="$(arg visualize)" name="update_mesh_every_n_sec" value="0.0"/>
+    <remap from="odometry" to="gbplanner/odometry"/>
+    <remap from="pointcloud" to="sensor_scan"/>
+    <remap from="transform" to="gbplanner/sensor_transform"/>
+    <remap from="elevation_map" to="gbplanner/elevation_map"/>
+    <remap from="/gbplanner_path" to="gbplanner/planned_path"/>
+    <remap from="/robot_status" to="gbplanner/robot_status"/>
+    <remap from="/traversability_estimation/untraversable_polygon" to="gbplanner/untraversable_polygon"/>
+  </node>
+
+  <!-- ================= Planner control interface ================= -->
+  <node pkg="pci_general" type="pci_general_ros_node" name="pci_general_ros_node" output="screen" required="true">
+    <rosparam command="load" file="$(arg config_folder)/planner_control_interface_config.yaml"/>
+    <param name="world_frame_id" value="$(arg map_frame)"/>
+    <remap from="odometry" to="gbplanner/odometry"/>
+    <remap from="command/trajectory" to="gbplanner/trajectory"/>
+    <remap from="planner_server" to="gbplanner_ros"/>
+    <remap from="planner_homing_server" to="gbplanner/homing"/>
+    <remap from="/gbplanner/set_planning_trigger_mode" to="gbplanner/set_planning_trigger_mode"/>
+    <remap from="/gbplanner/get_inspection_path" to="gbplanner/get_inspection_path"/>
+    <remap from="/gbplanner_path" to="gbplanner/executed_path"/>
+    <remap from="/gbplanner_is_homing" to="gbplanner/is_homing"/>
+    <remap from="/robot_status" to="gbplanner/robot_status"/>
+    <remap from="/matrice/status" to="gbplanner/platform_status"/>
+    <remap from="/pci_general/path_following" to="gbplanner/path_following"/>
+    <remap from="/move_base_simple/goal" to="gbplanner/goal"/>
+    <remap from="/global_planner/waypoint_request" to="gbplanner/waypoint_request"/>
+  </node>
+
+  <!-- ================= Adapter to the AEDE stack ================= -->
+  <node pkg="skid_exploration" type="gbplanner_robot_bridge.py" name="gbplanner_robot_bridge" output="screen" required="true">
+    <rosparam command="load" file="$(arg config_folder)/skid_bridge.yaml"/>
+    <param name="robot" value="$(arg robot)"/>
+    <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+    <param name="wait_for_start" value="$(arg wait_for_start)"/>
+    <remap if="$(eval arg('start_topic') != '/' + arg('robot') + '/start_exploration')" from="/$(arg robot)/start_exploration" to="$(arg start_topic)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <param if="$(arg art)" name="art_navigation" value="true"/>
+    <param if="$(arg art)" name="map_frame" value="$(arg map_frame)"/>
+    <!-- SKID_GB_WAY_BACK: all (default) = the way back along the robot's own track after a stall restart without a
+         way on (class WayBack) also without ART navigation; art = with ART navigation only (the behaviour before) -->
+    <param name="way_back_robots" type="str" value="$(optenv SKID_GB_WAY_BACK all)"/>
+    <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
+    <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>
+    <!-- fleet: the controller does not act on rf_arrival_hold (TARE holds by itself), so the bridge holds on it -->
+    <param if="$(eval arg('rssi_guidance') and not arg('independent_rssi'))" name="hold_on_rf_arrival" value="true"/>
+  </node>
+  <!-- RSSI guidance: the cue's contract, the arrival judge (TARE's, unchanged) and the return to the arrival point. -->
+  <node if="$(arg rssi_guidance)" pkg="skid_rendezvous" type="rssi_planner_inlet_node" name="rssi_planner_inlet"
+        output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="frame_id" value="$(arg map_frame)"/>
+    <param name="rssi_source_mode" value="fixed_anchor"/>
+    <param name="rssi_source_id" value="anchor_1"/>
+    <param name="independent_rssi" value="$(arg independent_rssi)"/>
+    <param name="target_enabled" value="$(arg rssi_target)"/>
+    <param name="rf_arrival_hold_dbm" type="str" value="$(optenv SKID_ARRIVAL_DBM -40)"/>
+    <param name="rf_arrival_touch_dbm" type="str" value="$(optenv SKID_TOUCH_DBM -34)"/>
+    <param name="rf_arrival_touch_timeout_s" type="double" value="$(optenv SKID_TOUCH_TIMEOUT_S 25.0)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <!-- as in gbplanner_rssi.launch: guidance after the join while a teammate is not joined -->
+    <param name="guide_until_team_joined" value="$(optenv SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
+    <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
+    <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
+         (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
+    <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>
+    <remap if="$(eval arg('robot') != 'robot2')" from="/robot2/coop/joined" to="/$(arg robot)/skid/mates/robot2/joined"/>
+    <remap if="$(eval arg('robot') != 'robot3')" from="/robot3/coop/joined" to="/$(arg robot)/skid/mates/robot3/joined"/>
+  </node>
+  <node pkg="skid_exploration" type="gbplanner_elevation_map.py" name="gbplanner_elevation_map" output="screen" required="true">
+    <rosparam command="load" file="$(arg config_folder)/skid_bridge.yaml"/>
+    <param name="frame_id" value="$(arg map_frame)"/>
+    <param name="odometry_topic" value="/$(arg robot)/state_estimation"/>
+    <param name="cloud_topic" value="/$(arg robot)/terrain_map_ext"/>
+    <param name="extent_m" value="$(eval min(float(arg('bound_xy')), 500.0))"/>
+  </node>
+
+  <!-- ================= CUTE: height map -> traversability ================= -->
+  <group if="$(eval arg('planner') == 'cute')">
+    <!-- Reads the global /tf: <robot>/map -> <robot>/base_link (world_offset_adapter) -> <robot>/velodyne
+         (robot_state_publisher). The raw scan is in <robot>/velodyne. -->
+    <node pkg="height_mapping" type="height_mapping_node" name="height_mapping_local" output="screen" required="true">
+      <rosparam command="load" file="$(arg config_folder)/height_mapping.yaml"/>
+      <param name="node/lidar_topic" value="/$(arg robot)/fastlio/points"/>
+      <param name="node/rgbd_topic" value="/$(arg robot)/gbplanner/height_mapping_rgbd_unused"/>
+      <param name="frame_id/robot" value="$(arg robot)/base_link"/>
+      <param name="frame_id/map" value="$(arg map_frame)"/>
+      <param name="height_mapper/frame_id" value="$(arg map_frame)"/>
+      <remap from="/height_mapping/local/map" to="gbplanner/height_map"/>
+      <remap from="/height_mapping/local/scan_rasterized_lidar" to="gbplanner/height_scan_lidar"/>
+      <remap from="/height_mapping/local/scan_rasterized_rgbd" to="gbplanner/height_scan_rgbd"/>
+      <remap from="/height_mapping/local/debug_lidar" to="gbplanner/height_debug_lidar"/>
+      <remap from="/height_mapping/local/debug_rgbd" to="gbplanner/height_debug_rgbd"/>
+    </node>
+    <node pkg="terrain_travel" type="heuristic_travel" name="heuristic_travel" output="screen" required="true">
+      <rosparam command="load" file="$(arg config_folder)/heuristic_travel.yaml"/>
+      <!-- gbplanner_travel_fill.py rolls the height map's circular buffer to start index (0, 0): heuristic_travel
+           indexes the layers as stored and puts a line of high cost on the buffer seam otherwise. -->
+      <remap from="/height_mapping/local/map" to="gbplanner/height_map_unwrapped"/>
+      <remap from="/travel_map" to="gbplanner/travel_map_raw"/>
+    </node>
+    <node pkg="skid_exploration" type="gbplanner_travel_fill.py" name="gbplanner_travel_fill" output="screen" required="true">
+      <rosparam command="load" file="$(arg config_folder)/skid_bridge.yaml"/>
+      <param name="odometry_topic" value="/$(arg robot)/state_estimation"/>
+    </node>
+  </group>
+</launch>

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>skid_msgs</name>
+  <version>0.1.0</version>
+  <description>SKiD-SLAM++ messages: keyframe descriptors, scan requests and responses, registration results, map merge state, pose reference status, and the exploration messages of the aerial navigation.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <build_depend>message_generation</build_depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <exec_depend>message_runtime</exec_depend>
+</package>

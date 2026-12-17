@@ -1,0 +1,71 @@
+# art_nav_adapter.py, every platform (SKID_NAV=art). Platform values: <platform>/adapter.yaml (loaded after this).
+# Meaning of each value: skid_exploration/scripts/art_nav_core.py (Config) and art_nav_adapter.py.
+rate_hz: 10.0
+
+planner_restart_s: 12.0     # a planning call without an answer for this long: art_planner's process is ended and
+                            # roslaunch starts it again (0: never). A call takes 0.1 to 0.3 s.
+
+# height map handed to ART
+hole_fill_cells: 2          # gaps up to 2 x this many cells between measured cells are filled (0.8 m at 0.2 m)
+footprint_radius_m: 1.5     # never-measured cells under the robot lie on the plane the robot stands on
+
+# goal
+reach_m: 0.35               # REACHED within this distance of the waypoint
+goal_change_m: 0.3          # a waypoint that moved more than this is a new goal (as in the path follower)
+goal_jump_m: 1.0            # farther than this from the last goal: the current path is dropped
+goal_switch_keep_s: 4.0     # ... after this long or when there is a path for the new goal, and at once if the new
+goal_switch_angle_rad: 1.0  # goal is not within this angle of where the path leads (keep 0: always at once)
+goal_timeout_s: 2.0         # no waypoint for this long: IDLE
+window_margin_m: 1.0        # goals are clipped to the map window shrunk by this
+known_radius_m: 0.5         # a target needs ground that was seen (measured or a filled hole, not the ground assumed
+                            # under the robot) within this radius (ART: start_goal_search/goal_radius)
+backoff_step_m: 0.5         # a goal ART refuses: targets this much shorter on the line from the robot, step by step
+min_target_m: 0.8           # such a target must be this far from the robot
+probe_every: 1              # after this many plans to a shortened target, try one step nearer to the goal
+target_max_m: 5.0           # ART is asked for a point at most this far ahead on the line to the goal (0: the goal).
+                            # Measured with goals 8 m ahead: a path in 12 % of the calls for a target 6 to 8 m
+                            # away, 58 % for 2 to 4 m, 91 % below 2 m
+no_solution_tries: 2        # after this many answers "ran out of plan_time" in a row the next target is
+no_solution_step_m: 1.0     # this much nearer to the robot (tries 0: the same target again for ever)
+goal_retry_calls: 15        # no path to any target on the way and ART ran out of plan_time for the far target
+                            # (the goal, or the point target_max_m ahead): that target this many times in a
+                            # row (a goal behind a wall, or behind a place closed by the stuck rule: ART goes
+                            # on from what it has checked only while the target stays the same). 0: never
+
+no_solution_s: 12.0         # UNREACHABLE after this long without a path while ART's answer is "ran out of plan_time"
+                            # (other answers: unreachable_s, 8 s); ART is asked on all the same
+
+# stuck: the follower has had a path to walk on (within stuck_bearing_rad of the heading) for stuck_s in all and the
+# robot is still within stuck_move_m of where that time began (turning in place and holds do not count). Measured
+# on Campus with the ANYmal C: it walked on the spot for 140 s before a bank that rises 0.28 m within 0.8 m, and
+# 0.3 to 0.5 m to and fro for 84 s before another one. The place ahead is then closed for ART for block_s (ART's
+# own layer "traversability") and the path is dropped; the status counts it in stuck_events. stuck_s 0: never.
+stuck_s: 10.0
+stuck_move_m: 1.0
+stuck_cmd_mps: 0.1          # only time in which the command on /<robot>/cmd_vel is at least this fast counts (0: all)
+stuck_bearing_rad: 0.25
+block_ahead_m: 1.6          # the closed place: discs this far ahead of the body centre,
+block_radius_m: 0.7         # of this radius: one straight ahead and one to either side,
+block_side_m: 1.2           # this far to the left and to the right (0: only the one ahead),
+block_s: 120.0              # for this long
+# Ground under the feet: a path of ART is refused if, at one of its poses 0.6 to 3 m ahead and heading along the
+# path, the ground under the four feet (a plane through the mean heights under each foot) asks more than
+# footprint_roll_deg of roll (a cross slope) or rises ahead by more than footprint_climb_deg, or a foot is over
+# ground nobody has seen. The pose is closed for ART as a disc of footprint_block_m for block_s and ART is asked
+# again; the status counts it in slope_events and reports the steepest cross slope and rise of the last path as
+# path_roll_deg and path_climb_deg (also with the check off). 0: no check (set per platform:
+# anymal_c/adapter.yaml).
+footprint_roll_deg: 0.0
+footprint_climb_deg: 0.0
+footprint_check_m: 3.0          # the follower uses the first 4 m of a path; beyond 3 m the map is too coarse
+footprint_skip_m: 0.6           # the robot must be able to leave the place it stands on
+footprint_half_length_m: 0.45   # where the feet stand: the robot's geometry (set per platform)
+footprint_half_width_m: 0.30
+footprint_patch_m: 0.3          # ground under a foot: mean of the known cells within this radius (about seven
+                                # cells of the 0.2 m map; one cell's height is too noisy for a few degrees)
+footprint_block_m: 0.5          # radius of the disc closed at a refused pose
+# The rectangle the robot stands on is never closed, neither by a block nor by max_slope_deg (ART rejects a start
+# pose whose feet are over a closed cell or within its safety margin of one): this far to the front and the back
+# and to either side of the body centre. ANYmal C: feet reach 0.5 x 0.4 m, margin 0.2 m, one cell 0.2 m.
+open_ahead_m: 0.9
+open_side_m: 0.8

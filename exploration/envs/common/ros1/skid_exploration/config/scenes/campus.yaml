@@ -1,0 +1,35 @@
+# Scene profile: AEDE Campus. Loaded by run_campus3.sh; an SKID_* variable already
+# set in the environment overrides the value here.
+# RSSI/gradient/arrival settings are shared in ../rssi_common.yaml.
+# Odometry / sensing
+SKID_LIO_BACKEND: gt
+SKID_LIDAR_HZ: 10
+SKID_KISS_MIN_RANGE: 1.0
+# terrainAnalysis
+SKID_NODECAY_DIS: 0.0
+SKID_DECAY_TIME: 1.0
+# Commerge selection
+SKID_AFF_THR: 0.90            # SOLiD affinity falls ~0.03 per 2 m of separation
+SKID_AFF_THR_INLIER: 0.10     # Campus InLiER BEAM candidate threshold (SKID_AFFINITY=inlier)
+# Small InLiER components may nominate a keyframe pair; KISS/GICP still verify it.
+# UgtiJw had scores above 0.10 for ANYmal pairs, but no component of area >= 5.
+SKID_MIN_AREA: 1
+SKID_MAX_CAND: 4096
+# Task
+DLIM: 80
+# Robot2 spawn (moved out of the slatted-fence corridor)
+SKID_R2_X: -22.17
+SKID_R2_Y: -4.58
+SKID_R2_Z: 1.30
+SKID_R2_YAW: -0.27
+SKID_R2_ROLL: 0
+SKID_R2_PITCH: 0
+SKID_MIN_KISS: 10              # official default; true Campus merges had 24/137/964 KISS inliers
+SKID_MAX_ERR_INLIER: 1.5       # official default
+# Exhaust other scored regions when the best scan combination was already
+# attempted; retain the same KISS and bidirectional GICP acceptance gates.
+SKID_NEXT_REGION: true
+SKID_SUBMAP_EXTEND_M: 0.0      # official: submap = selected region keyframes only
+SKID_REG_VOXEL: 0.4            # official KISS-Matcher / GICP voxel
+SKID_SUBMAP_EXTEND_STEP_M: 0.0
+SKID_TARE_CONFIG: campus

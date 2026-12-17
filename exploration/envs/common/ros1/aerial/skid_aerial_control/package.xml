@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>skid_aerial_control</name>
+  <version>0.1.0</version>
+  <description>Estimator-referenced 3D trajectory tracking and a force-controlled Gazebo aerial actuator.</description>
+  <maintainer email="maintainer@example.com">the source stack maintainers</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <build_depend>message_generation</build_depend>
+  <depend>gazebo_dev</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>roscpp</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2</depend>
+  <depend>trajectory_msgs</depend>
+  <exec_depend>message_runtime</exec_depend>
+  <exec_depend>gazebo_ros</exec_depend>
+  <export><gazebo_ros plugin_path="${prefix}/../../lib"/></export>
+</package>

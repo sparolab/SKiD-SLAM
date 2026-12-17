@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# ROS 1 (Noetic) image for SKiD-SLAM++ exploration: Gazebo, the Hexplore fleet's thirdparty (CUTE / GBPlanner 3,
+# ROS 1 (Noetic) image for SKiD-SLAM++ exploration: Gazebo, the the source stack fleet's thirdparty (CUTE / GBPlanner 3,
 # ART, aerial GBPlanner, AEDE, CHAMP, Scout, Husky, Livox) and SKiD-SLAM's ros1 package. Sources are not copied in: the
 # repository is mounted and built in /sspp_ws (exploration/scripts/setup.sh with SSPP_WS=/sspp_ws).
 #
@@ -7,7 +7,7 @@
 #   docker build -f exploration/docker/Dockerfile.noetic -t sspp-explore:noetic exploration/docker
 # Build arguments: USERNAME/HOST_UID/HOST_GID (container user, default sspp 1000:1000), TZ.
 #
-# The system packages follow Hexplore's ros1/docker/Dockerfile (same base image and pinned versions, so the planners
+# The system packages follow the source stack's ros1/docker/Dockerfile (same base image and pinned versions, so the planners
 # build as they do there), without its desktop/VNC tools and without its baked Python environments (tbai:
 # exploration/scripts/setup_tbai.sh; Commerge++ / Rerun come later). Added: SKiD-SLAM's GTSAM 4.0, FLANN, LZ4.
 
@@ -23,7 +23,7 @@ ARG TZ=Asia/Seoul
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive DISABLE_ROS1_EOL_WARNINGS=1
 
-# 1. Hexplore's build packages (versions as in hexplore-ros1, dpkg-query 2026-12-16): AEDE base (as for TARE), the
+# 1. the source stack's build packages (versions as in skid-ros1, dpkg-query 2026-12-16): AEDE base (as for TARE), the
 #    navigation and Gazebo plugin packages of the fleet, GBPlanner 3 / CUTE + voxblox (protobuf, glog, gflags),
 #    OMPL for ART Planner, OpenMP / yaml-cpp / Eigen, bzip2 for tbai's micromamba.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -81,8 +81,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends software-proper
       libgtsam-dev libgtsam-unstable-dev libflann-dev liblz4-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# 3. CMake 3.30.9 in /usr/local (shadows focal's 3.16), as in Hexplore's image, where the planners are built with it.
-#    (Hexplore's pybind11 / PyRCH serve only the HEHA baseline and are left out.)
+# 3. CMake 3.30.9 in /usr/local (shadows focal's 3.16), as in the source stack's image, where the planners are built with it.
+#    (the source stack's pybind11 / PyRCH serve only the HEHA baseline and are left out.)
 RUN pip3 install --no-cache-dir --no-deps cmake==3.30.9 && cmake --version | head -1
 
 # 4. User and workspace folder (the mounted repository keeps the host's owner, so builds run as this user).

@@ -1,9 +1,0 @@
-# ros_control of the simulated ANYmal C under the tbai controller (loaded in the robot's namespace).
-joint_states_controller:
-  type: joint_state_controller/JointStateController
-  publish_rate: 50
-# torque = feed-forward + PD on tbai's joint commands, clipped at the URDF effort limit (80 N m)
-tbai_joint_controller:
-  type: hexplore_tbai/JointController
-  command_topic: tbai/command
-  joints: [LF_HAA, LF_HFE, LF_KFE, LH_HAA, LH_HFE, LH_KFE, RF_HAA, RF_HFE, RF_KFE, RH_HAA, RH_HFE, RH_KFE]

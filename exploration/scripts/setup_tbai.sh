@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The environment of the tbai locomotion controller of the simulated ANYmal C (blind NMPC + whole-body control,
-# github.com/tbai-lab/tbai_ros), built outside the catkin workspace, as in Hexplore (ros1/tools/setup/setup_tbai.sh).
+# github.com/tbai-lab/tbai_ros), built outside the catkin workspace, as in the source stack (ros1/tools/setup/setup_tbai.sh).
 # tbai builds in a conda toolchain (gcc 13, pinocchio, OCS2); the system's ROS Noetic is not touched. Only two
 # processes come from this environment, its controller node and its MPC node; they talk to our ROS master. Its
 # message package tbai_ros_msgs is linked into the catkin workspace by setup.sh (SSPP_TBAI_ENV).
 #   SSPP_TBAI_ENV   where the environment goes (default /opt/tbai)
 #   SSPP_TBAI_JOBS  build jobs (default 4)
-# Pinned: micromamba 2.10.0 (checksum), every conda package (tbai_env.lock next to this script, copied from Hexplore:
+# Pinned: micromamba 2.10.0 (checksum), every conda package (tbai_env.lock next to this script, copied from the source stack:
 # tbai_ros/.conda/all-gpu-free.yaml as resolved on 2026-12-14, with empy 3.3.4: empy 4 breaks ROS message
 # generation), tbai_ros release_v3.1.0 (95896b5), tbai e97306e (the commit tbai_ros's justfile pins).
 # Patches: every exploration/patches/tbai/*.patch is applied to tbai_ros/dependencies/tbai (none so far).

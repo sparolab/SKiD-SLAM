@@ -22,7 +22,7 @@ def check_ports(ports):
                 sock.bind(('127.0.0.1', port))
             except OSError as exc:
                 raise RuntimeError('Port %d is already in use; stop the existing run '
-                                   'or choose another HEX_SLOT. Nothing was stopped.' % port) from exc
+                                   'or choose another SKID_SLOT. Nothing was stopped.' % port) from exc
     finally:
         for sock in sockets:
             sock.close()
@@ -75,7 +75,7 @@ def identity(pid):
 def owned_processes(run_dir):
     if not run_dir or not Path(run_dir).is_absolute():
         raise ValueError('An absolute unique run directory is required for cleanup')
-    marker = ('HEX_SCENE_RUN_ID=' + run_dir).encode()
+    marker = ('SKID_SCENE_RUN_ID=' + run_dir).encode()
     owned = {}
     for entry in Path('/proc').iterdir():
         if not entry.name.isdigit():

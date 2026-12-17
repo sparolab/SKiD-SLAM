@@ -1,6 +1,6 @@
 // rf_arrival::State against a verbatim copy of the logic it replaced
 // (LocalCoveragePlanner::RFArrivalHold / RFArrivalMode, which read
-// HEX_ARRIVAL_DBM, HEX_TOUCH_DBM and HEX_TOUCH_TIMEOUT_S from the environment).
+// SKID_ARRIVAL_DBM, SKID_TOUCH_DBM and SKID_TOUCH_TIMEOUT_S from the environment).
 
 #include <gtest/gtest.h>
 
