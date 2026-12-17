@@ -9,6 +9,7 @@
 //     frame (addPairwiseEstimate); estimates are shared over the link (addRobotTransform) and the robot-frame graph
 //     combines them; map_transform is the frame the robot publishes (robot 0 = the fleet's first robot anchors).
 // Everything between robots goes through exchange::Bus / link::LinkModel; nothing else connects two robots.
+// --backend off: no estimates are shared (each robot's frames come from its own worker's joins only).
 //
 // Inputs (a run folder of Hexplore's run_scene.sh):
 //   <run>/keyframes/<robot>.kfdump      keyframes: id, stamp, local sensor pose, InLiER tokens + keypoints, scan
@@ -73,6 +74,8 @@ struct Settings
     double antenna_height = 0.8;
     double scan_timeout_s = 15.0;  // Hexplore's guided_scan_timeout_s
     double tail_s = 60.0;          // replayed after the last keyframe
+    bool backend = true;           // SKiD back end: per-robot MapFusion, estimates shared over the link (default on;
+                                   // off = each robot keeps only its own worker's joins, no transform messages)
     bool graph_log = false;        // graph_<robot>.jsonl for the viewer (default off; off = no graph file, results alike)
 };
 
@@ -92,7 +95,7 @@ void usage()
                  "  [--python PY] [--robots robot1,robot2,robot3] [--link ideal|rssi] [--threshold-dbm -70]\n"
                  "  [--bytes-per-second 0] [--latency-s 0] [--guided on|off] [--rssi on|off] [--hold 10:0.5|off]\n"
                  "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--tail-s 60]\n"
-                 "  [--graph-log off|on]\n";
+                 "  [--graph-log off|on] [--backend on|off]\n";
 }
 
 Settings parse(int argc, char** argv)
@@ -121,6 +124,7 @@ Settings parse(int argc, char** argv)
         else if (k == "--scan-timeout-s") s.scan_timeout_s = std::stod(v);
         else if (k == "--tail-s") s.tail_s = std::stod(v);
         else if (k == "--graph-log") s.graph_log = v == "on";
+        else if (k == "--backend") s.backend = v == "on";
         else { usage(); throw std::invalid_argument("unknown option " + k); }
     }
     if (s.run.empty() || s.out.empty() || s.worker.empty() || s.config.empty()) {
@@ -509,7 +513,8 @@ int main(int argc, char** argv)
                 v["T_map_odom"] = poseJson(p);
                 rp->fusion_log << json(v) << "\n";
             };
-            cb.robot_transform = [rp, &now, &bus, &robot_of_fusion](const std::string& other, const Pose6D& p) {
+            cb.robot_transform = [rp, &now, &bus, &robot_of_fusion, backend = s.backend](const std::string& other,
+                                                                                         const Pose6D& p) {
                 Json::Value v;
                 v["event"] = "estimate";
                 v["replay_time"] = now;
@@ -517,7 +522,8 @@ int main(int argc, char** argv)
                 v["T_other_this"] = poseJson(p);
                 rp->fusion_log << json(v) << "\n";
                 auto m = std::make_shared<TransformMsg>(TransformMsg{rp->fusion_name, other, p});
-                bus.broadcast(rp->id, "transform", 6 * 8 + 16, now, m);
+                if (backend)
+                    bus.broadcast(rp->id, "transform", 6 * 8 + 16, now, m);
             };
             cb.log = [rp](bool debug, const std::string& text) {
                 if (debug) return;
@@ -779,6 +785,7 @@ int main(int argc, char** argv)
         cfg["rssi"] = s.rssi;
         cfg["hold"] = s.hold;
         cfg["graph_log"] = s.graph_log;
+        cfg["backend"] = s.backend;
         cfg["anchor"] = Json::Value(Json::arrayValue);
         for (int i = 0; i < 3; ++i) cfg["anchor"].append(s.anchor(i));
         cfg["antenna_height"] = s.antenna_height;

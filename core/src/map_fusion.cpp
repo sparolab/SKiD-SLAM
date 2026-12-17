@@ -16,7 +16,11 @@
 #include <pcl/common/transforms.h>
 #include <pcl/kdtree/kdtree_flann.h>
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <atomic>
+#include <cstdio>
 #include <cctype>
 #include <cmath>
 #include <cstdarg>
@@ -99,6 +103,7 @@ struct MapFusion::Impl
     int _pcm_start_threshold;
     float _pcm_thres;
     std::string _pcm_matrix_dir;
+    std::string _pcm_matrix_file;
 
     // state
     std::string _robot_this;  // robot of the loop currently processed
@@ -141,6 +146,8 @@ struct MapFusion::Impl
 
     Pose6D _trans_to_publish;
 
+    ~Impl() { std::remove(_pcm_matrix_file.c_str()); }
+
     Impl(const MapFusionConfig& config, MapFusion::Callbacks cbs)
         : cfg(config), callbacks(std::move(cbs))
     {
@@ -157,6 +164,12 @@ struct MapFusion::Impl
         _pcm_start_threshold = cfg.pcm_start_threshold;
         _pcm_thres = cfg.pcm_threshold;
         _pcm_matrix_dir = cfg.pcm_matrix_dir;
+        // one file per MapFusion instance (process id + instance number): two instances with the same robot id,
+        // in one process or in several sharing pcm_matrix_dir, must not overwrite each other's graph. Removed in
+        // the destructor. (Before: consistency_matrix_<robot>.clq.mtx, shared by all of them.)
+        static std::atomic<unsigned> instances{0};
+        _pcm_matrix_file = _pcm_matrix_dir + "/consistency_matrix_" + cfg.robot_id + "_" + std::to_string(::getpid())
+            + "_" + std::to_string(instances++) + ".clq.mtx";
 
         _robot_id_th = robotID2Number(_robot_id);
         _descriptor_type = parseDescriptorType(cfg.descriptor);
@@ -546,7 +559,7 @@ struct MapFusion::Impl
             return false;
 
         Eigen::MatrixXi consistency_matrix = computePCMMatrix(_loop_queue[_robot_this_th]);
-        std::string consistency_matrix_file = _pcm_matrix_dir + "/consistency_matrix_" + _robot_id + ".clq.mtx";
+        const std::string& consistency_matrix_file = _pcm_matrix_file;
         // The clique finder reads the graph back from this file. If it cannot be written (e.g. a file left by
         // another user), a stale graph would be read and its vertex ids would index past the loop queues.
         if (!writePCMGraph(consistency_matrix, consistency_matrix_file)) {

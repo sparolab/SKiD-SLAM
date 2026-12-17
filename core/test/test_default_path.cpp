@@ -6,6 +6,8 @@
 #include <gtest/gtest.h>
 
 #include <cstdlib>
+#include <filesystem>
+#include <future>
 #include <fstream>
 #include <sstream>
 
@@ -51,7 +53,13 @@ TEST(DefaultPath, SameAsSkidSlamMain)
 
 TEST(DefaultPath, Deterministic)
 {
-    EXPECT_EQ(transcriptOf("jackal1"), transcriptOf("jackal1"));
+    // two instances with the same robot id and pcm_matrix_dir at the same time (each has its own PCM graph file)
+    auto other = std::async(std::launch::async, [] { return transcriptOf("jackal1"); });
+    const std::string first = transcriptOf("jackal1");
+    EXPECT_EQ(first, other.get());
+    // the graph files are removed with their instances
+    for (const auto& f : std::filesystem::directory_iterator(synthetic::tempDir("default_jackal1")))
+        ADD_FAILURE() << "left behind: " << f.path();
 }
 
 TEST(DefaultPath, Robot1AlignsToRobot0)

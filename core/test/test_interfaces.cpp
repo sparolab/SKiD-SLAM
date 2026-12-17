@@ -7,6 +7,7 @@
 
 #include "pair_runner.hpp"
 #include "skid_slam/core/registration.hpp"
+#include "skid_slam/replay/kfdump.hpp"
 #include "skid_slam/core/retrieval.hpp"
 
 namespace {
@@ -224,15 +225,53 @@ TEST(Commerge, RejectsTooFewPoints)
 TEST(Commerge, RejectsDifferentPlaces)
 {
     synthetic::Pair pair;
-    // the same pose in two different worlds (other box layout): no consistent registration. (Two places of one
-    // world are not used: the corridor's parallel walls let distant scans register consistently.)
-    const auto target = synthetic::scan(pair.world_points, pair.worldPose(0, 2));
-    const auto source = synthetic::scan(synthetic::world(1234), pair.worldPose(0, 2));
+    // two places of the same world 90 m apart (x -19.5 and 70.5; scans reach 40 m): no common structure, only the
+    // flat ground and the walls' direction. (Places 36 m apart, as this test had before, share 40 m of the road: they
+    // register correctly, to 3 mm of the true transform, and were accepted rightly.)
+    const auto target = synthetic::scan(pair.world_points, synthetic::roadPose(-19.5f));
+    const auto source = synthetic::scan(pair.world_points, synthetic::roadPose(70.5f));
     skid_slam::CommergeRegistrationConfig cfg;
     auto reg = skid_slam::makeCommergeRegistration(cfg);
     const auto r = reg->align(source, target);
     EXPECT_FALSE(r.accepted) << "fitness " << r.fitness << " inverse " << r.inverse_translation_error_m;
     EXPECT_FALSE(r.reason.empty());
+}
+
+// Real scans (anchor_run_dNyG2D, cut by tools/replay/extract_test_scans.py; poses = GT-placed world poses): robot1
+// and robot2 at one place are accepted at the GT transform, three pairs > 50 m apart are rejected.
+TEST(Commerge, RealScansSamePlaceAcceptedSeparatePlacesRejected)
+{
+    const auto dump = skid_slam::replay::readKfdump(std::string(SKID_TEST_DATA_DIR) + "/dnyg2d_scans.kfdump");
+    ASSERT_FALSE(dump.truncated);
+    ASSERT_EQ(dump.records.size(), 8u);
+    auto cloud = [](const skid_slam::replay::KfdumpRecord& k) {
+        synthetic::Cloud::Ptr c(new synthetic::Cloud());
+        for (const auto& p : k.points) {
+            pcl::PointXYZI q;
+            q.x = p.x(); q.y = p.y(); q.z = p.z(); q.intensity = 0;
+            c->push_back(q);
+        }
+        return c;
+    };
+    auto reg = skid_slam::makeCommergeRegistration(skid_slam::CommergeRegistrationConfig());
+    for (size_t i = 0; i < dump.records.size(); i += 2) {
+        const auto& a = dump.records[i];
+        const auto& b = dump.records[i + 1];
+        const double apart = (a.T_local_sensor.topRightCorner<3, 1>() - b.T_local_sensor.topRightCorner<3, 1>()).head<2>().norm();
+        const auto r = reg->align(cloud(b), cloud(a));  // b's scan into a's frame
+        if (i == 0) {
+            ASSERT_LT(apart, 1.5);
+            EXPECT_TRUE(r.accepted) << r.reason;
+            const Eigen::Matrix4d truth = a.T_local_sensor.inverse() * b.T_local_sensor;
+            const Eigen::Matrix4d D = truth.inverse() * r.correction.cast<double>();
+            EXPECT_LT((D.topRightCorner<2, 1>().norm()), 1.0) << "vs GT (LIO drift included)";
+        } else {
+            ASSERT_GT(apart, 50.0);
+            EXPECT_FALSE(r.accepted) << "pair " << i / 2 << " " << apart << " m apart: fitness " << r.fitness
+                                     << " inverse " << r.inverse_translation_error_m;
+            EXPECT_FALSE(r.reason.empty());
+        }
+    }
 }
 
 #ifdef SKID_WITH_INLIER

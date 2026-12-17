@@ -57,7 +57,7 @@ struct MapFusionConfig
 {
     std::string robot_id = "jackal0";
     std::string robot_initial = "jackal0";  // robot whose frame anchors the global map
-    std::string pcm_matrix_dir = "/tmp";
+    std::string pcm_matrix_dir = "/tmp";  // PCM graph file, one per instance: consistency_matrix_<robot>_<pid>_<n>.clq.mtx
     int loop_frame_threshold = 10;
     bool use_latest_transform = false;  // frame-transform graph: only the latest estimate per robot pair
                                         // (false: every estimate so far, equally weighted)
