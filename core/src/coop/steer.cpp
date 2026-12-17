@@ -56,11 +56,12 @@ SteerOutput Steer::step(const SteerInput& in)
     }
     if (!in.joined || !in.assigned || in.key.empty()) {
         if (had && !in.assigned) {  // the agreement dropped it (a new round): nothing to give back
-            held_ = P_.keep_while_progressing;  // option (a): the timer is kept for the round's settling
+            held_ = P_.keep_while_progressing;  // option (a): the timer (and "near") is kept for the round's settling
             key_.clear();
-            interrupted_ = near_ = false;
+            interrupted_ = false;
+            if (!held_) near_ = false;
         }
-        if (held_ && in.now - t_prog_ > P_.no_progress_s) held_ = false;
+        if (held_ && in.now - t_prog_ > P_.no_progress_s) held_ = near_ = false;
         return o;  // rule 2 until the agreement settles
     }
     if (in.key == given_back_) return o;  // given back, the new round has not moved on yet
@@ -71,8 +72,10 @@ SteerOutput Steer::step(const SteerInput& in)
         if (same) {  // option (a): the same region under a new round's key; its no-progress timer runs on
             o.events.push_back("continued");
             key_ = in.key;
-            best_way_ = in.way_m;   // progress is counted from the new way; the timer is not reset
+            best_way_ = in.way_m;   // progress is counted from the new way and gain; the timer is not reset
+            best_gain_ = in.gain_m3;
             region_ = in.region;
+            if (std::isfinite(in.way_m) && in.way_m > P_.near_region_m) near_ = false;
             held_ = false;
         } else {
             o.events.push_back(key_.empty() ? "assigned" : "changed");

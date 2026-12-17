@@ -233,3 +233,53 @@ TEST(CoopSteer, KeepOnAFarNewRegionIsANewAssignment)
     EXPECT_TRUE(has(o, "changed"));
     EXPECT_DOUBLE_EQ(s.lastProgress(), 30.0);
 }
+
+// Option (a), the drone's side (2FQ3AA): a region the robot has exhausted is never held, and being near a region
+// whose gain does not shrink still ends in a give-back, across rounds.
+TEST(CoopSteer, KeepOnNeverHoldsAnExhaustedRegion)
+{
+    Params P;
+    P.keep_while_progressing = true;
+    Steer s(P);
+    SteerInput in = freeIn(0, 30, 2000, "robot3:4:2");
+    EXPECT_TRUE(has(s.step(in), "assigned"));
+    in = freeIn(10, 25, 2000, "robot3:5:4");   // a new round, the same spot: continued
+    EXPECT_TRUE(has(s.step(in), "continued"));
+    in = freeIn(11, 25, 2000, "robot3:5:4");
+    in.exhausted = true;
+    SteerOutput o = s.step(in);
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "exhausted");
+    // exhausted on the very tick a new round's key arrives: given back, not continued
+    Steer s2(P);
+    s2.step(freeIn(0, 30, 2000, "robot3:4:2"));
+    in = freeIn(5, 28, 2000, "robot3:5:4");
+    in.exhausted = true;
+    o = s2.step(in);
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "exhausted");
+    EXPECT_NE(o.owner, SteerOutput::Owner::kCoop);
+}
+
+TEST(CoopSteer, KeepOnNearWithoutGainEndsInAGiveBackAcrossRounds)
+{
+    for (bool keep : {false, true}) {
+        Params P;
+        P.keep_while_progressing = keep;
+        Steer s(P);
+        double gave = -1;
+        for (double t = 0; t < 300 && gave < 0; t += 1) {
+            const int round = int(t / 20);
+            // near (way 5 m <= near_region_m) and the gain never shrinks; a new round every 20 s settles for a tick
+            SteerInput in = freeIn(t, 5.0, 1500, "robot3:" + std::to_string(round + 1) + ":0");
+            if (int(t) % 20 == 0 && t > 0) in.assigned = false, in.key.clear();
+            if (s.step(in).give_back) gave = t;
+        }
+        if (keep) {
+            EXPECT_GE(gave, 60.0) << "keep on";
+            EXPECT_LE(gave, 62.0) << "keep on: the near timer runs across rounds";
+        } else {
+            EXPECT_LT(gave, 0) << "keep off: every new key restarts the timer (as before)";
+        }
+    }
+}
