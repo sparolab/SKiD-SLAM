@@ -24,7 +24,7 @@ if [ -z "$RUN" ]; then
   while :; do RUN=$(cat "$LAST" 2>/dev/null); [ -n "$RUN" ] && [ "$RUN" != "$old" ] && break; sleep 2; done
 fi
 P=$((14611 + 10 * 10#${SLOT:-0}))
-source /opt/ros/noetic/setup.bash
+set +u; source /opt/ros/noetic/setup.bash; set -u
 export ROS_MASTER_URI=http://127.0.0.1:$P ROS_IP=127.0.0.1
 until rostopic list >/dev/null 2>&1; do sleep 2; done
 NAME=$(basename "$RUN")
