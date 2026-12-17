@@ -1,8 +1,8 @@
 // SKiD-SLAM inter-robot map fusion core (ROS-independent).
 //
 // Pipeline per incoming keyframe:
-//   1. Descriptor retrieval (SOLiD database) against keyframes of other robots.
-//   2. Coarse-to-fine registration: KISS-Matcher (global) -> small_gicp (local).
+//   1. Descriptor retrieval against keyframes of other robots (retrieval.hpp: SOLiD database, or InLiER tokens).
+//   2. Registration (registration.hpp: KISS-Matcher -> small_gicp, or Commerge's with its two-way checks).
 //   3. Pairwise consistency maximization (PCM) to reject outlier loops.
 //   4. Pose-graph optimization of the inter-robot frame transforms (GTSAM).
 //
@@ -18,9 +18,11 @@
 #include <solid/config.hpp>
 #include <solid/descriptor.hpp>
 
-namespace skid_slam {
+#include "skid_slam/core/descriptor.hpp"
+#include "skid_slam/core/registration.hpp"
+#include "skid_slam/core/retrieval.hpp"
 
-using PointType = pcl::PointXYZI;
+namespace skid_slam {
 
 // 6-DoF pose; `intensity` carries context-dependent metadata (keyframe index, fitness, ...).
 struct Pose6D
@@ -30,14 +32,14 @@ struct Pose6D
     float roll = 0, pitch = 0, yaw = 0;
 };
 
-// One keyframe shared between robots: SOLiD descriptor + feature cloud + odometry pose.
+// One keyframe shared between robots: descriptor (SOLiD or InLiER) + registration cloud + odometry pose.
 struct Keyframe
 {
     std::string robotname;
     double time = 0;
     Pose6D pose;  // intensity holds the keyframe index of the owner robot
     pcl::PointCloud<PointType>::Ptr cloud;
-    solid::Descriptor descriptor;
+    KeyframeDescriptor descriptor;  // kf.descriptor.rsolid / .asolid as before; .type says which payload is set
 };
 
 // Relative pose between two keyframes of one robot, derived from inter-robot loops.
@@ -59,7 +61,25 @@ struct MapFusionConfig
     bool use_latest_transform = false;  // frame-transform graph: only the latest estimate per robot pair
                                         // (false: every estimate so far, equally weighted)
 
+    // descriptor: "solid" | "inlier" (default "solid"; "solid" = the behaviour before).
+    //   inlier: makeKeyframe encodes InLiER tokens + keypoints (Hexplore's adapter), retrieval by BEAM score.
+    //   Needs skid_core built with SKID_WITH_INLIER.
+    std::string descriptor = "solid";
     solid::Config solid;  // descriptor + database (knn, min_similarity)
+    double inlier_voxel_size = 0.5;            // scan voxel before InLiER encoding (Hexplore's inlier/voxel_size)
+    InlierRetrievalConfig inlier_retrieval;    // BEAM gates + score threshold (defaults = Hexplore's server)
+
+    // registration: "kiss_gicp" | "commerge" (default "kiss_gicp"; "kiss_gicp" = the behaviour before).
+    //   commerge: Commerge's register_submaps + two-way small_gicp + Hexplore's acceptance checks (commerge below);
+    //   the kiss_gicp fields (reg_voxel_size ... min_kiss_inliers) are then not used.
+    std::string registration = "kiss_gicp";
+    CommergeRegistrationConfig commerge;
+
+    // matching: "asymmetric" | "symmetric" (default "asymmetric"; "asymmetric" = the behaviour before).
+    //   asymmetric: a robot matches only pairs with a lower-numbered robot and sends its keyframes only to
+    //               higher-numbered peers; robot 0 never matches.
+    //   symmetric:  every robot matches its keyframes against every peer's and sends to every peer.
+    std::string matching = "asymmetric";
 
     // retrieval
     int num_candidates = 1;
@@ -97,6 +117,17 @@ struct MapFusionConfig
     float pcm_threshold = 5.0;
 };
 
+enum class MatchingPolicy
+{
+    Asymmetric,
+    Symmetric,
+};
+// "asymmetric" | "symmetric"
+MatchingPolicy parseMatchingPolicy(const std::string& name);
+
+// Whether a robot should send its keyframes to `peer` under `policy` (for the ROS layer).
+bool sendsKeyframesTo(MatchingPolicy policy, const std::string& robot, const std::string& peer);
+
 // Robots are named <prefix><digit>; the digit is the robot index.
 int robotNumber(const std::string& robot);
 bool isValidRobotName(const std::string& robot);
@@ -117,8 +148,12 @@ public:
     ~MapFusion();
 
     const MapFusionConfig& config() const;
+    MatchingPolicy matchingPolicy() const;
+    // Whether this robot sends its keyframes to `peer` (asymmetric: only higher-numbered peers).
+    bool sendsKeyframesTo(const std::string& peer) const;
 
-    // Builds a keyframe of this robot: SOLiD descriptor of `scan`, `features` as the registration cloud.
+    // Builds a keyframe of this robot: descriptor of `scan` (SOLiD or InLiER, per config), `features` as the
+    // registration cloud.
     Keyframe makeKeyframe(const pcl::PointCloud<PointType>& scan, pcl::PointCloud<PointType>::Ptr features,
                           const Pose6D& pose, double time) const;
 

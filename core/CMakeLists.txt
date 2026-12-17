@@ -55,8 +55,32 @@ target_compile_options(fast_max_clique_finder PRIVATE -w)
 find_package(PCL REQUIRED COMPONENTS common filters kdtree)
 find_package(GTSAM REQUIRED)
 
-add_library(skid_core STATIC src/map_fusion.cpp)
+add_library(skid_core STATIC src/map_fusion.cpp src/retrieval.cpp src/registration.cpp)
 target_include_directories(skid_core PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include ${PCL_INCLUDE_DIRS})
 target_link_libraries(skid_core
   PUBLIC solid::core ${PCL_LIBRARIES} gtsam
   PRIVATE kiss_matcher::kiss_matcher_core small_gicp fast_max_clique_finder)
+
+# InLiER descriptor (descriptor: inlier). OFF (default) = the build before: SOLiD only.
+option(SKID_WITH_INLIER "Build the InLiER descriptor and token database (thirdparty/InLiER)" OFF)
+if(SKID_WITH_INLIER)
+  if(NOT EXISTS ${SKID_THIRDPARTY}/InLiER/README.md)
+    message(FATAL_ERROR "thirdparty/InLiER is empty. Run: git submodule update --init thirdparty/InLiER")
+  endif()
+  # inlier_core only (no Python bindings); fetches nanoflann when the system has none
+  add_subdirectory(${SKID_THIRDPARTY}/InLiER/cpp/inlier_core ${CMAKE_CURRENT_BINARY_DIR}/inlier EXCLUDE_FROM_ALL)
+  set_target_properties(inlier_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_compile_definitions(skid_core PUBLIC SKID_WITH_INLIER)
+  target_link_libraries(skid_core PRIVATE inlier_core)
+endif()
+
+# Unit tests (gtest), OFF by default: cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON
+option(SKID_CORE_BUILD_TESTS "Build the skid_core unit tests" OFF)
+if(SKID_CORE_BUILD_TESTS)
+  find_package(GTest REQUIRED)
+  add_executable(skid_core_tests test/test_default_path.cpp test/test_symmetric.cpp test/test_interfaces.cpp)
+  target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/test/data")
+  target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main pthread)
+  enable_testing()
+  add_test(NAME skid_core_tests COMMAND skid_core_tests)
+endif()

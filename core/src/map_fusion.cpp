@@ -1,9 +1,6 @@
 #include "skid_slam/core/map_fusion.hpp"
 
-#include <solid/database.hpp>
 #include <solid/extractor.hpp>
-#include <kiss_matcher/KISSMatcher.hpp>
-#include <small_gicp/registration/registration_helper.hpp>
 #include "fast_max-clique_finder/src/findClique.h"
 
 #include <gtsam/geometry/Pose3.h>
@@ -17,13 +14,13 @@
 #include <gtsam/slam/BetweenFactor.h>
 
 #include <pcl/common/transforms.h>
-#include <pcl/filters/voxel_grid.h>
 #include <pcl/kdtree/kdtree_flann.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdarg>
+#include <stdexcept>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -60,6 +57,22 @@ bool isValidRobotName(const std::string& robot)
     return !robot.empty() && std::isdigit(static_cast<unsigned char>(robot.back()));
 }
 
+MatchingPolicy parseMatchingPolicy(const std::string& name)
+{
+    if (name == "asymmetric")
+        return MatchingPolicy::Asymmetric;
+    if (name == "symmetric")
+        return MatchingPolicy::Symmetric;
+    throw std::invalid_argument("matching must be asymmetric or symmetric, not '" + name + "'");
+}
+
+bool sendsKeyframesTo(MatchingPolicy policy, const std::string& robot, const std::string& peer)
+{
+    if (robot == peer)
+        return false;
+    return policy == MatchingPolicy::Symmetric || robotNumber(robot) < robotNumber(peer);
+}
+
 struct MapFusion::Impl
 {
     MapFusionConfig cfg;
@@ -74,22 +87,6 @@ struct MapFusion::Impl
     bool _use_position_search;
     float _position_search_radius_this;
     float _position_search_radius_other;
-    float _reg_voxel_size;
-    bool _use_kiss_matcher;
-    float _km_normal_radius_gain;
-    float _km_fpfh_radius_gain;
-    float _km_linearity_thres;
-    float _km_robin_noise_bound_gain;
-    float _km_solver_noise_bound_gain;
-    std::string _km_robin_mode;
-    bool _km_use_ratio_test;
-    float _km_tuple_scale;
-    bool _km_use_quatro;
-    int _gicp_num_threads;
-    double _gicp_downsampling_resolution;
-    double _gicp_max_correspondence_distance;
-    float _fitness_thres;
-    float _fitness_max_dist;
     bool _use_pcm;
     int _pcm_start_threshold;
     float _pcm_thres;
@@ -110,15 +107,16 @@ struct MapFusion::Impl
 
     LoopConstraint _loop_info;
 
-    std::unique_ptr<solid::Extractor> _solid_extractor;
-    std::unique_ptr<solid::Database> _solid_database;
+    DescriptorType _descriptor_type;
+    MatchingPolicy _matching;
+    std::unique_ptr<solid::Extractor> _solid_extractor;     // descriptor solid
+    std::unique_ptr<RetrievalDatabase> _database;           // SOLiD or InLiER
+    std::unique_ptr<CloudRegistration> _registration;       // KISS-Matcher/small_gicp or Commerge
 
     std::vector<int> _robot_received_list;
     std::vector<std::pair<int, float>> _idx_nearest_list;  // (keyframe id, yaw guess)
     std::unordered_map<int, Keyframe> _bin_with_id;
-    float _last_overlap = 1.0f;     // of the last registerClouds call
-    bool _last_kiss_valid = true;
-    int _last_kiss_inliers = 0;
+    RegistrationResult _last_registration;  // of the last registerClouds call
     // robot -> (keyframe index of that robot -> id in _bin_with_id)
     std::unordered_map<std::string, std::map<int, int>> _bin_by_robot;
 
@@ -147,31 +145,50 @@ struct MapFusion::Impl
         _use_position_search = cfg.use_position_search;
         _position_search_radius_this = cfg.position_search_radius_this;
         _position_search_radius_other = cfg.position_search_radius_other;
-        _reg_voxel_size = cfg.reg_voxel_size;
-        _use_kiss_matcher = cfg.use_kiss_matcher;
-        _km_normal_radius_gain = cfg.km_normal_radius_gain;
-        _km_fpfh_radius_gain = cfg.km_fpfh_radius_gain;
-        _km_linearity_thres = cfg.km_linearity_threshold;
-        _km_robin_noise_bound_gain = cfg.km_robin_noise_bound_gain;
-        _km_solver_noise_bound_gain = cfg.km_solver_noise_bound_gain;
-        _km_robin_mode = cfg.km_robin_mode;
-        _km_use_ratio_test = cfg.km_use_ratio_test;
-        _km_tuple_scale = cfg.km_tuple_scale;
-        _km_use_quatro = cfg.km_use_quatro;
-        _gicp_num_threads = cfg.gicp_num_threads;
-        _gicp_downsampling_resolution = cfg.gicp_downsampling_resolution;
-        _gicp_max_correspondence_distance = cfg.gicp_max_correspondence_distance;
-        _fitness_thres = cfg.fitness_threshold;
-        _fitness_max_dist = cfg.fitness_max_distance;
         _use_pcm = cfg.use_pcm;
         _pcm_start_threshold = cfg.pcm_start_threshold;
         _pcm_thres = cfg.pcm_threshold;
         _pcm_matrix_dir = cfg.pcm_matrix_dir;
 
         _robot_id_th = robotID2Number(_robot_id);
-        _solid_extractor = std::make_unique<solid::Extractor>(_solid_cfg);
-        _solid_database = std::make_unique<solid::Database>(_solid_cfg);
+        _descriptor_type = parseDescriptorType(cfg.descriptor);
+        _matching = parseMatchingPolicy(cfg.matching);
+        if (_descriptor_type == DescriptorType::SOLiD) {
+            _solid_extractor = std::make_unique<solid::Extractor>(_solid_cfg);
+            _database = makeSolidDatabase(_solid_cfg);
+        } else {
+            _database = makeInlierDatabase(cfg.inlier_retrieval);
+        }
+        if (parseRegistrationType(cfg.registration) == RegistrationType::KissGicp) {
+            KissGicpConfig kg;
+            kg.reg_voxel_size = cfg.reg_voxel_size;
+            kg.use_kiss_matcher = cfg.use_kiss_matcher;
+            kg.km_normal_radius_gain = cfg.km_normal_radius_gain;
+            kg.km_fpfh_radius_gain = cfg.km_fpfh_radius_gain;
+            kg.km_linearity_threshold = cfg.km_linearity_threshold;
+            kg.km_robin_noise_bound_gain = cfg.km_robin_noise_bound_gain;
+            kg.km_solver_noise_bound_gain = cfg.km_solver_noise_bound_gain;
+            kg.km_robin_mode = cfg.km_robin_mode;
+            kg.km_use_ratio_test = cfg.km_use_ratio_test;
+            kg.km_tuple_scale = cfg.km_tuple_scale;
+            kg.km_use_quatro = cfg.km_use_quatro;
+            kg.gicp_num_threads = cfg.gicp_num_threads;
+            kg.gicp_downsampling_resolution = cfg.gicp_downsampling_resolution;
+            kg.gicp_max_correspondence_distance = cfg.gicp_max_correspondence_distance;
+            kg.fitness_threshold = cfg.fitness_threshold;
+            kg.fitness_max_distance = cfg.fitness_max_distance;
+            kg.min_overlap = cfg.min_overlap;
+            kg.require_kiss_valid = cfg.require_kiss_valid;
+            kg.min_kiss_inliers = cfg.min_kiss_inliers;
+            _registration = makeKissGicpRegistration(kg, [this](bool debug, const std::string& s) {
+                logf(debug, "[%s] %s", _robot_id.c_str(), s.c_str());
+            });
+        } else {
+            _registration = makeCommergeRegistration(cfg.commerge);
+        }
     }
+
+    bool symmetric() const { return _matching == MatchingPolicy::Symmetric; }
 
     void logf(bool debug, const char* fmt, ...)
     {
@@ -230,7 +247,7 @@ struct MapFusion::Impl
         sendOdomOutputMessage();
     }
 
-    // Stores the keyframe and inserts its descriptor into the SOLiD database.
+    // Stores the keyframe and inserts its descriptor into the retrieval database.
     void addKeyframe(const Keyframe& kf)
     {
         _num_bin++;
@@ -246,45 +263,43 @@ struct MapFusion::Impl
         else
             _cloud_pose_to_search_other->push_back(tmp_pose);
 
-        _solid_database->add(id, normalized(kf.descriptor));
+        _database->add(id, kf.descriptor);
     }
 
-    // R-SOLiD is L2-normalized so the KD-tree distance is monotonic in cosine similarity.
-    static solid::Descriptor normalized(const solid::Descriptor& d)
+    // Whether a keyframe of robot_candidate may be a loop candidate of a keyframe of robot_query on this robot.
+    bool isCandidatePair(const std::string& robot_query, const std::string& robot_candidate) const
     {
-        solid::Descriptor out = d;
-        double norm = out.rsolid.norm();
-        if (norm != 0)
-            out.rsolid /= norm;
-        return out;
+        // the candidate & query belong to the same robot
+        if (robot_query == robot_candidate)
+            return false;
+        // the pair has nothing to do with this robot
+        if (robot_query != _robot_id && robot_candidate != _robot_id)
+            return false;
+        // asymmetric: only pairs with a lower-numbered robot
+        if (!symmetric() && robotID2Number(robot_query) >= _robot_id_th
+            && robotID2Number(robot_candidate) >= _robot_id_th)
+            return false;
+        return true;
     }
 
     void searchDescriptor(const Keyframe& kf)
     {
         _idx_nearest_list.clear();
-        if (_solid_cfg.knn >= _num_bin)
-            return;  // not enough candidates yet
 
-        // candidates are sorted by similarity and already gated by loop_threshold
-        for (const auto& candidate : _solid_database->query(normalized(kf.descriptor))) {
+        // candidates are sorted by similarity and already gated by the database's threshold
+        // (SOLiD: none until the database holds more than knn keyframes)
+        const auto eligible = [this, &kf](int id) { return isCandidatePair(kf.robotname, _bin_with_id.at(id).robotname); };
+        for (const auto& candidate : _database->query(kf.descriptor, eligible)) {
             int idx_candidate = candidate.id;
-            const std::string& robot_candidate = _bin_with_id.at(idx_candidate).robotname;
-
-            // the candidate & query belong to the same robot
-            if (kf.robotname == robot_candidate)
-                continue;
-            // the pair has nothing to do with this robot
-            if (kf.robotname != _robot_id && robot_candidate != _robot_id)
-                continue;
-            if (robotID2Number(kf.robotname) >= _robot_id_th && robotID2Number(robot_candidate) >= _robot_id_th)
+            if (!isCandidatePair(kf.robotname, _bin_with_id.at(idx_candidate).robotname))
                 continue;
 
-            logf(true, "[%s] SOLiD distance: %f", _robot_id.c_str(), 1.0 - candidate.score);
+            if (_descriptor_type == DescriptorType::SOLiD)
+                logf(true, "[%s] SOLiD distance: %f", _robot_id.c_str(), 1.0 - candidate.score);
+            else
+                logf(true, "[%s] InLiER BEAM score: %f", _robot_id.c_str(), candidate.score);
 
-            float yaw = candidate.yaw_rad;
-            if (yaw > M_PI)
-                yaw -= 2 * M_PI;
-            _idx_nearest_list.emplace_back(idx_candidate, yaw);
+            _idx_nearest_list.emplace_back(idx_candidate, candidate.yaw_rad);
             if ((int)_idx_nearest_list.size() >= _num_match_candidates)
                 break;
         }
@@ -369,8 +384,9 @@ struct MapFusion::Impl
             && robot_id_this != _robot_id_th)
             _robot_received_list.push_back(robot_id_this);
 
-        // swap so that the source always belongs to the robot with the larger id
-        if (robot_id_this < _robot_id_th) {
+        // swap so that the source always belongs to this robot (asymmetric: the robot with the larger id; a
+        // keyframe of a higher-numbered robot never gets here)
+        if (robot_id_this < _robot_id_th || (symmetric() && robot_id_this != _robot_id_th)) {
             bin_nearest = bin;
             bin = _bin_with_id.at(idx_nearest);
             id0 = _num_bin - 1;
@@ -414,17 +430,21 @@ struct MapFusion::Impl
                                                          transformPointCloud(submapAround(bin_nearest), &target_pose),
                                                          source_pose_initial);
 
-        if (pose_source_lidar.intensity == -1 || pose_source_lidar.intensity > _fitness_thres
-            || _last_overlap < cfg.min_overlap || (cfg.require_kiss_valid && _use_kiss_matcher && !_last_kiss_valid)
-            || (_use_kiss_matcher && _last_kiss_inliers < cfg.min_kiss_inliers)) {
+        const RegistrationResult& reg = _last_registration;
+        if (!reg.accepted) {
             logf(false, "[%s] loop %s <-> %s rejected by registration (fitness %.6f, overlap %.2f, kiss %d, inliers %d)",
                       _robot_id.c_str(), bin.robotname.c_str(), bin_nearest.robotname.c_str(), pose_source_lidar.intensity,
-                      _last_overlap, (int)_last_kiss_valid, _last_kiss_inliers);
+                      reg.overlap, (int)reg.kiss_valid, reg.kiss_inliers);
+            if (_registration->type() == RegistrationType::Commerge)
+                logf(false, "[%s]   commerge: %s (gicp inliers %d / %d, error per inlier %.3f / %.3f, inverse %.3f m %.4f rad)",
+                     _robot_id.c_str(), reg.reason.c_str(), reg.forward_gicp_inliers, reg.reverse_gicp_inliers,
+                     pose_source_lidar.intensity, reg.reverse_fitness, reg.inverse_translation_error_m,
+                     reg.inverse_rotation_error_rad);
             return false;
         }
         logf(false, "[%s] loop %s <-> %s verified (fitness %.6f, overlap %.2f, kiss %d, inliers %d)",
                  _robot_id.c_str(), bin.robotname.c_str(), bin_nearest.robotname.c_str(), pose_source_lidar.intensity,
-                 _last_overlap, (int)_last_kiss_valid, _last_kiss_inliers);
+                 reg.overlap, (int)reg.kiss_valid, reg.kiss_inliers);
 
         gtsam::Pose3 pose_from   = toPose3(bin.pose);
         gtsam::Pose3 pose_to     = toPose3(pose_source_lidar);
@@ -470,122 +490,15 @@ struct MapFusion::Impl
         return cloudOut;
     }
 
-    static void voxelize(pcl::PointCloud<PointType>::Ptr cloud, float voxel_size)
-    {
-        pcl::VoxelGrid<PointType> voxel_filter;
-        voxel_filter.setInputCloud(cloud);
-        voxel_filter.setLeafSize(voxel_size, voxel_size, voxel_size);
-        pcl::PointCloud<PointType> filtered;
-        voxel_filter.filter(filtered);
-        cloud->swap(filtered);
-    }
-
-    // Fraction of source points with a target point within d.
-    static float overlapRatio(pcl::PointCloud<PointType>::Ptr source, pcl::PointCloud<PointType>::Ptr target, float d)
-    {
-        if (source->empty() || target->empty())
-            return 0.0f;
-        pcl::KdTreeFLANN<PointType> kdtree;
-        kdtree.setInputCloud(target);
-        std::vector<int> idx(1);
-        std::vector<float> sq(1);
-        int close = 0;
-        for (const auto& point : source->points)
-            if (kdtree.nearestKSearch(point, 1, idx, sq) > 0 && sq[0] <= d * d)
-                close++;
-        return static_cast<float>(close) / static_cast<float>(source->size());
-    }
-
-    // Mean squared nearest-neighbor distance of source to target (ignores pairs farther than d_max).
-    static float computeFitnessScore(pcl::PointCloud<PointType>::Ptr source,
-                                     pcl::PointCloud<PointType>::Ptr target,
-                                     float d_max)
-    {
-        if (source->empty() || target->empty())
-            return std::numeric_limits<float>::max();
-
-        pcl::KdTreeFLANN<PointType> kdtree;
-        kdtree.setInputCloud(target);
-
-        float fitness_score = 0.0;
-        int valid_points = 0;
-        std::vector<int> nearest_indices(1);
-        std::vector<float> nearest_distances(1);
-        for (const auto& point : source->points) {
-            if (kdtree.nearestKSearch(point, 1, nearest_indices, nearest_distances) > 0) {
-                if (nearest_distances[0] <= d_max)
-                    fitness_score += nearest_distances[0] * nearest_distances[0];
-                valid_points++;
-            }
-        }
-        if (valid_points == 0)
-            return std::numeric_limits<float>::max();
-        return fitness_score / static_cast<float>(valid_points);
-    }
-
-    // Coarse-to-fine registration of source onto target (both already in the target odom frame).
-    // Returns the corrected source pose; intensity holds the fitness score.
+    // Registration of source onto target (both already in the target odom frame) by the configured backend.
+    // Returns the corrected source pose; intensity holds the fitness score. _last_registration keeps the details.
     Pose6D registerClouds(pcl::PointCloud<PointType>::Ptr source,
                                  pcl::PointCloud<PointType>::Ptr target,
                                  const Pose6D& pose_source)
     {
-        voxelize(source, _reg_voxel_size);
-        voxelize(target, _reg_voxel_size);
+        _last_registration = _registration->align(source, target);
 
-        // ---- global registration: KISS-Matcher
-        Eigen::Matrix4f T_global = Eigen::Matrix4f::Identity();
-        if (_use_kiss_matcher) {
-            std::vector<Eigen::Vector3f> src_vec, tgt_vec;
-            src_vec.reserve(source->size());
-            tgt_vec.reserve(target->size());
-            for (const auto& pt : source->points) src_vec.emplace_back(pt.x, pt.y, pt.z);
-            for (const auto& pt : target->points) tgt_vec.emplace_back(pt.x, pt.y, pt.z);
-
-            kiss_matcher::KISSMatcherConfig config(_reg_voxel_size,
-                                                   /*use_voxel_sampling=*/true,
-                                                   _km_use_quatro,
-                                                   _km_linearity_thres,
-                                                   /*num_max_corr=*/5000,
-                                                   _km_normal_radius_gain,
-                                                   _km_fpfh_radius_gain,
-                                                   _km_robin_noise_bound_gain,
-                                                   _km_solver_noise_bound_gain);
-            config.robin_mode_ = _km_robin_mode;
-            config.use_ratio_test_ = _km_use_ratio_test;
-            config.tuple_scale_ = _km_tuple_scale;
-
-            kiss_matcher::KISSMatcher matcher(config);
-            const auto solution = matcher.estimate(src_vec, tgt_vec);
-            _last_kiss_valid = solution.valid;
-            _last_kiss_inliers = static_cast<int>(matcher.getNumFinalInliers());
-            if (solution.valid) {
-                T_global.block<3, 3>(0, 0) = solution.rotation.cast<float>();
-                T_global.topRightCorner(3, 1) = solution.translation.cast<float>();
-                pcl::transformPointCloud(*source, *source, T_global);
-            }
-            logf(true, "[%s] KISS-Matcher valid: %d", _robot_id.c_str(), (int)solution.valid);
-        }
-
-        // ---- local refinement: small_gicp
-        std::vector<Eigen::Vector3d> source_points, target_points;
-        source_points.reserve(source->size());
-        target_points.reserve(target->size());
-        for (const auto& pt : source->points) source_points.emplace_back(pt.x, pt.y, pt.z);
-        for (const auto& pt : target->points) target_points.emplace_back(pt.x, pt.y, pt.z);
-
-        small_gicp::RegistrationSetting setting;
-        setting.type = small_gicp::RegistrationSetting::GICP;
-        setting.num_threads = _gicp_num_threads;
-        setting.downsampling_resolution = _gicp_downsampling_resolution;
-        setting.max_correspondence_distance = _gicp_max_correspondence_distance;
-
-        small_gicp::RegistrationResult result =
-            small_gicp::align(target_points, source_points, Eigen::Isometry3d::Identity(), setting);
-        Eigen::Matrix4f T_local = result.T_target_source.matrix().cast<float>();
-        pcl::transformPointCloud(*source, *source, T_local);
-
-        // source was moved by T_global first, then by T_local
-        Eigen::Affine3f correction(T_local * T_global);
+        Eigen::Affine3f correction(_last_registration.correction);
         Eigen::Affine3f t_wrong = pcl::getTransformation(pose_source.x, pose_source.y, pose_source.z,
                                                          pose_source.roll, pose_source.pitch, pose_source.yaw);
         Eigen::Affine3f t_correct = correction * t_wrong;
@@ -593,10 +506,7 @@ struct MapFusion::Impl
         Pose6D pose_out;
         pcl::getTranslationAndEulerAngles(t_correct, pose_out.x, pose_out.y, pose_out.z,
                                           pose_out.roll, pose_out.pitch, pose_out.yaw);
-
-        float score = computeFitnessScore(source, target, _fitness_max_dist);
-        _last_overlap = overlapRatio(source, target, (float)cfg.gicp_max_correspondence_distance);
-        pose_out.intensity = result.num_inliers != 0 ? score / static_cast<float>(result.num_inliers) : 1e8;
+        pose_out.intensity = _last_registration.fitness;
         return pose_out;
     }
 
@@ -779,16 +689,20 @@ struct MapFusion::Impl
         initialEstimate.insert(0, gtsam::Pose3());
 
         bool ill_posed = true;
+        // measurements: frame of id_b in the frame of id_a. Asymmetric matching always has id_a < id_b; symmetric
+        // matching inverts them when id_a > id_b so that each factor is id_0 = min -> id_1 = max.
         auto addConstraints = [&](int id_a, int id_b, const std::vector<Pose6D>& measurements) {
             int id_0 = std::min(id_a, id_b);
             int id_1 = std::max(id_a, id_b);
+            const bool invert = symmetric() && id_a > id_b;
+            auto oriented = [invert](const Pose6D& m) { return invert ? toPose3(m).inverse() : toPose3(m); };
             if (cfg.use_latest_transform)
-                graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, toPose3(measurements.back()), betweenNoise));
+                graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, oriented(measurements.back()), betweenNoise));
             else
                 for (const auto& m : measurements)
-                    graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, toPose3(m), betweenNoise));
+                    graph.add(gtsam::BetweenFactor<gtsam::Pose3>(id_0, id_1, oriented(m), betweenNoise));
 
-            gtsam::Pose3 measurement_latest = toPose3(measurements.back());
+            gtsam::Pose3 measurement_latest = oriented(measurements.back());
             if (id_0 == 0) {
                 if (!initialEstimate.exists(id_1))
                     initialEstimate.insert(id_1, measurement_latest);
@@ -799,11 +713,15 @@ struct MapFusion::Impl
             return std::make_pair(id_0, id_1);
         };
 
+        // own estimates: this robot's frame in robot ite.first's frame
         for (const auto& ite : _global_map_trans)
             addConstraints(ite.first, _robot_id_th, ite.second);
 
+        // received: the publisher's frame (key's last digit) in the child's frame (intensity)
         for (const auto& ite : _global_odom_trans) {
-            auto ids = addConstraints(robotID2Number(ite.first), ite.second[0].intensity, ite.second);
+            auto ids = symmetric()
+                ? addConstraints((int)ite.second[0].intensity, robotID2Number(ite.first), ite.second)
+                : addConstraints(robotID2Number(ite.first), ite.second[0].intensity, ite.second);
             for (int id : {ids.first, ids.second})
                 if (std::find(id_received.begin(), id_received.end(), id) == id_received.end())
                     id_received.push_back(id);
@@ -861,7 +779,9 @@ struct MapFusion::Impl
         logf(false, "[%s] published odom->map: x %.2f y %.2f z %.2f yaw %.2f deg", _robot_id.c_str(),
              _trans_to_publish.x, _trans_to_publish.y, _trans_to_publish.z, _trans_to_publish.yaw * 180.0 / M_PI);
 
-        if (_trans_to_publish.intensity == 1) {
+        // (symmetric: not when this robot is robot_initial, which would be a constraint to itself)
+        if (_trans_to_publish.intensity == 1
+            && !(symmetric() && robotID2Number(_robot_initial) == _robot_id_th)) {
             int robot_id_initial = robotID2Number(_robot_initial);
             if (_global_map_trans_optimized.find(robot_id_initial) == _global_map_trans_optimized.end()) {
                 _global_map_trans_optimized.emplace(robot_id_initial, _trans_to_publish);
@@ -1011,8 +931,23 @@ Keyframe MapFusion::makeKeyframe(const pcl::PointCloud<PointType>& scan, pcl::Po
     kf.time = time;
     kf.pose = pose;
     kf.cloud = features;
-    kf.descriptor = impl_->_solid_extractor->extract(points);
+    if (impl_->_descriptor_type == DescriptorType::SOLiD) {
+        kf.descriptor = impl_->_solid_extractor->extract(points);
+    } else {
+        kf.descriptor.type = DescriptorType::InLiER;
+        kf.descriptor.inlier = encodeInlier(points, impl_->cfg.inlier_voxel_size);
+    }
     return kf;
+}
+
+MatchingPolicy MapFusion::matchingPolicy() const
+{
+    return impl_->_matching;
+}
+
+bool MapFusion::sendsKeyframesTo(const std::string& peer) const
+{
+    return skid_slam::sendsKeyframesTo(impl_->_matching, impl_->_robot_id, peer);
 }
 
 void MapFusion::processKeyframe(const Keyframe& keyframe)
