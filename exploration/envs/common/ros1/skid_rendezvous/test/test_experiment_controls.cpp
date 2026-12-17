@@ -6,15 +6,15 @@ using skid_rendezvous::ExperimentControls;
 TEST(ExperimentControls, DefaultPreservesObservationAndSafetyPolicies) {
   ExperimentControls c;c.validate();
   EXPECT_TRUE(c.guidanceAllowed(true));EXPECT_FALSE(c.hold("robot1",1.));
-  for(const auto& mode:{"TARE","OBSERVE","REOBSERVE","WAIT_NATIVE","STOPPED","COMPLETE"})
+  for(const auto& mode:{"LOCAL_PLANNER","OBSERVE","REOBSERVE","WAIT_NATIVE","STOPPED","COMPLETE"})
     EXPECT_EQ(mode,c.motionMode(mode));
-  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("TARE",c.motionMode(mode));
+  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("LOCAL_PLANNER",c.motionMode(mode));
 }
 TEST(ExperimentControls, BaselineNavigatesDuringRegistration) {
   ExperimentControls c;c.gradient_guidance_enabled=false;c.active_observation_enabled=false;
   EXPECT_FALSE(c.guidanceAllowed(false));EXPECT_FALSE(c.guidanceAllowed(true));
-  for(const auto& mode:{"OBSERVE","REOBSERVE","WAIT_NATIVE","CONTINUE_SEGMENT"})EXPECT_EQ("TARE",c.motionMode(mode));
-  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("TARE",c.motionMode(mode));
+  for(const auto& mode:{"OBSERVE","REOBSERVE","WAIT_NATIVE","CONTINUE_SEGMENT"})EXPECT_EQ("LOCAL_PLANNER",c.motionMode(mode));
+  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("LOCAL_PLANNER",c.motionMode(mode));
   for(const auto& mode:{"STOPPED","COMPLETE"})EXPECT_EQ(mode,c.motionMode(mode));
 }
 TEST(ExperimentControls, CandidateEndsPreOverlapGuidanceOnly) {
@@ -28,11 +28,11 @@ TEST(ExperimentControls, DualCueAfterCommonCandidatePreservesActiveAndSafetyMode
   c.stop_on_first_merged_map=true;c.validate();
   EXPECT_TRUE(c.guidanceAllowed(false));EXPECT_TRUE(c.guidanceAllowed(true));
   // Eligibility is not a policy-mode override: the node still uses it only
-  // in its existing TARE/CONTINUE_SEGMENT guidance branches.
-  for(const auto& mode:{"TARE","OBSERVE","REOBSERVE","WAIT_NATIVE","CONTINUE_SEGMENT",
+  // in its existing LOCAL_PLANNER/CONTINUE_SEGMENT guidance branches.
+  for(const auto& mode:{"LOCAL_PLANNER","OBSERVE","REOBSERVE","WAIT_NATIVE","CONTINUE_SEGMENT",
                        "STOPPED","COMPLETE"})
     EXPECT_EQ(mode,c.motionMode(mode));
-  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("TARE",c.motionMode(mode));
+  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("LOCAL_PLANNER",c.motionMode(mode));
   c.gradient_guidance_enabled=false;
   EXPECT_FALSE(c.guidanceAllowed(false));EXPECT_FALSE(c.guidanceAllowed(true));
 }
@@ -50,7 +50,7 @@ TEST(ExperimentControls, StartupHoldWaitsForBothLocalPoses) {
 }
 TEST(ExperimentControls, DiagnosticContinuationDoesNotSuppressSafety) {
   ExperimentControls c;c.stop_on_first_merged_map=false;
-  EXPECT_EQ("TARE",c.motionMode("COMPLETE"));EXPECT_EQ("STOPPED",c.motionMode("STOPPED"));
+  EXPECT_EQ("LOCAL_PLANNER",c.motionMode("COMPLETE"));EXPECT_EQ("STOPPED",c.motionMode("STOPPED"));
 }
 TEST(ExperimentControls, GradientOnlyPremergeDoesNotYieldToCommonCandidate) {
   ExperimentControls c;c.gradient_only_premerge=true;c.gradient_estimator="grid";
@@ -60,17 +60,17 @@ TEST(ExperimentControls, GradientOnlyPremergeDoesNotYieldToCommonCandidate) {
   EXPECT_FALSE(c.guidanceAllowed(false));EXPECT_FALSE(c.guidanceAllowed(true));
   EXPECT_FALSE(c.observationOverrideAllowed());
   EXPECT_TRUE(c.observationBudgetActive(false));
-  for(const auto& mode:{"TARE","OBSERVE","REOBSERVE","WAIT_NATIVE","CONTINUE_SEGMENT",
+  for(const auto& mode:{"LOCAL_PLANNER","OBSERVE","REOBSERVE","WAIT_NATIVE","CONTINUE_SEGMENT",
                        "WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})
-    EXPECT_EQ("TARE",c.motionMode(mode));
+    EXPECT_EQ("LOCAL_PLANNER",c.motionMode(mode));
   EXPECT_EQ("STOPPED",c.motionMode("STOPPED"));
 }
 TEST(ExperimentControls, VerifiedMergeReleasesOnlyFulfilledObservationBudget) {
   ExperimentControls c;c.gradient_only_premerge=true;c.gradient_estimator="grid";
   c.stop_on_first_merged_map=false;c.validate();
   EXPECT_FALSE(c.gradientOnlyActive(true));
-  EXPECT_EQ("POST_MERGE_TARE",c.explorationPhase(true));
-  EXPECT_FALSE(c.observationBudgetActive(true));EXPECT_EQ("TARE",c.motionMode("COMPLETE"));
+  EXPECT_EQ("POST_MERGE_LOCAL",c.explorationPhase(true));
+  EXPECT_FALSE(c.observationBudgetActive(true));EXPECT_EQ("LOCAL_PLANNER",c.motionMode("COMPLETE"));
   EXPECT_EQ("STOPPED",c.motionMode("STOPPED"));
   // Existing diagnostic continuation retains its previous budget contract.
   c.gradient_only_premerge=false;
@@ -97,7 +97,7 @@ TEST(ExperimentControls, UntilMergedDisablesOnlyExperimentBudgetDeadlines) {
   EXPECT_FALSE(c.mapWaitDeadlineReached(1000000.,1.,false));
   EXPECT_TRUE(c.gradientOnlyActive(false));EXPECT_FALSE(c.gradientOnlyActive(true));
   EXPECT_EQ("COMPLETE",c.motionMode("COMPLETE"));
-  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("TARE",c.motionMode(mode));
+  for(const auto& mode:{"WAIT_RESULT","WAIT_RELATION","WAIT_MAP"})EXPECT_EQ("LOCAL_PLANNER",c.motionMode(mode));
   EXPECT_EQ("STOPPED",c.motionMode("STOPPED"));
   c.run_until_merged=false;c.stop_on_first_merged_map=false;c.validate();
   EXPECT_TRUE(c.observationBudgetActive(false));

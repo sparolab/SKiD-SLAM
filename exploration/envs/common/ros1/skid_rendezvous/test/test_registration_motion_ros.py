@@ -308,7 +308,7 @@ def main():
             summary['approved_snapshot_revisions_revalidated_against_fleet_edges'] = True
             if args.verify_gradient_retirement:
                 assert any(e['event']=='direction_estimate' for e in events), 'pre-retirement gradient did not run'
-                assert all(goals[robot] for robot in robots), 'no pre-retirement TARE waypoint'
+                assert all(goals[robot] for robot in robots), 'no pre-retirement local planner waypoint'
                 retirement.publish(Bool(True))
                 for _ in range(40):
                     step()

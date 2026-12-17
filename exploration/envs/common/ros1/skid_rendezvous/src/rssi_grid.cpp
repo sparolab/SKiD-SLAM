@@ -143,7 +143,7 @@ void attachRawCue(DirectionResult& result, const DirectionResult& guarded,
   raw["vector_xy"] = xy(vector); raw["norm"] = vector.norm();
   if (vector.norm() <= 1.e-12) {
     // A valid zero Grid sum is the result, NOT permission to choose a trend.
-    raw["reason"] = calculated_grid ? "zero_grid_sum_TARE_fallback" : "zero_recent_trend_TARE_fallback";
+    raw["reason"] = calculated_grid ? "zero_grid_sum_local_planner_fallback" : "zero_recent_trend_local_planner_fallback";
     return;
   }
   raw["usable"] = true; raw["angle_rad"] = std::atan2(vector.y(), vector.x());

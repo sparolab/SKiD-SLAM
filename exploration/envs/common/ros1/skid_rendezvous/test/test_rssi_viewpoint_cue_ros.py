@@ -230,7 +230,7 @@ def main():
             assert not any(c['rf_source_contract_ready'] for c in latest.values())
             assert all(0 not in values for values in stops.values()), 'fixed source released before contract readiness'
         else:
-            assert all(nominal.values()), 'normal TARE forwarding must work without RF'
+            assert all(nominal.values()), 'normal local planner forwarding must work without RF'
             assert all(0 in values for values in stops.values()), 'unchanged base-stop forwarding missing'
         if args.invalid_source_type:
             radio(source_type='moving_peer')
@@ -436,7 +436,7 @@ def main():
         assert not [e for e in durable if e['event'] == 'goal_issued' and e.get('mode') == 'GRADIENT']
         assert any(e['event'] == 'guidance_candidate_scored' and e.get('changed_selection') for e in durable), \
             'fixture did not exercise an external Raw score change'
-        forwarded = [e for e in durable if e['event'] == 'TARE_waypoint_forwarded']
+        forwarded = [e for e in durable if e['event'] == 'local_planner_waypoint_forwarded']
         assert {e['robot_id'] for e in forwarded} == {'robot1', 'robot2'}
         summary.update(passed=True, cue_count=len(received), final_waypoints_forwarded=len(forwarded),
                        no_external_gradient_goals_verified=True, existing_raw_ranking_change_exercised=True,

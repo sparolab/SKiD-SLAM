@@ -50,7 +50,7 @@ struct ExperimentControls {
   }
   std::string explorationPhase(bool verified_joint_map) const {
     if (!gradient_only_premerge) return {};
-    return verified_joint_map ? "POST_MERGE_TARE" : "PRE_MERGE_GRADIENT_ONLY";
+    return verified_joint_map ? "POST_MERGE_LOCAL" : "PRE_MERGE_GRADIENT_ONLY";
   }
   bool observationOverrideAllowed() const {
     return active_observation_enabled && !gradient_only_premerge;
@@ -68,14 +68,14 @@ struct ExperimentControls {
   std::string motionMode(const std::string& policy_mode) const {
     // Waiting for registration evidence never replaces a navigation goal or
     // commands a stop. The native policy still tracks all acceptance gates.
-    if (registrationWait(policy_mode)) return "TARE";
-    if (policy_mode == "COMPLETE" && !stop_on_first_merged_map) return "TARE";
+    if (registrationWait(policy_mode)) return "LOCAL_PLANNER";
+    if (policy_mode == "COMPLETE" && !stop_on_first_merged_map) return "LOCAL_PLANNER";
     // Natural exploration continues with active observation OFF. Terminal and
     // safety decisions remain intact.
     if ((!active_observation_enabled || gradient_only_premerge) &&
         (policy_mode == "OBSERVE" || policy_mode == "REOBSERVE" ||
          policy_mode == "WAIT_NATIVE" || policy_mode == "CONTINUE_SEGMENT"))
-      return "TARE";
+      return "LOCAL_PLANNER";
     return policy_mode;
   }
 };

@@ -1,7 +1,7 @@
 #pragma once
 
 // Pure C++ received-power-gradient inference. No ROS, simulator, range model,
-// inter-map transform, or ground-truth dependency. Invalid guidance means TARE
+// inter-map transform, or ground-truth dependency. Invalid guidance means the local planner
 // fallback at the caller, not a command to stop or perform mandatory probes.
 #include <Eigen/Core>
 #include <json/json.h>

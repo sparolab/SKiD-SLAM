@@ -2,7 +2,7 @@
 """Synthetic ROS events through the real C++ two-phase controller, no Gazebo.
 
 This validates phase/stop/waypoint wiring, not radio or navigation performance.
-TARE's gradient-only selection itself is covered by its separate C++ tests.
+The local planner's gradient-only selection itself is covered by its separate C++ tests.
 """
 import argparse
 import copy
@@ -220,9 +220,9 @@ def main():
         native.publish(String(json.dumps(evidence)));time.sleep(.1);step(3)
         flags_equal(True)
         assert any(e['event']=='common_observation_entered' for e in events), events[-5:]
-        assert stops == {'robot1': 0, 'robot2': 0}, 'common candidate stopped gradient-only TARE'
+        assert stops == {'robot1': 0, 'robot2': 0}, 'common candidate stopped gradient-only local planner'
         assert not any(e['event']=='goal_issued' for e in events), 'old observation override emitted'
-        summary['common_candidate_preserves_gradient_phase_and_both_TARE'] = True
+        summary['common_candidate_preserves_gradient_phase_and_both_local_planner'] = True
         if args.run_until_merged:
             # Real controller callbacks, deliberately simulated time and motion.
             # This is not an actual navigation or RF result.
@@ -233,7 +233,7 @@ def main():
             assert not statuses[-1]['terminal'] and not statuses[-1]['observation_budget_active']
             assert all(statuses[-1]['robots'][r]['task_travel_m']>16 for r in nominal)
             assert all(len(nominal[r])>before[r] for r in nominal)
-            summary['premerge_time_and_distance_budget_crossing_keeps_TARE'] = True
+            summary['premerge_time_and_distance_budget_crossing_keeps_local_planner'] = True
             upstream_stop['robot2']=2;step(12)
             assert stops=={'robot1':0,'robot2':2}, stops
             upstream_stop['robot2']=0;step(12)
@@ -263,7 +263,7 @@ def main():
             assert len(nominal[robot]) > before[robot]
             assert all(abs(m.point.x-positions[robot][0]-2.) < 1e-6
                        for m in nominal[robot][before[robot]:]), robot
-        summary['deferred_admission_preserves_TARE_waypoints_without_stop_pulse'] = True
+        summary['deferred_admission_preserves_local_planner_waypoints_without_stop_pulse'] = True
         request_pub.publish(request);time.sleep(.1);step(3)
         flags_equal(True)
         assert stops == {'robot1': 0, 'robot2': 0}, 'pending real request interrupted navigation'
@@ -342,9 +342,9 @@ def main():
             print(json.dumps(summary,indent=2))
             return
         assert stops == {'robot1': 0, 'robot2': 0}, stops
-        assert statuses[-1]['phase']=='POST_MERGE_TARE' and not statuses[-1]['terminal'], statuses[-1]
+        assert statuses[-1]['phase']=='POST_MERGE_LOCAL' and not statuses[-1]['terminal'], statuses[-1]
         assert not statuses[-1]['observation_budget_active']
-        summary['verified_actual_joint_map_switches_to_nonterminal_TARE'] = True
+        summary['verified_actual_joint_map_switches_to_nonterminal_local_planner'] = True
         late=copy.deepcopy(request);late.request_id=2;late.header.stamp=rospy.Time.from_sec(t)
         request_pub.publish(late);time.sleep(.1);step(3);flags_equal(False)
         assert stops=={'robot1':0,'robot2':0}, 'late new request rearmed postmerge stop'
@@ -356,7 +356,7 @@ def main():
         before={r:len(v) for r,v in nominal.items()};step(12);flags_equal(False)
         assert not statuses[-1]['terminal'] and stops=={'robot1':0,'robot2':0}, statuses[-1]
         assert all(len(nominal[r])>before[r] for r in nominal)
-        summary['fulfilled_time_and_distance_budgets_do_not_stop_postmerge_TARE'] = True
+        summary['fulfilled_time_and_distance_budgets_do_not_stop_postmerge_local_planner'] = True
         upstream_stop['robot2']=2
         for _ in range(12):
             step()

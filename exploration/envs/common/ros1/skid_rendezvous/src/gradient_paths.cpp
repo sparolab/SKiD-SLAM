@@ -72,7 +72,7 @@ Route boundedPrefix(const Point& current, const Route& input, double maximum) {
   }
   return out;
 }
-std::vector<Route> tareCandidates(const Point& current, const std::vector<Route>& paths,
+std::vector<Route> localCandidates(const Point& current, const std::vector<Route>& paths,
                                  double now, double maximum) {
   std::vector<Route> out;
   std::set<std::pair<int,int>> ends;
@@ -98,7 +98,7 @@ std::vector<Route> tareCandidates(const Point& current, const std::vector<Route>
 }
 GuidanceChoice chooseGuidance(const std::vector<Route>& routes,const std::vector<double>& angles,
                              const std::vector<double>& probabilities,bool valid) {
-  GuidanceChoice choice; choice.reason="TARE_FALLBACK_invalid_direction";
+  GuidanceChoice choice; choice.reason="LOCAL_PLANNER_FALLBACK_invalid_direction";
   if (!valid || angles.size()!=probabilities.size() || angles.empty()) return choice;
   Eigen::Vector2d mean=Eigen::Vector2d::Zero(); double mass=0;
   for (std::size_t i=0;i<angles.size();++i) {
@@ -106,7 +106,7 @@ GuidanceChoice chooseGuidance(const std::vector<Route>& routes,const std::vector
     mass+=probabilities[i]; mean+=probabilities[i]*Eigen::Vector2d(std::cos(angles[i]),std::sin(angles[i]));
   }
   if (std::abs(mass-1.)>1e-6) return choice;
-  choice.reason="TARE_FALLBACK_no_positive_feasible_cue";
+  choice.reason="LOCAL_PLANNER_FALLBACK_no_positive_feasible_cue";
   double best=-1e9;
   for (const auto& route:routes) {
     if (route.points.size()<2 || !std::isfinite(route.length_m) || route.length_m<=0) continue;
@@ -122,11 +122,11 @@ GuidanceChoice chooseGuidance(const std::vector<Route>& routes,const std::vector
   return choice;
 }
 
-TareCueChoice chooseTareCue(const std::vector<Route>& routes,
+LocalCueChoice chooseLocalCue(const std::vector<Route>& routes,
                           const Eigen::Vector2d& native,
                           const std::vector<double>& angles,
                           const std::vector<double>& probabilities,double weight) {
-  TareCueChoice out; out.reason="TARE_FALLBACK_no_usable_mixed_motion_cue";
+  LocalCueChoice out; out.reason="LOCAL_PLANNER_FALLBACK_no_usable_mixed_motion_cue";
   if (!native.allFinite() || native.norm()<.25 || !std::isfinite(weight) ||
       weight<0 || weight>1 || angles.empty() || angles.size()!=probabilities.size()) return out;
   Eigen::Vector2d mean=Eigen::Vector2d::Zero();double mass=0;
@@ -146,14 +146,14 @@ TareCueChoice chooseTareCue(const std::vector<Route>& routes,
     // Never turn a native exploration route backwards solely for radio ascent.
     if(continuity<=0)continue;
     CueCandidateScore score;score.id=route.id;
-    score.tare_continuity_score=continuity-.05*route.length_m;
+    score.local_continuity_score=continuity-.05*route.length_m;
     score.directional_alignment=mean.dot(delta)/route.length_m;
     score.cue_contribution=.35*weight*score.directional_alignment;
-    score.combined_score=score.tare_continuity_score+score.cue_contribution;
+    score.combined_score=score.local_continuity_score+score.cue_contribution;
     out.scores.push_back(score);
-    if(score.tare_continuity_score>baseline+1e-12 ||
-       (std::abs(score.tare_continuity_score-baseline)<=1e-12 && route.id<out.baseline_candidate_id)) {
-      baseline=score.tare_continuity_score;out.baseline_candidate_id=route.id;
+    if(score.local_continuity_score>baseline+1e-12 ||
+       (std::abs(score.local_continuity_score-baseline)<=1e-12 && route.id<out.baseline_candidate_id)) {
+      baseline=score.local_continuity_score;out.baseline_candidate_id=route.id;
     }
     if(score.combined_score>combined+1e-12 ||
        (std::abs(score.combined_score-combined)<=1e-12 && route.id<out.selected_candidate_id)) {
@@ -162,14 +162,14 @@ TareCueChoice chooseTareCue(const std::vector<Route>& routes,
   }
   if(selected)out.route=*selected;
   out.changed_selection=weight>0 && selected && out.baseline_candidate_id!=out.selected_candidate_id;
-  out.reason=out.changed_selection?"bounded_RSSI_cue_changed_admitted_TARE_candidate":
-      "TARE_FALLBACK_RSSI_did_not_change_candidate_ranking";
+  out.reason=out.changed_selection?"bounded_RSSI_cue_changed_admitted_local_planner_candidate":
+      "LOCAL_PLANNER_FALLBACK_RSSI_did_not_change_candidate_ranking";
   return out;
 }
 
-TareCueChoice chooseTareRaw(const std::vector<Route>& routes,const Eigen::Vector2d& native,
+LocalCueChoice chooseLocalRaw(const std::vector<Route>& routes,const Eigen::Vector2d& native,
                           const Eigen::Vector2d& raw,double weight) {
-  TareCueChoice out;out.reason="TARE_FALLBACK_no_usable_raw_gradient";
+  LocalCueChoice out;out.reason="LOCAL_PLANNER_FALLBACK_no_usable_raw_gradient";
   // Fixed before experiments; not a tunable confidence or success probability.
   if(!native.allFinite() || !std::isfinite(native.norm()) || native.norm()<.25 || !raw.allFinite() ||
      !std::isfinite(raw.norm()) || raw.norm()<=1e-12 || !std::isfinite(weight) || weight!=2.) return out;
@@ -182,14 +182,14 @@ TareCueChoice chooseTareRaw(const std::vector<Route>& routes,const Eigen::Vector
     const Eigen::Vector2d delta=route.points.back().head<2>()-route.points.front().head<2>();
     if(!delta.allFinite() || delta.norm()<.25 || delta.norm()>route.length_m+1e-6)continue;
     CueCandidateScore score;score.id=route.id;
-    score.tare_continuity_score=native.normalized().dot(delta)/route.length_m-.05*route.length_m;
+    score.local_continuity_score=native.normalized().dot(delta)/route.length_m-.05*route.length_m;
     score.directional_alignment=direction.dot(delta)/route.length_m;
     score.cue_contribution=weight*score.directional_alignment;
-    score.combined_score=score.tare_continuity_score+score.cue_contribution;
+    score.combined_score=score.local_continuity_score+score.cue_contribution;
     out.scores.push_back(score);
-    if(score.tare_continuity_score>baseline+1e-12 ||
-       (std::abs(score.tare_continuity_score-baseline)<=1e-12 && route.id<out.baseline_candidate_id)) {
-      baseline=score.tare_continuity_score;out.baseline_candidate_id=route.id;
+    if(score.local_continuity_score>baseline+1e-12 ||
+       (std::abs(score.local_continuity_score-baseline)<=1e-12 && route.id<out.baseline_candidate_id)) {
+      baseline=score.local_continuity_score;out.baseline_candidate_id=route.id;
     }
     if(score.combined_score>combined+1e-12 ||
        (std::abs(score.combined_score-combined)<=1e-12 && route.id<out.selected_candidate_id)) {
@@ -198,8 +198,8 @@ TareCueChoice chooseTareRaw(const std::vector<Route>& routes,const Eigen::Vector
   }
   if(selected)out.route=*selected;
   out.changed_selection=selected && out.baseline_candidate_id!=out.selected_candidate_id;
-  out.reason=out.changed_selection?"raw_gradient_changed_admitted_TARE_candidate":
-      "TARE_FALLBACK_raw_gradient_did_not_change_candidate_ranking";
+  out.reason=out.changed_selection?"raw_gradient_changed_admitted_local_planner_candidate":
+      "LOCAL_PLANNER_FALLBACK_raw_gradient_did_not_change_candidate_ranking";
   return out;
 }
 }  // namespace gradient_paths

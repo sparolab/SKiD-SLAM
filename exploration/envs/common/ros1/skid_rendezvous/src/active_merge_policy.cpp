@@ -438,11 +438,11 @@ Decision ActiveMergePolicy::decide(double now,const OwnStates& states,const std:
   }
   if(!evidence_.valid || !evidence_.common_observation || !finite(now) ||
       now<evidence_.source_stamp_s || now-evidence_.source_stamp_s>3) {
-    d.reason=evidence_.reason.empty()?"common_evidence_unavailable_continue_TARE":evidence_.reason; return d;
+    d.reason=evidence_.reason.empty()?"common_evidence_unavailable_continue_local_planner":evidence_.reason; return d;
   }
   for(const auto& item:evidence_.anchors) {
     const auto state=states.find(item.first);
-    if(state==states.end()||!sameOrigin(state->second,item.second)) { d.reason="current_origin_changed_continue_TARE"; return d; }
+    if(state==states.end()||!sameOrigin(state->second,item.second)) { d.reason="current_origin_changed_continue_local_planner"; return d; }
     if(state->second.segment_active) {
       d.mode=state->second.safe?"CONTINUE_SEGMENT":"STOPPED";
       d.reason=state->second.safe?"preserve_current_safe_segment":"active_segment_safety_invalid"; return d;
@@ -513,7 +513,7 @@ Decision ActiveMergePolicy::decide(double now,const OwnStates& states,const std:
     if(!finite(novelty)||((reobserve||before>=minimum_travel)&&novelty<config_.novelty_m)) continue;
     ranked.push_back({&c,progress,novelty,after,reobserve&&evidence_.peer_needs_new_view.count(c.robot_id)?1:0});
   }
-  if(ranked.empty()) { d.reason="no_feasible_observation_candidate_continue_TARE"; return d; }
+  if(ranked.empty()) { d.reason="no_feasible_observation_candidate_continue_local_planner"; return d; }
   std::sort(ranked.begin(),ranked.end(),[reobserve](const Ranked& a,const Ranked& b) {
     if(reobserve && a.peer_priority!=b.peer_priority) return a.peer_priority>b.peer_priority;
     if(!reobserve && a.progress!=b.progress) return a.progress>b.progress;

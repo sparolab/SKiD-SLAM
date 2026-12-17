@@ -136,7 +136,7 @@ TEST(FleetMerge, PairAcceptanceCannotEndThreeRobotGuidance) {
   FleetFixture x;auto q=x.q(1);ASSERT_TRUE(x.fleet.observeOfficialRequest(q,x.f.states,x.f.cache,10.1));
   EXPECT_EQ(x.fleet.decide(10.1,x.f.states).mode,"WAIT_RESULT");
   ASSERT_TRUE(x.fleet.observeResult(result(q,true),10.2));
-  EXPECT_FALSE(x.fleet.acceptedConnected());EXPECT_EQ(x.fleet.decide(10.3,x.f.states).mode,"TARE");
+  EXPECT_FALSE(x.fleet.acceptedConnected());EXPECT_EQ(x.fleet.decide(10.3,x.f.states).mode,"LOCAL_PLANNER");
   EXPECT_FALSE(x.fleet.observeMap(mapSnapshot(relation(result(q,true))),x.f.states,"test-run").empty());
   // Even a claimed third cloud without an actual second accepted edge fails.
   EXPECT_FALSE(x.fleet.observeMap(x.completeSnapshot(),x.f.states,"test-run").empty());
@@ -260,7 +260,7 @@ TEST(FleetMerge, ExactRequestRoutingAndThirdDescriptorRequired) {
 
 TEST(ActiveMerge, ThreeDistinctGatesAndActualRetainedTravel) {
   Fixture f; am::ActiveMergePolicy policy;
-  EXPECT_EQ(policy.decide(10,f.states,{f.path("robot2",2)}).mode,"TARE");
+  EXPECT_EQ(policy.decide(10,f.states,{f.path("robot2",2)}).mode,"LOCAL_PLANNER");
   auto e=policy.observeNative(f.native,f.states,f.cache,10);
   ASSERT_TRUE(e.common_observation); EXPECT_FALSE(e.registration_ready);
   auto d=policy.decide(10,f.states,{f.path("robot1",2),f.path("robot2",2)});
@@ -295,7 +295,7 @@ TEST(ActiveMerge, OfficialACUsesActualSelectedDescriptorsAndKeepsJointMapGate) {
   EXPECT_FALSE(p.observeMap(m,f.states,"test-run").empty());
   ASSERT_TRUE(p.observeMap(mapSnapshot(s),f.states,"test-run").empty());
   EXPECT_FALSE(controls.gradientOnlyActive(p.complete()));
-  EXPECT_EQ("TARE",controls.motionMode(p.decide(11,f.states,{}).mode));
+  EXPECT_EQ("LOCAL_PLANNER",controls.motionMode(p.decide(11,f.states,{}).mode));
 }
 TEST(ActiveMerge, SingleSimilarityOrMissingActualCloudCannotEnterCommonPhase) {
   Fixture f;
@@ -315,7 +315,7 @@ TEST(ActiveMerge, DeficientAOrBothAndSafetyDominatesProgress) {
   auto unsafe=f.path("robot1",2.5); unsafe.feasible=false;
   EXPECT_EQ(both.decide(10,f.states,{unsafe,f.path("robot2",1)}).robot_id,"robot2");
   f.states["robot2"].remaining_distance_m=.2;
-  EXPECT_EQ(both.decide(10,f.states,{unsafe,f.path("robot2",1)}).mode,"TARE");
+  EXPECT_EQ(both.decide(10,f.states,{unsafe,f.path("robot2",1)}).mode,"LOCAL_PLANNER");
   f.states["robot1"].segment_active=true;
   EXPECT_EQ(both.decide(10,f.states,{}).mode,"CONTINUE_SEGMENT");
 }
@@ -360,14 +360,14 @@ TEST(ActiveMerge, GradientOnlyPhaseNeedsVerifiedJointMapNotCandidateOrApproval) 
   controls.stop_on_first_merged_map=false;controls.validate();
   ASSERT_TRUE(p.observeNative(f.native,f.states,f.cache,10).common_observation);
   EXPECT_TRUE(controls.gradientOnlyActive(p.complete()));
-  EXPECT_EQ("TARE",controls.motionMode(p.decide(10,f.states,{}).mode));
+  EXPECT_EQ("LOCAL_PLANNER",controls.motionMode(p.decide(10,f.states,{}).mode));
   const auto r=request(f);ASSERT_TRUE(p.observeRequest(r,10.1));
   EXPECT_EQ("WAIT_RESULT",p.decide(10.1,f.states,{}).mode);
-  EXPECT_EQ("TARE",controls.motionMode(p.decide(10.1,f.states,{}).mode));
+  EXPECT_EQ("LOCAL_PLANNER",controls.motionMode(p.decide(10.1,f.states,{}).mode));
   const auto accepted=result(r,true);ASSERT_TRUE(p.observeResult(accepted,10.2));
   EXPECT_TRUE(controls.gradientOnlyActive(p.complete()));
   EXPECT_EQ("WAIT_RELATION",p.decide(10.2,f.states,{}).mode);
-  EXPECT_EQ("TARE",controls.motionMode(p.decide(10.2,f.states,{}).mode));
+  EXPECT_EQ("LOCAL_PLANNER",controls.motionMode(p.decide(10.2,f.states,{}).mode));
   auto s=relation(accepted);auto stale=s;stale.header.stamp=stamp(10.1);
   EXPECT_FALSE(p.observeRelation(stale,f.states).empty());
   auto wrong=s;wrong.transforms_common_from_local[1].translation.x+=1.;
@@ -375,14 +375,14 @@ TEST(ActiveMerge, GradientOnlyPhaseNeedsVerifiedJointMapNotCandidateOrApproval) 
   EXPECT_TRUE(controls.gradientOnlyActive(p.complete()));
   ASSERT_TRUE(p.observeRelation(s,f.states).empty());
   EXPECT_EQ("WAIT_MAP",p.decide(10.3,f.states,{}).mode);
-  EXPECT_EQ("TARE",controls.motionMode(p.decide(10.3,f.states,{}).mode));
+  EXPECT_EQ("LOCAL_PLANNER",controls.motionMode(p.decide(10.3,f.states,{}).mode));
   auto map=mapSnapshot(s);map.contributing_robot_ids={"robot1"};
   EXPECT_FALSE(p.observeMap(map,f.states,"test-run").empty());
   EXPECT_TRUE(controls.gradientOnlyActive(p.complete()));
   ASSERT_TRUE(p.observeMap(mapSnapshot(s),f.states,"test-run").empty());
   EXPECT_FALSE(controls.gradientOnlyActive(p.complete()));
-  EXPECT_EQ("POST_MERGE_TARE",controls.explorationPhase(p.complete()));
-  EXPECT_EQ("TARE",controls.motionMode(p.decide(11,f.states,{}).mode));
+  EXPECT_EQ("POST_MERGE_LOCAL",controls.explorationPhase(p.complete()));
+  EXPECT_EQ("LOCAL_PLANNER",controls.motionMode(p.decide(11,f.states,{}).mode));
   EXPECT_FALSE(controls.observationBudgetActive(p.complete()));
 }
 TEST(ActiveMerge, RepeatedMessagesDoNotCreateProgressOrReobservation) {
@@ -421,7 +421,7 @@ TEST(ActiveMerge, FreshDescriptorsButUnchangedRetainedPairTriggersShortAction) {
 }
 TEST(ActiveMerge, NonfiniteCloudAndStaleOwnPoseCannotAuthorizeProgress) {
   Fixture f; am::ActiveMergePolicy p; p.observeNative(f.native,f.states,f.cache,10);
-  EXPECT_EQ(p.decide(11,f.states,{f.path("robot2",1)}).mode,"TARE");
+  EXPECT_EQ(p.decide(11,f.states,{f.path("robot2",1)}).mode,"LOCAL_PLANNER");
   Fixture ready(4,3.2); auto accepted=result(request(ready),true); auto m=mapSnapshot(relation(accepted));
   const float nan=std::numeric_limits<float>::quiet_NaN();
   std::memcpy(m.cloud.data.data(),&nan,4);
@@ -434,7 +434,7 @@ TEST(ActiveMerge, ClearedNativeDiagnosticRetainsRequestIdentityButNotMotionAutho
   auto cleared=f.native; cleared["tracks"]=Json::Value(Json::arrayValue); cleared["sequence"]=11;
   p.observeNative(cleared,f.states,f.cache,10.1);
   EXPECT_FALSE(p.evidence().valid);
-  EXPECT_EQ(p.decide(10.1,f.states,{f.path("robot1",1)}).mode,"TARE");
+  EXPECT_EQ(p.decide(10.1,f.states,{f.path("robot1",1)}).mode,"LOCAL_PLANNER");
   auto r=request(f); ASSERT_TRUE(p.observeRequest(r,10.1));
   ASSERT_TRUE(p.observeResult(result(r,true),10.2));
   EXPECT_EQ(p.decide(10.2,f.states,{}).mode,"WAIT_RELATION");
@@ -547,7 +547,7 @@ TEST(ActiveMergeZeroTravel, ClearedNativeStateKeepsZeroThresholdForDelayedReques
   auto cleared=f.native; cleared["tracks"]=Json::Value(Json::arrayValue); cleared["sequence"]=11;
   p.observeNative(cleared,f.states,f.cache,10.1);
   EXPECT_FALSE(p.evidence().valid);
-  EXPECT_EQ(p.decide(10.1,f.states,{f.path("robot1",1)}).mode,"TARE");
+  EXPECT_EQ(p.decide(10.1,f.states,{f.path("robot1",1)}).mode,"LOCAL_PLANNER");
   EXPECT_TRUE(p.observeRequest(request(f),10.1));
 }
 
@@ -569,7 +569,7 @@ TEST(ActiveMergeZeroTravel, StaticRejectionReobservationCanRemainInsideThreeMetr
   EXPECT_GE(d.minimum_observation_distance_m,.5); EXPECT_LT(d.prospective_anchor_displacement_m,3.);
   EXPECT_LE(d.path_length_m,1.); EXPECT_EQ(p.rejectionCount(),2U);
   auto unsafe=f.path("robot1",1); unsafe.feasible=false;
-  EXPECT_EQ(p.decide(10.5,f.states,{unsafe}).mode,"TARE");
+  EXPECT_EQ(p.decide(10.5,f.states,{unsafe}).mode,"LOCAL_PLANNER");
 }
 
 TEST(ActiveMergeZeroTravel, FreshInputsWithStalledCorrespondenceStillPermitShortReobservation) {
@@ -586,7 +586,7 @@ TEST(ActiveMergeZeroTravel, FreshInputsWithStalledCorrespondenceStillPermitShort
   EXPECT_LT(d.prospective_anchor_displacement_m,3.); EXPECT_GE(d.minimum_observation_distance_m,.5);
   EXPECT_EQ(p.requestCount(),0U); EXPECT_FALSE(p.complete());
   f.states["robot2"].safe=false;
-  EXPECT_EQ(p.decide(22,f.states,{f.path("robot2",1)}).mode,"TARE");
+  EXPECT_EQ(p.decide(22,f.states,{f.path("robot2",1)}).mode,"LOCAL_PLANNER");
 }
 
 // Read-only actual saved native events + actual descriptor metadata. Descriptor

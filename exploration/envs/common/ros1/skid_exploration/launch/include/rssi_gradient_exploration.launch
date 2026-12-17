@@ -8,7 +8,8 @@
                             M3_PLAN.md interface contract), in place of the fleet map evidence on /fleet/*: the
                             pre-merge phase ends once this robot's own merge holds every robot of `team` in its own
                             frame (the fleet controller's "verified joint map of all robots"). Until skid_merge
-                            publishes it the robot stays in its pre-merge phase.
+                            publishes it the robot stays in its pre-merge phase. After it: POST_MERGE_LOCAL, the robot's own local
+                            planner drives (motion_policy_mode LOCAL_PLANNER) with the coop rules of its own merge.
       team                  the configured team (SKID_ROBOT_COUNT robots)
     Inputs: its own odometry, origin, terrain, planner topics and its own RSSI samples (/sionna_observation/links,
     rx_id = this robot). Outputs under /<robot>/: start_exploration, final_stop, gradient_nominal_waypoint,

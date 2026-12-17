@@ -50,7 +50,7 @@ class EnergyWaypointMux {
     private_node_.param("tare_waypoint_progress_m", tare_waypoint_progress_m_, 1.5);
     if (!std::isfinite(tare_waypoint_hold_s_) || tare_waypoint_hold_s_ < 0 ||
         !std::isfinite(tare_waypoint_progress_m_) || tare_waypoint_progress_m_ <= 0)
-      throw std::runtime_error("invalid TARE waypoint continuity parameters");
+      throw std::runtime_error("invalid planner waypoint continuity parameters");
     if ((!cooperative_topic.empty() || !commit_topic.empty() || !commit_ack_topic.empty()) &&
         (cooperative_topic.empty() || commit_topic.empty() || commit_ack_topic.empty() ||
          !std::isfinite(cooperative_timeout_s_) || cooperative_timeout_s_ <= 0))
@@ -121,7 +121,7 @@ class EnergyWaypointMux {
     if (!ValidWaypoint(*message)) {
       have_tare_ = false;
       ROS_WARN_STREAM_THROTTLE(
-          2.0, "Rejecting malformed or wrong-frame TARE waypoint; expected "
+          2.0, "Rejecting malformed or wrong-frame planner waypoint; expected "
                    << expected_navigation_frame_);
       return;
     }

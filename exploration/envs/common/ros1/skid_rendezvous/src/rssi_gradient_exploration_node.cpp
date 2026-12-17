@@ -53,7 +53,7 @@ double yaw(const geometry_msgs::Quaternion& q) {
 struct Robot {
   std::string id, frame;
   rssi::FrameIdentity origin;
-  bool origin_valid{false}, pose_valid{false}, energy{false}, tare_valid{false};
+  bool origin_valid{false}, pose_valid{false}, energy{false}, local_valid{false};
   // RF samples stay at the physical LiDAR pose. Body/map evidence is used
   // only for aerial feasibility and navigation progress, never RF estimation.
   bool aerial_mode{false};
@@ -64,7 +64,7 @@ struct Robot {
   double stamp{0}, receipt{0}, heading{0}, travel{0}, task_travel_start{0}, terrain_stamp{0};
   std::map<std::string,gp::Route> paths;
   std::unique_ptr<gp::TerrainSupport> terrain;
-  geometry_msgs::PointStamped tare;
+  geometry_msgs::PointStamped local_waypoint;  // the local planner's latest own waypoint (way_point_raw)
   gp::Route active;
   std::size_t next{1};
   double issued_at{0}, progress_at{0}, best_remaining{0};
@@ -74,7 +74,7 @@ struct Robot {
   std::string latest_rf_status{"NO_MEASUREMENT"}, latest_rf_session;
   double latest_rf_attempt_s{0}, segment_travel_start{0};
   std::uint64_t estimate_id{0}, segment_id{0}, active_decision_id{0};
-  std::string active_mode, display_mode{"TARE"};
+  std::string active_mode, display_mode{"LOCAL_PLANNER"};
   int base_stop{2}; double base_stop_receipt{-1};
   bool cooperative_motion_authorized{false}; double cooperative_authorization_receipt{-1};
   bool cooperative_observation_enabled{false}, cooperative_observation_authorized{false};
@@ -156,7 +156,11 @@ class GradientExplorationNode {
       throw std::invalid_argument("persisted gradient retirement requires cooperative preparation mode");
     if(skid_wait_for_cooperative_plan_ && (!controls_.gradient_only_premerge ||
         controls_.stop_on_first_merged_map || controls_.run_until_merged))
-      throw std::invalid_argument("M-TARE preparation requires continuing gradient-only exploration");
+      throw std::invalid_argument("Cooperative plan preparation requires continuing gradient-only exploration");
+    // Per-robot mode (SKiD-SLAM++): after the merge this robot's own local planner explores with the coop rules
+    // of its own merge; the central mode that hands motion to a cooperative fleet plan is not run.
+    if(!per_robot_id_.empty() && skid_wait_for_cooperative_plan_)
+      throw std::invalid_argument("per-robot mode runs no cooperative fleet plan");
     p_.param<std::string>("gradient_estimator",controls_.gradient_estimator,"gls");
     p_.param<std::string>("stationary_robot_id",controls_.stationary_robot_id,"");
     p_.param("stationary_hold_until_s",controls_.stationary_hold_until_s,0.);
@@ -189,10 +193,10 @@ class GradientExplorationNode {
       throw std::invalid_argument("invalid explicit RF source contract: fixed_anchor requires an anchor ID and no moving-peer cue");
     if(independent_rssi_ && (!fixedAnchor() || official_commerge_enabled_ || controls_.gradient_only_premerge ||
                              controls_.active_observation_enabled || !std::isfinite(touch_dbm_)))
-      throw std::invalid_argument("independent RSSI requires a fixed anchor and independent TARE planning");
+      throw std::invalid_argument("independent RSSI requires a fixed anchor and independent local planning");
     if(fleet_tare_rssi_mix_premerge_ &&
        (independent_rssi_ || !fixedAnchor() || !official_commerge_enabled_ || !controls_.gradient_only_premerge))
-      throw std::invalid_argument("fleet TARE RSSI mix requires fixed-anchor official Commerge premerge mode");
+      throw std::invalid_argument("fleet RSSI mix requires fixed-anchor official Commerge premerge mode");
     if(robot_ids_.size()==3 && !independent_rssi_) {
       if(!fixedAnchor() || !official_commerge_enabled_ || controls_.active_observation_enabled ||
          !controls_.gradient_only_premerge || !controls_.stationary_robot_id.empty())
@@ -222,19 +226,19 @@ class GradientExplorationNode {
     if(rssi_viewpoint_guidance_enabled_)rssi_viewpoint_cue_enabled_=true;
     if(controls_.gradient_only_premerge && (!rssi_viewpoint_cue_enabled_ ||
         !raw_gradient_guidance_ || (!fixedAnchor() && !moving_peer_cue_enabled_)))
-      throw std::invalid_argument("gradient-only premerge requires TARE viewpoint cue and Raw grid moving-peer computation");
+      throw std::invalid_argument("gradient-only premerge requires local planner viewpoint cue and Raw grid moving-peer computation");
     if(controls_.gradient_only_premerge &&
         (rssi_viewpoint_guidance_enabled_ || controls_.gradient_guidance_enabled))
       throw std::invalid_argument("gradient-only premerge forbids legacy weighted-RSSI and external waypoint guidance");
     const bool external_guidance_requested=controls_.gradient_guidance_enabled;
     if(rssi_viewpoint_cue_enabled_) {
       if(!raw_gradient_guidance_ || controls_.gradient_estimator!="grid")
-        throw std::invalid_argument("TARE viewpoint cue requires the existing C++ Raw grid computation");
+        throw std::invalid_argument("local planner viewpoint cue requires the existing C++ Raw grid computation");
       // Both comparison arms publish identical cues. Neither may apply the
       // obsolete external Raw waypoint scorer, irrespective of launch errors.
       controls_.gradient_guidance_enabled=false;
       if(external_guidance_requested)
-        ROS_WARN("TARE viewpoint cue mode disables external gradient waypoint override");
+        ROS_WARN("local planner viewpoint cue mode disables external gradient waypoint override");
     }
     if(raw_gradient_guidance_ && (controls_.gradient_estimator!="grid" ||
         !std::isfinite(raw_gradient_score_weight_) || raw_gradient_score_weight_!=2.))
@@ -333,7 +337,7 @@ class GradientExplorationNode {
         [this,id](const geometry_msgs::PointStamped::ConstPtr& m){auto& s=robots_.at(id);
           if(skid_gradient_retired_)return;
           if (m->header.frame_id==s.frame && std::isfinite(m->point.x) && std::isfinite(m->point.y) && std::isfinite(m->point.z)) {
-            s.tare=*m; s.tare_valid=true;
+            s.local_waypoint=*m; s.local_valid=true;
           }});
       subscribe<sensor_msgs::PointCloud2>("/"+id+"/terrain_map",2,
         [this,id](const sensor_msgs::PointCloud2::ConstPtr& m){terrain(id,*m);});
@@ -395,7 +399,7 @@ class GradientExplorationNode {
         own_merge_complete_=true;joint_map_seen_=true;
         Json::Value v;v["source"]=topic;v["source_stamp_s"]=m->header.stamp.toSec();
         v["accepted_alignment_count"]=Json::UInt64(m->accepted_alignment_count);emit("actual_joint_map",v);
-        if(controls_.gradient_only_premerge && !skid_gradient_retired_) enterPostMergeTare(0);
+        if(controls_.gradient_only_premerge && !skid_gradient_retired_) enterPostMergeLocal(0);
         if(controls_.stop_on_first_merged_map)finish("native_merged_correctness_requires_posthoc_GT");
       });
     }
@@ -416,7 +420,7 @@ class GradientExplorationNode {
             last_verified_cooperative_snapshot_=m->snapshot_id;
             std_msgs::Bool locked;locked.data=true;registration_locked_.publish(locked);
             v["snapshot_id"]=Json::UInt64(m->snapshot_id);emit("actual_joint_map",v);
-            if(controls_.gradient_only_premerge && !skid_gradient_retired_) enterPostMergeTare(m->snapshot_id);
+            if(controls_.gradient_only_premerge && !skid_gradient_retired_) enterPostMergeLocal(m->snapshot_id);
             if(controls_.stop_on_first_merged_map)finish("native_merged_correctness_requires_posthoc_GT");}
           else if (skid_wait_for_cooperative_plan_ && fleet_ && joint_map_seen_ && !terminal_ &&
                    m->snapshot_id>last_verified_cooperative_snapshot_) {
@@ -448,7 +452,7 @@ class GradientExplorationNode {
     contract["transmitter_coordinates_used"]=!fixedAnchor(); // Moving-peer mode uses its own-local pose only.
     contract["transmitter_world_coordinates_used"]=false;
     contract["peer_motion_guard_applied"]=!fixedAnchor();
-    contract["fallback"]="normal TARE, no mandatory probe";
+    contract["fallback"]="normal local planner, no mandatory probe";
     contract["gradient_config"]=rssi::gradientConfigValue(gradient_config_);
     contract["gradient_input"]=gradient_input_;
     contract["prior_radio_map_id"]=prior_radio_map_id_;
@@ -458,18 +462,18 @@ class GradientExplorationNode {
     contract["moving_peer_cue_enabled"]=moving_peer_cue_enabled_;
     contract["raw_gradient_guidance"]=raw_gradient_guidance_;
     contract["raw_gradient_score_weight"]=raw_gradient_score_weight_;
-    contract["raw_gradient_score"]="native_TARE_direction_continuity_minus_0.05_length_plus_fixed2_times_normalized_raw_alignment";
+    contract["raw_gradient_score"]="native_local_planner_direction_continuity_minus_0.05_length_plus_fixed2_times_normalized_raw_alignment";
     contract["raw_gradient_statistical_or_moving_cue_gates_used"]=false;
-    contract["raw_gradient_reverse_TARE_candidates_allowed"]=true;
+    contract["raw_gradient_reverse_local_planner_candidates_allowed"]=true;
     contract["raw_gradient_application_control"]="gradient_guidance_enabled; raw computation and hypothetical candidate scores remain logged in baseline";
     contract["rssi_viewpoint_cue_enabled"]=rssi_viewpoint_cue_enabled_;
     contract["rssi_viewpoint_guidance_enabled"]=rssi_viewpoint_guidance_enabled_;
     contract["gradient_only_premerge"]=controls_.gradient_only_premerge;
     if(controls_.gradient_only_premerge) {
       phase_=controls_.explorationPhase(false);
-      contract["premerge_motion_owner"]="TARE_gradient_only_viewpoint_selection; no_external_waypoint_or_observation_override";
+      contract["premerge_motion_owner"]="local_planner_gradient_only_viewpoint_selection; no_external_waypoint_or_observation_override";
       contract["postmerge_transition_evidence"]=mergeEvidenceName()+"; not_GT_correctness";
-      contract["postmerge_motion_owner"]="normal_TARE; fulfilled_observation_budgets_released; upstream_safety_preserved";
+      contract["postmerge_motion_owner"]="normal_local_planner; fulfilled_observation_budgets_released; upstream_safety_preserved";
     }
     contract["external_gradient_guidance_requested"]=external_guidance_requested;
     contract["external_gradient_waypoint_override_enabled"]=controls_.gradient_guidance_enabled;
@@ -478,7 +482,7 @@ class GradientExplorationNode {
     contract["rssi_viewpoint_cue_decay"]="0.5*max(0,1-age_since_actual_valid_RF_source/10)";
     contract["rssi_viewpoint_no_double_bias_invariant"]=rssi_viewpoint_cue_enabled_;
     contract["moving_cue_semantics"]="mixed_motion_received_power_cue_not_validated_peer_bearing";
-    contract["moving_cue_TARE_score"]="native_waypoint_direction_continuity_minus_0.05_length; not_TARE_internal_gain";
+    contract["moving_cue_local_planner_score"]="native_waypoint_direction_continuity_minus_0.05_length; not_local_planner_internal_gain";
     contract["moving_cue_score_cap_multiplier"]=.35;
     rssi::GridConfig grid_config;grid_config.raw_gradient_guidance=raw_gradient_guidance_;
     contract["grid_config"]=rssi::gridConfigValue(grid_config);
@@ -497,7 +501,7 @@ class GradientExplorationNode {
     contract["controlled_route_side_m"]=controlled_config_.side_m;
     contract["controlled_route_dwell_s"]=controlled_config_.dwell_s;
     contract["controlled_route_axes"]="fixed_robot1_local_map_axes; no_RSSI_or_GT_selection";
-    contract["motion_chain"]=independent_rssi_?"independent TARE waypoint -> energy mux -> vehicle controller":
+    contract["motion_chain"]=independent_rssi_?"independent local planner waypoint -> energy mux -> vehicle controller":
       "gradient_nominal_waypoint -> energy mux -> finite guard -> AEDE";
     emit("controller_started",contract);
   }
@@ -676,13 +680,13 @@ class GradientExplorationNode {
         s.latest_rf_valid=false;s.latest_rf_safe_absence=false;s.ready_at.reset();
       }
       if(s.origin_valid) {history_.invalidateRobot(id);clearSelectedPath(s);s.active.points.clear();s.paths.clear();s.terrain.reset();}
-      s.origin_valid=false;s.pose_valid=false;s.tare_valid=false;
+      s.origin_valid=false;s.pose_valid=false;s.local_valid=false;
       s.radio_map_patch=Json::Value();radio_map_receivers_seen_.erase(id);
       invalidateViewpointCues("local_origin_invalidated",independent_rssi_?id:"");return;
     }
     const bool origin_changed=s.origin.origin_epoch!=m.origin_epoch || s.origin.origin_source_stamp_s!=m.origin_source_stamp.toSec();
     if (s.origin_valid && origin_changed) {
-      history_.invalidateRobot(id);clearSelectedPath(s);s.active.points.clear();s.paths.clear();s.terrain.reset();s.tare_valid=false;s.pose_valid=false;
+      history_.invalidateRobot(id);clearSelectedPath(s);s.active.points.clear();s.paths.clear();s.terrain.reset();s.local_valid=false;s.pose_valid=false;
       invalidateViewpointCues("origin_changed_requires_new_session",independent_rssi_?id:"");
       if(!independent_rssi_)finish("origin_changed_requires_new_session");
     }
@@ -731,7 +735,7 @@ class GradientExplorationNode {
     if(skid_gradient_retired_)return;
     auto& s=robots_.at(id);const double stamp=m.header.stamp.toSec();
     if (!s.origin_valid || m.header.frame_id!=s.frame || stamp<s.origin.origin_source_stamp_s) return;
-    gp::Route route;route.id="tare_"+name;route.source_stamp_s=stamp;
+    gp::Route route;route.id="local_"+name;route.source_stamp_s=stamp;
     for(const auto& pose:m.poses) {const auto& p=pose.pose.position;gp::Point value(p.x,p.y,p.z);
       if(!value.allFinite()) return;
       route.points.push_back(value);}
@@ -967,7 +971,7 @@ class GradientExplorationNode {
         s.viewpoint_cue["progress_reference_m"]=s.progress_reference_m;
       }
       // Optional scene gate: under heavy multipath the per-cycle raw cue flips sign,
-      // so only hand TARE a cue when the guarded estimator is IDENTIFIABLE.
+      // so only hand the local planner a cue when the guarded estimator is IDENTIFIABLE.
       if(cue_requires_identifiable_ && s.direction.status!="IDENTIFIABLE" && s.viewpoint_cue["usable"].asBool()) {
         s.viewpoint_cue["usable"]=false;s.viewpoint_cue["vector_xy"]=Json::Value();
         s.viewpoint_cue["effective_lambda"]=0.;s.viewpoint_cue["reason"]="cue_gate_requires_IDENTIFIABLE";
@@ -1038,13 +1042,13 @@ class GradientExplorationNode {
     return gradient.allFinite() && std::isfinite(gradient.norm()) && gradient.norm()>1e-12;
   }
   void scoreRawGuidance(Robot& s,double t) {
-    const bool tare_fresh=s.tare_valid && s.tare.header.stamp.toSec()>=s.origin.origin_source_stamp_s &&
-      t>=s.tare.header.stamp.toSec() && t-s.tare.header.stamp.toSec()<=2.;
-    const bool usable=tare_fresh && usableRawGradient(s,t);
+    const bool local_fresh=s.local_valid && s.local_waypoint.header.stamp.toSec()>=s.origin.origin_source_stamp_s &&
+      t>=s.local_waypoint.header.stamp.toSec() && t-s.local_waypoint.header.stamp.toSec()<=2.;
+    const bool usable=local_fresh && usableRawGradient(s,t);
     const auto& raw=s.direction.diagnostics["raw_gradient_cue"];
     const Eigen::Vector2d vector=usable?Eigen::Vector2d(raw["vector_xy"][0].asDouble(),raw["vector_xy"][1].asDouble()):Eigen::Vector2d::Zero();
-    const gp::Point native(s.tare.point.x,s.tare.point.y,s.tare.point.z);
-    const auto choice=gp::chooseTareRaw(usable?candidates(s,t,2.5):std::vector<gp::Route>{},
+    const gp::Point native(s.local_waypoint.point.x,s.local_waypoint.point.y,s.local_waypoint.point.z);
+    const auto choice=gp::chooseLocalRaw(usable?candidates(s,t,2.5):std::vector<gp::Route>{},
         native.head<2>()-s.position.head<2>(),vector,raw_gradient_score_weight_);
     Json::Value why;why["decision_id"]=Json::UInt64(++decision_sequence_);why["estimate_id"]=Json::UInt64(s.estimate_id);
     why["robot_id"]=s.id;why["score_mode"]="raw_gradient_direct";why["raw_gradient_guidance"]=true;
@@ -1052,21 +1056,21 @@ class GradientExplorationNode {
     why["raw_gradient_score_weight"]=raw_gradient_score_weight_;why["statistical_or_moving_cue_weight_used"]=false;
     why["changed_selection"]=choice.changed_selection;why["baseline_candidate_id"]=choice.baseline_candidate_id;
     why["selected_candidate_id"]=choice.selected_candidate_id;
-    why["baseline_is_TARE_continuity_proxy_not_internal_gain"]=true;
-    why["native_TARE_waypoint"]=pointValue(native);why["native_TARE_source_s"]=s.tare.header.stamp.toSec();
+    why["baseline_is_local_planner_continuity_proxy_not_internal_gain"]=true;
+    why["native_local_planner_waypoint"]=pointValue(native);why["native_local_planner_source_s"]=s.local_waypoint.header.stamp.toSec();
     why["own_frame"]=s.frame;why["origin_epoch"]=Json::UInt64(s.origin.origin_epoch);
     why["gradient_estimator"]=controls_.gradient_estimator;why["direction_status"]=s.direction.status;
     why["direction_source_stamp_s"]=s.direction.source_stamp_s?Json::Value(*s.direction.source_stamp_s):Json::Value();
     why["used_rf_ids"]=Json::arrayValue;for(const auto& id:s.direction.used_rf_ids)why["used_rf_ids"].append(id);
     why["candidate_scores"]=Json::arrayValue;bool positive_selection=false;
-    for(const auto& c:choice.scores) {Json::Value v;v["candidate_id"]=c.id;v["tare_continuity_score"]=c.tare_continuity_score;
+    for(const auto& c:choice.scores) {Json::Value v;v["candidate_id"]=c.id;v["local_planner_continuity_score"]=c.local_continuity_score;
       v["directional_alignment"]=c.directional_alignment;v["raw_gradient_contribution"]=c.cue_contribution;
       v["combined_score"]=c.combined_score;why["candidate_scores"].append(v);
       if(c.id==choice.selected_candidate_id && c.directional_alignment>0)positive_selection=true;}
     const bool apply=controls_.guidanceAllowed(task_start_>0);
     why["guidance_application_enabled"]=apply;why["selected_positive_signal_alignment"]=positive_selection;
     why["selected_for_issue"]=apply && choice.changed_selection && positive_selection;
-    why["unchanged_native_TARE_forwarded_when_application_disabled"]=!apply;
+    why["unchanged_native_local_planner_forwarded_when_application_disabled"]=!apply;
     emit("guidance_candidate_scored",why);
     if(apply && choice.changed_selection && positive_selection)issue(s,choice.route,"GRADIENT",why);
   }
@@ -1153,7 +1157,7 @@ class GradientExplorationNode {
   std::vector<gp::Route> candidates(Robot& s,double t,double maximum) {
     if(!freshPose(s,t)||!freshTerrain(s,t)||s.energy) return {};
     std::vector<gp::Route> paths;for(const auto& item:s.paths) paths.push_back(item.second);
-    auto routes=gp::tareCandidates(s.position,paths,t,maximum);std::vector<gp::Route> admitted;
+    auto routes=gp::localCandidates(s.position,paths,t,maximum);std::vector<gp::Route> admitted;
     for(const auto& route:routes) {
       auto reason=s.terrain->rejection(route.points);
       for(const auto& failed:s.failed_goals) if(t-failed.first<20 && (route.points.back().head<2>()-failed.second.head<2>()).norm()<1.) reason="recent_failed_goal";
@@ -1169,7 +1173,7 @@ class GradientExplorationNode {
   }
   void publishHold(Robot& s,double t) {
     // Aerial final_stop already asks the backend to hold its measured BODY.
-    // Ground holds use the same body XY as TARE/AEDE. RF history and every
+    // Ground holds use the same body XY as the local planner/AEDE. RF history and every
     // direction estimate still use the unmodified sensor position.
     if(!s.aerial_mode&&freshPose(s,t)) {
       gp::Point body=s.position;
@@ -1212,7 +1216,7 @@ class GradientExplorationNode {
   }
   void issue(Robot& s,gp::Route route,const std::string& mode,Json::Value reason) {
     if(rssi_viewpoint_cue_enabled_ && mode=="GRADIENT") {
-      reason["robot_id"]=s.id;reason["reason"]="TARE_viewpoint_mode_forbids_external_gradient_waypoint_override";
+      reason["robot_id"]=s.id;reason["reason"]="local_planner_viewpoint_mode_forbids_external_gradient_waypoint_override";
       emit("external_gradient_override_blocked",reason);return;
     }
     const double t=now();route=gp::boundedPrefix(s.position,route,mode=="REOBSERVE"?1.:2.5);
@@ -1259,10 +1263,10 @@ class GradientExplorationNode {
         valid=s.direction.identifiable() && guarded.identifiable() && guarded.stationary_segment_id==s.direction.stationary_segment_id;
       }
       if(!valid || !controls_.guidanceAllowed(task_start_>0)) {
-        clearSegment(s,"signal_cue_invalidated_TARE_fallback");
+        clearSegment(s,"signal_cue_invalidated_local_planner_fallback");
         // Withdraw the last radio-guided waypoint even if no fresh native
-        // waypoint is available. A fresh TARE target replaces this in the
-        // same tick; stale TARE must not leave an obsolete cue commanding motion.
+        // waypoint is available. A fresh local planner target replaces this in the
+        // same tick; a stale local planner waypoint must not leave an obsolete cue commanding motion.
         if((moving_peer_cue_enabled_ || raw_gradient_guidance_) && freshPose(s,t))publish(s,s.position);
         return false;
       }
@@ -1352,19 +1356,21 @@ class GradientExplorationNode {
     s.display_mode="CONTROLLED_"+controlled_route_.phase();
     if(!controlled_route_.driving())publish(s,s.position);
   }
-  void enterPostMergeTare(std::uint64_t snapshot_id) {
-    // Only the existing actual-map callback can invoke this transition after
-    // policy_.observeMap has verified approval, origins, transforms and clouds.
+  void enterPostMergeLocal(std::uint64_t snapshot_id) {
+    // Only the actual-map callbacks invoke this transition: per robot once this robot's own merge state holds the
+    // team (ownMergeHoldsTeam), centrally after policy_.observeMap verified approval, origins, transforms and clouds.
+    // It only ends the pre-merge guidance: gradient_only_premerge_active goes false and the robot's own local planner
+    // (way_point_raw, forwarded unchanged) drives again. No fleet plan is started.
     if(!controls_.gradient_only_premerge || terminal_ || !mergeComplete())return;
     phase_=controls_.explorationPhase(true);
     deferred_requests_.clear();deferred_results_.clear();
     for(auto& item:robots_) {
-      auto& s=item.second;clearSegment(s,"verified_joint_map_postmerge_TARE");
-      s.display_mode="POST_MERGE_TARE";
+      auto& s=item.second;clearSegment(s,"verified_joint_map_postmerge_local_planner");
+      s.display_mode="POST_MERGE_LOCAL";
       std_msgs::Bool active;active.data=false;s.premerge_active_publisher.publish(active);
     }
     Json::Value v;v["snapshot_id"]=Json::UInt64(snapshot_id);
-    v["from"]="PRE_MERGE_GRADIENT_ONLY";v["to"]="POST_MERGE_TARE";
+    v["from"]="PRE_MERGE_GRADIENT_ONLY";v["to"]="POST_MERGE_LOCAL";
     v["online_evidence"]=mergeEvidenceName();
     v["GT_correctness_claimed"]=false;v["upstream_safety_preserved"]=true;
     v["fulfilled_observation_budgets_active"]=false;emit("exploration_phase_transition",v);
@@ -1400,7 +1406,7 @@ class GradientExplorationNode {
       }
       s.direction=rssi::DirectionResult{};s.radio_map_patch=Json::Value();
       s.latest_rf_valid=false;s.latest_rf_safe_absence=false;s.latest_rf_status="GRADIENT_RETIRED";
-      s.tare_valid=false;s.tare=geometry_msgs::PointStamped();s.paths.clear();
+      s.local_valid=false;s.local_waypoint=geometry_msgs::PointStamped();s.paths.clear();
       s.active=gp::Route();s.next=0;s.display_mode="COOPERATIVE_HOLD";
       std_msgs::Bool active;active.data=false;s.premerge_active_publisher.publish(active);
       visualization_msgs::MarkerArray markers;visualization_msgs::Marker clear;
@@ -1415,7 +1421,7 @@ class GradientExplorationNode {
     visualization_msgs::MarkerArray array;
     visualization_msgs::Marker clear;clear.action=visualization_msgs::Marker::DELETEALL;
     array.markers.push_back(clear);
-    // Display the exact final cue consumed by TARE in the same own-map frame.
+    // Display the exact final cue consumed by the local planner in the same own-map frame.
     // A vector in map coordinates must NOT be rotated by body yaw a second time.
     if(independent_rssi_ && freshPose(s,t) && s.direction.diagnostics["grid_display_usable"].asBool()) {
       const rssi::GridConfig grid;
@@ -1591,20 +1597,20 @@ class GradientExplorationNode {
         controlledRouteTick(s,t);
       }
       else if(segmentTick(s,t)) {}
-      else if(decision.mode=="TARE") {
-        s.display_mode=controls_.gradient_only_premerge?phase_:"TARE";
+      else if(decision.mode=="LOCAL_PLANNER") {
+        s.display_mode=controls_.gradient_only_premerge?phase_:"LOCAL_PLANNER";
         if(slow && raw_gradient_guidance_ && !controls_.gradient_only_premerge && freshPose(s,t)) {
           // Baseline computes/logs the same raw ranking; only the application
           // flag controls issuance. No Wald/rank/mixed-cue weight is consulted.
           scoreRawGuidance(s,t);
         } else if(slow && moving_peer_cue_enabled_ && controls_.guidanceAllowed(task_start_>0) && freshPose(s,t)) {
-          const bool tare_fresh=s.tare_valid && s.tare.header.stamp.toSec()>=s.origin.origin_source_stamp_s &&
-            t>=s.tare.header.stamp.toSec() && t-s.tare.header.stamp.toSec()<=2.;
-          const bool usable=tare_fresh && usableMovingCue(s,t);
+          const bool local_fresh=s.local_valid && s.local_waypoint.header.stamp.toSec()>=s.origin.origin_source_stamp_s &&
+            t>=s.local_waypoint.header.stamp.toSec() && t-s.local_waypoint.header.stamp.toSec()<=2.;
+          const bool usable=local_fresh && usableMovingCue(s,t);
           const auto& cue=s.direction.diagnostics["moving_peer_cue"];
           std::vector<double> probabilities;for(const auto& p:cue["angle_probability"])probabilities.push_back(p.asDouble());
-          const gp::Point native(s.tare.point.x,s.tare.point.y,s.tare.point.z);
-          const auto choice=gp::chooseTareCue(usable?candidates(s,t,2.5):std::vector<gp::Route>{},
+          const gp::Point native(s.local_waypoint.point.x,s.local_waypoint.point.y,s.local_waypoint.point.z);
+          const auto choice=gp::chooseLocalCue(usable?candidates(s,t,2.5):std::vector<gp::Route>{},
               native.head<2>()-s.position.head<2>(),s.direction.angle_centers_rad,probabilities,
               usable?cue["weight"].asDouble():0.);
           Json::Value why;why["decision_id"]=Json::UInt64(++decision_sequence_);
@@ -1612,8 +1618,8 @@ class GradientExplorationNode {
           why["reason"]=choice.reason;why["cue_usable"]=usable;why["cue_weight"]=choice.cue_weight;
           why["changed_selection"]=choice.changed_selection;
           why["baseline_candidate_id"]=choice.baseline_candidate_id;why["selected_candidate_id"]=choice.selected_candidate_id;
-          why["baseline_is_TARE_continuity_proxy_not_internal_gain"]=true;
-          why["native_TARE_waypoint"]=pointValue(native);why["native_TARE_source_s"]=s.tare.header.stamp.toSec();
+          why["baseline_is_local_planner_continuity_proxy_not_internal_gain"]=true;
+          why["native_local_planner_waypoint"]=pointValue(native);why["native_local_planner_source_s"]=s.local_waypoint.header.stamp.toSec();
           why["own_frame"]=s.frame;why["origin_epoch"]=Json::UInt64(s.origin.origin_epoch);
           why["gradient_estimator"]=controls_.gradient_estimator;why["direction_kind"]=s.direction.direction_kind;
           why["direction_status"]=s.direction.status;why["direction_source_stamp_s"]=s.direction.source_stamp_s?Json::Value(*s.direction.source_stamp_s):Json::Value();
@@ -1622,7 +1628,7 @@ class GradientExplorationNode {
           why["candidate_scores"]=Json::arrayValue;
           bool positive_selection=false;
           for(const auto& c:choice.scores) {Json::Value v;v["candidate_id"]=c.id;
-            v["tare_continuity_score"]=c.tare_continuity_score;v["directional_alignment"]=c.directional_alignment;
+            v["local_planner_continuity_score"]=c.local_continuity_score;v["directional_alignment"]=c.directional_alignment;
             v["cue_contribution"]=c.cue_contribution;v["combined_score"]=c.combined_score;why["candidate_scores"].append(v);
             if(c.id==choice.selected_candidate_id && c.directional_alignment>0)positive_selection=true;}
           why["selected_positive_signal_alignment"]=positive_selection;
@@ -1637,9 +1643,9 @@ class GradientExplorationNode {
             why["direction_source_stamp_s"]=s.direction.source_stamp_s?Json::Value(*s.direction.source_stamp_s):Json::Value();
             why["used_rf_ids"]=Json::arrayValue;for(const auto& id:s.direction.used_rf_ids)why["used_rf_ids"].append(id);issue(s,choice.route,"GRADIENT",why);}
         }
-        if(s.active.points.empty() && freshPose(s,t) && s.tare_valid && s.tare.header.stamp.toSec()>=s.origin.origin_source_stamp_s && t>=s.tare.header.stamp.toSec() && t-s.tare.header.stamp.toSec()<=2.) {
-          s.nominal.publish(s.tare);if(slow){Json::Value v;v["robot_id"]=s.id;v["source_stamp_s"]=s.tare.header.stamp.toSec();
-            v["waypoint"]=pointValue(gp::Point(s.tare.point.x,s.tare.point.y,s.tare.point.z));v["direction_status"]=s.direction.status;emit("TARE_waypoint_forwarded",v);}
+        if(s.active.points.empty() && freshPose(s,t) && s.local_valid && s.local_waypoint.header.stamp.toSec()>=s.origin.origin_source_stamp_s && t>=s.local_waypoint.header.stamp.toSec() && t-s.local_waypoint.header.stamp.toSec()<=2.) {
+          s.nominal.publish(s.local_waypoint);if(slow){Json::Value v;v["robot_id"]=s.id;v["source_stamp_s"]=s.local_waypoint.header.stamp.toSec();
+            v["waypoint"]=pointValue(gp::Point(s.local_waypoint.point.x,s.local_waypoint.point.y,s.local_waypoint.point.z));v["direction_status"]=s.direction.status;emit("local_planner_waypoint_forwarded",v);}
         }
       } else {s.display_mode=decision.mode;publishHold(s,t);}
       // Preserve ALL upstream battery/operator/existing-stop contributions.
@@ -1649,7 +1655,7 @@ class GradientExplorationNode {
       const bool controlled_route_stop=controlled_config_.enabled && controlled_route_.started() && s.id=="robot1" &&
         !controlled_route_.driving();
       const bool own_stop=terminal_ || controlled_hold || controlled_route_stop || distance_stop || !freshPose(s,t) ||
-        (s.active.points.empty() && decision.mode!="TARE");
+        (s.active.points.empty() && decision.mode!="LOCAL_PLANNER");
       std_msgs::Int8 stop;stop.data=std::max(base_fresh?s.base_stop:2,own_stop?2:0);s.final_stop.publish(stop);
       draw(s,t);  // Keep the final arrow attached to the robot at the 5 Hz control cadence.
     }
@@ -1725,7 +1731,7 @@ class GradientExplorationNode {
   std::map<std::uint64_t,CommergeScanRequest> deferred_requests_;
   std::map<std::uint64_t,CommergeRegistrationResult> deferred_results_;
   std::set<std::uint64_t> admitted_requests_,admitted_results_;
-  std::ofstream log_;std::string log_dir_,run_id_,phase_{"TARE"},terminal_reason_;
+  std::ofstream log_;std::string log_dir_,run_id_,phase_{"LOCAL_PLANNER"},terminal_reason_;
   bool controller_log_size_stop_enabled_{true};
   bool controller_log_suspended_{false};
   bool terminal_{false};double last_tick_{0},last_slow_{-1},task_start_{0},approval_at_{0},task_limit_{180},distance_limit_{16};

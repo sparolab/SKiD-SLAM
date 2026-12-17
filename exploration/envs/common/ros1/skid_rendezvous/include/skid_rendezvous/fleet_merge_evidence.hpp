@@ -84,7 +84,7 @@ class FleetMergeEvidence {
       if(next.mode=="WAIT_RESULT")return next;
     }
     if(acceptedConnected()) {d.mode="WAIT_MAP";d.reason="accepted_fleet_connected_wait_actual_three_robot_map";}
-    else d.reason="fleet_incomplete_continue_gradient_only_TARE";
+    else d.reason="fleet_incomplete_continue_gradient_only_local_planner";
     return d;
   }
   bool complete() const {return complete_;}

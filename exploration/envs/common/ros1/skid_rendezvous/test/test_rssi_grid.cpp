@@ -295,7 +295,7 @@ TEST(RssiRawGrid, ZeroGridDoesNotSwitchToNonzeroTrend) {
   const auto result = sr::inferGridDirection(guarded, raw);
   const auto& cue = result.diagnostics["raw_gradient_cue"];
   EXPECT_FALSE(cue["usable"].asBool()); EXPECT_EQ(cue["source"].asString(), "grid_sum");
-  EXPECT_EQ(cue["reason"].asString(), "zero_grid_sum_TARE_fallback");
+  EXPECT_EQ(cue["reason"].asString(), "zero_grid_sum_local_planner_fallback");
   EXPECT_TRUE(cue["angle_rad"].isNull()); uniform(result);
 }
 

@@ -72,7 +72,7 @@ struct PathCandidate {
   double minimum_observation_distance_m{0};
 };
 struct Decision {
-  std::string mode{"TARE"}, robot_id, candidate_id, reason;
+  std::string mode{"LOCAL_PLANNER"}, robot_id, candidate_id, reason;
   std::string missing_information, expected_observation_change;
   std::vector<XY> path;
   std::map<std::string, double> matched_displacements;

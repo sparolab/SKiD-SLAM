@@ -168,7 +168,7 @@ inline Estimate estimate(const Json::Value& p, const Context& ctx, const std::st
     e.cells.append(c);
   }
   e.usable=e.stencil_count>0 && e.sum.allFinite() && std::isfinite(e.sum.norm()) && e.sum.norm()>1e-12;
-  e.reason=e.usable?"prior_map_central_difference_sum":e.stencil_count?"zero_gradient_TARE_fallback":"no_complete_stencil_TARE_fallback";
+  e.reason=e.usable?"prior_map_central_difference_sum":e.stencil_count?"zero_gradient_local_planner_fallback":"no_complete_stencil_local_planner_fallback";
   return e;
 }
 inline Json::Value cue(const Json::Value& p, const Context& ctx, const std::string& source_id, const Estimate& e) {
