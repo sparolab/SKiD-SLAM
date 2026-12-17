@@ -3,6 +3,7 @@
 # builds skid_msgs + skid_rerun in /tmp/ws, starts a ROS master on SKID_SMOKE_PORT (14911), the synthetic publishers
 # (synth_pub.py: 30 s of simulated time) and the logger, and writes $SKID_SMOKE_OUT/smoke.rrd.
 #   SKID_SMOKE_OUT   output folder (default /sspp_outputs/skid_rerun_smoke)
+#   SKID_SMOKE_STOP  the logger's ~stop_s, s of simulated time (default 0 = the end marker on shutdown only)
 #   SKID_RERUN_PYTHON the Rerun environment's interpreter (default /sspp_outputs/rerun_env/python)
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -27,7 +28,7 @@ python3 "$HERE/synth_pub.py" _duration:=30 >"$OUT/pub.log" 2>&1 &
 PUB=$!
 "$PY" "$PKG/scripts/skid_rerun_logger.py" __name:=skid_rerun_logger _recording:="$OUT/smoke.rrd" \
   _mesh_cache:=/tmp/meshcache _run_dir:=/tmp/run "_robots:=[robot1, robot2, robot3]" \
-  _platforms/robot2:=anymal_c >"$OUT/logger.log" 2>&1 &
+  _platforms/robot2:=anymal_c _stop_s:=${SKID_SMOKE_STOP:-0} >"$OUT/logger.log" 2>&1 &
 LOG=$!
 wait $PUB
 sleep 3

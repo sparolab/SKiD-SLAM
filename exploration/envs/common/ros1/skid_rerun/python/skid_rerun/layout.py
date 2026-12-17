@@ -59,6 +59,7 @@ def plots_row():
     x_axis = rrb.TimeAxis(view_range=rrb.TimeRange(start=rrb.TimeRangeBoundary.absolute(seconds=0.0),
                                                    end=rrb.TimeRangeBoundary.cursor_relative(seconds=5.0)))
     return rrb.Horizontal(
+        rrb.TextDocumentView(origin='/status', name='Run status'),
         rrb.TimeSeriesView(axis_x=x_axis, origin='/plots/rssi', name='RSSI (dBm)'),
         rrb.TimeSeriesView(axis_x=x_axis, origin='/plots/events', name='Events (lane per kind, colour per robot)',
                            axis_y=rrb.ScalarAxis(range=(-0.5, 5.5), zoom_lock=True)),

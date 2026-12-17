@@ -151,14 +151,20 @@ class Logger:
         self.last = {}
         self.wall_reference = None
         self.mesh_cache = models.MeshCache(self.cache_dir)
+        # the run's automatic stop (run_scene.sh STOP, s of simulated time; 0 = none): the recording gets an end marker
+        # there, and on shutdown otherwise, so a viewer that stops updating shows that the run ended
+        self.stop_s = float(rospy.get_param('~stop_s', 0.0))
+        self.ended = False
+        self.run_id = os.path.basename(self.run_dir.rstrip('/')) or 'skid'
         self._start_recording()
         self._subscribe()
+        rospy.on_shutdown(lambda: self._mark_end('shutdown'))
 
     # ------------------------------------------------------------------ recording
     def _start_recording(self):
         recording = rospy.get_param('~recording', os.path.join(self.run_dir, 'skid.rrd') if self.run_dir else '')
         connect = rospy.get_param('~connect', '')
-        run_id = os.path.basename(self.run_dir.rstrip('/')) or 'skid'
+        run_id = self.run_id
         rr.init('skid', recording_id=run_id, spawn=False)
         sinks = []
         if recording:
@@ -195,6 +201,11 @@ class Logger:
                                                                       names=[name]), static=True)
         rr.log('/plots/rtf', rr.SeriesLines(colors=[(220, 220, 220)], widths=[1.5], names=['real-time factor']),
                static=True)
+        rr.set_time('sim', duration=0.0)
+        rr.log('/events', rr.TextLog('RUN STARTED %s' % self.run_id, level='INFO'))
+        rr.log('/status', rr.TextDocument('# RUNNING\n\nrun %s%s' % (
+            self.run_id, ', automatic stop at sim %g s' % self.stop_s if self.stop_s > 0 else ''),
+            media_type=rr.MediaType.MARKDOWN))
         for kind, marker in EVENT_MARKER.items():
             rr.log('/plots/events/' + kind, rr.SeriesPoints(markers=[marker], marker_sizes=[6.0],
                                                             names=['%d %s' % (EVENT_ROW[kind], kind)]),
@@ -466,6 +477,28 @@ class Logger:
                 self._log_robot(view, t)
             self._log_events_and_rssi()
             self._tail_inlet_logs()
+            if self.stop_s > 0 and t >= self.stop_s:
+                self._mark_end('STOP=%g s reached' % self.stop_s)
+
+    def _mark_end(self, why):
+        # once: a TextLog line and the status panel, at the last simulated time, then flushed to the sinks
+        with self.lock:
+            if self.ended:
+                return
+            self.ended = True
+        t = rospy.get_time()
+        if why == 'shutdown':
+            why = 'STOP=%g s reached' % self.stop_s if 0 < self.stop_s <= t else 'shut down before any STOP'
+        text = 'RUN ENDED at sim %.1f s (%s)' % (t, why)
+        try:
+            rr.set_time('sim', duration=t)
+            rr.log('/events', rr.TextLog(text, level='WARN'))
+            rr.log('/status', rr.TextDocument('# ENDED\n\nrun %s\n\n%s' % (self.run_id, text),
+                                              media_type=rr.MediaType.MARKDOWN))
+            rr.flush()
+        except Exception as e:  # noqa: BLE001 - the end marker must not hide the shutdown
+            rospy.logwarn('Rerun end marker not logged: %s', e)
+        rospy.loginfo('Rerun: %s', text)
 
     def _log_merge(self, t):
         with self.lock:
