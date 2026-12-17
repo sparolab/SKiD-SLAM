@@ -14,3 +14,28 @@
 [submodule "thirdparty/Commerge"]
 	path = thirdparty/Commerge
 	url = https://github.com/sparolab/Commerge.git
+[submodule "exploration/thirdparty/art_planner"]
+	path = exploration/thirdparty/art_planner
+	url = https://github.com/leggedrobotics/art_planner.git
+	ignore = untracked
+[submodule "exploration/thirdparty/aede"]
+	path = exploration/thirdparty/aede
+	url = https://github.com/HongbiaoZ/autonomous_exploration_development_environment.git
+[submodule "exploration/thirdparty/ugv_gazebo_sim"]
+	path = exploration/thirdparty/ugv_gazebo_sim
+	url = https://github.com/agilexrobotics/ugv_gazebo_sim.git
+[submodule "exploration/thirdparty/livox_laser_simulation"]
+	path = exploration/thirdparty/livox_laser_simulation
+	url = https://github.com/Livox-SDK/livox_laser_simulation.git
+[submodule "exploration/thirdparty/champ"]
+	path = exploration/thirdparty/champ
+	url = https://github.com/chvmp/champ.git
+[submodule "exploration/thirdparty/champ_robots"]
+	path = exploration/thirdparty/champ_robots
+	url = https://github.com/chvmp/robots.git
+[submodule "exploration/thirdparty/husky"]
+	path = exploration/thirdparty/husky
+	url = https://github.com/dongjineee/husky.git
+[submodule "exploration/thirdparty/yocs_velocity_smoother"]
+	path = exploration/thirdparty/yocs_velocity_smoother
+	url = https://github.com/chvmp/yocs_velocity_smoother.git
