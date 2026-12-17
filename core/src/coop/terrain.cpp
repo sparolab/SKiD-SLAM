@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
+
+#include <Eigen/Dense>
 #include <limits>
 #include <stdexcept>
 
@@ -88,13 +91,80 @@ TerrainCells TerrainLayer::update()
         TerrainCell c{q01(gs[gs.size() / 2]), q01(std::clamp(step, 0.f, 2.55f))};
         cells_[ck] = c;
         auto s = sent_.find(ck);
-        if (s == sent_.end() || std::fabs(s->second.ground - c.ground) > 0.005f || std::fabs(s->second.step - c.step) > 0.005f) {
+        // resend when the value differs by resend_m from the value last SENT (not the previous one): a slow drift
+        // is sent once it adds up to resend_m
+        if (s == sent_.end() || std::fabs(s->second.ground - c.ground) >= P_.terrain_resend_m - 1e-4f ||
+            std::fabs(s->second.step - c.step) >= P_.terrain_resend_m - 1e-4f) {
             sent_[ck] = c;
             out[ck] = c;
         }
     }
     dirty_.clear();
     return out;
+}
+
+bool TerrainLayer::fineGround(int ix, int iy, float& z) const
+{
+    auto it = z_.find(fkey(ix, iy));
+    if (it == z_.end() || it->second.empty()) return false;
+    std::vector<float> v = it->second;
+    std::size_t n = std::min(v.size() / 10, v.size() - 1);
+    std::nth_element(v.begin(), v.begin() + n, v.end());
+    z = v[n];
+    return true;
+}
+
+bool planeSlope(const std::function<bool(int, int, float&)>& height, double res, int ci, int cj, double radius,
+                double off_plane, double min_radius, double& gx, double& gy)
+{
+    float z0;
+    if (!height(ci, cj, z0)) return false;
+    const int k = std::max(1, int(radius / res + 1e-9));
+    std::vector<std::pair<int, int>> off;
+    for (int a = -k; a <= k; ++a)
+        for (int b = -k; b <= k; ++b)
+            if ((a * a + b * b) * res * res <= radius * radius + 1e-9) off.emplace_back(a, b);
+    std::size_t n_fp = 0;
+    const int km = int(min_radius / res + 1e-9);
+    for (int a = -km; a <= km; ++a)
+        for (int b = -km; b <= km; ++b)
+            if ((a * a + b * b) * res * res <= min_radius * min_radius + 1e-9) ++n_fp;
+    const std::size_t n_min = std::max<std::size_t>(4, std::min(n_fp, (off.size() + 1) / 2));
+    std::vector<double> px, py, pz;
+    for (const auto& o : off) {
+        float z;
+        if (!height(ci + o.first, cj + o.second, z)) continue;
+        px.push_back(o.first * res);
+        py.push_back(o.second * res);
+        pz.push_back(z - z0);
+    }
+    for (int it = 0; it < 4; ++it) {
+        if (px.size() < n_min) return false;
+        Eigen::Matrix3d A = Eigen::Matrix3d::Zero();
+        Eigen::Vector3d r = Eigen::Vector3d::Zero();
+        for (std::size_t i = 0; i < px.size(); ++i) {
+            Eigen::Vector3d f(px[i], py[i], 1);
+            A += f * f.transpose();
+            r += f * pz[i];
+        }
+        Eigen::Vector3d pl = A.ldlt().solve(r);
+        gx = pl.x();
+        gy = pl.y();
+        if (off_plane <= 0 || it == 3) return true;
+        std::size_t kept = 0;
+        for (std::size_t i = 0; i < px.size(); ++i)
+            if (std::fabs(pl.x() * px[i] + pl.y() * py[i] + pl.z() - pz[i]) <= off_plane) {
+                px[kept] = px[i];
+                py[kept] = py[i];
+                pz[kept] = pz[i];
+                ++kept;
+            }
+        if (kept == px.size()) return true;
+        px.resize(kept);
+        py.resize(kept);
+        pz.resize(kept);
+    }
+    return true;
 }
 
 // ---- wire -------------------------------------------------------------------------------------------------------

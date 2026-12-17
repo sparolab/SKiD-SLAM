@@ -31,6 +31,8 @@ struct Params
     double cell_m = 0.8;               // coop_known cell (the planners' announced cells)
     double path_cell_m = 0.4;          // shortest-path grid
     double terrain_cell_m = 0.2;       // height grid of the robot's own clouds
+    double terrain_resend_m = 0.03;    // a terrain cell is sent again when ground or step moved this far from the
+                                       // value last sent (Coauthor Manager 2026-12-18)
     double pad_m = 24.0;               // the map grid reaches this far beyond the known cells
     double band_cells = 3;             // columns are judged on this many cells above the ground cell
     double terrain_radius_m = 12.0;    // own scan points used for terrain up to this range

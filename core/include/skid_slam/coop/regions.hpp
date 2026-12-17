@@ -113,6 +113,12 @@ public:
     // the path node at p (this robot's frame) in the last plan: -1 outside, else bit 1 passable, bit 2 reached from
     // the robot, bit 4 judged from a terrain cell (not the coarse rule)
     int nodeAt(const Eigen::Vector2d& p) const;
+    // the terrain at p in the last plan: the source of its terrain cell (-1 none, 0 own, m + 1 Snapshot::mates[m]),
+    // its ground and the gradient used by the slope check (false: no gradient there)
+    int terrainSource(const Eigen::Vector2d& p) const;
+    bool gradientAt(const Eigen::Vector2d& p, double& gx, double& gy, double* ground = nullptr) const;
+    // the slope check of the edge between two neighbouring path nodes (what the shortest-path search applies)
+    bool edgeSlopeOk(const Eigen::Vector2d& a, const Eigen::Vector2d& b) const;
     // the map grid of the last plan
     Eigen::Vector3d voxelCentre(int voxel) const;
     Eigen::Vector2d columnCentre(int col) const;

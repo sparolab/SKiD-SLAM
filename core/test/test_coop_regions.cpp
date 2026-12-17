@@ -105,6 +105,35 @@ TEST(CoopTerrain, StepIsTheObstacleHeightAndSurvivesTheWire)
     EXPECT_THROW(decodeTerrain(b), std::runtime_error);
 }
 
+TEST(CoopTerrain, ResendComparesWithTheValueLastSent)
+{
+    // the ground of one cell creeps up 1 cm per update: nothing is sent until it is 3 cm from what was sent
+    Params P;
+    TerrainLayer L(P);
+    auto scan = [&](float z) {
+        std::vector<Eigen::Vector3f> pts;
+        for (double x = 0.02; x < 0.4; x += 0.05)
+            for (double y = 0.02; y < 0.4; y += 0.05) pts.push_back({float(x), float(y), z});
+        return pts;
+    };
+    // each scan replaces the cell's samples by adding many more at the new height
+    std::vector<int> sent_at;
+    for (int i = 0; i <= 7; ++i) {
+        const float z = 0.01f * i;
+        for (int r = 0; r < 40; ++r) L.addScan(scan(z), {0.2, 0.2, 1.0}, {});
+        TerrainCells ch = L.update();
+        if (ch.count(cellKey(0, 0))) sent_at.push_back(i);
+    }
+    // the stored samples are capped and thinned, so the 10th percentile lags the new height a little; the rule:
+    // every send is >= 3 cm from the previous send, and the current value is < 3 cm from the last sent one
+    ASSERT_FALSE(sent_at.empty());
+    EXPECT_EQ(sent_at.front(), 0);
+    EXPECT_GE(sent_at.size(), 2u) << "a drift of 7 cm is sent at least once more";
+    EXPECT_LT(sent_at.size(), 5u) << "not every 1 cm step";
+    const float last_sent = L.sent().at(cellKey(0, 0)).ground, now = L.cells().at(cellKey(0, 0)).ground;
+    EXPECT_LT(std::fabs(now - last_sent), 0.03f - 1e-4f);
+}
+
 TEST(CoopRegions, FrontierRegionsSplitCountOnceAndDrop)
 {
     Params P;

@@ -159,6 +159,28 @@ struct RegionPlanner::World
     Dij from_robot;
     std::vector<float> Dc;            // way from the robot per column
     std::vector<std::uint8_t> has_terrain;
+    std::vector<int> tsrc;
+    std::vector<float> tg;
+    double tan_along = 0, tan_across = 0;
+    bool air = false;
+    int pnode(const Eigen::Vector2d& p, double h) const
+    {
+        int x = int(std::floor((p.x() - lo.x()) / h)), y = int(std::floor((p.y() - lo.y()) / h));
+        return (x < 0 || y < 0 || x >= px || y >= py) ? -1 : x * py + y;
+    }
+    bool edgeOk(int a, int b, double dx, double dy) const
+    {
+        if (air) return true;
+        double n = std::hypot(dx, dy);
+        dx /= n;
+        dy /= n;
+        for (int k : {a, b}) {
+            if (!slope_ok[k]) continue;
+            double al = gx[k] * dx + gy[k] * dy, ac = -gx[k] * dy + gy[k] * dx;
+            if (std::fabs(al) > tan_along || std::fabs(ac) > tan_across) return false;
+        }
+        return true;
+    }
     std::vector<Region> regions;
 
     // what the way ending at path node k crosses: bit 1 coarse ground farther than near_m from its end (within it
@@ -220,6 +242,34 @@ double RegionPlanner::wayToColumns(const std::vector<int>& cols, int* crosses) c
         *crosses = w.crosses(w.from_robot, bk, P_.near_region_m);
     }
     return best;
+}
+
+int RegionPlanner::terrainSource(const Eigen::Vector2d& p) const
+{
+    if (!w_) return -1;
+    int k = w_->pnode(p, P_.path_cell_m);
+    return k < 0 ? -1 : w_->tsrc[k];
+}
+
+bool RegionPlanner::gradientAt(const Eigen::Vector2d& p, double& gx, double& gy, double* ground) const
+{
+    if (!w_) return false;
+    int k = w_->pnode(p, P_.path_cell_m);
+    if (k < 0 || !w_->slope_ok[k]) return false;
+    gx = w_->gx[k];
+    gy = w_->gy[k];
+    if (ground) *ground = w_->tg[k];
+    return true;
+}
+
+bool RegionPlanner::edgeSlopeOk(const Eigen::Vector2d& a, const Eigen::Vector2d& b) const
+{
+    if (!w_) return true;
+    int ka = w_->pnode(a, P_.path_cell_m), kb = w_->pnode(b, P_.path_cell_m);
+    if (ka < 0 || kb < 0) return true;
+    int dx = kb / w_->py - ka / w_->py, dy = kb % w_->py - ka % w_->py;
+    if (!dx && !dy) return true;
+    return w_->edgeOk(ka, kb, dx, dy);
 }
 
 int RegionPlanner::nodeAt(const Eigen::Vector2d& p) const
@@ -321,22 +371,19 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         const Eigen::Matrix4d& T = mt.T_own_mate;
         for (const auto& kv : *mt.terrain) {
             Eigen::Vector4d p = T * Eigen::Vector4d((cellX(kv.first) + 0.5) * h, (cellY(kv.first) + 0.5) * h, kv.second.ground, 1);
-            // the cell's centre and its corners at a quarter cell: a rotated cell marks every cell it mostly covers
-            for (int o = 0; o < 5; ++o) {
-                double dx = o == 0 ? 0 : (o & 1 ? 0.25 : -0.25) * h, dy = o == 0 ? 0 : (o & 2 ? 0.25 : -0.25) * h;
-                Eigen::Vector2d q = p.head<2>() + T.block<2, 2>(0, 0) * Eigen::Vector2d(dx, dy);
-                int x = int(std::floor((q.x() - w.lo.x()) / h)), y = int(std::floor((q.y() - w.lo.y()) / h));
-                if (x < 0 || y < 0 || x >= w.px || y >= w.py) continue;
-                int k = x * w.py + y;
-                if (tsrc[k] == 0) continue;  // own cells win
-                if (tsrc[k] < 0) {
-                    tg[k] = float(p.z());
-                    tst[k] = kv.second.step;
-                    tsrc[k] = int(m) + 1;
-                } else {
-                    tst[k] = std::max(tst[k], kv.second.step);  // steps only from senders, never from two heights
-                    if (tsrc[k] == int(m) + 1) tg[k] = std::min(tg[k], float(p.z()));
-                }
+            // the cell's centre only (Coauthor Manager 2026-12-18: centre and quarter-cell corners lost and
+            // wrongly opened more ways against the raw clouds); a rotated grid may leave a receiver cell empty
+            int x = int(std::floor((p.x() - w.lo.x()) / h)), y = int(std::floor((p.y() - w.lo.y()) / h));
+            if (x < 0 || y < 0 || x >= w.px || y >= w.py) continue;
+            int k = x * w.py + y;
+            if (tsrc[k] == 0) continue;  // own cells win
+            if (tsrc[k] < 0) {
+                tg[k] = float(p.z());
+                tst[k] = kv.second.step;
+                tsrc[k] = int(m) + 1;
+            } else {
+                tst[k] = std::max(tst[k], kv.second.step);  // steps only from senders, never from two heights
+                if (tsrc[k] == int(m) + 1) tg[k] = std::min(tg[k], float(p.z()));
             }
         }
     }
@@ -460,6 +507,8 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
     // ---- path grid -------------------------------------------------------------------------------------------
     w.has_terrain.assign(np, 0);
     for (int k = 0; k < np; ++k) w.has_terrain[k] = tsrc[k] >= 0;
+    w.tsrc = tsrc;
+    w.tg = tg;
     w.pass.assign(np, 0);
     w.coarse.assign(np, 0);
     w.mate_terrain.assign(np, 0);
@@ -513,19 +562,10 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
                 }
         }
     }
-    const double ta = std::tan(B.along_deg * M_PI / 180.0), tc = std::tan(B.across_deg * M_PI / 180.0);
-    auto edge_ok = [&](int a, int b, double dx, double dy) {
-        if (B.air) return true;
-        double n = std::hypot(dx, dy);
-        dx /= n;
-        dy /= n;
-        for (int k : {a, b}) {
-            if (!w.slope_ok[k]) continue;
-            double al = w.gx[k] * dx + w.gy[k] * dy, ac = -w.gx[k] * dy + w.gy[k] * dx;
-            if (std::fabs(al) > ta || std::fabs(ac) > tc) return false;
-        }
-        return true;
-    };
+    w.tan_along = std::tan(B.along_deg * M_PI / 180.0);
+    w.tan_across = std::tan(B.across_deg * M_PI / 180.0);
+    w.air = B.air;
+    auto edge_ok = [&](int a, int b, double dx, double dy) { return w.edgeOk(a, b, dx, dy); };
     // edges between path nodes (8-connected); slope checked per edge
     auto dijkstra = [&](int s0) {
         Dij D;

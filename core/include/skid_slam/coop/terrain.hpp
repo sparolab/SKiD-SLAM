@@ -8,11 +8,12 @@
 //           this step is above the body's obstacle height: the rule of the offline test, ter.py block()), the largest
 //           of its four 0.2 m cells.
 // Numbers, not "passable": the receiver applies its own limits. A step is never derived by comparing heights of two
-// robots (the merge error, 3-8 cm, is close to the ANYmal's 0.10 m). Unseen stays unseen. Only new or changed cells
-// are sent.
+// robots (the merge error, 3-8 cm, is close to the ANYmal's 0.10 m). Unseen stays unseen. Only new cells and cells
+// that changed by 3 cm or more since they were last sent are sent.
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -45,10 +46,14 @@ public:
     // any robot in robots_xy (itself and teammates at that time) are left out.
     void addScan(const std::vector<Eigen::Vector3f>& pts, const Eigen::Vector3d& sensor,
                  const std::vector<Eigen::Vector2d>& robots_xy);
-    // Recompute the cells the scans since the last call touched. Returns the cells whose quantised value changed
-    // since they were last returned (what to send).
+    // Recompute the cells the scans since the last call touched. Returns the new cells and those whose ground or
+    // step is terrain_resend_m or more from the value last returned (what to send). cells() always holds the
+    // current values; sent() what the teammates have.
     TerrainCells update();
+    // the ground of a 0.2 m cell (10th percentile of its heights), false if it has none
+    bool fineGround(int ix, int iy, float& z) const;
     const TerrainCells& cells() const { return cells_; }
+    const TerrainCells& sent() const { return sent_; }
 
 private:
     Params P_;
@@ -56,6 +61,14 @@ private:
     std::set<CellKey> dirty_;
     TerrainCells cells_, sent_;
 };
+
+// Terrain plane as ART fits it (exploration/patches/art_planner.patch, estimateSlope): least squares over the cells
+// within `radius` of cell (ci, cj) of a grid of resolution `res` that have a height, relative to that cell's own
+// height; cells farther than off_plane from the plane are left out and the plane is fitted again (at most three
+// times); no plane (false) with fewer than max(4, min(cells of a disc of min_radius, half of the fit disc)) cells, or
+// without a height at (ci, cj). gx, gy: dz/dx, dz/dy in the grid's frame.
+bool planeSlope(const std::function<bool(int, int, float&)>& height, double res, int ci, int cj, double radius,
+                double off_plane, double min_radius, double& gx, double& gy);
 
 // Wire encoding of terrain cells (new or changed ones): tiles of 16 x 16 cells, a presence bitmap per tile, ground in
 // cm (int16) and step in cm (uint8) per present cell. Little endian.

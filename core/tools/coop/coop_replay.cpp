@@ -219,6 +219,7 @@ int main(int argc, char** argv)
 
     // ---- own layers: bytes as sent every 2 s, the layer at tj, and to the end of the run ----
     std::vector<TerrainCells> layer_tj(n);
+    std::vector<TerrainLayer> layer_obj_tj(n, TerrainLayer(P));  // with the 0.2 m samples (slope check analysis)
     std::vector<std::uint64_t> bytes_tj(n, 0), bytes_run(n, 0), bytes_full_tj(n, 0), msgs_run(n, 0);
     std::vector<double> upd_ms(n, 0);
     std::vector<int> upd_calls(n, 0);
@@ -243,6 +244,7 @@ int main(int argc, char** argv)
             if (!snap && k.stamp > tj) {
                 flush(tj);
                 layer_tj[r] = L.cells();
+                layer_obj_tj[r] = L;
                 snap = true;
             }
             std::vector<Eigen::Vector3f> W(k.P.size());
@@ -251,7 +253,7 @@ int main(int argc, char** argv)
             run_end = std::max(run_end, k.stamp);
         }
         flush(next);
-        if (!snap) layer_tj[r] = L.cells();
+        if (!snap) { layer_tj[r] = L.cells(); layer_obj_tj[r] = L; }
         // the layer at tj as received: through the wire
         auto enc = encodeTerrain(R[r].name, tj, layer_tj[r]);
         bytes_full_tj[r] = enc.size();
@@ -274,6 +276,106 @@ int main(int argc, char** argv)
             L.update();
             raw[r][m] = L.cells();
         }
+
+    // ---- the ANYmal's slope check (Coauthor Manager 2026-12-18): the edges that close its ways ----
+    // Ways planned without the slope check; a region whose way with it is gone or > 1.2 x + 5 m is "closed"; every
+    // edge of the slope-free way the check refuses is reported with (a) the layer plane used (5 x 5 cells of 0.4 m),
+    // (b) ART's plane over 0.75 m on the source robot's 0.2 m cells, (b4) the same on its 0.4 m layer cells; the true
+    // slope (c) is added offline from the world mesh (coop_slope_truth.py) at p_world.
+    std::string slope_json = "null";
+    auto slopeAnalysis = [&](int r, const Snapshot& s, const RegionPlanner& pl, const RoundResult& res) -> std::string {
+        RobotConfig flat = R[r].cfg;
+        flat.body.along_deg = flat.body.across_deg = 89.0;
+        RegionPlanner ns(P, flat);
+        RoundResult rn = ns.plan(s);
+        const double fit_r = 0.75, off_plane = 0.10, min_r = (1.30 + 0.90) / 4;  // robot.launch; ART torso 1.30 x 0.90
+        auto angles = [&](double gx, double gy, const Vector2d& d) {
+            double al = gx * d.x() + gy * d.y(), ac = -gx * d.y() + gy * d.x();
+            return std::make_pair(std::atan(std::fabs(al)) * 180 / M_PI, std::atan(std::fabs(ac)) * 180 / M_PI);
+        };
+        auto srcFrame = [&](int src, Matrix4d& T_own_src, int& m) {  // source robot index and own <- source
+            m = r;
+            T_own_src = Matrix4d::Identity();
+            if (src <= 0) return;
+            int j = 0;
+            for (int q = 0; q < n; ++q) {
+                if (q == r) continue;
+                if (++j == src) { m = q; T_own_src = Test(r, q); }
+            }
+        };
+        std::ostringstream o;
+        int closed = 0, total = int(rn.regions.size());
+        std::set<std::pair<int, int>> seen;
+        o << "{\"regions\":" << total << ",\"edges\":[";
+        bool first = true;
+        const double h = P.path_cell_m;
+        for (std::size_t j = 0; j < rn.regions.size(); ++j) {
+            double wl = pl.wayToColumns(rn.regions[j].frontier);
+            if (std::isfinite(wl) && wl <= 1.2 * rn.regions[j].way_m + 5) continue;
+            ++closed;
+            auto way = ns.wayTo(int(j));
+            for (std::size_t i = 1; i < way.size(); ++i) {
+                const Vector2d a = way[i - 1], b = way[i];
+                if (pl.edgeSlopeOk(a, b)) continue;
+                auto key = std::make_pair(int(std::floor(a.x() / h)) * 100000 + int(std::floor(a.y() / h)),
+                                          int(std::floor(b.x() / h)) * 100000 + int(std::floor(b.y() / h)));
+                if (!seen.insert(key).second) continue;
+                const Vector2d d = (b - a).normalized();
+                const bool diag = std::fabs(d.x()) > 0.1 && std::fabs(d.y()) > 0.1;
+                bool detour = false;
+                if (diag) {
+                    for (const Vector2d& c : {Vector2d(b.x(), a.y()), Vector2d(a.x(), b.y())})
+                        if ((pl.nodeAt(c) & 1) && pl.edgeSlopeOk(a, c) && pl.edgeSlopeOk(c, b)) detour = true;
+                }
+                // the endpoint that fails (the larger excess)
+                Vector2d P_ = a;
+                double best = -1e9, ground = 0;
+                std::pair<double, double> la(-1, -1);
+                for (const Vector2d& q : {a, b}) {
+                    double gx, gy, gz;
+                    if (!pl.gradientAt(q, gx, gy, &gz)) continue;
+                    auto an = angles(gx, gy, d);
+                    double ex = std::max(an.first - R[r].cfg.body.along_deg, an.second - R[r].cfg.body.across_deg);
+                    if (ex > best) { best = ex; P_ = q; la = an; ground = gz; }
+                }
+                const int src = pl.terrainSource(P_);
+                Matrix4d Ts;
+                int m;
+                srcFrame(src, Ts, m);
+                Eigen::Vector4d ps = Ts.inverse() * Eigen::Vector4d(P_.x(), P_.y(), ground, 1);
+                const Eigen::Matrix2d Rot = Ts.block<2, 2>(0, 0);
+                std::pair<double, double> fb(-1, -1), f4(-1, -1);
+                double gx, gy;
+                const TerrainLayer& Lm = layer_obj_tj[m];
+                auto fine = [&](int i, int jj, float& z) { return Lm.fineGround(i, jj, z); };
+                if (planeSlope(fine, 0.2, int(std::floor(ps.x() / 0.2)), int(std::floor(ps.y() / 0.2)), fit_r, off_plane, min_r, gx, gy)) {
+                    Vector2d g = Rot * Vector2d(gx, gy);
+                    fb = angles(g.x(), g.y(), d);
+                }
+                const TerrainCells& Cm = layer_tj[m];
+                auto coarse4 = [&](int i, int jj, float& z) {
+                    auto it = Cm.find(cellKey(i, jj));
+                    if (it == Cm.end()) return false;
+                    z = it->second.ground;
+                    return true;
+                };
+                if (planeSlope(coarse4, 0.4, int(std::floor(ps.x() / 0.4)), int(std::floor(ps.y() / 0.4)), fit_r, off_plane, min_r, gx, gy)) {
+                    Vector2d g = Rot * Vector2d(gx, gy);
+                    f4 = angles(g.x(), g.y(), d);
+                }
+                Eigen::Vector4d pw = R[r].Ttrue * Eigen::Vector4d(P_.x(), P_.y(), ground, 1);
+                Vector2d dw = R[r].Ttrue.block<2, 2>(0, 0) * d;
+                o << (first ? "" : ",") << "{\"p_world\":[" << num(pw.x()) << "," << num(pw.y()) << "," << num(pw.z())
+                  << "],\"dir_world\":[" << num(dw.x()) << "," << num(dw.y()) << "],\"diag\":" << (diag ? 1 : 0)
+                  << ",\"detour_ok\":" << (detour ? 1 : 0) << ",\"src\":" << src << ",\"a\":[" << num(la.first) << ","
+                  << num(la.second) << "],\"b\":[" << num(fb.first) << "," << num(fb.second) << "],\"b4\":[" << num(f4.first)
+                  << "," << num(f4.second) << "]}";
+                first = false;
+            }
+        }
+        o << "],\"closed\":" << closed << "}";
+        return o.str();
+    };
 
     // ---- plans per mode ----
     const std::vector<std::string> modes = {"raw", "layer", "layer_true", "coarse", "layer_notrack"};
@@ -327,6 +429,7 @@ int main(int argc, char** argv)
             } else {
                 res = pl->plan(s);
             }
+            if (mode == "layer" && R[r].platform == "anymal_c") slope_json = slopeAnalysis(r, s, *pl, res);
             plan_ms[mode][R[r].name] = {res.timing.map_ms, res.timing.terrain_ms, res.timing.graph_ms, res.timing.regions_ms,
                                         res.timing.gain_ms, res.timing.ways_ms};
             auto& cc = mo.common_cells[R[r].name];
@@ -402,14 +505,15 @@ int main(int argc, char** argv)
     }
 
     // ---- team judge (var.py judge, on each mode's own regions; a cell counts once for the team) ----
-    auto judge = [&](ModeOut& mo, std::map<std::string, double>& v, double& gap) {
+    auto judge = [&](ModeOut& mo, const std::map<std::string, std::vector<int>>& paths, std::map<std::string, double>& v,
+                     double& gap) {
         struct Ev { double t, e; const std::set<std::int64_t>* S; };
         std::vector<Ev> ev;
         for (int r = 0; r < n; ++r) {
             const auto& rr = mo.res[R[r].name];
             double t = 0;
             int pr = -1;
-            for (int k : mo.path[R[r].name]) {
+            for (int k : paths.at(R[r].name)) {
                 double d = pr < 0 ? rr.regions[k].way_m : rr.between_m[pr][k];
                 if (!std::isfinite(d)) continue;
                 t += d / R[r].speed;
@@ -433,7 +537,7 @@ int main(int argc, char** argv)
         }
         std::vector<Vector2d> f;
         for (int r = 0; r < n; ++r)
-            if (!mo.path[R[r].name].empty()) f.push_back(mo.common_centre[R[r].name][mo.path[R[r].name][0]]);
+            if (!paths.at(R[r].name).empty()) f.push_back(mo.common_centre[R[r].name][paths.at(R[r].name)[0]]);
         gap = kInf;
         for (std::size_t a = 0; a < f.size(); ++a)
             for (std::size_t b = a + 1; b < f.size(); ++b) gap = std::min(gap, (f[a] - f[b]).norm());
@@ -458,10 +562,54 @@ int main(int argc, char** argv)
         ModeOut& mo = out[mode];
         std::map<std::string, double> v;
         double gap;
-        judge(mo, v, gap);
+        judge(mo, mo.path, v, gap);
+        // rule 2 (today's behaviour), as var.py old(): a region is this robot's when it arrives there first (straight
+        // line / announced speed, teammates' positions through this robot's transforms); nearest of its own regions
+        // first, then nearest from there, up to bundle_max; none of its own: all it can reach. Same regions, ways,
+        // speeds and volume count as the CBBA plan.
+        std::map<std::string, std::vector<int>> oldp;
+        for (int r = 0; r < n; ++r) {
+            const auto& rr = mo.res[R[r].name];
+            std::vector<int> mine, all;
+            for (std::size_t k = 0; k < rr.regions.size(); ++k) {
+                if (!std::isfinite(rr.regions[k].way_m)) continue;
+                all.push_back(int(k));
+                const Vector2d c = rr.regions[k].centre;
+                const double me = (c - at(R[r], tj).head<2>()).norm() / R[r].speed;
+                bool first = true;
+                for (int m = 0; m < n; ++m) {
+                    if (m == r) continue;
+                    Vector3d q = at(R[m], tj);
+                    Vector2d qm = (Test(r, m) * q.homogeneous()).head<2>();
+                    if ((c - qm).norm() / R[m].speed < me) first = false;
+                }
+                if (first) mine.push_back(int(k));
+            }
+            if (mine.empty()) mine = all;
+            std::vector<int> L;
+            int pr = -1;
+            while (!mine.empty() && int(L.size()) < P.bundle_max) {
+                auto it = std::min_element(mine.begin(), mine.end(), [&](int a, int b) {
+                    double da = pr < 0 ? rr.regions[a].way_m : rr.between_m[pr][a];
+                    double db = pr < 0 ? rr.regions[b].way_m : rr.between_m[pr][b];
+                    return da < db;
+                });
+                L.push_back(*it);
+                pr = *it;
+                mine.erase(it);
+            }
+            oldp[R[r].name] = L;
+        }
+        std::map<std::string, double> vo;
+        double gapo;
+        judge(mo, oldp, vo, gapo);
         o << (firstm ? "" : ",") << "\"" << mode << "\":{\"cbba_ms\":" << num(mo.cbba_ms) << ",\"cbba_msgs\":" << mo.cbba_msgs
           << ",\"cbba_settle_s\":" << num(mo.cbba_settle_s) << ",\"cbba_check\":\"" << mo.cbba_check << "\",\"gap\":" << num(gap);
         for (const auto& kv : v) o << ",\"" << kv.first << "\":" << num(kv.second);
+        o << ",\"old\":{\"gap\":" << num(gapo);
+        for (const auto& kv : vo) o << ",\"" << kv.first << "\":" << num(kv.second);
+        o << "}";
+        if (mode == "layer") o << ",\"slope\":" << slope_json;
         o << ",\"robots\":{";
         firstm = false;
         for (int r = 0; r < n; ++r) {
