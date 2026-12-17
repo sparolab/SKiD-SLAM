@@ -165,7 +165,8 @@ public:
         for (const auto& mate : fleet_) {
             if (mate == robot_)
                 continue;
-            for (const std::string name : {"keyframe", "transform", "scan_req_to_" + robot_, "scan_resp_to_" + robot_}) {
+            for (const std::string& name : std::vector<std::string>{"keyframe", "transform", "scan_req_to_" + robot_,
+                                                                 "scan_resp_to_" + robot_}) {
                 const std::string type = name == "keyframe" ? "keyframe" : name == "transform" ? "transform"
                                        : name.rfind("scan_req", 0) == 0 ? "scan_request" : "scan_response";
                 subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(

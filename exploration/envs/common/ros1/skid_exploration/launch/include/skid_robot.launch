@@ -3,7 +3,7 @@
     One robot's merge side (SKiD-SLAM++, M3_PLAN.md section 2 and interface contract), in the robot's namespace:
       skid_keyframe adapter   keyframes, InLiER tokens, InLiER++ uplink (/<robot>/commergepp/uplink, descriptors_out),
                               scans on /<robot>/skid/scan_req|scan_resp, its map stream on /<robot>/skid/map_updates
-      skid_merge              (placeholder below; M1 agent) -> /<robot>/skid/map_merge/state
+      skid_merge              per-robot merge (Commerge++ worker + SKiD back end) -> /<robot>/skid/map_merge/state
       coop_view               (skid_coop) this robot's coop view from its own merge state
     The adapter arguments are the source stack's pipeline.launch ones (8cd9999) for its "ours" condition
     (merge server commergepp_inlier): descriptor inlier, SKID_COMMERGEPP_BITS residual bits (default 4), ground
@@ -36,11 +36,13 @@
     <arg name="map_updates_topic" value="/$(arg robot)/skid/map_updates"/>
   </include>
 
-  <!-- skid_merge (M1 agent: SKiD-SLAM ros1 skidMergeNode), one per robot:
+  <!-- skid_merge (SKiD-SLAM ros1 skidMergeNode), one per robot: backend SKID_MERGE_BACKEND (default full), worker
+       interpreter SKID_COMMERGEPP_PYTHON, anchor levels from /sionna_observation/links; output under <log_dir>/skid_merge -->
   <include file="$(find skid_slam)/launch/skid_merge.launch">
-    <arg name="robot" value="$(arg robot)"/> <arg name="mates" value="$(arg mates)"/> <arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="mates" value="$(arg mates)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
   </include>
-  -->
 
   <include if="$(eval arg('coop') in ['on', 'release'])" file="$(find skid_coop)/launch/coop_view.launch">
     <arg name="robot" value="$(arg robot)"/>

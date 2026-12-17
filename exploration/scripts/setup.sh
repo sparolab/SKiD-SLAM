@@ -187,7 +187,9 @@ if [[ -n "${SSPP_WS:-}" ]]; then
   if [[ ! -d "$SSPP_WS/.catkin_tools" ]]; then
     set +u; source /opt/ros/noetic/setup.bash; set -u
     (cd "$SSPP_WS" && catkin init >/dev/null &&
-     catkin config --extend /opt/ros/noetic --cmake-args -DCMAKE_BUILD_TYPE=Release >/dev/null)
+     catkin config --extend /opt/ros/noetic --cmake-args -DCMAKE_BUILD_TYPE=Release -DSKID_BUILD_MERGE_NODE=ON \
+       -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON -DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON >/dev/null)
   fi
-  echo "Workspace ready: cd $SSPP_WS && catkin build"
+  # SKID_MERGE_NODE=ON: skid_slam depends on skid_msgs / skid_rf_sim for its skid_merge node (package.xml condition)
+  echo "Workspace ready: cd $SSPP_WS && SKID_MERGE_NODE=ON catkin build"
 fi
