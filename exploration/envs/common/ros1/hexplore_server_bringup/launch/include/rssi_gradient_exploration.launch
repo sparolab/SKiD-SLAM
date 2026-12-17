@@ -1,0 +1,65 @@
+<launch>
+  <!--
+    One robot's RSSI-gradient exploration controller (SKiD-SLAM++): Hexplore's rssi_gradient_exploration node in its
+    per-robot mode (~robot_id), one instance per robot in that robot's namespace, deciding only for that robot.
+    The parameters are Hexplore's experiment.launch ones (8cd9999), unchanged, except:
+      robot_id              this robot (instead of the fleet roster robot_ids)
+      merge_state_topic     this robot's own merge state (CommergeMapMergeState, /<robot>/skid/map_merge/state,
+                            M3_PLAN.md interface contract), in place of the fleet map evidence on /fleet/*: the
+                            pre-merge phase ends once this robot's own merge holds every robot of `team` in its own
+                            frame (the fleet controller's "verified joint map of all robots"). Until skid_merge
+                            publishes it the robot stays in its pre-merge phase.
+      team                  the configured team (HEX_ROBOT_COUNT robots)
+    Inputs: its own odometry, origin, terrain, planner topics and its own RSSI samples (/sionna_observation/links,
+    rx_id = this robot). Outputs under /<robot>/: start_exploration, final_stop, gradient_nominal_waypoint,
+    rssi_viewpoint_cue, rf_arrival_sample, gradient_only_premerge_active, rssi_anchor_estimate, rssi_gradient/*.
+  -->
+  <arg name="robot"/>
+  <arg name="log_dir"/>
+  <arg name="task_time_limit_s"/>
+  <arg name="task_distance_limit_m"/>
+  <arg name="independent_rssi" default="false"/>
+  <arg name="startup_hold_s" default="3"/>
+  <arg name="merge_state_topic" default="/$(arg robot)/skid/map_merge/state"/>
+
+  <node ns="$(arg robot)" pkg="hexplore_rf_exploration" type="rssi_gradient_exploration_node" name="rssi_gradient_exploration" output="screen" required="true">
+    <param name="enabled" value="true"/>
+    <param name="robot_id" value="$(arg robot)"/>
+    <param name="merge_state_topic" value="$(arg merge_state_topic)"/>
+    <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('HEX_ROBOT_COUNT', '3'))]))"/>
+    <param name="independent_rssi" value="$(arg independent_rssi)"/>
+    <param name="fleet_tare_rssi_mix_premerge" value="$(eval optenv('HEX_FLEET_TARE_RSSI_MIX', 'false') == 'true' and not arg('independent_rssi'))"/>
+    <param name="gradient_history_window_s" type="double" value="$(optenv HEX_GRAD_WINDOW_S 30.0)"/>
+    <param name="gradient_local_radius_m" type="double" value="$(optenv HEX_GRAD_RADIUS_M 4.0)"/>
+    <param name="gradient_noise_floor_db" type="double" value="$(optenv HEX_GRAD_NOISE_DB 1.0)"/>
+    <param name="gradient_correlation_length_m" type="double" value="$(optenv HEX_GRAD_CORR_M 1.0)"/>
+    <param name="gradient_lack_of_fit_alpha" type="double" value="$(optenv HEX_GRAD_LOF_ALPHA 0.01)"/>
+    <param name="gradient_minimum_directional_resultant" type="double" value="$(optenv HEX_GRAD_MIN_RESULTANT 0.7)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <param name="rf_source_mode" value="fixed_anchor"/>
+    <param name="rf_source_id" value="anchor_1"/>
+    <param name="gradient_input" value="rssi_history"/>
+    <param name="gradient_estimator" value="grid"/>
+    <param name="gradient_only_premerge" value="$(eval not arg('independent_rssi'))"/>
+    <param name="hexplore_wait_for_cooperative_plan" value="false"/>
+    <param name="raw_gradient_guidance" value="true"/>
+    <param name="cue_requires_identifiable" value="$(optenv HEX_CUE_REQUIRE_ID false)"/>
+    <param name="raw_gradient_score_weight" value="2.0"/>
+    <param name="rssi_viewpoint_cue_enabled" value="true"/>
+    <param name="anchor_estimate_enabled" value="$(optenv HEX_RSSI_ANCHOR_ESTIMATE false)"/>
+    <param name="rssi_viewpoint_guidance_enabled" value="false"/>
+    <param name="rssi_viewpoint_lambda_rf" value="0.5"/>
+    <param name="gradient_guidance_enabled" value="false"/>
+    <param name="moving_peer_cue_enabled" value="false"/>
+    <param name="active_observation_enabled" value="false"/>
+    <param name="official_commerge_enabled" value="$(eval not arg('independent_rssi'))"/>
+    <param name="controlled_route_enabled" value="false"/>
+    <param name="pre_overlap_guidance_only" value="false"/>
+    <param name="run_until_merged" value="false"/>
+    <param name="stop_on_first_merged_map" value="false"/>
+    <param name="startup_hold_s" value="$(arg startup_hold_s)"/>
+    <param name="controller_log_size_stop_enabled" value="false"/>
+    <param name="task_time_limit_s" value="$(arg task_time_limit_s)"/>
+    <param name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
+  </node>
+</launch>

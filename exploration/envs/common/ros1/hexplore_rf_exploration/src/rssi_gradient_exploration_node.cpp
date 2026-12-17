@@ -110,11 +110,18 @@ class GradientExplorationNode {
     descriptor_cache_per_robot_=std::size_t(std::max(1,descriptor_cache_per_robot));
     p_.param<std::string>("log_dir",log_dir_,"");
     if (log_dir_.empty()) throw std::invalid_argument("log_dir is required");
+    // SKiD-SLAM++ per-robot mode (~robot_id set): one instance per robot, deciding only for that robot, with the
+    // same logic as the fleet controller. Every fleet-wide input is replaced by this robot's own view: the roster is
+    // this robot alone (so the start readiness, the RF source check and every stop concern only it), and the
+    // post-merge transition follows this robot's own merge state (~merge_state_topic, CommergeMapMergeState,
+    // default /<robot>/skid/map_merge/state, published by its own skid_merge) instead of the server's fleet map evidence (/fleet/*). Empty = the fleet controller.
+    p_.param<std::string>("robot_id",per_robot_id_,"");
+    const std::string log_suffix=per_robot_id_.empty()?"":"_"+per_robot_id_;
     if(controls_.run_until_merged) {
       std::error_code error;std::filesystem::create_directories(log_dir_,error);
       if(error)ROS_WARN("Could not create diagnostic directory; run-until-merged will use live ROS status");
     } else std::filesystem::create_directories(log_dir_);
-    const auto log_path=std::filesystem::path(log_dir_)/"cpp_controller.jsonl";
+    const auto log_path=std::filesystem::path(log_dir_)/("cpp_controller"+log_suffix+".jsonl");
     if (std::filesystem::exists(log_path)) throw std::runtime_error("refusing existing controller log");
     log_.open(log_path);
     if (!log_ && !controls_.run_until_merged) throw std::runtime_error("cannot create controller log");
@@ -155,7 +162,12 @@ class GradientExplorationNode {
     p_.param("startup_hold_s",controls_.startup_hold_s,0.);
     p_.param("moving_peer_cue_enabled",moving_peer_cue_enabled_,false);
     p_.getParam("robot_ids",robot_ids_);
-    if(!(independent_rssi_ && robot_ids_==std::vector<std::string>{"robot1"}) &&
+    if(!per_robot_id_.empty()) {
+      if(per_robot_id_!="robot1" && per_robot_id_!="robot2" && per_robot_id_!="robot3")
+        throw std::invalid_argument("robot_id must be robot1, robot2 or robot3");
+      if(independent_rssi_) throw std::invalid_argument("per-robot mode is the merge mode, not independent RSSI");
+      robot_ids_={per_robot_id_};
+    } else if(!(independent_rssi_ && robot_ids_==std::vector<std::string>{"robot1"}) &&
        robot_ids_!=std::vector<std::string>{"robot1","robot2"} &&
        robot_ids_!=std::vector<std::string>{"robot1","robot2","robot3"})
       throw std::invalid_argument("Select robot1 for a single independent run, or the two/three-robot roster");
@@ -244,11 +256,12 @@ class GradientExplorationNode {
       throw std::invalid_argument("gradient-only premerge cannot override exploration with a controlled route");
     controlled_route_=ControlledMeasurementRoute(controlled_config_);
     n_.getParam("/run_id",run_id_);
-    events_=n_.advertise<std_msgs::String>("/rssi_gradient/events",100);
-    status_=n_.advertise<std_msgs::String>("/rssi_gradient/status",1,true);
+    const std::string events_prefix=per_robot_id_.empty()?"":"/"+per_robot_id_;
+    events_=n_.advertise<std_msgs::String>(events_prefix+"/rssi_gradient/events",100);
+    status_=n_.advertise<std_msgs::String>(events_prefix+"/rssi_gradient/status",1,true);
     // The first verified complete map fixes the registration graph for this
     // run. A latched signal also reaches a server that starts a little later.
-    if(!independent_rssi_)
+    if(!independent_rssi_ && per_robot_id_.empty())
       registration_locked_=n_.advertise<std_msgs::Bool>("/fleet/map_merge/registration_locked",1,true);
     for (const auto& id : robot_ids_) {
       auto& s=robots_[id]; s.id=id; s.frame=id+"/map";
@@ -325,7 +338,7 @@ class GradientExplorationNode {
         [this,id](const sensor_msgs::PointCloud2::ConstPtr& m){terrain(id,*m);});
       subscribe<std_msgs::Bool>("/"+id+"/energy_return_active",10,
         [this,id](const std_msgs::Bool::ConstPtr& m){robots_.at(id).energy=m->data;});
-      subscribe<CommergeDescriptor>("/"+id+"/commerge_transport/adapter/descriptors_out",50,
+      if(per_robot_id_.empty()) subscribe<CommergeDescriptor>("/"+id+"/commerge_transport/adapter/descriptors_out",50,
         [this,id](const CommergeDescriptor::ConstPtr& m){descriptor(id,*m);});
       for (const std::string name : {"local_path","global_path"})
         subscribe<nav_msgs::Path>("/"+id+"/sensor_coverage_planner/"+name,3,
@@ -359,7 +372,33 @@ class GradientExplorationNode {
     }
     subscribe<hexplore_rf_sim::SionnaLinkObservation>("/sionna_observation/links",100,
       [this](const hexplore_rf_sim::SionnaLinkObservation::ConstPtr& m){rf(*m);});
-    if(!independent_rssi_) {
+    if(!independent_rssi_ && !per_robot_id_.empty()) {
+      // This robot's own merge state (skid_merge, M3_PLAN.md interface contract) replaces the fleet map evidence:
+      // the fleet controller's "verified joint map of all robots" becomes "this robot's own merge holds every
+      // teammate of the configured team in this robot's frame, with this robot's current origin".
+      std::string topic;p_.param<std::string>("merge_state_topic",topic,"/"+per_robot_id_+"/skid/map_merge/state");
+      std::string team;p_.param<std::string>("team",team,"robot1,robot2,robot3");
+      for(std::size_t start=0;start<=team.size();) {
+        const auto end=std::min(team.find(',',start),team.size());
+        if(end>start)team_.insert(team.substr(start,end-start));
+        start=end+1;
+      }
+      if(!team_.count(per_robot_id_))throw std::invalid_argument("team must contain robot_id");
+      subscribe<CommergeMapMergeState>(topic,5,[this,topic](const CommergeMapMergeState::ConstPtr& m) {
+        if(own_merge_complete_ || terminal_)return;
+        const auto why=ownMergeHoldsTeam(*m);
+        if(!why.empty()) {
+          if(why!=last_own_merge_reason_){last_own_merge_reason_=why;Json::Value v;v["reason"]=why;emit("own_merge_state_pending",v);}
+          return;
+        }
+        own_merge_complete_=true;joint_map_seen_=true;
+        Json::Value v;v["source"]=topic;v["source_stamp_s"]=m->header.stamp.toSec();
+        v["accepted_alignment_count"]=Json::UInt64(m->accepted_alignment_count);emit("actual_joint_map",v);
+        if(controls_.gradient_only_premerge && !hexplore_gradient_retired_) enterPostMergeTare(0);
+        if(controls_.stop_on_first_merged_map)finish("native_merged_correctness_requires_posthoc_GT");
+      });
+    }
+    if(!independent_rssi_ && per_robot_id_.empty()) {
       subscribe<std_msgs::String>("/fleet/commerge_transport/server/native_sequence_state",30,
         [this](const std_msgs::String::ConstPtr& m){native(*m);});
       subscribe<CommergeScanRequest>("/fleet/commerge_transport/server/scan_requests",30,
@@ -376,7 +415,7 @@ class GradientExplorationNode {
             last_verified_cooperative_snapshot_=m->snapshot_id;
             std_msgs::Bool locked;locked.data=true;registration_locked_.publish(locked);
             v["snapshot_id"]=Json::UInt64(m->snapshot_id);emit("actual_joint_map",v);
-            if(controls_.gradient_only_premerge && !hexplore_gradient_retired_) enterPostMergeTare(*m);
+            if(controls_.gradient_only_premerge && !hexplore_gradient_retired_) enterPostMergeTare(m->snapshot_id);
             if(controls_.stop_on_first_merged_map)finish("native_merged_correctness_requires_posthoc_GT");}
           else if (hexplore_wait_for_cooperative_plan_ && fleet_ && joint_map_seen_ && !terminal_ &&
                    m->snapshot_id>last_verified_cooperative_snapshot_) {
@@ -524,7 +563,25 @@ class GradientExplorationNode {
     Json::Value data;data["travel_m"]=s.travel;
     recordIndependent(s,outcome,t,data);
   }
-  bool mergedMapVerified() const {return fleet_?fleet_->complete():policy_.complete();}
+  // Per-robot mode: does this robot's own merge state hold the whole team in its own frame?
+  std::string ownMergeHoldsTeam(const CommergeMapMergeState& m) const {
+    const auto n=m.aligned_robots.size();
+    if(m.anchor_robot!=per_robot_id_)return "anchor_is_not_this_robot";
+    if(m.pose_reference_modes.size()!=n || m.origin_epochs.size()!=n || m.origin_source_stamps.size()!=n ||
+       m.local_map_frames.size()!=n || m.transforms_common_from_local.size()!=n)return "malformed_map_relationship_rows";
+    if(!m.all_configured_robots_aligned)return "not_all_configured_robots_aligned";
+    if(std::set<std::string>(m.aligned_robots.begin(),m.aligned_robots.end())!=team_)return "aligned_robots_are_not_the_team";
+    const auto& s=robots_.at(per_robot_id_);
+    if(!s.origin_valid)return "own_origin_not_valid";
+    for(std::size_t i=0;i<n;++i) if(m.aligned_robots[i]==per_robot_id_ &&
+        (m.origin_epochs[i]!=s.origin.origin_epoch || m.origin_source_stamps[i].toSec()!=s.origin.origin_source_stamp_s ||
+         m.local_map_frames[i]!=s.frame || m.pose_reference_modes[i]!="local_origin"))return "own_origin_mismatch";
+    return {};
+  }
+  bool mergedMapVerified() const {
+    if(!per_robot_id_.empty())return own_merge_complete_;
+    return fleet_?fleet_->complete():policy_.complete();
+  }
   // No cooperative commit is connected yet. In preparation mode retain the
   // existing gradient planner after verification until a real plan is ready.
   bool mergeComplete() const {return mergedMapVerified() && (!hexplore_wait_for_cooperative_plan_ || hexplore_gradient_retired_);}
@@ -534,6 +591,7 @@ class GradientExplorationNode {
       "MERGED_COOPERATIVE_PREPARING_GRADIENT" : controls_.explorationPhase(mergeComplete());
   }
   std::string mergeEvidenceName() const {
+    if(!per_robot_id_.empty())return "own_merge_state_holds_the_team";
     return fleet_?"connected_accepted_same_origin_relations_and_actual_three_robot_joint_map":
       "accepted_registration_same_origin_relation_and_actual_two_robot_joint_map";
   }
@@ -1303,7 +1361,7 @@ class GradientExplorationNode {
     s.display_mode="CONTROLLED_"+controlled_route_.phase();
     if(!controlled_route_.driving())publish(s,s.position);
   }
-  void enterPostMergeTare(const CommergeMapDisplaySnapshot& snapshot) {
+  void enterPostMergeTare(std::uint64_t snapshot_id) {
     // Only the existing actual-map callback can invoke this transition after
     // policy_.observeMap has verified approval, origins, transforms and clouds.
     if(!controls_.gradient_only_premerge || terminal_ || !mergeComplete())return;
@@ -1314,7 +1372,7 @@ class GradientExplorationNode {
       s.display_mode="POST_MERGE_TARE";
       std_msgs::Bool active;active.data=false;s.premerge_active_publisher.publish(active);
     }
-    Json::Value v;v["snapshot_id"]=Json::UInt64(snapshot.snapshot_id);
+    Json::Value v;v["snapshot_id"]=Json::UInt64(snapshot_id);
     v["from"]="PRE_MERGE_GRADIENT_ONLY";v["to"]="POST_MERGE_TARE";
     v["online_evidence"]=mergeEvidenceName();
     v["GT_correctness_claimed"]=false;v["upstream_safety_preserved"]=true;
@@ -1625,7 +1683,8 @@ class GradientExplorationNode {
         v["robots"][s.id]["task_travel_m"]=task_start_>0?s.travel-s.task_travel_start:0.;v["robots"][s.id]["mode"]=s.display_mode;
         v["robots"][s.id]["position"]=pointValue(s.position);v["robots"][s.id]["gradient_status"]=s.direction.status;}
       std_msgs::String m;m.data=encoded(v);status_.publish(m);
-      const auto file=std::filesystem::path(log_dir_)/"cpp_controller_status.json";std::ofstream out(file.string()+".tmp");out<<m.data<<'\n';out.close();
+      const auto file=std::filesystem::path(log_dir_)/(per_robot_id_.empty()?"cpp_controller_status.json":
+                                                         "cpp_controller_status_"+per_robot_id_+".json");std::ofstream out(file.string()+".tmp");out<<m.data<<'\n';out.close();
       if(out) {
         if(controls_.run_until_merged) {
           std::error_code error;std::filesystem::rename(file.string()+".tmp",file,error);
@@ -1638,6 +1697,7 @@ class GradientExplorationNode {
   ros::Publisher events_,status_,registration_locked_;std::map<std::string,Robot> robots_;std::set<std::string> acks_;
   rssi::DirectedRssiHistory history_;am::ActiveMergePolicy policy_;am::DescriptorCache descriptors_;std::size_t descriptor_cache_per_robot_=4096;
   std::vector<std::string> robot_ids_{"robot1","robot2"};
+  std::string per_robot_id_,last_own_merge_reason_;bool own_merge_complete_{false};std::set<std::string> team_;
   std::unique_ptr<am::FleetMergeEvidence> fleet_;
   rssi::GradientConfig gradient_config_;
   bool moving_peer_cue_enabled_{false};

@@ -48,6 +48,11 @@
          reaches the hold level once (HEX_RSSI_GUIDE_UNTIL_TEAM_JOINED; false: guidance ends at the join) -->
     <param name="guide_until_team_joined" value="$(optenv HEX_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
     <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('HEX_ROBOT_COUNT', '3'))]))"/>
+    <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
+         (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
+    <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>
+    <remap if="$(eval arg('robot') != 'robot2')" from="/robot2/coop/joined" to="/$(arg robot)/skid/mates/robot2/joined"/>
+    <remap if="$(eval arg('robot') != 'robot3')" from="/robot3/coop/joined" to="/$(arg robot)/skid/mates/robot3/joined"/>
     <remap unless="$(eval arg('pose_topic') == '')" from="/$(arg robot)/state_estimation" to="$(arg pose_topic)"/>
     <remap unless="$(eval arg('arrival_sample_topic') == '')" from="/$(arg robot)/rf_arrival_sample" to="$(arg arrival_sample_topic)"/>
   </node>

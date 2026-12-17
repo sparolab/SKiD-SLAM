@@ -150,6 +150,11 @@
     <!-- as in gbplanner_rssi.launch: guidance after the join while a teammate is not joined -->
     <param name="guide_until_team_joined" value="$(optenv HEX_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
     <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('HEX_ROBOT_COUNT', '3'))]))"/>
+    <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
+         (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
+    <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>
+    <remap if="$(eval arg('robot') != 'robot2')" from="/robot2/coop/joined" to="/$(arg robot)/skid/mates/robot2/joined"/>
+    <remap if="$(eval arg('robot') != 'robot3')" from="/robot3/coop/joined" to="/$(arg robot)/skid/mates/robot3/joined"/>
   </node>
   <node pkg="hexplore_server_bringup" type="gbplanner_elevation_map.py" name="gbplanner_elevation_map" output="screen" required="true">
     <rosparam command="load" file="$(arg config_folder)/hexplore_bridge.yaml"/>
