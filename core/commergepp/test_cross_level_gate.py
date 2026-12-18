@@ -123,6 +123,7 @@ def test_gate_off_and_unset_pass_everything():
         w.srv._hypothesis(level)
         assert w.srv.seen == [tilted, level] and w.level_rejected == 0
         assert not any(e["event"] == "level_rejected" for e in events(out))
+        assert abs(w.hypothesis(tilted)["tilt_deg"] - 2.72) < 0.01 and abs(w.hypothesis(level)["tilt_deg"] - 0.14) < 0.01
 
 
 def test_bad_value_stops_the_worker():

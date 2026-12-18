@@ -204,11 +204,12 @@ class Worker:
                          source_robot_id=self.id[c.rb], target_keyframe_id=int(c.a), source_keyframe_id=int(c.b),
                          fit=float(c.score), T=rows(c.T), X_target=rows(c.X_a), X_source=rows(c.X_b),
                          guided=bool(getattr(c, "guided", False)), stage="after_join" if both else "before_join",
+                         tilt_deg=round(tilt_deg(c.H), 3),
                          source=getattr(c, "source", "guided" if getattr(c, "guided", False) else "region"))
                 super()._hypothesis(c)
                 if both:     # gated against the worker's graph at once
                     self.say("cross_verdict", stamp=float(this.now), cross_id=c.cross_id, accepted=bool(c.accepted),
-                             gate="graph_chi2")
+                             gate="graph_chi2", tilt_deg=round(tilt_deg(c.H), 3))
                 else:
                     self.pending.append(c)
                 still = []
@@ -217,7 +218,7 @@ class Worker:
                     pool = pair.pool if pair is not None else []
                     if d.accepted or not any(x is d for x in pool):
                         self.say("cross_verdict", stamp=float(this.now), cross_id=d.cross_id, accepted=bool(d.accepted),
-                                 gate="join_clique")
+                                 gate="join_clique", tilt_deg=round(tilt_deg(d.H), 3))
                     else:
                         still.append(d)
                 self.pending = still
@@ -383,7 +384,8 @@ class Worker:
                    source_keyframe_id=int(c.b), fit=float(c.score), hypothesis=bool(c.score >= self.srv.threshold),
                    accepted=bool(c.accepted), source=getattr(c, "source", "guided" if getattr(c, "guided", False) else "region"),
                    T=rows(c.H), keyframes=list(getattr(c, "keyframes", (0, 0))),
-                   keypoints=list(getattr(c, "keypoints", (0, 0))))
+                   keypoints=list(getattr(c, "keypoints", (0, 0))),
+                   tilt_deg=round(tilt_deg(c.H), 3))   # logging only, gate on or off: the tilt margin per pair
         if getattr(c, "rssi_rejected", False):          # fit enough, but the anchor's levels exclude it: not in the pool
             out.update(hypothesis=False, rssi_rejected=True)
         if getattr(c, "level_rejected", False):         # SKID_CROSS_LEVEL_GATE: tilted, not in the pool
