@@ -1,0 +1,207 @@
+diff --git a/gbplanner/include/gbplanner/coop_team.h b/gbplanner/include/gbplanner/coop_team.h
+index 1bf8e0b..c3c3bee 100644
+--- a/gbplanner/include/gbplanner/coop_team.h
++++ b/gbplanner/include/gbplanner/coop_team.h
+@@ -494,6 +494,31 @@ inline RouteChoice ChooseByRoute(double rx, double ry, double tx, double ty, con
+   return c;
+ }
+ 
++// Gate fallback (PlanningParams/coop_gate_fallback, SKID_COOP_GATE_FALLBACK; default false = the behaviour before).
++// When the gate refused the coop target in this round and the planner takes its own global step, that step goes to
++// the stored frontier with the shortest route + straight remainder to the target, among the reachable ones (finite
++// route_m); before, it went to the planner's own best frontier, which could be a teammate's far from the target (final
++// run GY0ilI, robot1: 91 s west while its target lay 14 m east). A dead end is left to the coop node's no_progress.
++// Not refused, the option off, or no reachable frontier: fire false (the planner's own choice).
++inline RouteChoice NearestFrontierByRoute(bool enabled, bool refused, double tx, double ty,
++                                          const std::vector<RoutePlace>& frontiers) {
++  RouteChoice c;
++  if (!enabled || !refused) return c;
++  double best_total = std::numeric_limits<double>::infinity();
++  for (const auto& p : frontiers) {
++    if (!std::isfinite(p.route_m)) continue;
++    const double rem = std::hypot(p.x - tx, p.y - ty);
++    const double total = p.route_m + rem;
++    if (total >= best_total) continue;
++    best_total = total;
++    c.fire = true;
++    c.id = p.id;
++    c.remaining_m = rem;
++    c.route_m = p.route_m;
++  }
++  return c;
++}
++
+ }  // namespace coop_team
+ 
+ #endif  // GBPLANNER_COOP_TEAM_H_
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 2835b97..61d8922 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -547,12 +547,18 @@ class Rrg {
+   void coopAssignCallback(const sensor_msgs::PointCloud2& msg);
+   bool coopTargetPending();
+   void coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
++  void coopGateFallback(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+   bool coop_cbba_ = false;
+   bool coop_forced_now_ = false;       // this global step goes to the coop target's vertex
+   bool coop_route_gate_ = false;       // PlanningParams/coop_route_gate: route length instead of straight line
+   double coop_route_detour_ = 2.0;     // route + remainder at most this x the robot's straight distance
+   double coop_skip_logged_ = -1e9;     // last "coop_target_skip" line (sim s)
+   int coop_target_vertex_ = -1, coop_target_steps_ = 0;
++  // PlanningParams/coop_gate_fallback (SKID_COOP_GATE_FALLBACK, default false): when the gate refused the coop target
++  // in this round (coop_gate_refused_), the planner's own global step goes to the stored frontier with the shortest
++  // route + straight remainder to the target (coop_team::NearestFrontierByRoute), coop_fallback_vertex_.
++  bool coop_gate_fallback_ = false, coop_gate_refused_ = false;
++  int coop_fallback_vertex_ = -1;
+   coop_team::CoopTarget coop_target_;
+   std::vector<coop_team::AssignedRegion> coop_assign_;
+   ros::Subscriber coop_target_sub_, coop_assign_sub_;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 4846b77..a31660f 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -2474,6 +2474,7 @@ void Rrg::correctYaw() {
+ Rrg::GraphStatus Rrg::evaluateGraph() {
+   if (!coop_enable_ || planning_params_.only_opening_traversal) return coopEvaluateGraph();
+   coop_forced_now_ = false;
++  coop_gate_refused_ = false;
+   // First what is new to the team (rules 1 and 2).
+   const int low_before = num_low_gain_iters_;
+   const bool trig_before = auto_global_planner_trig_;
+@@ -4129,6 +4130,8 @@ bool Rrg::loadParams(bool shared_params) {
+   coop_cbba_ = coop_cbba_ && coop_enable_;   // the region agreement works inside the cooperative stage only
+   if (!ros::param::get(rssi_ns + "/coop_route_gate", coop_route_gate_)) coop_route_gate_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
++  if (!ros::param::get(rssi_ns + "/coop_gate_fallback", coop_gate_fallback_)) coop_gate_fallback_ = false;
++  coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
+   if (!ros::param::get(rssi_ns + "/coop_cell_m", coop_cell_)) coop_cell_ = -1.0;
+   if (!ros::param::get(rssi_ns + "/coop_period_s", coop_period_s_)) coop_period_s_ = 2.0;
+   if (!ros::param::get(rssi_ns + "/coop_pose_timeout_s", coop_pose_timeout_s_)) coop_pose_timeout_s_ = -1.0;
+@@ -9134,6 +9137,7 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+     if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
+     if (coop_enable_) exp_gain *= coopFrontierFactor(f);
+     if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
++    else if (coop_fallback_vertex_ >= 0) exp_gain = (f->id == coop_fallback_vertex_) ? 1.0 : 0.0;
+     frontier_exp_gain[f->id] = exp_gain;
+     if (exp_gain > best_gain) {
+       best_gain = exp_gain;
+@@ -9537,6 +9541,7 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+       if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
+     if (coop_enable_) exp_gain *= coopFrontierFactor(f);
+     if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
++    else if (coop_fallback_vertex_ >= 0) exp_gain = (f->id == coop_fallback_vertex_) ? 1.0 : 0.0;
+       frontier_exp_gain[f->id] = exp_gain;
+       if (exp_gain > best_gain) {
+         best_gain = exp_gain;
+@@ -10146,6 +10151,7 @@ bool Rrg::coopTargetPending() {
+     for (const auto& item : global_graph_->vertices_map_)
+       if (item.second) xy.emplace_back(item.second->state[0], item.second->state[1]);
+     fire = t.CloserPlace(current_state_[0], current_state_[1], xy, step);
++    coop_gate_refused_ = !fire;
+     if (fire || now - coop_skip_logged_ < 5.0) return fire;   // routes are computed below only for the log
+   }
+   // the vertices with their route from the robot (graph distance from the vertex nearest the robot; read only)
+@@ -10174,6 +10180,7 @@ bool Rrg::coopTargetPending() {
+   const coop_team::RouteChoice ch =
+       coop_team::ChooseByRoute(current_state_[0], current_state_[1], t.x, t.y, places, step, coop_route_detour_);
+   if (coop_route_gate_) fire = ch.fire;
++  coop_gate_refused_ = !fire;   // the coop target is fresh and the gate refused it (coop_gate_fallback)
+   const double route_ms = route_timer.endTimer();
+   // logging only: why the step did not fire (every 5 s at most), with either gate
+   if (!fire && now - coop_skip_logged_ >= 5.0) {
+@@ -10194,8 +10201,54 @@ bool Rrg::coopTargetPending() {
+   return fire;
+ }
+ 
++// coop_gate_fallback: the gate refused the coop target in this round and the planner takes its own global step; the
++// step goes to the stored frontier nearest the target by route + straight remainder (coop_team::NearestFrontierByRoute).
++void Rrg::coopGateFallback(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
++  coop_team::CoopTarget t;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    t = coop_target_;
++  }
++  const double now = ros::Time::now().toSec();
++  if (!t.Fresh(now) || !from_robot.status) return;
++  std::vector<coop_team::RoutePlace> frontiers;
++  for (const Vertex* f : candidates) {
++    if (!f || f->type != VertexType::kFrontier || from_robot.distance_map.count(f->id) == 0) continue;
++    const double route = from_robot.distance_map.at(f->id);
++    coop_team::RoutePlace p;
++    p.id = f->id;
++    p.x = f->state[0];
++    p.y = f->state[1];
++    if (std::isfinite(route) && route < 1e6) p.route_m = route;
++    frontiers.push_back(p);
++  }
++  const coop_team::RouteChoice ch = coop_team::NearestFrontierByRoute(true, true, t.x, t.y, frontiers);
++  char text[300];
++  if (ch.fire) {
++    coop_fallback_vertex_ = ch.id;
++    const Vertex* v = global_graph_->getVertex(ch.id);
++    std::snprintf(text, sizeof(text),
++                  "{\"event\":\"gate_refused_fallback\",\"stamp_s\":%.2f,\"target\":[%.2f,%.2f],\"frontier\":%d,"
++                  "\"frontier_xy\":[%.2f,%.2f],\"route_m\":%.1f,\"remaining_m\":%.1f,\"route_to_target_m\":%.1f,"
++                  "\"frontiers\":%zu}",
++                  now, t.x, t.y, ch.id, v ? v->state[0] : 0.0, v ? v->state[1] : 0.0, ch.route_m, ch.remaining_m,
++                  ch.route_m + ch.remaining_m, frontiers.size());
++  } else {
++    std::snprintf(text, sizeof(text),
++                  "{\"event\":\"gate_refused_fallback\",\"stamp_s\":%.2f,\"target\":[%.2f,%.2f],\"frontier\":-1,"
++                  "\"frontiers\":%zu}", now, t.x, t.y, frontiers.size());
++  }
++  std_msgs::String out;
++  out.data = text;
++  coop_status_pub_.publish(out);
++}
++
+ void Rrg::coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
+-  if (!coop_forced_now_) return;
++  coop_fallback_vertex_ = -1;
++  if (!coop_forced_now_) {
++    if (coop_gate_fallback_ && coop_gate_refused_ && !(rssi_enable_ && rssi_forced_now_)) coopGateFallback(candidates, from_robot);
++    return;
++  }
+   coop_team::CoopTarget t;
+   {
+     std::lock_guard<std::mutex> lock(coop_mutex_);
+diff --git a/gbplanner/test/test_coop_team.cpp b/gbplanner/test/test_coop_team.cpp
+index 93aae78..c0d58e4 100644
+--- a/gbplanner/test/test_coop_team.cpp
++++ b/gbplanner/test/test_coop_team.cpp
+@@ -528,3 +528,34 @@ TEST(CoopTeam, RouteGateNothingCloserIsLocalPlanning) {
+   EXPECT_NEAR(c.nearest_gain_m, 5.0, 1e-9);
+   EXPECT_NEAR(c.own_m, 40.0, 1e-9);
+ }
++
++// Gate fallback (coop_gate_fallback). The GY0ilI robot1 case: robot at (0.7, 38.4), coop target (13.8, 33.4), the
++// gate refused it (no vertex a full step closer); the planner's own choice was a teammate's frontier 40 m west.
++namespace {
++std::vector<coop_team::RoutePlace> FallbackFrontiers() {
++  std::vector<coop_team::RoutePlace> F(4);
++  F[0].id = 10; F[0].x = -40.8; F[0].y = 17.9; F[0].route_m = 48;    // the planner's own pick (west)
++  F[1].id = 11; F[1].x = 6.0;   F[1].y = 35.0; F[1].route_m = 9;     // east, short route
++  F[2].id = 12; F[2].x = 12.0;  F[2].y = 33.0; F[2].route_m = 40;    // straight-closest, long way round
++  F[3].id = 13; F[3].x = 13.5;  F[3].y = 33.4;                        // closest of all, unreachable (route inf)
++  return F;
++}
++}  // namespace
++
++TEST(CoopTeam, GateFallbackChoosesTheFrontierNearestByRoute) {
++  const coop_team::RouteChoice c = coop_team::NearestFrontierByRoute(true, true, 13.8, 33.4, FallbackFrontiers());
++  ASSERT_TRUE(c.fire);
++  EXPECT_EQ(c.id, 11) << "9 + 8.0 < 40 + 1.8; the unreachable one is skipped";
++  EXPECT_NEAR(c.route_m, 9.0, 1e-9);
++  EXPECT_NEAR(c.remaining_m, std::hypot(6.0 - 13.8, 35.0 - 33.4), 1e-9);
++}
++
++TEST(CoopTeam, GateFallbackWithoutARefusalIsUnchanged) {
++  EXPECT_FALSE(coop_team::NearestFrontierByRoute(true, false, 13.8, 33.4, FallbackFrontiers()).fire)
++      << "gate did not refuse: the planner's own choice";
++  EXPECT_FALSE(coop_team::NearestFrontierByRoute(false, true, 13.8, 33.4, FallbackFrontiers()).fire)
++      << "option off: the behaviour before";
++  std::vector<coop_team::RoutePlace> none(1);
++  none[0].id = 13; none[0].x = 13.5; none[0].y = 33.4;
++  EXPECT_FALSE(coop_team::NearestFrontierByRoute(true, true, 13.8, 33.4, none).fire) << "no reachable frontier";
++}
