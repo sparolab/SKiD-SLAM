@@ -87,6 +87,7 @@ endif()
 catkin_install_python(PROGRAMS
   scripts/art_nav_adapter.py
   scripts/art_nav_core.py
+  scripts/coop_assign_restart.py
   scripts/gbplanner_elevation_map.py
   scripts/gbplanner_robot_bridge.py
   scripts/gbplanner_travel_fill.py

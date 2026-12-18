@@ -57,6 +57,7 @@ import math
 import os
 import threading
 
+from coop_assign_restart import CoopAssignRestart
 import rospy
 from geometry_msgs.msg import Point32, PointStamped, PolygonStamped, TransformStamped
 from nav_msgs.msg import Odometry
@@ -538,6 +539,10 @@ class Bridge:
         rospy.Subscriber(ns + '/rf_arrival_retreat', PointStamped, self.on_retreat, queue_size=1)
         if self.hold_on_arrival:
             rospy.Subscriber(ns + '/rf_arrival_hold', Bool, self.on_arrival_hold, queue_size=1)
+        # SKID_COOP_AGREED_REGION: restart the planner on a new coop assignment (coop_assign_restart.py)
+        self.coop_restart = CoopAssignRestart() if rospy.get_param('~restart_on_coop_assign', False) else None
+        if self.coop_restart is not None:
+            rospy.Subscriber(ns + '/coop/assigned', String, self.on_coop_assigned, queue_size=5)
         self.feedback_pub = None
         if self.verification is not None:
             self.feedback_pub = rospy.Publisher(ns + '/merge_verification/feedback', String, queue_size=5)
@@ -587,6 +592,10 @@ class Bridge:
         if msg.data and not self.released:
             self.released = True
             self.event('released_by_controller')
+
+    def on_coop_assigned(self, msg):
+        with self.lock:
+            self.coop_restart.assigned(msg.data)
 
     def on_retreat(self, msg):
         self.retreat = (msg.point.x, msg.point.y, msg.point.z, rospy.Time.now())
@@ -822,6 +831,16 @@ class Bridge:
             if self.released and (now - first).to_sec() >= self.start_delay and not self.advancing(now, pose):
                 self.start_planner(now)
             return
+        if self.coop_restart is not None:
+            retreat = self.retreat
+            with self.lock:
+                blocked = self.arrival_hold or (self.verification is not None and self.verification.active) or (
+                    retreat is not None and (now - retreat[3]).to_sec() <= 1.0)
+                due = self.coop_restart.due(now.to_sec(), blocked)
+            if due:
+                self.event('coop_assigned_restart', key=self.coop_restart.last_key)
+                self.restart_planner()
+                return
         # RSSI arrival: the return to the arrival point replaces the planner's path, as TARE's own waypoint does.
         retreat = self.retreat
         if retreat is not None and (now - retreat[3]).to_sec() <= 1.0:

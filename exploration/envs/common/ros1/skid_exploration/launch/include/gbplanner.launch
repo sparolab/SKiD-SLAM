@@ -152,6 +152,9 @@
     <param name="way_back_robots" type="str" value="$(optenv SKID_GB_WAY_BACK all)"/>
     <!-- SKID_ART_GOAL_FIX=on|off (default off = the behaviour before): report a goal ART refused also while the ART
          adapter holds a place closed after a stuck event (gbplanner_robot_bridge.refused_goal_rectangle) -->
+    <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
+         coop_assign_restart.py), so the next path heads for the new region at once -->
+    <param name="restart_on_coop_assign" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
     <param name="report_refused_while_closed" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
     <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>
