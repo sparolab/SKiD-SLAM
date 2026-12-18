@@ -80,6 +80,25 @@ struct Params
                                        // guided check 15 s: the registration's time at a meeting)
     double heard_s = 3.0;              // a teammate is in range while one of its messages is at most this old (three
                                        // coop_auction heartbeats)
+    // Meeting rules R1-R4 (run 12 plan item 9; each its own switch, default off = the behaviour before):
+    // R1 meet_ways_only (SKID_MEET_WAYS_ONLY): a bundle is possible when its ways (to and between its regions) + the
+    //    way back to P + meet_margin_s fit in the time left; the predicted mapping time (gain / rate, over-predicted)
+    //    no longer counts there. The value still discounts by it, so big regions still rank first.
+    // R2 meet_timebox (SKID_MEET_TIMEBOX): the robot goes to P only at its latest departure (t_meet - way to P / speed
+    //    - meet_margin_s), leaving an unfinished region then; an empty bundle no longer sends it to P ("no_region").
+    // R3 meet_refill (SKID_MEET_REFILL): apart and not yet going to P, a robot with no assignment for 2 x
+    //    start_after_s starts a round itself (an idle round under the meeting: the round's deadline keeps only
+    //    regions it can still do); its map need not have grown, at most one per meet_refill_period_s then.
+    // R4 meet_window (SKID_MEET_WINDOW): arriving within near_region_m of P counts only from t_meet - meet_window_s
+    //    on (before that the robot stays apart and keeps bidding); while gathering, a robot whose way to P is beyond
+    //    match_radius_m is steered back to P (it does not leave the gathering while the next meeting is agreed: it
+    //    would drop the agreement's messages and could take the default while the others take the COMMIT).
+    bool meet_ways_only = false;
+    bool meet_timebox = false;
+    bool meet_refill = false;
+    double meet_refill_period_s = 30.0;
+    bool meet_window = false;
+    double meet_window_s = 60.0;       // = meet_margin_s: a robot that leaves at its latest departure arrives then
     bool meetOn() const { return meet_mode != "off"; }
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped

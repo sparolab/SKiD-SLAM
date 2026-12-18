@@ -68,6 +68,12 @@ SteerOutput Steer::step(const SteerInput& in)
         }
         go_p_ = go_due_ = false;
         if (in.meet_goal) { o.target = true; o.target_xy = in.meet_goal_xy; }
+        else if (P_.meet_window && std::isfinite(in.meet_way_m) && in.meet_way_m > P_.match_radius_m) {
+            // R4: gathering but wandered off (the planner's own steps): back toward P, not out of the gathering
+            o.target = true;
+            o.target_xy = in.meet_ahead;
+            if (!pulled_) { pulled_ = true; o.events.push_back("gather_pull_back"); }
+        } else pulled_ = false;
         return o;
     }
     gathering_ = false;
@@ -83,7 +89,7 @@ SteerOutput Steer::step(const SteerInput& in)
             const double back = in.meet_way_m / std::max(0.05, in.speed_mps);
             std::string why;
             if (in.now + back + P_.meet_margin_s >= in.t_meet) why = "deadline";
-            else if (in.no_region_s >= 2 * P_.start_after_s) why = "no_region";
+            else if (!P_.meet_timebox && in.no_region_s >= 2 * P_.start_after_s) why = "no_region";  // R2: not then
             if (!why.empty()) {
                 go_p_ = true;
                 go_due_ = why == "deadline";
@@ -231,14 +237,16 @@ SteerOutput Steer::step(const SteerInput& in)
     return o;
 }
 
-bool IdleRound::due(double now, bool assigned, std::size_t map_size, double last_round_t)
+bool IdleRound::due(double now, bool assigned, std::size_t map_size, double last_round_t, bool meet_time_left)
 {
     if (assigned) { idle_since_ = -1; return false; }
     if (idle_since_ < 0) idle_since_ = now;
-    if (!P_.idle_round) return false;
+    const bool refill = P_.meet_refill && meet_time_left;  // R3: apart, not going to P yet
+    if (!P_.idle_round && !refill) return false;
     const double since_round = now - std::max(last_round_t, round_t_);
     if (now - idle_since_ < 2 * P_.start_after_s) return false;   // the steer's no_region time
-    if (map_size <= map_at_round_) return false;                   // nothing new to bid on
+    if (map_size <= map_at_round_ && !(refill && now - last_fired_ >= P_.meet_refill_period_s))
+        return false;                                              // nothing new to bid on (R3: or the period)
     if (now - last_fired_ < P_.start_after_s || since_round < P_.start_after_s) return false;  // rate limit
     last_fired_ = now;
     return true;

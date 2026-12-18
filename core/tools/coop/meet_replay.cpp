@@ -161,6 +161,8 @@ struct Robot
     std::shared_ptr<BundleValue> value;
     double plan_t = -1e9, last_target_t = 0, mapping_since = -1;
     std::string mapping_key;
+    std::map<std::string, double> seen_by_key;  // seen volume per region key (mapping time x own rate, <= gain)
+    double seen_m3 = 0;
     std::vector<Vector3d> track;  // world
     std::vector<Vector2d> trail;  // own frame: where it drove (every 0.4 m), to back off when no way to P is planned
 };
@@ -178,6 +180,12 @@ int main(int argc, char** argv)
     Params P;
     P.meet_mode = "periodic";
     if (const char* e = std::getenv("SKID_COOP_IDLE_ROUND")) P.idle_round = std::string(e) == "on";
+    // meeting rules R1-R4 (params.hpp), as the node reads them
+    auto on = [](const char* v) { const char* e = std::getenv(v); return e && std::string(e) == "on"; };
+    P.meet_ways_only = on("SKID_MEET_WAYS_ONLY");
+    P.meet_timebox = on("SKID_MEET_TIMEBOX");
+    P.meet_refill = on("SKID_MEET_REFILL");
+    P.meet_window = on("SKID_MEET_WINDOW");
     if (argc > 5) P.max_gap_s = std::atof(argv[5]);
     const double duration = argc > 6 ? std::atof(argv[6]) : 900.0;
     const double threshold = argc > 7 ? std::atof(argv[7]) : -70.0;
@@ -270,7 +278,10 @@ int main(int argc, char** argv)
         for (const auto& k : su) { out << (first ? "" : ",") << "[" << k.first << "," << k.second << "]"; first = false; }
         out << "]}\n";
     }
-    out << "{\"type\":\"setup\",\"tj\":" << num(tj) << ",\"idle_round\":" << (P.idle_round ? "true" : "false") << ",\"max_gap_s\":" << num(P.max_gap_s) << ",\"meet_wait_s\":"
+    out << "{\"type\":\"setup\",\"tj\":" << num(tj) << ",\"idle_round\":" << (P.idle_round ? "true" : "false")
+        << ",\"rules\":{\"ways_only\":" << P.meet_ways_only << ",\"timebox\":" << P.meet_timebox << ",\"refill\":"
+        << P.meet_refill << ",\"window\":" << P.meet_window << ",\"window_s\":" << num(P.meet_window_s)
+        << ",\"refill_period_s\":" << num(P.meet_refill_period_s) << "},\"near_region_m\":" << num(P.near_region_m) << ",\"max_gap_s\":" << num(P.max_gap_s) << ",\"meet_wait_s\":"
         << num(P.meet_wait_s) << ",\"meet_margin_s\":" << num(P.meet_margin_s) << ",\"threshold_dbm\":" << num(threshold)
         << ",\"duration_s\":" << num(duration) << ",\"robots\":[";
     for (int r = 0; r < n; ++r)
@@ -499,7 +510,9 @@ int main(int argc, char** argv)
                 event(r, "steer", s.str());
             }
             if (o.give_back) x.agent->trigger(now, o.reason);
-            else if (x.idle.due(now, bool(t), done.size(), -kInf)) {
+            else if (x.idle.due(now, bool(t), done.size(), -kInf,
+                                x.meet->phase() == Meeting::Phase::kApart && x.meet->record().valid() &&
+                                    !x.steer.goingToP())) {
                 event(r, "idle_round", "{\"idle_s\":" + num(x.idle.idleS(now)) + ",\"done\":" + std::to_string(done.size()) + "}");
                 x.agent->trigger(now, "idle");
             }
@@ -528,6 +541,11 @@ int main(int argc, char** argv)
                     // at the region: mapping for gain / rate, then it is done for the team
                     mode = "mapping";
                     if (x.mapping_since < 0 || x.mapping_key != in.key) { x.mapping_since = now; x.mapping_key = in.key; }
+                    // seen volume: own rate while mapping, at most the region's gain (counted once per region key)
+                    double& sk = x.seen_by_key[in.key];
+                    const double add = std::min(I[r].rate * dt, std::max(0.0, in.gain_m3 - sk));
+                    sk += add;
+                    x.seen_m3 += add;
                     if (now - x.mapping_since >= in.gain_m3 / std::max(1.0, I[r].rate)) {
                         done.push_back(apply(I[r].Ttrue, x.fresh_res->regions[fr].centre));
                         event(r, "region_done", "{\"key\":\"" + in.key + "\",\"centre\":" + xy(done.back()) + "}");
@@ -581,7 +599,8 @@ int main(int argc, char** argv)
                     << (x.meet->record().valid() ? xy(apply(I[r].Ttrue, x.meet->record().P.head<2>())) : "null")
                     << ",\"going\":" << (x.steer.goingToP() ? 1 : 0) << ",\"slack\":"
                     << num(x.meet->record().valid() && x.value && x.value->hasDeadline() ? x.meet->record().t_meet - now - ret : kInf)
-                    << ",\"in_range\":" << x.meet->inRange(now).size() << "}\n";
+                    << ",\"in_range\":" << x.meet->inRange(now).size() << ",\"seen_m3\":" << num(x.seen_m3)
+                    << ",\"regions_held\":" << x.seen_by_key.size() << "}\n";
             }
         }
     }

@@ -153,6 +153,11 @@ public:
         if (P_.meet_mode != "off" && P_.meet_mode != "periodic")
             throw std::runtime_error("coop_node: ~meet_mode must be off or periodic, not " + P_.meet_mode);
         P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
+        // meeting rules R1-R4 (params.hpp; SKID_MEET_WAYS_ONLY / _TIMEBOX / _REFILL / _WINDOW, default off)
+        P_.meet_ways_only = pn_.param("meet_ways_only", false);
+        P_.meet_timebox = pn_.param("meet_timebox", false);
+        P_.meet_refill = pn_.param("meet_refill", false);
+        P_.meet_window = pn_.param("meet_window", false);
         steer_ = Steer(P_);
         idle_ = IdleRound(P_);
         layer_ = TerrainLayer(P_);
@@ -210,7 +215,12 @@ public:
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
                          ",\"idle_round\":" + (P_.idle_round ? "true" : "false") + ",\"meet_mode\":\"" +
                          P_.meet_mode + "\",\"max_gap_s\":" + num(P_.max_gap_s) + ",\"meet_wait_s\":" +
-                         num(P_.meet_wait_s) + ",\"meet_margin_s\":" + num(P_.meet_margin_s) + "}");
+                         num(P_.meet_wait_s) + ",\"meet_margin_s\":" + num(P_.meet_margin_s) +
+                         ",\"meet_ways_only\":" + (P_.meet_ways_only ? "true" : "false") +
+                         ",\"meet_timebox\":" + (P_.meet_timebox ? "true" : "false") +
+                         ",\"meet_refill\":" + (P_.meet_refill ? "true" : "false") +
+                         ",\"meet_window\":" + (P_.meet_window ? "true" : "false") +
+                         ",\"meet_window_s\":" + num(P_.meet_window_s) + "}");
     }
 
 private:
@@ -645,7 +655,9 @@ private:
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
         if (o.give_back) agent_->trigger(now, o.reason);
-        else if (idle_.due(now, t.has_value(), own_cells_.size(), -std::numeric_limits<double>::infinity())) {
+        else if (idle_.due(now, t.has_value(), own_cells_.size(), -std::numeric_limits<double>::infinity(),
+                           meet_ && meet_->phase() == Meeting::Phase::kApart && meet_->record().valid() &&
+                               !steer_.goingToP())) {  // R3 meet_refill: time left before the meeting
             event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
                                     std::to_string(own_cells_.size()) + "}");
             agent_->trigger(now, "idle");

@@ -56,6 +56,10 @@
 #                    now + SKID_MEET_MAX_GAP_S, default 360 s) at each meeting; bundles must be back at P by t_meet.
 #                    Meant with SKID_RELAY_LINK_MODE=rssi; keep SKID_ROBOT_GRAPH_NOISE=marginal to log the transform
 #                    covariance (skid_merge log) for the later uncertainty rule
+# SKID_MEET_WAYS_ONLY / SKID_MEET_TIMEBOX / SKID_MEET_REFILL / SKID_MEET_WINDOW=on|off  (default off; need
+#                    SKID_MEET=periodic) meeting rules R1-R4 (core params.hpp): R1 bundle feasibility by ways only (no
+#                    predicted mapping time); R2 go to P only at the latest departure; R3 no assignment with time left
+#                    starts a round; R4 arrival counts from t_meet - 60 s, a gathering robot far from P is steered back
 # SKID_LIO_BACKEND=gt  required: use Gazebo ground truth for all robot odometry
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
@@ -460,6 +464,15 @@ case "${SKID_MEET:=off}" in
     fi ;;
   *) echo 'SKID_MEET must be off or periodic.' >&2; exit 2 ;;
 esac
+# meeting rules R1-R4 (on|off, default off; need SKID_MEET=periodic)
+for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW; do
+  val="${!v:-off}"
+  case "$val" in
+    off) export "$v=off" ;;
+    on) [ "$SKID_MEET" = periodic ] || { echo "$v=on needs SKID_MEET=periodic." >&2; exit 2; }; export "$v=on" ;;
+    *) echo "$v must be on or off." >&2; exit 2 ;;
+  esac
+done
 case "${SKID_WHOLE_TEAM_RENDEZVOUS:-false}" in
   false) ;;
   true)

@@ -86,6 +86,15 @@
          since the last round starts a CBBA round itself, at most one per start_after_s (coop/params.hpp) -->
     <param name="idle_round" value="$(eval optenv('SKID_COOP_IDLE_ROUND', 'off') == 'on')"/>
     <param name="max_gap_s" type="double" value="$(optenv SKID_MEET_MAX_GAP_S 360)"/>
+    <!-- Meeting rules (run 12 plan item 9; each on|off, default off = the behaviour before; params.hpp):
+         SKID_MEET_WAYS_ONLY  R1 a bundle is possible when its ways + the way back to P + the margin fit (no mapping time)
+         SKID_MEET_TIMEBOX    R2 go to P only at the latest departure (not when the bundle is empty)
+         SKID_MEET_REFILL     R3 no assignment and time left: start a round (idle round under the meeting)
+         SKID_MEET_WINDOW     R4 arrival counts from t_meet - 60 s; a gathering robot far from P is steered back -->
+    <param name="meet_ways_only" value="$(eval optenv('SKID_MEET_WAYS_ONLY', 'off') == 'on')"/>
+    <param name="meet_timebox" value="$(eval optenv('SKID_MEET_TIMEBOX', 'off') == 'on')"/>
+    <param name="meet_refill" value="$(eval optenv('SKID_MEET_REFILL', 'off') == 'on')"/>
+    <param name="meet_window" value="$(eval optenv('SKID_MEET_WINDOW', 'off') == 'on')"/>
   </node>
 
   <!-- SKID_COOP_MAPDUMP=off|on (default off; diagnosis): the map input (sensor_scan within 5 m, with its pose) of the

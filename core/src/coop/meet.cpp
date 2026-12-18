@@ -206,7 +206,9 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
         if (d > P_.match_radius_m) left_ = true;
         // a meeting is reached by coming back to P: a robot that never left P (beyond match_radius_m, the distance new
         // candidates keep from P) gathers at t_meet, not at once (no re-meeting right after parting)
-        if (d <= P_.near_region_m && (left_ || now >= rec_.t_meet)) {
+        // R4 meet_window: arriving counts only from t_meet - meet_window_s on (before: still apart, still bidding)
+        const bool window = !P_.meet_window || now >= rec_.t_meet - P_.meet_window_s;
+        if (d <= P_.near_region_m && (left_ || now >= rec_.t_meet) && window) {
             gather_pos_ = in.pos;
             arrived_ = now;
             stand_ = P_.meet_stand_s;
