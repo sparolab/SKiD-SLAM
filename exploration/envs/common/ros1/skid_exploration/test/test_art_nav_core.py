@@ -1068,3 +1068,10 @@ def test_forward_stuck_counts_the_way_walked_along_the_heading():
     assert not run(True, turns)
     slips = [(0.0, 0.2), (0.0, -0.2)] * 6                # 0.4 m up, slipping 0.4 m back, facing the bank
     assert run(False, slips) and run(True, slips)
+
+
+def test_look_band_stops_at_or_above_dir_diff_thre():
+    """SKID_ANYMAL_NAV_FIX: the ANYmal's dirDiffThre is 0.25, the look stop 0.2."""
+    assert core.look_band(0.35, 0.2, 0.25) == pytest.approx((0.4, 0.25))
+    assert core.look_band(0.35, 0.2, 0.1) == (0.35, 0.2)           # wheeled robots: as before
+    assert core.look_band(0.35, 0.2, None) == (0.35, 0.2)

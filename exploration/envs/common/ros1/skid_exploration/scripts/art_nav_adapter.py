@@ -190,6 +190,11 @@ class Adapter:
         # SKID_ANYMAL_NAV_FIX (default off = the behaviour before; ANYmal C only): see core.Config.forward_stuck
         self.nav_fix = bool(gp('~anymal_nav_fix', False))
         self.nav.cfg.forward_stuck = self.nav_fix
+        if self.nav_fix:
+            dir_diff = rospy.get_param('/%s/pathFollower/dirDiffThre' % self.robot, None)
+            self.nav.cfg.look_start_rad, self.nav.cfg.look_stop_rad = core.look_band(
+                self.nav.cfg.look_start_rad, self.nav.cfg.look_stop_rad,
+                None if dir_diff is None else float(dir_diff))
         self.valid_goal_radius = float(gp('~valid_goal_radius_m', 1.5))
         self.valid_srv = rospy.ServiceProxy('art_planner/valid_goal', GetPlan) if self.goal_fix else None
         # SKID_ART_TARE_RESET=on: while the goal is UNREACHABLE, ask the exploration planner for a new waypoint (TARE's

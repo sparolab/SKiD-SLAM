@@ -409,6 +409,15 @@ def path_bearing(points, lookahead=0.5):
     return None
 
 
+def look_band(start_rad, stop_rad, dir_diff_rad):
+    """SKID_ANYMAL_NAV_FIX: (look_start_rad, look_stop_rad) with the stop at or above the path follower's dirDiffThre
+    (the reason in Config: the turn must end before the follower would walk; ANYmal C dirDiffThre is 0.25, the
+    stop 0.2). The band between start and stop is kept."""
+    if dir_diff_rad is None or stop_rad >= dir_diff_rad:
+        return start_rad, stop_rad
+    return max(start_rad, dir_diff_rad + (start_rad - stop_rad)), dir_diff_rad
+
+
 def opposite_turn(old_bearing, new_bearing, behind=math.radians(100.0), turning=math.radians(45.0)):
     """True if the robot is turning round towards the path it follows (old_bearing) and a new path leads behind it
     on the other side. Successive ART paths differ a little; switching between two that start behind the robot
