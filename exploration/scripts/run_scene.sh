@@ -113,6 +113,10 @@
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
 #                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
 #                            gt-oracle refusal block below)
+# SKID_HOLD_TILE_LOG=on|off    SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a "hold_tile" event in
+#                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
+#                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
+#                            flags, held, skip reason (default off; logging only, the selection is unchanged)
 # SKID_MERGE_SELECTION=commerge|automerge  region selection of the merge server (default commerge); automerge:
 #                            AutoMerge-style selection on the SOLiD affinity, the whole selected region exchanged
 # SKID_MERGE_RSSI_GATE=off|on  RSSI gate of the merge server (default off), for both selections: a keyframe pair is

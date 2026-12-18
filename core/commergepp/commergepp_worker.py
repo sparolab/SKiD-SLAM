@@ -51,6 +51,17 @@ def rows(T):
     return [[float(v) for v in r] for r in np.asarray(T)]
 
 
+def hold_tile_record(sub, found, threshold, left, still, held, skip):
+    """SKID_HOLD_TILE_LOG: what the hold gate saw in one tile of a pair's affinity (``sub`` = the tile's block, ``found``
+    = its regions in pair coordinates, before the taken-overlap filter): the tile's max, its cells >= threshold, every
+    region (rows a0:a1, columns b0:b1, mean, area), the robots' left / standing flags, whether it was held already,
+    and why it was skipped ('' = looked at). Logging only."""
+    return dict(max=round(float(sub.max()), 4) if sub.size else 0.0, over=int((sub >= threshold).sum()),
+                regions=[dict(a=[int(g.a0), int(g.a1)], b=[int(g.b0), int(g.b1)], mean=round(float(g.mean), 4),
+                              area=int(g.area)) for g in found],
+                left=[bool(x) for x in left], still=[bool(x) for x in still], held=bool(held), skip=skip)
+
+
 def greedy_clique(M):
     """A clique of the weighted graph ``M`` (symmetric or upper triangle; 0: not adjacent) without a solver: from the
     heaviest edge, the vertex adjacent to every member that adds the most weight, until none is left.  The same
@@ -194,6 +205,8 @@ class Worker:
                     for a0, a1 in rows:
                         for b0, b1 in cols:
                             left = (a1 < aff.shape[0], b1 < aff.shape[1])
+                            if self.tile_log and not all(left):   # SKID_HOLD_TILE_LOG (logging only)
+                                self.log_tile(this, p, (a0, a1, b0, b1), aff, cc, left, still)
                             if all(left) or not all(l or st for l, st in zip(left, still)):
                                 continue                                  # the branch's own case, or a robot still moving in it
                             if (p, a0, b0) in self.held_tiles:
@@ -240,6 +253,11 @@ class Worker:
         if self.hold is not None and (self.hold[0] < 2 or self.hold[1] <= 0):
             raise ValueError("HEX_COMMERGEPP_HOLD_REGIONS: KEYFRAMES >= 2 and METRES > 0")
         self.held_regions, self.held_tiles = 0, set()
+        # SKID_HOLD_TILE_LOG = on | off (default off): a "hold_tile" event whenever what the hold gate sees in a tile a
+        # robot is still in changes (its max, cells >= threshold, regions with rows / columns, left / standing flags,
+        # held, skip reason); logging only, the selection is unchanged
+        self.tile_log = os.environ.get("SKID_HOLD_TILE_LOG", "off") == "on"
+        self.tile_said = {}
         # HEX_COMMERGEPP_GUIDED = on | off: commergepp_guided.py (further hypotheses of a pair from keyframes the server
         # has, each passed by the present Commerge server's dense two-way acceptance; the join stays the branch's)
         self.guided = None
@@ -264,6 +282,20 @@ class Worker:
                      "step_m", "half_m", "nearest", "reach_m", "max_anchors", "max_rounds", "grow", "dense_keyframes",
                      "voxel_m", "correspondence_m", "min_range_m", "min_inliers", "max_error_per_inlier", "max_closure_m",
                      "max_closure_rad")})
+
+    def log_tile(self, this, p, box, aff, cc, left, still):
+        import commergepp.selection as selection
+        a0, a1, b0, b1 = box
+        held = (p, a0, b0) in self.held_tiles
+        skip = ("moving" if not all(l or st for l, st in zip(left, still)) else "held" if held else "")
+        found = [selection.Region(g.a0 + a0, g.a1 + a0, g.b0 + b0, g.b1 + b0, g.mean)
+                 for g in selection.regions(aff[a0:a1, b0:b1], cc.threshold, cc.min_area)]
+        rec = hold_tile_record(aff[a0:a1, b0:b1], found, cc.threshold, left, still, held, skip)
+        key = (p, a0, b0)
+        if self.tile_said.get(key) != rec:
+            self.tile_said[key] = rec
+            self.say("hold_tile", stamp=float(this.now), target_robot_id=self.id[p[0]], source_robot_id=self.id[p[1]],
+                     tile=dict(a=[int(a0), int(a1)], b=[int(b0), int(b1)]), **rec)
 
     def standing(self, side):
         """A robot's last keyframes all within the hold distance of the latest: it stands still."""
