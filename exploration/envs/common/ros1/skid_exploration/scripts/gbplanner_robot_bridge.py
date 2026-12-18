@@ -403,6 +403,89 @@ class VerificationDrive:
         return True
 
 
+class GoalCommit:
+    """SKID_ANYMAL_NAV_FIX (F1): with ART navigation the waypoint is the end of PCI's path, and PCI plans again as soon
+    as the robot is within its path_end_dist_thr (1.0 m) of that end. A path shorter than that is finished the moment
+    it arrives, so new ends came every 0.2 to 2 s, often behind the robot: it turned 6 to 9 s in place to face one, walked
+    a few tenths of a metre and got the next (runs 9H8WLh 35-80 s, 0V4GS3 38-75 s; outputs/night_20261218/
+    ANYMAL_OSC_STALL.md). Here a goal, once sent, is kept until ART is done with it:
+      - reached: the robot within reach_m of it (ART's own reach_m, 0.35 m) or ART reports REACHED for it;
+      - refused: ART reports it UNREACHABLE (art_unreachable);
+      - overdue: deadline = L / speed + turn / turn_rate + extra_s after it was taken: L the path still to walk, turn the
+        angle between the heading and the goal, speed and turn_rate the robot's achieved ones (ANYmal C: 0.232 m/s,
+        0.299 rad/s, GT over 43 Campus runs, outputs/turn_cost/achieved_turn.txt), extra_s ART's stuck_s (10 s, its
+        time without progress);
+    and newer path ends that arrive meanwhile are held back (the newest is sent after). A new end within same_m
+    (ART's goal_change_m, 0.3 m) of the kept goal is the same goal and is sent as it is. Something else that drives
+    the robot (the way back, a hold) or a planner restart ends the commitment (the caller: clear()). No ROS in here;
+    times in seconds, poses (x, y, z, yaw)."""
+
+    def __init__(self, speed, turn_rate, extra_s, reach_m=0.35, same_m=0.3, gap_s=1.0):
+        self.speed, self.turn_rate, self.extra_s = float(speed), float(turn_rate), float(extra_s)
+        self.reach_m, self.same_m, self.gap_s = float(reach_m), float(same_m), float(gap_s)
+        self.goal = None        # (x, y, z) kept
+        self.deadline = None
+        self.seen = None        # last cycle in which the path's end was asked about
+        self.held = 0           # newer ends held back for this goal
+        self.done = None        # the goal just finished: not taken again
+        self.count = 0          # goals kept
+
+    def clear(self):
+        self.goal = self.deadline = self.seen = None
+        self.held = 0
+
+    def _finished(self, t, pose, status):
+        """Why the kept goal is finished, or None."""
+        g = self.goal
+        if math.hypot(pose[0] - g[0], pose[1] - g[1]) <= self.reach_m:
+            return 'reached'
+        if isinstance(status, dict):
+            goal = status.get('goal')
+            try:
+                same = goal is not None and math.hypot(float(goal[0]) - g[0], float(goal[1]) - g[1]) <= self.reach_m
+            except (TypeError, ValueError, IndexError):
+                same = False
+            if same and status.get('state') == 'REACHED':
+                return 'reached'
+            if art_unreachable(status, g):
+                return 'unreachable'
+        if t > self.deadline:
+            return 'deadline'
+        return None
+
+    def step(self, t, pose, end, remaining_m, status=None):
+        """The waypoint to send for the path's end `end` (x, y, z) with remaining_m of path left to it, and an event
+        (('start' | 'reached' | 'unreachable' | 'deadline' | 'held'), dict) or None. status: the ART adapter's newest
+        status (dict) if fresh, else None."""
+        event = None
+        if self.goal is not None and (self.seen is None or t < self.seen or t - self.seen > self.gap_s):
+            self.clear()                         # the path was not followed in between: something else drove
+        if self.goal is not None:
+            why = self._finished(t, pose, status)
+            if why is not None:
+                event = (why, dict(goal=[round(v, 3) for v in self.goal], held=self.held))
+                self.done = self.goal
+                self.clear()
+        if self.goal is None:
+            if self.done is not None and math.hypot(end[0] - self.done[0], end[1] - self.done[1]) <= self.same_m:
+                self.seen = None
+                return tuple(end), event         # the goal just finished: sent as it is, not kept again
+            self.done = None
+            turn = abs(math.atan2(math.sin(math.atan2(end[1] - pose[1], end[0] - pose[0]) - pose[3]),
+                                  math.cos(math.atan2(end[1] - pose[1], end[0] - pose[0]) - pose[3])))
+            limit = max(0.0, remaining_m) / self.speed + turn / self.turn_rate + self.extra_s
+            self.goal, self.deadline, self.held = tuple(end), t + limit, 0
+            self.count += 1
+            self.seen = t
+            return self.goal, event or ('start', dict(goal=[round(v, 3) for v in end], limit_s=round(limit, 1),
+                                                      turn_deg=round(math.degrees(turn), 1)))
+        self.seen = t
+        if math.hypot(end[0] - self.goal[0], end[1] - self.goal[1]) <= self.same_m:
+            return tuple(end), event
+        self.held += 1
+        return self.goal, event
+
+
 def walked_inside(corners, walked):
     """True if one of the points walked (x, y) lies inside the convex polygon corners [(x, y), ...]."""
     for p in walked:
@@ -428,6 +511,11 @@ class Bridge:
         # SKID_ART_GOAL_FIX: report a goal ART refused also while the ART adapter holds a place closed after a stuck
         # event (refused_goal_rectangle; default false = the behaviour before)
         self.refused_while_closed = bool(gp('~report_refused_while_closed', False))
+        # SKID_ANYMAL_NAV_FIX (default false = the behaviour before; ANYmal C with ART only): GoalCommit (F1)
+        self.nav_fix = bool(gp('~anymal_nav_fix', False))
+        self.commit = GoalCommit(float(gp('~commit_speed_mps', 0.232)), float(gp('~commit_turn_rate', 0.299)),
+                                 float(gp('~commit_extra_s', 10.0)), float(gp('~commit_reach_m', 0.35)),
+                                 float(gp('~commit_same_m', 0.3))) if self.nav_fix else None
         self.start_forward = max(0.0, float(gp('~start_forward_m', 0.0)))
         self.start_forward_timeout = float(gp('~start_forward_timeout_s', 30.0))
         self.stall_s = float(gp('~stall_s', 40.0))
@@ -817,6 +905,8 @@ class Bridge:
         that arrives in the same instant ("PCIManager is in error state"), which cost one 5 s retry period."""
         self.call(self.stop_srv, 'stop')
         self.started, self.next_call = False, rospy.Time.now() + rospy.Duration(1.0)
+        if getattr(self, 'commit', None) is not None:
+            self.commit.clear()
 
     def tick(self, _event):
         try:
@@ -1016,25 +1106,32 @@ class Bridge:
                 self.idx = best
         goal = art_waypoint_index(len(path), goal, self.art)
         art_status = self.art_status
+        commit = getattr(self, 'commit', None)
+        sent = commit.goal if self.art and commit is not None and commit.goal is not None else path[goal]
         if self.art and art_status is not None and 0.0 <= (now - art_status[1]).to_sec() <= 2.0 and \
-                art_unreachable(art_status[0], path[goal]) and \
+                art_unreachable(art_status[0], sent) and \
                 (self.art_restart is None or now < self.art_restart or
                  (now - self.art_restart).to_sec() >= self.art_retry_s):
             # ART has no path to the end of this path: the planner is asked for another one now, not after
             # stall_s. The path is dropped: its end is not sent again while PCI plans.
-            self.event('art_unreachable', wp=[round(v, 3) for v in path[goal]], pose=[round(v, 3) for v in pose],
+            self.event('art_unreachable', wp=[round(v, 3) for v in sent], pose=[round(v, 3) for v in pose],
                        path_seq=seq, reason=art_status[0].get('reason'), no_path_s=art_status[0].get('no_path_s'),
                        remaining_m=round(cum[-1] - cum[best], 2))
             with self.lock:
                 if seq == self.path_seq:
                     self.path, self.cum, self.idx = [], [], 0
-            self.report_refused_goal(now, pose, art_status[0], path[goal])
+            self.report_refused_goal(now, pose, art_status[0], sent)
             self.trap.failure(pose, 'refused')
             self.art_restart = self.last_activity = now
             self.way_back.asked_again(now.to_sec(), pose)
             self.restart_planner()
             return
         target = path[goal]
+        if self.art and commit is not None:
+            fresh = art_status[0] if art_status is not None and 0.0 <= (now - art_status[1]).to_sec() <= 2.0 else None
+            target, what = commit.step(now.to_sec(), pose, target, cum[-1] - cum[best], fresh)
+            if what is not None:
+                self.event('goal_kept_' + what[0], pose=[round(v, 3) for v in pose], path_seq=seq, **what[1])
         out = PointStamped()
         out.header.stamp, out.header.frame_id = now, 'map'
         out.point.x, out.point.y, out.point.z = target

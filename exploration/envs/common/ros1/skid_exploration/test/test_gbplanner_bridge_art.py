@@ -411,3 +411,91 @@ def test_refused_goal_reported_while_a_stuck_place_is_closed_with_the_goal_fix()
 
 def test_no_valid_goal_is_a_goal_refusal():
     assert 'no_valid_goal' in bridge.GOAL_REFUSALS
+
+
+# ------------------------------------------------------------- SKID_ANYMAL_NAV_FIX: GoalCommit (F1)
+def _commit():
+    return bridge.GoalCommit(0.232, 0.299, 10.0)
+
+
+def test_kept_goal_holds_newer_path_ends_until_it_is_reached():
+    """Run 9H8WLh 42.4-50.4 s: goal 11 (4.18, -0.57) 1.07 m behind-right of the robot at (4.20, 0.49) heading
+    0.77 rad; the next ends came at once on the other side. They are held until the robot is within reach_m."""
+    c = _commit()
+    pose = (4.20, 0.49, 0.4, 0.77)
+    wp, what = c.step(42.4, pose, (4.18, -0.57, 0.0), 1.07)
+    assert wp == (4.18, -0.57, 0.0) and what[0] == 'start'
+    # limit: 1.07 / 0.232 + turn / 0.299 + 10
+    turn = abs(math_wrap(math.atan2(-0.57 - 0.49, 4.18 - 4.20) - 0.77))
+    assert what[1]['limit_s'] == pytest.approx(1.07 / 0.232 + turn / 0.299 + 10.0, abs=0.1)
+    for k, end in enumerate([(4.69, 0.73, 0.0), (4.78, 0.80, 0.0), (4.70, 0.73, 0.0)]):
+        wp, what = c.step(42.6 + 0.2 * k, pose, end, 0.8)
+        assert wp == (4.18, -0.57, 0.0) and what is None
+    assert c.held == 3
+    # a new end within 0.3 m of the kept goal is the same goal: sent as it is
+    wp, _ = c.step(43.4, pose, (4.20, -0.45, 0.0), 1.0)
+    assert wp == (4.20, -0.45, 0.0) and c.goal == (4.18, -0.57, 0.0)
+    # reached (robot within 0.35 m): the newest end goes out and is kept from now on
+    wp, what = c.step(43.6, (4.10, -0.30, 0.4, -1.5), (4.69, 0.73, 0.0), 0.9)
+    assert what[0] == 'reached' and what[1]['held'] == 3 and wp == (4.69, 0.73, 0.0) and c.goal == (4.69, 0.73, 0.0)
+
+
+def test_kept_goal_ends_on_art_reached_unreachable_or_its_deadline():
+    c = _commit()
+    pose = (0.0, 0.0, 0.4, 0.0)
+    c.step(10.0, pose, (2.0, 0.0, 0.0), 2.0)                  # limit 2 / 0.232 + 0 + 10 = 18.6 s
+    status = {'state': 'REACHED', 'goal': [2.0, 0.1, 0.0], 'unreachable': False}
+    wp, what = c.step(11.0, pose, (5.0, 5.0, 0.0), 7.0, status)
+    assert what[0] == 'reached' and wp == (5.0, 5.0, 0.0)
+    status = {'state': 'UNREACHABLE', 'goal': [5.0, 5.0, 0.0], 'unreachable': True, 'last_failure': 'no_solution'}
+    wp, what = c.step(11.2, pose, (-3.0, 0.0, 0.0), 3.0, status)
+    assert what[0] == 'unreachable' and wp == (-3.0, 0.0, 0.0)
+    # deadline: 3 / 0.232 + pi / 0.299 + 10 = 33.4 s after 11.2 s
+    for k in range(1, 330):                                     # path cycles every 0.1 s, newer ends held back
+        wp, what = c.step(11.2 + 0.1 * k, pose, (9.0, 9.0, 0.0), 1.0)
+        assert what is None and wp == (-3.0, 0.0, 0.0)
+    wp, what = c.step(44.8, pose, (9.0, 9.0, 0.0), 1.0)
+    assert what[0] == 'deadline' and wp == (9.0, 9.0, 0.0)
+
+
+def test_a_finished_goal_is_not_kept_again_and_a_gap_ends_the_commitment():
+    c = _commit()
+    pose = (0.0, 0.0, 0.4, 0.0)
+    c.step(0.0, pose, (1.0, 0.0, 0.0), 1.0)
+    wp, what = c.step(1.0, (0.9, 0.0, 0.4, 0.0), (1.0, 0.0, 0.0), 0.1)
+    assert what[0] == 'reached' and c.goal is None
+    wp, what = c.step(1.2, (0.9, 0.0, 0.4, 0.0), (1.1, 0.0, 0.0), 0.1)   # the same goal again: sent, not kept
+    assert wp == (1.1, 0.0, 0.0) and what is None and c.goal is None
+    c.step(2.0, pose, (0.0, 3.0, 0.0), 3.0)
+    assert c.goal == (0.0, 3.0, 0.0)
+    # 1.5 s without a path cycle (the way back drove): the commitment is gone, the new end is taken
+    wp, what = c.step(3.5, pose, (3.0, 0.0, 0.0), 3.0)
+    assert wp == (3.0, 0.0, 0.0) and what[0] == 'start'
+    c.clear()                                                   # a planner restart
+    assert c.goal is None
+
+
+def test_the_bridge_reads_the_switch():
+    rospy = pytest.importorskip('rospy')
+    import types
+    values = {'~robot': 'robot2', '~art_navigation': True}
+    orig = (bridge.rospy.get_param, bridge.rospy.Publisher, bridge.rospy.ServiceProxy, bridge.rospy.Subscriber,
+            bridge.rospy.Timer)
+    try:
+        bridge.rospy.get_param = lambda name, default=None: values.get(name, default)
+        bridge.rospy.Publisher = bridge.rospy.ServiceProxy = lambda *a, **k: _Pub()
+        bridge.rospy.Subscriber = bridge.rospy.Timer = lambda *a, **k: None
+        assert bridge.Bridge().commit is None                          # default off: as before
+        values['~anymal_nav_fix'] = True
+        b = bridge.Bridge()
+        assert isinstance(b.commit, bridge.GoalCommit) and b.commit.speed == pytest.approx(0.232)
+    finally:
+        (bridge.rospy.get_param, bridge.rospy.Publisher, bridge.rospy.ServiceProxy, bridge.rospy.Subscriber,
+         bridge.rospy.Timer) = orig
+
+
+import math  # noqa: E402
+
+
+def math_wrap(a):
+    return math.atan2(math.sin(a), math.cos(a))
