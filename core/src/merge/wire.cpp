@@ -1,6 +1,10 @@
 #include "skid_slam/merge/wire.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+
+#include <Eigen/Geometry>
 #include <stdexcept>
 
 namespace skid_slam {
@@ -82,7 +86,17 @@ private:
 };
 
 constexpr std::uint8_t kVersion = 1;
-enum Kind : std::uint8_t { kKeyframe = 'K', kScanRequest = 'Q', kScanResponse = 'S', kTransform = 'T' };
+enum Kind : std::uint8_t { kKeyframe = 'K', kScanRequest = 'Q', kScanResponse = 'S', kTransform = 'T', kKfPose = 'P',
+                           kKfPoseAck = 'A' };
+
+// x y z roll pitch yaw (R = Rz(yaw) Ry(pitch) Rx(roll)), exact to double precision for a rotation matrix
+void putPose(Bytes& out, const Eigen::Matrix4d& M)
+{
+    const Eigen::Matrix3d R = M.topLeftCorner<3, 3>();
+    const double pitch = std::asin(std::max(-1.0, std::min(1.0, -R(2, 0))));
+    const double roll = std::atan2(R(2, 1), R(2, 2)), yaw = std::atan2(R(1, 0), R(0, 0));
+    for (double v : {M(0, 3), M(1, 3), M(2, 3), roll, pitch, yaw}) put(out, v);
+}
 
 Reader open(const Bytes& b, Kind kind)
 {
@@ -147,6 +161,60 @@ Bytes encode(const TransformMsg& m)
         for (int i = 0; i < 6; ++i)
             for (int j = i; j < 6; ++j) put(out, (*m.covariance)(i, j));
     return out;
+}
+
+Bytes encode(const KfPoseBatchMsg& m)
+{
+    Bytes out = start(kKfPose);
+    putString(out, m.robot);
+    put(out, m.seq);
+    put(out, std::uint32_t(m.poses.size()));
+    for (const auto& [id, M] : m.poses) {
+        put(out, id);
+        putPose(out, M);
+    }
+    return out;
+}
+
+Bytes encode(const KfPoseAckMsg& m)
+{
+    Bytes out = start(kKfPoseAck);
+    put(out, m.seq);
+    return out;
+}
+
+std::shared_ptr<KfPoseBatchMsg> decodeKfPoseBatch(const Bytes& b)
+{
+    Reader r = open(b, kKfPose);
+    auto m = std::make_shared<KfPoseBatchMsg>();
+    m->robot = r.string();
+    m->seq = r.get<std::uint64_t>();
+    const auto n = r.get<std::uint32_t>();
+    if (n > b.size() / 56 + 1)
+        throw std::runtime_error("wire: pose batch count");
+    m->poses.reserve(n);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const auto id = r.get<std::uint64_t>();
+        double v[6];
+        for (double& x : v) x = r.get<double>();
+        Eigen::Matrix4d M = Eigen::Matrix4d::Identity();
+        M.topLeftCorner<3, 3>() = (Eigen::AngleAxisd(v[5], Eigen::Vector3d::UnitZ())
+                                   * Eigen::AngleAxisd(v[4], Eigen::Vector3d::UnitY())
+                                   * Eigen::AngleAxisd(v[3], Eigen::Vector3d::UnitX())).toRotationMatrix();
+        M.topRightCorner<3, 1>() = Eigen::Vector3d(v[0], v[1], v[2]);
+        m->poses.emplace_back(id, M);
+    }
+    r.end();
+    return m;
+}
+
+std::shared_ptr<KfPoseAckMsg> decodeKfPoseAck(const Bytes& b)
+{
+    Reader r = open(b, kKfPoseAck);
+    auto m = std::make_shared<KfPoseAckMsg>();
+    m->seq = r.get<std::uint64_t>();
+    r.end();
+    return m;
 }
 
 std::shared_ptr<KeyframeMsg> decodeKeyframe(const Bytes& b)

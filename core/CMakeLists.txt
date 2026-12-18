@@ -19,6 +19,12 @@ endforeach()
 
 # SOLiD: place recognition descriptor (sparolab/SOLiD, branch `test`)
 set(BUILD_SOLID_VERIFY OFF CACHE BOOL "" FORCE)
+# Intra-robot loop closing (src/intra + SOLiD's solid::backend LoopCloser: GICP + iSAM2; skid_intra_node, intra_replay).
+# OFF (default) = the build before. With SKID_WITH_INLIER the descriptor "inlier" is available (else solid only).
+option(SKID_BUILD_INTRA "Build the intra-robot loop closing library (needs solid::backend: PCL, GTSAM, yaml-cpp)" OFF)
+if(SKID_BUILD_INTRA)
+  set(SOLID_BUILD_BACKEND ON CACHE BOOL "" FORCE)
+endif()
 add_subdirectory(${SKID_THIRDPARTY}/SOLiD/cpp ${CMAKE_CURRENT_BINARY_DIR}/solid EXCLUDE_FROM_ALL)
 
 # KISS-Matcher: global registration (MIT-SPARK/KISS-Matcher)
@@ -78,6 +84,13 @@ if(SKID_WITH_INLIER)
   target_link_libraries(skid_core PRIVATE inlier_core)
 endif()
 
+if(SKID_BUILD_INTRA)
+  add_library(skid_intra STATIC src/intra/intra_detector.cpp)
+  target_link_libraries(skid_intra PUBLIC skid_core solid::backend)
+  add_executable(intra_replay tools/intra/intra_replay.cpp)
+  target_link_libraries(intra_replay PRIVATE skid_intra)
+endif()
+
 # Replay tool (M2, tools/replay/skid_replay.cpp): distributed Commerge++ merge replayed from a Hexplore run's keyframe
 # dumps through the link model. OFF (default) = the build before. Needs SKID_WITH_INLIER, jsoncpp and zlib; at run
 # time the Commerge++ environment of commergepp/setup_env.sh.
@@ -109,6 +122,10 @@ if(SKID_CORE_BUILD_TESTS)
     test/test_link.cpp test/test_robot_graph_noise.cpp)
   target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_DATA_DIR="${CMAKE_CURRENT_LIST_DIR}/test/data")
   target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main tbb pthread)
+  if(TARGET skid_intra)  # intra-robot loop closing (synthetic drift + loop)
+    target_sources(skid_core_tests PRIVATE test/test_intra.cpp)
+    target_link_libraries(skid_core_tests PRIVATE skid_intra)
+  endif()
   if(TARGET skid_merge)  # the merge library's own tests (wire encoding)
     target_sources(skid_core_tests PRIVATE test/test_merge_wire.cpp)
     target_link_libraries(skid_core_tests PRIVATE skid_merge)

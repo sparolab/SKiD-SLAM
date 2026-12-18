@@ -39,6 +39,13 @@ option(SKID_BUILD_MERGE_NODE "Build the skid_merge node" OFF)
 if(SKID_BUILD_MERGE_NODE)
   set(SKID_BUILD_MERGE ON CACHE BOOL "" FORCE)
 endif()
+# skid_intra node (SKID_INTRA_LOOP: intra-robot loop closing, src/skidIntraNode.cpp): OFF (default) = the build before.
+# ON builds core/intra with SOLiD's solid::backend (GICP + iSAM2) and the InLiER descriptor (SKID_WITH_INLIER).
+option(SKID_BUILD_INTRA_NODE "Build the skid_intra node" OFF)
+if(SKID_BUILD_INTRA_NODE)
+  set(SKID_BUILD_INTRA ON CACHE BOOL "" FORCE)
+  set(SKID_WITH_INLIER ON CACHE BOOL "" FORCE)
+endif()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../core ${CMAKE_CURRENT_BINARY_DIR}/skid_core)
 
 ##############
@@ -121,4 +128,13 @@ if(SKID_BUILD_MERGE_NODE)
   add_dependencies(${PROJECT_NAME}_skidMerge ${catkin_EXPORTED_TARGETS} ${skid_msgs_EXPORTED_TARGETS}
     ${skid_rf_sim_EXPORTED_TARGETS})
   target_link_libraries(${PROJECT_NAME}_skidMerge ${catkin_LIBRARIES} skid_merge)
+endif()
+
+# Intra-robot loop closing (thin ROS wrapper around core/intra + solid::backend::LoopCloser), with SKID_BUILD_INTRA_NODE
+if(SKID_BUILD_INTRA_NODE)
+  find_package(skid_msgs REQUIRED)
+  add_executable(${PROJECT_NAME}_skidIntra src/skidIntraNode.cpp)
+  target_include_directories(${PROJECT_NAME}_skidIntra PRIVATE ${skid_msgs_INCLUDE_DIRS})
+  add_dependencies(${PROJECT_NAME}_skidIntra ${catkin_EXPORTED_TARGETS} ${skid_msgs_EXPORTED_TARGETS})
+  target_link_libraries(${PROJECT_NAME}_skidIntra ${catkin_LIBRARIES} skid_intra)
 endif()

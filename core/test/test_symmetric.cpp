@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <map>
 
 #include "pair_runner.hpp"
 
@@ -258,4 +259,53 @@ TEST(Matching, PcmFilePerInstance)
         EXPECT_EQ(std::distance(std::filesystem::directory_iterator(dir), std::filesystem::directory_iterator()), 2);
     }
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(dir), std::filesystem::directory_iterator()), 0);
+}
+
+TEST(Matching, IntraPoseUpdateRefitsFrame)
+{
+    // SKID_INTRA_LOOP retro-update: jackal1's keyframes were sent with odometry drifting up (+5 cm per keyframe index),
+    // the registrations are exact between the true keyframes, so the frame fit is off; once the intra loop closing
+    // moves the keyframes back (updateKeyframePoses), the fit is right again.
+    Eigen::Isometry3f T_0_1 = Eigen::Isometry3f::Identity();
+    T_0_1.linear() = Eigen::AngleAxisf(0.5f, Eigen::Vector3f::UnitZ()).toRotationMatrix();
+    T_0_1.translation() = Eigen::Vector3f(7, -3, 0.2f);
+    synthetic::Pair pair;
+    synthetic::Transcript t;
+    skid_slam::MapFusion fusion(symmetricConfig("jackal1", "intra_update"), synthetic::recordInto(t));
+    const auto drifted = [&](int k) {
+        Eigen::Isometry3f X = pair.odomPose(0, k);
+        X.translation().z() += 0.05f * k;
+        return X;
+    };
+    for (int k : {2, 8, 16, 22, 30}) {
+        const Eigen::Isometry3f X1 = pair.odomPose(0, k);  // true
+        Eigen::Isometry3f X0 = T_0_1 * X1;
+        X0.translation() += Eigen::Vector3f(0.5f, -0.3f, 0);
+        skid_slam::MapFusion::InterRobotLoop l;
+        l.other = "jackal0";
+        l.own_index = k;
+        l.other_index = 100 + k;
+        l.own_pose = synthetic::toPose6D(drifted(k), k);
+        l.other_pose = synthetic::toPose6D(X0, 100 + k);
+        l.T_otherkf_ownkf = synthetic::toPose6D(X0.inverse() * T_0_1 * X1, 0);
+        l.noise_variance = 0.01f;
+        fusion.addInterRobotLoop(l);
+    }
+    ASSERT_GT(t.robot_transforms, 0);
+    // the drift (growing along the path) biases the fit: it shows as a tilt and an offset of the frame transform
+    const auto off = [&](const skid_slam::Pose6D& p) {
+        return std::abs(p.roll) + std::abs(p.pitch)
+               + (Eigen::Vector3f(p.x, p.y, p.z) - T_0_1.translation()).norm() / 10.0f;
+    };
+    EXPECT_GT(off(t.last_robot), 0.02f) << "the drift should bias the fit";
+    const int before = t.robot_transforms;
+    std::map<int, skid_slam::Pose6D> fixed;
+    for (int k : {2, 8, 16, 22, 30}) fixed[k] = synthetic::toPose6D(pair.odomPose(0, k), k);
+    fixed[99] = synthetic::toPose6D(Eigen::Isometry3f::Identity(), 99);  // not in any loop: ignored
+    const auto redone = fusion.updateKeyframePoses("jackal1", fixed);
+    ASSERT_EQ(redone.size(), 1u);
+    EXPECT_EQ(redone[0], "jackal0");
+    EXPECT_GT(t.robot_transforms, before);
+    expectPose(t.last_robot, T_0_1, 0.02f, 0.002f);
+    EXPECT_TRUE(fusion.updateKeyframePoses("jackal2", fixed).empty());  // a robot with no keyframes here
 }

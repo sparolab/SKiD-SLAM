@@ -45,6 +45,8 @@ public:
     void finish();
     // Every record so far processed: the events it gave, each noted with replay_time (also written to events_path).
     std::vector<Json::Value> sync(double replay_time);
+    // An event of the merge itself (not the worker's) in the same events file, e.g. SKID_INTRA_LOOP's batches.
+    void note(Json::Value e, double replay_time);
 
 private:
     void record(char kind, const std::string& body);

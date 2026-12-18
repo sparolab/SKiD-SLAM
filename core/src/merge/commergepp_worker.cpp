@@ -162,6 +162,13 @@ std::vector<Json::Value> CommergeppWorker::sync(double replay_time)
     return events;
 }
 
+void CommergeppWorker::note(Json::Value e, double replay_time)
+{
+    e["replay_time"] = replay_time;
+    events_ << json(e) << "\n";
+    events_.flush();
+}
+
 void CommergeppWorker::record(char kind, const std::string& body)
 {
     const std::uint32_t n = body.size();
