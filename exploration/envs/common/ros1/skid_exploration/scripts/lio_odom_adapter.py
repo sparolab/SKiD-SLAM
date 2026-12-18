@@ -148,11 +148,21 @@ def main():
         g.vector.x, g.vector.y, g.vector.z = out["gravity"]
         gpub.publish(g)
         pub.publish(o)  # gravity first: the contract wants it before the first odometry
+        stats["published"] += 1
+        if stats["published"] % 100 == 1:
+            log_stats()
+
+    stats = {"published": 0}
+
+    def log_stats():
+        rospy.loginfo("lio_odom_adapter %s: published %d, stamps snapped %d, unmatched %d", robot,
+                      stats["published"], core.snapped, core.unmatched)
 
     subs["imu"] = rospy.Subscriber(rospy.get_param("~imu_topic", "/%s/fastlio/imu" % robot), Imu, on_imu,
                                    queue_size=400)
     rospy.Subscriber(rospy.get_param("~points_topic", "/%s/fastlio/points" % robot), AnyMsg, on_scan, queue_size=20)
     rospy.Subscriber(rospy.get_param("~input_odometry_topic"), Odometry, on_odom, queue_size=50)
+    rospy.on_shutdown(log_stats)
     rospy.spin()
 
 
