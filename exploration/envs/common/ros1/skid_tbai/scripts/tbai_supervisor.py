@@ -74,6 +74,8 @@ class CommandGate:
     def __init__(self, timeout_s, idle_stance_s, gait_delay_s):
         self.timeout, self.idle_stance, self.gait_delay = timeout_s, idle_stance_s, gait_delay_s
         self.active_t, self.trot_t = -1e9, -1e9
+        self.branch = ''   # logging only: which rule made the last output (pass, gait_delay, not_up:<state>, timeout,
+                           # zero_input, idle_stance)
 
     def step(self, now, state, command, command_time):
         zero = (0.0, 0.0, 0.0)
@@ -84,8 +86,12 @@ class CommandGate:
             if state == 'standing':
                 self.trot_t = now
                 switch = ('walking', TROT)
+            self.branch = 'pass' if now - self.trot_t >= self.gait_delay else 'gait_delay'
             return switch, (tuple(command) if now - self.trot_t >= self.gait_delay else zero)
+        self.branch = ('not_up:' + state if state not in UP else 'timeout' if now - command_time > self.timeout
+                       else 'zero_input')
         if state == 'walking' and now - self.active_t > self.idle_stance:
+            self.branch = 'idle_stance'
             return ('standing', STANCE), zero
         return None, zero
 
@@ -109,6 +115,10 @@ class Supervisor:
         self.children, self.falls, self.state = [], 0, 'boot'
         self.ctl, self.fallback, self.commands = None, False, 0
         self.cmd, self.cmd_t, self.last_good, self.place_request = Twist(), -1e9, None, None
+        # logging only (~zero_source_log, default true): when tbai gets zero while the last command was not zero, one
+        # rosout warn per zero_hold_s: "tbai_supervisor zero <json>" with the gate's branch and the command's publisher
+        self.zero_log = bool(rospy.get_param('~zero_source_log', True))
+        self.zero_logged, self.cmd_caller = -1e9, '?'
         self.lock = threading.Lock()
         self.pub_status = rospy.Publisher('tbai/status', String, queue_size=1, latch=True)
         self.pub_falls = rospy.Publisher('tbai/falls', UInt32, queue_size=1, latch=True)
@@ -226,6 +236,7 @@ class Supervisor:
     # ---- commands
     def on_cmd(self, msg):
         self.cmd, self.cmd_t = msg, rospy.get_time()
+        self.cmd_caller = getattr(msg, '_connection_header', {}).get('callerid', '?')
 
     def on_place(self, msg):
         self.place_request = msg
@@ -244,6 +255,15 @@ class Supervisor:
                 self.gait(switch[1])
                 self.set(switch[0])
         self.pub_cmd.publish(out)
+        if self.zero_log and self.gate.branch not in ('pass', 'gait_delay', 'zero_input', 'idle_stance') \
+                and max(abs(c.linear.x), abs(c.linear.y), abs(c.angular.z)) > 1e-3:
+            now = rospy.get_time()
+            if now - self.zero_logged >= 5.0:
+                self.zero_logged = now
+                rospy.logwarn('tbai_supervisor zero %s', json.dumps({
+                    'event': 'tbai_zero', 'sim_s': round(now, 2), 'robot': self.robot, 'branch': self.gate.branch,
+                    'state': self.state, 'cmd': [round(c.linear.x, 3), round(c.linear.y, 3), round(c.angular.z, 3)],
+                    'cmd_age_s': round(now - self.cmd_t, 2), 'cmd_callerid': self.cmd_caller}))
 
     def set(self, state):
         ready = (state in UP, self.state in UP)

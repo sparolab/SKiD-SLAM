@@ -83,3 +83,14 @@ def test_after_a_fall_the_next_command_starts_with_the_trot_again():
 def test_gait_schedules_are_tbai_s_trot_and_stance():
     assert sup.TROT == ([0.0, 0.35, 0.70], [9, 6])
     assert sup.STANCE == ([0.0, 0.5], [15])
+
+
+def test_branch_names_the_rule_behind_every_output():
+    # logging only (tbai_supervisor zero log): the outputs are unchanged, branch says which rule made them
+    g = gate()
+    assert g.step(10.0, 'wbc', GO, 10.0) == (None, ZERO) and g.branch == 'not_up:wbc'
+    assert g.step(10.0, 'standing', GO, 10.0) == (('walking', sup.TROT), ZERO) and g.branch == 'gait_delay'
+    assert g.step(10.3, 'walking', GO, 10.3) == (None, GO) and g.branch == 'pass'
+    assert g.step(10.5, 'walking', GO, 9.9) == (None, ZERO) and g.branch == 'timeout'
+    assert g.step(10.6, 'walking', ZERO, 10.6) == (None, ZERO) and g.branch == 'zero_input'
+    assert g.step(12.0, 'walking', ZERO, 12.0) == (('standing', sup.STANCE), ZERO) and g.branch == 'idle_stance'
