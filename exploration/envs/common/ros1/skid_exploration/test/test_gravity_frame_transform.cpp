@@ -145,6 +145,54 @@ TEST(GravityFrame, TransformedFloatOverflowRejected) {
 }
 }  // namespace
 
+// SKID_GRAVITY_LATCH_FIX: run 8KKwCo latched for ever at 144 s on a receipt one /clock tick (1 ms) earlier than
+// the source stamp (the adapter's /clock lagging under load).
+GravityFrameConfig fixed() { GravityFrameConfig c = config(); c.future_tolerance_s = .05; c.future_reset_triples = 10; return c; }
+TEST(GravityFrameLatchFix, DefaultStillLatchesForEverOnOneClockTick) {
+  Input in; GravityFrameTransform x(config()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  EXPECT_FALSE(in.run(x,o,c,1.1,{{1.01,.999,1.03}}));           // receipt 1 ms before the stamp
+  EXPECT_TRUE(x.failed()); EXPECT_FALSE(x.resettableLatch()); EXPECT_EQ(x.reason(),"future_source_or_receipt");
+  for (int i = 1; i <= 20; ++i) { in.time(1 + .1 * i); EXPECT_FALSE(in.run(x,o,c,1.1 + .1 * i,{{1.01 + .1 * i,1.02 + .1 * i,1.03 + .1 * i}})); }
+  EXPECT_TRUE(x.failed()); EXPECT_EQ(x.resets(),0u);
+}
+TEST(GravityFrameLatchFix, OneClockTickOfSkewPassesWithTheTolerance) {
+  Input in; GravityFrameTransform x(fixed()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  EXPECT_TRUE(in.run(x,o,c,1.1,{{1.01,.999,1.03}}));
+  in.time(1.1); EXPECT_TRUE(in.run(x,o,c,1.099,{{1.099,1.099,1.099}}));  // stamp 1 ms ahead of now
+  EXPECT_FALSE(x.failed()); EXPECT_EQ(x.latches(),0u);
+}
+TEST(GravityFrameLatchFix, LargeSkewLatchesThenClearsAfterTenConsistentTriples) {
+  Input in; GravityFrameTransform x(fixed()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  ASSERT_TRUE(in.run(x,o,c));
+  in.time(1.1); EXPECT_FALSE(in.run(x,o,c,1.15,{{.9,1.12,1.13}}));   // receipt 0.2 s before the stamp
+  EXPECT_TRUE(x.failed()); EXPECT_TRUE(x.resettableLatch()); EXPECT_EQ(x.latches(),1u);
+  double t = 1.1;
+  for (int i = 1; i <= 9; ++i) {                                     // nine good triples: still FAILED, dropped
+    t += .1; in.time(t); EXPECT_FALSE(in.run(x,o,c,t + .05,{{t + .01,t + .02,t + .03}}));
+    EXPECT_TRUE(x.failed()); EXPECT_EQ(x.consistentTriples(),i);
+  }
+  t += .1; in.time(t); EXPECT_TRUE(in.run(x,o,c,t + .05,{{t + .01,t + .02,t + .03}}));   // the tenth clears it
+  EXPECT_FALSE(x.failed()); EXPECT_EQ(x.resets(),1u);
+  t += .1; in.time(t); EXPECT_TRUE(in.run(x,o,c,t + .05,{{t + .01,t + .02,t + .03}}));
+}
+TEST(GravityFrameLatchFix, ABadTripleWhileLatchedStartsTheCountAgain) {
+  Input in; GravityFrameTransform x(fixed()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  ASSERT_TRUE(in.run(x,o,c));
+  double t = 1.1; in.time(t); EXPECT_FALSE(in.run(x,o,c,t,{{t - .2,t,t}}));
+  for (int i = 0; i < 5; ++i) { t += .1; in.time(t); in.run(x,o,c,t + .05,{{t,t,t}}); }
+  t += .1; in.time(t); EXPECT_FALSE(in.run(x,o,c,t,{{t - .2,t,t}}));
+  EXPECT_EQ(x.consistentTriples(),0); EXPECT_TRUE(x.failed());
+}
+TEST(GravityFrameLatchFix, OtherFailuresStillLatchForEver) {
+  Input in; GravityFrameTransform x(fixed()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  ASSERT_TRUE(in.run(x,o,c));
+  in.time(1.1); EXPECT_FALSE(in.run(x,o,c,1.15,{{.9,1.12,1.13}}));
+  in.time(1.2); in.c.header.frame_id = "wrong"; EXPECT_FALSE(in.run(x,o,c,1.25,{{1.21,1.22,1.23}}));
+  EXPECT_FALSE(x.resettableLatch()); in.c.header.frame_id = "camera_init";
+  for (int i = 0; i < 20; ++i) { double t = 1.3 + .1 * i; in.time(t); EXPECT_FALSE(in.run(x,o,c,t + .05,{{t,t,t}})); }
+  EXPECT_TRUE(x.failed());
+}
+
 int main(int argc, char** argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

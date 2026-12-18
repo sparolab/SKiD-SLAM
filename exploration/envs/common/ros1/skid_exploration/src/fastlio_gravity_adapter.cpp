@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <fstream>
 #include <iomanip>
 #include <map>
 #include <memory>
@@ -38,6 +39,13 @@ class Adapter {
     private_.param<std::string>("output_frame", config.output_frame, robot_ + "/fastlio_gravity_aligned");
     private_.param("maximum_source_age_s", config.maximum_source_age_s, .5);
     private_.param("maximum_receipt_age_s", config.maximum_receipt_age_s, .5);
+    // SKID_GRAVITY_LATCH_FIX (gravity_frame_transform.hpp): defaults = the behaviour before
+    private_.param("future_tolerance_s", config.future_tolerance_s, 1e-6);
+    private_.param("future_reset_triples", config.future_reset_triples, 0);
+    // every change of status / reason, and every latch and reset, as a line of JSON in this file ("" = none): the
+    // status topic is latched and not recorded, so a FAILED adapter was visible only live
+    private_.param<std::string>("status_log", status_log_path_, "");
+    if (!status_log_path_.empty()) status_log_.open(status_log_path_, std::ios::app);
     transform_ = std::make_unique<GravityFrameTransform>(config);
     private_.param<std::string>("session_id", session_, robot_ + "_" + std::to_string(ros::WallTime::now().toNSec()));
     if (!skid_exploration::CanonicalGravityName(session_)) throw std::invalid_argument("invalid session_id");
@@ -94,7 +102,7 @@ class Adapter {
     drain();
   }
   void drain() {
-    if (transform_->failed()) return;
+    if (transform_->failed() && !transform_->resettableLatch()) return;
     const double now = ros::Time::now().toSec();
     if (now < last_now_) { transform_->fail("simulation_clock_regression_restart_required"); pending_.clear(); publishStatus(); return; }
     last_now_ = now;
@@ -112,7 +120,7 @@ class Adapter {
         ++published_;
       } else ++dropped_;
       it = pending_.erase(it);
-      if (transform_->failed()) { pending_.clear(); break; }
+      if (transform_->failed() && !transform_->resettableLatch()) { pending_.clear(); break; }
     }
     while (pending_.size() > std::size_t(maximum_pending_)) { pending_.erase(pending_.begin()); ++dropped_; }
     publishStatus();
@@ -142,8 +150,20 @@ class Adapter {
         << ",\"current_gravity_source_stamp_s\":" << current_gravity_stamp_
         << ",\"current_gravity_xyz\":[" << current_gravity_.x << ',' << current_gravity_.y << ',' << current_gravity_.z << ']'
         << ",\"published_triples\":" << published_ << ",\"dropped_triples\":" << dropped_
-        << ",\"pending_triples\":" << pending_.size() << ",\"child_twist_unchanged\":true,\"reset_requires_fresh_ros_session\":true}";
+        << ",\"pending_triples\":" << pending_.size()
+        << ",\"future_latches\":" << transform_->latches() << ",\"future_resets\":" << transform_->resets()
+        << ",\"consistent_triples\":" << transform_->consistentTriples()
+        << ",\"child_twist_unchanged\":true,\"reset_requires_fresh_ros_session\":"
+        << (transform_->failed() && transform_->resettableLatch() ? "false" : "true") << "}";
     std_msgs::String message; message.data = out.str(); status_pub_.publish(message);
+    // the file gets a line when the state, the reason or the latch / reset counts change
+    const std::string key = std::string(state) + "|" + transform_->reason() + "|" + std::to_string(transform_->latches()) +
+                            "|" + std::to_string(transform_->resets());
+    if (status_log_.is_open() && key != last_logged_) {
+      status_log_ << message.data << "\n";
+      status_log_.flush();
+      last_logged_ = key;
+    }
   }
   ros::NodeHandle node_, private_;
   ros::Subscriber gravity_sub_, odometry_sub_, cloud_sub_;
@@ -151,7 +171,8 @@ class Adapter {
   ros::Timer timer_;
   std::unique_ptr<GravityFrameTransform> transform_;
   std::map<uint64_t, Triple> pending_;
-  std::string robot_, session_;
+  std::string robot_, session_, status_log_path_, last_logged_;
+  std::ofstream status_log_;
   bool odometry_is_gt_ = false, gravity_is_gt_ = false;
   int maximum_pending_ = 20;
   double last_now_ = 0, current_gravity_stamp_ = 0;

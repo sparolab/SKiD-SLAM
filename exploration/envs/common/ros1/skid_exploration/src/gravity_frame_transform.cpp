@@ -7,6 +7,10 @@
 #include <stdexcept>
 #include <utility>
 
+#include <cstdio>
+#include <sstream>
+
+#include <ros/console.h>
 #include <sensor_msgs/PointField.h>
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Vector3.h>
@@ -59,17 +63,27 @@ GravityFrameTransform::GravityFrameTransform(GravityFrameConfig config) : config
   if (!CanonicalGravityName(config_.source_frame) || !CanonicalGravityName(config_.child_frame) ||
       !CanonicalGravityName(config_.output_frame) || config_.source_frame == config_.output_frame ||
       !finite(config_.maximum_source_age_s) || config_.maximum_source_age_s <= 0 ||
-      !finite(config_.maximum_receipt_age_s) || config_.maximum_receipt_age_s <= 0)
+      !finite(config_.maximum_receipt_age_s) || config_.maximum_receipt_age_s <= 0 ||
+      !finite(config_.future_tolerance_s) || config_.future_tolerance_s < 0 || config_.future_reset_triples < 0)
     throw std::invalid_argument("invalid gravity frame configuration");
 }
 
-void GravityFrameTransform::fail(const std::string& reason) {
+void GravityFrameTransform::fail(const std::string& reason) { fail(reason, ""); }
+
+void GravityFrameTransform::fail(const std::string& reason, const std::string& detail) {
+  if (reason != "future_source_or_receipt") future_latched_ = false;   // any other failure latches for ever
+  if (!failed_) {
+    ++latches_;
+    ROS_ERROR("[gravity_frame] FAILED %s (latch %llu%s)%s%s", reason.c_str(), (unsigned long long)latches_,
+              future_latched_ ? ", clears after consistent triples" : ", until a fresh ROS session",
+              detail.empty() ? "" : ": ", detail.c_str());
+  }
   failed_ = true;
   reason_ = reason;
 }
 
 bool GravityFrameTransform::observeHeader(std::size_t stream, const std_msgs::Header& header) {
-  if (failed_) return false;
+  if (failed_ && !future_latched_) return false;   // a resettable latch keeps checking the headers
   if (stream >= 3 || header.frame_id != config_.source_frame || header.stamp.isZero()) {
     fail("invalid_source_frame_or_stamp"); return false;
   }
@@ -86,7 +100,7 @@ bool GravityFrameTransform::transform(const geometry_msgs::Vector3Stamped& gravi
     const nav_msgs::Odometry& odometry, const sensor_msgs::PointCloud2& cloud,
     const std::array<double, 3>& receipts, double now,
     nav_msgs::Odometry* output_odometry, sensor_msgs::PointCloud2* output_cloud) {
-  if (failed_) return false;
+  if (failed_ && !future_latched_) return false;
   if (!output_odometry || !output_cloud) { fail("null_output"); return false; }
   if (gravity.header.frame_id != config_.source_frame || odometry.header.frame_id != config_.source_frame ||
       cloud.header.frame_id != config_.source_frame || odometry.child_frame_id != config_.child_frame ||
@@ -98,8 +112,25 @@ bool GravityFrameTransform::transform(const geometry_msgs::Vector3Stamped& gravi
   if (stamp < last_output_stamp_) { fail("source_session_regression_restart_required"); return false; }
   if (stamp == last_output_stamp_) { reason_ = "duplicate_source_triple"; return false; }
   if (!finite(now) || !finiteArray(receipts)) { fail("invalid_receipt_time"); return false; }
-  if (stamp > now + 1e-6 || std::any_of(receipts.begin(), receipts.end(), [now, stamp](double t) { return t > now + 1e-6 || t + 1e-6 < stamp; })) {
-    fail("future_source_or_receipt"); return false;
+  const double tol = config_.future_tolerance_s;
+  const bool future = stamp > now + tol ||
+      std::any_of(receipts.begin(), receipts.end(), [now, stamp, tol](double t) { return t > now + tol || t + tol < stamp; });
+  if (failed_) {   // a future_source_or_receipt latch that may clear (future_reset_triples > 0)
+    consistent_ = future ? 0 : consistent_ + 1;
+    if (consistent_ < config_.future_reset_triples) return false;     // the triple is dropped meanwhile
+    failed_ = future_latched_ = false;
+    consistent_ = 0;
+    ++resets_;
+    ROS_ERROR("[gravity_frame] RESET future_source_or_receipt after %d consistent triples (reset %llu, latch %llu): "
+              "stamp %.6f now %.6f", config_.future_reset_triples, (unsigned long long)resets_,
+              (unsigned long long)latches_, stamp, now);
+  } else if (future) {
+    char detail[200];
+    std::snprintf(detail, sizeof(detail), "stamp %.6f now %.6f receipts %.6f %.6f %.6f tolerance %g", stamp, now,
+                  receipts[0], receipts[1], receipts[2], tol);
+    future_latched_ = config_.future_reset_triples > 0;
+    consistent_ = 0;
+    fail("future_source_or_receipt", detail); return false;
   }
   if (now - stamp > config_.maximum_source_age_s ||
       std::any_of(receipts.begin(), receipts.end(), [this, now](double t) { return now - t > config_.maximum_receipt_age_s; })) {

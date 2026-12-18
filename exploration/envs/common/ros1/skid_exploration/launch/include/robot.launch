@@ -239,6 +239,14 @@
       <param name="output_frame" value="$(arg robot)/fastlio_gravity_aligned"/>
       <param name="maximum_source_age_s" value="0.5"/>
       <param name="maximum_receipt_age_s" value="0.5"/>
+      <!-- SKID_GRAVITY_LATCH_FIX=on|off (default off = the behaviour before: 1 us clock tolerance, FAILED for ever):
+           on = a source stamp up to 0.05 s (half the 10 Hz sensor period) ahead of /clock or of a receipt counts as
+           equal, and a future_source_or_receipt latch clears after 10 consecutive consistent triples (one
+           sensor-second). Other failures still latch. Every latch / reset is a ROS_ERROR; status changes go to
+           <log_dir>/<robot>_gravity_adapter_status.jsonl either way. -->
+      <param name="future_tolerance_s" value="$(eval 0.05 if optenv('SKID_GRAVITY_LATCH_FIX', 'off') == 'on' else 1e-6)"/>
+      <param name="future_reset_triples" value="$(eval 10 if optenv('SKID_GRAVITY_LATCH_FIX', 'off') == 'on' else 0)"/>
+      <param name="status_log" value="$(arg log_dir)/$(arg robot)_gravity_adapter_status.jsonl"/>
     </node>
 
     <!-- ================= AEDE pose/scan interface ================= -->
