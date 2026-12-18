@@ -182,3 +182,38 @@ def test_a_reset_of_hf_counts_as_a_jump():
     f.add_hf(ns(0.96), *pq(T_of([2.0, 0, 0], [0, 0, 0]) @ hf_world_imu(0.96)))
     f.add_fastlio(ns(1.0), *pq(fastlio(1.0)))
     assert f.jumps == 1
+
+
+def _run_with_preinit(f, gate_at):
+    """HF publishes states at the base->imu offset before it is initialised (cand12: a 2.3 m anchor offset), then real
+    states from gate_at on. Returns the worst output error against FAST-LIO (no FAST-LIO drift)."""
+    bad = T_of([0.25, 0.0, 0.45], [0.0, 0.0, 0.0])
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0)))
+    worst = 0.0
+    for k in range(1, 80):
+        t_s = 0.1 * k
+        if t_s < gate_at:
+            f.add_hf(ns(t_s - 0.04), *pq(bad))
+        else:
+            if f.ready_ns is None:
+                f.set_ready(ns(t_s - 0.04))
+            f.add_hf(ns(t_s - 0.04), *pq(hf_world_imu(t_s - 0.04)))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s)))
+        d = hf.inv_T(hf.make_T(out[1], out[2])) @ fastlio(t_s)
+        worst = max(worst, float(np.linalg.norm(d[:3, 3])))
+    return worst
+
+
+def test_init_gate_ignores_preinit_states_so_the_anchor_is_right():
+    """SKID_HF_INIT_GATE=on: states before HF's first smoother state are ignored; the anchor and output are exact."""
+    f = hf.HfFuser(require_init=True)
+    assert _run_with_preinit(f, gate_at=3.0) < 1e-3
+    assert f.hf_before_init > 20 and f.hf_used > 40
+    assert close(f.A, hf.inv_T(T_WORLD_C) @ hf.inv_T(T_HFW_WORLD), 1e-3, 1e-4)
+
+
+def test_without_the_gate_a_preinit_anchor_offsets_the_output():
+    """Old behaviour (gate off): the anchor is taken from a pre-initialisation state and the output is offset."""
+    f = hf.HfFuser()
+    assert _run_with_preinit(f, gate_at=3.0) > 0.3
+    assert f.hf_before_init == 0 and f.jumps >= 1

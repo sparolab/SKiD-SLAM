@@ -78,6 +78,9 @@
       <param name="hf_topic" value="/$(arg robot)/lio_core/hf/$(arg hf_output)_odometry_world_imu"/>
       <param name="output_topic" value="/$(arg robot)/lio_core/odometry"/>
       <param name="correction_topic" value="/$(arg robot)/lio_core/hf/correction"/>
+      <!-- SKID_HF_INIT_GATE=on: ignore HF states until HF is initialised (its first opt_ smoother state), so the
+           camera_init anchor is never taken from a pre-initialisation state (cand12: 2.3 m offset). off = old behaviour. -->
+      <param name="hf_init_topic" value="$(eval '/%s/lio_core/hf/opt_odometry_world_imu' % arg('robot') if optenv('SKID_HF_INIT_GATE', 'off') == 'on' else '')"/>
     </node>
   </group>
   <group if="$(eval arg('backend') == 'kissicp')" ns="lio_core">
