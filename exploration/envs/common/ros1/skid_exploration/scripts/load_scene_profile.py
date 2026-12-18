@@ -64,9 +64,17 @@ def load_profile(scene, environment=None):
     elif layout != "default":
         raise ValueError("The far start layout is available for independent large_mine runs")
     profile["SKID_FLEET"] = fleet
-    odometry_backend = environment.get("SKID_LIO_BACKEND", profile.get("SKID_LIO_BACKEND"))
-    if odometry_backend != "gt":
-        raise ValueError("SKID_LIO_BACKEND=%s conflicts with the GT odometry requirement; set it to gt." % odometry_backend)
+    # Odometry backend: gt (default, Gazebo-GT-derived), fastlio or kissicp; per robot SKID_R<N>_LIO_BACKEND.
+    backends = ("gt", "fastlio", "kissicp")
+    odometry_backend = environment.get("SKID_LIO_BACKEND", profile.get("SKID_LIO_BACKEND", "gt"))
+    if odometry_backend not in backends:
+        raise ValueError("SKID_LIO_BACKEND=%s; expected one of %s" % (odometry_backend, backends))
+    profile["SKID_LIO_BACKEND"] = odometry_backend
+    for index in (1, 2, 3):
+        key = "SKID_R%d_LIO_BACKEND" % index
+        value = environment.get(key, profile.get(key, odometry_backend))
+        if value not in backends:
+            raise ValueError("%s=%s; expected one of %s" % (key, value, backends))
     # Only the spinning OS1 has a drop-in GPU plugin. Livox keeps its CSV rays.
     profile.setdefault("SKID_OS1_GPU", True)
     profile.setdefault("SKID_SUBMAP_CROP_XY_M", 0.0)

@@ -1,6 +1,8 @@
 <launch>
   <!-- Default three Scouts is preserved; two means Robot1/2 only. -->
   <arg name="robot_count" default="3"/>
+  <!-- one robot only (SKID_SOLO, campus_three.launch); empty: robot_count -->
+  <arg name="solo" default=""/>
   <arg name="config" default="$(find skid_rf_sim)/config/garage.yaml"/>
   <arg name="log_dir" default="/tmp/multi_robot_tare_sionna"/>
   <arg name="scenario" default="garage"/>
@@ -23,8 +25,9 @@
     <param if="$(eval arg('propagation_model') == 'distance_only')"
            name="worker_python" value="/usr/bin/python3"/>
     <param name="scenario" value="$(arg scenario)"/>
-    <rosparam if="$(eval arg('robot_count') == 1)" param="active_robot_ids">[robot1]</rosparam>
-    <rosparam if="$(eval arg('robot_count') == 2)" param="active_robot_ids">[robot1, robot2]</rosparam>
+    <rosparam if="$(eval arg('solo') == '' and arg('robot_count') == 1)" param="active_robot_ids">[robot1]</rosparam>
+    <rosparam if="$(eval arg('solo') == '' and arg('robot_count') == 2)" param="active_robot_ids">[robot1, robot2]</rosparam>
+    <rosparam if="$(eval arg('solo') != '')" param="active_robot_ids" subst_value="true">[$(arg solo)]</rosparam>
     <param name="worker_script"
            value="$(find skid_rf_sim)/scripts/sionna_rt_worker.py"/>
     <param name="logging/directory" value="$(arg log_dir)"/>

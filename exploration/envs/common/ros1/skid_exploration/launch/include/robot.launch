@@ -70,8 +70,10 @@
   <arg name="drone_dz" value="$(eval arg('sensor_offset_z') - 0.4877 if arg('platform') == 'drone' else 0.0)"/>
   <arg name="lidar_lasers" default="64"/>
   <arg name="lidar_vfov_deg" default="22.5"/>
-  <!-- All scene runs use Gazebo ground-truth-derived odometry. -->
-  <arg name="lio_backend" value="gt"/>
+  <!-- Odometry backend (SKID_LIO_BACKEND, per robot SKID_R<N>_LIO_BACKEND): gt = Gazebo ground-truth-derived odometry
+       (default); fastlio = FAST-LIO; kissicp = KISS-ICP (include/lio_backend.launch). Same topics and frames for all. -->
+  <arg name="lio_backend" default="$(eval optenv('SKID_R' + arg('robot')[-1] + '_LIO_BACKEND', optenv('SKID_LIO_BACKEND', 'gt')))"/>
+  <arg name="lio_sensor" value="$(eval 'mid360' if arg('aerial_mode') else arg('lidar_type'))"/>
   <arg name="aerial_gt_odometry" value="$(eval arg('aerial_mode') and arg('lio_backend') == 'gt')"/>
   <!-- Empty: use config/navigation/<platform>.yaml; explicit caller override remains available. -->
   <arg name="max_speed" default=""/>
@@ -188,7 +190,7 @@
     </node>
     <!-- Odometry nodes keep the historical "fastlio" namespace and topic names. -->
     <group ns="fastlio">
-      <node unless="$(arg aerial_mode)" pkg="skid_exploration" type="gt_odom_bridge.py" name="gt_odom_bridge" output="screen" required="true">
+      <node if="$(eval not arg('aerial_mode') and arg('lio_backend') == 'gt')" pkg="skid_exploration" type="gt_odom_bridge.py" name="gt_odom_bridge" output="screen" required="true">
         <param name="model_name" value="$(arg robot)"/>
         <param name="lidar_x_offset" value="$(arg sensor_offset_x)"/>
         <param name="lidar_y_offset" value="0.0"/>
@@ -199,7 +201,7 @@
       </node>
       <!-- Aerial GT pose is source-stamped by Gazebo and interpolated to the
            original scan time. Terrain still comes only from measured rays. -->
-      <node if="$(arg aerial_mode)" pkg="skid_exploration" type="aerial_gt_odom_bridge" name="aerial_gt_odom_bridge" output="screen" required="true">
+      <node if="$(arg aerial_gt_odometry)" pkg="skid_exploration" type="aerial_gt_odom_bridge" name="aerial_gt_odom_bridge" output="screen" required="true">
         <param name="robot" value="$(arg robot)"/>
         <param name="lidar_x_offset" value="$(arg sensor_offset_x)"/>
         <param name="lidar_y_offset" value="0.0"/>
@@ -224,11 +226,16 @@
         <param name="output_cloud_topic" value="/$(arg robot)/fastlio/cloud_registered"/>
       </node>
     </group>
-    <!-- Fixed basis from the GT odometry origin's gravity vector. -->
+    <include unless="$(eval arg('lio_backend') == 'gt')" file="$(find skid_exploration)/launch/include/lio_backend.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="backend" value="$(arg lio_backend)"/>
+      <arg name="sensor" value="$(arg lio_sensor)"/>
+    </include>
+    <!-- Fixed basis from the odometry origin's gravity vector (GT bridges: GT; LIO backends: gated still IMU). -->
     <node pkg="skid_exploration" type="fastlio_gravity_adapter" name="fastlio_gravity_adapter" output="screen" required="true">
       <param name="robot_id" value="$(arg robot)"/>
-      <param name="input_odometry_is_gt" value="true"/>
-      <param name="input_gravity_is_gt" value="true"/>
+      <param name="input_odometry_is_gt" value="$(eval arg('lio_backend') == 'gt')"/>
+      <param name="input_gravity_is_gt" value="$(eval arg('lio_backend') == 'gt')"/>
       <param name="input_odometry_topic" value="/$(arg robot)/fastlio/odometry"/>
       <param name="input_cloud_topic" value="/$(arg robot)/fastlio/cloud_registered"/>
       <param name="input_gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
@@ -640,6 +647,7 @@
   </group>
 
   <include if="$(arg aerial_mode)" file="$(find skid_aerial_navigation)/launch/navigation.launch">
+    <arg name="use_gt_odometry_twist" value="$(eval arg('lio_backend') == 'gt')"/>
     <arg name="robot" value="$(arg robot)"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
     <!-- SKID_DRONE_FLIGHT=hop|continuous: how the drone on GBPlanner 3 flies the planner's path (default

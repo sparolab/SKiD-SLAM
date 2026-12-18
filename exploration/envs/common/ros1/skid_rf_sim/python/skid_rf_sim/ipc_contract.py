@@ -151,8 +151,10 @@ def configured_radios(config):
     mobile_ids = config.get("active_robot_ids", list(RADIO_IDS[1:]))
     if "fixed_radio_ids" not in config and set(radios) != set(RADIO_IDS):
         raise ContractError("legacy config must define base and three Scouts")
-    if mobile_ids not in (list(RADIO_IDS[1:2]), list(RADIO_IDS[1:3]), list(RADIO_IDS[1:])):
-        raise ContractError("active_robot_ids must select Robot1, Robot1/2 or all three")
+    # Robot1, Robot1/2, all three, or one robot alone (SKID_SOLO single-robot runs)
+    if (mobile_ids not in (list(RADIO_IDS[1:2]), list(RADIO_IDS[1:3]), list(RADIO_IDS[1:]))
+            and not (isinstance(mobile_ids, list) and len(mobile_ids) == 1 and mobile_ids[0] in RADIO_IDS[1:])):
+        raise ContractError("active_robot_ids must select Robot1, Robot1/2, all three or one robot alone")
     if (not isinstance(fixed_ids, list) or not fixed_ids
             or not all(isinstance(value, str) and value for value in fixed_ids)
             or len(set(fixed_ids + mobile_ids)) != len(fixed_ids + mobile_ids)):
