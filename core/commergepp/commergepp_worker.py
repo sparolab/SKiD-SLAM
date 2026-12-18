@@ -25,6 +25,8 @@ stdin   records  [1 byte type][uint32 LE length][body]
              [n x 3 float32 LE, sensor frame]; n = 0xFFFFFFFF: the robot no longer has it
           R  a level of a fixed anchor at a robot: [uint8 robot index][float64 LE stamp, s][float64 LE dBm]
              [float64 LE level at 1 m, dBm][anchor id, UTF-8]; sent as measured, before the keyframes of that time
+          A  (SKID_MEET_DIRECT) the level a robot's own arrival rule reads, at a keyframe: [uint8 robot index]
+             [float64 LE stamp, s][float64 LE dBm]; only the meeting trigger uses it (R levels do not)
           F  the run is over: Server.finish() (every open region is closed)
           P  (SKiD-SLAM++) ping: answered with {"event": "pong"} once every record before it is processed, so that a
              driver can feed several workers in a fixed order
@@ -393,6 +395,10 @@ class Worker:
         """A level of a fixed anchor at a robot (the node sends them as they are measured)."""
         if self.rssi is not None:
             self.rssi.sample(self.names[robot], anchor, stamp, dbm, level_1m)
+
+    def arrival(self, robot, stamp, dbm):
+        """SKID_MEET_DIRECT: the level the robot's own arrival rule reads (a flying robot's at the reference antenna
+        height); the meeting trigger's level, the same rule for every robot."""
         if self.meet is not None:
             self.meet.note_level(self.names[robot], stamp, dbm)
 
@@ -503,6 +509,9 @@ def main():
             elif kind == b"R":
                 robot, stamp, dbm, level_1m = struct.unpack_from("<Bddd", body)
                 worker.level(robot, body[25:].decode(), stamp, dbm, level_1m)
+            elif kind == b"A":
+                robot, stamp, dbm = struct.unpack_from("<Bdd", body)
+                worker.arrival(robot, stamp, dbm)
             elif kind == b"F":
                 worker.finish()
             elif kind == b"P":

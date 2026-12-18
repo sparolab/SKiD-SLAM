@@ -10,10 +10,15 @@
 //        robot's own radio measurement of the fixed anchor ~anchor_id (rx = this robot, VALID, a distance-only
 //        backend), the last one before each keyframe goes with it to the worker's RSSI gate (~rssi, default on),
 //        instantaneous simulated_rx_power_dbm as the central server used it; level at 1 m from the rf_sim params
+//   in   rf_arrival_sample, rf_arrival_sample_level (std_msgs/String, rf_arrival_sample_v1), only with ~arrival_level
+//        (SKID_MEET_DIRECT=on or SKID_MATE_ARRIVAL_LEVEL=on): the level this robot's own arrival rule reads -- rf_arrival_sample_level once one has
+//        come (a flying robot: rssi_aerial_arrival_level.py, the topic its judge is remapped to), else
+//        rf_arrival_sample (as measured) -- goes with each keyframe as KeyframeMsg::arrival_dbm (meeting trigger, mates' arrival message)
 //   out  skid/map_merge/state (skid_msgs/CommergeMapMergeState, latched)  anchor = this robot,
 //        transforms_common_from_local[i] = T(<robot>/map <- aligned_robots[i]/map)
 //   out  skid/mate_anchor_level (std_msgs/String, JSON mate_anchor_level_v1)  per teammate keyframe received:
-//        its robot, stamp and own anchor level (the waiting robot's arrival message, rssi_planner_inlet)
+//        its robot, stamp and own anchor level (the waiting robot's arrival message, rssi_planner_inlet): the level its
+//        arrival rule read when the keyframe carries one (merge::mateArrivalLevel), else the measured one
 // Cross-robot (bytes of core/merge/wire.hpp in std_msgs/UInt8MultiArray; the link relay forwards them unparsed):
 //   out  skid/out/{keyframe, transform}  (broadcast), skid/out/scan_req_to_<b>, skid/out/scan_resp_to_<b>
 //   in   skid/link/<mate>/{keyframe, transform, scan_req_to_<robot>, scan_resp_to_<robot>}
@@ -30,9 +35,11 @@
 #include <std_msgs/UInt8MultiArray.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -132,6 +139,7 @@ public:
         o.robot_graph_noise = pnh.param<std::string>("robot_graph_noise", o.robot_graph_noise);  // constant | marginal
         own_scan_timeout_s_ = o.scan_timeout_s;
         rssi_ = o.worker.rssi;
+        arrival_level_ = pnh.param<bool>("arrival_level", false);
 
         const std::string ns = "/" + robot_;
         for (const auto& mate : fleet_) {
@@ -166,6 +174,12 @@ public:
         subs_.push_back(nh_.subscribe(ns + "/skid/scan_resp", 50, &SkidMergeNode::scanResponse, this));
         if (o.worker.rssi)
             subs_.push_back(nh_.subscribe(rf_config_ + "/links", 600, &SkidMergeNode::link, this));
+        if (arrival_level_) {
+            subs_.push_back(nh_.subscribe<std_msgs::String>(ns + "/rf_arrival_sample", 512,
+                [this](const std_msgs::String::ConstPtr& m) { arrivalSample(m->data, false); }));
+            subs_.push_back(nh_.subscribe<std_msgs::String>(ns + "/rf_arrival_sample_level", 512,
+                [this](const std_msgs::String::ConstPtr& m) { arrivalSample(m->data, true); }));
+        }
         for (const auto& mate : fleet_) {
             if (mate == robot_)
                 continue;
@@ -235,7 +249,7 @@ private:
                               level_dbm_);
         run([&] {
             merge_->ownKeyframe(d->second->source_stamp.toSec(), id, poseMatrix(d->second->local_sensor_pose), p->second,
-                                level_dbm_);
+                                level_dbm_, arrival_dbm_);
         });
         payloads_.erase(p);
         // the descriptor is kept: a teammate's guided registration may ask for this keyframe's scan later
@@ -252,6 +266,27 @@ private:
         }
         level_dbm_ = m->simulated_rx_power_dbm;
         have_level_ = true;
+    }
+
+    // SKID_MEET_DIRECT: the level the arrival rule reads (rf_arrival_sample_v1 rssi_dbm of the configured anchor);
+    // once a height-corrected sample has come, the as-measured ones are no longer taken
+    void arrivalSample(const std::string& data, bool corrected)
+    {
+        if (!corrected && arrival_corrected_)
+            return;
+        Json::Value v;
+        Json::CharReaderBuilder b;
+        std::string error;
+        std::istringstream in(data);
+        if (!Json::parseFromStream(b, in, &v, &error) || !v["rssi_dbm"].isNumeric())
+            return;
+        if (v["rf_source_id"].isString() && v["rf_source_id"].asString() != anchor_id_)
+            return;
+        const double dbm = v["rssi_dbm"].asDouble();
+        if (!std::isfinite(dbm))
+            return;
+        arrival_dbm_ = dbm;
+        arrival_corrected_ = arrival_corrected_ || corrected;
     }
 
     // ---- own dense scans, from the keyframe node's scan cache
@@ -326,7 +361,7 @@ private:
                 std::ostringstream text;
                 text.precision(12);
                 text << "{\"schema\":\"mate_anchor_level_v1\",\"robot\":\"" << from << "\",\"stamp_s\":" << k->stamp
-                     << ",\"level_dbm\":" << k->level_dbm << "}";
+                     << ",\"level_dbm\":" << merge::mateArrivalLevel(*k) << "}";
                 level.data = text.str();
                 mate_level_.publish(level);
             }
@@ -386,7 +421,8 @@ private:
     ros::NodeHandle& nh_;
     std::string robot_, rf_config_, anchor_id_;
     std::vector<std::string> rssi_models_;
-    bool rssi_ = true, have_level_ = false;
+    bool rssi_ = true, have_level_ = false, arrival_level_ = false, arrival_corrected_ = false;
+    std::optional<double> arrival_dbm_;  // SKID_MEET_DIRECT (~arrival_level); none before the first sample
     std::vector<std::string> fleet_;
     std::unique_ptr<merge::RobotMerge> merge_;
     std::map<std::string, ros::Publisher> out_;

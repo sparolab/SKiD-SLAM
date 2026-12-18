@@ -38,6 +38,8 @@ public:
     int index(const std::string& robot) const;
     void keyframe(const std::string& robot, double stamp, const std::vector<std::uint8_t>& payload);
     void level(const std::string& robot, double stamp, double dbm, double level_1m, const std::string& anchor);
+    // SKID_MEET_DIRECT: the level the robot's own arrival rule reads (record A; the meeting trigger only)
+    void arrival(const std::string& robot, double stamp, double dbm);
     // points == nullptr: the robot no longer has it (missing)
     void scan(const std::string& robot, std::uint64_t keyframe, const std::vector<Eigen::Vector3f>* points);
     void finish();

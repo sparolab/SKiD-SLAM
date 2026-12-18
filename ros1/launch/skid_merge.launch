@@ -39,6 +39,11 @@
          plus one 1 s owner tick (robot_merge.hpp scanAnswerMargin), so the owner's late "unavailable" is not
          dropped. scan_timeout_s itself is unchanged. -->
     <param name="scan_answer_margin_s" value="$(eval 2.0 * float(optenv('SKID_RELAY_NEW_TOPIC_HOLD_S', '2.0')) + 1.0 if optenv('SKID_SCAN_TIMEOUT_FIX', 'off') == 'on' else 0.0)"/>
+    <!-- SKID_MEET_DIRECT=on|off or SKID_MATE_ARRIVAL_LEVEL=on|off (both default off): each keyframe also carries the
+         level this robot's own arrival rule reads (skidMergeNode.cpp arrivalSample); it is the meeting trigger's level
+         (core/commergepp/commergepp_meet.py) and the level the teammates' waits see in skid/mate_anchor_level
+         (merge::mateArrivalLevel; off: the measured level, as before) -->
+    <param name="arrival_level" value="$(eval optenv('SKID_MEET_DIRECT', 'off') == 'on' or optenv('SKID_MATE_ARRIVAL_LEVEL', 'off') == 'on')"/>
     <param name="loop_rot_sigma_rad" value="0.01"/>
     <param name="loop_trans_sigma_m" value="0.3"/>
     <param name="robot_graph_noise" value="$(arg robot_graph_noise)"/>

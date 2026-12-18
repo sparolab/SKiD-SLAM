@@ -29,6 +29,18 @@ TEST(MergeWire, RoundTrips)
     EXPECT_EQ(k2->local_map_frame, k.local_map_frame);
     EXPECT_EQ(k2->payload, k.payload);
     EXPECT_EQ(w::payloadKeyframeId(k.payload), 300u);  // ULEB128 0xAC 0x02
+    EXPECT_FALSE(k2->arrival_dbm);  // SKID_MEET_DIRECT off: absent, and no bytes for it
+    const auto bytes_off = w::encode(k).size();
+    const auto counted_off = skid_slam::merge::keyframeBytes(k, "anchor_1");
+    k.arrival_dbm = -38.6;          // on: the level the sender's arrival rule reads rides along
+    const auto k3 = w::decodeKeyframe(w::encode(k));
+    ASSERT_TRUE(k3->arrival_dbm);
+    EXPECT_EQ(*k3->arrival_dbm, -38.6);
+    EXPECT_EQ(k3->level_dbm, k.level_dbm);
+    EXPECT_EQ(k3->payload, k.payload);
+    EXPECT_EQ(w::encode(k).size(), bytes_off + 8);
+    EXPECT_EQ(skid_slam::merge::keyframeBytes(k, "anchor_1"), counted_off + 8);
+    k.arrival_dbm.reset();
 
     EXPECT_EQ(w::decodeScanRequest(w::encode(ScanRequestMsg{42}))->keyframe, 42u);
 
@@ -116,4 +128,17 @@ TEST(ScanTimeout, OwnersUnavailableArrivesBeforeTheRequesterGivesUp)
     EXPECT_GT(late_before, cases / 2) << "without it most were dropped (all but those the owner's tick phase favours)";
     EXPECT_DOUBLE_EQ(skid_slam::merge::requesterScanTimeout(skid_slam::merge::MergeOptions{}), 15.0)
         << "default = the behaviour before";
+}
+
+// SKID_MATE_ARRIVAL_LEVEL: the teammates' arrival message carries the sender's arrival-rule level when the keyframe
+// has one, else the measured level (off: as before)
+TEST(MergeWire, MateArrivalLevel)
+{
+    KeyframeMsg k;
+    k.level_dbm = -41.4;  // 2FQ3AA: the drone's measured level at P
+    EXPECT_EQ(skid_slam::merge::mateArrivalLevel(k), -41.4);
+    k.arrival_dbm = -38.6;  // its arrival rule's level (reference antenna height)
+    EXPECT_EQ(skid_slam::merge::mateArrivalLevel(k), -38.6);
+    const auto k2 = w::decodeKeyframe(w::encode(k));  // as a teammate receives it
+    EXPECT_EQ(skid_slam::merge::mateArrivalLevel(*k2), -38.6);
 }

@@ -10,7 +10,9 @@ today: a hypothesis below ``commerge.fit`` is dropped; the rest go through the g
 Trigger, per pair, once per meeting episode:
   - both robots standing (the worker's hold rule: the last KEYFRAMES keyframes within METRES of the newest),
   - both robots' newest anchor level >= ``level_dbm`` (the rendezvous hold level, SKID_ARRIVAL_DBM, default -40 dBm:
-    within a few m of P), each measured within ``level_window_s`` of now,
+    within a few m of P), each measured within ``level_window_s`` of now; the level is the one each robot's own
+    arrival rule reads (worker record A, carried with its keyframes): a flying robot's at the reference antenna
+    height (rssi_aerial_arrival_level.py), a ground robot's as measured -- one rule and one number for every robot,
   - exactly one robot of the pair already in this worker's map (as guided: otherwise nothing can join here).
 Re-armed once either robot's newest keyframe is more than ``rearm_m`` from where it stood at the episode.
 Anchors: the source robot's keyframes on the last ``path_m`` m of its path (standing ones thinned to one), cut every

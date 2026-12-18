@@ -211,6 +211,25 @@ def test_real_worker_starts_with_its_own_robot_joined():
     assert w.srv.graph.joined == {"a"} and w.id["a"] == "robot3"
 
 
+def test_trigger_reads_the_arrival_level_not_the_measured_one():
+    """The meeting trigger's level is record A (the level each robot's own arrival rule reads, a drone's at the
+    reference antenna height), never record R (the measured level, which the RSSI gate keeps using). 2FQ3AA: the
+    drone measured -41.4 dBm at P, its arrival rule read it above -40."""
+    import struct
+    from types import SimpleNamespace as NS
+    import commergepp_worker as W
+    seen = []
+    w = NS(meet=M.Meet(NS(), M.Params()), rssi=NS(sample=lambda *a: seen.append(a)), names="abc")
+    W.Worker.level(w, 2, "anchor_1", 99.0, -41.4, -28.1)
+    assert seen and "c" not in w.meet.level             # measured: to the RSSI gate only
+    robot, stamp, dbm = struct.unpack_from("<Bdd", struct.pack("<Bdd", 2, 99.0, -38.6))   # record A's body
+    W.Worker.arrival(w, robot, stamp, dbm)
+    assert w.meet.level["c"] == (99.0, -38.6)
+    assert w.meet.trigger.check(("a", "c"), 100.0, (True, True), ((99.5, -37.0), w.meet.level["c"]), np.zeros(3),
+                                np.zeros(3))
+    W.Worker.arrival(NS(meet=None, names="abc"), 0, 1.0, -30.0)    # switch off: nothing to note
+
+
 if __name__ == "__main__":
     for name, f in sorted(globals().items()):
         if name.startswith("test_"):

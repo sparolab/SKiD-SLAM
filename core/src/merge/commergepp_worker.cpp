@@ -111,6 +111,15 @@ void CommergeppWorker::level(const std::string& robot, double stamp, double dbm,
     record('R', body);
 }
 
+void CommergeppWorker::arrival(const std::string& robot, double stamp, double dbm)
+{
+    std::string body;
+    put(body, std::uint8_t(index(robot)));
+    put(body, stamp);
+    put(body, dbm);
+    record('A', body);
+}
+
 void CommergeppWorker::scan(const std::string& robot, std::uint64_t keyframe, const std::vector<Eigen::Vector3f>* points)
 {
     std::string body;

@@ -111,6 +111,8 @@ Bytes encode(const KeyframeMsg& m)
     putString(out, m.local_map_frame);
     put(out, std::uint32_t(m.payload.size()));
     out.insert(out.end(), m.payload.begin(), m.payload.end());
+    if (m.arrival_dbm)  // optional (SKID_MEET_DIRECT): absent = no bytes
+        put(out, *m.arrival_dbm);
     return out;
 }
 
@@ -158,6 +160,8 @@ std::shared_ptr<KeyframeMsg> decodeKeyframe(const Bytes& b)
     m->T_local_sensor = r.matrix();
     m->local_map_frame = r.string();
     m->payload = r.bytes(r.get<std::uint32_t>());
+    if (!r.atEnd())
+        m->arrival_dbm = r.get<double>();
     r.end();
     return m;
 }
