@@ -780,6 +780,12 @@ case "${SKID_COOP_GATE_FALLBACK:=off}" in
   on|off) export SKID_COOP_GATE_FALLBACK ;;
   *) echo 'SKID_COOP_GATE_FALLBACK must be on or off.' >&2; exit 2 ;;
 esac
+# SKID_COOP_TARGET_STRICT=on|off  gbplanner: a fresh coop target forces the step whenever a connected place is clearly
+#   closer (route-gate refusals fall back to distance); every refusal logged (run12_plan row 21). Default off.
+case "${SKID_COOP_TARGET_STRICT:=off}" in
+  on|off) export SKID_COOP_TARGET_STRICT ;;
+  *) echo 'SKID_COOP_TARGET_STRICT must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_STEER_CONTINUE_DEADLINE:=off}" in
   on|off) export SKID_STEER_CONTINUE_DEADLINE ;;
   *) echo 'SKID_STEER_CONTINUE_DEADLINE must be on or off.' >&2; exit 2 ;;
