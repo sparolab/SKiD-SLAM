@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <memory>
 #include <set>
 
 #include <Eigen/Geometry>
@@ -432,4 +433,93 @@ TEST(CoopRegions, AirBandLeavesGroundRobotsUnchanged)
 {
     for (double wall : {0.0, 0.8, 2.4})
         EXPECT_EQ(reachesPastWall(scout(), 0.0, wall), reachesPastWall(scout(), 5.0, wall)) << wall;
+}
+
+// ---- SKID_COOP_GAIN_ENVELOPE (Params::gain_envelope) -----------------------------------------------------------
+namespace {
+// the 40 x 8 m strip of FrontierRegionsSplitCountOnceAndDrop; with `roof`, its end x 32..40 has no known ground but
+// a roof surface at 10 m with free space above it (a column's "ground" is then the roof), and beyond the strip
+// (y 8..24) only the ground surface is known: as the Cpx2cg drone's frontier columns (lowest known surface 7.6 m
+// above the ground the drone flew over) next to ground seen from afar
+RoundResult stripPlan(const RobotConfig& cfg, bool envelope, bool roof, RegionPlanner** keep = nullptr)
+{
+    static std::vector<KnownCell> cells;
+    static TerrainCells own;
+    cells.clear();
+    for (double x = 0.4; x < 40; x += 0.8)
+        for (double y = 0.4; y < 8; y += 0.8) {
+            if (roof && x > 32) {
+                cells.push_back({float(x), float(y), 10.0f, -0.8f});
+                for (double z = 10.8; z < 13.6; z += 0.8) cells.push_back({float(x), float(y), float(z), 0.8f});
+                continue;
+            }
+            cells.push_back({float(x), float(y), -0.4f, -0.8f});
+            for (double z = 0.4; z < (cfg.body.air ? 5.6 : 3.2); z += 0.8) cells.push_back({float(x), float(y), float(z), 0.8f});
+        }
+    if (roof)  // beyond the strip the ground is seen from afar (surface only), the space above it unknown
+        for (double x = 0.4; x < 40; x += 0.8)
+            for (double y = 8.4; y < 24; y += 0.8) cells.push_back({float(x), float(y), -0.4f, -0.8f});
+    own = flatLayer(0, roof ? 32 : 40, 0, 8);
+    Params P;
+    P.gain_envelope = envelope;
+    if (cfg.body.air) P.air_band_top_m = 5.0;
+    Snapshot s;
+    s.pos = {4, 4, cfg.body.air ? 2.4 : 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    static std::unique_ptr<RegionPlanner> pl;
+    pl = std::make_unique<RegionPlanner>(P, cfg);
+    if (keep) *keep = pl.get();
+    return pl->plan(s);
+}
+double totalGain(const RoundResult& r)
+{
+    double g = 0;
+    for (const auto& x : r.regions) g += x.gain_m3;
+    return g;
+}
+}  // namespace
+
+TEST(CoopRegions, GainEnvelopeOffCountsTheAirAboveARoofViewpoint)
+{
+    // off: from the roof (viewpoint 10 m + sensor height) the drone's rays count voxels far above anything it can
+    // see from where it flies (ground -0.4 m + 5 m max AGL + 16 m x sin 52.2 deg = 17.2 m)
+    RegionPlanner* pl = nullptr;
+    const RoundResult r = stripPlan(drone(), false, true, &pl);
+    double zmax = -1e9;  // off the roof
+    for (const auto& g : r.regions)
+        for (int v : g.gain_cells) {
+            const Eigen::Vector3d p = pl->voxelCentre(v);
+            if (!(p.x() > 32 && p.y() < 8)) zmax = std::max(zmax, p.z());
+        }
+    EXPECT_GT(zmax, -0.4 + 17.2 + 0.8);
+}
+
+TEST(CoopRegions, GainEnvelopeCapsTheDronesGainAtItsReach)
+{
+    const double off = totalGain(stripPlan(drone(), false, true));
+    RegionPlanner* pl = nullptr;
+    const RoundResult r = stripPlan(drone(), true, true, &pl);
+    EXPECT_LT(totalGain(r), off);
+    // every voxel counted lies below its column's ground + 5 m + 16 m x sin(52.2 deg) (one cell of rounding): the
+    // roof's columns (x > 32, y < 8) 10 m, the rest -0.4 m
+    const double reach = 5.0 + 16.0 * std::sin(52.2 * M_PI / 180);
+    for (const auto& g : r.regions)
+        for (int v : g.gain_cells) {
+            const Eigen::Vector3d p = pl->voxelCentre(v);
+            const bool on_roof = p.x() > 32 && p.y() < 8;
+            EXPECT_LE(p.z(), (on_roof ? 10.4 : -0.4) + reach + 0.8) << p.transpose();
+        }
+}
+
+TEST(CoopRegions, GainEnvelopeLeavesFlatGroundUnchanged)
+{
+    // on flat ground the rays from a viewpoint at the robot's sensor height reach no higher than the cap: the same
+    // gain for every body
+    for (const RobotConfig& cfg : {scout(), anymal(), drone()}) {
+        const RoundResult off = stripPlan(cfg, false, false), on = stripPlan(cfg, true, false);
+        ASSERT_EQ(off.regions.size(), on.regions.size()) << cfg.platform;
+        for (std::size_t i = 0; i < off.regions.size(); ++i)
+            EXPECT_EQ(off.regions[i].gain_cells, on.regions[i].gain_cells) << cfg.platform << " region " << i;
+    }
 }

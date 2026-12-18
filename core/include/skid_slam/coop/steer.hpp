@@ -28,6 +28,12 @@
 // of its centre, unreachable_k ART goals that became UNREACHABLE, or more than unreachable_no_path_s of planner
 // no-path: give back ("unreachable"), with avoid_xy = that centre and avoid_radius_m = R for the agent. The count is kept across "continued" and starts again
 // at "assigned" / "changed".
+// continue_rekey (option, default off; params.hpp): the held region keeps its assignment's gain cells and gain across
+// "continued"; once the robot has been near it, it is given back as "low_remaining" (held gain - seen < min_gain_m3)
+// or "stalled_near" (seen not up by a coop cell for no_progress_s; the re-planned gain number is no progress), with
+// avoid_xy = the centre and avoid_radius_m = max(unreachableRadius(extent), match_radius_m). With planned meetings also
+// "cannot_finish": the unseen rest / the seen rate over the last no_progress_s exceeds the time left until the
+// go-to-P deadline (t_meet - way to P / speed - meet_margin_s), so the region cannot be finished before the meeting.
 // Option off: every output is off (the planner behaves as without coop).
 //
 // Planned meetings (Params::meet_mode, default off; meet.hpp), above both:
@@ -44,6 +50,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <string>
 #include <vector>
@@ -83,7 +90,8 @@ struct SteerInput
     bool matched = true;            // the latest plan has a region within match_radius_m of the agreed centre
     double plan_t = -std::numeric_limits<double>::infinity();  // when that plan was made
     double agreed_gain_m3 = 0;      // the agreed region's predicted gain (the round's plan; 0: unknown)
-    double seen_m3 = -1;            // of its gain cells, what the team has seen (< 0: unknown)
+    double seen_m3 = -1;            // of its gain cells, what the team has seen (< 0: unknown; continue_rekey: the
+                                    // cells of the assignment, also after "continued")
     // planned meetings (meet_mode != off)
     bool meet_apart = false;        // heading to a meeting (Meeting phase apart)
     bool meet_gather = false;       // at a meeting (Meeting phase gather)
@@ -98,7 +106,8 @@ struct SteerInput
     // unreachable_giveback (option): the navigation's refusals, as the node counts them (UnreachableFeed)
     std::uint32_t nav_unreachable = 0;  // ART goals that became UNREACHABLE so far (a running count)
     double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
-    double region_extent_m = -1;    // the held own region's extent (regionExtent; < 0: unknown, the margin alone)
+    double region_extent_m = -1;    // the held own region's extent (regionExtent; < 0: unknown, the margin alone;
+                                    // unreachable_giveback and continue_rekey)
 };
 
 struct SteerOutput
@@ -110,7 +119,8 @@ struct SteerOutput
     bool assigned_rule = false;     // newly opened space: nearest assigned region (else rule 2)
     bool give_back = false;         // the node triggers a new round (reason)
     std::string reason;
-    bool avoid = false;             // unreachable_giveback: keep the robot off regions near avoid_xy (Agent::avoid)
+    bool avoid = false;             // unreachable_giveback, continue_rekey: keep the robot off regions near avoid_xy
+                                    // (Agent::avoid)
     Eigen::Vector2d avoid_xy = Eigen::Vector2d::Zero();
     double avoid_radius_m = 0;      // the region's own R (Params::unreachableRadius)
     std::vector<std::string> events;  // "assigned", "changed", "continued", "interrupted", "resumed", "near",
@@ -153,6 +163,34 @@ private:
     std::uint32_t nav_seen_ = 0;    // unreachable_giveback: the count of the last step
     int unreachable_n_ = 0;         // ... refusals near the held region since it was assigned
     bool pulled_ = false;           // R4: steered back toward P while gathering (logged once per pull)
+    // continue_rekey: kept from "assigned" / "changed" across "continued"
+    double held_gain_ = 0;          // the assignment's predicted gain (agreed_gain_m3 then; 0: unknown)
+    bool arrived_ = false;          // the robot has been near the region since the assignment
+    double stall_seen_ = -1;        // the seen part when it last grew by a coop cell (< 0: not known yet)
+    double t_stall_ = 0;            // ... and when
+    std::deque<std::pair<double, double>> seen_hist_;  // (now, seen_m3) since the arrival (cannot_finish)
+};
+
+// The region the coop node holds (its region_end line and the steer's seen_m3; ROS-free): the key and the gain cells
+// of the assignment ("assigned" / "changed" set them). continue_rekey: a "continued" moves the key to the new round's
+// and keeps the cells (the new round's are not added; params.hpp), so seenFor() stays >= 0 under the new key.
+struct HeldRegion
+{
+    std::string key;
+    double t0 = 0, way_m = 0, gain_m3 = 0, predicted_s = 0;  // at the assignment
+    std::vector<Eigen::Vector3d> gain_pts;                   // the assignment's gain cells (centres, own frame)
+    // "continued" under `next`: re-key, cells kept; false when nothing is held
+    bool rekey(const std::string& next)
+    {
+        if (key.empty()) return false;
+        key = next;
+        return true;
+    }
+    // the steer's seen_m3: `seen` (the seen part of gain_pts) when the agreement's key is the held one, else -1
+    double seenFor(const std::string& target_key, double seen) const
+    {
+        return (!key.empty() && key == target_key) ? seen : -1.0;
+    }
 };
 
 // unreachable_giveback inputs (ROS-free; the node feeds the messages in, SteerInput reads the results).

@@ -318,6 +318,17 @@
 # SKID_STEER_CONTINUE_DEADLINE=on|off  coop steer with SKID_COOP_KEEP + SKID_COOP_WAY_PROGRESS: a region continued under
 #                            a new round's key gets a new arrival deadline (way to its moved centre / speed +
 #                            no_progress_s), as at assignment (default off = as before: the first deadline is kept)
+# SKID_COOP_CONTINUE_REKEY=on|off  coop steer with SKID_COOP_KEEP: a region continued under a new round's key keeps the
+#                            gain cells of its assignment, so its seen part stays known; once the robot was near it, it
+#                            is given back as low_remaining (unseen rest < 300 m3) or stalled_near (seen not up by a
+#                            coop cell for 60 s; re-planned gain numbers do not count) or, with SKID_MEET, cannot_finish
+#                            (unseen rest / seen rate of the last 60 s > time left before it must leave for P), the
+#                            robot then bids on no region within 15 m (match_radius_m) of it for 300 s, and a new round
+#                            starts at once (default off = as before: seen -1 after "continued")
+# SKID_COOP_GAIN_ENVELOPE=on|off  coop regions: a region's gain counts unknown voxels only up to the column's ground +
+#                            the robot's highest sensor height (drone: the max AGL with SKID_COOP_AIR_BAND, else 4 m) +
+#                            its LiDAR's vertical reach within range (default off = as before: no height cap, so a
+#                            viewpoint on a roof or canopy counted the air above it)
 # SKID_TBAI_RESTART_TF_GUARD=on|off  ANYmal C under tbai: tbai gets the URDF with its absolute link names made plain, so
 #                            the fixed transforms it publishes without a prefix no longer give <robot>/velodyne a second
 #                            parent (GY0ilI: the ART height map froze after the tbai restart at 623.8 s); backstop: the
@@ -772,6 +783,14 @@ esac
 case "${SKID_STEER_CONTINUE_DEADLINE:=off}" in
   on|off) export SKID_STEER_CONTINUE_DEADLINE ;;
   *) echo 'SKID_STEER_CONTINUE_DEADLINE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_CONTINUE_REKEY:=off}" in
+  on|off) export SKID_COOP_CONTINUE_REKEY ;;
+  *) echo 'SKID_COOP_CONTINUE_REKEY must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_GAIN_ENVELOPE:=off}" in
+  on|off) export SKID_COOP_GAIN_ENVELOPE ;;
+  *) echo 'SKID_COOP_GAIN_ENVELOPE must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_TBAI_RESTART_TF_GUARD:=off}" in
   on|off) export SKID_TBAI_RESTART_TF_GUARD ;;

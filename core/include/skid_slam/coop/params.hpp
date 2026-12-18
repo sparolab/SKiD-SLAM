@@ -54,6 +54,25 @@ struct Params
     // the first assignment is kept while "near" is cleared, so a robot that has arrived and is still harvesting gives
     // the region back as past_predicted_arrival (GY0ilI drone: 503.0, 663.6, 746.8 s; run 9 the same).
     bool continue_deadline = false;
+    // continue-rekey fix, default off (SKID_COOP_CONTINUE_REKEY): a "continued" region (keep_while_progressing) keeps
+    // the gain cells of its assignment under the new round's key (the node re-keys its held region; the new round's
+    // cells are NOT added: a moving frontier would add cells every round and the region would never end), so the
+    // seen part (seen_m3, kept >= 0) and the predicted gain it is measured against stay those of the assignment
+    // (held gain = the assignment's agreed gain). Off: the node tracks the cells under the first key only, so after a
+    // "continued" seen_m3 is -1, "done" is dead and only the planner's re-planned gain numbers feed the no-progress
+    // timer (run 13 Cpx2cg drone: robot3:4:10 held 360-798 s across rounds 5-7, seen 449 of 5216 m3 at 543 s, -1
+    // after; only go_to_P:deadline ended it). With the fix, once the robot has been near the region (since the
+    // assignment, across "continued"), it is given back
+    //   "low_remaining": held gain - seen < min_gain_m3;
+    //   "stalled_near":  the seen part has not grown by a coop cell (cell_m^3) for no_progress_s (the planner's gain
+    //                    number does not count);
+    //   "cannot_finish": with planned meetings, the unseen rest / the seen rate over the last no_progress_s exceeds
+    //                    the time left until the go-to-P deadline (t_meet - way to P / speed - meet_margin_s);
+    // with the region's zone (centre, max(unreachableRadius(extent), match_radius_m): a re-planned region within
+    // match_radius_m is the same region, as "continued" judges it) avoided by this robot for unreachable_block_s
+    // (Agent::avoid, as "unreachable"), and the node starts a new round at once (reason = the give-back's).
+    // Before the robot was near, "done" (agreed_region) is measured against the held gain too.
+    bool continue_rekey = false;
     // unreachable give-back, default off (SKID_COOP_UNREACHABLE_GIVEBACK): the steer gives the held region back as
     // "unreachable" when, with the robot within R of the region's centre, unreachable_k ART goals became UNREACHABLE
     // (the adapter's planner_adapter/status; reasons of the planner itself not counted) or the exploration planner has
@@ -161,6 +180,15 @@ struct Params
     // rounds 5 and 6 (627.61, 677.40 s) planned 0 regions and no way to P (replay at 627.6 s: 1,995 of 21,909
     // passable path nodes within 60 m reached, 18,116 at 620 s).
     double air_band_top_m = 0.0;
+    // gain envelope fix, default off (SKID_COOP_GAIN_ENVELOPE): a region's gain is the unknown voxels the rays from
+    // its viewpoints reach (regions.cpp, gain); unknown voxels let the rays through and nothing capped their height,
+    // so a viewpoint on a roof or canopy (a column's "ground" where no terrain cell is known) counted the air above it.
+    // With the fix a voxel counts only up to its column's ground + the highest sensor height the robot takes (air:
+    // air_band_top_m when set (SKID_DRONE_MAX_AGL), else the 4 m sensor-height clamp; ground: its sensor height) +
+    // range x sin(v_fov / 2): above that the robot cannot see it from anywhere it can be. No new constant.
+    // Run 13 Cpx2cg drone, robot3:4:10 replayed (rekey_replay / gain_replay): 5809 -> 3741 m3 predicted, the 573 m3
+    // seen unchanged (every removed voxel stayed unseen to 798 s).
+    bool gain_envelope = false;
     double terrain_radius_m = 12.0;    // own scan points used for terrain up to this range
     double body_clear_m = 1.1;         // scan points this close (xy) to a robot are the robot itself
     double ray_step_deg = 2.5;         // angular spacing of the gain rays (offline); the planners' 5 deg undercounts
