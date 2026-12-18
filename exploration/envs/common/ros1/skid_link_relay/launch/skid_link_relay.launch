@@ -7,5 +7,7 @@
     <rosparam param="robots" subst_value="true">$(arg robots)</rosparam>
     <param name="link_log" value="$(arg link_log)"/>
     <param name="link_mode" value="$(arg link_mode)"/>
+    <!-- set explicitly so that the run's value reads back (the node's default is the same 2.0 s) -->
+    <param name="new_topic_hold_s" value="$(optenv SKID_RELAY_NEW_TOPIC_HOLD_S 2.0)"/>
   </node>
 </launch>
