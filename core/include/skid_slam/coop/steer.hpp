@@ -16,6 +16,9 @@
 //
 // Progress: the way to the region shrinks by a path cell (path_cell_m), or, within near_region_m of it, the region's
 // gain shrinks by a coop cell (cell_m^3). No progress for no_progress_s: give back (the node starts a new round).
+// way_progress (option, default off): before arrival progress is the way falling by a path cell below its last value
+// (a longer replanned way is the new reference), and the region is also given back ("past_predicted_arrival") when the
+// robot is not near it by the predicted arrival (way / speed at assignment, as the node logs it) + no_progress_s.
 // Region exhausted (no longer among the robot's regions): give back at once; rule 2 until the new round settles.
 // Option off: every output is off (the planner behaves as without coop).
 #pragma once
@@ -55,6 +58,7 @@ struct SteerInput
     double way_m = std::numeric_limits<double>::infinity();  // the way to it (inf: none)
     double gain_m3 = 0;             // what is left of it for this robot
     bool exhausted = false;         // it is no longer among the robot's regions
+    double speed_mps = 0;           // the robot's speed as the node predicts arrival (way_progress: the deadline)
 };
 
 struct SteerOutput
@@ -87,6 +91,9 @@ private:
     std::string given_back_;        // the key given back last (not taken again until the agreement moves on)
     Eigen::Vector2d region_ = Eigen::Vector2d::Zero();  // centre of the held region (keep_while_progressing)
     bool held_ = false;             // keep_while_progressing: a region is held across a round's settling
+    double ref_way_ = 0;            // way_progress: the way progress is measured from
+    double deadline_ = std::numeric_limits<double>::infinity();  // way_progress: give back if not near by then
+    double t_interrupt_ = 0;        // when the comeback began (the deadline moves by its length)
 };
 
 }  // namespace coop

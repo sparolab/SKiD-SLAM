@@ -39,6 +39,13 @@ struct Params
     // pin fix, default off (SKID_COOP_NO_EXHAUSTED_PIN): a busy robot is not pinned to an own region nearer a centre
     // it gave back as exhausted than its old target (2FQ3AA drone, 558.4 s). Only the pin skips it; bids are unchanged.
     bool no_exhausted_pin = false;
+    // way-progress fix, default off (SKID_COOP_WAY_PROGRESS): before arrival (way > near_region_m) progress is the way
+    // falling by a path cell below its last value; a longer replanned way becomes the new reference (timer not reset),
+    // where off counts only a way below the best ever, so a replan that lengthens the way looks like no progress
+    // (0V4GS3 robot2, robot3:2:6: way 15.3 -> 21.4 by replanning, then falling 21.4 -> 16.3 while driving; given back
+    // at 60.2 s held, predicted arrival 81.2 s). Give back before arrival: no fall for no_progress_s, or not arrived
+    // by the predicted arrival (way / speed at assignment) + no_progress_s. After arrival: the region's gain, unchanged.
+    bool way_progress = false;
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer

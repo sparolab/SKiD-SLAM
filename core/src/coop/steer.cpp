@@ -50,6 +50,7 @@ SteerOutput Steer::step(const SteerInput& in)
         o.owner = SteerOutput::Owner::kRendezvous;
         if (had && !interrupted_) {
             interrupted_ = true;
+            t_interrupt_ = in.now;
             o.events.push_back("interrupted");
         }
         return o;  // no target, rule 2; the agreement goes on in the node
@@ -74,6 +75,7 @@ SteerOutput Steer::step(const SteerInput& in)
             key_ = in.key;
             best_way_ = in.way_m;   // progress is counted from the new way and gain; the timer is not reset
             best_gain_ = in.gain_m3;
+            ref_way_ = in.way_m;    // way_progress: so is the deadline
             region_ = in.region;
             if (std::isfinite(in.way_m) && in.way_m > P_.near_region_m) near_ = false;
             held_ = false;
@@ -86,9 +88,14 @@ SteerOutput Steer::step(const SteerInput& in)
             t_prog_ = in.now;
             held_ = false;
             interrupted_ = near_ = false;
+            ref_way_ = in.way_m;
+            deadline_ = std::isfinite(in.way_m)
+                            ? in.now + in.way_m / std::max(0.05, in.speed_mps) + P_.no_progress_s
+                            : std::numeric_limits<double>::infinity();
         }
     } else if (interrupted_) {
         interrupted_ = false;
+        deadline_ += in.now - t_interrupt_;  // way_progress: the comeback does not count against the arrival
         o.events.push_back("resumed");
         if (in.now - t_prog_ > P_.no_progress_s) {
             giveBack("no_progress_after_comeback");
@@ -108,7 +115,20 @@ SteerOutput Steer::step(const SteerInput& in)
         o.events.push_back("near");
     }
     const double cell3 = P_.cell_m * P_.cell_m * P_.cell_m;
-    if (!near && std::isfinite(in.way_m) && in.way_m <= best_way_ - P_.path_cell_m) {
+    if (P_.way_progress && !near) {
+        if (std::isfinite(in.way_m)) {
+            if (!std::isfinite(ref_way_) || in.way_m > ref_way_) {
+                ref_way_ = in.way_m;  // a longer (re)planned way: the new reference, the timer runs on
+            } else if (in.way_m <= ref_way_ - P_.path_cell_m) {
+                ref_way_ = in.way_m;
+                t_prog_ = in.now;
+            }
+        }
+        if (!near_ && in.now > deadline_) {
+            giveBack("past_predicted_arrival");
+            return o;
+        }
+    } else if (!near && std::isfinite(in.way_m) && in.way_m <= best_way_ - P_.path_cell_m) {
         best_way_ = in.way_m;
         t_prog_ = in.now;
     } else if (near && in.gain_m3 <= best_gain_ - cell3) {

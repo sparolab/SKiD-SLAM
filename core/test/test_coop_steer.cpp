@@ -1,6 +1,10 @@
 // Part C: who steers (core/include/skid_slam/coop/steer.hpp).
 #include <gtest/gtest.h>
 
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "skid_slam/coop/steer.hpp"
 
 using namespace skid_slam::coop;
@@ -282,4 +286,101 @@ TEST(CoopSteer, KeepOnNearWithoutGainEndsInAGiveBackAcrossRounds)
             EXPECT_LT(gave, 0) << "keep off: every new key restarts the timer (as before)";
         }
     }
+}
+
+namespace {
+// 0V4GS3 robot2, region robot3:2:6 (coop_cbba_robot2.jsonl): assigned at 318.2 s with way 15.29 m at 0.19 m/s
+// (predicted arrival 81.2 s); the replanned way grew to 21.38 m, then fell while the robot drove.
+const std::vector<std::pair<double, double>> kWay = {
+    {318.2, 15.29}, {319.6, 18.25}, {324.6, 18.65}, {334.6, 21.38}, {339.6, 20.02}, {344.6, 20.82}, {350.6, 20.49},
+    {356.6, 19.99}, {359.6, 19.19}, {365.6, 17.99}, {371.6, 16.95}, {374.6, 16.25}};
+SteerInput caseIn(double now, double way)
+{
+    SteerInput in = freeIn(now, way, 4537, "robot3:2:6");
+    in.speed_mps = 0.19;
+    return in;
+}
+// feed the case every 0.2 s as the node ticks (the last way held between samples) until t_end; returns the first
+// give-back reason, and its time after the assignment in *held
+std::string replay(Steer& s, double t_end, double* held = nullptr, double stall_from = 1e9)
+{
+    size_t k = 0;
+    for (int i = 0; 318.2 + 0.2 * i <= t_end; ++i) {
+        const double t = 318.2 + 0.2 * i;
+        while (k + 1 < kWay.size() && kWay[k + 1].first <= t + 1e-9) ++k;
+        const double way = t < stall_from ? kWay[k].second : 16.25;
+        SteerOutput o = s.step(caseIn(t, way));
+        if (o.give_back) {
+            if (held) *held = t - 318.2;
+            return o.reason;
+        }
+    }
+    return "";
+}
+}  // namespace
+
+TEST(CoopSteer, WayProgressOffReproduces0V4GS3GiveBack)
+{
+    Params P;  // way_progress off: only a way below the best ever (15.29) is progress
+    Steer s(P);
+    double held = 0;
+    EXPECT_EQ(replay(s, 380.0, &held), "no_progress") << "the bug: given back while the way fell";
+    EXPECT_NEAR(held, 60.2, 0.01) << "as in the run (held_s 60.2)";
+}
+
+TEST(CoopSteer, WayProgressKeepsWhileTheWayFalls)
+{
+    Params P;
+    P.way_progress = true;
+    Steer s(P);
+    EXPECT_EQ(replay(s, 400.0), "") << "no give-back: the way fell 21.38 -> 16.25 m (last fall 374.6 s)";
+}
+
+TEST(CoopSteer, WayProgressGivesBackWhenTheWayStalls)
+{
+    Params P;
+    P.way_progress = true;
+    Steer s(P);
+    // the way stops falling at 16.25 m from 374.6 s on (last fall): give back no_progress_s later
+    double held = 0;
+    EXPECT_EQ(replay(s, 500.0, &held, 374.6), "no_progress");
+    EXPECT_NEAR(held, 374.6 - 318.2 + 60.2, 0.01) << "no_progress_s after the last fall";
+}
+
+TEST(CoopSteer, WayProgressGivesBackPastPredictedArrival)
+{
+    Params P;
+    P.way_progress = true;
+    Steer s(P);
+    // way 15.29 m at 0.19 m/s: predicted 80.5 s + no_progress_s 60: the deadline 140.5 s after assignment. A way that
+    // keeps falling and growing again (replanning) never stalls for 60 s, but the robot never gets near.
+    std::string why;
+    for (double t = 0; t < 300 && why.empty(); t += 1.0) {
+        SteerInput in = freeIn(t, t == 0 ? 15.29 : 20 - 0.25 * (int(t) % 20), 4537, "r");
+        in.speed_mps = 0.19;
+        SteerOutput o = s.step(in);
+        if (o.give_back) why = o.reason + "@" + std::to_string(int(t));
+    }
+    EXPECT_EQ(why, "past_predicted_arrival@141");
+}
+
+TEST(CoopSteer, WayProgressAfterArrivalCountsTheRegionGain)
+{
+    Params P;
+    P.way_progress = true;
+    Steer s(P);
+    SteerInput in = freeIn(0, 15, 2000);
+    in.speed_mps = 0.19;
+    s.step(in);
+    in = freeIn(10, 9.0, 2000);
+    in.speed_mps = 0.19;
+    EXPECT_TRUE(has(s.step(in), "near"));
+    std::string why;
+    for (double t = 11; t < 200 && why.empty(); t += 1.0) {  // near, the gain does not shrink: no_progress at 10 + 60
+        in = freeIn(t, 9.0 - 0.1 * (t - 10), 2000);       // the way still falls: not progress after arrival
+        in.speed_mps = 0.19;
+        SteerOutput o = s.step(in);
+        if (o.give_back) why = o.reason + "@" + std::to_string(int(t));
+    }
+    EXPECT_EQ(why, "no_progress@71");
 }

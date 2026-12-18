@@ -130,6 +130,7 @@ public:
         // part C option (a), SKID_COOP_KEEP (default off): the same region keeps its assignment across rounds
         P_.keep_while_progressing = pn_.param("keep_while_progressing", false);
         P_.no_exhausted_pin = pn_.param("no_exhausted_pin", false);
+        P_.way_progress = pn_.param("way_progress", false);
         steer_ = Steer(P_);
         layer_ = TerrainLayer(P_);
         if (!log_dir.empty()) log_.open(log_dir + "/coop_cbba_" + robot_ + ".jsonl", std::ios::app);
@@ -161,7 +162,8 @@ public:
         timer_ = nh_.createTimer(ros::Duration(tick), &CoopNode::onTick, this);
         event("start", "{\"platform\":\"" + cfg_.platform + "\",\"enabled\":" + (enabled_ ? "true" : "false") +
                          ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") +
-                         ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") + "}");
+                         ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") +
+                         ",\"way_progress\":" + (P_.way_progress ? "true" : "false") + "}");
     }
 
 private:
@@ -392,6 +394,7 @@ private:
         in.guided_to_anchor = guidance_active_ || post_join_guidance_;
         in.hold = hold_;
         in.wait = wait_;
+        in.speed_mps = speed_;  // as the "assigned" line's predicted_arrival_s (way_progress deadline)
         std::optional<Agent::Target> t;
         if (!Steer::rendezvousOwns(in)) t = agent_->target(now);  // driving starts only on the release
         int fr = -1;

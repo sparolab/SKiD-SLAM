@@ -66,6 +66,9 @@
          assignment, and its no-progress timer keeps running -->
     <param name="keep_while_progressing" value="$(eval optenv('SKID_COOP_KEEP', 'off') == 'on')"/>
     <param name="no_exhausted_pin" value="$(eval optenv('SKID_COOP_NO_EXHAUSTED_PIN', 'off') == 'on')"/>
+    <!-- SKID_COOP_WAY_PROGRESS=on|off (default off): before arrival, progress = the way falling (a longer replanned way
+         is the new reference); also give back when not near by predicted arrival + no_progress_s (coop/params.hpp) -->
+    <param name="way_progress" value="$(eval optenv('SKID_COOP_WAY_PROGRESS', 'off') == 'on')"/>
   </node>
 
   <!-- SKID_COOP_MAPDUMP=off|on (default off; diagnosis): the map input (sensor_scan within 5 m, with its pose) of the
