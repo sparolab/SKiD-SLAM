@@ -111,6 +111,8 @@
 # SKID_MERGE_SERVER=commerge|commergepp_inlier|gt  merge server (default commerge). gt: the relative poses from the
 #                            simulator, no registration (the oracle; configs/muitare_oracle.env). Not with
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
+#                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
+#                            gt-oracle refusal block below)
 # SKID_MERGE_SELECTION=commerge|automerge  region selection of the merge server (default commerge); automerge:
 #                            AutoMerge-style selection on the SOLiD affinity, the whole selected region exchanged
 # SKID_MERGE_RSSI_GATE=off|on  RSSI gate of the merge server (default off), for both selections: a keyframe pair is
@@ -421,6 +423,14 @@ case "${SKID_ART_TBAI_GEOMETRY:-measured}" in
   measured|config) ;;
   *) echo 'SKID_ART_TBAI_GEOMETRY must be measured or config.' >&2; exit 2 ;;
 esac
+# >>> gt-oracle refusal (test: scripts/test_run_scene_gt_refusal.sh runs this block alone)
+# The oracle switches are accepted by the source stack but nothing in SKiD-SLAM++ reads them: skid_robot.launch always
+# starts skid_merge (registration), coop_view takes its frames only from /<robot>/skid/map_merge/state. A run with
+# them would silently be a registration run. Refused until a gt merge-state node exists.
+if [ "${SKID_MERGE_SERVER:-}" = gt ] || [ "${SKID_COOP_FRAMES:-}" = gt ]; then
+  echo 'SKID_MERGE_SERVER=gt / SKID_COOP_FRAMES=gt: not implemented in SKiD-SLAM++: no gt merge node (skid_merge always runs); see outputs/night_20261218/surface_metric/E_GAP.md.' >&2; exit 2
+fi
+# <<< gt-oracle refusal
 case "${SKID_MERGE_SERVER:-commerge}" in
   commerge|commergepp_inlier) ;;
   skid) ;;   # SKiD-SLAM++: each robot merges on its own (skid_merge); no server
