@@ -158,7 +158,7 @@ public:
         P_.unreachable_giveback = pn_.param("unreachable_giveback", false);
         P_.unreachable_k = pn_.param("unreachable_k", P_.unreachable_k);
         P_.unreachable_no_path_s = pn_.param("unreachable_no_path_s", P_.unreachable_no_path_s);
-        P_.unreachable_radius_m = pn_.param("unreachable_radius_m", P_.unreachable_radius_m);
+        P_.unreachable_margin_m = pn_.param("unreachable_margin_m", P_.unreachable_margin_m);  // R = extent + this
         P_.unreachable_block_s = pn_.param("unreachable_block_s", P_.unreachable_block_s);
         steer_ = Steer(P_);
         idle_ = IdleRound(P_);
@@ -228,7 +228,7 @@ public:
                          ",\"idle_round\":" + (P_.idle_round ? "true" : "false") +
                          ",\"unreachable_giveback\":" + (P_.unreachable_giveback ? "true" : "false") +
                          ",\"unreachable_k\":" + std::to_string(P_.unreachable_k) + ",\"unreachable_no_path_s\":" +
-                         num(P_.unreachable_no_path_s) + ",\"unreachable_radius_m\":" + num(P_.unreachable_radius_m) +
+                         num(P_.unreachable_no_path_s) + ",\"unreachable_margin_m\":" + num(P_.unreachable_margin_m) +
                          ",\"unreachable_block_s\":" + num(P_.unreachable_block_s) + ",\"meet_mode\":\"" +
                          P_.meet_mode + "\",\"max_gap_s\":" + num(P_.max_gap_s) + ",\"meet_wait_s\":" +
                          num(P_.meet_wait_s) + ",\"meet_margin_s\":" + num(P_.meet_margin_s) + "}");
@@ -633,8 +633,11 @@ private:
             in.exhausted = fresh_res_ && fr < 0;
             in.matched = !fresh_res_ || fr >= 0;
             in.plan_t = fresh_res_ ? fresh_t_ : -std::numeric_limits<double>::infinity();
-            if (round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size()))
+            if (round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size())) {
                 in.agreed_gain_m3 = round_res_->regions[t->region].gain_m3;
+                // SKID_COOP_UNREACHABLE_GIVEBACK: the region's own radius (extent + margin), from the round's plan
+                if (P_.unreachable_giveback && round_pl_) in.region_extent_m = regionExtent(round_res_->regions[t->region], *round_pl_);
+            }
             in.seen_m3 = (!cur_.key.empty() && cur_.key == t->key) ? cur_seen_ : -1.0;
             if (fr >= 0) {
                 in.way_m = fresh_res_->regions[fr].way_m;
@@ -669,10 +672,11 @@ private:
         logSteer(now, in, o, before, t);
         if (o.give_back) {
             if (o.avoid) {  // unreachable_giveback: the robot bids on no region near it for unreachable_block_s
-                agent_->avoid(o.avoid_xy, now + P_.unreachable_block_s);
+                agent_->avoid(o.avoid_xy, o.avoid_radius_m, now + P_.unreachable_block_s);
                 std::ostringstream z;
                 z << "{\"centre\":[" << num(o.avoid_xy.x()) << "," << num(o.avoid_xy.y()) << "],\"radius_m\":"
-                  << num(P_.unreachable_radius_m) << ",\"until\":" << num(now + P_.unreachable_block_s)
+                  << num(o.avoid_radius_m) << ",\"extent_m\":" << num(in.region_extent_m) << ",\"margin_m\":"
+                  << num(P_.unreachable_margin_m) << ",\"until\":" << num(now + P_.unreachable_block_s)
                   << ",\"x\":" << num(in.pos.x()) << ",\"y\":" << num(in.pos.y()) << ",\"dist_m\":"
                   << num((in.pos - o.avoid_xy).norm()) << ",\"nav_unreachable\":" << in.nav_unreachable
                   << ",\"no_path_s\":" << num(in.no_path_s) << "}";

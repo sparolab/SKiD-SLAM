@@ -23,9 +23,9 @@
 // agreed_region (option, default off): arrival is the straight distance to the agreed centre, the region is done when
 // the unseen rest of its predicted gain is below min_gain_m3, and consumed when a plan made after the assignment has
 // no region near it (params.hpp); "exhausted" is then not used.
-// unreachable_giveback (option, default off): with the robot within unreachable_radius_m of the held region's centre,
-// unreachable_k ART goals that became UNREACHABLE, or more than unreachable_no_path_s of planner no-path: give back
-// ("unreachable"), with avoid_xy = that centre for the agent. The count is kept across "continued" and starts again
+// unreachable_giveback (option, default off): with the robot within R = the held region's extent + unreachable_margin_m
+// of its centre, unreachable_k ART goals that became UNREACHABLE, or more than unreachable_no_path_s of planner
+// no-path: give back ("unreachable"), with avoid_xy = that centre and avoid_radius_m = R for the agent. The count is kept across "continued" and starts again
 // at "assigned" / "changed".
 // Option off: every output is off (the planner behaves as without coop).
 //
@@ -95,6 +95,7 @@ struct SteerInput
     // unreachable_giveback (option): the navigation's refusals, as the node counts them (UnreachableFeed)
     std::uint32_t nav_unreachable = 0;  // ART goals that became UNREACHABLE so far (a running count)
     double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
+    double region_extent_m = -1;    // the held own region's extent (regionExtent; < 0: unknown, the margin alone)
 };
 
 struct SteerOutput
@@ -108,6 +109,7 @@ struct SteerOutput
     std::string reason;
     bool avoid = false;             // unreachable_giveback: keep the robot off regions near avoid_xy (Agent::avoid)
     Eigen::Vector2d avoid_xy = Eigen::Vector2d::Zero();
+    double avoid_radius_m = 0;      // the region's own R (Params::unreachableRadius)
     std::vector<std::string> events;  // "assigned", "changed", "continued", "interrupted", "resumed", "near",
                                       // "give_back:<why>", "unmatched"
                                       // "give_back:<why>", "go_to_P:<why>", "gather"

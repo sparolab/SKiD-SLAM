@@ -95,9 +95,10 @@ public:
     // The node reports: region done, no progress, or way closed. New round; this robot is not busy.
     void trigger(double now, const std::string& reason);
     void receive(const AuctionMsg& m, double now);
-    // unreachable_giveback: until `until`, no own region whose centre lies within Params::unreachable_radius_m of
-    // centre (own frame) is bid on or pinned (call before trigger(), so that the new round already leaves it out)
-    void avoid(const Eigen::Vector2d& centre, double until);
+    // unreachable_giveback: until `until`, no own region whose centre lies within radius_m (the given-back region's
+    // Params::unreachableRadius) of centre (own frame) is bid on or pinned (call before trigger(), so that the new
+    // round already leaves it out)
+    void avoid(const Eigen::Vector2d& centre, double radius_m, double until);
     bool avoided(const Eigen::Vector2d& c) const;  // c (own frame) lies in such a zone now
     // The message to send now, if any (on change, at most every min_gap_s; else every heartbeat_s).
     std::optional<AuctionMsg> poll(double now);
@@ -162,7 +163,8 @@ private:
     bool lifted_ = false;
     std::optional<Eigen::Vector2d> last_target_;           // own frame, for the pin of the next round
     std::vector<Eigen::Vector2d> exhausted_;               // own frame: targets given back as exhausted
-    std::vector<std::pair<Eigen::Vector2d, double>> avoid_; // own frame, until: unreachable_giveback zones
+    struct Zone { Eigen::Vector2d centre; double radius_m, until; };
+    std::vector<Zone> avoid_;                              // own frame: unreachable_giveback zones
     double now_ = -1e18;                                   // the latest time any call passed in
     bool dirty_ = true;
     double last_sent_ = -1e9, changed_at_ = 0;

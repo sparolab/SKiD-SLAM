@@ -304,8 +304,8 @@ TEST(CoopCbbaAgent, PinFixStillPinsTheRegionAtTheTarget)
 }
 
 // Unreachable give-back (Params::unreachable_giveback): after the steer gave a region back as unreachable the node
-// calls avoid(centre, now + unreachable_block_s); the robot bids on none of its regions within unreachable_radius_m
-// of it until then, and is not pinned there.
+// calls avoid(centre, R, now + unreachable_block_s), R = that region's extent + unreachable_margin_m; the robot bids on
+// none of its regions whose centre lies within R of it until then, and is not pinned there.
 namespace {
 std::unique_ptr<Agent> twoRegionAgent(const Params& P, std::shared_ptr<std::vector<Eigen::Vector2d>> regions)
 {
@@ -337,12 +337,12 @@ TEST(CoopCbbaAgent, UnreachableZoneKeepsTheRobotOffForBlockTime)
     auto t = a->target(10.0);
     ASSERT_TRUE(t.has_value());
     EXPECT_NEAR((t->centre - slope).norm(), 0.0, 1e-3) << "without a zone: the nearer region";
-    a->avoid(slope, 725.0 + 300.0);
+    a->avoid(slope, 9.07, 725.0 + 300.0);                // GY0ilI: extent 8.62 + 0.45 m
     *regions = {beside, on};
     a->trigger(725.0, "unreachable");
     t = a->target(735.0);
     ASSERT_TRUE(t.has_value());
-    EXPECT_NEAR((t->centre - on).norm(), 0.0, 1e-3) << "within 5 m of the zone: not bid on";
+    EXPECT_NEAR((t->centre - on).norm(), 0.0, 1e-3) << "within R of the zone: not bid on";
     EXPECT_TRUE(a->avoided(beside));
     EXPECT_FALSE(a->avoided(on));
     a->trigger(1026.0, "no_progress");                 // 301 s later: the zone has expired
@@ -363,9 +363,25 @@ TEST(CoopCbbaAgent, UnreachableZoneIsNotPinnedByABusyRobot)
     *regions = {slope};
     a->setTeam(0.0, team);
     ASSERT_TRUE(a->target(10.0).has_value());          // driving to the slope region
-    a->avoid(slope, 500.0);                            // (as if the steer gave it back; no new round yet)
+    a->avoid(slope, 9.07, 500.0);                      // (as if the steer gave it back; no new round yet)
     team["robot3"] = Eigen::Matrix4d::Identity();
     a->setTeam(20.0, team);                            // a join while driving: busy, would pin the region
     EXPECT_EQ(a->pinned(), "");
     EXPECT_FALSE(a->target(30.0).has_value()) << "its only region lies in the zone";
+}
+
+TEST(CoopCbbaAgent, UnreachableZoneRadiusIsPerRegion)
+{
+    Params P;
+    P.unreachable_giveback = true;
+    auto regions = std::make_shared<std::vector<Eigen::Vector2d>>();
+    auto a = twoRegionAgent(P, regions);
+    const Eigen::Vector2d small(0.0, 0.0), big(50.0, 0.0);
+    a->avoid(small, 1.45, 100.0);                      // a small region: extent 1.0 + 0.45 m
+    a->avoid(big, 9.07, 100.0);                        // the GY0ilI region: 8.62 + 0.45 m
+    EXPECT_TRUE(a->avoided({1.4, 0.0}));
+    EXPECT_FALSE(a->avoided({3.2, 0.0})) << "3.2 m from a small region's centre: outside its own R";
+    EXPECT_TRUE(a->avoided({53.2, 0.0}));
+    EXPECT_TRUE(a->avoided({59.0, 0.0}));
+    EXPECT_FALSE(a->avoided({59.2, 0.0}));
 }
