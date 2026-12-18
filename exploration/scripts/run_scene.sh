@@ -284,6 +284,9 @@
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
 #                            patches/after_cute/coop_gate_fallback.patch)
+# SKID_STEER_CONTINUE_DEADLINE=on|off  coop steer with SKID_COOP_KEEP + SKID_COOP_WAY_PROGRESS: a region continued under
+#                            a new round's key gets a new arrival deadline (way to its moved centre / speed +
+#                            no_progress_s), as at assignment (default off = as before: the first deadline is kept)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -622,6 +625,10 @@ esac
 case "${SKID_COOP_GATE_FALLBACK:=off}" in
   on|off) export SKID_COOP_GATE_FALLBACK ;;
   *) echo 'SKID_COOP_GATE_FALLBACK must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_STEER_CONTINUE_DEADLINE:=off}" in
+  on|off) export SKID_STEER_CONTINUE_DEADLINE ;;
+  *) echo 'SKID_STEER_CONTINUE_DEADLINE must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;

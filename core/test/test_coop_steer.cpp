@@ -1,6 +1,7 @@
 // Part C: who steers (core/include/skid_slam/coop/steer.hpp).
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -558,4 +559,86 @@ TEST(CoopSteer, AgreedRegionOnAfterArrivalTheSeenPartIsProgress)
         if (o.give_back) why = o.reason + "@" + std::to_string(int(t));
     }
     EXPECT_EQ(why, "no_progress@160");
+}
+
+namespace {
+// GY0ilI drone, robot3:16:21 -> robot3:18:24 (coop_cbba_robot3.jsonl), shifted to t = 0 at the assignment:
+// assigned way 10.79 m at 0.5 m/s, so the deadline is 0 + 21.58 + 60 = 81.58 s; near at 15 s; at 63 s a new round
+// continues the region with its centre moved 14 m (pos 22.6 m from it, so "near" is cleared), way 14.02 m.
+// SKID_STEER_CONTINUE_DEADLINE: the deadline becomes 63 + 28.04 + 60 = 151.04 s.
+// arrive_again: the robot is within 10 m of the moved centre from 95 s; otherwise it stays 20 m away.
+std::vector<std::string> continuedReplay(bool continue_deadline, bool arrive_again)
+{
+    Params P = runParams(true);
+    P.continue_deadline = continue_deadline;
+    Steer s(P);
+    std::vector<std::string> ev;
+    for (double t = 0; t <= 250; t += 1.0) {
+        const bool second = t >= 63;
+        SteerInput in = freeIn(t, 0, 5000, second ? "robot3:18:24" : "robot3:16:21");
+        in.speed_mps = 0.5;
+        in.agreed_gain_m3 = 5000;
+        in.region = second ? Eigen::Vector2d(40, -14) : Eigen::Vector2d(40, 0);
+        if (!second) {
+            in.pos = t < 30 ? Eigen::Vector2d(25 + t / 3.0, 0) : Eigen::Vector2d(35, 0);  // near (<= 10 m) from 15 s
+            in.way_m = t < 30 ? 10.79 - 0.2 * t : 4.0;
+        } else if (arrive_again) {
+            const double a = std::min(1.0, (t - 63) / 40.0);                             // (35, 8) -> (40, -8)
+            in.pos = Eigen::Vector2d(35 + 5 * a, 8 - 16 * a);
+            in.way_m = 14.02 * (1 - a) + 2.0 * a;
+        } else {
+            in.pos = Eigen::Vector2d(35, 8);                                              // 22.6 m away for ever
+            in.way_m = 14.02 - 0.05 * (t - 63);                                           // the way keeps falling
+        }
+        in.seen_m3 = std::min(4000.0, 5.0 * t);
+        SteerOutput o = s.step(in);
+        for (const auto& e : o.events)
+            if (e == "near" || e == "continued") ev.push_back(e + "@" + std::to_string(int(t)));
+        if (o.give_back) {
+            ev.push_back("give_back:" + o.reason + "@" + std::to_string(int(t)));
+            break;
+        }
+    }
+    return ev;
+}
+std::string giveBackOf(const std::vector<std::string>& ev)
+{
+    for (const auto& e : ev)
+        if (e.rfind("give_back:", 0) == 0) return e.substr(10);
+    return "";
+}
+}  // namespace
+
+TEST(CoopSteer, ContinueDeadlineOffReproducesGY0ilIDroneGiveBack)
+{
+    // off: the deadline of the first assignment (81.58 s) is kept while "near" was cleared at "continued"
+    const auto ev = continuedReplay(false, true);
+    EXPECT_EQ(giveBackOf(ev), "past_predicted_arrival@82");
+}
+
+TEST(CoopSteer, ContinueDeadlineOnResetsTheDeadlineAtContinued)
+{
+    const auto ev = continuedReplay(true, true);
+    EXPECT_EQ(giveBackOf(ev), "");
+    bool continued = false, near_again = false;
+    for (const auto& e : ev) {
+        if (e == "continued@63") continued = true;
+        if (continued && e.rfind("near@", 0) == 0) near_again = true;
+    }
+    EXPECT_TRUE(continued);
+    EXPECT_TRUE(near_again);
+}
+
+TEST(CoopSteer, ContinueDeadlineOnATrulyLateArrivalStillGivesBack)
+{
+    // on, but the robot never gets within 10 m of the moved centre: given back at the new deadline 151.04 s
+    const auto ev = continuedReplay(true, false);
+    EXPECT_EQ(giveBackOf(ev), "past_predicted_arrival@152");
+}
+
+TEST(CoopSteer, ContinueDeadlineOffIsTheOldRuleWhenTheRobotStaysAway)
+{
+    // off, robot stays away: the old (first) deadline fires, as before the switch existed
+    const auto ev = continuedReplay(false, false);
+    EXPECT_EQ(giveBackOf(ev), "past_predicted_arrival@82");
 }

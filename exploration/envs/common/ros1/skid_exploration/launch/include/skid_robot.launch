@@ -70,6 +70,9 @@
     <!-- SKID_COOP_WAY_PROGRESS=on|off (default off): before arrival, progress = the way falling (a longer replanned way
          is the new reference); also give back when not near by predicted arrival + no_progress_s (coop/params.hpp) -->
     <param name="way_progress" value="$(eval optenv('SKID_COOP_WAY_PROGRESS', 'off') == 'on')"/>
+    <!-- SKID_STEER_CONTINUE_DEADLINE=on|off (default off): a "continued" region (SKID_COOP_KEEP) gets a new arrival
+         deadline, now + way to the moved centre / speed + no_progress_s (coop/params.hpp); off: the first one is kept -->
+    <param name="continue_deadline" value="$(eval optenv('SKID_STEER_CONTINUE_DEADLINE', 'off') == 'on')"/>
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): hold the agreed region itself (arrival = straight distance to its
          centre, done / consumed instead of re-matching; coop/params.hpp), and publish coop/assigned so the planner
          bridge restarts the planner on a new assignment -->

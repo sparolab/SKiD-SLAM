@@ -46,6 +46,12 @@ struct Params
     // at 60.2 s held, predicted arrival 81.2 s). Give back before arrival: no fall for no_progress_s, or not arrived
     // by the predicted arrival (way / speed at assignment) + no_progress_s. After arrival: the region's gain, unchanged.
     bool way_progress = false;
+    // continue-deadline fix, default off (SKID_STEER_CONTINUE_DEADLINE): with way_progress, a "continued" region (same
+    // region under a new round's key, keep_while_progressing) gets a new arrival deadline, now + way / speed +
+    // no_progress_s with the way from where the robot is to the moved centre, as at assignment. Off: the deadline of
+    // the first assignment is kept while "near" is cleared, so a robot that has arrived and is still harvesting gives
+    // the region back as past_predicted_arrival (GY0ilI drone: 503.0, 663.6, 746.8 s; run 9 the same).
+    bool continue_deadline = false;
     // agreed-region fix, default off (SKID_COOP_AGREED_REGION): the robot holds the region the agreement gave it, not
     // whichever region of its latest 5 s plan lies within match_radius_m of it (4eTueu: the drone flew over the agreed
     // centre while the re-matched region's frontier stayed 12 m ahead, so it never "arrived"; robot1 gave back two agreed

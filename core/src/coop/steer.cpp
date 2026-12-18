@@ -127,6 +127,10 @@ SteerOutput Steer::step(const SteerInput& in)
             best_way_ = in.way_m;   // progress is counted from the new way and gain; the timer is not reset
             best_gain_ = in.gain_m3;
             ref_way_ = in.way_m;    // way_progress: so is the deadline
+            if (P_.continue_deadline)  // the arrival deadline of the moved region, as at assignment
+                deadline_ = std::isfinite(in.way_m)
+                                ? in.now + in.way_m / std::max(0.05, in.speed_mps) + P_.no_progress_s
+                                : std::numeric_limits<double>::infinity();
             region_ = in.region;
             if (P_.agreed_region ? !isNear(in) : std::isfinite(in.way_m) && in.way_m > P_.near_region_m) near_ = false;
             held_ = false;
