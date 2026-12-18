@@ -4,15 +4,21 @@
 //
 //   outbox    /<a>/skid/out/<name>
 //   delivered /<b>/skid/link/<a>/<name>
-//   names     keyframe, transform, coop_known, coop_self, coop_terrain, coop_auction: broadcast, to every teammate
+//   names     keyframe, transform, coop_known, coop_self, coop_terrain, coop_auction, coop_epoch (planned meetings,
+//             SKID_MEET): broadcast, to every teammate
 //             b != a (coop_status is not relayed: no teammate reads it; the planner status is logged on the robot)
 //             scan_req_to_<b>, scan_resp_to_<b>: to b only
 // No other topic is relayed. Payloads are opaque (bytes only).
+// Link modes (LinkModel): ideal (every message delivered at once) | rssi (a directed link is up while the RF sim's
+// distance_only RSSI is >= the threshold, -70 dBm by default; held while down, dropped after max_queue_delay_s).
+// rssi adds link_drops.csv (every dropped message) and link_state.csv (every up/down change); link_log.csv is the same
+// in both modes.
 #pragma once
 
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <ostream>
 #include <set>
@@ -28,7 +34,7 @@ namespace skid_link_relay {
 inline const std::vector<std::string>& broadcastNames()
 {
     static const std::vector<std::string> names{"keyframe", "transform", "coop_known", "coop_self", "coop_terrain",
-                                                "coop_auction"};
+                                                "coop_auction", "coop_epoch"};
     return names;
 }
 inline const std::vector<std::string>& directedPrefixes()
@@ -91,6 +97,50 @@ public:
 
     const skid_slam::link::LinkModel& model() const { return model_; }
 
+    // rssi link mode: link_drops.csv, one row per dropped message as it is dropped:
+    //   t_sent,t_drop,topic,src,dst,bytes,rssi_at_send_dbm,rssi_at_drop_dbm,reason
+    // topic = the delivered topic it was meant for; reason as LinkModel's log ("link_down_timeout", "queue_full").
+    void setDropLog(std::ostream* drops)
+    {
+        drops_ = drops;
+        if (drops_)
+            *drops_ << "t_sent,t_drop,topic,src,dst,bytes,rssi_at_send_dbm,rssi_at_drop_dbm,reason\n" << std::flush;
+    }
+
+    // rssi link mode: link_state.csv, one row per directed link whenever it goes up or down (and its first state):
+    //   t,src,dst,up,rssi_dbm
+    void setStateLog(std::ostream* state, const std::vector<std::string>& robots)
+    {
+        state_ = state;
+        robots_ = robots;
+        if (state_)
+            *state_ << "t,src,dst,up,rssi_dbm\n" << std::flush;
+    }
+
+    // Checks every directed link at t and logs the changes (setStateLog). Returns the number of rows written.
+    int trackLinks(double t)
+    {
+        if (!state_)
+            return 0;
+        int n = 0;
+        for (const auto& a : robots_)
+            for (const auto& b : robots_) {
+                if (a == b)
+                    continue;
+                const bool up = model_.up(a, b, t);
+                const auto key = std::make_pair(a, b);
+                const auto it = up_.find(key);
+                if (it != up_.end() && it->second == up)
+                    continue;
+                up_[key] = up;
+                writeRow(*state_, t, a, b, up ? 1 : 0, model_.rssiDbm(a, b, t));
+                ++n;
+            }
+        state_->flush();
+        return n;
+    }
+    std::uint64_t dropsWritten() const { return drops_rows_; }
+
     // Hands one outbox message to every destination of its route, then delivers what is due at t.
     void send(const Route& route, std::uint64_t bytes, double t, std::shared_ptr<const void> payload,
               const Deliver& deliver)
@@ -134,17 +184,47 @@ private:
                 csv_->precision(prec);
                 csv_->flags(flags);
             }
+            if (e.dropped && drops_) {
+                const double rssi_drop = model_.rssiDbm(e.from, e.to, e.dropped_at);
+                const auto flags = drops_->flags();
+                const auto prec = drops_->precision(6);
+                *drops_ << std::fixed << e.sent << ',' << e.dropped_at << ',' << inboxTopic(e.to, e.from, e.type) << ','
+                        << e.from << ',' << e.to << ',' << e.bytes << ',';
+                drops_->precision(2);
+                *drops_ << e.rssi_dbm_at_send << ',' << rssi_drop << ',' << e.reason << '\n';
+                drops_->precision(prec);
+                drops_->flags(flags);
+                ++drops_rows_;
+            }
             ++rows_;
             it = open_.erase(it);
         }
         if (csv_)
             csv_->flush();
+        if (drops_)
+            drops_->flush();
+    }
+
+    static void writeRow(std::ostream& out, double t, const std::string& a, const std::string& b, int up, double rssi)
+    {
+        const auto flags = out.flags();
+        const auto prec = out.precision(6);
+        out << std::fixed << t << ',' << a << ',' << b << ',' << up << ',';
+        out.precision(2);
+        out << rssi << '\n';
+        out.precision(prec);
+        out.flags(flags);
     }
 
     skid_slam::link::LinkModel model_;
     std::ostream* csv_;
     std::set<std::uint64_t> open_;  // log entries not yet written
     std::uint64_t rows_ = 0;
+    std::ostream* drops_ = nullptr;
+    std::uint64_t drops_rows_ = 0;
+    std::ostream* state_ = nullptr;
+    std::vector<std::string> robots_;
+    std::map<std::pair<std::string, std::string>, bool> up_;
 };
 
 }  // namespace skid_link_relay

@@ -67,6 +67,9 @@ struct Snapshot
     std::vector<Mate> mates;
     Track own_track;
     const TerrainCells* own_terrain = nullptr;  // this robot's own layer
+    // places the ways are wanted to (planned meetings: P), this robot's frame (RoundResult::place_way_m,
+    // region_place_m, RegionPlanner::wayToPlace); empty: none (the plan is unchanged)
+    std::vector<Eigen::Vector2d> places;
 };
 
 struct Region
@@ -93,6 +96,8 @@ struct RoundResult
     std::vector<Region> regions;                       // kept (gain >= min_gain_m3, reachable)
     std::vector<std::vector<double>> between_m;        // way from region a's centre to region b (inf: none)
     std::vector<std::vector<char>> between_coarse;
+    std::vector<double> place_way_m;                   // way from the robot to Snapshot::places[i] (inf: none)
+    std::vector<std::vector<double>> region_place_m;   // [region][place]: way from the region to the place
     int frontier_groups = 0, split_regions = 0, dropped = 0;
     double sensor_height_m = 0;
     RoundTiming timing;
@@ -106,6 +111,8 @@ public:
     RoundResult plan(const Snapshot& s);
     // the way (path-grid centres, this robot's frame) from the robot to region r of the last plan; empty if none
     std::vector<Eigen::Vector2d> wayTo(int region) const;
+    // the way (path-grid centres, robot first) from the robot to Snapshot::places[i] of the last plan; empty if none
+    std::vector<Eigen::Vector2d> wayToPlace(int place) const;
     // the shortest way of the last plan from the robot to any of these columns (map grid indices; inf: none), and
     // what it crosses (bit 1 coarse ground farther than near_region_m from the region, bit 2 teammates' terrain
     // cells, bit 4 coarse ground anywhere)
@@ -143,11 +150,21 @@ public:
     // lift the first-region limit (the robot got no region within it); false if there was none to lift
     bool lift();
     double firstArrival(int region) const;
+    // Planned meeting: a path whose regions cannot all be covered (ways and mapping time) with the way from its last
+    // region to place `place` (RoundResult::region_place_m) and margin_s still within t_left_s is not possible
+    // (-inf). The empty path stays 0. place < 0: no deadline (the value before).
+    void setDeadline(double t_left_s, int place, double margin_s);
+    bool hasDeadline() const { return place_ >= 0; }
+    // time the path takes up to the end of its last region (ways + mapping), and with the way back to the place
+    double pathTime(const std::vector<int>& path) const;
+    double returnTime(const std::vector<int>& path) const;
 
 private:
     Params P_;
     const RoundResult* r_;
     double speed_, rate_, limit_;
+    double t_left_ = 0, margin_ = 0;
+    int place_ = -1;
     bool lifted_ = false;
     mutable std::map<std::vector<int>, double> cache_;
 };

@@ -46,6 +46,16 @@
 #                    RF sample (no receiver pose within its 0.25 s tolerance), so the RSSI guidance has no input. A
 #                    fleet with a CPU Livox sensor runs at 0.13-0.25 x by itself and keeps 10 Hz
 # SKID_RF_MODEL=distance_only  required: only 3D antenna distance changes RSSI
+# SKID_RELAY_LINK_MODE=ideal|rssi  inter-robot link of the relay (default ideal: every message delivered). rssi: a link is up
+#                    while the distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70 dBm, 124.6 m free space);
+#                    held while down, dropped after 30 s; <run folder>/link_drops.csv (every drop), link_state.csv
+# SKID_COOP_IDLE_ROUND=on|off  (default off) a robot with no assignment for 10 s whose map grew since the last
+#                    round starts a CBBA round itself, at most one per 5 s (without it: rounds only on join,
+#                    give-back, a teammate's newer round or parting from a meeting)
+# SKID_MEET=off|periodic  planned meetings (needs SKID_COOP_CBBA=on): the team agrees its next meeting (P, t_meet =
+#                    now + SKID_MEET_MAX_GAP_S, default 360 s) at each meeting; bundles must be back at P by t_meet.
+#                    Meant with SKID_RELAY_LINK_MODE=rssi; keep SKID_ROBOT_GRAPH_NOISE=marginal to log the transform
+#                    covariance (skid_merge log) for the later uncertainty rule
 # SKID_LIO_BACKEND=gt  required: use Gazebo ground truth for all robot odometry
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
@@ -392,6 +402,32 @@ esac
 case "${SKID_GB_WAY_BACK:=all}" in
   all|art) export SKID_GB_WAY_BACK ;;
   *) echo 'SKID_GB_WAY_BACK must be all or art.' >&2; exit 2 ;;
+esac
+case "${SKID_RELAY_LINK_MODE:=ideal}" in
+  ideal|rssi) export SKID_RELAY_LINK_MODE ;;
+  *) echo 'SKID_RELAY_LINK_MODE must be ideal or rssi.' >&2; exit 2 ;;
+esac
+if [ "$SKID_RELAY_LINK_MODE" = rssi ] && [ "${SKID_RF_MODEL:-distance_only}" != distance_only ]; then
+  echo 'SKID_RELAY_LINK_MODE=rssi computes the distance_only RSSI; SKID_RF_MODEL must be distance_only.' >&2; exit 2
+fi
+case "${SKID_COOP_IDLE_ROUND:=off}" in
+  off) ;;
+  on)
+    [ "${SKID_COOP_CBBA:-off}" = on ] || { echo 'SKID_COOP_IDLE_ROUND=on needs SKID_COOP_CBBA=on.' >&2; exit 2; }
+    export SKID_COOP_IDLE_ROUND ;;
+  *) echo 'SKID_COOP_IDLE_ROUND must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET:=off}" in
+  off) ;;
+  periodic)
+    if [ "${SKID_COOP_CBBA:-off}" != on ] || [ "${SKID_GB_COOP:-off}" != on ]; then
+      echo 'SKID_MEET=periodic needs SKID_COOP_CBBA=on and SKID_GB_COOP=on.' >&2; exit 2
+    fi
+    export SKID_MEET
+    if [ -n "${SKID_MEET_MAX_GAP_S:-}" ] && [ "$SKID_MEET_MAX_GAP_S" != 360 ]; then
+      echo "SKID_MEET_MAX_GAP_S=$SKID_MEET_MAX_GAP_S: not the design value (360 s); a test setting only." >&2
+    fi ;;
+  *) echo 'SKID_MEET must be off or periodic.' >&2; exit 2 ;;
 esac
 case "${SKID_WHOLE_TEAM_RENDEZVOUS:-false}" in
   false) ;;

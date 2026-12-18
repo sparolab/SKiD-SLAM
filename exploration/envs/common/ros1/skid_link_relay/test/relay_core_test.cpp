@@ -184,4 +184,5 @@ TEST(Routes, CoopStatusIsNotRelayed)
     const auto& n = skid_link_relay::broadcastNames();
     EXPECT_EQ(std::find(n.begin(), n.end(), "coop_status"), n.end()) << "no teammate reads it: no dead link traffic";
     EXPECT_NE(std::find(n.begin(), n.end(), "coop_self"), n.end());
+    EXPECT_NE(std::find(n.begin(), n.end(), "coop_epoch"), n.end()) << "planned meetings (SKID_MEET)";
 }

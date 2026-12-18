@@ -2,11 +2,17 @@
   <!-- One per simulation. robots: the robot namespaces as a YAML list. -->
   <arg name="robots" default="[robot1, robot2, robot3]"/>
   <arg name="link_log" default="$(optenv SKID_RUN_DIR /tmp)/link_log.csv"/>
-  <arg name="link_mode" default="ideal"/>
+  <!-- SKID_RELAY_LINK_MODE=ideal|rssi (default ideal = every message delivered at once, the behaviour before).
+       rssi: a directed link is up while the RF sim's distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70;
+       12 dBm, 2.412 GHz: 124.6 m in free space); positions from /gazebo/model_states, radio settings from the RF sim's
+       parameters; link_drops.csv and link_state.csv beside link_log.csv. -->
+  <arg name="link_mode" default="$(optenv SKID_RELAY_LINK_MODE ideal)"/>
+  <arg name="threshold_dbm" default="$(optenv SKID_RELAY_THRESHOLD_DBM -70)"/>
   <node pkg="skid_link_relay" type="skid_link_relay_node" name="skid_link_relay" required="true" output="screen">
     <rosparam param="robots" subst_value="true">$(arg robots)</rosparam>
     <param name="link_log" value="$(arg link_log)"/>
     <param name="link_mode" value="$(arg link_mode)"/>
+    <param if="$(eval arg('link_mode') == 'rssi')" name="threshold_dbm" type="double" value="$(arg threshold_dbm)"/>
     <!-- set explicitly so that the run's value reads back (the node's default is the same 2.0 s) -->
     <param name="new_topic_hold_s" value="$(optenv SKID_RELAY_NEW_TOPIC_HOLD_S 2.0)"/>
   </node>

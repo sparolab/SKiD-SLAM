@@ -18,6 +18,12 @@
 // Log: <log_dir>/coop_cbba_<robot>.jsonl: rounds and their reasons, the assigned region (key, centre, way, gain,
 //      predicted arrival = way / announced speed, which includes turning and stops), arrival (within 10 m), every
 //      change with its reason, and on leaving a region the predicted gain against the part of it the team has seen.
+// Planned meetings (~meet_mode = SKID_MEET, default off; core coop/meet.hpp): in/out skid/link/<mate>/coop_epoch,
+//      skid/out/coop_epoch (PROPOSE, COST, COMMIT, ACK); ~max_gap_s (SKID_MEET_MAX_GAP_S, default 360). Every round
+//      apart carries the deadline (back at P by t_meet), going to P outranks the regions (steer.hpp), the wait at P is
+//      skid_rendezvous's WaitExcursion around P. Log: meet_* events (gather, propose, cost, commit, commit_in, part,
+//      arrive, missed, gather_timeout), meet_plan per plan apart (time left, way to P, return time of the bundle),
+//      meet_wait (the wait's events), and the meeting fields of the state line.
 #include <ros/ros.h>
 
 #include <geometry_msgs/PointStamped.h>
@@ -31,9 +37,12 @@
 
 #include <Eigen/Geometry>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <fstream>
 #include <map>
@@ -45,7 +54,9 @@
 #include <unordered_set>
 #include <vector>
 
+#include "skid_rendezvous/wait_excursion.hpp"
 #include "skid_slam/coop/cbba.hpp"
+#include "skid_slam/coop/meet.hpp"
 #include "skid_slam/coop/regions.hpp"
 #include "skid_slam/coop/steer.hpp"
 #include "skid_slam/coop/bidlog.hpp"
@@ -134,10 +145,31 @@ public:
         // SKID_COOP_AGREED_REGION (default off): hold the agreed region itself (steer.hpp), and tell the planner bridge
         // at once when the assignment changes (coop/assigned), so the planner does not finish its old path first
         P_.agreed_region = pn_.param("agreed_region", false);
+        // SKID_MEET (default off): planned meetings
+        P_.meet_mode = pn_.param<std::string>("meet_mode", "off");
+        P_.max_gap_s = pn_.param("max_gap_s", P_.max_gap_s);
+        if (P_.meet_mode != "off" && P_.meet_mode != "periodic")
+            throw std::runtime_error("coop_node: ~meet_mode must be off or periodic, not " + P_.meet_mode);
+        P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
         steer_ = Steer(P_);
+        idle_ = IdleRound(P_);
         layer_ = TerrainLayer(P_);
         if (!log_dir.empty()) log_.open(log_dir + "/coop_cbba_" + robot_ + ".jsonl", std::ios::app);
         agent_ = std::make_unique<Agent>(robot_, P_, cfg_.body, [this]() { return computeRegions(); });
+        if (P_.meetOn()) {
+            std::vector<std::string> team = mates_;
+            team.push_back(robot_);
+            Meeting::Hooks h;
+            h.candidates = [this]() { return meetCandidates(); };
+            h.ways = [this](const std::vector<Eigen::Vector3d>& pts) { return meetWays(pts); };
+            h.frame = [this](const std::string& r, Eigen::Matrix4d& T) {
+                auto it = T_own_mate_.find(r);
+                if (it == T_own_mate_.end()) return false;
+                T = it->second;
+                return true;
+            };
+            meet_ = std::make_unique<Meeting>(robot_, team, P_, h);
+        }
 
         const std::string r = "/" + robot_ + "/";
         subs_.push_back(nh_.subscribe(r + "registered_scan", 5, &CoopNode::onScan, this));
@@ -156,9 +188,13 @@ public:
                 [this](const std_msgs::UInt8MultiArray::ConstPtr& msg) { onAuction(*msg); }));
             subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(r + "skid/link/" + m + "/coop_terrain", 50,
                 [this, m](const std_msgs::UInt8MultiArray::ConstPtr& msg) { onTerrain(m, *msg); }));
+            if (meet_)
+                subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(r + "skid/link/" + m + "/coop_epoch", 50,
+                    [this](const std_msgs::UInt8MultiArray::ConstPtr& msg) { onMeet(*msg); }));
         }
         auction_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_auction", 50);
         terrain_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_terrain", 50);
+        if (meet_) meet_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_epoch", 50);
         target_pub_ = nh_.advertise<geometry_msgs::PointStamped>(r + "gbplanner/coop_target", 2, true);
         assign_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(r + "gbplanner/coop_assign", 2, true);
         status_pub_ = nh_.advertise<std_msgs::String>(r + "coop/cbba_status", 50);
@@ -168,7 +204,10 @@ public:
                          ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") +
                          ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") +
                          ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
-                         ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") + "}");
+                         ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
+                         ",\"idle_round\":" + (P_.idle_round ? "true" : "false") + ",\"meet_mode\":\"" +
+                         P_.meet_mode + "\",\"max_gap_s\":" + num(P_.max_gap_s) + ",\"meet_wait_s\":" +
+                         num(P_.meet_wait_s) + ",\"meet_margin_s\":" + num(P_.meet_margin_s) + "}");
     }
 
 private:
@@ -242,9 +281,20 @@ private:
         try {
             AuctionMsg a = decodeAuction(msg.data);
             mate_body_[a.sender] = a.body;
+            if (meet_) meet_->heard(a.sender, ros::Time::now().toSec());
             if (enabled_) agent_->receive(a, ros::Time::now().toSec());
         } catch (const std::exception& e) {
             ROS_WARN_THROTTLE(5, "[coop] bad auction message: %s", e.what());
+        }
+    }
+    void onMeet(const std_msgs::UInt8MultiArray& msg)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        try {
+            MeetMsg m = decodeMeet(msg.data);
+            if (enabled_) meet_->receive(m, ros::Time::now().toSec());
+        } catch (const std::exception& e) {
+            ROS_WARN_THROTTLE(5, "[coop] bad meeting message: %s", e.what());
         }
     }
     void onTerrain(const std::string& mate, const std_msgs::UInt8MultiArray& msg)
@@ -286,6 +336,7 @@ private:
             if (t != mate_track_.end()) m.track = t->second;
             s.mates.push_back(m);
         }
+        if (meet_ && meet_->record().valid()) s.places = {meet_->record().P.head<2>()};  // ways to P
         return s;
     }
     OwnRegions computeRegions()  // called by the agent at every new round (mu_ held)
@@ -293,6 +344,13 @@ private:
         round_pl_ = std::make_unique<RegionPlanner>(P_, cfg_);
         round_res_ = std::make_shared<RoundResult>(round_pl_->plan(snapshot()));
         round_value_ = std::make_shared<BundleValue>(P_, cfg_, *round_res_, speed_, snapshot().rate);
+        idle_.roundStarted(ros::Time::now().toSec(), own_cells_.size());
+        double t_left = std::numeric_limits<double>::quiet_NaN();
+        if (meet_ && meet_->phase() != Meeting::Phase::kIdle && meet_->record().valid() &&
+            meet_->record().t_meet > ros::Time::now().toSec()) {  // apart, or at P early (it may leave again)
+            t_left = meet_->record().t_meet - ros::Time::now().toSec();
+            round_value_->setDeadline(t_left, 0, P_.meet_margin_s);  // back at P by t_meet
+        }
         OwnRegions o;
         for (const auto& g : round_res_->regions) {
             o.centre.push_back(g.centre);
@@ -304,7 +362,8 @@ private:
         std::ostringstream e;
         e << "{\"round\":" << agent_->round() << ",\"reason\":\"" << agent_->lastTrigger() << "\",\"regions\":"
           << round_res_->regions.size() << ",\"plan_ms\":" << num(round_res_->timing.total_ms()) << ",\"speed\":"
-          << num(speed_) << "}";
+          << num(speed_) << ",\"meet_t_left\":" << num(t_left) << ",\"meet_way_m\":"
+          << num(round_res_->place_way_m.empty() ? std::numeric_limits<double>::quiet_NaN() : round_res_->place_way_m[0]) << "}";
         event("round", e.str());
         return o;
     }
@@ -328,6 +387,93 @@ private:
         }
         return best;
     }
+    // ---- planned meetings ---------------------------------------------------------------------------------------
+    // Candidate places for the next meeting (the proposer): the centres of the team's regions of this round (close to
+    // the assigned regions), not within match_radius_m of the current P (a new place gives the registration new
+    // structure), with at least the median number of mapped surface cells within near_region_m (structure to
+    // register on); the 8 nearest to this robot.
+    std::vector<Eigen::Vector3d> meetCandidates()
+    {
+        std::vector<Eigen::Vector2d> c;
+        for (const auto& k : agent_->keys())
+            if (auto p = agent_->keyCentre(k)) c.push_back(*p);
+        const bool have_p = meet_->record().valid();
+        const Eigen::Vector2d P = meet_->record().P.head<2>();
+        std::vector<Eigen::Vector2d> far;
+        for (const auto& p : c)
+            if (!have_p || (p - P).norm() >= P_.match_radius_m) far.push_back(p);
+        std::vector<Eigen::Vector2d> surf;
+        for (const auto& k : own_cells_)
+            if (k.k < 0) surf.emplace_back(k.x, k.y);
+        for (const auto& kv : mate_cells_) {
+            auto T = T_own_mate_.find(kv.first);
+            if (T == T_own_mate_.end()) continue;
+            for (const auto& k : kv.second)
+                if (k.k < 0) surf.push_back((T->second * Eigen::Vector4d(k.x, k.y, k.z, 1)).head<2>());
+        }
+        std::vector<std::pair<int, Eigen::Vector2d>> scored;
+        for (const auto& p : far) {
+            int n = 0;
+            for (const auto& q : surf) n += (q - p).squaredNorm() <= P_.near_region_m * P_.near_region_m;
+            scored.push_back({n, p});
+        }
+        std::vector<int> counts;
+        for (const auto& sc : scored) counts.push_back(sc.first);
+        std::sort(counts.begin(), counts.end());
+        const int median = counts.empty() ? 0 : counts[counts.size() / 2];
+        std::vector<Eigen::Vector2d> keep;
+        for (const auto& sc : scored)
+            if (sc.first >= median) keep.push_back(sc.second);
+        const Eigen::Vector2d me = pos_.head<2>();
+        std::sort(keep.begin(), keep.end(), [&](const Eigen::Vector2d& a, const Eigen::Vector2d& b) {
+            return (a - me).norm() < (b - me).norm();
+        });
+        if (keep.size() > 8) keep.resize(8);
+        std::vector<Eigen::Vector3d> out;
+        for (const auto& p : keep) out.emplace_back(p.x(), p.y(), pos_.z());
+        std::ostringstream e;
+        e << "{\"keys\":" << c.size() << ",\"far\":" << far.size() << ",\"median_surface_cells\":" << median
+          << ",\"kept\":" << out.size() << "}";
+        event("meet_candidates", e.str(), false);
+        return out;
+    }
+    // this robot's own ways to points (own frame): one plan with the points as places
+    std::vector<double> meetWays(const std::vector<Eigen::Vector3d>& pts)
+    {
+        RegionPlanner pl(P_, cfg_);
+        Snapshot s = snapshot();
+        s.places.clear();
+        for (const auto& p : pts) s.places.push_back(p.head<2>());
+        return pl.plan(s).place_way_m;
+    }
+    // the way to P of the latest plan (straight x sqrt 2 when the plan has none: the street bound of sspp.env), and
+    // the point target_ahead_m along it
+    double wayToP(Eigen::Vector2d* ahead) const
+    {
+        const Eigen::Vector2d P = meet_->record().P.head<2>();
+        *ahead = P;
+        if (fresh_res_ && fresh_pl_ && !fresh_res_->place_way_m.empty() && std::isfinite(fresh_res_->place_way_m[0])) {
+            const std::vector<Eigen::Vector2d> w = fresh_pl_->wayToPlace(0);
+            double s = 0;
+            for (std::size_t i = 1; i < w.size(); ++i) {
+                s += (w[i] - w[i - 1]).norm();
+                if (s >= P_.target_ahead_m) { *ahead = w[i]; break; }
+            }
+            return fresh_res_->place_way_m[0];
+        }
+        return std::sqrt(2.0) * (P - pos_.head<2>()).norm();
+    }
+    // own path of this round, as indices into the round's regions
+    std::vector<int> ownPath() const
+    {
+        std::vector<int> o;
+        for (const auto& k : agent_->path()) {
+            const int i = agent_->ownRegionOf(k);
+            if (i >= 0) o.push_back(i);
+        }
+        return o;
+    }
+
     Eigen::Vector2d aheadOnWay(int region) const
     {
         std::vector<Eigen::Vector2d> w = fresh_pl_->wayTo(region);
@@ -387,11 +533,58 @@ private:
         if (now - plan_t_ >= plan_period_) {
             plan_t_ = now;
             replan();
+            if (meet_ && meet_->phase() == Meeting::Phase::kApart && meet_->record().valid() && round_value_ &&
+                round_value_->hasDeadline()) {
+                Eigen::Vector2d ahead;
+                const double way = wayToP(&ahead);
+                const std::vector<int> path = ownPath();
+                const double ret = round_value_->returnTime(path);
+                std::ostringstream e;
+                e << "{\"epoch\":" << meet_->record().epoch << ",\"t_left\":" << num(meet_->record().t_meet - now)
+                  << ",\"way_to_P\":" << num(way) << ",\"bundle\":" << path.size() << ",\"return_s_at_round\":"
+                  << num(ret) << ",\"going\":" << (steer_.goingToP() ? 1 : 0) << "}";
+                event("meet_plan", e.str(), false);
+            }
         }
         if (auto m = agent_->poll(now)) {
             std_msgs::UInt8MultiArray out;
             out.data = encodeAuction(*m);
             auction_pub_.publish(out);
+        }
+        // planned meetings: the agreement, parting, the wait at P
+        if (meet_) {
+            Meeting::Tick mt;
+            mt.now = now;
+            mt.pos = pos_;
+            mt.speed = speed_;
+            mt.team_joined = T_own_mate_.size() >= mates_.size();
+            SteerInput probe;
+            probe.guided_to_anchor = guidance_active_ || post_join_guidance_;
+            probe.hold = hold_;
+            probe.wait = wait_;
+            mt.released = !Steer::rendezvousOwns(probe);
+            const Meeting::Phase before = meet_->phase();
+            const std::uint32_t before_epoch = meet_->record().epoch;
+            for (const auto& m : meet_->step(mt)) {
+                std_msgs::UInt8MultiArray out;
+                out.data = encodeMeet(m);
+                meet_pub_.publish(out);
+            }
+            for (const auto& e : meet_->takeEvents()) event("meet_" + e.name, e.json);
+            if (meet_->phase() == Meeting::Phase::kApart && (before != Meeting::Phase::kApart || meet_->record().epoch != before_epoch)) {
+                // parted (or a missed meeting): a new round, so that every bundle carries the new deadline
+                wait_p_.reset();
+                last_target_t_ = now;
+                plan_t_ = -1e9;
+                agent_->trigger(now, "meet_part");
+            }
+            if (meet_->phase() == Meeting::Phase::kGather && before != Meeting::Phase::kGather && meet_->record().valid()) {
+                const Eigen::Vector3d& P = meet_->record().P;
+                wait_p_ = std::make_unique<skid_rendezvous::WaitExcursion>(skid_rendezvous::WaitConfig(), robot_);
+                skid_rendezvous::WaitExcursion::Output w;
+                wait_p_->Begin(now, P.x(), P.y(), P.z(), &w);
+                logWait(w);
+            }
         }
         // who steers
         SteerInput in;
@@ -425,10 +618,35 @@ private:
                 in.way_m = std::numeric_limits<double>::infinity();
             }
         }
+        if (t) last_target_t_ = now;
+        if (meet_ && meet_->record().valid()) {
+            in.meet_apart = meet_->phase() == Meeting::Phase::kApart;
+            in.meet_gather = meet_->phase() == Meeting::Phase::kGather;
+            in.meet_busy = meet_->busy();
+            in.meet_epoch = meet_->record().epoch;
+            in.t_meet = meet_->record().t_meet;
+            in.meet_way_m = wayToP(&in.meet_ahead);
+            in.no_region_s = t ? 0.0 : now - last_target_t_;
+            if (in.meet_gather && wait_p_) {
+                std::set<std::string> unheard(mates_.begin(), mates_.end());
+                for (const auto& m : meet_->inRange(now)) unheard.erase(m);
+                const auto w = wait_p_->Step(now, pos_.x(), pos_.y(), pos_.z(), true, unheard);
+                logWait(w);
+                if (w.goal) {
+                    in.meet_goal = true;
+                    in.meet_goal_xy = {w.gx, w.gy};
+                }
+            }
+        }
         const std::string before = steer_.key();
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
         if (o.give_back) agent_->trigger(now, o.reason);
+        else if (idle_.due(now, t != nullptr, own_cells_.size(), -std::numeric_limits<double>::infinity())) {
+            event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
+                                    std::to_string(own_cells_.size()) + "}");
+            agent_->trigger(now, "idle");
+        }
         publishTarget(o);
         logBids();
         publishAssign(o.assigned_rule);
@@ -452,7 +670,14 @@ private:
             s << ",\"wait\":\"" << waitPhaseName(wait_)
               << "\",\"hold\":" << (hold_ ? 1 : 0) << ",\"guided\":" << (in.guided_to_anchor ? 1 : 0)
               << ",\"round\":" << agent_->round() << ",\"terrain_out_bytes\":" << terrain_out_bytes_
-              << ",\"terrain_in_bytes\":" << terrain_in_bytes_ << "}";
+              << ",\"terrain_in_bytes\":" << terrain_in_bytes_;
+            if (meet_)
+                s << ",\"meet\":\"" << Meeting::name(meet_->phase()) << "\",\"meet_epoch\":" << meet_->record().epoch
+                  << ",\"t_meet\":" << num(meet_->record().t_meet) << ",\"P\":[" << num(meet_->record().P.x()) << ","
+                  << num(meet_->record().P.y()) << "],\"way_to_P\":" << num(in.meet_way_m) << ",\"going\":"
+                  << (steer_.goingToP() ? 1 : 0) << ",\"in_range\":" << meet_->inRange(now).size() << ",\"bundle\":"
+                  << agent_->path().size();
+            s << "}";
             event("state", s.str(), false);
         }
     }
@@ -498,9 +723,21 @@ private:
                 s << ",\"arrival_s\":" << num(now - cur_.t0) << ",\"predicted_arrival_s\":" << num(cur_.predicted_s);
             } else if (e.rfind("give_back", 0) == 0) {
                 closeRegion(now, o.reason);
+            } else if (e.rfind("go_to_P", 0) == 0) {
+                s << ",\"t_left\":" << num(in.t_meet - now) << ",\"way_to_P\":" << num(in.meet_way_m)
+                  << ",\"speed\":" << num(speed_) << ",\"bundle_left\":" << agent_->path().size();
             }
             s << "}";
             event("steer", s.str());
+        }
+    }
+    void logWait(const skid_rendezvous::WaitExcursion::Output& w)
+    {
+        for (const auto& e : w.events) {
+            std::ostringstream s;
+            s << "{\"what\":\"" << e.name << "\",\"cause\":\"" << e.cause << "\",\"value\":" << num(e.value)
+              << ",\"phase\":\"" << skid_rendezvous::WaitExcursion::Name(wait_p_->phase()) << "\"}";
+            event("meet_wait", s.str(), false);
         }
     }
     void closeRegion(double now, const std::string& why)
@@ -575,7 +812,7 @@ private:
 
     ros::NodeHandle nh_, pn_;
     std::vector<ros::Subscriber> subs_;
-    ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, status_pub_, assigned_pub_;
+    ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, status_pub_, assigned_pub_, meet_pub_;
     ros::Timer timer_;
     std::mutex mu_;
     std::string robot_;
@@ -586,7 +823,11 @@ private:
     RobotConfig cfg_;
     TerrainLayer layer_;
     std::unique_ptr<Agent> agent_;
+    std::unique_ptr<Meeting> meet_;                         // planned meetings (SKID_MEET), null when off
+    std::unique_ptr<skid_rendezvous::WaitExcursion> wait_p_; // the wait at P while gathering
+    double last_target_t_ = 0;                              // the last time the agreement gave this robot a region
     Steer steer_{P_};
+    IdleRound idle_{P_};
     std::string last_bids_;
     std::ofstream log_;
     // own state

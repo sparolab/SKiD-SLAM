@@ -57,6 +57,24 @@ struct Params
     //     a plan made before it does not decide (logged "unmatched", checked again at the next plan);
     //   while unmatched the target is the agreed centre itself.
     bool agreed_region = false;
+    // idle round, default off (SKID_COOP_IDLE_ROUND): rounds start only on join, give-back, a teammate's newer round
+    // or parting from a meeting, so a robot that came out of a round with an empty bundle waits for a teammate's
+    // event while its map grows. With the option it starts a round itself: no assignment for 2 x start_after_s (the
+    // steer's no_region time), its map has grown since the last round, at most one per start_after_s (IdleRound).
+    bool idle_round = false;
+    // Planned meetings (SKID_MEET, default off; meet.hpp). At every whole-team meeting the team agrees the next one,
+    // place P and time t_meet, and each robot's bundle holds only regions it can cover and still reach P by t_meet.
+    //   off       no meetings (today's behaviour; nothing below is used)
+    //   periodic  t_meet = the time of agreement + max_gap_s; P by the P rule (meet.hpp)
+    std::string meet_mode = "off";
+    double max_gap_s = 360.0;          // bundle_max (3) x tau_s (120 s): past that a bundle's value is below e^-3
+    double meet_wait_s = 200.0;        // at a meeting at most this long after t_meet (SKID_WHOLE_TEAM_MAX_WAIT_S)
+    double meet_margin_s = 60.0;       // slack on the way back to P (no_progress_s, the slack a predicted arrival has)
+    double meet_stand_s = 25.0;        // at P this long before the next one is planned (WaitConfig dwell 10 s + one
+                                       // guided check 15 s: the registration's time at a meeting)
+    double heard_s = 3.0;              // a teammate is in range while one of its messages is at most this old (three
+                                       // coop_auction heartbeats)
+    bool meetOn() const { return meet_mode != "off"; }
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer

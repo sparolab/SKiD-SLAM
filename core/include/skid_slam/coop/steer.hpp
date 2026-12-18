@@ -24,9 +24,18 @@
 // the unseen rest of its predicted gain is below min_gain_m3, and consumed when a plan made after the assignment has
 // no region near it (params.hpp); "exhausted" is then not used.
 // Option off: every output is off (the planner behaves as without coop).
+//
+// Planned meetings (Params::meet_mode, default off; meet.hpp), above both:
+//   gather   at a meeting the wait at P owns the robot (the node's WaitExcursion around P: dwell, nearby trips
+//            bounded by return time, back along the own track); its goal is the target, else local planning.
+//   go to P  apart, once now + way to P / speed + meet_margin_s >= t_meet ("deadline"), or once the robot has had no
+//            region for 2 x start_after_s ("no_region": nothing it can cover and still be back in time): the target
+//            is the point target_ahead_m along the way to P, until the way is within near_region_m. Latched until
+//            the next meeting. The region held is interrupted (not given back: no new round is started).
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <string>
 #include <vector>
@@ -67,11 +76,22 @@ struct SteerInput
     double plan_t = -std::numeric_limits<double>::infinity();  // when that plan was made
     double agreed_gain_m3 = 0;      // the agreed region's predicted gain (the round's plan; 0: unknown)
     double seen_m3 = -1;            // of its gain cells, what the team has seen (< 0: unknown)
+    // planned meetings (meet_mode != off)
+    bool meet_apart = false;        // heading to a meeting (Meeting phase apart)
+    bool meet_gather = false;       // at a meeting (Meeting phase gather)
+    std::uint32_t meet_epoch = 0;   // the meeting's number (the go-to-P latch is per meeting)
+    double t_meet = std::numeric_limits<double>::infinity();
+    double meet_way_m = std::numeric_limits<double>::infinity();  // way to P
+    Eigen::Vector2d meet_ahead = Eigen::Vector2d::Zero();          // the point on the way to P the node chose
+    double no_region_s = 0;         // how long the robot has had no region (no assignment)
+    bool meet_goal = false;         // gather: the wait at P has a goal
+    Eigen::Vector2d meet_goal_xy = Eigen::Vector2d::Zero();
+    bool meet_busy = false;         // gather: the next meeting is being agreed (a PROPOSE or COMMIT made or heard)
 };
 
 struct SteerOutput
 {
-    enum class Owner { kNone, kRendezvous, kCoop };
+    enum class Owner { kNone, kRendezvous, kCoop, kMeet };
     Owner owner = Owner::kNone;
     bool target = false;            // publish the target (else: clear it)
     Eigen::Vector2d target_xy = Eigen::Vector2d::Zero();
@@ -80,6 +100,7 @@ struct SteerOutput
     std::string reason;
     std::vector<std::string> events;  // "assigned", "changed", "continued", "interrupted", "resumed", "near",
                                       // "give_back:<why>", "unmatched"
+                                      // "give_back:<why>", "go_to_P:<why>", "gather"
 };
 
 class Steer
@@ -90,6 +111,7 @@ public:
     static bool rendezvousOwns(const SteerInput& in);
     const std::string& key() const { return key_; }
     double lastProgress() const { return t_prog_; }
+    bool goingToP() const { return go_p_; }
 
 private:
     Params P_;
@@ -106,6 +128,29 @@ private:
     double best_seen_ = -1;         // agreed_region: progress after arrival is the seen part growing by a cell
     bool unmatched_logged_ = false; // agreed_region: "unmatched" logged for this key
     bool isNear(const SteerInput& in) const;
+    bool go_p_ = false;             // planned meeting: going to P (latched for meeting go_epoch_)
+    bool go_due_ = false;           // ... because of the deadline (stays); for no_region it ends with a new assignment
+    std::uint32_t go_epoch_ = 0;
+    bool gathering_ = false;
+};
+
+// Idle round (Params::idle_round): whether a robot with no assignment starts a CBBA round itself.
+class IdleRound
+{
+public:
+    explicit IdleRound(const Params& P = Params()) : P_(P) {}
+    // now; whether the robot has an assignment; how big its map is (any measure that grows with it, e.g. its known
+    // cells); when the last round (of any cause) began. Call every tick; it counts the idle time itself.
+    bool due(double now, bool assigned, std::size_t map_size, double last_round_t);
+    // a round began (any cause): the map size the next idle round must exceed
+    void roundStarted(double now, std::size_t map_size) { map_at_round_ = map_size; round_t_ = now; }
+    double idleS(double now) const { return idle_since_ < 0 ? 0.0 : now - idle_since_; }
+
+private:
+    Params P_;
+    double idle_since_ = -1, last_fired_ = -std::numeric_limits<double>::infinity();
+    double round_t_ = -std::numeric_limits<double>::infinity();
+    std::size_t map_at_round_ = 0;
 };
 
 }  // namespace coop
