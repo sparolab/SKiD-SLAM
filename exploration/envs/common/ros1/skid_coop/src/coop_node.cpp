@@ -147,6 +147,8 @@ public:
         // SKID_COOP_CONTINUE_REKEY (default off): a continued region keeps its assignment's gain cells under the new
         // key; low_remaining / stalled_near give-backs after arrival (params.hpp)
         P_.continue_rekey = pn_.param("continue_rekey", false);
+        // SKID_COOP_GAIN_ENVELOPE (default off): a region's gain counts voxels only up to the robot's reach (params.hpp)
+        P_.gain_envelope = pn_.param("gain_envelope", false);
         // SKID_COOP_CONSUMED_CONFIRM (default off = 1): plans in a row without the agreed region before "consumed"
         P_.consumed_confirm_plans = pn_.param("consumed_confirm_plans", 1);
         // SKID_COOP_AIR_BAND (default off = 0): a drone's column is passable with a known free cell up to this height
@@ -241,6 +243,7 @@ public:
                          ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
                          ",\"continue_deadline\":" + (P_.continue_deadline ? "true" : "false") +
                          ",\"continue_rekey\":" + (P_.continue_rekey ? "true" : "false") +
+                         ",\"gain_envelope\":" + (P_.gain_envelope ? "true" : "false") +
                          ",\"consumed_confirm_plans\":" + std::to_string(P_.consumed_confirm_plans) +
                          ",\"air_band_top_m\":" + num(P_.air_band_top_m) +
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +

@@ -956,9 +956,12 @@ Params run13Params(bool rekey)
 // of the assignment's cells is seen(t) (0 before the first plan). Returns the steer's events "<event>@<t>" up to
 // the first give-back (or `until`), and the seen_m3 fed at every tick into *fed.
 std::vector<std::string> rekeyHold(bool rekey, double held_gain, double (*seen)(double), double until,
-                                   std::vector<double>* fed = nullptr, SteerOutput* last = nullptr)
+                                   std::vector<double>* fed = nullptr, SteerOutput* last = nullptr,
+                                   double t_meet = std::numeric_limits<double>::infinity())
 {
-    Steer s(run13Params(rekey));
+    Params P = run13Params(rekey);
+    if (std::isfinite(t_meet)) P.meet_mode = "periodic";  // apart, P 50 m away at 0.5 m/s: go-to-P at t_meet - 160 s
+    Steer s(P);
     HeldRegion held;
     std::vector<std::string> ev;
     double cur_seen = -1;  // the node's cur_seen_: computed once per plan from the held cells
@@ -980,6 +983,13 @@ std::vector<std::string> rekeyHold(bool rekey, double held_gain, double (*seen)(
         if (std::fabs(t - in.plan_t) < 1e-9 && !held.key.empty() && !held.gain_pts.empty())
             cur_seen = seen(t);  // replan(): seenOf(cur_.gain_pts)
         in.seen_m3 = held.seenFor(key, cur_seen);
+        if (std::isfinite(t_meet)) {
+            in.meet_apart = true;
+            in.meet_epoch = 1;
+            in.t_meet = t_meet;
+            in.meet_way_m = 50;
+            in.meet_ahead = {60, 0};
+        }
         if (fed) fed->push_back(in.seen_m3);
         const SteerOutput o = s.step(in);
         for (const auto& e : o.events) {
@@ -1057,7 +1067,7 @@ TEST(CoopSteer, ContinueRekeyStalledNearIgnoresReplannedGainNumbers)
     EXPECT_EQ(ev.back(), "give_back:stalled_near@210");
     EXPECT_TRUE(o.avoid);
     EXPECT_NEAR(o.avoid_xy.x(), 20.4, 1e-9) << "the held region's latest agreed centre";
-    EXPECT_NEAR(o.avoid_radius_m, Params().unreachable_margin_m, 1e-9) << "extent unknown here: the margin alone";
+    EXPECT_NEAR(o.avoid_radius_m, Params().match_radius_m, 1e-9) << "at least the same-region radius";
 }
 
 TEST(CoopSteer, ContinueRekeyOffKeepsTheOldBehaviourWhenStalled)
@@ -1115,4 +1125,39 @@ TEST(CoopSteer, ContinueRekeyNoGiveBackBeforeArrival)
         const SteerOutput o = s.step(in);
         ASSERT_FALSE(o.give_back) << o.reason << " at " << t;
     }
+}
+
+TEST(CoopSteer, ContinueRekeyCannotFinishBeforeTheMeeting)
+{
+    // t_meet 600 s: the robot must leave for P at 600 - 50 / 0.5 - 60 = 440 s. Seen grows 3 m3/s (15 m3 a plan):
+    // the first full no_progress_s window after the arrival (13 s) ends at 73 s; the rest 5215.74 - 3 x 70 = 5006 m3
+    // takes 1669 s at that rate > the 367 s left: given back at once, with the zone
+    SteerOutput o;
+    const auto ev = rekeyHold(true, 5215.74, seenSteady, 500, nullptr, &o, 600);
+    ASSERT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "cannot_finish");
+    EXPECT_EQ(ev.back(), "give_back:cannot_finish@73");
+    EXPECT_TRUE(o.avoid);
+    // off: the region is held to the go-to-P deadline (no give-back; seen -1 after "continued")
+    const auto off = rekeyHold(false, 5215.74, seenSteady, 500, nullptr, nullptr, 600);
+    EXPECT_FALSE(hasEvent(off, "give_back"));
+    EXPECT_TRUE(hasEvent(off, "go_to_P:deadline@440"));
+}
+
+TEST(CoopSteer, ContinueRekeyCannotFinishKeepsARegionThatFitsTheTimeLeft)
+{
+    // 1000 m3 seen at 8 m3/s: the rest (1000 - 8 t) always fits the time left to 440 s; low_remaining ends it at
+    // 90 s as without a meeting
+    SteerOutput o;
+    const auto ev = rekeyHold(true, 1000, seenToLow, 500, nullptr, &o, 600);
+    ASSERT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "low_remaining");
+    EXPECT_EQ(ev.back(), "give_back:low_remaining@90");
+}
+
+TEST(CoopSteer, ContinueRekeyCannotFinishNeedsAMeeting)
+{
+    // no meeting: no deadline, no cannot_finish (the steady hold of ContinueRekeyKeepsSeenKnownAcrossContinuedRounds)
+    const auto ev = rekeyHold(true, 5215.74, seenSteady, 300);
+    EXPECT_FALSE(hasEvent(ev, "give_back"));
 }

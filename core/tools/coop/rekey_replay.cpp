@@ -9,7 +9,8 @@
 //
 //   rekey_replay <t_assign> <t_end> <rows.txt> <cx> <cy> <config dir> <own platform> <own coop_known.bin>
 //                <own track.txt> [<mate> <platform> <mate coop_known.bin> <mate track.txt> <16 numbers own <- mate>]...
-// rows.txt: "t x y way gain key acx acy t_meet Px Py logged_seen" from the robot's coop_cbba state lines (own frame).
+// rows.txt: "t x y way gain key acx acy t_meet Px Py logged_seen way_to_P" from the robot's coop_cbba state lines (own
+// frame). SKID_COOP_GAIN_ENVELOPE=on: the region is planned with Params::gain_envelope.
 // (cx, cy): the agreed centre at the assignment; the held region is the re-planned region nearest it.
 #include <algorithm>
 #include <cmath>
@@ -87,7 +88,7 @@ std::int64_t cellKey3(double x, double y, double z, double c)  // as coop_node.c
 }
 struct Row
 {
-    double t, x, y, way, gain, acx, acy, t_meet, px, py, logged_seen;
+    double t, x, y, way, gain, acx, acy, t_meet, px, py, logged_seen, way_to_p;
     std::string key;
 };
 struct MateIn
@@ -113,6 +114,7 @@ int main(int argc, char** argv)
     P.unreachable_giveback = true;
     P.meet_mode = "periodic";
     P.meet_ways_only = P.meet_timebox = P.meet_window = true;
+    if (const char* e = std::getenv("SKID_COOP_GAIN_ENVELOPE")) P.gain_envelope = std::string(e) == "on";
     const RobotConfig cfg = readRobotConfig(dir + "/" + std::string(argv[7]) + ".yaml");
     if (cfg.body.air) P.air_band_top_m = 5.0;  // SKID_COOP_AIR_BAND=on in run 13
     std::vector<Row> rows;
@@ -123,7 +125,9 @@ int main(int argc, char** argv)
             std::istringstream s(line);
             Row r;
             std::string way;
-            s >> r.t >> r.x >> r.y >> way >> r.gain >> r.key >> r.acx >> r.acy >> r.t_meet >> r.px >> r.py >> r.logged_seen;
+            std::string wp;
+            s >> r.t >> r.x >> r.y >> way >> r.gain >> r.key >> r.acx >> r.acy >> r.t_meet >> r.px >> r.py >> r.logged_seen >> wp;
+            r.way_to_p = wp == "inf" || wp == "nan" || wp == "None" ? std::numeric_limits<double>::infinity() : std::stod(wp);
             r.way = way == "inf" || way == "nan" ? std::numeric_limits<double>::infinity() : std::stod(way);
             if (s) rows.push_back(r);
         }
@@ -232,11 +236,16 @@ int main(int argc, char** argv)
             in.ahead = in.region;
             in.way_m = r.way;
             in.gain_m3 = r.gain;
-            in.speed_mps = 0.5;
+            in.speed_mps = 0.48;  // the logged speed (round lines, go_to_P:deadline)
             in.matched = true;
             in.agreed_gain_m3 = h.key.empty() ? held.gain_m3 : r.gain;
             in.seen_m3 = h.seenFor(r.key, cur_seen);
             in.region_extent_m = extent;
+            in.meet_apart = true;  // apart from the meeting the whole hold (the log: meet "apart")
+            in.meet_epoch = 1;
+            in.t_meet = r.t_meet;
+            in.meet_way_m = r.way_to_p;
+            in.meet_ahead = {r.px, r.py};
             const SteerOutput o = steer.step(in);
             for (const auto& e : o.events) {
                 if (e == "assigned" || e == "changed") h = HeldRegion{r.key, r.t, r.way, r.gain, 0, {}}, cur_seen = -1;
@@ -276,11 +285,12 @@ int main(int argc, char** argv)
         const Region& g = r1.regions[i];
         const bool in_zone = (g.centre - zone_c).norm() <= zone_r;
         const double back = r1.region_place_m.empty() ? std::numeric_limits<double>::infinity() : r1.region_place_m[i][0];
-        const double need = (g.way_m + back) / 0.5 + P.meet_margin_s;
+        const double need = (g.way_m + back) / 0.48 + P.meet_margin_s;
         const bool ok = !in_zone && std::isfinite(need) && need <= left;
         feasible += ok;
-        std::printf("  region %zu centre %.2f %.2f gain %.0f way %.2f back %.2f need %.0f s %s%s\n", i, g.centre.x(),
-                    g.centre.y(), g.gain_m3, g.way_m, back, need, in_zone ? "IN ZONE " : "", ok ? "FEASIBLE" : "");
+        std::printf("  region %zu centre %.2f %.2f gain %.0f way %.2f value %.0f back %.2f need %.0f s %s%s\n", i,
+                    g.centre.x(), g.centre.y(), g.gain_m3, g.way_m, g.gain_m3 * std::exp(-g.way_m / 0.48 / P.tau_s), back,
+                    need, in_zone ? "IN ZONE " : "", ok ? "FEASIBLE" : "");
     }
     std::printf("feasible regions outside the zone: %d\n", feasible);
     return 0;

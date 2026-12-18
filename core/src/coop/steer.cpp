@@ -169,6 +169,7 @@ SteerOutput Steer::step(const SteerInput& in)
             arrived_ = false;
             stall_seen_ = -1;
             t_stall_ = in.now;
+            seen_hist_.clear();
         }
     } else if (interrupted_) {
         interrupted_ = false;
@@ -185,7 +186,8 @@ SteerOutput Steer::step(const SteerInput& in)
         giveBack(why);
         o.avoid = true;
         o.avoid_xy = centre;
-        o.avoid_radius_m = P_.unreachableRadius(in.region_extent_m);
+        // the region's own R, at least match_radius_m: a re-planned region within it is the same one ("continued")
+        o.avoid_radius_m = std::max(P_.unreachableRadius(in.region_extent_m), P_.match_radius_m);
     };
     const double cell3 = P_.cell_m * P_.cell_m * P_.cell_m;
     if (P_.continue_rekey && arrived_ && in.seen_m3 >= 0 && held_gain_ > 0 && held_gain_ - in.seen_m3 < P_.min_gain_m3) {
@@ -286,6 +288,21 @@ SteerOutput Steer::step(const SteerInput& in)
         } else if (in.now - t_stall_ > P_.no_progress_s) {
             giveBackAvoid("stalled_near");
             return o;
+        }
+        // cannot_finish (planned meetings): at the seen rate of the last no_progress_s the unseen rest takes longer
+        // than the time left until the robot must leave for P (the go-to-P deadline above)
+        seen_hist_.emplace_back(in.now, in.seen_m3);
+        while (seen_hist_.size() > 1 && seen_hist_[1].first <= in.now - P_.no_progress_s) seen_hist_.pop_front();
+        const double span = in.now - seen_hist_.front().first;
+        if (P_.meetOn() && in.meet_apart && std::isfinite(in.t_meet) && std::isfinite(in.meet_way_m) &&
+            held_gain_ > 0 && span >= P_.no_progress_s) {
+            const double rate = std::max(0.0, in.seen_m3 - seen_hist_.front().second) / span;
+            const double left = in.t_meet - in.meet_way_m / std::max(0.05, in.speed_mps) - P_.meet_margin_s - in.now;
+            const double rest = std::max(0.0, held_gain_ - in.seen_m3);
+            if (left > 0 && rest > rate * left) {
+                giveBackAvoid("cannot_finish");
+                return o;
+            }
         }
     }
     if (in.now - t_prog_ > P_.no_progress_s) {

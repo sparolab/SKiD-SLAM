@@ -31,7 +31,9 @@
 // continue_rekey (option, default off; params.hpp): the held region keeps its assignment's gain cells and gain across
 // "continued"; once the robot has been near it, it is given back as "low_remaining" (held gain - seen < min_gain_m3)
 // or "stalled_near" (seen not up by a coop cell for no_progress_s; the re-planned gain number is no progress), with
-// avoid_xy = the centre and avoid_radius_m = unreachableRadius(extent), as "unreachable".
+// avoid_xy = the centre and avoid_radius_m = max(unreachableRadius(extent), match_radius_m). With planned meetings also
+// "cannot_finish": the unseen rest / the seen rate over the last no_progress_s exceeds the time left until the
+// go-to-P deadline (t_meet - way to P / speed - meet_margin_s), so the region cannot be finished before the meeting.
 // Option off: every output is off (the planner behaves as without coop).
 //
 // Planned meetings (Params::meet_mode, default off; meet.hpp), above both:
@@ -48,6 +50,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <string>
 #include <vector>
@@ -165,6 +168,7 @@ private:
     bool arrived_ = false;          // the robot has been near the region since the assignment
     double stall_seen_ = -1;        // the seen part when it last grew by a coop cell (< 0: not known yet)
     double t_stall_ = 0;            // ... and when
+    std::deque<std::pair<double, double>> seen_hist_;  // (now, seen_m3) since the arrival (cannot_finish)
 };
 
 // The region the coop node holds (its region_end line and the steer's seen_m3; ROS-free): the key and the gain cells

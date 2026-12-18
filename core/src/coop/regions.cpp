@@ -740,6 +740,15 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         double gh = (k >= 0 && k < n2) ? s.pos.z() - w.ground[k] : 0.8;
         res.sensor_height_m = B.air ? std::clamp(gh, 1.5, 4.0) : std::clamp(gh, 0.3, 1.0);
     }
+    // gain envelope (Params::gain_envelope; off: no cap): a voxel counts only up to its column's ground + the
+    // highest sensor height the robot takes + the sensor's vertical reach within its range
+    std::vector<int> zcap(n2, nz);  // voxels with z index >= zcap[col] do not count
+    if (P_.gain_envelope) {
+        const double h_top = B.air ? (P_.air_band_top_m > 0 ? P_.air_band_top_m : 4.0) : res.sensor_height_m;
+        const double reach = h_top + S.range_m * std::sin(S.v_fov_deg / 2 * M_PI / 180);
+        for (int col = 0; col < n2; ++col)
+            zcap[col] = std::clamp(int(std::floor((w.ground[col] + reach - w.lo.z()) / c)) + 1, 0, nz);
+    }
     std::vector<Eigen::Vector3d> dirs;
     {
         const double st = P_.ray_step_deg;
@@ -769,6 +778,7 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
                 if (w.known(i) || stamp[i] == stamp_id) continue;
                 int col = x * ny + y;
                 if (z < w.gcell[col] || owner[col] != part) continue;  // below the ground; another region's
+                if (z >= zcap[col]) continue;  // gain envelope: above the robot's reach (off: never)
                 stamp[i] = stamp_id;
                 J.push_back(i);
             }

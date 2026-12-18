@@ -66,7 +66,10 @@ struct Params
     //   "low_remaining": held gain - seen < min_gain_m3;
     //   "stalled_near":  the seen part has not grown by a coop cell (cell_m^3) for no_progress_s (the planner's gain
     //                    number does not count);
-    // with the region's zone (centre, unreachableRadius(extent)) avoided by this robot for unreachable_block_s
+    //   "cannot_finish": with planned meetings, the unseen rest / the seen rate over the last no_progress_s exceeds
+    //                    the time left until the go-to-P deadline (t_meet - way to P / speed - meet_margin_s);
+    // with the region's zone (centre, max(unreachableRadius(extent), match_radius_m): a re-planned region within
+    // match_radius_m is the same region, as "continued" judges it) avoided by this robot for unreachable_block_s
     // (Agent::avoid, as "unreachable"), and the node starts a new round at once (reason = the give-back's).
     // Before the robot was near, "done" (agreed_region) is measured against the held gain too.
     bool continue_rekey = false;
@@ -177,6 +180,15 @@ struct Params
     // rounds 5 and 6 (627.61, 677.40 s) planned 0 regions and no way to P (replay at 627.6 s: 1,995 of 21,909
     // passable path nodes within 60 m reached, 18,116 at 620 s).
     double air_band_top_m = 0.0;
+    // gain envelope fix, default off (SKID_COOP_GAIN_ENVELOPE): a region's gain is the unknown voxels the rays from
+    // its viewpoints reach (regions.cpp, gain); unknown voxels let the rays through and nothing capped their height,
+    // so a viewpoint on a roof or canopy (a column's "ground" where no terrain cell is known) counted the air above it.
+    // With the fix a voxel counts only up to its column's ground + the highest sensor height the robot takes (air:
+    // air_band_top_m when set (SKID_DRONE_MAX_AGL), else the 4 m sensor-height clamp; ground: its sensor height) +
+    // range x sin(v_fov / 2): above that the robot cannot see it from anywhere it can be. No new constant.
+    // Run 13 Cpx2cg drone, robot3:4:10 replayed (rekey_replay / gain_replay): 5809 -> 3741 m3 predicted, the 573 m3
+    // seen unchanged (every removed voxel stayed unseen to 798 s).
+    bool gain_envelope = false;
     double terrain_radius_m = 12.0;    // own scan points used for terrain up to this range
     double body_clear_m = 1.1;         // scan points this close (xy) to a robot are the robot itself
     double ray_step_deg = 2.5;         // angular spacing of the gain rays (offline); the planners' 5 deg undercounts
