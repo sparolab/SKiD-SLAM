@@ -12,6 +12,9 @@
 // Positions (link RSSI, anchor levels) = world pose of the keyframe sensor (local pose in the GT-placed local map),
 // linear between keyframes, + the antenna height (rf_sim: 0.8 m above the base).
 //
+// --arrival-level on (SKID_MEET_DIRECT): each keyframe also carries the level the robot's own arrival rule read --
+// with <run>/<robot>_rf_arrival_level.jsonl (a flying robot, rssi_aerial_arrival_level.py) the replayed level at the
+// height difference recorded there, put at the reference antenna height by the same formula; else as replayed.
 // Outputs in --out: events_<robot>.jsonl (the worker's events + replay_time), fusion_<robot>.jsonl (MapFusion's
 // estimates and published frames), link_log.csv, origins.json, replay.json (settings); with --graph-log on also
 // graph_<robot>.jsonl: nodes (keyframes held, local pose of the owner), edges (odometry, inter-robot loops with
@@ -81,6 +84,7 @@ struct Settings
     // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
     double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
     std::string robot_graph_noise = "constant";  // robot-frame graph Betweens: constant (default) | marginal
+    bool arrival_level = false;    // SKID_MEET_DIRECT: keyframes carry the arrival rule's level (default off)
 };
 
 std::vector<std::string> split(const std::string& s, char c)
@@ -100,7 +104,7 @@ void usage()
                  "  [--bytes-per-second 0] [--latency-s 0] [--guided on|off] [--rssi on|off] [--hold 10:0.5|off]\n"
                  "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--scan-answer-margin-s 0] [--tail-s 60]\n"
                  "  [--graph-log off|on] [--backend on|off|full] [--loop-rot-sigma-rad 0.01] [--loop-trans-sigma-m 0.3]\n"
-                 "  [--robot-graph-noise constant|marginal]\n";
+                 "  [--robot-graph-noise constant|marginal] [--arrival-level off|on]\n";
 }
 
 Settings parse(int argc, char** argv)
@@ -133,6 +137,7 @@ Settings parse(int argc, char** argv)
         else if (k == "--loop-rot-sigma-rad") s.loop_rot_sigma_rad = std::stod(v);
         else if (k == "--loop-trans-sigma-m") s.loop_trans_sigma_m = std::stod(v);
         else if (k == "--robot-graph-noise") s.robot_graph_noise = v;
+        else if (k == "--arrival-level") s.arrival_level = v == "on";
         else if (k == "--backend") { s.backend = v == "on" || v == "full"; s.full = v == "full"; }
         else { usage(); throw std::invalid_argument("unknown option " + k); }
     }
@@ -194,6 +199,57 @@ std::map<std::string, Origin> readOrigins(const std::string& path, const std::ve
             throw std::runtime_error("no GT + odometry record of " + robot + " in " + path);
     return out;
 }
+
+// ------------------------------------------------------------------------------------------------ arrival level
+// rssi_aerial_arrival_level.py's record of one robot: the reference height difference and minimum distance it used,
+// and per sample (stamp) the antenna height difference to the anchor's antenna it corrected with (none: passed on
+// as measured). The arrival rule's level at t: the replayed level corrected as that node did with the last record.
+struct ArrivalRecord
+{
+    double dh_ref = 0, d_min = 1;
+    std::vector<std::pair<double, std::optional<double>>> dh;  // (stamp, height difference or none), by stamp
+
+    bool read(const std::string& path)
+    {
+        std::ifstream in(path);
+        if (!in)
+            return false;
+        Json::CharReaderBuilder b;
+        std::string line;
+        while (std::getline(in, line)) {
+            Json::Value r;
+            std::string err;
+            std::istringstream is(line);
+            if (!Json::parseFromStream(b, is, &r, &err))
+                continue;
+            if (r["event"] == "started") {
+                dh_ref = r["reference_height_difference_m"].asDouble();
+                d_min = r["distance_min_m"].asDouble();
+            } else if (r["event"] == "sample" && r["stamp_s"].isNumeric()) {
+                std::optional<double> h;
+                if (r["height_difference_m"].isNumeric())
+                    h = r["height_difference_m"].asDouble();
+                dh.emplace_back(r["stamp_s"].asDouble(), h);
+            }
+        }
+        std::stable_sort(dh.begin(), dh.end(), [](const auto& a, const auto& c) { return a.first < c.first; });
+        return true;
+    }
+    double level(double t, double level, double p0) const
+    {
+        auto it = std::upper_bound(dh.begin(), dh.end(), t, [](double v, const auto& e) { return v < e.first; });
+        if (it == dh.begin() || !std::prev(it)->second)
+            return level;
+        return equivalentLevel(level, p0, *std::prev(it)->second, dh_ref, d_min);
+    }
+    // rssi_aerial_arrival_level.py equivalent_level: the level at dh_ref at the same horizontal distance
+    static double equivalentLevel(double level, double p0, double dh, double dh_ref, double d_min)
+    {
+        const double d = std::pow(10.0, (p0 - level) / 20.0);
+        const double r2 = std::max(0.0, d * d - dh * dh);
+        return p0 - 10.0 * std::log10(std::max(r2 + dh_ref * dh_ref, d_min * d_min));
+    }
+};
 
 // ------------------------------------------------------------------------------------------------ one robot
 struct Robot
@@ -262,6 +318,17 @@ int main(int argc, char** argv)
             position(robot, t, p);
             return skid_slam::link::freeSpaceRssiDbm((p - s.anchor).norm(), s.link.frequency_hz, s.anchor_tx_dbm);
         };
+
+        std::map<std::string, ArrivalRecord> arrival_records;
+        if (s.arrival_level)
+            for (const auto& id : s.robots) {
+                ArrivalRecord a;
+                if (a.read(s.run + "/" + id + "_rf_arrival_level.jsonl")) {
+                    std::cerr << id << ": arrival level from " << id << "_rf_arrival_level.jsonl (" << a.dh.size()
+                              << " samples)\n";
+                    arrival_records[id] = std::move(a);
+                }
+            }
 
         skid_slam::link::LinkModel link(s.link, position);
         skid_slam::exchange::Bus bus(link);
@@ -340,7 +407,13 @@ int main(int argc, char** argv)
             timeouts(ev.t);
             Robot& r = robots[ev.robot];
             const auto& kf = r.keyframes[ev.k];
-            r.merge->ownKeyframe(ev.t, kf.id, kf.T_local_sensor, r.payloads[ev.k], anchorLevel(r.id, ev.t));
+            const double level = anchorLevel(r.id, ev.t);
+            std::optional<double> arrival;
+            if (s.arrival_level) {
+                const auto a = arrival_records.find(r.id);
+                arrival = a == arrival_records.end() ? level : a->second.level(ev.t, level, level_1m);
+            }
+            r.merge->ownKeyframe(ev.t, kf.id, kf.T_local_sensor, r.payloads[ev.k], level, arrival);
             if (++done % 100 == 0)
                 std::cerr << "replayed " << done << " / " << events.size() << " keyframes, t = " << ev.t << "\n";
         }
@@ -379,6 +452,8 @@ int main(int argc, char** argv)
         }
         if (s.robot_graph_noise != "constant")  // (constant: replay.json as before)
             cfg["robot_graph_noise"] = s.robot_graph_noise;
+        if (s.arrival_level)  // (off: replay.json as before)
+            cfg["arrival_level"] = true;
         if (s.full)
             cfg["backend"] = "full";
         else

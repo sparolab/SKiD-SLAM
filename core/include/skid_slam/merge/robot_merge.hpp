@@ -47,6 +47,10 @@ struct KeyframeMsg
     double level_dbm;
     Eigen::Matrix4d T_local_sensor = Eigen::Matrix4d::Identity();  // also in the payload; kept for the graph log
     std::string local_map_frame;  // the sender's local map frame name (ROS nodes; empty in the replay)
+    // SKID_MEET_DIRECT: the level the sender's own arrival rule reads at the keyframe (a flying robot's at the
+    // reference antenna height, rssi_aerial_arrival_level.py; a ground robot's as measured). Only the meeting
+    // trigger uses it; absent (switch off) = no bytes on the wire.
+    std::optional<double> arrival_dbm;
 };
 struct ScanRequestMsg
 {
@@ -69,7 +73,8 @@ struct TransformMsg
 // wire sizes as the replay counted them
 inline std::uint64_t keyframeBytes(const KeyframeMsg& k, const std::string& anchor_id)
 {
-    return k.payload.size() + 9 + 25 + anchor_id.size();  // payload + robot index + stamp + an R record
+    return k.payload.size() + 9 + 25 + anchor_id.size() + (k.arrival_dbm ? 8 : 0);  // payload + robot index + stamp +
+                                                                                 // an R record (+ the arrival level)
 }
 constexpr std::uint64_t kScanRequestBytes = 8 + 8 + 4;
 inline std::uint64_t scanResponseBytes(const std::vector<Eigen::Vector3f>* pts)
@@ -138,9 +143,11 @@ public:
     const std::string& fusionName() const { return fusion_name_; }
     std::string robotOfFusion(const std::string& fusion_name) const { return robot_of_fusion_.at(fusion_name); }
 
-    // the robot's own keyframe at t with the anchor level it measured; it is also broadcast to the teammates
+    // the robot's own keyframe at t with the anchor level it measured (and, SKID_MEET_DIRECT, the level its arrival
+    // rule reads); it is also broadcast to the teammates
     void ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& T_local_sensor,
-                     const std::vector<std::uint8_t>& payload, double level_dbm);
+                     const std::vector<std::uint8_t>& payload, double level_dbm,
+                     std::optional<double> arrival_dbm = std::nullopt);
     // a message a teammate sent (keyframe, scan_request, scan_response, transform), delivered at `at`
     void receive(const link::Message& m, double at);
     // scans asked of a teammate and not answered within scan_timeout_s: missing

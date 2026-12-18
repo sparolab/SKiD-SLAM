@@ -370,16 +370,19 @@ void RobotMerge::sync(double t)
 }
 
 void RobotMerge::ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& T_local_sensor,
-                             const std::vector<std::uint8_t>& payload, double level_dbm)
+                             const std::vector<std::uint8_t>& payload, double level_dbm,
+                             std::optional<double> arrival_dbm)
 {
     now_ = t;
     local_pose_[{id_, id}] = T_local_sensor;
     if (o_.worker.rssi)
         worker_->level(id_, t, level_dbm, o_.level_1m, o_.anchor_id);
+    if (arrival_dbm)
+        worker_->arrival(id_, t, *arrival_dbm);
     worker_->keyframe(id_, t, payload);
     graphNode(id_, id, t);
     sync(t);
-    auto m = std::make_shared<KeyframeMsg>(KeyframeMsg{id_, id, t, payload, level_dbm, T_local_sensor, ""});
+    auto m = std::make_shared<KeyframeMsg>(KeyframeMsg{id_, id, t, payload, level_dbm, T_local_sensor, "", arrival_dbm});
     const auto own_frame = local_map_frames.find(id_);
     if (own_frame != local_map_frames.end())
         m->local_map_frame = own_frame->second;
@@ -396,6 +399,8 @@ void RobotMerge::receive(const link::Message& m, double at)
             local_map_frames[k.robot] = k.local_map_frame;
         if (o_.worker.rssi)
             worker_->level(k.robot, k.stamp, k.level_dbm, o_.level_1m, o_.anchor_id);
+        if (k.arrival_dbm)
+            worker_->arrival(k.robot, k.stamp, *k.arrival_dbm);
         worker_->keyframe(k.robot, k.stamp, k.payload);
         graphNode(k.robot, k.id, at);
         sync(at);
