@@ -935,13 +935,14 @@ double BundleValue::operator()(const std::vector<int>& path) const
     if (path.empty()) return 0;
     auto it = cache_.find(path);
     if (it != cache_.end()) return it->second;
-    double t = 0, v = 0;
+    double t = 0, v = 0, t_ways = 0;  // t_ways: the ways alone (R1 meet_ways_only)
     std::vector<int> seen;
     const double c3 = P_.cell_m * P_.cell_m * P_.cell_m;
     for (std::size_t n = 0; n < path.size(); ++n) {
         const Region& g = r_->regions[path[n]];
         double d = n == 0 ? g.way_m : r_->between_m[path[n - 1]][path[n]];
         t += d / speed_;
+        t_ways += d / speed_;
         if (!std::isfinite(t) || (n == 0 && t > limit_)) { v = -kInf; break; }
         std::vector<int> nw;
         std::set_difference(g.gain_cells.begin(), g.gain_cells.end(), seen.begin(), seen.end(), std::back_inserter(nw));
@@ -956,7 +957,8 @@ double BundleValue::operator()(const std::vector<int>& path) const
     if (place_ >= 0 && std::isfinite(v)) {
         const auto& row = r_->region_place_m[path.back()];
         const double back = place_ < int(row.size()) ? row[place_] : kInf;
-        if (!std::isfinite(back) || t + back / speed_ + margin_ > t_left_) v = -kInf;
+        const double used = P_.meet_ways_only ? t_ways : t;  // R1: the mapping time is not counted
+        if (!std::isfinite(back) || used + back / speed_ + margin_ > t_left_) v = -kInf;
     }
     cache_[path] = v;
     return v;

@@ -157,7 +157,8 @@ public:
     double firstArrival(int region) const;
     // Planned meeting: a path whose regions cannot all be covered (ways and mapping time) with the way from its last
     // region to place `place` (RoundResult::region_place_m) and margin_s still within t_left_s is not possible
-    // (-inf). The empty path stays 0. place < 0: no deadline (the value before).
+    // (-inf). The empty path stays 0. place < 0: no deadline (the value before). Params::meet_ways_only (R1): the
+    // ways alone count there, not the mapping time.
     void setDeadline(double t_left_s, int place, double margin_s);
     bool hasDeadline() const { return place_ >= 0; }
     // time the path takes up to the end of its last region (ways + mapping), and with the way back to the place

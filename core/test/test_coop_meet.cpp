@@ -742,3 +742,131 @@ TEST(CoopIdleRound, AssignedOrNotYetIdleLongEnoughOrOffNeverFires)
     o.roundStarted(0, 10);
     for (double t = 0; t < 60; t += 1) EXPECT_FALSE(o.due(t, false, 1000 + int(t), inf)) << "off: old behaviour";
 }
+
+// ---- meeting rules R1-R4 (run 12 plan item 9; params.hpp) --------------------------------------------------------
+
+TEST(CoopMeetRules, R1WaysOnlyFeasibilityKeepsTheValue)
+{
+    RoundResult r;
+    r.regions.resize(1);
+    for (int c = 0; c < 400; ++c) r.regions[0].gain_cells.push_back(c);  // 204.8 m3: 400 s mapping at 0.512 m3/s
+    r.regions[0].gain_m3 = 400 * 0.512;
+    r.regions[0].way_m = 12;                     // 40 s at 0.3 m/s
+    r.between_m = {{0}};
+    r.place_way_m = {9};
+    r.region_place_m = {{15}};                   // back 50 s
+    const RobotConfig cfg = readRobotConfig(SKID_COOP_CONFIG_DIR "/coop/scout.yaml");
+    Params old;
+    BundleValue a(old, cfg, r, 0.3, 0.512), free(old, cfg, r, 0.3, 0.512);
+    a.setDeadline(200, 0, 60);
+    EXPECT_TRUE(std::isinf(a({0}))) << "off: 40 + 400 + 50 + 60 > 200";
+    Params R1;
+    R1.meet_ways_only = true;
+    BundleValue b(R1, cfg, r, 0.3, 0.512);
+    b.setDeadline(200, 0, 60);
+    EXPECT_DOUBLE_EQ(b({0}), free({0})) << "R1: 40 + 50 + 60 = 150 <= 200, the value as without deadline";
+    b.setDeadline(149, 0, 60);
+    EXPECT_TRUE(std::isinf(b({0}))) << "R1: the ways and the margin must still fit";
+}
+
+TEST(CoopMeetRules, R2TimeboxLeavesOnlyAtTheLatestDeparture)
+{
+    Params P = meetParams();
+    P.meet_timebox = true;
+    Steer s(P);
+    SteerInput in = apartIn(0, 50, 1000);
+    in.assigned = false;
+    in.key.clear();
+    for (double t = 0; t < 839; t += 1) {
+        in.now = t;
+        in.no_region_s = t;
+        EXPECT_NE(s.step(in).owner, SteerOutput::Owner::kMeet) << t << ": an empty bundle does not send it to P";
+    }
+    in.now = 840;  // 1000 - 50 / 0.5 - 60
+    SteerOutput o = s.step(in);
+    EXPECT_EQ(o.owner, SteerOutput::Owner::kMeet);
+    EXPECT_TRUE(hasEvent(o, "go_to_P:deadline"));
+    // with a region held, the latest departure still cuts it off
+    Steer h(P);
+    EXPECT_EQ(h.step(apartIn(839, 50, 1000)).owner, SteerOutput::Owner::kCoop);
+    EXPECT_EQ(h.step(apartIn(840, 50, 1000)).owner, SteerOutput::Owner::kMeet) << "unfinished region left";
+}
+
+TEST(CoopMeetRules, R3RefillStartsRoundsWhileTimeIsLeft)
+{
+    Params P = meetParams();
+    P.meet_refill = true;  // idle_round off
+    IdleRound g(P);
+    const double inf = -std::numeric_limits<double>::infinity();
+    g.roundStarted(0, 100);
+    for (double t = 0; t < 9.9; t += 0.5) EXPECT_FALSE(g.due(t, false, 100, inf, true)) << "idle < 2 x start_after_s";
+    EXPECT_TRUE(g.due(10, false, 100, inf, true)) << "time left, no map growth needed";
+    g.roundStarted(10, 100);
+    int fired = 0;
+    for (double t = 10.5; t < 39.9; t += 0.5) fired += g.due(t, false, 100, inf, true);
+    EXPECT_EQ(fired, 0) << "no growth: at most one per meet_refill_period_s";
+    EXPECT_TRUE(g.due(40, false, 100, inf, true));
+    IdleRound n(P);
+    n.roundStarted(0, 100);
+    for (double t = 0; t < 100; t += 1) EXPECT_FALSE(n.due(t, false, 100 + int(t), inf, false)) << "going to P / no meeting";
+    Params off = meetParams();
+    IdleRound o(off);
+    o.roundStarted(0, 100);
+    for (double t = 0; t < 100; t += 1) EXPECT_FALSE(o.due(t, false, 100 + int(t), inf, true)) << "off: old behaviour";
+}
+
+TEST(CoopMeetRules, R4ArrivalCountsOnlyInTheWindow)
+{
+    for (bool window : {false, true}) {
+        Team T;
+        T.P.meet_window = window;
+        T.candidates = {{30, 0, 0}};
+        T.make();
+        T.run(0, 20);
+        ASSERT_TRUE(T.sameMeeting());
+        const double t_meet = T.m["robot1"]->record().t_meet;
+        // everyone drives to P at once (as with an empty bundle) and passes within near_region_m of it
+        for (const auto& n : T.names) T.pos[n] = {25, 0, 0};
+        T.run(20, 21);
+        for (const auto& n : T.names) {
+            if (!window) {
+                EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kGather) << n << ": off counts the pass, 340 s early";
+                continue;
+            }
+            EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kApart) << n;
+        }
+        if (!window) continue;
+        T.run(21, t_meet - T.P.meet_window_s - 0.5);
+        for (const auto& n : T.names) EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kApart) << n << ": before the window";
+        T.run(t_meet - T.P.meet_window_s - 0.5, t_meet - T.P.meet_window_s + 0.5);
+        for (const auto& n : T.names) {
+            EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kGather) << n << ": in the window";
+            const std::string a = T.last(n, "arrive");
+            ASSERT_FALSE(a.empty());
+            EXPECT_LE(std::stod(a.substr(a.find("early_s") + 9)), T.P.meet_window_s + 1e-6) << n;
+        }
+    }
+}
+
+TEST(CoopMeetRules, R4GatheringRobotFarFromPIsSteeredBack)
+{
+    SteerInput in = apartIn(0, 30, 1000);
+    in.meet_apart = false;
+    in.meet_gather = true;
+    in.meet_busy = true;
+    in.assigned = false;
+    in.key.clear();
+    Steer off(meetParams());
+    SteerOutput o = off.step(in);
+    EXPECT_EQ(o.owner, SteerOutput::Owner::kMeet);
+    EXPECT_FALSE(o.target) << "off: local planning (the 46 m wander of CfQlOr)";
+    Params P = meetParams();
+    P.meet_window = true;
+    Steer s(P);
+    o = s.step(in);
+    ASSERT_TRUE(o.target);
+    EXPECT_DOUBLE_EQ(o.target_xy.x(), -15);
+    EXPECT_TRUE(hasEvent(o, "gather_pull_back"));
+    in.meet_way_m = 5;  // back within match_radius_m: local planning at P
+    EXPECT_FALSE(s.step(in).target);
+}

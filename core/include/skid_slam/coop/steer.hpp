@@ -36,6 +36,8 @@
 //            region for 2 x start_after_s ("no_region": nothing it can cover and still be back in time): the target
 //            is the point target_ahead_m along the way to P, until the way is within near_region_m. Latched until
 //            the next meeting. The region held is interrupted (not given back: no new round is started).
+//   Rules R1-R4 (params.hpp, default off): R2 drops the "no_region" reason (only the deadline sends the robot to P);
+//   R4 steers a gathering robot whose way to P exceeds match_radius_m back toward P ("gather_pull_back").
 #pragma once
 
 #include <algorithm>
@@ -146,6 +148,7 @@ private:
     bool gathering_ = false;
     std::uint32_t nav_seen_ = 0;    // unreachable_giveback: the count of the last step
     int unreachable_n_ = 0;         // ... refusals near the held region since it was assigned
+    bool pulled_ = false;           // R4: steered back toward P while gathering (logged once per pull)
 };
 
 // unreachable_giveback inputs (ROS-free; the node feeds the messages in, SteerInput reads the results).
@@ -176,7 +179,9 @@ public:
     explicit IdleRound(const Params& P = Params()) : P_(P) {}
     // now; whether the robot has an assignment; how big its map is (any measure that grows with it, e.g. its known
     // cells); when the last round (of any cause) began. Call every tick; it counts the idle time itself.
-    bool due(double now, bool assigned, std::size_t map_size, double last_round_t);
+    // meet_time_left: apart from a meeting and not going to P yet (R3 meet_refill: then a round may start without the
+    // map having grown, at most one per meet_refill_period_s).
+    bool due(double now, bool assigned, std::size_t map_size, double last_round_t, bool meet_time_left = false);
     // a round began (any cause): the map size the next idle round must exceed
     void roundStarted(double now, std::size_t map_size) { map_at_round_ = map_size; round_t_ = now; }
     double idleS(double now) const { return idle_since_ < 0 ? 0.0 : now - idle_since_; }

@@ -25,7 +25,7 @@
 //           A robot that arrived early and leaves again beyond match_radius_m (for a region the deadline allows)
 //           before anything is being agreed goes back to apart. Messages of the protocol are ignored while apart
 //           (a chance meeting re-plans regions through CBBA, never P or t_meet). Not at P by t_meet + meet_wait_s: the meeting is missed and the
-//           default is taken.
+//           default is taken. Params::meet_window (R4): arrival also needs now >= t_meet - meet_window_s.
 // Default (needs no message, so a robot that missed the meeting has the same one): the same P, t_meet + max_gap_s.
 // A partial team never commits (the proposer needs every teammate heard), so it always takes the default.
 #pragma once
