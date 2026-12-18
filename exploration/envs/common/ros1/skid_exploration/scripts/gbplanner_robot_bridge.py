@@ -55,9 +55,13 @@ like TARE's; the frame contract relay relabels them.
 import json
 import math
 import os
+import sys
 import threading
 
-from coop_assign_restart import CoopAssignRestart
+# catkin's devel relay of this script puts the devel lib dir first on sys.path, where coop_assign_restart.py is a
+# relay too (no class): import the helper from this file's own (source) directory, as art_nav_adapter.py does.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from coop_assign_restart import CoopAssignRestart  # noqa: E402
 import rospy
 from geometry_msgs.msg import Point32, PointStamped, PolygonStamped, TransformStamped
 from nav_msgs.msg import Odometry
