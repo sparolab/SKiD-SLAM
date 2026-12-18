@@ -49,6 +49,9 @@
 # SKID_RELAY_LINK_MODE=ideal|rssi  inter-robot link of the relay (default ideal: every message delivered). rssi: a link is up
 #                    while the distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70 dBm, 124.6 m free space);
 #                    held while down, dropped after 30 s; <run folder>/link_drops.csv (every drop), link_state.csv
+# SKID_COOP_IDLE_ROUND=on|off  (default off) a robot with no assignment for 10 s whose map grew since the last
+#                    round starts a CBBA round itself, at most one per 5 s (without it: rounds only on join,
+#                    give-back, a teammate's newer round or parting from a meeting)
 # SKID_MEET=off|periodic  planned meetings (needs SKID_COOP_CBBA=on): the team agrees its next meeting (P, t_meet =
 #                    now + SKID_MEET_MAX_GAP_S, default 360 s) at each meeting; bundles must be back at P by t_meet.
 #                    Meant with SKID_RELAY_LINK_MODE=rssi; keep SKID_ROBOT_GRAPH_NOISE=marginal to log the transform
@@ -407,6 +410,13 @@ esac
 if [ "$SKID_RELAY_LINK_MODE" = rssi ] && [ "${SKID_RF_MODEL:-distance_only}" != distance_only ]; then
   echo 'SKID_RELAY_LINK_MODE=rssi computes the distance_only RSSI; SKID_RF_MODEL must be distance_only.' >&2; exit 2
 fi
+case "${SKID_COOP_IDLE_ROUND:=off}" in
+  off) ;;
+  on)
+    [ "${SKID_COOP_CBBA:-off}" = on ] || { echo 'SKID_COOP_IDLE_ROUND=on needs SKID_COOP_CBBA=on.' >&2; exit 2; }
+    export SKID_COOP_IDLE_ROUND ;;
+  *) echo 'SKID_COOP_IDLE_ROUND must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_MEET:=off}" in
   off) ;;
   periodic)

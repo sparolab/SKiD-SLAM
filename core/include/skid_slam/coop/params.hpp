@@ -57,6 +57,11 @@ struct Params
     //     a plan made before it does not decide (logged "unmatched", checked again at the next plan);
     //   while unmatched the target is the agreed centre itself.
     bool agreed_region = false;
+    // idle round, default off (SKID_COOP_IDLE_ROUND): rounds start only on join, give-back, a teammate's newer round
+    // or parting from a meeting, so a robot that came out of a round with an empty bundle waits for a teammate's
+    // event while its map grows. With the option it starts a round itself: no assignment for 2 x start_after_s (the
+    // steer's no_region time), its map has grown since the last round, at most one per start_after_s (IdleRound).
+    bool idle_round = false;
     // Planned meetings (SKID_MEET, default off; meet.hpp). At every whole-team meeting the team agrees the next one,
     // place P and time t_meet, and each robot's bundle holds only regions it can cover and still reach P by t_meet.
     //   off       no meetings (today's behaviour; nothing below is used)

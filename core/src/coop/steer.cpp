@@ -227,5 +227,18 @@ SteerOutput Steer::step(const SteerInput& in)
     return o;
 }
 
+bool IdleRound::due(double now, bool assigned, std::size_t map_size, double last_round_t)
+{
+    if (assigned) { idle_since_ = -1; return false; }
+    if (idle_since_ < 0) idle_since_ = now;
+    if (!P_.idle_round) return false;
+    const double since_round = now - std::max(last_round_t, round_t_);
+    if (now - idle_since_ < 2 * P_.start_after_s) return false;   // the steer's no_region time
+    if (map_size <= map_at_round_) return false;                   // nothing new to bid on
+    if (now - last_fired_ < P_.start_after_s || since_round < P_.start_after_s) return false;  // rate limit
+    last_fired_ = now;
+    return true;
+}
+
 }  // namespace coop
 }  // namespace skid_slam

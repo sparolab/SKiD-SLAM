@@ -153,6 +153,7 @@ struct Robot
     std::unique_ptr<Agent> agent;
     std::unique_ptr<Meeting> meet;
     Steer steer;
+    IdleRound idle;  // SKID_COOP_IDLE_ROUND (env, default off); the replay's map size = regions done by the team
     // the round's plan (what the agent bids with) and the latest plan (what the robot steers by)
     std::unique_ptr<RegionPlanner> round_pl, fresh_pl;
     std::shared_ptr<RoundResult> round_res, fresh_res;
@@ -176,6 +177,7 @@ int main(int argc, char** argv)
     const std::string prep = argv[1], run = argv[2], cfgdir = argv[3], outp = argv[4];
     Params P;
     P.meet_mode = "periodic";
+    if (const char* e = std::getenv("SKID_COOP_IDLE_ROUND")) P.idle_round = std::string(e) == "on";
     if (argc > 5) P.max_gap_s = std::atof(argv[5]);
     const double duration = argc > 6 ? std::atof(argv[6]) : 900.0;
     const double threshold = argc > 7 ? std::atof(argv[7]) : -70.0;
@@ -268,7 +270,7 @@ int main(int argc, char** argv)
         for (const auto& k : su) { out << (first ? "" : ",") << "[" << k.first << "," << k.second << "]"; first = false; }
         out << "]}\n";
     }
-    out << "{\"type\":\"setup\",\"tj\":" << num(tj) << ",\"max_gap_s\":" << num(P.max_gap_s) << ",\"meet_wait_s\":"
+    out << "{\"type\":\"setup\",\"tj\":" << num(tj) << ",\"idle_round\":" << (P.idle_round ? "true" : "false") << ",\"max_gap_s\":" << num(P.max_gap_s) << ",\"meet_wait_s\":"
         << num(P.meet_wait_s) << ",\"meet_margin_s\":" << num(P.meet_margin_s) << ",\"threshold_dbm\":" << num(threshold)
         << ",\"duration_s\":" << num(duration) << ",\"robots\":[";
     for (int r = 0; r < n; ++r)
@@ -322,9 +324,11 @@ int main(int argc, char** argv)
         R[r].idx = r;
         R[r].pos = at(I[r], tj);
         R[r].steer = Steer(P);
+        R[r].idle = IdleRound(P);
         R[r].agent = std::make_unique<Agent>(I[r].name, P, I[r].cfg.body, [&, r]() {
             Robot& x = R[r];
             plan(r, x.round_pl, x.round_res, x.round_old);
+            x.idle.roundStarted(now, done.size());
             x.value = std::make_shared<BundleValue>(P, I[r].cfg, *x.round_res, I[r].speed, I[r].rate);
             double t_left = std::numeric_limits<double>::quiet_NaN();
             if (x.meet && x.meet->phase() != Meeting::Phase::kIdle && x.meet->record().valid() &&
@@ -495,6 +499,10 @@ int main(int argc, char** argv)
                 event(r, "steer", s.str());
             }
             if (o.give_back) x.agent->trigger(now, o.reason);
+            else if (x.idle.due(now, bool(t), done.size(), -kInf)) {
+                event(r, "idle_round", "{\"idle_s\":" + num(x.idle.idleS(now)) + ",\"done\":" + std::to_string(done.size()) + "}");
+                x.agent->trigger(now, "idle");
+            }
             // motion
             std::vector<Vector2d> route;
             std::string mode = "idle";

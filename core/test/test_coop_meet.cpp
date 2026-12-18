@@ -700,3 +700,45 @@ TEST(CoopMeetSteer, EarlyAtPARegionTheDeadlineAllowsComesFirst)
     in.key.clear();
     EXPECT_EQ(n.step(in).owner, SteerOutput::Owner::kMeet) << "no region: wait at P";
 }
+
+// ---- idle round (SKID_COOP_IDLE_ROUND) ------------------------------------------------------------------------------
+
+TEST(CoopIdleRound, GrownMapGivesOneRoundNoGrowthNoneAndTheRateLimitHolds)
+{
+    Params P = meetParams();
+    P.idle_round = true;  // start_after_s 5: idle for 10 s first, then at most one per 5 s
+    IdleRound g(P);
+    const double inf = -std::numeric_limits<double>::infinity();
+    g.roundStarted(0, 100);
+    int fired = 0;
+    for (double t = 0; t < 30; t += 0.5) fired += g.due(t, false, 100, inf);  // idle, map unchanged
+    EXPECT_EQ(fired, 0) << "no growth: no round";
+    EXPECT_TRUE(g.due(30, false, 120, inf)) << "idle 30 s, map grew: a round";
+    g.roundStarted(30, 120);
+    fired = 0;
+    for (double t = 30.5; t < 34.9; t += 0.5) fired += g.due(t, false, 200, inf);
+    EXPECT_EQ(fired, 0) << "within start_after_s of the last round: rate limit";
+    EXPECT_TRUE(g.due(35.5, false, 200, inf));
+    g.roundStarted(35.5, 200);
+    fired = 0;
+    for (double t = 36; t < 100; t += 0.5) fired += g.due(t, false, 200 + int(t), inf);  // grows all the time
+    EXPECT_LE(fired, int((100 - 36) / P.start_after_s) + 1) << "no storm: at most one per start_after_s";
+    EXPECT_GE(fired, 1);
+}
+
+TEST(CoopIdleRound, AssignedOrNotYetIdleLongEnoughOrOffNeverFires)
+{
+    Params P = meetParams();
+    P.idle_round = true;
+    IdleRound g(P);
+    const double inf = -std::numeric_limits<double>::infinity();
+    g.roundStarted(0, 10);
+    EXPECT_FALSE(g.due(20, true, 999, inf)) << "assigned";
+    EXPECT_FALSE(g.due(21, false, 999, inf)) << "idle only 0 s";
+    EXPECT_FALSE(g.due(30, false, 999, inf)) << "idle 9 s < 2 x start_after_s";
+    EXPECT_TRUE(g.due(31.5, false, 999, inf));
+    Params off = meetParams();
+    IdleRound o(off);
+    o.roundStarted(0, 10);
+    for (double t = 0; t < 60; t += 1) EXPECT_FALSE(o.due(t, false, 1000 + int(t), inf)) << "off: old behaviour";
+}

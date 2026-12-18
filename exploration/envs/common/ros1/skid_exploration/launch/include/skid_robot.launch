@@ -78,6 +78,9 @@
          from which the robot is back at P by t_meet; going to P outranks the regions; the wait at P is nearby trips.
          SKID_MEET_MAX_GAP_S: max_gap_s, default 360 (bundle_max x tau_s); a shorter value is FOR A TEST ONLY. -->
     <param name="meet_mode" value="$(optenv SKID_MEET off)"/>
+    <!-- SKID_COOP_IDLE_ROUND=on|off (default off): a robot with no assignment for 2 x start_after_s whose map grew
+         since the last round starts a CBBA round itself, at most one per start_after_s (coop/params.hpp) -->
+    <param name="idle_round" value="$(eval optenv('SKID_COOP_IDLE_ROUND', 'off') == 'on')"/>
     <param name="max_gap_s" type="double" value="$(optenv SKID_MEET_MAX_GAP_S 360)"/>
   </node>
 

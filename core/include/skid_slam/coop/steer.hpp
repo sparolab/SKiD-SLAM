@@ -134,5 +134,24 @@ private:
     bool gathering_ = false;
 };
 
+// Idle round (Params::idle_round): whether a robot with no assignment starts a CBBA round itself.
+class IdleRound
+{
+public:
+    explicit IdleRound(const Params& P = Params()) : P_(P) {}
+    // now; whether the robot has an assignment; how big its map is (any measure that grows with it, e.g. its known
+    // cells); when the last round (of any cause) began. Call every tick; it counts the idle time itself.
+    bool due(double now, bool assigned, std::size_t map_size, double last_round_t);
+    // a round began (any cause): the map size the next idle round must exceed
+    void roundStarted(double now, std::size_t map_size) { map_at_round_ = map_size; round_t_ = now; }
+    double idleS(double now) const { return idle_since_ < 0 ? 0.0 : now - idle_since_; }
+
+private:
+    Params P_;
+    double idle_since_ = -1, last_fired_ = -std::numeric_limits<double>::infinity();
+    double round_t_ = -std::numeric_limits<double>::infinity();
+    std::size_t map_at_round_ = 0;
+};
+
 }  // namespace coop
 }  // namespace skid_slam

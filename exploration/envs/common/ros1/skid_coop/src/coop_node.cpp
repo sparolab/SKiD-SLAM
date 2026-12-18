@@ -150,7 +150,9 @@ public:
         P_.max_gap_s = pn_.param("max_gap_s", P_.max_gap_s);
         if (P_.meet_mode != "off" && P_.meet_mode != "periodic")
             throw std::runtime_error("coop_node: ~meet_mode must be off or periodic, not " + P_.meet_mode);
+        P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
         steer_ = Steer(P_);
+        idle_ = IdleRound(P_);
         layer_ = TerrainLayer(P_);
         if (!log_dir.empty()) log_.open(log_dir + "/coop_cbba_" + robot_ + ".jsonl", std::ios::app);
         agent_ = std::make_unique<Agent>(robot_, P_, cfg_.body, [this]() { return computeRegions(); });
@@ -202,7 +204,8 @@ public:
                          ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") +
                          ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") +
                          ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
-                         ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") + ",\"meet_mode\":\"" +
+                         ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
+                         ",\"idle_round\":" + (P_.idle_round ? "true" : "false") + ",\"meet_mode\":\"" +
                          P_.meet_mode + "\",\"max_gap_s\":" + num(P_.max_gap_s) + ",\"meet_wait_s\":" +
                          num(P_.meet_wait_s) + ",\"meet_margin_s\":" + num(P_.meet_margin_s) + "}");
     }
@@ -341,6 +344,7 @@ private:
         round_pl_ = std::make_unique<RegionPlanner>(P_, cfg_);
         round_res_ = std::make_shared<RoundResult>(round_pl_->plan(snapshot()));
         round_value_ = std::make_shared<BundleValue>(P_, cfg_, *round_res_, speed_, snapshot().rate);
+        idle_.roundStarted(ros::Time::now().toSec(), own_cells_.size());
         double t_left = std::numeric_limits<double>::quiet_NaN();
         if (meet_ && meet_->phase() != Meeting::Phase::kIdle && meet_->record().valid() &&
             meet_->record().t_meet > ros::Time::now().toSec()) {  // apart, or at P early (it may leave again)
@@ -638,6 +642,11 @@ private:
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
         if (o.give_back) agent_->trigger(now, o.reason);
+        else if (idle_.due(now, t != nullptr, own_cells_.size(), -std::numeric_limits<double>::infinity())) {
+            event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
+                                    std::to_string(own_cells_.size()) + "}");
+            agent_->trigger(now, "idle");
+        }
         publishTarget(o);
         logBids();
         publishAssign(o.assigned_rule);
@@ -818,6 +827,7 @@ private:
     std::unique_ptr<skid_rendezvous::WaitExcursion> wait_p_; // the wait at P while gathering
     double last_target_t_ = 0;                              // the last time the agreement gave this robot a region
     Steer steer_{P_};
+    IdleRound idle_{P_};
     std::string last_bids_;
     std::ofstream log_;
     // own state
