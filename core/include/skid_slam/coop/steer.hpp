@@ -23,6 +23,10 @@
 // agreed_region (option, default off): arrival is the straight distance to the agreed centre, the region is done when
 // the unseen rest of its predicted gain is below min_gain_m3, and consumed when a plan made after the assignment has
 // no region near it (params.hpp); "exhausted" is then not used.
+// unreachable_giveback (option, default off): with the robot within unreachable_radius_m of the held region's centre,
+// unreachable_k ART goals that became UNREACHABLE, or more than unreachable_no_path_s of planner no-path: give back
+// ("unreachable"), with avoid_xy = that centre for the agent. The count is kept across "continued" and starts again
+// at "assigned" / "changed".
 // Option off: every output is off (the planner behaves as without coop).
 //
 // Planned meetings (Params::meet_mode, default off; meet.hpp), above both:
@@ -34,6 +38,7 @@
 //            the next meeting. The region held is interrupted (not given back: no new round is started).
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -87,6 +92,9 @@ struct SteerInput
     bool meet_goal = false;         // gather: the wait at P has a goal
     Eigen::Vector2d meet_goal_xy = Eigen::Vector2d::Zero();
     bool meet_busy = false;         // gather: the next meeting is being agreed (a PROPOSE or COMMIT made or heard)
+    // unreachable_giveback (option): the navigation's refusals, as the node counts them (UnreachableFeed)
+    std::uint32_t nav_unreachable = 0;  // ART goals that became UNREACHABLE so far (a running count)
+    double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
 };
 
 struct SteerOutput
@@ -98,6 +106,8 @@ struct SteerOutput
     bool assigned_rule = false;     // newly opened space: nearest assigned region (else rule 2)
     bool give_back = false;         // the node triggers a new round (reason)
     std::string reason;
+    bool avoid = false;             // unreachable_giveback: keep the robot off regions near avoid_xy (Agent::avoid)
+    Eigen::Vector2d avoid_xy = Eigen::Vector2d::Zero();
     std::vector<std::string> events;  // "assigned", "changed", "continued", "interrupted", "resumed", "near",
                                       // "give_back:<why>", "unmatched"
                                       // "give_back:<why>", "go_to_P:<why>", "gather"
@@ -132,6 +142,29 @@ private:
     bool go_due_ = false;           // ... because of the deadline (stays); for no_region it ends with a new assignment
     std::uint32_t go_epoch_ = 0;
     bool gathering_ = false;
+    std::uint32_t nav_seen_ = 0;    // unreachable_giveback: the count of the last step
+    int unreachable_n_ = 0;         // ... refusals near the held region since it was assigned
+};
+
+// unreachable_giveback inputs (ROS-free; the node feeds the messages in, SteerInput reads the results).
+class NavFeed
+{
+public:
+    // One /<robot>/planner_adapter/status message (the ART adapter's JSON, art_nav_core.Navigator.status): a goal is
+    // counted once, when "unreachable" turns true for a goal_id other than the one counted last, unless "reason" or
+    // "last_failure" is the planner's own failure (timeout, no_service, no_map, service_failed: another goal would
+    // not help; as gbplanner_robot_bridge.art_unreachable). Returns true when it counted.
+    bool artStatus(const std::string& json);
+    // One /<robot>/gbplanner_status message (the planner control interface: true = a path, false = none).
+    void plannerStatus(double now, bool ok);
+    std::uint32_t unreachable() const { return n_; }
+    double noPathS(double now) const { return fail_since_ < 0 ? 0.0 : std::max(0.0, now - fail_since_); }
+
+private:
+    std::uint32_t n_ = 0;
+    bool counted_valid_ = false;
+    long counted_goal_ = 0;
+    double fail_since_ = -1;
 };
 
 // Idle round (Params::idle_round): whether a robot with no assignment starts a CBBA round itself.

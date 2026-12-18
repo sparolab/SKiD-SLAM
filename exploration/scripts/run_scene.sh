@@ -296,6 +296,17 @@
 # SKID_STEER_CONTINUE_DEADLINE=on|off  coop steer with SKID_COOP_KEEP + SKID_COOP_WAY_PROGRESS: a region continued under
 #                            a new round's key gets a new arrival deadline (way to its moved centre / speed +
 #                            no_progress_s), as at assignment (default off = as before: the first deadline is kept)
+# SKID_TBAI_RESTART_TF_GUARD=on|off  ANYmal C under tbai: tbai gets the URDF with its absolute link names made plain, so
+#                            the fixed transforms it publishes without a prefix no longer give <robot>/velodyne a second
+#                            parent (GY0ilI: the ART height map froze after the tbai restart at 623.8 s); backstop: the
+#                            supervisor republishes the robot's own fixed set when a frame of it got another parent
+#                            anyway, one "tbai_supervisor tf_guard" line each time (default off = as before)
+# SKID_ART_MAP_STALE=on|off  ART adapter: when the height map has not changed for 10 s while the robot moved, the
+#                            refusal for want of known ground is reported as map_stale, not no_known_ground, and a
+#                            map_stale / map_fresh event is logged (default off = as before)
+# SKID_COOP_UNREACHABLE_GIVEBACK=on|off  coop steer: give the held region back as "unreachable" after 3 ART goals became
+#                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within 5 m of its centre;
+#                            the robot bids on no region within 5 m of it for 300 s (default off = as before)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -674,6 +685,18 @@ esac
 case "${SKID_STEER_CONTINUE_DEADLINE:=off}" in
   on|off) export SKID_STEER_CONTINUE_DEADLINE ;;
   *) echo 'SKID_STEER_CONTINUE_DEADLINE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_TBAI_RESTART_TF_GUARD:=off}" in
+  on|off) export SKID_TBAI_RESTART_TF_GUARD ;;
+  *) echo 'SKID_TBAI_RESTART_TF_GUARD must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_ART_MAP_STALE:=off}" in
+  on|off) export SKID_ART_MAP_STALE ;;
+  *) echo 'SKID_ART_MAP_STALE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
+  on|off) export SKID_COOP_UNREACHABLE_GIVEBACK ;;
+  *) echo 'SKID_COOP_UNREACHABLE_GIVEBACK must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;

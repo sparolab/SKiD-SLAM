@@ -90,6 +90,7 @@ int Agent::ownRegionOf(const std::string& key) const
 
 void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T)
 {
+    now_ = std::max(now_, now);
     bool fresh = false;
     for (const auto& kv : T)
         if (kv.first != name_ && !team_.count(kv.first)) fresh = true;
@@ -108,8 +109,21 @@ void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T)
     else changed(now);  // a young round takes the newcomer in
 }
 
+void Agent::avoid(const Eigen::Vector2d& centre, double until)
+{
+    avoid_.emplace_back(centre, until);
+}
+
+bool Agent::avoided(const Eigen::Vector2d& c) const
+{
+    for (const auto& a : avoid_)
+        if (a.second > now_ && (c - a.first).norm() <= P_.unreachable_radius_m) return true;
+    return false;
+}
+
 void Agent::trigger(double now, const std::string& reason)
 {
+    now_ = std::max(now_, now);
     if (reason == "exhausted" && last_target_) exhausted_.push_back(*last_target_);
     enterRound(round_ + 1, now, false, reason);
 }
@@ -143,6 +157,7 @@ void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string
         for (const auto& kv : own_of_rep_) {
             const Eigen::Vector2d& c = own_.centre[kv.second];
             double d = (c - *pin).norm();
+            if (avoided(c)) continue;  // unreachable_giveback: not in a zone it gave back as unreachable
             if (P_.no_exhausted_pin) {  // nearer a spot it gave back as exhausted than its old target: not pinned
                 bool spent = false;
                 for (const auto& e : exhausted_) spent = spent || (c - e).norm() < d;
@@ -273,7 +288,7 @@ void Agent::buildBundle()
         for (const auto& k : p) o.push_back(own_of_rep_.at(k));
         return o;
     };
-    if (!pinned_.empty() && b_.empty() && own_of_rep_.count(pinned_)) {
+    if (!pinned_.empty() && b_.empty() && own_of_rep_.count(pinned_) && !avoided(own_.centre[own_of_rep_[pinned_]])) {
         double v = own_.value({own_of_rep_[pinned_]});
         if (std::isfinite(v)) {
             b_.push_back(pinned_);
@@ -293,6 +308,7 @@ void Agent::buildBundle()
         for (const auto& kv : own_of_rep_) {
             const std::string& j = kv.first;
             if (std::find(b_.begin(), b_.end(), j) != b_.end()) continue;
+            if (!avoid_.empty() && avoided(own_.centre[kv.second])) continue;  // unreachable_giveback
             double g = -std::numeric_limits<double>::infinity();
             std::size_t gp = first;
             for (std::size_t pos = first; pos <= p_.size(); ++pos) {
@@ -337,6 +353,7 @@ bool Agent::agreesWith(const AuctionMsg& m) const
 
 void Agent::receive(const AuctionMsg& m, double now)
 {
+    now_ = std::max(now_, now);
     if (m.sender == name_ || !team_.count(m.sender)) return;
     if (m.round < round_) { dirty_ = true; return; }  // it will catch up from this robot's next message
     if (m.round > round_) enterRound(m.round, now, true, "adopt");
@@ -376,6 +393,7 @@ void Agent::receive(const AuctionMsg& m, double now)
 
 std::optional<AuctionMsg> Agent::poll(double now)
 {
+    now_ = std::max(now_, now);
     if (round_ == 0 || team_.empty()) return std::nullopt;
     if (!((dirty_ && now - last_sent_ >= min_gap_s) || now - last_sent_ >= heartbeat_s)) return std::nullopt;
     AuctionMsg m;
@@ -397,6 +415,7 @@ std::optional<AuctionMsg> Agent::poll(double now)
 
 std::optional<Agent::Target> Agent::target(double now)
 {
+    now_ = std::max(now_, now);
     if (p_.empty() && !lifted_ && own_.lift && now - round_start_ >= P_.start_after_s) {
         lifted_ = true;
         if (own_.lift()) {

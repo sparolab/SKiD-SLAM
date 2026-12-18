@@ -642,3 +642,156 @@ TEST(CoopSteer, ContinueDeadlineOffIsTheOldRuleWhenTheRobotStaysAway)
     const auto ev = continuedReplay(false, false);
     EXPECT_EQ(giveBackOf(ev), "past_predicted_arrival@82");
 }
+
+// Unreachable give-back (Params::unreachable_giveback, SKID_COOP_UNREACHABLE_GIVEBACK). The GY0ilI robot2 case, in the
+// coop frame: held centre (74.8, -9.2); ART goals 34, 35, 37 became UNREACHABLE at 705.1, 714.8 and 725.0 s with the
+// robot standing at (71.0, -4.9), 5.7 m from the centre; the region went back only at 727.9 s (no_progress).
+namespace {
+SteerInput atRegion(double now, std::uint32_t refusals, double no_path_s = 0, Eigen::Vector2d pos = {74.0, -12.0},
+                    const std::string& key = "robot3:17:34")
+{
+    SteerInput in = freeIn(now, 1.0, 3000, key);
+    in.region = {74.8, -9.2};
+    in.pos = pos;
+    in.nav_unreachable = refusals;
+    in.no_path_s = no_path_s;
+    return in;
+}
+Params unreachableOn(double radius = 5.0)
+{
+    Params P;
+    P.unreachable_giveback = true;
+    P.unreachable_radius_m = radius;
+    return P;
+}
+}  // namespace
+
+TEST(CoopSteer, UnreachableGivebackOffIgnoresRefusalsAndNoPath)
+{
+    Steer s;
+    s.step(atRegion(700, 0));
+    for (int i = 1; i <= 10; ++i) {
+        SteerOutput o = s.step(atRegion(700 + i, std::uint32_t(i), 200.0));
+        EXPECT_FALSE(o.give_back) << i;
+        EXPECT_FALSE(o.avoid);
+    }
+}
+
+TEST(CoopSteer, UnreachableGivebackOnThreeRefusalsNearTheRegion)
+{
+    Steer s(unreachableOn());
+    EXPECT_TRUE(has(s.step(atRegion(700, 4)), "assigned"));  // refusals before the assignment do not count
+    EXPECT_FALSE(s.step(atRegion(705.1, 5)).give_back);
+    EXPECT_FALSE(s.step(atRegion(710.0, 5)).give_back);       // the same count again: nothing new
+    EXPECT_FALSE(s.step(atRegion(714.8, 6)).give_back);
+    SteerOutput o = s.step(atRegion(725.0, 7));
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "unreachable");
+    EXPECT_TRUE(has(o, "give_back:unreachable"));
+    EXPECT_TRUE(o.avoid);
+    EXPECT_NEAR((o.avoid_xy - Eigen::Vector2d(74.8, -9.2)).norm(), 0.0, 1e-9);
+    EXPECT_TRUE(s.key().empty());
+}
+
+TEST(CoopSteer, UnreachableGivebackOnRefusalsAwayFromTheRegionDoNotCount)
+{
+    Steer s(unreachableOn());
+    const Eigen::Vector2d gy0ilI(71.0, -4.86);                 // 5.7 m from the centre: outside 5 m
+    s.step(atRegion(700, 0, 0, gy0ilI));
+    for (std::uint32_t i = 1; i <= 5; ++i) EXPECT_FALSE(s.step(atRegion(700 + 10 * i, i, 0, gy0ilI)).give_back);
+    Steer w(unreachableOn(6.0));                               // with 6 m the GY0ilI refusals count (replay: 714.8 s)
+    w.step(atRegion(700, 0, 0, gy0ilI));
+    EXPECT_FALSE(w.step(atRegion(705.1, 1, 0, gy0ilI)).give_back);
+    EXPECT_FALSE(w.step(atRegion(714.8, 2, 0, gy0ilI)).give_back);
+    EXPECT_TRUE(w.step(atRegion(725.0, 3, 0, gy0ilI)).give_back);
+}
+
+TEST(CoopSteer, UnreachableGivebackOnPlannerNoPathOverSixtySeconds)
+{
+    Steer s(unreachableOn());
+    s.step(atRegion(700, 0));
+    EXPECT_FALSE(s.step(atRegion(730, 0, 30.0)).give_back);
+    EXPECT_FALSE(s.step(atRegion(759, 0, 59.0)).give_back);   // no_progress_s (60) not run out either: way 1 m, gain
+    SteerOutput o = s.step(atRegion(761.5, 0, 60.5));
+    // (no_progress would also fire at 760 s here; what matters: the reason is unreachable and the zone is set)
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "unreachable");
+    EXPECT_TRUE(o.avoid);
+}
+
+TEST(CoopSteer, UnreachableGivebackOnNoPathAwayFromTheRegionIsNoProgressAsBefore)
+{
+    Steer s(unreachableOn());
+    s.step(atRegion(700, 0, 0, {60.0, 0.0}));
+    SteerOutput o;
+    for (double t = 701; t <= 770 && !o.give_back; t += 1) o = s.step(atRegion(t, 0, t - 700, {60.0, 0.0}));
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "no_progress");
+    EXPECT_FALSE(o.avoid);
+}
+
+TEST(CoopSteer, UnreachableGivebackOnCountKeptWhenContinuedAndResetWhenChanged)
+{
+    Params P = unreachableOn();
+    P.keep_while_progressing = true;
+    Steer s(P);
+    s.step(atRegion(700, 0));
+    EXPECT_FALSE(s.step(atRegion(705, 1)).give_back);
+    EXPECT_FALSE(s.step(atRegion(710, 2)).give_back);
+    SteerInput c = atRegion(715, 2, 0, {74.0, -12.0}, "robot3:18:40");  // same region, new round's key: continued
+    c.region = {74.8, -10.0};
+    SteerOutput o = s.step(c);
+    EXPECT_TRUE(has(o, "continued"));
+    c.now = 720;
+    c.nav_unreachable = 3;
+    o = s.step(c);
+    EXPECT_TRUE(o.give_back) << "the two refusals before the continued key count";
+    EXPECT_NEAR((o.avoid_xy - Eigen::Vector2d(74.8, -10.0)).norm(), 0.0, 1e-9);
+
+    Steer t(P);
+    t.step(atRegion(700, 0));
+    t.step(atRegion(705, 1));
+    t.step(atRegion(710, 2));
+    SteerInput d = atRegion(715, 2, 0, {100.0, 40.0}, "robot2:20:3");   // another region (beyond 15 m): changed
+    d.region = {100.0, 41.0};
+    EXPECT_TRUE(has(t.step(d), "changed"));
+    d.now = 720;
+    d.nav_unreachable = 3;
+    EXPECT_FALSE(t.step(d).give_back) << "a new region starts the count again";
+}
+
+TEST(CoopSteerNavFeed, CountsEachUnreachableGoalOnceAndNotThePlannersOwnFailures)
+{
+    NavFeed f;
+    // as art_nav_adapter publishes it (json.dumps), shortened
+    auto st = [](int goal, bool un, const char* reason) {
+        return std::string("{\"state\": \"") + (un ? "UNREACHABLE" : "PLANNING") + "\", \"reason\": \"" + reason +
+               "\", \"stamp\": 705.1, \"goal\": [68.936, 0.24, -0.932], \"goal_id\": " + std::to_string(goal) +
+               ", \"unreachable\": " + (un ? "true" : "false") + ", \"no_path_s\": 8.1, \"fails\": 3, " +
+               "\"last_failure\": \"" + reason + "\", \"rejected_goals\": 2}";
+    };
+    EXPECT_FALSE(f.artStatus(st(34, false, "no_known_ground")));
+    EXPECT_TRUE(f.artStatus(st(34, true, "no_known_ground")));
+    EXPECT_FALSE(f.artStatus(st(34, true, "no_known_ground")));   // 2 Hz: the same goal again
+    EXPECT_FALSE(f.artStatus(st(35, true, "timeout")));           // ART itself did not answer
+    EXPECT_FALSE(f.artStatus(st(35, true, "no_map")));
+    EXPECT_TRUE(f.artStatus(st(35, true, "map_stale")));           // SKID_ART_MAP_STALE's reason counts
+    EXPECT_TRUE(f.artStatus(st(37, true, "no_solution")));
+    EXPECT_FALSE(f.artStatus("not json"));
+    EXPECT_FALSE(f.artStatus("{\"unreachable\": true}"));         // no goal id
+    EXPECT_EQ(f.unreachable(), 3u);
+    // a restarted adapter numbers its goals from 1 again: a different id from the last one counts
+    EXPECT_TRUE(f.artStatus(st(1, true, "no_known_ground")));
+    EXPECT_EQ(f.unreachable(), 4u);
+}
+
+TEST(CoopSteerNavFeed, PlannerNoPathTime)
+{
+    NavFeed f;
+    EXPECT_EQ(f.noPathS(10), 0.0);
+    f.plannerStatus(730.7, false);
+    f.plannerStatus(740.0, false);                                 // still none: the time runs from the first
+    EXPECT_NEAR(f.noPathS(755.9), 25.2, 1e-9);
+    f.plannerStatus(755.98, true);
+    EXPECT_EQ(f.noPathS(760), 0.0);
+}

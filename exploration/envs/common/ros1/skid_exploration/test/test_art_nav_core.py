@@ -1075,3 +1075,55 @@ def test_look_band_stops_at_or_above_dir_diff_thre():
     assert core.look_band(0.35, 0.2, 0.25) == pytest.approx((0.4, 0.25))
     assert core.look_band(0.35, 0.2, 0.1) == (0.35, 0.2)           # wheeled robots: as before
     assert core.look_band(0.35, 0.2, None) == (0.35, 0.2)
+
+
+# ------------------------------------------------------------------ SKID_ART_MAP_STALE (map_signature, MapStaleWatch)
+def test_map_signature_counts_measured_cells_and_their_heights():
+    z = np.full((10, 10), np.nan, np.float32)
+    assert core.map_signature(z) == (0, 0.0)
+    z[2, 3], z[4, 4] = 0.5, 1.25
+    assert core.map_signature(z) == (2, 1.75)
+    shifted = np.roll(z, 2, axis=0)                     # the window moved with the robot, nothing new measured
+    assert core.map_signature(shifted) == core.map_signature(z)
+    z[4, 4] = 1.27                                       # a new measurement of a known cell
+    assert core.map_signature(z) != (2, 1.75)
+
+
+def test_map_goes_stale_only_while_the_robot_moves_and_fresh_at_the_next_change():
+    w = core.MapStaleWatch(stale_s=10.0, move_m=0.5, turn_rad=0.5)
+    sig = (910, 12.3)
+    assert w.update(0.0, sig, (0.0, 0.0, 0.0)) is None
+    for t in range(1, 30):                               # standing still: the map may well not change
+        assert w.update(float(t), sig, (0.01, 0.0, 0.0)) is None
+    assert not w.stale
+    assert w.update(30.0, sig, (0.6, 0.0, 0.0)) == 'stale'   # unchanged 30 s and walked 0.6 m since the change
+    assert w.stale and w.update(31.0, sig, (0.8, 0.0, 0.0)) is None
+    assert w.update(32.0, sig, (0.0, 0.0, 0.0)) is None and w.stale   # back where it was: still stale (latched)
+    assert w.update(33.0, (911, 12.4), (0.0, 0.0, 0.0)) == 'fresh'
+    assert not w.stale and w.unchanged_s(35.0) == 2.0
+
+
+def test_map_goes_stale_after_a_turn_in_place_and_not_before_stale_s():
+    w = core.MapStaleWatch(stale_s=10.0, move_m=0.5, turn_rad=0.5)
+    sig = (100, 1.0)
+    w.update(0.0, sig, (0.0, 0.0, 3.0))
+    assert w.update(5.0, sig, (0.0, 0.0, -2.9)) is None      # turned 0.38 rad across +-pi: not yet
+    assert w.update(6.0, sig, (0.0, 0.0, -2.6)) is None      # turned 0.68 rad, but unchanged only 6 s
+    assert w.update(10.0, sig, (0.0, 0.0, -2.6)) == 'stale'
+    assert core.MapStaleWatch().update(0.0, None, (0.0, 0.0, 0.0)) is None   # no map yet
+
+
+@pytest.mark.parametrize('stale', [False, True])
+def test_no_known_ground_is_reported_as_map_stale_with_a_stale_map(stale):
+    n = nav()
+    n.map_stale = stale
+    g = core.Grid(np.full((100, 100), np.nan, np.float32), 0.2, 0.0, 0.0)
+    n.set_goal(0.0, (5.0, 0.0, 0.0))
+    assert n.request(0.0, (0.0, 0.0), g) is None
+    assert n.calls == 0 and n.fails == 1 and n.rounds == 1
+    assert n.reason == ('map_stale' if stale else 'no_known_ground')
+    for t in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0):
+        n.set_goal(t, (5.0, 0.0, 0.0))                    # the waypoint comes again (goal_timeout_s)
+        n.update(t)
+        n.request(t, (0.0, 0.0), g)
+    assert n.state(9.0, (0.0, 0.0)) == ('UNREACHABLE', 'map_stale' if stale else 'no_known_ground')

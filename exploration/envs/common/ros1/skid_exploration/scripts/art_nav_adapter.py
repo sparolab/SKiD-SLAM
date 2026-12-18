@@ -195,6 +195,12 @@ class Adapter:
             self.nav.cfg.look_start_rad, self.nav.cfg.look_stop_rad = core.look_band(
                 self.nav.cfg.look_start_rad, self.nav.cfg.look_stop_rad,
                 None if dir_diff is None else float(dir_diff))
+        # SKID_ART_MAP_STALE (default off = the behaviour before): the height map unchanged for map_stale_s while the
+        # robot moved (core.MapStaleWatch): no known ground is reported as map_stale; map_stale / map_fresh events
+        self.map_watch = core.MapStaleWatch(float(gp('~map_stale_s', 10.0)), float(gp('~map_stale_move_m', 0.5)),
+                                            float(gp('~map_stale_turn_rad', 0.5))) \
+            if bool(gp('~art_map_stale', False)) else None
+        self.map_signature = None
         self.valid_goal_radius = float(gp('~valid_goal_radius_m', 1.5))
         self.valid_srv = rospy.ServiceProxy('art_planner/valid_goal', GetPlan) if self.goal_fix else None
         # SKID_ART_TARE_RESET=on: while the goal is UNREACHABLE, ask the exploration planner for a new waypoint (TARE's
@@ -277,8 +283,10 @@ class Adapter:
         cols, rows = layer.layout.dim[0].size, layer.layout.dim[1].size
         raw = core.layer_to_array(layer.data, cols, rows, msg.outer_start_index, msg.inner_start_index)
         grid = core.Grid(raw, msg.info.resolution, msg.info.pose.position.x, msg.info.pose.position.y)
+        signature = core.map_signature(raw) if self.map_watch is not None else None
         with self.lock:
             pose = self.pose
+            self.map_signature = signature
         robot, ground, tilt = None, None, (0.0, 0.0, 0.0)
         if pose is not None:
             robot, ground, tilt = (pose[0], pose[1]), pose[2] - self.sensor_height, pose[3:6]
@@ -399,6 +407,11 @@ class Adapter:
                 if 0.0 < self.restart_s <= after and not nav.inflight.get('restart'):
                     nav.inflight['restart'] = True
                     threading.Thread(target=self.restart_planner, args=(round(after, 1),), daemon=True).start()
+            stale_event = None
+            if self.map_watch is not None:
+                stale_event = self.map_watch.update(t, self.map_signature, (pose[0], pose[1], pose[5]) if fresh else None)
+                nav.map_stale = self.map_watch.stale
+                unchanged_s = self.map_watch.unchanged_s(t)
             request = None
             if robot is not None and self.pending is None:
                 if grid is None and nav.goal_fresh(t) and not nav.reached(robot) and nav.inflight is None \
@@ -424,6 +437,15 @@ class Adapter:
         elif not valid and (self.following is not None or self.last_stop_path is None or
                             (now - self.last_stop_path).to_sec() >= 1.0 or now < self.last_stop_path):
             self.publish_stop(now)
+        if stale_event is not None:
+            sig = self.map_signature
+            self.event('map_' + stale_event, unchanged_s=round(unchanged_s, 2), measured=sig[0] if sig else None,
+                       goal_id=status['goal_id'], state=status['state'], reason=status['reason'])
+            rospy.logwarn('art adapter: height map %s (unchanged for %.1f s, %s measured cells)',
+                          'stale while the robot moves' if stale_event == 'stale' else 'changes again',
+                          unchanged_s, sig[0] if sig else '?')
+        if self.map_watch is not None:
+            status['map_stale'] = bool(self.map_watch.stale)
         status['robot'], status['goal_frame'] = self.robot, self.map_frame
         status['planner_failures'] = self.planner_failures
         status['planner_restarts'] = self.planner_restarts

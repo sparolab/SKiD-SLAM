@@ -153,6 +153,13 @@ public:
         if (P_.meet_mode != "off" && P_.meet_mode != "periodic")
             throw std::runtime_error("coop_node: ~meet_mode must be off or periodic, not " + P_.meet_mode);
         P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
+        // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
+        // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
+        P_.unreachable_giveback = pn_.param("unreachable_giveback", false);
+        P_.unreachable_k = pn_.param("unreachable_k", P_.unreachable_k);
+        P_.unreachable_no_path_s = pn_.param("unreachable_no_path_s", P_.unreachable_no_path_s);
+        P_.unreachable_radius_m = pn_.param("unreachable_radius_m", P_.unreachable_radius_m);
+        P_.unreachable_block_s = pn_.param("unreachable_block_s", P_.unreachable_block_s);
         steer_ = Steer(P_);
         idle_ = IdleRound(P_);
         layer_ = TerrainLayer(P_);
@@ -185,6 +192,16 @@ public:
         subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rssi_post_join_guidance", 2, [this](const std_msgs::Bool::ConstPtr& m) { post_join_guidance_ = m->data; }));
         subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rssi_guidance_active", 2, [this](const std_msgs::Bool::ConstPtr& m) { guidance_active_ = m->data; }));
         subs_.push_back(nh_.subscribe<std_msgs::String>(r + "rendezvous/wait_phase", 5, [this](const std_msgs::String::ConstPtr& m) { wait_ = waitPhaseOf(m->data); }));
+        if (P_.unreachable_giveback) {
+            subs_.push_back(nh_.subscribe<std_msgs::String>(r + "planner_adapter/status", 20, [this](const std_msgs::String::ConstPtr& m) {
+                std::lock_guard<std::mutex> lock(mu_);
+                nav_feed_.artStatus(m->data);
+            }));
+            subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "gbplanner_status", 20, [this](const std_msgs::Bool::ConstPtr& m) {
+                std::lock_guard<std::mutex> lock(mu_);
+                nav_feed_.plannerStatus(ros::Time::now().toSec(), m->data);
+            }));
+        }
         for (const auto& m : mates_) {
             subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(r + "skid/link/" + m + "/coop_auction", 50,
                 [this](const std_msgs::UInt8MultiArray::ConstPtr& msg) { onAuction(*msg); }));
@@ -208,7 +225,11 @@ public:
                          ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
                          ",\"continue_deadline\":" + (P_.continue_deadline ? "true" : "false") +
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
-                         ",\"idle_round\":" + (P_.idle_round ? "true" : "false") + ",\"meet_mode\":\"" +
+                         ",\"idle_round\":" + (P_.idle_round ? "true" : "false") +
+                         ",\"unreachable_giveback\":" + (P_.unreachable_giveback ? "true" : "false") +
+                         ",\"unreachable_k\":" + std::to_string(P_.unreachable_k) + ",\"unreachable_no_path_s\":" +
+                         num(P_.unreachable_no_path_s) + ",\"unreachable_radius_m\":" + num(P_.unreachable_radius_m) +
+                         ",\"unreachable_block_s\":" + num(P_.unreachable_block_s) + ",\"meet_mode\":\"" +
                          P_.meet_mode + "\",\"max_gap_s\":" + num(P_.max_gap_s) + ",\"meet_wait_s\":" +
                          num(P_.meet_wait_s) + ",\"meet_margin_s\":" + num(P_.meet_margin_s) + "}");
     }
@@ -599,6 +620,8 @@ private:
         in.hold = hold_;
         in.wait = wait_;
         in.speed_mps = speed_;  // as the "assigned" line's predicted_arrival_s (way_progress deadline)
+        in.nav_unreachable = nav_feed_.unreachable();  // 0 / 0 unless SKID_COOP_UNREACHABLE_GIVEBACK subscribed
+        in.no_path_s = nav_feed_.noPathS(now);
         std::optional<Agent::Target> t;
         if (!Steer::rendezvousOwns(in)) t = agent_->target(now);  // driving starts only on the release
         int fr = -1;
@@ -644,7 +667,20 @@ private:
         const std::string before = steer_.key();
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
-        if (o.give_back) agent_->trigger(now, o.reason);
+        if (o.give_back) {
+            if (o.avoid) {  // unreachable_giveback: the robot bids on no region near it for unreachable_block_s
+                agent_->avoid(o.avoid_xy, now + P_.unreachable_block_s);
+                std::ostringstream z;
+                z << "{\"centre\":[" << num(o.avoid_xy.x()) << "," << num(o.avoid_xy.y()) << "],\"radius_m\":"
+                  << num(P_.unreachable_radius_m) << ",\"until\":" << num(now + P_.unreachable_block_s)
+                  << ",\"x\":" << num(in.pos.x()) << ",\"y\":" << num(in.pos.y()) << ",\"dist_m\":"
+                  << num((in.pos - o.avoid_xy).norm()) << ",\"nav_unreachable\":" << in.nav_unreachable
+                  << ",\"no_path_s\":" << num(in.no_path_s) << "}";
+                event("unreachable_zone", z.str());
+                ROS_WARN("coop %s: region given back as unreachable, zone %s", robot_.c_str(), z.str().c_str());
+            }
+            agent_->trigger(now, o.reason);
+        }
         else if (idle_.due(now, t.has_value(), own_cells_.size(), -std::numeric_limits<double>::infinity())) {
             event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
                                     std::to_string(own_cells_.size()) + "}");
@@ -831,6 +867,7 @@ private:
     double last_target_t_ = 0;                              // the last time the agreement gave this robot a region
     Steer steer_{P_};
     IdleRound idle_{P_};
+    NavFeed nav_feed_;          // SKID_COOP_UNREACHABLE_GIVEBACK: the ART refusals and the planner no-path time
     std::string last_bids_;
     std::ofstream log_;
     // own state
