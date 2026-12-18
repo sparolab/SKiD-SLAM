@@ -123,6 +123,19 @@
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
 #                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
 #                            gt-oracle refusal block below)
+# SKID_MEET_DIRECT=on|off      SKiD-SLAM++ merge worker (core/commergepp/commergepp_meet.py): at a meeting (both robots
+#                            standing, both anchor levels >= SKID_ARRIVAL_DBM within 10 s) anchors every 5 m on the
+#                            last 20 m of the source robot's own keyframes replace Commerge's region selection for
+#                            that pair, once per meeting (re-armed after 2 m); registration (InLiER), the guided dense
+#                            check, PCM and the join rule as before. Needs the guided checks (skid_merge guided:=true).
+#                            Default off = the behaviour before. outputs/night_20261218/drone_gap/MEET_DIRECT.md
+# SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
+#                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
+#                            the selection of closed regions and the hold gate use it (B10_REPLAY.md)
+# SKID_HOLD_TILE_LOG=on|off    SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a "hold_tile" event in
+#                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
+#                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
+#                            flags, held, skip reason (default off; logging only, the selection is unchanged)
 # SKID_MERGE_SELECTION=commerge|automerge  region selection of the merge server (default commerge); automerge:
 #                            AutoMerge-style selection on the SOLiD affinity, the whole selected region exchanged
 # SKID_MERGE_RSSI_GATE=off|on  RSSI gate of the merge server (default off), for both selections: a keyframe pair is
@@ -481,6 +494,14 @@ esac
 case "${SKID_ART_TBAI_GEOMETRY:-measured}" in
   measured|config) ;;
   *) echo 'SKID_ART_TBAI_GEOMETRY must be measured or config.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET_DIRECT:=off}" in
+  on|off) export SKID_MEET_DIRECT ;;
+  *) echo 'SKID_MEET_DIRECT must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_MERGE_MIN_AREA:=6}" in
+  ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;
+  *) export SKID_MERGE_MIN_AREA ;;
 esac
 # >>> gt-oracle refusal (test: scripts/test_run_scene_gt_refusal.sh runs this block alone)
 # The oracle switches are accepted by the source stack but nothing in SKiD-SLAM++ reads them: skid_robot.launch always

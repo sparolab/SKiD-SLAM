@@ -51,6 +51,29 @@ def rows(T):
     return [[float(v) for v in r] for r in np.asarray(T)]
 
 
+def hold_tile_record(sub, found, threshold, left, still, held, skip):
+    """SKID_HOLD_TILE_LOG: what the hold gate saw in one tile of a pair's affinity (``sub`` = the tile's block, ``found``
+    = its regions in pair coordinates, before the taken-overlap filter): the tile's max, its cells >= threshold, every
+    region (rows a0:a1, columns b0:b1, mean, area), the robots' left / standing flags, whether it was held already,
+    and why it was skipped ('' = looked at). Logging only."""
+    return dict(max=round(float(sub.max()), 4) if sub.size else 0.0, over=int((sub >= threshold).sum()),
+                regions=[dict(a=[int(g.a0), int(g.a1)], b=[int(g.b0), int(g.b1)], mean=round(float(g.mean), 4),
+                              area=int(g.area)) for g in found],
+                left=[bool(x) for x in left], still=[bool(x) for x in still], held=bool(held), skip=skip)
+
+
+def min_area_override(cfg, value):
+    """SKID_MERGE_MIN_AREA: the smallest bounding box (keyframes^2) a region needs, for this worker only (default: the
+    config's, Commerge's 6). Used by both the branch's selection of closed regions and the hold gate. '' = unchanged."""
+    if value in (None, ""):
+        return cfg
+    n = int(value)
+    if n < 1:
+        raise ValueError("SKID_MERGE_MIN_AREA must be an integer >= 1")
+    cfg.commergepp.commerge.min_area = n
+    return cfg
+
+
 def greedy_clique(M):
     """A clique of the weighted graph ``M`` (symmetric or upper triangle; 0: not adjacent) without a solver: from the
     heaviest edge, the vertex adjacent to every member that adds the most weight, until none is left.  The same
@@ -146,7 +169,8 @@ class Worker:
                 self.say("cross", stamp=float(this.now), cross_id=c.cross_id, target_robot_id=self.id[c.ra],
                          source_robot_id=self.id[c.rb], target_keyframe_id=int(c.a), source_keyframe_id=int(c.b),
                          fit=float(c.score), T=rows(c.T), X_target=rows(c.X_a), X_source=rows(c.X_b),
-                         guided=bool(getattr(c, "guided", False)), stage="after_join" if both else "before_join")
+                         guided=bool(getattr(c, "guided", False)), stage="after_join" if both else "before_join",
+                         source=getattr(c, "source", "guided" if getattr(c, "guided", False) else "region"))
                 super()._hypothesis(c)
                 if both:     # gated against the worker's graph at once
                     self.say("cross_verdict", stamp=float(this.now), cross_id=c.cross_id, accepted=bool(c.accepted),
@@ -194,6 +218,8 @@ class Worker:
                     for a0, a1 in rows:
                         for b0, b1 in cols:
                             left = (a1 < aff.shape[0], b1 < aff.shape[1])
+                            if self.tile_log and not all(left):   # SKID_HOLD_TILE_LOG (logging only)
+                                self.log_tile(this, p, (a0, a1, b0, b1), aff, cc, left, still)
                             if all(left) or not all(l or st for l, st in zip(left, still)):
                                 continue                                  # the branch's own case, or a robot still moving in it
                             if (p, a0, b0) in self.held_tiles:
@@ -215,7 +241,7 @@ class Worker:
         self.robots, self.out, self.rssi = list(robots), out, None
         self.names = "abcdefghijklmnopqrstuvwxyz"[:len(robots)]      # Commerge++ names a robot by one character
         self.id = dict(zip(self.names, self.robots))
-        self.cfg = load(config)
+        self.cfg = min_area_override(load(config), os.environ.get("SKID_MERGE_MIN_AREA"))
         self.srv = Noting(self.names, self.cfg)
         self.regions, self.joined = 0, set()
         self.robot_of = lambda side: next(r for r in self.names if self.srv.side[r] is side)
@@ -240,6 +266,11 @@ class Worker:
         if self.hold is not None and (self.hold[0] < 2 or self.hold[1] <= 0):
             raise ValueError("HEX_COMMERGEPP_HOLD_REGIONS: KEYFRAMES >= 2 and METRES > 0")
         self.held_regions, self.held_tiles = 0, set()
+        # SKID_HOLD_TILE_LOG = on | off (default off): a "hold_tile" event whenever what the hold gate sees in a tile a
+        # robot is still in changes (its max, cells >= threshold, regions with rows / columns, left / standing flags,
+        # held, skip reason); logging only, the selection is unchanged
+        self.tile_log = os.environ.get("SKID_HOLD_TILE_LOG", "off") == "on"
+        self.tile_said = {}
         # HEX_COMMERGEPP_GUIDED = on | off: commergepp_guided.py (further hypotheses of a pair from keyframes the server
         # has, each passed by the present Commerge server's dense two-way acceptance; the join stays the branch's)
         self.guided = None
@@ -249,6 +280,13 @@ class Worker:
             params.max_error_per_inlier = float(os.environ.get("HEX_COMMERGEPP_GUIDED_MAX_ERROR", params.max_error_per_inlier))
             params.reach_m = float(os.environ.get("HEX_COMMERGEPP_GUIDED_REACH_M", params.reach_m))
             self.guided = commergepp_guided.Guided(self, params)
+        # SKID_MEET_DIRECT = on | off (default off): commergepp_meet.py (at a meeting -- both standing near the anchor --
+        # anchors from the last 20 m of own keyframes replace the region selection; registration, the guided dense
+        # check, PCM and the join rule as today). Needs HEX_COMMERGEPP_GUIDED=on.
+        self.meet = None
+        if os.environ.get("SKID_MEET_DIRECT", "off") == "on":
+            import commergepp_meet
+            self.meet = commergepp_meet.Meet(self)
         cp = self.cfg.commergepp
         self.say("ready", stream_key=int(self.cfg.key), residual_bits=int(self.cfg.residual_bits),
                  incremental=bool(self.cfg.incremental), map_robot=self.robots[0],
@@ -258,12 +296,39 @@ class Worker:
                                solver=cp.commerge.solver, max_edges=cp.commerge.max_edges,
                                time_limit=cp.commerge.time_limit),
                  hold_regions=None if self.hold is None else dict(keyframes=self.hold[0], metres=self.hold[1]),
+                 meet_direct=None if self.meet is None else {k: getattr(self.meet.p, k) for k in (
+                     "path_m", "step_m", "half_m", "max_anchors", "target_keyframes", "level_dbm", "level_window_s",
+                     "rearm_m")},
                  rssi=None if self.rssi is None else {k: getattr(self.rssi.p, k) for k in (
                      "sigma_db", "reach_m", "margin_m", "hypothesis_error_m", "floor_dbm", "exponent", "max_age_s")},
                  guided=None if self.guided is None else {k: getattr(self.guided.p, k) for k in (
                      "step_m", "half_m", "nearest", "reach_m", "max_anchors", "max_rounds", "grow", "dense_keyframes",
                      "voxel_m", "correspondence_m", "min_range_m", "min_inliers", "max_error_per_inlier", "max_closure_m",
                      "max_closure_rad")})
+
+    def log_tile(self, this, p, box, aff, cc, left, still):
+        import commergepp.selection as selection
+        a0, a1, b0, b1 = box
+        held = (p, a0, b0) in self.held_tiles
+        skip = ("moving" if not all(l or st for l, st in zip(left, still)) else "held" if held else "")
+        found = [selection.Region(g.a0 + a0, g.a1 + a0, g.b0 + b0, g.b1 + b0, g.mean)
+                 for g in selection.regions(aff[a0:a1, b0:b1], cc.threshold, cc.min_area)]
+        rec = hold_tile_record(aff[a0:a1, b0:b1], found, cc.threshold, left, still, held, skip)
+        key = (p, a0, b0)
+        if self.tile_said.get(key) != rec:
+            self.tile_said[key] = rec
+            self.say("hold_tile", stamp=float(this.now), target_robot_id=self.id[p[0]], source_robot_id=self.id[p[1]],
+                     tile=dict(a=[int(a0), int(a1)], b=[int(b0), int(b1)]), **rec)
+
+    def standing_any(self, side):
+        """standing() with the hold rule's numbers, or 10 keyframes within 0.5 m when the hold gate is off."""
+        hold = self.hold
+        if hold is None:
+            self.hold = (10, 0.5)
+        try:
+            return self.standing(side)
+        finally:
+            self.hold = hold
 
     def standing(self, side):
         """A robot's last keyframes all within the hold distance of the latest: it stands still."""
@@ -281,7 +346,8 @@ class Worker:
     def hypothesis(self, c):
         out = dict(target_robot_id=self.id[c.ra], source_robot_id=self.id[c.rb], target_keyframe_id=int(c.a),
                    source_keyframe_id=int(c.b), fit=float(c.score), hypothesis=bool(c.score >= self.srv.threshold),
-                   accepted=bool(c.accepted), T=rows(c.H), keyframes=list(getattr(c, "keyframes", (0, 0))),
+                   accepted=bool(c.accepted), source=getattr(c, "source", "guided" if getattr(c, "guided", False) else "region"),
+                   T=rows(c.H), keyframes=list(getattr(c, "keyframes", (0, 0))),
                    keypoints=list(getattr(c, "keypoints", (0, 0))))
         if getattr(c, "rssi_rejected", False):          # fit enough, but the anchor's levels exclude it: not in the pool
             out.update(hypothesis=False, rssi_rejected=True)
@@ -301,6 +367,14 @@ class Worker:
                  tokens=int(srv.sent[-1][2]), ms=1e3 * (time.perf_counter() - t0), **extra)
         self.report(logged)
         self.open_pairs()
+        if self.meet is not None:
+            try:
+                self.meet.step(stamp)
+            except Exception as error:      # the meeting path never takes the server down: an error ends it
+                import traceback
+                traceback.print_exc()
+                self.say("meet_direct_error", reason="%s: %s" % (type(error).__name__, error))
+                self.meet = None
         self.guide(lambda: self.guided.step(stamp))
 
     def guide(self, call):
@@ -319,6 +393,8 @@ class Worker:
         """A level of a fixed anchor at a robot (the node sends them as they are measured)."""
         if self.rssi is not None:
             self.rssi.sample(self.names[robot], anchor, stamp, dbm, level_1m)
+        if self.meet is not None:
+            self.meet.note_level(self.names[robot], stamp, dbm)
 
     def scan(self, robot, keyframe, points):
         """A robot's dense scan of one keyframe (sensor frame), asked for by a 'scans_wanted' event; None: not there."""
