@@ -14,10 +14,10 @@ using namespace skid_link_relay;
 TEST(Routes, ThreeRobots)
 {
     const auto rs = routes({"r1", "r2", "r3"});
-    ASSERT_EQ(rs.size(), 3u * (broadcastNames().size() + 2 * 2));  // the names: CoopStatusIsNotRelayed
+    ASSERT_EQ(rs.size(), 3u * (broadcastNames().size() + directedPrefixes().size() * 2));  // the names: CoopStatusIsNotRelayed
     for (const auto& r : rs) {
         EXPECT_EQ(std::count(r.dsts.begin(), r.dsts.end(), r.src), 0);
-        if (r.name.rfind("scan_", 0) == 0) {
+        if (r.name.find("_to_") != std::string::npos) {
             ASSERT_EQ(r.dsts.size(), 1u);
             EXPECT_EQ(r.name.substr(r.name.rfind('_') + 1), r.dsts[0]);
         } else {
@@ -26,6 +26,11 @@ TEST(Routes, ThreeRobots)
     }
     EXPECT_EQ(outboxTopic("r1", "keyframe"), "/r1/skid/out/keyframe");
     EXPECT_EQ(inboxTopic("r2", "r1", "scan_req_to_r2"), "/r2/skid/link/r1/scan_req_to_r2");
+    // SKID_INTRA_LOOP keyframe-pose batches and their acks are relayed to the named robot only
+    int kf = 0;
+    for (const auto& r : rs)
+        if (r.name.rfind("kf_pose_", 0) == 0) { ++kf; ASSERT_EQ(r.dsts.size(), 1u); }
+    EXPECT_EQ(kf, 3 * 2 * 2);
 }
 
 TEST(Routes, BadTeams)

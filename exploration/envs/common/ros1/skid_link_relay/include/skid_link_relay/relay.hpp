@@ -7,7 +7,7 @@
 //   names     keyframe, transform, coop_known, coop_self, coop_terrain, coop_auction, coop_epoch (planned meetings,
 //             SKID_MEET): broadcast, to every teammate
 //             b != a (coop_status is not relayed: no teammate reads it; the planner status is logged on the robot)
-//             scan_req_to_<b>, scan_resp_to_<b>: to b only
+//             scan_req_to_<b>, scan_resp_to_<b>, kf_pose_to_<b>, kf_pose_ack_to_<b> (SKID_INTRA_LOOP batches): to b only
 // No other topic is relayed. Payloads are opaque (bytes only).
 // Link modes (LinkModel): ideal (every message delivered at once) | rssi (a directed link is up while the RF sim's
 // distance_only RSSI is >= the threshold, -70 dBm by default; held while down, dropped after max_queue_delay_s).
@@ -39,7 +39,7 @@ inline const std::vector<std::string>& broadcastNames()
 }
 inline const std::vector<std::string>& directedPrefixes()
 {
-    static const std::vector<std::string> prefixes{"scan_req_to_", "scan_resp_to_"};
+    static const std::vector<std::string> prefixes{"scan_req_to_", "scan_resp_to_", "kf_pose_to_", "kf_pose_ack_to_"};
     return prefixes;
 }
 

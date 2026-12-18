@@ -5,7 +5,7 @@
 // and the keyframe-pose corrections skid_merge sends to the teammates.
 //
 // In the robot's namespace /<robot>:
-//   in   commerge_transport/adapter/descriptors_out (skid_msgs/CommergeDescriptor): the keyframe adapter's keyframes
+//   in   commergepp/descriptors_out (skid_msgs/CommergeDescriptor; ~descriptor_topic overrides): the keyframe adapter's keyframes
 //        (keyframe pose, stamp, InLiER tokens as the adapter encodes them, ground mode included) are this node's
 //        keyframes, so its candidates are those of the ZyEzh4 kfdump check (core/tools/intra);
 //        registered_scan (sensor_msgs/PointCloud2, odometry frame): the scans for GICP, the keyframe's scan and the
@@ -113,7 +113,7 @@ public:
         odom_sub_ = nh_.subscribe(ns + "/state_estimation", 200, &SkidIntraNode::odom, this);
         cloud_sub_ = nh_.subscribe(ns + "/registered_scan", 20, &SkidIntraNode::cloud, this);
         if (detector_->inlier())
-            desc_sub_ = nh_.subscribe(ns + "/commerge_transport/adapter/descriptors_out", 100, &SkidIntraNode::descriptor, this);
+            desc_sub_ = nh_.subscribe(pnh_.param<std::string>("descriptor_topic", ns + "/commergepp/descriptors_out"), 100, &SkidIntraNode::descriptor, this);
         ROS_INFO("[skid_intra %s] descriptor %s, min_score %.2f, exclude_recent %d, max_loop_dist %.1f m, "
                  "icp_max_fitness %.2f", robot_.c_str(), p.descriptor.c_str(), p.inlier.min_score, p.base.exclude_recent,
                  p.max_loop_dist, lc.icp_max_fitness);
