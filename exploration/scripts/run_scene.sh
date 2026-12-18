@@ -295,6 +295,9 @@
 # SKID_ART_MAP_STALE=on|off  ART adapter: when the height map has not changed for 10 s while the robot moved, the
 #                            refusal for want of known ground is reported as map_stale, not no_known_ground, and a
 #                            map_stale / map_fresh event is logged (default off = as before)
+# SKID_COOP_UNREACHABLE_GIVEBACK=on|off  coop steer: give the held region back as "unreachable" after 3 ART goals became
+#                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within 5 m of its centre;
+#                            the robot bids on no region within 5 m of it for 300 s (default off = as before)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -645,6 +648,10 @@ esac
 case "${SKID_ART_MAP_STALE:=off}" in
   on|off) export SKID_ART_MAP_STALE ;;
   *) echo 'SKID_ART_MAP_STALE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
+  on|off) export SKID_COOP_UNREACHABLE_GIVEBACK ;;
+  *) echo 'SKID_COOP_UNREACHABLE_GIVEBACK must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;

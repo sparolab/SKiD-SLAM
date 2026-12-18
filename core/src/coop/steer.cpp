@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 // Who steers: the rendezvous or the region agreement. See steer.hpp.
 #include "skid_slam/coop/steer.hpp"
 
@@ -42,6 +43,9 @@ SteerOutput Steer::step(const SteerInput& in)
 {
     SteerOutput o;
     if (!in.option) return o;
+    // unreachable_giveback: refusals since the last step (counted below only while a region is held near it)
+    std::uint32_t nav_new = in.nav_unreachable >= nav_seen_ ? in.nav_unreachable - nav_seen_ : 0;
+    nav_seen_ = in.nav_unreachable;
     const bool had = !key_.empty();
     auto giveBack = [&](const std::string& why) {
         o.give_back = true;
@@ -144,6 +148,8 @@ SteerOutput Steer::step(const SteerInput& in)
             held_ = false;
             interrupted_ = near_ = false;
             t_assigned_ = in.now;
+            unreachable_n_ = 0;
+            nav_new = 0;            // refusals before (or at) the assignment are not this region's
             best_seen_ = in.seen_m3;
             unmatched_logged_ = false;
             ref_way_ = in.way_m;
@@ -215,6 +221,17 @@ SteerOutput Steer::step(const SteerInput& in)
         best_way_ = in.way_m;
         t_prog_ = in.now;
     }
+    if (P_.unreachable_giveback && (in.pos - region_).norm() <= P_.unreachable_radius_m) {
+        unreachable_n_ += int(nav_new);
+        if (unreachable_n_ >= P_.unreachable_k || in.no_path_s > P_.unreachable_no_path_s) {
+            const Eigen::Vector2d centre = region_;
+            giveBack("unreachable");
+            unreachable_n_ = 0;
+            o.avoid = true;
+            o.avoid_xy = centre;
+            return o;
+        }
+    }
     if (in.now - t_prog_ > P_.no_progress_s) {
         giveBack("no_progress");
         return o;
@@ -229,6 +246,49 @@ SteerOutput Steer::step(const SteerInput& in)
         o.target_xy = in.ahead;
     }
     return o;
+}
+
+namespace {
+// the text right after "key": in a flat JSON object ("" if absent)
+std::string jsonValue(const std::string& json, const std::string& key)
+{
+    const std::string k = "\"" + key + "\"";
+    std::size_t p = json.find(k);
+    if (p == std::string::npos) return "";
+    p = json.find(':', p + k.size());
+    if (p == std::string::npos) return "";
+    ++p;
+    while (p < json.size() && (json[p] == ' ' || json[p] == '\t')) ++p;
+    if (p < json.size() && json[p] == '"') {
+        const std::size_t e = json.find('"', p + 1);
+        return e == std::string::npos ? "" : json.substr(p, e - p + 1);  // with its quotes
+    }
+    std::size_t e = p;
+    while (e < json.size() && json[e] != ',' && json[e] != '}' && json[e] != ' ') ++e;
+    return json.substr(p, e - p);
+}
+}  // namespace
+
+bool NavFeed::artStatus(const std::string& json)
+{
+    if (jsonValue(json, "unreachable") != "true") return false;
+    const std::string id = jsonValue(json, "goal_id");
+    char* end = nullptr;
+    const long goal = std::strtol(id.c_str(), &end, 10);
+    if (id.empty() || end == id.c_str()) return false;
+    for (const char* own : {"\"timeout\"", "\"no_service\"", "\"no_map\"", "\"service_failed\""})
+        if (jsonValue(json, "reason") == own || jsonValue(json, "last_failure") == own) return false;
+    if (counted_valid_ && goal == counted_goal_) return false;
+    counted_valid_ = true;
+    counted_goal_ = goal;
+    ++n_;
+    return true;
+}
+
+void NavFeed::plannerStatus(double now, bool ok)
+{
+    if (ok) fail_since_ = -1;
+    else if (fail_since_ < 0) fail_since_ = now;
 }
 
 bool IdleRound::due(double now, bool assigned, std::size_t map_size, double last_round_t)

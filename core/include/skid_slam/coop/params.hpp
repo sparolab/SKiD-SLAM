@@ -52,6 +52,19 @@ struct Params
     // the first assignment is kept while "near" is cleared, so a robot that has arrived and is still harvesting gives
     // the region back as past_predicted_arrival (GY0ilI drone: 503.0, 663.6, 746.8 s; run 9 the same).
     bool continue_deadline = false;
+    // unreachable give-back, default off (SKID_COOP_UNREACHABLE_GIVEBACK): the steer gives the held region back as
+    // "unreachable" when, with the robot within unreachable_radius_m of the region's centre, unreachable_k ART goals
+    // became UNREACHABLE (the adapter's planner_adapter/status; reasons of the planner itself not counted) or the
+    // exploration planner has had no path for more than unreachable_no_path_s (gbplanner_status false); the robot then
+    // bids on no own region within unreachable_radius_m of that centre for unreachable_block_s (Agent::avoid).
+    // GY0ilI robot2: after its fall ART refused goals 34-39 (no_known_ground, 698-727 s) next to robot3:9:20, given
+    // back only at 727.9 s as no_progress, and the next rounds kept it within 5 m of the fall slope (to 900 s).
+    // Off: the steer does not read these inputs and the agent has no such zone.
+    bool unreachable_giveback = false;
+    int unreachable_k = 3;
+    double unreachable_no_path_s = 60.0;
+    double unreachable_radius_m = 5.0;
+    double unreachable_block_s = 300.0;
     // agreed-region fix, default off (SKID_COOP_AGREED_REGION): the robot holds the region the agreement gave it, not
     // whichever region of its latest 5 s plan lies within match_radius_m of it (4eTueu: the drone flew over the agreed
     // centre while the re-matched region's frontier stayed 12 m ahead, so it never "arrived"; robot1 gave back two agreed
