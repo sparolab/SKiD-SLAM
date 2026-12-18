@@ -63,7 +63,15 @@
 #             workspace, the KISS-IMU repository at KISS_IMU_ROOT, default /kiss, its python deps at
 #             SKID_KISSIMU_PYTHONPATH, default /kiss/.pydeps38, config configs/sim/<sensor>.yaml). A bad value or a
 #             missing backend (fastlio: no built fastlio_mapping in SKID_WS) exits 2. The value each launched robot
-#             gets is exported as SKID_R<n>_LIO_BACKEND, so scene_profile_env.txt records it
+#             gets is exported as SKID_R<n>_LIO_BACKEND, so scene_profile_env.txt records it.
+#             SKID_R2_LIO_BACKEND=fastlio_hf (robot2 = ANYmal only): FAST-LIO + Holistic Fusion (IMU smoother, no leg
+#             term; lio_backend.launch). Needs FAST-LIO as above, the ANYmal platform, and, mounted read-only into the
+#             sim container: the built HF workspace at SKID_HF_WS (default /hf_ws, its source at SKID_HF_SRC, default
+#             /hf_src), the GTSAM 4.3 runtime from kissimu-hf:noetic at SKID_HF_LIB (default /hf_rt/lib), and the
+#             KISS-IMU repository (HF sim overrides) at KISS_IMU_ROOT. Anything missing, or fastlio_hf for another
+#             robot (one HF per ROS master), exits 2. GTSAM 4.3 is loaded by the HF process only (hf_node.sh sets
+#             LD_LIBRARY_PATH; only .so files are mounted, no headers), never by the sim or its build. SKID_HF_OUTPUT=opt
+#             (default: HF's real-time smoother) | est; SKID_HF_IMU_TOPIC (default the gated /robot2/fastlio/imu)
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
 #             single-robot comparisons before any merge (outputs/turn_cost/README.md). Default: the whole fleet
@@ -576,18 +584,42 @@ for i in 1 2 3; do
   k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}
   case "$b" in
     gt|fastlio|kissicp|kissimu) ;;
-    *) echo "$k must be gt, fastlio, kissicp or kissimu." >&2; exit 2 ;;
+    # exactly one HF per ROS master (HF publishes global /holistic_fusion/* topics): robot2 only
+    fastlio_hf) [ "$i" = 2 ] || { echo "$k=fastlio_hf: FAST-LIO + Holistic Fusion is for robot2 (ANYmal) only (one HF per ROS master)." >&2; exit 2; } ;;
+    *) echo "$k must be gt, fastlio, kissicp or kissimu$([ "$i" = 2 ] && echo " (robot2 also fastlio_hf)")." >&2; exit 2 ;;
   esac
   export "$k=$b"
   if [ -n "$SKID_SOLO" ]; then [ "$SKID_SOLO" = robot$i ] || continue; else [ "$i" -le "${SKID_ROBOT_COUNT:-3}" ] || continue; fi
   pk=SKID_R${i}_PLATFORM; lk=SKID_R${i}_LIDAR; sensor=${!lk:-os1}
   [ "${!pk:-scout}" = drone ] && [ "${SKID_DRONE_MODE:-planar}" = aerial ] && sensor=mid360
   case "$b" in
-    fastlio)
+    fastlio|fastlio_hf)
       [ -x "$lio_ws/devel/lib/fast_lio/fastlio_mapping" ] || {
-        echo "$k=fastlio: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
+        echo "$k=$b: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
       [ -f envs/common/ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
-        echo "$k=fastlio: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; } ;;
+        echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; }
+      [ "$b" = fastlio_hf ] || continue
+      case "${SKID_HF_OUTPUT:-opt}" in opt|est) ;; *) echo "SKID_HF_OUTPUT must be opt or est." >&2; exit 2 ;; esac
+      [ "${!pk:-scout}" = anymal_c ] || {
+        echo "$k=fastlio_hf: Holistic Fusion is set up for the ANYmal (SKID_R${i}_PLATFORM=${!pk:-scout})." >&2; exit 2; }
+      hws=${SKID_HF_WS:-/hf_ws}; hsrc=${SKID_HF_SRC:-/hf_src}; hlib=${SKID_HF_LIB:-/hf_rt/lib}
+      [ -x "$hws/devel/lib/anymal_estimator_graph/anymal_estimator_graph_node" ] || {
+        echo "$k=fastlio_hf: no Holistic Fusion build at SKID_HF_WS=$hws (mount IDEA Manager's hf_ws read-only)." >&2; exit 2; }
+      [ -f "$hsrc/ros/examples/anymal_estimator_graph/config/core/core_graph_params_no_gnss.yaml" ] || {
+        echo "$k=fastlio_hf: no Holistic Fusion source/configs at SKID_HF_SRC=$hsrc." >&2; exit 2; }
+      compgen -G "$hlib/libgtsam.so.4.3*" > /dev/null || {
+        echo "$k=fastlio_hf: no GTSAM 4.3 runtime at SKID_HF_LIB=$hlib (exploration/tools/hf/extract_hf_runtime.sh, from a kissimu-hf:noetic container)." >&2; exit 2; }
+      # GTSAM 4.3 keeps the soname libgtsam.so.4 of the image's GTSAM 4.0: the node must resolve it from SKID_HF_LIB
+      # (hf_node.sh sets LD_LIBRARY_PATH for that process only), never from /usr/lib.
+      hldd=$(LD_LIBRARY_PATH=$hlib:$hws/devel/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
+        ldd "$hws/devel/lib/anymal_estimator_graph/anymal_estimator_graph_node" 2>&1)
+      missing=$(grep -c 'not found' <<< "$hldd")
+      [ "$missing" = 0 ] || {
+        echo "$k=fastlio_hf: $missing shared libraries of the HF node are not found (SKID_HF_LIB=$hlib)." >&2; exit 2; }
+      grep -q "libgtsam.so.4 => $hlib/" <<< "$hldd" || {
+        echo "$k=fastlio_hf: the HF node would load GTSAM from outside SKID_HF_LIB=$hlib (the image's GTSAM 4.0)." >&2; exit 2; }
+      [ -f "${KISS_IMU_ROOT:-/kiss}/tools/legged/hf/anymal_sim_overrides.yaml" ] || {
+        echo "$k=fastlio_hf: no HF sim overrides at ${KISS_IMU_ROOT:-/kiss}/tools/legged/hf/anymal_sim_overrides.yaml." >&2; exit 2; } ;;
     kissicp)
       [ -d "${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps}/kiss_icp" ] || {
         echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps} (setup.sh step 1b)." >&2; exit 2; } ;;
