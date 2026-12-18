@@ -79,6 +79,18 @@
   <!-- Empty: use config/navigation/<platform>.yaml; explicit caller override remains available. -->
   <arg name="max_speed" default=""/>
   <arg name="map_frame" value="$(arg robot)/map"/>
+  <!-- SKID_TF_TREE_FIX=on|off: the child of world_offset_adapter's <robot>/map -> X transform on /tf (and the frame
+       of its republished paths). The adapter's X is the frame sensor_offset_x/z above puts the LiDAR in.
+       off (default = as before): X = <robot>/base_link. That is right only where base_link is the URDF root and
+       base_link -> velodyne = the sensor offset (Scout, Husky). ANYmal C: the offset (0.25, 0, 0.45) is
+       base -> velodyne, and base_link (= base + (0.25, 0, -0.0377)) gets a second parent, so map -> velodyne
+       comes out 0.25 m behind and 0.038 m above the LiDAR (ART's height map) and the legs leave the tree.
+       Aerial drone: the offset (0, 0, -0.20) is drone_body -> velodyne; base_link (a child of drone_body) gets
+       a second parent and <robot>/map never reaches drone_body or the sensors.
+       on: X = the URDF frame the offset is measured from: base (ANYmal C), drone_body (aerial drone),
+       base_link otherwise. Each robot then has one tree map -> X -> ... -> velodyne (test/test_robot_tf_tree.py). -->
+  <arg name="tf_tree_fix" value="$(eval optenv('SKID_TF_TREE_FIX', 'off') == 'on')"/>
+  <arg name="pose_tf_child_frame" value="$(eval arg('robot') + '/' + (('base' if arg('platform') == 'anymal_c' else 'drone_body' if arg('platform') == 'drone' and arg('aerial_mode') else 'base_link') if arg('tf_tree_fix') else 'base_link'))"/>
 
   <group ns="$(arg robot)">
     <param name="aerial_mode" value="$(arg aerial_mode)"/>
@@ -283,6 +295,7 @@
       <param name="input_free_paths_topic" value="/$(arg robot)/free_paths_internal"/>
       <param name="output_free_paths_topic" value="/$(arg robot)/free_paths"/>
       <param name="pose_reference_mode" value="local_origin"/>
+      <param name="base_frame" value="$(arg pose_tf_child_frame)"/>
       <param name="global_frame" value="map"/>
       <param name="global_map_frame" value="map"/>
       <param name="local_map_frame" value="$(arg map_frame)"/>

@@ -283,6 +283,10 @@
 # SKID_COMPARE_ACTIVE_WAYPOINT=true compare its actual accepted approach waypoint
 # SKID_DRONE_FULL_AUDIT=true  include full per-point drone planning diagnostics (can be large)
 # SKID_DRONE_MIN_AGL / SKID_DRONE_MAX_AGL  BODY height above observed ground, default 0.8 / 5.0 m
+# SKID_TF_TREE_FIX=on|off  world_offset_adapter's <robot>/map -> X on /tf: X = the URDF frame the sensor offset is
+#                            measured from (ANYmal C base, aerial drone drone_body, else base_link), so each robot has
+#                            one tree map -> ... -> velodyne (default off = as before: X = base_link; ANYmal C's
+#                            map -> velodyne 0.25 m off, the aerial drone's map not connected to its sensors)
 # SKID_DRONE_GROUND_CAP=on|off  GBPlanner aerial bridge: goals no higher than the ground the lower Mid-360 can
 #                            still measure (3.68 m body AGL), also over unmeasured ground (default off = as before)
 # SKID_RSSI_RELEASE_FIX=on|off  GBPlanner 3 / CUTE with SKID_WHOLE_TEAM_RENDEZVOUS: at the whole-team release the
@@ -669,6 +673,10 @@ esac
 case "${SKID_ANYMAL_START_LOOK_AROUND:=off}" in
   on|off) export SKID_ANYMAL_START_LOOK_AROUND ;;
   *) echo 'SKID_ANYMAL_START_LOOK_AROUND must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_TF_TREE_FIX:=off}" in
+  on|off) export SKID_TF_TREE_FIX ;;
+  *) echo 'SKID_TF_TREE_FIX must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_DRONE_GROUND_CAP:=off}" in
   on|off) export SKID_DRONE_GROUND_CAP ;;
