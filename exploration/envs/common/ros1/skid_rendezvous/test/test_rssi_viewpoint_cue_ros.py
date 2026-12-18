@@ -133,7 +133,8 @@ def main():
                 pubs[robot, topic] = rospy.Publisher('/' + robot + '/' + topic, typ, queue_size=20, latch=True)
         clock = rospy.Publisher('/clock', Clock, queue_size=1, latch=True)
         rf = rospy.Publisher('/sionna_observation/links', SionnaLinkObservation, queue_size=50)
-        root = Path(__file__).resolve().parents[4]
+        root = (Path(os.environ['SKID_CATKIN_WS']) if os.environ.get('SKID_CATKIN_WS')
+                else Path(__file__).resolve().parents[4])  # SKID_CATKIN_WS: the catkin workspace with devel/
         command = [str(root / 'devel/lib/skid_rendezvous/rssi_gradient_exploration_node'),
                    '__name:=rssi_gradient_exploration', '_enabled:=true', '_gradient_estimator:=grid',
                    '_raw_gradient_guidance:=true', '_moving_peer_cue_enabled:=' + str(not args.fixed_anchor).lower(),

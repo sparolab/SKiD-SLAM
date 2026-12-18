@@ -206,7 +206,7 @@ new file mode 100644
 index 0000000..6489a36
 --- /dev/null
 +++ b/planner_common/test/test_geofence_root_exit.cpp
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,87 @@
 +// Unit test of GeofenceManager::getEdgeStatus (PlanningParams/geofence_clear_start, SKID_GEOFENCE_CLEAR_START).
 +// Geometry of run uQEneN (Hexplore, ours, seed 105): the ANYmal C's robot box (RobotParams size 1.3 m + size_extension
 +// 0.2 m, a square without yaw), the untraversable area its bridge reported at 451.2 s for a refused waypoint, and the
@@ -287,4 +287,10 @@ index 0000000..6489a36
 +  ASSERT_FALSE(far.doIntersectWithRectangle(kRoot482, kBox));
 +  const Eigen::Vector2d south = kRoot482 + Eigen::Vector2d(0.0, -4.0);
 +  EXPECT_EQ(gm.getEdgeStatus(kRoot482, south, kBox, &kRoot482, true), GeofenceManager::CoordinateStatus::kViolated);
++}
++
++// catkin_add_gtest links gtest only, not gtest_main
++int main(int argc, char** argv) {
++  testing::InitGoogleTest(&argc, argv);
++  return RUN_ALL_TESTS();
 +}

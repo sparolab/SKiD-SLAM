@@ -106,7 +106,8 @@ def main():
         map_pub = rospy.Publisher('/fleet/map_merge/display_snapshot', CommergeMapDisplaySnapshot, queue_size=10)
         rf_pub = (rospy.Publisher('/sionna_observation/links', SionnaLinkObservation, queue_size=20)
                   if args.fixed_anchor else None)
-        root = Path(__file__).resolve().parents[4]
+        root = (Path(os.environ['SKID_CATKIN_WS']) if os.environ.get('SKID_CATKIN_WS')
+                else Path(__file__).resolve().parents[4])  # SKID_CATKIN_WS: the catkin workspace with devel/
         command = [str(root / 'devel/lib/skid_rendezvous/rssi_gradient_exploration_node'),
                    '__name:=rssi_gradient_exploration', '_enabled:=true', '_gradient_estimator:=grid',
                    '_raw_gradient_guidance:=true', '_moving_peer_cue_enabled:=true',
