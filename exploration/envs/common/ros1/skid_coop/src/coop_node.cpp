@@ -142,6 +142,8 @@ public:
         P_.keep_while_progressing = pn_.param("keep_while_progressing", false);
         P_.no_exhausted_pin = pn_.param("no_exhausted_pin", false);
         P_.way_progress = pn_.param("way_progress", false);
+        // SKID_STEER_CONTINUE_DEADLINE (default off): a continued region gets a new arrival deadline (params.hpp)
+        P_.continue_deadline = pn_.param("continue_deadline", false);
         // SKID_COOP_AGREED_REGION (default off): hold the agreed region itself (steer.hpp), and tell the planner bridge
         // at once when the assignment changes (coop/assigned), so the planner does not finish its old path first
         P_.agreed_region = pn_.param("agreed_region", false);
@@ -204,6 +206,7 @@ public:
                          ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") +
                          ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") +
                          ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
+                         ",\"continue_deadline\":" + (P_.continue_deadline ? "true" : "false") +
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
                          ",\"idle_round\":" + (P_.idle_round ? "true" : "false") + ",\"meet_mode\":\"" +
                          P_.meet_mode + "\",\"max_gap_s\":" + num(P_.max_gap_s) + ",\"meet_wait_s\":" +
