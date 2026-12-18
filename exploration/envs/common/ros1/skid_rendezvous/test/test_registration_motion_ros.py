@@ -120,7 +120,8 @@ def main():
         if args.verify_gradient_retirement:
             subscriptions.append(rospy.Subscriber('/fleet/mtare/gradient_retired', Bool,
                                  lambda msg: retired.append(msg.data), queue_size=10))
-        root = Path(__file__).resolve().parents[4]
+        root = (Path(os.environ['SKID_CATKIN_WS']) if os.environ.get('SKID_CATKIN_WS')
+                else Path(__file__).resolve().parents[4])  # SKID_CATKIN_WS: the catkin workspace with devel/
         command = [str(root/'devel/lib/skid_rendezvous/rssi_gradient_exploration_node'),
                    '__name:=rssi_gradient_exploration', '_enabled:=true', '_official_commerge_enabled:=true',
                    '_gradient_only_premerge:=true', '_gradient_estimator:=grid',
