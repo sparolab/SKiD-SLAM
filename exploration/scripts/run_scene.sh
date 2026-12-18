@@ -69,7 +69,9 @@
 #             sim container: the built HF workspace at SKID_HF_WS (default /hf_ws, its source at SKID_HF_SRC, default
 #             /hf_src), the GTSAM 4.3 runtime from kissimu-hf:noetic at SKID_HF_LIB (default /hf_rt/lib), and the
 #             KISS-IMU repository (HF sim overrides) at KISS_IMU_ROOT. Anything missing, or fastlio_hf for another
-#             robot, exits 2
+#             robot (one HF per ROS master), exits 2. GTSAM 4.3 is loaded by the HF process only (hf_node.sh sets
+#             LD_LIBRARY_PATH; only .so files are mounted, no headers), never by the sim or its build. SKID_HF_OUTPUT=opt
+#             (default: HF's real-time smoother) | est; SKID_HF_IMU_TOPIC (default the gated /robot2/fastlio/imu)
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
 #             single-robot comparisons before any merge (outputs/turn_cost/README.md). Default: the whole fleet
@@ -567,7 +569,8 @@ for i in 1 2 3; do
   k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}
   case "$b" in
     gt|fastlio|kissicp|kissimu) ;;
-    fastlio_hf) [ "$i" = 2 ] || { echo "$k=fastlio_hf: FAST-LIO + Holistic Fusion is for robot2 (ANYmal) only." >&2; exit 2; } ;;
+    # exactly one HF per ROS master (HF publishes global /holistic_fusion/* topics): robot2 only
+    fastlio_hf) [ "$i" = 2 ] || { echo "$k=fastlio_hf: FAST-LIO + Holistic Fusion is for robot2 (ANYmal) only (one HF per ROS master)." >&2; exit 2; } ;;
     *) echo "$k must be gt, fastlio, kissicp or kissimu$([ "$i" = 2 ] && echo " (robot2 also fastlio_hf)")." >&2; exit 2 ;;
   esac
   export "$k=$b"
@@ -581,6 +584,7 @@ for i in 1 2 3; do
       [ -f envs/common/ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
         echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; }
       [ "$b" = fastlio_hf ] || continue
+      case "${SKID_HF_OUTPUT:-opt}" in opt|est) ;; *) echo "SKID_HF_OUTPUT must be opt or est." >&2; exit 2 ;; esac
       [ "${!pk:-scout}" = anymal_c ] || {
         echo "$k=fastlio_hf: Holistic Fusion is set up for the ANYmal (SKID_R${i}_PLATFORM=${!pk:-scout})." >&2; exit 2; }
       hws=${SKID_HF_WS:-/hf_ws}; hsrc=${SKID_HF_SRC:-/hf_src}; hlib=${SKID_HF_LIB:-/hf_rt/lib}

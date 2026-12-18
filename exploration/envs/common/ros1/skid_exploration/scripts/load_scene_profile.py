@@ -73,7 +73,8 @@ def load_profile(scene, environment=None):
     for index in (1, 2, 3):
         key = "SKID_R%d_LIO_BACKEND" % index
         value = environment.get(key, profile.get(key, odometry_backend))
-        # fastlio_hf (FAST-LIO + Holistic Fusion, ANYmal) is a robot2-only value, never a fleet-wide one.
+        # fastlio_hf (FAST-LIO + Holistic Fusion, ANYmal) is a robot2-only value, never a fleet-wide one: one HF per
+        # ROS master (global /holistic_fusion/* topics).
         if value not in backends and not (index == 2 and value == "fastlio_hf"):
             raise ValueError("%s=%s; expected one of %s%s" % (key, value, backends,
                                                                 " or fastlio_hf" if index == 2 else ""))

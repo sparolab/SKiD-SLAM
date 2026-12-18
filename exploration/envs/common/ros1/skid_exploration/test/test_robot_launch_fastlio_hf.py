@@ -25,7 +25,7 @@ pytestmark = [base.pytestmark,
               pytest.mark.skipif(not os.path.isdir(os.path.join(HF_SRC, 'ros', 'examples', 'anymal_estimator_graph')),
                                  reason='no Holistic Fusion source at SKID_HF_SRC=%s' % HF_SRC),
               pytest.mark.skipif(not os.path.isfile(OVERRIDES), reason='no HF sim overrides at %s' % OVERRIDES)]
-base.ENV_KEYS = base.ENV_KEYS + ('SKID_HF_SRC', 'SKID_HF_IMU_TOPIC', 'SKID_HF_LOG_DIR')
+base.ENV_KEYS = base.ENV_KEYS + ('SKID_HF_SRC', 'SKID_HF_IMU_TOPIC', 'SKID_HF_LOG_DIR', 'SKID_HF_OUTPUT')
 def remaps(node):
     return {tuple(r) for r in node.remap_args}
 
@@ -58,7 +58,7 @@ def test_fastlio_writes_hf_input_not_the_backend_output():
     x = load_hf()
     fl = x.node('/lio_core', 'fastlio_mapping')
     assert fl is not None and fl.required
-    assert ('/Odometry', '/robot2/lio_core/fastlio/odometry') in remaps(fl)
+    assert ('/Odometry', '/robot2/lio_core/odometry_fl') in remaps(fl)
     assert ('/tf', '/robot2/internal_tf/fastlio') in remaps(fl)
     assert x.param('lio_core/common/lid_topic') == '/robot2/fastlio/points'
     assert x.param('lio_core/common/imu_topic') == '/robot2/fastlio/imu'
@@ -75,8 +75,9 @@ def test_hf_node_gate_j_method_inputs_and_private_tf():
     assert n is not None and n.required and n.package == 'skid_exploration' and n.type == 'hf_node.sh'
     remaps = dict(n.remap_args)
     assert remaps['/imu_topic'] == '/robot2/fastlio/imu'
-    assert remaps['/lidar_odometry_topic'] == '/robot2/lio_core/fastlio/odometry'
+    assert remaps['/lidar_odometry_topic'] == '/robot2/lio_core/odometry_fl'
     assert remaps['/holistic_fusion/opt_odometry_world_imu'] == '/robot2/lio_core/hf/opt_odometry_world_imu'
+    assert remaps['/holistic_fusion/est_odometry_world_imu'] == '/robot2/lio_core/hf/est_odometry_world_imu'
     assert remaps['/tf'] == '/robot2/internal_tf/hf' and remaps['/tf_static'] == '/robot2/internal_tf/hf_static'
     p = 'lio_core/hf/anymal_estimator_node/'
     assert x.param(p + 'launch/usingGnssUnary') is False
@@ -116,9 +117,15 @@ def test_fuser_wiring():
     n = x.node('/lio_core/hf', 'hf_odom_fuser')
     assert n is not None and n.required
     p = 'lio_core/hf/hf_odom_fuser/'
-    assert x.param(p + 'fastlio_topic') == '/robot2/lio_core/fastlio/odometry'
+    assert x.param(p + 'fastlio_topic') == '/robot2/lio_core/odometry_fl'
     assert x.param(p + 'hf_topic') == '/robot2/lio_core/hf/opt_odometry_world_imu'
     assert x.param(p + 'output_topic') == '/robot2/lio_core/odometry'
+
+
+def test_hf_output_option():
+    assert load_hf().param('lio_core/hf/hf_odom_fuser/hf_topic') == '/robot2/lio_core/hf/opt_odometry_world_imu'
+    x = load_hf({'SKID_HF_OUTPUT': 'est'})
+    assert x.param('lio_core/hf/hf_odom_fuser/hf_topic') == '/robot2/lio_core/hf/est_odometry_world_imu'
 
 
 def test_raw_imu_option():

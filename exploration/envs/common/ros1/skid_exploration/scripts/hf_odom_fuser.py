@@ -23,6 +23,15 @@ Output:
                  jump. Before the first HF state Corr = I (FAST-LIO passes through); if HF stops, the last Corr is held
                  (FAST-LIO relative motion continues) and a warning is logged. Twist is left to lio_odom_adapter.
 No Gazebo state is read. The ROS-free part (HfFuser) is unit-tested in test/test_hf_odom_fuser.py.
+This is the one relay/fuser of fastlio_hf. It keeps the behaviour of IDEA Manager's hf_relay.py (kissimu-dev 6787eaf =
+KISS-IMU 1842f53 tools/legged/hf/hf_relay.py): FAST-LIO passes through until HF is up, FAST-LIO's exact stamp, frames and
+rate are kept, and HF is re-anchored to FAST-LIO's frame at the first HF sample (A above = hf_relay's C). It differs where
+hf_relay would jump or lag: (1) after the anchor, a missing nearby HF sample holds the last correction instead of
+passing the raw FAST-LIO pose through (which would switch frames back and forth by the accumulated drift); (2) HF states
+are used when they arrive (HF lags its stamps) by carrying the newest one to the scan stamp with FAST-LIO's relative
+motion, instead of requiring an HF sample within 20 ms of the scan; (3) the default HF input is the real-time smoother
+(opt_, the method gate addendum I/J evaluated; hf_relay subscribed est_, which addendum I measured at 2.9-3.1 m ATE);
+SKID_HF_OUTPUT=est selects est_.
 """
 from collections import deque
 
@@ -225,7 +234,7 @@ def main():
 
     rospy.Subscriber(rospy.get_param("~hf_topic", "/%s/lio_core/hf/opt_odometry_world_imu" % robot), Odometry, on_hf,
                      queue_size=50)
-    rospy.Subscriber(rospy.get_param("~fastlio_topic", "/%s/lio_core/fastlio/odometry" % robot), Odometry, on_fastlio,
+    rospy.Subscriber(rospy.get_param("~fastlio_topic", "/%s/lio_core/odometry_fl" % robot), Odometry, on_fastlio,
                      queue_size=50)
     rospy.Timer(rospy.Duration(30.0), report)
     rospy.spin()

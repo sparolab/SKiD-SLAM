@@ -7,11 +7,12 @@
       fastlio  FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1), config/lio/fastlio_<sensor>.yaml, one set per sensor type
       kissicp  KISS-ICP 1.3.0 (kiss_odom.py), LiDAR only; gravity still from the gated IMU
       kissimu  KISS-IMU online (sparolab/KISS-IMU kiss_imu_ros1, $KISS_IMU_ROOT), LiDAR + IMU, configs/sim/<sensor>.yaml
-      fastlio_hf  (ANYmal robot2 only) FAST-LIO as above into lio_core/fastlio/odometry, plus Holistic Fusion
+      fastlio_hf  (ANYmal robot2 only; one HF per ROS master, its other topics are global /holistic_fusion/*)
+               FAST-LIO as above into lio_core/odometry_fl (IM's name, kissimu-dev e870630), plus Holistic Fusion
                (leggedrobotics/holistic_fusion 6e2b3a8, anymal_estimator_graph; gate addendum J method: IMU + FAST-LIO pose
                unary, no GNSS, no leg term, overrides $KISS_IMU_ROOT/tools/legged/hf/anymal_sim_overrides.yaml) whose
-               real-time smoother output (opt_odometry_world_imu) hf_odom_fuser.py re-expresses in camera_init at each
-               scan stamp into lio_core/odometry. HF runs from the read-only HF workspace and GTSAM 4.3 runtime mounted
+               real-time smoother output (opt_odometry_world_imu; SKID_HF_OUTPUT=est takes the IMU-rate est_ topic that
+               IM's hf_relay used) hf_odom_fuser.py re-expresses in camera_init at each scan stamp into lio_core/odometry. HF runs from the read-only HF workspace and GTSAM 4.3 runtime mounted
                into the sim container (scripts/hf_node.sh); its TF stays on private topics (internal_tf/hf*).
   -->
   <arg name="robot"/>
@@ -19,7 +20,7 @@
   <arg name="sensor"/>   <!-- os1 | avia | mid360 -->
   <arg name="hf" value="$(eval arg('backend') == 'fastlio_hf')"/>
   <!-- FAST-LIO's odometry: the backend output for fastlio, HF's LiDAR input for fastlio_hf -->
-  <arg name="fastlio_odometry" value="$(eval '/%s/lio_core/%s' % (arg('robot'), 'fastlio/odometry' if arg('hf') else 'odometry'))"/>
+  <arg name="fastlio_odometry" value="$(eval '/%s/lio_core/%s' % (arg('robot'), 'odometry_fl' if arg('hf') else 'odometry'))"/>
   <group if="$(eval arg('backend') in ('fastlio', 'fastlio_hf'))" ns="lio_core">
     <rosparam command="load" file="$(find skid_exploration)/config/lio/fastlio_$(arg sensor).yaml"/>
     <param name="common/lid_topic" value="/$(arg robot)/fastlio/points"/>
@@ -37,6 +38,7 @@
   <group if="$(arg hf)" ns="lio_core/hf">
     <arg name="hf_src" value="$(optenv SKID_HF_SRC /hf_src)"/>
     <arg name="hf_cfg" value="$(arg hf_src)/ros/examples/anymal_estimator_graph/config"/>
+    <arg name="hf_output" value="$(optenv SKID_HF_OUTPUT opt)"/>   <!-- opt (default, gate method) | est -->
     <arg name="tf" value="/$(arg robot)/internal_tf/hf"/>
     <arg name="tf_static" value="/$(arg robot)/internal_tf/hf_static"/>
     <!-- HF's frames (as tools/legged/hf/run_hf_bag.sh, gate addendum I/J): hf_base -> hf_imu = the LiDAR/IMU reference
@@ -66,13 +68,14 @@
       <remap from="/imu_topic" to="$(eval optenv('SKID_HF_IMU_TOPIC', '/%s/fastlio/imu' % arg('robot')))"/>
       <remap from="/lidar_odometry_topic" to="$(arg fastlio_odometry)"/>
       <remap from="/holistic_fusion/opt_odometry_world_imu" to="/$(arg robot)/lio_core/hf/opt_odometry_world_imu"/>
+      <remap from="/holistic_fusion/est_odometry_world_imu" to="/$(arg robot)/lio_core/hf/est_odometry_world_imu"/>
       <remap from="/tf" to="$(arg tf)"/>
       <remap from="/tf_static" to="$(arg tf_static)"/>
     </node>
     <node pkg="skid_exploration" type="hf_odom_fuser.py" name="hf_odom_fuser" output="screen" required="true">
       <param name="robot" value="$(arg robot)"/>
       <param name="fastlio_topic" value="$(arg fastlio_odometry)"/>
-      <param name="hf_topic" value="/$(arg robot)/lio_core/hf/opt_odometry_world_imu"/>
+      <param name="hf_topic" value="/$(arg robot)/lio_core/hf/$(arg hf_output)_odometry_world_imu"/>
       <param name="output_topic" value="/$(arg robot)/lio_core/odometry"/>
       <param name="correction_topic" value="/$(arg robot)/lio_core/hf/correction"/>
     </node>
