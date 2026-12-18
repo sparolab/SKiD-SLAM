@@ -14,7 +14,8 @@
   <arg name="inlierpp_uplink_bits" default="-1"/>
   <!-- Ground plane InLiER encodes against (skid_keyframe/inlier_ground.hpp): ransac = the encoder's own plane
        (as before, no parameter set) | level = the level plane under the sensor | attitude = that plane tilted with
-       the robot | guarded = the encoder's plane where plausible, else the level one. All but ransac take the
+       the robot | guarded = the encoder's plane where plausible, else the level one | measured = the level plane at
+       the ground height measured from the robot's own keyframes (skid_keyframe/inlier_measured_ground.hpp). All but ransac take the
        sensor's height above the ground from the platform's navigation configuration
        (terrainAnalysisExt/terrainUnderVehicle). -->
   <arg name="platform" default="scout"/>
@@ -44,6 +45,8 @@
     <param if="$(eval keyframe_dump_dir != '')" name="keyframe_dump_dir" value="$(arg keyframe_dump_dir)"/>
     <param if="$(eval int(inlierpp_uplink_bits) >= 0)" name="inlierpp_uplink_bits" type="int" value="$(arg inlierpp_uplink_bits)"/>
     <param if="$(eval inlier_ground_plane != 'ransac')" name="inlier/ground_plane" value="$(arg inlier_ground_plane)"/>
+    <!-- measured: the drone's height is measured per keyframe (no constant platform height) -->
+    <param if="$(eval inlier_ground_plane == 'measured')" name="inlier/measured_per_keyframe" type="bool" value="$(eval platform == 'drone')"/>
     <rosparam if="$(eval inlier_ground_plane != 'ransac')" command="load" ns="platform_navigation"
               file="$(find skid_hardware)/config/navigation/$(arg platform).yaml"/>
     <!-- Livox: SOLiD gets the sensor's vertical FOV (Mid-360 is mounted upside down) and 64 elevation bins. -->

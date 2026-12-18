@@ -11,6 +11,9 @@
 //   level_scan  the level plane at the height the scan itself gives: where the encoder's RANSAC plane lies under
 //            the sensor. For a platform without a fixed height above the ground (a flying drone); the encoder's
 //            own plane is kept when that plane is more than max_tilt_deg off the vertical (no ground seen).
+//   measured the level plane at the height measured from the robot's own scans (inlier_measured_ground.hpp): ground
+//            robots the median of their measured heights (the platform height until the first, and for 3 s), the
+//            drone per keyframe with level_scan as its last fallback. The adapter runs it; choose() is not used.
 //   guarded  the encoder's RANSAC plane where it is plausible -- within max_tilt_deg of the vertical and the
 //            sensor within height_band_m of its platform height above it -- and the level plane otherwise.
 //            A plausible keyframe is encoded exactly as with ransac (RansacPlane is seeded per call).
@@ -30,7 +33,7 @@
 
 namespace skid_keyframe::ground {
 
-enum class Mode { kRansac, kLevel, kAttitude, kLevelScan, kGuarded };
+enum class Mode { kRansac, kLevel, kAttitude, kLevelScan, kGuarded, kMeasured };
 
 struct Setting {
   Mode mode{Mode::kRansac};
@@ -45,7 +48,8 @@ inline Mode mode(const std::string& name) {
   if(name=="attitude")return Mode::kAttitude;
   if(name=="level_scan")return Mode::kLevelScan;
   if(name=="guarded")return Mode::kGuarded;
-  throw std::runtime_error("inlier/ground_plane must be ransac, level, attitude, level_scan or guarded");
+  if(name=="measured")return Mode::kMeasured;
+  throw std::runtime_error("inlier/ground_plane must be ransac, level, attitude, level_scan, guarded or measured");
 }
 
 inline void check(const Setting& s) {

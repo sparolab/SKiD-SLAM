@@ -8,7 +8,8 @@
       coop_node               (skid_coop, SKID_COOP_CBBA=on) the region agreement after the merge
     The adapter arguments are the source stack's pipeline.launch ones (8cd9999) for its "ours" condition
     (merge server commergepp_inlier): descriptor inlier, SKID_COMMERGEPP_BITS residual bits (default 4), ground
-    plane SKID_INLIER_GROUND (default level; a drone uses level_scan where the ground robots use level), keyframe
+    plane SKID_INLIER_GROUND (default level; a drone uses level_scan where the ground robots use level; measured = the
+    ground height measured from each robot's own scans, every platform, MEASURED_GROUND_PLAN.md), keyframe
     dump under <log_dir>/keyframes with SKID_KEYFRAME_DUMP=on.
   -->
   <arg name="robot"/>
@@ -25,7 +26,7 @@
 
   <arg name="platform" value="$(eval optenv('SKID_R%s_PLATFORM' % arg('index'), 'scout'))"/>
   <arg name="aerial" value="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
-  <arg name="inlier_ground" value="$(eval {'ransac': 'ransac', 'level': 'level', 'attitude': 'attitude', 'guarded': 'guarded'}[optenv('SKID_INLIER_GROUND', 'level')])"/>
+  <arg name="inlier_ground" value="$(eval {'ransac': 'ransac', 'level': 'level', 'attitude': 'attitude', 'guarded': 'guarded', 'measured': 'measured'}[optenv('SKID_INLIER_GROUND', 'level')])"/>
 
   <include file="$(find skid_keyframe)/launch/adapter.launch">
     <arg name="robot" value="$(arg robot)"/>
@@ -33,7 +34,7 @@
     <arg name="descriptor" value="inlier"/>
     <arg name="inlierpp_uplink_bits" value="$(eval int(optenv('SKID_COMMERGEPP_BITS', '4')))"/>
     <arg name="platform" value="$(arg platform)"/>
-    <arg name="inlier_ground_plane" value="$(eval ('level_scan' if arg('inlier_ground') == 'level' else 'ransac') if arg('platform') == 'drone' else arg('inlier_ground'))"/>
+    <arg name="inlier_ground_plane" value="$(eval ('level_scan' if arg('inlier_ground') == 'level' else ('measured' if arg('inlier_ground') == 'measured' else 'ransac')) if arg('platform') == 'drone' else arg('inlier_ground'))"/>
     <arg name="keyframe_dump_dir" value="$(eval arg('log_dir') + '/keyframes' if optenv('SKID_KEYFRAME_DUMP', 'off') == 'on' else '')"/>
     <arg name="lidar_type" value="$(eval 'mid360' if arg('aerial') else optenv('SKID_R%s_LIDAR' % arg('index'), 'os1'))"/>
     <arg name="lasers" value="$(eval optenv('SKID_R%s_LASERS' % arg('index'), '64'))"/>
