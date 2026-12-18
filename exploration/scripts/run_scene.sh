@@ -182,6 +182,10 @@
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
 #                            or the planner's configured v_max
 # SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (scene default)
+# SKID_GEOFENCE_CLEAR_START=true  GBPlanner 3 / CUTE with SKID_NAV=art: an edge from the robot's own position may leave a
+#                            geofence area (an untraversable area the bridge reported) that its start box already
+#                            touches; other edges still respect the area, and it stays (default false = the behaviour
+#                            before; patches/after_cute/geofence_root_exit.patch)
 # SKID_GB_WAY_BACK=all|art    GBPlanner 3 / CUTE ground robots: the way back along the robot's own track when a stall
 #                            restart brings no way on (gbplanner_robot_bridge.py, class WayBack) for every ground robot,
 #                            also without ART navigation (default all; art = the behaviour before: ART navigation only)
@@ -373,6 +377,10 @@ case "${SKID_GB_COOP:-off}" in
       *) echo 'SKID_COOP_SPEED must be achieved or configured.' >&2; exit 2 ;;
     esac ;;
   *) echo 'SKID_GB_COOP must be off, on or release.' >&2; exit 2 ;;
+esac
+case "${SKID_GEOFENCE_CLEAR_START:=false}" in
+  true|false) export SKID_GEOFENCE_CLEAR_START ;;
+  *) echo 'SKID_GEOFENCE_CLEAR_START must be true or false.' >&2; exit 2 ;;
 esac
 case "${SKID_GB_WAY_BACK:=all}" in
   all|art) export SKID_GB_WAY_BACK ;;

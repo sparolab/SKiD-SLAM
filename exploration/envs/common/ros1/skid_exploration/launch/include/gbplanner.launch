@@ -101,6 +101,12 @@
          with the geofence check on; the three areas of the SMB configuration (around its start) are not loaded. -->
     <param if="$(arg art)" name="PlanningParams/geofence_checking_enable" value="true"/>
     <rosparam if="$(arg art)" param="GeofenceParams/AreaList">[]</rosparam>
+    <!-- SKID_GEOFENCE_CLEAR_START (default false = the behaviour before): an edge from the robot's own position (the
+         root of the local graph) is not checked against the areas that already touch its robot box; every other
+         edge, and every sampled vertex, still is, and the areas stay (patches/after_cute/geofence_root_exit.patch).
+         Hexplore run uQEneN: an area reported 1.1 m away, the robot then walked to 0.42 m of it, and every edge
+         from the root failed for 380 s. -->
+    <param if="$(arg art)" name="PlanningParams/geofence_clear_start" type="bool" value="$(optenv SKID_GEOFENCE_CLEAR_START false)"/>
     <param unless="$(arg visualize)" name="update_mesh_every_n_sec" value="0.0"/>
     <remap from="odometry" to="gbplanner/odometry"/>
     <remap unless="$(arg mask_teammates)" from="pointcloud" to="sensor_scan"/>

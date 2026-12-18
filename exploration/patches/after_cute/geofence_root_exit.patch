@@ -1,0 +1,290 @@
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index b92d2dd..4fc30b5 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -1009,12 +1009,18 @@ void Rrg::expandGraph(std::shared_ptr<GraphManager> graph_manager,
+   Eigen::Vector3d end_pos =
+       origin + robot_params_.center_offset + direction + overshoot_vec;
+ 
++  // geofence_clear_start: an edge from the root of the local graph (start_pos is the root box centre, no overshoot)
++  // is not checked against the geofences that already touch the start box (GeofenceManager::getEdgeStatus).
++  const Eigen::Vector2d root_box_center(start_pos[0], start_pos[1]);
++  const bool from_root = graph_manager == local_graph_ && nearest_vertex->id == 0;
+   if (planning_params_.geofence_checking_enable &&
+       (GeofenceManager::CoordinateStatus::kViolated ==
+-       geofence_manager_->getPathStatus(
++       geofence_manager_->getEdgeStatus(
+            Eigen::Vector2d(start_pos[0], start_pos[1]),
+            Eigen::Vector2d(end_pos[0], end_pos[1]),
+-           Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1])))) {
++           Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1]),
++           from_root ? &root_box_center : nullptr,
++           planning_params_.geofence_clear_start))) {
+     rep.status = ExpandGraphStatus::kErrorGeofenceViolated;
+     return;
+   }
+@@ -1092,12 +1098,17 @@ void Rrg::expandGraph(std::shared_ptr<GraphManager> graph_manager,
+           if (nearest_vertices[i]->id != 0) p_end = p_end + p_overshoot;
+ 
+           bool geofence_pass = true;
++          // geofence_clear_start: an edge to the root of the local graph (p_end is the root box centre) as above
++          const Eigen::Vector2d root_box_center(p_end[0], p_end[1]);
++          const bool to_root = graph_manager == local_graph_ && nearest_vertices[i]->id == 0;
+           if (planning_params_.geofence_checking_enable &&
+               (GeofenceManager::CoordinateStatus::kViolated ==
+-               geofence_manager_->getPathStatus(
++               geofence_manager_->getEdgeStatus(
+                    Eigen::Vector2d(p_start[0], p_start[1]),
+                    Eigen::Vector2d(p_end[0], p_end[1]),
+-                   Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1])))) {
++                   Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1]),
++                   to_root ? &root_box_center : nullptr,
++                   planning_params_.geofence_clear_start))) {
+             geofence_pass = false;
+           }
+ 
+@@ -1274,12 +1285,18 @@ void Rrg::expandGraph(std::shared_ptr<GraphManager> graph_manager,
+   if (nearest_vertex->id != 0) start_pos = start_pos - overshoot_vec;
+   Eigen::Vector3d end_pos =
+       origin + robot_params_.center_offset + direction + overshoot_vec;
++  // geofence_clear_start: an edge from the root of the local graph (start_pos is the root box centre, no overshoot)
++  // is not checked against the geofences that already touch the start box (GeofenceManager::getEdgeStatus).
++  const Eigen::Vector2d root_box_center(start_pos[0], start_pos[1]);
++  const bool from_root = graph_manager == local_graph_ && nearest_vertex->id == 0;
+   if (planning_params_.geofence_checking_enable &&
+       (GeofenceManager::CoordinateStatus::kViolated ==
+-       geofence_manager_->getPathStatus(
++       geofence_manager_->getEdgeStatus(
+            Eigen::Vector2d(start_pos[0], start_pos[1]),
+            Eigen::Vector2d(end_pos[0], end_pos[1]),
+-           Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1])))) {
++           Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1]),
++           from_root ? &root_box_center : nullptr,
++           planning_params_.geofence_clear_start))) {
+     rep.status = ExpandGraphStatus::kErrorGeofenceViolated;
+     return;
+   }
+@@ -1384,12 +1401,17 @@ void Rrg::expandGraph(std::shared_ptr<GraphManager> graph_manager,
+           if (nearest_vertices[i]->id != 0) p_end = p_end + p_overshoot;
+ 
+           bool geofence_pass = true;
++          // geofence_clear_start: an edge to the root of the local graph (p_end is the root box centre) as above
++          const Eigen::Vector2d root_box_center(p_end[0], p_end[1]);
++          const bool to_root = graph_manager == local_graph_ && nearest_vertices[i]->id == 0;
+           if (planning_params_.geofence_checking_enable &&
+               (GeofenceManager::CoordinateStatus::kViolated ==
+-               geofence_manager_->getPathStatus(
++               geofence_manager_->getEdgeStatus(
+                    Eigen::Vector2d(p_start[0], p_start[1]),
+                    Eigen::Vector2d(p_end[0], p_end[1]),
+-                   Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1])))) {
++                   Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1]),
++                   to_root ? &root_box_center : nullptr,
++                   planning_params_.geofence_clear_start))) {
+             geofence_pass = false;
+           }
+ 
+diff --git a/planner_common/CMakeLists.txt b/planner_common/CMakeLists.txt
+index b5a7f89..34164bc 100644
+--- a/planner_common/CMakeLists.txt
++++ b/planner_common/CMakeLists.txt
+@@ -19,5 +19,13 @@ cs_add_library(${PROJECT_NAME}
+   src/geofence_manager.cpp
+ )
+ 
++if(CATKIN_ENABLE_TESTING)
++  # GeofenceManager::getEdgeStatus (PlanningParams/geofence_clear_start), geometry of run uQEneN.
++  catkin_add_gtest(test_geofence_root_exit test/test_geofence_root_exit.cpp)
++  if(TARGET test_geofence_root_exit)
++    target_link_libraries(test_geofence_root_exit ${PROJECT_NAME} ${catkin_LIBRARIES})
++  endif()
++endif()
++
+ cs_install()
+ cs_export(LIBRARIES)
+\ No newline at end of file
+diff --git a/planner_common/include/planner_common/geofence_manager.h b/planner_common/include/planner_common/geofence_manager.h
+index 15f22d3..3e3d39b 100644
+--- a/planner_common/include/planner_common/geofence_manager.h
++++ b/planner_common/include/planner_common/geofence_manager.h
+@@ -102,10 +102,25 @@ class GeofenceManager {
+   CoordinateStatus getPathStatus(const Eigen::Vector2d& start,
+                                  const Eigen::Vector2d& end,
+                                  const Eigen::Vector2d& box_size) const;
++  // getPathStatus for an edge of the planner's graph. root_center: the centre of the robot box at the root vertex
++  // when the root is one end of the edge, else nullptr. With exempt_root (PlanningParams/geofence_clear_start), the
++  // areas that already intersect that box are not checked for this edge: a robot may always leave a geofence its own
++  // start box touches (an untraversable area reported while the robot stood farther away, run uQEneN: every edge
++  // from the root failed for 380 s). Other edges, and the areas clear of the start box, are checked as before.
++  CoordinateStatus getEdgeStatus(const Eigen::Vector2d& start,
++                                 const Eigen::Vector2d& end,
++                                 const Eigen::Vector2d& box_size,
++                                 const Eigen::Vector2d* root_center,
++                                 bool exempt_root) const;
+   int generateNewID() { return geofence_id_num_++; }
+   bool loadParams(std::string ns);
+ 
+  private:
++  // getPathStatus; with exempt_center, areas that intersect the box_size box there are skipped.
++  CoordinateStatus pathStatus(const Eigen::Vector2d& start,
++                              const Eigen::Vector2d& end,
++                              const Eigen::Vector2d& box_size,
++                              const Eigen::Vector2d* exempt_center) const;
+   std::vector<GeofenceArea> geofence_list_;
+   std::vector<BoundedSpaceParams> geofence_3d_list_;
+ 
+diff --git a/planner_common/include/planner_common/params.h b/planner_common/include/planner_common/params.h
+index 5374605..e96ffcd 100644
+--- a/planner_common/include/planner_common/params.h
++++ b/planner_common/include/planner_common/params.h
+@@ -289,6 +289,10 @@ struct PlanningParams {
+   double nearest_range_max;
+   bool use_current_state;
+   bool geofence_checking_enable;
++  // SKID_GEOFENCE_CLEAR_START (false = as before): an edge with the root vertex at one end is not checked against
++  // geofences that already intersect the robot box at the root. A robot may always leave a geofence its own start
++  // box touches; every other edge still respects it, and the geofence stays.
++  bool geofence_clear_start;
+   // Ground robot specific
+   double max_ground_height;
+   double robot_height;
+diff --git a/planner_common/src/geofence_manager.cpp b/planner_common/src/geofence_manager.cpp
+index ea7748b..229ce53 100644
+--- a/planner_common/src/geofence_manager.cpp
++++ b/planner_common/src/geofence_manager.cpp
+@@ -190,6 +190,21 @@ GeofenceManager::CoordinateStatus GeofenceManager::getBoxStatus(
+ GeofenceManager::CoordinateStatus GeofenceManager::getPathStatus(
+     const Eigen::Vector2d& start, const Eigen::Vector2d& end,
+     const Eigen::Vector2d& box_size) const {
++  return pathStatus(start, end, box_size, nullptr);
++}
++
++GeofenceManager::CoordinateStatus GeofenceManager::getEdgeStatus(
++    const Eigen::Vector2d& start, const Eigen::Vector2d& end,
++    const Eigen::Vector2d& box_size, const Eigen::Vector2d* root_center,
++    bool exempt_root) const {
++  return pathStatus(start, end, box_size,
++                    exempt_root ? root_center : nullptr);
++}
++
++GeofenceManager::CoordinateStatus GeofenceManager::pathStatus(
++    const Eigen::Vector2d& start, const Eigen::Vector2d& end,
++    const Eigen::Vector2d& box_size,
++    const Eigen::Vector2d* exempt_center) const {
+   if (geofence_list_.empty()) return CoordinateStatus::kOK;
+ 
+   // Form a polygon along the path.
+@@ -270,6 +285,9 @@ GeofenceManager::CoordinateStatus GeofenceManager::getPathStatus(
+   // Compare a rectange and a convex shape.
+   CoordinateStatus status = CoordinateStatus::kOK;
+   for (auto& p : geofence_list_) {
++    if (exempt_center &&
++        p.polygon.doIntersectWithRectangle(*exempt_center, box_size))
++      continue;  // already touches the robot's start box: may be left
+     if (p.polygon.doIntersect(path_polygon)) {
+       status = CoordinateStatus::kViolated;
+       break;
+diff --git a/planner_common/src/params.cpp b/planner_common/src/params.cpp
+index 909f08f..e4cfd6a 100644
+--- a/planner_common/src/params.cpp
++++ b/planner_common/src/params.cpp
+@@ -1111,6 +1111,12 @@ bool PlanningParams::loadParams(std::string ns) {
+     ROSPARAM_WARN(param_name, "False");
+   }
+ 
++  param_name = ns + "/geofence_clear_start";
++  if (!ros::param::get(param_name, geofence_clear_start)) {
++    geofence_clear_start = false;
++    ROSPARAM_WARN(param_name, "False");
++  }
++
+   param_name = ns + "/time_budget_limit";
+   if (!ros::param::get(param_name, time_budget_limit)) {
+     time_budget_limit = std::numeric_limits<double>::max();
+diff --git a/planner_common/test/test_geofence_root_exit.cpp b/planner_common/test/test_geofence_root_exit.cpp
+new file mode 100644
+index 0000000..6489a36
+--- /dev/null
++++ b/planner_common/test/test_geofence_root_exit.cpp
+@@ -0,0 +1,81 @@
++// Unit test of GeofenceManager::getEdgeStatus (PlanningParams/geofence_clear_start, SKID_GEOFENCE_CLEAR_START).
++// Geometry of run uQEneN (Hexplore, ours, seed 105): the ANYmal C's robot box (RobotParams size 1.3 m + size_extension
++// 0.2 m, a square without yaw), the untraversable area its bridge reported at 451.2 s for a refused waypoint, and the
++// robot at 482.7 s, 0.42 m from that area: GBPlanner formed "a graph with [1] vertices and [0] edges" until 864 s.
++#include "planner_common/geofence_manager.h"
++
++#include <cmath>
++#include <vector>
++#include <gtest/gtest.h>
++
++namespace {
++const Eigen::Vector2d kBox(1.5, 1.5);
++const Eigen::Vector2d kRoot482(20.675, 36.613);   // robot at 482.7 s (map frame)
++const Eigen::Vector2d kRoot452(20.335, 38.030);   // robot at 452.6 s (240 vertices)
++
++GeofenceManager ReportedArea() {
++  GeofenceManager gm;
++  // refused_goal_reported, 451.2 s
++  Polygon2d diamond(std::vector<Eigen::Vector2d>{{21.37, 37.50}, {21.77, 37.11}, {21.27, 36.61}, {20.88, 37.01}});
++  gm.addGeofenceArea(diamond);
++  return gm;
++}
++
++// Edges from the root as expandGraph forms them (start = root box centre, no overshoot; edge_overshoot 0.0 in the
++// ANYmal C config): 72 headings x lengths 0.5 .. 3.0 m. Returns how many pass the geofence check.
++int RootEdgesPassing(const GeofenceManager& gm, const Eigen::Vector2d& root, bool exempt) {
++  int passing = 0;
++  for (int k = 0; k < 72; ++k) {
++    const double a = 2 * M_PI * k / 72;
++    for (double len = 0.5; len <= 3.0 + 1e-9; len += 0.5) {
++      const Eigen::Vector2d end = root + len * Eigen::Vector2d(std::cos(a), std::sin(a));
++      if (gm.getEdgeStatus(root, end, kBox, &root, exempt) == GeofenceManager::CoordinateStatus::kOK) ++passing;
++    }
++  }
++  return passing;
++}
++}  // namespace
++
++TEST(GeofenceRootExit, StartBoxTouchesTheReportedArea) {
++  const GeofenceManager gm = ReportedArea();
++  EXPECT_EQ(gm.getBoxStatus(kRoot452, kBox), GeofenceManager::CoordinateStatus::kOK);
++  EXPECT_EQ(gm.getBoxStatus(kRoot482, kBox), GeofenceManager::CoordinateStatus::kViolated);
++}
++
++TEST(GeofenceRootExit, NoEdgeFromTheRootWithoutTheOption) {
++  const GeofenceManager gm = ReportedArea();
++  EXPECT_EQ(RootEdgesPassing(gm, kRoot482, false), 0);
++  // as getPathStatus (the behaviour before)
++  const Eigen::Vector2d away = kRoot482 + Eigen::Vector2d(-2.0, 0.0);
++  EXPECT_EQ(gm.getEdgeStatus(kRoot482, away, kBox, &kRoot482, false), gm.getPathStatus(kRoot482, away, kBox));
++}
++
++TEST(GeofenceRootExit, EdgesFromTheRootWithTheOption) {
++  const GeofenceManager gm = ReportedArea();
++  EXPECT_GT(RootEdgesPassing(gm, kRoot482, true), 0);
++  // straight away from the area (west)
++  EXPECT_EQ(gm.getEdgeStatus(kRoot482, kRoot482 + Eigen::Vector2d(-2.0, 0.0), kBox, &kRoot482, true),
++            GeofenceManager::CoordinateStatus::kOK);
++}
++
++TEST(GeofenceRootExit, OtherEdgesStillRespectTheArea) {
++  const GeofenceManager gm = ReportedArea();
++  // an edge between two vertices whose boxes are clear of the area, straight through it
++  const Eigen::Vector2d north(21.30, 39.00), south(21.30, 35.00);
++  ASSERT_EQ(gm.getBoxStatus(north, kBox), GeofenceManager::CoordinateStatus::kOK);
++  ASSERT_EQ(gm.getBoxStatus(south, kBox), GeofenceManager::CoordinateStatus::kOK);
++  EXPECT_EQ(gm.getEdgeStatus(north, south, kBox, nullptr, true), GeofenceManager::CoordinateStatus::kViolated);
++  EXPECT_EQ(gm.getEdgeStatus(north, south, kBox, nullptr, false), GeofenceManager::CoordinateStatus::kViolated);
++  // and the area stays: a vertex sampled in it is still rejected (sampleVertex: getBoxStatus)
++  EXPECT_EQ(gm.getBoxStatus(Eigen::Vector2d(21.32, 37.06), kBox), GeofenceManager::CoordinateStatus::kViolated);
++}
++
++TEST(GeofenceRootExit, OnlyAreasTouchingTheStartBoxAreExempt) {
++  GeofenceManager gm = ReportedArea();
++  // a second area 3 m south of the robot, clear of its start box
++  Polygon2d far(std::vector<Eigen::Vector2d>{{20.2, 34.0}, {21.2, 34.0}, {21.2, 33.0}, {20.2, 33.0}});
++  gm.addGeofenceArea(far);
++  ASSERT_FALSE(far.doIntersectWithRectangle(kRoot482, kBox));
++  const Eigen::Vector2d south = kRoot482 + Eigen::Vector2d(0.0, -4.0);
++  EXPECT_EQ(gm.getEdgeStatus(kRoot482, south, kBox, &kRoot482, true), GeofenceManager::CoordinateStatus::kViolated);
++}
