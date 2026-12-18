@@ -186,6 +186,7 @@ int main(int argc, char** argv)
     P.meet_timebox = on("SKID_MEET_TIMEBOX");
     P.meet_refill = on("SKID_MEET_REFILL");
     P.meet_window = on("SKID_MEET_WINDOW");
+    P.meet_copresence = on("SKID_MEET_COPRESENCE");
     P.meet_near = on("SKID_MEET_NEAR");
     // coop-fixes switches, as the launch sets them (defaults off = as before)
     if (const char* e = std::getenv("SKID_COOP_AIR_BAND")) P.air_band_top_m = std::string(e) == "on" ? 5.0 : 0.0;

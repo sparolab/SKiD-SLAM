@@ -175,6 +175,7 @@ public:
         P_.meet_timebox = pn_.param("meet_timebox", false);
         P_.meet_refill = pn_.param("meet_refill", false);
         P_.meet_window = pn_.param("meet_window", false);
+        P_.meet_copresence = pn_.param("meet_copresence", false);  // SKID_MEET_COPRESENCE
         P_.meet_near = pn_.param("meet_near", false);
         steer_ = Steer(P_);
         idle_ = IdleRound(P_);
@@ -258,6 +259,7 @@ public:
                          ",\"meet_timebox\":" + (P_.meet_timebox ? "true" : "false") +
                          ",\"meet_refill\":" + (P_.meet_refill ? "true" : "false") +
                          ",\"meet_window\":" + (P_.meet_window ? "true" : "false") +
+                         ",\"meet_copresence\":" + (P_.meet_copresence ? "true" : "false") +
                          ",\"meet_window_s\":" + num(P_.meet_window_s) +
                          ",\"meet_near\":" + (P_.meet_near ? "true" : "false") + "}");
     }
@@ -698,7 +700,7 @@ private:
             in.t_meet = meet_->record().t_meet;
             in.meet_way_m = wayToP(&in.meet_ahead);
             in.no_region_s = t ? 0.0 : now - last_target_t_;
-            if (in.meet_gather && wait_p_) {
+            if (in.meet_gather && wait_p_ && !P_.meet_copresence) {  // copresence: no wait excursions
                 std::set<std::string> unheard(mates_.begin(), mates_.end());
                 for (const auto& m : meet_->inRange(now)) unheard.erase(m);
                 const auto w = wait_p_->Step(now, pos_.x(), pos_.y(), pos_.z(), true, unheard);

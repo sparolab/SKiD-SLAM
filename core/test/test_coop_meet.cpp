@@ -907,3 +907,67 @@ TEST(CoopMeetNear, OffByDefault)
     EXPECT_FALSE(p.meet_near);
     EXPECT_EQ(p.meet_near_n, 2);
 }
+
+// ---- meeting co-presence (SKID_MEET_COPRESENCE, run12_plan row 20) -----------------------------------------------
+
+namespace {
+// The team meets at P = (20, 0) (meeting 1), all arrive early; then robot1 wanders 12 m off while the next meeting is
+// agreed. Returns the epoch robot2 holds when robot1 is still away, and after robot1 is back at P.
+std::pair<std::uint32_t, std::uint32_t> wanderWhileAgreeing(bool copresence, std::string* how_after)
+{
+    Team T;
+    T.P.meet_copresence = copresence;
+    T.candidates = {{20, 0, 0}};
+    T.make();
+    T.run(0, 20);
+    const MeetRecord first = T.m["robot1"]->record();
+    T.pos = {{"robot1", {20, 0, 0}}, {"robot2", {21, 0, 0}}, {"robot3", {20, 1, 0}}};
+    T.candidates = {{60, 0, 0}};
+    const double t0 = first.t_meet - 100;
+    T.run(t0, t0 + 2);                                 // all arrive: gathering
+    T.pos["robot1"] = {32, 0, 0};                      // 12 m off: beyond near_region_m, within match_radius_m
+    T.run(t0 + 2, t0 + T.P.meet_stand_s + 20);
+    const std::uint32_t away = T.m["robot2"]->record().epoch;
+    T.pos["robot1"] = {20, 0, 0};                      // and comes back
+    T.run(t0 + T.P.meet_stand_s + 20, t0 + T.P.meet_stand_s + 40);
+    if (how_after) *how_after = T.m["robot2"]->record().how;
+    EXPECT_TRUE(T.sameMeeting());
+    return {away, T.m["robot2"]->record().epoch};
+}
+}  // namespace
+
+TEST(CoopMeetCopresence, NoPartWhileARobotIsAwayFromP)
+{
+    std::string how;
+    const auto [away, back] = wanderWhileAgreeing(true, &how);
+    EXPECT_EQ(away, 1u) << "the team must not part while robot1 is 12 m from P";
+    EXPECT_EQ(back, 2u) << "parts once every robot is at P at the same time";
+    EXPECT_EQ(how, "full_ack");
+}
+
+TEST(CoopMeetCopresence, OffPartsWithARobotAway)
+{
+    const auto [away, back] = wanderWhileAgreeing(false, nullptr);
+    EXPECT_EQ(away, 2u) << "old behaviour: acknowledgements are message-only";
+    EXPECT_EQ(back, 2u);
+}
+
+TEST(CoopMeetCopresence, GatherPullsBackBeyondNearRegionNotMatchRadius)
+{
+    Params P = meetParams();
+    P.meet_window = true;
+    P.meet_copresence = true;
+    Steer s(P);
+    SteerInput in = apartIn(1000, 12.0, 1100);   // way to P 12 m: beyond near_region_m (10), within match_radius_m (15)
+    in.meet_apart = false;
+    in.meet_gather = true;
+    in.assigned = false;                        // nothing to yield to: the meeting owns the robot
+    in.key.clear();
+    in.meet_ahead = {5, 5};
+    const SteerOutput o = s.step(in);
+    EXPECT_TRUE(o.target);
+    EXPECT_TRUE(hasEvent(o, "gather_pull_back"));
+    P.meet_copresence = false;
+    Steer s2(P);
+    EXPECT_FALSE(hasEvent(s2.step(in), "gather_pull_back")) << "off: only beyond match_radius_m";
+}

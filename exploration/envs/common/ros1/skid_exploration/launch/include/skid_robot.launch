@@ -122,6 +122,7 @@
     <param name="meet_timebox" value="$(eval optenv('SKID_MEET_TIMEBOX', 'off') == 'on')"/>
     <param name="meet_refill" value="$(eval optenv('SKID_MEET_REFILL', 'off') == 'on')"/>
     <param name="meet_window" value="$(eval optenv('SKID_MEET_WINDOW', 'off') == 'on')"/>
+    <param name="meet_copresence" value="$(eval optenv('SKID_MEET_COPRESENCE', 'off') == 'on')"/>
     <!-- SKID_MEET_NEAR      R5 the next meeting's candidates always include the 2 region centres nearest to P -->
     <param name="meet_near" value="$(eval optenv('SKID_MEET_NEAR', 'off') == 'on')"/>
   </node>

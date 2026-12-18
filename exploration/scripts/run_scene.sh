@@ -72,7 +72,7 @@
 #             robot (one HF per ROS master), exits 2. GTSAM 4.3 is loaded by the HF process only (hf_node.sh sets
 #             LD_LIBRARY_PATH; only .so files are mounted, no headers), never by the sim or its build. SKID_HF_OUTPUT=opt
 #             (default: HF's real-time smoother) | est; SKID_HF_IMU_TOPIC (default the gated /robot2/fastlio/imu)
-# SKID_MEET_WAYS_ONLY / SKID_MEET_TIMEBOX / SKID_MEET_REFILL / SKID_MEET_WINDOW / SKID_MEET_NEAR=on|off  (default off; need
+# SKID_MEET_WAYS_ONLY / SKID_MEET_TIMEBOX / SKID_MEET_REFILL / SKID_MEET_WINDOW / SKID_MEET_NEAR / SKID_MEET_COPRESENCE=on|off  (default off; need
 #                    SKID_MEET=periodic) meeting rules R1-R4 (core params.hpp): R1 bundle feasibility by ways only (no
 #                    predicted mapping time); R2 go to P only at the latest departure; R3 no assignment with time left
 #                    starts a round; R4 arrival counts from t_meet - 60 s, a gathering robot far from P is steered back;
@@ -527,7 +527,7 @@ case "${SKID_MEET:=off}" in
   *) echo 'SKID_MEET must be off or periodic.' >&2; exit 2 ;;
 esac
 # meeting rules R1-R4 (on|off, default off; need SKID_MEET=periodic)
-for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR; do
+for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE; do
   val="${!v:-off}"
   case "$val" in
     off) export "$v=off" ;;

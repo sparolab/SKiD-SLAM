@@ -72,7 +72,8 @@ SteerOutput Steer::step(const SteerInput& in)
         }
         go_p_ = go_due_ = false;
         if (in.meet_goal) { o.target = true; o.target_xy = in.meet_goal_xy; }
-        else if (P_.meet_window && std::isfinite(in.meet_way_m) && in.meet_way_m > P_.match_radius_m) {
+        else if (P_.meet_window && std::isfinite(in.meet_way_m) &&
+                 in.meet_way_m > (P_.meet_copresence ? P_.near_region_m : P_.match_radius_m)) {
             // R4: gathering but wandered off (the planner's own steps): back toward P, not out of the gathering
             o.target = true;
             o.target_xy = in.meet_ahead;

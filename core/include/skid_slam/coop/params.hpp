@@ -144,6 +144,12 @@ struct Params
     bool meet_refill = false;
     double meet_refill_period_s = 30.0;
     bool meet_window = false;
+    // meeting co-presence (SKID_MEET_COPRESENCE, run12_plan row 20; default off): a gathered robot acknowledges the
+    // next meeting (the proposer too) only while within near_region_m of P, and the team parts only when every robot's
+    // acknowledgement is at most meet_copresence_s old (3 ACK periods), i.e. all are at P at the same time; while
+    // gathering there are no wait excursions and a robot beyond near_region_m (not match_radius_m) is pulled back to P.
+    bool meet_copresence = false;
+    double meet_copresence_s = 3.0;
     double meet_window_s = 60.0;       // = meet_margin_s: a robot that leaves at its latest departure arrives then
     // R5 meet_near (SKID_MEET_NEAR): the candidates for the next meeting always include the meet_near_n region centres
     //    nearest to the current P (at least match_radius_m from it), past the surface-median filter and the 8-nearest

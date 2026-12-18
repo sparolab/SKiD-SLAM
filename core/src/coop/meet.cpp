@@ -154,6 +154,7 @@ void Meeting::receive(const MeetMsg& m, double now)
     case MeetMsg::kCommit: {
         if (m.points.size() != 1) break;
         acks_[m.hash].insert(m.sender);  // the proposer's COMMIT is its acknowledgement
+        if (!P_.meet_copresence) ack_t_[m.hash][m.sender] = now;
         if (have_commit_ && commit_.hash == m.hash) break;
         Eigen::Matrix4d T = Eigen::Matrix4d::Identity();
         if (m.frame != name_ && !hooks_.frame(m.frame, T)) {
@@ -174,6 +175,7 @@ void Meeting::receive(const MeetMsg& m, double now)
     }
     case MeetMsg::kAck:
         acks_[m.hash].insert(m.sender);
+        ack_t_[m.hash][m.sender] = now;
         break;
     default:
         break;
@@ -356,7 +358,11 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
             event("cost", e.str());
         }
     }
-    if (have_commit_ && commit_.sender != name_ && now - last_ack_ >= 1.0) {
+    // meet_copresence: this robot is at P (the meeting being held; meeting 0, the start rendezvous, is not gated)
+    const bool here = !P_.meet_copresence || !rec_.valid() || rec_.epoch == 0 ||
+                      (in.pos.head<2>() - rec_.P.head<2>()).norm() <= P_.near_region_m;
+    if (have_commit_ && P_.meet_copresence && here) ack_t_[commit_.hash][name_] = now;
+    if (have_commit_ && (commit_.sender != name_ || P_.meet_copresence) && here && now - last_ack_ >= 1.0) {
         last_ack_ = now;
         MeetMsg m = msg(MeetMsg::kAck);
         m.hash = commit_.hash;
@@ -369,6 +375,13 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
         bool full = true;
         for (const auto& r : team_)
             if (!a.count(r)) full = false;
+        if (full && P_.meet_copresence && rec_.valid() && rec_.epoch > 0) {  // every robot at P at the same time
+            const auto& at = ack_t_[pending_.hash];
+            for (const auto& r : team_) {
+                const auto i = at.find(r);
+                if (i == at.end() || now - i->second > P_.meet_copresence_s) full = false;
+            }
+        }
         if (full) {
             MeetRecord r = pending_;
             r.how = "full_ack";

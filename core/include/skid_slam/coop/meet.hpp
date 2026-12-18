@@ -163,6 +163,7 @@ private:
     bool have_commit_ = false;
     MeetRecord pending_;                // the COMMIT in this robot's frame
     std::map<std::uint64_t, std::set<std::string>> acks_;
+    std::map<std::uint64_t, std::map<std::string, double>> ack_t_;  // meet_copresence: latest acknowledgement per robot
     double last_ack_ = -1e18, last_cost_ = -1e18;
     bool cost_due_ = false;
     bool cost_heard_ = false;           // gather: a PROPOSE of this meeting was heard
