@@ -6,6 +6,7 @@
     robot's own gated sensor streams from fastlio_cloud_filter; no Gazebo state.
       fastlio  FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1), config/lio/fastlio_<sensor>.yaml, one set per sensor type
       kissicp  KISS-ICP 1.3.0 (kiss_odom.py), LiDAR only; gravity still from the gated IMU
+      kissimu  KISS-IMU online (sparolab/KISS-IMU kiss_imu_ros1, $KISS_IMU_ROOT), LiDAR + IMU, configs/sim/<sensor>.yaml
   -->
   <arg name="robot"/>
   <arg name="backend"/>
@@ -30,6 +31,20 @@
       <param name="sensor" value="$(arg sensor)"/>
       <param name="cloud_topic" value="/$(arg robot)/fastlio/points"/>
       <param name="odometry_topic" value="/$(arg robot)/lio_core/odometry"/>
+    </node>
+  </group>
+  <group if="$(eval arg('backend') == 'kissimu')" ns="lio_core">
+    <node pkg="kiss_imu_ros1" type="kiss_imu_node.py" name="kiss_imu" output="log" required="true">
+      <env name="KISS_IMU_ROOT" value="$(optenv KISS_IMU_ROOT /kiss)"/>
+      <env name="PYTHONPATH" value="$(optenv SKID_KISSIMU_PYTHONPATH /kiss/.pydeps38):$(env PYTHONPATH)"/>
+      <param name="config" value="$(optenv KISS_IMU_ROOT /kiss)/configs/sim/$(arg sensor).yaml"/>
+      <rosparam param="overrides" subst_value="true">$(optenv SKID_KISSIMU_OVERRIDES [])</rosparam>
+      <param name="warmstart_mode" value="$(optenv SKID_KISSIMU_WARMSTART off)"/>
+      <param name="out_dir" value="$(optenv SKID_KISSIMU_OUT )"/>
+      <param name="points_topic" value="/$(arg robot)/fastlio/points"/>
+      <param name="imu_topic" value="/$(arg robot)/fastlio/imu"/>
+      <param name="odom_topic" value="/$(arg robot)/lio_core/odometry"/>
+      <param name="publish_tf" value="false"/>
     </node>
   </group>
   <node ns="fastlio" pkg="skid_exploration" type="lio_odom_adapter.py" name="lio_odom_adapter" output="screen" required="true">

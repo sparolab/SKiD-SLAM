@@ -56,7 +56,7 @@
 #                    now + SKID_MEET_MAX_GAP_S, default 360 s) at each meeting; bundles must be back at P by t_meet.
 #                    Meant with SKID_RELAY_LINK_MODE=rssi; keep SKID_ROBOT_GRAPH_NOISE=marginal to log the transform
 #                    covariance (skid_merge log) for the later uncertainty rule
-# SKID_LIO_BACKEND=gt|fastlio|kissicp  robot odometry (default gt: Gazebo ground truth). fastlio: FAST-LIO on the
+# SKID_LIO_BACKEND=gt|fastlio|kissicp|kissimu  robot odometry (default gt: Gazebo ground truth). fastlio: FAST-LIO on the
 #             robot's LiDAR + IMU; kissicp: KISS-ICP on its LiDAR (needs kiss-icp in SKID_KISS_PYTHONPATH, default
 #             /sspp_ws/pydeps). Same topics/frames for all (skid_exploration/launch/include/lio_backend.launch).
 #             SKID_R1_LIO_BACKEND / _R2_ / _R3_ override it per robot
