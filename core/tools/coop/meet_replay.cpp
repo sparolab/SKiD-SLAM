@@ -521,7 +521,11 @@ int main(int argc, char** argv)
             std::string mode = "idle";
             if (o.owner == SteerOutput::Owner::kMeet) {
                 mode = in.meet_gather ? "at_P" : "to_P";
-                if (!in.meet_gather && o.target) route = to_p;
+                // the steer leaves the last near_region_m to the local planner (no target); the replay has none, so it
+                // keeps driving the planned way until the straight distance (the Meeting's arrival test) is within
+                // 0.8 x near_region_m (else a robot can stop at 10.09 m with a 10.0 m way and miss the meeting)
+                const double d_p = (x.meet->record().P.head<2>() - x.pos.head<2>()).norm();
+                if (!in.meet_gather && (o.target || d_p > 0.8 * P.near_region_m)) route = to_p;
                 if (!in.meet_gather && to_p.empty()) {
                     // no planned way to P from here: back off along its own trail (driven, so passable) until a plan
                     // has a way again (GBPlanner would plan on its own map; the replay has only the region planner)
