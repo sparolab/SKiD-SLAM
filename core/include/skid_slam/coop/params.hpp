@@ -126,6 +126,13 @@ struct Params
     double meet_refill_period_s = 30.0;
     bool meet_window = false;
     double meet_window_s = 60.0;       // = meet_margin_s: a robot that leaves at its latest departure arrives then
+    // R5 meet_near (SKID_MEET_NEAR): the candidates for the next meeting always include the meet_near_n region centres
+    //    nearest to the current P (at least match_radius_m from it), past the surface-median filter and the 8-nearest
+    //    cut. The team stands at P when the proposer proposes, so these are the places the slowest robot can still
+    //    reach in time; without them every kept candidate can be too far and the meeting stays at P (ZyEzh4 189 s:
+    //    3 kept, 62-80 m, ANYmal 0.19 m/s -> "stay").
+    bool meet_near = false;
+    int meet_near_n = 2;
     bool meetOn() const { return meet_mode != "off"; }
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped

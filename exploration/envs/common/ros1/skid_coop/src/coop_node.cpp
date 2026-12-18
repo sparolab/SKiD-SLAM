@@ -170,6 +170,7 @@ public:
         P_.meet_timebox = pn_.param("meet_timebox", false);
         P_.meet_refill = pn_.param("meet_refill", false);
         P_.meet_window = pn_.param("meet_window", false);
+        P_.meet_near = pn_.param("meet_near", false);
         steer_ = Steer(P_);
         idle_ = IdleRound(P_);
         layer_ = TerrainLayer(P_);
@@ -248,7 +249,8 @@ public:
                          ",\"meet_timebox\":" + (P_.meet_timebox ? "true" : "false") +
                          ",\"meet_refill\":" + (P_.meet_refill ? "true" : "false") +
                          ",\"meet_window\":" + (P_.meet_window ? "true" : "false") +
-                         ",\"meet_window_s\":" + num(P_.meet_window_s) + "}");
+                         ",\"meet_window_s\":" + num(P_.meet_window_s) +
+                         ",\"meet_near\":" + (P_.meet_near ? "true" : "false") + "}");
     }
 
 private:
@@ -470,11 +472,14 @@ private:
             return (a - me).norm() < (b - me).norm();
         });
         if (keep.size() > 8) keep.resize(8);
+        // R5 meet_near: add the meet_near_n "far" centres nearest to P (to this robot before the first P), if missing
+        int near_added = 0;
+        if (P_.meet_near) near_added = addNearCandidates(keep, far, have_p ? P : me, P_.meet_near_n);
         std::vector<Eigen::Vector3d> out;
         for (const auto& p : keep) out.emplace_back(p.x(), p.y(), pos_.z());
         std::ostringstream e;
         e << "{\"keys\":" << c.size() << ",\"far\":" << far.size() << ",\"median_surface_cells\":" << median
-          << ",\"kept\":" << out.size() << "}";
+          << ",\"kept\":" << out.size() << ",\"near_added\":" << near_added << "}";
         event("meet_candidates", e.str(), false);
         return out;
     }

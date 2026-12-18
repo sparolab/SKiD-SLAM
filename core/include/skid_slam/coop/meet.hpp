@@ -30,6 +30,7 @@
 // A partial team never commits (the proposer needs every teammate heard), so it always takes the default.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -72,6 +73,23 @@ struct MeetRecord
 };
 
 std::uint64_t meetHash(std::uint32_t epoch, const std::string& frame, const Eigen::Vector3d& P, double t_meet);
+
+// R5 meet_near: appends to keep the n points of pool nearest to ref (xy) that keep does not hold yet; returns how many
+// it added. pool: every candidate centre (already at least match_radius_m from the current P); ref: the current P.
+inline int addNearCandidates(std::vector<Eigen::Vector2d>& keep, std::vector<Eigen::Vector2d> pool,
+                             const Eigen::Vector2d& ref, int n)
+{
+    std::stable_sort(pool.begin(), pool.end(), [&](const Eigen::Vector2d& a, const Eigen::Vector2d& b) {
+        return (a - ref).squaredNorm() < (b - ref).squaredNorm();
+    });
+    int added = 0;
+    for (std::size_t i = 0; i < pool.size() && int(i) < n; ++i) {
+        bool dup = false;
+        for (const auto& k : keep) dup = dup || (k - pool[i]).norm() < 1e-6;
+        if (!dup) { keep.push_back(pool[i]); ++added; }
+    }
+    return added;
+}
 
 class Meeting
 {

@@ -186,6 +186,7 @@ int main(int argc, char** argv)
     P.meet_timebox = on("SKID_MEET_TIMEBOX");
     P.meet_refill = on("SKID_MEET_REFILL");
     P.meet_window = on("SKID_MEET_WINDOW");
+    P.meet_near = on("SKID_MEET_NEAR");
     // coop-fixes switches, as the launch sets them (defaults off = as before)
     if (const char* e = std::getenv("SKID_COOP_AIR_BAND")) P.air_band_top_m = std::string(e) == "on" ? 5.0 : 0.0;
     if (const char* e = std::getenv("SKID_COOP_CONSUMED_CONFIRM")) P.consumed_confirm_plans = std::string(e) == "on" ? 3 : 1;
@@ -283,7 +284,7 @@ int main(int argc, char** argv)
     }
     out << "{\"type\":\"setup\",\"tj\":" << num(tj) << ",\"idle_round\":" << (P.idle_round ? "true" : "false")
         << ",\"rules\":{\"ways_only\":" << P.meet_ways_only << ",\"timebox\":" << P.meet_timebox << ",\"refill\":"
-        << P.meet_refill << ",\"window\":" << P.meet_window << ",\"window_s\":" << num(P.meet_window_s)
+        << P.meet_refill << ",\"window\":" << P.meet_window << ",\"window_s\":" << num(P.meet_window_s) << ",\"near\":" << P.meet_near
         << ",\"refill_period_s\":" << num(P.meet_refill_period_s) << "},\"near_region_m\":" << num(P.near_region_m) << ",\"max_gap_s\":" << num(P.max_gap_s) << ",\"meet_wait_s\":"
         << num(P.meet_wait_s) << ",\"meet_margin_s\":" << num(P.meet_margin_s) << ",\"threshold_dbm\":" << num(threshold)
         << ",\"duration_s\":" << num(duration) << ",\"robots\":[";
@@ -373,7 +374,15 @@ int main(int argc, char** argv)
             std::sort(c.begin(), c.end(), [&](const Eigen::Vector3d& a, const Eigen::Vector3d& b) {
                 return (a - R[r].pos).head<2>().norm() < (b - R[r].pos).head<2>().norm();
             });
+            std::vector<Eigen::Vector2d> pool;
+            for (const auto& p : c) pool.push_back(p.head<2>());
             if (c.size() > 8) c.resize(8);
+            if (P.meet_near && have) {  // R5 as coop_node
+                std::vector<Eigen::Vector2d> keep;
+                for (const auto& p : c) keep.push_back(p.head<2>());
+                addNearCandidates(keep, pool, R[r].meet->record().P.head<2>(), P.meet_near_n);
+                for (std::size_t i = c.size(); i < keep.size(); ++i) c.emplace_back(keep[i].x(), keep[i].y(), R[r].pos.z());
+            }
             return c;
         };
         h.ways = [&, r](const std::vector<Eigen::Vector3d>& pts) {

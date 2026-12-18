@@ -870,3 +870,40 @@ TEST(CoopMeetRules, R4GatheringRobotFarFromPIsSteeredBack)
     in.meet_way_m = 5;  // back within match_radius_m: local planning at P
     EXPECT_FALSE(s.step(in).target);
 }
+
+// R5 meet_near (SKID_MEET_NEAR): ZyEzh4 189 s, every kept candidate was 62-80 m away and the ANYmal (0.19 m/s) could
+// reach none in time, so the meeting stayed at P. The helper adds the centres nearest to P that the cut left out.
+TEST(CoopMeetNear, AddsTheNearestMissingCentresToP)
+{
+    const Eigen::Vector2d P(0, 0);
+    std::vector<Eigen::Vector2d> keep{{60, 0}, {0, 70}, {-80, 0}};
+    const std::vector<Eigen::Vector2d> pool{{60, 0}, {0, 70}, {-80, 0}, {16, 0}, {0, -20}, {30, 30}};
+    EXPECT_EQ(addNearCandidates(keep, pool, P, 2), 2);
+    ASSERT_EQ(keep.size(), 5u);
+    EXPECT_EQ(keep[3], Eigen::Vector2d(16, 0));
+    EXPECT_EQ(keep[4], Eigen::Vector2d(0, -20));
+}
+
+TEST(CoopMeetNear, NoDuplicateWhenTheNearestIsAlreadyKept)
+{
+    std::vector<Eigen::Vector2d> keep{{16, 0}};
+    const std::vector<Eigen::Vector2d> pool{{16, 0}, {0, -20}, {60, 0}};
+    EXPECT_EQ(addNearCandidates(keep, pool, Eigen::Vector2d(0, 0), 2), 1);
+    ASSERT_EQ(keep.size(), 2u);
+    EXPECT_EQ(keep[1], Eigen::Vector2d(0, -20));
+}
+
+TEST(CoopMeetNear, EmptyPoolOrZeroAddsNothing)
+{
+    std::vector<Eigen::Vector2d> keep{{60, 0}};
+    EXPECT_EQ(addNearCandidates(keep, {}, Eigen::Vector2d(0, 0), 2), 0);
+    EXPECT_EQ(addNearCandidates(keep, {{16, 0}}, Eigen::Vector2d(0, 0), 0), 0);
+    EXPECT_EQ(keep.size(), 1u);
+}
+
+TEST(CoopMeetNear, OffByDefault)
+{
+    Params p;
+    EXPECT_FALSE(p.meet_near);
+    EXPECT_EQ(p.meet_near_n, 2);
+}
