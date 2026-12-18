@@ -162,6 +162,9 @@
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
          coop_assign_restart.py), so the next path heads for the new region at once -->
     <param name="restart_on_coop_assign" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
+    <!-- SKID_RSSI_RELEASE_FIX=on|off (default off): restart the planner when GBPlanner asks for it at the whole-team
+         release (gbplanner/rssi_release_abort: its path under way was forced by the RSSI stage) -->
+    <param name="restart_on_rssi_release" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
     <param name="wait_for_start" value="$(arg wait_for_start)"/>
     <param name="log_dir" value="$(arg log_dir)"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>

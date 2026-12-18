@@ -246,6 +246,10 @@
 # SKID_DRONE_MIN_AGL / SKID_DRONE_MAX_AGL  BODY height above observed ground, default 0.8 / 5.0 m
 # SKID_DRONE_GROUND_CAP=on|off  GBPlanner aerial bridge: goals no higher than the ground the lower Mid-360 can
 #                            still measure (3.68 m body AGL), also over unmeasured ground (default off = as before)
+# SKID_RSSI_RELEASE_FIX=on|off  GBPlanner 3 / CUTE with SKID_WHOLE_TEAM_RENDEZVOUS: at the whole-team release the
+#                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
+#                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
+#                            flown to its end; patches/after_cute/rssi_release.patch)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -534,6 +538,10 @@ esac
 case "${SKID_DRONE_GROUND_CAP:=off}" in
   on|off) export SKID_DRONE_GROUND_CAP ;;
   *) echo 'SKID_DRONE_GROUND_CAP must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_RSSI_RELEASE_FIX:=off}" in
+  on|off) export SKID_RSSI_RELEASE_FIX ;;
+  *) echo 'SKID_RSSI_RELEASE_FIX must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;

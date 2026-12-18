@@ -97,7 +97,8 @@ done
 #    coop_team.h; off unless enabled), then gbplanner_ros_aerial.patch, then adaptive_obb_min_points.patch (with
 #    < 3 local surface points the adaptive box keeps the configured box instead of pcl::PCA throwing and failing the
 #    planning call), then geofence_root_exit.patch (PlanningParams/geofence_clear_start: an edge from the robot's own
-#    position may leave a geofence its start box touches). CUTE's setup only knows its own patch, so ours come off
+#    position may leave a geofence its start box touches), then rssi_release.patch (PlanningParams/rssi_release_fix:
+#    the whole-team release ends the RSSI stage in the planner too). CUTE's setup only knows its own patch, so ours come off
 #    before it runs and go on again after it.
 #    A stamp in the fork's git folder records which patch versions are on; if they all match, nothing is touched.
 if [[ "${cute_ros1_after:-0}" == 1 ]]; then
@@ -106,15 +107,19 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb_aerial="$patches/after_cute/gbplanner_ros_aerial.patch"
   gb_obb="$patches/after_cute/adaptive_obb_min_points.patch"
   gb_geo="$patches/after_cute/geofence_root_exit.patch"
-  want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" "$gb_geo" |
-          sha256sum | cut -c1-16)"
+  gb_rel="$patches/after_cute/rssi_release.patch"
+  want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" "$gb_geo" \
+          "$gb_rel" | sha256sum | cut -c1-16)"
   stamp=""
   [[ -d "$gb/ros1" ]] && stamp="$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   if [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
-     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_geo" 2>/dev/null; then
-    echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box + geofence root exit patches already applied"
+     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rel" 2>/dev/null; then
+    echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box + geofence root exit + RSSI release patches already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rel" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_rel"
+      fi
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_geo" 2>/dev/null; then
         git -C "$gb" apply --directory=ros1 --reverse "$gb_geo"
       fi
@@ -138,6 +143,7 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     git -C "$gb" apply --directory=ros1 "$gb_aerial" && echo "gbplanner_ros: aerial patch applied"
     git -C "$gb" apply --directory=ros1 "$gb_obb" && echo "gbplanner_ros: adaptive box patch applied"
     git -C "$gb" apply --directory=ros1 "$gb_geo" && echo "gbplanner_ros: geofence root exit patch applied"
+    git -C "$gb" apply --directory=ros1 "$gb_rel" && echo "gbplanner_ros: RSSI release patch applied"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   fi
 fi

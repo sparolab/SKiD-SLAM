@@ -93,6 +93,9 @@
          side is exempt from the coop rules and paths toward the anchor stay eligible (rrg.h, rssi_whole_team) -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_whole_team" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_whole_team_topic" value="/$(arg robot)/rssi_post_join_guidance"/>
+    <!-- SKID_RSSI_RELEASE_FIX=on|off (default off = the behaviour before): at the whole-team release the planner drops
+         the RSSI estimate and cue and asks for a restart if its path was forced by the RSSI stage (rssi_release.patch) -->
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_release_fix" type="bool" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), -$(arg bound_z)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg bound_z)]</rosparam>
     <param name="world_frame" value="$(arg map_frame)"/>
@@ -155,6 +158,9 @@
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
          coop_assign_restart.py), so the next path heads for the new region at once -->
     <param name="restart_on_coop_assign" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
+    <!-- SKID_RSSI_RELEASE_FIX=on|off (default off): restart the planner when GBPlanner asks for it at the whole-team
+         release (gbplanner/rssi_release_abort: its path under way was forced by the RSSI stage) -->
+    <param name="restart_on_rssi_release" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
     <param name="report_refused_while_closed" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
     <!-- SKID_ANYMAL_NAV_FIX=on|off (default off = the behaviour before), ANYmal C with ART only: the goal is kept
          until ART answers or its time is up, the way back also from a short track, refused goals start it
