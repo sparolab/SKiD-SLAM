@@ -64,7 +64,7 @@ def load_profile(scene, environment=None):
     elif layout != "default":
         raise ValueError("The far start layout is available for independent large_mine runs")
     profile["SKID_FLEET"] = fleet
-    # Odometry backend: gt (default, Gazebo-GT-derived), fastlio or kissicp; per robot SKID_R<N>_LIO_BACKEND.
+    # Odometry backend: gt (default, Gazebo-GT-derived), fastlio, kissicp or kissimu; per robot SKID_R<N>_LIO_BACKEND.
     backends = ("gt", "fastlio", "kissicp", "kissimu")
     odometry_backend = environment.get("SKID_LIO_BACKEND", profile.get("SKID_LIO_BACKEND", "gt"))
     if odometry_backend not in backends:

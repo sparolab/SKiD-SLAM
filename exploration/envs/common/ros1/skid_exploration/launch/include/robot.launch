@@ -71,7 +71,8 @@
   <arg name="lidar_lasers" default="64"/>
   <arg name="lidar_vfov_deg" default="22.5"/>
   <!-- Odometry backend (SKID_LIO_BACKEND, per robot SKID_R<N>_LIO_BACKEND): gt = Gazebo ground-truth-derived odometry
-       (default); fastlio = FAST-LIO; kissicp = KISS-ICP (include/lio_backend.launch). Same topics and frames for all. -->
+       (default); fastlio = FAST-LIO; kissicp = KISS-ICP; kissimu = KISS-IMU (include/lio_backend.launch). Same topics
+       and frames for all. -->
   <arg name="lio_backend" default="$(eval optenv('SKID_R' + arg('robot')[-1] + '_LIO_BACKEND', optenv('SKID_LIO_BACKEND', 'gt')))"/>
   <arg name="lio_sensor" value="$(eval 'mid360' if arg('aerial_mode') else arg('lidar_type'))"/>
   <arg name="aerial_gt_odometry" value="$(eval arg('aerial_mode') and arg('lio_backend') == 'gt')"/>
