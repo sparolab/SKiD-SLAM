@@ -915,3 +915,39 @@ def test_blocked_goals_follow_the_reset_moments():
     added = [t for t in [round(0.1 * k, 1) for k in range(0, 351)]
              if pacer.due('UNREACHABLE', t) and blocks.add((3.0, -7.8), (7.0, -2.0))]
     assert added == [0.0] and len(blocks.centres) == 1
+
+
+# ---------------------------------------------------------------- refusal logging (logging only)
+# The line art_planner logs on INVALID_GOAL (patches/art_planner.patch: goal_check.h; the same string is the golden
+# line of art_planner's test_goal_check.cpp), as it appears in rosout.log.
+GOAL_CHECK_LINE = ('1.5 WARN /robot2/art_planner [planner_ros.cpp:219(planService)] [topics: /rosout] '
+                   'art_goal_check {"goal":[3.904,-0.421,-0.600,1.200],"inside":true,"body_ok":true,"feet":[{"ok":false,"cells":24,"unknown":10,"masked":0},{"ok":true,"cells":24,"unknown":0,"masked":0},{"ok":true,"cells":24,"unknown":0,"masked":2},{"ok":false,"cells":24,"unknown":24,"masked":0}],"samples":16,"samples_body_fail":0,"samples_feet_fail":15,"samples_ok":1}')
+
+
+def test_goal_check_line_parses():
+    c = core.parse_goal_check(GOAL_CHECK_LINE)
+    assert c is not None
+    assert c['goal'] == [3.904, -0.421, -0.6, 1.2] and c['inside'] is True and c['body_ok'] is True
+    assert [f['ok'] for f in c['feet']] == [False, True, True, False]
+    assert [f['unknown'] for f in c['feet']] == [10, 0, 0, 24] and c['feet'][2]['masked'] == 2
+    assert (c['samples'], c['samples_body_fail'], c['samples_feet_fail'], c['samples_ok']) == (16, 0, 15, 1)
+    assert core.parse_goal_check('1.5 WARN something else') is None
+    assert core.parse_goal_check('art_goal_check {broken') is None
+
+
+def test_refusal_crop_is_small_and_keeps_unknown():
+    z = np.full((100, 100), np.nan)
+    z[:, :60] = 0.25
+    g = core.Grid(z, 0.1, 0.0, 0.0)
+    crop = core.refusal_crop(g, g, (0.95, 0.05), half_m=2.0)
+    assert crop['z'].dtype == np.float16 and crop['z'].shape == (41, 41) and crop['seen'].shape == (41, 41)
+    assert np.isnan(crop['z']).any() and np.isfinite(crop['z']).any()
+    assert abs(crop['x0'] - (-1.1)) < 1e-9 and abs(crop['y0'] - (-2.0)) < 1e-9
+    assert core.refusal_crop(None, None, (0.0, 0.0)) is None
+    assert core.refusal_crop(g, g, (50.0, 50.0)) is None
+
+
+def test_rate_limit():
+    r = core.RateLimit(10.0)
+    assert r(0.0) and not r(5.0) and r(10.0) and not r(19.9) and r(20.0)
+    assert not core.RateLimit(0.0)(0.0)

@@ -1,5 +1,5 @@
 diff --git a/art_planner/CMakeLists.txt b/art_planner/CMakeLists.txt
-index c8d3638..c4f1878 100644
+index c8d3638..144d09e 100644
 --- a/art_planner/CMakeLists.txt
 +++ b/art_planner/CMakeLists.txt
 @@ -6,6 +6,11 @@ project(art_planner)
@@ -25,8 +25,18 @@ index c8d3638..c4f1878 100644
  )
  
  ### Install
+@@ -103,3 +108,9 @@ install(DIRECTORY include/${PROJECT_NAME}/
+   DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION}
+   PATTERN ".svn" EXCLUDE
+ )
++
++# skid (logging only): the goal-check line's format (goal_check.h)
++if(CATKIN_ENABLE_TESTING)
++  catkin_add_gtest(test_goal_check test/test_goal_check.cpp)
++  target_include_directories(test_goal_check PRIVATE include)
++endif()
 diff --git a/art_planner/include/art_planner/params.h b/art_planner/include/art_planner/params.h
-index 24c7d9c..ed84c6d 100644
+index 24c7d9c..91ab8d8 100644
 --- a/art_planner/include/art_planner/params.h
 +++ b/art_planner/include/art_planner/params.h
 @@ -25,6 +25,16 @@ struct Params {
@@ -47,7 +57,7 @@ index 24c7d9c..ed84c6d 100644
        double       foothold_margin{0.0};
        double       foothold_margin_max_hole_size{0.0};
 diff --git a/art_planner/include/art_planner/planner.h b/art_planner/include/art_planner/planner.h
-index 603f8c7..c90fd47 100644
+index 603f8c7..5a095a8 100644
 --- a/art_planner/include/art_planner/planner.h
 +++ b/art_planner/include/art_planner/planner.h
 @@ -11,6 +11,7 @@
@@ -68,8 +78,21 @@ index 603f8c7..c90fd47 100644
    std::shared_ptr<Map> map_;
    mutable std::mutex map_mutex_;
  
+@@ -68,6 +72,12 @@ public:
+                      const ob::ScopedState<>& goal);
+ 
+   og::PathGeometric getSolutionPath(const bool& simplify = false) const;
++
++  // skid (logging only): the goal check of the last plan() that ended INVALID_GOAL (goal_check.h); empty before.
++  const std::string& lastGoalCheckLine() const { return last_goal_check_; }
++
++private:
++  std::string last_goal_check_;
+ };
+ 
+ 
 diff --git a/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h b/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
-index 7560033..82f1d54 100644
+index 7560033..fd86d1b 100644
 --- a/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
 +++ b/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
 @@ -56,6 +56,13 @@ public:
@@ -117,7 +140,7 @@ index 7560033..82f1d54 100644
  
  };
 diff --git a/art_planner/include/art_planner/utils.h b/art_planner/include/art_planner/utils.h
-index f491564..3ae01aa 100644
+index f491564..8e48c61 100644
 --- a/art_planner/include/art_planner/utils.h
 +++ b/art_planner/include/art_planner/utils.h
 @@ -144,6 +144,20 @@ grid_map::Matrix dilateMatrix(const grid_map::Matrix& mat, int size);
@@ -141,9 +164,61 @@ index f491564..3ae01aa 100644
  void estimateNormals(grid_map::GridMap& map,
                       double estimation_radius,
                       const std::string& input_layer,
+diff --git a/art_planner/include/art_planner/validity_checker/goal_check.h b/art_planner/include/art_planner/validity_checker/goal_check.h
+new file mode 100644
+index 0000000..90d5a47
+--- /dev/null
++++ b/art_planner/include/art_planner/validity_checker/goal_check.h
+@@ -0,0 +1,46 @@
++#pragma once
++// skid (logging only): why ART refused a goal. ART answers INVALID_GOAL when no pose within goal_radius of the goal
++// passes both tests: the body box clear of the elevation map, and every foot's reach box touching ground that is
++// traversable ("elevation_masked": unknown cells, untraversable cells and their safety margin are masked out).
++// The record says which test failed at the goal and at 16 poses round it, and what lies under each foot.
++#include <sstream>
++#include <string>
++
++namespace art_planner {
++
++struct FootCheck {
++  bool ok{false};
++  int cells{0};     // cells of the foot's reach box
++  int unknown{0};   // ... without an elevation (never measured)
++  int masked{0};    // ... with an elevation, masked out (untraversable or within its safety margin)
++};
++
++struct GoalCheck {
++  double x{0.0}, y{0.0}, z{0.0}, yaw{0.0};
++  bool inside{true};          // the goal is inside the map
++  bool body_ok{false};        // at the goal itself
++  FootCheck feet[4];          // at the goal itself: front left, front right, hind left, hind right
++  int samples{0};             // poses round the goal (goal_radius / 2 and goal_radius, 8 each)
++  int samples_body_fail{0};   // ... whose body box hits the map
++  int samples_feet_fail{0};   // ... with a foot on no traversable ground (body clear)
++  int samples_ok{0};          // ... valid (then ART's own random search was unlucky)
++};
++
++// One line, "art_goal_check {json}", for rosout (scripts parse it: art_nav_core.parse_goal_check).
++inline std::string goalCheckLine(const GoalCheck& c) {
++  std::ostringstream s;
++  s.precision(3);
++  s << std::fixed << "art_goal_check {\"goal\":[" << c.x << "," << c.y << "," << c.z << "," << c.yaw << "]"
++    << ",\"inside\":" << (c.inside ? "true" : "false") << ",\"body_ok\":" << (c.body_ok ? "true" : "false")
++    << ",\"feet\":[";
++  for (int i = 0; i < 4; ++i) {
++    const auto& f = c.feet[i];
++    s << (i ? "," : "") << "{\"ok\":" << (f.ok ? "true" : "false") << ",\"cells\":" << f.cells
++      << ",\"unknown\":" << f.unknown << ",\"masked\":" << f.masked << "}";
++  }
++  s << "],\"samples\":" << c.samples << ",\"samples_body_fail\":" << c.samples_body_fail
++    << ",\"samples_feet_fail\":" << c.samples_feet_fail << ",\"samples_ok\":" << c.samples_ok << "}";
++  return s.str();
++}
++
++}  // namespace art_planner
 diff --git a/art_planner/include/art_planner/validity_checker/slope_motion_validator.h b/art_planner/include/art_planner/validity_checker/slope_motion_validator.h
 new file mode 100644
-index 0000000..932b172
+index 0000000..0a0be64
 --- /dev/null
 +++ b/art_planner/include/art_planner/validity_checker/slope_motion_validator.h
 @@ -0,0 +1,175 @@
@@ -322,8 +397,44 @@ index 0000000..932b172
 +};
 +
 +}
+diff --git a/art_planner/include/art_planner/validity_checker/validity_checker.h b/art_planner/include/art_planner/validity_checker/validity_checker.h
+index e1cb3bc..0e4cd49 100644
+--- a/art_planner/include/art_planner/validity_checker/validity_checker.h
++++ b/art_planner/include/art_planner/validity_checker/validity_checker.h
+@@ -36,6 +36,9 @@ public:
+    bool hasMap() const;
+ 
+    virtual bool isValid(const ob::State *state) const override;
++
++   // skid (logging only): why a goal state is invalid; radius: ART's goal_radius (goal_check.h).
++   GoalCheck checkGoal(const ob::State *state, double radius) const;
+ };
+ 
+ 
+diff --git a/art_planner/include/art_planner/validity_checker/validity_checker_feet.h b/art_planner/include/art_planner/validity_checker/validity_checker_feet.h
+index 498a28d..6af9e0a 100644
+--- a/art_planner/include/art_planner/validity_checker/validity_checker_feet.h
++++ b/art_planner/include/art_planner/validity_checker/validity_checker_feet.h
+@@ -5,6 +5,7 @@
+ 
+ #include <grid_map_core/GridMap.hpp>
+ 
++#include "goal_check.h"
+ #include "height_map_box_checker.h"
+ #include "art_planner/map/map.h"
+ #include "art_planner/params.h"
+@@ -42,6 +43,9 @@ public:
+ 
+   bool isValid(const Pose3& pose) const;
+ 
++  // skid (logging only): each foot's test at a pose and the cells of its reach box (see goal_check.h).
++  void check(const Pose3& pose, FootCheck feet[4]) const;
++
+   bool hasMap() const;
+ 
+   void updateHeightField();
 diff --git a/art_planner/src/map/processors/basic.cpp b/art_planner/src/map/processors/basic.cpp
-index ba34bef..3e14a5a 100644
+index ba34bef..497d779 100644
 --- a/art_planner/src/map/processors/basic.cpp
 +++ b/art_planner/src/map/processors/basic.cpp
 @@ -46,6 +46,16 @@ void Basic::setMaskedElevationAndTraversability(const GridMapPtr& map) {
@@ -344,7 +455,7 @@ index ba34bef..3e14a5a 100644
      const auto size = map->getSize();
      map->get(params_->planner.traversability_layer) =
 diff --git a/art_planner/src/planner.cpp b/art_planner/src/planner.cpp
-index 6c780b1..3fe9569 100644
+index 6c780b1..00853ce 100644
 --- a/art_planner/src/planner.cpp
 +++ b/art_planner/src/planner.cpp
 @@ -126,6 +126,12 @@ Planner::Planner(const ParamsConstPtr& params)
@@ -391,8 +502,26 @@ index 6c780b1..3fe9569 100644
  
    ss_->setStartState(start_valid);
  
+@@ -251,6 +271,17 @@ PlannerStatus Planner::plan(const ob::ScopedState<>& start,
+     return PlannerStatus::NOT_SOLVED;
+   }
+ 
++  if (ob::PlannerStatus::StatusType(solved) == ob::PlannerStatus::INVALID_GOAL ||
++      ob::PlannerStatus::StatusType(solved) == ob::PlannerStatus::UNRECOGNIZED_GOAL_TYPE) {
++    // skid (logging only): which test refused the goal (the centre of ART's goal region).
++    try {
++      last_goal_check_ = goalCheckLine(checker_->checkGoal(goal_clipped.get(),
++                                                           params_->planner.start_goal_search.goal_radius));
++    } catch (const std::exception& e) {
++      last_goal_check_ = std::string("art_goal_check_failed ") + e.what();   // never fail the plan for a log line
++    }
++  }
++
+   switch (ob::PlannerStatus::StatusType(solved)) {
+     case ob::PlannerStatus::INVALID_START: return PlannerStatus::INVALID_START;
+     case ob::PlannerStatus::INVALID_GOAL: return PlannerStatus::INVALID_GOAL;
 diff --git a/art_planner/src/planners/lazy_prm_star_min_update.cpp b/art_planner/src/planners/lazy_prm_star_min_update.cpp
-index d6f816f..4aca646 100644
+index d6f816f..554c7a1 100644
 --- a/art_planner/src/planners/lazy_prm_star_min_update.cpp
 +++ b/art_planner/src/planners/lazy_prm_star_min_update.cpp
 @@ -159,9 +159,14 @@ void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
@@ -445,7 +574,7 @@ index d6f816f..4aca646 100644
              {
                  someSolutionFound = true;
 diff --git a/art_planner/src/utils.cpp b/art_planner/src/utils.cpp
-index 08f0d9e..e88b4c2 100644
+index 08f0d9e..a47893d 100644
 --- a/art_planner/src/utils.cpp
 +++ b/art_planner/src/utils.cpp
 @@ -1,5 +1,9 @@
@@ -582,6 +711,148 @@ index 08f0d9e..e88b4c2 100644
 +    }
 +  }
 +}
+diff --git a/art_planner/src/validity_checker/validity_checker.cpp b/art_planner/src/validity_checker/validity_checker.cpp
+index d9a08b4..30dd85b 100644
+--- a/art_planner/src/validity_checker/validity_checker.cpp
++++ b/art_planner/src/validity_checker/validity_checker.cpp
+@@ -1,5 +1,7 @@
+ #include "art_planner/validity_checker/validity_checker.h"
+ 
++#include <cmath>
++
+ 
+ 
+ using namespace art_planner;
+@@ -43,3 +45,41 @@ bool StateValidityChecker::isValid(const ob::State *state) const {
+                                                  params_->robot.torso.offset.z - params_->robot.feet.offset.z);
+   return checker_body_.isValid(pose_base) && checker_feet_.isValid(state_pose);
+ }
++
++
++
++GoalCheck StateValidityChecker::checkGoal(const ob::State *state, double radius) const {
++  GoalCheck c;
++  const auto pose_of = [this](const Pose3& state_pose) {
++    return state_pose*Pose3FromXYZ(params_->robot.torso.offset.x, params_->robot.torso.offset.y,
++                                   params_->robot.torso.offset.z - params_->robot.feet.offset.z);
++  };
++  const auto state_pose = Pose3FromSE3(state);
++  c.x = state_pose.translation().x();
++  c.y = state_pose.translation().y();
++  c.z = state_pose.translation().z();
++  c.yaw = std::atan2(state_pose.rotation()(1, 0), state_pose.rotation()(0, 0));
++  c.inside = checker_feet_.hasMap() && checker_body_.hasMap();
++  if (!c.inside) {
++    return c;
++  }
++  c.body_ok = checker_body_.isValid(pose_of(state_pose));
++  checker_feet_.check(state_pose, c.feet);
++  for (const double r : {0.5*radius, radius}) {
++    for (int k = 0; k < 8; ++k) {
++      const double a = k*M_PI/4.0;
++      Pose3 p = state_pose;
++      p.translation().x() += static_cast<float>(r*std::cos(a));
++      p.translation().y() += static_cast<float>(r*std::sin(a));
++      ++c.samples;
++      if (!checker_body_.isValid(pose_of(p))) {
++        ++c.samples_body_fail;
++      } else if (!checker_feet_.isValid(p)) {
++        ++c.samples_feet_fail;
++      } else {
++        ++c.samples_ok;
++      }
++    }
++  }
++  return c;
++}
+diff --git a/art_planner/src/validity_checker/validity_checker_feet.cpp b/art_planner/src/validity_checker/validity_checker_feet.cpp
+index 9b402c4..d13b45a 100644
+--- a/art_planner/src/validity_checker/validity_checker_feet.cpp
++++ b/art_planner/src/validity_checker/validity_checker_feet.cpp
+@@ -1,5 +1,9 @@
+ #include "art_planner/validity_checker/validity_checker_feet.h"
+ 
++#include <cmath>
++#include <set>
++#include <utility>
++
+ #include <grid_map_core/iterators/PolygonIterator.hpp>
+ 
+ #include "art_planner/utils.h"
+@@ -71,6 +75,43 @@ bool ValidityCheckerFeet::isValid(const Pose3& pose) const {
+ 
+ 
+ 
++void ValidityCheckerFeet::check(const Pose3& pose, FootCheck feet[4]) const {
++  const double sx[4] = {1, 1, -1, -1}, sy[4] = {1, -1, 1, -1};
++  const auto& elevation = traversability_map_->getLayer(params_->planner.elevation_layer);
++  const auto& masked = traversability_map_->getLayer("elevation_masked");
++  for (int i = 0; i < 4; ++i) {
++    const Pose3 foot = pose*Pose3FromXYZ(sx[i]*params_->robot.feet.offset.x, sy[i]*params_->robot.feet.offset.y, 0.0f);
++    FootCheck& f = feet[i];
++    f = FootCheck();
++    f.ok = boxIsValidAtPose(foot);
++    // the cells of the reach box, sampled every 2.5 cm (each cell once)
++    std::set<std::pair<int, int>> seen;
++    const double step = 0.025;
++    for (double u = -0.5*box_length_; u <= 0.5*box_length_ + 1e-9; u += step) {
++      for (double v = -0.5*box_width_; v <= 0.5*box_width_ + 1e-9; v += step) {
++        const Eigen::Vector3f p = foot*Eigen::Vector3f(static_cast<float>(u), static_cast<float>(v), 0.0f);
++        const grid_map::Position pos(p.x(), p.y());
++        if (!traversability_map_->isInside(pos)) {
++          continue;
++        }
++        const auto ind = traversability_map_->getIndexOfPosition(pos);
++        if (!seen.insert({ind.x(), ind.y()}).second) {
++          continue;
++        }
++        ++f.cells;
++        const float z = elevation(ind.x(), ind.y());
++        if (!std::isfinite(z)) {
++          ++f.unknown;
++        } else if (!std::isfinite(masked(ind.x(), ind.y()))) {
++          ++f.masked;
++        }
++      }
++    }
++  }
++}
++
++
++
+ bool ValidityCheckerFeet::hasMap() const {
+   return static_cast<bool>(traversability_map_);
+ }
+diff --git a/art_planner/test/test_goal_check.cpp b/art_planner/test/test_goal_check.cpp
+new file mode 100644
+index 0000000..c76a6d1
+--- /dev/null
++++ b/art_planner/test/test_goal_check.cpp
+@@ -0,0 +1,24 @@
++// skid (logging only): the goal-check line ART logs on INVALID_GOAL. The same line is parsed in SKiD-SLAM++'s
++// skid_exploration/test/test_art_nav_core.py (art_nav_core.parse_goal_check); change both together.
++#include <gtest/gtest.h>
++
++#include "art_planner/validity_checker/goal_check.h"
++
++using namespace art_planner;
++
++TEST(GoalCheck, LineFormat) {
++  GoalCheck c;
++  c.x = 3.904; c.y = -0.421; c.z = -0.6; c.yaw = 1.2;
++  c.inside = true; c.body_ok = true;
++  c.feet[0] = {false, 24, 10, 0};
++  c.feet[1] = {true, 24, 0, 0};
++  c.feet[2] = {true, 24, 0, 2};
++  c.feet[3] = {false, 24, 24, 0};
++  c.samples = 16; c.samples_body_fail = 0; c.samples_feet_fail = 15; c.samples_ok = 1;
++  EXPECT_EQ(goalCheckLine(c), "art_goal_check {\"goal\":[3.904,-0.421,-0.600,1.200],\"inside\":true,\"body_ok\":true,\"feet\":[{\"ok\":false,\"cells\":24,\"unknown\":10,\"masked\":0},{\"ok\":true,\"cells\":24,\"unknown\":0,\"masked\":0},{\"ok\":true,\"cells\":24,\"unknown\":0,\"masked\":2},{\"ok\":false,\"cells\":24,\"unknown\":24,\"masked\":0}],\"samples\":16,\"samples_body_fail\":0,\"samples_feet_fail\":15,\"samples_ok\":1}");
++}
++
++int main(int argc, char** argv) {
++  testing::InitGoogleTest(&argc, argv);
++  return RUN_ALL_TESTS();
++}
 diff --git a/art_planner_ros/CMakeLists.txt b/art_planner_ros/CMakeLists.txt
 index 9b60f2f..f731bca 100644
 --- a/art_planner_ros/CMakeLists.txt
@@ -629,7 +900,7 @@ index 072a4f7..c052b59 100644
    <depend>geometry_msgs</depend>
    <depend>grid_map_msgs</depend>
 diff --git a/art_planner_ros/src/planner_ros.cpp b/art_planner_ros/src/planner_ros.cpp
-index c724e0f..baeb009 100644
+index c724e0f..5abf499 100644
 --- a/art_planner_ros/src/planner_ros.cpp
 +++ b/art_planner_ros/src/planner_ros.cpp
 @@ -4,7 +4,9 @@
@@ -642,11 +913,16 @@ index c724e0f..baeb009 100644
  #include <grid_map_ros/GridMapRosConverter.hpp>
  #include <ros/spinner.h>
  #include <std_msgs/Float64.h>
-@@ -214,7 +216,20 @@ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
+@@ -214,7 +216,25 @@ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
      publishPath(res.plan);
      return true;
    } else {
 -    return false;
++    // skid (logging only): which test refused the goal; one line per INVALID_GOAL (goal_check.h).
++    static const bool log_goal_check = nh_.param("log_goal_check", false);
++    if (log_goal_check && result == PlannerStatus::INVALID_GOAL && !lastGoalCheckLine().empty()) {
++      ROS_WARN_STREAM(lastGoalCheckLine());
++    }
 +    static const bool report_status = nh_.param("plan_service_report_status", false);
 +    if (!report_status) return false;
 +    const char* name = "UNKNOWN";
@@ -664,7 +940,7 @@ index c724e0f..baeb009 100644
    }
  }
  
-@@ -239,6 +254,7 @@ PlannerRos::~PlannerRos() {
+@@ -239,6 +259,7 @@ PlannerRos::~PlannerRos() {
  
  
  void PlannerRos::visualizePlannerGraph(const std::string& ns_prefix, bool get_invalid) {
@@ -672,7 +948,7 @@ index c724e0f..baeb009 100644
    ob::PlannerData dat(ss_->getSpaceInformation());
    ss_->getPlanner()->as<PRMMotionCost>()->getPlannerData(dat, get_invalid);
  
-@@ -268,6 +284,12 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -268,6 +289,12 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
    plan_srv_ = nh_.advertiseService("plan", &PlannerRos::getPlanService, this);
  
    // Cost service handling.
@@ -685,7 +961,7 @@ index c724e0f..baeb009 100644
    if (params_->planner.name == "prm_motion_cost") {
      // Wait for services.
      cost_srv_client_ = nh_.serviceClient<art_planner_motion_cost::costQuery>("cost_query");
-@@ -316,6 +338,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -316,6 +343,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
                                                      std::make_unique<MotionCostObjective::MotionCostFunc>(
                                                           std::bind(cost_func, std::placeholders::_1, std::placeholders::_2, cost_no_update_srv_client_))));
    }
@@ -694,7 +970,7 @@ index c724e0f..baeb009 100644
  
  
 diff --git a/art_planner_ros/src/utils.cpp b/art_planner_ros/src/utils.cpp
-index a0dd9f7..45cad3f 100644
+index a0dd9f7..11f2819 100644
 --- a/art_planner_ros/src/utils.cpp
 +++ b/art_planner_ros/src/utils.cpp
 @@ -52,6 +52,15 @@ ParamsPtr art_planner::loadRosParameters(const ros::NodeHandle& nh) {

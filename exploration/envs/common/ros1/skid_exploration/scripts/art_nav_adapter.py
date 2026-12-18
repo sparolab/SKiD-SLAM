@@ -159,6 +159,10 @@ class Adapter:
 
         self.log = None
         log_dir = gp('~log_dir', '')
+        # logging only: the map round each target ART refuses (core.REFUSED), at most one per refusal_dump_period_s
+        # (sim s; 0 = none, the behaviour before), into <log_dir>/art_refusals/
+        self.refusal_dir = os.path.join(log_dir, 'art_refusals') if log_dir else ''
+        self.refusal_limit = core.RateLimit(float(gp('~refusal_dump_period_s', 0.0)))
         if log_dir:
             try:
                 os.makedirs(log_dir, exist_ok=True)
@@ -286,6 +290,22 @@ class Adapter:
             self.grid, self.seen, self.grid_stamp, self.map_counts = grid, seen, rospy.get_time(), counts
 
     # ---------------------------------------------------------------- output
+    def dump_refusal(self, t, goal_id, target):
+        """The map round a refused target (core.refusal_crop) as <log_dir>/art_refusals/<robot>_<t>_g<goal>.npz;
+        returns the file name or None. Logging only."""
+        with self.lock:
+            grid, seen = self.grid, self.seen
+        crop = core.refusal_crop(grid, seen, target)
+        if crop is None:
+            return None
+        name = '%s_%.1f_g%d.npz' % (self.robot, t, goal_id)
+        try:
+            os.makedirs(self.refusal_dir, exist_ok=True)
+            np.savez_compressed(os.path.join(self.refusal_dir, name), **crop)
+        except OSError:
+            return None
+        return name
+
     def event(self, name, **fields):
         if self.log is None:
             return
@@ -483,6 +503,8 @@ class Adapter:
                    refused=self.nav.reason if ok and not accepted else None,
                    start_tilt_deg=[round(math.degrees(roll), 1), round(math.degrees(pitch), 1)],
                    map=dict(self.map_counts))
+        if not ok and reason in core.REFUSED and self.refusal_dir and self.refusal_limit(t1):
+            row['refusal_dump'] = self.dump_refusal(t1, request['goal_id'], target)
         if accepted:
             follow, left, off = core.follower_path(points, (pose_now[0], pose_now[1], pose_now[5]),
                                                    self.path_cut, self.path_step)

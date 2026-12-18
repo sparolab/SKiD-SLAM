@@ -87,12 +87,18 @@
     <param unless="$(eval str(arg('feet_z_m')) == '')" name="robot/feet/offset/z" type="double" value="$(arg feet_z_m)"/>
     <param name="robot/base_frame" value="$(arg robot)/base"/>
     <param name="plan_service_report_status" value="true"/>
+    <!-- logging only: one "art_goal_check {json}" line per INVALID_GOAL (which test refused it; art_planner.patch
+         goal_check.h); false = the behaviour before -->
+    <param name="log_goal_check" value="$(optenv SKID_ART_LOG_GOAL_CHECK true)"/>
   </node>
 
   <!-- ================= Adapter to the AEDE path follower ================= -->
   <node pkg="skid_exploration" type="art_nav_adapter.py" name="art_nav_adapter" output="screen" required="true">
     <rosparam command="load" file="$(arg config_folder)/adapter.yaml"/>
     <rosparam command="load" file="$(arg config_folder)/$(arg platform)/adapter.yaml"/>
+    <!-- logging only: the map round each refused target, at most one per this many sim s, into
+         <log_dir>/art_refusals/ (0 = none, the behaviour before) -->
+    <param name="refusal_dump_period_s" value="$(optenv SKID_ART_REFUSAL_DUMP_S 10.0)"/>
     <param name="robot" value="$(arg robot)"/>
     <param name="map_frame" value="$(arg map_frame)"/>
     <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>

@@ -979,3 +979,53 @@ class Navigator:
             'calls': self.calls, 'timeouts': self.timeouts, 'rejected_goals': self.rejected_goals,
         }
         return out
+
+
+# ---------------------------------------------------------------- refusals (logging only)
+def refusal_crop(grid, seen, target, half_m=2.0):
+    """The adapter's map round a target ART refused, small enough to keep one per refusal: the conditioned
+    elevation (what ART gets) and the measured one (seen: without the ground assumed under the robot) over a square
+    of half side half_m round target, float16 with NaN where unknown. Returns a dict for np.savez_compressed, or
+    None without a map or when the target is off the map."""
+    ij = grid.index(target[0], target[1]) if grid is not None else None
+    if ij is None:
+        return None
+    i, j = ij
+    k = int(math.ceil(half_m / grid.res))
+    i0, i1, j0, j1 = max(0, i - k), min(grid.nx, i + k + 1), max(0, j - k), min(grid.ny, j + k + 1)
+    if i0 >= i1 or j0 >= j1:
+        return None
+    out = dict(res=np.float32(grid.res), x0=np.float64(grid.x0 + i0 * grid.res), y0=np.float64(grid.y0 + j0 * grid.res),
+               target=np.array(target[:2], dtype=np.float64), z=grid.z[i0:i1, j0:j1].astype(np.float16))
+    if seen is not None and seen.z.shape == grid.z.shape:
+        out['seen'] = seen.z[i0:i1, j0:j1].astype(np.float16)
+    return out
+
+
+class RateLimit:
+    """At most one event per period_s (0: never)."""
+
+    def __init__(self, period_s):
+        self.period_s, self.last = float(period_s), None
+
+    def __call__(self, t):
+        if self.period_s <= 0.0 or (self.last is not None and t - self.last < self.period_s):
+            return False
+        self.last = t
+        return True
+
+
+def parse_goal_check(line):
+    """ART's goal-check line ("art_goal_check {json}", art_planner patch goal_check.h, rosout) as a dict, else
+    None. Keys: goal [x, y, z, yaw], inside, body_ok, feet (4 x ok, cells, unknown, masked), samples,
+    samples_body_fail, samples_feet_fail, samples_ok."""
+    import json
+    k = line.find('art_goal_check {')
+    if k < 0:
+        return None
+    text = line[k + len('art_goal_check '):]
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(text)
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) and 'body_ok' in obj and 'feet' in obj else None
