@@ -71,3 +71,49 @@ TEST(MergeWire, RejectsCutAndWrongKind)
     EXPECT_THROW(w::decodeScanRequest(b), std::runtime_error);
     EXPECT_THROW(w::payloadKeyframeId({0x80, 0x80}), std::runtime_error);
 }
+
+// SKID_SCAN_TIMEOUT_FIX: the owner answers "unavailable" for its own scan only after scan_timeout_s (its 1 s tick,
+// skidMergeNode.cpp tick()); the requester counted the scan missing at its own scan_timeout_s (robot_merge.cpp
+// timeouts()) and dropped the late answer (receive(): "already answered as missing"). Both loops are simulated with
+// every phase of the two 1 s ticks and every link delay up to the relay's hold: with the margin the answer always
+// arrives first; without it, most answers come too late.
+#include <cmath>
+#include "skid_slam/merge/robot_merge.hpp"
+
+namespace {
+double nextTick(double t, double phase) { return phase + std::ceil((t - phase) / 1.0 - 1e-12) * 1.0; }
+// the first tick (period 1 s, offset phase) at which the elapsed time since `since` is above the limit
+double expiry(double since, double limit, double phase)
+{
+    double t = nextTick(since + limit, phase);
+    if (t - since <= limit) t += 1.0;
+    return t;
+}
+}  // namespace
+
+TEST(ScanTimeout, OwnersUnavailableArrivesBeforeTheRequesterGivesUp)
+{
+    skid_slam::merge::MergeOptions o;
+    const double hold = 2.0;                       // the relay's new_topic_hold_s (ideal link: its only delay)
+    EXPECT_DOUBLE_EQ(skid_slam::merge::scanAnswerMargin(hold, 1.0), 5.0);
+    int late_before = 0, late_after = 0, cases = 0;
+    for (double margin : {0.0, skid_slam::merge::scanAnswerMargin(hold, 1.0)}) {
+        o.scan_answer_margin_s = margin;
+        for (double rp = 0.0; rp < 1.0; rp += 0.125)            // requester tick phase
+            for (double op = 0.0; op < 1.0; op += 0.125)        // owner tick phase
+                for (double d1 = 0.0; d1 <= hold; d1 += 0.5)    // request delay
+                    for (double d2 = 0.0; d2 <= hold; d2 += 0.5) {  // answer delay
+                        const double asked = 100.3;
+                        const double owner_asks_own = asked + d1;
+                        const double answer_arrives = expiry(owner_asks_own, o.scan_timeout_s, op) + d2;
+                        const double requester_gives_up = expiry(asked, skid_slam::merge::requesterScanTimeout(o), rp);
+                        const bool late = answer_arrives >= requester_gives_up;
+                        if (margin == 0.0) late_before += late;
+                        else { late_after += late; ++cases; }
+                    }
+    }
+    EXPECT_EQ(late_after, 0) << "with the margin every unavailable answer is received";
+    EXPECT_GT(late_before, cases / 2) << "without it most were dropped (all but those the owner's tick phase favours)";
+    EXPECT_DOUBLE_EQ(skid_slam::merge::requesterScanTimeout(skid_slam::merge::MergeOptions{}), 15.0)
+        << "default = the behaviour before";
+}

@@ -92,6 +92,10 @@ struct MergeOptions
     std::string anchor_id = "anchor_1";
     double level_1m = 0;          // anchor level at 1 m (dBm), with worker.rssi
     double scan_timeout_s = 15.0;  // a scan asked of a teammate and not answered by then is missing
+    // SKID_SCAN_TIMEOUT_FIX: the requester waits scan_timeout_s + scan_answer_margin_s. The owner itself waits
+    // scan_timeout_s for its own scan before it answers "unavailable", so with no margin (0 = the behaviour before)
+    // that answer always came after the requester had given up and was dropped. See scanAnswerMargin().
+    double scan_answer_margin_s = 0.0;
     bool backend = true;           // SKiD back end on (default; off = no transform messages)
     bool full = false;             // SKiD PCM over every registration (default off = joins as estimates)
     bool graph_log = false;        // graph_<robot>.jsonl (default off = no graph file, results alike)
@@ -103,6 +107,13 @@ struct MergeOptions
     // the covariance is sent with the shared estimate)
     std::string robot_graph_noise = "constant";
 };
+
+// The margin by which the requester outwaits the owner (SKID_SCAN_TIMEOUT_FIX): the request and the answer may each
+// be held by the link for up to link_delay_s (the relay's new_topic_hold_s on the ideal link), and the owner checks
+// its own timeouts once per tick_s (its 1 s timer), so its "unavailable" leaves up to one tick after scan_timeout_s.
+inline double scanAnswerMargin(double link_delay_s, double owner_tick_s) { return 2.0 * link_delay_s + owner_tick_s; }
+// When the requester counts an asked scan as missing.
+inline double requesterScanTimeout(const MergeOptions& o) { return o.scan_timeout_s + o.scan_answer_margin_s; }
 
 class RobotMerge
 {

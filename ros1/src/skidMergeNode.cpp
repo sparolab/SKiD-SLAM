@@ -122,6 +122,10 @@ public:
         nh_.getParam(rf_config_ + "/radios/" + o.anchor_id + "/tx_power_dbm", power);
         o.level_1m = skid_slam::link::freeSpaceRssiDbm(1.0, frequency, power);
         o.scan_timeout_s = pnh.param<double>("scan_timeout_s", o.scan_timeout_s);
+        // SKID_SCAN_TIMEOUT_FIX (skid_merge.launch): the requester outwaits the owner's own scan_timeout_s
+        o.scan_answer_margin_s = pnh.param<double>("scan_answer_margin_s", o.scan_answer_margin_s);
+        if (!(o.scan_answer_margin_s >= 0))
+            throw std::invalid_argument("~scan_answer_margin_s must be >= 0");
         o.graph_log = pnh.param<bool>("graph_log", false);
         o.loop_rot_sigma_rad = pnh.param<double>("loop_rot_sigma_rad", o.loop_rot_sigma_rad);
         o.loop_trans_sigma_m = pnh.param<double>("loop_trans_sigma_m", o.loop_trans_sigma_m);

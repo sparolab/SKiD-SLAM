@@ -471,7 +471,7 @@ void RobotMerge::timeouts(double t)
 {
     bool any = false;
     for (auto it = asked_.begin(); it != asked_.end();) {
-        if (t - it->second > o_.scan_timeout_s) {
+        if (t - it->second > requesterScanTimeout(o_)) {
             scanAnswered(it->first.first, nullptr, true);
             worker_->scan(it->first.first, it->first.second, nullptr);
             it = asked_.erase(it);

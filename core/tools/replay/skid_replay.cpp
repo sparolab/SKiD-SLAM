@@ -70,6 +70,7 @@ struct Settings
     double anchor_tx_dbm = 12.0;
     double antenna_height = 0.8;
     double scan_timeout_s = 15.0;  // Hexplore's guided_scan_timeout_s
+    double scan_answer_margin_s = 0.0;  // SKID_SCAN_TIMEOUT_FIX (robot_merge.hpp); 0 = the behaviour before
     double tail_s = 60.0;          // replayed after the last keyframe
     bool full = false;             // --backend full: SKiD PCM over every Commerge++ registration (cross events) ->
                                    // frame transform -> frame-transform graph; joins are logged, not used
@@ -97,7 +98,7 @@ void usage()
     std::cerr << "usage: skid_replay --run RUN_DIR --out OUT_DIR --worker commergepp_worker.py --config commergepp_inlier.yaml\n"
                  "  [--python PY] [--robots robot1,robot2,robot3] [--link ideal|rssi] [--threshold-dbm -70]\n"
                  "  [--bytes-per-second 0] [--latency-s 0] [--guided on|off] [--rssi on|off] [--hold 10:0.5|off]\n"
-                 "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--tail-s 60]\n"
+                 "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--scan-answer-margin-s 0] [--tail-s 60]\n"
                  "  [--graph-log off|on] [--backend on|off|full] [--loop-rot-sigma-rad 0.01] [--loop-trans-sigma-m 0.3]\n"
                  "  [--robot-graph-noise constant|marginal]\n";
 }
@@ -126,6 +127,7 @@ Settings parse(int argc, char** argv)
         else if (k == "--anchor") { auto p = split(v, ','); s.anchor = {std::stod(p.at(0)), std::stod(p.at(1)), std::stod(p.at(2))}; }
         else if (k == "--antenna-height") s.antenna_height = std::stod(v);
         else if (k == "--scan-timeout-s") s.scan_timeout_s = std::stod(v);
+        else if (k == "--scan-answer-margin-s") s.scan_answer_margin_s = std::stod(v);
         else if (k == "--tail-s") s.tail_s = std::stod(v);
         else if (k == "--graph-log") s.graph_log = v == "on";
         else if (k == "--loop-rot-sigma-rad") s.loop_rot_sigma_rad = std::stod(v);
@@ -283,6 +285,7 @@ int main(int argc, char** argv)
         mo.anchor_id = s.anchor_id;
         mo.level_1m = level_1m;
         mo.scan_timeout_s = s.scan_timeout_s;
+        mo.scan_answer_margin_s = s.scan_answer_margin_s;
         mo.backend = s.backend;
         mo.full = s.full;
         mo.graph_log = s.graph_log;

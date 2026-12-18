@@ -34,6 +34,11 @@
     <param name="rf_config" value="/sionna_observation"/>
     <param name="anchor_id" value="$(arg anchor_id)"/>
     <param name="graph_log" value="$(arg graph_log)"/>
+    <!-- SKID_SCAN_TIMEOUT_FIX=on|off (default off = 0, the behaviour before): the requester of a teammate's scan
+         waits scan_timeout_s plus 2 x the relay's new_topic_hold_s (request and answer each held at most that long)
+         plus one 1 s owner tick (robot_merge.hpp scanAnswerMargin), so the owner's late "unavailable" is not
+         dropped. scan_timeout_s itself is unchanged. -->
+    <param name="scan_answer_margin_s" value="$(eval 2.0 * float(optenv('SKID_RELAY_NEW_TOPIC_HOLD_S', '2.0')) + 1.0 if optenv('SKID_SCAN_TIMEOUT_FIX', 'off') == 'on' else 0.0)"/>
     <param name="loop_rot_sigma_rad" value="0.01"/>
     <param name="loop_trans_sigma_m" value="0.3"/>
     <param name="robot_graph_noise" value="$(arg robot_graph_noise)"/>
