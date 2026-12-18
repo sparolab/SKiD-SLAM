@@ -5,13 +5,23 @@
 // Parameters (private):
 //   robots      list of robot namespaces, e.g. [robot1, robot2, robot3]
 //   link_log    path of link_log.csv (default: link_log.csv in ROS_HOME)
-//   link_mode   ideal (only mode for now; rssi needs robot positions, not wired yet)
+//   link_mode   ideal (default: every message delivered at once) | rssi (SKID_RELAY_LINK_MODE): a directed link is up
+//               while the RF sim's distance_only RSSI is >= threshold_dbm; held while down, dropped after
+//               max_queue_delay_s (LinkModel). Positions: /gazebo/model_states (simulation side, as the RF sim), the
+//               antenna and radio settings from the RF sim's own parameters under rf_config (model_name,
+//               base_to_antenna_xyz, tx_power_dbm per robot; frequency_hz, distance_min_m), so both compute one RSSI.
+//   threshold_dbm      rssi: link up at or above this (default -70, SKID_RELAY_THRESHOLD_DBM)
+//   max_queue_delay_s  rssi: a message waiting longer on a down link is dropped (default 30, LinkModel's)
+//   rf_config   rssi: the RF sim's parameter namespace (default /sionna_observation)
+//   link_drops  rssi: path of link_drops.csv (default: link_drops.csv beside link_log)
+//   link_state  rssi: path of link_state.csv (default: link_state.csv beside link_log)
 //   queue_size  subscriber and publisher queue (default 100)
 //   latch       latch the delivered topics (default true): a delivered topic is advertised when its first message
 //               arrives, and latching hands that first message to subscribers that connect right after.
 //   new_topic_hold_s  wall seconds a just-advertised delivered topic keeps its messages until it has a subscriber
 //               (default 2.0; 0 = publish at once, the behaviour before, which lost all but the last message of a
 //               burst on a new topic: include/skid_link_relay/hold.hpp)
+#include <cmath>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -21,14 +31,22 @@
 #include <vector>
 
 #include <ros/ros.h>
+#include <gazebo_msgs/ModelStates.h>
 #include <topic_tools/shape_shifter.h>
 
 #include "skid_link_relay/hold.hpp"
+#include "skid_link_relay/positions.hpp"
 #include "skid_link_relay/relay.hpp"
 
 namespace {
 
 using topic_tools::ShapeShifter;
+
+std::string siblingPath(const std::string& path, const std::string& name)
+{
+    const auto slash = path.rfind('/');
+    return slash == std::string::npos ? name : path.substr(0, slash + 1) + name;
+}
 
 class Node
 {
@@ -44,8 +62,8 @@ public:
         pnh_.param("queue_size", queue_, 100);
         pnh_.param("latch", latch_, true);
         pnh_.param("new_topic_hold_s", hold_s_, 2.0);
-        if (mode != "ideal")
-            throw std::runtime_error("link_mode '" + mode + "': only ideal is wired (rssi needs robot positions)");
+        if (mode != "ideal" && mode != "rssi")
+            throw std::runtime_error("link_mode '" + mode + "': ideal or rssi");
         if (queue_ < 1)
             throw std::runtime_error("queue_size must be >= 1");
         csv_.open(path, std::ios::out | std::ios::trunc);
@@ -53,7 +71,26 @@ public:
             throw std::runtime_error("cannot open link_log " + path);
         skid_slam::link::LinkConfig cfg;
         cfg.mode = mode;
-        relay_ = std::make_unique<skid_link_relay::Relay>(cfg, nullptr, &csv_);
+        skid_slam::link::PositionFn position;
+        if (mode == "rssi") {
+            pnh_.param("threshold_dbm", cfg.threshold_dbm, cfg.threshold_dbm);
+            pnh_.param("max_queue_delay_s", cfg.max_queue_delay_s, cfg.max_queue_delay_s);
+            readRadios(robots, cfg);
+            position = [this](const std::string& r, double t, Eigen::Vector3d& p) { return positions_.at(r, t, p); };
+            std::string drops_path, state_path;
+            pnh_.param<std::string>("link_drops", drops_path, siblingPath(path, "link_drops.csv"));
+            pnh_.param<std::string>("link_state", state_path, siblingPath(path, "link_state.csv"));
+            drops_.open(drops_path, std::ios::out | std::ios::trunc);
+            state_.open(state_path, std::ios::out | std::ios::trunc);
+            if (!drops_ || !state_)
+                throw std::runtime_error("cannot open " + drops_path + " or " + state_path);
+            models_sub_ = nh_.subscribe("/gazebo/model_states", 1, &Node::onModels, this);
+        }
+        relay_ = std::make_unique<skid_link_relay::Relay>(cfg, position, &csv_);
+        if (mode == "rssi") {
+            relay_->setDropLog(&drops_);
+            relay_->setStateLog(&state_, robots);
+        }
         routes_ = skid_link_relay::routes(robots);
         for (std::size_t i = 0; i < routes_.size(); ++i) {
             const auto topic = skid_link_relay::outboxTopic(routes_[i].src, routes_[i].name);
@@ -63,16 +100,72 @@ public:
         }
         // Later deliveries (non-ideal links) and log rows; in ideal mode everything is delivered on send.
         timer_ = nh_.createWallTimer(ros::WallDuration(0.02), [this](const ros::WallTimerEvent&) {
-            relay_->advance(ros::Time::now().toSec(), deliver_);
+            const double now = ros::Time::now().toSec();
+            relay_->advance(now, deliver_);
+            if (models_sub_ && now - last_track_ >= 0.2) {  // the RF sim's 5 Hz
+                last_track_ = now;
+                relay_->trackLinks(now);
+            }
             for (auto& [key, out] : pubs_)
                 if (!out.hold.open())
                     publish(out, out.hold.poll(ros::WallTime::now().toSec(), out.pub.getNumSubscribers() > 0));
         });
         ROS_INFO_STREAM("skid_link_relay: " << robots.size() << " robots, " << routes_.size() << " outbox topics, link "
                         << mode << ", log " << path);
+        if (mode == "rssi")
+            ROS_INFO_STREAM("skid_link_relay: rssi link up at >= " << cfg.threshold_dbm << " dBm (" << cfg.frequency_hz
+                            << " Hz, " << cfg.tx_power_dbm << " dBm, d_min " << cfg.distance_min_m << " m; free-space range "
+                            << rangeAt(cfg) << " m), dropped after " << cfg.max_queue_delay_s << " s down; positions from "
+                            << "/gazebo/model_states");
     }
 
 private:
+    // The RF sim's radio settings (its parameter server entries), so the relay's RSSI is the RF sim's.
+    void readRadios(const std::vector<std::string>& robots, skid_slam::link::LinkConfig& cfg)
+    {
+        std::string ns;
+        pnh_.param<std::string>("rf_config", ns, "/sionna_observation");
+        if (!nh_.getParam(ns + "/frequency_hz", cfg.frequency_hz))
+            throw std::runtime_error("link_mode rssi: " + ns + "/frequency_hz not set (is the RF sim configured?)");
+        nh_.getParam(ns + "/distance_min_m", cfg.distance_min_m);
+        bool first = true;
+        for (const auto& r : robots) {
+            const std::string base = ns + "/radios/" + r;
+            std::string model;
+            std::vector<double> xyz;
+            double power = 0;
+            if (!nh_.getParam(base + "/model_name", model) || !nh_.getParam(base + "/base_to_antenna_xyz", xyz) ||
+                xyz.size() != 3 || !nh_.getParam(base + "/tx_power_dbm", power))
+                throw std::runtime_error("link_mode rssi: " + base + " needs model_name, base_to_antenna_xyz, tx_power_dbm");
+            if (first)
+                cfg.tx_power_dbm = power;
+            else if (std::abs(power - cfg.tx_power_dbm) > 1e-9)
+                throw std::runtime_error("link_mode rssi: robots with different tx_power_dbm (LinkModel has one)");
+            first = false;
+            model_of_[model] = r;
+            positions_.setAntennaOffset(r, Eigen::Vector3d(xyz[0], xyz[1], xyz[2]));
+        }
+    }
+
+    static double rangeAt(const skid_slam::link::LinkConfig& c)
+    {
+        // free space: RSSI = P + 20 log10(c / (4 pi f d))
+        return 299792458.0 / (4.0 * M_PI * c.frequency_hz) * std::pow(10.0, (c.tx_power_dbm - c.threshold_dbm) / 20.0);
+    }
+
+    void onModels(const gazebo_msgs::ModelStates::ConstPtr& m)
+    {
+        const double t = ros::Time::now().toSec();
+        for (std::size_t i = 0; i < m->name.size() && i < m->pose.size(); ++i) {
+            const auto it = model_of_.find(m->name[i]);
+            if (it == model_of_.end())
+                continue;
+            const auto& p = m->pose[i];
+            positions_.add(it->second, t, Eigen::Vector3d(p.position.x, p.position.y, p.position.z),
+                           Eigen::Quaterniond(p.orientation.w, p.orientation.x, p.orientation.y, p.orientation.z));
+        }
+    }
+
     void onOutbox(std::size_t route, const ShapeShifter::ConstPtr& m)
     {
         const auto& r = routes_[route];
@@ -132,7 +225,11 @@ private:
         bool warned = false;
         bool informed = false;
     };
-    std::ofstream csv_;
+    std::ofstream csv_, drops_, state_;
+    skid_link_relay::PositionHistory positions_;
+    std::map<std::string, std::string> model_of_;  // Gazebo model name -> robot
+    ros::Subscriber models_sub_;
+    double last_track_ = -1e9;
     std::unique_ptr<skid_link_relay::Relay> relay_;
     std::vector<skid_link_relay::Route> routes_;
     std::vector<ros::Subscriber> subs_;

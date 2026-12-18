@@ -60,6 +60,7 @@ std::uint64_t LinkModel::send(Message msg)
     if (!ideal() && l.queued_bytes + msg.bytes > cfg_.max_queue_bytes) {
         log_[e.seq].dropped = true;
         log_[e.seq].reason = "queue_full";
+        log_[e.seq].dropped_at = msg.sent;
         return e.seq;
     }
     l.queued_bytes += msg.bytes;
@@ -92,6 +93,7 @@ void LinkModel::advance(double t, const std::function<void(const Message&, doubl
             if (expired) {
                 log_[head.seq].dropped = true;
                 log_[head.seq].reason = "link_down_timeout";
+                log_[head.seq].dropped_at = head.msg.sent + cfg_.max_queue_delay_s;
                 l.busy_until = std::max(l.busy_until, head.msg.sent);
                 l.queued_bytes -= head.msg.bytes;
                 l.queue.pop_front();

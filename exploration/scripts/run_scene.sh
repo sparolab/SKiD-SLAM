@@ -46,6 +46,9 @@
 #                    RF sample (no receiver pose within its 0.25 s tolerance), so the RSSI guidance has no input. A
 #                    fleet with a CPU Livox sensor runs at 0.13-0.25 x by itself and keeps 10 Hz
 # SKID_RF_MODEL=distance_only  required: only 3D antenna distance changes RSSI
+# SKID_RELAY_LINK_MODE=ideal|rssi  inter-robot link of the relay (default ideal: every message delivered). rssi: a link is up
+#                    while the distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70 dBm, 124.6 m free space);
+#                    held while down, dropped after 30 s; <run folder>/link_drops.csv (every drop), link_state.csv
 # SKID_LIO_BACKEND=gt  required: use Gazebo ground truth for all robot odometry
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
@@ -393,6 +396,13 @@ case "${SKID_GB_WAY_BACK:=all}" in
   all|art) export SKID_GB_WAY_BACK ;;
   *) echo 'SKID_GB_WAY_BACK must be all or art.' >&2; exit 2 ;;
 esac
+case "${SKID_RELAY_LINK_MODE:=ideal}" in
+  ideal|rssi) export SKID_RELAY_LINK_MODE ;;
+  *) echo 'SKID_RELAY_LINK_MODE must be ideal or rssi.' >&2; exit 2 ;;
+esac
+if [ "$SKID_RELAY_LINK_MODE" = rssi ] && [ "${SKID_RF_MODEL:-distance_only}" != distance_only ]; then
+  echo 'SKID_RELAY_LINK_MODE=rssi computes the distance_only RSSI; SKID_RF_MODEL must be distance_only.' >&2; exit 2
+fi
 case "${SKID_WHOLE_TEAM_RENDEZVOUS:-false}" in
   false) ;;
   true)

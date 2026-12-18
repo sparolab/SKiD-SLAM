@@ -62,6 +62,7 @@ struct LogEntry
     double delay = -1;         // delivered - sent
     bool dropped = false;
     std::string reason;        // why dropped: "link_down_timeout", "queue_full"
+    double dropped_at = -1;    // when dropped (s): sent + max_queue_delay_s for link_down_timeout, sent for queue_full
     double rssi_dbm_at_send = 0;
 };
 
