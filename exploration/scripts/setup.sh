@@ -17,6 +17,8 @@
 #                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
 #                     to envs/common/ros1/skid_hardware/generated with its package references renamed to skid_hardware
 #                     (needed to build skid_hardware)
+#   SSPP_KISS_IMU     KISS-IMU repository as the build/sim containers see it (e.g. /kiss, a bind mount of the KISS-IMU
+#                     checkout); its kiss_imu_ros1 package is linked into the workspace (SKID_LIO_BACKEND=kissimu)
 set -euo pipefail
 expl="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # exploration/
 repo="$(dirname "$expl")"
@@ -222,6 +224,8 @@ if [[ -n "${SSPP_WS:-}" ]]; then
     [[ "$src" == /* ]] || src="$third/$src"
     [[ -d "$src" ]] && link "$src" "$SSPP_WS/src/$name"
   done
+  # KISS-IMU's ROS 1 node (SKID_LIO_BACKEND=kissimu). The link may point at a container-only path (/kiss).
+  [[ -n "${SSPP_KISS_IMU:-}" ]] && link "$SSPP_KISS_IMU/kiss_imu_ros1" "$SSPP_WS/src/kiss_imu_ros1"
   # tbai's messages, when its environment has been built (setup_tbai.sh)
   tbai_msgs="${SSPP_TBAI_ENV:-/opt/tbai}/ws/src/tbai_ros/tbai_ros_msgs"
   [[ -d "$tbai_msgs" ]] && link "$tbai_msgs" "$SSPP_WS/src/tbai_ros_msgs"

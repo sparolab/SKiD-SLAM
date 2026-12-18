@@ -59,7 +59,11 @@
 # SKID_LIO_BACKEND=gt|fastlio|kissicp|kissimu  robot odometry (default gt: Gazebo ground truth). fastlio: FAST-LIO on the
 #             robot's LiDAR + IMU; kissicp: KISS-ICP on its LiDAR (needs kiss-icp in SKID_KISS_PYTHONPATH, default
 #             /sspp_ws/pydeps). Same topics/frames for all (skid_exploration/launch/include/lio_backend.launch).
-#             SKID_R1_LIO_BACKEND / _R2_ / _R3_ override it per robot
+#             SKID_R1_LIO_BACKEND / _R2_ / _R3_ override it per robot. kissimu: KISS-IMU online (kiss_imu_ros1 in the
+#             workspace, the KISS-IMU repository at KISS_IMU_ROOT, default /kiss, its python deps at
+#             SKID_KISSIMU_PYTHONPATH, default /kiss/.pydeps38, config configs/sim/<sensor>.yaml). A bad value or a
+#             missing backend (fastlio: no built fastlio_mapping in SKID_WS) exits 2. The value each launched robot
+#             gets is exported as SKID_R<n>_LIO_BACKEND, so scene_profile_env.txt records it
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
 #             single-robot comparisons before any merge (outputs/turn_cost/README.md). Default: the whole fleet
@@ -550,6 +554,38 @@ case "${SKID_MERGE_SERVER:-commerge}" in
 esac
 PROFILE_EXPORTS=$(python3 envs/common/ros1/skid_exploration/scripts/load_scene_profile.py "$SKID_SCENE") || exit 2
 eval "$PROFILE_EXPORTS"
+# Odometry backend of each robot (SKID_LIO_BACKEND, per robot SKID_R<n>_LIO_BACKEND; load_scene_profile.py checked
+# the values). Resolved here and exported per robot; the backend each launched robot needs must be installed.
+lio_ws=${SKID_WS:-/sspp_ws}
+for i in 1 2 3; do
+  k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}
+  case "$b" in
+    gt|fastlio|kissicp|kissimu) ;;
+    *) echo "$k must be gt, fastlio, kissicp or kissimu." >&2; exit 2 ;;
+  esac
+  export "$k=$b"
+  if [ -n "$SKID_SOLO" ]; then [ "$SKID_SOLO" = robot$i ] || continue; else [ "$i" -le "${SKID_ROBOT_COUNT:-3}" ] || continue; fi
+  pk=SKID_R${i}_PLATFORM; lk=SKID_R${i}_LIDAR; sensor=${!lk:-os1}
+  [ "${!pk:-scout}" = drone ] && [ "${SKID_DRONE_MODE:-planar}" = aerial ] && sensor=mid360
+  case "$b" in
+    fastlio)
+      [ -x "$lio_ws/devel/lib/fast_lio/fastlio_mapping" ] || {
+        echo "$k=fastlio: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
+      [ -f envs/common/ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
+        echo "$k=fastlio: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; } ;;
+    kissicp)
+      [ -d "${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps}/kiss_icp" ] || {
+        echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps} (setup.sh step 1b)." >&2; exit 2; } ;;
+    kissimu)
+      kroot=${KISS_IMU_ROOT:-/kiss}
+      [ -f "$kroot/configs/sim/$sensor.yaml" ] && [ -f "$kroot/kiss_imu_ros1/scripts/kiss_imu_node.py" ] || {
+        echo "$k=kissimu: no KISS-IMU repository with configs/sim/$sensor.yaml at KISS_IMU_ROOT=$kroot." >&2; exit 2; }
+      [ -d "${SKID_KISSIMU_PYTHONPATH:-/kiss/.pydeps38}" ] || {
+        echo "$k=kissimu: no KISS-IMU python deps at ${SKID_KISSIMU_PYTHONPATH:-/kiss/.pydeps38}." >&2; exit 2; }
+      [ -e "$lio_ws/src/kiss_imu_ros1" ] || {
+        echo "$k=kissimu: kiss_imu_ros1 is not in the workspace ($lio_ws/src/kiss_imu_ros1 -> \$KISS_IMU_ROOT/kiss_imu_ros1)." >&2; exit 2; } ;;
+  esac
+done
 if [ "${SKID_INDEPENDENT_RSSI:-false}" = true ] && { [ "$SKID_ACTIVE_MERGE" = on ] || [ "$SKID_MUITARE_PREMERGE" = tare ]; }; then
   echo 'SKID_ACTIVE_MERGE=on and SKID_MUITARE_PREMERGE=tare need the fleet merge pipeline: not with SKID_INDEPENDENT_RSSI=true.' >&2; exit 2
 fi
