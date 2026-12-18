@@ -169,7 +169,8 @@ class Worker:
                 self.say("cross", stamp=float(this.now), cross_id=c.cross_id, target_robot_id=self.id[c.ra],
                          source_robot_id=self.id[c.rb], target_keyframe_id=int(c.a), source_keyframe_id=int(c.b),
                          fit=float(c.score), T=rows(c.T), X_target=rows(c.X_a), X_source=rows(c.X_b),
-                         guided=bool(getattr(c, "guided", False)), stage="after_join" if both else "before_join")
+                         guided=bool(getattr(c, "guided", False)), stage="after_join" if both else "before_join",
+                         source=getattr(c, "source", "guided" if getattr(c, "guided", False) else "region"))
                 super()._hypothesis(c)
                 if both:     # gated against the worker's graph at once
                     self.say("cross_verdict", stamp=float(this.now), cross_id=c.cross_id, accepted=bool(c.accepted),
@@ -279,6 +280,13 @@ class Worker:
             params.max_error_per_inlier = float(os.environ.get("HEX_COMMERGEPP_GUIDED_MAX_ERROR", params.max_error_per_inlier))
             params.reach_m = float(os.environ.get("HEX_COMMERGEPP_GUIDED_REACH_M", params.reach_m))
             self.guided = commergepp_guided.Guided(self, params)
+        # SKID_MEET_DIRECT = on | off (default off): commergepp_meet.py (at a meeting -- both standing near the anchor --
+        # anchors from the last 20 m of own keyframes replace the region selection; registration, the guided dense
+        # check, PCM and the join rule as today). Needs HEX_COMMERGEPP_GUIDED=on.
+        self.meet = None
+        if os.environ.get("SKID_MEET_DIRECT", "off") == "on":
+            import commergepp_meet
+            self.meet = commergepp_meet.Meet(self)
         cp = self.cfg.commergepp
         self.say("ready", stream_key=int(self.cfg.key), residual_bits=int(self.cfg.residual_bits),
                  incremental=bool(self.cfg.incremental), map_robot=self.robots[0],
@@ -288,6 +296,9 @@ class Worker:
                                solver=cp.commerge.solver, max_edges=cp.commerge.max_edges,
                                time_limit=cp.commerge.time_limit),
                  hold_regions=None if self.hold is None else dict(keyframes=self.hold[0], metres=self.hold[1]),
+                 meet_direct=None if self.meet is None else {k: getattr(self.meet.p, k) for k in (
+                     "path_m", "step_m", "half_m", "max_anchors", "target_keyframes", "level_dbm", "level_window_s",
+                     "rearm_m")},
                  rssi=None if self.rssi is None else {k: getattr(self.rssi.p, k) for k in (
                      "sigma_db", "reach_m", "margin_m", "hypothesis_error_m", "floor_dbm", "exponent", "max_age_s")},
                  guided=None if self.guided is None else {k: getattr(self.guided.p, k) for k in (
@@ -309,6 +320,16 @@ class Worker:
             self.say("hold_tile", stamp=float(this.now), target_robot_id=self.id[p[0]], source_robot_id=self.id[p[1]],
                      tile=dict(a=[int(a0), int(a1)], b=[int(b0), int(b1)]), **rec)
 
+    def standing_any(self, side):
+        """standing() with the hold rule's numbers, or 10 keyframes within 0.5 m when the hold gate is off."""
+        hold = self.hold
+        if hold is None:
+            self.hold = (10, 0.5)
+        try:
+            return self.standing(side)
+        finally:
+            self.hold = hold
+
     def standing(self, side):
         """A robot's last keyframes all within the hold distance of the latest: it stands still."""
         n, metres = self.hold
@@ -325,7 +346,8 @@ class Worker:
     def hypothesis(self, c):
         out = dict(target_robot_id=self.id[c.ra], source_robot_id=self.id[c.rb], target_keyframe_id=int(c.a),
                    source_keyframe_id=int(c.b), fit=float(c.score), hypothesis=bool(c.score >= self.srv.threshold),
-                   accepted=bool(c.accepted), T=rows(c.H), keyframes=list(getattr(c, "keyframes", (0, 0))),
+                   accepted=bool(c.accepted), source=getattr(c, "source", "guided" if getattr(c, "guided", False) else "region"),
+                   T=rows(c.H), keyframes=list(getattr(c, "keyframes", (0, 0))),
                    keypoints=list(getattr(c, "keypoints", (0, 0))))
         if getattr(c, "rssi_rejected", False):          # fit enough, but the anchor's levels exclude it: not in the pool
             out.update(hypothesis=False, rssi_rejected=True)
@@ -345,6 +367,14 @@ class Worker:
                  tokens=int(srv.sent[-1][2]), ms=1e3 * (time.perf_counter() - t0), **extra)
         self.report(logged)
         self.open_pairs()
+        if self.meet is not None:
+            try:
+                self.meet.step(stamp)
+            except Exception as error:      # the meeting path never takes the server down: an error ends it
+                import traceback
+                traceback.print_exc()
+                self.say("meet_direct_error", reason="%s: %s" % (type(error).__name__, error))
+                self.meet = None
         self.guide(lambda: self.guided.step(stamp))
 
     def guide(self, call):
@@ -363,6 +393,8 @@ class Worker:
         """A level of a fixed anchor at a robot (the node sends them as they are measured)."""
         if self.rssi is not None:
             self.rssi.sample(self.names[robot], anchor, stamp, dbm, level_1m)
+        if self.meet is not None:
+            self.meet.note_level(self.names[robot], stamp, dbm)
 
     def scan(self, robot, keyframe, points):
         """A robot's dense scan of one keyframe (sensor frame), asked for by a 'scans_wanted' event; None: not there."""

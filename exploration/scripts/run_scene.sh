@@ -113,6 +113,12 @@
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
 #                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
 #                            gt-oracle refusal block below)
+# SKID_MEET_DIRECT=on|off      SKiD-SLAM++ merge worker (core/commergepp/commergepp_meet.py): at a meeting (both robots
+#                            standing, both anchor levels >= SKID_ARRIVAL_DBM within 10 s) anchors every 5 m on the
+#                            last 20 m of the source robot's own keyframes replace Commerge's region selection for
+#                            that pair, once per meeting (re-armed after 2 m); registration (InLiER), the guided dense
+#                            check, PCM and the join rule as before. Needs the guided checks (skid_merge guided:=true).
+#                            Default off = the behaviour before. outputs/night_20261218/drone_gap/MEET_DIRECT.md
 # SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
 #                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
 #                            the selection of closed regions and the hold gate use it (B10_REPLAY.md)
@@ -437,6 +443,10 @@ esac
 case "${SKID_ART_TBAI_GEOMETRY:-measured}" in
   measured|config) ;;
   *) echo 'SKID_ART_TBAI_GEOMETRY must be measured or config.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET_DIRECT:=off}" in
+  on|off) export SKID_MEET_DIRECT ;;
+  *) echo 'SKID_MEET_DIRECT must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;

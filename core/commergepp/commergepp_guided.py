@@ -309,6 +309,7 @@ class Guided:
                 continue
             c = Cross(g.a, g.b, g.score, inv(g.X_a) @ q["H"] @ g.X_b, g.X_a, g.X_b, ra=r, rb=s)
             c.guided, c.keyframes, c.keypoints = True, g.keyframes, g.keypoints
+            c.source = check.get("source", "guided")      # SKID_MEET_DIRECT: "meet_direct" 
             kept += 1
             srv._hypothesis(c)                    # the branch's pool and join rule
         srv._optimize()
