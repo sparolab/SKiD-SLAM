@@ -246,17 +246,19 @@ def stuck_numbers(status):
     return out
 
 
-def refused_goal_rectangle(status, goal, pose, half_m, clear_m):
+def refused_goal_rectangle(status, goal, pose, half_m, clear_m, while_closed=False):
     """(corners or None, why not) for a waypoint the ART adapter reports UNREACHABLE: the square of half side
     half_m around goal, turned to the line from the robot (untraversable_rectangle with one disc, so its near side
     stays clear_m from the robot), to be given to the exploration planner as an untraversable area. Only when the
     refusal is about the goal (GOAL_REFUSALS; not 'invalid_start', which is the robot's own place) and the
     adapter holds no place closed after a stuck event: such a place is reported itself, and a refusal while it
-    is closed may be its doing, not the goal's."""
+    is closed may be its doing, not the goal's. while_closed (SKID_ART_GOAL_FIX; default False = the behaviour
+    before): report it also while such a place is closed. Run 9H8WLh: with the place closed after a stuck event,
+    five refusals in 40 s (156-196 s) were never reported, and the planner kept sending goals in the same spot."""
     reason = status.get('reason') if isinstance(status, dict) else None
     if reason not in GOAL_REFUSALS:
         return None, 'reason'
-    if stuck_numbers(status):
+    if stuck_numbers(status) and not while_closed:
         return None, 'closed_place_active'
     corners = untraversable_rectangle([(goal[0], goal[1], half_m)], pose, clear_m)
     return corners, None if corners is not None else 'too_near'
@@ -418,6 +420,9 @@ class Bridge:
         self.path_step = max(0.02, float(gp('~path_step_m', 0.1)))
         self.search_points = int(round(7.5 / self.path_step))   # the nearest point is searched 7.5 m ahead
         self.start_delay = float(gp('~start_delay_s', 5.0))
+        # SKID_ART_GOAL_FIX: report a goal ART refused also while the ART adapter holds a place closed after a stuck
+        # event (refused_goal_rectangle; default false = the behaviour before)
+        self.refused_while_closed = bool(gp('~report_refused_while_closed', False))
         self.start_forward = max(0.0, float(gp('~start_forward_m', 0.0)))
         self.start_forward_timeout = float(gp('~start_forward_timeout_s', 30.0))
         self.stall_s = float(gp('~stall_s', 40.0))
@@ -687,7 +692,8 @@ class Bridge:
         robot did not get on, this one where ART finds no way to."""
         if not self.report_refused:
             return
-        corners, why = refused_goal_rectangle(status, goal, pose, self.refused_half, self.report_clear)
+        corners, why = refused_goal_rectangle(status, goal, pose, self.refused_half, self.report_clear,
+                                              getattr(self, 'refused_while_closed', False))
         if corners is not None and walked_inside(corners, self.walked):
             corners, why = None, 'walked'
         if corners is None:

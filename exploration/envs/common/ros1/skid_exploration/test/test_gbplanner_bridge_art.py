@@ -395,3 +395,15 @@ def test_bridge_reports_a_refused_goal_once_unless_walked_on():
     b.walked, b.report_refused = [], False
     b.report_refused_goal(rospy.Time(30.0), pose, status, (6.0, 0.0, 0.4))
     assert len(b.area_pub.sent) == 1 and len(b.events) == 2    # off: nothing, as before
+
+
+
+def test_refused_goal_reported_while_a_stuck_place_is_closed_with_the_goal_fix():
+    """SKID_ART_GOAL_FIX (report_refused_while_closed): run 9H8WLh's refusal at 156.4 s, robot at (3.29, -1.69)
+    heading 1.225 rad, goal (3.904, -0.421), the place closed after the stuck event at 135.7 s."""
+    pose = (3.291, -1.692, 0.395, 0.0, 0.0, 1.225)
+    status = {'state': 'UNREACHABLE', 'unreachable': True, 'goal': [3.904, -0.421, 0.004], 'reason': 'no_known_ground',
+              'blocks': [[4.97, -1.74, 0.7, 2, 'stuck']]}
+    assert bridge.refused_goal_rectangle(status, (3.904, -0.421, 0.004), pose, 0.35, 1.1) == (None, 'closed_place_active')
+    corners, why = bridge.refused_goal_rectangle(status, (3.904, -0.421, 0.004), pose, 0.35, 1.1, while_closed=True)
+    assert why is None and corners is not None and len(corners) == 4

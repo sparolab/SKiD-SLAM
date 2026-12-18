@@ -144,6 +144,9 @@
     <!-- SKID_GB_WAY_BACK: all (default) = the way back along the robot's own track after a stall restart without a
          way on (class WayBack) also without ART navigation; art = with ART navigation only (the behaviour before) -->
     <param name="way_back_robots" type="str" value="$(optenv SKID_GB_WAY_BACK all)"/>
+    <!-- SKID_ART_GOAL_FIX=on|off (default off = the behaviour before): report a goal ART refused also while the ART
+         adapter holds a place closed after a stuck event (gbplanner_robot_bridge.refused_goal_rectangle) -->
+    <param name="report_refused_while_closed" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
     <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>
     <!-- fleet: the controller does not act on rf_arrival_hold (TARE holds by itself), so the bridge holds on it -->
