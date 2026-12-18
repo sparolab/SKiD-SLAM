@@ -642,7 +642,7 @@ private:
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
         if (o.give_back) agent_->trigger(now, o.reason);
-        else if (idle_.due(now, t != nullptr, own_cells_.size(), -std::numeric_limits<double>::infinity())) {
+        else if (idle_.due(now, t.has_value(), own_cells_.size(), -std::numeric_limits<double>::infinity())) {
             event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
                                     std::to_string(own_cells_.size()) + "}");
             agent_->trigger(now, "idle");
