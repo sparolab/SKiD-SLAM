@@ -87,3 +87,43 @@ def test_frames_not_received_are_reported_without_a_parent():
     assert ('robot2/velodyne', 'robot2/base_link', None) in g.broken()
     g.observe('base_link', 'LF_FOOT')         # tbai's own frames (no prefix) are not the robot's
     assert 'LF_FOOT' not in g.parent
+
+
+def test_tbai_urdf_names_none_of_the_robots_frames():
+    """The fix at the source: tbai's copy has no absolute link name, so its unprefixed fixed set (what tbai publishes)
+    and the robot's own set share no child: one parent per robot2 frame on /tf_static, also after a restart."""
+    t = sup.tbai_urdf(URDF)
+    assert '"/robot2/velodyne"' not in t and t.count('"robot2_velodyne"') == 2    # the link and the joint's child
+    tbai = sup.fixed_transforms(t, '')
+    own = sup.fixed_transforms(URDF, 'robot2')
+    assert set(tbai) & set(own) == set()
+    assert tbai['robot2_velodyne'] == ('base_link', (0.0, 0.0, 0.4877), own['robot2/velodyne'][2])  # same joint
+    g = sup.StaticTfGuard(own)
+    for _ in range(2):                                   # start and restart, in either order
+        for parent, child in [(e[0], c) for c, e in own.items()] + [(e[0], c) for c, e in tbai.items()]:
+            g.observe(parent, child)
+        assert g.broken() == []
+    assert sup.tbai_urdf(t) == t                         # nothing absolute left
+    assert sup.tbai_urdf('<robot><link name="base"/></robot>') == '<robot><link name="base"/></robot>'
+
+
+def test_tbai_urdf_of_the_real_model_keeps_links_joints_and_inertia(tmp_path):
+    xacro = pytest.importorskip('xacro')
+    import subprocess
+    here = os.path.dirname(os.path.realpath(__file__))
+    src = os.path.join(here, '..', '..', 'skid_hardware', 'urdf', 'anymal_c.urdf.xacro')
+    try:
+        urdf = subprocess.run(['xacro', src, 'controller:=tbai', 'scout_wheels:=false', 'sensor_namespace:=robot2',
+                               'lidar_type:=avia', 'enable_lio_imu:=True'], check=True, capture_output=True,
+                              text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip('xacro of anymal_c.urdf.xacro not available (needs the built workspace)')
+    import xml.etree.ElementTree as ET
+    a, b = ET.fromstring(urdf), ET.fromstring(sup.tbai_urdf(urdf))
+    assert len(a.findall('link')) == len(b.findall('link')) and len(a.findall('joint')) == len(b.findall('joint'))
+    for la, lb in zip(a.findall('link'), b.findall('link')):
+        assert lb.get('name') == la.get('name').lstrip('/').replace('/', '_')
+        assert ET.tostring(la.find('inertial') if la.find('inertial') is not None else ET.Element('x')) == \
+            ET.tostring(lb.find('inertial') if lb.find('inertial') is not None else ET.Element('x'))
+    assert not [l for l in b.findall('link') if l.get('name').startswith('/')]
+    assert set(sup.fixed_transforms(sup.tbai_urdf(urdf), '')) & set(sup.fixed_transforms(urdf, 'robot2')) == set()

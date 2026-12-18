@@ -107,7 +107,11 @@ class CommandGate:
 # is latched per publisher: a restarted tbai delivers its message to every listener at connection, after the robot's
 # own, and <robot>/velodyne leaves the robot's tree in every running listener (GY0ilI: art_height_mapping, 624-900 s,
 # "not part of the same tree"; reproduced offline, outputs/handoff_parts/anymalfix.md).
-# The guard: the robot's own fixed transforms as its robot_state_publisher publishes them (fixed_transforms); every
+# The fix at the source: tbai gets the URDF with absolute link names made plain (tbai_urdf: "/robot2/velodyne" ->
+# "robot2_velodyne"), so its unprefixed fixed transforms name none of the robot's frames (smoke12, run 12: the two
+# parents of robot2/velodyne are on /tf_static from the start, so even a listener started later may lose the link).
+# The guard stays as a backstop and should never act: the robot's own fixed transforms as its robot_state_publisher
+# publishes them (fixed_transforms); every
 # /tf_static message is watched (StaticTfGuard: the parent each of those children was given last); when one of them
 # has another parent, the whole set is published again on /tf_static from a latched publisher of this node (the whole
 # set in one message: a latched publisher keeps only its last message, so a message with part of the set would
@@ -120,6 +124,15 @@ def resolve_frame(prefix, name):
         return name.lstrip('/')
     prefix = prefix.strip('/')
     return prefix + '/' + name if prefix else name
+
+
+def tbai_urdf(urdf):
+    """The URDF for tbai (SKID_TBAI_RESTART_TF_GUARD, the fix at the source): every absolute link name ("/robot2/velodyne")
+    made a plain one ("robot2_velodyne"), so the fixed transforms tbai publishes without a prefix name only frames
+    that are not the robot's. Links, joints, inertia and their order are unchanged (the model library tbai generated
+    for the robot's URDF stays valid; write_config keeps its name)."""
+    return re.sub(r'(<(?:link\s+name|parent\s+link|child\s+link)\s*=\s*")/([^"]*)"',
+                  lambda m: m.group(1) + m.group(2).replace('/', '_') + '"', urdf)
 
 
 def quaternion_rpy(roll, pitch, yaw):
@@ -290,8 +303,9 @@ class Supervisor:
                           ('target_command_config_file', 'targetCommand.info'), ('controller_config_file', 'controllers.info'),
                           ('gait_file', 'gait.info')):
             files[key] = os.path.join(up, name)
-        # tbai reads these by absolute name: one tbai robot per ROS master
-        rospy.set_param('/robot_description', urdf)
+        # tbai reads these by absolute name: one tbai robot per ROS master. SKID_TBAI_RESTART_TF_GUARD: tbai gets the
+        # URDF without absolute link names (tbai_urdf; the library name above stays the one of the robot's URDF)
+        rospy.set_param('/robot_description', tbai_urdf(urdf) if self.tf_guard is not None else urdf)
         rospy.set_param('/robot_name', TBAI_NAME)
         rospy.set_param('/tbai_config_path', self.cfg_file)
         for key, value in files.items():
