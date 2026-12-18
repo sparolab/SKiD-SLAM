@@ -1,0 +1,184 @@
+"""hf_odom_fuser.py (SKID_R2_LIO_BACKEND=fastlio_hf): HF's world -> imu poses re-expressed in FAST-LIO's camera_init and
+carried to the scan stamps. ROS-free part only (HfFuser).
+
+    python3 -m pytest -p no:cacheprovider exploration/envs/common/ros1/skid_exploration/test/test_hf_odom_fuser.py
+"""
+import importlib.util
+import os
+import sys
+
+import numpy as np
+import pytest
+from scipy.spatial.transform import Rotation as Rot
+
+sys.dont_write_bytecode = True
+_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts', 'hf_odom_fuser.py')
+_spec = importlib.util.spec_from_file_location('hf_odom_fuser', _PATH)
+hf = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(hf)
+
+NS = 1000000000
+
+
+def ns(t):
+    return int(round(t * NS))
+
+
+def T_of(p, rpy):
+    return hf.make_T(p, Rot.from_euler('xyz', rpy).as_quat())
+
+
+def pq(T):
+    return hf.split_T(T)
+
+
+def true_pose(t):
+    """A smooth ground-truth trajectory of the velodyne frame in a level world (walks, turns, rolls a little)."""
+    return T_of([0.8 * t, 0.3 * np.sin(0.5 * t), 0.02 * t], [0.05 * np.sin(t), 0.03 * np.cos(0.7 * t), 0.2 * t])
+
+
+# camera_init = the first IMU frame: tilted with respect to the level world by the start attitude
+T_WORLD_C = true_pose(0.0)
+# HF world: gravity aligned, zero yaw/position of hf_base at its start (a different fixed frame from camera_init)
+T_HFW_WORLD = T_of([-0.25, 0.0, -0.45], [0.0, 0.0, 0.0]) @ hf.inv_T(T_of([0, 0, 0], [0, 0, 0]))
+
+
+def fastlio(t, drift=None):
+    """FAST-LIO camera_init -> body, optionally with a drift applied in camera_init."""
+    T = hf.inv_T(T_WORLD_C) @ true_pose(t)
+    return (drift(t) @ T) if drift is not None else T
+
+
+def hf_world_imu(t):
+    return T_HFW_WORLD @ true_pose(t)
+
+
+def close(T1, T2, pos=1e-6, rot=1e-6):
+    d = hf.inv_T(T1) @ T2
+    return np.linalg.norm(d[:3, 3]) < pos and hf.rot_angle(d[:3, :3]) < rot
+
+
+def test_make_split_inverse_round_trip():
+    T = T_of([1, -2, 3], [0.1, -0.2, 0.3])
+    p, q = pq(T)
+    assert close(hf.make_T(p, q), T)
+    assert close(T @ hf.inv_T(T), np.eye(4))
+
+
+def test_fastlio_passes_through_before_the_first_hf_state():
+    f = hf.HfFuser()
+    for k in range(5):
+        t = 0.1 * k
+        out = f.add_fastlio(ns(t), *pq(fastlio(t)))
+        assert out[0] == ns(t)
+        assert close(hf.make_T(out[1], out[2]), fastlio(t))
+    assert f.A is None and f.hf_used == 0
+
+
+def test_stamps_are_the_scan_stamps_exactly():
+    f = hf.HfFuser()
+    stamps = [1234567891, 1334567891, 1434567893]
+    for s in stamps:
+        f.add_hf(s - 7000000, *pq(hf_world_imu(s * 1e-9)))
+        out = f.add_fastlio(s, *pq(fastlio(s * 1e-9)))
+        assert out[0] == s
+
+
+def test_no_jump_at_the_anchor_and_exact_when_fastlio_has_no_drift():
+    """Without FAST-LIO drift HF and FAST-LIO agree up to the fixed frame change; the output equals FAST-LIO."""
+    f = hf.HfFuser()
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0)))
+    for k in range(1, 60):
+        t_s = 0.1 * k
+        f.add_hf(ns(t_s - 0.04), *pq(hf_world_imu(t_s - 0.04)))   # HF state 40 ms before the scan
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s)))
+        assert close(hf.make_T(out[1], out[2]), fastlio(t_s), 1e-3, 1e-4)
+    assert f.jumps == 0 and f.hf_used > 50
+    # the anchor A maps HF's world into camera_init
+    assert close(f.A, hf.inv_T(T_WORLD_C) @ hf.inv_T(T_HFW_WORLD), 1e-3, 1e-4)
+
+
+def test_output_follows_hf_when_fastlio_drifts():
+    """FAST-LIO drifts in camera_init (yaw and position growing with time); HF is drift-free: the output is HF's pose in
+    camera_init at each scan stamp, up to FAST-LIO's relative motion over the HF -> scan lag."""
+    def drift(t):
+        return T_of([0.02 * t, -0.01 * t, 0.005 * t], [0.0, 0.0, 0.004 * t])
+    f = hf.HfFuser()
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, drift)))
+    errs_fl, errs_out = [], []
+    for k in range(1, 300):
+        t_s = 0.1 * k
+        f.add_hf(ns(t_s - 0.04), *pq(hf_world_imu(t_s - 0.04)))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s, drift)))
+        truth = fastlio(t_s)
+        errs_fl.append(np.linalg.norm(fastlio(t_s, drift)[:3, 3] - truth[:3, 3]))
+        errs_out.append(np.linalg.norm(hf.make_T(out[1], out[2])[:3, 3] - truth[:3, 3]))
+    assert max(errs_fl) > 0.5           # FAST-LIO drifted by more than half a metre
+    assert max(errs_out) < 0.01         # the output stays on HF (only the 40 ms carry-over of the drift rate)
+
+
+def test_hf_state_newer_than_fastlio_waits_for_the_next_scan():
+    f = hf.HfFuser()
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0)))
+    f.add_hf(ns(0.05), *pq(hf_world_imu(0.05)))
+    assert f.hf_used == 0 and len(f.pending) == 1
+    f.add_fastlio(ns(0.1), *pq(fastlio(0.1)))
+    assert f.hf_used == 1 and not f.pending and f.corr_stamp_ns == ns(0.05)
+
+
+def test_interpolation_between_fastlio_poses():
+    f = hf.HfFuser()
+    f.add_fastlio(ns(1.0), *pq(fastlio(1.0)))
+    f.add_fastlio(ns(1.1), *pq(fastlio(1.1)))
+    T = f.fastlio_at(ns(1.05))
+    assert close(T, fastlio(1.05), 2e-3, 2e-3)
+    assert f.fastlio_at(ns(0.9)) is None and f.fastlio_at(ns(1.2)) is None
+
+
+def test_hf_older_than_history_is_dropped_and_older_than_current_is_ignored():
+    f = hf.HfFuser(history_s=1.0)
+    for k in range(30):
+        f.add_fastlio(ns(0.1 * k), *pq(fastlio(0.1 * k)))
+    f.add_hf(ns(0.5), *pq(hf_world_imu(0.5)))       # before the 1 s history
+    assert f.hf_dropped_old == 1 and f.A is None
+    f.add_hf(ns(2.85), *pq(hf_world_imu(2.85)))
+    assert f.hf_used == 1
+    f.add_hf(ns(2.80), *pq(hf_world_imu(2.80)))     # older than the state in use
+    assert f.hf_used == 1
+
+
+def test_bad_input_is_dropped():
+    f = hf.HfFuser()
+    assert f.add_fastlio(ns(1.0), [np.nan, 0, 0], [0, 0, 0, 1]) is None
+    assert f.add_fastlio(ns(1.0), [0, 0, 0], [0, 0, 0, 2]) is None
+    assert f.add_fastlio(ns(1.0), [0, 0, 0], [0, 0, 0, 1]) is not None
+    assert f.add_fastlio(ns(1.0), [0, 0, 0], [0, 0, 0, 1]) is None      # stamp not increasing
+    assert f.fl_dropped == 3
+    f.add_hf(ns(1.0), [0, np.inf, 0], [0, 0, 0, 1])
+    assert f.hf_dropped_bad == 1
+
+
+def test_stale_hf_holds_the_last_correction():
+    def drift(t):
+        return T_of([0.05 * t, 0, 0], [0, 0, 0])
+    f = hf.HfFuser()
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, drift)))
+    for k in range(1, 50):
+        f.add_hf(ns(0.1 * k - 0.04), *pq(hf_world_imu(0.1 * k - 0.04)))
+        f.add_fastlio(ns(0.1 * k), *pq(fastlio(0.1 * k, drift)))
+    corr = f.corr.copy()
+    for k in range(50, 80):   # HF silent for 3 s
+        out = f.add_fastlio(ns(0.1 * k), *pq(fastlio(0.1 * k, drift)))
+        assert close(hf.make_T(out[1], out[2]), corr @ fastlio(0.1 * k, drift))
+    assert f.hf_age_s(ns(7.9)) == pytest.approx(7.9 - 4.86, abs=1e-6)
+
+
+def test_a_reset_of_hf_counts_as_a_jump():
+    f = hf.HfFuser(jump_m=0.5)
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0)))
+    for k in range(1, 10):
+        f.add_hf(ns(0.1 * k - 0.04), *pq(hf_world_imu(0.1 * k - 0.04)))
+        f.add_fastlio(ns(0.1 * k), *pq(fastlio(0.1 * k)))
+    f.add_hf(ns(0.96), *pq(T_of([2.0, 0, 0], [0, 0, 0]) @ hf_world_imu(0.96)))
+    f.add_fastlio(ns(1.0), *pq(fastlio(1.0)))
+    assert f.jumps == 1
