@@ -553,6 +553,12 @@ class Config:
                               # target_max_m point on the line to it) or progress (the distance to the goal fell
                               # by stuck_move_m since the last restart) does. Run 4eTueu, robot2 goal 16: back-off
                               # paths restarted it until 168.7 s, UNREACHABLE at 185.7 s, 29 s after the goal.
+    forward_stuck = False     # SKID_ANYMAL_NAV_FIX (set by the adapter from ~anymal_nav_fix; off = the behaviour
+                              # before): stuck also needs the body's forward way in the counted time, the sum of each
+                              # pose step along the heading (= integral of base vx dt, signed: slipping back counts
+                              # against it), below stuck_move_m; stuck_move_m of it starts a new count, as leaving
+                              # the circle does. Runs 9H8WLh 82.7 / 135.7 s and 0V4GS3 86.4 s: 3.1-3.5 m walked inside
+                              # the 1 m circle (turned in place between short goals) were taken as stuck.
     look_start_rad = 0.35     # no path and the goal is this far off the robot's heading: turn to the goal
     look_stop_rad = 0.2       # ... until it is within this (above the path follower's dirDiffThre 0.1: the turn
                               # ends before the follower would start to walk)
@@ -628,6 +634,7 @@ class Navigator:
         self.path_climb_deg = None  # the steepest rise ahead under the feet along it (degrees)
         self.path_ground = {}       # where those are: roll_at, climb_at, unknown, each (x, y, heading) or None
         self._stuck_at, self._stuck_time, self._stuck_seen = None, 0.0, None
+        self._stuck_forward, self._stuck_last = 0.0, None   # forward_stuck: way along the heading, last pose
         # goal_side_timer: when the goal's no-path time last restarted (a goal-side path, progress or a new goal),
         # the distance to the goal then (None: not measured yet), and the reason of the newest failure
         self.goal_side_t, self.goal_side_dist, self.last_fail = None, None, None
@@ -732,8 +739,13 @@ class Navigator:
             return False
         dt = 0.0 if self._stuck_seen is None else min(0.5, max(0.0, t - self._stuck_seen))
         self._stuck_seen = t
-        if self._stuck_at is None or _dist(pose, self._stuck_at) > cfg.stuck_move_m:
-            self._stuck_at, self._stuck_time = (pose[0], pose[1]), 0.0
+        last, self._stuck_last = self._stuck_last, pose
+        if cfg.forward_stuck and last is not None:
+            dx, dy = pose[0] - last[0], pose[1] - last[1]
+            self._stuck_forward += dx * math.cos(last[2]) + dy * math.sin(last[2])
+        if self._stuck_at is None or _dist(pose, self._stuck_at) > cfg.stuck_move_m or \
+                (cfg.forward_stuck and self._stuck_forward >= cfg.stuck_move_m):
+            self._stuck_at, self._stuck_time, self._stuck_forward = (pose[0], pose[1]), 0.0, 0.0
             return False
         if walking and self.stop == 0 and self.may_follow(t, pose):
             points, left, _ = follower_path(self.plan.points, pose, 4.0, 0.1)
@@ -748,7 +760,7 @@ class Navigator:
         for side in ((0.0,) if cfg.block_side_m <= 0.0 else (0.0, cfg.block_side_m, -cfg.block_side_m)):
             self.blocks.append((pose[0] + cfg.block_ahead_m * c - side * s, pose[1] + cfg.block_ahead_m * s + side * c,
                                 cfg.block_radius_m, t + cfg.block_s, self.block_events, 'stuck'))
-        self._stuck_at, self._stuck_time = None, 0.0
+        self._stuck_at, self._stuck_time, self._stuck_forward = None, 0.0, 0.0
         self.plan, self.carry_until = None, None
         self.reason = 'stuck'
         if self.no_path_since is None:

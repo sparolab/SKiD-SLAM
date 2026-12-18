@@ -1044,3 +1044,27 @@ def test_backoff_paths_do_not_restart_the_no_path_time_4etueu_goal16():
 
 def test_goal_side_timer_off_by_default():
     assert core.Config().goal_side_timer is False
+
+
+def test_forward_stuck_counts_the_way_walked_along_the_heading():
+    """SKID_ANYMAL_NAV_FIX (Config.forward_stuck): run 9H8WLh 70-83 s, the robot walked 3.3 m to and fro between
+    short goals on either side, all within 1 m of where the count began, and was taken as stuck. Walking that
+    gets on (each leg along the heading) is not stuck with the fix; slipping back before a bank still is."""
+    def run(forward_stuck, legs):
+        n, g = nav(stuck_s=10.0, stuck_move_m=1.0, forward_stuck=forward_stuck), flat()
+        t, x, stuck = 0.0, 0.0, False
+        for heading, speed in legs:                     # each leg 2 s; the goal 5 m along the heading
+            for _ in range(20):
+                goal = (x + 5.0 * math.cos(heading), 5.0 * math.sin(heading), 0.0)
+                n.set_goal(t, goal)
+                r = n.request(t, (x, 0.0), g)
+                if r is not None:
+                    n.result(t + 0.05, r, True, [(x, 0.0), goal[:2]])
+                stuck = n.watch(t, (x, 0.0, heading)) or stuck
+                t, x = t + 0.1, x + speed * math.cos(heading) * 0.1
+        return stuck
+    turns = [(0.0, 0.25), (math.pi, 0.25)] * 6           # 0.5 m out, 0.5 m back, 24 s, 6 m walked
+    assert run(False, turns)                             # the rule before: stuck
+    assert not run(True, turns)
+    slips = [(0.0, 0.2), (0.0, -0.2)] * 6                # 0.4 m up, slipping 0.4 m back, facing the bank
+    assert run(False, slips) and run(True, slips)
