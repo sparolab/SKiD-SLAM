@@ -185,6 +185,7 @@ class Adapter:
         # (~valid_goal, art_planner.patch) on the target; the nearest valid pose within valid_goal_radius_m is
         # planned to, none at all is reported at once (core.NO_VALID_GOAL)
         self.goal_fix = bool(gp('~art_goal_fix', False))
+        self.nav.cfg.goal_side_timer = self.goal_fix     # back-off paths do not restart the no-path time (core)
         self.valid_goal_radius = float(gp('~valid_goal_radius_m', 1.5))
         self.valid_srv = rospy.ServiceProxy('art_planner/valid_goal', GetPlan) if self.goal_fix else None
         # SKID_ART_TARE_RESET=on: while the goal is UNREACHABLE, ask the exploration planner for a new waypoint (TARE's

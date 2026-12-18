@@ -2,6 +2,7 @@
 
     python3 -m pytest -p no:cacheprovider ros1/server/skid_exploration/test/test_art_nav_core.py
 """
+import json
 import math
 import os
 import sys
@@ -989,3 +990,57 @@ def test_no_valid_goal_does_not_back_off():
 def test_valid_goal_target():
     assert core.valid_goal_target((3.9, -0.42), (3.29, -1.69), None) is None
     assert core.valid_goal_target((3.9, -0.42), (3.29, -1.69), (3.6, -0.9)) == (3.6, -0.9)
+
+
+def replay_4etueu_goal16(goal_side_timer):
+    """Run 4eTueu, robot2, goal 16 (test/data/4eTueu_robot2_goal16.jsonl, from robot2_art_nav.jsonl): ART's answers
+    replayed at their times (request at sim_s - call_s), the robot where the plans started (interpolated), the goal
+    sent every 0.1 s. Returns (first UNREACHABLE time, the navigator)."""
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', '4eTueu_robot2_goal16.jsonl')
+    rows = [json.loads(line) for line in open(path)]
+    cfg = rows[0]['config']
+    n = nav(**cfg)
+    n.cfg.goal_side_timer = goal_side_timer
+    goal = tuple(rows[1]['goal'])
+    plans = [r for r in rows if r['event'] == 'plan']
+    ts = np.array([r['sim_s'] for r in plans])
+    xs, ys = np.array([r['start'][0] for r in plans]), np.array([r['start'][1] for r in plans])
+    t, k = rows[1]['sim_s'], 0
+    while t < 200.0:
+        n.set_goal(t, goal)
+        robot = (float(np.interp(t, ts, xs)), float(np.interp(t, ts, ys)))
+        while k < len(plans) and plans[k]['sim_s'] <= t + 1e-9:
+            r = plans[k]
+            start, target = r['start'], r['target']
+            cap = max(0.0, math.hypot(start[0] - goal[0], start[1] - goal[1]) - cfg['target_max_m'])
+            back = r['short_of_goal_m']
+            req = dict(t=r['sim_s'] - r['call_s'], goal_id=n.goal_id, goal=n.goal, target=tuple(target), back=back,
+                       clipped=False, robot=(start[0], start[1]), timed_out=False,
+                       refused=back if back > cap + 0.05 else 0.0)
+            n.inflight = req
+            n.result(r['sim_s'], req, r['ok'], [(start[0], start[1], 0.0), (target[0], target[1], 0.0)],
+                     reason=r['reason'])
+            k += 1
+        n.watch(t, (robot[0], robot[1], 0.0))
+        n.update(t)
+        if n.state(t, robot)[0] == 'UNREACHABLE':
+            return round(t, 1), n
+        t = round(t + 0.1, 3)
+    return None, n
+
+
+def test_backoff_paths_do_not_restart_the_no_path_time_4etueu_goal16():
+    """SKID_ART_GOAL_FIX (goal_side_timer). Off: the replay gives UNREACHABLE where the run did (185.7 s), because
+    each back-off path restarted the no-path time (last at 168.7 s; that path expires 173.7 s, + no_solution_s 12).
+    On: the time runs from the newest goal-side path (163.3 s, the target_max_m point) or progress (distance to the
+    goal 1 m less than then: about 170.4 s), so UNREACHABLE no_solution_s after that."""
+    t_old, _ = replay_4etueu_goal16(False)
+    t_fix, n = replay_4etueu_goal16(True)
+    assert t_old is not None and abs(t_old - 185.7) <= 0.5
+    assert t_fix is not None and abs(t_fix - (n.goal_side_t + 12.0)) <= 0.2
+    assert t_fix <= t_old - 3.0
+    assert 163.0 <= n.goal_side_t <= 171.0
+
+
+def test_goal_side_timer_off_by_default():
+    assert core.Config().goal_side_timer is False

@@ -546,6 +546,13 @@ class Config:
                               # (0.3: about seven cells of a 0.2 m map per foot; the discs of the left and the
                               # right feet touch)
     footprint_block_m = 0.5   # a refused pose is closed for ART as a disc of this radius for block_s
+    goal_side_timer = False   # SKID_ART_GOAL_FIX (set by the adapter from ~art_goal_fix; off = the behaviour before):
+                              # a path to a target nearer than the goal because targets on the way were refused
+                              # (a back-off) keeps the robot walking but does not restart the goal's no-path time
+                              # nor its fail count; only a path to the far target (refused 0: the goal, or the
+                              # target_max_m point on the line to it) or progress (the distance to the goal fell
+                              # by stuck_move_m since the last restart) does. Run 4eTueu, robot2 goal 16: back-off
+                              # paths restarted it until 168.7 s, UNREACHABLE at 185.7 s, 29 s after the goal.
     look_start_rad = 0.35     # no path and the goal is this far off the robot's heading: turn to the goal
     look_stop_rad = 0.2       # ... until it is within this (above the path follower's dirDiffThre 0.1: the turn
                               # ends before the follower would start to walk)
@@ -621,6 +628,9 @@ class Navigator:
         self.path_climb_deg = None  # the steepest rise ahead under the feet along it (degrees)
         self.path_ground = {}       # where those are: roll_at, climb_at, unknown, each (x, y, heading) or None
         self._stuck_at, self._stuck_time, self._stuck_seen = None, 0.0, None
+        # goal_side_timer: when the goal's no-path time last restarted (a goal-side path, progress or a new goal),
+        # the distance to the goal then (None: not measured yet), and the reason of the newest failure
+        self.goal_side_t, self.goal_side_dist, self.last_fail = None, None, None
 
     # ------------------------------------------------------------------ inputs
     def set_goal(self, t, goal):
@@ -652,6 +662,7 @@ class Navigator:
                 self.no_path_since, self.fails, self.rounds = t, 0, 0
                 self._unreachable_counted = False
                 self.goal_no_solution, self.patient = False, 0
+                self.goal_side_t, self.goal_side_dist, self.last_fail = t, None, None
             elif self.no_path_since is None and not self.plan_valid(t):
                 self.no_path_since = t
             self.goal = goal
@@ -710,6 +721,13 @@ class Navigator:
         the ANYmal C walks, slips back, turns and walks again, 0.3 to 0.5 m to and fro for more than a minute."""
         cfg = self.cfg
         self.blocks = [b for b in self.blocks if b[3] > t]
+        if cfg.goal_side_timer and pose is not None and self.goal is not None:
+            d = _dist(pose, self.goal)
+            if self.goal_side_dist is None:
+                self.goal_side_dist = d
+            elif d <= self.goal_side_dist - cfg.stuck_move_m:      # progress: restarts the goal's no-path time
+                self.goal_side_t, self.goal_side_dist = t, d
+                self.fails, self.rounds = 0, 0
         if cfg.stuck_s <= 0.0 or pose is None:
             return False
         dt = 0.0 if self._stuck_seen is None else min(0.5, max(0.0, t - self._stuck_seen))
@@ -845,7 +863,23 @@ class Navigator:
         self.goal_no_solution, self.patient = False, 0
         self.plan = Plan(path, request['t'], request['goal_id'], request['goal'], request['target'],
                          request['back'], request['clipped'])
-        if request['goal_id'] == self.goal_id:
+        self.plan.refused = request.get('refused', request['back'])
+        backed_off = self.cfg.goal_side_timer and self.plan.refused > 0.0
+        if request['goal_id'] == self.goal_id and backed_off:
+            # goal_side_timer: a path to a back-off target, followed, but the goal's no-path time and fail count go on
+            self.had_path = True
+            self.reason = 'short_of_goal'
+            self.successes_at_back += 1
+            if self.successes_at_back >= self.cfg.probe_every:
+                self.back = max(0.0, self.plan.refused - self.cfg.backoff_step_m)
+                self.successes_at_back = 0
+            else:
+                self.back = self.plan.refused
+        elif request['goal_id'] == self.goal_id:
+            if self.cfg.goal_side_timer:
+                self.goal_side_t = t
+                if request.get('robot') is not None and self.goal is not None:
+                    self.goal_side_dist = _dist(request['robot'], self.goal)
             self.no_path_since, self.fails, self.rounds = None, 0, 0
             self.had_path = True
             self._unreachable_counted = False
@@ -884,6 +918,7 @@ class Navigator:
 
     def _failed(self, t, reason, back=None, exhausted=False, far=False):
         self.reason = reason
+        self.last_fail = reason
         self.fails += 1
         self.successes_at_back = 0
         if reason != 'no_solution' or exhausted:
@@ -924,6 +959,14 @@ class Navigator:
 
     # ------------------------------------------------------------------- state
     def unreachable(self, t):
+        if self.cfg.goal_side_timer:
+            # the no-path time runs from the newest goal-side path or progress; a back-off path does not stop it
+            if self.goal_side_t is None or (self.plan_current(t) and getattr(self.plan, 'refused', 0.0) <= 0.0):
+                return False
+            if self.last_fail == NO_VALID_GOAL:
+                return self.fails >= self.cfg.min_fails
+            limit = self.cfg.no_solution_s if self.last_fail == 'no_solution' else self.cfg.unreachable_s
+            return t - self.goal_side_t >= limit and self.fails >= self.cfg.min_fails
         if self.no_path_since is None or self.plan_current(t):
             return False
         if self.reason == NO_VALID_GOAL:
@@ -964,6 +1007,8 @@ class Navigator:
             return 'REACHED', 'ok'
         if self.stop >= 1:
             return 'HOLD', 'stop_%d' % self.stop
+        if self.cfg.goal_side_timer and self.plan_current(t) and self.unreachable(t):
+            return 'UNREACHABLE', self.last_fail or self.reason     # walking a back-off path past the limit
         if self.plan_current(t):
             p = self.plan      # what the path is: to the goal, to the window's edge, to a target short of the goal
             return 'FOLLOWING', 'short_of_goal' if p.back > 0.0 else 'clipped' if p.clipped else 'ok'
