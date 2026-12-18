@@ -196,3 +196,9 @@ TEST(RssiMode, TwoRobotsDriveApartAndBack)
     const auto lg = rows(csv.str());
     EXPECT_EQ(lg.size(), 2u * 240u);
 }
+
+int main(int argc, char** argv)
+{
+    testing::InitGoogleTest(&argc, argv);
+    return RUN_ALL_TESTS();
+}
