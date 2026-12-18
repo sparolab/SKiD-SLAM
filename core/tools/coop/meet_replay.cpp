@@ -515,9 +515,23 @@ int main(int argc, char** argv)
                 }
             }
             if (route.size() >= 2) {
+                // The route is replanned every 5 s from the position at that time, so start from the closest point
+                // on it (the last of equal ones) instead of driving back to route[1] every tick.
                 double left = I[r].speed * dt;
                 Vector2d p = x.pos.head<2>();
-                for (std::size_t i = 1; i < route.size() && left > 0; ++i) {
+                std::size_t from = 1;
+                double best = kInf;
+                Vector2d on = p;
+                for (std::size_t i = 1; i < route.size(); ++i) {
+                    const Vector2d a = route[i - 1], d = route[i] - a;
+                    const double L2 = d.squaredNorm();
+                    const double u = L2 > 0 ? std::clamp((p - a).dot(d) / L2, 0.0, 1.0) : 0.0;
+                    const Vector2d q = a + u * d;
+                    const double e = (q - p).norm();
+                    if (e <= best + 1e-9) { best = e; from = i; on = q; }
+                }
+                p = on;
+                for (std::size_t i = from; i < route.size() && left > 0; ++i) {
                     const Vector2d d = route[i] - p;
                     const double L = d.norm();
                     if (L <= left) { p = route[i]; left -= L; }

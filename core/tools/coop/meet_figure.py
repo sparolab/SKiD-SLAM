@@ -16,9 +16,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
 
-for f in ("Noto Sans CJK KR", "Noto Sans KR", "NanumGothic"):
-    if any(f in x.name for x in font_manager.fontManager.ttflist):
-        plt.rcParams["font.family"] = f
+for f in ("Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", "Noto Sans CJK", "UnGraphic", "Noto Serif CJK KR"):
+    hit = [x.name for x in font_manager.fontManager.ttflist if f in x.name]
+    if hit:
+        plt.rcParams["font.family"] = hit[0]
         break
 plt.rcParams["axes.unicode_minus"] = False
 
