@@ -129,3 +129,16 @@ TEST(ScanTimeout, OwnersUnavailableArrivesBeforeTheRequesterGivesUp)
     EXPECT_DOUBLE_EQ(skid_slam::merge::requesterScanTimeout(skid_slam::merge::MergeOptions{}), 15.0)
         << "default = the behaviour before";
 }
+
+// SKID_MATE_ARRIVAL_LEVEL: the teammates' arrival message carries the sender's arrival-rule level when the keyframe
+// has one, else the measured level (off: as before)
+TEST(MergeWire, MateArrivalLevel)
+{
+    KeyframeMsg k;
+    k.level_dbm = -41.4;  // 2FQ3AA: the drone's measured level at P
+    EXPECT_EQ(skid_slam::merge::mateArrivalLevel(k), -41.4);
+    k.arrival_dbm = -38.6;  // its arrival rule's level (reference antenna height)
+    EXPECT_EQ(skid_slam::merge::mateArrivalLevel(k), -38.6);
+    const auto k2 = w::decodeKeyframe(w::encode(k));  // as a teammate receives it
+    EXPECT_EQ(skid_slam::merge::mateArrivalLevel(*k2), -38.6);
+}

@@ -70,6 +70,11 @@ struct TransformMsg
     std::optional<Eigen::Matrix<double, 6, 6>> covariance;
 };
 
+// The level a teammate's keyframe tells the waiting robots (skid/mate_anchor_level, rssi_planner_inlet's arrival
+// message): the level the teammate's own arrival rule read when it was sent (SKID_MATE_ARRIVAL_LEVEL or
+// SKID_MEET_DIRECT on: a flying robot's at the reference antenna height), else its measured level as before.
+inline double mateArrivalLevel(const KeyframeMsg& k) { return k.arrival_dbm.value_or(k.level_dbm); }
+
 // wire sizes as the replay counted them
 inline std::uint64_t keyframeBytes(const KeyframeMsg& k, const std::string& anchor_id)
 {

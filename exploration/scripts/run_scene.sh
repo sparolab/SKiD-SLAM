@@ -119,6 +119,10 @@
 #                            that pair, once per meeting (re-armed after 2 m); registration (InLiER), the guided dense
 #                            check, PCM and the join rule as before. Needs the guided checks (skid_merge guided:=true).
 #                            Default off = the behaviour before. outputs/night_20261218/drone_gap/MEET_DIRECT.md
+# SKID_MATE_ARRIVAL_LEVEL=on|off  SKiD-SLAM++ skid_merge: a teammate's arrival message (skid/mate_anchor_level, the
+#                            waits of rssi_planner_inlet) carries the level the teammate's own arrival rule read (a
+#                            drone's at the reference antenna height) instead of its measured level; SKID_MEET_DIRECT=on
+#                            implies it. Default off = the behaviour before.
 # SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
 #                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
 #                            the selection of closed regions and the hold gate use it (B10_REPLAY.md)
@@ -447,6 +451,10 @@ esac
 case "${SKID_MEET_DIRECT:=off}" in
   on|off) export SKID_MEET_DIRECT ;;
   *) echo 'SKID_MEET_DIRECT must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_MATE_ARRIVAL_LEVEL:=off}" in
+  on|off) export SKID_MATE_ARRIVAL_LEVEL ;;
+  *) echo 'SKID_MATE_ARRIVAL_LEVEL must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;

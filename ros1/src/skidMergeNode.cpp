@@ -11,13 +11,14 @@
 //        backend), the last one before each keyframe goes with it to the worker's RSSI gate (~rssi, default on),
 //        instantaneous simulated_rx_power_dbm as the central server used it; level at 1 m from the rf_sim params
 //   in   rf_arrival_sample, rf_arrival_sample_level (std_msgs/String, rf_arrival_sample_v1), only with ~arrival_level
-//        (SKID_MEET_DIRECT=on): the level this robot's own arrival rule reads -- rf_arrival_sample_level once one has
+//        (SKID_MEET_DIRECT=on or SKID_MATE_ARRIVAL_LEVEL=on): the level this robot's own arrival rule reads -- rf_arrival_sample_level once one has
 //        come (a flying robot: rssi_aerial_arrival_level.py, the topic its judge is remapped to), else
-//        rf_arrival_sample (as measured) -- goes with each keyframe as KeyframeMsg::arrival_dbm (meeting trigger only)
+//        rf_arrival_sample (as measured) -- goes with each keyframe as KeyframeMsg::arrival_dbm (meeting trigger, mates' arrival message)
 //   out  skid/map_merge/state (skid_msgs/CommergeMapMergeState, latched)  anchor = this robot,
 //        transforms_common_from_local[i] = T(<robot>/map <- aligned_robots[i]/map)
 //   out  skid/mate_anchor_level (std_msgs/String, JSON mate_anchor_level_v1)  per teammate keyframe received:
-//        its robot, stamp and own anchor level (the waiting robot's arrival message, rssi_planner_inlet)
+//        its robot, stamp and own anchor level (the waiting robot's arrival message, rssi_planner_inlet): the level its
+//        arrival rule read when the keyframe carries one (merge::mateArrivalLevel), else the measured one
 // Cross-robot (bytes of core/merge/wire.hpp in std_msgs/UInt8MultiArray; the link relay forwards them unparsed):
 //   out  skid/out/{keyframe, transform}  (broadcast), skid/out/scan_req_to_<b>, skid/out/scan_resp_to_<b>
 //   in   skid/link/<mate>/{keyframe, transform, scan_req_to_<robot>, scan_resp_to_<robot>}
@@ -360,7 +361,7 @@ private:
                 std::ostringstream text;
                 text.precision(12);
                 text << "{\"schema\":\"mate_anchor_level_v1\",\"robot\":\"" << from << "\",\"stamp_s\":" << k->stamp
-                     << ",\"level_dbm\":" << k->level_dbm << "}";
+                     << ",\"level_dbm\":" << merge::mateArrivalLevel(*k) << "}";
                 level.data = text.str();
                 mate_level_.publish(level);
             }
