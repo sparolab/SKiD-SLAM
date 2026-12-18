@@ -7,7 +7,8 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import commergepp_meet as M   # noqa: E402
 
 
@@ -125,6 +126,89 @@ def test_episode_registers_anchors_and_hands_candidates_to_the_dense_check():
     assert check["source"] == "meet_direct" and len(check["anchors"]) == 3      # fits 0.5 / 0.01 alternate: 3 pass
     m.step(101.0)
     assert len(calls) == 5                                            # one episode until a robot moves
+
+
+def test_fires_only_with_exactly_one_robot_joined():
+    """A pair with neither robot in this worker's map (robot1-robot2 seen by robot3 before it joined, 2FQ3AA) or with
+    both in gets no episode; one in, one out does."""
+    from types import SimpleNamespace as NS
+    ka, PA = track()
+    kb, PB = track(drive_m=30.0)
+    kb = [k + 1000 for k in kb]
+    T = lambda q: np.r_[np.c_[np.eye(3), q], [[0, 0, 0, 1]]]
+    mk = lambda ks, P: NS(keys=ks, X={k: T(q) for k, q in zip(ks, P)})
+    for joined, want in ((set(), 0), ({"a", "b"}, 0), ({"b"}, 5)):
+        calls = []
+
+        class Srv:
+            threshold = 0.08
+            side = {"a": mk(ka, PA), "b": mk(kb, PB)}
+            pairs = {("a", "b"): NS()}
+            graph = NS(joined=joined)
+
+            def _register(self, pair, SA, SB, a0, b0):
+                calls.append(1)
+                return NS(a=a0, b=b0, score=0.01), (len(SA), len(SB))
+
+        w = NS(srv=Srv(), id={"a": "robot1", "b": "robot2"}, guided=NS(next_id=1, checks={}),
+               say=lambda e, **f: None, standing_any=lambda side_: True)
+        m = M.Meet(w, M.Params())
+        m.note_level("a", 99.0, -35.0)
+        m.note_level("b", 99.0, -36.0)
+        m.step(100.0)
+        assert len(calls) == want, (joined, len(calls))
+
+
+def _episode_registrations(pair, joined):
+    """Registrations a meeting of ``pair`` (both standing, recent levels above the trigger) gets in a worker whose
+    map holds ``joined``; robots a (the worker's own, Commerge++'s reference), b, c."""
+    from types import SimpleNamespace as NS
+    T = lambda q: np.r_[np.c_[np.eye(3), q], [[0, 0, 0, 1]]]
+    side = {}
+    for i, r in enumerate("abc"):
+        ks, P = track(drive_m=30.0)
+        side[r] = NS(keys=[k + 1000 * i for k in ks], X={k + 1000 * i: T(q) for k, q in zip(ks, P)})
+    calls = []
+
+    class Srv:
+        threshold = 0.08
+        pairs = {pair: NS()}
+        graph = NS(joined=set(joined))
+
+        def _register(self, pair, SA, SB, a0, b0):
+            calls.append(1)
+            return NS(a=a0, b=b0, score=0.01), (len(SA), len(SB))
+
+    Srv.side = side
+    w = NS(srv=Srv(), id={"a": "robot3", "b": "robot1", "c": "robot2"}, guided=NS(next_id=1, checks={}),
+           say=lambda e, **f: None, standing_any=lambda side_: True)
+    m = M.Meet(w, M.Params())
+    for r in pair:
+        m.note_level(r, 99.0, -35.0)
+    m.step(100.0)
+    return len(calls)
+
+
+def test_first_meeting_own_worker_fires_third_worker_does_not():
+    """First meeting, nobody joined yet: the worker's own robot is its map's reference, so in robot3's worker the
+    pair (robot3, robot1) has exactly one robot in and gets an episode; robot1-robot2 there has none in and gets
+    none (they are handled in robot1's and robot2's own workers)."""
+    assert _episode_registrations(("a", "b"), {"a"}) > 0
+    assert _episode_registrations(("b", "c"), {"a"}) == 0
+
+
+def test_real_worker_starts_with_its_own_robot_joined():
+    """The premise of the test above, on the real worker when Commerge++ is importable: the C++ side lists the
+    worker's own robot first (robot_merge.cpp, order{id_}) and Commerge++ makes the first robot the reference,
+    joined from the start (merger.py MultiGraph(reference=names[0]), graph.py joined = {reference})."""
+    try:
+        import io
+        import commergepp_worker as W
+        w = W.Worker(os.path.join(HERE, "commergepp_inlier.yaml"), ["robot3", "robot1", "robot2"], io.StringIO())
+    except ImportError as error:
+        print("skip test_real_worker_starts_with_its_own_robot_joined:", error)
+        return
+    assert w.srv.graph.joined == {"a"} and w.id["a"] == "robot3"
 
 
 if __name__ == "__main__":

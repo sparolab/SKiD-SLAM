@@ -11,7 +11,7 @@ Trigger, per pair, once per meeting episode:
   - both robots standing (the worker's hold rule: the last KEYFRAMES keyframes within METRES of the newest),
   - both robots' newest anchor level >= ``level_dbm`` (the rendezvous hold level, SKID_ARRIVAL_DBM, default -40 dBm:
     within a few m of P), each measured within ``level_window_s`` of now,
-  - the pair not yet joined (one robot may be in the map, as for any join).
+  - exactly one robot of the pair already in this worker's map (as guided: otherwise nothing can join here).
 Re-armed once either robot's newest keyframe is more than ``rearm_m`` from where it stood at the episode.
 Anchors: the source robot's keyframes on the last ``path_m`` m of its path (standing ones thinned to one), cut every
 ``step_m`` m of path; an anchor = its keyframes within ``half_m`` m of path.  ``path_m`` = 2 x min_span (the tile we
@@ -126,7 +126,9 @@ class Meet:
     def step(self, now):
         w, srv, p = self.w, self.w.srv, self.p
         for (r, s), pair in srv.pairs.items():
-            if r in srv.graph.joined and s in srv.graph.joined:
+            # only where this worker can use it, as guided does: exactly one robot of the pair already in its map
+            # (the worker's own robot is in from the start, so its pairs with a mate qualify)
+            if [r in srv.graph.joined, s in srv.graph.joined].count(True) != 1:
                 continue
             R, C = srv.side[r], srv.side[s]
             if len(R.keys) < 2 or len(C.keys) < 2:
