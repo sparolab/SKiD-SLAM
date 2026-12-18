@@ -9,6 +9,9 @@
 //   queue_size  subscriber and publisher queue (default 100)
 //   latch       latch the delivered topics (default true): a delivered topic is advertised when its first message
 //               arrives, and latching hands that first message to subscribers that connect right after.
+//   new_topic_hold_s  wall seconds a just-advertised delivered topic keeps its messages until it has a subscriber
+//               (default 2.0; 0 = publish at once, the behaviour before, which lost all but the last message of a
+//               burst on a new topic: include/skid_link_relay/hold.hpp)
 #include <fstream>
 #include <map>
 #include <memory>
@@ -20,6 +23,7 @@
 #include <ros/ros.h>
 #include <topic_tools/shape_shifter.h>
 
+#include "skid_link_relay/hold.hpp"
 #include "skid_link_relay/relay.hpp"
 
 namespace {
@@ -39,6 +43,7 @@ public:
         pnh_.param<std::string>("link_log", path, "link_log.csv");
         pnh_.param("queue_size", queue_, 100);
         pnh_.param("latch", latch_, true);
+        pnh_.param("new_topic_hold_s", hold_s_, 2.0);
         if (mode != "ideal")
             throw std::runtime_error("link_mode '" + mode + "': only ideal is wired (rssi needs robot positions)");
         if (queue_ < 1)
@@ -59,6 +64,10 @@ public:
         // Later deliveries (non-ideal links) and log rows; in ideal mode everything is delivered on send.
         timer_ = nh_.createWallTimer(ros::WallDuration(0.02), [this](const ros::WallTimerEvent&) {
             relay_->advance(ros::Time::now().toSec(), deliver_);
+            for (auto& [key, out] : pubs_)
+                if (!out.hold.open())
+                    for (const auto& m : out.hold.poll(ros::WallTime::now().toSec(), out.pub.getNumSubscribers() > 0))
+                        out.pub.publish(*std::static_pointer_cast<const ShapeShifter>(m));
         });
         ROS_INFO_STREAM("skid_link_relay: " << robots.size() << " robots, " << routes_.size() << " outbox topics, link "
                         << mode << ", log " << path);
@@ -73,7 +82,8 @@ private:
         for (const auto& dst : r.dsts) {
             const auto key = std::make_tuple(dst, r.src, r.name);
             if (!pubs_.count(key))
-                pubs_.emplace(key, m->advertise(nh_, skid_link_relay::inboxTopic(dst, r.src, r.name), queue_, latch_));
+                pubs_.emplace(key, Out{m->advertise(nh_, skid_link_relay::inboxTopic(dst, r.src, r.name), queue_, latch_),
+                                       {ros::WallTime::now().toSec(), hold_s_}});
         }
         // The link holds the message as an opaque std::shared_ptr that keeps ROS's boost pointer alive.
         std::shared_ptr<const void> payload(m.get(), [m](const void*) {});
@@ -88,17 +98,26 @@ private:
                                                                             << msg.type);
             return;
         }
-        it->second.publish(*std::static_pointer_cast<const ShapeShifter>(msg.payload));
+        // The payload keeps ROS's boost pointer alive (onOutbox), also while the topic waits for its subscriber.
+        auto& out = it->second;
+        for (const auto& p : out.hold.push(msg.payload, ros::WallTime::now().toSec(), out.pub.getNumSubscribers() > 0))
+            out.pub.publish(*std::static_pointer_cast<const ShapeShifter>(p));
     }
 
     ros::NodeHandle nh_, pnh_{"~"};
     int queue_ = 100;
     bool latch_ = true;
+    double hold_s_ = 2.0;
+    struct Out
+    {
+        ros::Publisher pub;
+        skid_link_relay::NewTopicHold<std::shared_ptr<const void>> hold;
+    };
     std::ofstream csv_;
     std::unique_ptr<skid_link_relay::Relay> relay_;
     std::vector<skid_link_relay::Route> routes_;
     std::vector<ros::Subscriber> subs_;
-    std::map<std::tuple<std::string, std::string, std::string>, ros::Publisher> pubs_;
+    std::map<std::tuple<std::string, std::string, std::string>, Out> pubs_;
     ros::WallTimer timer_;
     skid_link_relay::Relay::Deliver deliver_ = [this](const skid_slam::link::Message& m, double) { deliverMessage(m); };
 };

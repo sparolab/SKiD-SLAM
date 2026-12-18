@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <sstream>
+#include <vector>
 
+#include "skid_link_relay/hold.hpp"
 #include "skid_link_relay/relay.hpp"
 
 using namespace skid_link_relay;
@@ -56,4 +58,53 @@ int main(int argc, char** argv)
 {
     testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
+}
+
+// A burst on a just-advertised topic is held until the teammate's subscriber is there, then delivered whole, in order.
+TEST(NewTopicHold, BurstBeforeTheSubscriberIsDeliveredWholeInOrder)
+{
+    NewTopicHold<int> h(10.0, 2.0);
+    std::vector<int> out;
+    for (int i = 0; i < 60; ++i) {
+        const auto now = h.push(i, 10.0 + 0.001 * i, false);
+        out.insert(out.end(), now.begin(), now.end());
+    }
+    EXPECT_TRUE(out.empty());
+    EXPECT_EQ(h.held(), 60u);
+    EXPECT_TRUE(h.poll(10.1, false).empty());
+    const auto now = h.poll(10.1, true);  // the subscriber connected
+    out.insert(out.end(), now.begin(), now.end());
+    const auto next = h.push(60, 10.2, true);  // later messages go straight through
+    out.insert(out.end(), next.begin(), next.end());
+    ASSERT_EQ(out.size(), 61u);
+    for (int i = 0; i <= 60; ++i)
+        EXPECT_EQ(out[i], i);
+    EXPECT_EQ(h.held(), 0u);
+}
+
+// A message arriving when the subscriber has just connected comes after the held ones.
+TEST(NewTopicHold, HeldMessagesGoFirst)
+{
+    NewTopicHold<int> h(0.0, 2.0);
+    EXPECT_TRUE(h.push(1, 0.0, false).empty());
+    EXPECT_TRUE(h.push(2, 0.0, false).empty());
+    EXPECT_EQ(h.push(3, 0.01, true), (std::vector<int>{1, 2, 3}));
+}
+
+// Nobody subscribes: after hold_s the messages go out anyway (as before: latched, the last one kept).
+TEST(NewTopicHold, ReleasedAfterTheHold)
+{
+    NewTopicHold<int> h(0.0, 2.0);
+    EXPECT_TRUE(h.push(1, 0.5, false).empty());
+    EXPECT_TRUE(h.poll(1.9, false).empty());
+    EXPECT_EQ(h.poll(2.0, false), (std::vector<int>{1}));
+    EXPECT_TRUE(h.open());
+}
+
+// hold_s = 0: everything at once (the behaviour before).
+TEST(NewTopicHold, ZeroHoldIsTheBehaviourBefore)
+{
+    NewTopicHold<int> h(0.0, 0.0);
+    EXPECT_EQ(h.push(7, 0.0, false), (std::vector<int>{7}));
+    EXPECT_EQ(h.held(), 0u);
 }

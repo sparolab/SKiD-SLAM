@@ -36,4 +36,6 @@ if(CATKIN_ENABLE_TESTING)
   # Three fake robots through the node
   find_package(rostest REQUIRED)
   add_rostest(test/relay.test DEPENDENCIES skid_link_relay_node)
+  # A burst on a new delivered topic arrives whole (new_topic_hold_s)
+  add_rostest(test/relay_burst.test DEPENDENCIES skid_link_relay_node)
 endif()
