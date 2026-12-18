@@ -153,6 +153,11 @@
 # SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
 #                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
 #                            the selection of closed regions and the hold gate use it (B10_REPLAY.md)
+# SKID_CROSS_LEVEL_GATE=on|off SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a registration
+#                            hypothesis whose robot-frame transform tilts more than 1 deg (the map frames are
+#                            gravity-level, so a true one turns only about the vertical) is dropped before Commerge++'s
+#                            pool and the SKiD back end's PCM ("level_rejected" event). Default off = the behaviour
+#                            before. Run 11 drone dz 0.35 m: outputs/handoff_parts/dronez.md
 # SKID_HOLD_TILE_LOG=on|off    SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a "hold_tile" event in
 #                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
 #                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
@@ -554,6 +559,10 @@ esac
 case "${SKID_MATE_ARRIVAL_LEVEL:=off}" in
   on|off) export SKID_MATE_ARRIVAL_LEVEL ;;
   *) echo 'SKID_MATE_ARRIVAL_LEVEL must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_CROSS_LEVEL_GATE:=off}" in
+  on|off) export SKID_CROSS_LEVEL_GATE ;;
+  *) echo 'SKID_CROSS_LEVEL_GATE must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;

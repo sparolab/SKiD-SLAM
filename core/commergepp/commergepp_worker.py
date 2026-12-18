@@ -35,7 +35,8 @@ stdout  one JSON object per line: ready (first), keyframe, region, mewc_limit, p
         evidence changed: hypotheses, the server's consistent set, regions waiting), join, finished, error; with
         HEX_COMMERGEPP_GUIDED=on (commergepp_guided.py) also guided, scans_wanted, guided_registration, guided_error;
         with HEX_COMMERGEPP_RSSI=on rssi_rejected (a hypothesis the anchor's levels exclude), and keyframe carries
-        the keyframe's levels and how many affinity candidates the levels have removed so far.
+        the keyframe's levels and how many affinity candidates the levels have removed so far; with
+        SKID_CROSS_LEVEL_GATE=on level_rejected (a hypothesis whose frame transform tilts > LEVEL_MAX_DEG).
         Robots are named by their ROS ids; transforms are 4x4, row-major, p_target_map = T p_source_map.
 stderr  the server's own prints."""
 import json
@@ -74,6 +75,29 @@ def min_area_override(cfg, value):
         raise ValueError("SKID_MERGE_MIN_AREA must be an integer >= 1")
     cfg.commergepp.commerge.min_area = n
     return cfg
+
+
+LEVEL_MAX_DEG = 1.0     # SKID_CROSS_LEVEL_GATE: a hypothesis whose frame transform tilts more than this is no hypothesis
+
+
+def tilt_deg(H):
+    """deg: how far the transform ``H`` (4x4) turns the vertical, the angle between its z axis and the world's."""
+    return float(np.degrees(np.arccos(np.clip(np.asarray(H, dtype=float)[2, 2], -1.0, 1.0))))
+
+
+def level_gate(value):
+    """SKID_CROSS_LEVEL_GATE = on | off (default off): every robot's map frame is gravity-level (GT odometry, or LIO
+    through the fixed-gravity adapter), so the true transform between two of them turns only about the vertical. A
+    hypothesis whose frame transform ``X_a T X_b^-1`` tilts more than LEVEL_MAX_DEG is dropped before the server sees
+    it (no cross event, no pool, no PCM in the SKiD back end). Run 11 (CfQlOr): robot1-robot3 region registrations
+    come in two modes, level (tilt <= 0.65 deg, z right) and tilted (1.5-3.3 deg about one horizontal axis, z ~1 m
+    high); 14 of the 23 robot1 accepted were tilted and moved the drone frame up 0.35 m. Returns the max tilt in
+    degrees, or None when off."""
+    if value in (None, "", "off"):
+        return None
+    if value != "on":
+        raise ValueError("SKID_CROSS_LEVEL_GATE must be on or off")
+    return LEVEL_MAX_DEG
 
 
 def greedy_clique(M):
@@ -156,6 +180,14 @@ class Worker:
             def _hypothesis(this, c):
                 """HEX_COMMERGEPP_RSSI: a hypothesis whose keyframes' anchor distances differ by more than the
                 separation it claims is not a hypothesis (whoever made it: a region, the guided registration)."""
+                if self.level_max_deg is not None:       # SKID_CROSS_LEVEL_GATE: a tilted frame transform is no hypothesis
+                    c.tilt_deg = tilt_deg(c.H)
+                    if c.tilt_deg > self.level_max_deg:
+                        c.level_rejected = True
+                        self.level_rejected += 1
+                        self.say("level_rejected", stamp=float(this.now), max_deg=self.level_max_deg,
+                                 **self.hypothesis(c))
+                        return
                 rssi = self.rssi
                 if rssi is not None:
                     ok, c.rssi = rssi.hypothesis(c.ra, c.a, c.rb, c.b, c.T)
@@ -244,6 +276,7 @@ class Worker:
         self.names = "abcdefghijklmnopqrstuvwxyz"[:len(robots)]      # Commerge++ names a robot by one character
         self.id = dict(zip(self.names, self.robots))
         self.cfg = min_area_override(load(config), os.environ.get("SKID_MERGE_MIN_AREA"))
+        self.level_max_deg, self.level_rejected = level_gate(os.environ.get("SKID_CROSS_LEVEL_GATE")), 0
         self.srv = Noting(self.names, self.cfg)
         self.regions, self.joined = 0, set()
         self.robot_of = lambda side: next(r for r in self.names if self.srv.side[r] is side)
@@ -353,6 +386,8 @@ class Worker:
                    keypoints=list(getattr(c, "keypoints", (0, 0))))
         if getattr(c, "rssi_rejected", False):          # fit enough, but the anchor's levels exclude it: not in the pool
             out.update(hypothesis=False, rssi_rejected=True)
+        if getattr(c, "level_rejected", False):         # SKID_CROSS_LEVEL_GATE: tilted, not in the pool
+            out.update(hypothesis=False, level_rejected=True, tilt_deg=round(float(c.tilt_deg), 3))
         return out
 
     def keyframe(self, robot, stamp, payload):
@@ -442,7 +477,8 @@ class Worker:
         logged = len(self.srv.log)
         self.srv.finish()
         self.report(logged)
-        self.say("finished", stamp=self.srv.now, **({} if self.rssi is None else dict(rssi=dict(self.rssi.count))))
+        self.say("finished", stamp=self.srv.now, **({} if self.rssi is None else dict(rssi=dict(self.rssi.count))),
+                 **({} if self.level_max_deg is None else dict(level_rejected=self.level_rejected)))
 
     def report(self, logged):
         """What the last call added: regions with their registrations, then joins."""
