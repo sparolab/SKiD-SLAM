@@ -62,6 +62,18 @@ def hold_tile_record(sub, found, threshold, left, still, held, skip):
                 left=[bool(x) for x in left], still=[bool(x) for x in still], held=bool(held), skip=skip)
 
 
+def min_area_override(cfg, value):
+    """SKID_MERGE_MIN_AREA: the smallest bounding box (keyframes^2) a region needs, for this worker only (default: the
+    config's, Commerge's 6). Used by both the branch's selection of closed regions and the hold gate. '' = unchanged."""
+    if value in (None, ""):
+        return cfg
+    n = int(value)
+    if n < 1:
+        raise ValueError("SKID_MERGE_MIN_AREA must be an integer >= 1")
+    cfg.commergepp.commerge.min_area = n
+    return cfg
+
+
 def greedy_clique(M):
     """A clique of the weighted graph ``M`` (symmetric or upper triangle; 0: not adjacent) without a solver: from the
     heaviest edge, the vertex adjacent to every member that adds the most weight, until none is left.  The same
@@ -228,7 +240,7 @@ class Worker:
         self.robots, self.out, self.rssi = list(robots), out, None
         self.names = "abcdefghijklmnopqrstuvwxyz"[:len(robots)]      # Commerge++ names a robot by one character
         self.id = dict(zip(self.names, self.robots))
-        self.cfg = load(config)
+        self.cfg = min_area_override(load(config), os.environ.get("SKID_MERGE_MIN_AREA"))
         self.srv = Noting(self.names, self.cfg)
         self.regions, self.joined = 0, set()
         self.robot_of = lambda side: next(r for r in self.names if self.srv.side[r] is side)

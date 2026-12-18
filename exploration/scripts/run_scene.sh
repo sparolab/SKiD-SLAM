@@ -113,6 +113,9 @@
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
 #                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
 #                            gt-oracle refusal block below)
+# SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
+#                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
+#                            the selection of closed regions and the hold gate use it (B10_REPLAY.md)
 # SKID_HOLD_TILE_LOG=on|off    SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a "hold_tile" event in
 #                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
 #                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
@@ -434,6 +437,10 @@ esac
 case "${SKID_ART_TBAI_GEOMETRY:-measured}" in
   measured|config) ;;
   *) echo 'SKID_ART_TBAI_GEOMETRY must be measured or config.' >&2; exit 2 ;;
+esac
+case "${SKID_MERGE_MIN_AREA:=6}" in
+  ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;
+  *) export SKID_MERGE_MIN_AREA ;;
 esac
 # >>> gt-oracle refusal (test: scripts/test_run_scene_gt_refusal.sh runs this block alone)
 # The oracle switches are accepted by the source stack but nothing in SKiD-SLAM++ reads them: skid_robot.launch always
