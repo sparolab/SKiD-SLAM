@@ -83,6 +83,13 @@ FREE = 1          # skid_aerial_navigation ObservedMap::State
 AGL_INVALID = 3
 
 
+def measurable_agl(sensor_below_body, fit_radius, ground_resolution, blind_half_angle_deg):
+    """Highest body AGL at which the backend can still fit the ground from the lower LiDAR's present scan: its blind
+    ground disk ((AGL - sensor_below_body) tan(blind half angle)) leaves a ring of half a ground cell inside the
+    largest fit radius. Defaults 0.20 m, 3.0 m, 0.6 m, 37.8 deg: 3.68 m (see AerialBridge, ground_cap)."""
+    return sensor_below_body + (fit_radius - 0.5 * ground_resolution) / math.tan(math.radians(blind_half_angle_deg))
+
+
 def yaw_of(q):
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
@@ -131,6 +138,29 @@ class AerialBridge:
         speed, acc = float(gp(backend + 'max_speed', 0.6)), float(gp(backend + 'max_acceleration', 0.5))
         lead = float(gp(backend + 'retarget_lead', 1.0))
         self.chord_tolerance = float(gp('~chord_tolerance_m', gp(backend + 'body_radius', 0.55)))
+        # ground_cap (SKID_DRONE_GROUND_CAP=on; off = as before): goals no higher than the backend can still measure
+        # the ground below, also over ground it has not measured.
+        # The backend fits the ground under the body only from the lower Mid-360's own recent returns
+        # (observed_map.cpp fitGround / fitTerrainGround: samples kept 3 s, ground_support_max_age, so a hovering
+        # body has only its present scan; fit radius at most ground_bootstrap_radius 3.0 m; the body XY inside the
+        # samples' hull). That sensor hangs inverted 0.20 m below the body and sees down to 52.2 deg below the
+        # horizon (scan_mode/mid360.csv zenith 37.8..97.2 deg, drone.urdf.xacro roll pi): straight below it is a
+        # blind cone of 37.8 deg half angle, a blind ground disk of radius (AGL - 0.20) tan(37.8 deg). The fit has
+        # samples only while that disk leaves a ring inside the fit radius; with a ring of half a ground cell
+        # (ground_resolution / 2 = 0.3 m) the highest body AGL with measurable ground is
+        #     0.20 + (3.0 - 0.3) / tan(37.8 deg) = 3.68 m,
+        # and at about 4.07 m (no ring at all) the ground is unknown whenever the body hovers. The backend's band
+        # (max_agl 5.0) reaches above that: a goal at 4.1-4.7 m AGL loses the ground on arrival, after which the
+        # bridge had no ground to cap the next goal with and the backend allows +5 m per goal over unknown ground.
+        # So with ground_cap the band top is min(max_agl, measurable AGL), and over unknown ground the ground last
+        # measured under the body stands in (as goal_height_floor does for the lower end).
+        self.ground_cap = bool(gp('~ground_cap', False))
+        res = float(gp(backend + 'ground_resolution', 0.6))
+        fit_r = float(gp(backend + 'ground_bootstrap_radius', 3.0))
+        below = float(gp(backend + 'sensor_to_body_z', 0.20))
+        blind = float(gp('~lidar_blind_half_angle_deg', 37.8))
+        self.measurable_agl = measurable_agl(below, fit_r, res, blind)
+        self.cap_agl = min(self.max_agl, self.measurable_agl) if self.ground_cap else self.max_agl
         self.retarget_dist = 0.75 * speed * speed / acc + speed * (lead + 2.0 / rate)
         self.retarget_wait = lead + 2.0 / rate   # after a hand-over was sent: no other one before it is decided
         self.retarget_at = None
@@ -239,7 +269,8 @@ class AerialBridge:
             rospy.Subscriber(ns + '/merge_verification/goal', PointStamped, self.on_verification_goal, queue_size=5)
             rospy.Subscriber(ns + '/merge_verification/path', Path, self.on_verification_path, queue_size=1)
         self.event('bridge_started', aerial=True, hop_m=self.hop, min_agl=self.min_agl, max_agl=self.max_agl,
-                   wait_for_start=self.wait_for_start)
+                   wait_for_start=self.wait_for_start, ground_cap=self.ground_cap,
+                   measurable_agl=round(self.measurable_agl, 2), cap_agl=round(self.cap_agl, 2))
         if self.continuous:
             self.event('flight_mode', mode='continuous', chord_tolerance_m=self.chord_tolerance,
                        retarget_dist_m=round(self.retarget_dist, 3), backend_max_speed=speed,
@@ -457,14 +488,31 @@ class AerialBridge:
             return None, 'query_failed'
         if not answer.snapshot_valid or len(answer.state) != len(candidates):
             return None, 'no_snapshot'
-        moved, raised, unmeasured = {}, set(), set()
+        moved, raised, unmeasured, capped = {}, set(), set(), set()
         for i, c in enumerate(candidates):
-            if answer.state[i] == AGL_INVALID and answer.ground_known[i] and math.isfinite(answer.ground_height[i]):
+            known = answer.ground_known[i] and math.isfinite(answer.ground_height[i])
+            if answer.state[i] == AGL_INVALID and known:
                 low = answer.ground_height[i] + self.min_agl + self.agl_margin
-                high = answer.ground_height[i] + self.max_agl - self.agl_margin
+                high = answer.ground_height[i] + self.cap_agl - self.agl_margin
                 z = min(max(c[2], low), high)
                 if abs(z - c[2]) > 0.02:
                     moved[i] = (c[0], c[1], z)
+            elif self.ground_cap and (answer.state[i] == FREE or (answer.state[i] == AGL_INVALID and not known)):
+                # band top = measurable AGL over measured ground; over unmeasured ground the ground last measured
+                # under the body stands in (no +5 m per goal over unknown ground; a goal the backend refuses as
+                # more than 5 m above the body over unknown ground is brought down the same way)
+                ground = answer.ground_height[i] if known else (self.last_ground[2] if self.last_ground else None)
+                if ground is not None:
+                    low = ground + self.min_agl + self.agl_margin if (known or self.height_floor) else -math.inf
+                    if not known and self.height_floor:
+                        low += self.unknown_ground_margin
+                    high = ground + self.cap_agl - self.agl_margin
+                    z = min(max(c[2], low), max(low, high))
+                    if abs(z - c[2]) > 0.02:
+                        moved[i] = (c[0], c[1], z)
+                        (capped if z < c[2] else raised).add(i)
+                        if not known:
+                            unmeasured.add(i)
             elif self.height_floor and answer.state[i] == FREE:
                 low, ground = None, self.last_ground
                 if answer.ground_known[i] and math.isfinite(answer.ground_height[i]):
@@ -487,6 +535,10 @@ class AerialBridge:
             if answer2.snapshot_valid and len(answer2.state) == len(order):
                 moved_state = {i: answer2.state[k] for k, i in enumerate(order)}
         for i, c in enumerate(candidates):          # farthest first
+            if i in capped:
+                if moved_state.get(i) == FREE:
+                    return (moved[i], i, True), 'free_below_height_cap'
+                continue            # above the measurable band and no free place below it: not this one
             if i in raised:
                 if moved_state.get(i) == FREE:
                     return (moved[i], i, True), 'free_above_height_floor'
