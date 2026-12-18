@@ -22,7 +22,8 @@
 // Region exhausted (no longer among the robot's regions): give back at once; rule 2 until the new round settles.
 // agreed_region (option, default off): arrival is the straight distance to the agreed centre, the region is done when
 // the unseen rest of its predicted gain is below min_gain_m3, and consumed when a plan made after the assignment has
-// no region near it (params.hpp); "exhausted" is then not used.
+// no region near it (with consumed_confirm_plans > 1: that many such plans in a row; params.hpp); "exhausted" is then
+// not used.
 // Option off: every output is off (the planner behaves as without coop).
 //
 // Planned meetings (Params::meet_mode, default off; meet.hpp), above both:
@@ -127,6 +128,9 @@ private:
     double t_assigned_ = 0;         // agreed_region: when the region was assigned (a plan before it does not decide)
     double best_seen_ = -1;         // agreed_region: progress after arrival is the seen part growing by a cell
     bool unmatched_logged_ = false; // agreed_region: "unmatched" logged for this key
+    int unmatched_plans_ = 0;       // agreed_region: plans in a row after the assignment without the region
+    double unmatched_plan_t_ = -std::numeric_limits<double>::infinity();  // the last plan counted
+    bool unmatched_after_logged_ = false;  // "unmatched_after_assignment" logged for this run of plans
     bool isNear(const SteerInput& in) const;
     bool go_p_ = false;             // planned meeting: going to P (latched for meeting go_epoch_)
     bool go_due_ = false;           // ... because of the deadline (stays); for no_region it ends with a new assignment

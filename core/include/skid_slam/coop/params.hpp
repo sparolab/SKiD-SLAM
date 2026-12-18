@@ -63,6 +63,13 @@ struct Params
     //     a plan made before it does not decide (logged "unmatched", checked again at the next plan);
     //   while unmatched the target is the agreed centre itself.
     bool agreed_region = false;
+    // consumed-confirm fix, default 1 = off (SKID_COOP_CONSUMED_CONFIRM=on sets 3): with agreed_region, "consumed"
+    // needs this many plans in a row, all made after the assignment, without a region within match_radius_m of the agreed
+    // centre; a plan that has one starts the count again. A region drops out of a plan when its way is infinite, not
+    // only when it is mapped, and the ways flicker between 5 s plans (run 11 CfQlOr: robot1's way to P planned / none
+    // at 311.6 / 316.6 / 326.6 / 331.6 / 336.6 s; robot1 gave back robot2:2:4 as consumed after 4.0 s, one plan, with
+    // 74.75 of 5181.95 m3 seen). 1: one such plan decides (the behaviour before).
+    int consumed_confirm_plans = 1;
     // idle round, default off (SKID_COOP_IDLE_ROUND): rounds start only on join, give-back, a teammate's newer round
     // or parting from a meeting, so a robot that came out of a round with an empty bundle waits for a teammate's
     // event while its map grows. With the option it starts a round itself: no assignment for 2 x start_after_s (the

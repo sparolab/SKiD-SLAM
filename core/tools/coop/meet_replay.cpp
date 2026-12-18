@@ -178,6 +178,8 @@ int main(int argc, char** argv)
     Params P;
     P.meet_mode = "periodic";
     if (const char* e = std::getenv("SKID_COOP_IDLE_ROUND")) P.idle_round = std::string(e) == "on";
+    // coop-fixes switches, as the launch sets them (defaults off = as before)
+    if (const char* e = std::getenv("SKID_COOP_CONSUMED_CONFIRM")) P.consumed_confirm_plans = std::string(e) == "on" ? 3 : 1;
     if (argc > 5) P.max_gap_s = std::atof(argv[5]);
     const double duration = argc > 6 ? std::atof(argv[6]) : 900.0;
     const double threshold = argc > 7 ? std::atof(argv[7]) : -70.0;
