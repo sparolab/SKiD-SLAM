@@ -12,8 +12,8 @@ SKID_TF_TREE_FIX=on must pass for every platform; off (the behaviour before) is 
 (Scout fine, ANYmal C 0.25 m off, aerial drone cut off), so the switch is what changes it.
 
 Needs the workspace's packages on ROS_PACKAGE_PATH (xacro, skid_hardware, scout_description, livox_laser_simulation,
-husky_description, go1_description; skid_hardware/generated/anymal_c.urdf); a platform whose description cannot be
-built here is skipped. No ROS master.
+husky_description; skid_hardware/generated/anymal_c.urdf); a description that cannot be built fails the test.
+No ROS master.
 
     python3 -m pytest -p no:cacheprovider -s test_robot_tf_tree.py   (in this folder)
 """
@@ -27,7 +27,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 sys.dont_write_bytecode = True
-substitution_args = pytest.importorskip('roslaunch.substitution_args')
+from roslaunch import substitution_args  # noqa: E402
 resolve_args = substitution_args.resolve_args
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -41,8 +41,7 @@ CASES = [
     ('anymal_c', 'robot2', 'avia', False),
     ('drone', 'robot3', 'mid360', True),
     ('husky', 'robot1', 'os1', False),
-    ('go1', 'robot1', 'os1', False),
-]
+]  # Go1 is not in the fleet (and go1_description is not in the workspace): not checked
 RUN_CASES = CASES[:3]  # the runs' fleet: Scout OS1, ANYmal C Avia, aerial drone Mid-360
 
 
@@ -163,7 +162,7 @@ def urdf_edges(command, robot):
     try:
         text = subprocess.run(shlex.split(command), check=True, capture_output=True, text=True, timeout=120).stdout
     except (OSError, subprocess.SubprocessError) as error:
-        pytest.skip('description not buildable here: %s' % str(error)[:200])
+        pytest.fail('description not buildable: %s' % str(error)[:200])
     root = ET.fromstring(text)
     edges, links = [], {_frame(robot, link.get('name')) for link in root.findall('link')}
     for joint in root.findall('joint'):
