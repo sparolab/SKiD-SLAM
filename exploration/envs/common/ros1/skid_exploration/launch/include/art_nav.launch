@@ -103,6 +103,10 @@
          (~valid_goal) on the target; the nearest valid pose within valid_goal_radius_m is planned to, none is
          reported at once (art_nav_core.NO_VALID_GOAL) -->
     <param name="art_goal_fix" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
+    <!-- SKID_ANYMAL_NAV_FIX=on|off (default off = the behaviour before), ANYmal C only: the stuck rule counts the
+         forward way walked, a turn in place is kept over a goal change, the turn to the goal ends at the path
+         follower's dirDiffThre (art_nav_adapter.py, anymal_nav_fix) -->
+    <param name="anymal_nav_fix" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on' and arg('platform') == 'anymal_c')"/>
     <param name="robot" value="$(arg robot)"/>
     <param name="map_frame" value="$(arg map_frame)"/>
     <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>

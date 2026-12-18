@@ -156,6 +156,10 @@
          coop_assign_restart.py), so the next path heads for the new region at once -->
     <param name="restart_on_coop_assign" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
     <param name="report_refused_while_closed" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
+    <!-- SKID_ANYMAL_NAV_FIX=on|off (default off = the behaviour before), ANYmal C with ART only: the goal is kept
+         until ART answers or its time is up, the way back also from a short track, refused goals start it
+         (gbplanner_robot_bridge.py, anymal_nav_fix) -->
+    <param name="anymal_nav_fix" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on' and arg('art') and arg('platform') == 'anymal_c')"/>
     <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>
     <!-- fleet: the controller does not act on rf_arrival_hold (TARE holds by itself), so the bridge holds on it -->

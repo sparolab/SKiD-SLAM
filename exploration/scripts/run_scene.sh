@@ -209,6 +209,11 @@
 #                            moments of SKID_ART_TARE_RESET, whether that is on or not), add a disc of
 #                            SKID_ART_TARE_BLOCK_RADIUS_M (default 1.5) m around it to TARE's no-go boundary for the
 #                            rest of the run, so TARE's tour leaves it out (default on; off = the behaviour before)
+# SKID_ANYMAL_NAV_FIX=off|on  ANYmal C with ART (GBPlanner 3 / CUTE bridge and ART adapter): keep the goal until ART
+#                            answers or its time is up, stuck only when the robot did not walk forward, keep a turn in
+#                            place over a goal change, way back also from a short track and after refused goals, the
+#                            turn to the goal ends at dirDiffThre (default off = the behaviour before;
+#                            outputs/night_20261218/ANYMAL_OSC_STALL.md)
 # SKID_ART_SLOPE_FIT_RADIUS_M ART: radius (m) of the terrain plane the two limits are judged on (default: the
 #                            platform's file; ANYmal C 1.3, the radius that goes with limits of 4 degrees)
 # SKID_ANYMAL_WAYPOINT_OBSERVATION=false|true  ANYmal C + Avia, path follower: turn to every waypoint that moved 0.3 m
