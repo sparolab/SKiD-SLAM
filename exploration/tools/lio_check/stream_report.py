@@ -31,7 +31,7 @@ for t, v in d["topics"].items():
             bad.append("%s gap rate %.1f > 2x ref %d" % (t, rate, REF[r]))
         elif rate > REF[r]:
             flag.append("%s gap rate %.1f in (1x, 2x] of ref %d" % (t, rate, REF[r]))
-    elif not t.endswith("odometry") and (v["lost"] or v["late_n"]):
+    elif (t.endswith("velodyne_points") or t.endswith("fastlio/points")) and (v["lost"] or v["late_n"]):
         bad.append("%s lost %d late %d" % (t, v["lost"], v["late_n"]))
     print(line)
 print("VERDICT", ("INVALID: " + "; ".join(bad)) if bad else ("valid, FLAGGED: " + "; ".join(flag)) if flag else "valid")

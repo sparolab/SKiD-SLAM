@@ -20,7 +20,8 @@ a, _ = ap.parse_known_args()
 rospy.init_node("lio_stream_check", anonymous=True, disable_signals=True)
 TOPICS = []
 for r in a.robots.split(","):
-    TOPICS += ["/%s/velodyne_points" % r, "/%s/fastlio/points" % r, "/%s/imu/data" % r, "/%s/fastlio/odometry" % r]
+    TOPICS += ["/%s/velodyne_points" % r, "/%s/fastlio/points" % r, "/%s/imu/data" % r, "/%s/fastlio/odometry" % r,
+               "/%s/fastlio/cloud_registered" % r]   # registered scans (aerial_sensor_bridge / plio_dense_cloud output)
 data = {t: [] for t in TOPICS}   # (stamp, receipt)
 lock = threading.Lock()
 
