@@ -9,12 +9,16 @@
 #include <vector>
 
 #include "skid_slam/coop/cbba.hpp"
+#include "skid_slam/coop/meet.hpp"
 
 namespace skid_slam {
 namespace coop {
 
 std::vector<std::uint8_t> encodeAuction(const AuctionMsg& m);
 AuctionMsg decodeAuction(const std::vector<std::uint8_t>& b);
+// planned meetings: /robotN/skid/out/coop_epoch -> /<b>/skid/link/robotN/coop_epoch (MeetMsg, meet.hpp)
+std::vector<std::uint8_t> encodeMeet(const MeetMsg& m);
+MeetMsg decodeMeet(const std::vector<std::uint8_t>& b);
 
 }  // namespace coop
 }  // namespace skid_slam

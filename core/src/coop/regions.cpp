@@ -157,6 +157,8 @@ struct RegionPlanner::World
     std::vector<std::uint8_t> pass, coarse, mate_terrain, slope_ok;
     std::vector<float> gx, gy;        // ground gradient (dz/dx, dz/dy) where own terrain is known
     Dij from_robot;
+    int robot_node = -1;              // the robot's path node (snapped)
+    std::vector<Dij> from_place;      // per Snapshot::places entry
     std::vector<float> Dc;            // way from the robot per column
     std::vector<std::uint8_t> has_terrain;
     std::vector<int> tsrc;
@@ -232,6 +234,18 @@ std::vector<Eigen::Vector2d> RegionPlanner::wayTo(int r) const
     for (int k = best; k >= 0; k = w.from_robot.pred[k])
         out.push_back({w.lo.x() + (k / w.py + 0.5) * P_.path_cell_m, w.lo.y() + (k % w.py + 0.5) * P_.path_cell_m});
     std::reverse(out.begin(), out.end());
+    return out;
+}
+
+std::vector<Eigen::Vector2d> RegionPlanner::wayToPlace(int i) const
+{
+    std::vector<Eigen::Vector2d> out;
+    if (!w_ || i < 0 || i >= int(w_->from_place.size())) return out;
+    const World& w = *w_;
+    const Dij& D = w.from_place[i];
+    // the search started at the place: follow its predecessors from the robot's node, which runs robot -> place
+    for (int k = w.robot_node; k >= 0 && k < int(D.d.size()) && std::isfinite(D.d[k]); k = D.pred[k])
+        out.push_back({w.lo.x() + (k / w.py + 0.5) * P_.path_cell_m, w.lo.y() + (k % w.py + 0.5) * P_.path_cell_m});
     return out;
 }
 
@@ -645,7 +659,8 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
             }
         return o;
     };
-    w.from_robot = dijkstra(snap(s.pos.head<2>()));
+    w.robot_node = snap(s.pos.head<2>());
+    w.from_robot = dijkstra(w.robot_node);
     w.Dc = colDist(w.from_robot);
     const std::vector<float>& Dc = w.Dc;
     res.timing.graph_ms = ms(t0);
@@ -828,6 +843,21 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
             if (std::isfinite(m)) res.between_coarse[a][b] = crosses(D, bestNode(D, regs[b])) & 1;
         }
     }
+    // ways to the places (planned meeting): one search from each place; edges are checked the same both ways
+    res.place_way_m.assign(s.places.size(), kInf);
+    res.region_place_m.assign(R, std::vector<double>(s.places.size(), kInf));
+    w.from_place.clear();
+    for (std::size_t i = 0; i < s.places.size(); ++i) {
+        w.from_place.push_back(dijkstra(snap(s.places[i])));
+        const Dij& D = w.from_place.back();
+        if (w.robot_node >= 0 && std::isfinite(D.d[w.robot_node])) res.place_way_m[i] = D.d[w.robot_node];
+        std::vector<float> Dca = colDist(D);
+        for (std::size_t b = 0; b < R; ++b) {
+            double m = kInf;
+            for (int col : regs[b].frontier) m = std::min(m, double(Dca[col]));
+            res.region_place_m[b][i] = m;
+        }
+    }
     res.timing.ways_ms = ms(t0);
     w.regions = regs;
     res.regions = std::move(regs);
@@ -856,6 +886,41 @@ bool BundleValue::lift()
     return true;
 }
 
+void BundleValue::setDeadline(double t_left_s, int place, double margin_s)
+{
+    t_left_ = t_left_s;
+    place_ = place;
+    margin_ = margin_s;
+    cache_.clear();
+}
+
+double BundleValue::pathTime(const std::vector<int>& path) const
+{
+    double t = 0;
+    std::vector<int> seen;
+    const double c3 = P_.cell_m * P_.cell_m * P_.cell_m;
+    for (std::size_t n = 0; n < path.size(); ++n) {
+        const Region& g = r_->regions[path[n]];
+        t += (n == 0 ? g.way_m : r_->between_m[path[n - 1]][path[n]]) / speed_;
+        std::vector<int> nw;
+        std::set_difference(g.gain_cells.begin(), g.gain_cells.end(), seen.begin(), seen.end(), std::back_inserter(nw));
+        t += nw.size() * c3 / rate_;
+        std::vector<int> u;
+        std::set_union(seen.begin(), seen.end(), g.gain_cells.begin(), g.gain_cells.end(), std::back_inserter(u));
+        seen.swap(u);
+    }
+    return t;
+}
+
+double BundleValue::returnTime(const std::vector<int>& path) const
+{
+    if (place_ < 0) return 0;
+    if (path.empty())
+        return place_ < int(r_->place_way_m.size()) ? r_->place_way_m[place_] / speed_ : kInf;
+    const auto& row = r_->region_place_m[path.back()];
+    return pathTime(path) + (place_ < int(row.size()) ? row[place_] : kInf) / speed_;
+}
+
 double BundleValue::firstArrival(int region) const { return r_->regions[region].way_m / speed_; }
 
 double BundleValue::operator()(const std::vector<int>& path) const
@@ -879,6 +944,12 @@ double BundleValue::operator()(const std::vector<int>& path) const
         std::vector<int> u;
         std::set_union(seen.begin(), seen.end(), g.gain_cells.begin(), g.gain_cells.end(), std::back_inserter(u));
         seen.swap(u);
+    }
+    // planned meeting: the regions and the way back to P within the time left (t holds ways and mapping time)
+    if (place_ >= 0 && std::isfinite(v)) {
+        const auto& row = r_->region_place_m[path.back()];
+        const double back = place_ < int(row.size()) ? row[place_] : kInf;
+        if (!std::isfinite(back) || t + back / speed_ + margin_ > t_left_) v = -kInf;
     }
     cache_[path] = v;
     return v;

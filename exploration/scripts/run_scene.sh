@@ -49,6 +49,10 @@
 # SKID_RELAY_LINK_MODE=ideal|rssi  inter-robot link of the relay (default ideal: every message delivered). rssi: a link is up
 #                    while the distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70 dBm, 124.6 m free space);
 #                    held while down, dropped after 30 s; <run folder>/link_drops.csv (every drop), link_state.csv
+# SKID_MEET=off|periodic  planned meetings (needs SKID_COOP_CBBA=on): the team agrees its next meeting (P, t_meet =
+#                    now + SKID_MEET_MAX_GAP_S, default 360 s) at each meeting; bundles must be back at P by t_meet.
+#                    Meant with SKID_RELAY_LINK_MODE=rssi; keep SKID_ROBOT_GRAPH_NOISE=marginal to log the transform
+#                    covariance (skid_merge log) for the later uncertainty rule
 # SKID_LIO_BACKEND=gt  required: use Gazebo ground truth for all robot odometry
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
@@ -403,6 +407,18 @@ esac
 if [ "$SKID_RELAY_LINK_MODE" = rssi ] && [ "${SKID_RF_MODEL:-distance_only}" != distance_only ]; then
   echo 'SKID_RELAY_LINK_MODE=rssi computes the distance_only RSSI; SKID_RF_MODEL must be distance_only.' >&2; exit 2
 fi
+case "${SKID_MEET:=off}" in
+  off) ;;
+  periodic)
+    if [ "${SKID_COOP_CBBA:-off}" != on ] || [ "${SKID_GB_COOP:-off}" != on ]; then
+      echo 'SKID_MEET=periodic needs SKID_COOP_CBBA=on and SKID_GB_COOP=on.' >&2; exit 2
+    fi
+    export SKID_MEET
+    if [ -n "${SKID_MEET_MAX_GAP_S:-}" ] && [ "$SKID_MEET_MAX_GAP_S" != 360 ]; then
+      echo "SKID_MEET_MAX_GAP_S=$SKID_MEET_MAX_GAP_S: not the design value (360 s); a test setting only." >&2
+    fi ;;
+  *) echo 'SKID_MEET must be off or periodic.' >&2; exit 2 ;;
+esac
 case "${SKID_WHOLE_TEAM_RENDEZVOUS:-false}" in
   false) ;;
   true)

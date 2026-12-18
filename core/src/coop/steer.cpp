@@ -52,6 +52,38 @@ SteerOutput Steer::step(const SteerInput& in)
         held_ = false;
         interrupted_ = near_ = false;
     };
+    // planned meetings: the wait at P, then going to P, before the rendezvous and the regions
+    if (P_.meetOn() && in.meet_gather) {
+        o.owner = SteerOutput::Owner::kMeet;
+        if (!gathering_) {
+            gathering_ = true;
+            o.events.push_back("gather");
+            if (had && !interrupted_) { interrupted_ = true; t_interrupt_ = in.now; o.events.push_back("interrupted"); }
+        }
+        go_p_ = false;
+        if (in.meet_goal) { o.target = true; o.target_xy = in.meet_goal_xy; }
+        return o;
+    }
+    gathering_ = false;
+    if (P_.meetOn() && in.meet_apart) {
+        if (in.meet_epoch != go_epoch_) { go_epoch_ = in.meet_epoch; go_p_ = false; }
+        if (!go_p_) {
+            const double back = in.meet_way_m / std::max(0.05, in.speed_mps);
+            std::string why;
+            if (in.now + back + P_.meet_margin_s >= in.t_meet) why = "deadline";
+            else if (in.no_region_s >= 2 * P_.start_after_s) why = "no_region";
+            if (!why.empty()) {
+                go_p_ = true;
+                o.events.push_back("go_to_P:" + why);
+            }
+        }
+        if (go_p_) {
+            o.owner = SteerOutput::Owner::kMeet;
+            if (had && !interrupted_) { interrupted_ = true; t_interrupt_ = in.now; o.events.push_back("interrupted"); }
+            if (std::isfinite(in.meet_way_m) && in.meet_way_m > P_.near_region_m) { o.target = true; o.target_xy = in.meet_ahead; }
+            return o;
+        }
+    }
     if (rendezvousOwns(in)) {
         o.owner = SteerOutput::Owner::kRendezvous;
         if (had && !interrupted_) {

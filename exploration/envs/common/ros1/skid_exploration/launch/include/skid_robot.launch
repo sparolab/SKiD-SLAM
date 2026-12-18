@@ -73,6 +73,12 @@
          centre, done / consumed instead of re-matching; coop/params.hpp), and publish coop/assigned so the planner
          bridge restarts the planner on a new assignment -->
     <param name="agreed_region" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
+    <!-- SKID_MEET=off|periodic (default off): planned meetings (coop/meet.hpp). At every whole-team meeting the team
+         agrees the next one (place P, t_meet = now + max_gap_s) over the link (coop_epoch); bundles hold only regions
+         from which the robot is back at P by t_meet; going to P outranks the regions; the wait at P is nearby trips.
+         SKID_MEET_MAX_GAP_S: max_gap_s, default 360 (bundle_max x tau_s); a shorter value is FOR A TEST ONLY. -->
+    <param name="meet_mode" value="$(optenv SKID_MEET off)"/>
+    <param name="max_gap_s" type="double" value="$(optenv SKID_MEET_MAX_GAP_S 360)"/>
   </node>
 
   <!-- SKID_COOP_MAPDUMP=off|on (default off; diagnosis): the map input (sensor_scan within 5 m, with its pose) of the

@@ -9,6 +9,7 @@ namespace coop {
 
 namespace {
 constexpr std::uint32_t kMagic = 0x31414243;  // "CBA1"
+constexpr std::uint32_t kMeetMagic = 0x3154454d;  // "MET1"
 
 struct W
 {
@@ -113,6 +114,49 @@ AuctionMsg decodeAuction(const std::vector<std::uint8_t>& b)
     }
     for (int n = r.get<std::uint8_t>(); n > 0; --n) m.path.push_back(r.str());
     if (r.o != b.size()) throw std::runtime_error("coop auction: trailing bytes");
+    return m;
+}
+
+std::vector<std::uint8_t> encodeMeet(const MeetMsg& m)
+{
+    W w;
+    w.put<std::uint32_t>(kMeetMagic);
+    w.str(m.sender);
+    w.put<std::uint32_t>(m.epoch);
+    w.put<std::uint8_t>(m.kind);
+    w.put<double>(m.stamp);
+    w.str(m.frame);
+    if (m.points.size() > 255 || m.way_m.size() > 255) throw std::runtime_error("coop meet: too many points");
+    w.put<std::uint8_t>(std::uint8_t(m.points.size()));
+    for (const auto& p : m.points) { w.put<double>(p.x()); w.put<double>(p.y()); w.put<double>(p.z()); }
+    w.put<std::uint8_t>(std::uint8_t(m.way_m.size()));
+    for (double v : m.way_m) w.put<double>(v);
+    w.put<double>(m.speed);
+    w.put<double>(m.t_meet);
+    w.put<std::uint64_t>(m.hash);
+    return w.b;
+}
+
+MeetMsg decodeMeet(const std::vector<std::uint8_t>& b)
+{
+    R r{b};
+    if (r.get<std::uint32_t>() != kMeetMagic) throw std::runtime_error("coop meet: bad magic");
+    MeetMsg m;
+    m.sender = r.str();
+    m.epoch = r.get<std::uint32_t>();
+    m.kind = r.get<std::uint8_t>();
+    if (m.kind < MeetMsg::kPropose || m.kind > MeetMsg::kAck) throw std::runtime_error("coop meet: bad kind");
+    m.stamp = r.get<double>();
+    m.frame = r.str();
+    for (int n = r.get<std::uint8_t>(); n > 0; --n) {
+        const double x = r.get<double>(), y = r.get<double>(), z = r.get<double>();
+        m.points.emplace_back(x, y, z);
+    }
+    for (int n = r.get<std::uint8_t>(); n > 0; --n) m.way_m.push_back(r.get<double>());
+    m.speed = r.get<double>();
+    m.t_meet = r.get<double>();
+    m.hash = r.get<std::uint64_t>();
+    if (r.o != b.size()) throw std::runtime_error("coop meet: trailing bytes");
     return m;
 }
 

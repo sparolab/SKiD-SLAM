@@ -4,7 +4,8 @@
 //
 //   outbox    /<a>/skid/out/<name>
 //   delivered /<b>/skid/link/<a>/<name>
-//   names     keyframe, transform, coop_known, coop_self, coop_terrain, coop_auction: broadcast, to every teammate
+//   names     keyframe, transform, coop_known, coop_self, coop_terrain, coop_auction, coop_epoch (planned meetings,
+//             SKID_MEET): broadcast, to every teammate
 //             b != a (coop_status is not relayed: no teammate reads it; the planner status is logged on the robot)
 //             scan_req_to_<b>, scan_resp_to_<b>: to b only
 // No other topic is relayed. Payloads are opaque (bytes only).
@@ -33,7 +34,7 @@ namespace skid_link_relay {
 inline const std::vector<std::string>& broadcastNames()
 {
     static const std::vector<std::string> names{"keyframe", "transform", "coop_known", "coop_self", "coop_terrain",
-                                                "coop_auction"};
+                                                "coop_auction", "coop_epoch"};
     return names;
 }
 inline const std::vector<std::string>& directedPrefixes()
