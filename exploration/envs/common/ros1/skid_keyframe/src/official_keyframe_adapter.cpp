@@ -18,6 +18,7 @@
 #include "skid_keyframe/scan_match.hpp"
 #include "skid_keyframe/inlierpp_uplink.hpp"
 #include "skid_keyframe/inlier_ground.hpp"
+#include "skid_keyframe/inlier_measured_ground.hpp"
 
 namespace so=skid_keyframe;
 class Adapter {
@@ -57,6 +58,8 @@ class Adapter {
   // InLiER++ PROTOCOL v1 payload (inlierpp_uplink.hpp) on /<robot>/commergepp/uplink, for the Commerge++ server.
   int uplink_bits_{-1};ros::Publisher uplink_;inlier::InLiERConfig inlier_config_;
   so::ground::Setting ground_;long ground_given_{0},ground_keyframes_{0};
+  // inlier/ground_plane measured: the ground height measured from this robot's own keyframes (default off)
+  std::unique_ptr<so::ground::MeasuredGround> measured_;std::map<std::string,long> measured_sources_;
  public:
   Adapter() {
     p_.param<std::string>("robot_id",robot_,"");
@@ -104,6 +107,13 @@ class Adapter {
         if(!p_.getParam("platform_navigation/terrainAnalysisExt/terrainUnderVehicle",under))
           throw std::runtime_error("inlier/ground_plane "+ground+" needs platform_navigation/terrainAnalysisExt/terrainUnderVehicle");
         ground_.sensor_height_m=-under;
+      }
+      if(ground_.mode==so::ground::Mode::kMeasured) {
+        // inlier/measured_per_keyframe: true for a platform without a constant sensor height (the drone)
+        so::ground::MeasuredSetting m;p_.param("inlier/measured_per_keyframe",m.per_keyframe,false);
+        m.configured_height_m=ground_.sensor_height_m;measured_=std::make_unique<so::ground::MeasuredGround>(m);
+        ROS_INFO_STREAM(robot_<<" InLiER ground plane measured from the scans, "<<(m.per_keyframe?"per keyframe (level_scan fallback)":
+          "platform height = median of the measured ones")<<", configured "<<m.configured_height_m<<" m until measured");
       }
       p_.param("inlier/ground_max_tilt_deg",ground_.max_tilt_deg,ground_.max_tilt_deg);
       p_.param("inlier/ground_height_band_m",ground_.height_band_m,ground_.height_band_m);
@@ -197,7 +207,22 @@ class Adapter {
           cells.emplace(k,p);}
         P.resize(cells.size(),3);long r=0;for(const auto& kv:cells)P.row(r++)=kv.second.transpose();
         const inlier::Encoder& encoder=inlier_?*inlier_:*dump_encoder_;
-        const so::ground::Choice plane=so::ground::choose(ground_,encoder.config(),P,T);
+        so::ground::Choice plane;
+        if(measured_) {
+          // the drone's fallback is today's level_scan; a ground robot always gets a height (configured until measured)
+          so::ground::Setting scan=ground_;scan.mode=so::ground::Mode::kLevelScan;
+          so::ground::Choice fallback;double fallback_h=NAN;
+          if(measured_->perKeyframe()){fallback=so::ground::choose(scan,encoder.config(),P,T);fallback_h=fallback.ransac_height_m;}
+          const double stamp=cloud->header.stamp.toSec();
+          measured_->add(stamp,Eigen::Matrix4d(T),P);
+          const so::ground::MeasuredResult m=measured_->measure(stamp,Eigen::Matrix4d(T),fallback_h);
+          ++measured_sources_[so::ground::name(m.source)];if(!m.why.empty())++measured_sources_["gate:"+m.why];
+          if(m.has_height){plane.plane=so::ground::level(Eigen::Matrix4d(T),m.height_m);plane.given=true;}
+          else plane=fallback;
+          ROS_INFO_STREAM_THROTTLE(60,robot_<<" InLiER measured ground: "<<m.height_m<<" m ("<<so::ground::name(m.source)
+            <<(m.why.empty()?"":", gate failed: "+m.why)<<"); per keyframe so far: "<<[this]{std::string o;
+              for(const auto& [k,n]:measured_sources_)o+=k+" "+std::to_string(n)+", ";return o;}());
+        } else plane=so::ground::choose(ground_,encoder.config(),P,T);
         encoded=encoder.Encode(P,plane.plane);
         if(ground_.mode!=so::ground::Mode::kRansac) {
           ground_given_+=plane.given;++ground_keyframes_;

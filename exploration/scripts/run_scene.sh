@@ -224,6 +224,9 @@
 # SKID_ART_TBAI_GEOMETRY=measured|config  ART on an ANYmal C under tbai: its LiDAR 1.00 m above the ground and its
 #                            feet 0.55 m below the body origin, measured under tbai (default measured; config = the
 #                            platform's files, 0.88 m and 0.43 m measured under CHAMP, the behaviour before)
+# SKID_INLIER_GROUND=level|measured|ransac|attitude|guarded  the ground plane InLiER encodes against (default level:
+#                            ground robots at their configured height, the drone level_scan; measured = the ground
+#                            height measured from each robot's own scans, every platform, MEASURED_GROUND_PLAN.md)
 # SKID_ART_TARE_RESET=off|on  ART on a robot that TARE drives: while ART finds no way to TARE's waypoint (UNREACHABLE),
 #                            send TARE's own reset_waypoint input, on entry and then every 10 s, so that TARE replaces a
 #                            waypoint behind an obstacle (default off = the behaviour before; on in the muitare_unknown
@@ -490,6 +493,10 @@ esac
 case "${SKID_ART_TARE_RESET:-off}" in
   off|on) ;;
   *) echo 'SKID_ART_TARE_RESET must be off or on.' >&2; exit 2 ;;
+esac
+case "${SKID_INLIER_GROUND:-level}" in
+  level|measured|ransac|attitude|guarded) ;;
+  *) echo 'SKID_INLIER_GROUND must be level, measured, ransac, attitude or guarded.' >&2; exit 2 ;;
 esac
 case "${SKID_ART_TBAI_GEOMETRY:-measured}" in
   measured|config) ;;
