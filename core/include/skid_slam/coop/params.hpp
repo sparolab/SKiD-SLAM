@@ -108,6 +108,13 @@ struct Params
     SlopeFit terrain_fit;              // set from the ANYmal's config (readRobotConfig: fit); default none
     double pad_m = 24.0;               // the map grid reaches this far beyond the known cells
     double band_cells = 3;             // columns are judged on this many cells above the ground cell
+    // air band fix, default 0 = off (SKID_COOP_AIR_BAND=on sets 5.0, the aerial bridge's max_agl): a drone's column
+    // is passable when any cell from the band's second cell up to this height above the column's ground is known free
+    // (not a surface); off: the band's 2nd-3rd cells (about 1.6-3.2 m above the ground) must be known and hold no
+    // surface. With the band alone, walls, hedges and slopes the drone flies over close it in: run 11 CfQlOr robot3,
+    // rounds 5 and 6 (627.61, 677.40 s) planned 0 regions and no way to P (replay at 627.6 s: 1,995 of 21,909
+    // passable path nodes within 60 m reached, 18,116 at 620 s).
+    double air_band_top_m = 0.0;
     double terrain_radius_m = 12.0;    // own scan points used for terrain up to this range
     double body_clear_m = 1.1;         // scan points this close (xy) to a robot are the robot itself
     double ray_step_deg = 2.5;         // angular spacing of the gain rays (offline); the planners' 5 deg undercounts

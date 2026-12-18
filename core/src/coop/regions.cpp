@@ -525,6 +525,17 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
             unk[col] = !any;
             own_known_col[col] = ownk;
             air_ok[col] = flyfree && flyknown;
+            if (B.air && P_.air_band_top_m > 0) {
+                // air band fix: a known free cell anywhere from the old band's second cell up to air_band_top_m above
+                // the ground; the drone climbs over what blocks the low band (Params::air_band_top_m)
+                const int ztop = std::min(nz - 1, w.gcell[col] + int(std::ceil(P_.air_band_top_m / c)));
+                bool fly = false;
+                for (int z = z0 + 1; z <= ztop && !fly; ++z) {
+                    const int i = w.vi(x, y, z);
+                    fly = (w.vox[i] & kFree) && !w.solid(i);
+                }
+                air_ok[col] = fly;
+            }
         }
     // unknown areas of at least min_unknown_area_m2, and the cells beside them
     std::vector<int> L;

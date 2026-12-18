@@ -146,6 +146,9 @@ public:
         P_.continue_deadline = pn_.param("continue_deadline", false);
         // SKID_COOP_CONSUMED_CONFIRM (default off = 1): plans in a row without the agreed region before "consumed"
         P_.consumed_confirm_plans = pn_.param("consumed_confirm_plans", 1);
+        // SKID_COOP_AIR_BAND (default off = 0): a drone's column is passable with a known free cell up to this height
+        // above its ground (params.hpp air_band_top_m); ground robots unchanged
+        P_.air_band_top_m = pn_.param("air_band_top_m", 0.0);
         // SKID_COOP_AGREED_REGION (default off): hold the agreed region itself (steer.hpp), and tell the planner bridge
         // at once when the assignment changes (coop/assigned), so the planner does not finish its old path first
         P_.agreed_region = pn_.param("agreed_region", false);
@@ -210,6 +213,7 @@ public:
                          ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
                          ",\"continue_deadline\":" + (P_.continue_deadline ? "true" : "false") +
                          ",\"consumed_confirm_plans\":" + std::to_string(P_.consumed_confirm_plans) +
+                         ",\"air_band_top_m\":" + num(P_.air_band_top_m) +
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
                          ",\"idle_round\":" + (P_.idle_round ? "true" : "false") + ",\"meet_mode\":\"" +
                          P_.meet_mode + "\",\"max_gap_s\":" + num(P_.max_gap_s) + ",\"meet_wait_s\":" +

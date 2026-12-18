@@ -386,3 +386,50 @@ TEST(CoopRegions, BundleValueDiscountsArrivalAndMappingTime)
     EXPECT_TRUE(va.lift());
     EXPECT_TRUE(std::isfinite(va({1})));
 }
+
+// ---- SKID_COOP_AIR_BAND (Params::air_band_top_m) --------------------------------------------------------------------
+namespace {
+// flat ground at 0 over 40 x 40 m, known free from 0 to 5.6 m; across x in [20, 20.8) a wall of surface cells up to
+// wall_top_m (free above it); a body starting at (4, 20): is (30, 20) reached?
+bool reachesPastWall(const RobotConfig& cfg, double band_top_m, double wall_top_m)
+{
+    Params P;
+    P.air_band_top_m = band_top_m;
+    std::vector<KnownCell> cells;
+    for (double x = 0.4; x < 40; x += 0.8)
+        for (double y = 0.4; y < 40; y += 0.8) {
+            const bool wall = x > 20 && x < 20.8;
+            cells.push_back({float(x), float(y), -0.4f, -0.8f});
+            for (double z = 0.4; z < 5.6; z += 0.8)
+                cells.push_back({float(x), float(y), float(z), (wall && z < wall_top_m) ? -0.8f : 0.8f});
+        }
+    TerrainCells own = flatLayer(0, 40, 0, 40);
+    Snapshot s;
+    s.pos = {4, 20, cfg.body.air ? 4.0 : 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    RegionPlanner pl(P, cfg);
+    pl.plan(s);
+    return (pl.nodeAt({30, 20}) & 2) != 0;
+}
+RobotConfig drone() { return readRobotConfig(kCfg + "drone.yaml"); }
+}  // namespace
+
+TEST(CoopRegions, AirBandOffAHedgeTheDroneFliesOverClosesItIn)
+{
+    // run 11 CfQlOr robot3 at 627.6 s: walled in by columns with a surface 1.6-3.2 m above their ground
+    EXPECT_FALSE(reachesPastWall(drone(), 0.0, 2.4));
+    EXPECT_TRUE(reachesPastWall(drone(), 0.0, 0.0)) << "no wall: open";
+}
+
+TEST(CoopRegions, AirBandOnFliesOverAHedgeButNotATallWall)
+{
+    EXPECT_TRUE(reachesPastWall(drone(), 5.0, 2.4)) << "free above the 2.4 m hedge, below 5 m";
+    EXPECT_FALSE(reachesPastWall(drone(), 5.0, 5.6)) << "a wall up to 5.6 m leaves no free cell below 5 m";
+}
+
+TEST(CoopRegions, AirBandLeavesGroundRobotsUnchanged)
+{
+    for (double wall : {0.0, 0.8, 2.4})
+        EXPECT_EQ(reachesPastWall(scout(), 0.0, wall), reachesPastWall(scout(), 5.0, wall)) << wall;
+}
