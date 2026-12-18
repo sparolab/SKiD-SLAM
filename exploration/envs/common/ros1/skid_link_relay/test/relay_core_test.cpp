@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <map>
 #include <sstream>
 #include <vector>
 
@@ -54,6 +55,54 @@ TEST(Relay, IdealDeliversAndLogs)
                          "2.000000,r3,r1,scan_resp_to_r1,7,1\n");
 }
 
+// The hold sits after the link model (as in the node: LinkModel's deliver callback feeds it). A limited link's delay
+// and drops still apply: nothing enters the hold before the model delivers it, and a dropped message never does, even
+// after the hold has opened.
+TEST(NewTopicHold, LinkModelDelayAndDropStillApply)
+{
+    std::ostringstream csv;
+    skid_slam::link::LinkConfig cfg;
+    cfg.mode = "rssi";
+    cfg.latency_s = 0.5;
+    cfg.max_queue_delay_s = 3.0;
+    // r1 and r2 2 m apart (link up), r3 1 km away (link down): sim-time positions
+    const skid_slam::link::PositionFn pos = [](const std::string& r, double, Eigen::Vector3d& p) {
+        p = r == "r1" ? Eigen::Vector3d(0, 0, 0) : r == "r2" ? Eigen::Vector3d(2, 0, 0) : Eigen::Vector3d(1000, 0, 0);
+        return true;
+    };
+    Relay relay(cfg, pos, &csv);
+    const auto rs = routes({"r1", "r2", "r3"});
+    std::map<std::string, NewTopicHold<int>> hold;  // per destination, as the node's per-topic holds
+    std::map<std::string, std::vector<int>> published;
+    bool connected = false;
+    double wall = 0.0;
+    const Relay::Deliver d = [&](const skid_slam::link::Message& m, double) {
+        auto it = hold.try_emplace(m.to, wall, 2.0).first;
+        for (int v : it->second.push(*std::static_pointer_cast<const int>(m.payload), wall, connected))
+            published[m.to].push_back(v);
+    };
+    for (int i = 0; i < 5; ++i)  // r1 keyframes at sim 1.0: to r2 (up) and r3 (down)
+        relay.send(rs[0], 10, 1.0, std::make_shared<const int>(i), d);
+    EXPECT_TRUE(hold.empty());  // latency: nothing delivered yet
+    relay.advance(1.4, d);
+    EXPECT_TRUE(hold.empty());
+    relay.advance(1.5, d);  // delivered to r2 at 1.5, held (no subscriber yet)
+    ASSERT_EQ(hold.count("r2"), 1u);
+    EXPECT_EQ(hold.at("r2").held(), 5u);
+    EXPECT_TRUE(published.empty());
+    connected = true;
+    wall = 0.1;
+    for (int v : hold.at("r2").poll(wall, connected))
+        published["r2"].push_back(v);
+    EXPECT_EQ(published["r2"], (std::vector<int>{0, 1, 2, 3, 4}));
+    relay.advance(10.0, d);  // r3's copies time out in the link queue: dropped, never held, never published
+    EXPECT_EQ(hold.count("r3"), 0u);
+    EXPECT_EQ(published.count("r3"), 0u);
+    const auto log = csv.str();
+    EXPECT_NE(log.find("1.000000,r1,r3,keyframe,10,0"), std::string::npos);
+    EXPECT_NE(log.find("1.000000,r1,r2,keyframe,10,1"), std::string::npos);
+}
+
 int main(int argc, char** argv)
 {
     testing::InitGoogleTest(&argc, argv);
@@ -99,6 +148,16 @@ TEST(NewTopicHold, ReleasedAfterTheHold)
     EXPECT_TRUE(h.poll(1.9, false).empty());
     EXPECT_EQ(h.poll(2.0, false), (std::vector<int>{1}));
     EXPECT_TRUE(h.open());
+    EXPECT_EQ(h.releasedUnconnected(), 1u);  // the node WARNs once with this count
+}
+
+TEST(NewTopicHold, ConnectedReleaseIsNotCountedAsUnconnected)
+{
+    NewTopicHold<int> h(0.0, 2.0);
+    h.push(1, 0.0, false);
+    h.push(2, 0.0, false);
+    EXPECT_EQ(h.poll(0.1, true).size(), 2u);
+    EXPECT_EQ(h.releasedUnconnected(), 0u);
 }
 
 // hold_s = 0: everything at once (the behaviour before).

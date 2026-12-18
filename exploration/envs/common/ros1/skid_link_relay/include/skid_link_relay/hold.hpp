@@ -8,6 +8,11 @@
 // NewTopicHold keeps a new topic's messages, in order, until the topic has a subscriber or hold_s has passed, then
 // lets them through; after that every message goes through at once. hold_s <= 0 lets everything through at once
 // (the behaviour before).
+//
+// The hold sits after the link model: the relay node feeds it from LinkModel's deliver callback
+// (src/skid_link_relay_node.cpp, deliverMessage), so only messages the model has delivered, at the model's (sim) time,
+// are ever held; a dropped or delayed message is never released early. The hold's own clock is wall time because the
+// subscriber's connection is a wall-time event.
 #pragma once
 
 #include <deque>
@@ -43,6 +48,8 @@ public:
         if (open_ || !(connected || now - advertised_at_ >= hold_s_))
             return out;
         open_ = true;
+        if (!connected)
+            released_unconnected_ = held_.size();
         out.reserve(held_.size());
         for (auto& m : held_)
             out.push_back(std::move(m));
@@ -52,10 +59,14 @@ public:
 
     bool open() const { return open_; }
     std::size_t held() const { return held_.size(); }
+    // Messages released because the hold passed with no subscriber (0 if a subscriber was there). Published latched,
+    // so a later subscriber gets only the last one.
+    std::size_t releasedUnconnected() const { return released_unconnected_; }
 
 private:
     double advertised_at_, hold_s_;
     bool open_;
+    std::size_t released_unconnected_ = 0;
     std::deque<M> held_;
 };
 

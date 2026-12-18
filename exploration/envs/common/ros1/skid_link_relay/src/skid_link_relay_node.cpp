@@ -66,8 +66,7 @@ public:
             relay_->advance(ros::Time::now().toSec(), deliver_);
             for (auto& [key, out] : pubs_)
                 if (!out.hold.open())
-                    for (const auto& m : out.hold.poll(ros::WallTime::now().toSec(), out.pub.getNumSubscribers() > 0))
-                        out.pub.publish(*std::static_pointer_cast<const ShapeShifter>(m));
+                    publish(out, out.hold.poll(ros::WallTime::now().toSec(), out.pub.getNumSubscribers() > 0));
         });
         ROS_INFO_STREAM("skid_link_relay: " << robots.size() << " robots, " << routes_.size() << " outbox topics, link "
                         << mode << ", log " << path);
@@ -99,9 +98,23 @@ private:
             return;
         }
         // The payload keeps ROS's boost pointer alive (onOutbox), also while the topic waits for its subscriber.
+        // Fed from the link model's deliver callback: only messages the model delivered reach the hold.
         auto& out = it->second;
-        for (const auto& p : out.hold.push(msg.payload, ros::WallTime::now().toSec(), out.pub.getNumSubscribers() > 0))
+        publish(out, out.hold.push(msg.payload, ros::WallTime::now().toSec(), out.pub.getNumSubscribers() > 0));
+    }
+
+    template <class Out>
+    void publish(Out& out, const std::vector<std::shared_ptr<const void>>& msgs)
+    {
+        for (const auto& p : msgs)
             out.pub.publish(*std::static_pointer_cast<const ShapeShifter>(p));
+        const auto n = out.hold.releasedUnconnected();
+        if (n > 0 && !out.warned) {
+            out.warned = true;
+            ROS_WARN_STREAM("skid_link_relay: " << out.pub.getTopic() << " had no subscriber " << hold_s_
+                            << " s after it was advertised; released " << n << " held messages latched, so a later"
+                            << " subscriber gets only the last (" << n - 1 << " lost)");
+        }
     }
 
     ros::NodeHandle nh_, pnh_{"~"};
@@ -112,6 +125,7 @@ private:
     {
         ros::Publisher pub;
         skid_link_relay::NewTopicHold<std::shared_ptr<const void>> hold;
+        bool warned = false;
     };
     std::ofstream csv_;
     std::unique_ptr<skid_link_relay::Relay> relay_;
