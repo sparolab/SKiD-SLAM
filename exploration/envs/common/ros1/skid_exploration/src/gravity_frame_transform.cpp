@@ -71,8 +71,10 @@ GravityFrameTransform::GravityFrameTransform(GravityFrameConfig config) : config
 void GravityFrameTransform::fail(const std::string& reason) { fail(reason, ""); }
 
 void GravityFrameTransform::fail(const std::string& reason, const std::string& detail) {
-  if (reason != "future_source_or_receipt") future_latched_ = false;   // any other failure latches for ever
-  if (!failed_) {
+  // any other failure latches for ever, also one that comes while a resettable latch is open (logged as a new latch)
+  const bool was_resettable = failed_ && future_latched_;
+  if (reason != "future_source_or_receipt") future_latched_ = false;
+  if (!failed_ || (was_resettable && !future_latched_)) {
     ++latches_;
     ROS_ERROR("[gravity_frame] FAILED %s (latch %llu%s)%s%s", reason.c_str(), (unsigned long long)latches_,
               future_latched_ ? ", clears after consistent triples" : ", until a fresh ROS session",

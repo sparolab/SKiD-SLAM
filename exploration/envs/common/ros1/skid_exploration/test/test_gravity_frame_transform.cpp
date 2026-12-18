@@ -188,7 +188,7 @@ TEST(GravityFrameLatchFix, OtherFailuresStillLatchForEver) {
   ASSERT_TRUE(in.run(x,o,c));
   in.time(1.1); EXPECT_FALSE(in.run(x,o,c,1.15,{{.9,1.12,1.13}}));
   in.time(1.2); in.c.header.frame_id = "wrong"; EXPECT_FALSE(in.run(x,o,c,1.25,{{1.21,1.22,1.23}}));
-  EXPECT_FALSE(x.resettableLatch()); in.c.header.frame_id = "camera_init";
+  EXPECT_FALSE(x.resettableLatch()); EXPECT_EQ(x.latches(),2u); in.c.header.frame_id = "camera_init";
   for (int i = 0; i < 20; ++i) { double t = 1.3 + .1 * i; in.time(t); EXPECT_FALSE(in.run(x,o,c,t + .05,{{t,t,t}})); }
   EXPECT_TRUE(x.failed());
 }
