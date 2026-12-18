@@ -80,7 +80,7 @@ def _finite_pose(position, quaternion_xyzw):
 class HfFuser:
     """FAST-LIO poses (scan stamps) + HF real-time smoother poses (state stamps) -> HF-corrected poses at scan stamps."""
 
-    def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2):
+    def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2, require_init=False):
         self.history_ns = int(history_s * 1e9)
         self.jump_m = float(jump_m)
         self.jump_rad = float(jump_rad)
@@ -94,6 +94,8 @@ class HfFuser:
         self.hf_dropped_bad = 0
         self.fl_dropped = 0         # non-finite or non-increasing FAST-LIO poses
         self.jumps = 0              # Corr updates beyond jump_m / jump_rad from the previous Corr
+        self.ready_ns = None if require_init else -1   # HF counts as initialised from this stamp on (see set_ready)
+        self.hf_before_init = 0     # HF states ignored because HF was not initialised yet
 
     # FAST-LIO at time t (ns) by interpolation between bracketing poses; None if t is outside the buffer
     def fastlio_at(self, t_ns):
@@ -134,12 +136,21 @@ class HfFuser:
         self.corr_stamp_ns = t_ns
         self.hf_used += 1
 
+    def set_ready(self, t_ns):
+        """HF is initialised from t_ns on (its first smoother-output state). Before that HF publishes states at the
+        base->imu offset that are not a pose (gate addendum J); anchoring A on one offsets the whole run."""
+        if self.ready_ns is None:
+            self.ready_ns = int(t_ns)
+
     def add_hf(self, t_ns, position, quaternion_xyzw):
-        """One HF real-time smoother state (world -> imu). Used once FAST-LIO covers its stamp."""
+        """One HF real-time smoother state (world -> imu). Used once FAST-LIO covers its stamp and HF is initialised."""
         if not _finite_pose(position, quaternion_xyzw):
             self.hf_dropped_bad += 1
             return
         t_ns = int(t_ns)
+        if self.ready_ns is None or t_ns < self.ready_ns:
+            self.hf_before_init += 1
+            return
         if self.corr_stamp_ns is not None and t_ns <= self.corr_stamp_ns:
             return   # older than the state already in use
         T = make_T(position, quaternion_xyzw)
@@ -175,8 +186,9 @@ def main():
     rospy.init_node("hf_odom_fuser")
     robot = rospy.get_param("~robot")
     stale_s = float(rospy.get_param("~hf_stale_s", 2.0))
+    init_topic = rospy.get_param("~hf_init_topic", "")   # SKID_HF_INIT_GATE: HF ready at its first state here
     core = HfFuser(rospy.get_param("~history_s", 10.0), rospy.get_param("~jump_m", 1.0),
-                   rospy.get_param("~jump_rad", 0.2))
+                   rospy.get_param("~jump_rad", 0.2), require_init=bool(init_topic))
     pub = rospy.Publisher(rospy.get_param("~output_topic", "/%s/lio_core/odometry" % robot), Odometry, queue_size=20)
     cpub = rospy.Publisher(rospy.get_param("~correction_topic", "/%s/lio_core/hf/correction" % robot), PoseStamped,
                            queue_size=5)
@@ -229,11 +241,19 @@ def main():
         cpub.publish(c)
 
     def report(_):
-        rospy.loginfo("hf_odom_fuser %s: hf_used=%d hf_dropped_old=%d hf_dropped_bad=%d fl_dropped=%d jumps=%d", robot,
-                      core.hf_used, core.hf_dropped_old, core.hf_dropped_bad, core.fl_dropped, core.jumps)
+        rospy.loginfo("hf_odom_fuser %s: hf_used=%d hf_dropped_old=%d hf_dropped_bad=%d fl_dropped=%d jumps=%d "
+                      "hf_before_init=%d", robot, core.hf_used, core.hf_dropped_old, core.hf_dropped_bad,
+                      core.fl_dropped, core.jumps, core.hf_before_init)
 
     rospy.Subscriber(rospy.get_param("~hf_topic", "/%s/lio_core/hf/opt_odometry_world_imu" % robot), Odometry, on_hf,
                      queue_size=50)
+    if init_topic:
+        def on_init(m):
+            if core.ready_ns is None:
+                core.set_ready(m.header.stamp.to_nsec())
+                rospy.loginfo("hf_odom_fuser %s: HF initialised (first state on %s at t=%.3f)", robot, init_topic,
+                              m.header.stamp.to_sec())
+        rospy.Subscriber(init_topic, Odometry, on_init, queue_size=5)
     rospy.Subscriber(rospy.get_param("~fastlio_topic", "/%s/lio_core/odometry_fl" % robot), Odometry, on_fastlio,
                      queue_size=50)
     rospy.Timer(rospy.Duration(30.0), report)
