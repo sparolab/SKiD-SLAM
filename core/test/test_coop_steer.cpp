@@ -1,6 +1,11 @@
 // Part C: who steers (core/include/skid_slam/coop/steer.hpp).
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <sstream>
+
 #include <string>
 #include <utility>
 #include <vector>
@@ -383,4 +388,174 @@ TEST(CoopSteer, WayProgressAfterArrivalCountsTheRegionGain)
         if (o.give_back) why = o.reason + "@" + std::to_string(int(t));
     }
     EXPECT_EQ(why, "no_progress@71");
+}
+
+// ---- agreed_region (SKID_COOP_AGREED_REGION) --------------------------------------------------------------------
+namespace {
+struct Row
+{
+    double t, x, y, way, gain;
+};
+// 4eTueu, robot3 (drone) while it held robot3:4:5 (data/4eTueu_robot3_4_5.txt, from coop_cbba_robot3.jsonl)
+std::vector<Row> droneRows()
+{
+    std::ifstream f(std::string(SKID_COOP_TEST_DATA_DIR) + "/4eTueu_robot3_4_5.txt");
+    std::vector<Row> rows;
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream s(line);
+        Row r;
+        std::string key, way;
+        s >> r.t >> key >> r.x >> r.y >> way >> r.gain;
+        r.way = way == "inf" ? std::numeric_limits<double>::infinity() : std::stod(way);
+        rows.push_back(r);
+    }
+    return rows;
+}
+Params runParams(bool agreed)
+{
+    Params P;  // as run 8 (run.sh): SKID_COOP_KEEP, SKID_COOP_WAY_PROGRESS on
+    P.keep_while_progressing = true;
+    P.way_progress = true;
+    P.agreed_region = agreed;
+    return P;
+}
+// the drone's hold replayed; returns "<event>@<t>" of every near / give_back
+std::vector<std::string> replayDrone(bool agreed)
+{
+    Steer s(runParams(agreed));
+    std::vector<Row> rows = droneRows();
+    EXPECT_GT(rows.size(), 70u);
+    std::vector<std::string> out;
+    bool first = true;
+    for (const Row& r : rows) {
+        SteerInput in = freeIn(first ? 266.4 : r.t, r.way, r.gain, "robot3:4:5");  // assigned at 266.4 s
+        first = false;
+        in.pos = {r.x, r.y};
+        in.region = {57.2, 19.6};
+        in.ahead = in.region;
+        in.speed_mps = 0.565;
+        in.matched = std::isfinite(r.way);
+        in.agreed_gain_m3 = 5251.07;  // region_end predicted_gain_m3; seen not known per tick (-1)
+        SteerOutput o = s.step(in);
+        for (const auto& e : o.events)
+            if (e == "near" || e.rfind("give_back", 0) == 0) out.push_back(e + "@" + std::to_string(int(in.now)));
+        if (o.give_back) break;
+    }
+    return out;
+}
+}  // namespace
+
+TEST(CoopSteer, AgreedRegionOffReproduces4eTueuDroneGiveBack)
+{
+    // the logged way stays 11.9-22.6 m (the re-matched region's frontier) while the drone crosses the centre: never
+    // near; given back at 266.4 + 11.45 / 0.565 + 60 = 346.7 s (logged 346.81)
+    std::vector<std::string> ev = replayDrone(false);
+    ASSERT_EQ(ev.size(), 1u);
+    EXPECT_EQ(ev[0], "give_back:past_predicted_arrival@346");
+}
+
+TEST(CoopSteer, AgreedRegionOn4eTueuDroneArrivesAndKeepsItsRegion)
+{
+    // arrival is the straight distance to the agreed centre: within 10 m from about 318 s, before the deadline
+    std::vector<std::string> ev = replayDrone(true);
+    ASSERT_FALSE(ev.empty());
+    EXPECT_EQ(ev[0].substr(0, 5), "near@");
+    const int t_near = std::stoi(ev[0].substr(5));
+    EXPECT_GE(t_near, 310);
+    EXPECT_LE(t_near, 325);
+    for (const auto& e : ev) EXPECT_EQ(e.rfind("give_back", 0), std::string::npos) << e;
+}
+
+namespace {
+// 4eTueu, robot1: robot3:7:0 assigned at 347.6 s, centre (-48.4, 6.8); the latest 5 s plan (made before it) had no
+// region within match_radius_m of it, the next one did (robot1:9:0 at (-50.0, 7.6), way 16.98 m, round 9 at 348.61)
+SteerInput r1In(double now, bool matched, double plan_t)
+{
+    SteerInput in = freeIn(now, matched ? 16.98 : std::numeric_limits<double>::infinity(), matched ? 8865.79 : 0.0,
+                           "robot3:7:0");
+    in.pos = {-33.17, 17.42};
+    in.region = {-48.4, 6.8};
+    in.ahead = {-45.0, 9.0};
+    in.speed_mps = 0.46;
+    in.matched = matched;
+    in.exhausted = !matched;  // as the node sets it without the option
+    in.plan_t = plan_t;
+    in.agreed_gain_m3 = 7989.76;  // robot1's bid for it
+    return in;
+}
+}  // namespace
+
+TEST(CoopSteer, AgreedRegionOffReproduces4eTueuZeroSecondGiveBack)
+{
+    Steer s(runParams(false));
+    SteerOutput o = s.step(r1In(347.6, false, 345.0));
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "exhausted");
+}
+
+TEST(CoopSteer, AgreedRegionOnWaitsForAPlanMadeAfterTheAssignment)
+{
+    Steer s(runParams(true));
+    SteerOutput o = s.step(r1In(347.6, false, 345.0));  // the plan predates the assignment
+    EXPECT_FALSE(o.give_back);
+    EXPECT_TRUE(has(o, "unmatched"));
+    ASSERT_TRUE(o.target);
+    EXPECT_DOUBLE_EQ(o.target_xy.x(), -48.4) << "no way yet: the agreed centre itself";
+    o = s.step(r1In(348.0, false, 345.0));
+    EXPECT_FALSE(o.give_back);
+    EXPECT_FALSE(has(o, "unmatched")) << "logged once";
+    o = s.step(r1In(350.0, true, 349.9));  // the next plan has it (robot1:9:0 was 1.8 m away)
+    EXPECT_FALSE(o.give_back);
+    ASSERT_TRUE(o.target);
+    EXPECT_DOUBLE_EQ(o.target_xy.x(), -45.0);
+}
+
+TEST(CoopSteer, AgreedRegionOnConsumedOnlyByAPlanAfterTheAssignment)
+{
+    Steer s(runParams(true));
+    s.step(r1In(347.6, false, 345.0));
+    SteerOutput o = s.step(r1In(350.0, false, 349.9));
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "consumed");
+}
+
+TEST(CoopSteer, AgreedRegionOnDoneWhenTheUnseenRestIsBelowMinGain)
+{
+    Params P = runParams(true);
+    Steer s(P);
+    SteerInput in = freeIn(0, 30, 5000);
+    in.agreed_gain_m3 = 5000;
+    in.seen_m3 = 0;
+    EXPECT_FALSE(s.step(in).give_back);
+    in.now = 10;
+    in.seen_m3 = 5000 - P.min_gain_m3;  // rest exactly min_gain_m3: still a region
+    EXPECT_FALSE(s.step(in).give_back);
+    in.now = 15;
+    in.seen_m3 = 5000 - P.min_gain_m3 + 1;
+    SteerOutput o = s.step(in);
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "done");
+}
+
+TEST(CoopSteer, AgreedRegionOnAfterArrivalTheSeenPartIsProgress)
+{
+    Params P = runParams(true);
+    Steer s(P);
+    SteerInput in = freeIn(0, 30, 5000);
+    in.agreed_gain_m3 = 5000;
+    in.seen_m3 = 0;
+    in.pos = {35, 0};  // 5 m from the centre (40, 0): near
+    in.speed_mps = 0.5;
+    EXPECT_TRUE(has(s.step(in), "near"));
+    std::string why;
+    for (double t = 1; t < 300 && why.empty(); t += 1.0) {
+        in.now = t;
+        in.gain_m3 = 5000;                       // the re-matched gain does not move
+        in.seen_m3 = t < 100 ? 10.0 * t : 990;   // the agreed region is seen until 100 s
+        SteerOutput o = s.step(in);
+        if (o.give_back) why = o.reason + "@" + std::to_string(int(t));
+    }
+    EXPECT_EQ(why, "no_progress@160");
 }

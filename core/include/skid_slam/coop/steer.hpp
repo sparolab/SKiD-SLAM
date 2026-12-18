@@ -20,6 +20,9 @@
 // (a longer replanned way is the new reference), and the region is also given back ("past_predicted_arrival") when the
 // robot is not near it by the predicted arrival (way / speed at assignment, as the node logs it) + no_progress_s.
 // Region exhausted (no longer among the robot's regions): give back at once; rule 2 until the new round settles.
+// agreed_region (option, default off): arrival is the straight distance to the agreed centre, the region is done when
+// the unseen rest of its predicted gain is below min_gain_m3, and consumed when a plan made after the assignment has
+// no region near it (params.hpp); "exhausted" is then not used.
 // Option off: every output is off (the planner behaves as without coop).
 #pragma once
 
@@ -59,6 +62,11 @@ struct SteerInput
     double gain_m3 = 0;             // what is left of it for this robot
     bool exhausted = false;         // it is no longer among the robot's regions
     double speed_mps = 0;           // the robot's speed as the node predicts arrival (way_progress: the deadline)
+    // agreed_region (option): the agreed region itself
+    bool matched = true;            // the latest plan has a region within match_radius_m of the agreed centre
+    double plan_t = -std::numeric_limits<double>::infinity();  // when that plan was made
+    double agreed_gain_m3 = 0;      // the agreed region's predicted gain (the round's plan; 0: unknown)
+    double seen_m3 = -1;            // of its gain cells, what the team has seen (< 0: unknown)
 };
 
 struct SteerOutput
@@ -71,7 +79,7 @@ struct SteerOutput
     bool give_back = false;         // the node triggers a new round (reason)
     std::string reason;
     std::vector<std::string> events;  // "assigned", "changed", "continued", "interrupted", "resumed", "near",
-                                      // "give_back:<why>"
+                                      // "give_back:<why>", "unmatched"
 };
 
 class Steer
@@ -94,6 +102,10 @@ private:
     double ref_way_ = 0;            // way_progress: the way progress is measured from
     double deadline_ = std::numeric_limits<double>::infinity();  // way_progress: give back if not near by then
     double t_interrupt_ = 0;        // when the comeback began (the deadline moves by its length)
+    double t_assigned_ = 0;         // agreed_region: when the region was assigned (a plan before it does not decide)
+    double best_seen_ = -1;         // agreed_region: progress after arrival is the seen part growing by a cell
+    bool unmatched_logged_ = false; // agreed_region: "unmatched" logged for this key
+    bool isNear(const SteerInput& in) const;
 };
 
 }  // namespace coop

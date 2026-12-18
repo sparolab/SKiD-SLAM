@@ -46,6 +46,17 @@ struct Params
     // at 60.2 s held, predicted arrival 81.2 s). Give back before arrival: no fall for no_progress_s, or not arrived
     // by the predicted arrival (way / speed at assignment) + no_progress_s. After arrival: the region's gain, unchanged.
     bool way_progress = false;
+    // agreed-region fix, default off (SKID_COOP_AGREED_REGION): the robot holds the region the agreement gave it, not
+    // whichever region of its latest 5 s plan lies within match_radius_m of it (4eTueu: the drone flew over the agreed
+    // centre while the re-matched region's frontier stayed 12 m ahead, so it never "arrived"; robot1 gave back two agreed
+    // regions after 0.0 s because the plan made before the assignment had no region there). With the fix:
+    //   arrival = straight distance to the agreed centre <= near_region_m;
+    //   done ("done") when the unseen rest of the agreed region's predicted gain is below min_gain_m3, the size below
+    //     which the planner drops a region (regions.cpp, the region filter), so it would no longer be a region;
+    //   consumed ("consumed") when a plan made after the assignment has no region within match_radius_m of the centre;
+    //     a plan made before it does not decide (logged "unmatched", checked again at the next plan);
+    //   while unmatched the target is the agreed centre itself.
+    bool agreed_region = false;
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer

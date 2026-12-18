@@ -32,6 +32,12 @@ bool Steer::rendezvousOwns(const SteerInput& in)
     }
 }
 
+bool Steer::isNear(const SteerInput& in) const
+{
+    if (P_.agreed_region) return (in.pos - in.region).norm() <= P_.near_region_m;  // the agreed centre itself
+    return std::isfinite(in.way_m) && in.way_m <= P_.near_region_m;
+}
+
 SteerOutput Steer::step(const SteerInput& in)
 {
     SteerOutput o;
@@ -77,7 +83,7 @@ SteerOutput Steer::step(const SteerInput& in)
             best_gain_ = in.gain_m3;
             ref_way_ = in.way_m;    // way_progress: so is the deadline
             region_ = in.region;
-            if (std::isfinite(in.way_m) && in.way_m > P_.near_region_m) near_ = false;
+            if (P_.agreed_region ? !isNear(in) : std::isfinite(in.way_m) && in.way_m > P_.near_region_m) near_ = false;
             held_ = false;
         } else {
             o.events.push_back(key_.empty() ? "assigned" : "changed");
@@ -88,6 +94,9 @@ SteerOutput Steer::step(const SteerInput& in)
             t_prog_ = in.now;
             held_ = false;
             interrupted_ = near_ = false;
+            t_assigned_ = in.now;
+            best_seen_ = in.seen_m3;
+            unmatched_logged_ = false;
             ref_way_ = in.way_m;
             deadline_ = std::isfinite(in.way_m)
                             ? in.now + in.way_m / std::max(0.05, in.speed_mps) + P_.no_progress_s
@@ -102,16 +111,32 @@ SteerOutput Steer::step(const SteerInput& in)
             return o;
         }
     }
-    if (in.exhausted) {
+    if (P_.agreed_region) {
+        if (in.agreed_gain_m3 > 0 && in.seen_m3 >= 0 && in.agreed_gain_m3 - in.seen_m3 < P_.min_gain_m3) {
+            giveBack("done");
+            return o;
+        }
+        if (!in.matched) {
+            if (in.plan_t > t_assigned_) {  // a plan made after the assignment has nothing there
+                giveBack("consumed");
+                return o;
+            }
+            if (!unmatched_logged_) {       // the plan predates the assignment: check again at the next plan
+                unmatched_logged_ = true;
+                o.events.push_back("unmatched");
+            }
+        }
+    } else if (in.exhausted) {
         giveBack("exhausted");
         return o;
     }
     // progress
-    const bool near = std::isfinite(in.way_m) && in.way_m <= P_.near_region_m;
+    const bool near = isNear(in);
     if (near && !near_) {
         near_ = true;
         best_gain_ = in.gain_m3;
         t_prog_ = in.now;
+        best_seen_ = in.seen_m3;
         o.events.push_back("near");
     }
     const double cell3 = P_.cell_m * P_.cell_m * P_.cell_m;
@@ -134,6 +159,9 @@ SteerOutput Steer::step(const SteerInput& in)
     } else if (near && in.gain_m3 <= best_gain_ - cell3) {
         best_gain_ = in.gain_m3;
         t_prog_ = in.now;
+    } else if (P_.agreed_region && near && in.seen_m3 >= 0 && in.seen_m3 >= best_seen_ + cell3) {
+        best_seen_ = in.seen_m3;  // agreed_region: after arrival the agreed region's seen part grows
+        t_prog_ = in.now;
     } else if (!std::isfinite(best_way_) && std::isfinite(in.way_m)) {
         best_way_ = in.way_m;
         t_prog_ = in.now;
@@ -144,7 +172,10 @@ SteerOutput Steer::step(const SteerInput& in)
     }
     o.owner = SteerOutput::Owner::kCoop;
     o.assigned_rule = true;
-    if (!near && std::isfinite(in.way_m)) {
+    if (!near && P_.agreed_region && !in.matched) {
+        o.target = true;           // agreed_region: no planned way to it yet, head for the agreed centre
+        o.target_xy = in.region;
+    } else if (!near && std::isfinite(in.way_m)) {
         o.target = true;
         o.target_xy = in.ahead;
     }

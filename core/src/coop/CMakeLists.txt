@@ -23,7 +23,8 @@ if(SKID_COOP_BUILD_TESTS)
   add_executable(skid_coop_tests ${_coop_root}/test/test_coop_cbba.cpp ${_coop_root}/test/test_coop_regions.cpp
     ${_coop_root}/test/test_coop_harness.cpp ${_coop_root}/test/test_coop_steer.cpp
     ${_coop_root}/test/test_coop_bidlog.cpp)
-  target_compile_definitions(skid_coop_tests PRIVATE SKID_COOP_CONFIG_DIR="${_coop_root}/../exploration/envs/common/ros1/skid_hardware/config")
+  target_compile_definitions(skid_coop_tests PRIVATE SKID_COOP_CONFIG_DIR="${_coop_root}/../exploration/envs/common/ros1/skid_hardware/config"
+    SKID_COOP_TEST_DATA_DIR="${_coop_root}/test/data")
   target_link_libraries(skid_coop_tests PRIVATE skid_coop GTest::GTest GTest::Main Threads::Threads)
   enable_testing()
   include(GoogleTest)
