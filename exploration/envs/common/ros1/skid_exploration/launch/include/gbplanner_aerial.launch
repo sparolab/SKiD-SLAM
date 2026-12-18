@@ -155,6 +155,10 @@
     <!-- The flight backend's height band (skid_aerial_navigation/launch/navigation.launch reads the same). -->
     <param name="min_agl" value="$(optenv SKID_DRONE_MIN_AGL 0.8)"/>
     <param name="max_agl" value="$(optenv SKID_DRONE_MAX_AGL 5.0)"/>
+    <!-- SKID_DRONE_GROUND_CAP=on|off (default off = as before): goals no higher than the lower Mid-360 can still
+         measure the ground (3.68 m body AGL), over unmeasured ground above the ground last measured under the body
+         (gbplanner_aerial_bridge.py ground_cap) -->
+    <param name="ground_cap" value="$(eval optenv('SKID_DRONE_GROUND_CAP', 'off') == 'on')"/>
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
          coop_assign_restart.py), so the next path heads for the new region at once -->
     <param name="restart_on_coop_assign" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>

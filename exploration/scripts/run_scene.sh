@@ -244,6 +244,8 @@
 # SKID_COMPARE_ACTIVE_WAYPOINT=true compare its actual accepted approach waypoint
 # SKID_DRONE_FULL_AUDIT=true  include full per-point drone planning diagnostics (can be large)
 # SKID_DRONE_MIN_AGL / SKID_DRONE_MAX_AGL  BODY height above observed ground, default 0.8 / 5.0 m
+# SKID_DRONE_GROUND_CAP=on|off  GBPlanner aerial bridge: goals no higher than the ground the lower Mid-360 can
+#                            still measure (3.68 m body AGL), also over unmeasured ground (default off = as before)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -528,6 +530,10 @@ esac
 case "${SKID_ANYMAL_START_LOOK_AROUND:=off}" in
   on|off) export SKID_ANYMAL_START_LOOK_AROUND ;;
   *) echo 'SKID_ANYMAL_START_LOOK_AROUND must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_DRONE_GROUND_CAP:=off}" in
+  on|off) export SKID_DRONE_GROUND_CAP ;;
+  *) echo 'SKID_DRONE_GROUND_CAP must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;
