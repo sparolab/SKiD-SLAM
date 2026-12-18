@@ -15,6 +15,7 @@
 // subscriber's connection is a wall-time event.
 #pragma once
 
+#include <cstddef>
 #include <deque>
 #include <utility>
 #include <vector>
@@ -69,5 +70,22 @@ private:
     std::size_t released_unconnected_ = 0;
     std::deque<M> held_;
 };
+
+// What the relay says once a new topic's hold has released messages with no subscriber (n of them): the last one is
+// latched, so n - 1 are lost. Lost > 0: WARN (once per topic). Nothing lost: INFO, once per topic (a topic no node
+// reads, or a reader that connects later and gets the latched one).
+struct HoldNote
+{
+    enum Level { kNone, kInfo, kWarn } level = kNone;
+    std::size_t lost = 0;
+};
+inline HoldNote holdNote(std::size_t released_unconnected)
+{
+    HoldNote n;
+    if (released_unconnected == 0) return n;
+    n.lost = released_unconnected - 1;
+    n.level = n.lost > 0 ? HoldNote::kWarn : HoldNote::kInfo;
+    return n;
+}
 
 }  // namespace skid_link_relay

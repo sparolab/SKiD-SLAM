@@ -11,7 +11,7 @@ import rostest
 from std_msgs.msg import String
 
 ROBOTS = ["r1", "r2", "r3"]
-CONTRACT = ["keyframe", "transform", "coop_known", "coop_self", "coop_status"] + \
+CONTRACT = ["keyframe", "transform", "coop_known", "coop_self"] + \
     [p + b for p in ("scan_req_to_", "scan_resp_to_") for b in ROBOTS]
 N = 3
 

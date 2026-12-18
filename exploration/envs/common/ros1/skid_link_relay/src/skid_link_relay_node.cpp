@@ -108,12 +108,16 @@ private:
     {
         for (const auto& p : msgs)
             out.pub.publish(*std::static_pointer_cast<const ShapeShifter>(p));
-        const auto n = out.hold.releasedUnconnected();
-        if (n > 0 && !out.warned) {
+        const auto note = skid_link_relay::holdNote(out.hold.releasedUnconnected());
+        if (note.level == skid_link_relay::HoldNote::kWarn && !out.warned) {
             out.warned = true;
             ROS_WARN_STREAM("skid_link_relay: " << out.pub.getTopic() << " had no subscriber " << hold_s_
-                            << " s after it was advertised; released " << n << " held messages latched, so a later"
-                            << " subscriber gets only the last (" << n - 1 << " lost)");
+                            << " s after it was advertised; released " << note.lost + 1 << " held messages latched, so a"
+                            << " later subscriber gets only the last (" << note.lost << " lost)");
+        } else if (note.level == skid_link_relay::HoldNote::kInfo && !out.informed) {
+            out.informed = true;
+            ROS_INFO_STREAM("skid_link_relay: " << out.pub.getTopic() << " had no subscriber " << hold_s_
+                            << " s after it was advertised; its one message is latched (0 lost)");
         }
     }
 
@@ -126,6 +130,7 @@ private:
         ros::Publisher pub;
         skid_link_relay::NewTopicHold<std::shared_ptr<const void>> hold;
         bool warned = false;
+        bool informed = false;
     };
     std::ofstream csv_;
     std::unique_ptr<skid_link_relay::Relay> relay_;

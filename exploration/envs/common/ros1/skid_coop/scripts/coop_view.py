@@ -15,7 +15,8 @@ Out:  /<robot>/coop/joined                    Bool, latched
       /<robot>/gbplanner/coop/team_known      PointCloud2 (a teammate's cells, in its frame)
       /<robot>/gbplanner/coop/mate            Odometry (teammate's pose in own frame, child = its frame,
                                               twist.linear.x = its speed)
-      /<robot>/skid/out/{coop_known,coop_self,coop_status}   this robot's announcements, for the relay
+      /<robot>/skid/out/{coop_known,coop_self}   this robot's announcements, for the relay (the planner status is
+                                              only logged here, coop_status_<robot>.jsonl: no teammate reads it)
 Log (log_dir): coop_view_<robot>.jsonl (events), coop_status_<robot>.jsonl, coop_known_<robot>.bin (as the central
       node wrote them, for tools/scene_runs/coop_report.py).
 """
@@ -85,7 +86,6 @@ class CoopViewNode(object):
         self.pub_mate = rospy.Publisher(r + '/gbplanner/coop/mate', Odometry, queue_size=20)
         self.out_known = rospy.Publisher(r + '/skid/out/coop_known', PointCloud2, queue_size=200)
         self.out_self = rospy.Publisher(r + '/skid/out/coop_self', Odometry, queue_size=20)
-        self.out_status = rospy.Publisher(r + '/skid/out/coop_status', String, queue_size=100)
         self.emit(self.view.initial())
         self.log({'event': 'config', 'robot': self.robot, 'mates': self.mates, 'mode': self.view.mode})
         rospy.Subscriber(r + '/skid/map_merge/state', CommergeMapMergeState, self.on_merge, queue_size=2)
@@ -179,7 +179,6 @@ class CoopViewNode(object):
             self.emit(self.view.on_own_self(msg.header.frame_id))
 
     def on_own_status(self, msg):
-        self.out_status.publish(msg)
         with self.lock:
             f = self.out('coop_status_%s.jsonl' % self.robot, 'a')
             if f:

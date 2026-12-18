@@ -167,3 +167,21 @@ TEST(NewTopicHold, ZeroHoldIsTheBehaviourBefore)
     EXPECT_EQ(h.push(7, 0.0, false), (std::vector<int>{7}));
     EXPECT_EQ(h.held(), 0u);
 }
+
+TEST(NewTopicHold, NoteWarnsOnlyWhenSomethingIsLost)
+{
+    using skid_link_relay::HoldNote;
+    using skid_link_relay::holdNote;
+    EXPECT_EQ(holdNote(0).level, HoldNote::kNone);
+    EXPECT_EQ(holdNote(1).level, HoldNote::kInfo) << "one message, latched: nothing lost";
+    EXPECT_EQ(holdNote(1).lost, 0u);
+    EXPECT_EQ(holdNote(5).level, HoldNote::kWarn);
+    EXPECT_EQ(holdNote(5).lost, 4u);
+}
+
+TEST(Routes, CoopStatusIsNotRelayed)
+{
+    const auto& n = skid_link_relay::broadcastNames();
+    EXPECT_EQ(std::find(n.begin(), n.end(), "coop_status"), n.end()) << "no teammate reads it: no dead link traffic";
+    EXPECT_NE(std::find(n.begin(), n.end(), "coop_self"), n.end());
+}
