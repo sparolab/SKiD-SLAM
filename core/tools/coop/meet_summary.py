@@ -31,6 +31,13 @@ for path in sys.argv[1:]:
         nxt = min([p['t'] for p in parts if p['data']['epoch'] > ep] or [1e18])
         done = [e for e in ev if e['what'] == 'region_done' and ps[0]['t'] <= e['t'] < nxt]
         print(f'    regions done after this part (before next): {len(done)}')
+    # time split per robot per meeting being headed to (state lines, 1 s each): exploring / to P / at P / idle
+    kind = {'region': 'explore', 'mapping': 'explore', 'to_P': 'to_P', 'to_P_back': 'to_P', 'at_P': 'at_P', 'idle': 'idle'}
+    print('  time split (s) per robot per epoch [explore / to_P / at_P / idle]  (REPLAY: static map, planner-only motion)')
+    for r in sorted(st):
+        split = defaultdict(lambda: defaultdict(int))
+        for x in st[r]: split[x['epoch']][kind.get(x['mode'], 'idle')] += 1
+        print('    ' + r + ': ' + '; '.join(f'e{e} {d["explore"]}/{d["to_P"]}/{d["at_P"]}/{d["idle"]}' for e, d in sorted(split.items())))
     for r, ss in st.items():
         sl = [s['slack'] for s in ss if s['meet'] == 'apart' and s['mode'] in ('region', 'mapping') and s['slack'] is not None and s['slack'] < 1e17]
         if sl: print(f'  {r}: min bundle slack while on a region {min(sl):.1f} s (n={len(sl)})')
