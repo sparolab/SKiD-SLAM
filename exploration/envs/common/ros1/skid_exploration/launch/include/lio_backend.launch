@@ -1,6 +1,6 @@
 <launch>
   <!--
-    Estimated odometry for one robot (SKID_LIO_BACKEND=fastlio|kissicp; gt keeps gt_odom_bridge / aerial_gt_odom_bridge).
+    Estimated odometry for one robot (SKID_LIO_BACKEND=fastlio|kissicp|kissimu; gt keeps gt_odom_bridge / aerial_gt_odom_bridge).
     Publishes exactly what the GT bridges publish: /<robot>/fastlio/odometry (camera_init -> body, the level LiDAR/IMU
     reference <robot>/velodyne relative to its first pose, scan stamp) and /<robot>/fastlio/gravity. Inputs are the
     robot's own gated sensor streams from fastlio_cloud_filter; no Gazebo state.
@@ -51,6 +51,7 @@
     <param name="robot" value="$(arg robot)"/>
     <param name="input_odometry_topic" value="/$(arg robot)/lio_core/odometry"/>
     <param name="imu_topic" value="/$(arg robot)/fastlio/imu"/>
+    <param name="points_topic" value="/$(arg robot)/fastlio/points"/>
     <param name="odometry_topic" value="/$(arg robot)/fastlio/odometry"/>
     <param name="gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
   </node>

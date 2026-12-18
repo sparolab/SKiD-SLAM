@@ -1,0 +1,13 @@
+<launch>
+  <!-- lio_odom_adapter.py as a node: gravity before the first odometry, exact scan stamps, camera_init/body frames. -->
+  <node pkg="skid_exploration" type="lio_odom_adapter.py" name="lio_odom_adapter" ns="robot9/fastlio" required="true">
+    <param name="robot" value="robot9"/>
+    <param name="input_odometry_topic" value="/robot9/lio_core/odometry"/>
+    <param name="imu_topic" value="/robot9/fastlio/imu"/>
+    <param name="points_topic" value="/robot9/fastlio/points"/>
+    <param name="odometry_topic" value="/robot9/fastlio/odometry"/>
+    <param name="gravity_topic" value="/robot9/fastlio/gravity"/>
+    <param name="gravity_samples" value="20"/>
+  </node>
+  <test pkg="skid_exploration" type="test_lio_odom_adapter_ros.py" test-name="lio_odom_adapter_contract" time-limit="60"/>
+</launch>
