@@ -25,7 +25,7 @@ plt.rcParams["axes.unicode_minus"] = False
 
 COL = {"robot1": "#2f6fd6", "robot2": "#e8622c", "robot3": "#1aa673"}
 NAME = {"robot1": "Scout", "robot2": "ANYmal", "robot3": "드론"}
-MODE = {"region": ("#9ec5ff", "구역으로"), "mapping": ("#3b7be0", "구역 탐사"), "to_P": ("#f2a33a", "P로"),
+MODE = {"region": ("#9ec5ff", "구역으로"), "mapping": ("#3b7be0", "구역 탐사"), "to_P": ("#f2a33a", "P로"), "to_P_back": ("#b5651d", "P로 (되돌아가기)"),
         "at_P": ("#c0392b", "P에서 대기"), "idle": ("#dddddd", "할 일 없음")}
 
 

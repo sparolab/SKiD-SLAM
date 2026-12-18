@@ -34,6 +34,11 @@ for path in sys.argv[1:]:
     for r, ss in st.items():
         sl = [s['slack'] for s in ss if s['meet'] == 'apart' and s['mode'] in ('region', 'mapping') and s['slack'] is not None and s['slack'] < 1e17]
         if sl: print(f'  {r}: min bundle slack while on a region {min(sl):.1f} s (n={len(sl)})')
+    # repeated meetings: parts less than 60 s apart (the old loop: every 27.5 s = stand 25 s + agreement)
+    pt = sorted({round(min(e['t'] for e in by_epoch[k]), 1) for k in by_epoch})
+    gaps = [b - a for a, b in zip(pt, pt[1:])]
+    print(f'  meetings parted: {len(pt)}; gaps between parts: {[round(g, 1) for g in gaps]}; '
+          f'repeated (gap < 60 s): {sum(g < 60 for g in gaps)}')
     missed = [e for e in ev if e['what'] in ('meet_missed', 'meet_default')]
     print(f'  missed/default events: {len(missed)}')
     # link lines are changes only

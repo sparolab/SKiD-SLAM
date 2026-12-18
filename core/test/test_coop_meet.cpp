@@ -343,6 +343,26 @@ TEST(CoopMeet, NoReachableCandidateStaysAndMeetsAgainAtTMeetNotAtOnce)
     EXPECT_TRUE(T.sameMeeting());
 }
 
+TEST(CoopMeet, NoPlaceTheSlowestCannotReachInTime)
+{
+    // F9YENK meeting 3: the chosen P was 388 s away for the ANYmal (0.22 m/s) with t_meet 359 s ahead
+    Team T;
+    // robot2 (0.2 m/s): (70, 0) is 350 s away, + 60 s margin > 360 s; (40, 0) is 200 s away
+    T.candidates = {{70, 0, 0}, {40, 0, 0}};
+    T.make();
+    T.run(0, 20);
+    ASSERT_TRUE(T.sameMeeting());
+    EXPECT_NEAR(T.m["robot1"]->record().P.x(), 40, 1e-9);
+    // nothing in time: the stay
+    Team U;
+    U.candidates = {{70, 0, 0}};
+    U.make();
+    U.run(0, 20);
+    ASSERT_TRUE(U.sameMeeting());
+    EXPECT_NEAR(U.m["robot1"]->record().P.norm(), 0, 1e-9);
+    EXPECT_NE(U.last("robot1", "commit").find("\"why\":\"stay\""), std::string::npos) << U.last("robot1", "commit");
+}
+
 TEST(CoopMeet, UnplannedStayIsStillOneMeetingForTheTeam)
 {
     // the proposer cannot plan to anything, not even its own position (the replay: off its passable grid)
@@ -377,6 +397,32 @@ TEST(CoopMeet, ArrivalNeedsLeavingPOrTMeet)
     EXPECT_EQ(T.m["robot2"]->phase(), Meeting::Phase::kApart);
     T.run(120, t_meet + 1);
     for (const auto& n : T.names) EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kGather) << n << ": t_meet";
+}
+
+TEST(CoopMeet, EarlyArrivalLeavesForARegionAndComesBack)
+{
+    Team T;
+    T.candidates = {{20, 0, 0}};
+    T.make();
+    T.run(0, 20);
+    ASSERT_TRUE(T.sameMeeting());
+    const double t_meet = T.m["robot1"]->record().t_meet;
+    T.pos["robot1"] = {20, 0, 0};  // robot1 early at P, the others far away and out of range
+    T.pos["robot2"] = {200, 0, 0};
+    T.pos["robot3"] = {200, 5, 0};
+    auto up = [](const std::string& a, const std::string& b) { return a == b; };
+    T.link = [](const std::string&, const std::string&, const MeetMsg&) { return false; };
+    T.run(20, 60, up);
+    ASSERT_EQ(T.m["robot1"]->phase(), Meeting::Phase::kGather);
+    T.pos["robot1"] = {60, 0, 0};  // off to a region
+    T.run(60, 70, up);
+    EXPECT_EQ(T.m["robot1"]->phase(), Meeting::Phase::kApart);
+    EXPECT_EQ(T.count("robot1", "leave"), 1);
+    EXPECT_EQ(T.m["robot1"]->record().epoch, 1u) << "the same meeting";
+    T.pos["robot1"] = {21, 0, 0};  // back: gathers at once (it has left P)
+    T.run(70, 80, up);
+    EXPECT_EQ(T.m["robot1"]->phase(), Meeting::Phase::kGather);
+    EXPECT_LT(80, t_meet);
 }
 
 TEST(CoopMeet, WireRoundTripAndBrokenMessages)
@@ -595,6 +641,7 @@ TEST(CoopMeetSteer, GatherOwnsTheRobotAndOffChangesNothing)
     SteerInput in = apartIn(0, 5, 100);
     in.meet_apart = false;
     in.meet_gather = true;
+    in.meet_busy = true;  // the next meeting is being agreed: the region waits
     SteerOutput o = s.step(in);
     EXPECT_EQ(o.owner, SteerOutput::Owner::kMeet);
     EXPECT_TRUE(hasEvent(o, "gather"));
@@ -610,4 +657,46 @@ TEST(CoopMeetSteer, GatherOwnsTheRobotAndOffChangesNothing)
     EXPECT_EQ(off.step(a).owner, SteerOutput::Owner::kCoop);
     a.meet_gather = true;
     EXPECT_EQ(off.step(a).owner, SteerOutput::Owner::kCoop);
+}
+
+TEST(CoopMeetSteer, NoRegionGoIsReleasedByANewAssignmentTheDeadlineGoIsNot)
+{
+    // dNyG2D: robots went to P for want of a region and stayed on it although later rounds had regions for them
+    Steer s(meetParams());
+    SteerInput in = apartIn(0, 50, 1000);
+    in.assigned = false;
+    in.key.clear();
+    in.no_region_s = 10;
+    ASSERT_EQ(s.step(in).owner, SteerOutput::Owner::kMeet);
+    SteerInput again = apartIn(20, 50, 1000);  // a new round assigns a region
+    SteerOutput o = s.step(again);
+    EXPECT_TRUE(hasEvent(o, "go_to_P:released"));
+    EXPECT_NE(o.owner, SteerOutput::Owner::kMeet);
+    EXPECT_FALSE(s.goingToP());
+
+    Steer d(meetParams());
+    ASSERT_TRUE(hasEvent(d.step(apartIn(240, 50, 400)), "go_to_P:deadline"));
+    o = d.step(apartIn(245, 50, 400));  // still assigned: the deadline go stays
+    EXPECT_EQ(o.owner, SteerOutput::Owner::kMeet);
+    EXPECT_FALSE(hasEvent(o, "go_to_P:released"));
+}
+
+TEST(CoopMeetSteer, EarlyAtPARegionTheDeadlineAllowsComesFirst)
+{
+    Steer s(meetParams());
+    SteerInput in = apartIn(0, 5, 400);
+    in.meet_apart = false;
+    in.meet_gather = true;
+    EXPECT_NE(s.step(in).owner, SteerOutput::Owner::kMeet) << "nothing agreed yet, 400 s left: explore";
+    in.now = 345;  // within meet_margin_s of t_meet: stay
+    EXPECT_EQ(s.step(in).owner, SteerOutput::Owner::kMeet);
+    Steer b(meetParams());
+    in.now = 0;
+    in.meet_busy = true;
+    EXPECT_EQ(b.step(in).owner, SteerOutput::Owner::kMeet) << "being agreed: stay";
+    Steer n(meetParams());
+    in.meet_busy = false;
+    in.assigned = false;
+    in.key.clear();
+    EXPECT_EQ(n.step(in).owner, SteerOutput::Owner::kMeet) << "no region: wait at P";
 }

@@ -116,6 +116,7 @@ void Meeting::startGather(double now, std::uint32_t epoch_at, double end)
     pending_ = MeetRecord();
     acks_.clear();
     cost_due_ = false;
+    cost_heard_ = false;
     last_propose_ = last_commit_ = last_ack_ = last_cost_ = -1e18;
     std::ostringstream e;
     e << "{\"at\":" << epoch_at << ",\"agreeing\":" << next_ << ",\"end\":" << num(end) << ",\"pos\":" << vec(gather_pos_)
@@ -143,6 +144,7 @@ void Meeting::receive(const MeetMsg& m, double now)
     case MeetMsg::kPropose:
         last_proposal_in_ = m;
         cost_due_ = true;
+        cost_heard_ = true;
         break;
     case MeetMsg::kCost:
         // an answer to this robot's own proposal only (a COST names the proposer it answers in `frame`)
@@ -226,6 +228,13 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
     }
 
     // ---- gather ----
+    // left again before anything is being agreed (early arrival, then a region): apart again, same meeting
+    if (rec_.valid() && !busy() && (in.pos.head<2>() - rec_.P.head<2>()).norm() > P_.match_radius_m) {
+        phase_ = Phase::kApart;
+        left_ = true;
+        event("leave", "{\"epoch\":" + std::to_string(rec_.epoch) + "}");
+        return out;
+    }
     const std::set<std::string> range = inRange(now);
     bool all_in = true;
     for (const auto& r : team_)
@@ -259,7 +268,7 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
         }
         if (complete) {
             // 1. a new place: the smallest largest travel time over every robot (ties by the sum)
-            // 2. none reachable by every robot: stay at the current P ("stay"; the robots that cannot plan to it
+            // 2. none reachable in time by every robot: stay at the current P ("stay"; the robots that cannot plan to it
             //    are standing within near_region_m of it, so the meeting stays one place for the whole team;
             //    the arrival rule makes them meet again at t_meet, not at once)
             const std::size_t stay = proposal_.size() - 1;
@@ -277,7 +286,9 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
             for (std::size_t c = 0; c < stay; ++c) {
                 double mx, sm;
                 travel(c, mx, sm);
-                if (!std::isfinite(mx)) continue;
+                // reachable by every robot, and in time: the slowest is back at it by t_meet with meet_margin_s to
+                // spare (F9YENK meeting 3: P 388 s away for the ANYmal with t_meet 359 s ahead -> late from the start)
+                if (!std::isfinite(mx) || mx + P_.meet_margin_s > P_.max_gap_s) continue;
                 if (mx < bmax - 1e-9 || (std::fabs(mx - bmax) <= 1e-9 && sm < bsum)) { best = int(c); bmax = mx; bsum = sm; }
             }
             std::string why = "new";

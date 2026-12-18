@@ -86,6 +86,7 @@ struct SteerInput
     double no_region_s = 0;         // how long the robot has had no region (no assignment)
     bool meet_goal = false;         // gather: the wait at P has a goal
     Eigen::Vector2d meet_goal_xy = Eigen::Vector2d::Zero();
+    bool meet_busy = false;         // gather: the next meeting is being agreed (a PROPOSE or COMMIT made or heard)
 };
 
 struct SteerOutput
@@ -128,6 +129,7 @@ private:
     bool unmatched_logged_ = false; // agreed_region: "unmatched" logged for this key
     bool isNear(const SteerInput& in) const;
     bool go_p_ = false;             // planned meeting: going to P (latched for meeting go_epoch_)
+    bool go_due_ = false;           // ... because of the deadline (stays); for no_region it ends with a new assignment
     std::uint32_t go_epoch_ = 0;
     bool gathering_ = false;
 };

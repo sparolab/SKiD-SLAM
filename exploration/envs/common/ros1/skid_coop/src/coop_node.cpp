@@ -342,7 +342,8 @@ private:
         round_res_ = std::make_shared<RoundResult>(round_pl_->plan(snapshot()));
         round_value_ = std::make_shared<BundleValue>(P_, cfg_, *round_res_, speed_, snapshot().rate);
         double t_left = std::numeric_limits<double>::quiet_NaN();
-        if (meet_ && meet_->phase() == Meeting::Phase::kApart && meet_->record().valid()) {
+        if (meet_ && meet_->phase() != Meeting::Phase::kIdle && meet_->record().valid() &&
+            meet_->record().t_meet > ros::Time::now().toSec()) {  // apart, or at P early (it may leave again)
             t_left = meet_->record().t_meet - ros::Time::now().toSec();
             round_value_->setDeadline(t_left, 0, P_.meet_margin_s);  // back at P by t_meet
         }
@@ -617,6 +618,7 @@ private:
         if (meet_ && meet_->record().valid()) {
             in.meet_apart = meet_->phase() == Meeting::Phase::kApart;
             in.meet_gather = meet_->phase() == Meeting::Phase::kGather;
+            in.meet_busy = meet_->busy();
             in.meet_epoch = meet_->record().epoch;
             in.t_meet = meet_->record().t_meet;
             in.meet_way_m = wayToP(&in.meet_ahead);

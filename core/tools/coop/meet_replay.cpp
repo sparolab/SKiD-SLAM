@@ -4,7 +4,8 @@
 // the deadline, Meeting, Steer) on a kinematic world:
 //   - the map is the team's map at the merge, fixed; a region is explored by standing within near_region_m of it for
 //     its mapping time (gain / own rate), then it is done for the whole team (left out of every later plan);
-//   - a robot drives along its planner way (wayTo / wayToPlace) at its achieved speed; with no target it stands
+//   - a robot drives along its planner way (wayTo / wayToPlace) at its achieved speed; with no target it stands;
+//     going to P with no planned way it backs off along its own trail (never a straight line off the grid)
 //     (no local planner); at P it stands (the wait's trips are not simulated);
 //   - messages (coop_auction, coop_epoch) go through the wire encoding and are delivered at the next step when the
 //     link is up: the free-space RSSI of the robots' TRUE antenna positions (base + 0.8 m) >= -70 dBm (LinkModel).
@@ -160,6 +161,7 @@ struct Robot
     double plan_t = -1e9, last_target_t = 0, mapping_since = -1;
     std::string mapping_key;
     std::vector<Vector3d> track;  // world
+    std::vector<Vector2d> trail;  // own frame: where it drove (every 0.4 m), to back off when no way to P is planned
 };
 
 }  // namespace
@@ -325,7 +327,8 @@ int main(int argc, char** argv)
             plan(r, x.round_pl, x.round_res, x.round_old);
             x.value = std::make_shared<BundleValue>(P, I[r].cfg, *x.round_res, I[r].speed, I[r].rate);
             double t_left = std::numeric_limits<double>::quiet_NaN();
-            if (x.meet && x.meet->phase() == Meeting::Phase::kApart && x.meet->record().valid()) {
+            if (x.meet && x.meet->phase() != Meeting::Phase::kIdle && x.meet->record().valid() &&
+                x.meet->record().t_meet > now) {  // apart, or at P early (it may leave for a region again)
                 t_left = x.meet->record().t_meet - now;
                 x.value->setDeadline(t_left, 0, P.meet_margin_s);
             }
@@ -471,6 +474,7 @@ int main(int argc, char** argv)
             if (x.meet->record().valid()) {
                 in.meet_apart = x.meet->phase() == Meeting::Phase::kApart;
                 in.meet_gather = x.meet->phase() == Meeting::Phase::kGather;
+                in.meet_busy = x.meet->busy();
                 in.meet_epoch = x.meet->record().epoch;
                 in.t_meet = x.meet->record().t_meet;
                 if (!x.fresh_res->place_way_m.empty() && std::isfinite(x.fresh_res->place_way_m[0])) {
@@ -497,6 +501,15 @@ int main(int argc, char** argv)
             if (o.owner == SteerOutput::Owner::kMeet) {
                 mode = in.meet_gather ? "at_P" : "to_P";
                 if (!in.meet_gather && o.target) route = to_p;
+                if (!in.meet_gather && to_p.empty()) {
+                    // no planned way to P from here: back off along its own trail (driven, so passable) until a plan
+                    // has a way again (GBPlanner would plan on its own map; the replay has only the region planner)
+                    while (!x.trail.empty() && (x.trail.back() - x.pos.head<2>()).norm() < 0.3) x.trail.pop_back();
+                    if (!x.trail.empty()) {
+                        route = {x.pos.head<2>(), x.trail.back()};
+                        mode = "to_P_back";
+                    }
+                }
             } else if (o.owner == SteerOutput::Owner::kCoop && fr >= 0) {
                 mode = "region";
                 const int planner_idx = x.fresh_old[fr];
@@ -540,6 +553,8 @@ int main(int argc, char** argv)
                 }
                 x.pos.head<2>() = p;
             }
+            if (mode != "to_P_back" && (x.trail.empty() || (x.trail.back() - x.pos.head<2>()).norm() >= 0.4))
+                x.trail.push_back(x.pos.head<2>());
             // state, once a second
             if (emit) {
                 const Vector3d w = world(r);
