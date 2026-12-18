@@ -193,6 +193,68 @@ TEST(GravityFrameLatchFix, OtherFailuresStillLatchForEver) {
   EXPECT_TRUE(x.failed());
 }
 
+// Estimated odometry (SKID_LIO_BACKEND=fastlio|kissimu): the triple keeps the scan stamp, but gravity and odometry
+// reach the adapter 50-120 ms after it (backend time; flXBnP robot1 p99 0.092 s), the registered cloud a few ms later,
+// and the adapter's clock may lag one /clock tick behind its receipts under load. Neither setting of
+// SKID_GRAVITY_LATCH_FIX may latch on that; an odometry delay past maximum_source_age_s (0.5 s) only withholds.
+namespace {
+struct Delayed { double odom_delay, cloud_extra, clock_lag; };
+// one triple of scan stamp t: receipts {gravity, odometry, cloud}, adapter now
+bool delayed(Input& in, GravityFrameTransform& x, double t, const Delayed& d, nav_msgs::Odometry& o,
+             sensor_msgs::PointCloud2& c) {
+  in.time(t);
+  const double g = t + d.odom_delay, od = g + 1e-4, cl = od + d.cloud_extra;
+  return in.run(x, o, c, cl - d.clock_lag, {{g, od, cl}});
+}
+// deterministic jitter in [lo, hi]
+double jitter(int k, double lo, double hi) { return lo + (hi - lo) * ((k * 7919) % 101) / 100.0; }
+}  // namespace
+class EstimatedOdometryDelay : public ::testing::TestWithParam<bool> {
+ protected:
+  GravityFrameConfig cfg() const { return GetParam() ? fixed() : config(); }
+};
+TEST_P(EstimatedOdometryDelay, DelayedTriplesNeverLatch) {
+  Input in; GravityFrameTransform x(cfg()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  int published = 0;
+  for (int k = 0; k < 600; ++k) {                     // 60 s of 10 Hz scans
+    const double t = 10 + .1 * k;
+    published += delayed(in, x, t, {jitter(k, .05, .12), jitter(k + 3, .001, .01), 0}, o, c);
+    EXPECT_NEAR(o.header.stamp.toSec(), t, 1e-9);
+  }
+  EXPECT_EQ(published, 600); EXPECT_FALSE(x.failed()); EXPECT_EQ(x.latches(), 0u);
+  EXPECT_DOUBLE_EQ(x.latchStamp(), 10);
+}
+TEST_P(EstimatedOdometryDelay, OneClockTickLagBehindTheCloudReceipt) {
+  // the adapter's now 1 ms behind its own cloud receipt (8KKwCo-type /clock lag): with the fix this is equal time;
+  // without it the first such triple latches for ever, as with GT odometry (so run 12 keeps the fix on)
+  Input in; GravityFrameTransform x(cfg()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  int published = 0;
+  for (int k = 0; k < 100; ++k) published += delayed(in, x, 10 + .1 * k, {.08, .0005, .001}, o, c);
+  if (GetParam()) {
+    EXPECT_EQ(published, 100); EXPECT_FALSE(x.failed()); EXPECT_EQ(x.latches(), 0u);
+  } else {
+    EXPECT_EQ(published, 0); EXPECT_TRUE(x.failed()); EXPECT_EQ(x.reason(), "future_source_or_receipt");
+  }
+}
+TEST_P(EstimatedOdometryDelay, DelayPastTheSourceAgeOnlyWithholds) {
+  Input in; GravityFrameTransform x(cfg()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  ASSERT_TRUE(delayed(in, x, 10, {.1, .005, 0}, o, c));
+  EXPECT_TRUE(delayed(in, x, 10.1, {.45, .005, 0}, o, c));        // 0.455 s: still inside 0.5 s
+  EXPECT_FALSE(delayed(in, x, 10.2, {.6, .005, 0}, o, c));        // a 0.6 s stall of the backend
+  EXPECT_EQ(x.reason(), "stale_exact_source_triple"); EXPECT_FALSE(x.failed());
+  EXPECT_TRUE(delayed(in, x, 10.3, {.07, .005, 0}, o, c));        // caught up: published again, same basis
+  EXPECT_EQ(x.latches(), 0u); EXPECT_DOUBLE_EQ(x.latchStamp(), 10);
+}
+TEST_P(EstimatedOdometryDelay, FirstTripleAfterTheGravityHoldLatchesTheBasis) {
+  // lio_odom_adapter holds odometry until 200 still IMU samples fix gravity: the first triple the gravity adapter
+  // sees may be seconds after the first scan; the basis latches on it.
+  Input in; GravityFrameTransform x(cfg()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
+  EXPECT_TRUE(delayed(in, x, 13.7, {.09, .004, 0}, o, c));
+  EXPECT_DOUBLE_EQ(x.latchStamp(), 13.7); EXPECT_TRUE(x.ready());
+}
+INSTANTIATE_TEST_CASE_P(LatchFix, EstimatedOdometryDelay, ::testing::Values(false, true),
+                        [](const ::testing::TestParamInfo<bool>& i) { return i.param ? std::string("on") : std::string("off"); });
+
 int main(int argc, char** argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
