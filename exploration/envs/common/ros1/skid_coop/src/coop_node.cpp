@@ -144,6 +144,9 @@ public:
         P_.way_progress = pn_.param("way_progress", false);
         // SKID_STEER_CONTINUE_DEADLINE (default off): a continued region gets a new arrival deadline (params.hpp)
         P_.continue_deadline = pn_.param("continue_deadline", false);
+        // SKID_COOP_CONTINUE_REKEY (default off): a continued region keeps its assignment's gain cells under the new
+        // key; low_remaining / stalled_near give-backs after arrival (params.hpp)
+        P_.continue_rekey = pn_.param("continue_rekey", false);
         // SKID_COOP_CONSUMED_CONFIRM (default off = 1): plans in a row without the agreed region before "consumed"
         P_.consumed_confirm_plans = pn_.param("consumed_confirm_plans", 1);
         // SKID_COOP_AIR_BAND (default off = 0): a drone's column is passable with a known free cell up to this height
@@ -237,6 +240,7 @@ public:
                          ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") +
                          ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
                          ",\"continue_deadline\":" + (P_.continue_deadline ? "true" : "false") +
+                         ",\"continue_rekey\":" + (P_.continue_rekey ? "true" : "false") +
                          ",\"consumed_confirm_plans\":" + std::to_string(P_.consumed_confirm_plans) +
                          ",\"air_band_top_m\":" + num(P_.air_band_top_m) +
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
@@ -417,8 +421,10 @@ private:
         fresh_pl_ = std::make_unique<RegionPlanner>(P_, cfg_);
         fresh_res_ = std::make_shared<RoundResult>(fresh_pl_->plan(snapshot()));
         fresh_t_ = ros::Time::now().toSec();
-        // the held region's seen part, once per plan (agreed_region: "done" and progress after arrival)
-        cur_seen_ = (P_.agreed_region && !cur_.key.empty() && !cur_.gain_pts.empty()) ? seenOf(cur_.gain_pts) : -1.0;
+        // the held region's seen part, once per plan (agreed_region: "done" and progress after arrival; continue_rekey:
+        // low_remaining / stalled_near, on the assignment's cells across "continued")
+        cur_seen_ = ((P_.agreed_region || P_.continue_rekey) && !cur_.key.empty() && !cur_.gain_pts.empty())
+                        ? seenOf(cur_.gain_pts) : -1.0;
     }
     // the assigned region in the latest plan: nearest centre within match_radius_m
     int freshRegion(const Eigen::Vector2d& c) const
@@ -669,9 +675,9 @@ private:
             if (round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size())) {
                 in.agreed_gain_m3 = round_res_->regions[t->region].gain_m3;
                 // SKID_COOP_UNREACHABLE_GIVEBACK: the region's own radius (extent + margin), from the round's plan
-                if (P_.unreachable_giveback && round_pl_) in.region_extent_m = regionExtent(round_res_->regions[t->region], *round_pl_);
+                if ((P_.unreachable_giveback || P_.continue_rekey) && round_pl_) in.region_extent_m = regionExtent(round_res_->regions[t->region], *round_pl_);
             }
-            in.seen_m3 = (!cur_.key.empty() && cur_.key == t->key) ? cur_seen_ : -1.0;
+            in.seen_m3 = cur_.seenFor(t->key, cur_seen_);
             if (fr >= 0) {
                 in.way_m = fresh_res_->regions[fr].way_m;
                 in.gain_m3 = fresh_res_->regions[fr].gain_m3;
@@ -704,17 +710,21 @@ private:
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
         if (o.give_back) {
-            if (o.avoid) {  // unreachable_giveback: the robot bids on no region near it for unreachable_block_s
+            if (o.avoid) {  // unreachable_giveback, continue_rekey: the robot bids on no region near it for
+                            // unreachable_block_s
                 agent_->avoid(o.avoid_xy, o.avoid_radius_m, now + P_.unreachable_block_s);
+                const bool unreachable = o.reason == "unreachable";
                 std::ostringstream z;
-                z << "{\"centre\":[" << num(o.avoid_xy.x()) << "," << num(o.avoid_xy.y()) << "],\"radius_m\":"
+                if (!unreachable) z << "{\"why\":\"" << o.reason << "\",\"seen_m3\":" << num(in.seen_m3) << ",";
+                else z << "{";
+                z << "\"centre\":[" << num(o.avoid_xy.x()) << "," << num(o.avoid_xy.y()) << "],\"radius_m\":"
                   << num(o.avoid_radius_m) << ",\"extent_m\":" << num(in.region_extent_m) << ",\"margin_m\":"
                   << num(P_.unreachable_margin_m) << ",\"until\":" << num(now + P_.unreachable_block_s)
                   << ",\"x\":" << num(in.pos.x()) << ",\"y\":" << num(in.pos.y()) << ",\"dist_m\":"
                   << num((in.pos - o.avoid_xy).norm()) << ",\"nav_unreachable\":" << in.nav_unreachable
                   << ",\"no_path_s\":" << num(in.no_path_s) << "}";
-                event("unreachable_zone", z.str());
-                ROS_WARN("coop %s: region given back as unreachable, zone %s", robot_.c_str(), z.str().c_str());
+                event(unreachable ? "unreachable_zone" : "giveback_zone", z.str());
+                ROS_WARN("coop %s: region given back as %s, zone %s", robot_.c_str(), o.reason.c_str(), z.str().c_str());
             }
             agent_->trigger(now, o.reason);
         }
@@ -790,6 +800,7 @@ private:
                     assigned_pub_.publish(a);
                     cur_seen_ = -1.0;
                 }
+                if (P_.continue_rekey) cur_seen_ = -1.0;  // the new cells' seen part comes with the next plan
                 cur_ = Cur{in.key, now, in.way_m, in.gain_m3, in.way_m / std::max(0.05, speed_), {}};
                 if (t && round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size()))
                     for (int v : round_res_->regions[t->region].gain_cells) cur_.gain_pts.push_back(round_pl_->voxelCentre(v));
@@ -797,6 +808,11 @@ private:
                   << ",\"gain_m3\":" << num(in.gain_m3) << ",\"speed\":" << num(speed_) << ",\"predicted_arrival_s\":"
                   << num(cur_.predicted_s) << ",\"agreed\":" << (t && t->agreed ? 1 : 0)
                   << ",\"pinned\":" << (t && !t->key.empty() && t->key == agent_->pinned() ? 1 : 0);
+            } else if (e == "continued" && P_.continue_rekey && !cur_.key.empty()) {
+                // continue_rekey: the held region is re-keyed; its assignment's gain cells (and t0, gain) are kept
+                s << ",\"from\":\"" << cur_.key << "\",\"centre\":[" << num(in.region.x()) << "," << num(in.region.y())
+                  << "],\"seen_m3\":" << num(cur_seen_) << ",\"gain_cells\":" << cur_.gain_pts.size();
+                cur_.rekey(in.key);
             } else if (e == "near") {
                 s << ",\"arrival_s\":" << num(now - cur_.t0) << ",\"predicted_arrival_s\":" << num(cur_.predicted_s);
             } else if (e.rfind("give_back", 0) == 0) {
@@ -935,12 +951,8 @@ private:
     std::shared_ptr<RoundResult> round_res_, fresh_res_;
     double fresh_t_ = 0, cur_seen_ = -1.0;  // when fresh_res_ was made; the held region's seen part then
     std::shared_ptr<BundleValue> round_value_;
-    struct Cur
-    {
-        std::string key;
-        double t0 = 0, way_m = 0, gain_m3 = 0, predicted_s = 0;
-        std::vector<Eigen::Vector3d> gain_pts;
-    } cur_;
+    using Cur = HeldRegion;  // the held region (steer.hpp): key and gain cells of the assignment
+    Cur cur_;
     // timers and outputs
     double team_sent_ = -1e9, terrain_t_ = -1e9, plan_t_ = -1e9, status_t_ = -1e9, target_t_ = -1e9, assign_t_ = -1e9;
     bool target_on_ = false;

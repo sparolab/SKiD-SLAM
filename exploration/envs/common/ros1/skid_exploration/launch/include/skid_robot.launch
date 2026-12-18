@@ -73,6 +73,11 @@
     <!-- SKID_STEER_CONTINUE_DEADLINE=on|off (default off): a "continued" region (SKID_COOP_KEEP) gets a new arrival
          deadline, now + way to the moved centre / speed + no_progress_s (coop/params.hpp); off: the first one is kept -->
     <param name="continue_deadline" value="$(eval optenv('SKID_STEER_CONTINUE_DEADLINE', 'off') == 'on')"/>
+    <!-- SKID_COOP_CONTINUE_REKEY=on|off (default off): a "continued" region (SKID_COOP_KEEP) keeps its assignment's gain
+         cells under the new key, so its seen part stays known; after arrival it is given back as "low_remaining" or
+         "stalled_near" (seen not up by a cell for no_progress_s), its zone avoided, and a new round starts at once
+         (coop/params.hpp); off: the cells are tracked under the first key only -->
+    <param name="continue_rekey" value="$(eval optenv('SKID_COOP_CONTINUE_REKEY', 'off') == 'on')"/>
     <!-- SKID_COOP_UNREACHABLE_GIVEBACK=on|off (default off): give the held region back as "unreachable" after 3 ART
          goals became UNREACHABLE (planner_adapter/status) or 60 s of planner no-path (gbplanner_status), with the robot
          within R of the region's centre; the robot then bids on no region whose centre is within R of it for 300 s.

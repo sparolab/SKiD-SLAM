@@ -54,6 +54,22 @@ struct Params
     // the first assignment is kept while "near" is cleared, so a robot that has arrived and is still harvesting gives
     // the region back as past_predicted_arrival (GY0ilI drone: 503.0, 663.6, 746.8 s; run 9 the same).
     bool continue_deadline = false;
+    // continue-rekey fix, default off (SKID_COOP_CONTINUE_REKEY): a "continued" region (keep_while_progressing) keeps
+    // the gain cells of its assignment under the new round's key (the node re-keys its held region; the new round's
+    // cells are NOT added: a moving frontier would add cells every round and the region would never end), so the
+    // seen part (seen_m3, kept >= 0) and the predicted gain it is measured against stay those of the assignment
+    // (held gain = the assignment's agreed gain). Off: the node tracks the cells under the first key only, so after a
+    // "continued" seen_m3 is -1, "done" is dead and only the planner's re-planned gain numbers feed the no-progress
+    // timer (run 13 Cpx2cg drone: robot3:4:10 held 360-798 s across rounds 5-7, seen 449 of 5216 m3 at 543 s, -1
+    // after; only go_to_P:deadline ended it). With the fix, once the robot has been near the region (since the
+    // assignment, across "continued"), it is given back
+    //   "low_remaining": held gain - seen < min_gain_m3;
+    //   "stalled_near":  the seen part has not grown by a coop cell (cell_m^3) for no_progress_s (the planner's gain
+    //                    number does not count);
+    // with the region's zone (centre, unreachableRadius(extent)) avoided by this robot for unreachable_block_s
+    // (Agent::avoid, as "unreachable"), and the node starts a new round at once (reason = the give-back's).
+    // Before the robot was near, "done" (agreed_region) is measured against the held gain too.
+    bool continue_rekey = false;
     // unreachable give-back, default off (SKID_COOP_UNREACHABLE_GIVEBACK): the steer gives the held region back as
     // "unreachable" when, with the robot within R of the region's centre, unreachable_k ART goals became UNREACHABLE
     // (the adapter's planner_adapter/status; reasons of the planner itself not counted) or the exploration planner has

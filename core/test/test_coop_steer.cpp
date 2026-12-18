@@ -930,3 +930,189 @@ TEST(CoopSteer, ConsumedConfirmOnNoProgressStillApplies)
     EXPECT_EQ(why, "no_progress");
     EXPECT_NEAR(at, 311.81 + 60.0, 0.3);
 }
+
+// ---- SKID_COOP_CONTINUE_REKEY (Params::continue_rekey) -----------------------------------------------------------
+// Run 13 Cpx2cg drone (coop_cbba_robot3.jsonl): robot3:4:10 assigned at 360.2 s (centre (19.6, -13.2), agreed gain
+// 5215.74 m3), near at 453.8 s, then "continued" as robot3:5:15 (547.9 s), 6:14 (662.9 s), 7:13 (702.9 s), centre
+// (20.4, -18.8); the node tracked the cells under robot3:4:10 only, so seen_m3 was -1 from 548 s on and only
+// go_to_P:deadline (798.3 s) ended the region. Here the node is modelled by HeldRegion (what coop_node.cpp keeps):
+// re-keyed on "continued" with the switch, not without it.
+namespace {
+Params run13Params(bool rekey)
+{
+    Params P;  // run 13 (start line of coop_cbba_robot3.jsonl): keep, way_progress, continue_deadline, agreed_region
+    P.keep_while_progressing = true;
+    P.way_progress = true;
+    P.continue_deadline = true;
+    P.agreed_region = true;
+    P.consumed_confirm_plans = 3;
+    P.continue_rekey = rekey;
+    return P;
+}
+// A synthetic hold on the run-13 pattern, t = 0 at the assignment (agreed gain `held_gain`): driving in from 15 m,
+// near (<= 10 m of the agreed centre) from 20 s; "continued" under a new key with the centre moved 5.6 m at 100 s and
+// 200 s; the re-planned gain number swings by +-300 m3 around a slow fall (a new low, far more than a cell below the
+// last, every other 5 s plan: the old rule's progress, as the logged numbers 5400-6500 m3 gave it); the seen part
+// of the assignment's cells is seen(t) (0 before the first plan). Returns the steer's events "<event>@<t>" up to
+// the first give-back (or `until`), and the seen_m3 fed at every tick into *fed.
+std::vector<std::string> rekeyHold(bool rekey, double held_gain, double (*seen)(double), double until,
+                                   std::vector<double>* fed = nullptr, SteerOutput* last = nullptr)
+{
+    Steer s(run13Params(rekey));
+    HeldRegion held;
+    std::vector<std::string> ev;
+    double cur_seen = -1;  // the node's cur_seen_: computed once per plan from the held cells
+    for (int k = 0;; ++k) {
+        const double t = 0.2 * k;
+        if (t > until) break;
+        const int round = t < 100 ? 4 : t < 200 ? 5 : 6;
+        const std::string key = "robot3:" + std::to_string(round) + ":10";
+        SteerInput in = freeIn(t, 0, 0, key);
+        in.region = round == 4 ? Eigen::Vector2d(19.6, -13.2) : Eigen::Vector2d(20.4, -18.8);
+        in.pos = t < 20 ? Eigen::Vector2d(19.6, 1.8 - 0.4 * t) : Eigen::Vector2d(18.0, -12.0);  // 15 m -> 7 m
+        in.way_m = t < 20 ? 19.7 - 0.6 * t : 8.0;
+        in.ahead = in.region;
+        in.speed_mps = 0.5;
+        const int plan = int(std::floor(t / 5.0));
+        in.gain_m3 = 6500 - 2.0 * in.plan_t + (plan % 2 ? -300 : 300);  // re-plans: a new low every other plan
+        in.plan_t = 5.0 * plan;
+        in.agreed_gain_m3 = round == 4 ? held_gain : 6400;  // the new round's region is bigger (moving frontier)
+        if (std::fabs(t - in.plan_t) < 1e-9 && !held.key.empty() && !held.gain_pts.empty())
+            cur_seen = seen(t);  // replan(): seenOf(cur_.gain_pts)
+        in.seen_m3 = held.seenFor(key, cur_seen);
+        if (fed) fed->push_back(in.seen_m3);
+        const SteerOutput o = s.step(in);
+        for (const auto& e : o.events) {
+            if (e == "assigned" || e == "changed") {
+                held = HeldRegion{key, t, in.way_m, in.gain_m3, 0, {Eigen::Vector3d(19.6, -13.2, 1.0)}};
+                cur_seen = -1;
+            } else if (e == "continued" && rekey) {
+                held.rekey(key);
+            }
+            ev.push_back(e + "@" + std::to_string(int(std::lround(t))));
+        }
+        if (o.give_back) {
+            if (last) *last = o;
+            break;
+        }
+    }
+    return ev;
+}
+// 400 m3 by 150 s, then less than a coop cell (0.512 m3) more in all
+double seenFlatFrom150(double t) { return t < 150 ? 400.0 * t / 150.0 : 400.0 + 0.4 * (1 - std::exp(-(t - 150) / 50)); }
+double seenSteady(double t) { return 3.0 * t; }                                            // 15 m3 a plan
+double seenToLow(double t) { return std::min(900.0, 8.0 * t); }                            // 1000 - 900 < 300 at 88 s
+bool hasEvent(const std::vector<std::string>& ev, const std::string& prefix)
+{
+    for (const auto& e : ev)
+        if (e.rfind(prefix, 0) == 0) return true;
+    return false;
+}
+}  // namespace
+
+TEST(CoopSteer, HeldRegionRekeyKeepsTheAssignmentCells)
+{
+    HeldRegion h{"robot3:4:10", 360.2, 19.7, 5215.74, 39.4, {Eigen::Vector3d(1, 2, 3), Eigen::Vector3d(4, 5, 6)}};
+    EXPECT_EQ(h.seenFor("robot3:4:10", 394.24), 394.24);
+    EXPECT_EQ(h.seenFor("robot3:5:15", 394.24), -1.0) << "without re-keying: the old behaviour";
+    EXPECT_TRUE(h.rekey("robot3:5:15"));
+    EXPECT_EQ(h.key, "robot3:5:15");
+    ASSERT_EQ(h.gain_pts.size(), 2u);
+    EXPECT_EQ(h.gain_pts[1], Eigen::Vector3d(4, 5, 6));
+    EXPECT_EQ(h.t0, 360.2);
+    EXPECT_EQ(h.gain_m3, 5215.74);
+    EXPECT_EQ(h.seenFor("robot3:5:15", 427.0), 427.0);
+    HeldRegion none;
+    EXPECT_FALSE(none.rekey("robot3:5:15"));
+    EXPECT_EQ(none.seenFor("", 1.0), -1.0);
+}
+
+TEST(CoopSteer, ContinueRekeyKeepsSeenKnownAcrossContinuedRounds)
+{
+    std::vector<double> fed_on, fed_off;
+    const auto on = rekeyHold(true, 5215.74, seenSteady, 300, &fed_on);
+    const auto off = rekeyHold(false, 5215.74, seenSteady, 300, &fed_off);
+    EXPECT_TRUE(hasEvent(on, "continued@100"));
+    EXPECT_TRUE(hasEvent(on, "continued@200"));
+    EXPECT_FALSE(hasEvent(on, "give_back")) << "the seen part keeps growing: the region is kept";
+    // from the first plan after the assignment on, seen_m3 stays >= 0 with the switch (the continued tick itself
+    // still carries the old key's value: the re-key happens on that tick's event)
+    ASSERT_GT(fed_on.size(), 1400u);
+    for (std::size_t k = 26; k < fed_on.size(); ++k)
+        if (k != 500 && k != 1000) EXPECT_GE(fed_on[k], 0.0) << "tick " << k;  // 100 s, 200 s: the continued ticks
+    EXPECT_LT(fed_off[600], 0.0) << "off: -1 after the first continued (120 s)";
+    EXPECT_FALSE(hasEvent(off, "give_back"));
+}
+
+TEST(CoopSteer, ContinueRekeyStalledNearIgnoresReplannedGainNumbers)
+{
+    SteerOutput o;
+    const auto ev = rekeyHold(true, 5215.74, seenFlatFrom150, 500, nullptr, &o);
+    // seen last grew by a cell at the 150 s plan (400 m3); flat (+0.1 m3 a plan) after: given back after 60 s more,
+    // although every plan's gain number swung by 600 m3 to a new low every other plan meanwhile (the old no-progress rule's reset)
+    EXPECT_TRUE(hasEvent(ev, "continued@100"));
+    EXPECT_FALSE(hasEvent(ev, "give_back:no_progress"));
+    ASSERT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "stalled_near");
+    EXPECT_EQ(ev.back(), "give_back:stalled_near@210");
+    EXPECT_TRUE(o.avoid);
+    EXPECT_NEAR(o.avoid_xy.x(), 20.4, 1e-9) << "the held region's latest agreed centre";
+    EXPECT_NEAR(o.avoid_radius_m, Params().unreachable_margin_m, 1e-9) << "extent unknown here: the margin alone";
+}
+
+TEST(CoopSteer, ContinueRekeyOffKeepsTheOldBehaviourWhenStalled)
+{
+    // off: seen -1 after "continued", re-planned gain numbers keep the no-progress timer fresh: never given back
+    const auto ev = rekeyHold(false, 5215.74, seenFlatFrom150, 500);
+    EXPECT_TRUE(hasEvent(ev, "continued@100"));
+    EXPECT_TRUE(hasEvent(ev, "continued@200"));
+    EXPECT_FALSE(hasEvent(ev, "give_back"));
+}
+
+TEST(CoopSteer, ContinueRekeyLowRemainingFiresAfterArrival)
+{
+    SteerOutput o;
+    const auto ev = rekeyHold(true, 1000, seenToLow, 500, nullptr, &o);
+    ASSERT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "low_remaining");
+    EXPECT_EQ(ev.back(), "give_back:low_remaining@90");  // 8 x 90 = 720 > 700 at the 90 s plan
+    EXPECT_TRUE(o.avoid);
+    // off, the same seen: the existing "done" (agreed gain 1000 of the first round) fires at the same plan, no zone
+    SteerOutput f;
+    const auto ev_off = rekeyHold(false, 1000, seenToLow, 500, nullptr, &f);
+    ASSERT_TRUE(f.give_back);
+    EXPECT_EQ(f.reason, "done");
+    EXPECT_FALSE(f.avoid);
+}
+
+TEST(CoopSteer, ContinueRekeyLowRemainingAfterContinuedUsesTheHeldGain)
+{
+    // the first round's region (1000 m3), continued at 100 s as a 6400 m3 region: with the switch the held gain
+    // (1000) decides; seen reaches 720 (rest 280 < 300) after the continued round
+    SteerOutput o;
+    const auto ev = rekeyHold(true, 1000, [](double t) { return std::min(900.0, 6.0 * t); }, 500, nullptr, &o);
+    EXPECT_TRUE(hasEvent(ev, "continued@100"));
+    ASSERT_TRUE(o.give_back);
+    EXPECT_EQ(ev.back(), "give_back:low_remaining@120");
+    // off: seen -1 after continued, and the new round's 6400 m3 would not be "done" anyway
+    const auto ev_off = rekeyHold(false, 1000, [](double t) { return std::min(900.0, 6.0 * t); }, 500);
+    EXPECT_FALSE(hasEvent(ev_off, "give_back"));
+}
+
+TEST(CoopSteer, ContinueRekeyNoGiveBackBeforeArrival)
+{
+    // never near: neither low_remaining nor stalled_near (the arrival rules decide before arrival)
+    Params P = run13Params(true);
+    P.way_progress = false;
+    Steer s(P);
+    for (int k = 0; k <= 500; ++k) {
+        const double t = 0.2 * k;
+        SteerInput in = freeIn(t, 40, 2000, "robot3:4:10");
+        in.pos = {-30, 0};
+        in.agreed_gain_m3 = 2000;
+        in.seen_m3 = 10.0;
+        in.way_m = 40 - 0.1 * t;  // way progress keeps it
+        const SteerOutput o = s.step(in);
+        ASSERT_FALSE(o.give_back) << o.reason << " at " << t;
+    }
+}

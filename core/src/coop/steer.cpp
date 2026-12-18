@@ -165,6 +165,10 @@ SteerOutput Steer::step(const SteerInput& in)
             deadline_ = std::isfinite(in.way_m)
                             ? in.now + in.way_m / std::max(0.05, in.speed_mps) + P_.no_progress_s
                             : std::numeric_limits<double>::infinity();
+            held_gain_ = in.agreed_gain_m3;  // continue_rekey: kept across "continued"
+            arrived_ = false;
+            stall_seen_ = -1;
+            t_stall_ = in.now;
         }
     } else if (interrupted_) {
         interrupted_ = false;
@@ -175,8 +179,22 @@ SteerOutput Steer::step(const SteerInput& in)
             return o;
         }
     }
+    // continue_rekey: give back with the region's zone avoided (as "unreachable"), the node starts a new round
+    auto giveBackAvoid = [&](const std::string& why) {
+        const Eigen::Vector2d centre = region_;
+        giveBack(why);
+        o.avoid = true;
+        o.avoid_xy = centre;
+        o.avoid_radius_m = P_.unreachableRadius(in.region_extent_m);
+    };
+    const double cell3 = P_.cell_m * P_.cell_m * P_.cell_m;
+    if (P_.continue_rekey && arrived_ && in.seen_m3 >= 0 && held_gain_ > 0 && held_gain_ - in.seen_m3 < P_.min_gain_m3) {
+        giveBackAvoid("low_remaining");
+        return o;
+    }
     if (P_.agreed_region) {
-        if (in.agreed_gain_m3 > 0 && in.seen_m3 >= 0 && in.agreed_gain_m3 - in.seen_m3 < P_.min_gain_m3) {
+        const double total = P_.continue_rekey ? held_gain_ : in.agreed_gain_m3;  // rekey: the assignment's cells
+        if (total > 0 && in.seen_m3 >= 0 && total - in.seen_m3 < P_.min_gain_m3) {
             giveBack("done");
             return o;
         }
@@ -216,7 +234,11 @@ SteerOutput Steer::step(const SteerInput& in)
         best_seen_ = in.seen_m3;
         o.events.push_back("near");
     }
-    const double cell3 = P_.cell_m * P_.cell_m * P_.cell_m;
+    if (P_.continue_rekey && near && !arrived_) {  // the stall clock starts at the first arrival
+        arrived_ = true;
+        stall_seen_ = in.seen_m3;
+        t_stall_ = in.now;
+    }
     if (P_.way_progress && !near) {
         if (std::isfinite(in.way_m)) {
             if (!std::isfinite(ref_way_) || in.way_m > ref_way_) {
@@ -253,6 +275,16 @@ SteerOutput Steer::step(const SteerInput& in)
             o.avoid = true;
             o.avoid_xy = centre;
             o.avoid_radius_m = radius;
+            return o;
+        }
+    }
+    if (P_.continue_rekey && arrived_ && in.seen_m3 >= 0) {
+        // stalled_near: only the seen part of the assignment's cells growing by a coop cell is progress here
+        if (stall_seen_ < 0 || in.seen_m3 >= stall_seen_ + cell3) {  // first known value, or a cell more seen
+            stall_seen_ = in.seen_m3;
+            t_stall_ = in.now;
+        } else if (in.now - t_stall_ > P_.no_progress_s) {
+            giveBackAvoid("stalled_near");
             return o;
         }
     }
