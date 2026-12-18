@@ -337,6 +337,71 @@ struct MapFusion::Impl
         return v;
     }
 
+    // Intra-robot loop closing moved keyframes of `robot`: their bins get the new poses, every stored loop that uses
+    // one of them gets its PCM pose and frame-transform measurement again, and the frame transform of each robot with
+    // such a loop is estimated again (PCM and fit from scratch; the earlier estimates of that pair, made with the old
+    // poses, are dropped). Returns the robots re-estimated.
+    std::vector<std::string> updateKeyframePoses(const std::string& robot, const std::map<int, Pose6D>& poses)
+    {
+        std::vector<std::string> out;
+        const auto br = _bin_by_robot.find(robot);
+        if (br == _bin_by_robot.end())
+            return out;
+        std::set<int> moved;
+        for (const auto& [index, pose] : poses) {
+            const auto b = br->second.find(index);
+            if (b == br->second.end())
+                continue;
+            Keyframe& kf = _bin_with_id.at(b->second);
+            const float intensity = kf.pose.intensity;
+            kf.pose = pose;
+            kf.pose.intensity = intensity;
+            moved.insert(b->second);
+        }
+        if (moved.empty())
+            return out;
+        for (auto& [other, loops] : _loop_queue) {
+            auto& pq = _pose_queue[other];
+            bool touched = false;
+            for (size_t k = 0; k < loops.size() && k < pq.size(); ++k) {
+                const auto& [id_from, id_target, rel] = loops[k];
+                if (!moved.count(id_from) && !moved.count(id_target))
+                    continue;
+                const gtsam::Pose3 pose_from = toPose3(_bin_with_id.at(id_from).pose);
+                const gtsam::Pose3 pose_target = toPose3(_bin_with_id.at(id_target).pose);
+                std::get<0>(pq[k]) = pose_from;
+                std::get<1>(pq[k]) = pose_target * rel.inverse();  // rel = pose_to.between(pose_target)
+                touched = true;
+            }
+            if (!touched)
+                continue;
+            std::string name;
+            for (const auto& [n, bins] : _bin_by_robot)
+                if (robotID2Number(n) == other)
+                    name = n;
+            if (name.empty())
+                continue;
+            _robot_this = name;
+            _robot_this_th = other;
+            _loop_accept_queue.erase(other);  // PCM again, and refit even when the clique is unchanged
+            const auto before = _global_map_trans.find(other);
+            std::vector<Pose6D> kept;
+            if (before != _global_map_trans.end())
+                kept.swap(before->second);
+            updateRobot();
+            if (_global_map_trans[other].empty()) {  // not estimated (e.g. too few loops): keep what was there
+                if (kept.empty())
+                    _global_map_trans.erase(other);
+                else
+                    _global_map_trans[other] = kept;
+            }
+            logf(false, "[%s] keyframes of %s moved (%zu): loops with %s re-estimated", _robot_id.c_str(),
+                 robot.c_str(), moved.size(), name.c_str());
+            out.push_back(name);
+        }
+        return out;
+    }
+
     void run(const Keyframe& kf)
     {
         addKeyframe(kf);
@@ -1162,6 +1227,11 @@ void MapFusion::processKeyframe(const Keyframe& keyframe)
 MapFusion::LoopVerdict MapFusion::addInterRobotLoop(const InterRobotLoop& loop)
 {
     return impl_->addInterRobotLoop(loop);
+}
+
+std::vector<std::string> MapFusion::updateKeyframePoses(const std::string& robot, const std::map<int, Pose6D>& poses)
+{
+    return impl_->updateKeyframePoses(robot, poses);
 }
 
 void MapFusion::addPairwiseEstimate(const std::string& other, const Pose6D& T_other_this)

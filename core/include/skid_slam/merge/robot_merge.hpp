@@ -70,6 +70,31 @@ struct TransformMsg
     std::optional<Eigen::Matrix<double, 6, 6>> covariance;
 };
 
+// SKID_INTRA_LOOP: the owner's latest loop-corrected poses of keyframes it sent before (keyframe id -> T_local_sensor),
+// one batch per teammate when the link to it is up; the teammate answers with an ack of the seq.
+struct KfPoseBatchMsg
+{
+    std::string robot;  // owner of the keyframes
+    std::uint64_t seq = 0;
+    std::vector<std::pair<std::uint64_t, Eigen::Matrix4d>> poses;
+};
+struct KfPoseAckMsg
+{
+    std::uint64_t seq = 0;
+};
+inline std::uint64_t kfPoseBatchBytes(const KfPoseBatchMsg& m)
+{
+    return 2 + 2 + m.robot.size() + 8 + 4 + m.poses.size() * (8 + 6 * 8);
+}
+constexpr std::uint64_t kKfPoseAckBytes = 2 + 8;
+
+// SKID_INTRA_LOOP at meetings: a teammate gets the pending poses only during a gather (and on a link proof from it,
+// which is when this is asked), once per meeting: not if a batch already went to it in this meeting's epoch.
+inline bool intraMeetingBatchAllowed(bool gather, std::uint64_t epoch, const std::uint64_t* sent_epoch, bool pending)
+{
+    return gather && pending && (sent_epoch == nullptr || *sent_epoch != epoch);
+}
+
 // The level a teammate's keyframe tells the waiting robots (skid/mate_anchor_level, rssi_planner_inlet's arrival
 // message): the level the teammate's own arrival rule read when it was sent (SKID_MATE_ARRIVAL_LEVEL or
 // SKID_MEET_DIRECT on: a flying robot's at the reference antenna height), else its measured level as before.
@@ -116,6 +141,19 @@ struct MergeOptions
     // 1 on every Between, every estimate so far) | "marginal" (latest estimate per pair and source with its covariance;
     // the covariance is sent with the shared estimate)
     std::string robot_graph_noise = "constant";
+    // SKID_INTRA_LOOP: intra-robot loop closing (skid_intra_node) corrects this robot's keyframe poses; own keyframes
+    // are sent with the latest correction, earlier ones are re-sent as a batch per teammate once the link to it is up
+    // (a message from it arrived): at most one batch every intra_batch_period_s, one in flight per teammate, re-sent
+    // (merged with newer poses) when not acked within intra_ack_timeout_s. Every pose batch, own or received, goes to
+    // MapFusion::updateKeyframePoses once (PCM + frame fit again). Default off = the behaviour before.
+    bool intra = false;
+    double intra_batch_period_s = 5.0, intra_ack_timeout_s = 40.0;
+    double intra_min_move_m = 0.01, intra_min_turn_rad = 0.002;  // a keyframe moved less than this is not re-sent
+    // intra_at_meetings (default true): the pending poses go to a teammate as ONE batch per meeting, while this robot
+    // is in the meeting's gather phase (meetState) and a message from that teammate arrived during it (link proof);
+    // the table for that teammate is then cleared (no ack wait, no resend). false: whenever the link is up (a message
+    // from the teammate), one batch in flight, re-sent when not acked within intra_ack_timeout_s.
+    bool intra_at_meetings = true;
 };
 
 // The margin by which the requester outwaits the owner (SKID_SCAN_TIMEOUT_FIX): the request and the answer may each
@@ -153,7 +191,13 @@ public:
     void ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& T_local_sensor,
                      const std::vector<std::uint8_t>& payload, double level_dbm,
                      std::optional<double> arrival_dbm = std::nullopt);
-    // a message a teammate sent (keyframe, scan_request, scan_response, transform), delivered at `at`
+    // SKID_INTRA_LOOP: the intra-robot loop closing's corrections (map <- odom) at its keyframe stamps, ascending
+    // (all of them, after each accepted loop). Own keyframes are moved to correction(stamp) x raw pose; the moved ones
+    // go to MapFusion at once and into every teammate's pending batch.
+    void ownIntraCorrection(double t, const std::vector<std::pair<double, Eigen::Matrix4d>>& corrections);
+    // SKID_INTRA_LOOP: this robot's meeting phase (coop meet: gather or not) and the meeting's epoch
+    void meetState(bool gather, std::uint64_t epoch, double t);
+    // a message a teammate sent (keyframe, scan_request, scan_response, transform, kf_pose, kf_pose_ack), delivered at `at`
     void receive(const link::Message& m, double at);
     // scans asked of a teammate and not answered within scan_timeout_s: missing
     void timeouts(double t);
@@ -182,6 +226,10 @@ private:
     void onFrameGraph(const MapFusion::FrameGraph& g);
     void scanAnswered(const std::string& owner, const std::vector<Eigen::Vector3f>* pts, bool timeout = false);
     void healthChanged();
+    Eigen::Matrix4d correctionAt(double stamp) const;
+    void applyPoses(const std::string& owner, const std::map<std::uint64_t, Eigen::Matrix4d>& poses, double t);
+    void linkUp(const std::string& mate, double t);
+    void intraEvent(Json::Value v, double t);
 
     MergeOptions o_;
     std::vector<std::string> fleet_;
@@ -205,6 +253,24 @@ private:
     std::map<std::string, Eigen::Matrix4d> frames_;
     bool collecting_own_scans_ = false;
     std::uint64_t frame_updates_ = 0;
+    // SKID_INTRA_LOOP
+    std::map<std::uint64_t, std::pair<double, Eigen::Matrix4d>> own_raw_;  // own keyframe -> (stamp, raw pose)
+    std::vector<std::pair<double, Eigen::Matrix4d>> corrections_;          // (stamp, map <- odom), ascending
+    std::map<std::string, std::map<std::uint64_t, Eigen::Matrix4d>> intra_pending_;  // mate -> poses not yet sent
+    struct InFlight
+    {
+        std::uint64_t seq = 0;
+        double sent = 0;
+        std::map<std::uint64_t, Eigen::Matrix4d> poses;
+    };
+    std::map<std::string, InFlight> intra_inflight_;   // mate -> the batch sent and not yet acked
+    std::map<std::string, double> intra_last_sent_;
+    std::uint64_t intra_seq_ = 0;
+    std::map<std::string, std::uint64_t> intra_applied_seq_;  // owner -> last batch applied
+    std::map<std::pair<std::string, std::uint64_t>, Eigen::Matrix4d> intra_held_;  // batch poses of keyframes not yet here
+    std::map<std::string, std::uint64_t> intra_sent_epoch_;  // mate -> meeting epoch of the last batch sent
+    bool gather_ = false;
+    std::uint64_t meet_epoch_ = 0;
 };
 
 }  // namespace merge

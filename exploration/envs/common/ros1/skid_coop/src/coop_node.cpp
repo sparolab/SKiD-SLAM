@@ -224,6 +224,8 @@ public:
         auction_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_auction", 50);
         terrain_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_terrain", 50);
         if (meet_) meet_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_epoch", 50);
+        // the meeting phase for skid_merge (SKID_INTRA_LOOP: pose batches only at meetings), latched, on change
+        if (meet_) meet_state_pub_ = nh_.advertise<std_msgs::String>(r + "coop/meet_state", 2, true);
         target_pub_ = nh_.advertise<geometry_msgs::PointStamped>(r + "gbplanner/coop_target", 2, true);
         assign_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(r + "gbplanner/coop_assign", 2, true);
         status_pub_ = nh_.advertise<std_msgs::String>(r + "coop/cbba_status", 50);
@@ -612,6 +614,15 @@ private:
                 meet_pub_.publish(out);
             }
             for (const auto& e : meet_->takeEvents()) event("meet_" + e.name, e.json);
+            if (meet_->phase() != meet_state_phase_ || meet_->record().epoch != meet_state_epoch_ || !meet_state_sent_) {
+                meet_state_phase_ = meet_->phase();
+                meet_state_epoch_ = meet_->record().epoch;
+                meet_state_sent_ = true;
+                std_msgs::String ms;
+                ms.data = std::string("{\"phase\":\"") + Meeting::name(meet_state_phase_) + "\",\"epoch\":"
+                          + std::to_string(meet_state_epoch_) + "}";
+                meet_state_pub_.publish(ms);
+            }
             if (meet_->phase() == Meeting::Phase::kApart && (before != Meeting::Phase::kApart || meet_->record().epoch != before_epoch)) {
                 // parted (or a missed meeting): a new round, so that every bundle carries the new deadline
                 wait_p_.reset();
@@ -875,6 +886,10 @@ private:
     ros::NodeHandle nh_, pn_;
     std::vector<ros::Subscriber> subs_;
     ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, status_pub_, assigned_pub_, meet_pub_;
+    ros::Publisher meet_state_pub_;
+    Meeting::Phase meet_state_phase_ = Meeting::Phase::kIdle;
+    std::uint64_t meet_state_epoch_ = 0;
+    bool meet_state_sent_ = false;
     ros::Timer timer_;
     std::mutex mu_;
     std::string robot_;

@@ -22,6 +22,11 @@
 // Cross-robot (bytes of core/merge/wire.hpp in std_msgs/UInt8MultiArray; the link relay forwards them unparsed):
 //   out  skid/out/{keyframe, transform}  (broadcast), skid/out/scan_req_to_<b>, skid/out/scan_resp_to_<b>
 //   in   skid/link/<mate>/{keyframe, transform, scan_req_to_<robot>, scan_resp_to_<robot>}
+// SKID_INTRA_LOOP (~intra, default off):
+//   in   skid_intra/corrections (nav_msgs/Path, skid_intra node): map <- odom per intra keyframe -> ownIntraCorrection
+//   in   coop/meet_state (std_msgs/String {"phase","epoch"}, coop_node): with ~intra_at_meetings (default on) pose
+//        batches go only while in gather
+//   out  skid/out/{kf_pose_to_<b>, kf_pose_ack_to_<b>}; in skid/link/<mate>/{kf_pose_to_<robot>, kf_pose_ack_to_<robot>}
 #include <ros/ros.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
 #include <skid_msgs/CommergeDescriptor.h>
@@ -31,6 +36,7 @@
 #include <skid_msgs/CommergeScanRequest.h>
 #include <skid_msgs/CommergeScanResponse.h>
 #include <skid_rf_sim/SionnaLinkObservation.h>
+#include <nav_msgs/Path.h>
 #include <std_msgs/String.h>
 #include <std_msgs/UInt8MultiArray.h>
 
@@ -140,6 +146,8 @@ public:
         own_scan_timeout_s_ = o.scan_timeout_s;
         rssi_ = o.worker.rssi;
         arrival_level_ = pnh.param<bool>("arrival_level", false);
+        o.intra = pnh.param<bool>("intra", false);
+        o.intra_at_meetings = pnh.param<bool>("intra_at_meetings", true);
 
         const std::string ns = "/" + robot_;
         for (const auto& mate : fleet_) {
@@ -147,6 +155,11 @@ public:
                 continue;
             out_[  "scan_req_to_" + mate] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/scan_req_to_" + mate, 50);
             out_["scan_resp_to_" + mate] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/scan_resp_to_" + mate, 50);
+            if (o.intra) {
+                out_["kf_pose_to_" + mate] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/kf_pose_to_" + mate, 10);
+                out_["kf_pose_ack_to_" + mate] =
+                    nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/kf_pose_ack_to_" + mate, 10);
+            }
         }
         out_["keyframe"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/keyframe", 200);
         out_["transform"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/transform", 50);
@@ -183,14 +196,43 @@ public:
         for (const auto& mate : fleet_) {
             if (mate == robot_)
                 continue;
-            for (const std::string& name : std::vector<std::string>{"keyframe", "transform", "scan_req_to_" + robot_,
-                                                                 "scan_resp_to_" + robot_}) {
+            std::vector<std::string> names{"keyframe", "transform", "scan_req_to_" + robot_, "scan_resp_to_" + robot_};
+            if (o.intra) {
+                names.push_back("kf_pose_to_" + robot_);
+                names.push_back("kf_pose_ack_to_" + robot_);
+            }
+            for (const std::string& name : names) {
                 const std::string type = name == "keyframe" ? "keyframe" : name == "transform" ? "transform"
-                                       : name.rfind("scan_req", 0) == 0 ? "scan_request" : "scan_response";
+                                       : name.rfind("scan_req", 0) == 0 ? "scan_request"
+                                       : name.rfind("scan_resp", 0) == 0 ? "scan_response"
+                                       : name.rfind("kf_pose_ack", 0) == 0 ? "kf_pose_ack" : "kf_pose";
                 subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(
                     ns + "/skid/link/" + mate + "/" + name, 200,
                     [this, mate, type](const std_msgs::UInt8MultiArray::ConstPtr& m) { inbox(mate, type, m->data); }));
             }
+        }
+        if (o.intra) {
+            subs_.push_back(nh_.subscribe<nav_msgs::Path>(ns + "/skid_intra/corrections", 5,
+                [this](const nav_msgs::Path::ConstPtr& m) {
+                    std::vector<std::pair<double, Eigen::Matrix4d>> c;
+                    c.reserve(m->poses.size());
+                    for (const auto& p : m->poses) c.emplace_back(p.header.stamp.toSec(), poseMatrix(p.pose));
+                    run([&] { merge_->ownIntraCorrection(now(), c); });
+                }));
+            subs_.push_back(nh_.subscribe<std_msgs::String>(ns + "/coop/meet_state", 5,
+                [this](const std_msgs::String::ConstPtr& m) {
+                    Json::Value v;
+                    Json::CharReaderBuilder b;
+                    std::string error;
+                    std::istringstream in(m->data);
+                    if (!Json::parseFromStream(b, in, &v, &error) || !v["phase"].isString()) {
+                        ROS_WARN("[skid_merge %s] meet_state not understood: %s", robot_.c_str(), m->data.c_str());
+                        return;
+                    }
+                    run([&] { merge_->meetState(v["phase"].asString() == "gather", v["epoch"].asUInt64(), now()); });
+                }));
+            ROS_INFO("[skid_merge %s] SKID_INTRA_LOOP on (pose batches %s)", robot_.c_str(),
+                     o.intra_at_meetings ? "at meetings" : "whenever the link is up");
         }
         timer_ = nh_.createTimer(ros::Duration(1.0), [this](const ros::TimerEvent&) { tick(); });
         publishState();
@@ -335,6 +377,12 @@ private:
         } else if (type == "scan_response") {
             b = merge::wire::encode(*std::static_pointer_cast<const merge::ScanResponseMsg>(payload));
             name = "scan_resp_to_" + to;
+        } else if (type == "kf_pose") {
+            b = merge::wire::encode(*std::static_pointer_cast<const merge::KfPoseBatchMsg>(payload));
+            name = "kf_pose_to_" + to;
+        } else if (type == "kf_pose_ack") {
+            b = merge::wire::encode(*std::static_pointer_cast<const merge::KfPoseAckMsg>(payload));
+            name = "kf_pose_ack_to_" + to;
         } else {
             ROS_ERROR("[skid_merge %s] no outbox topic for %s", robot_.c_str(), type.c_str());
             return;
@@ -367,6 +415,8 @@ private:
             }
             else if (type == "transform") m.payload = merge::wire::decodeTransform(data);
             else if (type == "scan_request") m.payload = merge::wire::decodeScanRequest(data);
+            else if (type == "kf_pose") m.payload = merge::wire::decodeKfPoseBatch(data);
+            else if (type == "kf_pose_ack") m.payload = merge::wire::decodeKfPoseAck(data);
             else m.payload = merge::wire::decodeScanResponse(data);
         } catch (const std::exception& e) {
             ROS_WARN("[skid_merge %s] %s from %s dropped: %s", robot_.c_str(), type.c_str(), from.c_str(), e.what());

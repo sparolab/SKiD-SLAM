@@ -584,6 +584,19 @@ case "${SKID_CROSS_LEVEL_GATE:=off}" in
   on|off) export SKID_CROSS_LEVEL_GATE ;;
   *) echo 'SKID_CROSS_LEVEL_GATE must be on or off.' >&2; exit 2 ;;
 esac
+# SKID_INTRA_LOOP=on|off (default off): intra-robot loop closing (skid_intra node beside each robot's odometry:
+# InLiER candidates + SOLiD's LoopCloser GICP + iSAM2) on SKID_INTRA_ROBOTS (comma list, default all); skid_merge
+# sends keyframes with the correction and re-sends moved ones as pose batches at meetings (SKID_INTRA_AT_MEETINGS=on,
+# default; off = whenever the link is up). Planners keep the raw odometry. Build: -DSKID_BUILD_INTRA_NODE=ON.
+case "${SKID_INTRA_LOOP:=off}" in
+  on|off) export SKID_INTRA_LOOP ;;
+  *) echo 'SKID_INTRA_LOOP must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_INTRA_AT_MEETINGS:=on}" in
+  on|off) export SKID_INTRA_AT_MEETINGS ;;
+  *) echo 'SKID_INTRA_AT_MEETINGS must be on or off.' >&2; exit 2 ;;
+esac
+export SKID_INTRA_ROBOTS="${SKID_INTRA_ROBOTS:-}"
 case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;
   *) export SKID_MERGE_MIN_AREA ;;

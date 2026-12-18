@@ -3,6 +3,8 @@
 
 #include "skid_slam/merge/wire.hpp"
 
+#include <Eigen/Geometry>
+
 namespace w = skid_slam::merge::wire;
 using skid_slam::merge::KeyframeMsg;
 using skid_slam::merge::ScanRequestMsg;
@@ -141,4 +143,45 @@ TEST(MergeWire, MateArrivalLevel)
     EXPECT_EQ(skid_slam::merge::mateArrivalLevel(k), -38.6);
     const auto k2 = w::decodeKeyframe(w::encode(k));  // as a teammate receives it
     EXPECT_EQ(skid_slam::merge::mateArrivalLevel(*k2), -38.6);
+}
+
+TEST(MergeWire, KfPoseBatchRoundTrip)
+{
+    using namespace skid_slam::merge;
+    KfPoseBatchMsg b;
+    b.robot = "robot2";
+    b.seq = 7;
+    Eigen::Matrix4d M = Eigen::Matrix4d::Identity();
+    M.topLeftCorner<3, 3>() = (Eigen::AngleAxisd(2.5, Eigen::Vector3d::UnitZ()) * Eigen::AngleAxisd(0.1, Eigen::Vector3d::UnitY())
+                               * Eigen::AngleAxisd(-0.2, Eigen::Vector3d::UnitX())).toRotationMatrix();
+    M.topRightCorner<3, 1>() = Eigen::Vector3d(12.5, -3.25, 0.75);
+    b.poses = {{3, Eigen::Matrix4d::Identity()}, {41, M}};
+    const auto bytes = wire::encode(b);
+    EXPECT_EQ(bytes.size(), kfPoseBatchBytes(b));
+    const auto d = wire::decodeKfPoseBatch(bytes);
+    EXPECT_EQ(d->robot, "robot2");
+    EXPECT_EQ(d->seq, 7u);
+    ASSERT_EQ(d->poses.size(), 2u);
+    EXPECT_EQ(d->poses[1].first, 41u);
+    EXPECT_LT((d->poses[1].second - M).cwiseAbs().maxCoeff(), 1e-12);
+    EXPECT_LT((d->poses[0].second - Eigen::Matrix4d::Identity()).cwiseAbs().maxCoeff(), 1e-12);
+    const auto a = wire::decodeKfPoseAck(wire::encode(KfPoseAckMsg{9}));
+    EXPECT_EQ(a->seq, 9u);
+    EXPECT_EQ(wire::encode(KfPoseAckMsg{9}).size(), kKfPoseAckBytes);
+    EXPECT_THROW(wire::decodeKfPoseAck(bytes), std::runtime_error);
+    auto cut = bytes;
+    cut.pop_back();
+    EXPECT_THROW(wire::decodeKfPoseBatch(cut), std::runtime_error);
+}
+
+TEST(IntraMeetingGate, OneBatchPerMateAndMeeting)
+{
+    using skid_slam::merge::intraMeetingBatchAllowed;
+    std::uint64_t sent = 3;
+    EXPECT_FALSE(intraMeetingBatchAllowed(false, 3, nullptr, true)) << "not in a gather";
+    EXPECT_FALSE(intraMeetingBatchAllowed(true, 3, nullptr, false)) << "nothing pending";
+    EXPECT_TRUE(intraMeetingBatchAllowed(true, 3, nullptr, true)) << "first batch to this mate";
+    EXPECT_FALSE(intraMeetingBatchAllowed(true, 3, &sent, true)) << "already sent in this meeting";
+    EXPECT_TRUE(intraMeetingBatchAllowed(true, 4, &sent, true)) << "the next meeting";
+    EXPECT_FALSE(intraMeetingBatchAllowed(false, 4, &sent, true)) << "the next meeting, not gathered yet";
 }

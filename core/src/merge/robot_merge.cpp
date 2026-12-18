@@ -300,6 +300,12 @@ void RobotMerge::sync(double t)
             l.other_index = (own_target ? e["source_keyframe_id"] : e["target_keyframe_id"]).asInt();
             l.own_pose = toPose6D(own_target ? matrixOf(e, "X_target") : matrixOf(e, "X_source"));
             l.other_pose = toPose6D(own_target ? matrixOf(e, "X_source") : matrixOf(e, "X_target"));
+            if (o_.intra) {  // SKID_INTRA_LOOP: the keyframes' current (loop-corrected) poses, not the worker's raw ones
+                const auto own_now = local_pose_.find({id_, (std::uint64_t)l.own_index});
+                const auto other_now = local_pose_.find({own_target ? source : target, (std::uint64_t)l.other_index});
+                if (own_now != local_pose_.end()) l.own_pose = toPose6D(own_now->second);
+                if (other_now != local_pose_.end()) l.other_pose = toPose6D(other_now->second);
+            }
             l.T_otherkf_ownkf = toPose6D(own_target ? Eigen::Matrix4d(T.inverse()) : T);
             l.noise_variance = 0.01f;  // every cross alike (Commerge++ weighs them alike above its fit floor)
             l.rot_sigma_rad = o_.loop_rot_sigma_rad;
@@ -374,7 +380,12 @@ void RobotMerge::ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& 
                              std::optional<double> arrival_dbm)
 {
     now_ = t;
-    local_pose_[{id_, id}] = T_local_sensor;
+    Eigen::Matrix4d T_sent = T_local_sensor;
+    if (o_.intra) {  // SKID_INTRA_LOOP: the pose as the intra loop closing corrects it now (raw kept for later ones)
+        own_raw_[id] = {t, T_local_sensor};
+        T_sent = correctionAt(t) * T_local_sensor;
+    }
+    local_pose_[{id_, id}] = T_sent;
     if (o_.worker.rssi)
         worker_->level(id_, t, level_dbm, o_.level_1m, o_.anchor_id);
     if (arrival_dbm)
@@ -382,7 +393,7 @@ void RobotMerge::ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& 
     worker_->keyframe(id_, t, payload);
     graphNode(id_, id, t);
     sync(t);
-    auto m = std::make_shared<KeyframeMsg>(KeyframeMsg{id_, id, t, payload, level_dbm, T_local_sensor, "", arrival_dbm});
+    auto m = std::make_shared<KeyframeMsg>(KeyframeMsg{id_, id, t, payload, level_dbm, T_sent, "", arrival_dbm});
     const auto own_frame = local_map_frames.find(id_);
     if (own_frame != local_map_frames.end())
         m->local_map_frame = own_frame->second;
@@ -395,6 +406,11 @@ void RobotMerge::receive(const link::Message& m, double at)
     if (m.type == "keyframe") {
         const auto& k = *std::static_pointer_cast<const KeyframeMsg>(m.payload);
         local_pose_[{k.robot, k.id}] = k.T_local_sensor;
+        const auto held = intra_held_.find({k.robot, k.id});
+        if (held != intra_held_.end()) {  // a pose batch (always newer than the keyframe) came first
+            local_pose_[{k.robot, k.id}] = held->second;
+            intra_held_.erase(held);
+        }
         if (!k.local_map_frame.empty())
             local_map_frames[k.robot] = k.local_map_frame;
         if (o_.worker.rssi)
@@ -404,6 +420,49 @@ void RobotMerge::receive(const link::Message& m, double at)
         worker_->keyframe(k.robot, k.stamp, k.payload);
         graphNode(k.robot, k.id, at);
         sync(at);
+        linkUp(m.from, at);
+    } else if (m.type == "kf_pose") {
+        const auto& b = *std::static_pointer_cast<const KfPoseBatchMsg>(m.payload);
+        outbox_.send(m.from, "kf_pose_ack", kKfPoseAckBytes, at, std::make_shared<KfPoseAckMsg>(KfPoseAckMsg{b.seq}));
+        auto& last = intra_applied_seq_[b.robot];
+        Json::Value v;
+        v["event"] = "intra_batch_applied";
+        v["mate"] = b.robot;
+        v["seq"] = Json::UInt64(b.seq);
+        v["n"] = Json::UInt64(b.poses.size());
+        v["bytes"] = Json::UInt64(kfPoseBatchBytes(b));
+        if (b.seq <= last) {  // a re-sent copy (our ack was lost): acked again, not applied
+            v["duplicate"] = true;
+            intraEvent(v, at);
+            return;
+        }
+        last = b.seq;
+        std::map<std::uint64_t, Eigen::Matrix4d> poses;
+        std::uint64_t held = 0;
+        for (const auto& [id, T] : b.poses) {
+            if (local_pose_.count({b.robot, id}))
+                poses[id] = T;
+            else
+                intra_held_[{b.robot, id}] = T, ++held;
+        }
+        v["held_for_later"] = Json::UInt64(held);
+        applyPoses(b.robot, poses, at);
+        intraEvent(v, at);
+        linkUp(m.from, at);
+    } else if (m.type == "kf_pose_ack") {
+        const auto& a = *std::static_pointer_cast<const KfPoseAckMsg>(m.payload);
+        const auto f = intra_inflight_.find(m.from);
+        if (f != intra_inflight_.end() && f->second.seq == a.seq) {
+            Json::Value v;
+            v["event"] = "intra_batch_acked";
+            v["mate"] = m.from;
+            v["seq"] = Json::UInt64(a.seq);
+            v["n"] = Json::UInt64(f->second.poses.size());
+            v["delay_s"] = at - f->second.sent;
+            intra_inflight_.erase(f);
+            intraEvent(v, at);
+        }
+        linkUp(m.from, at);
     } else if (m.type == "scan_request") {
         const auto& q = *std::static_pointer_cast<const ScanRequestMsg>(m.payload);
         const std::string to = m.from;
@@ -436,7 +495,164 @@ void RobotMerge::receive(const link::Message& m, double at)
             fusion_->addRobotTransform(q.publisher, q.child, q.T_child_publisher, *q.covariance);
         else
             fusion_->addRobotTransform(q.publisher, q.child, q.T_child_publisher);
+        linkUp(m.from, at);
     }
+}
+
+// ------------------------------------------------------------------------------------------------ SKID_INTRA_LOOP
+Eigen::Matrix4d RobotMerge::correctionAt(double stamp) const
+{
+    if (corrections_.empty())
+        return Eigen::Matrix4d::Identity();
+    // the correction of the last intra keyframe at or before the stamp (the first one before all of them)
+    auto it = std::upper_bound(corrections_.begin(), corrections_.end(), stamp,
+                               [](double s, const std::pair<double, Eigen::Matrix4d>& c) { return s < c.first; });
+    if (it != corrections_.begin())
+        --it;
+    return it->second;
+}
+
+void RobotMerge::ownIntraCorrection(double t, const std::vector<std::pair<double, Eigen::Matrix4d>>& corrections)
+{
+    if (!o_.intra)
+        return;
+    now_ = t;
+    corrections_ = corrections;
+    std::map<std::uint64_t, Eigen::Matrix4d> moved;
+    for (const auto& [id, raw] : own_raw_) {
+        const Eigen::Matrix4d P = correctionAt(raw.first) * raw.second;
+        const auto cur = local_pose_.find({id_, id});
+        if (cur != local_pose_.end()) {
+            const Eigen::Matrix4d d = cur->second.inverse() * P;
+            const double turn = Eigen::AngleAxisd(Eigen::Matrix3d(d.topLeftCorner<3, 3>())).angle();
+            if (d.topRightCorner<3, 1>().norm() < o_.intra_min_move_m && turn < o_.intra_min_turn_rad)
+                continue;
+        }
+        moved[id] = P;
+    }
+    Json::Value v;
+    v["event"] = "intra_correction";
+    v["intra_keyframes"] = Json::UInt64(corrections.size());
+    v["moved"] = Json::UInt64(moved.size());
+    if (!corrections.empty())
+        v["T_map_odom_latest"] = matrixJson(corrections.back().second);
+    intraEvent(v, t);
+    if (moved.empty())
+        return;
+    applyPoses(id_, moved, t);
+    for (const auto& mate : fleet_)
+        if (mate != id_)
+            for (const auto& [id, P] : moved) intra_pending_[mate][id] = P;  // the latest pose per keyframe
+}
+
+void RobotMerge::applyPoses(const std::string& owner, const std::map<std::uint64_t, Eigen::Matrix4d>& poses, double t)
+{
+    if (poses.empty())
+        return;
+    std::map<int, Pose6D> p6;
+    for (const auto& [id, T] : poses) {
+        local_pose_[{owner, id}] = T;
+        p6[(int)id] = toPose6D(T);
+    }
+    now_ = t;
+    const auto redone = fusion_->updateKeyframePoses(fusion_of_robot_.at(owner), p6);
+    Json::Value v;
+    v["event"] = "intra_poses_applied";
+    v["owner"] = owner;
+    v["n"] = Json::UInt64(poses.size());
+    v["reestimated"] = Json::Value(Json::arrayValue);
+    for (const auto& r : redone) v["reestimated"].append(robot_of_fusion_.at(r));
+    fusion_log_ << json([&] { Json::Value x = v; x["replay_time"] = t; return x; }()) << "\n";
+}
+
+// A message from `mate` arrived, so the link to it is up: send it the pending poses (one batch in flight; a batch not
+// acked within intra_ack_timeout_s goes back into the pending poses, under the newer ones).
+void RobotMerge::linkUp(const std::string& mate, double t)
+{
+    if (!o_.intra || mate == id_ || !fusion_of_robot_.count(mate))
+        return;
+    if (o_.intra_at_meetings && !gather_)
+        return;
+    auto f = intra_inflight_.find(mate);
+    if (f != intra_inflight_.end()) {
+        if (o_.intra_at_meetings || t - f->second.sent < o_.intra_ack_timeout_s)
+            return;  // meetings: one batch per teammate in flight; an unacked one waits for the next meeting
+        auto& pending = intra_pending_[mate];
+        for (const auto& [id, P] : f->second.poses) pending.emplace(id, P);  // newer pending poses stay
+        Json::Value v;
+        v["event"] = "intra_batch_timeout";
+        v["mate"] = mate;
+        v["seq"] = Json::UInt64(f->second.seq);
+        intraEvent(v, t);
+        intra_inflight_.erase(f);
+    }
+    auto& pending = intra_pending_[mate];
+    if (pending.empty())
+        return;
+    if (o_.intra_at_meetings) {  // one batch per teammate per meeting
+        const auto e = intra_sent_epoch_.find(mate);
+        if (!intraMeetingBatchAllowed(gather_, meet_epoch_, e == intra_sent_epoch_.end() ? nullptr : &e->second, true))
+            return;
+        intra_sent_epoch_[mate] = meet_epoch_;
+    }
+    const auto last = intra_last_sent_.find(mate);
+    if (last != intra_last_sent_.end() && t - last->second < o_.intra_batch_period_s)
+        return;
+    auto b = std::make_shared<KfPoseBatchMsg>();
+    b->robot = id_;
+    b->seq = ++intra_seq_;
+    for (const auto& [id, P] : pending) b->poses.emplace_back(id, P);
+    InFlight fl;
+    fl.seq = b->seq;
+    fl.sent = t;
+    fl.poses.swap(pending);  // the table for this teammate is cleared
+    if (!o_.intra_at_meetings)  // ack/resend only without meetings (at meetings: sent once, no resend)
+        intra_inflight_[mate] = std::move(fl);
+    intra_last_sent_[mate] = t;
+    const auto bytes = kfPoseBatchBytes(*b);
+    Json::Value v;
+    v["event"] = "intra_batch_sent";
+    v["mate"] = mate;
+    v["seq"] = Json::UInt64(b->seq);
+    v["n"] = Json::UInt64(b->poses.size());
+    v["bytes"] = Json::UInt64(bytes);
+    intraEvent(v, t);
+    outbox_.send(mate, "kf_pose", bytes, t, b);
+}
+
+void RobotMerge::meetState(bool gather, std::uint64_t epoch, double t)
+{
+    if (!o_.intra || (gather == gather_ && epoch == meet_epoch_))
+        return;
+    const bool ended = gather_ && (!gather || epoch != meet_epoch_);
+    if (ended && o_.intra_at_meetings) {  // the meeting is over: unacked batches wait for the next one
+        for (auto f = intra_inflight_.begin(); f != intra_inflight_.end();) {
+            auto& pending = intra_pending_[f->first];
+            for (const auto& [id, P] : f->second.poses) pending.emplace(id, P);  // newer pending poses stay
+            Json::Value v;
+            v["event"] = "intra_batch_unacked";
+            v["mate"] = f->first;
+            v["seq"] = Json::UInt64(f->second.seq);
+            v["n"] = Json::UInt64(f->second.poses.size());
+            intraEvent(v, t);
+            f = intra_inflight_.erase(f);
+        }
+    }
+    gather_ = gather;
+    meet_epoch_ = epoch;
+    Json::Value v;
+    v["event"] = "intra_meet_state";
+    v["gather"] = gather;
+    intraEvent(v, t);
+}
+
+void RobotMerge::intraEvent(Json::Value v, double t)
+{
+    v["robot"] = id_;
+    v["meet_epoch"] = Json::UInt64(meet_epoch_);
+    v["gather"] = gather_;
+    v["stamp"] = t;
+    worker_->note(v, t);
 }
 
 void RobotMerge::scanAnswered(const std::string& owner, const std::vector<Eigen::Vector3f>* pts, bool timeout)

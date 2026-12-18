@@ -213,6 +213,12 @@ public:
     };
     LoopVerdict addInterRobotLoop(const InterRobotLoop& loop);
 
+    // Intra-robot loop closing moved keyframes of `robot` (this robot or a teammate; fusion name): keyframe index ->
+    // new pose in that robot's frame. Every inter-robot loop with one of them is recomputed and the frame transform of
+    // each robot involved is estimated again (PCM + fit; that pair's earlier estimates are replaced). Returns the
+    // robots re-estimated. Keyframes not in any loop are ignored.
+    std::vector<std::string> updateKeyframePoses(const std::string& robot, const std::map<int, Pose6D>& poses);
+
     // Adds this robot's own estimate of its frame in robot `other`'s frame (T_other_this), made outside MapFusion's
     // retrieval/registration (e.g. a Commerge++ join, already verified by its clique): it enters the frame-transform
     // graph as the estimates of verified loops do (no PCM), the odom -> map transform is updated and the estimate is

@@ -20,6 +20,11 @@
   <!-- robot-frame graph Betweens: constant (default: variance 1, every estimate so far) | marginal (latest estimate
        per pair and source, with the marginal covariance of its fit; sent with the shared estimate) -->
   <arg name="robot_graph_noise" default="$(optenv SKID_ROBOT_GRAPH_NOISE constant)"/>
+  <!-- SKID_INTRA_LOOP=on|off (default off = the behaviour before): intra-robot loop closing (skid_intra node:
+       InLiER candidates + SOLiD's LoopCloser, GICP + iSAM2) on the robots in SKID_INTRA_ROBOTS (comma list, default
+       all); skid_merge sends this robot's keyframes with the correction and re-sends the moved ones as pose batches at
+       meetings (SKID_INTRA_AT_MEETINGS=on, default; off = whenever the link is up). Needs -DSKID_BUILD_INTRA_NODE=ON. -->
+  <arg name="intra" default="$(eval optenv('SKID_INTRA_LOOP', 'off') == 'on' and (optenv('SKID_INTRA_ROBOTS', '') == '' or arg('robot') in optenv('SKID_INTRA_ROBOTS', '').split(',')))"/>
 
   <node pkg="skid_slam" type="skid_slam_skidMerge" name="skid_merge" ns="$(arg robot)" output="log" required="false">
     <param name="robot" value="$(arg robot)"/>
@@ -47,5 +52,20 @@
     <param name="loop_rot_sigma_rad" value="0.01"/>
     <param name="loop_trans_sigma_m" value="0.3"/>
     <param name="robot_graph_noise" value="$(arg robot_graph_noise)"/>
+    <param name="intra" value="$(arg intra)"/>
+    <param name="intra_at_meetings" value="$(eval optenv('SKID_INTRA_AT_MEETINGS', 'on') == 'on')"/>
+  </node>
+
+  <node if="$(arg intra)" pkg="skid_slam" type="skid_slam_skidIntra" name="skid_intra" ns="$(arg robot)" output="log"
+        required="false">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="descriptor" value="$(optenv SKID_INTRA_DESCRIPTOR inlier)"/>
+    <param name="log_dir" value="$(arg log_dir)/skid_intra"/>
+    <!-- ZyEzh4 kfdump replay (core/tools/intra/intra_sweep.py): InLiER's default BEAM 0.30, SOLiD's LoopCloser GICP
+         fitness 0.3 and SOLiD's exclude_recent 50, plus LIO-SAM-style odometry radius 10 m -->
+    <param name="min_score" value="0.30"/>
+    <param name="exclude_recent" value="50"/>
+    <param name="max_loop_dist" value="10.0"/>
+    <param name="icp_max_fitness" value="0.3"/>
   </node>
 </launch>
