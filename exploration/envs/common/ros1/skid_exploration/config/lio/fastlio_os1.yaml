@@ -1,6 +1,10 @@
 # FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1) for the Gazebo os1 model. One set per sensor type, never per run.
 # Input = /<robot>/fastlio/points + /<robot>/fastlio/imu, the fastlio_cloud_filter output (offline: prep.py, the same
 # filter), already in the level LiDAR/IMU frame, so the LiDAR-IMU extrinsic is identity (lio_imu.urdf.xacro co-locates the IMU with that frame).
+# Checked 2026-12-18 against the sim models: the IMU sensor sits on the <robot>/velodyne link at pose 0 and reports in
+# that frame (Scout/ANYmal: official_scout_os1_64.urdf.xacro l.82-96; drone: lio_imu.urdf.xacro l.6-12 via drone.urdf.xacro
+# l.113-114); the cloud reaches FAST-LIO in that frame (fastlio_cloud_filter output_frame <robot>/velodyne, robot.launch
+# l.189; the drone's upside-down Mid-360 optical frame, drone.urdf.xacro l.97-103, rotated back by mount_roll_rad pi, l.187).
 # lidar_type 4 (MARSIM handler): PointXYZI, every point at the scan stamp (Gazebo ray sensors capture a scan at one
 # simulated instant; there is no per-point time to de-skew with).
 common:
