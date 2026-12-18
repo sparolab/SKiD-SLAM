@@ -55,6 +55,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import art_nav_core as core   # noqa: E402
 
 
+class _NoValidGoal(Exception):
+    """ART's ~valid_goal found no valid pose: no plan call (SKID_ART_GOAL_FIX)."""
+
+
 def rpy_of(q):
     roll = math.atan2(2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))
     pitch = math.asin(max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x))))
@@ -177,6 +181,12 @@ class Adapter:
         self.map_path_pub = rospy.Publisher(ns + '/planner_adapter/path', Path, queue_size=2, latch=True)
         self.map_pub = rospy.Publisher('art_planner/elevation_map', GridMap, queue_size=1)
         self.plan_srv = rospy.ServiceProxy('art_planner/plan', GetPlan)
+        # SKID_ART_GOAL_FIX (default off = the behaviour before): before each plan, ART's own goal test
+        # (~valid_goal, art_planner.patch) on the target; the nearest valid pose within valid_goal_radius_m is
+        # planned to, none at all is reported at once (core.NO_VALID_GOAL)
+        self.goal_fix = bool(gp('~art_goal_fix', False))
+        self.valid_goal_radius = float(gp('~valid_goal_radius_m', 1.5))
+        self.valid_srv = rospy.ServiceProxy('art_planner/valid_goal', GetPlan) if self.goal_fix else None
         # SKID_ART_TARE_RESET=on: while the goal is UNREACHABLE, ask the exploration planner for a new waypoint (TARE's
         # own reset_waypoint input), on entering the state and then every tare_reset_period_s. Empty topic: never.
         reset_topic = gp('~tare_reset_topic', '')
@@ -288,6 +298,20 @@ class Adapter:
         self.map_pub.publish(out)
         with self.lock:
             self.grid, self.seen, self.grid_stamp, self.map_counts = grid, seen, rospy.get_time(), counts
+
+    def ask_valid_goal(self, x, y, target, ground, heading):
+        """ART's ~valid_goal for a target (SKID_ART_GOAL_FIX): ((x, y) or None, 'valid' | 'none' | 'unavailable').
+        Unavailable (no service, an error): the plan goes on as before."""
+        goal = self.pose_msg(target[0], target[1], ground, 0.0, 0.0, heading, rospy.Time(0))
+        try:
+            self.valid_srv.wait_for_service(timeout=1.0)
+            answer = self.valid_srv(goal, goal, self.valid_goal_radius).plan
+        except (rospy.ServiceException, rospy.ROSException):
+            return None, 'unavailable'
+        if answer.poses:
+            p = answer.poses[0].pose.position
+            return (p.x, p.y), 'valid'
+        return None, 'none' if answer.header.frame_id.startswith('status:') else 'unavailable'
 
     # ---------------------------------------------------------------- output
     def dump_refusal(self, t, goal_id, target):
@@ -471,7 +495,18 @@ class Adapter:
         self.target_pub.publish(point)
         t0 = rospy.get_time()
         ok, reason, points, path = False, 'no_solution', None, None
+        valid_check = None
+        if self.goal_fix:
+            answer, valid_check = self.ask_valid_goal(x, y, target, ground, heading)
+            if valid_check == 'valid':
+                moved = core.valid_goal_target(target, (x, y), answer)
+                if moved is not None and math.hypot(moved[0] - target[0], moved[1] - target[1]) > 1e-3:
+                    target = moved
+                    heading = math.atan2(target[1] - y, target[0] - x)
+                    goal = self.pose_msg(target[0], target[1], ground, 0.0, 0.0, heading, rospy.Time(0))
         try:
+            if valid_check == 'none':
+                raise _NoValidGoal()
             self.plan_srv.wait_for_service(timeout=1.0)
             answer = self.plan_srv(start, goal, 0.0)
             path = answer.plan
@@ -487,6 +522,8 @@ class Adapter:
             self.planner_failures += 1
             rospy.logerr_throttle(5.0, 'art adapter: the plan service failed (art_planner died?); %d such calls' %
                                   self.planner_failures)
+        except _NoValidGoal:
+            reason = core.NO_VALID_GOAL
         except rospy.ROSException:
             reason = 'no_service'
         now = rospy.Time.now()
@@ -503,6 +540,12 @@ class Adapter:
                    refused=self.nav.reason if ok and not accepted else None,
                    start_tilt_deg=[round(math.degrees(roll), 1), round(math.degrees(pitch), 1)],
                    map=dict(self.map_counts))
+        if valid_check is not None:
+            row['valid_goal'] = valid_check
+            if valid_check == 'valid' and not ok and reason == 'invalid_goal':
+                # ART's goal test passed and its plan then refused the same goal: the two parts of ART disagree
+                self.event('adapter_valid_art_refused', goal_id=request['goal_id'], target=[round(v, 3) for v in target],
+                           start=[round(x, 3), round(y, 3), round(ground, 3)], heading=round(heading, 3))
         if not ok and reason in core.REFUSED and self.refusal_dir and self.refusal_limit(t1):
             row['refusal_dump'] = self.dump_refusal(t1, request['goal_id'], target)
         if accepted:

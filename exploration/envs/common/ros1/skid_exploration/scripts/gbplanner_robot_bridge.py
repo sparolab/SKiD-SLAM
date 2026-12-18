@@ -228,7 +228,7 @@ def way_back_applies(art, robots):
     return bool(art) or robots == 'all'
 
 
-GOAL_REFUSALS = ('invalid_goal', 'no_solution', 'no_known_ground', 'cross_slope')
+GOAL_REFUSALS = ('invalid_goal', 'no_solution', 'no_known_ground', 'cross_slope', 'no_valid_goal')
 
 
 def stuck_numbers(status):

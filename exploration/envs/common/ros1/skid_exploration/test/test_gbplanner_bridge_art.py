@@ -407,3 +407,7 @@ def test_refused_goal_reported_while_a_stuck_place_is_closed_with_the_goal_fix()
     assert bridge.refused_goal_rectangle(status, (3.904, -0.421, 0.004), pose, 0.35, 1.1) == (None, 'closed_place_active')
     corners, why = bridge.refused_goal_rectangle(status, (3.904, -0.421, 0.004), pose, 0.35, 1.1, while_closed=True)
     assert why is None and corners is not None and len(corners) == 4
+
+
+def test_no_valid_goal_is_a_goal_refusal():
+    assert 'no_valid_goal' in bridge.GOAL_REFUSALS

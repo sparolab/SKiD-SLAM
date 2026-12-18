@@ -558,6 +558,18 @@ class Config:
 
 
 REFUSED = ('invalid_goal', 'unknown', 'empty_path')   # answers that say: not this target
+# SKID_ART_GOAL_FIX: ART's ~valid_goal (art_planner.patch, Planner::nearestValidGoal: its own body box and feet test,
+# without planning) found no valid pose within valid_goal_radius_m of the target
+NO_VALID_GOAL = 'no_valid_goal'
+
+
+def valid_goal_target(target, robot, answer):
+    """The target to plan to after ART's ~valid_goal answered (SKID_ART_GOAL_FIX): answer is the valid pose
+    (x, y) or None. Returns (x, y) or None (no valid goal). The valid pose may lie beside the target; it is used
+    as it is (ART tests the goal there and plans to it)."""
+    if answer is None:
+        return None
+    return (float(answer[0]), float(answer[1]))
 
 
 class Plan:
@@ -792,6 +804,11 @@ class Navigator:
                 self._failed(t, 'late', back=request['back'])
             return False
         path = polyline(points) if ok and points is not None else np.zeros((0, 2))
+        if not ok and reason == NO_VALID_GOAL:
+            # SKID_ART_GOAL_FIX: ART's own goal test found no valid pose within valid_goal_radius_m of the target
+            # (nor of the goal): no nearer target on the line helps either; UNREACHABLE after min_fails rounds.
+            self._failed(t, NO_VALID_GOAL, exhausted=True)
+            return False
         if not ok or len(path) < 2:
             self._failed(t, reason if not ok else 'empty_path', back=request['back'],
                          far=request.get('refused', request['back']) <= 0.0)
@@ -909,6 +926,8 @@ class Navigator:
     def unreachable(self, t):
         if self.no_path_since is None or self.plan_current(t):
             return False
+        if self.reason == NO_VALID_GOAL:
+            return self.fails >= self.cfg.min_fails      # ART said so itself: report at once
         limit = self.cfg.no_solution_s if self.reason == 'no_solution' else self.cfg.unreachable_s
         return t - self.no_path_since >= limit and self.fails >= self.cfg.min_fails
 

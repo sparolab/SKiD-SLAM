@@ -99,6 +99,10 @@
     <!-- logging only: the map round each refused target, at most one per this many sim s, into
          <log_dir>/art_refusals/ (0 = none, the behaviour before) -->
     <param name="refusal_dump_period_s" value="$(optenv SKID_ART_REFUSAL_DUMP_S 10.0)"/>
+    <!-- SKID_ART_GOAL_FIX=on|off (default off = the behaviour before): before each plan, ART's own goal test
+         (~valid_goal) on the target; the nearest valid pose within valid_goal_radius_m is planned to, none is
+         reported at once (art_nav_core.NO_VALID_GOAL) -->
+    <param name="art_goal_fix" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
     <param name="robot" value="$(arg robot)"/>
     <param name="map_frame" value="$(arg map_frame)"/>
     <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>

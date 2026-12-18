@@ -951,3 +951,41 @@ def test_rate_limit():
     r = core.RateLimit(10.0)
     assert r(0.0) and not r(5.0) and r(10.0) and not r(19.9) and r(20.0)
     assert not core.RateLimit(0.0)(0.0)
+
+
+# ---------------------------------------------------------------- SKID_ART_GOAL_FIX
+def test_no_valid_goal_is_unreachable_after_min_fails_rounds_not_after_unreachable_s():
+    """ART's own goal test (~valid_goal) found no valid pose near the target: reported after min_fails rounds
+    (plan_period_s apart), where invalid_goal answers back off 0.5 m at a time for unreachable_s (run 9H8WLh: 25
+    refusals in 20 s before UNREACHABLE)."""
+    def run(reason):
+        n, g = nav(unreachable_s=8.0, plan_period_s=1.0, retry_period_s=3.0, min_fails=2), flat()
+        robot, t, calls = (0.0, 0.0), 0.0, 0
+        while t < 12.0:
+            n.set_goal(t, (1.5, 0.0, 0.0))
+            r = n.request(t, robot, g)
+            if r is not None:
+                calls += 1
+                n.result(t + 0.1, r, False, reason=reason)
+            n.update(t)
+            if n.state(t, robot)[0] == 'UNREACHABLE':
+                return t, calls
+            t += 0.1
+        return None, calls
+    t_fix, calls_fix = run(core.NO_VALID_GOAL)
+    t_old, calls_old = run('invalid_goal')
+    assert t_fix is not None and t_fix <= 1.5 and calls_fix == 2
+    assert t_old is not None and t_old >= 8.0 and calls_old > calls_fix
+
+
+def test_no_valid_goal_does_not_back_off():
+    n, g = nav(plan_period_s=1.0), flat()
+    n.set_goal(0.0, (3.0, 0.0, 0.0))
+    r = n.request(0.0, (0.0, 0.0), g)
+    n.result(0.1, r, False, reason=core.NO_VALID_GOAL)
+    assert n.back == 0.0 and n.reason == core.NO_VALID_GOAL
+
+
+def test_valid_goal_target():
+    assert core.valid_goal_target((3.9, -0.42), (3.29, -1.69), None) is None
+    assert core.valid_goal_target((3.9, -0.42), (3.29, -1.69), (3.6, -0.9)) == (3.6, -0.9)

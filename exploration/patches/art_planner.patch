@@ -57,7 +57,7 @@ index 24c7d9c..91ab8d8 100644
        double       foothold_margin{0.0};
        double       foothold_margin_max_hole_size{0.0};
 diff --git a/art_planner/include/art_planner/planner.h b/art_planner/include/art_planner/planner.h
-index 603f8c7..5a095a8 100644
+index 603f8c7..815c9de 100644
 --- a/art_planner/include/art_planner/planner.h
 +++ b/art_planner/include/art_planner/planner.h
 @@ -11,6 +11,7 @@
@@ -78,13 +78,21 @@ index 603f8c7..5a095a8 100644
    std::shared_ptr<Map> map_;
    mutable std::mutex map_mutex_;
  
-@@ -68,6 +72,12 @@ public:
+@@ -68,6 +72,20 @@ public:
                       const ob::ScopedState<>& goal);
  
    og::PathGeometric getSolutionPath(const bool& simplify = false) const;
 +
 +  // skid (logging only): the goal check of the last plan() that ended INVALID_GOAL (goal_check.h); empty before.
 +  const std::string& lastGoalCheckLine() const { return last_goal_check_; }
++
++  // skid (SKID_ART_GOAL_FIX): ART's own goal test, without planning. The goal is put on the elevation map as plan()
++  // does (height, roll, pitch) and tested with the planner's StateValidityChecker (body box and feet). Within
++  // goal_radius, rings every step metres are tested as GoalStateRegion samples a plan's goal (x, y move; height and
++  // attitude stay): a valid pose there returns the goal itself (plan() accepts it). Beyond, up to radius, rings of
++  // new goals put on the map; ring poses on the robot's side first. Returns true and the pose in `out`; false (and
++  // the goal check line in lastGoalCheckLine()) when none is valid or there is no map.
++  bool nearestValidGoal(const ob::ScopedState<>& goal, double radius, double step, ob::ScopedState<>& out);
 +
 +private:
 +  std::string last_goal_check_;
@@ -455,10 +463,18 @@ index ba34bef..497d779 100644
      const auto size = map->getSize();
      map->get(params_->planner.traversability_layer) =
 diff --git a/art_planner/src/planner.cpp b/art_planner/src/planner.cpp
-index 6c780b1..00853ce 100644
+index 6c780b1..347f632 100644
 --- a/art_planner/src/planner.cpp
 +++ b/art_planner/src/planner.cpp
-@@ -126,6 +126,12 @@ Planner::Planner(const ParamsConstPtr& params)
+@@ -1,5 +1,7 @@
+ #include "art_planner/planner.h"
+ 
++#include <cmath>
++
+ #include <ompl/geometric/planners/rrt/RRTstar.h>
+ #include <ompl/geometric/planners/rrt/InformedRRTstar.h>
+ #include <ompl/geometric/planners/rrt/RRTsharp.h>
+@@ -126,6 +128,12 @@ Planner::Planner(const ParamsConstPtr& params)
    checker_->setMap(map_);
    ss_->setStateValidityChecker(checker_);
  
@@ -471,7 +487,7 @@ index 6c780b1..00853ce 100644
    // Set objective.
    ss_->setOptimizationObjective(getObjective(si, params_));
  }
-@@ -157,9 +163,19 @@ void Planner::setMap(std::unique_ptr<grid_map::GridMap>&& map) {
+@@ -157,9 +165,19 @@ void Planner::setMap(std::unique_ptr<grid_map::GridMap>&& map) {
  
    std::lock_guard<std::mutex> lock(map_mutex_);
  
@@ -491,7 +507,7 @@ index 6c780b1..00853ce 100644
  }
  
  
-@@ -174,6 +190,10 @@ void Planner::setStartAndGoal(const ob::ScopedState<>& start,
+@@ -174,6 +192,10 @@ void Planner::setStartAndGoal(const ob::ScopedState<>& start,
    start_state.setThreshold(params_->planner.start_goal_search.start_radius);
    start_state.setMaxNumSamples(params_->planner.start_goal_search.n_iter);
    start_state.sampleGoal(start_valid.get());
@@ -502,7 +518,7 @@ index 6c780b1..00853ce 100644
  
    ss_->setStartState(start_valid);
  
-@@ -251,6 +271,17 @@ PlannerStatus Planner::plan(const ob::ScopedState<>& start,
+@@ -251,6 +273,17 @@ PlannerStatus Planner::plan(const ob::ScopedState<>& start,
      return PlannerStatus::NOT_SOLVED;
    }
  
@@ -520,6 +536,82 @@ index 6c780b1..00853ce 100644
    switch (ob::PlannerStatus::StatusType(solved)) {
      case ob::PlannerStatus::INVALID_START: return PlannerStatus::INVALID_START;
      case ob::PlannerStatus::INVALID_GOAL: return PlannerStatus::INVALID_GOAL;
+@@ -296,3 +329,75 @@ og::PathGeometric Planner::getSolutionPath(const bool& simplify) const {
+   }
+   return path;
+ }
++
++
++
++bool Planner::nearestValidGoal(const ob::ScopedState<>& goal, double radius, double step, ob::ScopedState<>& out) {
++  std::lock_guard<std::mutex> lock(map_mutex_);
++  if (!checker_->hasMap()) {
++    last_goal_check_ = "art_goal_check_failed no map";
++    return false;
++  }
++  ob::ScopedState<> g(goal);
++  auto gp = g->as<StateType>();
++  if (!space_->satisfiesBounds(g.get())) {
++    space_->enforceBounds(g.get());
++  }
++  const double x0 = gp->getX(), y0 = gp->getY(), yaw = getYawFromSO3(gp->rotation());
++  const auto on_map = [&](double x, double y) {
++    // the goal's height, roll and pitch from the elevation map, as plan() puts a goal there
++    gp->setX(x);
++    gp->setY(y);
++    if (!map_->isInside(grid_map::Position(x, y))) {
++      return false;
++    }
++    double xyzrpy[6] = {x, y, 0.0, 0.0, 0.0, yaw};
++    map_->get3DPoseFrom2D(xyzrpy);
++    gp->setZ(xyzrpy[2]);
++    setSO3FromRPY(gp->rotation(), xyzrpy + 3);
++    return true;
++  };
++  const double goal_radius = params_->planner.start_goal_search.goal_radius;
++  // Ring angles nearest the robot's side first: the goal's yaw points from the robot to the goal, so yaw + pi
++  // points back to the robot; then alternately either side of it.
++  const auto angle = [&](int k) { return yaw + M_PI + ((k % 2) ? 1.0 : -1.0) * ((k + 1) / 2) * M_PI / 8.0; };
++  if (on_map(x0, y0)) {
++    const ob::ScopedState<> centre(g);
++    if (checker_->isValid(g.get())) {
++      out = centre;
++      return true;
++    }
++    // Within goal_radius as ART's GoalStateRegion::sampleGoal (goal.cpp) samples a plan's goal: x and y move, the
++    // centre's height and attitude stay. A valid pose there: plan() accepts the goal itself, which is returned.
++    if (step > 0.0) {
++      for (double r = step; r <= goal_radius + 1e-9; r += step) {
++        for (int k = 0; k < 16; ++k) {
++          gp->setX(x0 + r*std::cos(angle(k)));
++          gp->setY(y0 + r*std::sin(angle(k)));
++          if (checker_->isValid(g.get())) {
++            out = centre;
++            return true;
++          }
++        }
++      }
++    }
++  }
++  // Beyond goal_radius: a new goal, put on the map as plan() puts it (its own centre is then valid).
++  if (step > 0.0) {
++    for (double r = goal_radius + step; r <= radius + 1e-9; r += step) {
++      for (int k = 0; k < 16; ++k) {
++        if (on_map(x0 + r*std::cos(angle(k)), y0 + r*std::sin(angle(k))) && checker_->isValid(g.get())) {
++          out = g;
++          return true;
++        }
++      }
++    }
++  }
++  try {
++    on_map(x0, y0);
++    last_goal_check_ = goalCheckLine(checker_->checkGoal(g.get(), params_->planner.start_goal_search.goal_radius));
++  } catch (const std::exception& e) {
++    last_goal_check_ = std::string("art_goal_check_failed ") + e.what();
++  }
++  return false;
++}
 diff --git a/art_planner/src/planners/lazy_prm_star_min_update.cpp b/art_planner/src/planners/lazy_prm_star_min_update.cpp
 index d6f816f..554c7a1 100644
 --- a/art_planner/src/planners/lazy_prm_star_min_update.cpp
@@ -886,6 +978,31 @@ index 9b60f2f..f731bca 100644
      art_planner_msgs
      geometry_msgs
      grid_map_msgs
+diff --git a/art_planner_ros/include/art_planner_ros/planner_ros.h b/art_planner_ros/include/art_planner_ros/planner_ros.h
+index 93ce6d9..ba20729 100644
+--- a/art_planner_ros/include/art_planner_ros/planner_ros.h
++++ b/art_planner_ros/include/art_planner_ros/planner_ros.h
+@@ -34,6 +34,7 @@ class PlannerRos : protected Planner {
+ 
+   ros::Subscriber map_sub_;
+   ros::ServiceServer plan_srv_;
++  ros::ServiceServer valid_goal_srv_;   // skid: ~valid_goal (SKID_ART_GOAL_FIX)
+   ros::ServiceClient cost_srv_client_;
+   ros::ServiceClient cost_no_update_srv_client_;
+   std::unique_ptr<PlanningActionServer> plan_act_srv_;
+@@ -92,6 +93,12 @@ class PlannerRos : protected Planner {
+   bool getPlanService(nav_msgs::GetPlanRequest& req,
+                       nav_msgs::GetPlanResponse& res);
+ 
++  // skid (SKID_ART_GOAL_FIX): the nearest pose to req.goal within req.tolerance m that ART accepts as a goal
++  // (Planner::nearestValidGoal, 0.1 m rings), without planning. Answer: plan.poses = [that pose], or none and
++  // plan.header.frame_id "status:INVALID_GOAL" (the goal check line is logged as for a plan).
++  bool getValidGoalService(nav_msgs::GetPlanRequest& req,
++                           nav_msgs::GetPlanResponse& res);
++
+   bool planPath(const ob::ScopedState<>& start,
+                 const ob::ScopedState<>& goal,
+                 nav_msgs::Path &path_out);
 diff --git a/art_planner_ros/package.xml b/art_planner_ros/package.xml
 index 072a4f7..c052b59 100644
 --- a/art_planner_ros/package.xml
@@ -900,7 +1017,7 @@ index 072a4f7..c052b59 100644
    <depend>geometry_msgs</depend>
    <depend>grid_map_msgs</depend>
 diff --git a/art_planner_ros/src/planner_ros.cpp b/art_planner_ros/src/planner_ros.cpp
-index c724e0f..5abf499 100644
+index c724e0f..3e52819 100644
 --- a/art_planner_ros/src/planner_ros.cpp
 +++ b/art_planner_ros/src/planner_ros.cpp
 @@ -4,7 +4,9 @@
@@ -948,8 +1065,11 @@ index c724e0f..5abf499 100644
    ob::PlannerData dat(ss_->getSpaceInformation());
    ss_->getPlanner()->as<PRMMotionCost>()->getPlannerData(dat, get_invalid);
  
-@@ -268,6 +289,12 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -266,8 +287,15 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+   map_pub_ = nh_.advertise<grid_map_msgs::GridMap>("map", 1, true);
+   timer_pub_ = nh_.advertise<std_msgs::Float64>("planning_time", 1);
    plan_srv_ = nh_.advertiseService("plan", &PlannerRos::getPlanService, this);
++  valid_goal_srv_ = nh_.advertiseService("valid_goal", &PlannerRos::getValidGoalService, this);
  
    // Cost service handling.
 +#ifndef ART_PLANNER_MOTION_COST
@@ -961,7 +1081,7 @@ index c724e0f..5abf499 100644
    if (params_->planner.name == "prm_motion_cost") {
      // Wait for services.
      cost_srv_client_ = nh_.serviceClient<art_planner_motion_cost::costQuery>("cost_query");
-@@ -316,6 +343,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -316,6 +344,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
                                                      std::make_unique<MotionCostObjective::MotionCostFunc>(
                                                           std::bind(cost_func, std::placeholders::_1, std::placeholders::_2, cost_no_update_srv_client_))));
    }
@@ -969,6 +1089,38 @@ index c724e0f..5abf499 100644
  }
  
  
+@@ -391,3 +420,31 @@ PlannerStatus PlannerRos::updateMapAndPlanFromCurrentRobotPose(const ob::ScopedS
+ 
+   return result;
+ }
++
++
++
++bool PlannerRos::getValidGoalService(nav_msgs::GetPlanRequest& req,
++                                     nav_msgs::GetPlanResponse& res) {
++  if (!transformRosPoseToMapFrame(req.goal, req.goal)) {
++    ROS_WARN("Could not transform goal pose to map frame. Assuming it's already map.");
++  }
++  updateMap();
++  const ob::ScopedState<> goal = converter_.poseRosToOmpl(req.goal);
++  ob::ScopedState<> valid(goal);
++  res.plan.header.stamp = ros::Time::now();
++  if (nearestValidGoal(goal, std::max(0.0f, req.tolerance), 0.1, valid)) {
++    og::PathGeometric one(ss_->getSpaceInformation());
++    one.append(valid.get());
++    res.plan = converter_.pathOmplToRos(one);
++    res.plan.header.frame_id = planning_map_info_.header.frame_id;
++    res.plan.header.stamp = ros::Time::now();
++  } else {
++    static const bool log_goal_check = nh_.param("log_goal_check", false);
++    if (log_goal_check && !lastGoalCheckLine().empty()) {
++      ROS_WARN_STREAM(lastGoalCheckLine());
++    }
++    res.plan.poses.clear();
++    res.plan.header.frame_id = "status:INVALID_GOAL";
++  }
++  return true;
++}
 diff --git a/art_planner_ros/src/utils.cpp b/art_planner_ros/src/utils.cpp
 index a0dd9f7..11f2819 100644
 --- a/art_planner_ros/src/utils.cpp
