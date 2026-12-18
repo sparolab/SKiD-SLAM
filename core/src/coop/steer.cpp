@@ -158,6 +158,9 @@ SteerOutput Steer::step(const SteerInput& in)
             nav_new = 0;            // refusals before (or at) the assignment are not this region's
             best_seen_ = in.seen_m3;
             unmatched_logged_ = false;
+            unmatched_plans_ = 0;
+            unmatched_plan_t_ = -std::numeric_limits<double>::infinity();
+            unmatched_after_logged_ = false;
             ref_way_ = in.way_m;
             deadline_ = std::isfinite(in.way_m)
                             ? in.now + in.way_m / std::max(0.05, in.speed_mps) + P_.no_progress_s
@@ -177,12 +180,25 @@ SteerOutput Steer::step(const SteerInput& in)
             giveBack("done");
             return o;
         }
-        if (!in.matched) {
+        if (in.matched) {
+            unmatched_plans_ = 0;  // consumed_confirm_plans: a plan with the region starts the count again
+            unmatched_after_logged_ = false;
+        } else {
             if (in.plan_t > t_assigned_) {  // a plan made after the assignment has nothing there
-                giveBack("consumed");
-                return o;
-            }
-            if (!unmatched_logged_) {       // the plan predates the assignment: check again at the next plan
+                if (in.plan_t > unmatched_plan_t_) {  // each plan counts once
+                    unmatched_plan_t_ = in.plan_t;
+                    ++unmatched_plans_;
+                }
+                if (unmatched_plans_ >= std::max(1, P_.consumed_confirm_plans)) {
+                    giveBack("consumed");
+                    return o;
+                }
+                // consumed_confirm_plans > 1: not yet; logged at the first such plan of a run
+                if (unmatched_plans_ == 1 && in.plan_t == unmatched_plan_t_ && !unmatched_after_logged_) {
+                    unmatched_after_logged_ = true;
+                    o.events.push_back("unmatched_after_assignment");
+                }
+            } else if (!unmatched_logged_) {  // the plan predates the assignment: check again at the next plan
                 unmatched_logged_ = true;
                 o.events.push_back("unmatched");
             }

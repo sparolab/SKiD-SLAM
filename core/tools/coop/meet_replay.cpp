@@ -186,6 +186,9 @@ int main(int argc, char** argv)
     P.meet_timebox = on("SKID_MEET_TIMEBOX");
     P.meet_refill = on("SKID_MEET_REFILL");
     P.meet_window = on("SKID_MEET_WINDOW");
+    // coop-fixes switches, as the launch sets them (defaults off = as before)
+    if (const char* e = std::getenv("SKID_COOP_AIR_BAND")) P.air_band_top_m = std::string(e) == "on" ? 5.0 : 0.0;
+    if (const char* e = std::getenv("SKID_COOP_CONSUMED_CONFIRM")) P.consumed_confirm_plans = std::string(e) == "on" ? 3 : 1;
     if (argc > 5) P.max_gap_s = std::atof(argv[5]);
     const double duration = argc > 6 ? std::atof(argv[6]) : 900.0;
     const double threshold = argc > 7 ? std::atof(argv[7]) : -70.0;

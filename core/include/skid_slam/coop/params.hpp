@@ -83,6 +83,13 @@ struct Params
     //     a plan made before it does not decide (logged "unmatched", checked again at the next plan);
     //   while unmatched the target is the agreed centre itself.
     bool agreed_region = false;
+    // consumed-confirm fix, default 1 = off (SKID_COOP_CONSUMED_CONFIRM=on sets 3): with agreed_region, "consumed"
+    // needs this many plans in a row, all made after the assignment, without a region within match_radius_m of the agreed
+    // centre; a plan that has one starts the count again. A region drops out of a plan when its way is infinite, not
+    // only when it is mapped, and the ways flicker between 5 s plans (run 11 CfQlOr: robot1's way to P planned / none
+    // at 311.6 / 316.6 / 326.6 / 331.6 / 336.6 s; robot1 gave back robot2:2:4 as consumed after 4.0 s, one plan, with
+    // 74.75 of 5181.95 m3 seen). 1: one such plan decides (the behaviour before).
+    int consumed_confirm_plans = 1;
     // idle round, default off (SKID_COOP_IDLE_ROUND): rounds start only on join, give-back, a teammate's newer round
     // or parting from a meeting, so a robot that came out of a round with an empty bundle waits for a teammate's
     // event while its map grows. With the option it starts a round itself: no assignment for 2 x start_after_s (the
@@ -140,6 +147,13 @@ struct Params
     SlopeFit terrain_fit;              // set from the ANYmal's config (readRobotConfig: fit); default none
     double pad_m = 24.0;               // the map grid reaches this far beyond the known cells
     double band_cells = 3;             // columns are judged on this many cells above the ground cell
+    // air band fix, default 0 = off (SKID_COOP_AIR_BAND=on sets 5.0, the aerial bridge's max_agl): a drone's column
+    // is passable when any cell from the band's second cell up to this height above the column's ground is known free
+    // (not a surface); off: the band's 2nd-3rd cells (about 1.6-3.2 m above the ground) must be known and hold no
+    // surface. With the band alone, walls, hedges and slopes the drone flies over close it in: run 11 CfQlOr robot3,
+    // rounds 5 and 6 (627.61, 677.40 s) planned 0 regions and no way to P (replay at 627.6 s: 1,995 of 21,909
+    // passable path nodes within 60 m reached, 18,116 at 620 s).
+    double air_band_top_m = 0.0;
     double terrain_radius_m = 12.0;    // own scan points used for terrain up to this range
     double body_clear_m = 1.1;         // scan points this close (xy) to a robot are the robot itself
     double ray_step_deg = 2.5;         // angular spacing of the gain rays (offline); the planners' 5 deg undercounts

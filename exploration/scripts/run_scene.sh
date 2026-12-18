@@ -330,6 +330,13 @@
 #                            the robot bids on no region whose centre is within R of it for 300 s (default off = as
 #                            before). R = the region's extent (its farthest frontier cell from its centre) + margin
 # SKID_COOP_UNREACHABLE_MARGIN_M=<m>  that margin, a number >= 0 (default 0.45: the ANYmal C's footprint half-length)
+# SKID_COOP_CONSUMED_CONFIRM=on|off  coop steer with SKID_COOP_AGREED_REGION: an agreed region is given back as
+#                            "consumed" only after 3 plans in a row (made after the assignment) without it (default off
+#                            = as before: one such plan; a region whose way drops out of one 5 s plan was given back)
+# SKID_COOP_AIR_BAND=on|off  coop regions on a drone: a column is passable when any cell up to SKID_DRONE_MAX_AGL
+#                            (5.0 m, the aerial bridge's max_agl) above its ground is known free (default off = as
+#                            before: the 1.6-3.2 m band must be known and hold no surface, so hedges and slopes the
+#                            drone flies over can wall it in)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -764,6 +771,14 @@ case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
 esac
 if [[ ${SKID_COOP_UNREACHABLE_MARGIN_M:=0.45} =~ ^[0-9]+([.][0-9]+)?$ ]]; then export SKID_COOP_UNREACHABLE_MARGIN_M
 else echo 'SKID_COOP_UNREACHABLE_MARGIN_M must be a number >= 0 (metres).' >&2; exit 2; fi
+case "${SKID_COOP_CONSUMED_CONFIRM:=off}" in
+  on|off) export SKID_COOP_CONSUMED_CONFIRM ;;
+  *) echo 'SKID_COOP_CONSUMED_CONFIRM must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_AIR_BAND:=off}" in
+  on|off) export SKID_COOP_AIR_BAND ;;
+  *) echo 'SKID_COOP_AIR_BAND must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;
   *) echo 'SKID_RVIZ_STYLE must be clean or classic.' >&2; exit 2 ;;

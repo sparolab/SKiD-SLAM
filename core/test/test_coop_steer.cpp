@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -820,4 +821,112 @@ TEST(CoopSteerNavFeed, PlannerNoPathTime)
     EXPECT_NEAR(f.noPathS(755.9), 25.2, 1e-9);
     f.plannerStatus(755.98, true);
     EXPECT_EQ(f.noPathS(760), 0.0);
+}
+
+// ---- SKID_COOP_CONSUMED_CONFIRM (Params::consumed_confirm_plans) ------------------------------------------------
+// Run 11 CfQlOr, robot1 and robot2:2:4 (coop_cbba_robot1.jsonl): assigned 311.80 s, centre (-5.20, 54.80), way 21.95 m,
+// gain 5181.95 m3, speed 0.48; robot1's 5 s plans at 310.81 (before the assignment, had it: matched_offset 0.00) and
+// 315.81 (no region within 15 m: give_back:consumed at 315.81, held 4.0 s, seen 74.75 m3). Its way to P (0.5 m from
+// the centre) was planned / none at 311.6 / 316.6 / 326.6 / 331.6 / 336.6 s: the way drops out of single plans.
+namespace {
+Params run11Params(int confirm)
+{
+    Params P;  // run 11: SKID_COOP_KEEP, SKID_COOP_WAY_PROGRESS, SKID_COOP_AGREED_REGION on
+    P.keep_while_progressing = true;
+    P.way_progress = true;
+    P.agreed_region = true;
+    P.consumed_confirm_plans = confirm;
+    return P;
+}
+SteerInput r11In(double now, bool matched, double plan_t, double x = -10.20, double y = 32.98)
+{
+    SteerInput in = freeIn(now, matched ? 21.95 : std::numeric_limits<double>::infinity(), matched ? 5181.95 : 0.0,
+                           "robot2:2:4");
+    in.pos = {x, y};
+    in.region = {-5.20, 54.80};
+    in.ahead = {-8.0, 40.0};
+    in.speed_mps = 0.48;
+    in.matched = matched;
+    in.plan_t = plan_t;
+    in.agreed_gain_m3 = 5181.95;
+    in.seen_m3 = 74.75;
+    return in;
+}
+// ticks every 0.2 s from the assignment to `until`; plans every 5 s from 310.81; `has_region(plan_t)` says whether
+// that plan had the region. Returns "<give_back reason>@<t>" or "".
+std::string run11Replay(int confirm, double until, bool (*has_region)(double))
+{
+    Steer s(run11Params(confirm));
+    for (int k = 0;; ++k) {
+        const double t = 311.81 + 0.2 * k;  // the node's 0.2 s tick, in step with the plans
+        if (t > until) break;
+        const double plan_t = 310.81 + 5.0 * std::floor((t - 310.81) / 5.0 + 1e-6);
+        const double f = (t - 311.81) / 60.0;  // driving towards the centre at about the logged pace
+        SteerOutput o = s.step(r11In(t, has_region(plan_t), plan_t, -10.20 + 5.0 * f, 32.98 + 21.8 * f));
+        if (o.give_back) {
+            char b[64];
+            std::snprintf(b, sizeof b, "%s@%.2f", o.reason.c_str(), t);
+            return b;
+        }
+    }
+    return "";
+}
+bool onlyFirstPlan(double plan_t) { return plan_t < 311.0; }  // run 11: the 315.81 plan lost it
+bool flicker(double plan_t) { return int(std::lround((plan_t - 310.81) / 5.0)) % 2 == 0; }  // every other plan
+bool lostFor(double plan_t) { return plan_t < 311.0 || plan_t > 324.0; }          // 315.81, 320.81 lost; back at 325.81
+}  // namespace
+
+TEST(CoopSteer, ConsumedConfirmOffReproducesRun11FourSecondGiveBack)
+{
+    EXPECT_EQ(run11Replay(1, 340.0, onlyFirstPlan), "consumed@315.81");
+}
+
+TEST(CoopSteer, ConsumedConfirmOnKeepsTheRegionAcrossOneLostPlan)
+{
+    EXPECT_EQ(run11Replay(3, 345.0, flicker), "") << "a plan with the region starts the count again";
+    EXPECT_EQ(run11Replay(3, 345.0, lostFor), "") << "two plans without it, then it is back";
+}
+
+TEST(CoopSteer, ConsumedConfirmOnGivesBackAfterThreePlansInARow)
+{
+    // lost from the 315.81 plan on: 315.81, 320.81, 325.81 -> consumed at the first tick that sees the 325.81 plan
+    EXPECT_EQ(run11Replay(3, 345.0, onlyFirstPlan), "consumed@325.81");
+}
+
+TEST(CoopSteer, ConsumedConfirmOnCountsEachPlanOnceAndWaitsForPlansAfterTheAssignment)
+{
+    Steer s(run11Params(3));
+    SteerOutput o = s.step(r11In(311.81, false, 310.81));  // the plan predates the assignment: never counted
+    EXPECT_FALSE(o.give_back);
+    EXPECT_TRUE(has(o, "unmatched"));
+    for (int i = 0; i < 20; ++i) {  // many ticks, one plan after the assignment
+        o = s.step(r11In(315.81 + 0.2 * i, false, 315.81));
+        EXPECT_FALSE(o.give_back);
+        if (i == 0) EXPECT_TRUE(has(o, "unmatched_after_assignment"));
+        else EXPECT_FALSE(has(o, "unmatched_after_assignment"));
+        ASSERT_TRUE(o.target);
+        EXPECT_DOUBLE_EQ(o.target_xy.x(), -5.20) << "while unmatched: the agreed centre";
+    }
+    o = s.step(r11In(320.9, false, 320.81));
+    EXPECT_FALSE(o.give_back) << "two plans";
+    o = s.step(r11In(325.9, false, 325.81));
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "consumed");
+}
+
+TEST(CoopSteer, ConsumedConfirmOnNoProgressStillApplies)
+{
+    // the confirm count never holds a lost region for long: a robot standing with no way to it gives it back as
+    // no_progress after no_progress_s (60 s), as before the switch (and before the way_progress deadline 417.54 s)
+    Steer s(run11Params(1000));
+    std::string why;
+    double at = 0;
+    for (int k = 0; k < 1500; ++k) {
+        const double t = 311.81 + 0.2 * k;
+        const double plan_t = 310.81 + 5.0 * std::floor((t - 310.81) / 5.0 + 1e-6);
+        SteerOutput o = s.step(r11In(t, plan_t < 311.0, plan_t));  // standing, region lost
+        if (o.give_back) { why = o.reason; at = t; break; }
+    }
+    EXPECT_EQ(why, "no_progress");
+    EXPECT_NEAR(at, 311.81 + 60.0, 0.3);
 }

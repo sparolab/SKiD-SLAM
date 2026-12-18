@@ -81,6 +81,15 @@
          ~unreachable_block_s) -->
     <param name="unreachable_giveback" value="$(eval optenv('SKID_COOP_UNREACHABLE_GIVEBACK', 'off') == 'on')"/>
     <param name="unreachable_margin_m" value="$(optenv SKID_COOP_UNREACHABLE_MARGIN_M 0.45)"/>
+    <!-- SKID_COOP_CONSUMED_CONFIRM=on|off (default off): with SKID_COOP_AGREED_REGION, "consumed" needs 3 plans in a row
+         made after the assignment without the agreed region (a way that drops out for one 5 s plan no longer gives the
+         region back; coop/params.hpp consumed_confirm_plans); off: one such plan decides -->
+    <param name="consumed_confirm_plans" value="$(eval 3 if optenv('SKID_COOP_CONSUMED_CONFIRM', 'off') == 'on' else 1)"/>
+    <!-- SKID_COOP_AIR_BAND=on|off (default off): a drone's column counts as passable when any cell up to
+         SKID_DRONE_MAX_AGL (5.0 m, the aerial bridge's max_agl) above its ground is known free, so hedges, walls and
+         slopes it flies over no longer wall it in (coop/params.hpp air_band_top_m); off: the 1.6-3.2 m band must be
+         known and free; ground robots unchanged -->
+    <param name="air_band_top_m" value="$(eval float(optenv('SKID_DRONE_MAX_AGL', '5.0')) if optenv('SKID_COOP_AIR_BAND', 'off') == 'on' else 0.0)"/>
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): hold the agreed region itself (arrival = straight distance to its
          centre, done / consumed instead of re-matching; coop/params.hpp), and publish coop/assigned so the planner
          bridge restarts the planner on a new assignment -->
