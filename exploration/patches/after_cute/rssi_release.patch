@@ -1,0 +1,201 @@
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 4e2af2d..2835b97 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -490,7 +490,7 @@ class Rrg {
+   // Start of a local step: the cue this step uses and the progress watchdog.
+   void rssiPrepare();
+   bool rssiTargetFresh(double now) const {
+-    return rssi_target_set_ && now - rssi_target_stamp_ <= 30.0 && now >= rssi_target_stamp_ - 1.0;
++    return rssi_guidance::TargetFresh(rssi_target_set_, rssi_target_stamp_, now);
+   }
+   ros::Subscriber rssi_target_sub_;
+   rssi_guidance::Cue rssi_guide_;      // the cue of this step: rssi_cue_ or the bearing to the target
+@@ -624,6 +624,11 @@ class Rrg {
+   bool coopAnchorExempt(const StateVec& state);
+   bool rssi_whole_team_ = false;       // the option
+   bool rssi_whole_team_on_ = false;    // newest rssi_post_join_guidance
++  // PlanningParams/rssi_release_fix (rssi_guidance::OnPostJoinGuidance): at the release drop the estimate and the cue,
++  // and ask the bridge (gbplanner/rssi_release_abort) to restart the planner if its path was forced by the RSSI stage.
++  bool rssi_release_fix_ = false;
++  double rssi_release_stamp_ = -1;
++  ros::Publisher rssi_release_abort_pub_;
+   bool coop_anchor_scope_ = false;     // inside the local step's team evaluation (the exemption applies only there)
+   int rssi_whole_team_gain_exempt_ = 0, rssi_whole_team_mine_exempt_ = 0;   // this step, for the status line
+   ros::Subscriber rssi_whole_team_sub_;
+diff --git a/gbplanner/include/gbplanner/rssi_guidance.h b/gbplanner/include/gbplanner/rssi_guidance.h
+index 56ff5aa..34e70cd 100644
+--- a/gbplanner/include/gbplanner/rssi_guidance.h
++++ b/gbplanner/include/gbplanner/rssi_guidance.h
+@@ -281,4 +281,31 @@ inline double FrontierFactor(double dx, double dy, const Cue& cue, double signal
+   return 1. + std::max(0., std::min(1., lambda)) * std::min(1., signal) * cosine;
+ }
+ 
++// The anchor estimate (rssi_target) holds this long after its stamp (Rrg::rssiTargetFresh).
++inline bool TargetFresh(bool set, double stamp, double now, double max_age_s = 30.0) {
++  return set && now - stamp <= max_age_s && now >= stamp - 1.0;
++}
++
++// Whole-team release (PlanningParams/rssi_release_fix, SKID_RSSI_RELEASE_FIX; default false = the behaviour before).
++// The inlet ends the post-join guidance when the whole-team hold releases (rssi_post_join_guidance true -> false): it
++// stops the cue and the relayed target. Before, the planner kept the last anchor estimate for its 30 s and an RSSI
++// global path it was on, and the coop step waited behind them (final run GY0ilI, drone: 75 s from the assignment to
++// its first coop step). With the fix, on that edge the planner drops the estimate and the cue, and asks the bridge to
++// restart it when the path under way is one the RSSI stage forced. Only the true -> false edge counts, and only with
++// the whole-team rendezvous on.
++struct ReleaseAction {
++  bool clear_target = false, clear_cue = false, abort_path = false;
++};
++inline ReleaseAction OnPostJoinGuidance(bool fix, bool whole_team, bool was_on, bool now_on, bool forced_path) {
++  ReleaseAction a;
++  if (!fix || !whole_team || !was_on || now_on) return a;
++  a.clear_target = a.clear_cue = true;
++  a.abort_path = forced_path;
++  return a;
++}
++// After the release a target or cue measured before it (in flight, or resent) does not arm the stage again.
++inline bool StaleAfterRelease(bool fix, double release_stamp, double msg_stamp) {
++  return fix && release_stamp >= 0 && msg_stamp <= release_stamp;
++}
++
+ }  // namespace rssi_guidance
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 4fc30b5..4846b77 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -4107,6 +4107,7 @@ bool Rrg::loadParams(bool shared_params) {
+     if (rssi_revisit_window_s_ < 0) rssi_revisit_window_s_ = 20.0 * step / speed;
+   }
+   if (!ros::param::get(rssi_ns + "/rssi_whole_team", rssi_whole_team_)) rssi_whole_team_ = false;
++  if (!ros::param::get(rssi_ns + "/rssi_release_fix", rssi_release_fix_)) rssi_release_fix_ = false;
+   // Turn cost of a local path (turn_cost.h). The heading mode follows the robot: aerial = free (its flight backend
+   // chooses the heading); ground = reversible while its path follower drives both ways (pathFollower/twoWayDrive),
+   // else it turns to face the path.
+@@ -4187,6 +4188,10 @@ bool Rrg::loadParams(bool shared_params) {
+     std::string topic;
+     if (!ros::param::get(rssi_ns + "/rssi_whole_team_topic", topic) || topic.empty()) topic = "rssi_post_join_guidance";
+     rssi_whole_team_sub_ = nh_.subscribe(topic, 2, &Rrg::rssiWholeTeamCallback, this);
++    if (rssi_release_fix_) {
++      rssi_release_abort_pub_ = nh_.advertise<std_msgs::String>("gbplanner/rssi_release_abort", 2);
++      ROS_INFO("[Rrg] whole-team release fix: estimate and cue dropped at the release, a forced RSSI path aborted");
++    }
+     ROS_INFO("[Rrg] whole-team rendezvous: anchor side exempt from the coop rules while %s is true%s",
+              rssi_whole_team_sub_.getTopic().c_str(), coop_enable_ ? "" : " (inactive: coop_enable is false)");
+   }
+@@ -9865,11 +9870,13 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
+ void Rrg::rssiCueCallback(const geometry_msgs::Vector3Stamped& msg) {
+   // (x, y): direction of growing signal scaled by its confidence, z: progress reference [m], stamp: time of
+   // the RF measurement. A message that is not a usable cue (zero vector) withdraws the cue.
++  if (rssi_guidance::StaleAfterRelease(rssi_release_fix_, rssi_release_stamp_, msg.header.stamp.toSec())) return;
+   rssi_cue_ = rssi_guidance::MakeCue(msg.vector.x, msg.vector.y, msg.vector.z, msg.header.stamp.toSec());
+ }
+ 
+ void Rrg::rssiTargetCallback(const geometry_msgs::PointStamped& msg) {
+   if (!std::isfinite(msg.point.x) || !std::isfinite(msg.point.y) || !std::isfinite(msg.point.z)) return;
++  if (rssi_guidance::StaleAfterRelease(rssi_release_fix_, rssi_release_stamp_, msg.header.stamp.toSec())) return;
+   rssi_target_x_ = msg.point.x; rssi_target_y_ = msg.point.y;
+   rssi_target_spread_ = std::max(0.0, msg.point.z);
+   rssi_target_stamp_ = msg.header.stamp.toSec();
+@@ -10423,7 +10430,31 @@ void Rrg::coopBeginGlobal(const std::vector<Vertex*>& frontiers) {
+ void Rrg::rssiWholeTeamCallback(const std_msgs::Bool& msg) {
+   if (msg.data != rssi_whole_team_on_)
+     ROS_INFO("[Rrg] whole-team rendezvous: post-join guidance %s", msg.data ? "on" : "off");
++  const bool was_on = rssi_whole_team_on_;
+   rssi_whole_team_on_ = msg.data;
++  // rssi_release_fix: the release ends the RSSI stage here too (rssi_guidance::OnPostJoinGuidance)
++  const rssi_guidance::ReleaseAction a =
++      rssi_guidance::OnPostJoinGuidance(rssi_release_fix_, rssi_whole_team_, was_on, msg.data, rssi_forced_now_);
++  if (!a.clear_target && !a.clear_cue) return;
++  const double now = ros::Time::now().toSec();
++  const bool had_target = rssiTargetFresh(now), had_cue = rssi_cue_.valid;
++  rssi_release_stamp_ = now;
++  if (a.clear_target) {
++    rssi_target_set_ = false;
++    rssi_target_best_ = -1;
++    rssi_force_global_ = false;
++  }
++  if (a.clear_cue) rssi_cue_ = rssi_guidance::Cue{};
++  char text[240];
++  std::snprintf(text, sizeof(text),
++                "{\"event\":\"rssi_release\",\"stamp_s\":%.2f,\"had_target\":%d,\"had_cue\":%d,"
++                "\"abort_path\":%d}", now, had_target ? 1 : 0, had_cue ? 1 : 0, a.abort_path ? 1 : 0);
++  std_msgs::String out;
++  out.data = text;
++  if (coop_enable_) coop_status_pub_.publish(out);
++  if (a.abort_path && !rssi_release_abort_pub_.getTopic().empty()) rssi_release_abort_pub_.publish(out);
++  ROS_WARN("[Rrg] whole-team release: RSSI estimate and cue dropped%s",
++           a.abort_path ? ", restart asked (the path under way was forced by the RSSI stage)" : "");
+ }
+ 
+ bool Rrg::coopAnchorExempt(const StateVec& state) {
+diff --git a/gbplanner/test/test_rssi_guidance.cpp b/gbplanner/test/test_rssi_guidance.cpp
+index 81604e6..7d2004f 100644
+--- a/gbplanner/test/test_rssi_guidance.cpp
++++ b/gbplanner/test/test_rssi_guidance.cpp
+@@ -255,3 +255,66 @@ TEST(RssiGuidance, WholeTeamOffIsTheSelectionBefore) {
+     ASSERT_EQ(a.toward_overrides, 0);
+   }
+ }
++
++// Whole-team release fix (rssi_release_fix). The planner's state as Rrg keeps it: the anchor estimate and the cue.
++namespace {
++struct PlannerSide {
++  bool target_set = true;
++  double target_stamp = 266.1;
++  Cue cue = MakeCue(.7, .7, 3., 266.0);
++  double release_stamp = -1;
++  void Apply(const ReleaseAction& a, double now) {
++    if (a.clear_target || a.clear_cue) release_stamp = now;
++    if (a.clear_target) target_set = false;
++    if (a.clear_cue) cue = Cue{};
++  }
++};
++}  // namespace
++
++// 1. The release edge (on -> off, whole-team) drops the estimate and the cue: the estimate is no longer fresh.
++TEST(RssiRelease, EdgeClearsTargetAndCue) {
++  PlannerSide p;
++  ASSERT_TRUE(TargetFresh(p.target_set, p.target_stamp, 267.0));
++  const ReleaseAction a = OnPostJoinGuidance(true, true, true, false, false);
++  EXPECT_TRUE(a.clear_target);
++  EXPECT_TRUE(a.clear_cue);
++  p.Apply(a, 266.2);
++  EXPECT_FALSE(TargetFresh(p.target_set, p.target_stamp, 267.0));
++  EXPECT_FALSE(p.cue.valid);
++  EXPECT_EQ(Signal(p.cue, 267.0, 5.0), 0.);
++}
++
++// 2. The path is aborted only when the one under way was forced by the RSSI stage.
++TEST(RssiRelease, AbortOnlyAForcedPath) {
++  EXPECT_TRUE(OnPostJoinGuidance(true, true, true, false, true).abort_path);
++  EXPECT_FALSE(OnPostJoinGuidance(true, true, true, false, false).abort_path);
++}
++
++// 3. Any other transition changes nothing.
++TEST(RssiRelease, OtherTransitionsNoOp) {
++  for (const auto& t : {std::make_pair(false, true), std::make_pair(true, true), std::make_pair(false, false)}) {
++    const ReleaseAction a = OnPostJoinGuidance(true, true, t.first, t.second, true);
++    EXPECT_FALSE(a.clear_target || a.clear_cue || a.abort_path) << t.first << "->" << t.second;
++  }
++}
++
++// 4. Without the whole-team rendezvous, or with the fix off, nothing changes (the behaviour before).
++TEST(RssiRelease, OffOrNotWholeTeamUnchanged) {
++  for (const bool fix : {false, true})
++    for (const bool whole_team : {false, true}) {
++      if (fix && whole_team) continue;
++      const ReleaseAction a = OnPostJoinGuidance(fix, whole_team, true, false, true);
++      EXPECT_FALSE(a.clear_target || a.clear_cue || a.abort_path) << fix << whole_team;
++    }
++  EXPECT_FALSE(StaleAfterRelease(false, 266.2, 266.1));   // fix off: every message counts, as before
++}
++
++// 5. A target (or cue) measured before the release does not arm the stage again; a later one does.
++TEST(RssiRelease, LateMessageDoesNotRearm) {
++  PlannerSide p;
++  p.Apply(OnPostJoinGuidance(true, true, true, false, false), 266.2);
++  EXPECT_TRUE(StaleAfterRelease(true, p.release_stamp, 266.098));   // the GY0ilI drone's last relayed estimate
++  EXPECT_TRUE(StaleAfterRelease(true, p.release_stamp, 266.2));
++  EXPECT_FALSE(StaleAfterRelease(true, p.release_stamp, 271.1));
++  EXPECT_FALSE(StaleAfterRelease(true, -1, 100.0));                 // no release yet
++}

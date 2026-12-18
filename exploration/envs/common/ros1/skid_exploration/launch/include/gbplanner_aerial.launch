@@ -83,6 +83,10 @@
     <!-- SKID_COOP_ROUTE_GATE=on (default off): the coop target step is gated and chosen by route length on the graph
          (route + straight remainder <= 2 x straight distance) instead of a straight-line closer vertex. -->
     <param if="$(eval optenv('SKID_COOP_ROUTE_GATE', 'off') == 'on')" name="PlanningParams/coop_route_gate" value="true"/>
+    <!-- SKID_COOP_GATE_FALLBACK=on (default off): when the gate refuses the coop target and the planner takes its own
+         global step, that step goes to the stored frontier nearest the target by route + straight remainder
+         (coop_gate_fallback.patch); log gate_refused_fallback on gbplanner/coop/status -->
+    <param if="$(eval optenv('SKID_COOP_GATE_FALLBACK', 'off') == 'on')" name="PlanningParams/coop_gate_fallback" value="true"/>
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), $(arg z_min)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg z_max)]</rosparam>
@@ -162,6 +166,9 @@
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
          coop_assign_restart.py), so the next path heads for the new region at once -->
     <param name="restart_on_coop_assign" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
+    <!-- SKID_RSSI_RELEASE_FIX=on|off (default off): restart the planner when GBPlanner asks for it at the whole-team
+         release (gbplanner/rssi_release_abort: its path under way was forced by the RSSI stage) -->
+    <param name="restart_on_rssi_release" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
     <param name="wait_for_start" value="$(arg wait_for_start)"/>
     <param name="log_dir" value="$(arg log_dir)"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>

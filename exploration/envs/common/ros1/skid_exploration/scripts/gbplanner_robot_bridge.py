@@ -662,6 +662,12 @@ class Bridge:
         self.coop_restart = CoopAssignRestart() if rospy.get_param('~restart_on_coop_assign', False) else None
         if self.coop_restart is not None:
             rospy.Subscriber(ns + '/coop/assigned', String, self.on_coop_assigned, queue_size=5)
+        # SKID_RSSI_RELEASE_FIX: GBPlanner asks for a restart at the whole-team release when its path under way was
+        # forced by the RSSI stage (gbplanner/rssi_release_abort, patches/after_cute/rssi_release.patch)
+        self.rssi_release_restart = (CoopAssignRestart() if rospy.get_param('~restart_on_rssi_release', False)
+                                     else None)
+        if self.rssi_release_restart is not None:
+            rospy.Subscriber('gbplanner/rssi_release_abort', String, self.on_rssi_release_abort, queue_size=2)
         self.feedback_pub = None
         if self.verification is not None:
             self.feedback_pub = rospy.Publisher(ns + '/merge_verification/feedback', String, queue_size=5)
@@ -715,6 +721,10 @@ class Bridge:
     def on_coop_assigned(self, msg):
         with self.lock:
             self.coop_restart.assigned(msg.data)
+
+    def on_rssi_release_abort(self, msg):
+        with self.lock:
+            self.rssi_release_restart.assigned(msg.data)   # the JSON line carries its stamp: every request is new
 
     def on_retreat(self, msg):
         self.retreat = (msg.point.x, msg.point.y, msg.point.z, rospy.Time.now())
@@ -960,6 +970,20 @@ class Bridge:
                 due = self.coop_restart.due(now.to_sec(), blocked)
             if due:
                 self.event('coop_assigned_restart', key=self.coop_restart.last_key)
+                if self.rssi_release_restart is not None:
+                    self.rssi_release_restart.pending = False   # this restart serves the release too
+                self.restart_planner()
+                return
+        if self.rssi_release_restart is not None:
+            retreat = self.retreat
+            with self.lock:
+                blocked = self.arrival_hold or (self.verification is not None and self.verification.active) or (
+                    retreat is not None and (now - retreat[3]).to_sec() <= 1.0)
+                due = self.rssi_release_restart.due(now.to_sec(), blocked)
+            if due:
+                self.event('rssi_release_restart', request=self.rssi_release_restart.last_key)
+                if self.coop_restart is not None:
+                    self.coop_restart.pending = False
                 self.restart_planner()
                 return
         # RSSI arrival: the return to the arrival point replaces the planner's path, as TARE's own waypoint does.

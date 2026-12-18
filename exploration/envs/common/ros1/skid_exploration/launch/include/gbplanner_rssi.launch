@@ -34,6 +34,8 @@
   <!-- SKID_WHOLE_TEAM_RENDEZVOUS: as in gbplanner.launch -->
   <param name="$(arg planner_node)/PlanningParams/rssi_whole_team" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
   <param name="$(arg planner_node)/PlanningParams/rssi_whole_team_topic" value="/$(arg robot)/rssi_post_join_guidance"/>
+  <!-- SKID_RSSI_RELEASE_FIX: as in gbplanner.launch -->
+  <param name="$(arg planner_node)/PlanningParams/rssi_release_fix" type="bool" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
 
   <node pkg="skid_rendezvous" type="rssi_planner_inlet_node" name="rssi_planner_inlet"
         output="screen" required="true">
