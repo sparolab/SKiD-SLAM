@@ -182,6 +182,11 @@ class WayBack:
         if self.back_m > 0.0 and self.waiting is None and self.target is None:
             self.waiting = [t, pose[0], pose[1], False]
 
+    def force(self, t, pose):
+        """Start the way back with the next step(), as after_s at the place would (F6, refusal_loop)."""
+        if self.back_m > 0.0 and self.target is None:
+            self.waiting = [t - max(self.after_s, self.no_path_s) - 1.0, pose[0], pose[1], True]
+
     def path_arrived(self, length_m):
         """A path from the planner (PCI answers a stop with a path of length 0: that is none)."""
         if length_m < 0.5:
@@ -234,6 +239,14 @@ class WayBack:
         del self.track[index + 1:]
         self.count += 1
         return self.target, 'start'
+
+
+def refusal_loop(now_s, moved_s, refused_s, stall_s):
+    """SKID_ANYMAL_NAV_FIX (F6): True when ART has refused waypoints (the last at refused_s) and the robot has not
+    moved 0.3 m (the stall watchdog's motion) for stall_s since moved_s. Each refusal asks the planner again and its
+    new path counted as activity, so the stall watchdog never fired in such a loop (9H8WLh 136-240 s: eight
+    refusals, 104 s without motion, ended by chance). The caller starts the way back."""
+    return moved_s is not None and refused_s is not None and refused_s >= moved_s and now_s - moved_s > stall_s
 
 
 def way_back_applies(art, robots):
@@ -526,6 +539,7 @@ class Bridge:
         self.refused_while_closed = bool(gp('~report_refused_while_closed', False))
         # SKID_ANYMAL_NAV_FIX (default false = the behaviour before; ANYmal C with ART only): GoalCommit (F1)
         self.nav_fix = bool(gp('~anymal_nav_fix', False))
+        self.moved_at = None        # nav_fix (F6): the last motion of 0.3 m (or a hold)
         self.commit = GoalCommit(float(gp('~commit_speed_mps', 0.232)), float(gp('~commit_turn_rate', 0.299)),
                                  float(gp('~commit_extra_s', 10.0)), float(gp('~commit_reach_m', 0.35)),
                                  float(gp('~commit_same_m', 0.3))) if self.nav_fix else None
@@ -1056,7 +1070,17 @@ class Bridge:
         # Motion counts as activity for the stall watchdog.
         if self.motion_ref is None or math.hypot(pose[0] - self.motion_ref[0], pose[1] - self.motion_ref[1]) > 0.3:
             self.motion_ref = pose
-            self.last_activity = now
+            self.last_activity = self.moved_at = now
+        if self.nav_fix:
+            if held_since is not None or self.moved_at is None:
+                self.moved_at = now
+            elif refusal_loop(now.to_sec(), self.moved_at.to_sec(),
+                              None if self.art_restart is None else self.art_restart.to_sec(), self.stall_s) and \
+                    self.way_back.target is None:
+                self.event('refusal_loop', idle_s=round((now - self.moved_at).to_sec(), 1),
+                           pose=[round(v, 3) for v in pose])
+                self.moved_at = now
+                self.way_back.force(now.to_sec(), pose)
         if self.last_activity is not None and (now - self.last_activity).to_sec() > self.stall_s:
             self.event('stalled', idle_s=round((now - self.last_activity).to_sec(), 1), path_seq=seq)
             self.last_activity = now

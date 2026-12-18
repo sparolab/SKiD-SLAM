@@ -152,3 +152,27 @@ def test_short_track_takes_the_farthest_point_left_with_the_nav_fix():
         w.record((x, 0.0))
     w.asked_again(0.0, (0.6, 0.0))
     assert w.step(10.5, (0.6, 0.0)) == (None, 'no_track')      # nothing leave_m (1 m) away: as before
+
+
+def test_refusal_loop_starts_the_way_back_after_stall_s_without_motion():
+    """SKID_ANYMAL_NAV_FIX (F6): run 9H8WLh, motion last at 136 s, refusals at 156-232 s; with stall_s 40 the
+    loop is found at 176.x s (the first refusal after the motion counts) and the way back starts at once."""
+    assert not bridge.refusal_loop(170.0, 136.0, 156.4, 40.0)
+    assert bridge.refusal_loop(176.5, 136.0, 156.4, 40.0)
+    assert not bridge.refusal_loop(176.5, 136.0, None, 40.0)          # no refusal: the stall watchdog's case
+    assert not bridge.refusal_loop(176.5, 136.0, 120.0, 40.0)         # refused before it moved: not this loop
+    w = bridge.WayBack(3.0, 30.0, 60.0, 10.0, short_track=True)
+    for x in (0.0, 0.5, 1.0, 1.5, 2.0):
+        w.record((x, 0.0))
+    w.force(176.5, (2.0, 0.0))
+    target, event = w.step(176.6, (2.0, 0.0))
+    assert event == 'start' and target == (0.0, 0.0)
+    off = bridge.WayBack(0.0, 30.0, 60.0, 10.0)                          # way back off: force does nothing
+    off.force(1.0, (0.0, 0.0))
+    assert off.step(1.1, (0.0, 0.0)) == (None, None)
+
+
+def test_the_switch_sets_the_short_track_way_back(monkeypatch):
+    assert not _bridge(monkeypatch, {'~art_navigation': True}).way_back.short_track
+    b = _bridge(monkeypatch, {'~art_navigation': True, '~anymal_nav_fix': True})
+    assert b.way_back.short_track and b.nav_fix and b.moved_at is None
