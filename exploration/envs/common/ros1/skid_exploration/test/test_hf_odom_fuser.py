@@ -217,3 +217,57 @@ def test_without_the_gate_a_preinit_anchor_offsets_the_output():
     f = hf.HfFuser()
     assert _run_with_preinit(f, gate_at=3.0) > 0.3
     assert f.hf_before_init == 0 and f.jumps >= 1
+
+
+def _run_with_restart(f, gated, drift=None):
+    """HF runs 0-4 s, crashes (no states 4-8 s), is respawned and comes back in a NEW world frame W' (8 s on), first
+    with pre-initialisation states at the base->imu offset (8-9 s), then real states. Returns the worst output error
+    against the drift-free truth and the largest step between consecutive outputs beyond FAST-LIO's own step."""
+    T_HFW2 = T_of([3.0, -1.0, 0.2], [0.0, 0.0, 1.1]) @ T_HFW_WORLD   # the respawned HF's world
+    bad = T_of([0.25, 0.0, 0.45], [0.0, 0.0, 0.0])
+    truth = lambda t: hf.inv_T(T_WORLD_C) @ true_pose(t)
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, drift)))
+    worst, step, prev = 0.0, 0.0, None
+    for k in range(1, 160):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        if t_h < 4.0 or t_h >= 9.0:
+            W = T_HFW_WORLD if t_h < 4.0 else T_HFW2
+            if gated and f.ready_ns is None:
+                f.set_ready(ns(t_h))
+            f.add_hf(ns(t_h), *pq(W @ true_pose(t_h)))
+        elif t_h >= 8.0:
+            f.add_hf(ns(t_h), *pq(bad))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s, drift)))
+        T = hf.make_T(out[1], out[2])
+        worst = max(worst, float(np.linalg.norm((hf.inv_T(T) @ truth(t_s))[:3, 3])))
+        if prev is not None:
+            own = hf.inv_T(fastlio(t_s - 0.1, drift)) @ fastlio(t_s, drift)
+            step = max(step, float(np.linalg.norm((hf.inv_T(prev @ own) @ T)[:3, 3])))
+        prev = T
+    return worst, step
+
+
+def test_respawn_reanchors_the_new_hf_world_without_a_jump():
+    """SKID_HF_RESPAWN=on (restart_gap_s > 0) with the init gate: the restart is detected, pre-init states of the new
+    HF are ignored, and A is re-anchored so the output neither jumps nor leaves the truth."""
+    f = hf.HfFuser(require_init=True, restart_gap_s=3.0)
+    worst, step = _run_with_restart(f, gated=True)
+    assert f.restarts == 1 and f.jumps == 0
+    assert worst < 1e-3 and step < 1e-3
+
+
+def test_respawn_keeps_the_drift_correction_across_the_restart():
+    """With FAST-LIO drifting, HF's correction is held over the outage and continues from it after the restart."""
+    drift = lambda t: T_of([0.05 * t, 0.0, 0.0], [0.0, 0.0, 0.0])
+    f = hf.HfFuser(require_init=True, restart_gap_s=3.0)
+    worst, step = _run_with_restart(f, gated=True, drift=drift)
+    assert f.restarts == 1 and f.jumps == 0
+    # the outage (4-9 s) adds FAST-LIO's drift over ~5 s (0.25 m); no step at the restart
+    assert worst < 0.3 and step < 0.06
+
+
+def test_without_respawn_a_new_hf_world_jumps():
+    """Old behaviour (restart_gap_s = 0): the new HF world is taken in the old anchor, so the output jumps."""
+    f = hf.HfFuser(require_init=True)
+    worst, step = _run_with_restart(f, gated=True)
+    assert f.restarts == 0 and f.jumps >= 1 and worst > 1.0

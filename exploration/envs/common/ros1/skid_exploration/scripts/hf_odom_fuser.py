@@ -80,7 +80,7 @@ def _finite_pose(position, quaternion_xyzw):
 class HfFuser:
     """FAST-LIO poses (scan stamps) + HF real-time smoother poses (state stamps) -> HF-corrected poses at scan stamps."""
 
-    def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2, require_init=False):
+    def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2, require_init=False, restart_gap_s=0.0):
         self.history_ns = int(history_s * 1e9)
         self.jump_m = float(jump_m)
         self.jump_rad = float(jump_rad)
@@ -96,6 +96,15 @@ class HfFuser:
         self.jumps = 0              # Corr updates beyond jump_m / jump_rad from the previous Corr
         self.ready_ns = None if require_init else -1   # HF counts as initialised from this stamp on (see set_ready)
         self.hf_before_init = 0     # HF states ignored because HF was not initialised yet
+        # SKID_HF_RESPAWN: HF is respawned after a crash and starts again in a NEW world frame W'. An HF stamp gap above
+        # restart_gap_s (> 0) marks a restart: pending states are dropped, the init gate (require_init) waits for HF's
+        # next first smoother state, the last Corr is held meanwhile (FAST-LIO relative motion), and at the first state
+        # after it A is re-anchored as A' = Corr_held * T_C_B(t_k) * T_W'_I(t_k)^-1, so Corr continues without a jump.
+        self.require_init = bool(require_init)
+        self.restart_gap_ns = int(float(restart_gap_s) * 1e9)
+        self.last_hf_ns = None      # newest HF stamp received (gated or not)
+        self.reanchor = False
+        self.restarts = 0
 
     # FAST-LIO at time t (ns) by interpolation between bracketing poses; None if t is outside the buffer
     def fastlio_at(self, t_ns):
@@ -128,6 +137,9 @@ class HfFuser:
             return
         if self.A is None:
             self.A = T_C_B @ inv_T(T_W_I)
+        elif self.reanchor:
+            self.A = self.corr @ T_C_B @ inv_T(T_W_I)
+        self.reanchor = False
         corr = self.A @ T_W_I @ inv_T(T_C_B)
         d = inv_T(self.corr) @ corr
         if np.linalg.norm(d[:3, 3]) > self.jump_m or rot_angle(d[:3, :3]) > self.jump_rad:
@@ -148,6 +160,11 @@ class HfFuser:
             self.hf_dropped_bad += 1
             return
         t_ns = int(t_ns)
+        if (self.restart_gap_ns > 0 and self.last_hf_ns is not None and self.A is not None
+                and t_ns - self.last_hf_ns > self.restart_gap_ns):
+            self.restart()
+        if self.last_hf_ns is None or t_ns > self.last_hf_ns:
+            self.last_hf_ns = t_ns
         if self.ready_ns is None or t_ns < self.ready_ns:
             self.hf_before_init += 1
             return
@@ -158,6 +175,14 @@ class HfFuser:
             self._use_hf(t_ns, T)
         else:
             self.pending.append((t_ns, T))
+
+    def restart(self):
+        """HF restarted (SKID_HF_RESPAWN): hold Corr, re-gate, re-anchor A at the next used state."""
+        self.restarts += 1
+        self.pending.clear()
+        self.reanchor = True
+        if self.require_init:
+            self.ready_ns = None
 
     def add_fastlio(self, t_ns, position, quaternion_xyzw):
         """One FAST-LIO pose (scan stamp). Returns (t_ns, position, quaternion_xyzw) of the output pose, or None."""
@@ -188,17 +213,22 @@ def main():
     stale_s = float(rospy.get_param("~hf_stale_s", 2.0))
     init_topic = rospy.get_param("~hf_init_topic", "")   # SKID_HF_INIT_GATE: HF ready at its first state here
     core = HfFuser(rospy.get_param("~history_s", 10.0), rospy.get_param("~jump_m", 1.0),
-                   rospy.get_param("~jump_rad", 0.2), require_init=bool(init_topic))
+                   rospy.get_param("~jump_rad", 0.2), require_init=bool(init_topic),
+                   restart_gap_s=rospy.get_param("~restart_gap_s", 0.0))   # SKID_HF_RESPAWN
     pub = rospy.Publisher(rospy.get_param("~output_topic", "/%s/lio_core/odometry" % robot), Odometry, queue_size=20)
     cpub = rospy.Publisher(rospy.get_param("~correction_topic", "/%s/lio_core/hf/correction" % robot), PoseStamped,
                            queue_size=5)
-    state = {"jumps": 0, "warned_wait": False}
+    state = {"jumps": 0, "warned_wait": False, "restarts": 0}
 
     def on_hf(m):
         p = m.pose.pose.position
         q = m.pose.pose.orientation
         first = core.A is None
         core.add_hf(m.header.stamp.to_nsec(), (p.x, p.y, p.z), (q.x, q.y, q.z, q.w))
+        if core.restarts != state["restarts"]:
+            state["restarts"] = core.restarts
+            rospy.logwarn("hf_odom_fuser %s: HF restarted at t=%.3f (%d so far): holding the correction, re-anchoring at "
+                          "HF's next state", robot, m.header.stamp.to_sec(), core.restarts)
         if first and core.A is not None:
             pa, qa = split_T(core.A)
             rospy.loginfo("hf_odom_fuser %s: anchored HF world in camera_init at t=%.3f: t=%s rpy=%s", robot,
@@ -242,8 +272,8 @@ def main():
 
     def report(_):
         rospy.loginfo("hf_odom_fuser %s: hf_used=%d hf_dropped_old=%d hf_dropped_bad=%d fl_dropped=%d jumps=%d "
-                      "hf_before_init=%d", robot, core.hf_used, core.hf_dropped_old, core.hf_dropped_bad,
-                      core.fl_dropped, core.jumps, core.hf_before_init)
+                      "hf_before_init=%d hf_restarts=%d", robot, core.hf_used, core.hf_dropped_old, core.hf_dropped_bad,
+                      core.fl_dropped, core.jumps, core.hf_before_init, core.restarts)
 
     rospy.Subscriber(rospy.get_param("~hf_topic", "/%s/lio_core/hf/opt_odometry_world_imu" % robot), Odometry, on_hf,
                      queue_size=50)

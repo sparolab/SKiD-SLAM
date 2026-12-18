@@ -646,6 +646,7 @@ for i in 1 2 3; do
       [ "$b" = fastlio_hf ] || continue
       case "${SKID_HF_OUTPUT:-opt}" in opt|est) ;; *) echo "SKID_HF_OUTPUT must be opt or est." >&2; exit 2 ;; esac
       case "${SKID_HF_INIT_GATE:-off}" in on|off) ;; *) echo "SKID_HF_INIT_GATE must be on or off." >&2; exit 2 ;; esac
+      case "${SKID_HF_RESPAWN:-off}" in on|off) ;; *) echo "SKID_HF_RESPAWN must be on or off." >&2; exit 2 ;; esac
       [ "${!pk:-scout}" = anymal_c ] || {
         echo "$k=fastlio_hf: Holistic Fusion is set up for the ANYmal (SKID_R${i}_PLATFORM=${!pk:-scout})." >&2; exit 2; }
       hws=${SKID_HF_WS:-/hf_ws}; hsrc=${SKID_HF_SRC:-/hf_src}; hlib=${SKID_HF_LIB:-/hf_rt/lib}

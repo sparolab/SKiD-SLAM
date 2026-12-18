@@ -50,7 +50,10 @@
     <node pkg="tf2_ros" type="static_transform_publisher" name="tf_imu_lidar" args="0 0 0 0 0 0 hf_imu hf_lidar">
       <remap from="/tf_static" to="$(arg tf_static)"/>
     </node>
-    <node pkg="skid_exploration" type="hf_node.sh" name="anymal_estimator_node" output="log" required="true">
+    <!-- SKID_HF_RESPAWN=on: HF is respawned after a crash instead of ending the run (required); hf_odom_fuser holds its
+         correction meanwhile and re-anchors HF's new world frame without a jump (restart_gap_s). off = old behaviour. -->
+    <node pkg="skid_exploration" type="hf_node.sh" name="anymal_estimator_node" output="log"
+          required="$(eval optenv('SKID_HF_RESPAWN', 'off') != 'on')" respawn="$(eval optenv('SKID_HF_RESPAWN', 'off') == 'on')" respawn_delay="2">
       <param name="launch/usingGnssUnary" type="bool" value="false"/>
       <param name="launch/usingLioUnary" type="bool" value="true"/>
       <param name="launch/usingLioBetween" type="bool" value="false"/>
@@ -81,6 +84,7 @@
       <!-- SKID_HF_INIT_GATE=on: ignore HF states until HF is initialised (its first opt_ smoother state), so the
            camera_init anchor is never taken from a pre-initialisation state (cand12: 2.3 m offset). off = old behaviour. -->
       <param name="hf_init_topic" value="$(eval '/%s/lio_core/hf/opt_odometry_world_imu' % arg('robot') if optenv('SKID_HF_INIT_GATE', 'off') == 'on' else '')"/>
+      <param name="restart_gap_s" value="$(eval 3.0 if optenv('SKID_HF_RESPAWN', 'off') == 'on' else 0.0)"/>
     </node>
   </group>
   <group if="$(eval arg('backend') == 'kissicp')" ns="lio_core">

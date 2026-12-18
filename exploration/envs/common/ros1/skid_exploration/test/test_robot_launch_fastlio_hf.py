@@ -133,6 +133,18 @@ def test_raw_imu_option():
     assert dict(x.node('/lio_core/hf', 'anymal_estimator_node').remap_args)['/imu_topic'] == '/robot2/imu/data'
 
 
+def test_hf_respawn_option():
+    """SKID_HF_RESPAWN=on: the HF node is respawned instead of required, and the fuser detects its restart."""
+    x = load_hf()
+    n = x.node('/lio_core/hf', 'anymal_estimator_node')
+    assert n.required and not n.respawn
+    assert float(x.param('lio_core/hf/hf_odom_fuser/restart_gap_s')) == 0.0
+    x = load_hf({'SKID_HF_RESPAWN': 'on'})
+    n = x.node('/lio_core/hf', 'anymal_estimator_node')
+    assert not n.required and n.respawn and float(n.respawn_delay) == 2.0
+    assert float(x.param('lio_core/hf/hf_odom_fuser/restart_gap_s')) == 3.0
+    assert x.node('/lio_core/hf', 'hf_odom_fuser').required
+
 @pytest.mark.parametrize('robot,backend', [('robot1', 'fastlio'), ('robot2', 'fastlio_hf'), ('robot3', 'kissimu')])
 def test_run12_mix_with_hf(robot, backend):
     env = {'SKID_LIO_BACKEND': 'fastlio', 'SKID_R2_LIO_BACKEND': 'fastlio_hf', 'SKID_R3_LIO_BACKEND': 'kissimu',
