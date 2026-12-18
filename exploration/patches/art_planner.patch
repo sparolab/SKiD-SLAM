@@ -613,10 +613,26 @@ index 6c780b1..347f632 100644
 +  return false;
 +}
 diff --git a/art_planner/src/planners/lazy_prm_star_min_update.cpp b/art_planner/src/planners/lazy_prm_star_min_update.cpp
-index d6f816f..554c7a1 100644
+index d6f816f..5fd64fb 100644
 --- a/art_planner/src/planners/lazy_prm_star_min_update.cpp
 +++ b/art_planner/src/planners/lazy_prm_star_min_update.cpp
-@@ -159,9 +159,14 @@ void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
+@@ -2,6 +2,7 @@
+ 
+ #include <algorithm>
+ #include <chrono>
++#include <pthread.h>  // skid: thread names (/proc/<pid>/task/*/comm), logging only
+ 
+ #include <boost/foreach.hpp>
+ #include <boost/graph/lookup_edge.hpp>
+@@ -137,6 +138,7 @@ void LazyPRMStarMinUpdateMaintainer::update() {
+ 
+ 
+ void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
++  pthread_setname_np(pthread_self(), "art_cleanup");  // skid: graph cleanup while not planning (cleanup_when_not_planning)
+   std::random_device rd;  // Will be used to obtain a seed for the random number engine.
+   std::mt19937 gen(rd()); // Standard mersenne_twister_engine seeded with rd().
+ 
+@@ -159,9 +161,14 @@ void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
  
        while (can_clean_) {
          // Sample new vertex.
@@ -632,7 +648,7 @@ index d6f816f..554c7a1 100644
          const auto vert1 = p_->addValidMilestone(p_->si_->cloneState(work_state.get()));
          ++n_samples;
  
-@@ -304,6 +309,23 @@ void LazyPRMStarMinUpdate::updateVertices() {
+@@ -304,6 +311,23 @@ void LazyPRMStarMinUpdate::updateVertices() {
  
  
  
@@ -656,7 +672,7 @@ index d6f816f..554c7a1 100644
  
  bool LazyPRMStarMinUpdate::checkIfValid(const Vertex& v) {
    const ob::State *st = stateProperty_[v];
-@@ -577,7 +599,7 @@ ob::PlannerStatus LazyPRMStarMinUpdate::baseSolve(const ob::PlannerTerminationCo
+@@ -577,7 +601,7 @@ ob::PlannerStatus LazyPRMStarMinUpdate::baseSolve(const ob::PlannerTerminationCo
              do
              {
                  solution = constructSolution(startV, goalV);
@@ -1017,10 +1033,14 @@ index 072a4f7..c052b59 100644
    <depend>geometry_msgs</depend>
    <depend>grid_map_msgs</depend>
 diff --git a/art_planner_ros/src/planner_ros.cpp b/art_planner_ros/src/planner_ros.cpp
-index c724e0f..3e52819 100644
+index c724e0f..47a1eb2 100644
 --- a/art_planner_ros/src/planner_ros.cpp
 +++ b/art_planner_ros/src/planner_ros.cpp
-@@ -4,7 +4,9 @@
+@@ -1,10 +1,13 @@
+ #include "art_planner_ros/planner_ros.h"
+ 
+ #include <functional>
++#include <pthread.h>  // skid: thread names (/proc/<pid>/task/*/comm), logging only
  
  #include <art_planner/planners/prm_motion_cost.h> // TODO: This include is kind of ugly.
  #include <art_planner/objectives/motion_cost_objective.h> // TODO: This include is kind of ugly.
@@ -1030,7 +1050,31 @@ index c724e0f..3e52819 100644
  #include <grid_map_ros/GridMapRosConverter.hpp>
  #include <ros/spinner.h>
  #include <std_msgs/Float64.h>
-@@ -214,7 +216,25 @@ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
+@@ -20,6 +23,7 @@ using namespace art_planner;
+ 
+ 
+ void PlannerRos::mapCallback(const grid_map_msgs::GridMapConstPtr& map_msg) {
++  pthread_setname_np(pthread_self(), "art_cb_map");  // skid: a spinner thread: named by the last callback it ran
+   std::lock_guard<std::mutex> lock(map_queue_mutex_);
+ 
+   if (!map_queue_.map) map_queue_.map.reset(new grid_map::GridMap());
+@@ -42,6 +46,7 @@ void PlannerRos::stopPlanningContinuously() {
+ 
+ 
+ void PlannerRos::planContinuouslyThread() {
++  pthread_setname_np(pthread_self(), "art_plan_cont");  // skid: continuous planning thread
+   ros::Time last_plan_start;
+   ros::Duration replan_time(1/params_->planner.replan_freq);
+ 
+@@ -195,6 +200,7 @@ bool PlannerRos::transformRosPoseToMapFrame(const geometry_msgs::PoseStamped& in
+ 
+ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
+                                 nav_msgs::GetPlanResponse& res) {
++  pthread_setname_np(pthread_self(), "art_srv_plan");  // skid: a spinner thread: named by the last callback it ran
+   if (!transformRosPoseToMapFrame(req.start, req.start)) {
+     ROS_WARN("Could not transform start pose to map frame. Assuming it's already map.");
+   }
+@@ -214,7 +220,25 @@ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
      publishPath(res.plan);
      return true;
    } else {
@@ -1057,7 +1101,7 @@ index c724e0f..3e52819 100644
    }
  }
  
-@@ -239,6 +259,7 @@ PlannerRos::~PlannerRos() {
+@@ -239,6 +263,7 @@ PlannerRos::~PlannerRos() {
  
  
  void PlannerRos::visualizePlannerGraph(const std::string& ns_prefix, bool get_invalid) {
@@ -1065,7 +1109,7 @@ index c724e0f..3e52819 100644
    ob::PlannerData dat(ss_->getSpaceInformation());
    ss_->getPlanner()->as<PRMMotionCost>()->getPlannerData(dat, get_invalid);
  
-@@ -266,8 +287,15 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -266,8 +291,15 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
    map_pub_ = nh_.advertise<grid_map_msgs::GridMap>("map", 1, true);
    timer_pub_ = nh_.advertise<std_msgs::Float64>("planning_time", 1);
    plan_srv_ = nh_.advertiseService("plan", &PlannerRos::getPlanService, this);
@@ -1081,7 +1125,7 @@ index c724e0f..3e52819 100644
    if (params_->planner.name == "prm_motion_cost") {
      // Wait for services.
      cost_srv_client_ = nh_.serviceClient<art_planner_motion_cost::costQuery>("cost_query");
-@@ -316,6 +344,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -316,6 +348,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
                                                      std::make_unique<MotionCostObjective::MotionCostFunc>(
                                                           std::bind(cost_func, std::placeholders::_1, std::placeholders::_2, cost_no_update_srv_client_))));
    }
@@ -1089,7 +1133,7 @@ index c724e0f..3e52819 100644
  }
  
  
-@@ -391,3 +420,31 @@ PlannerStatus PlannerRos::updateMapAndPlanFromCurrentRobotPose(const ob::ScopedS
+@@ -391,3 +424,32 @@ PlannerStatus PlannerRos::updateMapAndPlanFromCurrentRobotPose(const ob::ScopedS
  
    return result;
  }
@@ -1098,6 +1142,7 @@ index c724e0f..3e52819 100644
 +
 +bool PlannerRos::getValidGoalService(nav_msgs::GetPlanRequest& req,
 +                                     nav_msgs::GetPlanResponse& res) {
++  pthread_setname_np(pthread_self(), "art_srv_valid");  // skid: a spinner thread: named by the last callback it ran
 +  if (!transformRosPoseToMapFrame(req.goal, req.goal)) {
 +    ROS_WARN("Could not transform goal pose to map frame. Assuming it's already map.");
 +  }
@@ -1141,6 +1186,26 @@ index a0dd9f7..11f2819 100644
    // Planner / Safety
  
    params->planner.safety.foothold_margin =
+diff --git a/art_planner_ros/src/visualizer.cpp b/art_planner_ros/src/visualizer.cpp
+index dee1a64..6333fd2 100644
+--- a/art_planner_ros/src/visualizer.cpp
++++ b/art_planner_ros/src/visualizer.cpp
+@@ -1,6 +1,7 @@
+ #include "art_planner_ros/visualizer.h"
+ 
+ #include <art_planner/planner.h>
++#include <pthread.h>  // skid: thread names (/proc/<pid>/task/*/comm), logging only
+ 
+ 
+ 
+@@ -208,6 +209,7 @@ void Visualizer::visualizePlannerGraph(const ompl::base::PlannerData& dat,
+ 
+ 
+ void Visualizer::visualizeCollisionBoxesThread(const visualization_msgs::MarkerArray& array) {
++  pthread_setname_np(pthread_self(), "art_viz_boxes");  // skid: collision box publisher
+   ros::Rate rate(10);
+   while (ros::ok()) {
+     if (collision_pub_.getNumSubscribers()) {
 diff --git a/ode/CMakeLists.txt b/ode/CMakeLists.txt
 index e2b8ffc..06aaf08 100644
 --- a/ode/CMakeLists.txt
