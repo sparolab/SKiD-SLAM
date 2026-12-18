@@ -14,7 +14,7 @@ using namespace skid_link_relay;
 TEST(Routes, ThreeRobots)
 {
     const auto rs = routes({"r1", "r2", "r3"});
-    ASSERT_EQ(rs.size(), 3u * (7 + 2 * 2));
+    ASSERT_EQ(rs.size(), 3u * (broadcastNames().size() + 2 * 2));  // the names: CoopStatusIsNotRelayed
     for (const auto& r : rs) {
         EXPECT_EQ(std::count(r.dsts.begin(), r.dsts.end(), r.src), 0);
         if (r.name.rfind("scan_", 0) == 0) {
