@@ -144,11 +144,17 @@ class WayBack:
     no_repeat (three-robot run ih1: the robot had slid into a hollow and never moved back_m, so the newest track
     point back_m away stayed the same one, up a rise it does not climb; it was given three times, 60 s each): a
     point the robot did not reach within timeout_s is not given again, nor any track point within back_m of it,
-    so the next way back leads to the newest point beyond it. False: as before."""
+    so the next way back leads to the newest point beyond it. False: as before.
+
+    short_track (SKID_ANYMAL_NAV_FIX, F5; False: as before): no track point back_m away (run 9H8WLh: the whole track
+    of the robot since its start lay within 3 m, way_back_no_track twice) is not the end of it: the farthest track
+    point at least leave_m away is taken (the ground the robot walked on is ground it can walk on, and leave_m is
+    what this class itself takes as having got away)."""
 
     def __init__(self, back_m, after_s, timeout_s, no_path_s=10.0, leave_m=1.0, spacing_m=0.5, reach_m=0.6, keep=400,
-                 no_repeat=False):
+                 no_repeat=False, short_track=False):
         self.no_repeat = bool(no_repeat)
+        self.short_track = bool(short_track)
         self.failed = []       # (x, y) of the points the robot did not reach in time, the last 20
         self.back_m, self.after_s, self.timeout_s = back_m, after_s, timeout_s
         self.no_path_s, self.leave_m = no_path_s, leave_m
@@ -191,6 +197,13 @@ class WayBack:
             if math.hypot(self.track[i][0] - pose[0], self.track[i][1] - pose[1]) >= self.back_m and \
                     all(math.hypot(self.track[i][0] - x, self.track[i][1] - y) >= self.back_m for x, y in self.failed):
                 return i
+        if self.short_track:
+            best, best_d = None, self.leave_m
+            for i, (x, y) in enumerate(self.track):
+                d = math.hypot(x - pose[0], y - pose[1])
+                if d >= best_d and all(math.hypot(x - fx, y - fy) >= self.leave_m for fx, fy in self.failed):
+                    best, best_d = i, d
+            return best
         return None
 
     def step(self, t, pose):
@@ -534,7 +547,7 @@ class Bridge:
                                 else 0.0,
                                 float(gp('~way_back_after_s', 30.0)), float(gp('~way_back_timeout_s', 60.0)),
                                 float(gp('~way_back_no_path_s', 10.0)),
-                                no_repeat=bool(gp('~way_back_no_repeat', True)))
+                                no_repeat=bool(gp('~way_back_no_repeat', True)), short_track=self.nav_fix)
         self.walked = []            # (x, y) every 0.5 m, the last 200 m: ground the robot has walked on
         # ART navigation only: places the adapter closed are reported to the planner (false: not, as before).
         # untraversable_clear_m: half the diagonal of the planner's robot box (RobotParams size + size_extension,

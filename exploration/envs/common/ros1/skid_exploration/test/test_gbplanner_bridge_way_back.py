@@ -132,3 +132,23 @@ def test_without_a_stall_nothing_changes(monkeypatch):
         _step(monkeypatch, b, t, (x, 0.0, 0.0, 0.0))
         t, x = t + 0.2, x + 0.1
     assert b.way_back.waiting is None and not any(name.startswith('way_back') for name, _ in b.events)
+
+
+def test_short_track_takes_the_farthest_point_left_with_the_nav_fix():
+    """SKID_ANYMAL_NAV_FIX (F5): run 9H8WLh, the whole track within 3 m of the robot gave way_back_no_track."""
+    for short in (False, True):
+        w = bridge.WayBack(3.0, 30.0, 60.0, 10.0, no_repeat=True, short_track=short)
+        for x in (0.0, 0.5, 1.0, 1.5, 2.0, 2.5):
+            w.record((x, 0.0))
+        pose = (2.5, 0.2)
+        w.asked_again(0.0, pose)
+        target, event = w.step(10.5, pose)
+        if short:
+            assert event == 'start' and target == (0.0, 0.0)    # the farthest point, 2.5 m away
+        else:
+            assert event == 'no_track' and target is None
+    w = bridge.WayBack(3.0, 30.0, 60.0, 10.0, short_track=True)
+    for x in (0.0, 0.3, 0.6):
+        w.record((x, 0.0))
+    w.asked_again(0.0, (0.6, 0.0))
+    assert w.step(10.5, (0.6, 0.0)) == (None, 'no_track')      # nothing leave_m (1 m) away: as before
