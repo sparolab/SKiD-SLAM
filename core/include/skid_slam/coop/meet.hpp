@@ -13,12 +13,14 @@
 //             COST     every robot at P for meet_stand_s answers each PROPOSE with its own way to each candidate
 //                      (moved into its own frame with its own transform) and its speed
 //             COMMIT   with every robot's COST: P = the candidate with the smallest largest travel time (way / speed),
-//                      ties by the sum; t_meet = now + max_gap_s (periodic); again every second while gathering
+//                      ties by the sum, among those every robot can reach; none: the stay (the current P, always the
+//                      last candidate); t_meet = now + max_gap_s (periodic); again every second while gathering
 //             ACK      every robot that has the COMMIT acknowledges its hash, again every second while gathering
 //           A robot parts with the COMMIT once every robot of the team has acknowledged it (the proposer by its
 //           COMMIT). At t_meet + meet_wait_s (meeting 0: meet_wait_s after it began) it parts anyway: with the
 //           COMMIT it has, else with the default.
-//   apart   on the way: regions, then P. Messages of the protocol are ignored (a chance meeting re-plans regions
+//   apart   on the way: regions, then P. Arrival (the next gathering) needs the robot to have left P (beyond
+//           match_radius_m) since parting, or t_meet: a team that stays at P meets again at t_meet, not at once. Messages of the protocol are ignored (a chance meeting re-plans regions
 //           through CBBA, never P or t_meet). Not at P by t_meet + meet_wait_s: the meeting is missed and the
 //           default is taken.
 // Default (needs no message, so a robot that missed the meeting has the same one): the same P, t_meet + max_gap_s.
@@ -127,6 +129,7 @@ private:
     MeetRecord rec_;                    // the current meeting (P_k, t_meet_k)
     std::uint32_t next_ = 0;            // gather: the meeting being agreed (k + 1)
     double gather_start_ = 0, gather_end_ = 0, arrived_ = 0, stand_ = 0;
+    bool left_ = false;                 // apart: has been beyond match_radius_m of P since parting
     Eigen::Vector3d gather_pos_ = Eigen::Vector3d::Zero();  // where this robot was when the gathering began
     std::map<std::string, double> heard_;
     // the proposer's state

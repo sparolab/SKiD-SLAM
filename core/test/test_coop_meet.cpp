@@ -37,6 +37,7 @@ struct Team
     std::map<std::string, Eigen::Vector3d> pos;   // world
     std::map<std::string, double> speed{{"robot1", 0.4}, {"robot2", 0.2}, {"robot3", 0.5}};
     std::vector<Eigen::Vector3d> candidates;      // world
+    std::vector<Eigen::Vector3d> blocked;         // world: no way to a point within 1 m of these
     Eigen::Vector3d offset = Eigen::Vector3d::Zero();  // robot2's frame = world - offset
     std::function<bool(const std::string&, const std::string&, const MeetMsg&)> link =
         [](const std::string&, const std::string&, const MeetMsg&) { return true; };
@@ -60,7 +61,11 @@ struct Team
             };
             h.ways = [this, n](const std::vector<Eigen::Vector3d>& pts) {
                 std::vector<double> w;
-                for (const auto& p : pts) w.push_back((toWorld(n, p) - pos[n]).head<2>().norm());
+                for (const auto& p : pts) {
+                    bool no = false;
+                    for (const auto& q : blocked) no = no || (toWorld(n, p) - q).head<2>().norm() < 1.0;
+                    w.push_back(no ? kInf : (toWorld(n, p) - pos[n]).head<2>().norm());
+                }
                 return w;
             };
             h.frame = [this, n](const std::string& other, Eigen::Matrix4d& T) {
@@ -117,6 +122,15 @@ struct Team
             if ((toWorld(n, r.P) - toWorld("robot1", a.P)).norm() > 1e-6) return false;
         }
         return true;
+    }
+    std::string last(const std::string& robot, const std::string& event) const
+    {
+        std::string j;
+        auto it = log.find(robot);
+        if (it != log.end())
+            for (const auto& e : it->second)
+                if (e.name == event) j = e.json;
+        return j;
     }
     int count(const std::string& robot, const std::string& event) const
     {
@@ -292,6 +306,77 @@ TEST(CoopMeet, NextMeetingWaitsForTheStandAtP)
     }
     EXPECT_TRUE(T.sameMeeting());
     EXPECT_NEAR(T.m["robot3"]->record().P.x(), 60, 1e-9);
+}
+
+TEST(CoopMeet, NoReachableCandidateStaysAndMeetsAgainAtTMeetNotAtOnce)
+{
+    // the replay's re-meeting loop (dNyG2D, t = 517 s on): no candidate reachable -> the same P, and the robots,
+    // already at P, gathered again right after parting (every 27.5 s). Now: the stay, and the next gathering at t_meet.
+    Team T;
+    T.candidates = {{40, 0, 0}};
+    T.blocked = {{40, 0, 0}};
+    T.make();
+    T.run(0, 20);
+    for (const auto& n : T.names) {
+        EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kApart) << n;
+        EXPECT_EQ(T.m[n]->record().how, "full_ack") << n;
+    }
+    EXPECT_TRUE(T.sameMeeting());
+    EXPECT_NE(T.last("robot1", "commit").find("\"why\":\"stay\""), std::string::npos) << T.last("robot1", "commit");
+    EXPECT_NEAR(T.m["robot1"]->record().P.norm(), 0, 1e-9) << "the stay: the proposer's position at meeting 0";
+    const double t_meet = T.m["robot1"]->record().t_meet;
+    // nobody leaves P: no gathering before t_meet
+    T.run(20, t_meet - 1);
+    for (const auto& n : T.names) {
+        EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kApart) << n << ": no re-meeting right after parting";
+        EXPECT_EQ(T.count(n, "gather"), 1) << n << ": meeting 0's only";
+    }
+    // at t_meet they gather, stand, and agree meeting 2 (a reachable candidate now)
+    T.blocked.clear();
+    T.run(t_meet - 1, t_meet + T.P.meet_stand_s + 10);
+    for (const auto& n : T.names) {
+        EXPECT_EQ(T.count(n, "arrive"), 1) << n;
+        EXPECT_EQ(T.m[n]->record().epoch, 2u) << n;
+        EXPECT_EQ(T.m[n]->record().how, "full_ack") << n;
+    }
+    EXPECT_NE(T.last("robot1", "commit").find("\"why\":\"new\""), std::string::npos) << T.last("robot1", "commit");
+    EXPECT_TRUE(T.sameMeeting());
+}
+
+TEST(CoopMeet, UnplannedStayIsStillOneMeetingForTheTeam)
+{
+    // the proposer cannot plan to anything, not even its own position (the replay: off its passable grid)
+    Team T;
+    T.candidates = {{40, 0, 0}};
+    T.blocked = {{40, 0, 0}, {0, 0, 0}};
+    T.make();
+    T.run(0, 20);
+    for (const auto& n : T.names) EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kApart) << n;
+    EXPECT_TRUE(T.sameMeeting()) << "one P for every robot, no per-robot fallback";
+    EXPECT_NE(T.last("robot1", "commit").find("\"why\":\"stay_unplanned\""), std::string::npos)
+        << T.last("robot1", "commit");
+}
+
+TEST(CoopMeet, ArrivalNeedsLeavingPOrTMeet)
+{
+    Team T;
+    T.candidates = {{5, 0, 0}};  // within near_region_m of where the team parts
+    T.make();
+    T.run(0, 20);
+    ASSERT_TRUE(T.sameMeeting());
+    const double t_meet = T.m["robot1"]->record().t_meet;
+    T.run(20, 100);
+    for (const auto& n : T.names) EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kApart) << n << ": has not left P";
+    // robot3 goes beyond match_radius_m and comes back: it arrives at once; the others wait for t_meet
+    T.pos["robot3"] = {40, 0, 0};
+    T.run(100, 110);
+    T.pos["robot3"] = {5, 1, 0};
+    T.run(110, 120);
+    EXPECT_EQ(T.m["robot3"]->phase(), Meeting::Phase::kGather);
+    EXPECT_EQ(T.m["robot1"]->phase(), Meeting::Phase::kApart);
+    EXPECT_EQ(T.m["robot2"]->phase(), Meeting::Phase::kApart);
+    T.run(120, t_meet + 1);
+    for (const auto& n : T.names) EXPECT_EQ(T.m[n]->phase(), Meeting::Phase::kGather) << n << ": t_meet";
 }
 
 TEST(CoopMeet, WireRoundTripAndBrokenMessages)

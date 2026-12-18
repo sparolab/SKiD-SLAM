@@ -127,6 +127,7 @@ void Meeting::part(double now, const MeetRecord& r)
 {
     rec_ = r;
     phase_ = Phase::kApart;
+    left_ = false;
     std::ostringstream e;
     e << "{\"epoch\":" << r.epoch << ",\"how\":\"" << r.how << "\",\"P\":" << vec(r.P) << ",\"t_meet\":" << num(r.t_meet)
       << ",\"left_s\":" << num(r.t_meet - now) << ",\"hash\":\"" << hex(r.hash) << "\",\"gathered_s\":"
@@ -200,7 +201,10 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
     } else if (phase_ == Phase::kApart) {
         const double d = (in.pos.head<2>() - rec_.P.head<2>()).norm();
         const double end = rec_.t_meet + P_.meet_wait_s;
-        if (d <= P_.near_region_m) {
+        if (d > P_.match_radius_m) left_ = true;
+        // a meeting is reached by coming back to P: a robot that never left P (beyond match_radius_m, the distance new
+        // candidates keep from P) gathers at t_meet, not at once (no re-meeting right after parting)
+        if (d <= P_.near_region_m && (left_ || now >= rec_.t_meet)) {
             gather_pos_ = in.pos;
             arrived_ = now;
             stand_ = P_.meet_stand_s;
@@ -232,7 +236,9 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
     if (i_propose && all_in && settled(now) && !have_commit_) {
         if (proposal_.empty()) {
             proposal_ = hooks_.candidates();
-            if (proposal_.empty()) proposal_.push_back(rec_.valid() ? rec_.P : in.pos);
+            // the last point is always the stay: the current P (meeting 0: the proposer's position). It is costed
+            // like the others but chosen only when no other candidate is reachable by every robot.
+            proposal_.push_back(rec_.valid() ? rec_.P : in.pos);
             costs_.clear();
             std::ostringstream e;
             e << "{\"agreeing\":" << next_ << ",\"candidates\":[";
@@ -252,19 +258,37 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
             out.push_back(m);
         }
         if (complete) {
-            int best = -1;
-            double bmax = kInf, bsum = kInf;
-            for (std::size_t c = 0; c < proposal_.size(); ++c) {
-                double mx = 0, sm = 0;
+            // 1. a new place: the smallest largest travel time over every robot (ties by the sum)
+            // 2. none reachable by every robot: stay at the current P ("stay"; the robots that cannot plan to it
+            //    are standing within near_region_m of it, so the meeting stays one place for the whole team;
+            //    the arrival rule makes them meet again at t_meet, not at once)
+            const std::size_t stay = proposal_.size() - 1;
+            auto travel = [&](std::size_t c, double& mx, double& sm) {
+                mx = 0;
+                sm = 0;
                 for (const auto& kv : costs_) {
-                    const double t = kv.second.first[c] / std::max(0.05, kv.second.second);
+                    const double t = c < kv.second.first.size() ? kv.second.first[c] / std::max(0.05, kv.second.second) : kInf;
                     mx = std::max(mx, t);
                     sm += t;
                 }
+            };
+            int best = -1;
+            double bmax = kInf, bsum = kInf;
+            for (std::size_t c = 0; c < stay; ++c) {
+                double mx, sm;
+                travel(c, mx, sm);
                 if (!std::isfinite(mx)) continue;
                 if (mx < bmax - 1e-9 || (std::fabs(mx - bmax) <= 1e-9 && sm < bsum)) { best = int(c); bmax = mx; bsum = sm; }
             }
-            const Eigen::Vector3d P = best >= 0 ? proposal_[best] : (rec_.valid() ? rec_.P : in.pos);
+            std::string why = "new";
+            if (best < 0) {
+                double mx, sm;
+                travel(stay, mx, sm);
+                best = int(stay);
+                bmax = mx;
+                why = std::isfinite(mx) ? "stay" : "stay_unplanned";
+            }
+            const Eigen::Vector3d P = proposal_[best];
             commit_ = msg(MeetMsg::kCommit);
             commit_.frame = name_;
             commit_.points = {P};
@@ -277,7 +301,7 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
             pending_.hash = commit_.hash;
             acks_[commit_.hash].insert(name_);
             std::ostringstream e;
-            e << "{\"agreeing\":" << next_ << ",\"chosen\":" << best << ",\"P\":" << vec(P) << ",\"t_meet\":"
+            e << "{\"agreeing\":" << next_ << ",\"chosen\":" << best << ",\"why\":\"" << why << "\",\"P\":" << vec(P) << ",\"t_meet\":"
               << num(commit_.t_meet) << ",\"max_travel_s\":" << num(bmax) << ",\"hash\":\"" << hex(commit_.hash)
               << "\",\"costs\":{";
             bool first = true;

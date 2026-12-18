@@ -477,8 +477,9 @@ int main(int argc, char** argv)
                     in.meet_way_m = x.fresh_res->place_way_m[0];
                     to_p = x.fresh_pl->wayToPlace(0);
                 } else {
+                    // no planned way: the estimate is the straight line x sqrt(2) (as the node), but the robot does
+                    // not drive it (a straight line leaves the passable grid); it stands until a plan has a way
                     in.meet_way_m = std::sqrt(2.0) * (x.meet->record().P - x.pos).head<2>().norm();
-                    to_p = {x.pos.head<2>(), x.meet->record().P.head<2>()};
                 }
                 in.no_region_s = t ? 0.0 : now - x.last_target_t;
             }
