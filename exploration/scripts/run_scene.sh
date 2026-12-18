@@ -287,6 +287,11 @@
 # SKID_STEER_CONTINUE_DEADLINE=on|off  coop steer with SKID_COOP_KEEP + SKID_COOP_WAY_PROGRESS: a region continued under
 #                            a new round's key gets a new arrival deadline (way to its moved centre / speed +
 #                            no_progress_s), as at assignment (default off = as before: the first deadline is kept)
+# SKID_TBAI_RESTART_TF_GUARD=on|off  ANYmal C under tbai: after each (re)start of the tbai nodes and every second, the
+#                            supervisor republishes the robot's own fixed transforms on /tf_static when one of them got
+#                            another parent (tbai publishes base_link -> <robot>/velodyne without a prefix; GY0ilI: the
+#                            ART height map froze after the restart at 623.8 s). One "tbai_supervisor tf_guard" line
+#                            each time (default off = as before)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -629,6 +634,10 @@ esac
 case "${SKID_STEER_CONTINUE_DEADLINE:=off}" in
   on|off) export SKID_STEER_CONTINUE_DEADLINE ;;
   *) echo 'SKID_STEER_CONTINUE_DEADLINE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_TBAI_RESTART_TF_GUARD:=off}" in
+  on|off) export SKID_TBAI_RESTART_TF_GUARD ;;
+  *) echo 'SKID_TBAI_RESTART_TF_GUARD must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;

@@ -32,16 +32,18 @@ import signal
 import subprocess
 import threading
 import time
+import xml.etree.ElementTree as ElementTree
 
 import genpy.dynamic
 import rospy
 import yaml
 from gazebo_msgs.msg import ModelState
 from gazebo_msgs.srv import GetModelState, SetModelConfiguration, SetModelState
-from geometry_msgs.msg import Pose, Twist
+from geometry_msgs.msg import Pose, TransformStamped, Twist
 from std_msgs.msg import String, UInt32
 from std_srvs.srv import Empty
 from tbai_ros_msgs.msg import JointCommandArray
+from tf2_msgs.msg import TFMessage
 
 JOINTS = ['LF_HAA', 'LF_HFE', 'LF_KFE', 'LH_HAA', 'LH_HFE', 'LH_KFE', 'RF_HAA', 'RF_HFE', 'RF_KFE', 'RH_HAA', 'RH_HFE', 'RH_KFE']
 STAND = {'LF': (0.0, 0.4, -0.8), 'RF': (0.0, 0.4, -0.8), 'LH': (0.0, -0.4, 0.8), 'RH': (0.0, -0.4, 0.8)}   # tbai's stand pose
@@ -96,6 +98,119 @@ class CommandGate:
         return None, zero
 
 
+# ---- SKID_TBAI_RESTART_TF_GUARD (~tf_guard, default off): the robot's fixed frames after a tbai (re)start
+# tbai's controller publishes every fixed transform of /robot_description (the robot's own URDF, write_config) on
+# /tf_static without a tf_prefix (QuadrupedTfPublisher::launchNode -> robot_state_publisher publishFixedTransforms("")).
+# Our URDF names the LiDAR link with an absolute name, "/<robot>/velodyne" (official_scout_os1_64.urdf.xacro), which
+# no prefix changes: tbai publishes base_link -> <robot>/velodyne, beside the robot's own robot_state_publisher's
+# <robot>/base_link -> <robot>/velodyne. tf2 keeps one parent per static child, the one received last, and /tf_static
+# is latched per publisher: a restarted tbai delivers its message to every listener at connection, after the robot's
+# own, and <robot>/velodyne leaves the robot's tree in every running listener (GY0ilI: art_height_mapping, 624-900 s,
+# "not part of the same tree"; reproduced offline, outputs/handoff_parts/anymalfix.md).
+# The guard: the robot's own fixed transforms as its robot_state_publisher publishes them (fixed_transforms); every
+# /tf_static message is watched (StaticTfGuard: the parent each of those children was given last); when one of them
+# has another parent, the whole set is published again on /tf_static from a latched publisher of this node (the whole
+# set in one message: a latched publisher keeps only its last message, so a message with part of the set would
+# leave the rest to the order of delivery), which every running listener receives after tbai's. One log line each time.
+
+def resolve_frame(prefix, name):
+    """A URDF link name as robot_state_publisher names its frame with tf_prefix (tf::resolve): a name with a leading
+    slash is absolute and only loses the slash; otherwise prefix/name (name without a prefix)."""
+    if name.startswith('/'):
+        return name.lstrip('/')
+    prefix = prefix.strip('/')
+    return prefix + '/' + name if prefix else name
+
+
+def quaternion_rpy(roll, pitch, yaw):
+    """(x, y, z, w) of the URDF / KDL rotation Rz(yaw) Ry(pitch) Rx(roll)."""
+    cr, sr, cp, sp = math.cos(roll / 2), math.sin(roll / 2), math.cos(pitch / 2), math.sin(pitch / 2)
+    cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
+    return (sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy,
+            cr * cp * cy + sr * sp * sy)
+
+
+def fixed_transforms(urdf, prefix):
+    """{child: (parent, (x, y, z), (qx, qy, qz, qw))} of every fixed joint of the URDF text, with the frame names
+    robot_state_publisher with tf_prefix = prefix gives them (what it publishes on /tf_static)."""
+    out = {}
+    for joint in ElementTree.fromstring(urdf).findall('joint'):
+        if joint.get('type') != 'fixed':
+            continue
+        parent, child, origin = joint.find('parent'), joint.find('child'), joint.find('origin')
+        xyz, rpy_ = (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+        if origin is not None:
+            xyz = tuple(float(v) for v in (origin.get('xyz') or '0 0 0').split())
+            rpy_ = tuple(float(v) for v in (origin.get('rpy') or '0 0 0').split())
+        out[resolve_frame(prefix, child.get('link'))] = (resolve_frame(prefix, parent.get('link')), xyz,
+                                                         quaternion_rpy(*rpy_))
+    return out
+
+
+class StaticTfGuard:
+    """Which of the robot's fixed frames another /tf_static publisher has given another parent. No ROS in here
+    (test/test_tbai_tf_guard.py). expected: fixed_transforms(); observe() every (parent, child) received on /tf_static,
+    in the order received; broken(): [(child, expected parent, parent received last or None)]."""
+
+    def __init__(self, expected):
+        self.expected = dict(expected)
+        self.parent = {}
+
+    def observe(self, parent, child):
+        child = child.lstrip('/')
+        if child in self.expected:
+            self.parent[child] = parent.lstrip('/')
+
+    def broken(self):
+        return [(c, e[0], self.parent.get(c)) for c, e in sorted(self.expected.items())
+                if self.parent.get(c) != e[0]]
+
+    def seen_all(self):
+        return all(c in self.parent for c in self.expected)
+
+
+class TfGuardNode:
+    """The guard on ROS: watches /tf_static and republishes the robot's fixed set when it is broken (check())."""
+
+    def __init__(self, robot, urdf, min_gap_s=5.0):
+        self.robot, self.min_gap_s = robot, min_gap_s
+        self.guard = StaticTfGuard(fixed_transforms(urdf, robot))
+        self.lock = threading.Lock()
+        self.acted, self.last_act = 0, -1e9
+        self.pub = rospy.Publisher('/tf_static', TFMessage, queue_size=1, latch=True)
+        rospy.Subscriber('/tf_static', TFMessage, self.on_static, queue_size=50)
+
+    def on_static(self, msg):
+        with self.lock:
+            for t in msg.transforms:
+                self.guard.observe(t.header.frame_id, t.child_frame_id)
+
+    def check(self, why):
+        """Republish the set if a frame of it has another parent (a frame not received yet does not count: the robot's
+        own robot_state_publisher may not have started). Returns True when it acted."""
+        now = rospy.get_time()
+        with self.lock:
+            broken = [b for b in self.guard.broken() if b[2] is not None]
+            if not broken or now - self.last_act < self.min_gap_s:
+                return False
+            self.last_act = now
+            self.acted += 1
+        msg, stamp = TFMessage(), rospy.Time.now()
+        for child, (parent, xyz, q) in sorted(self.guard.expected.items()):
+            t = TransformStamped()
+            t.header.stamp, t.header.frame_id, t.child_frame_id = stamp, parent, child
+            t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = xyz
+            (t.transform.rotation.x, t.transform.rotation.y, t.transform.rotation.z,
+             t.transform.rotation.w) = q
+            msg.transforms.append(t)
+        self.pub.publish(msg)
+        rospy.logwarn('tbai_supervisor tf_guard %s', json.dumps({
+            'event': 'tf_guard', 'sim_s': round(now, 2), 'robot': self.robot, 'why': why, 'n': self.acted,
+            'reparented': [{'child': c, 'expected_parent': e, 'parent': p} for c, e, p in broken],
+            'republished': len(msg.transforms)}))
+        return True
+
+
 class Supervisor:
     def __init__(self):
         self.robot = rospy.get_param('~robot')
@@ -120,6 +235,13 @@ class Supervisor:
         self.zero_log = bool(rospy.get_param('~zero_source_log', True))
         self.zero_logged, self.cmd_caller = -1e9, '?'
         self.lock = threading.Lock()
+        # SKID_TBAI_RESTART_TF_GUARD (~tf_guard, default false = as before): see TfGuardNode; checked after every
+        # (re)start of the tbai nodes and every tf_guard_period_s
+        self.tf_guard = None
+        if bool(rospy.get_param('~tf_guard', False)):
+            self.tf_guard = TfGuardNode(self.robot, rospy.get_param('robot_description'))
+        self.tf_guard_period = float(rospy.get_param('~tf_guard_period_s', 1.0))
+        self.tf_guard_t = -1e9
         self.pub_status = rospy.Publisher('tbai/status', String, queue_size=1, latch=True)
         self.pub_falls = rospy.Publisher('tbai/falls', UInt32, queue_size=1, latch=True)
         self.pub_ctl = rospy.Publisher('tbai/change_controller', String, queue_size=2)
@@ -333,6 +455,8 @@ class Supervisor:
                 yaw = g[3] if g is not None else rpy(p.orientation)[2]
                 x, y = p.position.x, p.position.y
             if self.stand_up(x, y, z, yaw):
+                if self.tf_guard is not None:
+                    self.tf_guard.check('start' if self.falls == 0 and target is None else 'restart')
                 return
             rospy.logwarn('tbai: did not reach standing (attempt %d, controller %s)', attempt, self.ctl)
 
@@ -360,6 +484,9 @@ class Supervisor:
                 self.last_good = None
                 self.bring_up((q.position.x, q.position.y, q.position.z, rpy(q.orientation)[2]))
                 continue
+            if self.tf_guard is not None and time.time() - self.tf_guard_t >= self.tf_guard_period:
+                self.tf_guard_t = time.time()
+                self.tf_guard.check('check')
             p = self.pose()
             if p is None:
                 continue

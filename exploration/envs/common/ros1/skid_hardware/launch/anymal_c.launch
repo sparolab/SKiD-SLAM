@@ -48,6 +48,12 @@
       <param name="env_dir" value="$(optenv SKID_TBAI_ENV /opt/tbai)"/>
       <!-- SKID_TBAI_FALL_LOG: file that gets one JSON line per fall (a recovered fall is still a fall) -->
       <param name="fall_log" value="$(optenv SKID_TBAI_FALL_LOG -)"/>
+      <!-- SKID_TBAI_RESTART_TF_GUARD=on|off (default off): tbai's controller publishes the URDF's fixed transforms
+           without a prefix, and base_link -> /<robot>/velodyne (absolute link name) takes <robot>/velodyne out of the
+           robot's TF tree in every listener when tbai restarts (GY0ilI). On: after each (re)start and every second,
+           the supervisor republishes the robot's own fixed set on /tf_static if a frame of it got another parent
+           (one "tbai_supervisor tf_guard" line each time; tbai_supervisor.py TfGuardNode) -->
+      <param name="tf_guard" value="$(eval optenv('SKID_TBAI_RESTART_TF_GUARD', 'off') == 'on')"/>
     </node>
     <!-- SKID_TBAI_TWIST_LOG=<file> (default -: off): commanded vs measured base twist at 5 Hz (logging only) -->
     <node unless="$(eval optenv('SKID_TBAI_TWIST_LOG', '-') in ['-', ''])" name="twist_log" pkg="skid_tbai"
