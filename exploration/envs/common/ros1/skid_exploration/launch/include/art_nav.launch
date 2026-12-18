@@ -107,6 +107,10 @@
          forward way walked, a turn in place is kept over a goal change, the turn to the goal ends at the path
          follower's dirDiffThre (art_nav_adapter.py, anymal_nav_fix) -->
     <param name="anymal_nav_fix" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on' and arg('platform') == 'anymal_c')"/>
+    <!-- SKID_ART_MAP_STALE=on|off (default off = the behaviour before): the height map unchanged for map_stale_s
+         (10 s) while the robot moved 0.5 m or turned 0.5 rad: no known ground is reported as map_stale, and
+         map_stale / map_fresh are logged (art_nav_core.MapStaleWatch) -->
+    <param name="art_map_stale" value="$(eval optenv('SKID_ART_MAP_STALE', 'off') == 'on')"/>
     <param name="robot" value="$(arg robot)"/>
     <param name="map_frame" value="$(arg map_frame)"/>
     <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>

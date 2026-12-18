@@ -647,6 +647,9 @@ class Navigator:
         # goal_side_timer: when the goal's no-path time last restarted (a goal-side path, progress or a new goal),
         # the distance to the goal then (None: not measured yet), and the reason of the newest failure
         self.goal_side_t, self.goal_side_dist, self.last_fail = None, None, None
+        # SKID_ART_MAP_STALE (set by the adapter from MapStaleWatch; always False when the switch is off): no known
+        # ground is then reported as map_stale, the map's fault and not the goal's
+        self.map_stale = False
 
     # ------------------------------------------------------------------ inputs
     def set_goal(self, t, goal):
@@ -818,8 +821,8 @@ class Navigator:
         if target is None:
             # No known ground anywhere between the robot and the goal, or ART found no path to any target on the
             # way: nothing to ask ART for now; the next round starts at the far end again.
-            self._failed(t, 'no_solution' if self.reason == 'no_solution' and self.back > 0.0 else 'no_known_ground',
-                         exhausted=True)
+            self._failed(t, 'no_solution' if self.reason == 'no_solution' and self.back > 0.0 else
+                         'map_stale' if self.map_stale else 'no_known_ground', exhausted=True)
             return None
         # refused: how far short of the goal the target is because nearer targets failed (what is remembered);
         # the part that only target_max_m asks for moves on with the robot and is not.
@@ -1085,6 +1088,53 @@ def refusal_crop(grid, seen, target, half_m=2.0):
     if seen is not None and seen.z.shape == grid.z.shape:
         out['seen'] = seen.z[i0:i1, j0:j1].astype(np.float16)
     return out
+
+
+def map_signature(z):
+    """What says that a height map (the raw grid, before condition_map) changed: (measured cells, sum of their
+    heights to the cm). Moving the map window with the robot keeps both while no cell leaves it; any new
+    measurement changes the count or a height."""
+    finite = np.isfinite(z)
+    return int(finite.sum()), round(float(z[finite].sum()), 2) if finite.any() else 0.0
+
+
+class MapStaleWatch:
+    """SKID_ART_MAP_STALE: the height map has not changed (map_signature) for stale_s while the robot moved at least
+    move_m or turned turn_rad since the last change. GY0ilI robot2: art_height_mapping lost the TF base_link ->
+    velodyne at the tbai restart (623.8 s) and published the same map to the end (910 measured cells over 735-864 s
+    while the robot walked); the adapter reported no_known_ground for goals 0.6-6 m away.
+    update(t, signature, pose (x, y, yaw) or None) -> 'stale' when the map becomes stale, 'fresh' when a stale map
+    changes again, else None; stale: the present state. A standing robot's map does not become stale (it may well
+    not change)."""
+
+    def __init__(self, stale_s=10.0, move_m=0.5, turn_rad=0.5):
+        self.stale_s, self.move_m, self.turn_rad = stale_s, move_m, turn_rad
+        self.signature, self.since, self.pose0 = None, None, None
+        self.stale = False
+        self.moved = False
+
+    def update(self, t, signature, pose):
+        if signature is None:
+            return None
+        if signature != self.signature:
+            self.signature, self.since, self.pose0, self.moved = signature, t, pose, False
+            if self.stale:
+                self.stale = False
+                return 'fresh'
+            return None
+        if self.pose0 is None:
+            self.pose0 = pose
+        elif pose is not None and not self.moved:
+            turn = math.atan2(math.sin(pose[2] - self.pose0[2]), math.cos(pose[2] - self.pose0[2]))
+            self.moved = math.hypot(pose[0] - self.pose0[0], pose[1] - self.pose0[1]) >= self.move_m or \
+                abs(turn) >= self.turn_rad
+        if not self.stale and self.moved and t - self.since >= self.stale_s:
+            self.stale = True
+            return 'stale'
+        return None
+
+    def unchanged_s(self, t):
+        return None if self.since is None else t - self.since
 
 
 class RateLimit:
