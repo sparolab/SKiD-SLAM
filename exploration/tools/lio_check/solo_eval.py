@@ -114,7 +114,7 @@ for r in robots:
         last = gs[-1] if gs else {}
         o["gravity"] = dict(status=last.get("status"), reason=last.get("reason"), GT_used=last.get("GT_used"),
                             failed_records=sum(1 for x in gs if x.get("status") == "FAILED"),
-                            latches=last.get("latches"), resets=last.get("resets"))
+                            latches=last.get("future_latches"), resets=last.get("future_resets"))
     out[r] = o
     print(json.dumps({r: o}, default=float))
 os.makedirs(os.path.join(RUN, "lio_eval"), exist_ok=True)
