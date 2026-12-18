@@ -160,6 +160,7 @@ class Adapter:
         self.last_look = None
         self.planner_failures = 0   # service calls that failed: art_planner is gone or starting again
         self.following = None       # the path the follower has: points (map frame), planned (stamp of its planning)
+        self.turned = None          # SKID_ANYMAL_NAV_FIX: the path followed for the previous goal, kept over the stop
 
         self.log = None
         log_dir = gp('~log_dir', '')
@@ -360,6 +361,8 @@ class Adapter:
         self.publish_path([(0.0, 0.0)], now)
         self.last_stop_path = now
         self.last_look = None
+        if self.nav_fix and self.following is not None and self.following.get('goal_id') != self.nav.goal_id:
+            self.turned = self.following       # the stop of a goal change (no path yet for the new goal)
         self.following = None
 
     def publish_look(self, bearing, now):
@@ -560,6 +563,11 @@ class Adapter:
                        left_m=round(left, 2), off_path_m=round(off, 2), follower_points=len(follow),
                        bearing_deg=round(math.degrees(bearing), 1) if bearing is not None else None)
             decision, had = 'new', self.following
+            if had is None and self.nav_fix and self.turned is not None:
+                # F2 (SKID_ANYMAL_NAV_FIX): the first path of a new goal is checked against the turn the robot was
+                # making for the previous one, as keep_turning does within a goal (9H8WLh 35-80 s: new goals behind
+                # the robot on alternating sides turned it left, then right)
+                had, self.turned = self.turned, None
             if had is not None and len(follow) >= 2:
                 # The path the follower has, seen from here.
                 old, _, _ = core.follower_path(had['points'], (pose_now[0], pose_now[1], pose_now[5]),
@@ -568,6 +576,9 @@ class Adapter:
                 if len(old) >= 2 and 0.0 <= age <= self.nav.cfg.path_keep_s and \
                         core.opposite_turn(core.path_bearing(old), bearing):
                     decision = 'keep_turning'     # the robot is turning round towards it: nothing is published
+                    if self.following is None:    # (F2) after the stop of a goal change: the turn goes on
+                        self.publish_path(old, request['stamp'])
+                        self.following = had
                 elif len(old) >= 2 and self.keep_corridor > 0.0 and 0.0 <= age <= self.keep_max:
                     deviation = core.path_deviation(follow, old, self.keep_ahead)
                     row.update(deviation_m=round(deviation, 2), kept_age_s=round(age, 1))
@@ -578,7 +589,7 @@ class Adapter:
             row['published'] = bool(len(follow) >= 2 and decision == 'new')
             if len(follow) >= 2 and decision == 'new':
                 self.publish_path(follow, request['stamp'])
-                self.following = dict(points=points, planned=request['stamp'])
+                self.following = dict(points=points, planned=request['stamp'], goal_id=request['goal_id'])
                 self.last_look = None
                 path.header.frame_id = self.map_frame
                 self.map_path_pub.publish(path)
