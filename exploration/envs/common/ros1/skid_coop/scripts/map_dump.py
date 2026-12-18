@@ -11,7 +11,9 @@ Subscribes to the scan only inside the window (no cost before or after it).
   ~log_dir    output folder; the file is <log_dir>/map_dump_<robot>.bin
   ~window_s   window length after the release, simulated s (default 160)
   ~radius_m   crop radius around the sensor, m (default 5)
-Release = /<robot>/rf_arrival_hold goes from true to false (the first time).
+Release = the first falling edge of /<robot>/rf_arrival_hold (the arrival hold) or /<robot>/rssi_post_join_guidance
+(ends at the whole-team release), skid_coop.release_trigger: a robot that joins without being held is released by
+the whole team (0V4GS3 robot2 had no dump because only the hold was watched).
 
 File: records, little endian: f64 stamp | 7 f64 odometry pose (x y z qx qy qz qw, <robot>/map) | u32 N | N x 3 f32
 points (scan frame). Header line first: b'MDP1' then a u32 length and that many bytes of JSON (topic names, frames).
@@ -27,6 +29,8 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool
 
+from skid_coop.release_trigger import ReleaseTrigger
+
 
 class MapDump(object):
     def __init__(self):
@@ -37,14 +41,16 @@ class MapDump(object):
         r = '/' + self.robot + '/'
         self.scan_topic = r + 'sensor_scan'
         self.pose = None
-        self.held = False
+        self.trigger = ReleaseTrigger()
         self.t_release = None
         self.sub_scan = None
         self.f = None
         self.records = 0
         self.lock = threading.Lock()
         rospy.Subscriber(r + 'gbplanner/odometry', Odometry, self.on_odom, queue_size=5)
-        rospy.Subscriber(r + 'rf_arrival_hold', Bool, self.on_hold, queue_size=2)
+        rospy.Subscriber(r + 'rf_arrival_hold', Bool, lambda m: self.on_signal('hold', m), queue_size=2)
+        rospy.Subscriber(r + 'rssi_post_join_guidance', Bool, lambda m: self.on_signal('post_join_guidance', m),
+                         queue_size=2)
         rospy.Timer(rospy.Duration(1.0), self.on_timer)
         rospy.loginfo('[map_dump] %s: waiting for the release (window %.0f s, radius %.1f m)', self.robot, self.window,
                       self.radius2 ** 0.5)
@@ -53,19 +59,20 @@ class MapDump(object):
         p, q = m.pose.pose.position, m.pose.pose.orientation
         self.pose = (p.x, p.y, p.z, q.x, q.y, q.z, q.w)
 
-    def on_hold(self, m):
-        if m.data:
-            self.held = True
-        elif self.held and self.t_release is None:
-            self.t_release = rospy.Time.now().to_sec()
+    def on_signal(self, signal, m):
+        now = rospy.Time.now().to_sec()
+        if self.trigger.feed(signal, m.data, now):
+            self.t_release = now
             path = os.path.join(self.log_dir, 'map_dump_%s.bin' % self.robot)
             self.f = open(path, 'wb')
             head = json.dumps({'robot': self.robot, 'scan_topic': self.scan_topic, 'release_s': self.t_release,
+                               'release_cause': self.trigger.cause,
                                'window_s': self.window, 'pose_topic': 'gbplanner/odometry'}).encode()
             self.f.write(b'MDP1' + struct.pack('<I', len(head)) + head)
             self.sub_scan = rospy.Subscriber(self.scan_topic, PointCloud2, self.on_scan, queue_size=2,
                                              buff_size=2 ** 24)
-            rospy.loginfo('[map_dump] %s released at %.1f s: dumping to %s', self.robot, self.t_release, path)
+            rospy.loginfo('[map_dump] %s released at %.1f s (%s): dumping to %s', self.robot, self.t_release,
+                          self.trigger.cause, path)
 
     def on_scan(self, m):
         with self.lock:

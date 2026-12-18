@@ -72,7 +72,8 @@
   </node>
 
   <!-- SKID_COOP_MAPDUMP=off|on (default off; diagnosis): the map input (sensor_scan within 5 m, with its pose) of the
-       robot SKID_COOP_MAPDUMP_ROBOT (default robot2) from its release to release + 160 s, <log_dir>/map_dump_<robot>.bin -->
+       robot SKID_COOP_MAPDUMP_ROBOT (default robot2) from its release (arrival hold or whole-team release, whichever
+       ends first) to release + 160 s, <log_dir>/map_dump_<robot>.bin -->
   <node if="$(eval optenv('SKID_COOP_MAPDUMP', 'off') == 'on' and arg('robot') == optenv('SKID_COOP_MAPDUMP_ROBOT', 'robot2'))"
         pkg="skid_coop" type="map_dump.py" name="map_dump" ns="$(arg robot)" output="screen">
     <param name="robot" value="$(arg robot)"/>
