@@ -103,6 +103,11 @@ struct RoundResult
     RoundTiming timing;
 };
 
+class RegionPlanner;
+// The region's extent: the largest distance of its frontier cells' centres (pl: the planner whose plan holds it)
+// from its centre (SKID_COOP_UNREACHABLE_GIVEBACK: Params::unreachableRadius)
+double regionExtent(const Region& region, const RegionPlanner& pl);
+
 class RegionPlanner
 {
 public:

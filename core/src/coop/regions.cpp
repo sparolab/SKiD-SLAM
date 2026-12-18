@@ -321,6 +321,13 @@ Eigen::Vector2d RegionPlanner::columnCentre(int col) const
     return {w.lo.x() + (col / w.ny + 0.5) * w.c, w.lo.y() + (col % w.ny + 0.5) * w.c};
 }
 
+double regionExtent(const Region& region, const RegionPlanner& pl)
+{
+    double e = 0;
+    for (int col : region.frontier) e = std::max(e, (pl.columnCentre(col) - region.centre).norm());
+    return e;
+}
+
 RoundResult RegionPlanner::plan(const Snapshot& s)
 {
     using clk = std::chrono::steady_clock;

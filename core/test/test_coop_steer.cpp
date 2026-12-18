@@ -646,25 +646,47 @@ TEST(CoopSteer, ContinueDeadlineOffIsTheOldRuleWhenTheRobotStaysAway)
 // Unreachable give-back (Params::unreachable_giveback, SKID_COOP_UNREACHABLE_GIVEBACK). The GY0ilI robot2 case, in the
 // coop frame: held centre (74.8, -9.2); ART goals 34, 35, 37 became UNREACHABLE at 705.1, 714.8 and 725.0 s with the
 // robot standing at (71.0, -4.9), 5.7 m from the centre; the region went back only at 727.9 s (no_progress).
+// R = the region's extent + unreachable_margin_m (Params::unreachableRadius). The held region's extent at round 17
+// (region_extent_replay on the GY0ilI logs, coarse terrain): 8.62 m. Here by default a smaller region (4.6 m).
 namespace {
 SteerInput atRegion(double now, std::uint32_t refusals, double no_path_s = 0, Eigen::Vector2d pos = {74.0, -12.0},
-                    const std::string& key = "robot3:17:34")
+                    const std::string& key = "robot3:17:34", double extent_m = 4.6)
 {
     SteerInput in = freeIn(now, 1.0, 3000, key);
     in.region = {74.8, -9.2};
     in.pos = pos;
     in.nav_unreachable = refusals;
     in.no_path_s = no_path_s;
+    in.region_extent_m = extent_m;
     return in;
 }
-Params unreachableOn(double radius = 5.0)
+Params unreachableOn(double margin = 0.45)
 {
     Params P;
     P.unreachable_giveback = true;
-    P.unreachable_radius_m = radius;
+    P.unreachable_margin_m = margin;
     return P;
 }
 }  // namespace
+
+TEST(CoopSteer, UnreachableRadiusIsRegionExtentPlusMargin)
+{
+    Params P;
+    EXPECT_DOUBLE_EQ(P.unreachable_margin_m, 0.45);           // the ANYmal C's footprint half-length
+    EXPECT_DOUBLE_EQ(P.unreachableRadius(8.62), 9.07);
+    EXPECT_DOUBLE_EQ(P.unreachableRadius(0.0), 0.45);
+    EXPECT_DOUBLE_EQ(P.unreachableRadius(-1.0), 0.45);         // unknown extent: the margin alone
+    P.unreachable_margin_m = 0.2;
+    EXPECT_DOUBLE_EQ(P.unreachableRadius(3.0), 3.2);
+    // the steer's zone carries the same R
+    Steer s(unreachableOn());
+    s.step(atRegion(700, 0, 0, {74.0, -12.0}, "robot3:17:34", 3.0));
+    s.step(atRegion(701, 1, 0, {74.0, -12.0}, "robot3:17:34", 3.0));
+    s.step(atRegion(702, 2, 0, {74.0, -12.0}, "robot3:17:34", 3.0));
+    SteerOutput o = s.step(atRegion(703, 3, 0, {74.0, -12.0}, "robot3:17:34", 3.0));
+    ASSERT_TRUE(o.give_back);
+    EXPECT_DOUBLE_EQ(o.avoid_radius_m, 3.45);
+}
 
 TEST(CoopSteer, UnreachableGivebackOffIgnoresRefusalsAndNoPath)
 {
@@ -696,14 +718,18 @@ TEST(CoopSteer, UnreachableGivebackOnThreeRefusalsNearTheRegion)
 TEST(CoopSteer, UnreachableGivebackOnRefusalsAwayFromTheRegionDoNotCount)
 {
     Steer s(unreachableOn());
-    const Eigen::Vector2d gy0ilI(71.0, -4.86);                 // 5.7 m from the centre: outside 5 m
+    const Eigen::Vector2d gy0ilI(71.0, -4.86);                 // 5.7 m from the centre: outside 4.6 + 0.45 m
     s.step(atRegion(700, 0, 0, gy0ilI));
     for (std::uint32_t i = 1; i <= 5; ++i) EXPECT_FALSE(s.step(atRegion(700 + 10 * i, i, 0, gy0ilI)).give_back);
-    Steer w(unreachableOn(6.0));                               // with 6 m the GY0ilI refusals count (replay: 714.8 s)
-    w.step(atRegion(700, 0, 0, gy0ilI));
-    EXPECT_FALSE(w.step(atRegion(705.1, 1, 0, gy0ilI)).give_back);
-    EXPECT_FALSE(w.step(atRegion(714.8, 2, 0, gy0ilI)).give_back);
-    EXPECT_TRUE(w.step(atRegion(725.0, 3, 0, gy0ilI)).give_back);
+    // the GY0ilI region itself (extent 8.62 m, R 9.07 m): its refusals count (log replay: given back at 714.8 s)
+    const std::string k = "robot3:17:34";
+    Steer w(unreachableOn());
+    w.step(atRegion(700, 0, 0, gy0ilI, k, 8.62));
+    EXPECT_FALSE(w.step(atRegion(705.1, 1, 0, gy0ilI, k, 8.62)).give_back);
+    EXPECT_FALSE(w.step(atRegion(714.8, 2, 0, gy0ilI, k, 8.62)).give_back);
+    SteerOutput o = w.step(atRegion(725.0, 3, 0, gy0ilI, k, 8.62));
+    EXPECT_TRUE(o.give_back);
+    EXPECT_NEAR(o.avoid_radius_m, 9.07, 1e-9);
 }
 
 TEST(CoopSteer, UnreachableGivebackOnPlannerNoPathOverSixtySeconds)

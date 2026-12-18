@@ -75,9 +75,12 @@
     <param name="continue_deadline" value="$(eval optenv('SKID_STEER_CONTINUE_DEADLINE', 'off') == 'on')"/>
     <!-- SKID_COOP_UNREACHABLE_GIVEBACK=on|off (default off): give the held region back as "unreachable" after 3 ART
          goals became UNREACHABLE (planner_adapter/status) or 60 s of planner no-path (gbplanner_status), with the robot
-         within 5 m of the region's centre; the robot then bids on no region within 5 m of it for 300 s
-         (coop/params.hpp; ~unreachable_k, ~unreachable_no_path_s, ~unreachable_radius_m, ~unreachable_block_s) -->
+         within R of the region's centre; the robot then bids on no region whose centre is within R of it for 300 s.
+         R = the region's extent (farthest frontier cell from its centre) + SKID_COOP_UNREACHABLE_MARGIN_M (default
+         0.45 m, the ANYmal C's footprint half-length) (coop/params.hpp; ~unreachable_k, ~unreachable_no_path_s,
+         ~unreachable_block_s) -->
     <param name="unreachable_giveback" value="$(eval optenv('SKID_COOP_UNREACHABLE_GIVEBACK', 'off') == 'on')"/>
+    <param name="unreachable_margin_m" value="$(optenv SKID_COOP_UNREACHABLE_MARGIN_M 0.45)"/>
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): hold the agreed region itself (arrival = straight distance to its
          centre, done / consumed instead of re-matching; coop/params.hpp), and publish coop/assigned so the planner
          bridge restarts the planner on a new assignment -->

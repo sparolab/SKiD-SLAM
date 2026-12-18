@@ -221,7 +221,8 @@ SteerOutput Steer::step(const SteerInput& in)
         best_way_ = in.way_m;
         t_prog_ = in.now;
     }
-    if (P_.unreachable_giveback && (in.pos - region_).norm() <= P_.unreachable_radius_m) {
+    const double radius = P_.unreachableRadius(in.region_extent_m);  // the held region's own
+    if (P_.unreachable_giveback && (in.pos - region_).norm() <= radius) {
         unreachable_n_ += int(nav_new);
         if (unreachable_n_ >= P_.unreachable_k || in.no_path_s > P_.unreachable_no_path_s) {
             const Eigen::Vector2d centre = region_;
@@ -229,6 +230,7 @@ SteerOutput Steer::step(const SteerInput& in)
             unreachable_n_ = 0;
             o.avoid = true;
             o.avoid_xy = centre;
+            o.avoid_radius_m = radius;
             return o;
         }
     }

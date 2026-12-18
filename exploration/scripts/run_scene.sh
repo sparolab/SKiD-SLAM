@@ -317,8 +317,10 @@
 #                            refusal for want of known ground is reported as map_stale, not no_known_ground, and a
 #                            map_stale / map_fresh event is logged (default off = as before)
 # SKID_COOP_UNREACHABLE_GIVEBACK=on|off  coop steer: give the held region back as "unreachable" after 3 ART goals became
-#                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within 5 m of its centre;
-#                            the robot bids on no region within 5 m of it for 300 s (default off = as before)
+#                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within R of its centre;
+#                            the robot bids on no region whose centre is within R of it for 300 s (default off = as
+#                            before). R = the region's extent (its farthest frontier cell from its centre) + margin
+# SKID_COOP_UNREACHABLE_MARGIN_M=<m>  that margin, a number >= 0 (default 0.45: the ANYmal C's footprint half-length)
 # SKID_R<n>_PLANNER=gbplanner on a drone (with SKID_DRONE_MODE=aerial): GBPlanner 3 in its aerial mode explores instead
 #                            of TARE; the flight backend still flies. Only the robot's own variable does this
 #                            (SKID_PLANNER leaves a drone on TARE); cute on a drone is rejected
@@ -738,6 +740,8 @@ case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
   on|off) export SKID_COOP_UNREACHABLE_GIVEBACK ;;
   *) echo 'SKID_COOP_UNREACHABLE_GIVEBACK must be on or off.' >&2; exit 2 ;;
 esac
+if [[ ${SKID_COOP_UNREACHABLE_MARGIN_M:=0.45} =~ ^[0-9]+([.][0-9]+)?$ ]]; then export SKID_COOP_UNREACHABLE_MARGIN_M
+else echo 'SKID_COOP_UNREACHABLE_MARGIN_M must be a number >= 0 (metres).' >&2; exit 2; fi
 case "${SKID_RVIZ_STYLE:=clean}" in
   clean|classic) export SKID_RVIZ_STYLE ;;
   *) echo 'SKID_RVIZ_STYLE must be clean or classic.' >&2; exit 2 ;;

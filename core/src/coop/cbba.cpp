@@ -109,15 +109,15 @@ void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T)
     else changed(now);  // a young round takes the newcomer in
 }
 
-void Agent::avoid(const Eigen::Vector2d& centre, double until)
+void Agent::avoid(const Eigen::Vector2d& centre, double radius_m, double until)
 {
-    avoid_.emplace_back(centre, until);
+    avoid_.push_back({centre, radius_m, until});
 }
 
 bool Agent::avoided(const Eigen::Vector2d& c) const
 {
     for (const auto& a : avoid_)
-        if (a.second > now_ && (c - a.first).norm() <= P_.unreachable_radius_m) return true;
+        if (a.until > now_ && (c - a.centre).norm() <= a.radius_m) return true;
     return false;
 }
 
