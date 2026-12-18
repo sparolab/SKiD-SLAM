@@ -69,6 +69,10 @@
     <!-- SKID_COOP_WAY_PROGRESS=on|off (default off): before arrival, progress = the way falling (a longer replanned way
          is the new reference); also give back when not near by predicted arrival + no_progress_s (coop/params.hpp) -->
     <param name="way_progress" value="$(eval optenv('SKID_COOP_WAY_PROGRESS', 'off') == 'on')"/>
+    <!-- SKID_COOP_AGREED_REGION=on|off (default off): hold the agreed region itself (arrival = straight distance to its
+         centre, done / consumed instead of re-matching; coop/params.hpp), and publish coop/assigned so the planner
+         bridge restarts the planner on a new assignment -->
+    <param name="agreed_region" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
   </node>
 
   <!-- SKID_COOP_MAPDUMP=off|on (default off; diagnosis): the map input (sensor_scan within 5 m, with its pose) of the

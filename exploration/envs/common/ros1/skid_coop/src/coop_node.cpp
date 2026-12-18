@@ -131,6 +131,9 @@ public:
         P_.keep_while_progressing = pn_.param("keep_while_progressing", false);
         P_.no_exhausted_pin = pn_.param("no_exhausted_pin", false);
         P_.way_progress = pn_.param("way_progress", false);
+        // SKID_COOP_AGREED_REGION (default off): hold the agreed region itself (steer.hpp), and tell the planner bridge
+        // at once when the assignment changes (coop/assigned), so the planner does not finish its old path first
+        P_.agreed_region = pn_.param("agreed_region", false);
         steer_ = Steer(P_);
         layer_ = TerrainLayer(P_);
         if (!log_dir.empty()) log_.open(log_dir + "/coop_cbba_" + robot_ + ".jsonl", std::ios::app);
@@ -159,11 +162,13 @@ public:
         target_pub_ = nh_.advertise<geometry_msgs::PointStamped>(r + "gbplanner/coop_target", 2, true);
         assign_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(r + "gbplanner/coop_assign", 2, true);
         status_pub_ = nh_.advertise<std_msgs::String>(r + "coop/cbba_status", 50);
+        assigned_pub_ = nh_.advertise<std_msgs::String>(r + "coop/assigned", 2, true);
         timer_ = nh_.createTimer(ros::Duration(tick), &CoopNode::onTick, this);
         event("start", "{\"platform\":\"" + cfg_.platform + "\",\"enabled\":" + (enabled_ ? "true" : "false") +
                          ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") +
                          ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") +
-                         ",\"way_progress\":" + (P_.way_progress ? "true" : "false") + "}");
+                         ",\"way_progress\":" + (P_.way_progress ? "true" : "false") +
+                         ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") + "}");
     }
 
 private:
@@ -307,6 +312,9 @@ private:
     {
         fresh_pl_ = std::make_unique<RegionPlanner>(P_, cfg_);
         fresh_res_ = std::make_shared<RoundResult>(fresh_pl_->plan(snapshot()));
+        fresh_t_ = ros::Time::now().toSec();
+        // the held region's seen part, once per plan (agreed_region: "done" and progress after arrival)
+        cur_seen_ = (P_.agreed_region && !cur_.key.empty() && !cur_.gain_pts.empty()) ? seenOf(cur_.gain_pts) : -1.0;
     }
     // the assigned region in the latest plan: nearest centre within match_radius_m
     int freshRegion(const Eigen::Vector2d& c) const
@@ -404,6 +412,11 @@ private:
             in.region = t->centre;
             fr = freshRegion(t->centre);
             in.exhausted = fresh_res_ && fr < 0;
+            in.matched = !fresh_res_ || fr >= 0;
+            in.plan_t = fresh_res_ ? fresh_t_ : -std::numeric_limits<double>::infinity();
+            if (round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size()))
+                in.agreed_gain_m3 = round_res_->regions[t->region].gain_m3;
+            in.seen_m3 = (!cur_.key.empty() && cur_.key == t->key) ? cur_seen_ : -1.0;
             if (fr >= 0) {
                 in.way_m = fresh_res_->regions[fr].way_m;
                 in.gain_m3 = fresh_res_->regions[fr].gain_m3;
@@ -424,7 +437,19 @@ private:
             std::ostringstream s;
             s << "{\"owner\":" << int(o.owner) << ",\"key\":\"" << steer_.key() << "\",\"target\":" << (o.target ? 1 : 0)
               << ",\"x\":" << num(pos_.x()) << ",\"y\":" << num(pos_.y())
-              << ",\"way\":" << num(in.way_m) << ",\"gain\":" << num(in.gain_m3) << ",\"wait\":\"" << waitPhaseName(wait_)
+              << ",\"way\":" << num(in.way_m) << ",\"gain\":" << num(in.gain_m3);
+            // logging only: the region of the latest plan the steer uses, and how far its centre is from the agreed one
+            if (in.assigned && fr >= 0 && fresh_res_) {
+                const Eigen::Vector2d mc = fresh_res_->regions[fr].centre;
+                s << ",\"matched_centre\":[" << num(mc.x()) << "," << num(mc.y()) << "],\"matched_offset_m\":"
+                  << num((mc - in.region).norm());
+            } else if (in.assigned) {
+                s << ",\"matched_centre\":null";
+            }
+            if (in.assigned)
+                s << ",\"agreed_centre\":[" << num(in.region.x()) << "," << num(in.region.y()) << "],\"dist_m\":"
+                  << num((in.pos - in.region).norm()) << ",\"seen_m3\":" << num(in.seen_m3);
+            s << ",\"wait\":\"" << waitPhaseName(wait_)
               << "\",\"hold\":" << (hold_ ? 1 : 0) << ",\"guided\":" << (in.guided_to_anchor ? 1 : 0)
               << ",\"round\":" << agent_->round() << ",\"terrain_out_bytes\":" << terrain_out_bytes_
               << ",\"terrain_in_bytes\":" << terrain_in_bytes_ << "}";
@@ -456,6 +481,12 @@ private:
               << "\",\"x\":" << num(in.pos.x()) << ",\"y\":" << num(in.pos.y());
             if (e == "assigned" || e == "changed") {
                 if (e == "changed") closeRegion(now, "changed");
+                if (P_.agreed_region) {  // the planner bridge restarts the planner on a new key (coop/assigned)
+                    std_msgs::String a;
+                    a.data = in.key;
+                    assigned_pub_.publish(a);
+                    cur_seen_ = -1.0;
+                }
                 cur_ = Cur{in.key, now, in.way_m, in.gain_m3, in.way_m / std::max(0.05, speed_), {}};
                 if (t && round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size()))
                     for (int v : round_res_->regions[t->region].gain_cells) cur_.gain_pts.push_back(round_pl_->voxelCentre(v));
@@ -544,7 +575,7 @@ private:
 
     ros::NodeHandle nh_, pn_;
     std::vector<ros::Subscriber> subs_;
-    ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, status_pub_;
+    ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, status_pub_, assigned_pub_;
     ros::Timer timer_;
     std::mutex mu_;
     std::string robot_;
@@ -578,6 +609,7 @@ private:
     // plans
     std::unique_ptr<RegionPlanner> round_pl_, fresh_pl_;
     std::shared_ptr<RoundResult> round_res_, fresh_res_;
+    double fresh_t_ = 0, cur_seen_ = -1.0;  // when fresh_res_ was made; the held region's seen part then
     std::shared_ptr<BundleValue> round_value_;
     struct Cur
     {
