@@ -54,6 +54,20 @@ tracked sources, mount or build these runtime inputs:
 * `SSPP_AEDE_ASSETS`: the AEDE scene archive, or allow `setup.sh` to download
   it once.
 
+### Build the Run 13 image
+
+The repository also contains a Docker recipe that pins the KISS-IMU and
+Holistic Fusion commits and prebuilds the Holistic Fusion Noetic workspace:
+
+```bash
+docker build -f docker/Dockerfile.run13 \
+  -t sparolab/skid-slam-run13:20261219 .
+```
+
+The image is large because the KISS-IMU base includes CUDA/PyTorch. It still
+needs the SKiD-SLAM checkout and the AEDE meshes mounted at runtime; those are
+project data, not hidden image state.
+
 The Holistic Fusion workspace must be built from the pinned
 `thirdparty/holistic_fusion` checkout. The GTSAM runtime is an ABI/runtime
 input, not a Git submodule, so the launcher refuses to start when it is absent.
