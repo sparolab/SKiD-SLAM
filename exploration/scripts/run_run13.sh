@@ -24,7 +24,10 @@ die() { echo "run13: $*" >&2; exit 2; }
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
 [[ "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
 [[ "$gap" =~ ^[0-9]+$ ]] || die "meeting gap must be an integer"
-git -C "$repo" submodule update --init --recursive >/dev/null
+# The environment setup owns the exploration submodules. Initialize only the
+# two runtime inputs checked below; this also avoids re-cloning already prepared
+# environment trees when the launcher is rerun in the same workspace.
+git -C "$repo" submodule update --init thirdparty/KISS-IMU thirdparty/holistic_fusion >/dev/null
 
 want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
 want_hf=6e2b3a8841d022552f83cfa90149ff2044645723
