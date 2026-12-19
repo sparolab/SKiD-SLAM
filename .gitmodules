@@ -45,3 +45,10 @@
 	url = https://github.com/sparolab/CUTE-Planner.git
 	branch = main
 	ignore = untracked
+[submodule "thirdparty/KISS-IMU"]
+	path = thirdparty/KISS-IMU
+	url = https://github.com/sparolab/KISS-IMU.git
+	branch = ros-wrappers
+[submodule "thirdparty/holistic_fusion"]
+	path = thirdparty/holistic_fusion
+	url = https://github.com/leggedrobotics/holistic_fusion.git
