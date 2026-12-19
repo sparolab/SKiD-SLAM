@@ -60,21 +60,6 @@ docker run -it --rm --net=host -e DISPLAY=$DISPLAY \
   -v /tmp/.X11-unix:/tmp/.X11-unix -v /path/to/bags:/data skid-slam:humble
 ```
 
-### Run 13 (Campus, three robots)
-
-The Run 13 launcher checks the three-robot Campus code path with FAST-LIO,
-Holistic-Fusion, and KISS-IMU. Seed 103 is an optional reference value, not a
-compatibility requirement. See the complete [Run 13 compatibility and
-reproducibility guide](docs/reproducibility/RUN13.md).
-
-```bash
-docker build -f docker/Dockerfile.run13 -t sparolab/skid-slam-run13:20261219 .
-
-# Inside the prepared ROS 1 Noetic runtime:
-bash exploration/scripts/setup.sh --env campus-ros1
-bash exploration/scripts/run_run13.sh run13-compat
-```
-
 ### From source
 
 <details open>
