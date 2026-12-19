@@ -67,5 +67,5 @@ The Gazebo seed is optional and defaults to the value used by
 three backends start, simulation time advances, the requested stop condition
 is reached, and the run directory contains the logs and output artifacts.
 
-Pinned inputs and the reference-run details are documented in
-[`../docs/reproducibility/RUN13.md`](../docs/reproducibility/RUN13.md).
+The pinned submodule revisions are recorded by Git in
+`.gitmodules` and the checked-out submodule state.
