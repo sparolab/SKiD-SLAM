@@ -26,15 +26,17 @@ die() { echo "run13: $*" >&2; exit 2; }
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
 [[ -z "$seed" || "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
 [[ "$gap" =~ ^[0-9]+$ ]] || die "meeting gap must be an integer"
-# The environment setup owns the exploration submodules. Initialize only the
-# two runtime inputs checked below; this also avoids re-cloning already prepared
-# environment trees when the launcher is rerun in the same workspace.
-git -C "$repo" submodule update --init thirdparty/KISS-IMU thirdparty/holistic_fusion >/dev/null
-
 want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
 want_hf=6e2b3a8841d022552f83cfa90149ff2044645723
-[[ "$(git -C "$repo/thirdparty/KISS-IMU" rev-parse HEAD)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss"
-[[ "$(git -C "$repo/thirdparty/holistic_fusion" rev-parse HEAD)" == "$want_hf" ]] || die "Holistic Fusion is not pinned to $want_hf"
+# Do not mutate .git during a run. This matters for containers that mount the
+# repository metadata read-only. Checkout/setup is responsible for initializing
+# submodules; the launcher only verifies the resolved commits.
+kiss_checkout="$repo/thirdparty/KISS-IMU"
+hf_checkout="$repo/thirdparty/holistic_fusion"
+[[ -e "$kiss_checkout/.git" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout"
+[[ -e "$hf_checkout/.git" ]] || die "Holistic Fusion submodule is not initialized: $hf_checkout"
+[[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss"
+[[ "$(git -C "$hf_checkout" rev-parse HEAD 2>/dev/null)" == "$want_hf" ]] || die "Holistic Fusion is not pinned to $want_hf"
 
 [[ -f "$kiss_root/configs/sim/mid360.yaml" ]] || die "missing KISS-IMU Mid-360 config: $kiss_root"
 [[ -f "$kiss_root/kiss_imu_ros1/scripts/kiss_imu_node.py" ]] || die "missing KISS-IMU ROS wrapper: $kiss_root"
