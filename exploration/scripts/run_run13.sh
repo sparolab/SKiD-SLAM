@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Locked Run 13 launcher. Run inside the ROS 1 Noetic simulation environment.
+set -euo pipefail
+
+name=${1:-run13}
+stop=${2:-1700}
+seed=${3:-103}
+gap=${4:-720}
+
+exploration=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+repo=$(dirname "$exploration")
+
+kiss_root=${KISS_IMU_ROOT:-$repo/thirdparty/KISS-IMU}
+kiss_py=${SKID_KISSIMU_PYTHONPATH:-$kiss_root/.pydeps38}
+hf_ws=${SKID_HF_WS:-/hf_ws}
+hf_src=${SKID_HF_SRC:-/hf_src}
+hf_lib=${SKID_HF_LIB:-/hf_rt/lib}
+tbai_env=${SSPP_TBAI_ENV:-${SKID_TBAI_ENV:-/tmp/tbai_env}}
+ws=${SKID_WS:-/sspp_ws}
+outputs=${SKID_OUTPUTS:-/sspp_outputs}
+
+die() { echo "run13: $*" >&2; exit 2; }
+
+[[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
+[[ "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
+[[ "$gap" =~ ^[0-9]+$ ]] || die "meeting gap must be an integer"
+git -C "$repo" submodule update --init --recursive >/dev/null
+
+want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
+want_hf=6e2b3a8841d022552f83cfa90149ff2044645723
+[[ "$(git -C "$repo/thirdparty/KISS-IMU" rev-parse HEAD)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss"
+[[ "$(git -C "$repo/thirdparty/holistic_fusion" rev-parse HEAD)" == "$want_hf" ]] || die "Holistic Fusion is not pinned to $want_hf"
+
+[[ -f "$kiss_root/configs/sim/mid360.yaml" ]] || die "missing KISS-IMU Mid-360 config: $kiss_root"
+[[ -f "$kiss_root/kiss_imu_ros1/scripts/kiss_imu_node.py" ]] || die "missing KISS-IMU ROS wrapper: $kiss_root"
+[[ -d "$kiss_py" ]] || die "missing KISS-IMU Python deps: $kiss_py"
+[[ -x "$hf_ws/devel/lib/anymal_estimator_graph/anymal_estimator_graph_node" ]] || die "missing built HF workspace: $hf_ws"
+[[ -d "$hf_src/holistic_fusion" || -d "$hf_src" ]] || die "missing HF source: $hf_src"
+[[ -d "$hf_lib" ]] || die "missing HF runtime libraries: $hf_lib"
+[[ -d "$tbai_env" ]] || die "missing TBAI environment: $tbai_env"
+
+mkdir -p "$outputs"
+export SSPP_TBAI_ENV="$tbai_env" SKID_TBAI_ENV="$tbai_env"
+export SSPP_KISS_IMU="$kiss_root" KISS_IMU_ROOT="$kiss_root"
+export SKID_KISSIMU_PYTHONPATH="$kiss_py"
+export SKID_WS="$ws" SKID_OUTPUTS="$outputs" SKID_SLOT=${SKID_SLOT:-43}
+export SKID_CONFIG=sspp SKID_SCENE=campus T=10000 DLIM=10000 STOP="$stop"
+export SKID_GAZEBO_SEED="$seed" SKID_SIM_RTF_MAX=0.2
+export SKID_RVIZ=false SKID_GAZEBO_GUI=false SKID_RERUN=true SKID_RERUN_CONNECT=
+export SKID_GB_COOP=on SKID_COOP_CBBA=on SKID_COOP_KEEP=on SKID_COOP_ROUTE_GATE=on
+export SKID_COOP_MAPDUMP=on SKID_MASK_TEAMMATES=on SKID_COOP_NO_EXHAUSTED_PIN=on
+export SKID_TBAI_TWIST=on SKID_WHOLE_TEAM_RENDEZVOUS=true SKID_WHOLE_TEAM_WAIT=explore
+export SKID_ROBOT_GRAPH_NOISE=marginal SKID_ART_GOAL_FIX=on SKID_ART_LOG_GOAL_CHECK=true
+export SKID_ART_REFUSAL_DUMP_S=10 SKID_COOP_WAY_PROGRESS=on SKID_COOP_AGREED_REGION=on
+export SKID_SCAN_TIMEOUT_FIX=on SKID_GRAVITY_LATCH_FIX=on SKID_GEOFENCE_CLEAR_START=true
+export SKID_ANYMAL_NAV_FIX=on SKID_DRONE_GROUND_CAP=on
+export SKID_RELAY_LINK_MODE=rssi SKID_COOP_IDLE_ROUND=off SKID_RSSI_RELEASE_FIX=on SKID_COOP_GATE_FALLBACK=on
+export SKID_HOLD_TILE_LOG=on SKID_MERGE_MIN_AREA=6 SKID_INLIER_GROUND=level
+export SKID_MATE_ARRIVAL_LEVEL=on SKID_STEER_CONTINUE_DEADLINE=on
+export SKID_R1_LIO_BACKEND=fastlio SKID_R2_LIO_BACKEND=fastlio_hf SKID_R3_LIO_BACKEND=kissimu
+export SKID_HF_WS="$hf_ws" SKID_HF_SRC="$hf_src" SKID_HF_LIB="$hf_lib"
+export SKID_HF_OUTPUT=est SKID_HF_IMU_TOPIC=/robot2/imu/data SKID_HF_INIT_GATE=on
+export SKID_HF_RESPAWN=on SKID_COOP_CONTINUE_REKEY=on SKID_COOP_GAIN_ENVELOPE=on
+export SKID_COOP_TARGET_STRICT=on SKID_MEET_COPRESENCE=on
+export SKID_MEET=periodic SKID_MEET_DIRECT=on SKID_MEET_MAX_GAP_S="$gap" SKID_MEET_NEAR=on
+export SKID_MEET_WAYS_ONLY=on SKID_MEET_TIMEBOX=on SKID_MEET_WINDOW=on SKID_MEET_REFILL=off
+export SKID_INTRA_LOOP=on SKID_INTRA_AT_MEETINGS=on SKID_INTRA_ROBOTS=
+export SKID_TBAI_RESTART_TF_GUARD=on SKID_ART_MAP_STALE=on SKID_TF_TREE_FIX=on
+export SKID_CROSS_LEVEL_GATE=on SKID_COOP_UNREACHABLE_MARGIN_M=0.45
+export SKID_COOP_CONSUMED_CONFIRM=on SKID_COOP_AIR_BAND=on SKID_DRONE_GROUND_CAP=on
+
+echo "run13=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss holistic_fusion=$want_hf seed=$seed stop=$stop gap=$gap"
+cd "$exploration"
+exec bash scripts/run_scene.sh
