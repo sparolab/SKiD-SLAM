@@ -1,8 +1,16 @@
-# Run 13 reproducibility
+# Run 13 compatibility and reproducibility
 
-This is the locked recipe for the three-robot Campus run used on 2026-12-19.
-It is intentionally explicit: a run with a different source commit, KISS-IMU
-commit, Holistic Fusion build, seed, or meeting policy is not Run 13.
+This document separates two goals that are easy to confuse:
+
+1. **Run13 compatibility:** the current code must build and execute the
+   three-robot Campus configuration, including KISS-IMU and Holistic Fusion.
+2. **Reproduction of one recorded run:** optional values such as the Gazebo
+   seed, stop time, and meeting gap can be supplied when an identical run is
+   wanted.
+
+A different seed does **not** make the code incompatible with Run13. The
+   compatibility check is about the code path and runtime dependencies, not
+   about forcing one random trajectory.
 
 ## Locked inputs
 
@@ -12,17 +20,18 @@ commit, Holistic Fusion build, seed, or meeting policy is not Run 13.
 | KISS-IMU | `d76083be402f817951c57f57711e64ee39bbc7b5` (`ros-wrappers`) |
 | Holistic Fusion | `6e2b3a8841d022552f83cfa90149ff2044645723` |
 | scene | `campus` |
-| Gazebo seed | `103` |
-| stop time | `1700 s` |
-| meeting gap | `720 s` |
+| reference Gazebo seed | `103` (optional) |
+| reference stop time | `1700 s` |
+| reference meeting gap | `720 s` |
 | robot 1 | `fastlio` |
 | robot 2 | `fastlio_hf` |
 | robot 3 | `kissimu` |
 | Rerun | enabled, no live viewer required |
 | simulation real-time cap | `0.2` |
 
-The source snapshot is the parent of the reproducibility commit. The
-reproducibility commit adds only the two pinned submodules and this recipe.
+The source snapshot identifies the code used for the recorded reference run.
+The compatibility check may be run from a newer commit, provided the pinned
+KISS-IMU and Holistic-Fusion interfaces still pass the preflight checks.
 
 ## Checkout
 
@@ -90,14 +99,29 @@ export SSPP_TBAI_ENV=/tmp/tbai_env
 export SKID_TBAI_ENV="$SSPP_TBAI_ENV"
 
 bash exploration/scripts/setup.sh --env campus-ros1
+# Compatibility run: uses run_scene.sh's normal seed default.
 bash exploration/scripts/run_run13.sh run13
 ```
 
-For a short smoke check that reaches the second meeting earlier, use:
+For a short smoke check, use:
 
 ```bash
-bash exploration/scripts/run_run13.sh run13-smoke 560 103 300
+bash exploration/scripts/run_run13.sh run13-smoke 560 "" 300
 ```
+
+To reproduce the recorded reference configuration, pass the optional seed
+explicitly:
+
+```bash
+bash exploration/scripts/run_run13.sh run13-reference 1700 103 720
+```
+
+The launcher first performs the compatibility preflight, then starts the same
+Run13 code path. A successful check requires the simulation to start, all
+three robot backends to launch, the run to reach its requested stop condition,
+and the expected run directory/logs to be written. It does not require the
+trajectory or meeting timestamps to equal the reference run unless the
+reference seed and all other inputs are deliberately reproduced.
 
 The launcher records the resolved source and dependency SHAs in the run
 directory before starting Gazebo. It exits before launching if any required

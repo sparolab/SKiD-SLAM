@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Locked Run 13 launcher. Run inside the ROS 1 Noetic simulation environment.
+# Run the Run13-compatible Campus configuration inside ROS 1 Noetic.
+# The optional seed is a reproducibility knob, not part of the compatibility
+# contract. With no seed argument, run_scene.sh keeps its own default.
 set -euo pipefail
 
 name=${1:-run13}
 stop=${2:-1700}
-seed=${3:-103}
+seed=${3:-}
 gap=${4:-720}
 
 exploration=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -22,7 +24,7 @@ outputs=${SKID_OUTPUTS:-/sspp_outputs}
 die() { echo "run13: $*" >&2; exit 2; }
 
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
-[[ "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
+[[ -z "$seed" || "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
 [[ "$gap" =~ ^[0-9]+$ ]] || die "meeting gap must be an integer"
 # The environment setup owns the exploration submodules. Initialize only the
 # two runtime inputs checked below; this also avoids re-cloning already prepared
@@ -48,7 +50,10 @@ export SSPP_KISS_IMU="$kiss_root" KISS_IMU_ROOT="$kiss_root"
 export SKID_KISSIMU_PYTHONPATH="$kiss_py"
 export SKID_WS="$ws" SKID_OUTPUTS="$outputs" SKID_SLOT=${SKID_SLOT:-43}
 export SKID_CONFIG=sspp SKID_SCENE=campus T=10000 DLIM=10000 STOP="$stop"
-export SKID_GAZEBO_SEED="$seed" SKID_SIM_RTF_MAX=0.2
+export SKID_SIM_RTF_MAX=0.2
+if [[ -n "$seed" ]]; then
+  export SKID_GAZEBO_SEED="$seed"
+fi
 export SKID_RVIZ=false SKID_GAZEBO_GUI=false SKID_RERUN=true SKID_RERUN_CONNECT=
 export SKID_GB_COOP=on SKID_COOP_CBBA=on SKID_COOP_KEEP=on SKID_COOP_ROUTE_GATE=on
 export SKID_COOP_MAPDUMP=on SKID_MASK_TEAMMATES=on SKID_COOP_NO_EXHAUSTED_PIN=on
@@ -72,6 +77,6 @@ export SKID_TBAI_RESTART_TF_GUARD=on SKID_ART_MAP_STALE=on SKID_TF_TREE_FIX=on
 export SKID_CROSS_LEVEL_GATE=on SKID_COOP_UNREACHABLE_MARGIN_M=0.45
 export SKID_COOP_CONSUMED_CONFIRM=on SKID_COOP_AIR_BAND=on SKID_DRONE_GROUND_CAP=on
 
-echo "run13=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss holistic_fusion=$want_hf seed=$seed stop=$stop gap=$gap"
+echo "run13=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss holistic_fusion=$want_hf seed=${seed:-run_scene-default} stop=$stop gap=$gap"
 cd "$exploration"
 exec bash scripts/run_scene.sh
