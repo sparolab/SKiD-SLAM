@@ -8,64 +8,34 @@ scripts (`scripts/`) and run conditions (`configs/`). Campus: `envs/gazebo/campu
 Provenance: the robot packages, launch files, run script and patches here (called "the source stack" in their
 comments) are taken from Hexplore (sparolab/Hexplore, commit 8cd9999) and renamed (`hexplore_*` → `skid_*`, `HEX_*` → `SKID_*`).
 
-## Run 13: install and run
+## Install and run
 
-Run 13 is the three-robot Campus configuration. The normal entry point is
-`scripts/run_scene.sh`; the run is not tied to a special Run13 launcher or a
-fixed Gazebo seed.
-
-### Install / prepare
-
-Use a ROS 1 Noetic + Gazebo container. The reproducible image recipe pins the
-KISS-IMU and Holistic-Fusion revisions and builds the Holistic-Fusion workspace:
+Use a ROS 1 Noetic + Gazebo environment. From the repository root, build the
+standard ROS 1 image if needed:
 
 ```bash
-docker build -f docker/Dockerfile.run13 \
-  -t sparolab/skid-slam-run13:20261219 .
+docker build -f docker/Dockerfile.noetic -t skid-slam:noetic .
 ```
 
-Inside the container, prepare the Campus sources and workspace:
+Prepare an exploration environment and its catkin workspace:
 
 ```bash
 export SSPP_WS=/sspp_ws
 export SKID_WS=/sspp_ws
 export SKID_OUTPUTS=/sspp_outputs
-export SSPP_KISS_IMU=/kiss
-export KISS_IMU_ROOT=/kiss
-export SKID_KISSIMU_PYTHONPATH=/kiss/.pydeps38
-export SKID_HF_WS=/hf_ws
-export SKID_HF_SRC=/hf_src
-export SKID_HF_LIB=/hf_rt/lib
-export SSPP_TBAI_ENV=/tmp/tbai_env
-export SKID_TBAI_ENV=/tmp/tbai_env
-export SSPP_AEDE_ASSETS=/aede_mesh
 
 bash exploration/scripts/setup.sh --env campus-ros1
 ```
 
-The runtime mounts must provide the AEDE meshes, the prepared TBAI
-environment, the KISS-IMU checkout/dependencies, and the built Holistic-Fusion
-workspace.
-
-### Run
-
-Run the ordinary scene launcher with the Run13 robot backends:
+Run the ordinary scene launcher from the exploration directory:
 
 ```bash
 cd exploration
-SKID_CONFIG=sspp \
-T=10000 DLIM=10000 STOP=1700 \
-SKID_R1_LIO_BACKEND=fastlio \
-SKID_R2_LIO_BACKEND=fastlio_hf \
-SKID_R3_LIO_BACKEND=kissimu \
-bash scripts/run_scene.sh
+SKID_CONFIG=sspp T=10000 DLIM=10000 \
+  bash scripts/run_scene.sh
 ```
 
-The Gazebo seed is optional and defaults to the value used by
-`run_scene.sh`. To reproduce a particular reference trajectory, set
-`SKID_GAZEBO_SEED` explicitly. A compatibility run is successful when all
-three backends start, simulation time advances, the requested stop condition
-is reached, and the run directory contains the logs and output artifacts.
-
-The pinned submodule revisions are recorded by Git in
-`.gitmodules` and the checked-out submodule state.
+Useful optional variables include `STOP=<sim_seconds>` for an automatic stop,
+`SKID_GAZEBO_SEED=<integer>` for a repeatable Gazebo seed,
+`SKID_RVIZ=true` for RViz, and `SKID_RERUN=true` for recording a Rerun log.
+The launcher writes each run's logs and artifacts below `SKID_OUTPUTS`.
