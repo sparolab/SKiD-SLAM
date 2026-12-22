@@ -259,6 +259,7 @@ public:
     }
     void teamMap(std::uint64_t serial) { serial_ = serial; }
     bool pending() const { return pending_; }
+    void cancel() { pending_ = false; }  // the meeting's auction was the partner's round
     // "" = wait; "map_ready" or "timeout" exactly once per meeting
     std::string poll(double now)
     {

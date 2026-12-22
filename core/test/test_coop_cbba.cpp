@@ -527,6 +527,52 @@ TEST(CoopCbbaAgent, FreeLocalNotAppliedWhileTravellingOrWithTheSwitchOff)
     ASSERT_EQ(A.L.ag[0]->path(), B.L.ag[0]->path());
 }
 
+TEST(CoopCbbaAgent, AMeetingIsOneAuctionBothRobotsTakePartIn)
+{
+    // robots 0 and 1 meet while robot 1 explores freely; robot 0 starts the meeting's round and robot 1 joins it
+    FreeWorld F(true);
+    F.L.ag[1]->freeAt(Eigen::Vector2d(0, 0));
+    const std::uint32_t before = F.L.ag[1]->round();
+    F.L.ag[0]->trigger(10.0, "fusion_complete_map_ready");
+    auto m = F.L.ag[0]->poll(10.0);
+    ASSERT_TRUE(m.has_value());
+    F.L.ag[1]->join(decodeAuction(encodeAuction(*m)), 10.0);
+    for (double t = 10; t < 20; t += 0.05) F.L.step(t);
+    EXPECT_EQ(F.L.ag[0]->round(), before + 1);  // one round for the meeting
+    EXPECT_EQ(F.L.ag[1]->round(), before + 1);
+    EXPECT_EQ(F.L.ag[0]->role(), "starter");
+    EXPECT_EQ(F.L.ag[1]->role(), "participant");
+    EXPECT_EQ(F.L.ag[1]->heardFrom(), F.L.ag[0]->name());
+    EXPECT_FALSE(F.L.ag[1]->localOnly());  // not a free explorer's local claim
+    ASSERT_TRUE(F.L.ag[0]->target(20.0).has_value());  // both travel
+    ASSERT_TRUE(F.L.ag[1]->target(20.0).has_value());
+    EXPECT_NE(F.L.ag[0]->target(20.0)->key, F.L.ag[1]->target(20.0)->key);
+    // the same assignment as when robot 1 had started the meeting's round itself
+    FreeWorld G(true);
+    G.round("fusion_complete_map_ready", 1);
+    for (int r = 0; r < 2; ++r)
+        EXPECT_LT((F.L.ag[r]->target(20.0)->centre - G.L.ag[r]->target(20.0)->centre).norm(), 1e-6) << r;
+    EXPECT_TRUE(synth::check(F.L.ag).ok);
+}
+
+TEST(CoopCbbaAgent, RolesOfARound)
+{
+    FreeWorld F(true);
+    F.L.ag[1]->freeAt(Eigen::Vector2d(0, 0));
+    F.round("free_stall", 0);
+    EXPECT_EQ(F.L.ag[0]->role(), "starter");
+    EXPECT_EQ(F.L.ag[1]->role(), "free_local");
+    KeepWorld K(true);
+    K.L.ag[1]->hold(K.a);
+    K.L.ag[0]->trigger(10.0, "free_stall");
+    for (double t = 10; t < 20; t += 0.05) K.L.step(t);
+    EXPECT_EQ(K.L.ag[1]->role(), "traveller_kept");
+    KeepWorld A(false);
+    A.L.ag[0]->trigger(10.0, "free_stall");
+    for (double t = 10; t < 20; t += 0.05) A.L.step(t);
+    EXPECT_EQ(A.L.ag[1]->role(), "adopt");
+}
+
 TEST(CoopCbbaAgent, WithoutKeepTargetTheLimitDropsThePin)
 {
     KeepWorld K(false);  // the p3WO9U behaviour, unchanged with the switch off: the pin ends when the key changes

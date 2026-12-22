@@ -99,6 +99,13 @@ public:
     // free_local: where this robot is while it explores freely (nullopt otherwise), set by the node every tick
     void freeAt(const std::optional<Eigen::Vector2d>& pos) { free_at_ = pos; }
     bool localOnly() const { return bool(local_c_); }
+    // A natural meeting gives one auction that both robots take part in fully: the robot that hears the round its
+    // meeting partner started enters it as a participant (not busy: it bids on everything and travels), in place of
+    // starting its own round for that meeting.
+    void join(const AuctionMsg& m, double now, const std::string& reason = "fusion_join");
+    // this robot's part in the current round: starter | participant | traveller_kept | free_local | adopt
+    const std::string& role() const { return role_; }
+    const std::string& heardFrom() const { return heard_from_; }  // whose message brought it into the round ("" own)
     void receive(const AuctionMsg& m, double now);
     // unreachable_giveback: until `until`, no own region whose centre lies within radius_m (the given-back region's
     // Params::unreachableRadius) of centre (own frame) is bid on or pinned (call before trigger(), so that the new
@@ -184,6 +191,7 @@ private:
     bool dirty_ = true;
     double last_sent_ = -1e9, changed_at_ = 0;
     std::string last_reason_;
+    std::string role_ = "starter", heard_from_;
     int rounds_ = 0;
 };
 

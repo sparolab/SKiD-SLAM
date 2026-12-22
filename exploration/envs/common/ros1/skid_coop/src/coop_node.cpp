@@ -428,7 +428,24 @@ private:
             if (meet_) meet_->heard(a.sender, ros::Time::now().toSec());
             // The RSSI rendezvous phase is not a CBBA phase.  Do not mutate the
             // auction state from packets received before registration/fusion.
-            if (enabled_ && cbba_enabled_) agent_->receive(a, ros::Time::now().toSec());
+            const double tnow = ros::Time::now().toSec();
+            // One auction per natural meeting: this robot's own fusion round is still pending and the robot it has
+            // just met sends a newer round (the partner's fusion round: its auction is off too until it starts one).
+            // This robot takes part in that round fully and does not start a second one for the meeting.
+            if (enabled_ && P_.release_on_arrival && P_.free_local && fusion_round_pending_ && agent_ &&
+                a.sender == fusion_mate_ && a.round > agent_->round()) {
+                fusion_round_pending_ = false;
+                fusion_gate_.cancel();
+                cbba_enabled_ = true;
+                agent_->setTeam(tnow, T_own_mate_);
+                std_msgs::Bool on;
+                on.data = true;
+                cbba_enabled_pub_.publish(on);
+                event("fusion_round_joined", "{\"mate\":\"" + a.sender + "\",\"round\":" + std::to_string(a.round) + "}");
+                agent_->join(a, tnow);
+                fusion_tick_ = true;
+                plan_t_ = -1e9;
+            } else if (enabled_ && cbba_enabled_) agent_->receive(a, tnow);
         } catch (const std::exception& e) {
             ROS_WARN_THROTTLE(5, "[coop] bad auction message: %s", e.what());
         }
@@ -506,7 +523,8 @@ private:
         o.value = [v](const std::vector<int>& p) { return (*v)(p); };
         o.lift = [v]() { return v->lift(); };
         std::ostringstream e;
-        e << "{\"round\":" << agent_->round() << ",\"reason\":\"" << agent_->lastTrigger() << "\",\"regions\":"
+        e << "{\"round\":" << agent_->round() << ",\"reason\":\"" << agent_->lastTrigger() << "\",\"role\":\""
+          << agent_->role() << "\",\"heard_from\":\"" << agent_->heardFrom() << "\",\"regions\":"
           << round_res_->regions.size() << ",\"frontier_groups\":" << round_res_->frontier_groups
           << ",\"split_regions\":" << round_res_->split_regions << ",\"dropped\":" << round_res_->dropped
           << ",\"plan_ms\":" << num(round_res_->timing.total_ms()) << ",\"speed\":"
@@ -699,6 +717,7 @@ private:
                     meet_state_pub_.publish(ms);
                 }
                 fusion_round_pending_ = true;
+                fusion_mate_ = e.mate;
                 fusion_wait_serial_ = team_known_serial_;
                 fusion_gate_.fusion(now, merge_token_, team_known_serial_);
                 cbba_enabled_ = false;
@@ -1142,6 +1161,7 @@ private:
     std::uint64_t terrain_out_bytes_ = 0, terrain_in_bytes_ = 0;
     std::uint64_t team_known_serial_ = 0, fusion_wait_serial_ = 0;
     bool fusion_round_pending_ = false;
+    std::string fusion_mate_;  // the robot of the pending fusion round's meeting
     bool fusion_tick_ = false;
     skid_slam::coop::FusionAuction fusion_gate_;
     std::string merge_token_;

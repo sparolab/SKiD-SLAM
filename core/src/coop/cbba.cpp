@@ -135,6 +135,9 @@ void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string
     // free_local: a free explorer in a teammate's round claims its surroundings only, and has no region to keep
     local_c_ = (P_.free_local && busy && free_at_) ? free_at_ : std::nullopt;
     if (local_c_) pin.reset();
+    role_ = !busy ? (reason == "fusion_join" ? "participant" : "starter")
+                  : local_c_ ? "free_local" : (P_.keep_target && hold_) ? "traveller_kept" : "adopt";
+    if (!busy && reason != "fusion_join") heard_from_.clear();
     round_ = r;
     round_start_ = now;
     ++rounds_;
@@ -372,12 +375,26 @@ bool Agent::agreesWith(const AuctionMsg& m) const
     return true;
 }
 
+void Agent::join(const AuctionMsg& m, double now, const std::string& reason)
+{
+    now_ = std::max(now_, now);
+    if (m.sender == name_ || !team_.count(m.sender)) return;
+    if (m.round > round_) {
+        heard_from_ = m.sender;
+        enterRound(m.round, now, false, reason);
+    }
+    receive(m, now);
+}
+
 void Agent::receive(const AuctionMsg& m, double now)
 {
     now_ = std::max(now_, now);
     if (m.sender == name_ || !team_.count(m.sender)) return;
     if (m.round < round_) { dirty_ = true; return; }  // it will catch up from this robot's next message
-    if (m.round > round_) enterRound(m.round, now, true, "adopt");
+    if (m.round > round_) {
+        heard_from_ = m.sender;
+        enterRound(m.round, now, true, "adopt");
+    }
     const std::string& k = m.sender;
     if (m.stamp < at(s_, k)) return;  // older than what this robot already knows of k
     // the sender's regions
