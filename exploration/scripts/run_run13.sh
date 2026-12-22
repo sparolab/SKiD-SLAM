@@ -38,11 +38,12 @@ want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
 # submodules; the launcher only verifies the resolved commits.
 kiss_checkout="$repo/thirdparty/KISS-IMU"
 # KISS_IMU_ROOT elsewhere (the exploration image has its own clone at /opt/kiss): the pin is checked on the
-# KISS-IMU the run uses, and the checkout's submodule is not needed.
+# KISS-IMU the run uses (its git HEAD, or the .skid_commit file the image build leaves there), and the checkout's
+# submodule is not needed.
 [[ "$(readlink -f "$kiss_root")" == "$(readlink -f "$kiss_checkout")" ]] || kiss_checkout=$kiss_root
 sub="Setup: git submodule update --init --checkout thirdparty/KISS-IMU (in $repo)"
-[[ -e "$kiss_checkout/.git" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout. $sub"
-[[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss. $sub"
+[[ -e "$kiss_checkout/.git" || -f "$kiss_checkout/.skid_commit" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout. $sub"
+[[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null || cat "$kiss_checkout/.skid_commit" 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss. $sub"
 
 [[ -f "$ws/devel/setup.bash" ]] || die "exploration workspace is not built: $ws (SKID_WS). Setup, inside the sspp-explore:noetic image: SSPP_FETCH_ASSETS=0 SSPP_WS=$ws bash $exploration/scripts/setup.sh --env campus-ros1 && (cd $ws && catkin build -j4 -p2)"
 [[ -f "$kiss_root/configs/sim/mid360.yaml" ]] || die "missing KISS-IMU Mid-360 config: $kiss_root (KISS_IMU_ROOT). $sub"
