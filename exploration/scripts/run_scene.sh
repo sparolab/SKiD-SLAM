@@ -334,6 +334,10 @@
 #                            map not grown for no_progress_s), frontier exhaustion, or the timer
 #                            SKID_COOP_FREE_EXPLORE_S (seconds, default 0 = off)
 #                            (exhaustion: planner no path 20 s). Phases are logged as steer events "phase:<name>:<reason>".
+# SKID_COOP_TARGET_LOCAL=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA: while a region target is set and
+#                            the global graph knows no place one step closer to it, the local step takes the local
+#                            path ending nearest the target (>= 1 m closer than the robot) instead of the largest
+#                            exploration gain (patches/after_cute/coop_target_local.patch)
 # SKID_COOP_GATE_FALLBACK=on|off  GBPlanner 3 / CUTE with SKID_COOP_CBBA: when the gate refuses the coop target, the
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
@@ -797,6 +801,10 @@ esac
 case "${SKID_ANYMAL_START_LOOK_AROUND:=off}" in
   on|off) export SKID_ANYMAL_START_LOOK_AROUND ;;
   *) echo 'SKID_ANYMAL_START_LOOK_AROUND must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_TARGET_LOCAL:=off}" in
+  on|off) export SKID_COOP_TARGET_LOCAL ;;
+  *) echo 'SKID_COOP_TARGET_LOCAL must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_TF_TREE_FIX:=off}" in
   on|off) export SKID_TF_TREE_FIX ;;

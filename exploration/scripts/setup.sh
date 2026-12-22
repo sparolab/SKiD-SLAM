@@ -130,8 +130,9 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb_gfb="$patches/after_cute/coop_gate_fallback.patch"
   gb_cts="$patches/after_cute/coop_target_strict.patch"
   gb_tno="$patches/after_cute/coop_team_new_only.patch"
+  gb_ctl="$patches/after_cute/coop_target_local.patch"   # the local step goes toward a set coop target
   want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" "$gb_geo" \
-          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" | sha256sum | cut -c1-16)"
+          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" | sha256sum | cut -c1-16)"
   stamp=""
   [[ -d "$gb/ros1" ]] && stamp="$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   if [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
@@ -140,6 +141,9 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
          "patches already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_ctl" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_ctl"
+      fi
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_tno" 2>/dev/null; then
         git -C "$gb" apply --directory=ros1 --reverse "$gb_tno"
       fi
@@ -179,6 +183,7 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     git -C "$gb" apply --directory=ros1 "$gb_gfb" && echo "gbplanner_ros: coop gate fallback patch applied"
     git -C "$gb" apply --directory=ros1 "$gb_cts" && echo "gbplanner_ros: coop target strict patch applied"
     git -C "$gb" apply --directory=ros1 "$gb_tno" && echo "gbplanner_ros: team-new-only patch applied"
+    git -C "$gb" apply --directory=ros1 "$gb_ctl" && echo "gbplanner_ros: coop target local patch applied"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   fi
 fi

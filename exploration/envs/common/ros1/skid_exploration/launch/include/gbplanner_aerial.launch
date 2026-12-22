@@ -89,6 +89,10 @@
          global step, that step goes to the stored frontier nearest the target by route + straight remainder
          (coop_gate_fallback.patch); log gate_refused_fallback on gbplanner/coop/status -->
     <param if="$(eval optenv('SKID_COOP_GATE_FALLBACK', 'off') == 'on')" name="PlanningParams/coop_gate_fallback" value="true"/>
+    <!-- SKID_COOP_TARGET_LOCAL=on (default off): while the coop target is set, the local step takes the local path
+         that ends nearest the target (at least 1 m closer than the robot), instead of the largest exploration gain
+         (coop_target_local.patch); log coop_target_local on gbplanner/coop/status -->
+    <param if="$(eval optenv('SKID_COOP_TARGET_LOCAL', 'off') == 'on')" name="PlanningParams/coop_target_local" value="true"/>
     <!-- SKID_COOP_OWN_MAP_FALLBACK=off: team-new-only mode. -->
     <param if="$(eval optenv('SKID_COOP_OWN_MAP_FALLBACK', 'on') == 'off')" name="PlanningParams/coop_own_map_fallback" value="false"/>
     <!-- SKID_COOP_TARGET_STRICT=on (run 13 row 21): a fresh coop target forces the global step whenever a connected place
