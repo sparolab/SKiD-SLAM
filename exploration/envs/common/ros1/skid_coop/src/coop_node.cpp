@@ -181,6 +181,7 @@ public:
         P_.meet_copresence = pn_.param("meet_copresence", false);  // SKID_MEET_COPRESENCE
         P_.release_on_arrival = pn_.param("release_on_arrival", false);  // SKID_COOP_RELEASE_ON_ARRIVAL
         P_.keep_target = pn_.param("keep_target", false);  // SKID_COOP_KEEP_TARGET
+        P_.free_local = pn_.param("free_local", false);    // SKID_COOP_FREE_LOCAL
         P_.auction_min_gap_s = pn_.param("auction_min_gap_s", P_.auction_min_gap_s);  // SKID_COOP_AUCTION_MIN_GAP_S
         P_.free_explore_s = pn_.param("free_explore_s", P_.free_explore_s);  // SKID_COOP_FREE_EXPLORE_S (0 = no timer)
         fusion_gate_ = skid_slam::coop::FusionAuction(P_.fusion_wait_s);
@@ -294,6 +295,7 @@ public:
                          ",\"meet_copresence\":" + (P_.meet_copresence ? "true" : "false") +
                          ",\"release_on_arrival\":" + (P_.release_on_arrival ? "true" : "false") +
                          ",\"keep_target\":" + (P_.keep_target ? "true" : "false") +
+                         ",\"free_local\":" + (P_.free_local ? "true" : "false") +
                          ",\"auction_min_gap_s\":" + num(P_.auction_min_gap_s) +
                          ",\"free_explore_s\":" + num(P_.free_explore_s) +
                          ",\"meet_window_s\":" + num(P_.meet_window_s) +
@@ -872,6 +874,9 @@ private:
         if (P_.keep_target)
             agent_->hold(P_.release_on_arrival && steer_.phase() == Steer::Phase::kAssignedTravel && t
                              ? std::optional<Eigen::Vector2d>(t->centre) : std::nullopt);
+        // free_local: in a round it did not start, a free explorer claims only the regions around itself
+        if (P_.free_local)
+            agent_->freeAt(free_explore ? std::optional<Eigen::Vector2d>(in.pos) : std::nullopt);
         if (o.auction && cbba_enabled_) agent_->trigger(now, "free_" + o.auction_reason);
         if (o.give_back) {
             if (o.avoid) {  // unreachable_giveback, continue_rekey: the robot bids on no region near it for

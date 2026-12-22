@@ -48,6 +48,11 @@ struct Params
     // 21 m to 24 m away, the pin was dropped and the target flipped twice). The pin's bid (kPin) beats any teammate's
     // bid on that region. Its own triggers (give-back, its own natural meeting) start a round in which it is not busy.
     bool keep_target = false;
+    // SKID_COOP_FREE_LOCAL (with release_on_arrival, default off): a robot in free exploration that follows a round
+    // it did not start bids only on regions within near_region_m of where it is, with a pinned bid (no teammate
+    // wins inside that radius), and does not travel; everything farther is left to robots that will travel. The
+    // claim ends with the round. A round it starts itself (its own meeting, stall, ...) is bid on as before.
+    bool free_local = false;
     // fewer auctions, default 0 = off (SKID_COOP_AUCTION_MIN_GAP_S; with release_on_arrival): this robot starts no
     // auction within this time of the team's last round. A natural meeting's auction is held until then (not lost);
     // stall and frontier exhaustion fire once it has passed. Give-backs of a region are not delayed.

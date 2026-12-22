@@ -96,6 +96,9 @@ public:
     void trigger(double now, const std::string& reason);
     // keep_target: the centre (own frame) of the region this robot is travelling to; nullopt = none (arrived, free)
     void hold(const std::optional<Eigen::Vector2d>& centre) { hold_ = centre; }
+    // free_local: where this robot is while it explores freely (nullopt otherwise), set by the node every tick
+    void freeAt(const std::optional<Eigen::Vector2d>& pos) { free_at_ = pos; }
+    bool localOnly() const { return bool(local_c_); }
     void receive(const AuctionMsg& m, double now);
     // unreachable_giveback: until `until`, no own region whose centre lies within radius_m (the given-back region's
     // Params::unreachableRadius) of centre (own frame) is bid on or pinned (call before trigger(), so that the new
@@ -118,6 +121,11 @@ public:
     const std::string& name() const { return name_; }
     std::uint32_t round() const { return round_; }
     const std::vector<std::string>& path() const { return p_; }
+    std::optional<Eigen::Vector2d> centreOf(const std::string& key) const  // centre of a region this robot sees
+    {
+        auto it = own_of_rep_.find(key);
+        return it == own_of_rep_.end() ? std::nullopt : std::optional<Eigen::Vector2d>(own_.centre[it->second]);
+    }
     const std::vector<std::string>& bundle() const { return b_; }
     std::string winner(const std::string& key) const;
     double bid(const std::string& key) const;
@@ -165,6 +173,8 @@ private:
     bool driving_ = false;
     bool lifted_ = false;
     std::optional<Eigen::Vector2d> pin_c_;                 // keep_target: this round's pin, to follow a re-keyed region
+    std::optional<Eigen::Vector2d> free_at_;               // free_local: its position while it explores freely
+    std::optional<Eigen::Vector2d> local_c_;               // free_local: this round is bid on only around here
     std::optional<Eigen::Vector2d> hold_;                  // keep_target: the region it travels to
     std::optional<Eigen::Vector2d> last_target_;           // own frame, for the pin of the next round
     std::vector<Eigen::Vector2d> exhausted_;               // own frame: targets given back as exhausted

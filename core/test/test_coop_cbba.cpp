@@ -434,6 +434,99 @@ TEST(CoopCbbaAgent, KeepTargetHoldsTheRegionThroughATeammatesRound)
     }
 }
 
+// free_local: robot 1 explores freely at the origin; robot 0 starts a round. Regions: one 5 m from robot 1 (inside
+// near_region_m), one 20 m and one 40 m away.
+namespace
+{
+struct FreeWorld
+{
+    Loop L;
+    explicit FreeWorld(bool local)
+    {
+        synth::World W;
+        W.robots = {{{30, 0}, 1.0, false}, {{0, 0}, 1.0, false}};
+        W.regions = {{{5, 0}, 3000}, {{-20, 0}, 2000}, {{-40, 0}, 900}};
+        Params P;
+        P.free_local = local;
+        for (int r = 0; r < 2; ++r) L.ag.push_back(synth::agent(W, r, P));
+        synth::joinAll(L.ag, 0.0);
+        for (double t = 0; t < 10; t += 0.05) L.step(t);
+    }
+    void round(const char* reason, int starter)
+    {
+        L.ag[starter]->trigger(10.0, reason);
+        for (double t = 10; t < 20; t += 0.05) L.step(t);
+    }
+};
+}  // namespace
+
+TEST(CoopCbbaAgent, FreeLocalAFreeExplorerWinsNothingFartherThanNear)
+{
+    FreeWorld F(true);
+    F.L.ag[1]->freeAt(Eigen::Vector2d(0, 0));
+    F.round("fusion_complete_map_ready", 0);
+    ASSERT_EQ(F.L.ag[1]->round(), F.L.ag[0]->round());
+    EXPECT_TRUE(F.L.ag[1]->localOnly());
+    EXPECT_FALSE(F.L.ag[0]->localOnly());  // the robot that started the round bids as before
+    for (const auto& k : F.L.ag[1]->path()) {
+        auto c = F.L.ag[1]->centreOf(k);
+        ASSERT_TRUE(c.has_value());
+        EXPECT_LE(c->norm(), 10.0) << k;
+    }
+    EXPECT_EQ(F.L.ag[1]->path().size(), 1u);  // only the region 5 m away
+    EXPECT_TRUE(synth::check(F.L.ag).ok);
+}
+
+TEST(CoopCbbaAgent, FreeLocalATeammateDoesNotWinAroundTheFreeExplorer)
+{
+    FreeWorld F(true);
+    F.L.ag[1]->freeAt(Eigen::Vector2d(0, 0));
+    F.round("free_stall", 0);
+    for (const auto& k : F.L.ag[0]->path()) {
+        auto c = F.L.ag[0]->centreOf(k);
+        ASSERT_TRUE(c.has_value());
+        EXPECT_GT(c->norm(), 10.0) << k;  // not the region 5 m from the free explorer
+    }
+    EXPECT_EQ(F.L.ag[0]->path().size(), 2u);  // the two far regions go to the robot that will travel
+    EXPECT_TRUE(synth::check(F.L.ag).ok);
+}
+
+TEST(CoopCbbaAgent, FreeLocalEndsWithTheRoundAndNotInItsOwnRound)
+{
+    FreeWorld F(true);
+    F.L.ag[1]->freeAt(Eigen::Vector2d(0, 0));
+    F.round("free_stall", 0);
+    ASSERT_TRUE(F.L.ag[1]->localOnly());
+    F.L.ag[1]->trigger(20.0, "fusion_complete_map_ready");  // its own meeting: it bids on everything again
+    for (double t = 20; t < 30; t += 0.05) F.L.step(t);
+    EXPECT_FALSE(F.L.ag[1]->localOnly());
+    EXPECT_FALSE(F.L.ag[0]->localOnly());
+    // the same result as a team that never had the switch: nothing is left over from the claim
+    FreeWorld G(false);
+    G.round("free_stall", 0);
+    G.L.ag[1]->trigger(20.0, "fusion_complete_map_ready");
+    for (double t = 20; t < 30; t += 0.05) G.L.step(t);
+    for (int r = 0; r < 2; ++r) {
+        ASSERT_EQ(F.L.ag[r]->path().size(), G.L.ag[r]->path().size());
+        for (std::size_t i = 0; i < F.L.ag[r]->path().size(); ++i)
+            EXPECT_LT((*F.L.ag[r]->centreOf(F.L.ag[r]->path()[i]) - *G.L.ag[r]->centreOf(G.L.ag[r]->path()[i])).norm(), 1e-6);
+    }
+    EXPECT_TRUE(synth::check(F.L.ag).ok);
+}
+
+TEST(CoopCbbaAgent, FreeLocalNotAppliedWhileTravellingOrWithTheSwitchOff)
+{
+    FreeWorld A(true);  // not in free exploration (freeAt never set): as before
+    A.round("free_stall", 0);
+    EXPECT_FALSE(A.L.ag[1]->localOnly());
+    FreeWorld B(false);  // switch off: freeAt has no effect
+    B.L.ag[1]->freeAt(Eigen::Vector2d(0, 0));
+    B.round("free_stall", 0);
+    EXPECT_FALSE(B.L.ag[1]->localOnly());
+    ASSERT_EQ(A.L.ag[1]->path(), B.L.ag[1]->path());
+    ASSERT_EQ(A.L.ag[0]->path(), B.L.ag[0]->path());
+}
+
 TEST(CoopCbbaAgent, WithoutKeepTargetTheLimitDropsThePin)
 {
     KeepWorld K(false);  // the p3WO9U behaviour, unchanged with the switch off: the pin ends when the key changes

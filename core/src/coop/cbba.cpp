@@ -132,6 +132,9 @@ void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string
 {
     std::optional<Eigen::Vector2d> pin = (busy && driving_) ? last_target_ : std::nullopt;
     if (P_.keep_target && busy && hold_) pin = hold_;  // travelling: whatever the last round did with the pin
+    // free_local: a free explorer in a teammate's round claims its surroundings only, and has no region to keep
+    local_c_ = (P_.free_local && busy && free_at_) ? free_at_ : std::nullopt;
+    if (local_c_) pin.reset();
     round_ = r;
     round_start_ = now;
     ++rounds_;
@@ -325,6 +328,7 @@ void Agent::buildBundle()
             const std::string& j = kv.first;
             if (std::find(b_.begin(), b_.end(), j) != b_.end()) continue;
             if (!avoid_.empty() && avoided(own_.centre[kv.second])) continue;  // unreachable_giveback
+            if (local_c_ && (own_.centre[kv.second] - *local_c_).norm() > P_.near_region_m) continue;  // free_local
             double g = -std::numeric_limits<double>::infinity();
             std::size_t gp = first;
             for (std::size_t pos = first; pos <= p_.size(); ++pos) {
@@ -334,6 +338,7 @@ void Agent::buildBundle()
                 if (v > g) { g = v; gp = pos; }
             }
             g = std::min(g, cap);  // diminishing marginal gain, as CBBA needs
+            if (local_c_ && g > P_.min_bid) g += kPin;  // free_local: no teammate wins around a free explorer
             const double y = bid(j);
             const std::string z = winner(j);
             const bool beats = g > y + kEps || (std::fabs(g - y) <= kEps && !z.empty() && name_ < z);
