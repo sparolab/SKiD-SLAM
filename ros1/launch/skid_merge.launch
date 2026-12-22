@@ -68,5 +68,14 @@
     <param name="exclude_recent" value="50"/>
     <param name="max_loop_dist" value="10.0"/>
     <param name="icp_max_fitness" value="0.3"/>
+    <!-- SKID_INTRA_ODOM_CONSISTENCY=on|off (default off = the behaviour before: GICP fitness alone accepts): a
+         candidate must agree with the relative pose of its two keyframes in the current estimate (the poses of the
+         radius test): the descriptor's yaw, either sign, within 30 deg of their relative yaw (before GICP), and the
+         loop's translation within 2.0 m of their relative translation (after GICP); a rejection is logged as
+         candidate_rejected (odom_yaw_inconsistent | odom_translation_inconsistent). anchor_run_HvnWsl robot2 closed
+         two loops 8 m apart and facing opposite ways (fitness 0.26 / 0.25). -->
+    <param name="odom_consistency" value="$(eval optenv('SKID_INTRA_ODOM_CONSISTENCY', 'off') == 'on')"/>
+    <param name="odom_max_yaw_diff_deg" value="30.0"/>
+    <param name="odom_max_trans_diff_m" value="2.0"/>
   </node>
 </launch>

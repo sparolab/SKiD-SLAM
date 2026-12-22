@@ -664,6 +664,16 @@ case "${SKID_INTRA_AT_MEETINGS:=on}" in
   *) echo 'SKID_INTRA_AT_MEETINGS must be on or off.' >&2; exit 2 ;;
 esac
 export SKID_INTRA_ROBOTS="${SKID_INTRA_ROBOTS:-}"
+# SKID_INTRA_ODOM_CONSISTENCY=on|off (default off = as before: a candidate within the 10 m odometry radius is accepted
+# on GICP fitness < 0.3 alone): with SKID_INTRA_LOOP, a candidate must also agree with the relative pose of its two
+# keyframes in skid_intra's current estimate: the descriptor's yaw (either sign) within 30 deg of their relative yaw
+# (checked before GICP), and the loop's translation within 2.0 m of their relative translation (after GICP). A
+# rejection is logged in skid_intra/intra_<robot>.jsonl (candidate_rejected: odom_yaw_inconsistent |
+# odom_translation_inconsistent). anchor_run_HvnWsl: ANYmal closed two loops 8 m apart, facing opposite ways.
+case "${SKID_INTRA_ODOM_CONSISTENCY:=off}" in
+  on|off) export SKID_INTRA_ODOM_CONSISTENCY ;;
+  *) echo 'SKID_INTRA_ODOM_CONSISTENCY must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;
   *) export SKID_MERGE_MIN_AREA ;;

@@ -7,7 +7,10 @@
 //   descriptor=inlier|solid (inlier)  recorded=1|0 (1: the dump's InLiER tokens; 0: re-encode the dumped points as the
 //   node does)  min_score=0.30  min_shared_bins=4  min_shared_az_cols=3  num_candidates=30  exclude_recent=30
 //   max_candidates=1  max_loop_dist=10  icp_max_fitness=0.3  icp_max_dist=2.0  submap_keyframes=5  solid_min_score=0.99
+//   odom_consistency=0|1 (0; SKID_INTRA_ODOM_CONSISTENCY)  odom_max_yaw_diff_deg=30  odom_max_trans_diff_m=2.0
 // out: <out_dir>/candidates.csv  query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz
+//        (fitness -2: outside the odometry radius; with odom_consistency=1 also the column rejected:
+//        odom_yaw_inconsistent | odom_translation_inconsistent | empty)
 //      <out_dir>/poses.csv       id,stamp,raw x y z qx qy qz qw,corrected x y z qx qy qz qw
 #include <chrono>
 #include <cstdio>
@@ -22,6 +25,7 @@
 #include <solid/backend/loop_closer.hpp>
 
 #include "skid_slam/intra/intra_detector.hpp"
+#include "skid_slam/intra/loop_check.hpp"
 #include "skid_slam/replay/kfdump.hpp"
 
 namespace {
@@ -70,14 +74,21 @@ int main(int argc, char** argv)
     lc.icp_max_dist = num("icp_max_dist", 2.0);
     lc.submap_keyframes = (int)num("submap_keyframes", 5);
 
+    skid_slam::intra::OdomConsistencyParams oc;
+    oc.enable = get("odom_consistency", "0") == "1";
+    oc.max_yaw_diff_deg = num("odom_max_yaw_diff_deg", 30.0);
+    oc.max_trans_diff_m = num("odom_max_trans_diff_m", 2.0);
+
     const auto dump = skid_slam::replay::readKfdump(argv[1]);
     std::filesystem::create_directories(argv[2]);
     std::ofstream cand(std::string(argv[2]) + "/candidates.csv"), poses(std::string(argv[2]) + "/poses.csv");
-    cand << "query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz\n" << std::setprecision(10);
+    cand << "query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz" << (oc.enable ? ",rejected" : "")
+         << "\n" << std::setprecision(10);
     poses << "id,stamp,x,y,z,qx,qy,qz,qw,cx,cy,cz,cqx,cqy,cqz,cqw\n" << std::setprecision(10);
 
     skid_slam::intra::IntraDetector det(p);
     solid::backend::LoopCloser closer(lc);
+    skid_slam::intra::LoopChecker checker(p, oc, lc);
     std::vector<Eigen::Isometry3d> raw;
     std::size_t n_cand = 0, n_acc = 0;
     const auto t0 = std::chrono::steady_clock::now();
@@ -93,17 +104,21 @@ int main(int argc, char** argv)
             scan.push_back(x);
         }
         closer.add_keyframe(det.size() - 1, T, scan);
+        checker.addKeyframe(scan);
         for (const auto& l : c) {
-            solid::backend::LoopResult res;  // not checked: fitness -2 (odometry radius)
-            res.fitness = -2;
-            if (skid_slam::intra::withinLoopRadius(p, closer.poses()[l.query_id], closer.poses()[l.match_id]))
-                res = closer.try_loop(l.query_id, l.match_id, l.yaw_rad);
+            const skid_slam::intra::CheckedLoop checked = checker.tryLoop(closer, l);
+            solid::backend::LoopResult res = checked.result;
+            if (!checked.within_radius)
+                res.fitness = -2;  // not checked (odometry radius)
             ++n_cand;
             n_acc += res.accepted;
             const Eigen::Vector3d d = res.T_match_query.translation();
             cand << l.query_id << ',' << l.match_id << ',' << det.keyframeStamps()[l.query_id] << ','
                  << det.keyframeStamps()[l.match_id] << ',' << l.score << ',' << l.yaw_rad << ',' << res.fitness << ','
-                 << (int)res.accepted << ',' << d.x() << ',' << d.y() << ',' << d.z() << '\n';
+                 << (int)res.accepted << ',' << d.x() << ',' << d.y() << ',' << d.z();
+            if (oc.enable)
+                cand << ',' << checked.rejected;
+            cand << '\n';
         }
     }
     const auto& cp = closer.poses();

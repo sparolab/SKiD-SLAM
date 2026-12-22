@@ -1,0 +1,64 @@
+// One intra-robot loop candidate through the odometry radius, the odometry consistency checks
+// (odom_consistency.hpp, SKID_INTRA_ODOM_CONSISTENCY) and solid::backend::LoopCloser, for skid_intra_node and
+// intra_replay alike.
+//
+// Consistency off (default): withinLoopRadius, then LoopCloser::try_loop, as before; nothing else runs or is stored.
+// Consistency on: LoopCloser::try_loop registers and adds the loop to the pose graph in one call, so the translation
+// check cannot sit between the two. The checker therefore keeps its own copy of the keyframe scans and runs the same
+// registration first (registerLoop: LoopCloser's submaps and GICP, on the poses given); only a candidate that passes
+// the yaw check, the fitness limit and the translation check goes to try_loop, which registers it again (the same
+// result) and adds it. An accepted loop costs two registrations; the scans are stored twice.
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+#include <Eigen/Geometry>
+#include <solid/backend/loop_closer.hpp>
+
+#include "skid_slam/intra/intra_detector.hpp"
+#include "skid_slam/intra/odom_consistency.hpp"
+
+namespace skid_slam {
+namespace intra {
+
+struct CheckedLoop
+{
+    bool within_radius = false;
+    solid::backend::LoopResult result;  // accepted: in the pose graph. fitness -1: GICP not run (or not converged)
+    const char* rejected = "";          // "" | odom_yaw_inconsistent | odom_translation_inconsistent
+    bool has_translation = false;       // the translation check ran (GICP passed the fitness limit)
+    OdomYawCheck yaw;                   // filled when the consistency is on and the candidate is within the radius
+    OdomTranslationCheck translation;   // filled when has_translation
+};
+
+class LoopChecker
+{
+public:
+    LoopChecker(const Params& p, const OdomConsistencyParams& oc, const solid::backend::LoopClosingParams& lc);
+    ~LoopChecker();
+
+    const OdomConsistencyParams& consistency() const { return oc_; }
+
+    // Every keyframe, in the order of LoopCloser::add_keyframe (sensor-frame scan). Nothing is kept when off.
+    void addKeyframe(const solid::backend::LoopCloser::Cloud& scan);
+
+    // LoopCloser::try_loop's registration without the pose graph: GICP between the two keyframes' submaps built on
+    // `poses`, from the yaw and its negative; accepted = fitness below icp_max_fitness. Needs the consistency on.
+    solid::backend::LoopResult registerLoop(const std::vector<Eigen::Isometry3d>& poses, std::size_t query,
+                                            std::size_t match, double yaw_rad) const;
+
+    // The candidate against closer.poses(); closer.try_loop only when every check passes.
+    CheckedLoop tryLoop(solid::backend::LoopCloser& closer, const Candidate& c) const;
+
+private:
+    Params p_;
+    OdomConsistencyParams oc_;
+    solid::backend::LoopClosingParams lc_;
+    struct Scans;
+    std::unique_ptr<Scans> scans_;
+};
+
+}  // namespace intra
+}  // namespace skid_slam
