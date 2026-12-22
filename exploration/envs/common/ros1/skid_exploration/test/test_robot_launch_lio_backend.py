@@ -32,7 +32,9 @@ ROBOTS = {   # robot -> (platform, lidar_type) of the run 12 fleet (configs/sspp
 }
 ENV_KEYS = ('SKID_LIO_BACKEND', 'SKID_R1_LIO_BACKEND', 'SKID_R2_LIO_BACKEND', 'SKID_R3_LIO_BACKEND',
             'SKID_DRONE_MODE', 'KISS_IMU_ROOT', 'SKID_R1_PLANNER', 'SKID_R2_PLANNER', 'SKID_R3_PLANNER', 'SKID_R2_NAV',
-            'SKID_ANYMAL_CONTROLLER')
+            'SKID_ANYMAL_CONTROLLER',
+            # set by the exploration image (/opt/kiss_pydeps38); the launch defaults are what is tested here
+            'SKID_KISSIMU_PYTHONPATH', 'SSPP_KISS_IMU')
 
 
 class Loaded:
