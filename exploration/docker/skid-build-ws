@@ -12,4 +12,7 @@ broken=$(find "$ws/src" -xtype l 2>/dev/null | head -5)
 [ -z "$broken" ] || { echo "skid-build-ws: workspace links without a target (run exploration/scripts/setup.sh --env campus-ros1 in the checkout):" >&2; echo "$broken" >&2; exit 2; }
 source /opt/ros/noetic/setup.bash
 cd "$ws"
-SKID_MERGE_NODE=ON nice -n 19 catkin build --no-status --no-notify -j"${JOBS:-4}" -p2 "$@"
+build() { SKID_MERGE_NODE=ON nice -n 19 catkin build --no-status --no-notify -j"${JOBS:-4}" -p2 "$@"; }
+# FAST_LIO (SOLiD's third-party copy) compiles its sources without waiting for its generated message header
+# (fast_lio/Pose6D.h), so a first parallel build can fail there. The header exists afterwards: one more try.
+build "$@" || { echo "skid-build-ws: the build failed; trying once more (see the note on fast_lio in this script)" >&2; build "$@"; }
