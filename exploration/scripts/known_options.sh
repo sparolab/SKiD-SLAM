@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# The SKID_* names this tree knows: exploration/configs/known_options.txt, generated from the sources.
+#   known_options.sh            write the list
+#   known_options.sh --check    exit 1 (with the difference) when the committed list is not what the sources give
+# run_scene.sh warns about every SKID_* variable in a run's environment that is not in the list ("unknown option
+# X, ignored"), so a switch that was removed or misspelt cannot change a run without a word.
+# A name is known when it is written out anywhere in the code, configuration, launch files, patches or tests
+# below (not in the *.md documentation). Added to those:
+#   - per robot names: one written out for one robot (SKID_R2_NAV) holds for robots 1-3, and so does one the code
+#     builds from the robot's number (SKID_R%s_LASERS, SKID_R${i}_LIDAR, SKID_R<n>_MAX_SPEED);
+#   - EXTRA: switches of branches that are not merged yet, so a profile written for them gives no warning here.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+list=exploration/configs/known_options.txt
+EXTRA="SKID_MEET_DIRECT_REARM_AWAY SKID_WAIT_GROUP_TURNS SKID_WAIT_GROUP_STAY"
+generate() {
+  cd "$repo"
+  {
+    # a whole name: not the stem of a built one (SKID_R<n>_, SKID_R${i}_, 'SKID_' + ...)
+    grep -rIhoP 'SKID_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
+      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
+      exploration/configs exploration/scripts exploration/envs exploration/patches exploration/tools \
+      exploration/docker core ros1 docker
+    # built per robot: SKID_R%s_X, SKID_R%d_X, SKID_R${i}_X, SKID_R<n>_X  ->  SKID_R1_X (expanded below)
+    grep -rIhoP 'SKID_R(?:%[sd]|\$\{?[a-z]+\}?|<[a-z]>)_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
+      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
+      exploration/configs exploration/scripts exploration/envs exploration/patches exploration/tools core ros1 |
+      sed -E 's/^SKID_R[^_]+_/SKID_R1_/'
+    printf '%s\n' $EXTRA
+  } | grep -vx 'SKID_R' | LC_ALL=C sort -u > "$1.raw"
+  # a name written out for one robot holds for all three
+  { cat "$1.raw"; sed -nE 's/^SKID_R[123]_(.+)$/\1/p' "$1.raw" | while read -r s; do printf 'SKID_R%s_%s\n' 1 "$s" 2 "$s" 3 "$s"; done; } |
+    LC_ALL=C sort -u > "$1"
+  rm -f "$1.raw"
+}
+if [[ ${1:-} == --check ]]; then
+  tmp=$(mktemp); trap 'rm -f "$tmp" "$tmp.raw"' EXIT
+  generate "$tmp"
+  diff "$repo/$list" "$tmp" > "$tmp.raw" || {
+    echo "known_options.txt is not what the sources give (< committed, > sources); run exploration/scripts/known_options.sh:" >&2
+    cat "$tmp.raw" >&2; exit 1; }
+  echo "known_options.txt: $(wc -l < "$repo/$list") names, as the sources give"
+else
+  generate "$repo/$list"
+  echo "$list: $(wc -l < "$repo/$list") names"
+fi
