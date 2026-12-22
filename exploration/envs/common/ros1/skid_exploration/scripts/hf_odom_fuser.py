@@ -214,6 +214,10 @@ class HfFuser:
         """The anchor once HF has converged: the mean of the last settle_s of candidates when they agree, else None."""
         if self.settle_start_ns is None:
             self.settle_start_ns = t_ns
+        # At most 100 candidates per window: HF publishes at IMU rate, and a mean over every state at every state
+        # starved this node (run 5uj2Nf: the output stalled and the anchor came 100 s late).
+        if self.cand and t_ns - self.cand[-1][0] < self.settle_ns // 100:
+            return None
         self.cand.append((t_ns, A_k, p_w))
         while self.cand and self.cand[0][0] < t_ns - self.settle_ns:
             self.cand.popleft()
