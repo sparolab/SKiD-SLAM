@@ -131,6 +131,7 @@ void Agent::trigger(double now, const std::string& reason)
 void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string& reason)
 {
     std::optional<Eigen::Vector2d> pin = (busy && driving_) ? last_target_ : std::nullopt;
+    if (P_.keep_target && busy && hold_) pin = hold_;  // travelling: whatever the last round did with the pin
     round_ = r;
     round_start_ = now;
     ++rounds_;
@@ -143,6 +144,7 @@ void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string
     p_.clear();
     agree_.clear();
     pinned_.clear();
+    pin_c_.reset();
     driving_ = false;
     lifted_ = false;
     own_ = compute_ ? compute_() : OwnRegions();
@@ -166,6 +168,7 @@ void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string
             if (d <= best) { best = d; pinned_ = kv.first; }
         }
         if (!pinned_.empty()) driving_ = true;  // it is already on its way
+        if (!pinned_.empty() && P_.keep_target && hold_) pin_c_ = *pin;
     }
     buildBundle();
     changed(now);
@@ -258,6 +261,16 @@ void Agent::recomputeReps()
         for (const auto& b : b_)
             if (b == pinned_) moved = b;
         pinned_.clear();
+        if (P_.keep_target && pin_c_) {  // the held region under its new key (p3WO9U 468.8 s: the pin ended here)
+            double best = P_.match_radius_m;
+            for (std::size_t i = 0; i < own_.centre.size() && i < own_key_.size(); ++i) {
+                const double d = (own_.centre[i] - *pin_c_).norm();
+                if (d <= best && !own_key_[i].empty() && own_of_rep_.count(own_key_[i]) && !avoided(own_.centre[i])) {
+                    best = d;
+                    pinned_ = own_key_[i];
+                }
+            }
+        }
     }
 }
 
@@ -290,6 +303,8 @@ void Agent::buildBundle()
     };
     if (!pinned_.empty() && b_.empty() && own_of_rep_.count(pinned_) && !avoided(own_.centre[own_of_rep_[pinned_]])) {
         double v = own_.value({own_of_rep_[pinned_]});
+        const bool kept = P_.keep_target && pin_c_;  // the first-region limit does not take a held region away
+        if (!std::isfinite(v) && kept) v = 0;
         if (std::isfinite(v)) {
             b_.push_back(pinned_);
             p_.push_back(pinned_);
@@ -299,6 +314,7 @@ void Agent::buildBundle()
     }
     while (int(b_.size()) < P_.bundle_max) {
         const double base = own_.value(own_path(p_));
+        if (!std::isfinite(base)) break;  // keep_target: a held region outside the limit, nothing is added after it
         double cap = std::numeric_limits<double>::infinity();
         for (const auto& k : b_) cap = std::min(cap, y_[k]);
         double bg = P_.min_bid;

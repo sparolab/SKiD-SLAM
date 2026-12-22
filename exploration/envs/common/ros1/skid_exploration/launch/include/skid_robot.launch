@@ -128,6 +128,8 @@
     <param name="meet_window" value="$(eval optenv('SKID_MEET_WINDOW', 'off') == 'on')"/>
     <param name="meet_copresence" value="$(eval optenv('SKID_MEET_COPRESENCE', 'off') == 'on')"/>
     <param name="release_on_arrival" value="$(eval optenv('SKID_COOP_RELEASE_ON_ARRIVAL', 'off') == 'on')"/>
+    <param name="keep_target" value="$(eval optenv('SKID_COOP_KEEP_TARGET', 'off') == 'on')"/>
+    <param name="auction_min_gap_s" value="$(eval float(optenv('SKID_COOP_AUCTION_MIN_GAP_S', '0')))"/>
     <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
     <param name="free_explore_s" value="$(eval float(optenv('SKID_COOP_FREE_EXPLORE_S', '0')))"/>
     <!-- SKID_MEET_NEAR      R5 the next meeting's candidates always include the 2 region centres nearest to P -->

@@ -385,3 +385,92 @@ TEST(CoopCbbaAgent, UnreachableZoneRadiusIsPerRegion)
     EXPECT_TRUE(a->avoided({59.0, 0.0}));
     EXPECT_FALSE(a->avoided({59.2, 0.0}));
 }
+
+// ---- keep_target (SKID_COOP_KEEP_TARGET) -----------------------------------------------------------------------------
+namespace {
+// the Scout (robot1) and an ANYmal-like robot2 whose only region left is outside its first-region limit: it holds A
+// after lifting the limit; then the Scout starts a round
+struct KeepWorld
+{
+    Loop L;
+    Eigen::Vector2d a;
+    explicit KeepWorld(bool keep)
+    {
+        synth::World W;
+        W.robots = {{{0, 0}, 1.0, false}, {{0, 0}, 0.25, true}};
+        W.regions = {{{20, 0}, 3000}, {{-40, 0}, 900}};
+        Params P;
+        P.first_limit_s = 60;
+        P.keep_target = keep;
+        for (int r = 0; r < 2; ++r) L.ag.push_back(synth::agent(W, r, P));
+        synth::joinAll(L.ag, 0.0);
+        for (double t = 0; t < 10; t += 0.05) L.step(t);
+        a = L.ag[1]->target(10)->centre;
+    }
+};
+}  // namespace
+
+TEST(CoopCbbaAgent, KeepTargetHoldsTheRegionThroughATeammatesRound)
+{
+    for (const char* reason : {"free_stall", "fusion_complete_map_ready"}) {
+        KeepWorld K(true);
+        K.L.ag[1]->hold(K.a);
+        K.L.ag[0]->trigger(10.0, reason);
+        for (double t = 10; t < 20; t += 0.05) {
+            K.L.step(t);
+            if (K.L.ag[1]->round() == K.L.ag[0]->round()) {  // in the teammate's round: the same region at every step
+                auto tg = K.L.ag[1]->target(t);
+                ASSERT_TRUE(tg.has_value()) << reason << " t=" << t;
+                EXPECT_LT((tg->centre - K.a).norm(), 1e-6) << reason << " t=" << t;
+                EXPECT_FALSE(K.L.ag[1]->pinned().empty());
+            }
+        }
+        // the teammate that started the round did not win the held region
+        auto t0 = K.L.ag[0]->target(20.0);
+        ASSERT_TRUE(t0.has_value());
+        EXPECT_GT((t0->centre - K.a).norm(), 1.0);
+        EXPECT_NE(t0->key, K.L.ag[1]->target(20.0)->key);
+        EXPECT_TRUE(synth::check(K.L.ag).ok);
+    }
+}
+
+TEST(CoopCbbaAgent, WithoutKeepTargetTheLimitDropsThePin)
+{
+    KeepWorld K(false);  // the p3WO9U behaviour, unchanged with the switch off: the pin ends when the key changes
+    K.L.ag[1]->hold(K.a);
+    K.L.ag[0]->trigger(10.0, "free_stall");
+    bool unpinned = false;
+    for (double t = 10; t < 14; t += 0.05) {
+        K.L.step(t);
+        if (K.L.ag[1]->round() == K.L.ag[0]->round() && K.L.ag[1]->pinned().empty()) unpinned = true;
+    }
+    EXPECT_TRUE(unpinned);
+}
+
+TEST(CoopCbbaAgent, KeepTargetOwnTriggerReAuctions)
+{
+    KeepWorld K(true);
+    K.L.ag[1]->hold(K.a);
+    K.L.ag[1]->trigger(10.0, "fusion_complete_map_ready");  // its own meeting, or its own give-back
+    EXPECT_TRUE(K.L.ag[1]->pinned().empty());
+    for (double t = 10; t < 20; t += 0.05) K.L.step(t);
+    EXPECT_TRUE(synth::check(K.L.ag).ok);
+}
+
+TEST(CoopCbbaAgent, KeepTargetDoesNotHoldARegionThatIsGone)
+{
+    KeepWorld K(true);
+    K.L.ag[1]->hold(Eigen::Vector2d(500, 500));  // consumed: no own region within match_radius_m of it
+    K.L.ag[0]->trigger(10.0, "free_stall");
+    for (double t = 10; t < 20; t += 0.05) K.L.step(t);
+    EXPECT_TRUE(K.L.ag[1]->pinned().empty());
+    EXPECT_TRUE(synth::check(K.L.ag).ok);
+}
+
+TEST(CoopCbbaAgent, KeepTargetReleasedAfterArrivalIsNotPinnedByHold)
+{
+    KeepWorld K(true);
+    K.L.ag[1]->hold(std::nullopt);  // arrived, free exploration
+    K.L.ag[1]->trigger(10.0, "free_stall");
+    EXPECT_TRUE(K.L.ag[1]->pinned().empty());
+}

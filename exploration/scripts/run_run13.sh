@@ -99,6 +99,8 @@ export SKID_HF_RESPAWN=on SKID_COOP_CONTINUE_REKEY=on SKID_COOP_GAIN_ENVELOPE=on
 export SKID_MEET_MAX_GAP_S=720
 # Release-on-arrival CBBA (docs/RUN13_HANDOFF.md section 6): off keeps the 6QKxG0 behaviour.
 export SKID_COOP_RELEASE_ON_ARRIVAL=${SKID_COOP_RELEASE_ON_ARRIVAL:-off}
+export SKID_COOP_KEEP_TARGET=${SKID_COOP_KEEP_TARGET:-off}
+export SKID_COOP_AUCTION_MIN_GAP_S=${SKID_COOP_AUCTION_MIN_GAP_S:-0}
 export SKID_INTRA_NATURAL=${SKID_INTRA_NATURAL:-off}
 export SKID_COOP_FREE_EXPLORE_S=${SKID_COOP_FREE_EXPLORE_S:-0}
 # ANYmal speed (m/s): empty keeps the platform's 0.3 m/s (local planner, path follower, ART max_lon_vel, GBPlanner

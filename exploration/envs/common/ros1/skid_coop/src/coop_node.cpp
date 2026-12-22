@@ -180,6 +180,8 @@ public:
         P_.meet_window = pn_.param("meet_window", false);
         P_.meet_copresence = pn_.param("meet_copresence", false);  // SKID_MEET_COPRESENCE
         P_.release_on_arrival = pn_.param("release_on_arrival", false);  // SKID_COOP_RELEASE_ON_ARRIVAL
+        P_.keep_target = pn_.param("keep_target", false);  // SKID_COOP_KEEP_TARGET
+        P_.auction_min_gap_s = pn_.param("auction_min_gap_s", P_.auction_min_gap_s);  // SKID_COOP_AUCTION_MIN_GAP_S
         P_.free_explore_s = pn_.param("free_explore_s", P_.free_explore_s);  // SKID_COOP_FREE_EXPLORE_S (0 = no timer)
         fusion_gate_ = skid_slam::coop::FusionAuction(P_.fusion_wait_s);
         P_.meet_near = pn_.param("meet_near", false);
@@ -291,6 +293,8 @@ public:
                          ",\"meet_window\":" + (P_.meet_window ? "true" : "false") +
                          ",\"meet_copresence\":" + (P_.meet_copresence ? "true" : "false") +
                          ",\"release_on_arrival\":" + (P_.release_on_arrival ? "true" : "false") +
+                         ",\"keep_target\":" + (P_.keep_target ? "true" : "false") +
+                         ",\"auction_min_gap_s\":" + num(P_.auction_min_gap_s) +
                          ",\"free_explore_s\":" + num(P_.free_explore_s) +
                          ",\"meet_window_s\":" + num(P_.meet_window_s) +
                          ",\"meet_near\":" + (P_.meet_near ? "true" : "false") + "}");
@@ -706,7 +710,8 @@ private:
         }
         // release_on_arrival: the meeting's one auction, after the pose-graph update and a fresh teammate map, or
         // after fusion_wait_s at the latest
-        if (P_.release_on_arrival && fusion_round_pending_ && agent_) {
+        if (P_.release_on_arrival && fusion_round_pending_ && agent_ &&
+            now - agent_->roundStart() >= P_.auction_min_gap_s) {  // held until the gap has passed
             const std::string why = fusion_gate_.poll(now);
             if (!why.empty()) {
                 fusion_round_pending_ = false;
@@ -857,11 +862,16 @@ private:
         in.fusion = fusion_tick_;
         fusion_tick_ = false;
         in.map_cells = own_cells_.size();
+        in.since_round_s = now - agent_->roundStart();
         const std::string before = steer_.key();
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
         if (o.release) closeRegion(now, "arrived");  // release_on_arrival: dropped without a round
         const bool free_explore = P_.release_on_arrival && steer_.phase() == Steer::Phase::kFreeExplore;
+        // keep_target: the region this robot is travelling to stays its own through the teammates' rounds
+        if (P_.keep_target)
+            agent_->hold(P_.release_on_arrival && steer_.phase() == Steer::Phase::kAssignedTravel && t
+                             ? std::optional<Eigen::Vector2d>(t->centre) : std::nullopt);
         if (o.auction && cbba_enabled_) agent_->trigger(now, "free_" + o.auction_reason);
         if (o.give_back) {
             if (o.avoid) {  // unreachable_giveback, continue_rekey: the robot bids on no region near it for

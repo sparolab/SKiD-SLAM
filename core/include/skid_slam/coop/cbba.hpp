@@ -94,6 +94,8 @@ public:
     void setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T_own_mate);
     // The node reports: region done, no progress, or way closed. New round; this robot is not busy.
     void trigger(double now, const std::string& reason);
+    // keep_target: the centre (own frame) of the region this robot is travelling to; nullopt = none (arrived, free)
+    void hold(const std::optional<Eigen::Vector2d>& centre) { hold_ = centre; }
     void receive(const AuctionMsg& m, double now);
     // unreachable_giveback: until `until`, no own region whose centre lies within radius_m (the given-back region's
     // Params::unreachableRadius) of centre (own frame) is bid on or pinned (call before trigger(), so that the new
@@ -125,6 +127,7 @@ public:
     // the key each own region falls under ("" none); only ownRegionOf(key) is bid on
     const std::vector<std::string>& ownKeys() const { return own_key_; }
     std::string lastTrigger() const { return last_reason_; }
+    double roundStart() const { return round_start_; }      // when this robot entered its current round
     const std::string& pinned() const { return pinned_; }   // key pinned first this round ("" none)
     int rounds() const { return rounds_; }
     double changedAt() const { return changed_at_; }
@@ -161,6 +164,8 @@ private:
     std::set<std::string> agree_;
     bool driving_ = false;
     bool lifted_ = false;
+    std::optional<Eigen::Vector2d> pin_c_;                 // keep_target: this round's pin, to follow a re-keyed region
+    std::optional<Eigen::Vector2d> hold_;                  // keep_target: the region it travels to
     std::optional<Eigen::Vector2d> last_target_;           // own frame, for the pin of the next round
     std::vector<Eigen::Vector2d> exhausted_;               // own frame: targets given back as exhausted
     struct Zone { Eigen::Vector2d centre; double radius_m, until; };

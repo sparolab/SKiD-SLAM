@@ -313,6 +313,11 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
+# SKID_COOP_KEEP_TARGET=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot on its way to its region
+#   keeps it through a round it did not start (pinned to its region nearest the held centre, also past the ANYmal's
+#   first-region limit); a teammate cannot win that region. Its own give-back or natural meeting re-auctions.
+# SKID_COOP_AUCTION_MIN_GAP_S=<s>  (default 0 = off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot starts no auction
+#   within <s> of the team's last round; a meeting's auction is held until then, stall/exhaustion fire after it.
 # SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
 #                            target and the held region are dropped without a round (phase free_explore); one auction on
 #                            a natural meeting (after the pose update + fresh team map, 30 s at most), stall (own
@@ -535,7 +540,7 @@ case "${SKID_MEET:=off}" in
   *) echo 'SKID_MEET must be off, periodic, or opportunistic.' >&2; exit 2 ;;
 esac
 # meeting rules R1-R4 (on|off, default off; need SKID_MEET=periodic)
-for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE SKID_COOP_RELEASE_ON_ARRIVAL; do
+for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE SKID_COOP_RELEASE_ON_ARRIVAL SKID_COOP_KEEP_TARGET; do
   val="${!v:-off}"
   case "$val" in
     off) export "$v=off" ;;

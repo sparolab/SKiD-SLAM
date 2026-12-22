@@ -41,6 +41,17 @@ struct Params
     // pin fix, default off (SKID_COOP_NO_EXHAUSTED_PIN): a busy robot is not pinned to an own region nearer a centre
     // it gave back as exhausted than its old target (2FQ3AA drone, 558.4 s). Only the pin skips it; bids are unchanged.
     bool no_exhausted_pin = false;
+    // keep the target, default off (SKID_COOP_KEEP_TARGET; with release_on_arrival): a robot on its way to its region
+    // (assigned_travel; the node reports the region with Agent::hold) keeps it through a round it did not start: it is
+    // pinned to its own region nearest the held centre (within match_radius_m: keys change every round), and the pin
+    // holds even when the first-region limit no longer admits that region (p3WO9U ANYmal, 342 s: its region moved from
+    // 21 m to 24 m away, the pin was dropped and the target flipped twice). The pin's bid (kPin) beats any teammate's
+    // bid on that region. Its own triggers (give-back, its own natural meeting) start a round in which it is not busy.
+    bool keep_target = false;
+    // fewer auctions, default 0 = off (SKID_COOP_AUCTION_MIN_GAP_S; with release_on_arrival): this robot starts no
+    // auction within this time of the team's last round. A natural meeting's auction is held until then (not lost);
+    // stall and frontier exhaustion fire once it has passed. Give-backs of a region are not delayed.
+    double auction_min_gap_s = 0.0;
     // way-progress fix, default off (SKID_COOP_WAY_PROGRESS): before arrival (way > near_region_m) progress is the way
     // falling by a path cell below its last value; a longer replanned way becomes the new reference (timer not reset),
     // where off counts only a way below the best ever, so a replan that lengthens the way looks like no progress

@@ -108,6 +108,7 @@ struct SteerInput
     double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
     // release_on_arrival (option)
     bool fusion = false;            // this tick: an accepted fusion's fresh teammate map started a round (the node's)
+    double since_round_s = 1e18;    // time since the team's last round (auction_min_gap_s)
     std::size_t map_cells = 0;      // the robot's own map size (any measure that grows with it)
     double region_extent_m = -1;    // the held own region's extent (regionExtent; < 0: unknown, the margin alone;
                                     // unreachable_giveback and continue_rekey)

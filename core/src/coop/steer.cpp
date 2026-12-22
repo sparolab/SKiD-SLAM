@@ -147,6 +147,7 @@ SteerOutput Steer::step(const SteerInput& in)
         }
         std::string why;
         if (in.fusion) why = "fusion";
+        else if (in.since_round_s < P_.auction_min_gap_s) why.clear();  // too soon after the last auction
         else if (P_.free_explore_s > 0 && in.now - t_free_ >= P_.free_explore_s) why = "timer";
         else if (in.now - t_free_grow_ >= P_.no_progress_s) why = "stall";
         else if (in.no_path_s >= P_.free_exhausted_s && in.now - t_free_ >= P_.free_exhausted_s) why = "frontier_exhausted";

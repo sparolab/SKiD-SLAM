@@ -1381,3 +1381,39 @@ TEST(CoopFusionAuction, TheBoundedWaitExpiresOnceAndCleanly)
     g.teamMap(6);
     EXPECT_EQ(g.poll(301), "map_ready");
 }
+
+TEST(CoopSteerRelease, AuctionMinGapHoldsStallButNotAMeeting)
+{
+    Params P = releaseParams();
+    P.auction_min_gap_s = 60;
+    {
+        Released R;
+        R.s = Steer(P);
+        R.s.step(R.in(0, 40));
+        R.s.step(R.in(10, 8));  // arrival
+        int n = 0;
+        double fired = -1;
+        for (double t = 11; t < 200; t += 1) {
+            SteerInput i = R.in(t, 30);
+            i.since_round_s = t - 100;  // the team's last round was at 100 s
+            if (t < 100) i.since_round_s = t + 1000;
+            if (t < 100) i.map_cells = 1000 + std::size_t(t);  // growing until then: no stall before the round
+            SteerOutput o = R.s.step(i);
+            if (o.auction) { ++n; fired = t; EXPECT_EQ(o.auction_reason, "stall"); }
+        }
+        EXPECT_EQ(n, 1);
+        EXPECT_NEAR(fired, 160, 1.0);  // stalled since 99 s (due at 159 s), held until 60 s after the round
+    }
+    {
+        Released R;
+        R.s = Steer(P);
+        R.s.step(R.in(0, 40));
+        R.s.step(R.in(10, 8));
+        SteerInput i = R.in(12, 30);
+        i.since_round_s = 1;
+        i.fusion = true;  // the node holds a meeting's round itself; once it starts, the steer follows
+        SteerOutput o = R.s.step(i);
+        EXPECT_TRUE(has(o, "phase:auction_pending:fusion"));
+    }
+}
+
