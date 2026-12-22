@@ -313,6 +313,8 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
+# SKID_HF_BAG=on|off  (default off) record robot2's HF states (opt_, est_), FAST-LIO and fused odometry and the
+#   correction to <run folder>/robot2_hf.bag.
 # SKID_HF_ANCHOR_SETTLE_S=<s>  (default 0 = off) with fastlio_hf: HF's world is anchored in FAST-LIO's frame only once
 #   HF has settled (the last <s> s of anchor candidates agree within 0.005 rad / 0.05 m), from their mean; FAST-LIO
 #   passes through until then; 30 s without agreement takes the newest window and logs it. off: HF's first state.
@@ -1008,6 +1010,11 @@ if [ "${BAG:-0}" = 1 ]; then
   R=${BAG_ROBOT:-robot2}
   rosbag record -O "$RUN/$R.bag" /$R/fastlio/points /$R/fastlio/imu /$R/imu/data /$R/fastlio/odometry \
     /$R/velodyne_points /gazebo/model_states __name:=diag_bag 9>&- > "$RUN/bag.log" 2>&1 &
+fi
+if [ "${SKID_HF_BAG:-off}" = on ]; then   # HF's own states and the fuser's input/output of robot2, for replaying the anchor
+  R=robot2
+  rosbag record --lz4 -O "$RUN/${R}_hf.bag" /$R/lio_core/hf/opt_odometry_world_imu /$R/lio_core/hf/est_odometry_world_imu \
+    /$R/lio_core/odometry_fl /$R/lio_core/odometry /$R/lio_core/hf/correction __name:=hf_bag 9>&- > "$RUN/hf_bag.log" 2>&1 &
 fi
 while sleep 5; do
   # The RF controller intentionally stops updating its status after the
