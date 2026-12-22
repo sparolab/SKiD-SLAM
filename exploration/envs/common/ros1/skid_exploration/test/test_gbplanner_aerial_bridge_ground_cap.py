@@ -53,7 +53,7 @@ def make(cap, last_ground=(0.0, 0.0, 0.0), height_floor=False):
     b.measurable_agl = bridge.measurable_agl(0.20, 3.0, 0.6, 37.8)
     b.cap_agl = min(b.max_agl, b.measurable_agl) if cap else b.max_agl
     b.ground_cap_stale, b.ground_cap_stale_age, b.ground_cap_stale_range = False, 5.0, 5.0
-    b.last_ground_at, b.stale_logged = None, None
+    b.last_ground_at, b.stale_logged, b.start_blocked_logged = None, None, None
     return b
 
 
@@ -135,7 +135,7 @@ def test_a_capped_goal_that_is_not_free_below_is_not_flown_at_its_height():
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# SKID_DRONE_GROUND_CAP_STALE: anchor_run_HvnWsl, robot3 (its own map frame).
+# SKID_DRONE_GROUND_CAP_STALE and the start-blocked log line: anchor_run_HvnWsl, robot3 (its own map frame).
 #   423.6 s  last measured ground: body (70.362, -7.455, 0.414), AGL 3.2 -> ground -2.786
 #   424-491.6 s  ground unknown (no plane in the fit); the body flies at the cap, -2.786 + 3.38 = 0.59
 #   488.4 s  goal seq 62: body (61.755, -15.067, 0.586); the planner's path end (60.879, -20.828, 1.886); ground
@@ -252,3 +252,33 @@ def test_the_cost_of_the_switch_the_climb_over_unknown_ground_is_no_longer_stopp
         z = goal[2]
     BODY_Z = 2.4
     assert z == pytest.approx(2.4 + 12.0)
+
+
+def status_message(body_state, stamp_s, agl=0.491):
+    return types.SimpleNamespace(header=types.SimpleNamespace(stamp=rospy.Time.from_sec(stamp_s)), map_ready=True,
+                                 body_state=body_state, state='HOLD', reason='start_not_observed_body_free_or_agl',
+                                 ground_known=True, agl=agl,
+                                 body_position=types.SimpleNamespace(x=60.879, y=-20.828, z=0.584))
+
+
+def test_run_hvnwsl_the_blocked_planner_start_is_logged_once_per_ten_seconds():
+    """530.8 s: stalled -> planner_restart -> started False; ready_to_fly needs body_state FREE, the body is
+    AGL_INVALID: nothing was logged from then on. Now one line per 10 s; none when the body is FREE."""
+    b = make(cap=True)
+    b.events = []
+    b.event = lambda name, **fields: b.events.append((name, fields))
+    b.airborne = True
+    for t in (531.0, 531.2, 536.0, 540.8, 541.2, 551.4):
+        b.status = status_message(bridge.AGL_INVALID, t)
+        now = rospy.Time.from_sec(t)
+        assert not b.ready_to_fly(now)
+        b.note_start_blocked(now)
+    assert [name for name, _ in b.events] == ['start_blocked_body_state'] * 3
+    fields = b.events[0][1]
+    assert fields['body_state'] == bridge.AGL_INVALID and fields['agl'] == pytest.approx(0.491)
+    assert fields['min_agl'] == 0.8 and fields['backend_reason'] == 'start_not_observed_body_free_or_agl'
+    b.events.clear()
+    b.status = status_message(bridge.FREE, 600.0, agl=1.05)                  # after the below-band climb
+    assert b.ready_to_fly(rospy.Time.from_sec(600.0))
+    b.note_start_blocked(rospy.Time.from_sec(600.0))
+    assert not b.events

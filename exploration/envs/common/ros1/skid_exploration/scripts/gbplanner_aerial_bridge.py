@@ -189,6 +189,7 @@ class AerialBridge:
         self.ground_cap_stale_range = float(gp('~ground_cap_stale_range_m', 5.0))
         self.last_ground_at = None  # when last_ground was measured (rospy.Time)
         self.stale_logged = None
+        self.start_blocked_logged = None
         self.retarget_dist = 0.75 * speed * speed / acc + speed * (lead + 2.0 / rate)
         self.retarget_wait = lead + 2.0 / rate   # after a hand-over was sent: no other one before it is decided
         self.retarget_at = None
@@ -637,6 +638,25 @@ class AerialBridge:
                        last_ground_distance_m=round(distance, 2))
         return True
 
+    def note_start_blocked(self, now):
+        """The planner is not started while the backend's body state is not FREE (ready_to_fly). After a planner
+        restart that holds for as long as the state does (a body at rest below the height band: every start refused,
+        anchor_run_HvnWsl from 530.8 s), and nothing else is logged meanwhile: one line per 10 s."""
+        status = self.status
+        if status is None or (now - status.header.stamp).to_sec() > 2.0 or not status.map_ready:
+            return
+        if status.body_state == FREE:
+            return
+        if self.start_blocked_logged is not None and (now - self.start_blocked_logged).to_sec() < 10.0:
+            return
+        self.start_blocked_logged = now
+        known = bool(status.ground_known) and math.isfinite(status.agl)
+        self.event('start_blocked_body_state', body_state=int(status.body_state), backend=status.state,
+                   backend_reason=status.reason, ground_known=bool(status.ground_known),
+                   agl=round(status.agl, 3) if known else None, min_agl=self.min_agl,
+                   body=[round(status.body_position.x, 2), round(status.body_position.y, 2),
+                         round(status.body_position.z, 2)])
+
     def straight_end(self, seq, path, base):
         """flight_mode continuous: index of the last path point up to which the path is straight seen from
         path[base]: no bend between leaves the chord by more than chord_tolerance_m."""
@@ -813,6 +833,8 @@ class AerialBridge:
                 # local viewpoint choices feed the RSSI gradient estimator;
                 # only CBBA is gated until accepted fusion.
                 self.start_planner(now)
+            elif self.released and (now - first).to_sec() >= self.start_delay:
+                self.note_start_blocked(now)
             return
         if self.coop_restart is not None:
             retreat = self.retreat
