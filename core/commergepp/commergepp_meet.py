@@ -35,6 +35,13 @@ class Params:
     level_dbm = -40.0           # SKID_ARRIVAL_DBM: the rendezvous hold level
     level_window_s = 10.0       # both levels this recent
     rearm_m = 2.0               # a new episode once a robot moved this far
+    # SKID_MEET_DIRECT_RETRY_S (default 0 = off): a pair still not joined this long after its episode gets another
+    # one without having moved, at most retry_max times in a row (ivZLNc: the one episode at 272 s failed the dense
+    # check at 0.54-0.57 against 0.5, the robots waited in place and the team never fused). The other conditions
+    # (both standing, both levels) are unchanged; while they keep an episode from starting, the reason is logged.
+    retry_s = 0.0
+    retry_max = 5
+    waiting_log_s = 30.0
 
 
 def path_lengths(P):
@@ -89,24 +96,52 @@ class Trigger:
 
     def __init__(self, p):
         self.p, self.at = p, {}                 # pair -> (pos_r, pos_s) at its last episode
+        self.t, self.n = {}, {}                 # pair -> time of its last episode, retries without motion since
 
-    def armed(self, pair, pos_r, pos_s):
+    def armed(self, pair, pos_r, pos_s, now=None):
         last = self.at.get(pair)
         if last is None:
             return True
         if max(np.linalg.norm(pos_r - last[0]), np.linalg.norm(pos_s - last[1])) > self.p.rearm_m:
             del self.at[pair]
+            self.n[pair] = 0
+            return True
+        if (self.p.retry_s > 0 and now is not None and now - self.t.get(pair, now) >= self.p.retry_s
+                and self.n.get(pair, 0) < self.p.retry_max):
+            del self.at[pair]
+            self.n[pair] = self.n.get(pair, 0) + 1
             return True
         return False
 
+    def why_not(self, pair, now, standing, levels, pos_r, pos_s):
+        """The first condition that keeps an episode from starting now ("" if none); changes nothing."""
+        last = self.at.get(pair)
+        if last is not None and max(np.linalg.norm(pos_r - last[0]), np.linalg.norm(pos_s - last[1])) <= self.p.rearm_m:
+            if not (self.p.retry_s > 0 and now - self.t.get(pair, now) >= self.p.retry_s):
+                return "not_moved"
+            if self.n.get(pair, 0) >= self.p.retry_max:
+                return "retries_used"
+        if not all(standing):
+            return "not_standing"
+        for lv in levels:
+            if lv is None:
+                return "no_level"
+            if lv[1] < self.p.level_dbm:
+                return "level_low"
+            if now - lv[0] > self.p.level_window_s:
+                return "level_old"
+        return ""
+
     def check(self, pair, now, standing, levels, pos_r, pos_s):
         """True: start an episode (and disarm). ``standing`` = (r, s) flags; ``levels`` = ((stamp, dbm) or None) x 2."""
-        if not self.armed(pair, pos_r, pos_s) or not all(standing):
+        if not all(standing) or any(lv is None or lv[1] < self.p.level_dbm or now - lv[0] > self.p.level_window_s
+                                    for lv in levels) or not self.armed(pair, pos_r, pos_s, now):
             return False
         for lv in levels:
             if lv is None or lv[1] < self.p.level_dbm or now - lv[0] > self.p.level_window_s:
                 return False
         self.at[pair] = (np.array(pos_r, dtype=float), np.array(pos_s, dtype=float))
+        self.t[pair] = float(now)
         return True
 
 
@@ -117,7 +152,9 @@ class Meet:
     def __init__(self, worker, params=None):
         self.w, self.p = worker, params or Params()
         self.p.level_dbm = float(os.environ.get("SKID_MEET_LEVEL_DBM", os.environ.get("SKID_ARRIVAL_DBM", self.p.level_dbm)))
+        self.p.retry_s = float(os.environ.get("SKID_MEET_DIRECT_RETRY_S", self.p.retry_s))
         self.trigger, self.level = Trigger(self.p), {}
+        self.said = {}                          # pair -> (time, reason) of the last "waiting" event
         self.episodes = 0
 
     def note_level(self, robot, stamp, dbm):
@@ -139,6 +176,13 @@ class Meet:
             standing = (w.standing_any(R), w.standing_any(C))
             levels = (self.level.get(r), self.level.get(s))
             if not self.trigger.check((r, s), now, standing, levels, pos_r, pos_s):
+                if p.retry_s > 0 and (r, s) in self.trigger.t:  # after a first episode: why there is no next one
+                    why = self.trigger.why_not((r, s), now, standing, levels, pos_r, pos_s)
+                    old = self.said.get((r, s))
+                    if why and (old is None or old[1] != why or now - old[0] >= p.waiting_log_s):
+                        self.said[(r, s)] = (now, why)
+                        w.say("meet_direct", result="waiting", reason=why, stamp=float(now), target_robot_id=w.id[r],
+                              source_robot_id=w.id[s], retries=int(self.trigger.n.get((r, s), 0)))
                 continue
             self.episode((r, s), pair, now, levels)
 

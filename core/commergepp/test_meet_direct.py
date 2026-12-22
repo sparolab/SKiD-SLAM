@@ -64,6 +64,29 @@ def test_rearm_after_two_metres():
     assert t.check("cd", 120.0, (True, True), ((120.0, -35.0), (120.0, -35.0)), pr, ps)  # pairs are separate
 
 
+def test_retry_without_motion_is_off_by_default_and_bounded_when_on():
+    pr, ps = np.zeros(3), np.array([1.0, 0, 0])
+    lv = lambda now: ((now, -35.0), (now, -35.0))
+    t = M.Trigger(M.Params())                                   # default: no retry in place, ever
+    assert t.check("ab", 100.0, (True, True), lv(100.0), pr, ps)
+    assert not any(t.check("ab", 100.0 + k, (True, True), lv(100.0 + k), pr, ps) for k in range(1, 600))
+    p = M.Params()
+    p.retry_s, p.retry_max = 30.0, 2
+    t = M.Trigger(p)
+    assert t.check("ab", 100.0, (True, True), lv(100.0), pr, ps)
+    assert not t.check("ab", 129.0, (True, True), lv(129.0), pr, ps)
+    assert t.why_not("ab", 129.0, (True, True), lv(129.0), pr, ps) == "not_moved"
+    assert not t.check("ab", 131.0, (True, False), lv(131.0), pr, ps)              # the other conditions still hold
+    assert t.why_not("ab", 131.0, (True, False), lv(131.0), pr, ps) == "not_standing"
+    assert t.n.get("ab", 0) == 0                                                   # a blocked retry is not used up
+    assert t.check("ab", 131.0, (True, True), lv(131.0), pr, ps)                   # retry 1
+    assert t.check("ab", 162.0, (True, True), lv(162.0), pr, ps)                   # retry 2
+    assert not t.check("ab", 500.0, (True, True), lv(500.0), pr, ps)               # retry_max
+    assert t.why_not("ab", 500.0, (True, True), lv(500.0), pr, ps) == "retries_used"
+    assert t.check("ab", 501.0, (True, True), lv(501.0), pr + np.array([2.5, 0, 0]), ps)   # moved: a new episode
+    assert t.n["ab"] == 0
+
+
 def test_level_from_env():
     os.environ["SKID_ARRIVAL_DBM"] = "-45"
 
