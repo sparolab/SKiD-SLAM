@@ -52,6 +52,8 @@ def make(cap, last_ground=(0.0, 0.0, 0.0), height_floor=False):
     b.ground_cap = cap
     b.measurable_agl = bridge.measurable_agl(0.20, 3.0, 0.6, 37.8)
     b.cap_agl = min(b.max_agl, b.measurable_agl) if cap else b.max_agl
+    b.ground_cap_stale, b.ground_cap_stale_age, b.ground_cap_stale_range = False, 5.0, 5.0
+    b.last_ground_at, b.stale_logged = None, None
     return b
 
 
@@ -130,3 +132,123 @@ def test_a_capped_goal_that_is_not_free_below_is_not_flown_at_its_height():
     b.state_srv = Blocked()
     (goal, i, moved), why = b.flyable([(20.0, 0.0, 7.0), (20.0, 0.0, 2.0)])
     assert i == 1 and goal == (20.0, 0.0, 2.0) and why == 'free'
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# SKID_DRONE_GROUND_CAP_STALE: anchor_run_HvnWsl, robot3 (its own map frame).
+#   423.6 s  last measured ground: body (70.362, -7.455, 0.414), AGL 3.2 -> ground -2.786
+#   424-491.6 s  ground unknown (no plane in the fit); the body flies at the cap, -2.786 + 3.38 = 0.59
+#   488.4 s  goal seq 62: body (61.755, -15.067, 0.586); the planner's path end (60.879, -20.828, 1.886); ground
+#            unknown under both; the cap sent the goal at z 0.584
+#   501.6 s  arrival there, on a raised terrace, ground measured again: AGL 0.49 < min_agl 0.8, every start refused
+RUN_LAST_GROUND = (70.362, -7.455, -2.786)
+RUN_LAST_GROUND_S = 423.6
+RUN_BODY_Z = 0.586
+RUN_GOAL = (60.879, -20.828, 1.886)
+RUN_NOW_S = 488.4
+
+
+class RunMap(Service):
+    """The backend's answers at 488.4 s: ground unknown everywhere near, free space within 5 m of the body height."""
+
+    def __init__(self):
+        self.queries = 0
+
+    def __call__(self, header=None, snapshot_id=0, positions=()):
+        self.queries += 1
+        state = [bridge.FREE if abs(p.z - RUN_BODY_Z) <= 5.0 else bridge.AGL_INVALID for p in positions]
+        return types.SimpleNamespace(snapshot_valid=True, snapshot_id=7, state=state,
+                                     ground_known=[False] * len(state), ground_height=[float('nan')] * len(state))
+
+
+def make_run(stale, height_floor=False):
+    b = make(cap=True, last_ground=RUN_LAST_GROUND, height_floor=height_floor)
+    b.ground_cap_stale = stale
+    b.last_ground_at = rospy.Time.from_sec(RUN_LAST_GROUND_S)
+    b.state_srv = RunMap()
+    b.events = []
+    b.event = lambda name, **fields: b.events.append((name, fields))
+    return b
+
+
+def at(monkeypatch, seconds):
+    monkeypatch.setattr(bridge.rospy.Time, 'now', staticmethod(lambda: rospy.Time.from_sec(seconds)))
+
+
+def test_the_stale_rule():
+    assert bridge.last_ground_stale(None, 0.0, 5.0, 5.0)                    # no time known
+    assert not bridge.last_ground_stale(5.0, 5.0, 5.0, 5.0)
+    assert bridge.last_ground_stale(5.1, 0.0, 5.0, 5.0)                     # too old
+    assert bridge.last_ground_stale(0.5, 5.1, 5.0, 5.0)                     # too far from the goal
+    age = RUN_NOW_S - RUN_LAST_GROUND_S
+    distance = math.hypot(RUN_GOAL[0] - RUN_LAST_GROUND[0], RUN_GOAL[1] - RUN_LAST_GROUND[1])
+    assert age == pytest.approx(64.8) and distance == pytest.approx(16.4, abs=0.1)
+    assert bridge.last_ground_stale(age, distance, 5.0, 5.0)
+
+
+def test_run_hvnwsl_as_flown_the_cap_on_the_old_ground_holds_the_goal_at_the_body_height(monkeypatch):
+    """Switch off: the planner wanted 1.886, the cap over the 65 s old lower ground gives 0.59 (logged 0.584)."""
+    at(monkeypatch, RUN_NOW_S)
+    b = make_run(stale=False)
+    (goal, _, moved), why = b.flyable([RUN_GOAL])
+    assert moved and why == 'free_below_height_cap'
+    assert goal[2] == pytest.approx(RUN_LAST_GROUND[2] + TOP) == pytest.approx(0.584, abs=0.03)
+    assert abs(goal[2] - RUN_BODY_Z) < 0.03                                 # level with the body: 0.49 m AGL on arrival
+    assert not b.events
+
+
+def test_run_hvnwsl_with_the_switch_the_stale_cap_is_not_applied_and_the_goal_keeps_the_planners_height(monkeypatch):
+    at(monkeypatch, RUN_NOW_S)
+    b = make_run(stale=True)
+    assert b.flyable([RUN_GOAL]) == ((RUN_GOAL, 0, False), 'free')          # z 1.886, not 0.584
+    # over the ground measured on arrival (0.093 in the run) that is 1.79 m AGL: inside the band [0.8, 5.0]
+    assert 0.8 <= RUN_GOAL[2] - 0.093 <= 5.0
+    assert b.state_srv.queries == 1                                          # nothing moved, no second query
+    name, fields = b.events[0]
+    assert name == 'ground_cap_stale' and len(b.events) == 1
+    assert fields['cap_top'] == pytest.approx(0.599, abs=0.01) and fields['last_ground'] == pytest.approx(-2.786)
+    assert fields['last_ground_age_s'] == pytest.approx(64.8)
+    assert fields['last_ground_distance_m'] == pytest.approx(16.4, abs=0.1)
+    # a goal the backend refuses (more than 5 m above the body over unknown ground) is not flown, as without the cap
+    assert b.flyable([(60.879, -20.828, 7.0)])[0] is None
+    # goal_height_floor acts as without the cap (the old ground is farther than its 6 m range: nothing raised)
+    b = make_run(stale=True, height_floor=True)
+    assert b.flyable([RUN_GOAL]) == ((RUN_GOAL, 0, False), 'free')
+
+
+def test_with_a_fresh_ground_near_the_goal_the_cap_is_as_before(monkeypatch):
+    near = (RUN_LAST_GROUND[0] - 3.0, RUN_LAST_GROUND[1], 1.886)             # 3 m from the last ground
+    at(monkeypatch, RUN_LAST_GROUND_S + 2.0)                                 # 2 s old
+    for stale in (False, True):
+        b = make_run(stale=stale)
+        (goal, _, moved), why = b.flyable([near])
+        assert moved and why == 'free_below_height_cap' and goal[2] == pytest.approx(RUN_LAST_GROUND[2] + TOP)
+        assert not b.events
+    # either limit alone makes it stale: 6 s old, or 6 m away
+    at(monkeypatch, RUN_LAST_GROUND_S + 6.0)
+    assert make_run(stale=True).flyable([near]) == ((near, 0, False), 'free')
+    at(monkeypatch, RUN_LAST_GROUND_S + 2.0)
+    far = (RUN_LAST_GROUND[0] - 6.0, RUN_LAST_GROUND[1], 1.886)
+    assert make_run(stale=True).flyable([far]) == ((far, 0, False), 'free')
+
+
+def test_over_measured_ground_the_switch_changes_nothing(monkeypatch):
+    at(monkeypatch, 100.0)
+    b = make(cap=True)                                                       # ground measured for x < 10
+    b.ground_cap_stale, b.last_ground_at = True, rospy.Time.from_sec(10.0)   # 90 s old
+    (goal, _, moved), why = b.flyable([(5.0, 0.0, 4.5)])
+    assert moved and goal[2] == pytest.approx(TOP) and why == 'free_below_height_cap'
+
+
+def test_the_cost_of_the_switch_the_climb_over_unknown_ground_is_no_longer_stopped_once_the_ground_is_stale(monkeypatch):
+    """Run 8 (4eTueu) again: with a stale ground each goal may again be up to 5 m above the body, as without the cap."""
+    global BODY_Z
+    at(monkeypatch, 100.0)
+    b, z = make(cap=True), 2.4
+    b.ground_cap_stale, b.last_ground_at = True, rospy.Time.from_sec(10.0)
+    for _ in range(6):
+        BODY_Z = z
+        (goal, _, _), _ = b.flyable([(20.0, 0.0, z + 2.0)])
+        z = goal[2]
+    BODY_Z = 2.4
+    assert z == pytest.approx(2.4 + 12.0)

@@ -174,6 +174,10 @@
          measure the ground (3.68 m body AGL), over unmeasured ground above the ground last measured under the body
          (gbplanner_aerial_bridge.py ground_cap) -->
     <param name="ground_cap" value="$(eval optenv('SKID_DRONE_GROUND_CAP', 'off') == 'on')"/>
+    <!-- SKID_DRONE_GROUND_CAP_STALE=on|off (default off = as before; acts with SKID_DRONE_GROUND_CAP=on): a goal over
+         unmeasured ground is not capped when the ground last measured under the body is older than 5 s or farther
+         than 5 m from the goal: the planner's height is sent (gbplanner_aerial_bridge.py ground_cap_stale) -->
+    <param name="ground_cap_stale" value="$(eval optenv('SKID_DRONE_GROUND_CAP_STALE', 'off') == 'on')"/>
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
          coop_assign_restart.py), so the next path heads for the new region at once -->
     <param name="restart_on_coop_assign" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>

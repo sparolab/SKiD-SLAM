@@ -90,6 +90,12 @@ def measurable_agl(sensor_below_body, fit_radius, ground_resolution, blind_half_
     return sensor_below_body + (fit_radius - 0.5 * ground_resolution) / math.tan(math.radians(blind_half_angle_deg))
 
 
+def last_ground_stale(age_s, distance_m, max_age_s, max_distance_m):
+    """SKID_DRONE_GROUND_CAP_STALE: the ground last measured under the body says nothing about the ground under a
+    goal: it was measured more than max_age_s ago, or more than max_distance_m (horizontally) from the goal."""
+    return age_s is None or distance_m is None or age_s > max_age_s or distance_m > max_distance_m
+
+
 def yaw_of(q):
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
@@ -167,6 +173,22 @@ class AerialBridge:
         blind = float(gp('~lidar_blind_half_angle_deg', 37.8))
         self.measurable_agl = measurable_agl(below, fit_r, res, blind)
         self.cap_agl = min(self.max_agl, self.measurable_agl) if self.ground_cap else self.max_agl
+        # ground_cap_stale (SKID_DRONE_GROUND_CAP_STALE=on; off = as before; acts only with ground_cap): over
+        # unmeasured ground the cap stands on the ground last measured under the body, however old. In
+        # anchor_run_HvnWsl that ground (-2.79 m, measured at 423.6 s) held the body at the cap (-2.79 + 3.38 =
+        # 0.59 m) for 68 s along a gap where the fit found no plane, while the planner's paths asked for more
+        # (488.4 s: wanted 1.886, sent 0.584); at that height the body then crossed onto a raised terrace and
+        # arrived 0.49 m above it, below the band. So a goal over unmeasured ground is not capped when the last
+        # measured ground is stale for it: older than ground_cap_stale_age_s (5 s: the backend itself keeps ground
+        # samples 3 s) or farther from the goal, horizontally, than ground_cap_stale_range_m (5 m). The planner's
+        # height is sent as it is (the backend's own checks apply: observed free space, within 5 m of the body's
+        # height over unknown ground), and goal_height_floor acts as it does without the cap. With a fresh ground
+        # near the goal the cap is as before.
+        self.ground_cap_stale = bool(gp('~ground_cap_stale', False))
+        self.ground_cap_stale_age = float(gp('~ground_cap_stale_age_s', 5.0))
+        self.ground_cap_stale_range = float(gp('~ground_cap_stale_range_m', 5.0))
+        self.last_ground_at = None  # when last_ground was measured (rospy.Time)
+        self.stale_logged = None
         self.retarget_dist = 0.75 * speed * speed / acc + speed * (lead + 2.0 / rate)
         self.retarget_wait = lead + 2.0 / rate   # after a hand-over was sent: no other one before it is decided
         self.retarget_at = None
@@ -299,6 +321,7 @@ class AerialBridge:
         self.event('bridge_started', aerial=True, hop_m=self.hop, min_agl=self.min_agl, max_agl=self.max_agl,
                    wait_for_start=self.wait_for_start, ground_cap=self.ground_cap,
                    measurable_agl=round(self.measurable_agl, 2), cap_agl=round(self.cap_agl, 2),
+                   ground_cap_stale=self.ground_cap_stale,
                    start_forward_m=self.start_forward)
         if self.continuous:
             self.event('flight_mode', mode='continuous', chord_tolerance_m=self.chord_tolerance,
@@ -327,6 +350,7 @@ class AerialBridge:
         self.status = msg
         if msg.ground_known and math.isfinite(msg.ground_height):
             self.last_ground = (msg.body_position.x, msg.body_position.y, msg.ground_height)
+            self.last_ground_at = msg.header.stamp
 
     def on_aerial_event(self, msg):
         """The backend's refusals, for the log (the bridge itself decides from the status)."""
@@ -532,6 +556,7 @@ class AerialBridge:
         if not answer.snapshot_valid or len(answer.state) != len(candidates):
             return None, 'no_snapshot'
         moved, raised, unmeasured, capped = {}, set(), set(), set()
+        now = rospy.Time.now()
         for i, c in enumerate(candidates):
             known = answer.ground_known[i] and math.isfinite(answer.ground_height[i])
             if answer.state[i] == AGL_INVALID and known:
@@ -540,7 +565,8 @@ class AerialBridge:
                 z = min(max(c[2], low), high)
                 if abs(z - c[2]) > 0.02:
                     moved[i] = (c[0], c[1], z)
-            elif self.ground_cap and (answer.state[i] == FREE or (answer.state[i] == AGL_INVALID and not known)):
+            elif self.ground_cap and not (not known and self.cap_stale(c, now)) and (
+                    answer.state[i] == FREE or (answer.state[i] == AGL_INVALID and not known)):
                 # band top = measurable AGL over measured ground; over unmeasured ground the ground last measured
                 # under the body stands in (no +5 m per goal over unknown ground; a goal the backend refuses as
                 # more than 5 m above the body over unknown ground is brought down the same way)
@@ -592,6 +618,24 @@ class AerialBridge:
             if moved_state.get(i) == FREE:
                 return (moved[i], i, True), 'free_after_height_move'
         return None, 'states=' + ','.join(str(int(s)) for s in answer.state)
+
+    def cap_stale(self, goal, now):
+        """ground_cap_stale: the ground last measured under the body is too old or too far from this goal to cap it
+        (logged, at most once per 2 s, when the cap would have lowered the goal)."""
+        if not self.ground_cap_stale or self.last_ground is None:
+            return False
+        age = (now - self.last_ground_at).to_sec() if self.last_ground_at is not None else None
+        distance = math.hypot(goal[0] - self.last_ground[0], goal[1] - self.last_ground[1])
+        if not last_ground_stale(age, distance, self.ground_cap_stale_age, self.ground_cap_stale_range):
+            return False
+        top = self.last_ground[2] + self.cap_agl - self.agl_margin
+        if goal[2] > top + 0.02 and (self.stale_logged is None or (now - self.stale_logged).to_sec() >= 2.0):
+            self.stale_logged = now
+            self.event('ground_cap_stale', goal=[round(v, 3) for v in goal], cap_top=round(top, 3),
+                       last_ground=round(self.last_ground[2], 3),
+                       last_ground_age_s=round(age, 1) if age is not None else None,
+                       last_ground_distance_m=round(distance, 2))
+        return True
 
     def straight_end(self, seq, path, base):
         """flight_mode continuous: index of the last path point up to which the path is straight seen from
