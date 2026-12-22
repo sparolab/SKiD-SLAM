@@ -13,9 +13,6 @@ repo=$(dirname "$exploration")
 
 kiss_root=${KISS_IMU_ROOT:-$repo/thirdparty/KISS-IMU}
 kiss_py=${SKID_KISSIMU_PYTHONPATH:-$kiss_root/.pydeps38}
-hf_ws=${SKID_HF_WS:-/hf_ws}
-hf_src=${SKID_HF_SRC:-/hf_src}
-hf_lib=${SKID_HF_LIB:-/hf_rt/lib}
 tbai_env=${SSPP_TBAI_ENV:-${SKID_TBAI_ENV:-/tmp/tbai_env}}
 ws=${SKID_WS:-/sspp_ws}
 outputs=${SKID_OUTPUTS:-/sspp_outputs}
@@ -25,23 +22,16 @@ die() { echo "run13: $*" >&2; exit 2; }
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
 [[ -z "$seed" || "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
 want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
-want_hf=6e2b3a8841d022552f83cfa90149ff2044645723
 # Do not mutate .git during a run. This matters for containers that mount the
 # repository metadata read-only. Checkout/setup is responsible for initializing
 # submodules; the launcher only verifies the resolved commits.
 kiss_checkout="$repo/thirdparty/KISS-IMU"
-hf_checkout="$repo/thirdparty/holistic_fusion"
 [[ -e "$kiss_checkout/.git" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout"
-[[ -e "$hf_checkout/.git" ]] || die "Holistic Fusion submodule is not initialized: $hf_checkout"
 [[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss"
-[[ "$(git -C "$hf_checkout" rev-parse HEAD 2>/dev/null)" == "$want_hf" ]] || die "Holistic Fusion is not pinned to $want_hf"
 
 [[ -f "$kiss_root/configs/sim/mid360.yaml" ]] || die "missing KISS-IMU Mid-360 config: $kiss_root"
 [[ -f "$kiss_root/kiss_imu_ros1/scripts/kiss_imu_node.py" ]] || die "missing KISS-IMU ROS wrapper: $kiss_root"
 [[ -d "$kiss_py" ]] || die "missing KISS-IMU Python deps: $kiss_py"
-[[ -x "$hf_ws/devel/lib/anymal_estimator_graph/anymal_estimator_graph_node" ]] || die "missing built HF workspace: $hf_ws"
-[[ -d "$hf_src/holistic_fusion" || -d "$hf_src" ]] || die "missing HF source: $hf_src"
-[[ -d "$hf_lib" ]] || die "missing HF runtime libraries: $hf_lib"
 [[ -d "$tbai_env" ]] || die "missing TBAI environment: $tbai_env"
 
 mkdir -p "$outputs"
@@ -90,10 +80,9 @@ export SKID_ANYMAL_NAV_FIX=on SKID_DRONE_GROUND_CAP=on
 export SKID_RELAY_LINK_MODE=rssi SKID_COOP_IDLE_ROUND=on SKID_COOP_UNREACHABLE_GIVEBACK=on SKID_RSSI_RELEASE_FIX=on SKID_COOP_GATE_FALLBACK=on
 export SKID_HOLD_TILE_LOG=on SKID_MERGE_MIN_AREA=6 SKID_INLIER_GROUND=level
 export SKID_MATE_ARRIVAL_LEVEL=on SKID_STEER_CONTINUE_DEADLINE=on
-export SKID_R1_LIO_BACKEND=fastlio SKID_R2_LIO_BACKEND=${SKID_R2_LIO_BACKEND:-fastlio_hf} SKID_R3_LIO_BACKEND=kissimu
-export SKID_HF_WS="$hf_ws" SKID_HF_SRC="$hf_src" SKID_HF_LIB="$hf_lib"
-export SKID_HF_OUTPUT=est SKID_HF_IMU_TOPIC=/robot2/imu/data SKID_HF_INIT_GATE=on
-export SKID_HF_RESPAWN=on SKID_COOP_CONTINUE_REKEY=on SKID_COOP_GAIN_ENVELOPE=on
+# robot2 (ANYmal) runs FAST-LIO: Holistic Fusion (fastlio_hf, SKID_HF_*) was removed 2026-12-22.
+export SKID_R1_LIO_BACKEND=fastlio SKID_R2_LIO_BACKEND=${SKID_R2_LIO_BACKEND:-fastlio} SKID_R3_LIO_BACKEND=kissimu
+export SKID_COOP_CONTINUE_REKEY=on SKID_COOP_GAIN_ENVELOPE=on
 # No planned second meeting. Registration/fusion events are the only trigger
 # for a later CBBA re-auction.
 export SKID_MEET_MAX_GAP_S=720
@@ -107,12 +96,7 @@ export SKID_COOP_AUCTION_MIN_GAP_S=${SKID_COOP_AUCTION_MIN_GAP_S:-0}
 export SKID_INTRA_NATURAL=${SKID_INTRA_NATURAL:-off}
 # Intra-robot loops must agree with the keyframes' relative pose (yaw 30 deg, translation 2.0 m): off = as before.
 export SKID_INTRA_ODOM_CONSISTENCY=${SKID_INTRA_ODOM_CONSISTENCY:-off}
-export SKID_HF_ANCHOR_SETTLE_S=${SKID_HF_ANCHOR_SETTLE_S:-0}
-export SKID_HF_BAG=${SKID_HF_BAG:-off}
-export SKID_HF_QR=${SKID_HF_QR:-off}
-export SKID_HF_FALLBACK=${SKID_HF_FALLBACK:-off}
 export SKID_R2_SENSOR_BAG_S=${SKID_R2_SENSOR_BAG_S:-0}
-export SKID_HF_ANCHOR_LEVEL=${SKID_HF_ANCHOR_LEVEL:-off}
 export SKID_COOP_FREE_EXPLORE_S=${SKID_COOP_FREE_EXPLORE_S:-0}
 # ANYmal speed (m/s): empty keeps the platform's 0.3 m/s (local planner, path follower, ART max_lon_vel, GBPlanner
 # v_max and the bridge's commit speed follow the same value).
@@ -127,6 +111,6 @@ export SKID_AERIAL_BELOW_BAND_CLIMB=${SKID_AERIAL_BELOW_BAND_CLIMB:-off}
 export SKID_AERIAL_INFLIGHT_HEIGHT=${SKID_AERIAL_INFLIGHT_HEIGHT:-off}
 export SKID_DRONE_GROUND_CAP_STALE=${SKID_DRONE_GROUND_CAP_STALE:-off}
 
-echo "run13=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss holistic_fusion=$want_hf seed=${seed:-run_scene-default} stop=$stop"
+echo "run13=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss seed=${seed:-run_scene-default} stop=$stop"
 cd "$exploration"
 exec bash scripts/run_scene.sh

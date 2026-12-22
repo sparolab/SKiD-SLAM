@@ -67,17 +67,18 @@ def load_profile(scene, environment=None):
     # Odometry backend: gt (default, Gazebo-GT-derived), fastlio, kissicp or kissimu; per robot SKID_R<N>_LIO_BACKEND.
     backends = ("gt", "fastlio", "kissicp", "kissimu")
     odometry_backend = environment.get("SKID_LIO_BACKEND", profile.get("SKID_LIO_BACKEND", "gt"))
+    # Removed 2026-12-22: fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal), also when a profile still names it.
+    for key in ("SKID_LIO_BACKEND", "SKID_R1_LIO_BACKEND", "SKID_R2_LIO_BACKEND", "SKID_R3_LIO_BACKEND"):
+        if environment.get(key, profile.get(key)) == "fastlio_hf":
+            raise ValueError("%s=fastlio_hf: removed 2026-12-22 (Holistic Fusion); use fastlio" % key)
     if odometry_backend not in backends:
         raise ValueError("SKID_LIO_BACKEND=%s; expected one of %s" % (odometry_backend, backends))
     profile["SKID_LIO_BACKEND"] = odometry_backend
     for index in (1, 2, 3):
         key = "SKID_R%d_LIO_BACKEND" % index
         value = environment.get(key, profile.get(key, odometry_backend))
-        # fastlio_hf (FAST-LIO + Holistic Fusion, ANYmal) is a robot2-only value, never a fleet-wide one: one HF per
-        # ROS master (global /holistic_fusion/* topics).
-        if value not in backends and not (index == 2 and value == "fastlio_hf"):
-            raise ValueError("%s=%s; expected one of %s%s" % (key, value, backends,
-                                                                " or fastlio_hf" if index == 2 else ""))
+        if value not in backends:
+            raise ValueError("%s=%s; expected one of %s" % (key, value, backends))
     # Only the spinning OS1 has a drop-in GPU plugin. Livox keeps its CSV rays.
     profile.setdefault("SKID_OS1_GPU", True)
     profile.setdefault("SKID_SUBMAP_CROP_XY_M", 0.0)

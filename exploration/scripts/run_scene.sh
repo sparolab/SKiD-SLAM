@@ -64,14 +64,9 @@
 #             SKID_KISSIMU_PYTHONPATH, default /kiss/.pydeps38, config configs/sim/<sensor>.yaml). A bad value or a
 #             missing backend (fastlio: no built fastlio_mapping in SKID_WS) exits 2. The value each launched robot
 #             gets is exported as SKID_R<n>_LIO_BACKEND, so scene_profile_env.txt records it.
-#             SKID_R2_LIO_BACKEND=fastlio_hf (robot2 = ANYmal only): FAST-LIO + Holistic Fusion (IMU smoother, no leg
-#             term; lio_backend.launch). Needs FAST-LIO as above, the ANYmal platform, and, mounted read-only into the
-#             sim container: the built HF workspace at SKID_HF_WS (default /hf_ws, its source at SKID_HF_SRC, default
-#             /hf_src), the GTSAM 4.3 runtime from kissimu-hf:noetic at SKID_HF_LIB (default /hf_rt/lib), and the
-#             KISS-IMU repository (HF sim overrides) at KISS_IMU_ROOT. Anything missing, or fastlio_hf for another
-#             robot (one HF per ROS master), exits 2. GTSAM 4.3 is loaded by the HF process only (hf_node.sh sets
-#             LD_LIBRARY_PATH; only .so files are mounted, no headers), never by the sim or its build. SKID_HF_OUTPUT=opt
-#             (default: HF's real-time smoother) | est; SKID_HF_IMU_TOPIC (default the gated /robot2/fastlio/imu)
+#             Removed 2026-12-22: the value fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal) and every SKID_HF_*
+#             variable. fastlio_hf exits 2 ("removed 2026-12-22 (Holistic Fusion); use fastlio"); a SKID_HF_* variable
+#             that is still set is named in a warning and has no effect.
 # SKID_MEET_WAYS_ONLY / SKID_MEET_TIMEBOX / SKID_MEET_REFILL / SKID_MEET_WINDOW / SKID_MEET_NEAR / SKID_MEET_COPRESENCE=on|off  (default off; need
 #                    SKID_MEET=periodic) meeting rules R1-R4 (core params.hpp): R1 bundle feasibility by ways only (no
 #                    predicted mapping time); R2 go to P only at the latest departure; R3 no assignment with time left
@@ -324,18 +319,8 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
-# SKID_HF_QR=on|off  (default off) HF's real-time smoother uses QR instead of Cholesky (no abort on a weak bias block).
-# SKID_HF_FALLBACK=on|off  (default off) a dead HF is not respawned: FAST-LIO continues from the last fused pose
-#     (replaces SKID_HF_RESPAWN in that run).
 # SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU, raw cloud, joint states, tbai state, foot
 #     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time.
-# SKID_HF_BAG=on|off  (default off) record robot2's HF states (opt_, est_), FAST-LIO and fused odometry and the
-#   correction to <run folder>/robot2_hf.bag.
-# SKID_HF_ANCHOR_SETTLE_S=<s>  (default 0 = off) with fastlio_hf: HF's world is anchored in FAST-LIO's frame only once
-#   HF has settled (the last <s> s of anchor candidates agree within 0.005 rad / 0.05 m), from their mean; FAST-LIO
-#   passes through until then; 30 s without agreement takes the newest window and logs it. off: HF's first state.
-# SKID_HF_ANCHOR_LEVEL=on|off  (default off; needs SKID_HF_ANCHOR_SETTLE_S > 0) the anchor's roll/pitch come from the
-#   still-IMU gravity in FAST-LIO's frame, only yaw and position from the window (HF's world is gravity-aligned).
 # SKID_COOP_IDLE_GAP=on|off  (default off) idle rounds (SKID_COOP_IDLE_ROUND) also keep SKID_COOP_AUCTION_MIN_GAP_S.
 # SKID_COOP_FREE_LOCAL=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot exploring freely that follows a
 #   round it did not start bids only on regions within 10 m of itself (pinned, so no teammate drives into them) and does
@@ -476,6 +461,16 @@ if [ -n "${SKID_CONFIG:-}" ]; then
   done < "$SKID_CONFIG_FILE"
   export SKID_CONFIG_FILE=$(readlink -f "$SKID_CONFIG_FILE")
 fi
+# >>> removed names (test: scripts/test_run_scene_removed_names.sh runs this block alone)
+# Holistic Fusion was removed 2026-12-22. The backend value is refused; a SKID_HF_* variable left in an old
+# environment (also from SKID_CONFIG or the image) is named and has no effect.
+for k in SKID_LIO_BACKEND SKID_R1_LIO_BACKEND SKID_R2_LIO_BACKEND SKID_R3_LIO_BACKEND; do
+  [ "${!k:-}" != fastlio_hf ] || { echo "$k=fastlio_hf: removed 2026-12-22 (Holistic Fusion); use fastlio." >&2; exit 2; }
+done
+for k in $(compgen -v SKID_HF_); do
+  echo "WARNING: $k is set but was removed 2026-12-22 (Holistic Fusion); it has no effect. Unset it." >&2
+done
+# <<< removed names
 export SKID_SCENE=${SKID_SCENE:-campus}
 case "${SKID_SOLO:=}" in
   ''|robot1|robot2|robot3) export SKID_SOLO ;;
@@ -705,44 +700,18 @@ for i in 1 2 3; do
   k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}
   case "$b" in
     gt|fastlio|kissicp|kissimu) ;;
-    # exactly one HF per ROS master (HF publishes global /holistic_fusion/* topics): robot2 only
-    fastlio_hf) [ "$i" = 2 ] || { echo "$k=fastlio_hf: FAST-LIO + Holistic Fusion is for robot2 (ANYmal) only (one HF per ROS master)." >&2; exit 2; } ;;
-    *) echo "$k must be gt, fastlio, kissicp or kissimu$([ "$i" = 2 ] && echo " (robot2 also fastlio_hf)")." >&2; exit 2 ;;
+    *) echo "$k must be gt, fastlio, kissicp or kissimu." >&2; exit 2 ;;
   esac
   export "$k=$b"
   if [ -n "$SKID_SOLO" ]; then [ "$SKID_SOLO" = robot$i ] || continue; else [ "$i" -le "${SKID_ROBOT_COUNT:-3}" ] || continue; fi
   pk=SKID_R${i}_PLATFORM; lk=SKID_R${i}_LIDAR; sensor=${!lk:-os1}
   [ "${!pk:-scout}" = drone ] && [ "${SKID_DRONE_MODE:-planar}" = aerial ] && sensor=mid360
   case "$b" in
-    fastlio|fastlio_hf)
+    fastlio)
       [ -x "$lio_ws/devel/lib/fast_lio/fastlio_mapping" ] || {
         echo "$k=$b: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
       [ -f envs/common/ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
-        echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; }
-      [ "$b" = fastlio_hf ] || continue
-      case "${SKID_HF_OUTPUT:-opt}" in opt|est) ;; *) echo "SKID_HF_OUTPUT must be opt or est." >&2; exit 2 ;; esac
-      case "${SKID_HF_INIT_GATE:-off}" in on|off) ;; *) echo "SKID_HF_INIT_GATE must be on or off." >&2; exit 2 ;; esac
-      case "${SKID_HF_RESPAWN:-off}" in on|off) ;; *) echo "SKID_HF_RESPAWN must be on or off." >&2; exit 2 ;; esac
-      [ "${!pk:-scout}" = anymal_c ] || {
-        echo "$k=fastlio_hf: Holistic Fusion is set up for the ANYmal (SKID_R${i}_PLATFORM=${!pk:-scout})." >&2; exit 2; }
-      hws=${SKID_HF_WS:-/hf_ws}; hsrc=${SKID_HF_SRC:-/hf_src}; hlib=${SKID_HF_LIB:-/hf_rt/lib}
-      [ -x "$hws/devel/lib/anymal_estimator_graph/anymal_estimator_graph_node" ] || {
-        echo "$k=fastlio_hf: no Holistic Fusion build at SKID_HF_WS=$hws (mount IDEA Manager's hf_ws read-only)." >&2; exit 2; }
-      [ -f "$hsrc/ros/examples/anymal_estimator_graph/config/core/core_graph_params_no_gnss.yaml" ] || {
-        echo "$k=fastlio_hf: no Holistic Fusion source/configs at SKID_HF_SRC=$hsrc." >&2; exit 2; }
-      compgen -G "$hlib/libgtsam.so.4.3*" > /dev/null || {
-        echo "$k=fastlio_hf: no GTSAM 4.3 runtime at SKID_HF_LIB=$hlib (exploration/tools/hf/extract_hf_runtime.sh, from a kissimu-hf:noetic container)." >&2; exit 2; }
-      # GTSAM 4.3 keeps the soname libgtsam.so.4 of the image's GTSAM 4.0: the node must resolve it from SKID_HF_LIB
-      # (hf_node.sh sets LD_LIBRARY_PATH for that process only), never from /usr/lib.
-      hldd=$(LD_LIBRARY_PATH=$hlib:$hws/devel/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
-        ldd "$hws/devel/lib/anymal_estimator_graph/anymal_estimator_graph_node" 2>&1)
-      missing=$(grep -c 'not found' <<< "$hldd")
-      [ "$missing" = 0 ] || {
-        echo "$k=fastlio_hf: $missing shared libraries of the HF node are not found (SKID_HF_LIB=$hlib)." >&2; exit 2; }
-      grep -q "libgtsam.so.4 => $hlib/" <<< "$hldd" || {
-        echo "$k=fastlio_hf: the HF node would load GTSAM from outside SKID_HF_LIB=$hlib (the image's GTSAM 4.0)." >&2; exit 2; }
-      [ -f "${KISS_IMU_ROOT:-/kiss}/tools/legged/hf/anymal_sim_overrides.yaml" ] || {
-        echo "$k=fastlio_hf: no HF sim overrides at ${KISS_IMU_ROOT:-/kiss}/tools/legged/hf/anymal_sim_overrides.yaml." >&2; exit 2; } ;;
+        echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; } ;;
     kissicp)
       [ -d "${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps}/kiss_icp" ] || {
         echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps} (setup.sh step 1b)." >&2; exit 2; } ;;
@@ -1066,12 +1035,7 @@ if [ "${SKID_R2_SENSOR_BAG_S:-0}" != 0 ]; then   # robot2's raw sensors for offl
     rosnode kill /r2_sensor_bag >/dev/null 2>&1 ) 9>&- &
   rosbag record --lz4 -b 1024 -O "$RUN/${R}_sensors.bag" /clock /$R/imu/data /$R/velodyne_points /$R/joint_states /$R/tbai/state \
     /$R/tbai/contact/lf /$R/tbai/contact/lh /$R/tbai/contact/rf /$R/tbai/contact/rh /gazebo/model_states /tf /tf_static /$R/lio_core/odometry \
-    /$R/lio_core/odometry_fl __name:=r2_sensor_bag 9>&- > "$RUN/r2_sensor_bag.log" 2>&1 &
-fi
-if [ "${SKID_HF_BAG:-off}" = on ]; then   # HF's own states and the fuser's input/output of robot2, for replaying the anchor
-  R=robot2
-  rosbag record --lz4 -O "$RUN/${R}_hf.bag" /$R/lio_core/hf/opt_odometry_world_imu /$R/lio_core/hf/est_odometry_world_imu \
-    /$R/lio_core/odometry_fl /$R/lio_core/odometry /$R/lio_core/hf/correction __name:=hf_bag 9>&- > "$RUN/hf_bag.log" 2>&1 &
+    __name:=r2_sensor_bag 9>&- > "$RUN/r2_sensor_bag.log" 2>&1 &
 fi
 while sleep 5; do
   # The RF controller intentionally stops updating its status after the
