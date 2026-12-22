@@ -73,6 +73,13 @@ std::vector<Vec> roomScan(const Vec& origin,bool wall=false,double slope=0) {
   }return out;
 }
 
+// Free space around a body without any ground return: the room's rays, all counted as misses.
+void observeWithoutGroundAt(ObservedMap& map,const Vec& body) {
+  const Vec sensor=body+Vec(0,0,.12);
+  const auto endpoints=roomScan(sensor);
+  map.integrate(sensor,endpoints,body,std::vector<uint8_t>(endpoints.size(),2),Eigen::Matrix3d::Identity(),488.6);
+}
+
 TEST(AerialObservedMap, OptionalPlanningClearanceBlocksNearbyObstacleWithoutChangingBodyState) {
   skid_aerial::MapConfig cfg;
   const Vec body(0,0,2), sensor=body+Vec(0,0,.12);
@@ -131,6 +138,154 @@ TEST(AerialMinimumAglRecovery, RejectsUnknownSpaceAndMeasuredObstacle) {
   // An obstacle that intersects the destination envelope must reject ascent.
   map.replaceSharedTerrain({}, {body+Vec(0,0,.48)}, 10.);
   EXPECT_FALSE(skid_aerial::AglRecoveryTarget(map,body,.1,.25,target));
+}
+// anchor_run_HvnWsl, robot3 from 501 s. The numbers are the run's, with the measured ground moved to z 0 (in the
+// run: body z 0.584, ground 0.093, AGL 0.491; min_agl 0.8, max_agl 5.0, unknown ground allowed, 5 m vertical).
+// The backend's own checks, in the order the node applies them: the start is refused for its height alone, the
+// old recovery (deficit <= 0.10 m) does not apply, the below-band climb is offered, every step of it passes the
+// swept-body check, and at its end the body state is FREE (what the bridge's ready_to_fly needs).
+skid_aerial::MapConfig hvnWslConfig() {
+  skid_aerial::MapConfig cfg;cfg.min_agl=.8;cfg.nominal_agl=2.;cfg.max_agl=5.;
+  cfg.allow_unknown_ground=true;cfg.allow_unknown_ground_vertical_motion=true;cfg.unknown_ground_max_vertical_change=5.;
+  cfg.stationary_body_free_override=true;cfg.stationary_body_anchor_max_distance=.23;cfg.stationary_body_anchor_recent_free=true;
+  cfg.shared_body_free_max_age=5.;
+  return cfg;
+}
+TEST(AerialBelowBandClimb, RunHvnWslStartRefusedThenClimbOfferedAndBodyFreeAfterIt) {
+  const auto cfg=hvnWslConfig();
+  const Vec body(0,0,.491),sensor=body+Vec(0,0,.12);
+  ObservedMap map(cfg);
+  map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),501.6);
+  // 1. The refusal: measured ground, AGL 0.49 < 0.8, the body volume observed free.
+  ASSERT_TRUE(map.ground(body).known);
+  EXPECT_NEAR(body.z()-map.ground(body).z,.491,.03);
+  EXPECT_EQ(map.bodyCollisionState(body),ObservedMap::FREE);
+  EXPECT_EQ(map.bodyCollisionDiagnostic(body),"local_hits=0;shared_hits=0;unknown=0");
+  ASSERT_EQ(map.bodyState(body,map.center().z()),ObservedMap::AGL_INVALID);   // start_not_observed_body_free_or_agl
+  // A goal 1.34 m higher (the planner's 1.886 in the run) does not help: the start itself is refused.
+  EXPECT_FALSE(map.segmentFree(body,body+Vec(0,0,.3),map.center().z()));
+  // 2. The existing recovery does not apply (deficit 0.31 > 0.10).
+  Vec old_target;
+  EXPECT_FALSE(skid_aerial::AglRecoveryTarget(map,body,.10,.25,old_target));
+  // 3. The below-band climb is offered with the run's numbers.
+  const auto plan=skid_aerial::PlanBelowBandClimb(map,body,.6,.25);
+  ASSERT_TRUE(plan.offered)<<plan.why;
+  EXPECT_NEAR(plan.agl,.491,.03);
+  EXPECT_NEAR(plan.deficit,.309,.03);
+  EXPECT_LE(plan.deficit,.6);
+  EXPECT_NEAR(plan.target.z(),plan.ground_z+.8+.25,1e-9);
+  EXPECT_NEAR(plan.target.x(),body.x(),1e-12);EXPECT_NEAR(plan.target.y(),body.y(),1e-12);
+  // A smaller permitted deficit refuses it and says why.
+  const auto small=skid_aerial::PlanBelowBandClimb(map,body,.3,.25);
+  EXPECT_FALSE(small.offered);EXPECT_STREQ(small.why,"deficit_above_maximum");
+  // 4. Each step of the ascent (a quarter voxel, as the node samples it) passes the recovery rule and the swept
+  // body check; it is below the band first and legal from some step on, never below again.
+  const int count=std::max(1,int(std::ceil((plan.target-body).norm()/(cfg.resolution*.25))));
+  Vec previous=body;bool legal=false;int below=0;
+  for(int i=0;i<=count;++i) {
+    const Vec next=body+(plan.target-body)*(double(i)/count);
+    ASSERT_TRUE(skid_aerial::AglRecoveryStep(map,body,previous,next,.6,legal))<<"step "<<i;
+    ASSERT_TRUE(map.segmentCollisionFree(previous,next))<<"step "<<i;
+    if(!legal)++below;
+    previous=next;
+  }
+  EXPECT_TRUE(legal);EXPECT_GT(below,0);
+  // The old limit refuses the first step of the same ascent.
+  bool old_legal=false;
+  EXPECT_FALSE(skid_aerial::AglRecoveryStep(map,body,body,body+Vec(0,0,.05),.10,old_legal));
+  // 5. After the climb: FREE in the planning snapshot and in the map with the scan taken there.
+  EXPECT_EQ(map.bodyState(plan.target),ObservedMap::FREE);
+  const Vec up_sensor=plan.target+Vec(0,0,.12);
+  map.integrate(up_sensor,roomScan(up_sensor),plan.target,{},Eigen::Matrix3d::Identity(),505.);
+  ASSERT_TRUE(map.ground(plan.target).known);
+  EXPECT_NEAR(plan.target.z()-map.ground(plan.target).z,1.05,.03);
+  EXPECT_EQ(map.bodyState(plan.target),ObservedMap::FREE);
+  // From there a start is no longer refused, and no further climb is offered.
+  const auto again=skid_aerial::PlanBelowBandClimb(map,plan.target,.6,.25);
+  EXPECT_FALSE(again.offered);EXPECT_STREQ(again.why,"not_below_band");
+}
+TEST(AerialBelowBandClimb, RefusedWhenTheColumnAboveIsNotObservedFree) {
+  const auto cfg=hvnWslConfig();
+  const Vec body(0,0,.491),sensor=body+Vec(0,0,.12);
+  // (a) Nothing observed above z 0.9: every ray is cut there and counts as a miss (free up to the cut, no hit).
+  // The body volume (top 0.76) is observed free, the volume at the climb's end (0.78..1.32) is not.
+  {
+    auto endpoints=roomScan(sensor);std::vector<uint8_t> status(endpoints.size(),1);
+    for(size_t i=0;i<endpoints.size();++i)if(endpoints[i].z()>.9) {
+      const Vec d=endpoints[i]-sensor;endpoints[i]=sensor+d*((.9-sensor.z())/d.z());status[i]=2;
+    }
+    ObservedMap map(cfg);
+    map.integrate(sensor,endpoints,body,status,Eigen::Matrix3d::Identity(),501.6);
+    ASSERT_TRUE(map.ground(body).known);
+    ASSERT_EQ(map.bodyCollisionState(body),ObservedMap::FREE);
+    ASSERT_EQ(map.bodyState(body),ObservedMap::AGL_INVALID);
+    const auto plan=skid_aerial::PlanBelowBandClimb(map,body,.6,.25);
+    EXPECT_FALSE(plan.offered);
+    EXPECT_STREQ(plan.why,"target_not_observed_free_in_band");
+    EXPECT_NEAR(plan.deficit,.309,.03);          // the numbers are still there for the log
+    Vec target;EXPECT_FALSE(skid_aerial::AglRecoveryTarget(map,body,.6,.25,target));
+  }
+  // (b) A measured obstacle in the column (a branch 0.9 m above the body centre, over the climb's end volume).
+  {
+    ObservedMap map(cfg);
+    map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),501.6);
+    ASSERT_TRUE(skid_aerial::PlanBelowBandClimb(map,body,.6,.25).offered);
+    map.replaceSharedTerrain({}, {body+Vec(.1,.1,.75)}, 501.6);
+    const auto plan=skid_aerial::PlanBelowBandClimb(map,body,.6,.25);
+    EXPECT_FALSE(plan.offered);
+    EXPECT_STREQ(plan.why,"target_not_observed_free_in_band");
+  }
+  // (c) Free at both ends, blocked between them only: a longer ascent (clearance 1.2 m) with an obstacle half way.
+  {
+    ObservedMap map(cfg);
+    map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),501.6);
+    ASSERT_TRUE(skid_aerial::PlanBelowBandClimb(map,body,.6,1.2).offered);
+    map.replaceSharedTerrain({}, {body+Vec(.1,.1,.85)}, 501.6);
+    const auto plan=skid_aerial::PlanBelowBandClimb(map,body,.6,1.2);
+    EXPECT_FALSE(plan.offered);
+    EXPECT_STREQ(plan.why,"column_not_observed_free_over_measured_ground");
+  }
+}
+TEST(AerialBelowBandClimb, OtherRefusalsNameTheirCondition) {
+  const auto cfg=hvnWslConfig();
+  ObservedMap empty(cfg);
+  EXPECT_STREQ(skid_aerial::PlanBelowBandClimb(empty,Vec(0,0,.491),.6,.25).why,"body_volume_not_observed_free");
+  const Vec body(0,0,.491),sensor=body+Vec(0,0,.12);
+  ObservedMap map(cfg);
+  map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),501.6);
+  EXPECT_STREQ(skid_aerial::PlanBelowBandClimb(map,body,0.,.25).why,"invalid_input");
+  EXPECT_STREQ(skid_aerial::PlanBelowBandClimb(map,body,.6,0.).why,"invalid_input");
+  // An obstacle inside the body volume: never a climb.
+  map.replaceSharedTerrain({}, {body+Vec(.1,.1,.1)}, 501.6);
+  EXPECT_STREQ(skid_aerial::PlanBelowBandClimb(map,body,.6,.25).why,"body_volume_occupied");
+  // Inside the band: nothing to do.
+  const Vec high(0,0,2.),high_sensor=high+Vec(0,0,.12);
+  ObservedMap legal(cfg);
+  legal.integrate(high_sensor,roomScan(high_sensor),high,{},Eigen::Matrix3d::Identity(),10.);
+  ASSERT_EQ(legal.bodyState(high),ObservedMap::FREE);
+  EXPECT_STREQ(skid_aerial::PlanBelowBandClimb(legal,high,.6,.25).why,"not_below_band");
+}
+// SKID_AERIAL_INFLIGHT_HEIGHT, the same run at 492.6 s: the ground under a flight planned over unknown ground
+// becomes measured, AGL 0.68. The occupancy-only recheck (as before) lets the flight go on; the height recheck
+// refuses the remaining trajectory, and the below-band climb is offered from where the body stops.
+TEST(AerialBelowBandClimb, InFlightHeightCheckStopsWhereTheOccupancyCheckDoesNotAndTheClimbFollows) {
+  const auto cfg=hvnWslConfig();
+  ObservedMap map(cfg);
+  const Vec body(0,0,.68),ahead=body+Vec(.3,0,-.02);
+  observeWithoutGroundAt(map,body);
+  const auto planned=map.planningSnapshot();
+  ASSERT_FALSE(planned->ground(body).known);
+  ASSERT_TRUE(planned->segmentFree(body,ahead,body.z()));            // as planned: unknown ground, current height
+  const Vec sensor=body+Vec(0,0,.12);
+  map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),492.6);
+  ASSERT_TRUE(map.ground(body).known);
+  EXPECT_NEAR(body.z()-map.ground(body).z,.68,.03);
+  EXPECT_TRUE(map.segmentCollisionFree(body,ahead));                 // check_height false: the flight goes on
+  EXPECT_FALSE(map.segmentFree(body,ahead,body.z()));                // check_height true: stopped here
+  const auto plan=skid_aerial::PlanBelowBandClimb(map,body,.6,.25);
+  ASSERT_TRUE(plan.offered)<<plan.why;
+  EXPECT_NEAR(plan.deficit,.12,.03);
+  EXPECT_EQ(map.bodyState(plan.target),ObservedMap::FREE);
 }
 TEST(AerialDirectEdgeBatch, MatchesIndividualChecksInBothDirectionsAndAcrossSnapshots) {
   skid_aerial::MapConfig config;

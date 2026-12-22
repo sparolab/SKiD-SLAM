@@ -3,6 +3,7 @@
 #include <skid_aerial_navigation/observed_map.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace skid_aerial {
 
@@ -55,5 +56,50 @@ inline bool AglRecoveryTarget(const ObservedMap& map, const Vec& body,
     previous = next;
   }
   return reached_legal;
+}
+
+// SKID_AERIAL_BELOW_BAND_CLIMB: the same vertical ascent, offered when a goal is refused because the body
+// rests below the height band (anchor_run_HvnWsl: AGL 0.49 m under min_agl 0.8 m, every start refused from
+// 501.8 s on). It decides nothing by itself: the ascent is AglRecoveryTarget with a larger permitted deficit,
+// so the body volume and every step of the column up to ground + min_agl + clearance must be observed free
+// over measured ground. `why` names the first condition that fails; the numbers go into the event log.
+struct BelowBandClimb {
+  bool offered = false;
+  const char* why = "";
+  double ground_z = std::numeric_limits<double>::quiet_NaN();
+  double agl = std::numeric_limits<double>::quiet_NaN();
+  double deficit = std::numeric_limits<double>::quiet_NaN();
+  Vec target = Vec::Zero();
+};
+inline BelowBandClimb PlanBelowBandClimb(const ObservedMap& map, const Vec& body,
+                                         double maximum_deficit, double clearance) {
+  BelowBandClimb plan;
+  const auto& cfg = map.config();
+  if (!body.allFinite() || !std::isfinite(maximum_deficit) || maximum_deficit <= 0. ||
+      !std::isfinite(clearance) || clearance <= 0.) { plan.why = "invalid_input"; return plan; }
+  const auto collision = map.bodyCollisionState(body);
+  if (collision != ObservedMap::FREE) {
+    plan.why = collision == ObservedMap::OCCUPIED ? "body_volume_occupied" : "body_volume_not_observed_free";
+    return plan;
+  }
+  const auto ground = map.ground(body);
+  if (!ground.known || !std::isfinite(ground.z)) { plan.why = "ground_unknown"; return plan; }
+  plan.ground_z = ground.z;
+  plan.agl = body.z()-ground.z;
+  plan.deficit = cfg.min_agl-plan.agl;
+  plan.target = body;
+  plan.target.z() = ground.z + cfg.min_agl + clearance;
+  if (plan.deficit <= 0. || map.bodyState(body) != ObservedMap::AGL_INVALID) { plan.why = "not_below_band"; return plan; }
+  if (plan.deficit > maximum_deficit) { plan.why = "deficit_above_maximum"; return plan; }
+  if (plan.target.z() > ground.z + cfg.max_agl) { plan.why = "target_above_band"; return plan; }
+  if (map.bodyState(plan.target) != ObservedMap::FREE) { plan.why = "target_not_observed_free_in_band"; return plan; }
+  Vec target;
+  if (!AglRecoveryTarget(map, body, maximum_deficit, clearance, target)) {
+    plan.why = "column_not_observed_free_over_measured_ground"; return plan;
+  }
+  plan.target = target;
+  plan.offered = true;
+  plan.why = "offered";
+  return plan;
 }
 }  // namespace skid_aerial

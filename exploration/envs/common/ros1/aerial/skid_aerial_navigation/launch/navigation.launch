@@ -16,6 +16,13 @@
       <param name="planning_clearance_margin" type="double" value="$(optenv SKID_AERIAL_PLANNING_CLEARANCE_MARGIN 0.0)"/>
       <!-- Default remains the existing behavior; enable only in a tested trial. -->
       <param name="min_agl_recovery_enabled" type="bool" value="$(optenv SKID_AERIAL_MIN_AGL_RECOVERY false)"/>
+      <!-- SKID_AERIAL_BELOW_BAND_CLIMB=on|off (default off = as before): a goal refused because the body rests
+           below the height band (start_not_observed_body_free_or_agl, body volume observed free, ground measured,
+           0 < min_agl - AGL <= maximum deficit) starts the checked vertical ascent to ground + min_agl + 0.25 m
+           by itself, also from a hold, at most once per period (aerial_navigation_node.cpp, agl_recovery.h). -->
+      <param name="below_band_climb_enabled" type="bool" value="$(eval optenv('SKID_AERIAL_BELOW_BAND_CLIMB', 'off') == 'on')"/>
+      <param name="below_band_climb_maximum_deficit" type="double" value="$(optenv SKID_AERIAL_BELOW_BAND_MAX_DEFICIT 0.6)"/>
+      <param name="below_band_climb_period" type="double" value="3.0"/>
       <param name="map_frame" value="$(arg robot)/map"/>
       <param name="use_gt_odometry_twist" value="$(arg use_gt_odometry_twist)"/>
       <param name="flight_mode" value="$(arg flight_mode)"/>
