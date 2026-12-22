@@ -1,0 +1,824 @@
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index c45fec5..79964c3 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -236,6 +236,7 @@ class Rrg {
+   // path
+   std::vector<geometry_msgs::Pose> reRunGlobalPlanner(int &status);
+   std::vector<geometry_msgs::Pose> calculateGlobalPath();
++  bool preFusionMeetingActive() const { return coop_initial_meeting_ && !coop_cbba_; }
+ 
+   // Remove edges violating geofences
+   void cleanViolatedEdgesInGraph(std::shared_ptr<GraphManager> graph_manager);
+@@ -492,6 +493,9 @@ class Rrg {
+   bool rssiTargetFresh(double now) const {
+     return rssi_guidance::TargetFresh(rssi_target_set_, rssi_target_stamp_, now);
+   }
++  bool rssiGuidanceActive(double now) const {
++    return rssi_enable_ && rssi_guidance::Signal(rssi_cue_, now, rssi_validity_s_) > 0.0;
++  }
+   ros::Subscriber rssi_target_sub_;
+   rssi_guidance::Cue rssi_guide_;      // the cue of this step: rssi_cue_ or the bearing to the target
+   bool rssi_target_set_ = false, rssi_force_global_ = false, rssi_forced_now_ = false;
+@@ -545,6 +549,7 @@ class Rrg {
+   // Region agreement (PlanningParams/coop_cbba; off: none of this runs). See coop_team.h, CoopTarget.
+   void coopTargetCallback(const geometry_msgs::PointStamped& msg);
+   void coopAssignCallback(const sensor_msgs::PointCloud2& msg);
++  void coopCbbaEnabledCallback(const std_msgs::Bool& msg);
+   bool coopTargetPending();
+   void coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+   void coopGateFallback(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+@@ -553,6 +558,7 @@ class Rrg {
+   bool coop_strict_relaxed_ = false;  // strict: this forced step was allowed by distance after the route gate refused
+   bool coop_target_strict_ = false;   // PlanningParams/coop_target_strict (SKID_COOP_TARGET_STRICT): see coopTargetPending
+   bool coop_route_gate_ = false;       // PlanningParams/coop_route_gate: route length instead of straight line
++  bool coop_initial_meeting_ = false;  // pre-fusion rendezvous may advance through connected vertices
+   double coop_route_detour_ = 2.0;     // route + remainder at most this x the robot's straight distance
+   double coop_skip_logged_ = -1e9;     // last "coop_target_skip" line (sim s)
+   int coop_target_vertex_ = -1, coop_target_steps_ = 0;
+@@ -570,7 +576,7 @@ class Rrg {
+   int coop_fallback_vertex_ = -1;
+   coop_team::CoopTarget coop_target_;
+   std::vector<coop_team::AssignedRegion> coop_assign_;
+-  ros::Subscriber coop_target_sub_, coop_assign_sub_;
++  ros::Subscriber coop_target_sub_, coop_assign_sub_, coop_cbba_enabled_sub_;
+   // Global step: which of the reachable stored frontiers are this robot's; none = this robot helps.
+   void coopBeginGlobal(const std::vector<Vertex*>& frontiers);
+   bool coop_enable_ = false;
+@@ -676,6 +682,8 @@ class Rrg {
+   bool rssi_stall_check_ = false;  // a back-and-forth under the cue without a frontier counts as low gain
+   int rssi_stall_drops_ = 0;
+   rssi_guidance::Cue rssi_cue_;
++  bool rssi_probe_origin_set_ = false;
++  Eigen::Vector2d rssi_probe_origin_ = Eigen::Vector2d::Zero();
+   ros::Subscriber rssi_cue_sub_;
+   ros::Publisher rssi_status_pub_;
+ 
+diff --git a/gbplanner/include/gbplanner/rssi_guidance.h b/gbplanner/include/gbplanner/rssi_guidance.h
+index 34e70cd..0697945 100644
+--- a/gbplanner/include/gbplanner/rssi_guidance.h
++++ b/gbplanner/include/gbplanner/rssi_guidance.h
+@@ -207,7 +207,8 @@ struct Selection {
+ };
+ 
+ inline Selection Select(const std::vector<Candidate>& candidates, double signal, double progress_reference,
+-                        double weight_max, double ascent_signal = 2., bool keep_toward = false) {
++                        double weight_max, double ascent_signal = 2., bool keep_toward = false,
++                        bool require_toward = false) {
+   Selection s;
+   s.signal = std::isfinite(signal) ? std::max(0., std::min(1., signal)) : 0.;
+   auto finish = [&s, &candidates]() {
+@@ -242,7 +243,8 @@ inline Selection Select(const std::vector<Candidate>& candidates, double signal,
+   }
+   // keep_toward (whole-team rendezvous): a candidate that leads toward the anchor is eligible as well, whether or
+   // not the gain left to it reaches a frontier (the cooperative rules give no gain where a teammate has mapped).
+-  auto eligible = [any_frontier, keep_toward](const Candidate& c) {
++  auto eligible = [any_frontier, keep_toward, require_toward](const Candidate& c) {
++    if (require_toward) return c.toward && !c.revisit;
+     return !any_frontier || (c.frontier && c.gain > 0) || (keep_toward && c.toward);
+   };
+   for (const auto& c : candidates) {
+diff --git a/gbplanner/src/gbplanner.cpp b/gbplanner/src/gbplanner.cpp
+index 598ea48..0707169 100644
+--- a/gbplanner/src/gbplanner.cpp
++++ b/gbplanner/src/gbplanner.cpp
+@@ -548,6 +548,19 @@ Rrg::LocalPlannerStatus Gbplanner::getLocalNavigationPath()
+   }
+ 
+   Rrg::LocalPlannerStatus lp_status = rrg_->evaluateLocalNavigationPath();
++  // A pre-fusion rendezvous owns motion.  If the local hop is blocked, retry
++  // through the target-directed global hop instead of returning a zero-length
++  // manual path and letting the bridge hold the robot at the same pose.
++  if (lp_status == Rrg::LocalPlannerStatus::L_STUCK && rrg_->preFusionMeetingActive()) {
++    const std::vector<geometry_msgs::Pose> rendezvous_path = rrg_->calculateGlobalPath();
++    if (rendezvous_path.size() >= 2) {
++      out_srv_res_.path = rendezvous_path;
++      out_srv_res_.status = planner_msgs::planner_srv::Response::kForward;
++      ROS_WARN_COND(global_verbosity >= Verbosity::WARN,
++                    "[GBPLANNER] Local rendezvous hop stuck; retrying target-directed global hop");
++      return Rrg::LocalPlannerStatus::L_OK;
++    }
++  }
+   switch (lp_status) {
+     case Rrg::LocalPlannerStatus::L_OK:
+       ret_status = Rrg::LocalPlannerStatus::L_OK;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index c82d048..3ec012e 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -2531,6 +2531,28 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+     return Rrg::GraphStatus::NOT_OK;
+   }
+ 
++  // The first phase is rendezvous-only.  Do not evaluate exploration gains
++  // before map fusion, but still let the configured meeting target request one
++  // connected global graph step.  That step is navigation to the rendezvous,
++  // not CBBA/frontier assignment.  The fusion activation callback turns this
++  // gate off and enables the assignment layer afterward.
++  // Keep the entire pre-fusion planner in rendezvous-only mode.  The RSSI
++  // cue/anchor path is evaluated elsewhere, but until it exists this function
++  // must return no exploration gain rather than silently selecting an ordinary
++  // frontier.  Otherwise the robots leave the initial meeting phase while
++  // waiting for their first valid RF measurement.
++  if (coop_initial_meeting_ && !coop_cbba_) {
++    const double now = ros::Time::now().toSec();
++    const bool rssi_navigation_ready = rssiGuidanceActive(now) || rssiTargetFresh(now);
++    if (planning_params_.auto_global_planner_enable && (coopTargetPending() || rssi_navigation_ready)) {
++      coop_forced_now_ = true;
++      num_low_gain_iters_ = 0;
++      auto_global_planner_trig_ = true;
++      return Rrg::GraphStatus::CONSEC_LOW_GAIN;
++    }
++    return Rrg::GraphStatus::NO_GAIN;
++  }
++
+   START_TIMER(ttime);
+   auto t1 = std::chrono::high_resolution_clock::now();
+   auto t2 = t1;
+@@ -2843,7 +2865,7 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+   }
+   // The region agreement: while its target is set, the step goes to the graph vertex nearest it (never in the same
+   // step as the RSSI stage's; the node keeps the target off while the rendezvous owns the robot).
+-  if (coop_cbba_) {   // diagnostics (run 13 row 21): the coop target as this evaluation sees it, every iteration
++  if (coop_cbba_ || coop_initial_meeting_) {   // target diagnostics/forcing; assignment remains gated by coop_cbba_
+     coop_team::CoopTarget lt;
+     {
+       std::lock_guard<std::mutex> lock(coop_mutex_);
+@@ -2972,6 +2994,59 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+   addFrontiers(0);
+   visualization_->visualizeGlobalGraph(global_graph_);
+ 
++  // automatic_planning enters this local-navigation path directly. During
++  // pre-fusion, use the fixed rendezvous target as the local goal; this is
++  // navigation to the RF meeting point, not CBBA or frontier assignment.
++  if (coop_initial_meeting_ && !coop_cbba_) {
++    coop_team::CoopTarget target;
++    {
++      std::lock_guard<std::mutex> lock(coop_mutex_);
++      target = coop_target_;
++    }
++    if (target.Fresh(ros::Time::now().toSec())) {
++      // The rendezvous target is expressed in the robot's local planning
++      // frame, but it can be many local-map radii away.  Passing that full
++      // target into the normal local-navigation fallback makes it select an
++      // ordinary frontier (or return a zero-length path when no frontier is
++      // available), which is exactly what we must not do before fusion.
++      // Advance toward the fixed rendezvous point in short, local-map-sized
++      // hops.  This is navigation only; CBBA remains disabled until fusion.
++      const Eigen::Vector3d rendezvous_target(target.x, target.y, current_state_[2]);
++      const Eigen::Vector3d delta = rendezvous_target - current_state_.head(3);
++      const double distance_xy = std::hypot(delta.x(), delta.y());
++      // Keep the bootstrap hop just outside the 2 m local-goal reaching
++      // radius used by the ground planners, while remaining inside the
++      // initial local map so ANYmal can produce its first path and begin
++      // collecting the RSSI history needed for the gradient cue.
++      // Keep pre-fusion hops short.  A long hop often crosses an unknown
++      // voxel before the local graph has grown; that makes the planner emit a
++      // zero-length path and strands the robot even though the RF cue is
++      // still valid.
++      const double rendezvous_hop_m = 1.0;
++      if (distance_xy > rendezvous_hop_m) {
++        const double scale = rendezvous_hop_m / distance_xy;
++        local_navigation_goal_ = current_state_.head(3) + Eigen::Vector3d(delta.x() * scale,
++                                                                           delta.y() * scale,
++                                                                           0.0);
++      } else {
++        local_navigation_goal_ = rendezvous_target;
++      }
++      local_navigation_goal_set_ = true;
++    } else {
++      local_navigation_goal_set_ = false;
++      best_vertex_ = NULL;
++      return Rrg::LocalPlannerStatus::L_STUCK;
++    }
++  }
++
++  // The local-navigation fallback has its own frontier selection path below.
++  // Before fusion, a missing RF rendezvous goal means hold and retry; it must
++  // never become an escape hatch into ordinary exploration.
++  if (coop_initial_meeting_ && !coop_cbba_ && !local_navigation_goal_set_) {
++    best_vertex_ = NULL;
++    return Rrg::LocalPlannerStatus::L_STUCK;
++  }
++
+   t1 = std::chrono::high_resolution_clock::now();
+   double best_gain = 0;
+   int best_path_id = 0;
+@@ -3029,7 +3104,13 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+     {
+       if(goal_dist > planning_params_.active_homing_update_radius)
+       {
+-        if(!local_space_params_.isInsideSpace(local_navigation_goal_) || vs == VoxelStatus::kUnknown)
++        // During the initial rendezvous, never replace the rendezvous hop
++        // with an ordinary exploration frontier.  That fallback is useful
++        // for homing after exploration, but before fusion it silently turns
++        // the meeting phase back into independent exploration (and can yield
++        // a zero-length path on robots with no frontier yet).
++        if(!coop_initial_meeting_ &&
++           (!local_space_params_.isInsideSpace(local_navigation_goal_) || vs == VoxelStatus::kUnknown))
+         {
+           Vertex* current_vertex = NULL;
+           if(global_graph_->getNearestVertex(&current_state_, &current_vertex))
+@@ -4203,7 +4284,11 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_enable", coop_enable_)) coop_enable_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_cbba", coop_cbba_)) coop_cbba_ = false;
+   coop_cbba_ = coop_cbba_ && coop_enable_;   // the region agreement works inside the cooperative stage only
++  bool coop_cbba_defer = false;
++  ros::param::get(rssi_ns + "/coop_cbba_defer", coop_cbba_defer);
++  if (coop_cbba_defer) coop_cbba_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_route_gate", coop_route_gate_)) coop_route_gate_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_initial_meeting", coop_initial_meeting_)) coop_initial_meeting_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
+   if (!ros::param::get(rssi_ns + "/coop_gate_fallback", coop_gate_fallback_)) coop_gate_fallback_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_own_map_fallback", coop_own_map_fallback_)) coop_own_map_fallback_ = true;
+@@ -4237,11 +4322,12 @@ bool Rrg::loadParams(bool shared_params) {
+     coop_known_sub_ = nh_.subscribe("gbplanner/coop/team_known", 200, &Rrg::coopKnownCallback, this);
+     coop_mate_sub_ = nh_.subscribe("gbplanner/coop/mate", 20, &Rrg::coopMateCallback, this);
+     coop_hold_sub_ = nh_.subscribe("rf_arrival_hold", 2, &Rrg::coopHoldCallback, this);
+-    if (coop_cbba_) {
+-      coop_target_sub_ = nh_.subscribe("gbplanner/coop_target", 2, &Rrg::coopTargetCallback, this);
+-      coop_assign_sub_ = nh_.subscribe("gbplanner/coop_assign", 2, &Rrg::coopAssignCallback, this);
+-      ROS_INFO("[Rrg] region agreement on: gbplanner/coop_target, gbplanner/coop_assign");
+-    }
++    coop_target_sub_ = nh_.subscribe("gbplanner/coop_target", 2, &Rrg::coopTargetCallback, this);
++    coop_assign_sub_ = nh_.subscribe("gbplanner/coop_assign", 2, &Rrg::coopAssignCallback, this);
++    coop_cbba_enabled_sub_ = nh_.subscribe("gbplanner/coop/cbba_enabled", 2,
++                                           &Rrg::coopCbbaEnabledCallback, this);
++    ROS_INFO("[Rrg] region agreement deferred=%s; activation: gbplanner/coop/cbba_enabled",
++             coop_cbba_defer ? "true" : "false");
+     coop_timer_ = nh_.createTimer(ros::Duration(coop_period_s_), &Rrg::coopTimerCallback, this);
+     ROS_INFO("[Rrg] cooperative stage: cell %.2f m, announcements every %.1f s, sensor range %.1f m, speed %s "
+              "(configured %.2f m/s, horizon %.1f m)", coop_cell_, coop_period_s_, coop_range_,
+@@ -9062,6 +9148,257 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+   visualization_->visualizeGlobalGraph(global_graph_);
+   std::vector<geometry_msgs::Pose> ret_path;
+   ret_path.clear();
++  bool rssi_probe_unavailable = false;
++
++  // If the RF cue is fresh but the local graph has no candidate yet, provide
++  // one short collision-checked hop along the measured RSSI ascent. This is
++  // still pre-fusion RSSI rendezvous navigation; it does not consult CBBA or
++  // choose a frontier. The next cycle replans from the new measurement.
++  const double rssi_now = ros::Time::now().toSec();
++  if (coop_initial_meeting_ && !coop_cbba_ && rssiGuidanceActive(rssi_now) &&
++      !rssiTargetFresh(rssi_now) && rssi_cue_.valid) {
++    const Eigen::Vector2d direction(rssi_cue_.gx, rssi_cue_.gy);
++    if (direction.allFinite() && direction.norm() > 1e-6) {
++      const Eigen::Vector3d current(current_state_[0], current_state_[1], current_state_[2]);
++      const double hop = std::min(1.0, std::max(0.5, rssi_cue_.progress_reference));
++      const Eigen::Vector3d goal = current + Eigen::Vector3d(hop * direction.x(), hop * direction.y(), 0.0);
++      geometry_msgs::Pose current_pose, goal_pose;
++      tf::Quaternion q;
++      q.setEuler(0.0, 0.0, current_state_[3]);
++      tf::poseTFToMsg(tf::Pose(q, tf::Vector3(current.x(), current.y(), current.z())), current_pose);
++      goal_pose = current_pose;
++      goal_pose.position.x = goal.x();
++      goal_pose.position.y = goal.y();
++      goal_pose.position.z = goal.z();
++      if (search(current_pose, goal_pose, false, ret_path) && ret_path.size() >= 2) {
++        ROS_DEBUG_THROTTLE(5.0, "[Rrg] pre-fusion RSSI direct hop selected");
++        return ret_path;
++      }
++      ret_path.clear();
++
++      // A straight hop can be rejected while the local graph is still being
++      // grown around an obstacle or an unknown voxel.  Before an anchor fit
++      // becomes available, do not fall through to an empty path: choose the
++      // reachable leaf whose endpoint has the largest positive projection on
++      // the current RSSI cue.  This is still rendezvous navigation, not a
++      // frontier/CBBA assignment.
++      if (local_graph_) {
++        local_graph_->findShortestPaths(local_graph_rep_);
++        local_graph_->findLeafVertices(local_graph_rep_);
++        std::vector<Vertex*> leaves;
++        local_graph_->getLeafVertices(leaves);
++        const Eigen::Vector2d direction = direction.normalized();
++        Vertex* best = NULL;
++        double best_projection = 0.1;
++        for (Vertex* v : leaves) {
++          if (!v) continue;
++          std::vector<StateVec> graph_path;
++          local_graph_->getShortestPath(v->id, local_graph_rep_, true, graph_path);
++          if (graph_path.size() <= 1) continue;
++          const Eigen::Vector2d endpoint(v->state[0], v->state[1]);
++          const double projection = (endpoint - current.head<2>()).dot(direction);
++          if (projection > best_projection) {
++            best_projection = projection;
++            best = v;
++          }
++        }
++        if (best) {
++          std::vector<StateVec> graph_path;
++          local_graph_->getShortestPath(best->id, local_graph_rep_, true, graph_path);
++          convert(graph_path, ret_path);
++          if (ret_path.size() >= 2) {
++            ROS_INFO("[Rrg] pre-fusion RSSI graph hop: %.1f m positive projection", best_projection);
++            return ret_path;
++          }
++          ret_path.clear();
++        }
++      }
++    }
++  }
++
++  // A valid gradient can disappear temporarily at a straight or weak-signal
++  // segment. Before fusion, use only a bounded 1 m probe around the current
++  // no-cue pose to obtain fresh RF samples; never start an expanding excursion.
++  if (coop_initial_meeting_ && !coop_cbba_ && !rssiTargetFresh(rssi_now) && !rssi_cue_.valid) {
++    const Eigen::Vector3d current(current_state_[0], current_state_[1], current_state_[2]);
++    if (!rssi_probe_origin_set_) {
++      rssi_probe_origin_ = current.head<2>();
++      rssi_probe_origin_set_ = true;
++    }
++    const int sector = static_cast<int>(std::floor(std::max(0.0, rssi_now) / 4.0)) & 3;
++    const double angle = current_state_[3] + sector * (M_PI * 0.5);
++    const Eigen::Vector3d goal(rssi_probe_origin_.x() + std::cos(angle),
++                               rssi_probe_origin_.y() + std::sin(angle), current.z());
++    geometry_msgs::Pose current_pose, goal_pose;
++    tf::Quaternion q;
++    q.setEuler(0.0, 0.0, current_state_[3]);
++    tf::poseTFToMsg(tf::Pose(q, tf::Vector3(current.x(), current.y(), current.z())), current_pose);
++    goal_pose = current_pose;
++    goal_pose.position.x = goal.x();
++    goal_pose.position.y = goal.y();
++    goal_pose.position.z = goal.z();
++    if (search(current_pose, goal_pose, false, ret_path) && ret_path.size() >= 2) {
++      ROS_INFO_THROTTLE(5.0, "[Rrg] pre-fusion bounded RSSI measurement hop: sector=%d", sector);
++      return ret_path;
++    }
++    ret_path.clear();
++    // A direct probe can be rejected before the local graph has a connecting
++    // edge (common for Scout/ANYmal near an unknown boundary).  Reuse only a
++    // reachable leaf inside the same bounded probe disk; never fall through to
++    // a global frontier or an unbounded path.
++    if (local_graph_ && local_graph_->findShortestPaths(local_graph_rep_)) {
++      std::vector<Vertex*> leaves;
++      local_graph_->findLeafVertices(local_graph_rep_);
++      local_graph_->getLeafVertices(leaves);
++      Vertex* best = NULL;
++      double best_score = -std::numeric_limits<double>::infinity();
++      for (Vertex* v : leaves) {
++        if (!v) continue;
++        const double from_origin = std::hypot(v->state[0] - rssi_probe_origin_.x(),
++                                              v->state[1] - rssi_probe_origin_.y());
++        if (from_origin > 1.5) continue;
++        std::vector<StateVec> graph_path;
++        local_graph_->getShortestPath(v->id, local_graph_rep_, true, graph_path);
++        if (graph_path.size() <= 1) continue;
++        const double progress = std::hypot(v->state[0] - current.x(), v->state[1] - current.y());
++        const double score = -from_origin + 0.1 * progress;
++        if (score > best_score) { best_score = score; best = v; }
++      }
++      if (best) {
++        std::vector<StateVec> graph_path;
++        local_graph_->getShortestPath(best->id, local_graph_rep_, true, graph_path);
++        convert(graph_path, ret_path);
++        if (ret_path.size() >= 2) {
++          ROS_INFO_THROTTLE(5.0, "[Rrg] pre-fusion bounded RSSI graph probe");
++          return ret_path;
++        }
++        ret_path.clear();
++      }
++    }
++    // The first RF sample may not have a valid gradient yet.  Keep the
++    // pre-fusion phase alive by allowing the ordinary local planner to make a
++    // bounded observation step; once a causal cue arrives, the direct RSSI hop
++    // above takes ownership again.  Do not convert this into a fixed meeting
++    // point or a CBBA assignment.
++    ROS_INFO_THROTTLE(5.0, "[Rrg] pre-fusion RSSI cue unavailable; allowing bounded local observation");
++    rssi_probe_unavailable = true;
++  }
++
++  // Pre-fusion is a rendezvous phase, not global exploration.  The normal
++  // global planner can still see old frontiers and would otherwise select one
++  // after the meeting target has been accepted.  Return one short, collision
++  // checked hop toward the fixed meeting point instead; the next planning
++  // cycle will create the following hop.  This keeps RSSI available for RF
++  // sensing/arrival while making the meeting target the sole navigation owner.
++  // This guard must be unconditional during the initial meeting.  If the
++  // latest RF cue/fit disappears, pre-fusion is still not allowed to fall
++  // through into the ordinary global frontier planner.  The previous
++  // cue/target-dependent condition caused exactly that violation: a robot in
++  // PRE_MERGE_GRADIENT_ONLY could receive a long exploration path while
++  // cbba_enabled was still false.
++  if (coop_initial_meeting_ && !coop_cbba_ && !rssi_probe_unavailable) {
++    coop_team::CoopTarget target;
++    bool have_target = false;
++    double target_x = 0.0;
++    double target_y = 0.0;
++    const double target_now = ros::Time::now().toSec();
++    // Before the first fusion there is no CBBA target.  The rendezvous target
++    // is the per-robot RSSI anchor estimate; using coop_target_ here silently
++    // produced an empty path even though rssiTargetFresh() was true.
++    if (rssiTargetFresh(target_now) && rssiTargetCertain()) {
++      have_target = true;
++      target_x = rssi_target_x_;
++      target_y = rssi_target_y_;
++    }
++    {
++      std::lock_guard<std::mutex> lock(coop_mutex_);
++      target = coop_target_;
++    }
++    if (!have_target && target.Fresh(target_now)) {
++      have_target = true;
++      target_x = target.x;
++      target_y = target.y;
++    }
++    if (!have_target) return ret_path;
++
++    const Eigen::Vector3d current(current_state_[0], current_state_[1], current_state_[2]);
++    const Eigen::Vector2d delta(target_x - current.x(), target_y - current.y());
++    const double distance_xy = delta.norm();
++    if (distance_xy <= planning_params_.local_navigation_reaching_radius) return ret_path;
++    const double hop = std::min(1.0, distance_xy);
++    const Eigen::Vector3d goal = current + Eigen::Vector3d(hop * delta.x() / distance_xy,
++                                                            hop * delta.y() / distance_xy, 0.0);
++
++    geometry_msgs::Pose current_pose, goal_pose;
++    tf::Quaternion q;
++    q.setEuler(0.0, 0.0, current_state_[3]);
++    tf::poseTFToMsg(tf::Pose(q, tf::Vector3(current.x(), current.y(), current.z())), current_pose);
++    goal_pose = current_pose;
++    goal_pose.position.x = goal.x();
++    goal_pose.position.y = goal.y();
++    goal_pose.position.z = goal.z();
++
++    const double current_remaining = distance_xy;
++    if (search(current_pose, goal_pose, false, ret_path) && ret_path.size() >= 2) {
++      const geometry_msgs::Pose& endpoint = ret_path.back();
++      const double endpoint_remaining = std::hypot(endpoint.position.x - target_x, endpoint.position.y - target_y);
++      if (endpoint_remaining + 0.1 < current_remaining) {
++        ROS_INFO("[Rrg] pre-fusion RSSI meeting hop: %.1f m toward (%.1f, %.1f)", hop, target_x, target_y);
++        return ret_path;
++      }
++      ret_path.clear();
++    }
++
++    // If the straight/local search cannot reach the next hop because the
++    // target lies in unknown space, keep rendezvous ownership but advance via
++    // the local graph frontier that gets closest to the meeting point.  This
++    // is target-directed navigation only; it is not a CBBA assignment.
++    if (local_graph_ && local_graph_->findShortestPaths(local_graph_rep_)) {
++      std::vector<Vertex*> leaves;
++      local_graph_->findLeafVertices(local_graph_rep_);
++      local_graph_->getLeafVertices(leaves);
++      Vertex* best = NULL;
++      double best_remaining = current_remaining;
++      double best_progress = 0.0;
++      const Eigen::Vector2d direction = delta / distance_xy;
++      for (Vertex* v : leaves) {
++        if (!v) continue;
++        const double remaining = std::hypot(v->state[0] - target_x, v->state[1] - target_y);
++        std::vector<StateVec> graph_path;
++        local_graph_->getShortestPath(v->id, local_graph_rep_, true, graph_path);
++        if (graph_path.size() <= 1) continue;
++        const Eigen::Vector2d endpoint(v->state[0], v->state[1]);
++        const double progress = (endpoint - current.head<2>()).dot(direction);
++        // Permit a temporary detour around an obstacle, but require the
++        // frontier to advance in the meeting-point direction.
++        if (progress > best_progress + 0.1 ||
++            (std::abs(progress - best_progress) <= 0.1 && remaining < best_remaining)) {
++          best = v;
++          best_remaining = remaining;
++          best_progress = progress;
++        }
++      }
++      if (best) {
++        std::vector<StateVec> graph_path;
++        local_graph_->getShortestPath(best->id, local_graph_rep_, true, graph_path);
++        convert(graph_path, ret_path);
++        if (ret_path.size() >= 2) {
++          ROS_INFO("[Rrg] pre-fusion target-directed frontier: progress %.1f m, remaining %.1f m", best_progress,
++                   best_remaining);
++          return ret_path;
++        }
++        ret_path.clear();
++      }
++    }
++
++    // No safe target-directed graph step exists yet.  Returning an empty path
++    // is intentional: the caller retries after the local map grows, while the
++    // cooperative layer remains in initial_meeting and cannot start CBBA.
++    if (ret_path.empty()) {
++      ROS_WARN_THROTTLE(5.0, "[Rrg] pre-fusion meeting has no target-directed local path yet");
++    }
++    return ret_path;
++  }
+ 
+   // Check if the global planner exists
+   if (global_graph_->getNumVertices() <= 1) {
+@@ -9160,9 +9497,16 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+       feasible_global_frontiers.push_back(f);
+     }
+   }
++  // Before fusion, RSSI is only the RF/arrival signal.  It must not inject an
++  // independent frontier candidate: the only navigation owner in this phase
++  // is the fixed initial meeting target.
+   if (rssi_enable_) rssiAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
+-  if (coop_cbba_) coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
+-  if (coop_enable_) coopBeginGlobal(feasible_global_frontiers);
++  if (coop_cbba_ || coop_initial_meeting_)
++    coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  // A pre-fusion RSSI step must not enter the cooperative region bookkeeping.
++  // It still gets RSSI target candidates and rssiSelectPath() below; CBBA
++  // starts only after coopCbbaEnabledCallback(true).
++  if (coop_enable_ && !(coop_initial_meeting_ && !coop_cbba_)) coopBeginGlobal(feasible_global_frontiers);
+   ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
+             (int)feasible_global_frontiers.size());
+   if (feasible_global_frontiers.size() <= 0) {
+@@ -9218,7 +9562,7 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+     exp_gain *= time_spare;
+     if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
+     if (coop_enable_) exp_gain *= coopFrontierFactor(f);
+-    if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
++    if ((coop_cbba_ || coop_initial_meeting_) && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
+     else if (coop_fallback_vertex_ >= 0) exp_gain = (f->id == coop_fallback_vertex_) ? 1.0 : 0.0;
+     frontier_exp_gain[f->id] = exp_gain;
+     if (exp_gain > best_gain) {
+@@ -9564,8 +9908,11 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+         }
+       }
+     }
++    // Do not let RSSI target selection turn the pre-fusion rendezvous into a
++    // frontier/global exploration step.
+     if (rssi_enable_) rssiAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
+-  if (coop_cbba_) coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  if (coop_cbba_ || coop_initial_meeting_)
++    coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
+   if (coop_enable_) coopBeginGlobal(feasible_global_frontiers);
+   ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
+              (int)feasible_global_frontiers.size());
+@@ -9622,7 +9969,7 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+       if (!ignore_time) exp_gain *= time_spare;
+       if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
+     if (coop_enable_) exp_gain *= coopFrontierFactor(f);
+-    if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
++    if ((coop_cbba_ || coop_initial_meeting_) && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
+     else if (coop_fallback_vertex_ >= 0) exp_gain = (f->id == coop_fallback_vertex_) ? 1.0 : 0.0;
+       frontier_exp_gain[f->id] = exp_gain;
+       if (exp_gain > best_gain) {
+@@ -9958,7 +10305,21 @@ void Rrg::rssiCueCallback(const geometry_msgs::Vector3Stamped& msg) {
+   // (x, y): direction of growing signal scaled by its confidence, z: progress reference [m], stamp: time of
+   // the RF measurement. A message that is not a usable cue (zero vector) withdraws the cue.
+   if (rssi_guidance::StaleAfterRelease(rssi_release_fix_, rssi_release_stamp_, msg.header.stamp.toSec())) return;
++  const bool was_valid = rssi_cue_.valid;
+   rssi_cue_ = rssi_guidance::MakeCue(msg.vector.x, msg.vector.y, msg.vector.z, msg.header.stamp.toSec());
++  if (rssi_cue_.valid) rssi_probe_origin_set_ = false;
++  // A zero/invalid cue is a navigation ownership change during the initial
++  // rendezvous.  Do not let the previous collision-checked path continue while
++  // the planner waits for the next causal RF sample; that stale path can turn a
++  // short RF measurement hop into an uncontrolled pre-fusion excursion.  The
++  // next planning cycle will either select a fresh RF hop or return an empty
++  // path and hold at the rendezvous state.
++  if (coop_initial_meeting_ && !coop_cbba_ && was_valid && !rssi_cue_.valid) {
++    auto_global_planner_trig_ = true;
++    global_exploration_ongoing_ = false;
++    local_navigation_goal_set_ = false;
++    current_global_vertex_id_ = -1;
++  }
+ }
+ 
+ void Rrg::rssiTargetCallback(const geometry_msgs::PointStamped& msg) {
+@@ -9968,6 +10329,15 @@ void Rrg::rssiTargetCallback(const geometry_msgs::PointStamped& msg) {
+   rssi_target_spread_ = std::max(0.0, msg.point.z);
+   rssi_target_stamp_ = msg.header.stamp.toSec();
+   rssi_target_set_ = true;
++  // A target can arrive while the previous RSSI hop is being held at its
++  // endpoint.  Mark the planner dirty so the next automatic-planning cycle
++  // evaluates the new pre-fusion target instead of waiting for a low-gain
++  // timeout.  This only affects rendezvous navigation; CBBA is still gated by
++  // coop_cbba_ and the fusion callback.
++  if (coop_initial_meeting_ && !coop_cbba_) {
++    auto_global_planner_trig_ = true;
++    num_low_gain_iters_ = 0;
++  }
+ }
+ 
+ void Rrg::rssiPrepare() {
+@@ -10036,7 +10406,15 @@ void Rrg::rssiAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPa
+ const Vertex* Rrg::rssiNearestGraphVertex(double now) {
+   const double own = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
+   const Vertex* best = NULL;
+-  double best_remaining = own - 0.5 * planning_params_.traverse_length_max;   // clearly closer: half a step
++  // During the initial rendezvous, the RSSI stage must keep advancing toward
++  // the meeting point even when the next reachable graph vertex is only a
++  // fraction of a planning step closer.  The old half-step margin made the
++  // planner fall back to a nearby frontier and repeat it (most visibly on
++  // robot2).  Post-fusion RSSI guidance keeps the conservative margin.
++  const double progress_margin = (coop_initial_meeting_ && !coop_cbba_)
++                                     ? 0.1
++                                     : 0.5 * planning_params_.traverse_length_max;
++  double best_remaining = own - progress_margin;
+   for (const auto& item : local_graph_->vertices_map_) {
+     const Vertex* v = item.second;
+     if (!v || local_graph_rep_.distance_map.count(v->id) == 0) continue;
+@@ -10199,6 +10577,29 @@ void Rrg::coopTargetCallback(const geometry_msgs::PointStamped& msg) {
+   coop_target_.x = msg.point.x;
+   coop_target_.y = msg.point.y;
+   coop_target_.stamp = ros::Time::now().toSec();
++  if (!coop_target_.set && !coop_cbba_) {
++    // A withdrawn target must not leave a previous fixed-meeting global step
++    // latched.  RSSI is only the RF/arrival signal before fusion; it does not
++    // get to replace the initial meeting navigation owner.
++    coop_forced_now_ = false;
++    coop_target_vertex_ = -1;
++  }
++}
++
++void Rrg::coopCbbaEnabledCallback(const std_msgs::Bool& msg) {
++  if (!coop_enable_) return;
++  coop_cbba_ = msg.data;
++  if (msg.data) {
++    coop_initial_meeting_ = false;
++    // Drop the pre-fusion meeting goal before the first post-fusion CBBA
++    // planning request; otherwise a stale local path could keep steering to
++    // the RF anchor after the assignment layer has been released.
++    local_navigation_goal_set_ = false;
++    best_vertex_ = NULL;
++  }
++  coop_forced_now_ = false;
++  coop_gate_refused_ = false;
++  ROS_INFO("[Rrg] region agreement %s after fusion gate", msg.data ? "activated" : "disabled");
+ }
+ 
+ void Rrg::coopAssignCallback(const sensor_msgs::PointCloud2& msg) {
+@@ -10234,6 +10635,12 @@ bool Rrg::coopTargetPending() {
+     }
+     return false;
+   }
++  // The initial rendezvous target may be many local-map steps away.  Unlike
++  // a CBBA region or a post-fusion homing target, it must not be rejected
++  // merely because the current graph has no vertex already closer to it; the
++  // connected graph/local-hop machinery is what advances the robot toward
++  // the meeting point one step at a time.
++  if (coop_initial_meeting_ && !coop_cbba_) return true;
+   const double step = planning_params_.traverse_length_max;
+   const double now = ros::Time::now().toSec();
+   bool fire = false;
+@@ -10272,6 +10679,10 @@ bool Rrg::coopTargetPending() {
+   const coop_team::RouteChoice ch =
+       coop_team::ChooseByRoute(current_state_[0], current_state_[1], t.x, t.y, places, step, coop_route_detour_);
+   if (coop_route_gate_) fire = ch.fire;
++  // Before the first fusion, all robots are rendezvousing. A meeting point can
++  // be several traverse lengths away, so allow the next connected graph step
++  // even when the full route-gate condition is not met yet.
++  if (coop_initial_meeting_ && coop_route_gate_ && (!routed || !places.empty())) fire = true;
+   coop_strict_relaxed_ = false;
+   if (coop_target_strict_ && !fire) {   // strict: the route gate refused; any connected place clearly closer still fires
+     std::vector<std::pair<double, double>> xy;
+@@ -10376,6 +10787,17 @@ void Rrg::coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPa
+     if (ch.fire && global_graph_->vertices_map_.count(ch.id)) {
+       best = global_graph_->vertices_map_.at(ch.id);
+       best_remaining = ch.remaining_m;
++    } else if (coop_initial_meeting_) {
++      // Progress toward a distant initial meeting point through the connected
++      // graph; this is rendezvous navigation, not a CBBA assignment step.
++      for (const auto& item : global_graph_->vertices_map_) {
++        Vertex* v = item.second;
++        if (!v || from_robot.distance_map.count(v->id) == 0) continue;
++        const double route = from_robot.distance_map.at(v->id);
++        if (!std::isfinite(route) || route >= 1e6) continue;
++        const double remaining = std::hypot(v->state[0] - t.x, v->state[1] - t.y);
++        if (remaining < best_remaining) { best_remaining = remaining; best = v; }
++      }
+     }
+   } else if (from_robot.status)
+     for (const auto& item : global_graph_->vertices_map_) {
+@@ -10388,7 +10810,25 @@ void Rrg::coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPa
+     }
+   char text[300];
+   if (!best) {
+-    coop_forced_now_ = false;   // no connected place is closer: this global step is the planner's own
++    if (coop_initial_meeting_ && !coop_cbba_) {
++      // No connected graph vertex is available yet.  Do not fall back to a
++      // zero-length frontier path during the initial rendezvous; seed the
++      // local navigator with one short hop toward the meeting target so the
++      // robot can observe and grow the graph in that direction.
++      const double dx = t.x - current_state_[0];
++      const double dy = t.y - current_state_[1];
++      const double dist = std::hypot(dx, dy);
++      const double hop = std::min(2.5, dist);
++      if (dist > 1e-3) {
++        local_navigation_goal_ = current_state_.head(3) +
++                                 Eigen::Vector3d(hop * dx / dist, hop * dy / dist, 0.0);
++        local_navigation_goal_set_ = true;
++      }
++    }
++    // Before fusion, reaching/holding the rendezvous target must not fall
++    // through to the robot's own frontier planner.  The fusion activation
++    // callback clears coop_initial_meeting_ and releases this hold.
++    if (!coop_initial_meeting_) coop_forced_now_ = false;
+     coop_target_vertex_ = -1;
+     std::snprintf(text, sizeof(text), "{\"event\":\"coop_target_step\",\"stamp_s\":%.2f,\"vertex\":-1,"
+                   "\"target\":[%.2f,%.2f],\"own_m\":%.1f}", ros::Time::now().toSec(), t.x, t.y, own);
+@@ -10467,7 +10907,7 @@ void Rrg::coopFallbackEvent(bool was, const char* why) {
+ }
+ 
+ double Rrg::coopFrontierFactor(const Vertex* frontier) {
+-  if (coop_cbba_ && coop_forced_now_) return 1.0;   // the region agreement's step (exp_gain set by the caller)
++  if ((coop_cbba_ || coop_initial_meeting_) && coop_forced_now_) return 1.0;   // rendezvous/region forced step
+   if (coop_global_plain_) return 1.0;               // this step chooses on the robot's own map
+   if (!coop_tier_on_) return coopMine(frontier->state) ? 1.0 : 0.0;   // no joined teammate
+   const auto it = coop_tier_.find(frontier->id);
+@@ -10518,7 +10958,7 @@ void Rrg::coopBeginGlobal(const std::vector<Vertex*>& frontiers) {
+     coop_global_plain_ = true;   // a step the RSSI stage forced is that stage's
+     return;
+   }
+-  if (coop_cbba_ && coop_forced_now_) {
++  if ((coop_cbba_ || coop_initial_meeting_) && coop_forced_now_) {
+     coop_global_plain_ = true;   // a step the region agreement forced goes to its target's vertex
+     return;
+   }
+@@ -10656,7 +11096,7 @@ rssi_guidance::Candidate Rrg::rssiCandidate(int id, double gain, const std::vect
+   c.revisit = rssi_guidance::OnTrail(prefix.back()[0], prefix.back()[1], prefix.front()[0], prefix.front()[1],
+                                      rssi_trail_, ros::Time::now().toSec(), rssi_revisit_window_s_,
+                                      rssi_revisit_radius_);
+-  if (rssiWholeTeamActive())
++  if (rssiWholeTeamActive() || (coop_initial_meeting_ && !coop_cbba_))
+     c.toward = rssi_guidance::Toward(c.metrics, c.revisit, rssi_guide_.progress_reference);
+   return c;
+ }
+@@ -10666,8 +11106,24 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+   const double now = ros::Time::now().toSec();
+   const double signal = rssi_guidance::Signal(rssi_guide_, now, rssi_validity_s_);
+   const bool whole_team = rssiWholeTeamActive();
++  const bool initial_meeting = coop_initial_meeting_ && !coop_cbba_;
+   rssi_guidance::Selection s = rssi_guidance::Select(candidates, signal, rssi_guide_.progress_reference,
+-                                                     rssi_weight_max_, rssi_ascent_signal_, whole_team);
++                                                     rssi_weight_max_, rssi_ascent_signal_, whole_team || initial_meeting,
++                                                     initial_meeting);
++  // Before fusion, the only navigation owner is RSSI rendezvous.  Do not let
++  // an available local frontier mask a reachable graph step toward the fixed
++  // initial meeting point; CBBA remains disabled until the fusion callback.
++  if (initial_meeting && !s.ascent && rssiTargetFresh(now) && rssiTargetCertain()) {
++    const Vertex* goal = rssiNearestGraphVertex(now);
++    if (goal) {
++      s.active = s.rescued = true;
++      s.id = goal->id;
++      s.changed = s.id != s.native_id;
++      s.score = 1.0;
++      s.sel_dx = goal->state[0] - current_state_[0];
++      s.sel_dy = goal->state[1] - current_state_[1];
++    }
++  }
+   // No path reaches a frontier and there is a certain estimate of where the source is: "towards the source" is
+   // then the route through the planner's own graph to the graph vertex nearest to the estimate, not the straight
+   // line (which a wall can close). Where the graph knows no vertex clearly closer than the robot, or only one
+@@ -10750,6 +11206,43 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+       }
+     }
+   }
++  // In the initial rendezvous, never fall back to the ordinary highest-gain
++  // frontier when no candidate advances toward the RF meeting point.  Waiting
++  // for a target-directed graph step is preferable to silently leaving the
++  // rendezvous phase and exploring an unrelated area before fusion.
++  if (initial_meeting && !s.active) {
++    // A strict Toward() gate can reject every graph path when the local
++    // support window is sparse or the path bends around an obstacle, even
++    // though one collision-checked prefix still has a positive projection on
++    // the measured RSSI cue.  Before fusion that prefix is the only permitted
++    // fallback: it is still RSSI-directed and does not consult CBBA/frontier
++    // ownership.  Never choose a non-positive projection or a recent-track
++    // revisit.
++    if (rssi_guide_.valid) {
++      const rssi_guidance::Candidate* best_rssi = nullptr;
++      double best_projection = 0.0;
++      for (const auto& c : candidates) {
++        if (c.revisit || !c.metrics.valid) continue;
++        const double projection = c.dx * rssi_guide_.gx + c.dy * rssi_guide_.gy;
++        if (!std::isfinite(projection) || projection <= best_projection) continue;
++        best_projection = projection;
++        best_rssi = &c;
++      }
++      if (best_rssi) {
++        s.active = s.rescued = true;
++        s.id = best_rssi->id;
++        s.changed = s.id != s.native_id;
++        s.score = std::min(1.0, best_projection / std::max(1.0, rssi_guide_.progress_reference));
++        s.sel_dx = best_rssi->dx;
++        s.sel_dy = best_rssi->dy;
++      }
++    }
++  }
++  if (initial_meeting && !s.active) {
++    best_gain = 0.0;
++    best_path_id = -1;
++    return true;
++  }
+   rssi_step_limit_ = s.active && s.ascent ? std::max(0.5, rssi_ascent_step_m_) : 0.0;
+   if (s.active) {
+     best_gain = s.score;
+diff --git a/planner_common/test/test_geofence_root_exit.cpp b/planner_common/test/test_geofence_root_exit.cpp
+index 1768947..6489a36 100644
+--- a/planner_common/test/test_geofence_root_exit.cpp
++++ b/planner_common/test/test_geofence_root_exit.cpp
+@@ -79,9 +79,3 @@ TEST(GeofenceRootExit, OnlyAreasTouchingTheStartBoxAreExempt) {
+   const Eigen::Vector2d south = kRoot482 + Eigen::Vector2d(0.0, -4.0);
+   EXPECT_EQ(gm.getEdgeStatus(kRoot482, south, kBox, &kRoot482, true), GeofenceManager::CoordinateStatus::kViolated);
+ }
+-
+-// catkin_add_gtest links gtest only, not gtest_main
+-int main(int argc, char** argv) {
+-  testing::InitGoogleTest(&argc, argv);
+-  return RUN_ALL_TESTS();
+-}

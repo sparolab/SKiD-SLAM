@@ -34,7 +34,7 @@
    if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
    if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
    coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
-@@ -10488,6 +10496,15 @@
+@@ -10488,9 +10496,15 @@
      }
      coop_gain_mode_ = 0;
      const bool was = coop_fallback_.active();
@@ -44,9 +44,9 @@
 +      coopFallbackEvent(was, "team-new-only: no stored frontier is new to the team");
 +      return;
 +    }
-+    coop_global_plain_ = coop_fallback_.GlobalStep(any_new, now);
-+    coopFallbackEvent(was, any_new ? "a stored frontier is new to the team"
-+                                   : "no stored frontier is new to the team");
+     coop_global_plain_ = coop_fallback_.GlobalStep(any_new, now);
+     coopFallbackEvent(was, any_new ? "a stored frontier is new to the team"
+                                    : "no stored frontier is new to the team");
      if (coop_global_plain_) {
        // None is new to the team: this step chooses on the robot's own map, as the planner alone would.
        char note[200];
