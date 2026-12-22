@@ -313,6 +313,9 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
+# SKID_HF_ANCHOR_SETTLE_S=<s>  (default 0 = off) with fastlio_hf: HF's world is anchored in FAST-LIO's frame only once
+#   HF has settled (the last <s> s of anchor candidates agree within 0.005 rad / 0.05 m), from their mean; FAST-LIO
+#   passes through until then; 30 s without agreement takes the newest window and logs it. off: HF's first state.
 # SKID_COOP_KEEP_TARGET=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot on its way to its region
 #   keeps it through a round it did not start (pinned to its region nearest the held centre, also past the ANYmal's
 #   first-region limit); a teammate cannot win that region. Its own give-back or natural meeting re-auctions.

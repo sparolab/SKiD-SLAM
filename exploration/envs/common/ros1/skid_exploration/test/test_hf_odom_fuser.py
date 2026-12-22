@@ -271,3 +271,134 @@ def test_without_respawn_a_new_hf_world_jumps():
     f = hf.HfFuser(require_init=True)
     worst, step = _run_with_restart(f, gated=True)
     assert f.restarts == 0 and f.jumps >= 1 and worst > 1.0
+
+
+# ---- SKID_HF_ANCHOR_SETTLE_S: anchor only once HF has settled ---------------------------------------------------------
+def hf_converging(t, t0, tilt_deg=3.0, yaw_deg=12.0, tau=1.5):
+    """HF's world -> imu while it converges after its start at t0: an attitude error (tilt and yaw) and a position
+    error that decay with time constant tau; exact afterwards."""
+    k = np.exp(-(t - t0) / tau)
+    err = T_of([0.3 * k, -0.2 * k, 0.1 * k], [np.radians(tilt_deg) * k, 0.0, np.radians(yaw_deg) * k])
+    return T_HFW_WORLD @ true_pose(t) @ err
+
+
+def _run_converging(f, t0=2.0, t_end=25.0):
+    """FAST-LIO without drift; HF starts at t0 with a 3 deg tilt / 12 deg yaw transient. Returns the worst rotation
+    (rad) and position (m) error of the output against the truth, and the largest step beyond FAST-LIO's own."""
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0)))
+    rot = pos = step = 0.0
+    prev = None
+    for k in range(1, int(t_end * 10)):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        if t_h >= t0:
+            f.add_hf(ns(t_h), *pq(hf_converging(t_h, t0)))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s)))
+        T = hf.make_T(out[1], out[2])
+        d = hf.inv_T(T) @ fastlio(t_s)
+        rot, pos = max(rot, hf.rot_angle(d[:3, :3])), max(pos, float(np.linalg.norm(d[:3, 3])))
+        if prev is not None:
+            own = hf.inv_T(fastlio(t_s - 0.1)) @ fastlio(t_s)
+            step = max(step, float(np.linalg.norm((hf.inv_T(prev @ own) @ T)[:3, 3])))
+        prev = T
+    return rot, pos, step
+
+
+def test_single_sample_anchor_freezes_hfs_start_transient_into_the_output():
+    """Switch off (the behaviour of the runs up to 4nZ5N3): the first HF state is the anchor, so HF's start error
+    (3 deg tilt, 12 deg yaw) ends up in the output once HF has converged."""
+    f = hf.HfFuser()
+    rot, pos, _ = _run_converging(f)
+    assert rot > np.radians(10.0) and pos > 0.2
+
+
+def test_settled_anchor_keeps_hfs_start_transient_out_of_the_output():
+    f = hf.HfFuser(settle_s=3.0)
+    rot, pos, step = _run_converging(f)
+    assert f.A is not None and f.settle_timeouts == 0 and f.jumps == 0
+    assert f.hf_settling > 50                                  # the transient was waited out
+    # the anchor's rotation is within the settle tolerance (0.29 deg); 25 s x 0.8 m/s from the origin that is < 0.1 m
+    assert rot < np.radians(0.3) and pos < 0.1 and step < 0.05   # and no jump at the anchor
+    assert close(f.A, hf.inv_T(T_WORLD_C) @ hf.inv_T(T_HFW_WORLD), 0.05, np.radians(0.3))
+    assert f.settle_spread[0] <= f.settle_rad and f.settle_spread[1] <= f.settle_m
+
+
+def test_settled_anchor_still_follows_hf_when_fastlio_drifts_afterwards():
+    drift = lambda t: T_of([0.02 * max(0.0, t - 12.0), 0.0, 0.0], [0.0, 0.0, 0.0])   # FAST-LIO drifts from 12 s on
+    f = hf.HfFuser(settle_s=3.0)
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, drift)))
+    worst = 0.0
+    for k in range(1, 400):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        if t_h >= 2.0:
+            f.add_hf(ns(t_h), *pq(hf_converging(t_h, 2.0)))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s, drift)))
+        if t_s > 12.0:
+            worst = max(worst, float(np.linalg.norm(hf.make_T(out[1], out[2])[:3, 3] - fastlio(t_s)[:3, 3])))
+    assert f.A is not None and f.hf_used > 200
+    assert worst < 0.15                                         # FAST-LIO alone would be 0.56 m off at 40 s
+
+
+def test_settle_timeout_takes_the_newest_window_and_counts_it():
+    """HF that never agrees with FAST-LIO within the tolerance: anchored at settle_max_s from the newest window."""
+    f = hf.HfFuser(settle_s=2.0, settle_max_s=6.0)
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0)))
+    wobble = lambda t: T_of([0.0, 0.0, 0.0], [0.03 * np.sin(3.0 * t), 0.0, 0.0])   # 1.7 deg, does not decay
+    anchored = None
+    for k in range(1, 120):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        f.add_hf(ns(t_h), *pq(T_HFW_WORLD @ true_pose(t_h) @ wobble(t_h)))
+        f.add_fastlio(ns(t_s), *pq(fastlio(t_s)))
+        if anchored is None and f.A is not None:
+            anchored = t_s
+    assert anchored is not None and 5.9 < anchored < 6.4
+    assert f.settle_timeouts == 1 and f.settle_spread[0] > f.settle_rad
+
+
+def test_restart_reanchor_waits_for_the_new_hf_to_settle_and_stays_continuous():
+    """After an HF restart the new world W' is re-anchored from a settled window too: the held correction continues,
+    and the respawned HF's start transient does not reach the output."""
+    T_HFW2 = T_of([3.0, -1.0, 0.2], [0.0, 0.0, 1.1]) @ T_HFW_WORLD
+    drift = lambda t: T_of([0.005 * t, 0.0, 0.0], [0.0, 0.0, 0.0])   # 1.5 cm over a window: within settle_m
+    f = hf.HfFuser(require_init=True, restart_gap_s=3.0, settle_s=3.0)
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, drift)))
+    rot = step = 0.0
+    prev = None
+    for k in range(1, 300):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        if t_h < 10.0:
+            if f.ready_ns is None:
+                f.set_ready(ns(t_h))
+            f.add_hf(ns(t_h), *pq(T_HFW_WORLD @ true_pose(t_h)))
+        elif t_h >= 15.0:
+            if f.ready_ns is None:
+                f.set_ready(ns(t_h))
+            k2 = np.exp(-(t_h - 15.0) / 1.5)
+            err = T_of([0.3 * k2, 0, 0], [np.radians(3.0) * k2, 0.0, np.radians(12.0) * k2])
+            f.add_hf(ns(t_h), *pq(T_HFW2 @ true_pose(t_h) @ err))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s, drift)))
+        T = hf.make_T(out[1], out[2])
+        rot = max(rot, hf.rot_angle((hf.inv_T(T) @ fastlio(t_s))[:3, :3]))
+        if prev is not None:
+            own = hf.inv_T(fastlio(t_s - 0.1, drift)) @ fastlio(t_s, drift)
+            step = max(step, float(np.linalg.norm((hf.inv_T(prev @ own) @ T)[:3, 3])))
+        prev = T
+    assert f.restarts == 1 and f.settle_timeouts == 0
+    assert rot < np.radians(0.3) and step < 0.06
+
+
+def test_settle_off_is_the_old_fuser():
+    a, b = hf.HfFuser(), hf.HfFuser(settle_s=0.0)
+    assert _run_converging(a) == _run_converging(b)
+
+
+def test_settle_needs_fastlio_and_hf_to_agree_a_fast_drift_ends_in_the_timeout():
+    """The limit of the rule: FAST-LIO drifting 5 cm/s against HF never agrees within settle_m over 3 s, so the
+    anchor is taken at settle_max_s and counted."""
+    drift = lambda t: T_of([0.05 * t, 0.0, 0.0], [0.0, 0.0, 0.0])
+    f = hf.HfFuser(settle_s=3.0, settle_max_s=8.0)
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, drift)))
+    for k in range(1, 120):
+        f.add_hf(ns(0.1 * k - 0.04), *pq(hf_world_imu(0.1 * k - 0.04)))
+        f.add_fastlio(ns(0.1 * k), *pq(fastlio(0.1 * k, drift)))
+    assert f.A is not None and f.settle_timeouts == 1
+

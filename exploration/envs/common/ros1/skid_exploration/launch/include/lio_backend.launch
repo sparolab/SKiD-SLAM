@@ -85,6 +85,10 @@
            camera_init anchor is never taken from a pre-initialisation state (cand12: 2.3 m offset). off = old behaviour. -->
       <param name="hf_init_topic" value="$(eval '/%s/lio_core/hf/opt_odometry_world_imu' % arg('robot') if optenv('SKID_HF_INIT_GATE', 'off') == 'on' else '')"/>
       <param name="restart_gap_s" value="$(eval 3.0 if optenv('SKID_HF_RESPAWN', 'off') == 'on' else 0.0)"/>
+      <!-- SKID_HF_ANCHOR_SETTLE_S=<s> (default 0 = off): anchor HF's world in camera_init only once HF has settled (the
+           last <s> s of anchor candidates agree), from their mean, instead of from HF's first state. FAST-LIO passes
+           through until then. Also for the re-anchor after an HF restart. -->
+      <param name="settle_s" value="$(eval float(optenv('SKID_HF_ANCHOR_SETTLE_S', '0')))"/>
     </node>
   </group>
   <group if="$(eval arg('backend') == 'kissicp')" ns="lio_core">

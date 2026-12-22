@@ -70,6 +70,17 @@ def split_T(T):
     return T[:3, 3].copy(), _from_matrix(T[:3, :3]).as_quat()
 
 
+def mean_T(Ts):
+    """Mean of rigid transforms that are close to each other: rotation = the eigenvector mean of the quaternions
+    (sign-free), translation = the per-axis median (robust to a few outliers)."""
+    Q = np.array([_from_matrix(T[:3, :3]).as_quat() for T in Ts])
+    w, v = np.linalg.eigh(Q.T @ Q)
+    T = np.eye(4)
+    T[:3, :3] = _as_matrix(Rot.from_quat(v[:, -1] / np.linalg.norm(v[:, -1])))
+    T[:3, 3] = np.median(np.array([X[:3, 3] for X in Ts]), axis=0)
+    return T
+
+
 def _finite_pose(position, quaternion_xyzw):
     p = np.asarray(position, dtype=float)
     q = np.asarray(quaternion_xyzw, dtype=float)
@@ -80,7 +91,8 @@ def _finite_pose(position, quaternion_xyzw):
 class HfFuser:
     """FAST-LIO poses (scan stamps) + HF real-time smoother poses (state stamps) -> HF-corrected poses at scan stamps."""
 
-    def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2, require_init=False, restart_gap_s=0.0):
+    def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2, require_init=False, restart_gap_s=0.0,
+                 settle_s=0.0, settle_rad=0.005, settle_m=0.05, settle_max_s=30.0):
         self.history_ns = int(history_s * 1e9)
         self.jump_m = float(jump_m)
         self.jump_rad = float(jump_rad)
@@ -105,6 +117,22 @@ class HfFuser:
         self.last_hf_ns = None      # newest HF stamp received (gated or not)
         self.reanchor = False
         self.restarts = 0
+        # SKID_HF_ANCHOR_SETTLE_S (settle_s > 0; 0 = the single-sample anchor above): HF's first states are taken while
+        # it still converges, and a single-sample A freezes that attitude error into the whole run (the ANYmal's map
+        # tilt jumped from under 1 deg to 2-3.6 deg at HF's hand-over, 31.4 s, in m9zmUP / p3WO9U / ivZLNc / 4nZ5N3).
+        # With it A is taken only once the candidates A_k = [Corr_held] * T_C_B(t_k) * T_W_I(t_k)^-1 of the last
+        # settle_s agree within settle_rad / settle_m of their mean (HF and FAST-LIO then describe the same motion),
+        # and A is that mean. Until then the output is FAST-LIO (first anchor) or the held correction (after a
+        # restart). settle_max_s without agreement: the newest window's mean is taken and counted (settle_timeouts).
+        self.settle_ns = int(float(settle_s) * 1e9)
+        self.settle_rad = float(settle_rad)
+        self.settle_m = float(settle_m)
+        self.settle_max_ns = int(float(settle_max_s) * 1e9)
+        self.cand = deque()         # (t_ns, A_k) while settling
+        self.settle_start_ns = None
+        self.settle_spread = None   # (rad, m) of the window A was taken from
+        self.settle_timeouts = 0
+        self.hf_settling = 0        # HF states used only as anchor candidates
 
     # FAST-LIO at time t (ns) by interpolation between bracketing poses; None if t is outside the buffer
     def fastlio_at(self, t_ns):
@@ -135,10 +163,14 @@ class HfFuser:
         if T_C_B is None:
             self.hf_dropped_old += 1
             return
-        if self.A is None:
-            self.A = T_C_B @ inv_T(T_W_I)
-        elif self.reanchor:
-            self.A = self.corr @ T_C_B @ inv_T(T_W_I)
+        if self.A is None or self.reanchor:
+            A_k = (self.corr if self.A is not None else np.eye(4)) @ T_C_B @ inv_T(T_W_I)
+            if self.settle_ns > 0:
+                A_k = self._settled(t_ns, A_k)
+                if A_k is None:
+                    self.hf_settling += 1
+                    return      # Corr stays: FAST-LIO passes through, or the held correction after a restart
+            self.A = A_k
         self.reanchor = False
         corr = self.A @ T_W_I @ inv_T(T_C_B)
         d = inv_T(self.corr) @ corr
@@ -147,6 +179,28 @@ class HfFuser:
         self.corr = corr
         self.corr_stamp_ns = t_ns
         self.hf_used += 1
+
+    def _settled(self, t_ns, A_k):
+        """The anchor once HF has converged: the mean of the last settle_s of candidates when they agree, else None."""
+        if self.settle_start_ns is None:
+            self.settle_start_ns = t_ns
+        self.cand.append((t_ns, A_k))
+        while self.cand and self.cand[0][0] < t_ns - self.settle_ns:
+            self.cand.popleft()
+        late = t_ns - self.settle_start_ns >= self.settle_max_ns
+        if len(self.cand) < 5 or (t_ns - self.settle_start_ns < self.settle_ns and not late):
+            return None         # the window is not full yet
+        A = mean_T([c[1] for c in self.cand])
+        rad = max(rot_angle(A[:3, :3].T @ c[1][:3, :3]) for c in self.cand)
+        m = max(float(np.linalg.norm(c[1][:3, 3] - A[:3, 3])) for c in self.cand)
+        if (rad > self.settle_rad or m > self.settle_m) and not late:
+            return None
+        if rad > self.settle_rad or m > self.settle_m:
+            self.settle_timeouts += 1
+        self.settle_spread = (rad, m)
+        self.cand.clear()
+        self.settle_start_ns = None
+        return A
 
     def set_ready(self, t_ns):
         """HF is initialised from t_ns on (its first smoother-output state). Before that HF publishes states at the
@@ -180,6 +234,8 @@ class HfFuser:
         """HF restarted (SKID_HF_RESPAWN): hold Corr, re-gate, re-anchor A at the next used state."""
         self.restarts += 1
         self.pending.clear()
+        self.cand.clear()
+        self.settle_start_ns = None
         self.reanchor = True
         if self.require_init:
             self.ready_ns = None
@@ -214,11 +270,14 @@ def main():
     init_topic = rospy.get_param("~hf_init_topic", "")   # SKID_HF_INIT_GATE: HF ready at its first state here
     core = HfFuser(rospy.get_param("~history_s", 10.0), rospy.get_param("~jump_m", 1.0),
                    rospy.get_param("~jump_rad", 0.2), require_init=bool(init_topic),
-                   restart_gap_s=rospy.get_param("~restart_gap_s", 0.0))   # SKID_HF_RESPAWN
+                   restart_gap_s=rospy.get_param("~restart_gap_s", 0.0),   # SKID_HF_RESPAWN
+                   settle_s=rospy.get_param("~settle_s", 0.0),             # SKID_HF_ANCHOR_SETTLE_S
+                   settle_rad=rospy.get_param("~settle_rad", 0.005), settle_m=rospy.get_param("~settle_m", 0.05),
+                   settle_max_s=rospy.get_param("~settle_max_s", 30.0))
     pub = rospy.Publisher(rospy.get_param("~output_topic", "/%s/lio_core/odometry" % robot), Odometry, queue_size=20)
     cpub = rospy.Publisher(rospy.get_param("~correction_topic", "/%s/lio_core/hf/correction" % robot), PoseStamped,
                            queue_size=5)
-    state = {"jumps": 0, "warned_wait": False, "restarts": 0}
+    state = {"jumps": 0, "warned_wait": False, "restarts": 0, "anchors": 0, "settling": False}
 
     def on_hf(m):
         p = m.pose.pose.position
@@ -229,6 +288,19 @@ def main():
             state["restarts"] = core.restarts
             rospy.logwarn("hf_odom_fuser %s: HF restarted at t=%.3f (%d so far): holding the correction, re-anchoring at "
                           "HF's next state", robot, m.header.stamp.to_sec(), core.restarts)
+        if core.settle_ns > 0:
+            if core.cand and not state["settling"]:
+                state["settling"] = True
+                rospy.loginfo("hf_odom_fuser %s: HF states arrive (t=%.3f); waiting for HF to settle before anchoring "
+                              "(%.1f s within %.4f rad / %.3f m)", robot, m.header.stamp.to_sec(), core.settle_ns * 1e-9,
+                              core.settle_rad, core.settle_m)
+            if state["settling"] and not core.cand and core.settle_spread is not None:
+                state["settling"] = False
+                state["anchors"] += 1
+                (rospy.logwarn if core.settle_timeouts else rospy.loginfo)(
+                    "hf_odom_fuser %s: anchor %d taken at t=%.3f from a settled window: spread %.4f rad / %.3f m, "
+                    "timeouts %d", robot, state["anchors"], m.header.stamp.to_sec(), core.settle_spread[0],
+                    core.settle_spread[1], core.settle_timeouts)
         if first and core.A is not None:
             pa, qa = split_T(core.A)
             rospy.loginfo("hf_odom_fuser %s: anchored HF world in camera_init at t=%.3f: t=%s rpy=%s", robot,
@@ -272,8 +344,9 @@ def main():
 
     def report(_):
         rospy.loginfo("hf_odom_fuser %s: hf_used=%d hf_dropped_old=%d hf_dropped_bad=%d fl_dropped=%d jumps=%d "
-                      "hf_before_init=%d hf_restarts=%d", robot, core.hf_used, core.hf_dropped_old, core.hf_dropped_bad,
-                      core.fl_dropped, core.jumps, core.hf_before_init, core.restarts)
+                      "hf_before_init=%d hf_restarts=%d hf_settling=%d settle_timeouts=%d", robot, core.hf_used,
+                      core.hf_dropped_old, core.hf_dropped_bad, core.fl_dropped, core.jumps, core.hf_before_init,
+                      core.restarts, core.hf_settling, core.settle_timeouts)
 
     rospy.Subscriber(rospy.get_param("~hf_topic", "/%s/lio_core/hf/opt_odometry_world_imu" % robot), Odometry, on_hf,
                      queue_size=50)
