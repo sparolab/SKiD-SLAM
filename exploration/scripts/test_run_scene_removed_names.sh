@@ -28,6 +28,10 @@ for name in SKID_HF_ANCHOR_SETTLE_S SKID_HF_ANCHOR_LEVEL SKID_HF_BAG SKID_HF_QR 
   check 0 "WARNING: $name is set but was $R" "$name=on" SKID_R2_LIO_BACKEND=fastlio
 done
 check 0 "WARNING: SKID_HF_QR is set but was $R" SKID_HF_BAG=off SKID_HF_QR=off     # each name gets its own line
+check 2 "SKID_INITIAL_MEETING=on: removed 2026-12-23 (planner initial meeting)" SKID_INITIAL_MEETING=on
+check 0 '' SKID_INITIAL_MEETING=off
+left=$(grep -rn 'coop_initial_meeting' "$H/../envs" --include='*.launch')
+[ -z "$left" ] && echo "ok: no launch file passes coop_initial_meeting" || { echo "FAIL: $left"; fail=1; }
 # no SKID_HF_* name and no fastlio_hf is left anywhere else in the two scripts
 left=$(sed '/^# >>> removed names/,/^# <<< removed names/d' "$H/run_scene.sh" | grep -n 'SKID_HF_[A-Z]\|fastlio_hf' | grep -v '^[0-9]*:#')
 [ -z "$left" ] || { echo "FAIL: run_scene.sh still uses: $left"; fail=1; }

@@ -467,6 +467,9 @@ done
 for k in $(compgen -v SKID_HF_); do
   echo "WARNING: $k is set but was removed 2026-12-22 (Holistic Fusion); it has no effect. Unset it." >&2
 done
+# The planner's initial-meeting code was removed 2026-12-23 (patches/after_cute/coop_cbba_gate.patch): on is refused.
+[ "${SKID_INITIAL_MEETING:-off}" != on ] ||
+  { echo "SKID_INITIAL_MEETING=on: removed 2026-12-23 (planner initial meeting); leave it unset or off." >&2; exit 2; }
 # <<< removed names
 export SKID_SCENE=${SKID_SCENE:-campus}
 case "${SKID_SOLO:=}" in

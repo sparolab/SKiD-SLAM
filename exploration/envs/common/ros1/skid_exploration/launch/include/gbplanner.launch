@@ -80,7 +80,6 @@
     <!-- SKID_COOP_ROUTE_GATE=on (default off): the coop target step is gated and chosen by route length on the graph
          (route + straight remainder <= 2 x straight distance) instead of a straight-line closer vertex. -->
     <param if="$(eval optenv('SKID_COOP_ROUTE_GATE', 'off') == 'on')" name="PlanningParams/coop_route_gate" value="true"/>
-    <param if="$(eval optenv('SKID_INITIAL_MEETING', 'off') == 'on')" name="PlanningParams/coop_initial_meeting" value="true"/>
     <!-- SKID_COOP_GATE_FALLBACK=on (default off): when the gate refuses the coop target and the planner takes its own
          global step, that step goes to the stored frontier nearest the target by route + straight remainder
          (coop_gate_fallback.patch); log gate_refused_fallback on gbplanner/coop/status -->
