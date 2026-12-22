@@ -14,3 +14,10 @@ numpy==1.26.4
 pyyaml==6.0.4
 scipy==1.17.1
 small-gicp==1.0.1
+# pulled in by the two packages above without a version (pytest and what it needs); pinned to what the Run 13
+# environment had, so a rebuild gives the same environment
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.0
+pytest==9.2.0
