@@ -37,6 +37,9 @@ want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
 # repository metadata read-only. Checkout/setup is responsible for initializing
 # submodules; the launcher only verifies the resolved commits.
 kiss_checkout="$repo/thirdparty/KISS-IMU"
+# KISS_IMU_ROOT elsewhere (the exploration image has its own clone at /opt/kiss): the pin is checked on the
+# KISS-IMU the run uses, and the checkout's submodule is not needed.
+[[ "$(readlink -f "$kiss_root")" == "$(readlink -f "$kiss_checkout")" ]] || kiss_checkout=$kiss_root
 sub="Setup: git submodule update --init --checkout thirdparty/KISS-IMU (in $repo)"
 [[ -e "$kiss_checkout/.git" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout. $sub"
 [[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss. $sub"
