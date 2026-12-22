@@ -492,3 +492,46 @@ def test_level_off_and_bad_gravity_change_nothing():
     c.set_gravity([np.nan, 0.0, 0.0]); c.set_gravity([0.0, 0.0, 0.0])
     assert c.up_c is None
 
+
+
+# ---- SKID_HF_FALLBACK: a dead HF is not respawned; FAST-LIO continues from the last fused pose ----------------------
+def test_fallback_continues_from_the_last_fused_pose_without_a_step():
+    """HF dies at 4 s. From 3 s after its last state the correction is frozen: the output keeps FAST-LIO's motion from
+    the last fused pose (no step in position or attitude, yaw kept), and states of a later HF (a new world) are
+    ignored instead of re-anchored."""
+    drift = lambda t: T_of([0.05 * t, 0.0, 0.0], [0.0, 0.0, 0.002 * t])
+    f = hf.HfFuser(require_init=True, fallback_gap_s=3.0)
+    T_HFW2 = T_of([3.0, -1.0, 0.2], [0.0, 0.0, 1.1]) @ T_HFW_WORLD
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, drift)))
+    step_m = step_rad = 0.0
+    prev = corr_at_death = None
+    for k in range(1, 200):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        if t_h < 4.0 or t_h >= 9.0:
+            if f.ready_ns is None:
+                f.set_ready(ns(t_h))
+            f.add_hf(ns(t_h), *pq((T_HFW_WORLD if t_h < 4.0 else T_HFW2) @ true_pose(t_h)))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s, drift)))
+        T = hf.make_T(out[1], out[2])
+        if prev is not None:
+            own = hf.inv_T(fastlio(t_s - 0.1, drift)) @ fastlio(t_s, drift)
+            d = hf.inv_T(prev @ own) @ T
+            step_m, step_rad = max(step_m, float(np.linalg.norm(d[:3, 3]))), max(step_rad, hf.rot_angle(d[:3, :3]))
+        prev = T
+        if abs(t_s - 5.0) < 1e-9:
+            corr_at_death = f.corr.copy()
+    assert f.fallback_ns is not None and 6.9 < f.fallback_ns / NS < 7.2
+    assert f.restarts == 0 and f.jumps == 0 and f.hf_after_fallback > 50
+    assert np.allclose(f.corr, corr_at_death)          # frozen for the rest of the run
+    assert step_m < 0.06 and step_rad < 0.01
+
+
+def test_fallback_is_off_by_default_and_not_taken_before_the_first_anchor():
+    f = hf.HfFuser(require_init=True)
+    _run_with_restart(f, gated=True)
+    assert f.fallback_ns is None
+    g = hf.HfFuser(require_init=True, fallback_gap_s=3.0)     # HF never came up: plain FAST-LIO, no fallback event
+    for k in range(100):
+        out = g.add_fastlio(ns(0.1 * k), *pq(fastlio(0.1 * k)))
+        assert np.allclose(hf.make_T(out[1], out[2]), fastlio(0.1 * k))
+    assert g.fallback_ns is None

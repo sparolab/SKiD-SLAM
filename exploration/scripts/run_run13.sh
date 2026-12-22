@@ -106,6 +106,9 @@ export SKID_COOP_AUCTION_MIN_GAP_S=${SKID_COOP_AUCTION_MIN_GAP_S:-0}
 export SKID_INTRA_NATURAL=${SKID_INTRA_NATURAL:-off}
 export SKID_HF_ANCHOR_SETTLE_S=${SKID_HF_ANCHOR_SETTLE_S:-0}
 export SKID_HF_BAG=${SKID_HF_BAG:-off}
+export SKID_HF_QR=${SKID_HF_QR:-off}
+export SKID_HF_FALLBACK=${SKID_HF_FALLBACK:-off}
+export SKID_R2_SENSOR_BAG_S=${SKID_R2_SENSOR_BAG_S:-0}
 export SKID_HF_ANCHOR_LEVEL=${SKID_HF_ANCHOR_LEVEL:-off}
 export SKID_COOP_FREE_EXPLORE_S=${SKID_COOP_FREE_EXPLORE_S:-0}
 # ANYmal speed (m/s): empty keeps the platform's 0.3 m/s (local planner, path follower, ART max_lon_vel, GBPlanner

@@ -107,7 +107,8 @@ class HfFuser:
     """FAST-LIO poses (scan stamps) + HF real-time smoother poses (state stamps) -> HF-corrected poses at scan stamps."""
 
     def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2, require_init=False, restart_gap_s=0.0,
-                 settle_s=0.0, settle_rad=0.005, settle_m=0.05, settle_max_s=30.0, level=False):
+                 settle_s=0.0, settle_rad=0.005, settle_m=0.05, settle_max_s=30.0, level=False,
+                 fallback_gap_s=0.0):
         self.history_ns = int(history_s * 1e9)
         self.jump_m = float(jump_m)
         self.jump_rad = float(jump_rad)
@@ -149,6 +150,13 @@ class HfFuser:
         # HF's own, not FAST-LIO's at the anchor. The output position does not step at the anchor (pivot = the window's
         # mean HF position); its attitude steps by the HF - FAST-LIO roll/pitch difference there (well under 1 deg).
         self.level = bool(level)
+        # SKID_HF_FALLBACK (fallback_gap_s > 0): HF is not respawned. Once HF has been anchored and its newest state is
+        # fallback_gap_s older than FAST-LIO, HF counts as dead: Corr is frozen at its last value for the rest of the
+        # run (the output continues from the last fused pose as FAST-LIO's motion) and later HF states are ignored. A
+        # respawned HF re-initialises its biases and attitude from the moving IMU (run 4nZ5N3: 6 m of error).
+        self.fallback_gap_ns = int(float(fallback_gap_s) * 1e9)
+        self.fallback_ns = None     # FAST-LIO stamp at which the fallback began
+        self.hf_after_fallback = 0
         self.up_c = None            # up in camera_init (unit)
         self.level_waits = 0        # settled windows not used because gravity was not known yet
         self.level_rad = None       # roll/pitch change the levelling made to the window's A
@@ -255,6 +263,9 @@ class HfFuser:
             self.hf_dropped_bad += 1
             return
         t_ns = int(t_ns)
+        if self.fallback_ns is not None:
+            self.hf_after_fallback += 1
+            return
         if (self.restart_gap_ns > 0 and self.last_hf_ns is not None and self.A is not None
                 and t_ns - self.last_hf_ns > self.restart_gap_ns):
             self.restart()
@@ -293,6 +304,10 @@ class HfFuser:
             self.fl.popleft()
         while self.pending and self.pending[0][0] <= t_ns:
             self._use_hf(*self.pending.popleft())
+        if (self.fallback_gap_ns > 0 and self.fallback_ns is None and self.A is not None
+                and self.last_hf_ns is not None and t_ns - self.last_hf_ns > self.fallback_gap_ns):
+            self.fallback_ns = t_ns
+            self.pending.clear()
         p, q = split_T(self.corr @ T)
         return t_ns, p, q
 
@@ -315,7 +330,8 @@ def main():
                    settle_s=rospy.get_param("~settle_s", 0.0),             # SKID_HF_ANCHOR_SETTLE_S
                    settle_rad=rospy.get_param("~settle_rad", 0.005), settle_m=rospy.get_param("~settle_m", 0.05),
                    settle_max_s=rospy.get_param("~settle_max_s", 30.0),
-                   level=rospy.get_param("~level", False))                 # SKID_HF_ANCHOR_LEVEL
+                   level=rospy.get_param("~level", False),                 # SKID_HF_ANCHOR_LEVEL
+                   fallback_gap_s=rospy.get_param("~fallback_gap_s", 0.0))  # SKID_HF_FALLBACK
     pub = rospy.Publisher(rospy.get_param("~output_topic", "/%s/lio_core/odometry" % robot), Odometry, queue_size=20)
     cpub = rospy.Publisher(rospy.get_param("~correction_topic", "/%s/lio_core/hf/correction" % robot), PoseStamped,
                            queue_size=5)
@@ -360,7 +376,14 @@ def main():
             return
         t_ns, pos, quat = out
         age = core.hf_age_s(t_ns)
-        if age is None:
+        if core.fallback_ns is not None:
+            if not state.get("fallback"):
+                state["fallback"] = True
+                rospy.logerr("hf_odom_fuser %s: EVENT hf_fallback at t=%.3f: no HF state for %.1f s (last at t=%.3f); "
+                             "HF counts as dead, FAST-LIO continues from the last fused pose for the rest of the run",
+                             robot, core.fallback_ns * 1e-9, (core.fallback_ns - core.last_hf_ns) * 1e-9,
+                             core.last_hf_ns * 1e-9)
+        elif age is None:
             if not state["warned_wait"]:
                 rospy.loginfo("hf_odom_fuser %s: no HF state yet; FAST-LIO passes through", robot)
                 state["warned_wait"] = True

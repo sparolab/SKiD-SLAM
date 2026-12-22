@@ -12,4 +12,5 @@ BIN=$HF_WS/devel/lib/anymal_estimator_graph/anymal_estimator_graph_node
 [ -x "$BIN" ] || { echo "hf_node.sh: no HF build at $BIN" >&2; exit 2; }
 [ -d "$HF_LIB" ] || { echo "hf_node.sh: no HF runtime libraries at $HF_LIB" >&2; exit 2; }
 export LD_LIBRARY_PATH=$HF_LIB:$HF_WS/devel/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-exec "$BIN" "$@"
+# Line-buffered, so the last lines before an abort reach the log.
+exec stdbuf -oL -eL "$BIN" "$@"

@@ -313,6 +313,11 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
+# SKID_HF_QR=on|off  (default off) HF's real-time smoother uses QR instead of Cholesky (no abort on a weak bias block).
+# SKID_HF_FALLBACK=on|off  (default off) a dead HF is not respawned: FAST-LIO continues from the last fused pose
+#     (replaces SKID_HF_RESPAWN in that run).
+# SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU, raw cloud, joint states, tbai state, foot
+#     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time.
 # SKID_HF_BAG=on|off  (default off) record robot2's HF states (opt_, est_), FAST-LIO and fused odometry and the
 #   correction to <run folder>/robot2_hf.bag.
 # SKID_HF_ANCHOR_SETTLE_S=<s>  (default 0 = off) with fastlio_hf: HF's world is anchored in FAST-LIO's frame only once
@@ -1023,6 +1028,14 @@ if [ "${BAG:-0}" = 1 ]; then
   R=${BAG_ROBOT:-robot2}
   rosbag record -O "$RUN/$R.bag" /$R/fastlio/points /$R/fastlio/imu /$R/imu/data /$R/fastlio/odometry \
     /$R/velodyne_points /gazebo/model_states __name:=diag_bag 9>&- > "$RUN/bag.log" 2>&1 &
+fi
+if [ "${SKID_R2_SENSOR_BAG_S:-0}" != 0 ]; then   # robot2's raw sensors for offline odometry tests; a separate recorder only
+  R=robot2
+  ( until [ "$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"] >= '"${SKID_R2_SENSOR_BAG_S}"'))' 2>/dev/null)" = 1 ]; do sleep 5; done
+    rosnode kill /r2_sensor_bag >/dev/null 2>&1 ) 9>&- &
+  rosbag record --lz4 -b 1024 -O "$RUN/${R}_sensors.bag" /clock /$R/imu/data /$R/velodyne_points /$R/joint_states /$R/tbai/state \
+    /$R/tbai/contact/lf /$R/tbai/contact/lh /$R/tbai/contact/rf /$R/tbai/contact/rh /gazebo/model_states /tf /tf_static \
+    /$R/lio_core/odometry_fl __name:=r2_sensor_bag 9>&- > "$RUN/r2_sensor_bag.log" 2>&1 &
 fi
 if [ "${SKID_HF_BAG:-off}" = on ]; then   # HF's own states and the fuser's input/output of robot2, for replaying the anchor
   R=robot2

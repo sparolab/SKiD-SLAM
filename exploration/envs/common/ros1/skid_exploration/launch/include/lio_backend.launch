@@ -53,7 +53,7 @@
     <!-- SKID_HF_RESPAWN=on: HF is respawned after a crash instead of ending the run (required); hf_odom_fuser holds its
          correction meanwhile and re-anchors HF's new world frame without a jump (restart_gap_s). off = old behaviour. -->
     <node pkg="skid_exploration" type="hf_node.sh" name="anymal_estimator_node" output="log"
-          required="$(eval optenv('SKID_HF_RESPAWN', 'off') != 'on')" respawn="$(eval optenv('SKID_HF_RESPAWN', 'off') == 'on')" respawn_delay="2">
+          required="$(eval optenv('SKID_HF_RESPAWN', 'off') != 'on' and optenv('SKID_HF_FALLBACK', 'off') != 'on')" respawn="$(eval optenv('SKID_HF_RESPAWN', 'off') == 'on' and optenv('SKID_HF_FALLBACK', 'off') != 'on')" respawn_delay="2">
       <param name="launch/usingGnssUnary" type="bool" value="false"/>
       <param name="launch/usingLioUnary" type="bool" value="true"/>
       <param name="launch/usingLioBetween" type="bool" value="false"/>
@@ -68,6 +68,11 @@
       <rosparam command="load" file="$(arg hf_cfg)/anymal_specific/anymal_extrinsic_params.yaml"/>
       <rosparam command="load" file="$(arg hf_cfg)/anymal_specific/anymal_gnss_params.yaml"/>
       <rosparam command="load" file="$(optenv KISS_IMU_ROOT /kiss)/tools/legged/hf/anymal_sim_overrides.yaml"/>
+      <!-- SKID_HF_QR=on (default off): HF's real-time smoother factorises with QR instead of Cholesky (HF's own option).
+           Cholesky aborts HF with gtsam::IndeterminateSystemException on a weakly held IMU bias block (runs 6QKxG0,
+           4nZ5N3). Value from KISS-IMU 4805552 tools/legged/hf/anymal_sim_overrides_qr.yaml (the submodule stays at
+           d76083b). -->
+      <param if="$(eval optenv('SKID_HF_QR', 'off') == 'on')" name="graph_params/realTimeSmootherUseCholeskyFactorization" type="bool" value="false"/>
       <remap from="/imu_topic" to="$(eval optenv('SKID_HF_IMU_TOPIC', '/%s/fastlio/imu' % arg('robot')))"/>
       <remap from="/lidar_odometry_topic" to="$(arg fastlio_odometry)"/>
       <remap from="/holistic_fusion/opt_odometry_world_imu" to="/$(arg robot)/lio_core/hf/opt_odometry_world_imu"/>
@@ -84,7 +89,11 @@
       <!-- SKID_HF_INIT_GATE=on: ignore HF states until HF is initialised (its first opt_ smoother state), so the
            camera_init anchor is never taken from a pre-initialisation state (cand12: 2.3 m offset). off = old behaviour. -->
       <param name="hf_init_topic" value="$(eval '/%s/lio_core/hf/opt_odometry_world_imu' % arg('robot') if optenv('SKID_HF_INIT_GATE', 'off') == 'on' else '')"/>
-      <param name="restart_gap_s" value="$(eval 3.0 if optenv('SKID_HF_RESPAWN', 'off') == 'on' else 0.0)"/>
+      <param name="restart_gap_s" value="$(eval 3.0 if optenv('SKID_HF_RESPAWN', 'off') == 'on' and optenv('SKID_HF_FALLBACK', 'off') != 'on' else 0.0)"/>
+      <!-- SKID_HF_FALLBACK=on (default off; replaces SKID_HF_RESPAWN): a dead HF is not respawned and does not end the
+           run; hf_odom_fuser freezes its correction (FAST-LIO continues from the last fused pose) and logs
+           "EVENT hf_fallback". -->
+      <param name="fallback_gap_s" value="$(eval 3.0 if optenv('SKID_HF_FALLBACK', 'off') == 'on' else 0.0)"/>
       <!-- SKID_HF_ANCHOR_SETTLE_S=<s> (default 0 = off): anchor HF's world in camera_init only once HF has settled (the
            last <s> s of anchor candidates agree), from their mean, instead of from HF's first state. FAST-LIO passes
            through until then. Also for the re-anchor after an HF restart. -->
