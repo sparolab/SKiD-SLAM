@@ -54,6 +54,7 @@
     <param name="robot_graph_noise" value="$(arg robot_graph_noise)"/>
     <param name="intra" value="$(arg intra)"/>
     <param name="intra_at_meetings" value="$(eval optenv('SKID_INTRA_AT_MEETINGS', 'on') == 'on')"/>
+    <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
   </node>
 
   <node if="$(arg intra)" pkg="skid_slam" type="skid_slam_skidIntra" name="skid_intra" ns="$(arg robot)" output="log"

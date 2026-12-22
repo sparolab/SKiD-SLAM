@@ -23,12 +23,13 @@ protected:
         dir = p;
         createRobot(true);
     }
-    void createRobot(bool meetings)
+    void createRobot(bool meetings, bool natural = false)
     {
         MergeOptions o;
         o.out_dir = dir;
         o.intra = true;
         o.intra_at_meetings = meetings;
+        o.intra_natural = natural;
         o.worker.rssi = false;
         o.worker.python = "/usr/bin/python3";
         o.worker.worker = SKID_TEST_MERGE_WORKER;
@@ -204,3 +205,90 @@ TEST_F(MergeMeeting, ContinuousModeStillWorksWithoutMeetingEvidence)
     EXPECT_EQ(events("intra_batch_applied"), 1);
 }
 }  // namespace
+
+// ---- SKID_INTRA_NATURAL: pose batches only at a natural meeting (the coop node's fusion_complete) ------------------
+
+TEST_F(MergeMeeting, NaturalMeetingSendsOnceToAMateThatAlsoMet)
+{
+    robot.reset(); createRobot(true, true);
+    seed();
+    peer(1, 1, 10, true, 10);  // the teammate is in a natural meeting, this robot is not (no event here yet)
+    EXPECT_TRUE(batches().empty()) << "an accepted registration without this robot's meeting sends nothing";
+    robot->meetState(true, 3, 11);  // a scheduled gather does not open it
+    peer(1, 2, 12, true, 12);
+    EXPECT_TRUE(batches().empty());
+    robot->naturalMeeting(27);  // this robot sees the same meeting 17 s later (6QKxG0: 219.2 s and 236.2 s)
+    peer(1, 3, 27.5, true, 27.5);
+    ASSERT_EQ(batches().size(), 1u);
+    EXPECT_EQ(batches()[0].meeting->epoch, 1u) << "the sender's own natural-meeting count";
+    EXPECT_TRUE(batches()[0].meeting->gather);
+    receive("kf_pose_ack", KfPoseAckMsg{batches()[0].seq}, 27.6);
+    correction(2, 30);
+    for (double t = 31; t < 80; t += 1) peer(1, 10 + std::uint64_t(t), t, true, t);
+    EXPECT_EQ(batches().size(), 1u) << "no second batch in the same episode";
+    EXPECT_EQ(events("intra_natural_meeting"), 1);
+}
+
+TEST_F(MergeMeeting, NaturalMeetingNeedsANewEpisodeOnBothSidesToSendAgain)
+{
+    robot.reset(); createRobot(true, true);
+    seed();
+    robot->naturalMeeting(10);
+    peer(1, 1, 10.5, true, 10.5);
+    ASSERT_EQ(batches().size(), 1u);
+    receive("kf_pose_ack", KfPoseAckMsg{batches()[0].seq}, 10.6);
+    correction(2, 200);
+    robot->naturalMeeting(300);          // a new episode here ...
+    peer(1, 2, 300.5, true, 300.5);      // ... but the teammate still reports its first one
+    EXPECT_EQ(batches().size(), 1u) << "the pair episode needs both counts new";
+    peer(2, 3, 301, true, 301);          // the teammate's new episode
+    EXPECT_EQ(batches().size(), 2u) << "a new episode sends again";
+    EXPECT_EQ(batches()[1].meeting->epoch, 2u);
+}
+
+TEST_F(MergeMeeting, NaturalMeetingEpisodeClosesAfterTheWindow)
+{
+    robot.reset(); createRobot(true, true);
+    seed();
+    robot->naturalMeeting(10);
+    robot->timeouts(10 + MergeOptions().intra_natural_window_s + 1);
+    peer(1, 1, 72, true, 72);  // the teammate meets only after this robot's window
+    EXPECT_TRUE(batches().empty());
+    EXPECT_EQ(events("intra_natural_closed"), 1);
+}
+
+TEST_F(MergeMeeting, NaturalMeetingReceiverChecksBothAndAppliesOncePerEpisode)
+{
+    robot.reset(); createRobot(true, true);
+    KfPoseBatchMsg b;
+    b.robot = "robot2"; b.seq = 7; b.poses = {{7, Eigen::Matrix4d::Identity()}};
+    b.meeting = MeetStateMsg{1, 1, 10, true};
+    receive("kf_pose", b, 10);  // the sender met, this robot did not: an accepted registration is not a meeting
+    EXPECT_EQ(events("intra_batch_rejected"), 1);
+    EXPECT_EQ(count("kf_pose_ack"), 0);
+    robot->naturalMeeting(11);
+    b.meeting = MeetStateMsg{1, 2, 11, false}; receive("kf_pose", b, 11);  // the sender's episode is closed
+    b.meeting.reset(); receive("kf_pose", b, 11);                          // no evidence
+    EXPECT_EQ(events("intra_batch_rejected"), 3);
+    b.meeting = MeetStateMsg{1, 3, 12, true}; receive("kf_pose", b, 12);
+    EXPECT_EQ(events("intra_batch_applied"), 1);
+    EXPECT_EQ(count("kf_pose_ack"), 1);
+    b.seq = 8; b.meeting = MeetStateMsg{1, 4, 13, true}; receive("kf_pose", b, 13);  // same pair episode again
+    EXPECT_EQ(events("intra_batch_applied"), 1) << "one batch per pair per episode";
+    EXPECT_EQ(events("intra_batch_rejected"), 4);
+    robot->naturalMeeting(300);
+    b.seq = 9; b.meeting = MeetStateMsg{2, 5, 300, true}; receive("kf_pose", b, 300);  // a new episode on both sides
+    EXPECT_EQ(events("intra_batch_applied"), 2);
+}
+
+TEST_F(MergeMeeting, NaturalOffKeepsTheScheduledGate)
+{
+    seed();  // default fixture: intra_natural off
+    robot->naturalMeeting(10);
+    peer(1, 1, 10.5, true, 10.5);
+    EXPECT_TRUE(batches().empty());
+    EXPECT_EQ(events("intra_natural_meeting"), 0);
+    robot->meetState(true, 3, 11);
+    peer(3, 2, 12, true, 12);
+    EXPECT_EQ(batches().size(), 1u);
+}

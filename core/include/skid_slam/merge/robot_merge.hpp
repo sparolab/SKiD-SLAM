@@ -88,6 +88,20 @@ inline bool intraMeetingPeerAllowed(bool gather, std::uint64_t epoch, double sin
            && peer->stamp >= since && peer->stamp <= now && now - peer->stamp <= kMeetStateMaxAgeS;
 }
 
+// intra_natural (SKID_INTRA_NATURAL): the pair's natural-meeting episode. Each robot counts its own natural meetings
+// (the coop node's fusion_complete: a new robot joined, or a new proximity episode + motion) and keeps the episode
+// open for intra_natural_window_s; the two robots see the event at different times and number it differently, so the
+// episode of a PAIR is (own count, teammate's count). A batch may go, and may be applied, when both episodes are open
+// and fresh, and both counts are newer than those of the last batch of that direction: one batch per pair per episode.
+struct NaturalPair { std::uint64_t own = 0, peer = 0; };
+inline bool intraNaturalAllowed(bool open, std::uint64_t own_n, const MeetStateMsg* peer, double now,
+                                const NaturalPair* last)
+{
+    return open && own_n > 0 && peer && peer->gather && peer->epoch > 0 && std::isfinite(peer->stamp)
+           && peer->stamp <= now && now - peer->stamp <= kMeetStateMaxAgeS
+           && (last == nullptr || (own_n > last->own && peer->epoch > last->peer));
+}
+
 // SKID_INTRA_LOOP: the owner's latest loop-corrected poses of keyframes it sent before (keyframe id -> T_local_sensor),
 // one batch per teammate when the link to it is up; the teammate answers with an ack of the seq.
 struct KfPoseBatchMsg
@@ -173,6 +187,12 @@ struct MergeOptions
     // checks again. Unacked poses are retained for the next meeting. false: whenever the link is up (a message
     // from the teammate), one batch in flight, re-sent when not acked within intra_ack_timeout_s.
     bool intra_at_meetings = true;
+    // intra_natural (SKID_INTRA_NATURAL, default off; with intra_at_meetings): the meeting is the natural one
+    // (naturalMeeting(), from the coop node's fusion_complete), not the scheduled gather: meetState() is ignored. An
+    // accepted cross registration without a meeting opens nothing. The episode stays open intra_natural_window_s
+    // (the two robots of 6QKxG0 saw the same meeting 17 s apart).
+    bool intra_natural = false;
+    double intra_natural_window_s = 60.0;
 };
 
 // The margin by which the requester outwaits the owner (SKID_SCAN_TIMEOUT_FIX): the request and the answer may each
@@ -216,6 +236,8 @@ public:
     void ownIntraCorrection(double t, const std::vector<std::pair<double, Eigen::Matrix4d>>& corrections);
     // SKID_INTRA_LOOP: this robot's meeting phase (coop meet: gather or not) and the meeting's epoch
     void meetState(bool gather, std::uint64_t epoch, double t);
+    // intra_natural: this robot's natural meeting (the coop node's fusion_complete) opens its episode
+    void naturalMeeting(double t);
     // a message a teammate sent (keyframe, scan_request, scan_response, transform, kf_pose, kf_pose_ack, meet_state)
     // delivered at `at`
     void receive(const link::Message& m, double at);
@@ -250,6 +272,7 @@ private:
     void applyPoses(const std::string& owner, const std::map<std::uint64_t, Eigen::Matrix4d>& poses, double t);
     void linkUp(const std::string& mate, double t);
     MeetStateMsg ownMeetMessage(double t);
+    bool naturalOpen(double t) const { return nat_n_ > 0 && t <= nat_until_; }
     void publishMeetState(double t);
     void rememberPeerMeet(const std::string& mate, const MeetStateMsg& state, double t);
     void intraEvent(Json::Value v, double t);
@@ -298,6 +321,11 @@ private:
     std::uint64_t meet_seq_ = 0;
     std::optional<double> meet_last_sent_;
     std::map<std::string, MeetStateMsg> peer_meet_;
+    // intra_natural
+    std::uint64_t nat_n_ = 0;       // this robot's natural meetings so far
+    double nat_until_ = -1e18;      // the episode is open until then
+    bool nat_closed_ = true;        // its unacked batches went back to the pending poses
+    std::map<std::string, NaturalPair> nat_sent_, nat_applied_;  // mate -> the pair episode of the last batch
 };
 
 }  // namespace merge

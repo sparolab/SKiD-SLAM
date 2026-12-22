@@ -232,6 +232,49 @@ private:
     double fail_since_ = -1;
 };
 
+// release_on_arrival: when the one auction of a natural meeting may start (ROS-free; the node feeds it). Order at a
+// meeting: corrected poses exchanged -> pose-graph update (the merge state's transforms change) -> a fresh teammate
+// map after that update -> the auction. A lost message cannot block it: after wait_s the auction starts on the map
+// the robot has ("timeout").
+class FusionAuction
+{
+public:
+    explicit FusionAuction(double wait_s = Params().fusion_wait_s) : wait_s_(wait_s) {}
+    // a natural meeting at `now`: the merge state's token and the teammate-map serial then
+    void fusion(double now, const std::string& pose_token, std::uint64_t map_serial)
+    {
+        pending_ = true;
+        t0_ = now;
+        token0_ = pose_token;
+        posed_ = false;
+        serial_ = serial_pose_ = map_serial;
+    }
+    void poseToken(const std::string& token)
+    {
+        if (pending_ && !posed_ && token != token0_) {
+            posed_ = true;
+            serial_pose_ = serial_;
+        }
+    }
+    void teamMap(std::uint64_t serial) { serial_ = serial; }
+    bool pending() const { return pending_; }
+    // "" = wait; "map_ready" or "timeout" exactly once per meeting
+    std::string poll(double now)
+    {
+        if (!pending_) return {};
+        const bool ready = posed_ && serial_ > serial_pose_;
+        if (!ready && now - t0_ < wait_s_) return {};
+        pending_ = false;
+        return ready ? "map_ready" : "timeout";
+    }
+
+private:
+    double wait_s_, t0_ = 0;
+    bool pending_ = false, posed_ = false;
+    std::string token0_;
+    std::uint64_t serial_ = 0, serial_pose_ = 0;
+};
+
 // Idle round (Params::idle_round): whether a robot with no assignment starts a CBBA round itself.
 class IdleRound
 {

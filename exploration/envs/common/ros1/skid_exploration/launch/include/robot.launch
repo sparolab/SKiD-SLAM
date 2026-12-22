@@ -567,6 +567,7 @@
          /<robot>/way_point_raw_frame_raw in TARE's place. -->
     <include if="$(arg gbplanner)" file="$(find skid_exploration)/launch/include/gbplanner.launch">
       <arg name="robot" value="$(arg robot)"/>
+      <arg name="max_speed" value="$(arg max_speed)"/>
       <arg name="platform" value="$(arg platform)"/>
       <arg name="planner" value="$(arg planner)"/>
       <arg name="scenario" value="$(arg scenario)"/>
@@ -581,6 +582,7 @@
          adapter that publishes /<robot>/path_internal in the localPlanner's place. -->
     <include if="$(arg art)" file="$(find skid_exploration)/launch/include/art_nav.launch">
       <arg name="robot" value="$(arg robot)"/>
+      <arg name="max_speed" value="$(arg max_speed)"/>
       <arg name="platform" value="$(arg platform)"/>
       <arg name="planner" value="$(arg planner)"/>
       <arg name="log_dir" value="$(arg log_dir)"/>

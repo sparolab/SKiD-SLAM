@@ -180,6 +180,8 @@ public:
         P_.meet_window = pn_.param("meet_window", false);
         P_.meet_copresence = pn_.param("meet_copresence", false);  // SKID_MEET_COPRESENCE
         P_.release_on_arrival = pn_.param("release_on_arrival", false);  // SKID_COOP_RELEASE_ON_ARRIVAL
+        P_.free_explore_s = pn_.param("free_explore_s", P_.free_explore_s);  // SKID_COOP_FREE_EXPLORE_S (0 = no timer)
+        fusion_gate_ = skid_slam::coop::FusionAuction(P_.fusion_wait_s);
         P_.meet_near = pn_.param("meet_near", false);
         steer_ = Steer(P_);
         idle_ = IdleRound(P_);
@@ -255,7 +257,8 @@ public:
         terrain_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_terrain", 50);
         if (meet_) meet_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_epoch", 50);
         // the meeting phase for skid_merge (SKID_INTRA_LOOP: pose batches only at meetings), latched, on change
-        if (meet_) meet_state_pub_ = nh_.advertise<std_msgs::String>(r + "coop/meet_state", 2, true);
+        intra_natural_ = pn_.param("intra_natural", false);  // SKID_INTRA_NATURAL: pose batches at natural meetings
+        if (meet_ || intra_natural_) meet_state_pub_ = nh_.advertise<std_msgs::String>(r + "coop/meet_state", 2, true);
         target_pub_ = nh_.advertise<geometry_msgs::PointStamped>(r + "gbplanner/coop_target", 2, true);
         assign_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(r + "gbplanner/coop_assign", 2, true);
         cbba_enabled_pub_ = nh_.advertise<std_msgs::Bool>(r + "gbplanner/coop/cbba_enabled", 1, true);
@@ -360,7 +363,8 @@ private:
         // callbacks.  If fusion_complete wins the race, its round can see the
         // old map and produce zero regions (the Run44 ANYmal failure).  Re-run
         // one round as soon as the post-fusion teammate cells arrive.
-        if (fusion_round_pending_ && team_known_serial_ > fusion_wait_serial_ && agent_) {
+        fusion_gate_.teamMap(team_known_serial_);
+        if (!P_.release_on_arrival && fusion_round_pending_ && team_known_serial_ > fusion_wait_serial_ && agent_) {
             fusion_round_pending_ = false;
             cbba_enabled_ = true;
             agent_->setTeam(ros::Time::now().toSec(), T_own_mate_);
@@ -396,6 +400,8 @@ private:
             }
             token << ";";
         }
+        merge_token_ = token.str();
+        fusion_gate_.poseToken(merge_token_);  // release_on_arrival: the pose graph moved after the meeting
         coordinator_.mapState(m->accepted_alignment_count, m->aligned_robots, token.str(), pos_, ros::Time::now().toSec());
     }
     void onMate(const nav_msgs::Odometry::ConstPtr& m)
@@ -681,8 +687,14 @@ private:
         for (const auto& e : coordinator_.takeEvents()) {
             event("meeting_" + e.name, "{\"mate\":\"" + e.mate + "\",\"revision\":\"" + e.revision + "\"}");
             if (e.name == "fusion_complete") {
+                if (intra_natural_) {  // the merge node opens its natural-meeting episode (one per event)
+                    std_msgs::String ms;
+                    ms.data = "{\"phase\":\"natural\",\"epoch\":" + std::to_string(++natural_n_) + "}";
+                    meet_state_pub_.publish(ms);
+                }
                 fusion_round_pending_ = true;
                 fusion_wait_serial_ = team_known_serial_;
+                fusion_gate_.fusion(now, merge_token_, team_known_serial_);
                 cbba_enabled_ = false;
                 plan_t_ = -1e9;
                 // The first successful natural registration ends the planned-
@@ -690,6 +702,24 @@ private:
                 // accepted map relations after the motion gate in the coordinator.
                 disable_planned_meet_ = true;
                 disable_reason_ = "first_natural_fusion";
+            }
+        }
+        // release_on_arrival: the meeting's one auction, after the pose-graph update and a fresh teammate map, or
+        // after fusion_wait_s at the latest
+        if (P_.release_on_arrival && fusion_round_pending_ && agent_) {
+            const std::string why = fusion_gate_.poll(now);
+            if (!why.empty()) {
+                fusion_round_pending_ = false;
+                cbba_enabled_ = true;
+                agent_->setTeam(now, T_own_mate_);
+                std_msgs::Bool cbba_enabled;
+                cbba_enabled.data = true;
+                cbba_enabled_pub_.publish(cbba_enabled);
+                event(why == "timeout" ? "fusion_wait_timeout" : "fusion_map_ready",
+                      "{\"serial\":" + std::to_string(team_known_serial_) + ",\"wait_s\":" + num(P_.fusion_wait_s) + "}");
+                agent_->trigger(now, why == "timeout" ? "fusion_complete_timeout" : "fusion_complete_map_ready");
+                fusion_tick_ = true;
+                plan_t_ = -1e9;
             }
         }
         // Region planning is a post-fusion operation.  Until this gate opens,
@@ -1098,6 +1128,10 @@ private:
     std::uint64_t team_known_serial_ = 0, fusion_wait_serial_ = 0;
     bool fusion_round_pending_ = false;
     bool fusion_tick_ = false;
+    skid_slam::coop::FusionAuction fusion_gate_;
+    std::string merge_token_;
+    bool intra_natural_ = false;
+    std::uint64_t natural_n_ = 0;
     // Exploration CBBA is blocked until the first accepted registration has a
     // fresh teammate map snapshot available.
     bool cbba_enabled_ = false;

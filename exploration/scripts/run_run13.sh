@@ -99,6 +99,11 @@ export SKID_HF_RESPAWN=on SKID_COOP_CONTINUE_REKEY=on SKID_COOP_GAIN_ENVELOPE=on
 export SKID_MEET_MAX_GAP_S=720
 # Release-on-arrival CBBA (docs/RUN13_HANDOFF.md section 6): off keeps the 6QKxG0 behaviour.
 export SKID_COOP_RELEASE_ON_ARRIVAL=${SKID_COOP_RELEASE_ON_ARRIVAL:-off}
+export SKID_INTRA_NATURAL=${SKID_INTRA_NATURAL:-off}
+export SKID_COOP_FREE_EXPLORE_S=${SKID_COOP_FREE_EXPLORE_S:-0}
+# ANYmal speed (m/s): empty keeps the platform's 0.3 m/s (local planner, path follower, ART max_lon_vel, GBPlanner
+# v_max and the bridge's commit speed follow the same value).
+export SKID_R2_MAX_SPEED=${SKID_R2_MAX_SPEED:-}
 export SKID_MEET_NEAR=on SKID_MEET_WAYS_ONLY=on SKID_MEET_TIMEBOX=on SKID_MEET_WINDOW=on SKID_MEET_REFILL=off
 export SKID_INTRA_LOOP=on SKID_INTRA_AT_MEETINGS=on SKID_INTRA_ROBOTS=
 export SKID_TBAI_RESTART_TF_GUARD=on SKID_ART_MAP_STALE=on SKID_TF_TREE_FIX=on

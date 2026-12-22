@@ -1165,10 +1165,11 @@ TEST(CoopSteer, ContinueRekeyCannotFinishNeedsAMeeting)
 // ---- release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL; docs/RUN13_HANDOFF.md section 6) ---------------------------
 
 namespace {
-Params releaseParams()
+Params releaseParams(double timer_s = 0)
 {
     Params P;
     P.release_on_arrival = true;
+    P.free_explore_s = timer_s;
     return P;
 }
 int countPrefix(const SteerOutput& o, const std::string& p)
@@ -1180,10 +1181,10 @@ int countPrefix(const SteerOutput& o, const std::string& p)
 // drives to the region (way 40 -> 8 m), returns the step that arrived; the map grows by `grow` cells per second after
 struct Released
 {
-    Steer s{releaseParams()};
+    Steer s;
     SteerOutput arrive;
     std::size_t cells = 1000;
-    Released()
+    explicit Released(double timer_s = 0) : s(releaseParams(timer_s))
     {
         SteerOutput o = s.step(in(0, 40));
         EXPECT_TRUE(has(o, "assigned"));
@@ -1237,7 +1238,7 @@ TEST(CoopSteerRelease, OffHoldsTheRegionAsBefore)
 
 TEST(CoopSteerRelease, TimerFiresOnceAndTheNewRoundIsTheNextAssignment)
 {
-    Released R;
+    Released R(120);
     int auctions = 0;
     double fired = -1;
     for (double t = 11; t < 400; t += 1) {
@@ -1252,7 +1253,7 @@ TEST(CoopSteerRelease, TimerFiresOnceAndTheNewRoundIsTheNextAssignment)
         EXPECT_FALSE(o.target) << "the old round's key never steers again";
     }
     EXPECT_EQ(auctions, 1) << "one auction per event, also while the round has not answered";
-    EXPECT_NEAR(fired, 10 + Params().free_explore_s, 1.0);
+    EXPECT_NEAR(fired, 10 + 120, 1.0);
     EXPECT_EQ(R.s.phase(), Steer::Phase::kAuctionPending);
     // the new round's key: a new assignment, driven to
     SteerOutput o = R.s.step(R.in(400, 35, "robot1:2:0"));
@@ -1334,4 +1335,49 @@ TEST(CoopSteerRelease, NoFixedSecondMeetingIsCreated)
         EXPECT_FALSE(has(o, "gather")) << t;
     }
     EXPECT_FALSE(R.s.goingToP());
+}
+
+TEST(CoopSteerRelease, NoAuctionWithoutAnEventTheTimerIsOffByDefault)
+{
+    Released R;  // free_explore_s = 0
+    EXPECT_EQ(Params().free_explore_s, 0.0);
+    for (double t = 11; t < 700; t += 1) {
+        ++R.cells;  // exploring: the map grows, the planner has paths
+        SteerOutput o = R.s.step(R.in(t, 30));
+        EXPECT_FALSE(o.auction || o.give_back || o.target) << t;
+    }
+    EXPECT_EQ(R.s.phase(), Steer::Phase::kFreeExplore);
+}
+
+TEST(CoopFusionAuction, OneAuctionAfterThePoseUpdateAndAFreshMap)
+{
+    FusionAuction g(30);
+    EXPECT_EQ(g.poll(0), "");
+    g.fusion(100, "T0", 5);
+    g.teamMap(6);                       // a teammate map from before the pose update does not count
+    EXPECT_EQ(g.poll(101), "");
+    g.poseToken("T0");                  // the same transforms: no update yet
+    EXPECT_EQ(g.poll(102), "");
+    g.poseToken("T1");                  // the pose graph moved
+    EXPECT_EQ(g.poll(103), "") << "still the old teammate map";
+    g.teamMap(7);
+    EXPECT_EQ(g.poll(104), "map_ready");
+    EXPECT_EQ(g.poll(105), "") << "exactly one auction per meeting";
+    g.teamMap(8);
+    g.poseToken("T2");
+    EXPECT_EQ(g.poll(200), "");
+    EXPECT_FALSE(g.pending());
+}
+
+TEST(CoopFusionAuction, TheBoundedWaitExpiresOnceAndCleanly)
+{
+    FusionAuction g(30);
+    g.fusion(100, "T0", 5);
+    for (double t = 100; t < 130; t += 1) EXPECT_EQ(g.poll(t), "") << t;  // nothing arrives (a lost message)
+    EXPECT_EQ(g.poll(130), "timeout");
+    EXPECT_EQ(g.poll(131), "");
+    g.fusion(300, "T0", 5);             // the next meeting starts a new wait
+    g.poseToken("T3");
+    g.teamMap(6);
+    EXPECT_EQ(g.poll(301), "map_ready");
 }

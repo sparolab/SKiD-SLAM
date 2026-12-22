@@ -433,6 +433,15 @@ void RobotMerge::receive(const link::Message& m, double at)
         else if (o_.intra_at_meetings) {
             if (b.meeting) rememberPeerMeet(m.from, *b.meeting, at);
             const auto peer = peer_meet_.find(m.from);
+            if (o_.intra_natural) {  // both in a natural-meeting episode, a pair episode not used for a batch yet
+                const auto last = nat_applied_.find(m.from);
+                if (b.seq > intra_applied_seq_[b.robot] &&  // (a re-sent copy is acked below, not gated again)
+                    !intraNaturalAllowed(naturalOpen(at), nat_n_, b.meeting ? &*b.meeting : nullptr, at,
+                                         last == nat_applied_.end() ? nullptr : &last->second))
+                    rejected = "not_both_in_natural_meeting";
+                else if (b.meeting && b.seq > intra_applied_seq_[b.robot])
+                    nat_applied_[m.from] = NaturalPair{nat_n_, b.meeting->epoch};
+            } else
             if (!intraMeetingPeerAllowed(gather_, meet_epoch_, gather_since_, b.meeting ? &*b.meeting : nullptr, at)
                 || !intraMeetingPeerAllowed(gather_, meet_epoch_, gather_since_,
                                            peer == peer_meet_.end() ? nullptr : &peer->second, at))
@@ -608,6 +617,11 @@ void RobotMerge::linkUp(const std::string& mate, double t)
         return;
     if (o_.intra_at_meetings) {
         const auto peer = peer_meet_.find(mate);
+        if (o_.intra_natural) {
+            const auto last = nat_sent_.find(mate);
+            if (!intraNaturalAllowed(naturalOpen(t), nat_n_, peer == peer_meet_.end() ? nullptr : &peer->second, t,
+                                     last == nat_sent_.end() ? nullptr : &last->second)) return;
+        } else
         if (!intraMeetingPeerAllowed(gather_, meet_epoch_, gather_since_,
                                     peer == peer_meet_.end() ? nullptr : &peer->second, t)) return;
     }
@@ -627,7 +641,7 @@ void RobotMerge::linkUp(const std::string& mate, double t)
     auto& pending = intra_pending_[mate];
     if (pending.empty())
         return;
-    if (o_.intra_at_meetings) {  // one batch per teammate per meeting
+    if (o_.intra_at_meetings && !o_.intra_natural) {  // one batch per teammate per meeting
         const auto e = intra_sent_epoch_.find(mate);
         if (!intraMeetingBatchAllowed(gather_, meet_epoch_, e == intra_sent_epoch_.end() ? nullptr : &e->second, true))
             return;
@@ -641,6 +655,7 @@ void RobotMerge::linkUp(const std::string& mate, double t)
     if (o_.intra_at_meetings) {
         b->meeting = ownMeetMessage(t);
         intra_sent_epoch_[mate] = meet_epoch_;  // only consume the quota after the period check
+        if (o_.intra_natural) nat_sent_[mate] = NaturalPair{nat_n_, peer_meet_.at(mate).epoch};
     }
     for (const auto& [id, P] : pending) b->poses.emplace_back(id, P);
     InFlight fl;
@@ -669,6 +684,7 @@ void RobotMerge::linkUp(const std::string& mate, double t)
 
 void RobotMerge::meetState(bool gather, std::uint64_t epoch, double t)
 {
+    if (o_.intra_natural) return;  // the scheduled gather does not gate (naturalMeeting does)
     if (!o_.intra || (gather == gather_ && epoch == meet_epoch_))
         return;
     const bool ended = gather_ && (!gather || epoch != meet_epoch_);
@@ -697,7 +713,22 @@ void RobotMerge::meetState(bool gather, std::uint64_t epoch, double t)
 
 MeetStateMsg RobotMerge::ownMeetMessage(double t)
 {
+    if (o_.intra_natural) return MeetStateMsg{nat_n_, ++meet_seq_, t, naturalOpen(t)};
     return MeetStateMsg{meet_epoch_, ++meet_seq_, t, gather_};
+}
+
+void RobotMerge::naturalMeeting(double t)
+{
+    if (!o_.intra || !o_.intra_at_meetings || !o_.intra_natural) return;
+    ++nat_n_;
+    nat_until_ = t + o_.intra_natural_window_s;
+    nat_closed_ = false;
+    Json::Value v;
+    v["event"] = "intra_natural_meeting";
+    v["n"] = Json::UInt64(nat_n_);
+    v["until"] = nat_until_;
+    intraEvent(v, t);
+    publishMeetState(t);
 }
 
 void RobotMerge::publishMeetState(double t)
@@ -759,6 +790,24 @@ void RobotMerge::timeouts(double t)
 {
     if (o_.intra && o_.intra_at_meetings && (!meet_last_sent_ || t - *meet_last_sent_ >= 1.0))
         publishMeetState(t);  // discovery must work even while all robots are stationary
+    if (o_.intra_natural && !nat_closed_ && t > nat_until_) {  // the episode is over: unacked batches wait
+        nat_closed_ = true;
+        for (auto f = intra_inflight_.begin(); f != intra_inflight_.end();) {
+            auto& pending = intra_pending_[f->first];
+            for (const auto& [id, P] : f->second.poses) pending.emplace(id, P);  // newer pending poses stay
+            Json::Value v;
+            v["event"] = "intra_batch_unacked";
+            v["mate"] = f->first;
+            v["seq"] = Json::UInt64(f->second.seq);
+            v["n"] = Json::UInt64(f->second.poses.size());
+            intraEvent(v, t);
+            f = intra_inflight_.erase(f);
+        }
+        Json::Value v;
+        v["event"] = "intra_natural_closed";
+        v["n"] = Json::UInt64(nat_n_);
+        intraEvent(v, t);
+    }
     bool any = false;
     for (auto it = asked_.begin(); it != asked_.end();) {
         if (t - it->second > requesterScanTimeout(o_)) {

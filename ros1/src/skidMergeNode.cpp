@@ -150,6 +150,7 @@ public:
         arrival_level_ = pnh.param<bool>("arrival_level", false);
         o.intra = pnh.param<bool>("intra", false);
         o.intra_at_meetings = pnh.param<bool>("intra_at_meetings", true);
+        o.intra_natural = pnh.param<bool>("intra_natural", false);  // SKID_INTRA_NATURAL
 
         const std::string ns = "/" + robot_;
         for (const auto& mate : fleet_) {
@@ -233,6 +234,10 @@ public:
                     std::istringstream in(m->data);
                     if (!Json::parseFromStream(b, in, &v, &error) || !v["phase"].isString() || !v["epoch"].isUInt64()) {
                         ROS_WARN("[skid_merge %s] meet_state not understood: %s", robot_.c_str(), m->data.c_str());
+                        return;
+                    }
+                    if (v["phase"].asString() == "natural") {  // the coop node's fusion_complete (SKID_INTRA_NATURAL)
+                        run([&] { merge_->naturalMeeting(now()); });
                         return;
                     }
                     run([&] { merge_->meetState(v["phase"].asString() == "gather", v["epoch"].asUInt64(), now()); });

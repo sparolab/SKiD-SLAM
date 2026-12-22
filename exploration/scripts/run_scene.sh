@@ -315,8 +315,10 @@
 #                            flown to its end; patches/after_cute/rssi_release.patch)
 # SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
 #                            target and the held region are dropped without a round (phase free_explore); one auction on
-#                            fusion, timer (120 s), stall (own map not grown for no_progress_s) or frontier exhaustion
-#                            (planner no path 20 s). Phases are logged as steer events "phase:<name>:<reason>".
+#                            a natural meeting (after the pose update + fresh team map, 30 s at most), stall (own
+#                            map not grown for no_progress_s), frontier exhaustion, or the timer
+#                            SKID_COOP_FREE_EXPLORE_S (seconds, default 0 = off)
+#                            (exhaustion: planner no path 20 s). Phases are logged as steer events "phase:<name>:<reason>".
 # SKID_COOP_GATE_FALLBACK=on|off  GBPlanner 3 / CUTE with SKID_COOP_CBBA: when the gate refuses the coop target, the
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
@@ -611,6 +613,15 @@ esac
 case "${SKID_INTRA_LOOP:=off}" in
   on|off) export SKID_INTRA_LOOP ;;
   *) echo 'SKID_INTRA_LOOP must be on or off.' >&2; exit 2 ;;
+esac
+# SKID_R1_MAX_SPEED / SKID_R2_MAX_SPEED=<m/s> (default empty = the platform's speed; ANYmal 0.3): one value for the robot's
+# local planner, path follower, ART max_lon_vel, GBPlanner v_max / v_homing_max and (ANYmal) the bridge's commit speed.
+# SKID_INTRA_NATURAL=on|off (default off; with SKID_INTRA_AT_MEETINGS): the meeting that sends the pose batches is the
+# natural one (coop_node's fusion_complete: a new robot joined, or a new proximity episode + motion), not the scheduled
+# gather; one batch per pair per episode, sender and receiver both check. An accepted registration alone sends nothing.
+case "${SKID_INTRA_NATURAL:=off}" in
+  on|off) export SKID_INTRA_NATURAL ;;
+  *) echo 'SKID_INTRA_NATURAL must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_INTRA_AT_MEETINGS:=on}" in
   on|off) export SKID_INTRA_AT_MEETINGS ;;

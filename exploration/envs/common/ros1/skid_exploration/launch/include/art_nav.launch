@@ -17,6 +17,9 @@
 -->
 <launch>
   <arg name="robot"/>
+  <!-- max_speed (m/s, SKID_R<n>_MAX_SPEED; empty = the platform's values): the caller's speed for this robot, kept
+       consistent with the local planner / path follower that robot.launch sets from the same argument. -->
+  <arg name="max_speed" default=""/>
   <arg name="platform"/>                      <!-- anymal_c (what ART is made for) | scout | husky -->
   <arg name="planner"/>                       <!-- exploration layer: tare | gbplanner | cute -->
   <arg name="log_dir"/>
@@ -80,6 +83,7 @@
     <rosparam command="load" file="$(find art_planner_ros)/config/params.yaml"/>
     <rosparam command="load" file="$(arg config_folder)/art_planner.yaml"/>
     <rosparam command="load" file="$(arg config_folder)/$(arg platform)/art_planner.yaml"/>
+    <param unless="$(eval str(arg('max_speed')) == '')" name="objectives/custom_path_length/max_lon_vel" type="double" value="$(arg max_speed)"/>
     <param unless="$(eval str(arg('slope_cross_deg')) == '')" name="planner/slope/max_cross_deg" type="double" value="$(arg slope_cross_deg)"/>
     <param unless="$(eval str(arg('slope_along_deg')) == '')" name="planner/slope/max_along_deg" type="double" value="$(arg slope_along_deg)"/>
     <param unless="$(eval str(arg('slope_fit_radius_m')) == '')" name="planner/slope/fit_radius_m" type="double" value="$(arg slope_fit_radius_m)"/>
