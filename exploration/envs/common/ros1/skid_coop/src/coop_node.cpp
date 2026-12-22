@@ -166,6 +166,7 @@ public:
         if (P_.meet_mode != "off" && P_.meet_mode != "periodic" && P_.meet_mode != "opportunistic")
             throw std::runtime_error("coop_node: ~meet_mode must be off, periodic, or opportunistic, not " + P_.meet_mode);
         P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
+        P_.idle_gap = pn_.param("idle_gap", false);      // SKID_COOP_IDLE_GAP (default off)
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
         P_.unreachable_giveback = pn_.param("unreachable_giveback", false);
@@ -282,6 +283,7 @@ public:
                          ",\"air_band_top_m\":" + num(P_.air_band_top_m) +
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
                          ",\"idle_round\":" + (P_.idle_round ? "true" : "false") +
+                         ",\"idle_gap\":" + (P_.idle_gap ? "true" : "false") +
                          ",\"unreachable_giveback\":" + (P_.unreachable_giveback ? "true" : "false") +
                          ",\"unreachable_k\":" + std::to_string(P_.unreachable_k) + ",\"unreachable_no_path_s\":" +
                          num(P_.unreachable_no_path_s) + ",\"unreachable_margin_m\":" + num(P_.unreachable_margin_m) +

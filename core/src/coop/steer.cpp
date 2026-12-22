@@ -447,7 +447,8 @@ bool IdleRound::due(double now, bool assigned, std::size_t map_size, double last
     if (now - idle_since_ < 2 * P_.start_after_s) return false;   // the steer's no_region time
     if (map_size <= map_at_round_ && !(refill && now - last_fired_ >= P_.meet_refill_period_s))
         return false;                                              // nothing new to bid on (R3: or the period)
-    if (now - last_fired_ < P_.start_after_s || since_round < P_.start_after_s) return false;  // rate limit
+    const double gap = P_.idle_gap ? std::max(P_.start_after_s, P_.auction_min_gap_s) : P_.start_after_s;
+    if (now - last_fired_ < gap || since_round < gap) return false;  // rate limit
     last_fired_ = now;
     return true;
 }

@@ -726,6 +726,39 @@ TEST(CoopIdleRound, GrownMapGivesOneRoundNoGrowthNoneAndTheRateLimitHolds)
     EXPECT_GE(fired, 1);
 }
 
+TEST(CoopIdleRound, IdleGapKeepsTheAuctionGapFromAnyRoundAndFromTheLastIdleRound)
+{
+    Params P = meetParams();
+    P.idle_round = true;
+    P.auction_min_gap_s = 60;
+    const double inf = -std::numeric_limits<double>::infinity();
+    auto count = [&](bool gap) {   // a robot idle for 300 s whose map grows all the time; rounds restart the clock
+        Params Q = P;
+        Q.idle_gap = gap;
+        IdleRound g(Q);
+        g.roundStarted(0, 100);
+        std::vector<double> at;
+        for (double t = 0; t < 300; t += 0.5)
+            if (g.due(t, false, 100 + int(4 * t), inf)) { at.push_back(t); g.roundStarted(t, 100 + int(4 * t)); }
+        return at;
+    };
+    const auto off = count(false), on = count(true);
+    EXPECT_GE(off.size(), 40u) << "switch off: one per start_after_s, as before";
+    ASSERT_GE(on.size(), 3u);
+    EXPECT_LE(on.size(), 5u);
+    EXPECT_GE(on.front(), 60.0) << "not within the gap of the round at 0";
+    for (std::size_t i = 1; i < on.size(); ++i) EXPECT_GE(on[i] - on[i - 1], 60.0);
+    // a teammate's round at 100 s also restarts the gap
+    Params Q = P;
+    Q.idle_gap = true;
+    IdleRound g(Q);
+    g.roundStarted(100, 100);
+    int fired = 0;
+    for (double t = 100; t < 159.9; t += 0.5) fired += g.due(t, false, 100 + int(4 * t), inf);
+    EXPECT_EQ(fired, 0);
+    EXPECT_TRUE(g.due(160.5, false, 5000, inf));
+}
+
 TEST(CoopIdleRound, AssignedOrNotYetIdleLongEnoughOrOffNeverFires)
 {
     Params P = meetParams();

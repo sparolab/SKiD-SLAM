@@ -325,6 +325,7 @@
 #   passes through until then; 30 s without agreement takes the newest window and logs it. off: HF's first state.
 # SKID_HF_ANCHOR_LEVEL=on|off  (default off; needs SKID_HF_ANCHOR_SETTLE_S > 0) the anchor's roll/pitch come from the
 #   still-IMU gravity in FAST-LIO's frame, only yaw and position from the window (HF's world is gravity-aligned).
+# SKID_COOP_IDLE_GAP=on|off  (default off) idle rounds (SKID_COOP_IDLE_ROUND) also keep SKID_COOP_AUCTION_MIN_GAP_S.
 # SKID_COOP_FREE_LOCAL=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot exploring freely that follows a
 #   round it did not start bids only on regions within 10 m of itself (pinned, so no teammate drives into them) and does
 #   not travel; farther regions are left to the robots that will travel. A round it starts itself is bid on as before.
@@ -559,7 +560,7 @@ case "${SKID_MEET:=off}" in
   *) echo 'SKID_MEET must be off, periodic, or opportunistic.' >&2; exit 2 ;;
 esac
 # meeting rules R1-R4 (on|off, default off; need SKID_MEET=periodic)
-for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE SKID_COOP_RELEASE_ON_ARRIVAL SKID_COOP_KEEP_TARGET SKID_COOP_FREE_LOCAL; do
+for v in SKID_COOP_IDLE_GAP SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE SKID_COOP_RELEASE_ON_ARRIVAL SKID_COOP_KEEP_TARGET SKID_COOP_FREE_LOCAL; do
   val="${!v:-off}"
   case "$val" in
     off) export "$v=off" ;;
