@@ -52,11 +52,9 @@ def load_profile(scene, environment=None):
         raise ValueError("A reduced robot roster requires independent exploration")
     profile["SKID_ROBOT_COUNT"] = count
     if independent:
-        for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS", "SKID_COMPARE_LOCAL_GRAPH"):
+        for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS"):
             if environment.get(flag, "false").lower() == "true":
                 raise ValueError(flag + " conflicts with independent exploration")
-        with (CONFIG / "rssi_independent.yaml").open() as stream:
-            profile.update(yaml.safe_load(stream))
     layout = environment.get("SKID_START_LAYOUT", "default")
     if layout == "far" and scene == "large_mine" and independent:
         with (CONFIG / "scenes" / "large_mine_far.yaml").open() as stream:
@@ -81,7 +79,6 @@ def load_profile(scene, environment=None):
             raise ValueError("%s=%s; expected one of %s" % (key, value, backends))
     # Only the spinning OS1 has a drop-in GPU plugin. Livox keeps its CSV rays.
     profile.setdefault("SKID_OS1_GPU", True)
-    profile.setdefault("SKID_SUBMAP_CROP_XY_M", 0.0)
     rf_model = environment.get("SKID_RF_MODEL", profile["SKID_RF_MODEL"])
     if rf_model != "distance_only":
         raise ValueError("SKID_RF_MODEL=%s conflicts with distance-only scene RF. "
@@ -118,7 +115,7 @@ def load_profile(scene, environment=None):
             if key not in environment:
                 planner = "tare"
             elif planner != "gbplanner" or environment.get("SKID_DRONE_MODE", "planar") != "aerial":
-                raise ValueError("%s=%s: robot%d is a drone. A drone runs tare, or gbplanner (GBPlanner 3 in its "
+                raise ValueError("%s=%s: robot%d is a drone. A drone runs gbplanner (GBPlanner 3 in its "
                                  "aerial mode) together with SKID_DRONE_MODE=aerial" % (key, planner, index))
         if planner != "tare" and index <= count:
             if platform not in ("scout", "husky", "anymal_c", "drone"):
@@ -133,11 +130,21 @@ def load_profile(scene, environment=None):
             # With SKID_MUITARE_PREMERGE=ours the planner drives the robot only before the merge; TARE runs beside it
             # for M-TARE's handoff (include/robot.launch, premerge_shadow_tare).
             shadow_tare = environment.get("SKID_MUITARE_PREMERGE", "") == "ours" and not independent
-            for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS", "SKID_COMPARE_LOCAL_GRAPH"):
+            for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS"):
                 if shadow_tare and flag == "SKID_MTARE_COOPERATIVE":
                     continue
                 if environment.get(flag, "false").lower() == "true":
                     raise ValueError("%s needs TARE on every ground robot; robot%d runs %s" % (flag, index, planner))
+        # No TARE in this tree (include/robot.launch starts GBPlanner 3 / CUTE only): a launched robot left on
+        # "tare", which is also what an unset variable means, would have no exploration planner at all.
+        solo = environment.get("SKID_SOLO", "")
+        if planner == "tare" and index <= count and solo in ("", "robot%d" % index):
+            if platform == "drone":
+                raise ValueError("robot%d (drone) has no exploration planner: set %s=gbplanner together with "
+                                 "SKID_DRONE_MODE=aerial (SKID_PLANNER does not apply to a drone; this tree has no "
+                                 "TARE planner)" % (index, key))
+            raise ValueError("robot%d (%s) has no exploration planner: set %s or SKID_PLANNER to gbplanner or cute "
+                             "(unset means tare, and this tree has no TARE planner)" % (index, platform, key))
         profile[key] = planner
     profile["SKID_PLANNER"] = fleet_planner
     # Navigation layer of each ground robot: the AEDE local planner (default) or ART Planner (art). Separate
@@ -172,17 +179,18 @@ def load_profile(scene, environment=None):
         raise ValueError("SKID_AFFINITY=%s conflicts with platforms %s; required %s. "
                          "Unset SKID_AFFINITY to select it from the fleet." % (requested, platforms, affinity))
     profile["SKID_AFFINITY"] = affinity
-    return profile, scene_path, fleet_path
+    return profile
 
 
 def main():
-    profile, scene_path, fleet_path = load_profile(sys.argv[1] if len(sys.argv) > 1 else "campus")
+    try:
+        profile = load_profile(sys.argv[1] if len(sys.argv) > 1 else "campus")
+    except ValueError as error:   # a setting that cannot run: one line, not a traceback
+        sys.exit("load_scene_profile: %s" % error)
     for key, value in profile.items():
         if key not in os.environ:
             value = ("true" if value else "false") if isinstance(value, bool) else str(value)
             print("export %s=%s" % (key, shlex.quote(value)))
-    print("export SKID_SCENE_PROFILE=%s" % shlex.quote(str(scene_path)))
-    print("export SKID_FLEET_PROFILE=%s" % shlex.quote(str(fleet_path)))
 
 
 if __name__ == "__main__":

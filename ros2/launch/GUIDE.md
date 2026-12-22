@@ -27,6 +27,7 @@ ros2 launch skid_slam run.launch.py config:=majang rviz:=false \
 
 | Argument | Default | Description |
 | --- | --- | --- |
+| `mode` | `mapping` | `mapping` only. `exploration` (SKiD-SLAM++) is ROS 1 only for now: the launch stops with that message |
 | `config` | `majang` | Dataset config in [`config/params/`](../config/params): `majang`, `planetary_analog` |
 | `rviz` | `true` | Open RViz |
 | `use_sim_time` | `true` | Use the bag clock |

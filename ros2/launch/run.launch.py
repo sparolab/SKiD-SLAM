@@ -3,18 +3,32 @@
   ros2 launch skid_slam run.launch.py config:=majang rviz:=true
   ros2 launch skid_slam run.launch.py fusion:=false   # without skid_slam_mapFusion
   ros2 launch skid_slam run.launch.py frontend:=fastlio fastlio_params:=<fast_lio.yaml> solid_config:=<solid.yaml>
+
+mode:=mapping (default) is all of the above. mode:=exploration (SKiD-SLAM++) exists in ROS 1 only for now
+(roslaunch skid_slam run.launch mode:=exploration); here it stops with that message before anything starts.
 """
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 
 PROJECT = 'skid_slam'
+
+
+def check_mode(context):
+    """First action of the launch: any mode but mapping ends it here, with one line and a non-zero exit code."""
+    mode = LaunchConfiguration('mode').perform(context)
+    if mode == 'exploration':
+        raise RuntimeError('mode:=exploration: exploration is ROS 1 only for now '
+                           '(roslaunch skid_slam run.launch mode:=exploration config:=campus)')
+    if mode != 'mapping':
+        raise RuntimeError('unknown mode:=%s (use mode:=mapping; mode:=exploration is ROS 1 only for now)' % mode)
+    return []
 
 
 def generate_launch_description():
@@ -25,6 +39,9 @@ def generate_launch_description():
     robots = [LaunchConfiguration('robot0'), LaunchConfiguration('robot1'), LaunchConfiguration('robot2')]
 
     ld = LaunchDescription([
+        # mapping (default) | exploration (ROS 1 only for now)
+        DeclareLaunchArgument('mode', default_value='mapping', description='mapping | exploration (ROS 1 only)'),
+        OpaqueFunction(function=check_mode),
         # Dataset config: one of config/params/*.yaml (majang, planetary_analog)
         DeclareLaunchArgument('config', default_value='majang'),
         DeclareLaunchArgument('params', default_value=PathJoinSubstitution(

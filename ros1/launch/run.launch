@@ -1,8 +1,16 @@
 <launch>
+    <!-- One entry point:
+           mode:=mapping      (default) SKiD-SLAM on three robots' LiDAR/IMU topics, e.g. a bag
+           mode:=exploration  SKiD-SLAM++ exploration in Gazebo (ROS 1, inside the sspp-explore:noetic image);
+                              args: config (run profile exploration/configs/<config>.env, e.g. campus), stop, seed,
+                              output_dir, rerun, rviz. Everything else is in the profile. See launch/GUIDE.md. -->
+    <arg name="mode" default="mapping"/>
+
     <!-- Dataset config: one of config/params/*.yaml (majang, planetary_analog) -->
     <arg name="config" default="majang"/>
     <arg name="params" default="$(find skid_slam)/config/params/$(arg config).yaml"/>
-    <arg name="rviz"   default="true"/>
+    <!-- RViz: on by default in mapping; exploration is headless (rviz:=true there only prints a note) -->
+    <arg name="rviz"   default="$(eval 'true' if mode == 'mapping' else 'false')"/>
     <arg name="use_sim_time" default="true"/>
 
     <!-- Results (written on shutdown to <save_dir>/<robot>/) -->
@@ -17,27 +25,48 @@
     <arg name="robot1" default="jackal1"/>
     <arg name="robot2" default="jackal2"/>
 
-    <param name="/use_sim_time" value="$(arg use_sim_time)"/>
-    <rosparam file="$(arg params)" command="load"/>
-    <param name="/mapfusion/robot_initial" value="$(arg robot0)"/>
-    <param name="/skid_slam/saveMap"       value="$(arg save_map)"/>
-    <param name="/skid_slam/savePoses"     value="$(arg save_poses)"/>
-    <param name="/skid_slam/saveScans"     value="$(arg save_scans)"/>
-    <param name="/skid_slam/saveWholeMap"  value="$(arg save_whole_map)"/>
-    <param name="/skid_slam/saveDirectory" value="$(arg save_dir)"/>
+    <!-- Mapping: nodes and parameters exactly as before the mode argument existed -->
+    <group if="$(eval mode == 'mapping')">
+        <param name="/use_sim_time" value="$(arg use_sim_time)"/>
+        <rosparam file="$(arg params)" command="load"/>
+        <param name="/mapfusion/robot_initial" value="$(arg robot0)"/>
+        <param name="/skid_slam/saveMap"       value="$(arg save_map)"/>
+        <param name="/skid_slam/savePoses"     value="$(arg save_poses)"/>
+        <param name="/skid_slam/saveScans"     value="$(arg save_scans)"/>
+        <param name="/skid_slam/saveWholeMap"  value="$(arg save_whole_map)"/>
+        <param name="/skid_slam/saveDirectory" value="$(arg save_dir)"/>
 
-    <include file="$(find skid_slam)/launch/include/robot.launch">
-        <arg name="robot" value="$(arg robot0)"/>
-        <arg name="peers" value="[$(arg robot1), $(arg robot2)]"/>
-    </include>
-    <include file="$(find skid_slam)/launch/include/robot.launch">
-        <arg name="robot" value="$(arg robot1)"/>
-        <arg name="peers" value="[$(arg robot0), $(arg robot2)]"/>
-    </include>
-    <include file="$(find skid_slam)/launch/include/robot.launch">
-        <arg name="robot" value="$(arg robot2)"/>
-        <arg name="peers" value="[$(arg robot0), $(arg robot1)]"/>
-    </include>
+        <include file="$(find skid_slam)/launch/include/robot.launch">
+            <arg name="robot" value="$(arg robot0)"/>
+            <arg name="peers" value="[$(arg robot1), $(arg robot2)]"/>
+        </include>
+        <include file="$(find skid_slam)/launch/include/robot.launch">
+            <arg name="robot" value="$(arg robot1)"/>
+            <arg name="peers" value="[$(arg robot0), $(arg robot2)]"/>
+        </include>
+        <include file="$(find skid_slam)/launch/include/robot.launch">
+            <arg name="robot" value="$(arg robot2)"/>
+            <arg name="peers" value="[$(arg robot0), $(arg robot1)]"/>
+        </include>
 
-    <node if="$(arg rviz)" pkg="rviz" type="rviz" name="skid_slam_rviz" args="-d $(find skid_slam)/config/rviz/skid_slam.rviz"/>
+        <node if="$(arg rviz)" pkg="rviz" type="rviz" name="skid_slam_rviz" args="-d $(find skid_slam)/config/rviz/skid_slam.rviz"/>
+    </group>
+
+    <!-- Exploration (SKiD-SLAM++): none of the mapping parameters above are loaded. scripts/run_mode.py checks the
+         installation, then starts exploration/scripts/run_run13.sh on this roslaunch's master and stops it on Ctrl-C. -->
+    <arg name="stop"       default="1700" doc="exploration: stop at this simulated time, s"/>
+    <arg name="seed"       default=""     doc="exploration: Gazebo seed (empty = run_scene.sh's default, 103)"/>
+    <arg name="rerun"      default=""     doc="exploration: true|false, record the run for the Rerun viewer (empty = the profile, true for campus)"/>
+    <arg name="output_dir" default=""     doc="exploration: run directories go here (empty = the SKID_OUTPUTS variable, else /sspp_outputs)"/>
+    <arg name="exploration_dir" default="" doc="exploration: the repository's exploration/ folder (empty = next to this package)"/>
+    <group if="$(eval mode == 'exploration')">
+        <node pkg="skid_slam" type="run_mode.py" name="skid_exploration" required="true" output="screen"
+              args="exploration --config=$(arg config) --stop=$(arg stop) --seed=$(arg seed) --output=$(arg output_dir) --rviz=$(arg rviz) --rerun=$(arg rerun) --exploration-dir=$(arg exploration_dir)"/>
+    </group>
+
+    <!-- Anything else: one line naming the valid modes, then roslaunch stops -->
+    <group unless="$(eval mode in ('mapping', 'exploration'))">
+        <node pkg="skid_slam" type="run_mode.py" name="skid_unknown_mode" required="true" output="screen"
+              args="invalid $(arg mode)"/>
+    </group>
 </launch>

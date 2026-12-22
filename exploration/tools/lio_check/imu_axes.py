@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0,"/home/hogyun2/research_ws/SKiD-SLAMpp/wt_m3h/exploration/tools/lio_check")
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from lio_common import *
 bag,r=sys.argv[1:3]

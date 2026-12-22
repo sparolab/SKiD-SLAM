@@ -18,6 +18,7 @@ roslaunch skid_slam run.launch config:=majang rviz:=false \
 
 | Argument | Default | Description |
 | --- | --- | --- |
+| `mode` | `mapping` | `mapping`, or `exploration` (SKiD-SLAM++ in Gazebo, see [Modes](#modes)) |
 | `config` | `majang` | Dataset config in [`config/params/`](../config/params): `majang`, `planetary_analog` |
 | `rviz` | `true` | Open RViz |
 | `use_sim_time` | `true` | Use the bag clock |
@@ -27,6 +28,39 @@ roslaunch skid_slam run.launch config:=majang rviz:=false \
 | `save_whole_map` | `false` | Raw scans stacked at the global poses |
 | `save_scans` | `false` | Raw keyframe scans in the body frame |
 | `save_dir` | `/tmp/skid_slam` | Output directory |
+
+## Modes
+
+`mode:=mapping` (default) is everything above. `mode:=exploration` starts SKiD-SLAM++ exploration instead
+(Gazebo campus, three robots; inside the `skid-slam:exploration` image, `bash docker/run.sh --exploration`):
+
+```bash
+roslaunch skid_slam run.launch mode:=exploration config:=campus
+roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=7 output_dir:=/sspp_outputs/try1
+```
+
+| Argument | Default | Description (exploration) |
+| --- | --- | --- |
+| `config` | `majang` (pass `campus`) | Run profile [`exploration/configs/<config>.env`](../../exploration/configs): every `SKID_*` setting of the run |
+| `stop` | `1700` | Stop at this simulated time, s |
+| `seed` | empty | Gazebo seed (empty: `run_scene.sh`'s default, 103) |
+| `output_dir` | empty | Where `anchor_run_XXXXXX/` goes (empty: `$SKID_OUTPUTS`, else `/sspp_outputs`) |
+| `rerun` | empty | `true` / `false`: record `<run directory>/skid.rrd` for the Rerun viewer (empty: the profile's setting, `true` for `campus`) |
+| `rviz` | `false` | The run is headless; `rviz:=true` prints a note and the run continues without RViz |
+| `exploration_dir` | empty | The repository's `exploration/` folder, when it is not next to this package |
+
+None of the mapping parameters (`config/params/*.yaml`, `/use_sim_time`, the save switches) are loaded in this mode.
+[`scripts/run_mode.py`](../scripts/run_mode.py) checks the installation and that the ROS master is fresh (only this
+`roslaunch`'s own parameters and `/rosout`), then runs `exploration/scripts/run_run13.sh` on this `roslaunch`'s master:
+`rostopic`, RViz or Rerun started beside it see the run. A profile's `NAME?=VALUE` settings can be overridden from
+the environment (`SKID_RERUN=false roslaunch ...`); the others are fixed by the profile.
+
+Ctrl-C stops the run through its own cleanup (logs are closed, `exit_reason.txt` is written) and stops nothing
+else. The cleanup can take longer than roslaunch's 15 s patience; it then finishes by itself after `roslaunch` has
+returned. To keep `roslaunch` in the foreground until it is done: `roslaunch --sigint-timeout 60 skid_slam run.launch ...`.
+
+Any other `mode` prints one line naming the valid modes and stops; the line is repeated after roslaunch's own
+shutdown messages, so it is the last thing on the screen (roslaunch itself still returns 0).
 
 ## Outputs
 

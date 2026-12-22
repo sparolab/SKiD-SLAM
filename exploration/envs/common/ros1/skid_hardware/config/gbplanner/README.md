@@ -59,7 +59,7 @@ them. The two variants of a platform differ in `cute_enable` only. The behaviour
 | `PlanningParams/global_frame_id`, voxblox `world_frame`, PCI `world_frame_id` | world | `<robot>/map` |
 | `PlanningParams/cute_travel_map_topic` | /travel_map | `/<robot>/gbplanner/travel_map` |
 | `BoundedSpaceParams/Global` | +-1000, +-1000, +-30 m | Campus +-460, +-460, +-65 m; Large Mine +-335, +-335, +-20 m; other scenes unchanged (`SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z`) |
-| voxblox `update_mesh_every_n_sec` | 0.5 | 0 unless RViz runs (`SKID_RVIZ=true`); the mesh is only drawn |
+| voxblox `update_mesh_every_n_sec` | 0.5 | 0 (the planner launch's `visualize` argument is false: runs are headless); the mesh is only drawn |
 | height mapping topics and frames | /velodyne_points, base_link, odom | `/<robot>/fastlio/points`, `<robot>/base_link`, `<robot>/map` |
 
 The Global box is centred on the robot's start in its own frame, whose position and heading in the scene the

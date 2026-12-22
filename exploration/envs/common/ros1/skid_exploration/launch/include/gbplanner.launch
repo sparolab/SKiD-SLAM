@@ -35,7 +35,7 @@
   <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'large_mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
   <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', {'campus': 65.0, 'large_mine': 20.0}.get(arg('scenario'), 30.0))))"/>
   <!-- voxblox mesh (RViz only): off in headless runs. -->
-  <arg name="visualize" default="$(optenv SKID_RVIZ false)"/>
+  <arg name="visualize" default="false"/>
   <!-- false: start planning without waiting for the fleet controller's start_exploration. -->
   <arg name="wait_for_start" default="$(optenv SKID_GB_WAIT_FOR_START true)"/>
   <!-- The start signal the bridge waits for (robot.launch: after the ANYmal's look-around, SKID_ANYMAL_START_LOOK_AROUND). -->

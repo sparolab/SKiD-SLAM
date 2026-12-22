@@ -33,8 +33,11 @@ left=$(sed '/^# >>> removed names/,/^# <<< removed names/d' "$H/run_scene.sh" | 
 [ -z "$left" ] || { echo "FAIL: run_scene.sh still uses: $left"; fail=1; }
 left=$(grep -n 'SKID_HF_[A-Z]\|=fastlio_hf\|:-fastlio_hf' "$H/run_run13.sh" | grep -v '^[0-9]*:#')
 [ -z "$left" ] || { echo "FAIL: run_run13.sh still uses: $left"; fail=1; }
-grep -q 'SKID_R2_LIO_BACKEND=${SKID_R2_LIO_BACKEND:-fastlio} ' "$H/run_run13.sh" && echo "ok: run_run13 robot2 default fastlio" ||
-  { echo "FAIL: run_run13.sh robot2 default is not fastlio"; fail=1; }
+# run_run13.sh takes its settings from the run profile: robot2's default is there
+grep -qx 'SKID_R2_LIO_BACKEND?=fastlio' "$H/../configs/campus.env" && echo "ok: campus.env robot2 default fastlio" ||
+  { echo "FAIL: configs/campus.env robot2 default is not fastlio"; fail=1; }
+left=$(grep -n 'SKID_HF_[A-Z]\|fastlio_hf' "$H/../configs/"*.env | grep -v ':#')
+[ -z "$left" ] && echo "ok: no removed name left in configs/*.env" || { echo "FAIL: left in configs: $left"; fail=1; }
 python3 - "$H/../envs/common/ros1/skid_exploration/scripts" <<'PY' || fail=1
 import sys
 sys.dont_write_bytecode = True
@@ -43,13 +46,13 @@ import load_scene_profile as p
 bad = 0
 for env in ({"SKID_R2_LIO_BACKEND": "fastlio_hf"}, {"SKID_LIO_BACKEND": "fastlio_hf"}, {"SKID_R3_LIO_BACKEND": "fastlio_hf"}):
     try:
-        p.load_profile("campus", env)
+        p.load_profile("campus", dict(env, SKID_PLANNER="gbplanner", SKID_R3_PLANNER="gbplanner", SKID_DRONE_MODE="aerial"))
         print("FAIL: load_scene_profile accepted %s" % env); bad = 1
     except ValueError as e:
         ok = "removed 2026-12-22 (Holistic Fusion); use fastlio" in str(e)
         print("%s: load_scene_profile %s -> %s" % ("ok" if ok else "FAIL", env, e)); bad |= not ok
 for env in ({}, {"SKID_LIO_BACKEND": "fastlio", "SKID_R3_LIO_BACKEND": "kissimu"}):
-    p.load_profile("campus", env)
+    p.load_profile("campus", dict(env, SKID_PLANNER="gbplanner", SKID_R3_PLANNER="gbplanner", SKID_DRONE_MODE="aerial"))  # this tree has no TARE planner to default to
     print("ok: load_scene_profile %s" % env)
 sys.exit(bad)
 PY

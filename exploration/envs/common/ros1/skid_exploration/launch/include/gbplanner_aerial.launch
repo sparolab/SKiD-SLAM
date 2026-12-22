@@ -37,7 +37,7 @@
   <arg name="z_min" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MIN', {'campus': -6.0, 'large_mine': -20.0}.get(arg('scenario'), -10.0))))"/>
   <arg name="z_max" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MAX', {'campus': 8.0, 'large_mine': 20.0}.get(arg('scenario'), 10.0))))"/>
   <!-- voxblox mesh (RViz only): off in headless runs. -->
-  <arg name="visualize" default="$(optenv SKID_RVIZ false)"/>
+  <arg name="visualize" default="false"/>
   <!-- false: start planning without waiting for the fleet controller's start_exploration. -->
   <arg name="wait_for_start" default="$(optenv SKID_GB_WAIT_FOR_START true)"/>
   <!-- RSSI guidance inside the planner, arrival and hold at the anchor (SKID_RSSI_GBPLANNER=true, as for a ground

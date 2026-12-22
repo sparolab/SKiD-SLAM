@@ -54,6 +54,55 @@ def master_ready(uri):
         return False
 
 
+# What a master holds when nothing but a roslaunch (or roscore) has used it.
+FRESH_PARAMS = ('/run_id', '/rosdistro', '/rosversion', '/roslaunch')
+FRESH_NODES = ('/rosout',)
+
+
+def under(name, roots):
+    return any(name == root or name.startswith(root.rstrip('/') + '/') for root in roots)
+
+
+def check_fresh_master(uri, allow=()):
+    """Refuse a master that an earlier run or other nodes have used.
+
+    Accepted: roslaunch's own parameters, /rosout, the names in `allow` (and everything below them), and nodes
+    that only subscribe (viewers such as `rostopic echo`). Refused: any other parameter (e.g. /use_sim_time,
+    /robot1/..., /gazebo/...) and any other node that publishes or offers a service.
+    """
+    caller = '/scene_runner_startup_check'
+    try:
+        with xmlrpc.client.ServerProxy(uri, transport=ShortTransport()) as master:
+            code, message, names = master.getParamNames(caller)
+            if code != 1:
+                raise RuntimeError('ROS master at %s: %s' % (uri, message))
+            code, message, state = master.getSystemState(caller)
+            if code != 1:
+                raise RuntimeError('ROS master at %s: %s' % (uri, message))
+    except (OSError, xmlrpc.client.Error) as exc:
+        raise RuntimeError('No ROS master answers at %s (%s). Nothing was started.' % (uri, exc)) from exc
+    params = sorted(n for n in names if not under(n, FRESH_PARAMS + tuple(allow)))
+    publishers, _subscribers, services = state
+    # Every node publishes /rosout and offers its two logger services: those do not make a viewer a publisher.
+    used = [(name, users) for name, users in publishers if name != '/rosout'] + \
+           [(name, users) for name, users in services
+            if not name.endswith(('/get_loggers', '/set_logger_level'))]
+    nodes = sorted({node for _name, users in used for node in users
+                    if not under(node, FRESH_NODES + tuple(allow))})
+    if params or nodes:
+        def some(items):
+            return ', '.join(items[:6]) + (' ... (%d in all)' % len(items) if len(items) > 6 else '')
+        found = []
+        if params:
+            found.append('parameters ' + some(params))
+        if nodes:
+            found.append('nodes ' + some(nodes))
+        raise RuntimeError('The ROS master at %s is not fresh: %s. An exploration run needs a master that nothing '
+                           'else has used (leftovers of an earlier run would mix with this one). Stop those nodes '
+                           'and restart the master (the roslaunch or roscore that owns it). Nothing was started '
+                           'or stopped.' % (uri, '; '.join(found)))
+
+
 def simulation_time_ready(uri):
     try:
         with xmlrpc.client.ServerProxy(uri, transport=ShortTransport()) as master:
@@ -136,6 +185,9 @@ def main():
     commands.add_parser('display')
     master = commands.add_parser('master')
     master.add_argument('uri')
+    fresh = commands.add_parser('fresh-master')
+    fresh.add_argument('uri')
+    fresh.add_argument('allow', nargs='*')
     sim_time = commands.add_parser('sim-time')
     sim_time.add_argument('uri')
     stop = commands.add_parser('stop')
@@ -148,6 +200,8 @@ def main():
         return 0 if display_ready() else 1
     elif args.command == 'master':
         return 0 if master_ready(args.uri) else 1
+    elif args.command == 'fresh-master':
+        check_fresh_master(args.uri, args.allow)
     elif args.command == 'sim-time':
         return 0 if simulation_time_ready(args.uri) else 1
     else:

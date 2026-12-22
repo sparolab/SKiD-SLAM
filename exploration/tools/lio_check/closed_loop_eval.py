@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Closed-loop LIO evaluation of one run folder, offline, SE(3) in the LiDAR frame (GT is never a stack input).
 
-usage: closed_loop_eval.py RUN_DIR [--out DIR] [--eval-tools <wt_eval>/core/tools/replay]
+usage: closed_loop_eval.py RUN_DIR [--out DIR] [--eval-tools DIR_WITH_eval_frames.py]
 
 Inputs: RUN_DIR/gt_lio_diag.jsonl (2 Hz: Gazebo model pose "gt" + the stack's odometry "lio" = /<r>/state_estimation),
 RUN_DIR/skid_merge/{events,fusion}_<r>.jsonl, scene_profile_env.txt (platform -> LiDAR mount, eval_frames.py).
@@ -24,10 +24,14 @@ import numpy as np
 
 ap = argparse.ArgumentParser()
 ap.add_argument("run"); ap.add_argument("--out")
-ap.add_argument("--eval-tools", default="/home/hogyun2/research_ws/SKiD-SLAMpp/wt_eval/core/tools/replay")
+# eval_frames.py: by default core/tools/replay of this repository (relative to this file); another checkout with --eval-tools.
+ap.add_argument("--eval-tools", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "tools", "replay"))
 a = ap.parse_args()
 sys.path.insert(0, a.eval_tools)
-import eval_frames as ef  # noqa: E402
+try:
+    import eval_frames as ef  # noqa: E402
+except ImportError:
+    sys.exit("eval_frames.py is not in %s: give its folder with --eval-tools" % os.path.normpath(a.eval_tools))
 
 RUN = a.run; OUT = a.out or os.path.join(RUN, "lio_eval"); os.makedirs(OUT, exist_ok=True)
 ROBOTS = ("robot1", "robot2", "robot3")

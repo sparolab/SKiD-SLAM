@@ -11,7 +11,7 @@ drone + aerial GBPlanner 3), each robot with its own SKiD-SLAM map fusion and no
 # a second run changes nothing
 exploration/scripts/setup.sh --env campus-ros1
 # image (Gazebo, the fleet's build dependencies, GTSAM 4.0)
-docker build -f exploration/docker/Dockerfile.noetic -t sspp-explore:noetic exploration/docker
+docker build --target base -f exploration/docker/Dockerfile.noetic -t sspp-explore:noetic exploration/docker
 # container: the repository at the same path (git worktrees and submodules keep working), workspace inside
 docker run -d --name sspp-explore-dev --init --net=host -v "$PWD:$PWD" sspp-explore:noetic
 docker exec sspp-explore-dev bash -c "SSPP_FETCH_ASSETS=0 SSPP_WS=/sspp_ws $PWD/exploration/scripts/setup.sh --env campus-ros1 && \

@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""The non-mapping modes of `roslaunch skid_slam run.launch mode:=...` (a required node of that launch).
+
+  run_mode.py invalid <mode>      print one line naming the valid modes, exit 2
+  run_mode.py exploration ...     SKiD-SLAM++ exploration on the caller's ROS master: checks, then
+                                  exploration/scripts/run_run13.sh -> run_scene.sh in its own session; SIGINT /
+                                  SIGTERM / SIGHUP are forwarded to it and its cleanup is awaited.
+
+Standard library only (no rospy, no exploration package): a mapping-only build of skid_slam needs nothing else.
+The exploration stack itself (its catkin workspace, KISS-IMU, Holistic Fusion, tbai) is looked for at run time,
+and a missing part is reported in one line with its setup command.
+"""
+import argparse
+import os
+import signal
+import subprocess
+import sys
+import time
+import urllib.parse
+import xmlrpc.client
+
+MODES = ('mapping', 'exploration')
+TAG = 'skid_slam run.launch'
+
+
+def last_word(line):
+    """Print `line` once more after the roslaunch that started this node has finished.
+
+    roslaunch prints its own shutdown lines after a required node exits, which pushes the reason out of sight.
+    A detached child waits for roslaunch (this process's parent) to end, at most 60 s, then writes the line to
+    the same terminal, so the reason is the last thing on the screen. Not under roslaunch: nothing to do.
+    """
+    launcher = os.getppid()
+    try:
+        with open('/proc/%d/cmdline' % launcher, 'rb') as f:
+            if b'roslaunch' not in f.read():
+                return
+    except OSError:
+        return
+    if os.fork():
+        return
+    try:
+        os.setsid()
+        for _ in range(600):
+            try:
+                os.kill(launcher, 0)
+            except OSError:
+                break
+            time.sleep(0.1)
+        time.sleep(0.2)
+        sys.stderr.write('\n%s\n' % line)
+        sys.stderr.flush()
+    finally:
+        os._exit(0)
+
+
+def fail(message, code=2):
+    line = '%s: %s' % (TAG, message)
+    print(line, file=sys.stderr, flush=True)
+    last_word(line)
+    sys.exit(code)
+
+
+def note(message):
+    print('%s: %s' % (TAG, message), flush=True)
+
+
+def exploration_dir(given):
+    """exploration/ of the repository this file belongs to (the package is ros1/, linked into the workspace)."""
+    path = given or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
+                                 'exploration')
+    if not os.path.isfile(os.path.join(path, 'scripts', 'run_run13.sh')):
+        fail('mode:=exploration: no exploration stack at %s (branch without exploration/, or an installed copy of '
+             'skid_slam). Use the SKiD-SLAM repository on its exploration branch, or pass '
+             'exploration_dir:=<repository>/exploration' % path)
+    return path
+
+
+def master_port():
+    uri = os.environ.get('ROS_MASTER_URI', '')
+    try:
+        port = urllib.parse.urlparse(uri).port
+    except ValueError:
+        port = None
+    if not port:
+        fail('mode:=exploration: no port in ROS_MASTER_URI=%r' % uri)
+    # run_scene.sh talks to 127.0.0.1: the master must be the one on this machine, on that port.
+    try:
+        transport = xmlrpc.client.Transport()
+        with xmlrpc.client.ServerProxy(uri, transport=transport) as there, \
+                xmlrpc.client.ServerProxy('http://127.0.0.1:%d' % port) as here:
+            if there.getPid('/skid_run_mode')[2] != here.getPid('/skid_run_mode')[2]:
+                raise OSError('another master answers on 127.0.0.1:%d' % port)
+    except (OSError, xmlrpc.client.Error, IndexError) as exc:
+        fail('mode:=exploration: the ROS master (%s) must run on this machine and answer on 127.0.0.1:%d (%s). '
+             'Exploration runs on one machine, inside the sspp-explore:noetic image.' % (uri, port, exc))
+    return port
+
+
+def exploration(args):
+    root = exploration_dir(args.exploration_dir)
+    if args.rerun and args.rerun.lower() not in ('true', 'false', '1', '0'):
+        fail('mode:=exploration: rerun:=%s must be true or false' % args.rerun)
+    for name, value in (('stop', args.stop), ('seed', args.seed)):
+        if value and not value.isdigit():
+            fail('mode:=exploration: %s:=%s must be a non-negative integer (simulation seconds / Gazebo seed)'
+                 % (name, value))
+    if not args.stop:
+        fail('mode:=exploration: stop:= needs a value (simulation seconds)')
+    configs = os.path.join(root, 'configs')
+
+    def is_profile(path):  # a run profile names its base condition; sspp.env is such a base, not a profile
+        with open(path) as lines:
+            return any(line.startswith('SKID_CONFIG=') for line in lines)
+
+    profile = os.path.join(configs, args.config + '.env')
+    if not os.path.isfile(profile) or not is_profile(profile):
+        known = sorted(f[:-4] for f in os.listdir(configs) if f.endswith('.env') and is_profile(os.path.join(configs, f)))
+        fail('mode:=exploration: no run profile config:=%s (%s%s). Available: %s'
+             % (args.config, profile, ' is a base condition, not a run profile' if os.path.isfile(profile) else '',
+                ' '.join(known) or 'none'))
+    if args.rviz.lower() in ('true', '1'):
+        note('rviz:=true is not available in mode:=exploration: the run is headless by design '
+             'and the repository has no RViz layout for the exploration fleet yet. The run '
+             'continues without RViz; its viewer is Rerun (rerun:=true records <run directory>/skid.rrd). It uses this ROS master (%s), so RViz, rostopic or Rerun started by you '
+             'after /use_sim_time appears see every topic.' % os.environ.get('ROS_MASTER_URI', ''))
+    port = master_port()
+    guard = os.path.join(root, 'scripts', 'scene_runs', 'runtime_guard.py')
+    allow = [args.node_name] if args.node_name else []
+    # Fresh master: only what the caller's roslaunch set. Leftovers of an earlier run are refused here, before
+    # anything is started (run_scene.sh repeats the check).
+    if subprocess.call([sys.executable, guard, 'fresh-master', 'http://127.0.0.1:%d' % port] + allow) != 0:
+        sys.exit(2)
+
+    env = dict(os.environ)
+    env['SKID_MASTER_PORT'] = str(port)
+    if allow:
+        env['SKID_MASTER_ALLOW'] = ' '.join(allow)
+    if args.output:
+        env['SKID_OUTPUTS'] = args.output
+    # rerun:=true|false: the Rerun recording of the run (the profile's SKID_RERUN?= default when not given).
+    if args.rerun:
+        env['SKID_RERUN'] = 'true' if args.rerun.lower() in ('true', '1') else 'false'
+    # roslaunch's per-node variables must not leak into the run's own roslaunch.
+    for name in ('ROS_NAMESPACE', 'ROS_LOG_FILENAME'):
+        env.pop(name, None)
+    command = ['bash', os.path.join(root, 'scripts', 'run_run13.sh'), args.config, args.stop, args.seed, args.config]
+    note('exploration: profile %s, stop %s s, seed %s, rerun %s, outputs %s, ROS master port %d (shared with this '
+         'roslaunch)' % (args.config, args.stop, args.seed or 'default', env.get('SKID_RERUN', 'profile default'),
+                         env.get('SKID_OUTPUTS', '/sspp_outputs'), port))
+
+    # Own session: the run is stopped by its own cleanup (run_scene.sh's EXIT trap, which stops exactly the
+    # processes carrying its SKID_SCENE_RUN_ID), never by the terminal's or roslaunch's signals directly.
+    child = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+    forwarded = []
+
+    def forward(signum, _frame):
+        # Once is enough: run_scene.sh ignores further signals while it cleans up. Only run_scene.sh itself is
+        # signalled (run_run13.sh exec's it, so it is this child): its trap runs when its current `sleep 5` ends,
+        # and its cleanup stops the run's processes. Its process group is left alone: the group also holds the
+        # shared headless X server (Xvfb :98), which other runs in the same container may be using.
+        if forwarded:
+            return
+        forwarded.append(signum)
+        note('%s: stopping the exploration run and waiting for its cleanup (up to ~45 s)'
+             % signal.Signals(signum).name)
+        try:
+            os.kill(child.pid, signum)
+        except ProcessLookupError:
+            pass
+
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, forward)
+    code = child.wait()
+    if code < 0:
+        code = 128 - code
+    note('exploration run ended (exit code %d)' % code)
+    if code not in (0, 129, 130, 143):
+        last_word('%s: the exploration run did not finish (exit code %d): the reason is the last line above that '
+                  'starts with "run13:" or comes from run_scene.sh' % (TAG, code))
+    return code
+
+
+def main():
+    # roslaunch appends __name:=... and __log:=...
+    node_name = ''
+    argv = []
+    for arg in sys.argv[1:]:
+        if arg.startswith('__name:='):
+            ns = os.environ.get('ROS_NAMESPACE', '/').rstrip('/')
+            node_name = ns + '/' + arg[len('__name:='):]
+        elif not arg.startswith('__'):
+            argv.append(arg)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest='command', required=True)
+    invalid = commands.add_parser('invalid')
+    invalid.add_argument('mode', nargs='?', default='')
+    run = commands.add_parser('exploration')
+    run.add_argument('--config', default='campus')
+    run.add_argument('--stop', default='1700')
+    run.add_argument('--seed', default='')
+    run.add_argument('--output', default='')
+    run.add_argument('--rviz', default='false')
+    run.add_argument('--rerun', default='')
+    run.add_argument('--exploration-dir', default='')
+    args = parser.parse_args(argv)
+    args.node_name = node_name
+    if args.command == 'invalid':
+        fail("unknown mode:=%s (use mode:=%s)" % (args.mode, ' or mode:='.join(MODES)))
+    return exploration(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

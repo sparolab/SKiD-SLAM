@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run 12 odometry check of one run folder (solo or fleet), offline. GT is used for evaluation only.
 
-usage: solo_eval.py RUN_DIR STREAMS.jsonl RAW.npz [--robots robot1,...] [--eval-tools <wt_eval>/core/tools/replay]
+usage: solo_eval.py RUN_DIR STREAMS.jsonl RAW.npz [--robots robot1,...] [--eval-tools DIR_WITH_eval_frames.py]
 
 Per robot:
   own error  SE(3) in the LiDAR frame, GT reference at the robot's odometry origin (frame_err.py's rule, 2026-12-18):
@@ -22,10 +22,14 @@ import numpy as np
 ap = argparse.ArgumentParser()
 ap.add_argument("run"); ap.add_argument("streams"); ap.add_argument("raw")
 ap.add_argument("--robots", default="")
-ap.add_argument("--eval-tools", default="/home/hogyun2/research_ws/SKiD-SLAMpp/wt_eval/core/tools/replay")
+# eval_frames.py: by default core/tools/replay of this repository (relative to this file); another checkout with --eval-tools.
+ap.add_argument("--eval-tools", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "core", "tools", "replay"))
 a = ap.parse_args()
 sys.path.insert(0, a.eval_tools)
-import eval_frames as ef  # noqa: E402
+try:
+    import eval_frames as ef  # noqa: E402
+except ImportError:
+    sys.exit("eval_frames.py is not in %s: give its folder with --eval-tools" % os.path.normpath(a.eval_tools))
 
 P99 = {"robot1": 0.196, "robot2": 0.101, "robot3": 0.151}
 RUN = a.run

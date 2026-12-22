@@ -3,7 +3,7 @@
 # Copied from the source stack 8cd9999 (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
 # gt_logger and Rerun. Changed: the launch (sspp_campus campus_three.launch: no merge server, no coop relay, each
 # robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/sspp_ws), the outputs
-# (/sspp_outputs) and the scene (campus only). No window is ever opened: SKID_RVIZ / SKID_GAZEBO_GUI are refused.
+# (/sspp_outputs) and the scene (campus only). No window is ever opened: the run is headless (X display :98).
 #
 #   SKID_CONFIG=sspp T=10000 DLIM=10000 STOP=900 exploration/scripts/run_scene.sh
 #
@@ -21,19 +21,12 @@
 # STOP        optional automatic stop at this simulated time, s (default: disabled)
 # DLIM        task distance limit, m (scene profile, else 150)
 # BAG=1       record a diagnostic rosbag of $BAG_ROBOT (default robot2)
-# TDUMP=1     dump terrain maps every few seconds
-# SKID_RVIZ=true  start RViz on the current desktop ($DISPLAY, default :1)
-# SKID_RVIZ_STYLE=clean|classic  RViz layout (default clean: robot models, each robot's map as the merge server
-#             received it, GBPlanner paths, one colour per robot, labels in the robot's colour without
-#             "DISPLAY ONLY", a larger RF anchor, debug displays in collapsed groups;
-#             classic = the layout before, rviz/heterogeneous_three.rviz)
 # SKID_RERUN=true  live Rerun visualizer (default false = none; ros1/server/skid_rerun/README.md): server map view
 #             with the merge animation, a chase view per robot, RSSI and event plots; recording <run folder>/skid.rrd.
 #             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; ros1/setup.sh with
 #             SKID_RERUN_ENV), SKID_RERUN_CONNECT a viewer to stream to (default none = record only;
 #             the viewer needs the GPU), SKID_RERUN_CACHE converted
 #             meshes (default /sspp_outputs/rerun_cache)
-# SKID_GAZEBO_GUI=true  show Gazebo's physical world on the same display
 # SKID_DISPLAY   explicit X display override (:98 for headless screenshots)
 # SKID_VGL=0   render Gazebo sensors without VirtualGL
 # SKID_OS1_GPU=true  OS1 GPU ray sensor (default); Livox CSV sensors remain CPU
@@ -73,32 +66,27 @@
 #                    starts a round; R4 arrival counts from t_meet - 60 s, a gathering robot far from P is steered back;
 #                    R5 the next meeting's candidates always include the 2 region centres nearest to P
 # SKID_SLOT=N  run beside other slots: own ROS/Gazebo ports, outputs/LAST_RUN_N, stops only its own processes
+# SKID_MASTER_PORT=N  (default unset = the slot's own master, as before) start no ROS master: attach to the one already
+#             listening on 127.0.0.1:N, so the caller's rostopic / RViz see the run (set by
+#             `roslaunch skid_slam run.launch mode:=exploration`, ros1/scripts/run_mode.py). Gazebo keeps the slot's
+#             port. The master must answer and be fresh (runtime_guard.py fresh-master: no parameters besides
+#             roslaunch's own, no publishing node besides /rosout; SKID_MASTER_ALLOW = extra names to accept), else
+#             exit 2. The cleanup is unchanged: it stops only processes carrying this run's SKID_SCENE_RUN_ID, never
+#             the caller's master, rosout or viewers.
 # SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
 #             single-robot comparisons before any merge (outputs/turn_cost/README.md). Default: the whole fleet
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
 # SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
 # SKID_REFERENCE_SCENE=large_mine|campus  copy that scene's experimental settings; small_maze defaults to large_mine
-# SKID_RSSI_WEIGHTED=false  independent TARE baseline with the same RF arrival judge
-# SKID_RSSI_ROUTE_GATE=false  use signal-only weights in the independent fusion control
 # SKID_START_LAYOUT=far  use the independent Large Mine start positions
 # SKID_REG_LOG=0  disable concise live registration output (default: enabled)
-# SKID_COOP_LOG=0 disable concise cooperative status output (default: enabled)
 # SKID_MTARE_COOPERATIVE=true  enable the experimental cooperative handoff
 # SKID_TEAM_PLANNER=heha  HEHA (skid_heha) plans the robots in SKID_HEHA_ROBOTS (default robot1,robot2) instead of M-TARE
-# SKID_HEHA_FRAMES=gt|commerge  gt: one team HEHA in the world frame (HEHA-Oracle); commerge: relative poses
-#                            unknown, one HEHA per robot until Commerge aligns it (HEHA-Unknown)
 # SKID_HEHA_PREMERGE=heha|rssi  with SKID_TEAM_PLANNER=heha: what a HEHA robot does before Commerge aligns it.
 #                            heha (default): its own HEHA (HEHA-Unknown). rssi: our RSSI-gradient rendezvous as in
-#                            the M-TARE condition, HEHA (team) after it (HEHA + Ours). Sets SKID_HEHA_FRAMES=commerge,
+#                            the M-TARE condition, HEHA (team) after it (HEHA + Ours). Sets
 #                            SKID_INDEPENDENT_RSSI=false and SKID_MTARE_COOPERATIVE=false. With rssi a HEHA robot may
-#                            also run SKID_R<n>_PLANNER=gbplanner|cute before the merge (configs/heha_ours.env); with
-#                            SKID_MERGE_VERIFY=on give SKID_MERGE_VERIFY_PLANNER_TOPIC=heha_nominal_waypoint
-# SKID_HEHA_CONFIG  HEHA config (default skid_heha/config/<scene>.yaml)
-# SKID_HEHA_LOCAL_PERIOD=10.0|config  HEHA local.period in simulated s (config: the config file's value)
-# SKID_HEHA_TIMERS=sim|wall  clock of HEHA's map, plan and waypoint timers (see skid_heha/launch/heha.launch)
-# SKID_HEHA_TBAI_SENSOR_HEIGHT=1.00|config  HEHA's sensor height of an ANYmal C walking under tbai, m: its LiDAR above
-#                            the ground under its feet, measured in Gazebo (default 1.00; config = the config file's
-#                            0.70, measured under CHAMP, the behaviour before)
+#                            also run SKID_R<n>_PLANNER=gbplanner|cute before the merge (configs/heha_ours.env)
 # SKID_HEHA_START_HEIGHT=0.35|<m>  HEHA robots: height tolerance of the start cells, m: the terrain surfaces within 0.3 m
 #                            of a robot at most this far above or below its floor seed its free cells (HEHA's 0.3 m
 #                            cells store a mean height, merges can be ~0.15 m off in z; default 0.35; 0.2 = the
@@ -113,7 +101,7 @@
 #                            behaviour before)
 # SKID_MTARE_CELL_FRONTIER_MIN=tare|<n>  M-TARE: a cell of the shared grid counts as EXPLORING only with at least n
 #                            shared 3-D frontier voxels, else COVERED (tare = the robots' TARE frontier minimum
-#                            kMinAddFrontierPointNum, i.e. SKID_TARE_FRONTIER_GAIN_MIN when set; default tare; 0 = the
+#                            kMinAddFrontierPointNum; default tare; 0 = the
 #                            behaviour before: closed only at zero frontier voxels)
 # SKID_MTARE_DEFER_BLACKLIST_COUNT=<n>  M-TARE: after n no-progress deferrals of a cell for a robot (no route progress,
 #                            insufficient observed voxel growth, reschedule for no observation progress / back and
@@ -166,10 +154,7 @@
 #                            AutoMerge-style selection on the SOLiD affinity, the whole selected region exchanged
 # SKID_MERGE_RSSI_GATE=off|on  RSSI gate of the merge server (default off), for both selections: a keyframe pair is
 #                            not a candidate when the robot-to-robot RSSI and the robots' own odometry prove its
-#                            places to be farther apart than SKID_MERGE_RSSI_GATE_RADIUS_M (default 50 m).
-#                            SKID_MERGE_RSSI_GATE_MARGIN_DB (1 dB) and SKID_MERGE_RSSI_GATE_ODOM_M (2 m) are its margins
-# SKID_AUTOMERGE_MIN_SIM  mean SOLiD cosine a matched sequence needs (default SKID_AFF_THR; 0 = no gate)
-# SKID_MUITARE_PAIR_TEST=true  MUI-TARE for robot1 and robot2 only (first test of the condition; robot3 explores)
+#                            places to be farther apart than 50 m
 # SKID_ACTIVE_MERGE=off|on    MUI-TARE's active merging as a separate choice (default off; on with
 #                            SKID_TEAM_PLANNER=muitare): a registration reaches the map merger only when the overlap's
 #                            inner connection is strong enough; a weaker overlap is first verified by driving one robot
@@ -184,14 +169,16 @@
 #                            only to hold the map and graph M-TARE's handoff takes over (its waypoints unused), and
 #                            M-TARE plans after the merge ("MUI-TARE + Ours", configs/muitare_ours.env; tare and rssi
 #                            = the behaviour before)
-# SKID_PLANNER=tare|gbplanner|cute  exploration planner of every ground robot (default tare): gbplanner = GBPlanner 3,
-#                            cute = GBPlanner 3 + CUTE traversability. Each such robot explores on its own; the
-#                            drone stays on TARE unless its own SKID_R<n>_PLANNER says gbplanner (see below);
-#                            Commerge merges as usual (not with SKID_INDEPENDENT_RSSI=true)
+# SKID_PLANNER=gbplanner|cute  exploration planner of every ground robot: gbplanner = GBPlanner 3,
+#                            cute = GBPlanner 3 + CUTE traversability. Each such robot explores on its own. No
+#                            default: this tree has no TARE planner (the source stack's default, also the meaning of
+#                            an unset variable), so a launched robot whose planner resolves to tare stops the run with
+#                            one line (load_scene_profile.py). A drone needs its own SKID_R<n>_PLANNER=gbplanner (see
+#                            below); Commerge merges as usual (not with SKID_INDEPENDENT_RSSI=true)
 # SKID_R<n>_PLANNER           the same for robot n only (overrides SKID_PLANNER)
 # SKID_RSSI_GBPLANNER=true    RSSI guidance inside GBPlanner 3 / CUTE (default false = the planner alone): the RSSI cue
 #                            weights the planner's local path choice and its global frontier choice as it weights
-#                            TARE's (SKID_RSSI_WEIGHTED), and the robot holds at the anchor (SKID_ARRIVAL_DBM, SKID_TOUCH_DBM)
+#                            TARE's, and the robot holds at the anchor (SKID_ARRIVAL_DBM, SKID_TOUCH_DBM)
 # SKID_RSSI_ANCHOR_ESTIMATE=true  the RSSI node also publishes where the anchor is, fitted to the robot's own RSSI samples
 #                            (/<robot>/rssi_anchor_estimate); with SKID_RSSI_GBPLANNER the planner steers to it (default false)
 # SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED=true  a joined GBPlanner 3 / CUTE robot keeps the anchor cue until the whole team
@@ -223,9 +210,7 @@
 #                            on its own map until it finds such space again. release: the comparison; joined and released from the hold in the same way, nothing
 #                            shared. Needs the fleet mode (SKID_INDEPENDENT_RSSI=false)
 # SKID_COOP_FRAMES=merge|gt   whose transforms join the robots: the frame manager's after the map merge (default), or the
-#                            simulator's as a stand-in for the merge (joined at SKID_COOP_JOIN)
-# SKID_COOP_JOIN=arrival|<s>  with SKID_COOP_FRAMES=gt: joined when holding at the RF source with another robot or when
-#                            the pre-merge phase has ended (default), or every robot that many seconds after the start
+#                            simulator's as a stand-in for the merge
 # SKID_COOP_SPEED=achieved|configured  the speed a robot announces for the division by travel time: the mean it has
 #                            achieved on its own odometry since its first motion, stops included, the hold at the RF
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
@@ -293,10 +278,6 @@
 #                            default off; SKID_TBAI_TWIST_LOG=<file> sets the file)
 # SKID_TBAI_FALL_LOG          tbai: file with one JSON line per fall (default <run folder>/tbai_falls.jsonl). A fall is
 #                            recovered (nodes restarted, robot set upright where it lies) and stays a fall
-# SKID_COMPARE_LOCAL_GRAPH=true  run one read-only independent shadow graph;
-# SKID_COMPARE_ROBOT=robot2     compare this robot at a cooperative stop
-# SKID_COMPARE_ACTIVE_WAYPOINT=true compare its actual accepted approach waypoint
-# SKID_DRONE_FULL_AUDIT=true  include full per-point drone planning diagnostics (can be large)
 # SKID_DRONE_MIN_AGL / SKID_DRONE_MAX_AGL  BODY height above observed ground, default 0.8 / 5.0 m
 # SKID_TF_TREE_FIX=on|off  world_offset_adapter's <robot>/map -> X on /tf: X = the URDF frame the sensor offset is
 #                            measured from (ANYmal C base, aerial drone drone_body, else base_link), so each robot has
@@ -319,6 +300,9 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
+# SKID_MEET_DIRECT_RETRY_S=<s>  (default 0 = off) with SKID_MEET_DIRECT: a pair not joined <s> after its direct
+#   registration gets another one without having moved 2 m, at most 5 times in a row; while standing / level keep
+#   it from starting, a "meet_direct" "waiting" event names the reason.
 # SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU, raw cloud, joint states, tbai state, foot
 #     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time.
 # SKID_COOP_IDLE_GAP=on|off  (default off) idle rounds (SKID_COOP_IDLE_ROUND) also keep SKID_COOP_AUCTION_MIN_GAP_S.
@@ -390,9 +374,6 @@
 #                            (default 1.5) m away, one goal until reached or SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S
 #                            (default 20) s, then the next older point; logged as no_candidate_recovery (default true;
 #                            false = the behaviour before: no waypoint while there is no candidate)
-# SKID_TARE_AERIAL_Z_MIN / SKID_TARE_AERIAL_Z_MAX  aerial TARE: absolute height band of its viewpoints, m in <robot>/map
-#                            (default: the drone's GBPlanner box, SKID_GB_AERIAL_Z_MIN / _Z_MAX or the scene's
-#                            -6 / 8 Campus, -20 / 20 Large Mine, -10 / 10 else; none = no band, the behaviour before)
 # SKID_TARE_AERIAL_FOLLOW=continuous|hop  the drone on aerial TARE: continuous = the farthest viewpoint along TARE's
 #                            tour within kLookAheadDistance whose route checks, TARE plans again every cycle while
 #                            it flies, the backend in flight_mode continuous (as SKID_DRONE_FLIGHT for GBPlanner 3)
@@ -424,14 +405,22 @@ cd "$ROOT"
 SLOT=${SKID_SLOT:-}
 [[ ${SLOT:-0} =~ ^[0-9]+$ ]] && [ "${SLOT:-0}" -le 5000 ] || { echo 'Invalid SKID_SLOT' >&2; exit 2; }
 P=$((14611 + 10 * 10#${SLOT:-0})); LAST=${SKID_OUTPUTS:-/sspp_outputs}/LAST_RUN${SLOT:+_$SLOT}
-export ROS_MASTER_URI=http://127.0.0.1:$P GAZEBO_MASTER_URI=http://127.0.0.1:$((P + 1)) ROS_IP=127.0.0.1 DISABLE_ROS1_EOL_WARNINGS=1
-export QT_X11_NO_MITSHM=1
-if [ "${SKID_RVIZ:-false}" = true ] || [ "${SKID_GAZEBO_GUI:-false}" = true ]; then
-  echo 'SKID_RVIZ / SKID_GAZEBO_GUI: no windows from SKiD-SLAM++ runs (headless only).' >&2; exit 2
-  export DISPLAY=${SKID_DISPLAY:-${DISPLAY:-:1}}
-else
-  export DISPLAY=${SKID_DISPLAY:-:98}
+# MP: the ROS master's port. The slot's own (P) unless SKID_MASTER_PORT names a caller's master.
+MP=$P
+if [ -n "${SKID_MASTER_PORT:-}" ]; then
+  [[ $SKID_MASTER_PORT =~ ^[0-9]{1,5}$ ]] && [ "$((10#$SKID_MASTER_PORT))" -ge 1024 ] && [ "$((10#$SKID_MASTER_PORT))" -le 65535 ] || {
+    echo 'SKID_MASTER_PORT must be a port number (1024-65535).' >&2; exit 2; }
+  MP=$((10#$SKID_MASTER_PORT))
+  [ "$MP" -ne "$((P + 1))" ] || { echo "SKID_MASTER_PORT=$MP is this slot's Gazebo port; select another SKID_SLOT." >&2; exit 2; }
 fi
+export ROS_MASTER_URI=http://127.0.0.1:$MP GAZEBO_MASTER_URI=http://127.0.0.1:$((P + 1)) ROS_IP=127.0.0.1 DISABLE_ROS1_EOL_WARNINGS=1
+export QT_X11_NO_MITSHM=1
+# The run is headless. The two switches that asked for a window are gone; asking for one stops the run instead of
+# being ignored.
+if [ "${SKID_RVIZ:-false}" = true ] || [ "${SKID_GAZEBO_GUI:-false}" = true ]; then
+  echo 'SKID_RVIZ / SKID_GAZEBO_GUI: no windows from SKiD-SLAM++ runs (headless only); view a run with Rerun (SKID_RERUN=true).' >&2; exit 2
+fi
+export DISPLAY=${SKID_DISPLAY:-:98}
 # Headless only: the desktop's display (:0, :1) is never used, also not through SKID_DISPLAY.
 case "$DISPLAY" in :0|:0.*|:1|:1.*) echo "DISPLAY=$DISPLAY is a desktop: SKiD-SLAM++ runs are headless (default :98)." >&2; exit 2 ;; esac
 source /opt/ros/noetic/setup.bash; source "${SKID_WS:-/sspp_ws}/devel/setup.bash"
@@ -443,9 +432,17 @@ if [ -n "${SKID_SCENE_OVERLAY_SETUP:-}" ]; then
   source "$SKID_SCENE_OVERLAY_SETUP"
 fi
 # A new launch must never attach to an old simulation's master/namespaces.
-exec 9>"/tmp/skid-scene-$P.lock"
-flock -n 9 || { echo "A scene runner already owns port $P. Stop it or select SKID_SLOT." >&2; exit 2; }
-python3 "$HERE/runtime_guard.py" ports "$P" "$((P + 1))" || exit 2
+exec 9>"/tmp/skid-scene-$MP.lock"
+flock -n 9 || { echo "A scene runner already owns port $MP. Stop it or select SKID_SLOT." >&2; exit 2; }
+if [ -z "${SKID_MASTER_PORT:-}" ]; then
+  python3 "$HERE/runtime_guard.py" ports "$P" "$((P + 1))" || exit 2
+else
+  # The caller's master: its port is in use by design and is accepted only here, and only when that master is
+  # fresh. Gazebo's port must still be free.
+  python3 "$HERE/runtime_guard.py" ports "$((P + 1))" || exit 2
+  # shellcheck disable=SC2086
+  python3 "$HERE/runtime_guard.py" fresh-master "$ROS_MASTER_URI" ${SKID_MASTER_ALLOW:-} || exit 2
+fi
 # >>> scene environment: from here to the closing marker, what a run means in the environment (defaults,
 # switches that set other switches, checks of values, the scene profile). No ROS command is in it and its files
 # are named relative to ROOT (ros1/, the working directory): ros2/tools/scene_runs/run_scene.sh runs these
@@ -597,7 +594,7 @@ if [ "$SKID_MUITARE_PREMERGE" = tare ]; then export SKID_RSSI_CUE_MIX=false; fi
 # One switch for the HEHA + Ours condition: the rendezvous of the M-TARE condition before the merge, the
 # team HEHA in Commerge's common frame after it (no M-TARE handoff).
 if [ "${SKID_TEAM_PLANNER:-mtare}" = heha ] && [ "${SKID_HEHA_PREMERGE:-heha}" = rssi ]; then
-  export SKID_HEHA_FRAMES=commerge SKID_INDEPENDENT_RSSI=false SKID_MTARE_COOPERATIVE=false
+  export SKID_INDEPENDENT_RSSI=false SKID_MTARE_COOPERATIVE=false
 fi
 case "${SKID_HEHA_PREMERGE:-heha}" in
   heha|rssi) ;;
@@ -867,27 +864,29 @@ case "${SKID_COOP_AIR_BAND:=off}" in
   on|off) export SKID_COOP_AIR_BAND ;;
   *) echo 'SKID_COOP_AIR_BAND must be on or off.' >&2; exit 2 ;;
 esac
-case "${SKID_RVIZ_STYLE:=clean}" in
-  clean|classic) export SKID_RVIZ_STYLE ;;
-  *) echo 'SKID_RVIZ_STYLE must be clean or classic.' >&2; exit 2 ;;
-esac
 case "${SKID_RERUN:=false}" in
   false) export SKID_RERUN ;;
   true)
     export SKID_RERUN SKID_RERUN_PYTHON=${SKID_RERUN_PYTHON:-/opt/skid_rerun/bin/python}
     [ -x "$SKID_RERUN_PYTHON" ] || {
-      echo "SKID_RERUN=true: no Rerun environment at $SKID_RERUN_PYTHON (ros1/setup.sh with SKID_RERUN_ENV, or SKID_RERUN_PYTHON)." >&2; exit 2; } ;;
+      echo "SKID_RERUN=true: no Rerun environment at $SKID_RERUN_PYTHON (exploration/scripts/setup_rerun.sh with SKID_RERUN_ENV, then SKID_RERUN_PYTHON=<env>/python)." >&2; exit 2; } ;;
   *) echo 'SKID_RERUN must be true or false.' >&2; exit 2 ;;
 esac
 # <<< scene environment
+# A SKID_* variable this tree does not know (removed, misspelt, of another branch) is named, so that it cannot
+# change what a run means without a word. The list is generated from the sources (scripts/known_options.sh).
+if [ -f configs/known_options.txt ]; then
+  while IFS= read -r k; do
+    grep -qxF "$k" configs/known_options.txt || echo "run_scene.sh: unknown option $k, ignored (not in exploration/configs/known_options.txt)" >&2
+  done < <(env | grep -oE '^SKID_[A-Za-z0-9_]+' | LC_ALL=C sort -u)
+fi
 if ! python3 "$HERE/runtime_guard.py" display; then
-  if [ "${SKID_RVIZ:-false}" != true ] && [ "${SKID_GAZEBO_GUI:-false}" != true ] && [ "$DISPLAY" = :98 ]; then
-    # Headless batches only. Do not silently move a requested visible RViz here.
+  if [ "$DISPLAY" = :98 ]; then
     (Xvfb :98 -screen 0 1920x1080x24 9>&- >/dev/null 2>&1 &)
     sleep 2
   fi
   python3 "$HERE/runtime_guard.py" display || {
-    echo "Cannot open DISPLAY=$DISPLAY. Select your desktop, e.g. SKID_DISPLAY=:1." >&2; exit 2;
+    echo "Cannot open DISPLAY=$DISPLAY (the headless display; the default :98 is started here with Xvfb)." >&2; exit 2;
   }
 fi
 
@@ -913,8 +912,6 @@ export ROS_LOG_DIR=$RUN/ros_logs
 export SKID_SCENE_RUN_ID=$RUN
 LAUNCH=0
 REG_WATCH=0
-COOP_WATCH=0
-COMPARE=0
 task_run_stop_reason='script exited'
 task_last_sim_time=unknown
 cleanup() {
@@ -935,15 +932,13 @@ cleanup() {
   python3 "$HERE/runtime_guard.py" stop "$RUN" "$LAUNCH" || true
   [ "$LAUNCH" -gt 0 ] && wait "$LAUNCH" 2>/dev/null
   [ "$REG_WATCH" -gt 0 ] && wait "$REG_WATCH" 2>/dev/null
-  [ "$COOP_WATCH" -gt 0 ] && wait "$COOP_WATCH" 2>/dev/null
-  [ "$COMPARE" -gt 0 ] && wait "$COMPARE" 2>/dev/null
   # Scan health of the merge (scans asked / with points / unavailable, guided checks with points); a report only,
   # loud when every scan came back empty. Also in $RUN/scan_health.txt.
   python3 "$HERE/scan_health.py" "$RUN" 2>&1 | tee "$RUN/scan_health.txt" || true
   gzip -1 "$RUN"/cpp_controller.jsonl "$RUN"/cpp_controller_robot?.jsonl "$RUN"/robot?_viewpoint.jsonl 2>/dev/null || true
   # tbai's child logs (controller, MPC; tbai_supervisor.py writes them to /tmp/skid_tbai/<port>_<robot>, which
   # the next run on this port overwrites) go with the run, so a fall keeps its cause. Logging only.
-  for d in /tmp/skid_tbai/"$P"_robot*; do
+  for d in /tmp/skid_tbai/"$MP"_robot*; do
     [ -d "$d" ] && mkdir -p "$RUN/tbai_logs" && cp -r "$d" "$RUN/tbai_logs/${d##*/}" 2>/dev/null || true
   done
   echo "$RUN"
@@ -953,32 +948,23 @@ trap cleanup EXIT
 trap 'task_run_stop_reason="SIGINT"; exit 130' INT
 trap 'task_run_stop_reason="SIGTERM"; exit 143' TERM
 trap 'task_run_stop_reason="SIGHUP"; exit 129' HUP
-if [ "${SKID_RVIZ:-false}" = true ] && [ -z "${SKID_RVIZ_CONFIG:-}" ]; then
-  export SKID_RVIZ_CONFIG="$RUN/robots_named.rviz"
-  python3 "$HERE/prepare_named_rviz.py" --scene "$SKID_SCENE" --output "$SKID_RVIZ_CONFIG" || exit 2
-fi
 echo "Run: $RUN"
-echo "Master: $ROS_MASTER_URI; RViz=${SKID_RVIZ:-false}; Gazebo GUI=${SKID_GAZEBO_GUI:-false}; DISPLAY=$DISPLAY"
+echo "Master: $ROS_MASTER_URI; DISPLAY=$DISPLAY (headless)"
 echo "Task time limit: ${T:-180}s; automatic scene stop: ${task_run_stop:-disabled}${task_run_stop:+s}"
 echo "Commerge descriptor/affinity: $SKID_AFFINITY"
 echo "RF model: $SKID_RF_MODEL; OS1 GPU: $SKID_OS1_GPU; Livox Avia/Mid-360: CPU CSV rays"
 echo "Simulation speed cap: $SKID_SIM_RTF_MAX x real time (0 = none)"
-echo "Log: $RUN/launch.log (Ctrl+C stops this run, including RViz)"
+echo "Log: $RUN/launch.log (Ctrl+C stops this run)"
 env | grep -E "^(SKID_|DLIM=)" | sort > "$RUN/scene_profile_env.txt"
 printf 'DISPLAY=%s\nROS_MASTER_URI=%s\nGAZEBO_MASTER_URI=%s\nTASK_TIME_LIMIT_S=%s\nSTOP_SIM_TIME_S=%s\n' \
   "$DISPLAY" "$ROS_MASTER_URI" "$GAZEBO_MASTER_URI" "${T:-180}" "${task_run_stop:-disabled}" > "$RUN/runtime_env.txt"
-# Mine/Fortress wrappers use their own shared display.rviz, not this suffix.
-case "$SKID_SCENE" in
-  tunnel|indoor) export SKID_RVIZ_SUFFIX="_$SKID_SCENE" ;;
-  *) export SKID_RVIZ_SUFFIX="" ;;
-esac
 # GPU rendering of Gazebo sensors through VirtualGL's EGL back end.
 VGL=(); [ "${SKID_VGL:-1}" = 1 ] && [ -x /opt/VirtualGL/bin/vglrun ] && VGL=(/opt/VirtualGL/bin/vglrun -d egl)
 
 # Detach from terminal signals; the EXIT trap tracks all child sessions by run ID.
-setsid "${VGL[@]}" roslaunch --port="$P" sspp_campus campus_three.launch log_dir:="$RUN" \
-  task_time_limit_s:="${T:-180}" task_distance_limit_m:="${DLIM:-150}" gazebo_gui:="${SKID_GAZEBO_GUI:-false}" \
-  single_rviz:="${SKID_RVIZ:-false}" gazebo_seed:="$((10#$SKID_GAZEBO_SEED))" 9>&- > "$RUN/launch.log" 2>&1 &
+setsid "${VGL[@]}" roslaunch --port="$MP" sspp_campus campus_three.launch log_dir:="$RUN" \
+  task_time_limit_s:="${T:-180}" task_distance_limit_m:="${DLIM:-150}" gazebo_gui:=false \
+  single_rviz:=false gazebo_seed:="$((10#$SKID_GAZEBO_SEED))" 9>&- > "$RUN/launch.log" 2>&1 &
 LAUNCH=$!
 if [ "${SKID_REG_LOG:-1}" != 0 ] && [ "${SKID_INDEPENDENT_RSSI:-false}" != true ]; then
   echo "Registration: requests / approvals / numeric rejections / map success -> $RUN/registration.log"
@@ -1006,24 +992,7 @@ fi
 if [ "$SKID_SIM_RTF_MAX" != 0 ]; then
   python3 "$HERE/set_sim_rtf.py" "$SKID_SIM_RTF_MAX" 9>&- > "$RUN/sim_rtf.log" 2>&1 &
 fi
-if [ "${SKID_COMPARE_LOCAL_GRAPH:-false}" = true ]; then
-  if [ "${SKID_MTARE_COOPERATIVE:-false}" != true ]; then
-    echo 'SKID_COMPARE_LOCAL_GRAPH requires cooperative mode.' >&2; exit 2
-  fi
-  echo "Read-only local graph comparison: ${SKID_COMPARE_ROBOT:-robot2} -> $RUN"
-  setsid python3 -u "$HERE/compare_local_graphs.py" 9>&- > "$RUN/compare_local_graphs.log" 2>&1 &
-  COMPARE=$!
-fi
-if [ "${SKID_MTARE_COOPERATIVE:-false}" = true ] && [ "${SKID_COOP_LOG:-1}" != 0 ]; then
-  echo "Cooperative: handoff / assigned cells / robot status -> $RUN/cooperative.log"
-  setsid python3 -u "$HERE/cooperative_watch.py" --parent-pid "$$" \
-    --output "$RUN/cooperative.log" --raw-output "$RUN/cooperative_status.jsonl" 9>&- &
-  COOP_WATCH=$!
-fi
 python3 "$HERE/gt_logger.py" "$RUN/gt_lio_diag.jsonl" 9>&- > "$RUN/gt_logger.log" 2>&1 &
-if [ -n "${TDUMP:-}" ]; then
-  python3 "$HERE/terrain_dump.py" "$RUN/terrain" 9>&- > "$RUN/terrain_dump.log" 2>&1 &
-fi
 if [ "${BAG:-0}" = 1 ]; then
   R=${BAG_ROBOT:-robot2}
   rosbag record -O "$RUN/$R.bag" /$R/fastlio/points /$R/fastlio/imu /$R/imu/data /$R/fastlio/odometry \
