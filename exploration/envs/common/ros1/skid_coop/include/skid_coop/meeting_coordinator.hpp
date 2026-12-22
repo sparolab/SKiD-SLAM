@@ -28,7 +28,9 @@ namespace skid_coop {
 //              other's as received), so both enter within one teammate-pose period and the transform's error.
 //   meeting    tick(): an armed teammate in range, and this robot or that teammate has moved >= 8 m (horizontal)
 //              since this robot's last fusion (the pair's gate: either robot's motion counts, so the robot that
-//              stood still decides as the one that moved does), and the node holds nothing back (hold: the auction
+//              stood still decides as the one that moved does; the teammate's motion is measured in ITS OWN
+//              odometry frame, mateOdometry, so a change of the merge's frame transform is not motion; without
+//              that only this robot's motion counts), and the node holds nothing back (hold: the auction
 //              gap, a pending meeting) -> ONE fusion_complete for all armed teammates in range (mate = the nearest),
 //              without a new map revision. Robots that stay inside R + leave_margin_m meet once.
 //   arming     ONLY from this source: proximity() (the anchor's arrival hold / post-join guidance, which end at the
@@ -68,7 +70,19 @@ public:
         m.pos = pos;
         m.stamp = stamp;
         m.have = true;
-        if (fused_ && !m.ref_valid) {  // first position after a fusion: where it was then, as far as known
+    }
+
+    // the same teammate's pose in ITS OWN odometry frame, as the link delivered it (no frame transform in it): only
+    // the pair's 8 m gate uses it
+    void mateOdometry(const std::string& mate, const Eigen::Vector3d& pos, double stamp)
+    {
+        if (!mateProximity() || mate.empty() || mate == self_ || !std::isfinite(pos.x() + pos.y() + stamp)) return;
+        Mate& m = mates_[mate];
+        if (m.odom_have && stamp < m.odom_stamp) return;  // out of order
+        m.odom = pos;
+        m.odom_stamp = stamp;
+        m.odom_have = true;
+        if (fused_ && !m.ref_valid) {  // first one after a fusion: where it was then, as far as known
             m.ref = pos;
             m.ref_valid = true;
         }
@@ -105,7 +119,7 @@ public:
             }
             if (!m.near || !m.armed) continue;
             all += (all.empty() ? "" : ",") + kv.first;
-            if (m.ref_valid && (m.pos - m.ref).head<2>().norm() >= kEpisodeSeparationM) moved = true;
+            if (m.ref_valid && (m.odom - m.ref).head<2>().norm() >= kEpisodeSeparationM) moved = true;
             if (!best || d < best->dist) {
                 best = &m;
                 best_name = kv.first;
@@ -187,9 +201,10 @@ public:
 private:
     struct Mate
     {
-        Eigen::Vector3d pos = Eigen::Vector3d::Zero(), ref = Eigen::Vector3d::Zero();  // ref: at the last fusion
-        double stamp = 0, dist = 0;
-        bool have = false, judged = false, near = false, armed = false, ref_valid = false;
+        Eigen::Vector3d pos = Eigen::Vector3d::Zero();                                   // this robot's frame
+        Eigen::Vector3d odom = Eigen::Vector3d::Zero(), ref = Eigen::Vector3d::Zero();   // its own frame; ref: at the last fusion
+        double stamp = 0, odom_stamp = 0, dist = 0;
+        bool have = false, odom_have = false, judged = false, near = false, armed = false, ref_valid = false;
     };
     static Event proximityEvent(const char* name, const std::string& mate, double d, double age, bool armed,
                                 const std::string& why, double now)
@@ -208,8 +223,8 @@ private:
         fusion_pos_valid_ = true;
         for (auto& kv : mates_) {
             kv.second.armed = false;
-            kv.second.ref = kv.second.pos;
-            kv.second.ref_valid = kv.second.have;
+            kv.second.ref = kv.second.odom;
+            kv.second.ref_valid = kv.second.odom_have;
         }
         held_why_.clear();
         held_mates_.clear();

@@ -29,6 +29,14 @@ const MeetingCoordinator::Event* find(const Events& ev, const std::string& name)
     return nullptr;
 }
 
+// one world frame for every robot unless a test says otherwise: the teammate's pose as this robot holds it (its own
+// frame) and as the teammate's odometry has it are the same numbers
+void mate(MeetingCoordinator& c, const std::string& name, const V& p, double t)
+{
+    c.matePosition(name, p, t);
+    c.mateOdometry(name, p, t);
+}
+
 // robot1 joined with robot2 and robot3 at the origin at t = 100 (the join's own fusion_complete taken)
 MeetingCoordinator joined(double range_m)
 {
@@ -83,7 +91,7 @@ TEST(MeetingCoordinator, OffIgnoresTeammatePositionsAndTicks)
     c.mapState(2, kTeam, "t0", V(0, 0, 0), 10);
     c.takeEvents();
     for (double t = 11; t < 200; t += 1) {
-        c.matePosition("robot2", V(t < 100 ? 100 : 1, 0, 0), t);
+        mate(c, "robot2", V(t < 100 ? 100 : 1, 0, 0), t);
         c.tick(V(t, 0, 0), t);
     }
     EXPECT_TRUE(c.takeEvents().empty());
@@ -97,7 +105,7 @@ TEST(MeetingCoordinator, OffIgnoresTeammatePositionsAndTicks)
 TEST(MeetingCoordinator, TeammateInsideAtTheJoinIsNearButNotArmed)
 {
     MeetingCoordinator c = joined(30);
-    c.matePosition("robot2", V(1, 0, 0), 101);
+    mate(c, "robot2", V(1, 0, 0), 101);
     c.tick(V(0, 0, 0), 101);
     Events ev = c.takeEvents();
     ASSERT_EQ(count(ev, "mate_proximity_enter"), 1);
@@ -105,7 +113,7 @@ TEST(MeetingCoordinator, TeammateInsideAtTheJoinIsNearButNotArmed)
     EXPECT_EQ(find(ev, "mate_proximity_enter")->why, "first_seen");
     // both drive off together 20 m (inside R all the time): no meeting
     for (double t = 102; t < 200; t += 1) {
-        c.matePosition("robot2", V(1 + 0.3 * (t - 101), 0, 0), t);
+        mate(c, "robot2", V(1 + 0.3 * (t - 101), 0, 0), t);
         c.tick(V(0.3 * (t - 101), 0, 0), t);
     }
     EXPECT_TRUE(c.takeEvents().empty());
@@ -114,19 +122,19 @@ TEST(MeetingCoordinator, TeammateInsideAtTheJoinIsNearButNotArmed)
 TEST(MeetingCoordinator, EnterAfterPartingMeetsOnceAndNamesTheRobotInRange)
 {
     MeetingCoordinator c = joined(30);
-    c.matePosition("robot2", V(1, 0, 0), 101);
-    c.matePosition("robot3", V(2, 0, 0), 101);
+    mate(c, "robot2", V(1, 0, 0), 101);
+    mate(c, "robot3", V(2, 0, 0), 101);
     c.tick(V(0, 0, 0), 101);
     c.takeEvents();
     // robot3 goes far and returns; robot2 (the first other name) stays far away
-    c.matePosition("robot2", V(0, 200, 0), 150);
-    c.matePosition("robot3", V(100, 0, 0), 150);
+    mate(c, "robot2", V(0, 200, 0), 150);
+    mate(c, "robot3", V(100, 0, 0), 150);
     c.tick(V(0, 0, 0), 150);
     Events ev = c.takeEvents();
     EXPECT_EQ(count(ev, "mate_proximity_leave"), 2);
     EXPECT_EQ(count(ev, "fusion_complete"), 0);
-    c.matePosition("robot2", V(0, 200, 0), 300);
-    c.matePosition("robot3", V(29, 0, 0), 300);
+    mate(c, "robot2", V(0, 200, 0), 300);
+    mate(c, "robot3", V(29, 0, 0), 300);
     c.tick(V(0, 0, 0), 300);
     ev = c.takeEvents();
     ASSERT_EQ(count(ev, "mate_proximity_enter"), 1);
@@ -140,7 +148,7 @@ TEST(MeetingCoordinator, EnterAfterPartingMeetsOnceAndNamesTheRobotInRange)
     EXPECT_EQ(f->revision, "proximity|1");
     // staying in range: nothing more, whatever they do inside R + margin
     for (double t = 301; t < 400; t += 1) {
-        c.matePosition("robot3", V(29 + 5.5 * std::sin(t), 0, 0), t);
+        mate(c, "robot3", V(29 + 5.5 * std::sin(t), 0, 0), t);
         c.tick(V(0.5 * (t - 300), 0, 0), t);
     }
     EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 0);
@@ -150,7 +158,7 @@ TEST(MeetingCoordinator, HysteresisLeavesOnlyBeyondRangePlusMargin)
 {
     MeetingCoordinator c = joined(30);
     auto at = [&](double d, double t) {
-        c.matePosition("robot2", V(d, 0, 0), t);
+        mate(c, "robot2", V(d, 0, 0), t);
         c.tick(V(0, 0, 0), t);
         return c.takeEvents();
     };
@@ -166,24 +174,63 @@ TEST(MeetingCoordinator, HysteresisLeavesOnlyBeyondRangePlusMargin)
 TEST(MeetingCoordinator, EightMetreGateHoldsUntilEitherRobotMoved)
 {
     MeetingCoordinator c = joined(30);
-    c.matePosition("robot2", V(40, 0, 0), 101);   // its place at the join as far as known: 40 m away
+    mate(c, "robot2", V(40, 0, 0), 101);   // its place at the join as far as known: 40 m away
     c.tick(V(0, 0, 0), 101);
     c.takeEvents();
-    c.matePosition("robot2", V(33, 0, 0), 110);   // moved 7 m, own 0 m ...
+    mate(c, "robot2", V(33, 0, 0), 110);   // moved 7 m, own 0 m ...
     c.tick(V(3.5, 0, 0), 110);                    // ... own 3.5 m: 29.5 m apart
     Events ev = c.takeEvents();
     EXPECT_EQ(count(ev, "mate_proximity_enter"), 1);
     ASSERT_EQ(count(ev, "mate_meeting_held"), 1);
     EXPECT_EQ(find(ev, "mate_meeting_held")->why, "not_moved_8m");
     EXPECT_EQ(count(ev, "fusion_complete"), 0);
-    c.matePosition("robot2", V(33, 0, 0), 112);
+    mate(c, "robot2", V(33, 0, 0), 112);
     c.tick(V(3.6, 0, 0), 112);
     EXPECT_TRUE(c.takeEvents().empty()) << "the reason is said once";
-    c.matePosition("robot2", V(31.9, 0, 0), 114);  // the teammate has now moved 8.1 m: this robot (3.6 m) meets too
+    mate(c, "robot2", V(31.9, 0, 0), 114);  // the teammate has now moved 8.1 m: this robot (3.6 m) meets too
     c.tick(V(3.6, 0, 0), 114);
     ev = c.takeEvents();
     ASSERT_EQ(count(ev, "fusion_complete"), 1);
     EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot2");
+}
+
+TEST(MeetingCoordinator, FrameTransformJumpIsNotTeammateMotion)
+{
+    // The teammate stands still 40 m away (its own odometry says so). The merge refines the frame transform: its
+    // position in this robot's frame jumps 12 m, into range. That arms (the robots believe they are near), but
+    // nobody has moved 8 m: no meeting. Without the teammate's own-frame pose its apparent motion would have passed.
+    MeetingCoordinator c = joined(30);
+    c.matePosition("robot2", V(40, 0, 0), 101);
+    c.mateOdometry("robot2", V(-3, 7, 0), 101);    // its own frame: other numbers altogether
+    c.tick(V(0, 0, 0), 101);
+    c.takeEvents();
+    c.matePosition("robot2", V(28, 0, 0), 110);    // the transform changed
+    c.mateOdometry("robot2", V(-3, 7, 0), 110);
+    c.tick(V(0, 0, 0), 110);
+    Events ev = c.takeEvents();
+    EXPECT_EQ(count(ev, "mate_proximity_enter"), 1);
+    ASSERT_EQ(count(ev, "mate_meeting_held"), 1);
+    EXPECT_EQ(find(ev, "mate_meeting_held")->why, "not_moved_8m");
+    EXPECT_EQ(count(ev, "fusion_complete"), 0);
+    c.matePosition("robot2", V(20, 0, 0), 120);    // now it really drives 8.1 m (own frame, rotated axes)
+    c.mateOdometry("robot2", V(-3, 15.1, 0), 120);
+    c.tick(V(0, 0, 0), 120);
+    EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 1);
+}
+
+TEST(MeetingCoordinator, WithoutTheTeammatesOwnFramePoseOnlyOwnMotionCounts)
+{
+    MeetingCoordinator c = joined(30);
+    c.matePosition("robot2", V(100, 0, 0), 101);
+    c.tick(V(0, 0, 0), 101);
+    c.matePosition("robot2", V(20, 0, 0), 200);    // 80 m in this robot's frame, no own-frame pose received
+    c.tick(V(0, 0, 0), 200);
+    Events ev = c.takeEvents();
+    ASSERT_EQ(count(ev, "mate_meeting_held"), 1);
+    EXPECT_EQ(find(ev, "mate_meeting_held")->why, "not_moved_8m");
+    c.matePosition("robot2", V(20, 0, 0), 202);
+    c.tick(V(8.1, 0, 0), 202);
+    EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 1);
 }
 
 TEST(MeetingCoordinator, BothRobotsOfAPairDecideAlike)
@@ -200,8 +247,8 @@ TEST(MeetingCoordinator, BothRobotsOfAPairDecideAlike)
         const double x = t < 300 ? 0.3 * (t - 101) : 0.3 * (300 - 101) - 0.3 * (t - 300);
         const V p1(0, 0, 0), p2(std::max(1.0, x), 0, 0);
         const long k = std::lround((t - 101) / 0.2);
-        if (k % 10 == 0) a.matePosition("robot2", p2, t);
-        if (k % 10 == 5) b.matePosition("robot1", p1, t);
+        if (k % 10 == 0) mate(a, "robot2", p2, t);
+        if (k % 10 == 5) mate(b, "robot1", p1, t);
         a.tick(p1, t);
         b.tick(p2, t);
         if (count(a.takeEvents(), "fusion_complete")) { EXPECT_LT(ta, 0); ta = t; }
@@ -215,20 +262,20 @@ TEST(MeetingCoordinator, BothRobotsOfAPairDecideAlike)
 TEST(MeetingCoordinator, ThreeRobotsInRangeAtOnceAreOneMeeting)
 {
     MeetingCoordinator c = joined(30);
-    c.matePosition("robot2", V(100, 0, 0), 101);
-    c.matePosition("robot3", V(0, 100, 0), 101);
+    mate(c, "robot2", V(100, 0, 0), 101);
+    mate(c, "robot3", V(0, 100, 0), 101);
     c.tick(V(0, 0, 0), 101);
     c.takeEvents();
-    c.matePosition("robot2", V(20, 0, 0), 200);
-    c.matePosition("robot3", V(0, 10, 0), 200);
+    mate(c, "robot2", V(20, 0, 0), 200);
+    mate(c, "robot3", V(0, 10, 0), 200);
     c.tick(V(0, 0, 0), 200);
     Events ev = c.takeEvents();
     EXPECT_EQ(count(ev, "mate_proximity_enter"), 2);
     ASSERT_EQ(count(ev, "fusion_complete"), 1) << "one meeting, not one per teammate";
     EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot3") << "the nearest";
     EXPECT_EQ(find(ev, "fusion_complete")->mates, "robot2,robot3");
-    c.matePosition("robot2", V(15, 0, 0), 210);
-    c.matePosition("robot3", V(0, 12, 0), 210);
+    mate(c, "robot2", V(15, 0, 0), 210);
+    mate(c, "robot3", V(0, 12, 0), 210);
     c.tick(V(9, 0, 0), 210);
     EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 0) << "both episodes were used by the one meeting";
 }
@@ -236,14 +283,14 @@ TEST(MeetingCoordinator, ThreeRobotsInRangeAtOnceAreOneMeeting)
 TEST(MeetingCoordinator, ASecondTeammateArrivingLaterIsItsOwnMeeting)
 {
     MeetingCoordinator c = joined(30);
-    c.matePosition("robot2", V(100, 0, 0), 101);
-    c.matePosition("robot3", V(0, 100, 0), 101);
+    mate(c, "robot2", V(100, 0, 0), 101);
+    mate(c, "robot3", V(0, 100, 0), 101);
     c.tick(V(0, 0, 0), 101);
-    c.matePosition("robot2", V(20, 0, 0), 200);
+    mate(c, "robot2", V(20, 0, 0), 200);
     c.tick(V(0, 0, 0), 200);
     EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 1);
-    c.matePosition("robot2", V(20, 0, 0), 300);
-    c.matePosition("robot3", V(0, 10, 0), 300);   // robot3 has moved 90 m since this robot's last fusion
+    mate(c, "robot2", V(20, 0, 0), 300);
+    mate(c, "robot3", V(0, 10, 0), 300);   // robot3 has moved 90 m since this robot's last fusion
     c.tick(V(0, 0, 0), 300);
     Events ev = c.takeEvents();
     ASSERT_EQ(count(ev, "fusion_complete"), 1);
@@ -255,14 +302,14 @@ TEST(MeetingCoordinator, ASecondTeammateArrivingLaterIsItsOwnMeeting)
 TEST(MeetingCoordinator, StalePositionChangesNothingAndStartsNothing)
 {
     MeetingCoordinator c = joined(30);              // max age 6 s
-    c.matePosition("robot2", V(100, 0, 0), 101);
+    mate(c, "robot2", V(100, 0, 0), 101);
     c.tick(V(0, 0, 0), 101);
     c.takeEvents();
     // the link went down at 101 s; this robot drives to where the teammate was: the old position is not judged
     for (double t = 108; t < 200; t += 1) c.tick(V(std::min(95.0, t - 100), 0, 0), t);
     EXPECT_TRUE(c.takeEvents().empty()) << "no enter on a position older than 6 s";
     // a fresh one arms; the node holds the meeting back; then the positions stop coming
-    c.matePosition("robot2", V(100, 0, 0), 200);
+    mate(c, "robot2", V(100, 0, 0), 200);
     c.tick(V(95, 0, 0), 200, "min_gap");
     Events ev = c.takeEvents();
     EXPECT_EQ(count(ev, "mate_proximity_enter"), 1);
@@ -278,7 +325,7 @@ TEST(MeetingCoordinator, StalePositionChangesNothingAndStartsNothing)
     EXPECT_EQ(ev[0].mates, "robot2");
     c.tick(V(95, 0, 0), 300, nullptr);
     EXPECT_TRUE(c.takeEvents().empty());
-    c.matePosition("robot2", V(100, 0, 0), 301);    // back: the armed episode meets
+    mate(c, "robot2", V(100, 0, 0), 301);    // back: the armed episode meets
     c.tick(V(95, 0, 0), 301, nullptr);
     ev = c.takeEvents();
     ASSERT_EQ(count(ev, "fusion_complete"), 1);
@@ -288,23 +335,23 @@ TEST(MeetingCoordinator, StalePositionChangesNothingAndStartsNothing)
 TEST(MeetingCoordinator, HeldMeetingStartsWhenTheHoldEndsAndIsDroppedWhenThePairParts)
 {
     MeetingCoordinator c = joined(30);
-    c.matePosition("robot2", V(100, 0, 0), 101);
+    mate(c, "robot2", V(100, 0, 0), 101);
     c.tick(V(0, 0, 0), 101);
-    c.matePosition("robot2", V(20, 0, 0), 200);
+    mate(c, "robot2", V(20, 0, 0), 200);
     c.tick(V(0, 0, 0), 200, "min_gap");
     EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 0);
-    c.matePosition("robot2", V(20, 0, 0), 202);
+    mate(c, "robot2", V(20, 0, 0), 202);
     c.tick(V(0, 0, 0), 202, nullptr);
     EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 1) << "held, then started";
 
     MeetingCoordinator d = joined(30);
-    d.matePosition("robot2", V(100, 0, 0), 101);
+    mate(d, "robot2", V(100, 0, 0), 101);
     d.tick(V(0, 0, 0), 101);
-    d.matePosition("robot2", V(20, 0, 0), 200);
+    mate(d, "robot2", V(20, 0, 0), 200);
     d.tick(V(0, 0, 0), 200, "min_gap");
-    d.matePosition("robot2", V(40, 0, 0), 202);     // gone again before the gap had passed
+    mate(d, "robot2", V(40, 0, 0), 202);     // gone again before the gap had passed
     d.tick(V(0, 0, 0), 202, "min_gap");
-    d.matePosition("robot2", V(40, 0, 0), 204);
+    mate(d, "robot2", V(40, 0, 0), 204);
     d.tick(V(0, 0, 0), 204, nullptr);
     EXPECT_EQ(count(d.takeEvents(), "fusion_complete"), 0);
 }
@@ -343,9 +390,9 @@ TEST(MeetingCoordinator, NothingBeforeTheJoin)
 {
     MeetingCoordinator c("robot1");
     c.setMateProximity(30);
-    c.matePosition("robot2", V(100, 0, 0), 1);
+    mate(c, "robot2", V(100, 0, 0), 1);
     c.tick(V(0, 0, 0), 1);
-    c.matePosition("robot2", V(5, 0, 0), 2);
+    mate(c, "robot2", V(5, 0, 0), 2);
     c.tick(V(0, 0, 0), 2);
     EXPECT_TRUE(c.takeEvents().empty());
 }

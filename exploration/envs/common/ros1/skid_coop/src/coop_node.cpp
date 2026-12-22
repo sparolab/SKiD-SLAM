@@ -14,7 +14,7 @@
 //          ~meet_mate_proximity_m (SKID_MEET_MATE_PROXIMITY_M, default 0 = off): a joined teammate within this many
 //          metres (its pose from gbplanner/coop/mate, i.e. received over the link) after the pair parted is a natural
 //          meeting (skid_coop/meeting_coordinator.hpp); events mate_proximity_enter / mate_proximity_leave /
-//          mate_meeting_held (why: not_moved_8m, min_gap, fusion_pending, rendezvous_hold, stale_position)
+//          the pair's 8 m gate reads skid/link/<mate>/coop_self (the teammate's own frame); mate_meeting_held (why: not_moved_8m, min_gap, fusion_pending, rendezvous_hold, stale_position)
 // Out: skid/out/coop_auction, skid/out/coop_terrain (UInt8MultiArray, for the link relay),
 //      gbplanner/coop_target (PointStamped; NaN point = none), gbplanner/coop_assign (PointCloud2 x y z intensity:
 //      centres of the regions every robot holds, intensity 1 = this robot's, 0 = a teammate's; empty = rule 2),
@@ -225,6 +225,17 @@ public:
         subs_.push_back(nh_.subscribe(r + "gbplanner/coop/team_known", 200, &CoopNode::onTeamKnown, this));
         subs_.push_back(nh_.subscribe(r + "gbplanner/coop/mate_frame", 20, &CoopNode::onMateFrame, this));
         subs_.push_back(nh_.subscribe(r + "gbplanner/coop/mate", 20, &CoopNode::onMate, this));
+        // SKID_MEET_MATE_PROXIMITY_M: each teammate's pose in its own odometry frame, as the link delivers it (the
+        // message coop_view turns into gbplanner/coop/mate): the pair's 8 m gate measures the teammate's motion in
+        // it, so that a change of the merge's frame transform is not taken for motion
+        if (coordinator_.mateProximity())
+            for (const auto& mate : mates_)
+                subs_.push_back(nh_.subscribe<nav_msgs::Odometry>(r + "skid/link/" + mate + "/coop_self", 20,
+                    [this, mate](const nav_msgs::Odometry::ConstPtr& m) {
+                        std::lock_guard<std::mutex> lock(mu_);
+                        const auto& q = m->pose.pose.position;
+                        coordinator_.mateOdometry(mate, Eigen::Vector3d(q.x, q.y, q.z), m->header.stamp.toSec());
+                    }));
         subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rf_arrival_hold", 2, [this](const std_msgs::Bool::ConstPtr& m) {
             std::lock_guard<std::mutex> lock(mu_);
             if (hold_ && !m->data && hold_seen_ && !T_own_mate_.empty()) disable_planned_meet_ = true;
