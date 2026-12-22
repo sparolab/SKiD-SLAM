@@ -88,7 +88,7 @@ int Agent::ownRegionOf(const std::string& key) const
     return it == own_of_rep_.end() ? -1 : it->second;
 }
 
-void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T)
+void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T, bool join_round)
 {
     now_ = std::max(now_, now);
     bool fresh = false;
@@ -104,6 +104,7 @@ void Agent::setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T)
         buildBundle();
         return;
     }
+    if (!join_round) return;  // the caller starts the round
     if (first || round_ == 0) enterRound(round_ + 1, now, false, "join");
     else if (now - round_start_ >= P_.start_after_s) enterRound(round_ + 1, now, driving_, "join");
     else changed(now);  // a young round takes the newcomer in

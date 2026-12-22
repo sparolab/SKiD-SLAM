@@ -439,7 +439,7 @@ private:
                 fusion_round_pending_ = false;
                 fusion_gate_.cancel();
                 cbba_enabled_ = true;
-                agent_->setTeam(tnow, T_own_mate_);
+                agent_->setTeam(tnow, T_own_mate_, false);  // join() below is the round
                 std_msgs::Bool on;
                 on.data = true;
                 cbba_enabled_pub_.publish(on);
@@ -739,7 +739,7 @@ private:
             if (!why.empty()) {
                 fusion_round_pending_ = false;
                 cbba_enabled_ = true;
-                agent_->setTeam(now, T_own_mate_);
+                agent_->setTeam(now, T_own_mate_, !P_.free_local);  // free_local: the trigger below is the one round
                 std_msgs::Bool cbba_enabled;
                 cbba_enabled.data = true;
                 cbba_enabled_pub_.publish(cbba_enabled);

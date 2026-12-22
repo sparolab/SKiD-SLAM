@@ -91,7 +91,9 @@ public:
 
     // The teammates this robot is merged with, and this robot's frame <- each teammate's frame. A new teammate starts
     // a new round (a join).
-    void setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T_own_mate);
+    // join_round false: a newcomer does not start a "join" round here, because the caller starts the meeting's one
+    // round right after (run HvnWsl: a join round and the fusion round 0.02 s apart).
+    void setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T_own_mate, bool join_round = true);
     // The node reports: region done, no progress, or way closed. New round; this robot is not busy.
     void trigger(double now, const std::string& reason);
     // keep_target: the centre (own frame) of the region this robot is travelling to; nullopt = none (arrived, free)

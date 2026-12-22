@@ -613,3 +613,20 @@ TEST(CoopCbbaAgent, KeepTargetReleasedAfterArrivalIsNotPinnedByHold)
     K.L.ag[1]->trigger(10.0, "free_stall");
     EXPECT_TRUE(K.L.ag[1]->pinned().empty());
 }
+
+TEST(CoopCbbaAgent, ANewTeammateWithoutAJoinRoundLeavesTheRoundToTheCaller)
+{
+    synth::World W = synth::grid(6, 3);
+    auto a = synth::agent(W, 0, Params());
+    auto b = synth::agent(W, 0, Params());
+    const std::map<std::string, Eigen::Matrix4d> team{{"robot2", Eigen::Matrix4d::Identity()}};
+    a->setTeam(0.0, team);                    // as before: the newcomer starts a "join" round
+    EXPECT_EQ(a->round(), 1);
+    a->trigger(0.02, "fusion_complete_map_ready");
+    EXPECT_EQ(a->round(), 2) << "the double of run HvnWsl";
+    b->setTeam(0.0, team, false);             // the caller starts the meeting's round itself
+    EXPECT_EQ(b->round(), 0);
+    b->trigger(0.02, "fusion_complete_map_ready");
+    EXPECT_EQ(b->round(), 1);
+    EXPECT_EQ(b->role(), "starter");
+}
