@@ -1,0 +1,25 @@
+# KISS-IMU's Python 3.8 dependencies (the drone's odometry, SKID_R3_LIO_BACKEND=kissimu), installed with
+# `pip install --no-deps --target /opt/kiss_pydeps38 -r` into a folder of their own (SKID_KISSIMU_PYTHONPATH):
+# they must not replace the system numpy/scipy that ROS Noetic and the planners use. The image's default.
+# What kiss_imu imports: numpy, scipy, scikit-learn, small_gicp, yaml and torch. torch runs the IMU denoiser,
+# which is off unless SKID_KISSIMU_WARMSTART is set (kiss_imu_node ~warmstart_mode, default off in
+# lio_backend.launch; ~device = cuda when torch sees one, else cpu). torch is the CPU build: the reference runs
+# had no GPU in the container. Every other version is that of the folder those runs used
+# (kiss_pydeps38_cu121.txt: that folder's exact set, with the CUDA 12.1 build of torch).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.4.1+cpu
+numpy==1.24.4
+scipy==1.10.1
+scikit-learn==1.3.2
+small_gicp==1.0.1
+PyYAML==6.0.3
+joblib==1.4.2
+threadpoolctl==3.5.0
+filelock==3.16.1
+fsspec==2025.3.0
+Jinja2==3.1.6
+MarkupSafe==2.1.5
+mpmath==1.3.0
+networkx==3.1
+sympy==1.13.3
+typing_extensions==4.13.2
