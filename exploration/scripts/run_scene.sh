@@ -1034,7 +1034,7 @@ if [ "${SKID_R2_SENSOR_BAG_S:-0}" != 0 ]; then   # robot2's raw sensors for offl
   ( until [ "$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"] >= '"${SKID_R2_SENSOR_BAG_S}"'))' 2>/dev/null)" = 1 ]; do sleep 5; done
     rosnode kill /r2_sensor_bag >/dev/null 2>&1 ) 9>&- &
   rosbag record --lz4 -b 1024 -O "$RUN/${R}_sensors.bag" /clock /$R/imu/data /$R/velodyne_points /$R/joint_states /$R/tbai/state \
-    /$R/tbai/contact/lf /$R/tbai/contact/lh /$R/tbai/contact/rf /$R/tbai/contact/rh /gazebo/model_states /tf /tf_static \
+    /$R/tbai/contact/lf /$R/tbai/contact/lh /$R/tbai/contact/rf /$R/tbai/contact/rh /gazebo/model_states /tf /tf_static /$R/lio_core/odometry \
     /$R/lio_core/odometry_fl __name:=r2_sensor_bag 9>&- > "$RUN/r2_sensor_bag.log" 2>&1 &
 fi
 if [ "${SKID_HF_BAG:-off}" = on ]; then   # HF's own states and the fuser's input/output of robot2, for replaying the anchor
