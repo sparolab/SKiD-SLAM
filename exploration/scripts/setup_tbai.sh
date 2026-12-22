@@ -19,6 +19,7 @@ patches="${scripts}/../patches/tbai"
 dir="${SSPP_TBAI_ENV:-/opt/tbai}"
 jobs="${SSPP_TBAI_JOBS:-4}"
 micromamba_version="2.10.0"
+micromamba_build="0"
 micromamba_sha256="9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b"
 tbai_ros_commit="95896b5a257c178083ea7a5c1b118d2f7ae6f7bb"
 tbai_commit="e97306e29a54e91a0fa7e6bb965ffd8264d79a03"
@@ -26,8 +27,11 @@ tbai_commit="e97306e29a54e91a0fa7e6bb965ffd8264d79a03"
 mkdir -p "${dir}/bin" "${dir}/home"
 if [[ ! -x "${dir}/bin/micromamba" ]]; then
   archive="$(mktemp --suffix=.tar.bz2)"
-  curl -fsSL "https://micro.mamba.pm/api/micromamba/linux-64/${micromamba_version}" -o "${archive}"
-  printf '%s  %s\n' "${micromamba_sha256}" "${archive}" | sha256sum --check --status
+  # The exact conda-forge build: micro.mamba.pm/api/micromamba/linux-64/<version> serves the newest build of a
+  # version, so its checksum changes when conda-forge rebuilds it (2.10.0 build 1 appeared on 2026-12-21).
+  curl -fsSL "https://conda.anaconda.org/conda-forge/linux-64/micromamba-${micromamba_version}-${micromamba_build}.tar.bz2" -o "${archive}"
+  printf '%s  %s\n' "${micromamba_sha256}" "${archive}" | sha256sum --check --status ||
+    { echo "setup_tbai.sh: micromamba ${micromamba_version}-${micromamba_build}: checksum is not ${micromamba_sha256}" >&2; exit 1; }
   tar -xjf "${archive}" -C "${dir}" bin/micromamba
   rm -f "${archive}"
 fi

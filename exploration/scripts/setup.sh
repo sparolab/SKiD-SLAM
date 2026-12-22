@@ -69,7 +69,8 @@ link() { [[ "$(readlink "$2" 2>/dev/null)" == "$1" ]] || ln -sfn "$1" "$2"; }
 
 # 1. Submodules of this environment. ART Planner without its git LFS file (the learned motion cost, not used).
 for name in "${submodules[@]}"; do
-  GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" submodule update --init "exploration/thirdparty/$name"
+  # --checkout: these are `update = none` in .gitmodules (a mapping-only clone never fetches them)
+  GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" submodule update --init --checkout "exploration/thirdparty/$name"
 done
 git -C "$third/champ" submodule update --init --recursive
 # only Scout's description and Gazebo plugin (set once: the applied patch leaves the tree modified)
@@ -131,16 +132,38 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb_cts="$patches/after_cute/coop_target_strict.patch"
   gb_tno="$patches/after_cute/coop_team_new_only.patch"
   gb_ctl="$patches/after_cute/coop_target_local.patch"   # the local step goes toward a set coop target
+  gb_gate="$patches/after_cute/coop_cbba_gate.patch"     # region agreement switched by coop_node; initial meeting
   want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" "$gb_geo" \
-          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" | sha256sum | cut -c1-16)"
+          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" "$gb_gate" | sha256sum | cut -c1-16)"
+  # The planner tree must be a git repository of its own. In a plain copy of it (no .git inside), `git -C "$gb"
+  # apply` runs in CUTE-Planner's repository, where the patches' paths do not exist, and skips every patch without
+  # a word or an error. Such a tree is not touched: either its patches were applied by hand
+  # (patch -p1 -d "$gb/ros1" < patch) and recorded in "$gb/.sspp_patches", or this stops.
+  if [[ -d "$gb/ros1" && "$(git -C "$gb" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$gb" && pwd -P)" ]]; then
+    if [[ "$(cat "$gb/.sspp_patches" 2>/dev/null)" == "$want" ]]; then
+      echo "gbplanner_ros: plain copy (not a git repository) with the patches recorded as applied by hand; left alone"
+      cute_plain_copy=1
+    else
+      echo "gbplanner_ros: $gb is a plain copy, not a git repository: git apply would skip every patch silently." >&2
+      echo "  Either remove the folder (CUTE-Planner's setup clones it again and the patches are applied), or apply" >&2
+      echo "  CUTE-Planner/ros1/patches/gbplanner_ros.patch and patches/after_cute/*.patch by hand with" >&2
+      echo "  patch -p1 -d \"$gb/ros1\" and record it: echo $want > \"$gb/.sspp_patches\"" >&2
+      exit 1
+    fi
+  fi
   stamp=""
   [[ -d "$gb/ros1" ]] && stamp="$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
-  if [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
-     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_cts" 2>/dev/null; then
+  if [[ "${cute_plain_copy:-0}" == 1 ]]; then
+    :
+  elif [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
+     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_gate" 2>/dev/null; then
     echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box + geofence root exit + RSSI release + gate fallback + target strict" \
          "patches already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_gate" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_gate"
+      fi
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_ctl" 2>/dev/null; then
         git -C "$gb" apply --directory=ros1 --reverse "$gb_ctl"
       fi
@@ -175,15 +198,22 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
       fi
     fi
     SIM=0 BUILD=0 bash "$third/CUTE-Planner/ros1/setup.sh"
-    git -C "$gb" apply --directory=ros1 "$gb_rssi" && echo "gbplanner_ros: RSSI guidance patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_aerial" && echo "gbplanner_ros: aerial patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_obb" && echo "gbplanner_ros: adaptive box patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_geo" && echo "gbplanner_ros: geofence root exit patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_rel" && echo "gbplanner_ros: RSSI release patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_gfb" && echo "gbplanner_ros: coop gate fallback patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_cts" && echo "gbplanner_ros: coop target strict patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_tno" && echo "gbplanner_ros: team-new-only patch applied"
-    git -C "$gb" apply --directory=ros1 "$gb_ctl" && echo "gbplanner_ros: coop target local patch applied"
+    # A patch that does not apply stops the setup (`git apply ... && echo` alone would go on: a failing command
+    # in an && list does not end a `set -e` script, and the tree would be built without the patch).
+    gb_apply() {
+      git -C "$gb" apply --directory=ros1 "$1" || { echo "gbplanner_ros: $1 does not apply; setup stopped" >&2; exit 1; }
+      echo "gbplanner_ros: $2 applied"
+    }
+    gb_apply "$gb_rssi" "RSSI guidance patch"
+    gb_apply "$gb_aerial" "aerial patch"
+    gb_apply "$gb_obb" "adaptive box patch"
+    gb_apply "$gb_geo" "geofence root exit patch"
+    gb_apply "$gb_rel" "RSSI release patch"
+    gb_apply "$gb_gfb" "coop gate fallback patch"
+    gb_apply "$gb_cts" "coop target strict patch"
+    gb_apply "$gb_tno" "team-new-only patch"
+    gb_apply "$gb_ctl" "coop target local patch"
+    gb_apply "$gb_gate" "coop CBBA gate patch"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
   fi
 fi

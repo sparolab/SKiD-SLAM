@@ -10,3 +10,7 @@ exploration/envs/common/ros1/skid_hardware/generated
 # Local experiment outputs and catkin metadata are not source artifacts.
 exploration/artifacts/
 .catkin_tools/
+# sparse checkout of gbplanner_ros made by exploration/scripts/setup_anymal_c.py
+exploration/thirdparty/.gbplanner_anymal_c/
+# build context of docker/run.sh --exploration
+docker/.exploration_context/

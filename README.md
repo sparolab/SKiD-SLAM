@@ -39,15 +39,57 @@ ______________________________________________________________________
 
 ## :package: Installation
 
+Choose what you want; the install has the same switch as the run.
+
+| What you want | Install (once) | Run | Disk / time |
+| --- | --- | --- | --- |
+| **Mapping** (default): SKiD-SLAM on your robots' data | `bash docker/run.sh` (ROS 2: `--ros2`), or [from source](#from-source) | `roslaunch skid_slam run.launch config:=majang` | clone + mapping submodules 0.55 GB; image about 3-4 GB, about 10-20 min |
+| **Exploration**: SKiD-SLAM++ in Gazebo, three robots (ROS 1) | `bash docker/run.sh --exploration` | `roslaunch skid_slam run.launch mode:=exploration config:=campus` | image about 16 GB, 2-3 h the first time (build), 16 GB RAM or more |
+
 ```bash
 git clone https://github.com/sparolab/SKiD-SLAM.git
-cd SKiD-SLAM && git submodule update --init
+cd SKiD-SLAM
+bash docker/run.sh                 # mapping: builds skid-slam:noetic and opens a shell in it
+bash docker/run.sh --exploration   # exploration: builds skid-slam:exploration, starts it and opens a shell in it
 ```
 
-### Docker
+Mapping never downloads or builds anything of exploration. A plain `git submodule update --init` (what
+`docker/run.sh` and the from-source steps do) fetches the five mapping submodules only; the ten that exploration
+needs (the Gazebo fleet, planners, KISS-IMU, Holistic Fusion) are marked `update = none` in `.gitmodules` and are
+fetched only with `--checkout` by the exploration setup. `exploration/` carries a `CATKIN_IGNORE`, so a catkin
+workspace that holds this repository builds `skid_slam` alone, and the mapping image's build context leaves the
+folder out.
+
+`git submodule status` therefore shows a leading `-` (not initialised) for those ten in a mapping clone. That is
+expected, not an error. To fetch them without the exploration setup script:
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout \
+  exploration/thirdparty/art_planner exploration/thirdparty/aede exploration/thirdparty/ugv_gazebo_sim \
+  exploration/thirdparty/livox_laser_simulation exploration/thirdparty/champ exploration/thirdparty/champ_robots \
+  exploration/thirdparty/husky exploration/thirdparty/yocs_velocity_smoother exploration/thirdparty/CUTE-Planner \
+  thirdparty/KISS-IMU
+```
+
+(`--checkout` overrides `update = none`; `GIT_LFS_SKIP_SMUDGE=1` leaves out ART Planner's learned cost model, which
+is not used. This fetches the sources only: `exploration/scripts/setup.sh --env campus-ros1` also applies the
+patches, fetches CUTE-Planner's planner tree and the scenes, and links the workspace.)
+
+Exploration is one image with everything built in (`exploration/docker/Dockerfile.noetic`): the repository at the
+commit you have checked out and its catkin workspace, the Gazebo scenes, KISS-IMU's Python dependencies, the tbai controller of the ANYmal, the
+Commerge++ and Rerun Python environments. Nothing has to be prepared by hand. The run records
+`<run directory>/skid.rrd` for the [Rerun](https://rerun.io) viewer 0.46.1 (`rerun:=false` turns it off; the first
+recording converts the campus mesh once, about 3 minutes and 20 GB of memory). Details and the developer setup
+(repository mounted, workspace built by hand): [exploration/README.md](exploration/README.md).
+
+The mapping example needs the `majang` bags (about 23 GB). They are not publicly downloadable from this repository;
+use your own three-robot LiDAR/IMU bags with a config in `ros1/config/params/`, or ask the authors for the dataset.
+
+### Docker by hand (mapping)
 
 ```bash
 xhost +local:docker
+git submodule update --init          # the five mapping submodules
 
 # ROS 1
 docker build -f docker/Dockerfile.noetic -t skid-slam:noetic .
@@ -69,7 +111,7 @@ docker run -it --rm --net=host -e DISPLAY=$DISPLAY \
 sudo add-apt-repository ppa:borglab/gtsam-release-4.0
 sudo apt install libgtsam-dev libgtsam-unstable-dev libflann-dev liblz4-dev libtbb-dev
 
-# clone into ~/catkin_ws/src
+# clone into ~/catkin_ws/src, then in the clone: git submodule update --init   (mapping submodules only)
 cd ~/catkin_ws && catkin_make -DCMAKE_BUILD_TYPE=Release
 ```
 
@@ -105,6 +147,27 @@ ros2 bag play majang --clock
 ```
 
 See the launch guides for all arguments and outputs: [ROS 1](ros1/launch/GUIDE.md) · [ROS 2](ros2/launch/GUIDE.md).
+
+### One entry point: mapping and exploration (ROS 1)
+
+`run.launch` has one switch, `mode`:
+
+```bash
+roslaunch skid_slam run.launch config:=majang                     # mapping (default): SKiD-SLAM on your robots' data
+roslaunch skid_slam run.launch mode:=exploration config:=campus   # exploration: SKiD-SLAM++ in Gazebo (three robots)
+```
+
+| | `mode:=mapping` (default) | `mode:=exploration` |
+| --- | --- | --- |
+| What runs | SKiD-SLAM for three robots on LiDAR/IMU topics (a bag, real robots) | Gazebo campus, three heterogeneous robots exploring, each with its own SKiD-SLAM merge |
+| `config` | dataset parameters `ros1/config/params/<config>.yaml` | run profile `exploration/configs/<config>.env` (`campus`) |
+| Other arguments | `rviz`, `save_*`, `robot0..2` ([guide](ros1/launch/GUIDE.md)) | `stop` (simulated s, default 1700), `seed`, `output_dir`, `rerun`, `rviz` (headless: prints a note) |
+| Needs | the `skid_slam` package | **runs inside the `skid-slam:exploration` image** (`bash docker/run.sh --exploration`, [Installation](#package-installation)) |
+| ROS 2 | yes | not yet (`ros2 launch ... mode:=exploration` stops with "exploration is ROS 1 only for now") |
+
+Mapping is unchanged by the switch and builds without anything from `exploration/`. Exploration uses the ROS master
+of the same `roslaunch`, so `rostopic`, RViz or Rerun started beside it see the run; Ctrl-C stops the run and only the
+run. All other exploration settings (the profile's ~85 `SKID_*` switches) live in the profile, not on the command line.
 
 ### FAST-LIO front end (ROS 2)
 

@@ -1,3 +1,5 @@
 .git
 **/.git
 **/build
+# the mapping image (docker/Dockerfile.noetic, Dockerfile.humble) never needs the exploration stack
+exploration

@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# One step from a clone to a shell where the run command works. Builds the image when it is missing, then starts it.
+#
+#   bash docker/run.sh                  mapping, ROS 1 (default): image skid-slam:noetic
+#   bash docker/run.sh --ros2           mapping, ROS 2: image skid-slam:humble
+#   bash docker/run.sh --exploration    SKiD-SLAM++ exploration (ROS 1 only): image skid-slam:exploration
+#
+# Then, in the shell it opens:
+#   mapping       roslaunch skid_slam run.launch config:=majang          (ROS 2: ros2 launch skid_slam run.launch.py ...)
+#   exploration   roslaunch skid_slam run.launch mode:=exploration config:=campus
+#
+# Mapping never fetches or builds anything of exploration: only the five mapping submodules (a plain
+# `git submodule update --init`; exploration's are `update = none` in .gitmodules) and docker/Dockerfile.<distro>,
+# whose context leaves exploration/ out (.dockerignore).
+# Exploration builds exploration/docker/Dockerfile.noetic from the commit that is checked out here (git bundle of
+# HEAD, so uncommitted changes are NOT in the image): about 16 GB, 2-3 hours the first time, needs network.
+#
+# Options
+#   --build-only   build (or pull) the image, do not start a container
+#   --rebuild      build even when the image exists
+#   --dry-run      print the commands instead of running them
+#   -- ARGS        further arguments for `docker run`
+# Environment
+#   SKID_IMAGE     image name (default skid-slam:noetic | skid-slam:humble | skid-slam:exploration); when it names an
+#                  image in a registry and SKID_PULL=1, it is pulled instead of built
+#   SKID_DATA      mapping: folder with your bags, mounted at /data
+#   SKID_OUTPUTS   exploration: host folder for the run directories (default: the docker volume skid-exploration-outputs)
+#   SKID_JOBS      exploration: parallel build jobs per stage (default 4)
+#   SKID_GPUS      exploration: value for `docker run --gpus` (default: none, CPU rendering)
+#   SKID_BUILDER   buildx builder for the exploration build (default: the current one)
+set -euo pipefail
+
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+mode=mapping; distro=noetic; build_only=0; rebuild=0; dry=0; extra=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --exploration) mode=exploration ;;
+    --mapping) mode=mapping ;;
+    --ros2) distro=humble ;;
+    --build-only) build_only=1 ;;
+    --rebuild) rebuild=1 ;;
+    --dry-run) dry=1 ;;
+    --) shift; extra=("$@"); break ;;
+    -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) echo "docker/run.sh: unknown argument '$1' (use --exploration, --ros2, --build-only, --rebuild, --dry-run)" >&2; exit 2 ;;
+  esac
+  shift
+done
+if [[ $mode == exploration && $distro != noetic ]]; then
+  echo "docker/run.sh: exploration is ROS 1 only for now (drop --ros2)" >&2; exit 2
+fi
+command -v docker >/dev/null || { echo "docker/run.sh: docker is not installed" >&2; exit 2; }
+
+run() { printf '+ '; printf '%q ' "$@"; echo; [[ $dry == 1 ]] || "$@"; }
+have_image() { docker image inspect "$1" >/dev/null 2>&1; }
+
+if [[ $mode == mapping ]]; then
+  image=${SKID_IMAGE:-skid-slam:$distro}
+  if [[ $rebuild == 1 ]] || ! have_image "$image"; then
+    if [[ ${SKID_PULL:-0} == 1 ]]; then
+      run docker pull "$image"
+    else
+      # Mapping submodules only: exploration's are `update = none` and stay untouched.
+      run git -C "$repo" submodule update --init
+      run docker build -f "$repo/docker/Dockerfile.$distro" -t "$image" "$repo"
+    fi
+  fi
+  [[ $build_only == 1 ]] && exit 0
+  args=(-it --rm --net=host -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix)
+  [[ -n "${SKID_DATA:-}" ]] && args+=(-v "$SKID_DATA:/data")
+  echo "Inside: roslaunch skid_slam run.launch config:=majang   (ROS 2: ros2 launch skid_slam run.launch.py config:=majang)"
+  [[ -z "${SKID_DATA:-}" ]] && echo "No bags mounted: set SKID_DATA=/path/to/bags to have them at /data."
+  run docker run "${args[@]}" "${extra[@]}" "$image"
+  exit 0
+fi
+
+# ---- exploration ----
+image=${SKID_IMAGE:-skid-slam:exploration}
+name=${SKID_CONTAINER:-skid-exploration}
+jobs=${SKID_JOBS:-4}
+if [[ $rebuild == 1 ]] || ! have_image "$image"; then
+  if [[ ${SKID_PULL:-0} == 1 ]]; then
+    run docker pull "$image"
+  else
+    docker buildx version >/dev/null 2>&1 || { echo "docker/run.sh: the exploration image needs BuildKit (docker buildx)" >&2; exit 2; }
+    [[ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ]] ||
+      echo "docker/run.sh: note: uncommitted changes are not part of the image (it is built from HEAD $(git -C "$repo" rev-parse --short HEAD))" >&2
+    ctx="$repo/docker/.exploration_context"
+    run mkdir -p "$ctx"
+    # The source of the image: this checkout's HEAD, as a git bundle (works for unpushed commits and worktrees).
+    run git -C "$repo" bundle create "$ctx/skid-slam.bundle" HEAD
+    builder=(); [[ -n "${SKID_BUILDER:-}" ]] && builder=(--builder "$SKID_BUILDER")
+    # Stage by stage, so that at most SKID_JOBS build jobs run at a time (BuildKit would build the stages in
+    # parallel). Each stage stays in the build cache; the last line builds the image from them.
+    for target in src tbai pyenvs kisspy assets wsprep env ws; do
+      run docker buildx build "${builder[@]}" -f "$repo/exploration/docker/Dockerfile.noetic" --target "$target" \
+        --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" "$ctx"
+    done
+    run docker buildx build "${builder[@]}" -f "$repo/exploration/docker/Dockerfile.noetic" --target exploration \
+      --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" --load -t "$image" "$ctx"
+    run rm -rf "$ctx"
+  fi
+fi
+[[ $build_only == 1 ]] && exit 0
+
+if [[ -n "$(docker ps -aq -f "name=^${name}\$")" ]]; then
+  [[ -n "$(docker ps -q -f "name=^${name}\$")" ]] || run docker start "$name"
+else
+  args=(-d --name "$name" --init --shm-size 2g -e TZ="${TZ:-Asia/Seoul}")
+  if [[ -n "${SKID_OUTPUTS:-}" ]]; then run mkdir -p "$SKID_OUTPUTS"; args+=(-v "$SKID_OUTPUTS:/sspp_outputs"); else args+=(-v skid-exploration-outputs:/sspp_outputs); fi
+  [[ -n "${SKID_GPUS:-}" ]] && args+=(--gpus "$SKID_GPUS")
+  run docker run "${args[@]}" "${extra[@]}" "$image"
+fi
+cat <<MSG
+Container $name is running (image $image). Inside it:
+  roslaunch skid_slam run.launch mode:=exploration config:=campus
+Run directories: /sspp_outputs (${SKID_OUTPUTS:-docker volume skid-exploration-outputs}). Stop it with: docker rm -f $name
+MSG
+# -i: an interactive shell reads ~/.bashrc, which sources the built workspace.
+if [[ -t 0 && -t 1 ]]; then run docker exec -it "$name" bash -i; else echo "Open a shell: docker exec -it $name bash"; fi

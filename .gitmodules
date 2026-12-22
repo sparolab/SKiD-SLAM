@@ -1,3 +1,7 @@
+# Mapping (default): `git submodule update --init` fetches the five submodules without `update = none`.
+# Exploration (SKiD-SLAM++): the submodules marked `update = none` are skipped by a plain `git submodule update`;
+# they are fetched only on request, with --checkout (exploration/scripts/setup.sh and docker/run.sh --exploration do it):
+#   git submodule update --init --checkout thirdparty/KISS-IMU
 [submodule "thirdparty/SOLiD"]
 	path = thirdparty/SOLiD
 	url = https://github.com/sparolab/SOLiD.git
@@ -19,33 +23,43 @@
 	path = exploration/thirdparty/art_planner
 	url = https://github.com/leggedrobotics/art_planner.git
 	ignore = untracked
+	update = none
 [submodule "exploration/thirdparty/aede"]
 	path = exploration/thirdparty/aede
 	url = https://github.com/HongbiaoZ/autonomous_exploration_development_environment.git
+	update = none
 [submodule "exploration/thirdparty/ugv_gazebo_sim"]
 	path = exploration/thirdparty/ugv_gazebo_sim
 	url = https://github.com/agilexrobotics/ugv_gazebo_sim.git
+	update = none
 [submodule "exploration/thirdparty/livox_laser_simulation"]
 	path = exploration/thirdparty/livox_laser_simulation
 	url = https://github.com/Livox-SDK/livox_laser_simulation.git
+	update = none
 [submodule "exploration/thirdparty/champ"]
 	path = exploration/thirdparty/champ
 	url = https://github.com/chvmp/champ.git
+	update = none
 [submodule "exploration/thirdparty/champ_robots"]
 	path = exploration/thirdparty/champ_robots
 	url = https://github.com/chvmp/robots.git
+	update = none
 [submodule "exploration/thirdparty/husky"]
 	path = exploration/thirdparty/husky
 	url = https://github.com/dongjineee/husky.git
+	update = none
 [submodule "exploration/thirdparty/yocs_velocity_smoother"]
 	path = exploration/thirdparty/yocs_velocity_smoother
 	url = https://github.com/chvmp/yocs_velocity_smoother.git
+	update = none
 [submodule "thirdparty/CUTE-Planner"]
 	path = exploration/thirdparty/CUTE-Planner
 	url = https://github.com/sparolab/CUTE-Planner.git
 	branch = main
 	ignore = untracked
+	update = none
 [submodule "thirdparty/KISS-IMU"]
 	path = thirdparty/KISS-IMU
 	url = https://github.com/sparolab/KISS-IMU.git
 	branch = ros-wrappers
+	update = none
