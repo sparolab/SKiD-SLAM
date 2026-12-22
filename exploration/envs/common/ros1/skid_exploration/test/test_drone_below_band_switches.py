@@ -1,5 +1,5 @@
 """The three drone switches for a body below the height band (anchor_run_HvnWsl): each is off by default and on only
-for the value on, resolved with roslaunch's own substitution code, and run_scene.sh / run_run13.sh know them.
+for the value on, resolved with roslaunch's own substitution code, and run_scene.sh / the run profile configs/campus.env know them.
 
     python3 -m pytest -p no:cacheprovider test_drone_below_band_switches.py   (in this folder)
 """
@@ -63,5 +63,6 @@ def test_the_run_scripts_know_each_switch(env):
     scene = open(os.path.join(SCRIPTS, 'run_scene.sh')).read()
     assert re.search(r'^# %s=on\|off' % env, scene, re.M)                    # documented
     assert re.search(r'^for v in [A-Z_ ]*\b%s\b[A-Z_ ]*; do$' % env, scene, re.M)   # validated on|off, exported
-    run13 = open(os.path.join(SCRIPTS, 'run_run13.sh')).read()
-    assert 'export %s=${%s:-off}' % (env, env) in run13                      # default off in the run script
+    # run_run13.sh takes its settings from the run profile: default off there, the caller's value wins (?=)
+    profile = open(os.path.join(SCRIPTS, '..', 'configs', 'campus.env')).read()
+    assert re.search(r'^%s\?=off$' % env, profile, re.M)
