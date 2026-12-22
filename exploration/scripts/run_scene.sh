@@ -309,6 +309,17 @@
 #                            map -> velodyne 0.25 m off, the aerial drone's map not connected to its sensors)
 # SKID_DRONE_GROUND_CAP=on|off  GBPlanner aerial bridge: goals no higher than the ground the lower Mid-360 can
 #                            still measure (3.68 m body AGL), also over unmeasured ground (default off = as before)
+# SKID_DRONE_GROUND_CAP_STALE=on|off  with SKID_DRONE_GROUND_CAP=on: a goal over unmeasured ground is not capped when
+#                            the ground last measured under the body is older than 5 s or farther than 5 m from the
+#                            goal; the planner's height is sent (default off = as before: capped on that old ground)
+# SKID_AERIAL_BELOW_BAND_CLIMB=on|off  drone flight backend: a goal refused because the body rests below the height
+#                            band (body volume observed free, ground measured, 0 < min_agl - AGL <=
+#                            SKID_AERIAL_BELOW_BAND_MAX_DEFICIT, default 0.6 m) starts a checked vertical climb to
+#                            ground + min_agl + 0.25 m, at most once per 3 s (default off = as before: every start
+#                            refused for as long as the body stays there)
+# SKID_AERIAL_INFLIGHT_HEIGHT=on|off  drone flight backend: a flown trajectory is also rechecked against the height
+#                            band at each scan (default off = as before: observed swept-body occupancy only); a
+#                            flight stopped by it is followed by the same below-band climb for 10 s
 # SKID_RSSI_RELEASE_FIX=on|off  GBPlanner 3 / CUTE with SKID_WHOLE_TEAM_RENDEZVOUS: at the whole-team release the
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
@@ -820,6 +831,15 @@ case "${SKID_DRONE_GROUND_CAP:=off}" in
   on|off) export SKID_DRONE_GROUND_CAP ;;
   *) echo 'SKID_DRONE_GROUND_CAP must be on or off.' >&2; exit 2 ;;
 esac
+for v in SKID_DRONE_GROUND_CAP_STALE SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT; do
+  case "${!v:-off}" in
+    on|off) export "$v=${!v:-off}" ;;
+    *) echo "$v must be on or off." >&2; exit 2 ;;
+  esac
+done
+[[ "${SKID_AERIAL_BELOW_BAND_MAX_DEFICIT:=0.6}" =~ ^[0-9]*\.?[0-9]+$ ]] || {
+  echo 'SKID_AERIAL_BELOW_BAND_MAX_DEFICIT must be a number > 0 (m).' >&2; exit 2; }
+export SKID_AERIAL_BELOW_BAND_MAX_DEFICIT
 case "${SKID_RSSI_RELEASE_FIX:=off}" in
   on|off) export SKID_RSSI_RELEASE_FIX ;;
   *) echo 'SKID_RSSI_RELEASE_FIX must be on or off.' >&2; exit 2 ;;

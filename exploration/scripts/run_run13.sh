@@ -120,6 +120,10 @@ export SKID_INTRA_LOOP=on SKID_INTRA_AT_MEETINGS=on SKID_INTRA_ROBOTS=
 export SKID_TBAI_RESTART_TF_GUARD=on SKID_ART_MAP_STALE=on SKID_TF_TREE_FIX=on
 export SKID_CROSS_LEVEL_GATE=on SKID_COOP_UNREACHABLE_MARGIN_M=0.45
 export SKID_COOP_CONSUMED_CONFIRM=on SKID_COOP_AIR_BAND=on SKID_DRONE_GROUND_CAP=on
+# Drone below the height band (anchor_run_HvnWsl, stuck from 501 s): three separate switches, off = as before.
+export SKID_AERIAL_BELOW_BAND_CLIMB=${SKID_AERIAL_BELOW_BAND_CLIMB:-off}
+export SKID_AERIAL_INFLIGHT_HEIGHT=${SKID_AERIAL_INFLIGHT_HEIGHT:-off}
+export SKID_DRONE_GROUND_CAP_STALE=${SKID_DRONE_GROUND_CAP_STALE:-off}
 
 echo "run13=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss holistic_fusion=$want_hf seed=${seed:-run_scene-default} stop=$stop"
 cd "$exploration"
