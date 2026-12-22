@@ -1,9 +1,10 @@
 # Reproducible runtime for SKiD-SLAM++ Run 13.
 #
-# This image contains the KISS-IMU Python/ROS runtime and a prebuilt
-# Holistic-Fusion ROS 1 workspace.  The SKiD-SLAM checkout is mounted at run
-# time so that the exact git commit and all ordinary project submodules remain
-# visible in the run directory.
+# This image contains the KISS-IMU Python/ROS runtime.  The SKiD-SLAM checkout
+# is mounted at run time so that the exact git commit and all ordinary project
+# submodules remain visible in the run directory.
+# (Holistic Fusion and its GTSAM 4.3 build were removed 2026-12-22; the ANYmal
+# runs FAST-LIO.)
 #
 # Build from any directory:
 #   docker build -f docker/Dockerfile.run13 -t sparolab/skid-slam-run13:20261219 .
@@ -12,7 +13,6 @@ ARG KISS_IMAGE=sparolab/kiss-imu:v1.0
 FROM ${KISS_IMAGE}
 
 ARG KISS_IMU_COMMIT=d76083be402f817951c57f57711e64ee39bbc7b5
-ARG HOLISTIC_FUSION_COMMIT=6e2b3a8841d022552f83cfa90149ff2044645723
 ARG TZ=Asia/Seoul
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -23,8 +23,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 USER root
 
-# ROS/Gazebo build tools needed by the Campus exploration workspace and by the
-# Holistic Fusion ROS 1 example workspace.
+# ROS/Gazebo build tools needed by the Campus exploration workspace.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates git git-lfs curl wget \
       python3-pip python3-vcstool python3-rosdep python3-catkin-tools \
@@ -37,37 +36,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ros-noetic-velodyne-pointcloud ros-noetic-joy \
     && rm -rf /var/lib/apt/lists/*
 
-# Pin the two non-SKiD runtime repositories by commit, not by their moving
-# default branches.
+# Pin the non-SKiD runtime repository by commit, not by its moving default
+# branch.
 RUN git clone https://github.com/sparolab/KISS-IMU.git /opt/kiss-imu \
-    && git -C /opt/kiss-imu checkout --detach "${KISS_IMU_COMMIT}" \
-    && git clone https://github.com/leggedrobotics/holistic_fusion.git /opt/holistic_fusion \
-    && git -C /opt/holistic_fusion checkout --detach "${HOLISTIC_FUSION_COMMIT}"
+    && git -C /opt/kiss-imu checkout --detach "${KISS_IMU_COMMIT}"
 
 # The KISS-IMU launcher requires a directory for its private Python path.  The
 # KISS image supplies the heavy numerical packages; this path is retained for
 # small additions without copying the multi-gigabyte host cache into the image.
 RUN mkdir -p /opt/kiss-imu/.pydeps38
 
-# Holistic Fusion requires GTSAM 4.3, which is not interchangeable with the
-# GTSAM 4.0 used by the regular SKiD-SLAM build.  Its pinned repository carries
-# the tested GTSAM build recipe and the ROS dependency manifest.
-RUN bash /opt/holistic_fusion/docker/submodules/gtsam.sh
-RUN mkdir -p /opt/hf_ws/src \
-    && cd /opt/hf_ws/src \
-    && vcs import . < /opt/holistic_fusion/catkin_workspace.vcs \
-    && ln -s /opt/holistic_fusion /opt/hf_ws/src/holistic_fusion \
-    && cd /opt/hf_ws \
-    && source /opt/ros/noetic/setup.bash \
-    && catkin init \
-    && catkin config --cmake-args -DCMAKE_BUILD_TYPE=Release \
-    && catkin build holistic_fusion_ros_examples
-
 ENV KISS_IMU_ROOT=/opt/kiss-imu \
-    SKID_KISSIMU_PYTHONPATH=/opt/kiss-imu/.pydeps38 \
-    SKID_HF_WS=/opt/hf_ws \
-    SKID_HF_SRC=/opt/holistic_fusion \
-    SKID_HF_LIB=/usr/local/lib
+    SKID_KISSIMU_PYTHONPATH=/opt/kiss-imu/.pydeps38
 
 WORKDIR /workspace
 CMD ["bash"]
