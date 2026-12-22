@@ -151,6 +151,19 @@ struct Params
     // acknowledgement is at most meet_copresence_s old (3 ACK periods), i.e. all are at P at the same time; while
     // gathering there are no wait excursions and a robot beyond near_region_m (not match_radius_m) is pulled back to P.
     bool meet_copresence = false;
+    // release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL, default off = the region stays held as before; docs/
+    // RUN13_HANDOFF.md section 6). Phases assigned_travel -> free_explore -> auction_pending, each change logged with
+    // its reason ("phase:<name>:<reason>"). On arrival (near_region_m, as "near") the steering target and the held
+    // region are dropped without a new round and the local planner explores freely. One auction is asked for on:
+    //   fusion             an accepted fusion supplied a fresh teammate map (the node's round; none is added here)
+    //   timer              free_explore_s in free_explore (fallback; 2 x no_progress_s)
+    //   stall              the robot's own map has not grown for no_progress_s in free_explore
+    //   frontier_exhausted the exploration planner has had no path for free_exhausted_s, counted from the arrival
+    // Before arrival the give-backs of assigned_travel are unchanged (no_progress, past_predicted_arrival, ...).
+    // A round a teammate starts while this robot explores freely does not steer it (taken at its own next auction).
+    bool release_on_arrival = false;
+    double free_explore_s = 120.0;
+    double free_exhausted_s = 20.0;    // = unreachable_no_path_s
     double meet_copresence_s = 3.0;
     double meet_window_s = 60.0;       // = meet_margin_s: a robot that leaves at its latest departure arrives then
     // R5 meet_near (SKID_MEET_NEAR): the candidates for the next meeting always include the meet_near_n region centres

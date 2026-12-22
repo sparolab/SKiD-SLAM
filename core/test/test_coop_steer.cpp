@@ -1161,3 +1161,177 @@ TEST(CoopSteer, ContinueRekeyCannotFinishNeedsAMeeting)
     const auto ev = rekeyHold(true, 5215.74, seenSteady, 300);
     EXPECT_FALSE(hasEvent(ev, "give_back"));
 }
+
+// ---- release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL; docs/RUN13_HANDOFF.md section 6) ---------------------------
+
+namespace {
+Params releaseParams()
+{
+    Params P;
+    P.release_on_arrival = true;
+    return P;
+}
+int countPrefix(const SteerOutput& o, const std::string& p)
+{
+    int n = 0;
+    for (const auto& e : o.events) n += e.rfind(p, 0) == 0;
+    return n;
+}
+// drives to the region (way 40 -> 8 m), returns the step that arrived; the map grows by `grow` cells per second after
+struct Released
+{
+    Steer s{releaseParams()};
+    SteerOutput arrive;
+    std::size_t cells = 1000;
+    Released()
+    {
+        SteerOutput o = s.step(in(0, 40));
+        EXPECT_TRUE(has(o, "assigned"));
+        EXPECT_TRUE(has(o, "phase:assigned_travel:assigned"));
+        EXPECT_TRUE(o.target);
+        s.step(in(5, 20));
+        arrive = s.step(in(10, 8));
+    }
+    SteerInput in(double now, double way, const std::string& key = "robot1:1:0") const
+    {
+        SteerInput i = freeIn(now, way, 2000, key);
+        i.map_cells = cells;
+        return i;
+    }
+};
+}  // namespace
+
+TEST(CoopSteerRelease, ArrivalReleasesTheTargetWithoutARound)
+{
+    Released R;
+    EXPECT_TRUE(has(R.arrive, "near"));
+    EXPECT_TRUE(has(R.arrive, "phase:free_explore:arrival"));
+    EXPECT_TRUE(R.arrive.release);
+    EXPECT_FALSE(R.arrive.target) << "the steering target is cleared";
+    EXPECT_FALSE(R.arrive.assigned_rule) << "new space is not tied to the old region";
+    EXPECT_FALSE(R.arrive.give_back) << "no round at arrival";
+    EXPECT_FALSE(R.arrive.auction) << "no re-auction right at arrival";
+    EXPECT_TRUE(R.s.key().empty()) << "the held region is dropped";
+    EXPECT_EQ(R.s.phase(), Steer::Phase::kFreeExplore);
+    // the agreement still names the old region (and the robot walks 30 m off): nothing steers it back
+    for (double t = 11; t < 60; t += 1) {
+        ++R.cells;
+        SteerOutput o = R.s.step(R.in(t, 30));
+        EXPECT_FALSE(o.target || o.assigned_rule || o.give_back || o.auction || o.release) << t;
+        EXPECT_TRUE(o.events.empty()) << t;
+    }
+}
+
+TEST(CoopSteerRelease, OffHoldsTheRegionAsBefore)
+{
+    Steer s;  // option off
+    s.step(freeIn(0, 40));
+    SteerOutput o = s.step(freeIn(10, 8));
+    EXPECT_TRUE(has(o, "near"));
+    EXPECT_FALSE(o.release);
+    EXPECT_TRUE(o.assigned_rule);
+    EXPECT_EQ(s.key(), "robot1:1:0");
+    EXPECT_EQ(countPrefix(o, "phase:"), 0);
+    EXPECT_EQ(s.phase(), Steer::Phase::kNone);
+}
+
+TEST(CoopSteerRelease, TimerFiresOnceAndTheNewRoundIsTheNextAssignment)
+{
+    Released R;
+    int auctions = 0;
+    double fired = -1;
+    for (double t = 11; t < 400; t += 1) {
+        ++R.cells;  // the map keeps growing: no stall
+        SteerOutput o = R.s.step(R.in(t, 30));
+        if (o.auction) {
+            ++auctions;
+            fired = t;
+            EXPECT_EQ(o.auction_reason, "timer");
+            EXPECT_TRUE(has(o, "phase:auction_pending:timer"));
+        }
+        EXPECT_FALSE(o.target) << "the old round's key never steers again";
+    }
+    EXPECT_EQ(auctions, 1) << "one auction per event, also while the round has not answered";
+    EXPECT_NEAR(fired, 10 + Params().free_explore_s, 1.0);
+    EXPECT_EQ(R.s.phase(), Steer::Phase::kAuctionPending);
+    // the new round's key: a new assignment, driven to
+    SteerOutput o = R.s.step(R.in(400, 35, "robot1:2:0"));
+    EXPECT_TRUE(has(o, "assigned"));
+    EXPECT_TRUE(has(o, "phase:assigned_travel:assigned"));
+    EXPECT_TRUE(o.target);
+}
+
+TEST(CoopSteerRelease, FusionSchedulesExactlyOneAuctionAndAddsNoRound)
+{
+    Released R;
+    SteerInput in = R.in(30, 30);
+    in.fusion = true;  // the node already started the fusion's round
+    SteerOutput o = R.s.step(in);
+    EXPECT_TRUE(has(o, "phase:auction_pending:fusion"));
+    EXPECT_FALSE(o.auction) << "no second round beside the fusion's";
+    int extra = 0;
+    for (double t = 31; t < 300; t += 1) {
+        SteerOutput q = R.s.step(R.in(t, 30));  // still the old key
+        extra += q.auction || q.give_back;
+        EXPECT_FALSE(q.target);
+    }
+    EXPECT_EQ(extra, 0);
+    EXPECT_TRUE(has(R.s.step(R.in(300, 25, "robot1:2:3")), "assigned"));
+}
+
+TEST(CoopSteerRelease, StallAndFrontierExhaustionEachAskOnce)
+{
+    {
+        Released R;  // the map does not grow
+        int n = 0;
+        double fired = -1;
+        for (double t = 11; t < 110; t += 1) {
+            SteerOutput o = R.s.step(R.in(t, 30));
+            if (o.auction) { ++n; fired = t; EXPECT_EQ(o.auction_reason, "stall"); }
+        }
+        EXPECT_EQ(n, 1);
+        EXPECT_NEAR(fired, 10 + Params().no_progress_s, 1.0);
+    }
+    {
+        Released R;
+        int n = 0;
+        double fired = -1;
+        for (double t = 11; t < 110; t += 1) {
+            ++R.cells;
+            SteerInput in = R.in(t, 30);
+            in.no_path_s = 500;  // no path since long before the arrival: counted from the arrival only
+            SteerOutput o = R.s.step(in);
+            if (o.auction) { ++n; fired = t; EXPECT_EQ(o.auction_reason, "frontier_exhausted"); }
+        }
+        EXPECT_EQ(n, 1);
+        EXPECT_NEAR(fired, 10 + Params().free_exhausted_s, 1.0) << "not right at arrival";
+    }
+}
+
+TEST(CoopSteerRelease, NeverArrivingKeepsTheStallExitOfAssignedTravel)
+{
+    Steer s(releaseParams());
+    s.step(freeIn(0, 40));
+    SteerOutput o;
+    double t = 1;
+    for (; t < 200 && !o.give_back; t += 1) o = s.step(freeIn(t, 40));  // the way never shrinks
+    EXPECT_TRUE(o.give_back);
+    EXPECT_EQ(o.reason, "no_progress");
+    EXPECT_TRUE(has(o, "phase:auction_pending:no_progress"));
+    EXPECT_FALSE(o.auction) << "the give-back is the one auction";
+    EXPECT_FALSE(o.release);
+}
+
+TEST(CoopSteerRelease, NoFixedSecondMeetingIsCreated)
+{
+    // meetings off (as after the first fusion): no go-to-P, no gather, the owner is never the meeting
+    Released R;
+    for (double t = 11; t < 500; t += 1) {
+        ++R.cells;
+        SteerOutput o = R.s.step(R.in(t, 30, t < 200 ? "robot1:1:0" : "robot1:2:0"));
+        EXPECT_NE(o.owner, SteerOutput::Owner::kMeet) << t;
+        EXPECT_EQ(countPrefix(o, "go_to_P"), 0) << t;
+        EXPECT_FALSE(has(o, "gather")) << t;
+    }
+    EXPECT_FALSE(R.s.goingToP());
+}

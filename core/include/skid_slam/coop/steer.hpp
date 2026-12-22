@@ -106,6 +106,9 @@ struct SteerInput
     // unreachable_giveback (option): the navigation's refusals, as the node counts them (UnreachableFeed)
     std::uint32_t nav_unreachable = 0;  // ART goals that became UNREACHABLE so far (a running count)
     double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
+    // release_on_arrival (option)
+    bool fusion = false;            // this tick: an accepted fusion's fresh teammate map started a round (the node's)
+    std::size_t map_cells = 0;      // the robot's own map size (any measure that grows with it)
     double region_extent_m = -1;    // the held own region's extent (regionExtent; < 0: unknown, the margin alone;
                                     // unreachable_giveback and continue_rekey)
 };
@@ -123,6 +126,11 @@ struct SteerOutput
                                     // (Agent::avoid)
     Eigen::Vector2d avoid_xy = Eigen::Vector2d::Zero();
     double avoid_radius_m = 0;      // the region's own R (Params::unreachableRadius)
+    // release_on_arrival: `release` = arrived, the node drops the held region (no round); `auction` = start one round
+    // now (reason auction_reason: timer, stall, frontier_exhausted; a fusion's round is the node's own)
+    bool release = false;
+    bool auction = false;
+    std::string auction_reason;
     std::vector<std::string> events;  // "assigned", "changed", "continued", "interrupted", "resumed", "near",
                                       // "give_back:<why>", "unmatched"
                                       // "give_back:<why>", "go_to_P:<why>", "gather"
@@ -137,6 +145,9 @@ public:
     const std::string& key() const { return key_; }
     double lastProgress() const { return t_prog_; }
     bool goingToP() const { return go_p_; }
+    enum class Phase { kNone, kAssignedTravel, kFreeExplore, kAuctionPending };
+    Phase phase() const { return phase_; }
+    static const char* phaseName(Phase p);
 
 private:
     Params P_;
@@ -169,6 +180,13 @@ private:
     double stall_seen_ = -1;        // the seen part when it last grew by a coop cell (< 0: not known yet)
     double t_stall_ = 0;            // ... and when
     std::deque<std::pair<double, double>> seen_hist_;  // (now, seen_m3) since the arrival (cannot_finish)
+    // release_on_arrival
+    Phase phase_ = Phase::kNone;
+    void setPhase(Phase p, const std::string& why, SteerOutput& o);
+    double t_free_ = 0;             // when free_explore began
+    std::size_t free_cells_ = 0;    // the own map size when it last grew in free_explore
+    double t_free_grow_ = 0;        // ... and when
+    std::string ignored_key_;       // the agreement's key while exploring freely (not this robot's auction)
 };
 
 // The region the coop node holds (its region_end line and the steer's seen_m3; ROS-free): the key and the gain cells

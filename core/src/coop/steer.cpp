@@ -33,6 +33,23 @@ bool Steer::rendezvousOwns(const SteerInput& in)
     }
 }
 
+const char* Steer::phaseName(Phase p)
+{
+    switch (p) {
+    case Phase::kAssignedTravel: return "assigned_travel";
+    case Phase::kFreeExplore: return "free_explore";
+    case Phase::kAuctionPending: return "auction_pending";
+    default: return "none";
+    }
+}
+
+void Steer::setPhase(Phase p, const std::string& why, SteerOutput& o)
+{
+    if (p == phase_) return;
+    phase_ = p;
+    o.events.push_back(std::string("phase:") + phaseName(p) + ":" + why);
+}
+
 bool Steer::isNear(const SteerInput& in) const
 {
     if (P_.agreed_region) return (in.pos - in.region).norm() <= P_.near_region_m;  // the agreed centre itself
@@ -55,6 +72,10 @@ SteerOutput Steer::step(const SteerInput& in)
         key_.clear();
         held_ = false;
         interrupted_ = near_ = false;
+        if (P_.release_on_arrival) {  // the node starts the round: one auction for this give-back
+            ignored_key_.clear();
+            setPhase(Phase::kAuctionPending, why, o);
+        }
     };
     // planned meetings: the wait at P, then going to P, before the rendezvous and the regions
     // at P early, nothing being agreed yet, and a region assigned that the deadline still allows (the bundle holds
@@ -117,7 +138,32 @@ SteerOutput Steer::step(const SteerInput& in)
         }
         return o;  // no target, rule 2; the agreement goes on in the node
     }
+    if (P_.release_on_arrival && in.joined && phase_ == Phase::kFreeExplore) {
+        // free exploration: no target, no assigned rule; one auction per event
+        ignored_key_ = in.assigned ? in.key : std::string();
+        if (in.map_cells > free_cells_) {
+            free_cells_ = in.map_cells;
+            t_free_grow_ = in.now;
+        }
+        std::string why;
+        if (in.fusion) why = "fusion";
+        else if (in.now - t_free_ >= P_.free_explore_s) why = "timer";
+        else if (in.now - t_free_grow_ >= P_.no_progress_s) why = "stall";
+        else if (in.no_path_s >= P_.free_exhausted_s && in.now - t_free_ >= P_.free_exhausted_s) why = "frontier_exhausted";
+        if (!why.empty()) {
+            setPhase(Phase::kAuctionPending, why, o);
+            if (why != "fusion") {  // the fusion's round is already started by the node
+                o.auction = true;
+                o.auction_reason = why;
+            }
+        }
+        return o;
+    }
+    if (P_.release_on_arrival && in.joined && phase_ == Phase::kAuctionPending && in.assigned &&
+        in.key == ignored_key_ && !in.key.empty())
+        return o;  // the key of a round before this robot's auction: wait for the new one
     if (!in.joined || !in.assigned || in.key.empty()) {
+        if (P_.release_on_arrival && had && !in.assigned) setPhase(Phase::kAuctionPending, "round", o);
         if (had && !in.assigned) {  // the agreement dropped it (a new round): nothing to give back
             held_ = P_.keep_while_progressing;  // option (a): the timer (and "near") is kept for the round's settling
             key_.clear();
@@ -147,6 +193,11 @@ SteerOutput Steer::step(const SteerInput& in)
             held_ = false;
         } else {
             o.events.push_back(key_.empty() ? "assigned" : "changed");
+            if (P_.release_on_arrival) {
+                phase_ = Phase::kNone;  // a new assignment is always logged
+                setPhase(Phase::kAssignedTravel, "assigned", o);
+                ignored_key_.clear();
+            }
             key_ = in.key;
             region_ = in.region;
             best_way_ = in.way_m;
@@ -243,6 +294,19 @@ SteerOutput Steer::step(const SteerInput& in)
         t_prog_ = in.now;
         best_seen_ = in.seen_m3;
         o.events.push_back("near");
+    }
+    if (P_.release_on_arrival && near) {
+        // arrived: the steering target and the held region are dropped (no round); the local planner is free
+        o.release = true;
+        ignored_key_ = key_;
+        given_back_.clear();
+        key_.clear();
+        held_ = false;
+        interrupted_ = near_ = false;
+        t_free_ = t_free_grow_ = in.now;
+        free_cells_ = in.map_cells;
+        setPhase(Phase::kFreeExplore, "arrival", o);
+        return o;
     }
     if (P_.continue_rekey && near && !arrived_) {  // the stall clock starts at the first arrival
         arrived_ = true;

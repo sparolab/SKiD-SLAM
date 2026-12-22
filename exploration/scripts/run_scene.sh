@@ -313,6 +313,10 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
+# SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
+#                            target and the held region are dropped without a round (phase free_explore); one auction on
+#                            fusion, timer (120 s), stall (own map not grown for no_progress_s) or frontier exhaustion
+#                            (planner no path 20 s). Phases are logged as steer events "phase:<name>:<reason>".
 # SKID_COOP_GATE_FALLBACK=on|off  GBPlanner 3 / CUTE with SKID_COOP_CBBA: when the gate refuses the coop target, the
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
@@ -529,7 +533,7 @@ case "${SKID_MEET:=off}" in
   *) echo 'SKID_MEET must be off, periodic, or opportunistic.' >&2; exit 2 ;;
 esac
 # meeting rules R1-R4 (on|off, default off; need SKID_MEET=periodic)
-for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE; do
+for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE SKID_COOP_RELEASE_ON_ARRIVAL; do
   val="${!v:-off}"
   case "$val" in
     off) export "$v=off" ;;
