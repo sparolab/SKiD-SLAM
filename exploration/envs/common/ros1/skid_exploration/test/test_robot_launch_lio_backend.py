@@ -105,6 +105,22 @@ def test_each_backend_on_each_robot(robot, backend):
     check_backend(load(robot, {'SKID_LIO_BACKEND': backend}), backend)
 
 
+# Holistic Fusion was removed 2026-12-22: the old value stops the load with a message that says so.
+@pytest.mark.parametrize('env', [{'SKID_R2_LIO_BACKEND': 'fastlio_hf'}, {'SKID_LIO_BACKEND': 'fastlio_hf'}])
+def test_fastlio_hf_is_refused_as_removed(env):
+    with pytest.raises(Exception) as error:
+        load('robot2', env)
+    assert 'removed 2026-12-22 (Holistic Fusion); use fastlio' in str(error.value)
+
+
+@pytest.mark.parametrize('robot', sorted(ROBOTS))
+def test_no_removed_node_or_topic_in_any_backend(robot):
+    for backend in ('gt', 'fastlio', 'kissicp', 'kissimu'):
+        x = load(robot, {'SKID_LIO_BACKEND': backend})
+        assert not [n for n in x.nodes if '/lio_core/hf' in n[0]]
+        assert not [k for k in x.params if '/lio_core/hf/' in k]
+
+
 @pytest.mark.parametrize('robot,sensor,fov,blind', [('robot1', 'os1', 360, 1.0), ('robot2', 'avia', 80, 0.5),
                                                     ('robot3', 'mid360', 360, 0.8)])
 def test_fastlio_gets_its_sensor_config_and_the_gated_streams(robot, sensor, fov, blind):

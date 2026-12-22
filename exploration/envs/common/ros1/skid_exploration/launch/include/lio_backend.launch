@@ -7,101 +7,26 @@
       fastlio  FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1), config/lio/fastlio_<sensor>.yaml, one set per sensor type
       kissicp  KISS-ICP 1.3.0 (kiss_odom.py), LiDAR only; gravity still from the gated IMU
       kissimu  KISS-IMU online (sparolab/KISS-IMU kiss_imu_ros1, $KISS_IMU_ROOT), LiDAR + IMU, configs/sim/<sensor>.yaml
-      fastlio_hf  (ANYmal robot2 only; one HF per ROS master, its other topics are global /holistic_fusion/*)
-               FAST-LIO as above into lio_core/odometry_fl (IM's name, kissimu-dev e870630), plus Holistic Fusion
-               (leggedrobotics/holistic_fusion 6e2b3a8, anymal_estimator_graph; gate addendum J method: IMU + FAST-LIO pose
-               unary, no GNSS, no leg term, overrides $KISS_IMU_ROOT/tools/legged/hf/anymal_sim_overrides.yaml) whose
-               real-time smoother output (opt_odometry_world_imu; SKID_HF_OUTPUT=est takes the IMU-rate est_ topic that
-               IM's hf_relay used) hf_odom_fuser.py re-expresses in camera_init at each scan stamp into lio_core/odometry. HF runs from the read-only HF workspace and GTSAM 4.3 runtime mounted
-               into the sim container (scripts/hf_node.sh); its TF stays on private topics (internal_tf/hf*).
+    fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal) was removed 2026-12-22: loading this file with it fails with
+    that message. The ANYmal runs fastlio.
   -->
   <arg name="robot"/>
   <arg name="backend"/>
   <arg name="sensor"/>   <!-- os1 | avia | mid360 -->
-  <arg name="hf" value="$(eval arg('backend') == 'fastlio_hf')"/>
-  <!-- FAST-LIO's odometry: the backend output for fastlio, HF's LiDAR input for fastlio_hf -->
-  <arg name="fastlio_odometry" value="$(eval '/%s/lio_core/%s' % (arg('robot'), 'odometry_fl' if arg('hf') else 'odometry'))"/>
-  <group if="$(eval arg('backend') in ('fastlio', 'fastlio_hf'))" ns="lio_core">
+  <!-- a removed backend stops the load here (roslaunch has no error tag: the failed dict lookup carries the message) -->
+  <arg name="backend_checked" value="$(eval arg('backend') if arg('backend') != 'fastlio_hf' else dict()['backend:=fastlio_hf was removed 2026-12-22 (Holistic Fusion); use fastlio'])"/>
+  <group if="$(eval arg('backend') == 'fastlio')" ns="lio_core">
     <rosparam command="load" file="$(find skid_exploration)/config/lio/fastlio_$(arg sensor).yaml"/>
     <param name="common/lid_topic" value="/$(arg robot)/fastlio/points"/>
     <param name="common/imu_topic" value="/$(arg robot)/fastlio/imu"/>
     <node pkg="fast_lio" type="fastlio_mapping" name="fastlio_mapping" output="log" required="true">
-      <remap from="/Odometry" to="$(arg fastlio_odometry)"/>
+      <remap from="/Odometry" to="/$(arg robot)/lio_core/odometry"/>
       <remap from="/path" to="/$(arg robot)/lio_core/path"/>
       <remap from="/cloud_registered" to="/$(arg robot)/lio_core/cloud_registered"/>
       <remap from="/cloud_registered_body" to="/$(arg robot)/lio_core/cloud_registered_body"/>
       <remap from="/cloud_effected" to="/$(arg robot)/lio_core/cloud_effected"/>
       <remap from="/Laser_map" to="/$(arg robot)/lio_core/laser_map"/>
       <remap from="/tf" to="/$(arg robot)/internal_tf/fastlio"/>
-    </node>
-  </group>
-  <group if="$(arg hf)" ns="lio_core/hf">
-    <arg name="hf_src" value="$(optenv SKID_HF_SRC /hf_src)"/>
-    <arg name="hf_cfg" value="$(arg hf_src)/ros/examples/anymal_estimator_graph/config"/>
-    <arg name="hf_output" value="$(optenv SKID_HF_OUTPUT opt)"/>   <!-- opt (default, gate method) | est -->
-    <arg name="tf" value="/$(arg robot)/internal_tf/hf"/>
-    <arg name="tf_static" value="/$(arg robot)/internal_tf/hf_static"/>
-    <!-- HF's frames (as tools/legged/hf/run_hf_bag.sh, gate addendum I/J): hf_base -> hf_imu = the LiDAR/IMU reference
-         <robot>/velodyne at (0.25, 0, 0.45) (ANYmal base -> velodyne, robot.launch sensor_offset_x / model_sensor_z),
-         hf_imu -> hf_lidar identity (FAST-LIO body = IMU frame, identity extrinsic, config/lio/fastlio_avia.yaml) -->
-    <node pkg="tf2_ros" type="static_transform_publisher" name="tf_base_imu" args="0.25 0 0.45 0 0 0 hf_base hf_imu">
-      <remap from="/tf_static" to="$(arg tf_static)"/>
-    </node>
-    <node pkg="tf2_ros" type="static_transform_publisher" name="tf_imu_lidar" args="0 0 0 0 0 0 hf_imu hf_lidar">
-      <remap from="/tf_static" to="$(arg tf_static)"/>
-    </node>
-    <!-- SKID_HF_RESPAWN=on: HF is respawned after a crash instead of ending the run (required); hf_odom_fuser holds its
-         correction meanwhile and re-anchors HF's new world frame without a jump (restart_gap_s). off = old behaviour. -->
-    <node pkg="skid_exploration" type="hf_node.sh" name="anymal_estimator_node" output="log"
-          required="$(eval optenv('SKID_HF_RESPAWN', 'off') != 'on' and optenv('SKID_HF_FALLBACK', 'off') != 'on')" respawn="$(eval optenv('SKID_HF_RESPAWN', 'off') == 'on' and optenv('SKID_HF_FALLBACK', 'off') != 'on')" respawn_delay="2">
-      <param name="launch/usingGnssUnary" type="bool" value="false"/>
-      <param name="launch/usingLioUnary" type="bool" value="true"/>
-      <param name="launch/usingLioBetween" type="bool" value="false"/>
-      <param name="launch/usingLeggedBetween" type="bool" value="false"/>
-      <param name="launch/usingLeggedVelocityUnary" type="bool" value="false"/>
-      <param name="launch/usingLeggedKinematics" type="bool" value="false"/>
-      <param name="launch/optimizationResultLoggingPath" type="str" value="$(eval optenv('SKID_HF_LOG_DIR', '/tmp/hf_log_' + arg('robot')))"/>
-      <rosparam command="load" file="$(arg hf_cfg)/core/core_graph_config.yaml"/>
-      <rosparam command="load" file="$(arg hf_cfg)/core/core_graph_params_no_gnss.yaml"/>
-      <rosparam command="load" file="$(arg hf_cfg)/core/core_extrinsic_params.yaml"/>
-      <rosparam command="load" file="$(arg hf_cfg)/anymal_specific/anymal_graph_params_no_gnss.yaml"/>
-      <rosparam command="load" file="$(arg hf_cfg)/anymal_specific/anymal_extrinsic_params.yaml"/>
-      <rosparam command="load" file="$(arg hf_cfg)/anymal_specific/anymal_gnss_params.yaml"/>
-      <rosparam command="load" file="$(optenv KISS_IMU_ROOT /kiss)/tools/legged/hf/anymal_sim_overrides.yaml"/>
-      <!-- SKID_HF_QR=on (default off): HF's real-time smoother factorises with QR instead of Cholesky (HF's own option).
-           Cholesky aborts HF with gtsam::IndeterminateSystemException on a weakly held IMU bias block (runs 6QKxG0,
-           4nZ5N3). Value from KISS-IMU 4805552 tools/legged/hf/anymal_sim_overrides_qr.yaml (the submodule stays at
-           d76083b). -->
-      <param if="$(eval optenv('SKID_HF_QR', 'off') == 'on')" name="graph_params/realTimeSmootherUseCholeskyFactorization" type="bool" value="false"/>
-      <remap from="/imu_topic" to="$(eval optenv('SKID_HF_IMU_TOPIC', '/%s/fastlio/imu' % arg('robot')))"/>
-      <remap from="/lidar_odometry_topic" to="$(arg fastlio_odometry)"/>
-      <remap from="/holistic_fusion/opt_odometry_world_imu" to="/$(arg robot)/lio_core/hf/opt_odometry_world_imu"/>
-      <remap from="/holistic_fusion/est_odometry_world_imu" to="/$(arg robot)/lio_core/hf/est_odometry_world_imu"/>
-      <remap from="/tf" to="$(arg tf)"/>
-      <remap from="/tf_static" to="$(arg tf_static)"/>
-    </node>
-    <node pkg="skid_exploration" type="hf_odom_fuser.py" name="hf_odom_fuser" output="screen" required="true">
-      <param name="robot" value="$(arg robot)"/>
-      <param name="fastlio_topic" value="$(arg fastlio_odometry)"/>
-      <param name="hf_topic" value="/$(arg robot)/lio_core/hf/$(arg hf_output)_odometry_world_imu"/>
-      <param name="output_topic" value="/$(arg robot)/lio_core/odometry"/>
-      <param name="correction_topic" value="/$(arg robot)/lio_core/hf/correction"/>
-      <!-- SKID_HF_INIT_GATE=on: ignore HF states until HF is initialised (its first opt_ smoother state), so the
-           camera_init anchor is never taken from a pre-initialisation state (cand12: 2.3 m offset). off = old behaviour. -->
-      <param name="hf_init_topic" value="$(eval '/%s/lio_core/hf/opt_odometry_world_imu' % arg('robot') if optenv('SKID_HF_INIT_GATE', 'off') == 'on' else '')"/>
-      <param name="restart_gap_s" value="$(eval 3.0 if optenv('SKID_HF_RESPAWN', 'off') == 'on' and optenv('SKID_HF_FALLBACK', 'off') != 'on' else 0.0)"/>
-      <!-- SKID_HF_FALLBACK=on (default off; replaces SKID_HF_RESPAWN): a dead HF is not respawned and does not end the
-           run; hf_odom_fuser freezes its correction (FAST-LIO continues from the last fused pose) and logs
-           "EVENT hf_fallback". -->
-      <param name="fallback_gap_s" value="$(eval 3.0 if optenv('SKID_HF_FALLBACK', 'off') == 'on' else 0.0)"/>
-      <!-- SKID_HF_ANCHOR_SETTLE_S=<s> (default 0 = off): anchor HF's world in camera_init only once HF has settled (the
-           last <s> s of anchor candidates agree), from their mean, instead of from HF's first state. FAST-LIO passes
-           through until then. Also for the re-anchor after an HF restart. -->
-      <param name="settle_s" value="$(eval float(optenv('SKID_HF_ANCHOR_SETTLE_S', '0')))"/>
-      <!-- SKID_HF_ANCHOR_LEVEL=on (default off; needs SKID_HF_ANCHOR_SETTLE_S > 0): only yaw and position come from the
-           window; roll/pitch of the anchor come from the still-IMU gravity in camera_init (HF's world is gravity-aligned). -->
-      <param name="level" type="bool" value="$(eval optenv('SKID_HF_ANCHOR_LEVEL', 'off') == 'on')"/>
-      <param name="gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
     </node>
   </group>
   <group if="$(eval arg('backend') == 'kissicp')" ns="lio_core">

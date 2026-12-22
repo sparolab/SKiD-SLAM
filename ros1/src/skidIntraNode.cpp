@@ -10,7 +10,7 @@
 //        keyframes, so its candidates are those of the ZyEzh4 kfdump check (core/tools/intra);
 //        registered_scan (sensor_msgs/PointCloud2, odometry frame): the scans for GICP, the keyframe's scan and the
 //        accumulate_scans - 1 before it (the adapter's Livox keyframes are 10 scans); state_estimation: only for
-//        ~odometry. The same for every odometry backend (FAST-LIO, FAST-LIO+HF, KISS-IMU).
+//        ~odometry. The same for every odometry backend (FAST-LIO, KISS-IMU).
 //        descriptor solid: the node's own keyframes (keyframe_dist / angle) from registered_scan + state_estimation
 //   out  skid_intra/corrections (nav_msgs/Path, latched): after every accepted loop, one pose per keyframe at its
 //        stamp = the correction map <- odom there (loop-closed pose x odometry pose^-1); skid_merge applies it
