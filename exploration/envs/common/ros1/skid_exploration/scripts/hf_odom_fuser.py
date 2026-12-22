@@ -30,8 +30,9 @@ hf_relay would jump or lag: (1) after the anchor, a missing nearby HF sample hol
 passing the raw FAST-LIO pose through (which would switch frames back and forth by the accumulated drift); (2) HF states
 are used when they arrive (HF lags its stamps) by carrying the newest one to the scan stamp with FAST-LIO's relative
 motion, instead of requiring an HF sample within 20 ms of the scan; (3) the default HF input is the real-time smoother
-(opt_, the method gate addendum I/J evaluated; hf_relay subscribed est_, which addendum I measured at 2.9-3.1 m ATE);
-SKID_HF_OUTPUT=est selects est_.
+(opt_, the method gate addendum I/J evaluated); SKID_HF_OUTPUT=est selects est_, the IMU-rate estimate hf_relay used.
+The 2.9-3.1 m ATE once measured for est_ came from est_ states published before HF was initialised; with those dropped
+(SKID_HF_INIT_GATE=on) est_ and opt_ agree within 1-2 cm (IDEA Manager's recordings).
 """
 from collections import deque
 
@@ -81,6 +82,20 @@ def mean_T(Ts):
     return T
 
 
+def level_T(A, up_c, pivot_w):
+    """A (T_C_W, W gravity-aligned: its z is up) with its roll/pitch replaced by gravity: the smallest rotation is
+    applied that takes W's z axis, as A maps it into C, onto up_c (up in C, unit), so the yaw of A is kept. The
+    translation is set so that the W point pivot_w maps to the same C point as before (no position step there)."""
+    z = A[:3, 2]
+    axis = np.cross(z, up_c)
+    s_, c_ = float(np.linalg.norm(axis)), float(np.dot(z, up_c))
+    R_al = np.eye(3) if s_ < 1e-12 else _as_matrix(Rot.from_rotvec(axis / s_ * np.arctan2(s_, c_)))
+    T = np.eye(4)
+    T[:3, :3] = R_al @ A[:3, :3]
+    T[:3, 3] = A[:3, :3] @ pivot_w + A[:3, 3] - T[:3, :3] @ pivot_w
+    return T
+
+
 def _finite_pose(position, quaternion_xyzw):
     p = np.asarray(position, dtype=float)
     q = np.asarray(quaternion_xyzw, dtype=float)
@@ -92,7 +107,7 @@ class HfFuser:
     """FAST-LIO poses (scan stamps) + HF real-time smoother poses (state stamps) -> HF-corrected poses at scan stamps."""
 
     def __init__(self, history_s=10.0, jump_m=1.0, jump_rad=0.2, require_init=False, restart_gap_s=0.0,
-                 settle_s=0.0, settle_rad=0.005, settle_m=0.05, settle_max_s=30.0):
+                 settle_s=0.0, settle_rad=0.005, settle_m=0.05, settle_max_s=30.0, level=False):
         self.history_ns = int(history_s * 1e9)
         self.jump_m = float(jump_m)
         self.jump_rad = float(jump_rad)
@@ -128,7 +143,16 @@ class HfFuser:
         self.settle_rad = float(settle_rad)
         self.settle_m = float(settle_m)
         self.settle_max_ns = int(float(settle_max_s) * 1e9)
-        self.cand = deque()         # (t_ns, A_k) while settling
+        # SKID_HF_ANCHOR_LEVEL (level, with settle_s > 0): HF's world W is gravity-aligned, so only yaw and position
+        # are taken from the window; A's roll/pitch come from the gravity direction in camera_init (set_gravity: the
+        # still-IMU gravity the gravity adapter latches; camera_init itself is not level). The output's tilt is then
+        # HF's own, not FAST-LIO's at the anchor. The output position does not step at the anchor (pivot = the window's
+        # mean HF position); its attitude steps by the HF - FAST-LIO roll/pitch difference there (well under 1 deg).
+        self.level = bool(level)
+        self.up_c = None            # up in camera_init (unit)
+        self.level_waits = 0        # settled windows not used because gravity was not known yet
+        self.level_rad = None       # roll/pitch change the levelling made to the window's A
+        self.cand = deque()         # (t_ns, A_k, HF position in W) while settling
         self.settle_start_ns = None
         self.settle_spread = None   # (rad, m) of the window A was taken from
         self.settle_timeouts = 0
@@ -166,7 +190,7 @@ class HfFuser:
         if self.A is None or self.reanchor:
             A_k = (self.corr if self.A is not None else np.eye(4)) @ T_C_B @ inv_T(T_W_I)
             if self.settle_ns > 0:
-                A_k = self._settled(t_ns, A_k)
+                A_k = self._settled(t_ns, A_k, T_W_I[:3, 3].copy())
                 if A_k is None:
                     self.hf_settling += 1
                     return      # Corr stays: FAST-LIO passes through, or the held correction after a restart
@@ -180,11 +204,17 @@ class HfFuser:
         self.corr_stamp_ns = t_ns
         self.hf_used += 1
 
-    def _settled(self, t_ns, A_k):
+    def set_gravity(self, gravity_xyz):
+        """Gravity in camera_init (m/s^2, pointing down); the first finite value is kept."""
+        g = np.asarray(gravity_xyz, dtype=float)
+        if self.up_c is None and g.shape == (3,) and np.all(np.isfinite(g)) and np.linalg.norm(g) > 1.0:
+            self.up_c = -g / np.linalg.norm(g)
+
+    def _settled(self, t_ns, A_k, p_w):
         """The anchor once HF has converged: the mean of the last settle_s of candidates when they agree, else None."""
         if self.settle_start_ns is None:
             self.settle_start_ns = t_ns
-        self.cand.append((t_ns, A_k))
+        self.cand.append((t_ns, A_k, p_w))
         while self.cand and self.cand[0][0] < t_ns - self.settle_ns:
             self.cand.popleft()
         late = t_ns - self.settle_start_ns >= self.settle_max_ns
@@ -195,6 +225,13 @@ class HfFuser:
         m = max(float(np.linalg.norm(c[1][:3, 3] - A[:3, 3])) for c in self.cand)
         if (rad > self.settle_rad or m > self.settle_m) and not late:
             return None
+        if self.level:
+            if self.up_c is None:
+                self.level_waits += 1
+                return None     # gravity not known yet: keep settling
+            A0 = A
+            A = level_T(A, self.up_c, np.mean(np.array([c[2] for c in self.cand]), axis=0))
+            self.level_rad = rot_angle(A0[:3, :3].T @ A[:3, :3])
         if rad > self.settle_rad or m > self.settle_m:
             self.settle_timeouts += 1
         self.settle_spread = (rad, m)
@@ -273,7 +310,8 @@ def main():
                    restart_gap_s=rospy.get_param("~restart_gap_s", 0.0),   # SKID_HF_RESPAWN
                    settle_s=rospy.get_param("~settle_s", 0.0),             # SKID_HF_ANCHOR_SETTLE_S
                    settle_rad=rospy.get_param("~settle_rad", 0.005), settle_m=rospy.get_param("~settle_m", 0.05),
-                   settle_max_s=rospy.get_param("~settle_max_s", 30.0))
+                   settle_max_s=rospy.get_param("~settle_max_s", 30.0),
+                   level=rospy.get_param("~level", False))                 # SKID_HF_ANCHOR_LEVEL
     pub = rospy.Publisher(rospy.get_param("~output_topic", "/%s/lio_core/odometry" % robot), Odometry, queue_size=20)
     cpub = rospy.Publisher(rospy.get_param("~correction_topic", "/%s/lio_core/hf/correction" % robot), PoseStamped,
                            queue_size=5)
@@ -299,8 +337,9 @@ def main():
                 state["anchors"] += 1
                 (rospy.logwarn if core.settle_timeouts else rospy.loginfo)(
                     "hf_odom_fuser %s: anchor %d taken at t=%.3f from a settled window: spread %.4f rad / %.3f m, "
-                    "timeouts %d", robot, state["anchors"], m.header.stamp.to_sec(), core.settle_spread[0],
-                    core.settle_spread[1], core.settle_timeouts)
+                    "timeouts %d, levelled by %s rad", robot, state["anchors"], m.header.stamp.to_sec(),
+                    core.settle_spread[0], core.settle_spread[1], core.settle_timeouts,
+                    "%.4f" % core.level_rad if core.level_rad is not None else "-")
         if first and core.A is not None:
             pa, qa = split_T(core.A)
             rospy.loginfo("hf_odom_fuser %s: anchored HF world in camera_init at t=%.3f: t=%s rpy=%s", robot,
@@ -359,6 +398,10 @@ def main():
         rospy.Subscriber(init_topic, Odometry, on_init, queue_size=5)
     rospy.Subscriber(rospy.get_param("~fastlio_topic", "/%s/lio_core/odometry_fl" % robot), Odometry, on_fastlio,
                      queue_size=50)
+    if core.level:
+        from geometry_msgs.msg import Vector3Stamped
+        rospy.Subscriber(rospy.get_param("~gravity_topic", "/%s/fastlio/gravity" % robot), Vector3Stamped,
+                         lambda g: core.set_gravity((g.vector.x, g.vector.y, g.vector.z)), queue_size=5)
     rospy.Timer(rospy.Duration(30.0), report)
     rospy.spin()
 

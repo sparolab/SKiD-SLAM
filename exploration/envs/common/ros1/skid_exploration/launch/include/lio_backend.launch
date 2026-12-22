@@ -89,6 +89,10 @@
            last <s> s of anchor candidates agree), from their mean, instead of from HF's first state. FAST-LIO passes
            through until then. Also for the re-anchor after an HF restart. -->
       <param name="settle_s" value="$(eval float(optenv('SKID_HF_ANCHOR_SETTLE_S', '0')))"/>
+      <!-- SKID_HF_ANCHOR_LEVEL=on (default off; needs SKID_HF_ANCHOR_SETTLE_S > 0): only yaw and position come from the
+           window; roll/pitch of the anchor come from the still-IMU gravity in camera_init (HF's world is gravity-aligned). -->
+      <param name="level" type="bool" value="$(eval optenv('SKID_HF_ANCHOR_LEVEL', 'off') == 'on')"/>
+      <param name="gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
     </node>
   </group>
   <group if="$(eval arg('backend') == 'kissicp')" ns="lio_core">

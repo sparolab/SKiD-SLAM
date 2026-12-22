@@ -402,3 +402,93 @@ def test_settle_needs_fastlio_and_hf_to_agree_a_fast_drift_ends_in_the_timeout()
         f.add_fastlio(ns(0.1 * k), *pq(fastlio(0.1 * k, drift)))
     assert f.A is not None and f.settle_timeouts == 1
 
+
+# ---- SKID_HF_ANCHOR_LEVEL: roll/pitch of the anchor from gravity, yaw + position from the window ---------------------
+GRAVITY_C = hf.inv_T(T_WORLD_C)[:3, :3] @ np.array([0.0, 0.0, -9.81])   # gravity in camera_init (not level)
+FL_TILT = lambda t: T_of([0.0, 0.0, 0.0], [np.radians(1.5), np.radians(-1.0), 0.0])   # FAST-LIO's frame is tilted
+
+
+def _run_level(f, gravity_at=0.0, t_end=20.0):
+    """HF exact in its gravity-aligned world; FAST-LIO carries a constant 1.8 deg tilt. Returns the worst output
+    rotation error (rad) after the anchor, and the largest position step beyond FAST-LIO's own."""
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, FL_TILT)))
+    rot = step = 0.0
+    prev = None
+    for k in range(1, int(t_end * 10)):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        if t_s >= gravity_at:
+            f.set_gravity(GRAVITY_C)
+        if t_h >= 2.0:
+            f.add_hf(ns(t_h), *pq(hf_world_imu(t_h)))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s, FL_TILT)))
+        T = hf.make_T(out[1], out[2])
+        if f.A is not None:
+            rot = max(rot, hf.rot_angle((hf.inv_T(T) @ fastlio(t_s))[:3, :3]))
+        if prev is not None:
+            own = hf.inv_T(fastlio(t_s - 0.1, FL_TILT)) @ fastlio(t_s, FL_TILT)
+            step = max(step, float(np.linalg.norm((hf.inv_T(prev @ own) @ T)[:3, 3])))
+        prev = T
+    return rot, step
+
+
+def test_level_T_keeps_yaw_and_the_pivot_and_sets_up():
+    A = T_of([1.0, -2.0, 0.5], [0.04, -0.03, 0.7])
+    up = np.array([0.01, -0.02, 1.0]); up /= np.linalg.norm(up)
+    pivot = np.array([3.0, 1.0, 0.2])
+    L = hf.level_T(A, up, pivot)
+    assert np.allclose(L[:3, 2], up, atol=1e-9)                       # W's up maps onto up in C
+    assert np.allclose(L[:3, :3] @ pivot + L[:3, 3], A[:3, :3] @ pivot + A[:3, 3], atol=1e-9)
+    assert hf.rot_angle(A[:3, :3].T @ L[:3, :3]) < 0.06               # only the small tilt changed
+    assert abs(np.arctan2(L[1, 0], L[0, 0]) - np.arctan2(A[1, 0], A[0, 0])) < 2e-3   # yaw kept
+
+
+def test_window_anchor_alone_takes_fastlios_tilt():
+    """6-DoF window: the output attitude is tied to FAST-LIO's (tilted) frame."""
+    f = hf.HfFuser(settle_s=3.0)
+    rot, _ = _run_level(f)
+    assert f.A is not None and rot > np.radians(1.5)
+
+
+def test_levelled_anchor_gives_hfs_gravity_and_no_position_step():
+    f = hf.HfFuser(settle_s=3.0, level=True)
+    rot, step = _run_level(f)
+    assert f.A is not None and f.settle_timeouts == 0 and f.level_waits == 0
+    assert rot < np.radians(0.1)                                      # the 1.8 deg FAST-LIO tilt is gone
+    assert step < 0.02                                                # the position does not step at the anchor
+    assert np.radians(1.5) < f.level_rad < np.radians(2.1)
+
+
+def test_levelled_anchor_waits_for_gravity():
+    f = hf.HfFuser(settle_s=3.0, level=True)
+    f.add_fastlio(ns(0.0), *pq(fastlio(0.0, FL_TILT)))
+    anchored = None
+    for k in range(1, 150):
+        t_s, t_h = 0.1 * k, 0.1 * k - 0.04
+        if t_s >= 9.0:
+            f.set_gravity(GRAVITY_C)
+        f.add_hf(ns(t_h), *pq(hf_world_imu(t_h)))
+        out = f.add_fastlio(ns(t_s), *pq(fastlio(t_s, FL_TILT)))
+        if f.A is None:
+            assert close(hf.make_T(out[1], out[2]), fastlio(t_s, FL_TILT))   # FAST-LIO passes through meanwhile
+        elif anchored is None:
+            anchored = t_s
+    assert anchored is not None and 9.0 <= anchored < 9.3 and f.level_waits > 30
+
+
+def test_levelled_anchor_with_hfs_start_transient():
+    """Both together: HF's 3 deg / 12 deg start transient is waited out, then the anchor is levelled."""
+    f = hf.HfFuser(settle_s=3.0, level=True)
+    f.set_gravity(GRAVITY_C)
+    rot, pos, step = _run_converging(f)
+    assert f.A is not None and f.settle_timeouts == 0
+    assert rot < np.radians(0.3) and step < 0.05
+
+
+def test_level_off_and_bad_gravity_change_nothing():
+    a, b = hf.HfFuser(settle_s=3.0), hf.HfFuser(settle_s=3.0, level=False)
+    b.set_gravity(GRAVITY_C)
+    assert _run_converging(a) == _run_converging(b)
+    c = hf.HfFuser(settle_s=3.0, level=True)
+    c.set_gravity([np.nan, 0.0, 0.0]); c.set_gravity([0.0, 0.0, 0.0])
+    assert c.up_c is None
+

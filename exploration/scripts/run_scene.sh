@@ -318,6 +318,8 @@
 # SKID_HF_ANCHOR_SETTLE_S=<s>  (default 0 = off) with fastlio_hf: HF's world is anchored in FAST-LIO's frame only once
 #   HF has settled (the last <s> s of anchor candidates agree within 0.005 rad / 0.05 m), from their mean; FAST-LIO
 #   passes through until then; 30 s without agreement takes the newest window and logs it. off: HF's first state.
+# SKID_HF_ANCHOR_LEVEL=on|off  (default off; needs SKID_HF_ANCHOR_SETTLE_S > 0) the anchor's roll/pitch come from the
+#   still-IMU gravity in FAST-LIO's frame, only yaw and position from the window (HF's world is gravity-aligned).
 # SKID_COOP_KEEP_TARGET=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot on its way to its region
 #   keeps it through a round it did not start (pinned to its region nearest the held centre, also past the ANYmal's
 #   first-region limit); a teammate cannot win that region. Its own give-back or natural meeting re-auctions.
