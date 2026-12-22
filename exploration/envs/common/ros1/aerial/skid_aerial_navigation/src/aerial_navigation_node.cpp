@@ -139,6 +139,14 @@ class AerialNavigation {
   double below_band_max_deficit_=.6,below_band_period_=3.;
   ros::Time below_band_attempt_;                 // guarded by goal_mutex_
   std::atomic<bool> rf_hold_seen_{false};        // an rf_arrival_hold message has come
+  // SKID_AERIAL_INFLIGHT_HEIGHT (default off): the recheck of a flown trajectory against each new scan also
+  // applies the height band (as before: observed swept-body occupancy only). A flight stopped by it may rest
+  // below the band, where every start is refused: until the deadline the below-band climb is tried from there.
+  bool inflight_height_=false;
+  double inflight_escape_window_=10.;
+  std::atomic<bool> escape_pending_{false};
+  std::atomic<double> escape_deadline_{0.};
+  ros::Timer escape_timer_;
   uint64_t scans_=0;
   double sensor_body_z_=.20,max_speed_=.6,max_acc_=.5,max_yaw_rate_=.6,max_yaw_acc_=.6;
   double arrival_distance_=.2,arrival_speed_=.12,map_timeout_=1.5;
@@ -185,13 +193,17 @@ class AerialNavigation {
          !std::isfinite(agl_recovery_clearance_) || agl_recovery_clearance_<=0.))
       throw std::invalid_argument("invalid minimum-AGL recovery limits");
     pnh_.param("below_band_climb_enabled",below_band_climb_,false);
+    pnh_.param("inflight_height_check_enabled",inflight_height_,false);
     pnh_.param("below_band_climb_maximum_deficit",below_band_max_deficit_,.6);
     pnh_.param("below_band_climb_period",below_band_period_,3.);
-    if (below_band_climb_ &&
+    if ((below_band_climb_ || inflight_height_) &&
         (!std::isfinite(below_band_max_deficit_) || below_band_max_deficit_<=0. ||
          !std::isfinite(below_band_period_) || below_band_period_<0. ||
          !std::isfinite(agl_recovery_clearance_) || agl_recovery_clearance_<=0.))
       throw std::invalid_argument("invalid below-band climb limits");
+    pnh_.param("inflight_height_escape_window",inflight_escape_window_,10.);
+    if (inflight_height_ && (!std::isfinite(inflight_escape_window_) || inflight_escape_window_<0.))
+      throw std::invalid_argument("invalid in-flight height escape window");
     pnh_.param("max_speed",max_speed_,.6);pnh_.param("max_acceleration",max_acc_,.5);
     pnh_.param("max_yaw_rate",max_yaw_rate_,.6);pnh_.param("max_yaw_acceleration",max_yaw_acc_,.6);
     pnh_.param("arrival_distance",arrival_distance_,.20);pnh_.param("arrival_speed",arrival_speed_,.12);pnh_.param("map_timeout",map_timeout_,1.5);
@@ -248,7 +260,7 @@ class AerialNavigation {
     waypoint_sub_=nh_.subscribe("way_point",2,&AerialNavigation::waypoint,this);
     if(agl_recovery_enabled_)
       recovery_audit_sub_=nh_.subscribe("sensor_coverage_planner/rssi_viewpoint_events",2,&AerialNavigation::recoveryAudit,this);
-    if(agl_recovery_enabled_||below_band_climb_)
+    if(agl_recovery_enabled_||below_band_climb_||inflight_height_)
       recovery_rf_hold_sub_=nh_.subscribe("rf_arrival_hold",2,&AerialNavigation::recoveryRfHold,this);
     hold_sub_=nh_.subscribe("final_stop",5,&AerialNavigation::hold,this);
     shared_terrain_sub_=nh_.subscribe("/cooperative_observation_recorder/robots" + nh_.getNamespace() +
@@ -259,6 +271,7 @@ class AerialNavigation {
     command_nh_.setCallbackQueue(&command_queue_);
     command_timer_=command_nh_.createTimer(ros::Duration(.02),&AerialNavigation::command,this);
     status_timer_=nh_.createTimer(ros::Duration(.5),&AerialNavigation::status,this);
+    if(inflight_height_)escape_timer_=nh_.createTimer(ros::Duration(.5),&AerialNavigation::inflightEscape,this);
     mapping_timer_=mapping_nh_.createTimer(ros::Duration(.02),&AerialNavigation::processPending,this);
     command_spinner_.reset(new ros::AsyncSpinner(1,&command_queue_));command_spinner_->start();
     input_spinner_.reset(new ros::AsyncSpinner(1,&input_queue_));input_spinner_->start();
@@ -545,12 +558,15 @@ class AerialNavigation {
     }
     if(active) {
       std::string reason,detail;
-      if(!trajectoryValid(*map_,trajectory,now,duration,reason,detail,surface,current_height,false,recovering_agl,planning_clearance_margin_,recovery_deficit)) {
+      // A recovery ascent starts below the band by definition and has its own height rule.
+      const bool check_height=inflight_height_&&!recovering_agl;
+      if(!trajectoryValid(*map_,trajectory,now,duration,reason,detail,surface,current_height,check_height,recovering_agl,planning_clearance_margin_,recovery_deficit)) {
         std::lock_guard<std::mutex> f(flight_mutex_);
         if(flight_.goal_id==id&&flight_.active){
           ++flight_.control_epoch;flight_.active=false;flight_.hold=flight_.body;flight_.state="HOLD";flight_.reason="map_changed_"+reason;
           event("replan_required",flight_.reason,flight_.goal_id);
           event("trajectory_validation_detail",detail,flight_.goal_id);
+          if(check_height){escape_deadline_.store(ros::Time::now().toSec()+inflight_escape_window_);escape_pending_.store(true);}
         }
       }
     }
@@ -779,6 +795,28 @@ class AerialNavigation {
       ++flight_.control_epoch;flight_.active=false;flight_.hold=flight_.body;
       flight_.state="HOLD";flight_.reason="rf_arrival_hold_during_agl_recovery";
     }
+  }
+  // SKID_AERIAL_INFLIGHT_HEIGHT: after a flight was stopped by the in-flight height check, offer the below-band
+  // climb from where the body comes to rest (no goal is needed for it, and the bridge sends none to a body
+  // whose state is not FREE after a planner restart). One attempt per below_band_climb_period until the window
+  // ends, a flight starts, or the climb is flown. A body that is not below the band is refused there and logged.
+  void inflightEscape(const ros::TimerEvent&) {
+    if(!escape_pending_.load())return;
+    const ros::Time now=ros::Time::now();
+    if(now.toSec()>escape_deadline_.load()){escape_pending_.store(false);return;}
+    geometry_msgs::PoseStamped climb;climb.header.frame_id=frame_;climb.header.stamp=now;
+    {
+      std::lock_guard<std::mutex> f(flight_mutex_);
+      if(flight_.active){escape_pending_.store(false);return;}
+      if(!flight_.have_body||!flight_.dynamics_ready||flight_.velocity.norm()>arrival_speed_)return;   // not at rest yet
+      climb.pose.position=point(flight_.body);climb.pose.orientation=quaternion(flight_.measured_yaw);
+    }
+    {
+      std::lock_guard<std::mutex> g(goal_mutex_);
+      if(!below_band_attempt_.isZero()&&now>=below_band_attempt_&&(now-below_band_attempt_).toSec()<below_band_period_)return;
+      below_band_attempt_=now;
+    }
+    acceptGoal(climb,true,true,true);
   }
   void recoveryAudit(const std_msgs::StringConstPtr& msg) {
     if(!agl_recovery_enabled_ || agl_recovery_rf_hold_.load() ||

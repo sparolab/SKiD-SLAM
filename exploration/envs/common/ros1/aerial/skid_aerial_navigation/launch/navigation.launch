@@ -23,6 +23,11 @@
       <param name="below_band_climb_enabled" type="bool" value="$(eval optenv('SKID_AERIAL_BELOW_BAND_CLIMB', 'off') == 'on')"/>
       <param name="below_band_climb_maximum_deficit" type="double" value="$(optenv SKID_AERIAL_BELOW_BAND_MAX_DEFICIT 0.6)"/>
       <param name="below_band_climb_period" type="double" value="3.0"/>
+      <!-- SKID_AERIAL_INFLIGHT_HEIGHT=on|off (default off = as before: swept-body occupancy only): the recheck of
+           the flown trajectory against each new scan also applies the height band; a flight it stops is followed,
+           for 10 s, by the same below-band climb from where the body comes to rest. -->
+      <param name="inflight_height_check_enabled" type="bool" value="$(eval optenv('SKID_AERIAL_INFLIGHT_HEIGHT', 'off') == 'on')"/>
+      <param name="inflight_height_escape_window" type="double" value="10.0"/>
       <param name="map_frame" value="$(arg robot)/map"/>
       <param name="use_gt_odometry_twist" value="$(arg use_gt_odometry_twist)"/>
       <param name="flight_mode" value="$(arg flight_mode)"/>
