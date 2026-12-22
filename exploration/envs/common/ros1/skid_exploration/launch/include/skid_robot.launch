@@ -133,6 +133,13 @@
     <param name="idle_gap" value="$(eval optenv('SKID_COOP_IDLE_GAP', 'off') == 'on')"/>
     <param name="auction_min_gap_s" value="$(eval float(optenv('SKID_COOP_AUCTION_MIN_GAP_S', '0')))"/>
     <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
+    <!-- SKID_MEET_MATE_PROXIMITY_M=<m> (default 0 = off): after the join, a joined teammate coming within <m> m
+         (horizontal; its own pose received over the link, in this robot's frame) after the pair was farther apart
+         than that is a natural meeting: fusion_complete without a new map revision, once this robot or the teammate
+         has moved 8 m since the last fusion and SKID_COOP_AUCTION_MIN_GAP_S has passed; leave at <m> + 5 m; a
+         position older than 6 s starts nothing; the anchor signals no longer arm (skid_coop/meeting_coordinator.hpp).
+         No registration is asked for. -->
+    <param name="meet_mate_proximity_m" value="$(eval float(optenv('SKID_MEET_MATE_PROXIMITY_M', '0')))"/>
     <param name="free_explore_s" value="$(eval float(optenv('SKID_COOP_FREE_EXPLORE_S', '0')))"/>
     <!-- SKID_MEET_NEAR      R5 the next meeting's candidates always include the 2 region centres nearest to P -->
     <param name="meet_near" value="$(eval optenv('SKID_MEET_NEAR', 'off') == 'on')"/>

@@ -11,6 +11,10 @@
 //          gbplanner/coop/mate, coop/joined, rf_arrival_hold, rssi_post_join_guidance, rssi_guidance_active
 //          (Bool, optional), rendezvous/wait_phase (String, optional: WaitExcursion's phase, branch m3-wait),
 //          skid/link/<mate>/coop_auction, skid/link/<mate>/coop_terrain (UInt8MultiArray)
+//          ~meet_mate_proximity_m (SKID_MEET_MATE_PROXIMITY_M, default 0 = off): a joined teammate within this many
+//          metres (its pose from gbplanner/coop/mate, i.e. received over the link) after the pair parted is a natural
+//          meeting (skid_coop/meeting_coordinator.hpp); events mate_proximity_enter / mate_proximity_leave /
+//          mate_meeting_held (why: not_moved_8m, min_gap, fusion_pending, rendezvous_hold, stale_position)
 // Out: skid/out/coop_auction, skid/out/coop_terrain (UInt8MultiArray, for the link relay),
 //      gbplanner/coop_target (PointStamped; NaN point = none), gbplanner/coop_assign (PointCloud2 x y z intensity:
 //      centres of the regions every robot holds, intensity 1 = this robot's, 0 = a teammate's; empty = rule 2),
@@ -185,6 +189,12 @@ public:
         P_.free_local = pn_.param("free_local", false);    // SKID_COOP_FREE_LOCAL
         P_.auction_min_gap_s = pn_.param("auction_min_gap_s", P_.auction_min_gap_s);  // SKID_COOP_AUCTION_MIN_GAP_S
         P_.free_explore_s = pn_.param("free_explore_s", P_.free_explore_s);  // SKID_COOP_FREE_EXPLORE_S (0 = no timer)
+        // SKID_MEET_MATE_PROXIMITY_M (default 0 = off): natural meetings of joined robots from their distance
+        // (meeting_coordinator.hpp); leave at R + ~meet_mate_leave_margin_m, a teammate position older than
+        // ~meet_mate_max_age_s (3 of its 2 s periods) starts nothing
+        mate_proximity_m_ = pn_.param("meet_mate_proximity_m", 0.0);
+        coordinator_.setMateProximity(mate_proximity_m_, pn_.param("meet_mate_leave_margin_m", 5.0),
+                                      pn_.param("meet_mate_max_age_s", 6.0));
         fusion_gate_ = skid_slam::coop::FusionAuction(P_.fusion_wait_s);
         P_.meet_near = pn_.param("meet_near", false);
         steer_ = Steer(P_);
@@ -418,6 +428,9 @@ private:
         const std::string mate = robotOfFrame(m->child_frame_id);
         Eigen::Vector3d p(m->pose.pose.position.x, m->pose.pose.position.y, m->pose.pose.position.z);
         mate_pos_[mate] = p;
+        // SKID_MEET_MATE_PROXIMITY_M: the teammate's own pose as the link delivered it, in this robot's frame
+        // (coop_view: merge frame transform x the teammate's gbplanner/coop/self), with the teammate's stamp
+        if (coordinator_.mateProximity()) coordinator_.matePosition(mate, p, m->header.stamp.toSec());
         auto& tr = mate_track_[mate];
         if (tr.p.empty() || (p - tr.p.back()).norm() >= 0.4) tr.p.push_back(p);
     }
@@ -710,7 +723,27 @@ private:
         // Each new accepted relation means the robots met and registration succeeded.
         // Trigger one fresh CBBA round, then let the normal explorer continue; there is
         // deliberately no second scheduled rendezvous here.
+        if (coordinator_.mateProximity()) {
+            // a meeting starts no earlier than its auction may (auction_min_gap_s since the team's last round), and
+            // not while the auction of the meeting before is still pending
+            const char* hold = (hold_ || post_join_guidance_) ? "rendezvous_hold"  // the whole-team rendezvous owns
+                               : fusion_round_pending_ ? "fusion_pending"
+                               : (agent_ && now - agent_->roundStart() < P_.auction_min_gap_s) ? "min_gap" : nullptr;
+            coordinator_.tick(pos_, now, hold);
+        }
         for (const auto& e : coordinator_.takeEvents()) {
+            if (e.dist_m >= 0) {  // SKID_MEET_MATE_PROXIMITY_M: enter / leave / held, and the meeting it starts
+                std::ostringstream z;
+                z << "{\"mate\":\"" << e.mate << "\",\"dist_m\":" << num(e.dist_m) << ",\"age_s\":" << num(e.age_s)
+                  << ",\"range_m\":" << num(mate_proximity_m_) << ",\"armed\":" << (e.armed ? "true" : "false");
+                if (!e.why.empty()) z << ",\"why\":\"" << e.why << "\"";
+                if (!e.mates.empty()) z << ",\"mates\":\"" << e.mates << "\"";
+                if (!e.revision.empty()) z << ",\"revision\":\"" << e.revision << "\",\"trigger\":\"mate_proximity\"";
+                z << "}";
+                event(e.name == "fusion_complete" ? "meeting_fusion_complete" : e.name, z.str());
+            } else if (!e.why.empty()) {  // held on old positions only
+                event(e.name, "{\"mate\":\"" + e.mate + "\",\"why\":\"" + e.why + "\",\"mates\":\"" + e.mates + "\"}");
+            } else
             event("meeting_" + e.name, "{\"mate\":\"" + e.mate + "\",\"revision\":\"" + e.revision + "\"}");
             if (e.name == "fusion_complete") {
                 if (intra_natural_) {  // the merge node opens its natural-meeting episode (one per event)
@@ -1147,6 +1180,7 @@ private:
     bool hold_seen_ = false, post_join_guidance_seen_ = false, disable_planned_meet_ = false;
     std::string disable_reason_ = "whole_team_release";
     skid_coop::MeetingCoordinator coordinator_;
+    double mate_proximity_m_ = 0.0;  // SKID_MEET_MATE_PROXIMITY_M (0 = off)
     WaitPhase wait_ = WaitPhase::kNone;
     // plans
     std::unique_ptr<RegionPlanner> round_pl_, fresh_pl_;

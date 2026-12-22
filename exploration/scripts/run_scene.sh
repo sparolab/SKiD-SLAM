@@ -314,6 +314,13 @@
 #   first-region limit); a teammate cannot win that region. Its own give-back or natural meeting re-auctions.
 # SKID_COOP_AUCTION_MIN_GAP_S=<s>  (default 0 = off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot starts no auction
 #   within <s> of the team's last round; a meeting's auction is held until then, stall/exhaustion fire after it.
+# SKID_MEET_MATE_PROXIMITY_M=<m>  (default 0 = off) with SKID_COOP_CBBA: after the join, a joined teammate coming
+#   within <m> m (horizontal; its own pose as received over the robot-robot link, in this robot's frame; never GT)
+#   after the pair was farther apart is a natural meeting (coop_node's fusion_complete, without a new map revision):
+#   one per approach, once either robot of the pair has moved 8 m since the last fusion and
+#   SKID_COOP_AUCTION_MIN_GAP_S has passed; the pair leaves at <m> + 5 m; a teammate position older than 6 s starts
+#   nothing. With it the anchor signals (arrival hold, post-join guidance) no longer arm a meeting. No registration is
+#   asked for and no acceptance check changes. Events mate_proximity_enter / _leave, mate_meeting_held (why).
 # SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
 #                            target and the held region are dropped without a round (phase free_explore); one auction on
 #                            a natural meeting (after the pose update + fresh team map, 30 s at most), stall (own
@@ -650,6 +657,10 @@ esac
 # SKID_INTRA_NATURAL=on|off (default off; with SKID_INTRA_AT_MEETINGS): the meeting that sends the pose batches is the
 # natural one (coop_node's fusion_complete: a new robot joined, or a new proximity episode + motion), not the scheduled
 # gather; one batch per pair per episode, sender and receiver both check. An accepted registration alone sends nothing.
+case "${SKID_MEET_MATE_PROXIMITY_M:=0}" in
+  ''|*[!0-9.]*|*.*.*) echo 'SKID_MEET_MATE_PROXIMITY_M must be a number of metres (0 = off).' >&2; exit 2 ;;
+  *) export SKID_MEET_MATE_PROXIMITY_M ;;
+esac
 case "${SKID_INTRA_NATURAL:=off}" in
   on|off) export SKID_INTRA_NATURAL ;;
   *) echo 'SKID_INTRA_NATURAL must be on or off.' >&2; exit 2 ;;
