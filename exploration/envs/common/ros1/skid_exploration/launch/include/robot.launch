@@ -75,6 +75,11 @@
        and frames for all. -->
   <arg name="lio_backend" default="$(eval optenv('SKID_R' + arg('robot')[-1] + '_LIO_BACKEND', optenv('SKID_LIO_BACKEND', 'gt')))"/>
   <arg name="lio_sensor" value="$(eval 'mid360' if arg('aerial_mode') else arg('lidar_type'))"/>
+  <!-- SKID_R2_RELEVEL=on|off (default off = as before; robot2 only, any backend but gt): lio_odom_adapter.py takes the
+       slow roll / pitch error of the backend's world frame out with the gated IMU's accelerometer (averaging time
+       SKID_R2_RELEVEL_TAU_S, default 20 s; no gyro, no GT) and logs <log_dir>/<robot>_relevel_status.jsonl. -->
+  <arg name="lio_relevel" default="$(eval optenv('SKID_R2_RELEVEL', 'off') if arg('robot') == 'robot2' else 'off')"/>
+  <arg name="lio_relevel_tau_s" default="$(optenv SKID_R2_RELEVEL_TAU_S 20.0)"/>
   <arg name="aerial_gt_odometry" value="$(eval arg('aerial_mode') and arg('lio_backend') == 'gt')"/>
   <!-- Empty: use config/navigation/<platform>.yaml; explicit caller override remains available. -->
   <arg name="max_speed" default=""/>
@@ -243,6 +248,9 @@
       <arg name="robot" value="$(arg robot)"/>
       <arg name="backend" value="$(arg lio_backend)"/>
       <arg name="sensor" value="$(arg lio_sensor)"/>
+      <arg name="relevel" value="$(arg lio_relevel)"/>
+      <arg name="relevel_tau_s" value="$(arg lio_relevel_tau_s)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/>
     </include>
     <!-- Fixed basis from the odometry origin's gravity vector (GT bridges: GT; LIO backends: gated still IMU). -->
     <node pkg="skid_exploration" type="fastlio_gravity_adapter" name="fastlio_gravity_adapter" output="screen" required="true">

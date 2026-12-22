@@ -82,6 +82,7 @@ if(CATKIN_ENABLE_TESTING)
   add_rostest(test/fastlio_input.test)
   add_rostest(test/anymal_terrain_history.test)
   add_rostest(test/lio_odom_adapter.test)
+  add_rostest(test/lio_odom_adapter_relevel.test)
   catkin_add_nosetests(test/test_robot_launch_flight_mode.py)
 endif()
 

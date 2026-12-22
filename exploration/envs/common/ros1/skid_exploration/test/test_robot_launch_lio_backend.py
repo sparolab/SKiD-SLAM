@@ -32,7 +32,7 @@ ROBOTS = {   # robot -> (platform, lidar_type) of the run 12 fleet (configs/sspp
 }
 ENV_KEYS = ('SKID_LIO_BACKEND', 'SKID_R1_LIO_BACKEND', 'SKID_R2_LIO_BACKEND', 'SKID_R3_LIO_BACKEND',
             'SKID_DRONE_MODE', 'KISS_IMU_ROOT', 'SKID_R1_PLANNER', 'SKID_R2_PLANNER', 'SKID_R3_PLANNER', 'SKID_R2_NAV',
-            'SKID_ANYMAL_CONTROLLER',
+            'SKID_ANYMAL_CONTROLLER', 'SKID_R2_RELEVEL', 'SKID_R2_RELEVEL_TAU_S',
             # set by the exploration image (/opt/kiss_pydeps38); the launch defaults are what is tested here
             'SKID_KISSIMU_PYTHONPATH', 'SSPP_KISS_IMU')
 
@@ -200,3 +200,65 @@ def test_run12_mix_with_the_sspp_planners(robot, backend):
     if robot == 'robot3':
         assert x.param('aerial_navigation/use_gt_odometry_twist') is False
         assert 'libgazebo_ros_p3d.so' not in x.param('robot_description')
+
+
+# SKID_R2_RELEVEL=on|off (default off): robot2's lio_odom_adapter gets the re-level's two parameters, nobody else
+# gets anything; off (or unset) adds no parameter at all, so the launch is the one before the switch existed.
+RELEVEL_KEYS = ('fastlio/lio_odom_adapter/relevel_tau_s', 'fastlio/lio_odom_adapter/relevel_status_log')
+RUN13_LIO = {'SKID_R1_LIO_BACKEND': 'fastlio', 'SKID_R2_LIO_BACKEND': 'fastlio', 'SKID_R3_LIO_BACKEND': 'kissimu'}
+
+
+def relevel_params(x):
+    return {k: v for k, v in x.params.items() if 'relevel' in k}
+
+
+@pytest.mark.parametrize('robot', sorted(ROBOTS))
+@pytest.mark.parametrize('env', [{}, {'SKID_R2_RELEVEL': 'off'}, {'SKID_R2_RELEVEL': 'off', 'SKID_R2_RELEVEL_TAU_S': '7'},
+                                 {'SKID_R2_RELEVEL_TAU_S': '7'}])
+def test_relevel_off_adds_no_parameter_and_changes_nothing(robot, env):
+    x = load(robot, dict(RUN13_LIO, **env))
+    assert relevel_params(x) == {}
+    base = load(robot, RUN13_LIO)
+    assert x.params == base.params
+    assert sorted(x.nodes) == sorted(base.nodes)
+
+
+def test_relevel_on_reaches_robot2_only():
+    env = dict(RUN13_LIO, SKID_R2_RELEVEL='on')
+    x = load('robot2', env)
+    assert relevel_params(x) == {'/robot2/fastlio/lio_odom_adapter/relevel_tau_s': 20.0,
+                                 '/robot2/fastlio/lio_odom_adapter/relevel_status_log':
+                                     '/tmp/lio_launch_test/robot2_relevel_status.jsonl'}
+    assert isinstance(x.param(RELEVEL_KEYS[0]), float)
+    check_backend(x, 'fastlio')
+    # every other parameter and every node is the same as with the switch off
+    off = load('robot2', RUN13_LIO)
+    assert {k: v for k, v in x.params.items() if 'relevel' not in k} == off.params
+    assert sorted(x.nodes) == sorted(off.nodes)
+    for robot in ('robot1', 'robot3'):
+        assert relevel_params(load(robot, env)) == {}
+        assert load(robot, env).params == load(robot, RUN13_LIO).params
+
+
+def test_relevel_time_constant_comes_from_the_environment():
+    x = load('robot2', dict(RUN13_LIO, SKID_R2_RELEVEL='on', SKID_R2_RELEVEL_TAU_S='7.5'))
+    assert x.param(RELEVEL_KEYS[0]) == 7.5
+
+
+@pytest.mark.parametrize('backend', ['kissicp', 'kissimu'])
+def test_relevel_on_works_with_the_other_estimated_backends(backend):
+    x = load('robot2', {'SKID_R2_LIO_BACKEND': backend, 'SKID_R2_RELEVEL': 'on'})
+    assert x.param(RELEVEL_KEYS[0]) == 20.0
+    check_backend(x, backend)
+
+
+def test_relevel_on_with_gt_odometry_has_no_adapter_and_no_parameter():
+    x = load('robot2', {'SKID_R2_LIO_BACKEND': 'gt', 'SKID_R2_RELEVEL': 'on'})
+    assert relevel_params(x) == {}
+    check_backend(x, 'gt')
+
+
+def test_relevel_bad_value_stops_the_load():
+    with pytest.raises(Exception) as error:
+        load('robot2', dict(RUN13_LIO, SKID_R2_RELEVEL='yes'))
+    assert 'relevel must be on or off' in str(error.value)

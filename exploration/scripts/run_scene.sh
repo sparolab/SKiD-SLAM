@@ -669,6 +669,23 @@ case "${SKID_INTRA_ODOM_CONSISTENCY:=off}" in
   on|off) export SKID_INTRA_ODOM_CONSISTENCY ;;
   *) echo 'SKID_INTRA_ODOM_CONSISTENCY must be on or off.' >&2; exit 2 ;;
 esac
+# SKID_R2_RELEVEL=on|off (default off = as before: the backend's pose passes unchanged) robot2 with an estimated
+# odometry backend (not gt): lio_odom_adapter.py re-levels the pose. FAST-LIO's world frame is not exactly the IMU
+# frame of the standstill the gravity vector comes from (its first poses are already rotated 0.2-0.6 deg, and its world
+# tilts further in the first minutes of walking), which leaves a constant 0.3-1.0 deg roll / pitch error in the level
+# frame. on: the mean accelerometer reading over SKID_R2_RELEVEL_TAU_S (default 20 s), rotated with the backend's own
+# rotation, is "up"; the pose is rotated by the tilt-only correction and the position re-integrated from the backend's
+# increments. Inputs: gated IMU acceleration and the backend's odometry only (no gyro, no IMU orientation, no GT).
+# The correction is blended in over the first SKID_R2_RELEVEL_TAU_S seconds; <run>/robot2_relevel_status.jsonl gets a
+# line every 10 s (correction_deg).
+case "${SKID_R2_RELEVEL:=off}" in
+  on|off) export SKID_R2_RELEVEL ;;
+  *) echo 'SKID_R2_RELEVEL must be on or off.' >&2; exit 2 ;;
+esac
+: "${SKID_R2_RELEVEL_TAU_S:=20}"
+[[ "$SKID_R2_RELEVEL_TAU_S" =~ ^[0-9]+(\.[0-9]+)?$ && ! "$SKID_R2_RELEVEL_TAU_S" =~ ^[0.]+$ ]] || {
+  echo 'SKID_R2_RELEVEL_TAU_S must be a number of seconds > 0.' >&2; exit 2; }
+export SKID_R2_RELEVEL_TAU_S
 case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;
   *) export SKID_MERGE_MIN_AREA ;;
