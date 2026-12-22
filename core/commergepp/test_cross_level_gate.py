@@ -58,9 +58,13 @@ class Cross:
 def worker(value):
     names = ("commergepp", "commergepp.selection", "commergepp.inlier")
     saved = {n: sys.modules[n] for n in names if n in sys.modules}
+    before = os.environ.get("SKID_CROSS_LEVEL_GATE")
     try:
         return _worker(value)
-    finally:                                     # the stub is not left for other tests of the same session
+    finally:                                     # the stub and the switch are not left for other tests of the session
+        os.environ.pop("SKID_CROSS_LEVEL_GATE", None)
+        if before is not None:
+            os.environ["SKID_CROSS_LEVEL_GATE"] = before
         for n in names:
             sys.modules.pop(n, None)
         sys.modules.update(saved)
