@@ -1,6 +1,7 @@
 #!/bin/bash
 # SKID_R2_RELEVEL / SKID_R2_RELEVEL_TAU_S (no ROS): run_scene.sh validates them (on|off, default off; seconds > 0,
-# default 20), run_run13.sh defaults them to off / 20 and keeps a value set by the caller.
+# default 20), the run profile configs/campus.env (read by run_run13.sh)
+# defaults them to off / 20 and keeps a value set by the caller.
 H=$(cd "$(dirname "$0")" && pwd)
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
 bash -n "$H/run_run13.sh" || { echo "FAIL: run_run13.sh syntax"; exit 1; }
@@ -22,12 +23,11 @@ check 2 "" SKID_R2_RELEVEL=yes
 check 2 "" SKID_R2_RELEVEL=ON
 check 0 "on 20" SKID_R2_RELEVEL=on SKID_R2_RELEVEL_TAU_S=       # empty = the default, as for the other switches
 for bad in 0 0.0 -3 abc 1e3 .5; do check 2 "" SKID_R2_RELEVEL=on "SKID_R2_RELEVEL_TAU_S=$bad"; done
-# run_run13.sh: its export line alone
-LINE=$(grep -n '^export SKID_R2_RELEVEL=' "$H/run_run13.sh" | cut -d: -f2-)
-[ -n "$LINE" ] || { echo "FAIL: run_run13 line not found"; exit 1; }
+# run_run13.sh takes its settings from the run profile (configs/campus.env, read by load_profile.sh)
+grep -q '^SKID_R2_RELEVEL?=off$' "$H/../configs/campus.env" || { echo "FAIL: campus.env has no SKID_R2_RELEVEL?=off"; exit 1; }
 r13() {  # expected env...
   local want=$1; shift
-  local got; got=$(env -i "$@" bash -c "$LINE"'; echo "$SKID_R2_RELEVEL $SKID_R2_RELEVEL_TAU_S"')
+  local got; got=$(env -i "$@" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/campus.env'"'; echo "$SKID_R2_RELEVEL $SKID_R2_RELEVEL_TAU_S"')
   if [ "$got" != "$want" ]; then echo "FAIL: run_run13 $* -> '$got', want '$want'"; fail=1; else echo "ok: run_run13 $* -> $got"; fi
 }
 r13 "off 20"
