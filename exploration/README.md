@@ -39,7 +39,3 @@ Useful optional variables include `STOP=<sim_seconds>` for an automatic stop,
 `SKID_GAZEBO_SEED=<integer>` for a repeatable Gazebo seed,
 `SKID_RVIZ=true` for RViz, and `SKID_RERUN=true` for recording a Rerun log.
 The launcher writes each run's logs and artifacts below `SKID_OUTPUTS`.
-
-For the current Run13 implementation status, trajectory analysis, and the next
-CBBA state-machine change, see [`docs/RUN13_HANDOFF.md`](../docs/RUN13_HANDOFF.md)
-and the repository-level [`CLAUDE.md`](../CLAUDE.md).
