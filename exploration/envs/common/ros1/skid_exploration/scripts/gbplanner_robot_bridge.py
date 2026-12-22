@@ -545,6 +545,11 @@ class Bridge:
                                  float(gp('~commit_same_m', 0.3))) if self.nav_fix else None
         self.start_forward = max(0.0, float(gp('~start_forward_m', 0.0)))
         self.start_forward_timeout = float(gp('~start_forward_timeout_s', 30.0))
+        # Before the first fusion, collect spatial RSSI samples without choosing a
+        # world-frame meeting point.  The four targets are defined from the robot's
+        # initial pose and are only a bounded local excitation for the RSSI inlet.
+        self.rssi_probe_sweep = max(0.0, float(gp('~rssi_probe_sweep_m', 0.0)))
+        self.rssi_probe_timeout = float(gp('~rssi_probe_timeout_s', 20.0))
         self.stall_s = float(gp('~stall_s', 40.0))
         self.retry_s = float(gp('~planner_retry_s', 5.0))
         self.art = bool(gp('~art_navigation', False))   # set by gbplanner.launch with SKID_NAV=art only
@@ -616,7 +621,18 @@ class Bridge:
         self.first_odom = None
         self.released = not self.wait_for_start
         self.started = False
+        # Before the first fusion, GBPlanner must not start (or continue) a
+        # stale frontier path while the RSSI cue is unavailable.  The inlet's
+        # latched contract is the authority for this guard; after CBBA is
+        # enabled the guard is permanently bypassed.
+        self.rssi_premerge_guard = bool(gp('~rssi_premerge_guard', False))
+        self.rssi_guidance_active = False
+        self.cbba_enabled = False
+        self.rssi_nominal = None
+        self.rssi_nominal_stamp = None
+        self.premerge_paused = False
         self.advance = None         # start_forward_m: (start x, y, target, deadline); False when done
+        self.rssi_probe = None      # (origin, targets, index, deadline), False when done
         self.next_call = None
         self.path = []              # PCI trajectory: (x, y, z)
         self.cum = []               # arc length at each point
@@ -645,6 +661,9 @@ class Bridge:
         rospy.Subscriber(ns + '/state_estimation', Odometry, self.on_odom, queue_size=5, tcp_nodelay=True)
         rospy.Subscriber(ns + '/state_estimation_at_scan', Odometry, self.on_scan_pose, queue_size=50)
         rospy.Subscriber(ns + '/start_exploration', Bool, self.on_start, queue_size=5)
+        rospy.Subscriber(ns + '/rssi_guidance_active', Bool, self.on_rssi_guidance_active, queue_size=1)
+        rospy.Subscriber(ns + '/gradient_nominal_waypoint', PointStamped, self.on_rssi_nominal_waypoint, queue_size=2)
+        rospy.Subscriber(ns + '/coop/cbba_enabled', Bool, self.on_cbba_enabled, queue_size=1)
         rospy.Subscriber('gbplanner/trajectory', MultiDOFJointTrajectory, self.on_trajectory, queue_size=5)
         rospy.Subscriber('gbplanner_status', Bool, self.on_status, queue_size=5)
         self.area_pub = rospy.Publisher('gbplanner/untraversable_polygon', PolygonStamped, queue_size=10) \
@@ -747,6 +766,16 @@ class Bridge:
             self.event('planner_status', ok=bool(msg.data))
         self.planner_ok = bool(msg.data)
         self.failed_at = None if msg.data else rospy.Time.now()
+
+    def on_rssi_guidance_active(self, msg):
+        self.rssi_guidance_active = bool(msg.data)
+
+    def on_rssi_nominal_waypoint(self, msg):
+        self.rssi_nominal = msg
+        self.rssi_nominal_stamp = rospy.Time.now()
+
+    def on_cbba_enabled(self, msg):
+        self.cbba_enabled = bool(msg.data)
 
     def on_art_status(self, msg):
         try:
@@ -916,7 +945,46 @@ class Bridge:
             rospy.loginfo('%s: GBPlanner automatic planning started', self.robot)
 
     def advancing(self, now, pose):
-        """True while the robot drives start_forward_m straight ahead before the first planning request."""
+        """Run optional local RSSI excitation before the first planning request.
+
+        This deliberately has no fixed meeting point or rendezvous target: the
+        sweep is relative to the robot's own initial pose and only exists to give
+        the RSSI estimator measurements from several nearby positions.
+        """
+        if self.rssi_probe is not False and self.rssi_probe_sweep > 0.0 and not self.cbba_enabled:
+            if self.rssi_probe is None:
+                ox, oy, oz, yaw = pose
+                targets = []
+                for k in range(4):
+                    angle = yaw + k * (math.pi / 2.0)
+                    targets.append((ox + self.rssi_probe_sweep * math.cos(angle),
+                                    oy + self.rssi_probe_sweep * math.sin(angle), oz))
+                self.rssi_probe = ((ox, oy, oz), targets, 0,
+                                   now + rospy.Duration(self.rssi_probe_timeout))
+                self.event('rssi_probe_sweep_start', radius_m=round(self.rssi_probe_sweep, 2),
+                           origin=[round(v, 3) for v in (ox, oy, oz)])
+            origin, targets, index, deadline = self.rssi_probe
+            target = targets[index]
+            reached = math.dist(pose[:3], target) <= max(0.35, self.rssi_probe_sweep * 0.25)
+            if reached or now > deadline:
+                timed_out = bool(now > deadline)
+                index += 1
+                if index >= len(targets):
+                    self.rssi_probe = False
+                    self.event('rssi_probe_sweep_done', samples=len(targets), timed_out=timed_out)
+                    return False
+                deadline = now + rospy.Duration(self.rssi_probe_timeout)
+                self.rssi_probe = (origin, targets, index, deadline)
+                self.event('rssi_probe_sample', index=index, timed_out=timed_out,
+                           target=[round(v, 3) for v in targets[index]])
+                target = targets[index]
+            out = PointStamped()
+            out.header.stamp, out.header.frame_id = now, 'map'
+            out.point.x, out.point.y, out.point.z = target
+            self.waypoint_pub.publish(out)
+            return True
+        if self.rssi_probe is None and self.rssi_probe_sweep <= 0.0:
+            self.rssi_probe = False
         if self.advance is False or self.start_forward <= 0.0:
             return False
         if self.advance is None:
@@ -960,8 +1028,30 @@ class Bridge:
             return   # no fresh odometry: publish nothing, the waypoint guards hold the robot
         if not self.started:
             if self.released and (now - first).to_sec() >= self.start_delay and not self.advancing(now, pose):
+                # RSSI rendezvous still needs the native GBPlanner to run: its
+                # selected local viewpoints produce the gradient history used
+                # by the RSSI controller.  CBBA remains disabled pre-fusion in
+                # coop_node; do not replace this planner with a nominal-point
+                # hold, which stalls the Run13 gathering phase.
                 self.start_planner(now)
             return
+        if self.rssi_premerge_guard and not self.cbba_enabled and not self.rssi_guidance_active:
+            if not self.premerge_paused:
+                self.premerge_paused = True
+                self.call(self.stop_srv, 'stop')
+                with self.lock:
+                    self.path, self.cum, self.idx = [], [], 0
+                self.started = False
+                self.next_call = now + rospy.Duration(1.0)
+                self.event('premerge_rssi_pause', reason='cue_unavailable')
+            out = PointStamped()
+            out.header.stamp, out.header.frame_id = now, 'map'
+            out.point.x, out.point.y, out.point.z = pose[:3]
+            self.waypoint_pub.publish(out)
+            return
+        if self.premerge_paused:
+            self.premerge_paused = False
+            self.event('premerge_rssi_resume', cbba_enabled=bool(self.cbba_enabled))
         if self.coop_restart is not None:
             retreat = self.retreat
             with self.lock:

@@ -74,7 +74,10 @@ def main(d, out):
                 mv += dt
         speed = None
         for l in open("%s/coop_status_%s.jsonl" % (d, r)):
-            e = json.loads(l)
+            # Some ROS-side C++ status lines use bare `nan` for unavailable
+            # numeric fields.  Python's JSON parser rejects that spelling;
+            # the prep only needs the timestamp and achieved speed here.
+            e = json.loads(l.replace(":nan", ":null").replace(":-nan", ":null"))
             if e.get("stamp_s", 1e9) <= tj and e.get("speed_achieved") is not None:
                 speed = float(e["speed_achieved"])
         n = 0

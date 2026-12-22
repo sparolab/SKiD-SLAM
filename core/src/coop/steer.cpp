@@ -211,7 +211,14 @@ SteerOutput Steer::step(const SteerInput& in)
                     ++unmatched_plans_;
                 }
                 if (unmatched_plans_ >= std::max(1, P_.consumed_confirm_plans)) {
-                    giveBack("consumed");
+                    // A re-keyed region can briefly disappear from the fresh plan even though it is
+                    // still the same physical area.  Without a spatial exclusion, the next CBBA
+                    // round may create a new key for that area and bid on it again.  Keep the
+                    // assignment's zone out of the next rounds when re-key protection is enabled.
+                    if (P_.continue_rekey)
+                        giveBackAvoid("consumed");
+                    else
+                        giveBack("consumed");
                     return o;
                 }
                 // consumed_confirm_plans > 1: not yet; logged at the first such plan of a run

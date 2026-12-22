@@ -33,8 +33,9 @@ namespace skid_link_relay {
 
 inline const std::vector<std::string>& broadcastNames()
 {
+    // meet_state: merge's phase/epoch heartbeat; only published with meeting-only intra corrections enabled.
     static const std::vector<std::string> names{"keyframe", "transform", "coop_known", "coop_self", "coop_terrain",
-                                                "coop_auction", "coop_epoch"};
+                                                "coop_auction", "coop_epoch", "meet_state"};
     return names;
 }
 inline const std::vector<std::string>& directedPrefixes()

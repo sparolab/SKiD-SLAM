@@ -87,7 +87,28 @@ private:
 
 constexpr std::uint8_t kVersion = 1;
 enum Kind : std::uint8_t { kKeyframe = 'K', kScanRequest = 'Q', kScanResponse = 'S', kTransform = 'T', kKfPose = 'P',
-                           kKfPoseAck = 'A' };
+                           kKfPoseAck = 'A', kMeetState = 'M' };
+
+void putMeetState(Bytes& out, const MeetStateMsg& m)
+{
+    put(out, m.epoch);
+    put(out, m.seq);
+    put(out, m.stamp);
+    put(out, std::uint8_t(m.gather));
+}
+
+MeetStateMsg readMeetState(Reader& r)
+{
+    MeetStateMsg m;
+    m.epoch = r.get<std::uint64_t>();
+    m.seq = r.get<std::uint64_t>();
+    m.stamp = r.get<double>();
+    const auto gather = r.get<std::uint8_t>();
+    if (gather > 1 || !std::isfinite(m.stamp))
+        throw std::runtime_error("wire: invalid meeting state");
+    m.gather = gather != 0;
+    return m;
+}
 
 // x y z roll pitch yaw (R = Rz(yaw) Ry(pitch) Rx(roll)), exact to double precision for a rotation matrix
 void putPose(Bytes& out, const Eigen::Matrix4d& M)
@@ -173,7 +194,23 @@ Bytes encode(const KfPoseBatchMsg& m)
         put(out, id);
         putPose(out, M);
     }
+    if (m.meeting) putMeetState(out, *m.meeting);
     return out;
+}
+
+Bytes encode(const MeetStateMsg& m)
+{
+    Bytes out = start(kMeetState);
+    putMeetState(out, m);
+    return out;
+}
+
+std::shared_ptr<MeetStateMsg> decodeMeetState(const Bytes& b)
+{
+    Reader r = open(b, kMeetState);
+    auto m = std::make_shared<MeetStateMsg>(readMeetState(r));
+    r.end();
+    return m;
 }
 
 Bytes encode(const KfPoseAckMsg& m)
@@ -204,6 +241,7 @@ std::shared_ptr<KfPoseBatchMsg> decodeKfPoseBatch(const Bytes& b)
         M.topRightCorner<3, 1>() = Eigen::Vector3d(v[0], v[1], v[2]);
         m->poses.emplace_back(id, M);
     }
+    if (!r.atEnd()) m->meeting = readMeetState(r);
     r.end();
     return m;
 }

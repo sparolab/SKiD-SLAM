@@ -127,7 +127,9 @@ if(SKID_CORE_BUILD_TESTS)
     target_link_libraries(skid_core_tests PRIVATE skid_intra)
   endif()
   if(TARGET skid_merge)  # the merge library's own tests (wire encoding)
-    target_sources(skid_core_tests PRIVATE test/test_merge_wire.cpp)
+    target_sources(skid_core_tests PRIVATE test/test_merge_wire.cpp test/test_merge_meeting.cpp)
+    target_compile_definitions(skid_core_tests PRIVATE
+      SKID_TEST_MERGE_WORKER="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/noop_merge_worker.py")
     target_link_libraries(skid_core_tests PRIVATE skid_merge)
   endif()
   # One process per test (ctest -j1): KISS-Matcher v1.0.2 leaks memory on every registration (~23 MB per call on a

@@ -31,6 +31,7 @@
 #include <nav_msgs/Odometry.h>
 #include <sensor_msgs/PointCloud2.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
+#include <skid_msgs/CommergeMapMergeState.h>
 #include <std_msgs/Bool.h>
 #include <std_msgs/String.h>
 #include <std_msgs/UInt8MultiArray.h>
@@ -55,6 +56,7 @@
 #include <vector>
 
 #include "skid_rendezvous/wait_excursion.hpp"
+#include "skid_coop/meeting_coordinator.hpp"
 #include "skid_slam/coop/cbba.hpp"
 #include "skid_slam/coop/meet.hpp"
 #include "skid_slam/coop/regions.hpp"
@@ -123,6 +125,7 @@ public:
     {
         robot_ = pn_.param<std::string>("robot", ros::this_node::getNamespace());
         while (!robot_.empty() && robot_[0] == '/') robot_ = robot_.substr(1);
+        coordinator_ = skid_coop::MeetingCoordinator(robot_);
         XmlRpc::XmlRpcValue mv;
         if (pn_.getParam("mates", mv))
             for (const auto& m : namesOf(mv))
@@ -160,8 +163,8 @@ public:
         // SKID_MEET (default off): planned meetings
         P_.meet_mode = pn_.param<std::string>("meet_mode", "off");
         P_.max_gap_s = pn_.param("max_gap_s", P_.max_gap_s);
-        if (P_.meet_mode != "off" && P_.meet_mode != "periodic")
-            throw std::runtime_error("coop_node: ~meet_mode must be off or periodic, not " + P_.meet_mode);
+        if (P_.meet_mode != "off" && P_.meet_mode != "periodic" && P_.meet_mode != "opportunistic")
+            throw std::runtime_error("coop_node: ~meet_mode must be off, periodic, or opportunistic, not " + P_.meet_mode);
         P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
@@ -205,9 +208,28 @@ public:
         subs_.push_back(nh_.subscribe(r + "gbplanner/coop/team_known", 200, &CoopNode::onTeamKnown, this));
         subs_.push_back(nh_.subscribe(r + "gbplanner/coop/mate_frame", 20, &CoopNode::onMateFrame, this));
         subs_.push_back(nh_.subscribe(r + "gbplanner/coop/mate", 20, &CoopNode::onMate, this));
-        subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rf_arrival_hold", 2, [this](const std_msgs::Bool::ConstPtr& m) { hold_ = m->data; }));
-        subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rssi_post_join_guidance", 2, [this](const std_msgs::Bool::ConstPtr& m) { post_join_guidance_ = m->data; }));
-        subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rssi_guidance_active", 2, [this](const std_msgs::Bool::ConstPtr& m) { guidance_active_ = m->data; }));
+        subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rf_arrival_hold", 2, [this](const std_msgs::Bool::ConstPtr& m) {
+            std::lock_guard<std::mutex> lock(mu_);
+            if (hold_ && !m->data && hold_seen_ && !T_own_mate_.empty()) disable_planned_meet_ = true;
+            hold_seen_ = hold_seen_ || m->data;
+            hold_ = m->data;
+            coordinator_.proximity(m->data, "rssi_arrival");
+        }));
+        // Natural meetings do not use a second planned meeting point. A new accepted
+        // map relation below is the only trigger for the post-registration CBBA round.
+        subs_.push_back(nh_.subscribe(r + "skid/map_merge/state", 5, &CoopNode::onMergeState, this));
+        subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rssi_post_join_guidance", 2, [this](const std_msgs::Bool::ConstPtr& m) {
+            std::lock_guard<std::mutex> lock(mu_);
+            if (post_join_guidance_ && !m->data && post_join_guidance_seen_ && !T_own_mate_.empty())
+                disable_planned_meet_ = true;
+            post_join_guidance_seen_ = post_join_guidance_seen_ || m->data;
+            post_join_guidance_ = m->data;
+            coordinator_.proximity(m->data, "post_join_guidance");
+        }));
+        subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rssi_guidance_active", 2, [this](const std_msgs::Bool::ConstPtr& m) {
+            std::lock_guard<std::mutex> lock(mu_);
+            guidance_active_ = m->data;
+        }));
         subs_.push_back(nh_.subscribe<std_msgs::String>(r + "rendezvous/wait_phase", 5, [this](const std_msgs::String::ConstPtr& m) { wait_ = waitPhaseOf(m->data); }));
         if (P_.unreachable_giveback) {
             subs_.push_back(nh_.subscribe<std_msgs::String>(r + "planner_adapter/status", 20, [this](const std_msgs::String::ConstPtr& m) {
@@ -235,6 +257,10 @@ public:
         if (meet_) meet_state_pub_ = nh_.advertise<std_msgs::String>(r + "coop/meet_state", 2, true);
         target_pub_ = nh_.advertise<geometry_msgs::PointStamped>(r + "gbplanner/coop_target", 2, true);
         assign_pub_ = nh_.advertise<sensor_msgs::PointCloud2>(r + "gbplanner/coop_assign", 2, true);
+        cbba_enabled_pub_ = nh_.advertise<std_msgs::Bool>(r + "gbplanner/coop/cbba_enabled", 1, true);
+        std_msgs::Bool cbba_disabled;
+        cbba_disabled.data = false;
+        cbba_enabled_pub_.publish(cbba_disabled);
         status_pub_ = nh_.advertise<std_msgs::String>(r + "coop/cbba_status", 50);
         assigned_pub_ = nh_.advertise<std_msgs::String>(r + "coop/assigned", 2, true);
         timer_ = nh_.createTimer(ros::Duration(tick), &CoopNode::onTick, this);
@@ -312,13 +338,61 @@ private:
     void onTeamKnown(const sensor_msgs::PointCloud2::ConstPtr& m)
     {
         std::lock_guard<std::mutex> lock(mu_);
-        cellsOf(*m, mate_cells_[robotOfFrame(m->header.frame_id)]);
+        std::vector<KnownCell> fresh;
+        cellsOf(*m, fresh);
+        if (fresh.empty()) return;
+        // team_known is a complete snapshot for this teammate, not an incremental
+        // chunk. Keep the original replacement semantics; only the serial below is
+        // incremental so a post-fusion callback can request a fresh round.
+        mate_cells_[robotOfFrame(m->header.frame_id)] = std::move(fresh);
+        ++team_known_serial_;
+        if (fusion_round_pending_) {
+            std::ostringstream z;
+            z << "{\"mate\":\"" << robotOfFrame(m->header.frame_id) << "\",\"cells\":"
+              << mate_cells_[robotOfFrame(m->header.frame_id)].size() << ",\"serial\":" << team_known_serial_
+              << ",\"pending\":true}";
+            event("fusion_team_known", z.str(), false);
+        }
+        // A fusion event and the teammate's first map message are separate ROS
+        // callbacks.  If fusion_complete wins the race, its round can see the
+        // old map and produce zero regions (the Run44 ANYmal failure).  Re-run
+        // one round as soon as the post-fusion teammate cells arrive.
+        if (fusion_round_pending_ && team_known_serial_ > fusion_wait_serial_ && agent_) {
+            fusion_round_pending_ = false;
+            cbba_enabled_ = true;
+            agent_->setTeam(ros::Time::now().toSec(), T_own_mate_);
+            std_msgs::Bool cbba_enabled;
+            cbba_enabled.data = true;
+            cbba_enabled_pub_.publish(cbba_enabled);
+            event("fusion_map_ready", "{\"serial\":" + std::to_string(team_known_serial_) + "}");
+            agent_->trigger(ros::Time::now().toSec(), "fusion_complete_map_ready");
+            plan_t_ = -1e9;
+        }
     }
     void onMateFrame(const geometry_msgs::TransformStamped::ConstPtr& m)
     {
         std::lock_guard<std::mutex> lock(mu_);
         // T = mate's frame <- own frame
         T_own_mate_[robotOfFrame(m->header.frame_id)] = matrixOf(m->transform).inverse();
+    }
+    void onMergeState(const skid_msgs::CommergeMapMergeState::ConstPtr& m)
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        // Use the transform only to identify a newly published relation. The coordinator
+        // latches after the first one in this meeting episode, so pose-graph settling does
+        // not produce repeated CBBA rounds; release clears the latch for the next meeting.
+        std::ostringstream token;
+        token.precision(9);
+        for (std::size_t i = 0; i < m->aligned_robots.size(); ++i) {
+            token << m->aligned_robots[i] << ":";
+            if (i < m->transforms_common_from_local.size()) {
+                const auto& t = m->transforms_common_from_local[i];
+                token << t.translation.x << "," << t.translation.y << "," << t.translation.z << ","
+                      << t.rotation.x << "," << t.rotation.y << "," << t.rotation.z << "," << t.rotation.w;
+            }
+            token << ";";
+        }
+        coordinator_.mapState(m->accepted_alignment_count, m->aligned_robots, token.str(), pos_, ros::Time::now().toSec());
     }
     void onMate(const nav_msgs::Odometry::ConstPtr& m)
     {
@@ -336,7 +410,9 @@ private:
             AuctionMsg a = decodeAuction(msg.data);
             mate_body_[a.sender] = a.body;
             if (meet_) meet_->heard(a.sender, ros::Time::now().toSec());
-            if (enabled_) agent_->receive(a, ros::Time::now().toSec());
+            // The RSSI rendezvous phase is not a CBBA phase.  Do not mutate the
+            // auction state from packets received before registration/fusion.
+            if (enabled_ && cbba_enabled_) agent_->receive(a, ros::Time::now().toSec());
         } catch (const std::exception& e) {
             ROS_WARN_THROTTLE(5, "[coop] bad auction message: %s", e.what());
         }
@@ -346,7 +422,7 @@ private:
         std::lock_guard<std::mutex> lock(mu_);
         try {
             MeetMsg m = decodeMeet(msg.data);
-            if (enabled_) meet_->receive(m, ros::Time::now().toSec());
+            if (enabled_ && meet_) meet_->receive(m, ros::Time::now().toSec());
         } catch (const std::exception& e) {
             ROS_WARN_THROTTLE(5, "[coop] bad meeting message: %s", e.what());
         }
@@ -415,7 +491,9 @@ private:
         o.lift = [v]() { return v->lift(); };
         std::ostringstream e;
         e << "{\"round\":" << agent_->round() << ",\"reason\":\"" << agent_->lastTrigger() << "\",\"regions\":"
-          << round_res_->regions.size() << ",\"plan_ms\":" << num(round_res_->timing.total_ms()) << ",\"speed\":"
+          << round_res_->regions.size() << ",\"frontier_groups\":" << round_res_->frontier_groups
+          << ",\"split_regions\":" << round_res_->split_regions << ",\"dropped\":" << round_res_->dropped
+          << ",\"plan_ms\":" << num(round_res_->timing.total_ms()) << ",\"speed\":"
           << num(speed_) << ",\"meet_t_left\":" << num(t_left) << ",\"meet_way_m\":"
           << num(round_res_->place_way_m.empty() ? std::numeric_limits<double>::quiet_NaN() : round_res_->place_way_m[0]) << "}";
         event("round", e.str());
@@ -575,7 +653,7 @@ private:
             if (team != team_) event("team", "{\"mates\":" + std::to_string(team.size()) + "}");
             team_ = team;
             team_sent_ = now;
-            if (!team.empty()) agent_->setTeam(now, T_own_mate_);
+            if (cbba_enabled_ && !team.empty()) agent_->setTeam(now, T_own_mate_);
         }
         // terrain
         if (now - terrain_t_ >= terrain_period_) {
@@ -588,8 +666,31 @@ private:
                 terrain_pub_.publish(out);
             }
         }
-        if (team_.empty()) return;
-        if (now - plan_t_ >= plan_period_) {
+        if (disable_planned_meet_ && meet_) {
+            meet_.reset();
+            wait_p_.reset();
+            event("meet_disabled_after_first_release", "{\"reason\":\"" + disable_reason_ + "\"}");
+        }
+        // Each new accepted relation means the robots met and registration succeeded.
+        // Trigger one fresh CBBA round, then let the normal explorer continue; there is
+        // deliberately no second scheduled rendezvous here.
+        for (const auto& e : coordinator_.takeEvents()) {
+            event("meeting_" + e.name, "{\"mate\":\"" + e.mate + "\",\"revision\":\"" + e.revision + "\"}");
+            if (e.name == "fusion_complete") {
+                fusion_round_pending_ = true;
+                fusion_wait_serial_ = team_known_serial_;
+                cbba_enabled_ = false;
+                plan_t_ = -1e9;
+                // The first successful natural registration ends the planned-
+                // meeting phase permanently. Later meetings are driven only by
+                // accepted map relations after the motion gate in the coordinator.
+                disable_planned_meet_ = true;
+                disable_reason_ = "first_natural_fusion";
+            }
+        }
+        // Region planning is a post-fusion operation.  Until this gate opens,
+        // RSSI owns motion and no CBBA round is created or logged.
+        if (cbba_enabled_ && now - plan_t_ >= plan_period_) {
             plan_t_ = now;
             replan();
             if (meet_ && meet_->phase() == Meeting::Phase::kApart && meet_->record().valid() && round_value_ &&
@@ -605,7 +706,7 @@ private:
                 event("meet_plan", e.str(), false);
             }
         }
-        if (auto m = agent_->poll(now)) {
+        if (cbba_enabled_) if (auto m = agent_->poll(now)) {
             std_msgs::UInt8MultiArray out;
             out.data = encodeAuction(*m);
             auction_pub_.publish(out);
@@ -644,7 +745,7 @@ private:
                 wait_p_.reset();
                 last_target_t_ = now;
                 plan_t_ = -1e9;
-                agent_->trigger(now, "meet_part");
+                if (cbba_enabled_) agent_->trigger(now, "meet_part");
             }
             if (meet_->phase() == Meeting::Phase::kGather && before != Meeting::Phase::kGather && meet_->record().valid()) {
                 const Eigen::Vector3d& P = meet_->record().P;
@@ -654,6 +755,11 @@ private:
                 logWait(w);
             }
         }
+        // The initial planned rendezvous must run before any mate frame exists.
+        // Once it has been disabled after the first release, an empty team means
+        // there is no natural registration to process yet; keep the node alive
+        // but do not run CBBA against an empty team.
+        if (team_.empty() && !meet_) return;
         // who steers
         SteerInput in;
         in.now = now;
@@ -661,13 +767,16 @@ private:
         in.option = true;
         in.joined = true;
         in.guided_to_anchor = guidance_active_ || post_join_guidance_;
+        // Pre-fusion is rendezvous-only. RSSI remains the RF/arrival signal,
+        // but it must not turn the initial meeting phase into exploration.
+        // CBBA is enabled only by the post-fusion callback.
         in.hold = hold_;
         in.wait = wait_;
         in.speed_mps = speed_;  // as the "assigned" line's predicted_arrival_s (way_progress deadline)
         in.nav_unreachable = nav_feed_.unreachable();  // 0 / 0 unless SKID_COOP_UNREACHABLE_GIVEBACK subscribed
         in.no_path_s = nav_feed_.noPathS(now);
         std::optional<Agent::Target> t;
-        if (!Steer::rendezvousOwns(in)) t = agent_->target(now);  // driving starts only on the release
+        if (cbba_enabled_ && !Steer::rendezvousOwns(in)) t = agent_->target(now);  // driving starts only on the release
         int fr = -1;
         if (t) {
             in.assigned = true;
@@ -731,9 +840,9 @@ private:
                 event(unreachable ? "unreachable_zone" : "giveback_zone", z.str());
                 ROS_WARN("coop %s: region given back as %s, zone %s", robot_.c_str(), o.reason.c_str(), z.str().c_str());
             }
-            agent_->trigger(now, o.reason);
+            if (cbba_enabled_) agent_->trigger(now, o.reason);
         }
-        else if (idle_.due(now, t.has_value(), own_cells_.size(), -std::numeric_limits<double>::infinity(),
+        else if (cbba_enabled_ && idle_.due(now, t.has_value(), own_cells_.size(), -std::numeric_limits<double>::infinity(),
                            meet_ && meet_->phase() == Meeting::Phase::kApart && meet_->record().valid() &&
                                !steer_.goingToP())) {  // R3 meet_refill: time left before the meeting
             event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
@@ -749,6 +858,7 @@ private:
             s << "{\"owner\":" << int(o.owner) << ",\"key\":\"" << steer_.key() << "\",\"target\":" << (o.target ? 1 : 0)
               << ",\"x\":" << num(pos_.x()) << ",\"y\":" << num(pos_.y())
               << ",\"way\":" << num(in.way_m) << ",\"gain\":" << num(in.gain_m3);
+            s << ",\"cbba_enabled\":" << (cbba_enabled_ ? 1 : 0);
             // logging only: the region of the latest plan the steer uses, and how far its centre is from the agreed one
             if (in.assigned && fr >= 0 && fresh_res_) {
                 const Eigen::Vector2d mc = fresh_res_->regions[fr].centre;
@@ -780,12 +890,14 @@ private:
     {
         if (!round_res_ || !round_value_ || !log_.is_open()) return;
         std::vector<double> way, gain;
+        std::vector<std::array<double, 2>> centres;
         for (const auto& g : round_res_->regions) {
             way.push_back(g.way_m);
             gain.push_back(g.gain_m3);
+            centres.push_back({g.centre.x(), g.centre.y()});
         }
         auto v = round_value_;
-        const std::string line = bidsJson(*agent_, way, gain, [v](int i) { return (*v)({i}); });
+        const std::string line = bidsJson(*agent_, way, gain, [v](int i) { return (*v)({i}); }, &centres);
         if (line == last_bids_) return;
         last_bids_ = line;
         event("bids", line, false);
@@ -859,7 +971,10 @@ private:
         target_t_ = now;
         geometry_msgs::PointStamped p;
         p.header.stamp = ros::Time::now();
-        p.header.frame_id = robot_ + "/map";
+        // coop_target is already expressed in each robot's planning/global
+        // coordinates. Leave frame_id empty so GBPlanner accepts it regardless
+        // of the platform-specific global_frame_id (map, robotX/map, ...).
+        p.header.frame_id.clear();
         const double nan = std::numeric_limits<double>::quiet_NaN();
         p.point.x = o.target ? o.target_xy.x() : nan;
         p.point.y = o.target ? o.target_xy.y() : nan;
@@ -911,7 +1026,7 @@ private:
 
     ros::NodeHandle nh_, pn_;
     std::vector<ros::Subscriber> subs_;
-    ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, status_pub_, assigned_pub_, meet_pub_;
+    ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, cbba_enabled_pub_, status_pub_, assigned_pub_, meet_pub_;
     ros::Publisher meet_state_pub_;
     Meeting::Phase meet_state_phase_ = Meeting::Phase::kIdle;
     std::uint64_t meet_state_epoch_ = 0;
@@ -926,7 +1041,7 @@ private:
     RobotConfig cfg_;
     TerrainLayer layer_;
     std::unique_ptr<Agent> agent_;
-    std::unique_ptr<Meeting> meet_;                         // planned meetings (SKID_MEET), null when off
+    std::unique_ptr<Meeting> meet_;                         // periodic planned meetings; null for off/opportunistic
     std::unique_ptr<skid_rendezvous::WaitExcursion> wait_p_; // the wait at P while gathering
     double last_target_t_ = 0;                              // the last time the agreement gave this robot a region
     Steer steer_{P_};
@@ -950,6 +1065,9 @@ private:
     std::set<std::string> team_;
     // rendezvous
     bool hold_ = false, post_join_guidance_ = false, guidance_active_ = false;
+    bool hold_seen_ = false, post_join_guidance_seen_ = false, disable_planned_meet_ = false;
+    std::string disable_reason_ = "whole_team_release";
+    skid_coop::MeetingCoordinator coordinator_;
     WaitPhase wait_ = WaitPhase::kNone;
     // plans
     std::unique_ptr<RegionPlanner> round_pl_, fresh_pl_;
@@ -964,6 +1082,11 @@ private:
     Eigen::Vector2d target_xy_ = Eigen::Vector2d::Zero();
     std::vector<std::array<float, 4>> assign_last_;
     std::uint64_t terrain_out_bytes_ = 0, terrain_in_bytes_ = 0;
+    std::uint64_t team_known_serial_ = 0, fusion_wait_serial_ = 0;
+    bool fusion_round_pending_ = false;
+    // Exploration CBBA is blocked until the first accepted registration has a
+    // fresh teammate map snapshot available.
+    bool cbba_enabled_ = false;
 };
 
 int main(int argc, char** argv)

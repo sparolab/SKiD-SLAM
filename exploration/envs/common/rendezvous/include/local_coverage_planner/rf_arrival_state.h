@@ -31,6 +31,7 @@ struct Config {
   double release_margin_db = 6.0;
   double touch_dbm = std::numeric_limits<double>::quiet_NaN();
   double touch_timeout_s = 25.0;
+  double release_timeout_s = std::numeric_limits<double>::infinity();
   std::size_t window = 5;          // samples kept for the median
   std::size_t min_samples = 3;     // samples needed before deciding
   double max_sample_age_s = 3.0;   // hold decision ignores older windows
@@ -96,16 +97,31 @@ class State {
   const std::vector<std::string>& Transitions() const { return transitions_; }
   bool Holding() const { return hold_; }
 
+  // Release a robot that has waited at the RF arrival point for too long.
+  // Suppression lasts until RSSI falls below the normal hysteresis threshold,
+  // preventing an immediate re-hold while the robot is still at the anchor.
+  void ForceRelease() {
+    hold_ = false;
+    phase_ = Phase::kNone;
+    suppress_hold_ = true;
+    transitions_.push_back("FORCED release after arrival hold timeout");
+  }
+
  private:
   enum class Phase { kNone, kTouch, kRetreat, kHeld };
 
   bool UpdateHold(double now, bool premerge_active) {
     if (!Enabled() || !premerge_active) {
       hold_ = false;
+      suppress_hold_ = false;
       return false;
     }
     if (samples_.size() < config_.min_samples || now - stamp_ > config_.max_sample_age_s) return hold_;
     const double median = Median();
+    if (suppress_hold_) {
+      if (median < config_.hold_dbm - config_.release_margin_db) suppress_hold_ = false;
+      else return false;
+    }
     if (!hold_ && median >= config_.hold_dbm) {
       hold_ = true;
       transitions_.push_back("hold ON, median RSSI " + Num(median) + " dBm");
@@ -132,6 +148,7 @@ class State {
   std::deque<double> samples_;
   double stamp_ = -1;
   bool hold_ = false;
+  bool suppress_hold_ = false;
   Phase phase_ = Phase::kNone;
   double touch_start_ = 0, arrival_x_ = 0, arrival_y_ = 0, arrival_z_ = 0;
   std::vector<std::string> transitions_;

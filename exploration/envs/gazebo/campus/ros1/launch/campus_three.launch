@@ -89,6 +89,8 @@
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>
       <arg name="lidar_type" value="$(eval 'mid360' if optenv('SKID_R2_PLATFORM', 'scout') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial' else optenv('SKID_R2_LIDAR', 'os1'))"/>
       <arg name="platform" value="$(optenv SKID_R2_PLATFORM scout)"/>
+      <!-- Optional experiment override; unset keeps the original platform limits. -->
+      <arg name="max_speed" value="$(optenv SKID_R2_MAX_SPEED)"/>
       <arg name="lidar_lasers" value="$(optenv SKID_R2_LASERS 64)"/><arg name="lidar_vfov_deg" value="$(optenv SKID_R2_VFOV 22.5)"/>
       <arg name="log_dir" value="$(arg log_dir)"/><arg name="gazebo_seed" value="$(arg gazebo_seed)"/>
     </include>

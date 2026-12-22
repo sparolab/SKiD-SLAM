@@ -63,6 +63,10 @@
     <param name="platform" value="$(arg platform)"/>
     <param name="config_dir" value="$(find skid_hardware)/config/coop"/>
     <param name="log_dir" value="$(arg log_dir)"/>
+    <!-- Pre-fusion: all robots go to one configured meeting point; CBBA starts only after map fusion. -->
+    <param name="initial_meeting_enabled" value="$(eval optenv('SKID_INITIAL_MEETING', 'off') == 'on')"/>
+    <param name="initial_meeting_x" value="$(eval optenv('SKID_R%s_INITIAL_MEETING_X' % arg('index'), optenv('SKID_INITIAL_MEETING_X', '0.0')))"/>
+    <param name="initial_meeting_y" value="$(eval optenv('SKID_R%s_INITIAL_MEETING_Y' % arg('index'), optenv('SKID_INITIAL_MEETING_Y', '0.0')))"/>
     <!-- SKID_COOP_KEEP=off|on (default off): part C option (a), a new round's key for the same region continues the
          assignment, and its no-progress timer keeps running -->
     <param name="keep_while_progressing" value="$(eval optenv('SKID_COOP_KEEP', 'off') == 'on')"/>

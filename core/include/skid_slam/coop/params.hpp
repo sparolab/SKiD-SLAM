@@ -118,6 +118,8 @@ struct Params
     // place P and time t_meet, and each robot's bundle holds only regions it can cover and still reach P by t_meet.
     //   off       no meetings (today's behaviour; nothing below is used)
     //   periodic  t_meet = the time of agreement + max_gap_s; P by the P rule (meet.hpp)
+    //   opportunistic  no planned P/t_meet; an accepted registration while RSSI arrival hold is active
+    //                  triggers a fresh CBBA round.
     std::string meet_mode = "off";
     double max_gap_s = 360.0;          // bundle_max (3) x tau_s (120 s): past that a bundle's value is below e^-3
     double meet_wait_s = 200.0;        // at a meeting at most this long after t_meet (SKID_WHOLE_TEAM_MAX_WAIT_S)
@@ -158,7 +160,7 @@ struct Params
     //    3 kept, 62-80 m, ANYmal 0.19 m/s -> "stay").
     bool meet_near = false;
     int meet_near_n = 2;
-    bool meetOn() const { return meet_mode != "off"; }
+    bool meetOn() const { return meet_mode == "periodic"; }
     double min_unknown_area_m2 = 30.0; // a frontier is beside a connected unknown area at least this large
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer

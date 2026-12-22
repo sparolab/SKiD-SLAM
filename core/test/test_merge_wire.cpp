@@ -4,6 +4,7 @@
 #include "skid_slam/merge/wire.hpp"
 
 #include <Eigen/Geometry>
+#include <limits>
 
 namespace w = skid_slam::merge::wire;
 using skid_slam::merge::KeyframeMsg;
@@ -172,6 +173,53 @@ TEST(MergeWire, KfPoseBatchRoundTrip)
     auto cut = bytes;
     cut.pop_back();
     EXPECT_THROW(wire::decodeKfPoseBatch(cut), std::runtime_error);
+    EXPECT_FALSE(d->meeting);  // legacy/continuous mode still decodes
+    b.meeting = MeetStateMsg{3, 12, 42.5, true};
+    const auto with_meeting = wire::encode(b);
+    EXPECT_EQ(with_meeting.size(), kfPoseBatchBytes(b));
+    const auto d2 = wire::decodeKfPoseBatch(with_meeting);
+    ASSERT_TRUE(d2->meeting);
+    EXPECT_EQ(d2->meeting->epoch, 3u);
+    EXPECT_EQ(d2->meeting->seq, 12u);
+    EXPECT_DOUBLE_EQ(d2->meeting->stamp, 42.5);
+    EXPECT_TRUE(d2->meeting->gather);
+    for (std::size_t n = bytes.size() + 1; n < with_meeting.size(); ++n)
+        EXPECT_THROW(wire::decodeKfPoseBatch({with_meeting.begin(), with_meeting.begin() + n}), std::runtime_error);
+}
+
+TEST(MergeWire, MeetingHeartbeat)
+{
+    using namespace skid_slam::merge;
+    for (bool gather : {false, true}) {
+        auto bytes = wire::encode(MeetStateMsg{4, 18, 100.5, gather});
+        EXPECT_EQ(bytes.size(), kMeetStateBytes);
+        const auto m = wire::decodeMeetState(bytes);
+        EXPECT_EQ(m->epoch, 4u);
+        EXPECT_EQ(m->seq, 18u);
+        EXPECT_DOUBLE_EQ(m->stamp, 100.5);
+        EXPECT_EQ(m->gather, gather);
+        for (std::size_t n = 0; n < bytes.size(); ++n)
+            EXPECT_THROW(wire::decodeMeetState({bytes.begin(), bytes.begin() + n}), std::runtime_error);
+        bytes.back() = 2;
+        EXPECT_THROW(wire::decodeMeetState(bytes), std::runtime_error);
+    }
+    EXPECT_THROW(wire::decodeMeetState(wire::encode(MeetStateMsg{4, 18,
+                     std::numeric_limits<double>::quiet_NaN(), true})), std::runtime_error);
+}
+
+TEST(IntraMeetingGate, BothGatheredSameEpochWithFreshEvidence)
+{
+    using namespace skid_slam::merge;
+    MeetStateMsg peer{3, 1, 100, true};
+    EXPECT_TRUE(intraMeetingPeerAllowed(true, 3, 99, &peer, 101));
+    EXPECT_FALSE(intraMeetingPeerAllowed(false, 3, 99, &peer, 101));
+    EXPECT_FALSE(intraMeetingPeerAllowed(true, 3, 99, nullptr, 101));
+    EXPECT_FALSE(intraMeetingPeerAllowed(true, 4, 99, &peer, 101));
+    EXPECT_FALSE(intraMeetingPeerAllowed(true, 3, 101, &peer, 101));
+    EXPECT_FALSE(intraMeetingPeerAllowed(true, 3, 99, &peer, 106));
+    EXPECT_FALSE(intraMeetingPeerAllowed(true, 3, 99, &peer, 99));
+    peer.gather = false;
+    EXPECT_FALSE(intraMeetingPeerAllowed(true, 3, 99, &peer, 101));
 }
 
 TEST(IntraMeetingGate, OneBatchPerMateAndMeeting)

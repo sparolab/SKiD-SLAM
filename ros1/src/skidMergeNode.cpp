@@ -25,8 +25,10 @@
 // SKID_INTRA_LOOP (~intra, default off):
 //   in   skid_intra/corrections (nav_msgs/Path, skid_intra node): map <- odom per intra keyframe -> ownIntraCorrection
 //   in   coop/meet_state (std_msgs/String {"phase","epoch"}, coop_node): with ~intra_at_meetings (default on) pose
-//        batches go only while in gather
+//        batches require both robots in gather in the same epoch; stale/out-of-meeting batches are rejected
 //   out  skid/out/{kf_pose_to_<b>, kf_pose_ack_to_<b>}; in skid/link/<mate>/{kf_pose_to_<robot>, kf_pose_ack_to_<robot>}
+//   out  skid/out/meet_state; in skid/link/<mate>/meet_state: 1 Hz phase evidence through the link, not a direct
+//        subscription to another robot's coop topic. All participating merge nodes and the relay must be rebuilt.
 #include <ros/ros.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
 #include <skid_msgs/CommergeDescriptor.h>
@@ -163,6 +165,8 @@ public:
         }
         out_["keyframe"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/keyframe", 200);
         out_["transform"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/transform", 50);
+        if (o.intra && o.intra_at_meetings)
+            out_["meet_state"] = nh_.advertise<std_msgs::UInt8MultiArray>(ns + "/skid/out/meet_state", 10);
         scan_req_ = nh_.advertise<skid_msgs::CommergeScanRequest>(ns + "/skid/scan_req", 50);
         state_ = nh_.advertise<skid_msgs::CommergeMapMergeState>(ns + "/skid/map_merge/state", 1, true);
         // every teammate keyframe the link delivers carries that teammate's own anchor level: its arrival message
@@ -200,9 +204,11 @@ public:
             if (o.intra) {
                 names.push_back("kf_pose_to_" + robot_);
                 names.push_back("kf_pose_ack_to_" + robot_);
+                if (o.intra_at_meetings) names.push_back("meet_state");
             }
             for (const std::string& name : names) {
                 const std::string type = name == "keyframe" ? "keyframe" : name == "transform" ? "transform"
+                                       : name == "meet_state" ? "meet_state"
                                        : name.rfind("scan_req", 0) == 0 ? "scan_request"
                                        : name.rfind("scan_resp", 0) == 0 ? "scan_response"
                                        : name.rfind("kf_pose_ack", 0) == 0 ? "kf_pose_ack" : "kf_pose";
@@ -225,7 +231,7 @@ public:
                     Json::CharReaderBuilder b;
                     std::string error;
                     std::istringstream in(m->data);
-                    if (!Json::parseFromStream(b, in, &v, &error) || !v["phase"].isString()) {
+                    if (!Json::parseFromStream(b, in, &v, &error) || !v["phase"].isString() || !v["epoch"].isUInt64()) {
                         ROS_WARN("[skid_merge %s] meet_state not understood: %s", robot_.c_str(), m->data.c_str());
                         return;
                     }
@@ -383,6 +389,9 @@ private:
         } else if (type == "kf_pose_ack") {
             b = merge::wire::encode(*std::static_pointer_cast<const merge::KfPoseAckMsg>(payload));
             name = "kf_pose_ack_to_" + to;
+        } else if (type == "meet_state") {
+            b = merge::wire::encode(*std::static_pointer_cast<const merge::MeetStateMsg>(payload));
+            name = "meet_state";
         } else {
             ROS_ERROR("[skid_merge %s] no outbox topic for %s", robot_.c_str(), type.c_str());
             return;
@@ -417,6 +426,7 @@ private:
             else if (type == "scan_request") m.payload = merge::wire::decodeScanRequest(data);
             else if (type == "kf_pose") m.payload = merge::wire::decodeKfPoseBatch(data);
             else if (type == "kf_pose_ack") m.payload = merge::wire::decodeKfPoseAck(data);
+            else if (type == "meet_state") m.payload = merge::wire::decodeMeetState(data);
             else m.payload = merge::wire::decodeScanResponse(data);
         } catch (const std::exception& e) {
             ROS_WARN("[skid_merge %s] %s from %s dropped: %s", robot_.c_str(), type.c_str(), from.c_str(), e.what());

@@ -282,6 +282,8 @@
 #                            (default 1.0; 7.5 = the value up to commit 70f0702)
 # SKID_ANYMAL_WALK_YAW_RATE   ANYmal C: yaw rate limit (rad/s) while the commanded speed is above 0.1 m/s
 #                            (default 0.2; 0 = no limit, the behaviour up to commit 70f0702)
+# SKID_ANYMAL_MAX_LINEAR_VEL_X=<m/s>  CHAMP-only forward gait limit override (default 0.3; reference unchanged).
+#                            Use for speed experiments; ignored by tbai.
 # SKID_ANYMAL_START_LOOK_AROUND=on|off  ANYmal C: one turn in place (360 deg) after the controller first releases it,
 #                            before any planner may move it; the planners start after it (default off = the
 #                            behaviour before; on = one 360 deg turn before the planners start)
@@ -515,7 +517,7 @@ case "${SKID_COOP_IDLE_ROUND:=off}" in
   *) echo 'SKID_COOP_IDLE_ROUND must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_MEET:=off}" in
-  off) ;;
+  off|opportunistic) ;;
   periodic)
     if [ "${SKID_COOP_CBBA:-off}" != on ] || [ "${SKID_GB_COOP:-off}" != on ]; then
       echo 'SKID_MEET=periodic needs SKID_COOP_CBBA=on and SKID_GB_COOP=on.' >&2; exit 2
@@ -524,7 +526,7 @@ case "${SKID_MEET:=off}" in
     if [ -n "${SKID_MEET_MAX_GAP_S:-}" ] && [ "$SKID_MEET_MAX_GAP_S" != 360 ]; then
       echo "SKID_MEET_MAX_GAP_S=$SKID_MEET_MAX_GAP_S: not the design value (360 s); a test setting only." >&2
     fi ;;
-  *) echo 'SKID_MEET must be off or periodic.' >&2; exit 2 ;;
+  *) echo 'SKID_MEET must be off, periodic, or opportunistic.' >&2; exit 2 ;;
 esac
 # meeting rules R1-R4 (on|off, default off; need SKID_MEET=periodic)
 for v in SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE; do
@@ -600,6 +602,8 @@ esac
 # InLiER candidates + SOLiD's LoopCloser GICP + iSAM2) on SKID_INTRA_ROBOTS (comma list, default all); skid_merge
 # sends keyframes with the correction and re-sends moved ones as pose batches at meetings (SKID_INTRA_AT_MEETINGS=on,
 # default; off = whenever the link is up). Planners keep the raw odometry. Build: -DSKID_BUILD_INTRA_NODE=ON.
+# Meeting mode requires both robots' fresh gather states in the same epoch through the link relay; unacked
+# batches are retained for the next meeting. Rebuild the merge nodes and relay together (updated wire payload).
 case "${SKID_INTRA_LOOP:=off}" in
   on|off) export SKID_INTRA_LOOP ;;
   *) echo 'SKID_INTRA_LOOP must be on or off.' >&2; exit 2 ;;

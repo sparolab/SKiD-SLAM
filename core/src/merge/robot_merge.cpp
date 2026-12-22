@@ -421,9 +421,37 @@ void RobotMerge::receive(const link::Message& m, double at)
         graphNode(k.robot, k.id, at);
         sync(at);
         linkUp(m.from, at);
+    } else if (m.type == "meet_state") {
+        if (!o_.intra || !o_.intra_at_meetings || m.from == id_ || !fusion_of_robot_.count(m.from)) return;
+        rememberPeerMeet(m.from, *std::static_pointer_cast<const MeetStateMsg>(m.payload), at);
+        linkUp(m.from, at);
     } else if (m.type == "kf_pose") {
         const auto& b = *std::static_pointer_cast<const KfPoseBatchMsg>(m.payload);
-        outbox_.send(m.from, "kf_pose_ack", kKfPoseAckBytes, at, std::make_shared<KfPoseAckMsg>(KfPoseAckMsg{b.seq}));
+        const char* rejected = nullptr;
+        if (!o_.intra || m.from == id_ || !fusion_of_robot_.count(m.from) || b.robot != m.from)
+            rejected = "disabled_or_wrong_owner";
+        else if (o_.intra_at_meetings) {
+            if (b.meeting) rememberPeerMeet(m.from, *b.meeting, at);
+            const auto peer = peer_meet_.find(m.from);
+            if (!intraMeetingPeerAllowed(gather_, meet_epoch_, gather_since_, b.meeting ? &*b.meeting : nullptr, at)
+                || !intraMeetingPeerAllowed(gather_, meet_epoch_, gather_since_,
+                                           peer == peer_meet_.end() ? nullptr : &peer->second, at))
+                rejected = "not_both_gathered_in_epoch";
+        }
+        if (rejected) {
+            Json::Value v;
+            v["event"] = "intra_batch_rejected";
+            v["mate"] = m.from;
+            v["seq"] = Json::UInt64(b.seq);
+            v["reason"] = rejected;
+            if (b.meeting) {
+                v["batch_epoch"] = Json::UInt64(b.meeting->epoch);
+                v["sender_gather"] = b.meeting->gather;
+                v["sender_stamp"] = b.meeting->stamp;
+            }
+            intraEvent(v, at);
+            return;  // no ACK: the sender must retain these poses
+        }
         auto& last = intra_applied_seq_[b.robot];
         Json::Value v;
         v["event"] = "intra_batch_applied";
@@ -431,12 +459,17 @@ void RobotMerge::receive(const link::Message& m, double at)
         v["seq"] = Json::UInt64(b.seq);
         v["n"] = Json::UInt64(b.poses.size());
         v["bytes"] = Json::UInt64(kfPoseBatchBytes(b));
+        if (b.meeting) {
+            v["batch_epoch"] = Json::UInt64(b.meeting->epoch);
+            v["sender_gather"] = b.meeting->gather;
+            v["sender_stamp"] = b.meeting->stamp;
+        }
         if (b.seq <= last) {  // a re-sent copy (our ack was lost): acked again, not applied
+            outbox_.send(m.from, "kf_pose_ack", kKfPoseAckBytes, at, std::make_shared<KfPoseAckMsg>(KfPoseAckMsg{b.seq}));
             v["duplicate"] = true;
             intraEvent(v, at);
             return;
         }
-        last = b.seq;
         std::map<std::uint64_t, Eigen::Matrix4d> poses;
         std::uint64_t held = 0;
         for (const auto& [id, T] : b.poses) {
@@ -447,7 +480,9 @@ void RobotMerge::receive(const link::Message& m, double at)
         }
         v["held_for_later"] = Json::UInt64(held);
         applyPoses(b.robot, poses, at);
+        last = b.seq;
         intraEvent(v, at);
+        outbox_.send(m.from, "kf_pose_ack", kKfPoseAckBytes, at, std::make_shared<KfPoseAckMsg>(KfPoseAckMsg{b.seq}));
         linkUp(m.from, at);
     } else if (m.type == "kf_pose_ack") {
         const auto& a = *std::static_pointer_cast<const KfPoseAckMsg>(m.payload);
@@ -571,8 +606,11 @@ void RobotMerge::linkUp(const std::string& mate, double t)
 {
     if (!o_.intra || mate == id_ || !fusion_of_robot_.count(mate))
         return;
-    if (o_.intra_at_meetings && !gather_)
-        return;
+    if (o_.intra_at_meetings) {
+        const auto peer = peer_meet_.find(mate);
+        if (!intraMeetingPeerAllowed(gather_, meet_epoch_, gather_since_,
+                                    peer == peer_meet_.end() ? nullptr : &peer->second, t)) return;
+    }
     auto f = intra_inflight_.find(mate);
     if (f != intra_inflight_.end()) {
         if (o_.intra_at_meetings || t - f->second.sent < o_.intra_ack_timeout_s)
@@ -593,7 +631,6 @@ void RobotMerge::linkUp(const std::string& mate, double t)
         const auto e = intra_sent_epoch_.find(mate);
         if (!intraMeetingBatchAllowed(gather_, meet_epoch_, e == intra_sent_epoch_.end() ? nullptr : &e->second, true))
             return;
-        intra_sent_epoch_[mate] = meet_epoch_;
     }
     const auto last = intra_last_sent_.find(mate);
     if (last != intra_last_sent_.end() && t - last->second < o_.intra_batch_period_s)
@@ -601,13 +638,16 @@ void RobotMerge::linkUp(const std::string& mate, double t)
     auto b = std::make_shared<KfPoseBatchMsg>();
     b->robot = id_;
     b->seq = ++intra_seq_;
+    if (o_.intra_at_meetings) {
+        b->meeting = ownMeetMessage(t);
+        intra_sent_epoch_[mate] = meet_epoch_;  // only consume the quota after the period check
+    }
     for (const auto& [id, P] : pending) b->poses.emplace_back(id, P);
     InFlight fl;
     fl.seq = b->seq;
     fl.sent = t;
     fl.poses.swap(pending);  // the table for this teammate is cleared
-    if (!o_.intra_at_meetings)  // ack/resend only without meetings (at meetings: sent once, no resend)
-        intra_inflight_[mate] = std::move(fl);
+    intra_inflight_[mate] = std::move(fl);  // also retain meeting batches until actually acknowledged
     intra_last_sent_[mate] = t;
     const auto bytes = kfPoseBatchBytes(*b);
     Json::Value v;
@@ -616,6 +656,13 @@ void RobotMerge::linkUp(const std::string& mate, double t)
     v["seq"] = Json::UInt64(b->seq);
     v["n"] = Json::UInt64(b->poses.size());
     v["bytes"] = Json::UInt64(bytes);
+    if (o_.intra_at_meetings) {
+        const auto& peer = peer_meet_.at(mate);
+        v["peer_epoch"] = Json::UInt64(peer.epoch);
+        v["peer_gather"] = peer.gather;
+        v["peer_stamp"] = peer.stamp;
+        v["peer_age_s"] = t - peer.stamp;
+    }
     intraEvent(v, t);
     outbox_.send(mate, "kf_pose", bytes, t, b);
 }
@@ -638,12 +685,32 @@ void RobotMerge::meetState(bool gather, std::uint64_t epoch, double t)
             f = intra_inflight_.erase(f);
         }
     }
+    if (gather && (!gather_ || epoch != meet_epoch_)) gather_since_ = t;
     gather_ = gather;
     meet_epoch_ = epoch;
     Json::Value v;
     v["event"] = "intra_meet_state";
     v["gather"] = gather;
     intraEvent(v, t);
+    if (o_.intra_at_meetings) publishMeetState(t);
+}
+
+MeetStateMsg RobotMerge::ownMeetMessage(double t)
+{
+    return MeetStateMsg{meet_epoch_, ++meet_seq_, t, gather_};
+}
+
+void RobotMerge::publishMeetState(double t)
+{
+    meet_last_sent_ = t;
+    outbox_.broadcast("meet_state", kMeetStateBytes, t, std::make_shared<MeetStateMsg>(ownMeetMessage(t)));
+}
+
+void RobotMerge::rememberPeerMeet(const std::string& mate, const MeetStateMsg& state, double t)
+{
+    if (!std::isfinite(state.stamp) || state.stamp > t || t - state.stamp > kMeetStateMaxAgeS) return;
+    const auto old = peer_meet_.find(mate);
+    if (old == peer_meet_.end() || state.seq > old->second.seq) peer_meet_[mate] = state;
 }
 
 void RobotMerge::intraEvent(Json::Value v, double t)
@@ -690,6 +757,8 @@ void RobotMerge::healthChanged()
 
 void RobotMerge::timeouts(double t)
 {
+    if (o_.intra && o_.intra_at_meetings && (!meet_last_sent_ || t - *meet_last_sent_ >= 1.0))
+        publishMeetState(t);  // discovery must work even while all robots are stationary
     bool any = false;
     for (auto it = asked_.begin(); it != asked_.end();) {
         if (t - it->second > requesterScanTimeout(o_)) {

@@ -104,6 +104,12 @@ class AerialBridge:
         self.path_step = max(0.02, float(gp('~path_step_m', 0.1)))
         self.search_points = int(round(7.5 / self.path_step))
         self.start_delay = float(gp('~start_delay_s', 5.0))
+        # RSSI pre-fusion needs a small spatial baseline before the viewpoint
+        # cue can be identified. Ground bridges already have this bootstrap;
+        # aerial mode used to hover forever and therefore never produced a
+        # usable gradient. This is one excitation hop only, not exploration.
+        self.start_forward = max(0.0, float(gp('~start_forward_m', 0.0)))
+        self.start_forward_timeout = float(gp('~start_forward_timeout_s', 30.0))
         self.stall_s = float(gp('~stall_s', 30.0))
         self.retry_s = float(gp('~planner_retry_s', 5.0))
         self.end_wait = float(gp('~end_wait_s', 4.0))
@@ -183,6 +189,19 @@ class AerialBridge:
         self.airborne = False
         self.released = not self.wait_for_start
         self.started = False
+        self.rssi_premerge_guard = bool(gp('~rssi_premerge_guard', False))
+        self.rssi_guidance_active = False
+        self.cbba_enabled = False
+        self.rssi_nominal = None
+        self.rssi_nominal_stamp = None
+        self.premerge_paused = False
+        self.bootstrap_done = self.start_forward <= 0.0
+        self.bootstrap_origin = None
+        self.bootstrap_goal = None
+        self.bootstrap_deadline = None
+        self.rssi_probe_sweep = max(0.0, float(gp('~rssi_probe_sweep_m', 0.0)))
+        self.rssi_probe_timeout = float(gp('~rssi_probe_timeout_s', 20.0))
+        self.rssi_probe = None
         self.next_call = None
         self.held_since = None
         self.hold_events = 0
@@ -254,6 +273,9 @@ class AerialBridge:
         rospy.Subscriber(ns + '/aerial/status', AerialStatus, self.on_aerial_status, queue_size=5)
         rospy.Subscriber(ns + '/aerial/events', String, self.on_aerial_event, queue_size=50)
         rospy.Subscriber(ns + '/start_exploration', Bool, self.on_start, queue_size=5)
+        rospy.Subscriber(ns + '/rssi_guidance_active', Bool, self.on_rssi_guidance_active, queue_size=1)
+        rospy.Subscriber(ns + '/gradient_nominal_waypoint', PointStamped, self.on_rssi_nominal_waypoint, queue_size=2)
+        rospy.Subscriber(ns + '/coop/cbba_enabled', Bool, self.on_cbba_enabled, queue_size=1)
         rospy.Subscriber(ns + '/final_stop', Int8, self.on_final_stop, queue_size=5)
         rospy.Subscriber('gbplanner/trajectory', MultiDOFJointTrajectory, self.on_trajectory, queue_size=5)
         rospy.Subscriber('gbplanner_status', Bool, self.on_status, queue_size=5)
@@ -276,7 +298,8 @@ class AerialBridge:
             rospy.Subscriber(ns + '/merge_verification/path', Path, self.on_verification_path, queue_size=1)
         self.event('bridge_started', aerial=True, hop_m=self.hop, min_agl=self.min_agl, max_agl=self.max_agl,
                    wait_for_start=self.wait_for_start, ground_cap=self.ground_cap,
-                   measurable_agl=round(self.measurable_agl, 2), cap_agl=round(self.cap_agl, 2))
+                   measurable_agl=round(self.measurable_agl, 2), cap_agl=round(self.cap_agl, 2),
+                   start_forward_m=self.start_forward)
         if self.continuous:
             self.event('flight_mode', mode='continuous', chord_tolerance_m=self.chord_tolerance,
                        retarget_dist_m=round(self.retarget_dist, 3), backend_max_speed=speed,
@@ -390,6 +413,16 @@ class AerialBridge:
             self.event('planner_status', ok=bool(msg.data))
         self.planner_ok = bool(msg.data)
         self.failed_at = None if msg.data else rospy.Time.now()
+
+    def on_rssi_guidance_active(self, msg):
+        self.rssi_guidance_active = bool(msg.data)
+
+    def on_rssi_nominal_waypoint(self, msg):
+        self.rssi_nominal = msg
+        self.rssi_nominal_stamp = rospy.Time.now()
+
+    def on_cbba_enabled(self, msg):
+        self.cbba_enabled = bool(msg.data)
 
     def on_trajectory(self, msg):
         pts = []
@@ -674,6 +707,67 @@ class AerialBridge:
             return   # no fresh body odometry: publish nothing, the backend holds the hover
         if not self.started:
             if self.released and (now - first).to_sec() >= self.start_delay and self.ready_to_fly(now):
+                # Give the fixed RF anchor one short pose/RSSI baseline before
+                # starting GBPlanner. Pre-fusion remains rendezvous-only; the
+                # normal planner is not started during this excitation hop.
+                if not self.bootstrap_done:
+                    if self.bootstrap_origin is None:
+                        self.bootstrap_origin = pose
+                        yaw = pose[3]
+                        self.bootstrap_goal = (pose[0] + self.start_forward * math.cos(yaw),
+                                               pose[1] + self.start_forward * math.sin(yaw), pose[2])
+                        self.bootstrap_deadline = now + rospy.Duration(self.start_forward_timeout)
+                        self.event('rssi_bootstrap_start', target=[round(v, 3) for v in self.bootstrap_goal],
+                                   pose=[round(v, 3) for v in pose])
+                    moved = math.dist(pose[:3], self.bootstrap_origin[:3])
+                    timed_out = self.bootstrap_deadline is not None and now > self.bootstrap_deadline
+                    if moved >= max(0.5, self.start_forward - 0.3) or timed_out:
+                        self.bootstrap_done = True
+                        self.event('rssi_bootstrap_done', moved_m=round(moved, 2), timed_out=bool(timed_out))
+                        self.bootstrap_goal = None
+                    else:
+                        choice, why = self.flyable([self.bootstrap_goal])
+                        if choice is not None:
+                            self.publish_goal(now, choice[0])
+                        else:
+                            self.event('rssi_bootstrap_wait', why=why)
+                    return
+                if self.rssi_probe is not False and self.rssi_probe_sweep > 0.0 and not self.cbba_enabled:
+                    if self.rssi_probe is None:
+                        ox, oy, oz, yaw = pose
+                        targets = []
+                        for k in range(4):
+                            angle = yaw + k * (math.pi / 2.0)
+                            targets.append((ox + self.rssi_probe_sweep * math.cos(angle),
+                                            oy + self.rssi_probe_sweep * math.sin(angle), oz))
+                        self.rssi_probe = ((ox, oy, oz), targets, 0,
+                                           now + rospy.Duration(self.rssi_probe_timeout))
+                        self.event('rssi_probe_sweep_start', radius_m=round(self.rssi_probe_sweep, 2),
+                                   origin=[round(v, 3) for v in (ox, oy, oz)])
+                    origin, targets, index, deadline = self.rssi_probe
+                    target = targets[index]
+                    reached = math.dist(pose[:3], target) <= max(0.35, self.rssi_probe_sweep * 0.25)
+                    if reached or now > deadline:
+                        timed_out = bool(now > deadline)
+                        index += 1
+                        if index >= len(targets):
+                            self.rssi_probe = False
+                            self.event('rssi_probe_sweep_done', samples=len(targets), timed_out=timed_out)
+                            return
+                        deadline = now + rospy.Duration(self.rssi_probe_timeout)
+                        self.rssi_probe = (origin, targets, index, deadline)
+                        self.event('rssi_probe_sample', index=index, timed_out=timed_out,
+                                   target=[round(v, 3) for v in targets[index]])
+                        target = targets[index]
+                    choice, why = self.flyable([target])
+                    if choice is not None:
+                        self.publish_goal(now, choice[0])
+                    else:
+                        self.event('rssi_probe_wait', why=why)
+                    return
+                # Keep native GBPlanner active during RSSI gathering.  Its
+                # local viewpoint choices feed the RSSI gradient estimator;
+                # only CBBA is gated until accepted fusion.
                 self.start_planner(now)
             return
         if self.coop_restart is not None:

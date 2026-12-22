@@ -33,7 +33,8 @@ std::string list(const std::vector<std::string>& v)
 }  // namespace
 
 std::string bidsJson(const Agent& a, const std::vector<double>& way_m, const std::vector<double>& gain_m3,
-                     const std::function<double(int)>& value)
+                     const std::function<double(int)>& value,
+                     const std::vector<std::array<double, 2>>* centres)
 {
     std::ostringstream s;
     s << "{\"round\":" << a.round() << ",\"pinned\":" << q(a.pinned()) << ",\"bundle\":" << list(a.bundle())
@@ -46,6 +47,12 @@ std::string bidsJson(const Agent& a, const std::vector<double>& way_m, const std
         const bool bid_here = !k.empty() && a.ownRegionOf(k) == int(i);
         s << (i ? "," : "") << "{\"key\":" << q(k) << ",\"region\":" << i << ",\"gain_m3\":" << n(gain_m3[i])
           << ",\"way_m\":" << n(i < way_m.size() ? way_m[i] : NAN) << ",\"value\":" << n(value ? value(int(i)) : NAN)
+          << ",\"centre\":";
+        if (centres && i < centres->size())
+            s << "[" << n((*centres)[i][0]) << "," << n((*centres)[i][1]) << "]";
+        else
+            s << "null";
+        s
           << ",\"bid\":" << n(k.empty() ? NAN : a.bid(k)) << ",\"winner\":" << q(k.empty() ? "" : a.winner(k))
           << ",\"bid_on\":" << (bid_here ? "true" : "false")
           << ",\"bundle_pos\":" << (pos >= 0 && pos < int(b.size()) ? pos : -1) << "}";

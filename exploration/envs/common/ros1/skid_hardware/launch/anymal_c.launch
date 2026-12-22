@@ -26,6 +26,9 @@
     <rosparam command="load" ns="gait" file="$(find skid_hardware)/config/anymal_c/gait.yaml"/>
     <rosparam unless="$(eval arg('gait_setting') == 'reference')" command="load"
               file="$(find skid_hardware)/config/anymal_c/setting_$(arg gait_setting).yaml"/>
+    <!-- SKID_ANYMAL_MAX_LINEAR_VEL_X: experiment override for the CHAMP forward limit.
+         Default 0.3 preserves the reference stack; the override is intentionally not applied to tbai. -->
+    <param name="gait/max_linear_velocity_x" value="$(optenv SKID_ANYMAL_MAX_LINEAR_VEL_X 0.3)"/>
     <rosparam command="load" ns="links_map" file="$(find anymal_c_config)/config/links/links.yaml"/>
     <rosparam command="load" ns="joints_map" file="$(find anymal_c_config)/config/joints/joints.yaml"/>
     <node name="controller_spawner" pkg="controller_manager" type="spawner" output="screen"

@@ -18,6 +18,7 @@
 
 #include <json/json.h>
 
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <functional>
@@ -70,6 +71,23 @@ struct TransformMsg
     std::optional<Eigen::Matrix<double, 6, 6>> covariance;
 };
 
+// Relayed, not read from a teammate's local ROS topic. Stamps use the fleet's shared clock.
+// A sequence orders phase changes even when two messages have the same timestamp.
+struct MeetStateMsg
+{
+    std::uint64_t epoch = 0, seq = 0;
+    double stamp = 0;
+    bool gather = false;
+};
+constexpr std::uint64_t kMeetStateBytes = 2 + 8 + 8 + 8 + 1;
+constexpr double kMeetStateMaxAgeS = 5.0;
+inline bool intraMeetingPeerAllowed(bool gather, std::uint64_t epoch, double since,
+                                    const MeetStateMsg* peer, double now)
+{
+    return gather && peer && peer->gather && peer->epoch == epoch && std::isfinite(peer->stamp)
+           && peer->stamp >= since && peer->stamp <= now && now - peer->stamp <= kMeetStateMaxAgeS;
+}
+
 // SKID_INTRA_LOOP: the owner's latest loop-corrected poses of keyframes it sent before (keyframe id -> T_local_sensor),
 // one batch per teammate when the link to it is up; the teammate answers with an ack of the seq.
 struct KfPoseBatchMsg
@@ -77,6 +95,8 @@ struct KfPoseBatchMsg
     std::string robot;  // owner of the keyframes
     std::uint64_t seq = 0;
     std::vector<std::pair<std::uint64_t, Eigen::Matrix4d>> poses;
+    // Present in meeting mode. Embedded so independent topic delivery order cannot lose the sender's state.
+    std::optional<MeetStateMsg> meeting;
 };
 struct KfPoseAckMsg
 {
@@ -84,12 +104,11 @@ struct KfPoseAckMsg
 };
 inline std::uint64_t kfPoseBatchBytes(const KfPoseBatchMsg& m)
 {
-    return 2 + 2 + m.robot.size() + 8 + 4 + m.poses.size() * (8 + 6 * 8);
+    return 2 + 2 + m.robot.size() + 8 + 4 + m.poses.size() * (8 + 6 * 8) + (m.meeting ? 25 : 0);
 }
 constexpr std::uint64_t kKfPoseAckBytes = 2 + 8;
 
-// SKID_INTRA_LOOP at meetings: a teammate gets the pending poses only during a gather (and on a link proof from it,
-// which is when this is asked), once per meeting: not if a batch already went to it in this meeting's epoch.
+// Per-meeting quota; the peer's relayed phase/epoch/freshness must ALSO pass intraMeetingPeerAllowed.
 inline bool intraMeetingBatchAllowed(bool gather, std::uint64_t epoch, const std::uint64_t* sent_epoch, bool pending)
 {
     return gather && pending && (sent_epoch == nullptr || *sent_epoch != epoch);
@@ -150,8 +169,8 @@ struct MergeOptions
     double intra_batch_period_s = 5.0, intra_ack_timeout_s = 40.0;
     double intra_min_move_m = 0.01, intra_min_turn_rad = 0.002;  // a keyframe moved less than this is not re-sent
     // intra_at_meetings (default true): the pending poses go to a teammate as ONE batch per meeting, while this robot
-    // is in the meeting's gather phase (meetState) and a message from that teammate arrived during it (link proof);
-    // the table for that teammate is then cleared (no ack wait, no resend). false: whenever the link is up (a message
+    // and the teammate both report gather in the same epoch. Fresh relayed heartbeats gate sending; the receiver
+    // checks again. Unacked poses are retained for the next meeting. false: whenever the link is up (a message
     // from the teammate), one batch in flight, re-sent when not acked within intra_ack_timeout_s.
     bool intra_at_meetings = true;
 };
@@ -197,7 +216,8 @@ public:
     void ownIntraCorrection(double t, const std::vector<std::pair<double, Eigen::Matrix4d>>& corrections);
     // SKID_INTRA_LOOP: this robot's meeting phase (coop meet: gather or not) and the meeting's epoch
     void meetState(bool gather, std::uint64_t epoch, double t);
-    // a message a teammate sent (keyframe, scan_request, scan_response, transform, kf_pose, kf_pose_ack), delivered at `at`
+    // a message a teammate sent (keyframe, scan_request, scan_response, transform, kf_pose, kf_pose_ack, meet_state)
+    // delivered at `at`
     void receive(const link::Message& m, double at);
     // scans asked of a teammate and not answered within scan_timeout_s: missing
     void timeouts(double t);
@@ -229,6 +249,9 @@ private:
     Eigen::Matrix4d correctionAt(double stamp) const;
     void applyPoses(const std::string& owner, const std::map<std::uint64_t, Eigen::Matrix4d>& poses, double t);
     void linkUp(const std::string& mate, double t);
+    MeetStateMsg ownMeetMessage(double t);
+    void publishMeetState(double t);
+    void rememberPeerMeet(const std::string& mate, const MeetStateMsg& state, double t);
     void intraEvent(Json::Value v, double t);
 
     MergeOptions o_;
@@ -271,6 +294,10 @@ private:
     std::map<std::string, std::uint64_t> intra_sent_epoch_;  // mate -> meeting epoch of the last batch sent
     bool gather_ = false;
     std::uint64_t meet_epoch_ = 0;
+    double gather_since_ = 0;
+    std::uint64_t meet_seq_ = 0;
+    std::optional<double> meet_last_sent_;
+    std::map<std::string, MeetStateMsg> peer_meet_;
 };
 
 }  // namespace merge

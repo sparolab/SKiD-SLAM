@@ -71,13 +71,17 @@
          coop_node): gbplanner/coop_target (a forced global step toward it while it is set) and gbplanner/coop_assign
          (newly opened space: the nearest assigned region; empty = rule 2). Off: the planner as before. -->
     <param if="$(eval str(arg('coop')).lower() == 'true' and optenv('SKID_COOP_CBBA', 'off') == 'on' and optenv('SKID_GB_COOP', 'off') == 'on')" name="PlanningParams/coop_cbba" value="true"/>
+    <param if="$(eval optenv('SKID_COOP_CBBA_DEFER', 'off') == 'on')" name="PlanningParams/coop_cbba_defer" value="true"/>
     <!-- SKID_COOP_ROUTE_GATE=on (default off): the coop target step is gated and chosen by route length on the graph
          (route + straight remainder <= 2 x straight distance) instead of a straight-line closer vertex. -->
     <param if="$(eval optenv('SKID_COOP_ROUTE_GATE', 'off') == 'on')" name="PlanningParams/coop_route_gate" value="true"/>
+    <param if="$(eval optenv('SKID_INITIAL_MEETING', 'off') == 'on')" name="PlanningParams/coop_initial_meeting" value="true"/>
     <!-- SKID_COOP_GATE_FALLBACK=on (default off): when the gate refuses the coop target and the planner takes its own
          global step, that step goes to the stored frontier nearest the target by route + straight remainder
          (coop_gate_fallback.patch); log gate_refused_fallback on gbplanner/coop/status -->
     <param if="$(eval optenv('SKID_COOP_GATE_FALLBACK', 'off') == 'on')" name="PlanningParams/coop_gate_fallback" value="true"/>
+    <!-- SKID_COOP_OWN_MAP_FALLBACK=off: team-new-only mode. -->
+    <param if="$(eval optenv('SKID_COOP_OWN_MAP_FALLBACK', 'on') == 'off')" name="PlanningParams/coop_own_map_fallback" value="false"/>
     <!-- SKID_COOP_TARGET_STRICT=on (run 13 row 21): a fresh coop target forces the global step whenever a connected place
          is clearly closer (the route gate's refusal falls back to distance); every refusal is logged (coop_target_skip). -->
     <param if="$(eval optenv('SKID_COOP_TARGET_STRICT', 'off') == 'on')" name="PlanningParams/coop_target_strict" value="true"/>
@@ -153,6 +157,15 @@
     <param name="robot" value="$(arg robot)"/>
     <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
     <param name="wait_for_start" value="$(arg wait_for_start)"/>
+    <!-- Pre-fusion rendezvous owns all motion.  Do not run the platform's legacy
+         straight-ahead warm-up before the initial meeting target. -->
+    <param if="$(eval optenv('SKID_INITIAL_MEETING', 'off') == 'on')" name="start_forward_m" value="0.0"/>
+    <!-- Optional short motion bootstrap for RSSI-gradient history.  This is
+         not exploration or CBBA; once an RSSI cue is available, guidance
+         owns the pre-fusion motion. -->
+    <param if="$(eval optenv('SKID_RSSI_BOOTSTRAP_M', '') != '')" name="start_forward_m" value="$(env SKID_RSSI_BOOTSTRAP_M)"/>
+    <param if="$(eval optenv('SKID_RSSI_PROBE_SWEEP_M', '') != '')" name="rssi_probe_sweep_m" value="$(env SKID_RSSI_PROBE_SWEEP_M)"/>
+    <param name="rssi_probe_timeout_s" type="double" value="$(optenv SKID_RSSI_PROBE_TIMEOUT_S 20.0)"/>
     <remap if="$(eval arg('start_topic') != '/' + arg('robot') + '/start_exploration')" from="/$(arg robot)/start_exploration" to="$(arg start_topic)"/>
     <param name="log_dir" value="$(arg log_dir)"/>
     <param if="$(arg art)" name="art_navigation" value="true"/>
@@ -187,9 +200,14 @@
     <param name="rssi_source_id" value="anchor_1"/>
     <param name="independent_rssi" value="$(arg independent_rssi)"/>
     <param name="target_enabled" value="$(arg rssi_target)"/>
+    <param name="fixed_target_enabled" value="$(eval str(optenv('SKID_RSSI_FIXED_TARGET', 'false')).lower() == 'true')"/>
+    <param name="fixed_target_x" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_X' % ({'robot1': '1', 'robot2': '2', 'robot3': '3'}.get(arg('robot'), '')), '0.0')))"/>
+    <param name="fixed_target_y" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_Y' % ({'robot1': '1', 'robot2': '2', 'robot3': '3'}.get(arg('robot'), '')), '0.0')))"/>
+    <param name="cue_min_signal_confidence" type="double" value="$(optenv SKID_RSSI_MIN_CUE_CONFIDENCE 0.0)"/>
     <param name="rf_arrival_hold_dbm" type="str" value="$(optenv SKID_ARRIVAL_DBM -40)"/>
     <param name="rf_arrival_touch_dbm" type="str" value="$(optenv SKID_TOUCH_DBM -34)"/>
     <param name="rf_arrival_touch_timeout_s" type="double" value="$(optenv SKID_TOUCH_TIMEOUT_S 25.0)"/>
+    <param name="rf_arrival_release_timeout_s" type="double" value="$(optenv SKID_ARRIVAL_RELEASE_TIMEOUT_S 0.0)"/>
     <param name="log_dir" value="$(arg log_dir)"/>
     <!-- as in gbplanner_rssi.launch: guidance after the join while a teammate is not joined -->
     <param name="guide_until_team_joined" value="$(optenv SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>

@@ -48,6 +48,8 @@
     <param name="raw_gradient_score_weight" value="2.0"/>
     <param name="rssi_viewpoint_cue_enabled" value="true"/>
     <param name="anchor_estimate_enabled" value="$(optenv SKID_RSSI_ANCHOR_ESTIMATE false)"/>
+    <param name="anchor_estimate_min_baseline_m" value="$(optenv SKID_RSSI_ANCHOR_MIN_BASELINE_M 20.0)"/>
+    <param name="anchor_estimate_min_samples" value="$(optenv SKID_RSSI_ANCHOR_MIN_SAMPLES 30)"/>
     <param name="rssi_viewpoint_guidance_enabled" value="false"/>
     <param name="rssi_viewpoint_lambda_rf" value="0.5"/>
     <param name="gradient_guidance_enabled" value="false"/>

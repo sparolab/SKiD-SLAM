@@ -31,6 +31,10 @@ TEST(Routes, ThreeRobots)
     for (const auto& r : rs)
         if (r.name.rfind("kf_pose_", 0) == 0) { ++kf; ASSERT_EQ(r.dsts.size(), 1u); }
     EXPECT_EQ(kf, 3 * 2 * 2);
+    int meetings = 0;
+    for (const auto& r : rs)
+        if (r.name == "meet_state") { ++meetings; EXPECT_EQ(r.dsts.size(), 2u); }
+    EXPECT_EQ(meetings, 3);  // phase evidence uses the same simulated link as pose batches
 }
 
 TEST(Routes, BadTeams)

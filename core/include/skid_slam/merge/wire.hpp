@@ -20,6 +20,7 @@ std::vector<std::uint8_t> encode(const ScanResponseMsg& m);  // points copied (n
 std::vector<std::uint8_t> encode(const TransformMsg& m);
 std::vector<std::uint8_t> encode(const KfPoseBatchMsg& m);  // poses as x y z roll pitch yaw (double)
 std::vector<std::uint8_t> encode(const KfPoseAckMsg& m);
+std::vector<std::uint8_t> encode(const MeetStateMsg& m);
 
 // throw std::runtime_error on a cut or malformed message
 std::shared_ptr<KeyframeMsg> decodeKeyframe(const std::vector<std::uint8_t>& b);
@@ -28,6 +29,7 @@ std::shared_ptr<ScanResponseMsg> decodeScanResponse(const std::vector<std::uint8
 std::shared_ptr<TransformMsg> decodeTransform(const std::vector<std::uint8_t>& b);
 std::shared_ptr<KfPoseBatchMsg> decodeKfPoseBatch(const std::vector<std::uint8_t>& b);
 std::shared_ptr<KfPoseAckMsg> decodeKfPoseAck(const std::vector<std::uint8_t>& b);
+std::shared_ptr<MeetStateMsg> decodeMeetState(const std::vector<std::uint8_t>& b);
 
 // The keyframe id at the start of an InLiER++ PROTOCOL v1 payload (unsigned LEB128); throws if cut.
 std::uint64_t payloadKeyframeId(const std::vector<std::uint8_t>& payload);

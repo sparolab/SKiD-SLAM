@@ -86,8 +86,18 @@ class RssiPlannerInlet {
     p_.param<std::string>("rssi_source_id", source_id_, "anchor_1");
     p_.param("independent_rssi", independent_, false);
     p_.param("target_enabled", target_enabled_, false);
+    p_.param("fixed_target_enabled", fixed_target_enabled_, false);
+    p_.param("fixed_target_x", fixed_target_x_, 0.0);
+    p_.param("fixed_target_y", fixed_target_y_, 0.0);
     p_.param("clock_tolerance_s", clock_tolerance_, 0.0);
     p_.param("cue_hold_s", cue_hold_, 2.0);
+    p_.param("cue_min_signal_confidence", cue_min_signal_confidence_, 0.0);
+    // The shared cue contract keeps a 0.5 s pose-freshness check.  In the
+    // simulation, however, a valid RF sample can arrive after one overloaded
+    // planner tick while still being well inside the 10 s RF validity window.
+    // Pre-fusion may use that causal cue; it must not fall back to exploration
+    // merely because the consumer tick lagged by a short amount.
+    p_.param("premerge_pose_tolerance_s", premerge_pose_tolerance_, 2.0);
 
     // The arrival thresholds, read exactly as tare_planner reads them: an empty value disables the phase.
     rf_arrival::Config arrival;
@@ -99,6 +109,8 @@ class RssiPlannerInlet {
     arrival.hold_dbm = dbm("rf_arrival_hold_dbm");
     arrival.touch_dbm = dbm("rf_arrival_touch_dbm");
     p_.param("rf_arrival_touch_timeout_s", arrival.touch_timeout_s, 25.0);
+    p_.param("rf_arrival_release_timeout_s", arrival.release_timeout_s,
+             std::numeric_limits<double>::infinity());
     arrival_ = rf_arrival::State(arrival);
     hold_dbm_ = arrival.hold_dbm;
     // After this robot joins the team, its guidance toward the anchor goes on while a teammate is not joined yet
@@ -147,6 +159,10 @@ class RssiPlannerInlet {
 
     const std::string ns = "/" + robot_;
     cue_pub_ = n_.advertise<geometry_msgs::Vector3Stamped>(ns + "/gbplanner/rssi_cue", 1, true);
+    // Let the cooperative steering layer know when RSSI guidance is really
+    // available.  Without this signal it cannot distinguish an active RSSI
+    // rendezvous from the fixed meeting-point fallback.
+    guidance_active_pub_ = n_.advertise<std_msgs::Bool>(ns + "/rssi_guidance_active", 1, true);
     hold_pub_ = n_.advertise<std_msgs::Bool>(ns + "/rf_arrival_hold", 1, true);
     // Latched: true while this robot's guidance goes on after its join; false from its join (or once that guidance
     // ends, or when the pre-merge phase ends without a join) on; nothing before. heha_robot_bridge.py
@@ -359,6 +375,7 @@ class RssiPlannerInlet {
   void OnJoined(const std_msgs::Bool::ConstPtr& message) {
     if (message->data && premerge_active_) {   // one-way as well
       premerge_active_ = false;
+      ClearRssiTarget();
       post_join_guidance_ = (guide_until_team_joined_ || whole_team_) && !TeamJoined();
       Json::Value event;
       event["event"] = "joined_team";
@@ -472,6 +489,7 @@ class RssiPlannerInlet {
     // One-way, as in tare_planner: only the verified joint map sends false.
     if (!message->data && premerge_active_) {
       premerge_active_ = false;
+      ClearRssiTarget();
       Json::Value event;
       event["event"] = "premerge_ended";
       if (wait_on_) {
@@ -488,6 +506,19 @@ class RssiPlannerInlet {
       Log(event, ros::Time::now().toSec());
       PublishPostJoinGuidance();   // false unless waiting (above): the phase ended before a join
     }
+  }
+
+  void ClearRssiTarget() {
+    if (!target_enabled_) return;
+    geometry_msgs::PointStamped target;
+    target.header.frame_id = frame_;
+    // rssiTargetFresh() rejects this immediately, while keeping the message
+    // finite for the ROS callback contract.
+    target.header.stamp.fromSec(0.0);
+    target.point.x = x_;
+    target.point.y = y_;
+    target.point.z = 0.0;
+    target_pub_.publish(target);
   }
 
   void OnPlannerStatus(const std_msgs::String::ConstPtr& message) {
@@ -544,8 +575,17 @@ class RssiPlannerInlet {
 
     // 1. The cue for the planner; the guidance ends with the pre-merge phase, as TARE's.
     const char* rejection = rssi_viewpoint::CueRejectionReason(cue_, frame_, now);
+    const bool delayed_premerge_pose = premerge_active_ && std::strcmp(rejection, "own_pose_stale") == 0 &&
+        std::isfinite(premerge_pose_tolerance_) && now - cue_.own_pose_stamp <= premerge_pose_tolerance_;
     if (cue_denied_ && now - cue_.source_stamp > cue_hold_) cue_.usable = false;   // the hold has run out
-    const bool usable = active && cue_.usable && std::strcmp(rejection, "none") == 0 && cue_.signal_confidence > 0;
+    // A held cue is useful to the GBPlanner for continuity, but it must not
+    // make cooperative steering believe that fresh RF guidance still owns
+    // the pre-fusion rendezvous.  Once admission rejects the current RF
+    // sample, let the fixed initial meeting fallback take over until a new
+    // causal cue arrives.
+    const bool usable = active && !cue_denied_ && cue_.usable &&
+                        (std::strcmp(rejection, "none") == 0 || delayed_premerge_pose) &&
+                        cue_.signal_confidence >= cue_min_signal_confidence_;
     geometry_msgs::Vector3Stamped cue;
     cue.header.frame_id = frame_;
     cue.header.stamp.fromSec(usable ? cue_.source_stamp : now);
@@ -560,6 +600,21 @@ class RssiPlannerInlet {
       cue_sent_usable_ = usable;
       cue_sent_ = now;
     }
+    // This is a latched state contract consumed by skid_coop.  Publish the
+    // current value on every tick, rather than only on transitions: under
+    // load a transition to an invalid/stale cue can otherwise be missed and
+    // the cooperative layer keeps believing that RSSI owns the steering.
+    // In that case the robot never returns to its fixed pre-fusion meeting
+    // target after RF admission fails.
+    std_msgs::Bool guidance_active;
+    // During the pre-fusion rendezvous phase the RSSI layer owns navigation
+    // even when the latest gradient is temporarily unavailable.  This keeps
+    // the planner alive for a short measurement probe; it must not be
+    // confused with a usable gradient cue (the Point/Vector message remains
+    // zero and cue_forwarded stays false in that case).
+    guidance_active.data = active && (usable || premerge_active_);
+    guidance_active_pub_.publish(guidance_active);
+    guidance_active_sent_ = usable;
 
     // 2. The arrival judge; paused (not updated, its state kept) while a waiting robot is on a trip, and for good
     // once the wait has ended before the join (released: the robot is no longer held at the anchor).
@@ -569,8 +624,23 @@ class RssiPlannerInlet {
     const bool judge_paused = wait_on_ && judged &&
         (wait_.released() || wait_phase == WaitPhase::kOut || wait_phase == WaitPhase::kRing ||
          wait_phase == WaitPhase::kBack);
-    const auto mode = judge_paused ? (wait_.released() ? rf_arrival::Mode::kPlan : judge_mode_)
-                                   : arrival_.Update(now, judged, x_, y_, z_, &tx, &ty, &tz);
+    auto mode = judge_paused ? (wait_.released() ? rf_arrival::Mode::kPlan : judge_mode_)
+                             : arrival_.Update(now, judged, x_, y_, z_, &tx, &ty, &tz);
+    // A known team is not the same as a completed natural registration.  In the
+    // exploration-only rendezvous mode, do not let an anchor hold park a robot
+    // forever just because the team roster is already populated.
+    if (!judge_paused && mode == rf_arrival::Mode::kHold) {
+      if (arrival_hold_start_ < 0) arrival_hold_start_ = now;
+      if (arrival_.GetConfig().release_timeout_s > 0 &&
+          std::isfinite(arrival_.GetConfig().release_timeout_s) &&
+          now - arrival_hold_start_ >= arrival_.GetConfig().release_timeout_s) {
+        arrival_.ForceRelease();
+        mode = rf_arrival::Mode::kPlan;
+        arrival_hold_start_ = -1;
+      }
+    } else if (mode != rf_arrival::Mode::kHold) {
+      arrival_hold_start_ = -1;
+    }
     if (!judge_paused) judge_mode_ = mode;
     for (const auto& transition : judge_paused ? std::vector<std::string>() : arrival_.Transitions()) {
       ROS_WARN_STREAM(robot_ << ": RF arrival " << transition);
@@ -681,6 +751,8 @@ class RssiPlannerInlet {
   Json::UInt64 sample_epoch_ = 0;
   std::deque<double> levels_;
   double x_ = 0, y_ = 0, z_ = 0, pose_stamp_ = 0;
+  double premerge_pose_tolerance_ = 2.0;
+  double cue_min_signal_confidence_ = 0.0;
   bool premerge_active_ = true;
   bool guide_until_team_joined_ = false, post_join_guidance_ = false;
   bool whole_team_ = false;
@@ -690,6 +762,7 @@ class RssiPlannerInlet {
   rf_arrival::Mode judge_mode_ = rf_arrival::Mode::kPlan;
   std::map<std::string, skid_rendezvous::MatePose> mates_;
   double hold_dbm_ = std::numeric_limits<double>::quiet_NaN();
+  double arrival_hold_start_ = -1;
   std::map<std::string, bool> team_joined_;
   bool TeamJoined() const {
     for (const auto& mate : team_joined_) if (mate.first != robot_ && !mate.second) return false;
@@ -699,13 +772,16 @@ class RssiPlannerInlet {
   int steps_ = 0, steps_active_ = 0, steps_changed_ = 0, steps_rescued_ = 0;
   double last_state_log_ = -1e9;
   std::ofstream log_;
-  ros::Publisher cue_pub_, hold_pub_, retreat_pub_, target_pub_, guidance_pub_;
+  ros::Publisher cue_pub_, guidance_active_pub_, hold_pub_, retreat_pub_, target_pub_, guidance_pub_;
+  bool guidance_active_sent_ = false;
   void PublishPostJoinGuidance() {
     std_msgs::Bool message;
     message.data = post_join_guidance_;
     guidance_pub_.publish(message);
   }
   bool target_enabled_ = false;
+  bool fixed_target_enabled_ = false;
+  double fixed_target_x_ = 0.0, fixed_target_y_ = 0.0;
   // This node's clock, not behind an accepted cue's stamp (see OnCue).
   double Now() const { return std::max(ros::Time::now().toSec(), clock_floor_); }
   double clock_tolerance_ = 0.0, clock_floor_ = 0, cue_ahead_max_ = 0, cue_hold_ = 2.0;

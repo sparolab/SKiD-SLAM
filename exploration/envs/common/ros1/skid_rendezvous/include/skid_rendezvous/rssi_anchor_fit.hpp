@@ -38,9 +38,9 @@ inline double Rms(const std::vector<Sample>& samples, double px, double py, doub
 
 // Searches the square of half-width `half` around (cx, cy).
 inline Estimate Fit(const std::vector<Sample>& samples, double cx, double cy, double half = 300., double exponent = 2.,
-                    double coarse = 10., double fine = 2.) {
+                    double coarse = 10., double fine = 2., std::size_t minimum_samples = 30) {
   Estimate e;
-  if (samples.size() < 30 || !(coarse > 0) || !(fine > 0) || !(half >= coarse)) return e;
+  if (samples.size() < minimum_samples || !(coarse > 0) || !(fine > 0) || !(half >= coarse)) return e;
   const int n = static_cast<int>(std::floor(2. * half / coarse + 1e-9)) + 1;
   std::vector<double> rms(static_cast<std::size_t>(n) * n);
   auto at = [&](int i, int j) -> double& { return rms[static_cast<std::size_t>(i) * n + j]; };

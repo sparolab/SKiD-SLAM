@@ -216,6 +216,7 @@ class GradientExplorationNode {
     p_.param("anchor_estimate_path_loss_exponent",anchor_estimate_exponent_,2.);
     p_.param("anchor_estimate_max_dbm",anchor_estimate_max_dbm_,-46.);
     p_.param("anchor_estimate_min_baseline_m",anchor_estimate_min_baseline_m_,20.);
+    p_.param("anchor_estimate_min_samples",anchor_estimate_min_samples_,30);
     p_.param<std::string>("gradient_input",gradient_input_,"rssi_history");
     p_.param<std::string>("prior_radio_map_id",prior_radio_map_id_,"");
     if(gradient_input_!="rssi_history" && gradient_input_!="prior_radio_map")
@@ -532,11 +533,12 @@ class GradientExplorationNode {
         s.fit_samples.swap(kept);
       }
     }
-    if(stamp-s.fit_stamp<5. || s.fit_samples.size()<30)return;
+    if(stamp-s.fit_stamp<5. || s.fit_samples.size()<static_cast<std::size_t>(anchor_estimate_min_samples_))return;
     s.fit_stamp=stamp;
     double cx=0,cy=0;
     for(const auto& p:s.fit_samples) {cx+=p.x/s.fit_samples.size();cy+=p.y/s.fit_samples.size();}
-    const auto e=fit::Fit(s.fit_samples,cx,cy,300.,anchor_estimate_exponent_);
+    const auto e=fit::Fit(s.fit_samples,cx,cy,300.,anchor_estimate_exponent_,10.,2.,
+                          static_cast<std::size_t>(anchor_estimate_min_samples_));
     const double baseline=fit::Baseline(s.fit_samples);
     Json::Value out;
     out["schema"]="rssi_anchor_estimate_v1";
@@ -1710,6 +1712,7 @@ class GradientExplorationNode {
   bool independent_rssi_{false}, independent_q_spatial_support_{false};
   bool anchor_estimate_enabled_{false};
   double anchor_estimate_exponent_{2.}, anchor_estimate_max_dbm_{-46.}, anchor_estimate_min_baseline_m_{20.};
+  int anchor_estimate_min_samples_{30};
   bool rssi_cue_mix_premerge_{false};
   double touch_dbm_{-34.};
   bool touch_stage_enabled_{true};
