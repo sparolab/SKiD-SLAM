@@ -1,0 +1,94 @@
+# SKiD-SLAM / SKiD-SLAM++: notes for Claude
+
+Read this before working in the repository. `AGENTS.md` is the step-by-step setup guide for the mapping part; this file is the map of the whole repository and its rules.
+
+## What is here
+
+| Part | What it is | Where | ROS |
+| --- | --- | --- | --- |
+| **SKiD-SLAM** | Distributed multi-robot LiDAR SLAM on recorded LiDAR/IMU data | `core/`, `ros1/`, `ros2/` | Noetic, Humble |
+| **SKiD-SLAM++** | SKiD-SLAM + a heterogeneous fleet + cooperative exploration in Gazebo | `exploration/` | Noetic |
+
+SKiD-SLAM++ lives on branch `skid-slam-pp`. It is unpublished work in progress.
+
+One launch file starts either part:
+
+```bash
+roslaunch skid_slam run.launch config:=majang                            # mapping on a bag
+roslaunch skid_slam run.launch mode:=exploration config:=campus          # three robots explore the campus scene
+roslaunch skid_slam run.launch mode:=exploration config:=campus_flow     # the designed cooperative flow
+```
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `core/` | ROS-independent library: map fusion, retrieval, registration, `src/coop/` (regions and the CBBA auction), `src/link/`, `src/intra/`, tests in `core/test/` |
+| `ros1/`, `ros2/` | The `skid_slam` package for each ROS version (native code in both; no compatibility shim) |
+| `exploration/README.md` | Start here for SKiD-SLAM++ |
+| `exploration/configs/` | Profiles: `skidpp.env` (base), `campus.env`, `campus_flow.env`; `known_options.txt` lists every option |
+| `exploration/docs/` | `GUIDE_install.md`, `GUIDE_config.md`, `GUIDE_outputs.md`, `KNOWN_ISSUES.md` |
+| `exploration/envs/` | Gazebo scene, robots and the ROS 1 packages (`skid_*`) |
+| `exploration/scripts/` | `setup.sh`, `run_scene.sh`, profile loading, tests (`test_*.sh`) |
+| `exploration/patches/`, `exploration/thirdparty/` | Third-party planners and odometry, and the patches applied to them |
+| `docker/` | `run.sh`, Dockerfiles for the mapping images; the exploration image is in `exploration/docker/` |
+| `thirdparty/` | Git submodules (use `git submodule update --init`, not `--recursive`) |
+
+## The exploration system in one page
+
+Three robots start at unknown poses, with a range-limited robot-to-robot link and no central server.
+
+| Robot | LiDAR | Odometry | Planner |
+| --- | --- | --- | --- |
+| robot1 Scout (wheeled) | OS1 | FAST-LIO | GBPlanner 3 + CUTE traversability |
+| robot2 ANYmal C (legged) | Livox Avia | FAST-LIO (default) or BIEVR-LIO | GBPlanner 3 + ART navigation, tbai gait |
+| robot3 drone | two Mid-360 | KISS-IMU | GBPlanner 3 aerial |
+
+1. Each robot runs its own odometry and makes keyframes with InLiER descriptors.
+2. Before the first fusion, the signal strength of a fixed RF anchor guides the robots toward one place.
+3. Commerge++ registers overlapping keyframes of two robots. A result must pass a dense two-way check, a level gate (tilt of the inter-robot transform at most 1 degree) and PCM.
+4. Each robot's SKiD-SLAM back end optimizes the robot-frame graph and keeps its own estimate of its teammates' frames. There is no merged point cloud; robots exchange keyframe poses, auction messages and coarse explored cells.
+5. A consensus-based bundle auction (CBBA) between the fused robots assigns regions of unknown space. Each robot values a region with its own sensor model, reachable path and speed.
+6. `campus_flow` adds: release the region on arrival, free exploration, and a meeting when teammates come within range (register, optimize, exchange, one auction).
+
+Ground truth from the simulator is used for evaluation only. Options that would feed it into a run are refused.
+
+## Build, run, test
+
+- Build and run: `exploration/README.md` and `exploration/docs/GUIDE_install.md`. The one-step path is `SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration` (image about 16 GB, about 1.5 hours the first time).
+- A full run takes hours: 1700 s of simulated time at a capped real-time factor. Do not start one to check a small change; use the tests.
+- Each run writes one folder `anchor_run_XXXXXX/` with JSON-lines logs and a Rerun recording. `exploration/docs/GUIDE_outputs.md` explains every file.
+
+Tests that need no simulation, from the repository root:
+
+```bash
+bash exploration/scripts/test_known_options.sh
+bash exploration/scripts/test_flow_profile.sh
+bash exploration/scripts/test_run_scene_removed_names.sh
+cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
+cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
+```
+
+The full list is under "Tests" in `exploration/docs/GUIDE_install.md`.
+
+## Conventions
+
+- **Names**: `skidpp`, `SKIDPP_*`, `SKID_*`, packages `skid_*`. Third-party names stay as they are.
+- **Options**: every setting is a `SKID_*` variable set in a profile. A new option goes into `configs/known_options.txt` and `docs/GUIDE_config.md` in the same change; `test_known_options.sh` checks this.
+- **Profiles**: `campus.env` and `campus_flow.env` differ only in the flow switches (`test_flow_profile.sh`). Add a new behaviour behind a switch that is off by default.
+- **Docs**: when behaviour changes, update the matching guide and `KNOWN_ISSUES.md` in the same change. State what was verified and what was not.
+- **Language**: code, comments, commits and docs in English.
+
+## Rules
+
+- SKiD-SLAM++ work goes on branch `skid-slam-pp`. Never commit it to `main`, and never rewrite published history.
+- Do not push, tag or open a pull request unless the user asks for it.
+- Do not loosen a check to make a run pass (the level gate, the dense check and PCM limits). If a check blocks a run, report it.
+- Do not edit a workspace, script or container that a running simulation is using. Build in a separate checkout.
+- Keep secrets out of the repository, the Dockerfiles and the image history.
+- Do not add generated-by or co-author lines for an AI tool to commits or pull requests.
+- Report results as measured. A replay or a unit test is not a full run; say which one a number comes from.
+
+## Known limits
+
+See `exploration/docs/KNOWN_ISSUES.md`. In short: exploration runs on ROS 1 only; the one-step Docker path and the GPU build have not been verified from a clean clone; a meeting with no accepted registration still runs its auction.
