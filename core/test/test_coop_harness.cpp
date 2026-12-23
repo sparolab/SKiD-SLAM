@@ -1,4 +1,4 @@
-// Cooperative exploration, check B: CBBA agreement between three robots, each in its own thread, over a lossy and
+// Cooperative exploration, check B: CBBA agreement between three (or four) robots, each in its own thread, over a lossy and
 // delayed message bus (bytes encoded as on the link). Late and lost messages, one robot joining late, different region
 // lists per robot, a new round while robots are busy, and no answer at all.
 //
@@ -59,7 +59,7 @@ private:
 struct Scenario
 {
     double loss = 0, max_delay = 0, duration = 40;
-    std::vector<double> join_at = {0, 0, 0};   // when each robot is merged with the others
+    std::vector<double> join_at = {0, 0, 0};   // when each robot is merged with the others (one entry per robot)
     int perturb_seed = -1;                     // different region lists
     double trigger_at = -1;                    // robot1 reports "region done"
     unsigned seed = 1;
@@ -79,16 +79,17 @@ struct Outcome
 
 Outcome runScenario(const Scenario& S)
 {
-    synth::World W = synth::grid(12, S.seed);
+    const int n = int(S.join_at.size());
+    synth::World W = synth::grid(12, S.seed, n);
     Params P;
     std::vector<std::unique_ptr<Agent>> ag;
-    for (int r = 0; r < 3; ++r) ag.push_back(synth::agent(W, r, P, S.perturb_seed));
+    for (int r = 0; r < n; ++r) ag.push_back(synth::agent(W, r, P, S.perturb_seed));
     Bus bus(S.loss, S.max_delay, S.seed);
     Outcome o;
-    o.first_drive.assign(3, -1);
-    o.agreed.assign(3, 0);
-    o.before_trigger.assign(3, Eigen::Vector2d::Constant(NAN));
-    o.end_target.assign(3, Eigen::Vector2d::Constant(NAN));
+    o.first_drive.assign(n, -1);
+    o.agreed.assign(n, 0);
+    o.before_trigger.assign(n, Eigen::Vector2d::Constant(NAN));
+    o.end_target.assign(n, Eigen::Vector2d::Constant(NAN));
     const auto t0 = std::chrono::steady_clock::now();
     auto now = [&]() { return kSpeedup * std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
     std::atomic<bool> trig_done{false};
@@ -101,7 +102,7 @@ Outcome runScenario(const Scenario& S)
             // merged: with every robot whose own join time has come (both sides see the join)
             std::set<int> want;
             if (t >= S.join_at[r])
-                for (int m = 0; m < 3; ++m)
+                for (int m = 0; m < n; ++m)
                     if (m != r && t >= S.join_at[m]) want.insert(m);
             if (want != team) {
                 team = want;
@@ -110,7 +111,7 @@ Outcome runScenario(const Scenario& S)
                 ag[r]->setTeam(t, T);
             }
             for (auto& b : bus.take(r, t)) ag[r]->receive(decodeAuction(b), t);
-            if (auto m = ag[r]->poll(t)) bus.send(r, 3, encodeAuction(*m), t);
+            if (auto m = ag[r]->poll(t)) bus.send(r, n, encodeAuction(*m), t);
             if (r == 0 && S.trigger_at > 0 && t >= S.trigger_at && !trig_done) {
                 trig_done = true;
                 ag[0]->trigger(t, "region done");
@@ -125,10 +126,10 @@ Outcome runScenario(const Scenario& S)
         }
     };
     std::vector<std::thread> th;
-    for (int r = 0; r < 3; ++r) th.emplace_back(body, r);
+    for (int r = 0; r < n; ++r) th.emplace_back(body, r);
     for (auto& t : th) t.join();
     o.rep = synth::check(ag, S.duration);
-    for (int r = 0; r < 3; ++r) {
+    for (int r = 0; r < n; ++r) {
         auto t = ag[r]->target(S.duration);
         if (t) { o.end_target[r] = t->centre; o.agreed[r] = t->agreed; }
         o.last_change = std::max(o.last_change, ag[r]->changedAt());
@@ -138,11 +139,18 @@ Outcome runScenario(const Scenario& S)
     o.sent = bus.sent;
     o.lost = bus.lost;
     o.bytes = bus.bytes;
+    std::ostringstream first, agreed;
+    for (int r = 0; r < n; ++r) {
+        char t[32];
+        std::snprintf(t, sizeof(t), "%s%.1f", r ? " " : "", o.first_drive[r]);
+        first << t;
+        agreed << (r ? " " : "") << o.agreed[r];
+    }
     std::printf("[harness] ok=%d %s targets=%d dup_key=%d dup_place=%d value/greedy=%.3f last_change=%.1fs "
-                "first_drive=[%.1f %.1f %.1f] agreed=[%d %d %d] msgs=%zu lost=%zu bytes=%zu\n",
+                "first_drive=[%s] agreed=[%s] msgs=%zu lost=%zu bytes=%zu\n",
                 int(o.rep.ok), o.rep.text.c_str(), o.rep.robots_with_target, o.rep.dup_key, o.rep.dup_place,
-                o.value / std::max(o.greedy, 1e-9), o.last_change, o.first_drive[0], o.first_drive[1], o.first_drive[2],
-                o.agreed[0], o.agreed[1], o.agreed[2], o.sent, o.lost, o.bytes);
+                o.value / std::max(o.greedy, 1e-9), o.last_change, first.str().c_str(), agreed.str().c_str(), o.sent,
+                o.lost, o.bytes);
     return o;
 }
 
@@ -233,5 +241,37 @@ TEST(CoopHarness, NoAnswerAtAll)
         EXPECT_GE(o.first_drive[r], 5.0) << "waited for an answer";
         EXPECT_LT(o.first_drive[r], 6.0) << "drove 5 s after the round started";
         EXPECT_FALSE(o.agreed[r]);
+    }
+}
+
+// ---- the same with four robots (threads, real time; the 3 / 4 comparison under equal conditions is test_coop_four.cpp)
+
+TEST(CoopHarness, FourRobotsIdealLink)
+{
+    Scenario S;
+    S.join_at = {0, 0, 0, 0};
+    S.duration = 20;
+    Outcome o = runScenario(S);
+    EXPECT_TRUE(o.rep.ok) << o.rep.text;
+    EXPECT_EQ(o.rep.robots_with_target, 4);
+    EXPECT_EQ(o.rep.dup_place, 0);
+    for (int r = 0; r < 4; ++r) {
+        EXPECT_LT(o.first_drive[r], 5.0) << "every teammate answered: no need to wait 5 s";
+        EXPECT_TRUE(o.agreed[r]);
+    }
+}
+
+TEST(CoopHarness, FourRobotsLateAndLostMessages)
+{
+    for (unsigned seed : {1u, 2u, 3u}) {
+        Scenario S;
+        S.join_at = {0, 0, 0, 0};
+        S.loss = 0.3;
+        S.max_delay = 2.0;
+        S.seed = seed;
+        Outcome o = runScenario(S);
+        EXPECT_TRUE(o.rep.ok) << "seed " << seed << ": " << o.rep.text;
+        EXPECT_EQ(o.rep.robots_with_target, 4);
+        EXPECT_EQ(o.rep.dup_key, 0);
     }
 }

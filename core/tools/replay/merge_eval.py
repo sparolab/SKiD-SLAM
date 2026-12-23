@@ -2,6 +2,7 @@
 """Merge error against GT in the LiDAR frame (eval_frames.py), for a replay output or an online run's skid_merge.
 
     merge_eval.py RUN_DIR [--merge DIR] [--central EVENTS.jsonl] [--label NAME] [--old] [--mount robotN=x,y,z]
+                  [--robots robot1,robot2,robot3]
 
 RUN_DIR: the run folder with gt_lio_diag.jsonl and scene_profile_env.txt (platforms -> LiDAR mounts).
 --merge: a folder with events_<robot>.jsonl / fusion_<robot>.jsonl (skid_replay --out, or <run>/skid_merge).
@@ -32,10 +33,10 @@ def lines(path):
             pass
 
 
-def estimates(merge, central):
+def estimates(merge, central, robots=ROBOTS):
     out = []
     if merge:
-        for r in ROBOTS:
+        for r in robots:
             for d in lines(os.path.join(merge, "events_%s.jsonl" % r)):
                 if d.get("event") == "join":
                     out.append(("join", r, d.get("stamp", d.get("replay_time")), d["target_robot_id"],
@@ -68,13 +69,15 @@ def main():
     ap.add_argument("--old", action="store_true")
     ap.add_argument("--mount", action="append")
     ap.add_argument("--no-header", action="store_true")
+    ap.add_argument("--robots", default=",".join(ROBOTS), help="the fleet, in order (default: the three robots)")
     a = ap.parse_args()
     label = a.label or os.path.basename(a.run.rstrip("/"))
-    W = ef.world_from_odom(a.run, overrides=a.mount)
-    W0 = ef.world_from_odom_old(a.run) if a.old else None
+    robots = tuple(r for r in a.robots.split(",") if r)
+    W = ef.world_from_odom(a.run, robots, overrides=a.mount)
+    W0 = ef.world_from_odom_old(a.run, robots) if a.old else None
     if not a.no_header:
         print("label,kind,holder,stamp,target,source,xy_m,yaw_deg,t3d_m,rot_deg" + (",old_xy_m,old_yaw_deg" if a.old else ""))
-    for kind, holder, stamp, tgt, src, T in estimates(a.merge, a.central):
+    for kind, holder, stamp, tgt, src, T in estimates(a.merge, a.central, robots):
         if tgt not in W or src not in W:
             continue
         e = ef.error(ef.gt_pair(W, tgt, src), T)

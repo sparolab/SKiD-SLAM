@@ -16,12 +16,12 @@ add_library(skid_coop STATIC params.cpp terrain.cpp regions.cpp cbba.cpp wire.cp
 target_include_directories(skid_coop PUBLIC ${_coop_root}/include)
 target_link_libraries(skid_coop PUBLIC Eigen3::Eigen)
 
-option(SKID_COOP_BUILD_TESTS "Build the coop unit tests, the 3-robot harness and the stored-run replay" OFF)
+option(SKID_COOP_BUILD_TESTS "Build the coop unit tests, the 3- and 4-robot harness and the stored-run replay" OFF)
 if(SKID_COOP_BUILD_TESTS)
   find_package(GTest REQUIRED)
   find_package(Threads REQUIRED)
   add_executable(skid_coop_tests ${_coop_root}/test/test_coop_cbba.cpp ${_coop_root}/test/test_coop_regions.cpp
-    ${_coop_root}/test/test_coop_harness.cpp ${_coop_root}/test/test_coop_steer.cpp
+    ${_coop_root}/test/test_coop_harness.cpp ${_coop_root}/test/test_coop_four.cpp ${_coop_root}/test/test_coop_steer.cpp
     ${_coop_root}/test/test_coop_bidlog.cpp ${_coop_root}/test/test_coop_meet.cpp
     ${_coop_root}/test/test_coop_meeting_coordinator.cpp)
   # the natural-meeting coordinator is the ROS package's header (ROS-free, Eigen only)
