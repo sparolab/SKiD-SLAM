@@ -447,6 +447,7 @@ private:
         Event c{"mate_meeting_closed", meeting_.best, "", now};
         c.dist_m = mates_[meeting_.best].dist;
         c.age_s = now - mates_[meeting_.best].stamp;
+        c.armed = true;
         c.why = why;
         c.mates = meeting_.all;
         c.meeting = meeting_.n;

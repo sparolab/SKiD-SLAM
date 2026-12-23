@@ -1,0 +1,63 @@
+<launch>
+  <!-- SKID_MEET_MATE_REGISTER round trip with the real nodes, no simulator: two robots' coop_node + skid_merge (each
+       with its Commerge++ worker); meet_register_feeder.py plays the keyframe nodes (recorded keyframes), the link
+       relay (ideal) and the planners' odometry. merge_b_register:=false: robot b's merge node without the switch
+       (its coop node gets no report: the timeout path). -->
+  <arg name="a" default="robot1"/>
+  <arg name="b" default="robot2"/>
+  <arg name="c" default="robot3"/>
+  <arg name="log_dir"/>
+  <arg name="range_m" default="20"/>
+  <arg name="timeout_s" default="60"/>
+  <arg name="merge_b_register" default="true"/>
+  <arg name="python" default="$(optenv SKID_COMMERGEPP_PYTHON /skidpp_outputs/commergepp_env/bin/python)"/>
+  <arg name="fleet" value="$(arg a),$(arg b),$(arg c)"/>
+
+  <node pkg="skid_slam" type="skid_slam_skidMerge" name="skid_merge" ns="$(arg a)" output="log">
+    <param name="robot" value="$(arg a)"/>
+    <param name="fleet" value="$(arg fleet)"/>
+    <param name="backend" value="full"/>
+    <param name="out_dir" value="$(arg log_dir)/skid_merge"/>
+    <param name="python" value="$(arg python)"/>
+    <param name="worker" value="$(find skid_slam)/../core/commergepp/commergepp_worker.py"/>
+    <param name="config" value="$(find skid_slam)/../core/commergepp/commergepp_inlier.yaml"/>
+    <param name="guided" value="true"/>
+    <param name="rssi" value="false"/>
+    <param name="meet_register" value="true"/>
+  </node>
+  <node pkg="skid_slam" type="skid_slam_skidMerge" name="skid_merge" ns="$(arg b)" output="log">
+    <param name="robot" value="$(arg b)"/>
+    <param name="fleet" value="$(arg fleet)"/>
+    <param name="backend" value="full"/>
+    <param name="out_dir" value="$(arg log_dir)/skid_merge"/>
+    <param name="python" value="$(arg python)"/>
+    <param name="worker" value="$(find skid_slam)/../core/commergepp/commergepp_worker.py"/>
+    <param name="config" value="$(find skid_slam)/../core/commergepp/commergepp_inlier.yaml"/>
+    <param name="guided" value="true"/>
+    <param name="rssi" value="false"/>
+    <param name="meet_register" value="true" if="$(arg merge_b_register)"/>
+  </node>
+
+  <node pkg="skid_coop" type="coop_node" name="coop_node" ns="$(arg a)" output="log">
+    <param name="robot" value="$(arg a)"/>
+    <param name="mates" value="$(arg b),$(arg c)"/>
+    <param name="platform" value="scout"/>
+    <param name="config_dir" value="$(find skid_hardware)/config/coop"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <param name="release_on_arrival" value="true"/>
+    <param name="meet_mate_proximity_m" value="$(arg range_m)"/>
+    <param name="meet_mate_register" value="true"/>
+    <param name="meet_mate_register_timeout_s" value="$(arg timeout_s)"/>
+  </node>
+  <node pkg="skid_coop" type="coop_node" name="coop_node" ns="$(arg b)" output="log">
+    <param name="robot" value="$(arg b)"/>
+    <param name="mates" value="$(arg a),$(arg c)"/>
+    <param name="platform" value="scout"/>
+    <param name="config_dir" value="$(find skid_hardware)/config/coop"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <param name="release_on_arrival" value="true"/>
+    <param name="meet_mate_proximity_m" value="$(arg range_m)"/>
+    <param name="meet_mate_register" value="true"/>
+    <param name="meet_mate_register_timeout_s" value="$(arg timeout_s)"/>
+  </node>
+</launch>
