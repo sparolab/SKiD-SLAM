@@ -5,7 +5,7 @@
 ```
 python3 scan_volume.py RUN_DIR --times 300 600 900 --out e.csv                   # each sensor's own max range
 python3 scan_volume.py RUN_DIR --times 300 600 900 --range-m 30 --out e30.csv    # range-cap sensitivity
-python3 scan_volume.py --reproduce-c RUN_DIR   # Hexplore metrics.py (md5 2fcde80e) vs its re-implementation here
+python3 scan_volume.py --reproduce-c RUN_DIR --metrics-dir DIR   # Hexplore metrics.py (md5 2fcde80e, in DIR) vs its re-implementation here
 python3 -m pytest -p no:cacheprovider test_scan_volume.py
 ```
 
@@ -23,6 +23,4 @@ How it is computed:
   - robot2 Avia: 200 m
   - robot3 Mid-360: 200 m
 
-Cite the script's md5 in every table that uses it. Checked on 2026-12-18:
-- `--reproduce-c` gives the same voxel counts as Hexplore metrics.py on the Hexplore run Mtcbgf.
-- Keyframe rate is 0.95-1.0 per s per robot on both sides (our runs and the Hexplore baselines).
+Cite the script's md5 in every table that uses it.

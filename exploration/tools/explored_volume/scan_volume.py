@@ -210,10 +210,12 @@ def main():
                     help='cap for all robots (one number) or robotN=M entries; default: each sensor max range')
     ap.add_argument('--out', help='append rows to this CSV'); ap.add_argument('--label', default='')
     ap.add_argument('--reproduce-c', action='store_true', help='compare with Hexplore metrics.py on RUN')
-    ap.add_argument('--metrics-dir', default=os.path.expanduser('~/coauthor_ws/Hexplore/outputs/main_20261216'),
-                    help='where Hexplore metrics.py (md5 2fcde80e) and kfdump.py (989b70f0) are')
+    ap.add_argument('--metrics-dir', help='with --reproduce-c: the folder that holds Hexplore metrics.py '
+                                          '(md5 2fcde80e) and kfdump.py (989b70f0)')
     a = ap.parse_args()
     if a.reproduce_c:
+        if not a.metrics_dir:
+            ap.error('--reproduce-c needs --metrics-dir')
         sys.dont_write_bytecode = True
         sys.path.insert(0, a.metrics_dir)
         argv, sys.argv = sys.argv, [sys.argv[0]]
