@@ -105,6 +105,8 @@ bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend c
 bash exploration/scripts/test_flow_profile.sh              # campus_flow = campus + the flow switches
 bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence option
 bash exploration/scripts/test_intra_4dof.sh                # 4-DoF intra-loop option
+bash exploration/scripts/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
+bash exploration/scripts/test_gbplanner_patches.sh         # GBPlanner's patches apply in setup.sh's order
 ```
 
 Core library (gtest) and the cooperative logic (pytest):

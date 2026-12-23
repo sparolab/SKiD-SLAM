@@ -92,6 +92,9 @@
          that ends nearest the target (at least 1 m closer than the robot), instead of the largest exploration gain
          (coop_target_local.patch); log coop_target_local on gbplanner/coop/status -->
     <param if="$(eval optenv('SKID_COOP_TARGET_LOCAL', 'off') == 'on')" name="PlanningParams/coop_target_local" value="true"/>
+    <!-- SKID_COOP_REASSIGN_CLEAR=on (default off): a new assignment (coop/assigned) or a withdrawn coop target ends the
+         local navigation goal chosen before it (coop_reassign_clear.patch); log local_nav_end -->
+    <param if="$(eval optenv('SKID_COOP_REASSIGN_CLEAR', 'off') == 'on')" name="PlanningParams/coop_reassign_clear" value="true"/>
     <!-- SKID_COOP_OWN_MAP_FALLBACK=off: team-new-only mode. -->
     <param if="$(eval optenv('SKID_COOP_OWN_MAP_FALLBACK', 'on') == 'off')" name="PlanningParams/coop_own_map_fallback" value="false"/>
     <!-- SKID_COOP_TARGET_STRICT=on (run 13 row 21): a fresh coop target forces the global step whenever a connected place

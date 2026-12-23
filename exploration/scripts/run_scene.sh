@@ -355,6 +355,10 @@
 #                            the global graph knows no place one step closer to it, the local step takes the local
 #                            path ending nearest the target (>= 1 m closer than the robot) instead of the largest
 #                            exploration gain (patches/after_cute/coop_target_local.patch)
+# SKID_COOP_REASSIGN_CLEAR=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA; needs SKID_COOP_AGREED_REGION=on,
+#                            whose region key says what a new assignment is: a new assignment or a withdrawn target
+#                            (give-back, arrival, hold) ends the goal the planner is walking to, so it chooses anew. Off:
+#                            the goal is held until reached or stuck (patches/after_cute/coop_reassign_clear.patch)
 # SKID_COOP_GATE_FALLBACK=on|off  GBPlanner 3 / CUTE with SKID_COOP_CBBA: when the gate refuses the coop target, the
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
@@ -902,6 +906,13 @@ esac
 case "${SKID_COOP_TARGET_LOCAL:=off}" in
   on|off) export SKID_COOP_TARGET_LOCAL ;;
   *) echo 'SKID_COOP_TARGET_LOCAL must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_REASSIGN_CLEAR:=off}" in
+  on) [[ "${SKID_COOP_AGREED_REGION:-off}" == on ]] || {
+        echo 'SKID_COOP_REASSIGN_CLEAR=on needs SKID_COOP_AGREED_REGION=on (the key of a new assignment).' >&2; exit 2; }
+      export SKID_COOP_REASSIGN_CLEAR ;;
+  off) export SKID_COOP_REASSIGN_CLEAR ;;
+  *) echo 'SKID_COOP_REASSIGN_CLEAR must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_TF_TREE_FIX:=off}" in
   on|off) export SKID_TF_TREE_FIX ;;
