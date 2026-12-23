@@ -32,7 +32,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `skid_merge/events_robot<n>.jsonl` | merge events of each robot: candidates, verdicts, joins, keyframes |
 | `skid_merge/fusion_robot<n>.jsonl` | the robot-frame graph after each optimisation; `pcm`: a registration given to PCM; `cross_dropped`: a registration between joined robots not given to PCM (`reason`: `graph_chi2` = Commerge++ rejected it against its graph, `no_verdict` = no verdict came) |
 | `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings |
-| `coop_status_robot<n>.jsonl` | cooperative steering status |
+| `coop_status_robot<n>.jsonl` | cooperative steering status, and the planner's [local navigation](#local-navigation-of-gbplanner) |
 | `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages |
 | `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions |
 | `gt_lio_diag.jsonl` | simulator pose and odometry of each robot over time (evaluation only) |
@@ -43,6 +43,31 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `sim_rtf.log` | the simulation speed cap |
 | `scan_health.txt` | scans the merge asked for and received, written at the end |
 | `skid.rrd` | Rerun recording |
+
+## Local navigation of GBPlanner
+
+After a global step GBPlanner holds one goal, a vertex of its global graph, and walks toward it in iterations; each
+iteration aims at a point about 10 m along the graph's shortest path. `coop_status_robot<n>.jsonl` has one
+`local_nav` line per iteration (distances in 3D, m; `null` = not known):
+
+| Field | Meaning |
+|---|---|
+| `robot`, `goal`, `straight_m` | robot and goal position, straight distance between them |
+| `why` | who set the goal: `coop_target` (forced toward the region target), `gate_fallback` (the frontier nearest a refused target), `planner` (its own frontier), `rssi`, `homing`, `external` |
+| `set_s`, `age_s` | when the goal was set, and how long ago |
+| `from_target`, `key` | the region target it was chosen for, and the last announced region key (with `coop_target` and `gate_fallback` only) |
+| `branch` | source of the intermediate target: `graph` (path to the vertex nearest the goal), `frontier` (no vertex within 2 m of the goal: path to a stored frontier), `direct` (the goal itself) |
+| `start`, `start_xyz`, `start_off_m` | the vertex nearest the robot, where the path starts, and its distance from the robot |
+| `end`, `end_xyz`, `end_off_m` | the vertex the path leads to, and its distance from the goal |
+| `path_m`, `path_vertices` | length of the whole path; 0 vertices = the graph does not connect the two |
+| `mid`, `mid_along_m`, `mid_goal_m` | the intermediate target, how far along the path it lies, its distance from the goal |
+| `away` | the intermediate target is farther from the goal than the robot is |
+| `chosen`, `chosen_goal_m` | end of the local path taken toward it, and its distance from the goal |
+| `fails` | iterations so far that did not come closer to the goal than ever before; at 5 the goal is given up |
+| `status` | `ok`, `reached`, `stuck`, `no_path`, `graph_failed` (no local graph: nothing was chosen), `no_goal` |
+
+`local_nav_end` has the same goal fields and the `reason` the goal ended: `reached`, `stuck`, `replaced` (a new goal
+was set), `cbba_enabled` (the region agreement was switched on). Not checked in a run yet.
 
 ## Evaluation tools
 
