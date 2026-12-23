@@ -55,7 +55,6 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus_flow
 | `SKID_MEET_MATE_REGISTER` | `on` | `off` | the proximity meeting registers first, then holds its auction |
 | `SKID_INTRA_NATURAL` | `on` | `off` | intra-robot loop closing also at meetings that were not planned |
 | `SKID_INTRA_ODOM_CONSISTENCY` | `on` | `off` | intra-robot loops must agree with the odometry's relative pose |
-| `SKID_R2_RELEVEL` | `on` | `off` | ANYmal re-level |
 | `SKID_R2_MAX_SPEED` | `0.5` | empty (0.3) | ANYmal speed, m/s |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT`, `SKID_DRONE_GROUND_CAP_STALE` | `on` | `off` | drone: recovery when its body is below the height band |
 | `SKID_GB_BOUND_XY` | `150` | not set (460) | mission box: half extent around each robot's start, m |

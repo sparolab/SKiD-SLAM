@@ -18,8 +18,7 @@ SKID_INTRA_NATURAL?=on
 SKID_INTRA_ODOM_CONSISTENCY?=on
 SKID_MEET_MATE_PROXIMITY_M?=30
 SKID_MEET_MATE_REGISTER?=on
-SKID_R2_MAX_SPEED?=0.5
-SKID_R2_RELEVEL?=on"
+SKID_R2_MAX_SPEED?=0.5"
 settings() { grep -E '^[A-Z][A-Z0-9_]*\??=' "$1" | sort; }
 got=$(comm -13 <(settings "$c/campus.env") <(settings "$c/campus_flow.env"))
 gone=$(comm -23 <(settings "$c/campus.env") <(settings "$c/campus_flow.env") | sed -E 's/\??=.*//')
