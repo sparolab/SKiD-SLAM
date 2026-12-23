@@ -15,7 +15,7 @@ and whether that happens depends on the machine's load) the region gets a determ
 solve that ends at the limit is reported (mewc_limit).  Each join also says how far its members' own transforms are
 from the joined one (member_offsets, members_far): the branch's PCM gate is wide.
 
-One rule is put in front of the branch's (HEX_COMMERGEPP_RSSI=on, commergepp_rssi.py): keyframes whose levels of the
+One rule is put in front of the branch's (SKID_COMMERGEPP_RSSI=on, commergepp_rssi.py): keyframes whose levels of the
 fixed RF anchor exclude one place give no affinity cell, and a hypothesis whose two keyframes' levels exclude the
 separation it claims does not enter the pool.  What passes is treated by the branch as before.
 
@@ -36,8 +36,8 @@ stdin   records  [1 byte type][uint32 LE length][body]
         end of file: leave.
 stdout  one JSON object per line: ready (first), keyframe, region, mewc_limit, pair (a pair without a join whose
         evidence changed: hypotheses, the server's consistent set, regions waiting), join, finished, error; with
-        HEX_COMMERGEPP_GUIDED=on (commergepp_guided.py) also guided, scans_wanted, guided_registration, guided_error;
-        with HEX_COMMERGEPP_RSSI=on rssi_rejected (a hypothesis the anchor's levels exclude), and keyframe carries
+        SKID_COMMERGEPP_GUIDED=on (commergepp_guided.py) also guided, scans_wanted, guided_registration, guided_error;
+        with SKID_COMMERGEPP_RSSI=on rssi_rejected (a hypothesis the anchor's levels exclude), and keyframe carries
         the keyframe's levels and how many affinity candidates the levels have removed so far; with
         SKID_CROSS_LEVEL_GATE=on level_rejected (a hypothesis whose frame transform tilts > LEVEL_MAX_DEG).
         Robots are named by their ROS ids; transforms are 4x4, row-major, p_target_map = T p_source_map.
@@ -158,7 +158,7 @@ class Worker:
                 return c, sizes
 
             def _affinity(this, side, tok, kp, q):
-                """HEX_COMMERGEPP_RSSI: the keyframe's anchor levels are noted; cells with keyframes whose levels
+                """SKID_COMMERGEPP_RSSI: the keyframe's anchor levels are noted; cells with keyframes whose levels
                 exclude one place stay 0 (``ratio``: not verified at all, below; the other modes: masked here)."""
                 rssi = self.rssi
                 if rssi is None:
@@ -181,7 +181,7 @@ class Worker:
                 return super()._ratio(q_tok, q_kp, q, d, shift, cfg)
 
             def _hypothesis(this, c):
-                """HEX_COMMERGEPP_RSSI: a hypothesis whose keyframes' anchor distances differ by more than the
+                """SKID_COMMERGEPP_RSSI: a hypothesis whose keyframes' anchor distances differ by more than the
                 separation it claims is not a hypothesis (whoever made it: a region, the guided registration)."""
                 if self.level_max_deg is not None:       # SKID_CROSS_LEVEL_GATE: a tilted frame transform is no hypothesis
                     c.tilt_deg = tilt_deg(c.H)
@@ -227,7 +227,7 @@ class Worker:
                 self.pending = still
 
             def _select(this, final):
-                """The branch's selection, then (HEX_COMMERGEPP_HOLD_REGIONS) the tiles a robot is still in but
+                """The branch's selection, then (SKID_COMMERGEPP_HOLD_REGIONS) the tiles a robot is still in but
                 does not move in: the branch takes a tile's regions once both robots have left it, because until
                 then the region can grow; a robot that stands still adds nothing to it, so the region is as
                 complete as it gets and is taken now.  Robots that meet and hold (a rendezvous) otherwise never
@@ -284,44 +284,44 @@ class Worker:
         self.srv = Noting(self.names, self.cfg)
         self.regions, self.joined = 0, set()
         self.robot_of = lambda side: next(r for r in self.names if self.srv.side[r] is side)
-        # HEX_COMMERGEPP_RSSI = on | off: commergepp_rssi.py (candidates must agree with the levels of the fixed anchor)
-        if os.environ.get("HEX_COMMERGEPP_RSSI", "off") == "on":
+        # SKID_COMMERGEPP_RSSI = on | off: commergepp_rssi.py (candidates must agree with the levels of the fixed anchor)
+        if os.environ.get("SKID_COMMERGEPP_RSSI", "off") == "on":
             import commergepp_rssi
             params = commergepp_rssi.Params()
             for name in ("sigma_db", "reach_m", "margin_m", "floor_dbm"):
-                setattr(params, name, float(os.environ.get("HEX_COMMERGEPP_RSSI_" + name.upper(), getattr(params, name))))
+                setattr(params, name, float(os.environ.get("SKID_COMMERGEPP_RSSI_" + name.upper(), getattr(params, name))))
             if params.sigma_db < 0 or params.reach_m <= 0 or params.margin_m < 0:
-                raise ValueError("HEX_COMMERGEPP_RSSI_*: sigma_db >= 0, reach_m > 0, margin_m >= 0")
+                raise ValueError("SKID_COMMERGEPP_RSSI_*: sigma_db >= 0, reach_m > 0, margin_m >= 0")
             self.rssi = commergepp_rssi.Consistency(params)
         self.pair_said, self.pair_looked = {}, 0
-        # HEX_COMMERGEPP_HOLD_REGIONS = KEYFRAMES:METRES (a robot whose last KEYFRAMES keyframes lie within METRES
+        # SKID_COMMERGEPP_HOLD_REGIONS = KEYFRAMES:METRES (a robot whose last KEYFRAMES keyframes lie within METRES
         # stands still) | off
-        # (SKiD-SLAM++) SSPP_COMMERGEPP_CROSSES=on: every hypothesis is reported as a "cross" event with both
+        # (SKiD-SLAM++) SKIDPP_COMMERGEPP_CROSSES=on: every hypothesis is reported as a "cross" event with both
         # keyframes' poses, and Commerge++'s verdict on it as "cross_verdict" (default off: no such events)
-        self.crosses = os.environ.get("SSPP_COMMERGEPP_CROSSES", "off") == "on"
+        self.crosses = os.environ.get("SKIDPP_COMMERGEPP_CROSSES", "off") == "on"
         self.pending, self.cross_id = [], 0
-        hold = os.environ.get("HEX_COMMERGEPP_HOLD_REGIONS", "off")
+        hold = os.environ.get("SKID_COMMERGEPP_HOLD_REGIONS", "off")
         self.hold = None if hold in ("", "off") else (int(hold.split(":")[0]), float(hold.split(":")[1]))
         if self.hold is not None and (self.hold[0] < 2 or self.hold[1] <= 0):
-            raise ValueError("HEX_COMMERGEPP_HOLD_REGIONS: KEYFRAMES >= 2 and METRES > 0")
+            raise ValueError("SKID_COMMERGEPP_HOLD_REGIONS: KEYFRAMES >= 2 and METRES > 0")
         self.held_regions, self.held_tiles = 0, set()
         # SKID_HOLD_TILE_LOG = on | off (default off): a "hold_tile" event whenever what the hold gate sees in a tile a
         # robot is still in changes (its max, cells >= threshold, regions with rows / columns, left / standing flags,
         # held, skip reason); logging only, the selection is unchanged
         self.tile_log = os.environ.get("SKID_HOLD_TILE_LOG", "off") == "on"
         self.tile_said = {}
-        # HEX_COMMERGEPP_GUIDED = on | off: commergepp_guided.py (further hypotheses of a pair from keyframes the server
+        # SKID_COMMERGEPP_GUIDED = on | off: commergepp_guided.py (further hypotheses of a pair from keyframes the server
         # has, each passed by the present Commerge server's dense two-way acceptance; the join stays the branch's)
         self.guided = None
-        if os.environ.get("HEX_COMMERGEPP_GUIDED", "off") == "on":
+        if os.environ.get("SKID_COMMERGEPP_GUIDED", "off") == "on":
             import commergepp_guided
             params = commergepp_guided.Params()
-            params.max_error_per_inlier = float(os.environ.get("HEX_COMMERGEPP_GUIDED_MAX_ERROR", params.max_error_per_inlier))
-            params.reach_m = float(os.environ.get("HEX_COMMERGEPP_GUIDED_REACH_M", params.reach_m))
+            params.max_error_per_inlier = float(os.environ.get("SKID_COMMERGEPP_GUIDED_MAX_ERROR", params.max_error_per_inlier))
+            params.reach_m = float(os.environ.get("SKID_COMMERGEPP_GUIDED_REACH_M", params.reach_m))
             self.guided = commergepp_guided.Guided(self, params)
         # SKID_MEET_DIRECT = on | off (default off): commergepp_meet.py (at a meeting -- both standing near the anchor --
         # anchors from the last 20 m of own keyframes replace the region selection; registration, the guided dense
-        # check, PCM and the join rule as today). Needs HEX_COMMERGEPP_GUIDED=on.
+        # check, PCM and the join rule as today). Needs SKID_COMMERGEPP_GUIDED=on.
         self.meet = None
         # SKID_MEET_MATE_REGISTER = on | off (default off): the node may ask for a meet_direct episode with a named
         # teammate (record M; commergepp_meet.Meet.proximity). Without SKID_MEET_DIRECT the module's own trigger is off.

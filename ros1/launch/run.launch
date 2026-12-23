@@ -57,7 +57,7 @@
     <arg name="stop"       default="1700" doc="exploration: stop at this simulated time, s"/>
     <arg name="seed"       default=""     doc="exploration: Gazebo seed (empty = run_scene.sh's default, 103)"/>
     <arg name="rerun"      default=""     doc="exploration: true|false, record the run for the Rerun viewer (empty = the profile, true for campus)"/>
-    <arg name="output_dir" default=""     doc="exploration: run directories go here (empty = the SKID_OUTPUTS variable, else /sspp_outputs)"/>
+    <arg name="output_dir" default=""     doc="exploration: run directories go here (empty = the SKID_OUTPUTS variable, else /skidpp_outputs)"/>
     <arg name="exploration_dir" default="" doc="exploration: the repository's exploration/ folder (empty = next to this package)"/>
     <group if="$(eval mode == 'exploration')">
         <node pkg="skid_slam" type="run_mode.py" name="skid_exploration" required="true" output="screen"

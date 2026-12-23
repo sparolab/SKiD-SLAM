@@ -29,7 +29,7 @@ check 2 "robot2 (ANYmal) only" SKID_R3_LIO_BACKEND=bievr
 check 2 "SKID_R1_LIO_BACKEND=bievr: .*robot2 (ANYmal) only" SKID_LIO_BACKEND=bievr   # never a fleet-wide value
 check 2 "no BIEVR-LIO node" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS="$T/ws_empty"
 check 2 "setup_bievr_lio.sh, then catkin build bievr_lio_ros1" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS="$T/ws_empty"
-check 2 "no BIEVR-LIO node (/sspp_ws/devel/lib/bievr_lio_ros1/process_topics)" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS=
+check 2 "no BIEVR-LIO node (/skidpp_ws/devel/lib/bievr_lio_ros1/process_topics)" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS=
 check 2 "no BIEVR-LIO sensor config for the os1 LiDAR" SKID_R2_LIO_BACKEND=bievr SKID_R2_PLATFORM=anymal_c SKID_R2_LIDAR=os1 SKID_WS="$T/ws"
 check 2 "no BIEVR-LIO sensor config for the avia LiDAR ($T/none.yaml" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS="$T/ws" SKID_BIEVR_SENSOR_CONFIG="$T/none.yaml"
 check 2 "no BIEVR-LIO parameter file at SKID_BIEVR_PARAMS=$T/none.yaml" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS="$T/ws" SKID_BIEVR_PARAMS="$T/none.yaml"

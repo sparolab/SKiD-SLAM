@@ -26,9 +26,9 @@ SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration
 
 This builds the image `skid-slam:exploration` from the checked-out commit (uncommitted changes are not part of it),
 starts the container `skid-exploration` and opens a shell in it. `<outputs>` is a host folder for the run
-directories, mounted at `/sspp_outputs`; without `SKID_OUTPUTS` they go to the docker volume
+directories, mounted at `/skidpp_outputs`; without `SKID_OUTPUTS` they go to the docker volume
 `skid-exploration-outputs`. The image holds the repository (`/opt/skid-slam`), its built catkin workspace
-(`/sspp_ws`), the Gazebo scenes, the ANYmal C model, KISS-IMU, BIEVR-LIO, the tbai controller and the Python environments of
+(`/skidpp_ws`), the Gazebo scenes, the ANYmal C model, KISS-IMU, BIEVR-LIO, the tbai controller and the Python environments of
 Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commits and packages it is made of.
 
 | `docker/run.sh` | |
@@ -65,11 +65,11 @@ workspace, for a checkout mounted at `/opt/skid-slam`:
 mkdir -p <ctx> && git bundle create <ctx>/skid-slam.bundle HEAD
 docker buildx build -f exploration/docker/Dockerfile.noetic --target env -t skid-slam:exploration-env <ctx>
 docker run -d --name skid-env --init --shm-size 2g \
-  -v <repo>:/opt/skid-slam -v <outputs>:/sspp_outputs skid-slam:exploration-env
+  -v <repo>:/opt/skid-slam -v <outputs>:/skidpp_outputs skid-slam:exploration-env
 docker exec -it skid-env bash
 git submodule update --init                             # inside, once per checkout
 bash exploration/scripts/setup.sh --env campus-ros1     # inside, once per checkout: submodules, patches, links
-skid-build-ws                                           # inside: catkin build of /sspp_ws (JOBS=<n>, default 4)
+skid-build-ws                                           # inside: catkin build of /skidpp_ws (JOBS=<n>, default 4)
 ```
 
 ## 2. Quick start
@@ -88,14 +88,14 @@ window). Ctrl-C stops it through its own cleanup.
 | `config` | (pass `campus`) | run profile `exploration/configs/<config>.env` |
 | `stop` | `1700` | stop at this simulated time, s |
 | `seed` | empty | Gazebo seed (empty: 103) |
-| `output_dir` | empty | where the run directory goes (empty: `$SKID_OUTPUTS`, else `/sspp_outputs`) |
+| `output_dir` | empty | where the run directory goes (empty: `$SKID_OUTPUTS`, else `/skidpp_outputs`) |
 | `rerun` | empty | `true` / `false`: record `skid.rrd` (empty: the profile's setting, `true` for `campus`) |
 
 ```bash
-roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=7 output_dir:=/sspp_outputs/try1
+roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=7 output_dir:=/skidpp_outputs/try1
 ```
 
-**Outputs.** Each run writes one folder `anchor_run_XXXXXX/` below `/sspp_outputs` (`<outputs>` on the host); the
+**Outputs.** Each run writes one folder `anchor_run_XXXXXX/` below `/skidpp_outputs` (`<outputs>` on the host); the
 file `LAST_RUN_<slot>` there holds the path of the latest run. See [Outputs and logs](#6-outputs-and-logs).
 
 **Viewing.** The run records `<run folder>/skid.rrd` for [Rerun](https://rerun.io): a team map placed by one
@@ -198,7 +198,7 @@ still overridable from the environment.
 
 ## 5. Configuration
 
-A run is defined by a **run profile**, `configs/campus.env` or `configs/campus_flow.env`, layered on a **base condition**, `configs/sspp.env`
+A run is defined by a **run profile**, `configs/campus.env` or `configs/campus_flow.env`, layered on a **base condition**, `configs/skidpp.env`
 (planners, start poses, merge settings). In a profile, `NAME=VALUE` is fixed and `NAME?=VALUE` is a default that
 the calling environment overrides, as in the commands above. A variable that neither file sets is also read from
 the environment. To change a fixed value, copy `configs/campus.env` to `configs/<name>.env`, edit it and pass
@@ -245,14 +245,14 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_GAZEBO_SEED` | `103` | env or `seed:=` | Gazebo seed |
 | `SKID_RERUN` | `true` | env or `rerun:=` | record `skid.rrd` |
 | `SKID_R2_SENSOR_BAG_S` | `0` | env | record the ANYmal's raw sensors to `robot2_sensors.bag` until this simulated time, s |
-| `SKID_OUTPUTS` | `/sspp_outputs` | env or `output_dir:=` | where run folders go |
+| `SKID_OUTPUTS` | `/skidpp_outputs` | env or `output_dir:=` | where run folders go |
 
 **Removed names.** `SKID_HF_*` variables only give a warning; the backend value `fastlio_hf` and
 `SKID_INITIAL_MEETING=on` stop the run with one line.
 
 **Scene and environment files.** The scene is `campus` (`envs/gazebo/campus/ros1`: world and
 `campus_three.launch`); its scene profile is `envs/common/ros1/skid_exploration/config/scenes/campus.yaml`, the
-fleet `config/fleets/heterogeneous.yaml` there, and the start poses are in `configs/sspp.env`.
+fleet `config/fleets/heterogeneous.yaml` there, and the start poses are in `configs/skidpp.env`.
 
 **Mission box.** GBPlanner explores inside a global box around each robot's own start pose. Shrink it to keep the
 robots, the drone above all, over the area of interest:
@@ -337,7 +337,7 @@ cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
 
 ```
 exploration/
-├── configs/      run profiles (campus.env, campus_flow.env), base condition (sspp.env), known_options.txt
+├── configs/      run profiles (campus.env, campus_flow.env), base condition (skidpp.env), known_options.txt
 ├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
 ├── envs/
 │   ├── common/ros1/   robot packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe,

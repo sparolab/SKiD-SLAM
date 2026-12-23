@@ -7,19 +7,19 @@
 #   --env campus-ros1   Gazebo campus, ROS 1 Noetic: the fleet's thirdparty + patches/*.patch + patches/after_cute/
 #                       on CUTE-Planner's ROS 1 GBPlanner 3 tree
 # Settings (environment variables):
-#   SSPP_AEDE_ASSETS  folder that already holds the AEDE scenes (campus/ forest/ garage/ indoor/ tunnel/); they are
+#   SKIDPP_AEDE_ASSETS  folder that already holds the AEDE scenes (campus/ forest/ garage/ indoor/ tunnel/); they are
 #                     linked instead of downloaded (default: download the official archive once, ~1 GB)
-#   SSPP_FETCH_ASSETS 0 = leave the scene meshes alone (default 1)
-#   SSPP_WS           catkin workspace to create or reuse (default: none, only prepare the sources). It gets links
+#   SKIDPP_FETCH_ASSETS 0 = leave the scene meshes alone (default 1)
+#   SKIDPP_WS           catkin workspace to create or reuse (default: none, only prepare the sources). It gets links
 #                     to exactly the environment's packages (step 6), never the repository root
-#   SSPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
-#   SSPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by the source stack's
+#   SKIDPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
+#   SKIDPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by the source stack's
 #                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
 #                     to envs/common/ros1/skid_hardware/generated with its package references renamed to skid_hardware
 #                     (needed to build skid_hardware)
-#   SSPP_KISS_IMU     KISS-IMU repository as the build/sim containers see it (e.g. /kiss, a bind mount of the KISS-IMU
+#   SKIDPP_KISS_IMU     KISS-IMU repository as the build/sim containers see it (e.g. /kiss, a bind mount of the KISS-IMU
 #                     checkout); its kiss_imu_ros1 package is linked into the workspace (SKID_LIO_BACKEND=kissimu)
-#   SSPP_BIEVR_LIO    1 = also fetch the pinned BIEVR-LIO sources (submodule exploration/thirdparty/BIEVR-LIO,
+#   SKIDPP_BIEVR_LIO    1 = also fetch the pinned BIEVR-LIO sources (submodule exploration/thirdparty/BIEVR-LIO,
 #                     ethz-asl/BIEVR-LIO c604b70, BSD-3-Clause) for the optional backend SKID_R2_LIO_BACKEND=bievr;
 #                     scripts/setup_bievr_lio.sh builds them (default 0: not fetched, the package is skipped)
 set -euo pipefail
@@ -61,7 +61,7 @@ case "$env_name" in
       "exploration/fast_lio=$repo/thirdparty/SOLiD/thirdparty/FAST_LIO"
       "exploration/livox_ros_driver=$repo/thirdparty/SOLiD/thirdparty/livox_ros_driver"
     )
-    solid_lio=1   # step 1b: FAST-LIO (ROS 1) + livox_ros_driver from SOLiD, kiss-icp into $SSPP_WS/pydeps
+    solid_lio=1   # step 1b: FAST-LIO (ROS 1) + livox_ros_driver from SOLiD, kiss-icp into $SKIDPP_WS/pydeps
     ;;
   "") usage ;;
   *) echo "unknown environment: $env_name (known: campus-ros1)" >&2; exit 2 ;;
@@ -83,19 +83,19 @@ if [[ "$(git -C "$third/ugv_gazebo_sim" config --bool core.sparseCheckout)" != t
 fi
 
 # 1b. Odometry backends for SKID_LIO_BACKEND=fastlio|kissicp: SOLiD's pinned FAST-LIO (ROS 1 branch) and
-#     livox_ros_driver (FAST-LIO's message dependency), unmodified; kiss-icp 1.3.0 (PyPI) into $SSPP_WS/pydeps, which
+#     livox_ros_driver (FAST-LIO's message dependency), unmodified; kiss-icp 1.3.0 (PyPI) into $SKIDPP_WS/pydeps, which
 #     kiss_odom.py puts on its own PYTHONPATH (it brings its own numpy; nothing else imports from there).
 if [[ "${solid_lio:-0}" == 1 ]]; then
   git -C "$repo" submodule update --init thirdparty/SOLiD
   git -C "$repo/thirdparty/SOLiD" submodule update --init --recursive thirdparty/FAST_LIO thirdparty/livox_ros_driver
-  if [[ -n "${SSPP_WS:-}" && ! -d "$SSPP_WS/pydeps/kiss_icp" ]]; then
-    python3 -m pip install -q --target "$SSPP_WS/pydeps" kiss-icp==1.3.0
+  if [[ -n "${SKIDPP_WS:-}" && ! -d "$SKIDPP_WS/pydeps/kiss_icp" ]]; then
+    python3 -m pip install -q --target "$SKIDPP_WS/pydeps" kiss-icp==1.3.0
   fi
 fi
 
 # 1c. Optional: BIEVR-LIO's pinned sources, unmodified (SKID_R2_LIO_BACKEND=bievr). Only fetched here; it is not a
 #     workspace package: scripts/setup_bievr_lio.sh builds it into a prefix that envs/common/ros1/bievr_lio_ros1 uses.
-if [[ "${SSPP_BIEVR_LIO:-0}" == 1 ]]; then
+if [[ "${SKIDPP_BIEVR_LIO:-0}" == 1 ]]; then
   git -C "$repo" submodule update --init --checkout exploration/thirdparty/BIEVR-LIO
 fi
 
@@ -147,21 +147,21 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   # The planner tree must be a git repository of its own. In a plain copy of it (no .git inside), `git -C "$gb"
   # apply` runs in CUTE-Planner's repository, where the patches' paths do not exist, and skips every patch without
   # a word or an error. Such a tree is not touched: either its patches were applied by hand
-  # (patch -p1 -d "$gb/ros1" < patch) and recorded in "$gb/.sspp_patches", or this stops.
+  # (patch -p1 -d "$gb/ros1" < patch) and recorded in "$gb/.skidpp_patches", or this stops.
   if [[ -d "$gb/ros1" && "$(git -C "$gb" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$gb" && pwd -P)" ]]; then
-    if [[ "$(cat "$gb/.sspp_patches" 2>/dev/null)" == "$want" ]]; then
+    if [[ "$(cat "$gb/.skidpp_patches" 2>/dev/null)" == "$want" ]]; then
       echo "gbplanner_ros: plain copy (not a git repository) with the patches recorded as applied by hand; left alone"
       cute_plain_copy=1
     else
       echo "gbplanner_ros: $gb is a plain copy, not a git repository: git apply would skip every patch silently." >&2
       echo "  Either remove the folder (CUTE-Planner's setup clones it again and the patches are applied), or apply" >&2
       echo "  CUTE-Planner/ros1/patches/gbplanner_ros.patch and patches/after_cute/*.patch by hand with" >&2
-      echo "  patch -p1 -d \"$gb/ros1\" and record it: echo $want > \"$gb/.sspp_patches\"" >&2
+      echo "  patch -p1 -d \"$gb/ros1\" and record it: echo $want > \"$gb/.skidpp_patches\"" >&2
       exit 1
     fi
   fi
   stamp=""
-  [[ -d "$gb/ros1" ]] && stamp="$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
+  [[ -d "$gb/ros1" ]] && stamp="$(git -C "$gb" rev-parse --absolute-git-dir)/skidpp_patches"
   if [[ "${cute_plain_copy:-0}" == 1 ]]; then
     :
   elif [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
@@ -223,7 +223,7 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     gb_apply "$gb_tno" "team-new-only patch"
     gb_apply "$gb_ctl" "coop target local patch"
     gb_apply "$gb_gate" "coop CBBA gate patch"
-    echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/sspp_patches"
+    echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/skidpp_patches"
   fi
 fi
 
@@ -232,9 +232,9 @@ fi
 # 5. AEDE scene meshes (campus, forest, garage, indoor, tunnel) in aede's mesh folder.
 mesh="$third/aede/src/vehicle_simulator/mesh"
 envs=(campus forest garage indoor tunnel)
-if [[ "${aede_assets:-0}" == 1 && "${SSPP_FETCH_ASSETS:-1}" == 1 ]]; then
-  if [[ -n "${SSPP_AEDE_ASSETS:-}" ]]; then
-    for env in "${envs[@]}"; do link "$SSPP_AEDE_ASSETS/$env" "$mesh/$env"; done
+if [[ "${aede_assets:-0}" == 1 && "${SKIDPP_FETCH_ASSETS:-1}" == 1 ]]; then
+  if [[ -n "${SKIDPP_AEDE_ASSETS:-}" ]]; then
+    for env in "${envs[@]}"; do link "$SKIDPP_AEDE_ASSETS/$env" "$mesh/$env"; done
   else
     missing=0
     for env in "${envs[@]}"; do [[ -d "$mesh/$env" ]] || missing=1; done
@@ -256,11 +256,11 @@ fi
 
 # 5b. The generated ANYmal C model (not in the repository), copied into skid_hardware. The source stack generates it
 #     with mesh paths package://<its hardware package>/generated/...; the copy points them at skid_hardware.
-if [[ -n "${SSPP_ANYMAL_C_GENERATED:-}" ]]; then
-  [[ -f "$SSPP_ANYMAL_C_GENERATED/anymal_c.urdf" ]] || { echo "no anymal_c.urdf in $SSPP_ANYMAL_C_GENERATED" >&2; exit 1; }
+if [[ -n "${SKIDPP_ANYMAL_C_GENERATED:-}" ]]; then
+  [[ -f "$SKIDPP_ANYMAL_C_GENERATED/anymal_c.urdf" ]] || { echo "no anymal_c.urdf in $SKIDPP_ANYMAL_C_GENERATED" >&2; exit 1; }
   gen="$expl/envs/common/ros1/skid_hardware/generated"
   [[ -L "$gen" ]] && rm "$gen"
-  rm -rf "$gen.tmp" && cp -r "$SSPP_ANYMAL_C_GENERATED" "$gen.tmp" && chmod -R u+w "$gen.tmp"
+  rm -rf "$gen.tmp" && cp -r "$SKIDPP_ANYMAL_C_GENERATED" "$gen.tmp" && chmod -R u+w "$gen.tmp"
   src_pkg="$(printf '%s%s' hex plore_hardware)"   # the source stack's package name, kept out of this tree's text
   sed -i "s#package://$src_pkg/#package://skid_hardware/#g; s#${src_pkg%_hardware}_anymal_c#skid_anymal_c#g" \
     "$gen.tmp/anymal_c.urdf"
@@ -272,25 +272,25 @@ fi
 #    packages under exploration/envs/ must not enter a catkin workspace) and no marker files in shared checkouts.
 #    SKiD-SLAM's ros1 package goes in as src/SKiD-SLAM/{ros1,core,thirdparty}: ros1/ reaches ../core and core/
 #    reaches ../thirdparty by path, so the three keep their relative places (root thirdparty/ has its CATKIN_IGNORE).
-if [[ -n "${SSPP_WS:-}" ]]; then
-  mkdir -p "$SSPP_WS/src/SKiD-SLAM" "$SSPP_WS/src/exploration"
-  for part in ros1 core thirdparty; do link "$repo/$part" "$SSPP_WS/src/SKiD-SLAM/$part"; done
+if [[ -n "${SKIDPP_WS:-}" ]]; then
+  mkdir -p "$SKIDPP_WS/src/SKiD-SLAM" "$SKIDPP_WS/src/exploration"
+  for part in ros1 core thirdparty; do link "$repo/$part" "$SKIDPP_WS/src/SKiD-SLAM/$part"; done
   for entry in "${ws_packages[@]}"; do
     name="${entry%%=*}"; src="${entry#*=}"
     [[ "$src" == /* ]] || src="$third/$src"
-    [[ -d "$src" ]] && link "$src" "$SSPP_WS/src/$name"
+    [[ -d "$src" ]] && link "$src" "$SKIDPP_WS/src/$name"
   done
   # KISS-IMU's ROS 1 node (SKID_LIO_BACKEND=kissimu). The link may point at a container-only path (/kiss).
-  [[ -n "${SSPP_KISS_IMU:-}" ]] && link "$SSPP_KISS_IMU/kiss_imu_ros1" "$SSPP_WS/src/kiss_imu_ros1"
+  [[ -n "${SKIDPP_KISS_IMU:-}" ]] && link "$SKIDPP_KISS_IMU/kiss_imu_ros1" "$SKIDPP_WS/src/kiss_imu_ros1"
   # tbai's messages, when its environment has been built (setup_tbai.sh)
-  tbai_msgs="${SSPP_TBAI_ENV:-/opt/tbai}/ws/src/tbai_ros/tbai_ros_msgs"
-  [[ -d "$tbai_msgs" ]] && link "$tbai_msgs" "$SSPP_WS/src/tbai_ros_msgs"
-  if [[ ! -d "$SSPP_WS/.catkin_tools" ]]; then
+  tbai_msgs="${SKIDPP_TBAI_ENV:-/opt/tbai}/ws/src/tbai_ros/tbai_ros_msgs"
+  [[ -d "$tbai_msgs" ]] && link "$tbai_msgs" "$SKIDPP_WS/src/tbai_ros_msgs"
+  if [[ ! -d "$SKIDPP_WS/.catkin_tools" ]]; then
     set +u; source /opt/ros/noetic/setup.bash; set -u
-    (cd "$SSPP_WS" && catkin init >/dev/null &&
+    (cd "$SKIDPP_WS" && catkin init >/dev/null &&
      catkin config --extend /opt/ros/noetic --cmake-args -DCMAKE_BUILD_TYPE=Release -DSKID_BUILD_MERGE_NODE=ON \
        -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON -DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON >/dev/null)
   fi
   # SKID_MERGE_NODE=ON: skid_slam depends on skid_msgs / skid_rf_sim for its skid_merge node (package.xml condition)
-  echo "Workspace ready: cd $SSPP_WS && SKID_MERGE_NODE=ON catkin build"
+  echo "Workspace ready: cd $SKIDPP_WS && SKID_MERGE_NODE=ON catkin build"
 fi

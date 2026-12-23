@@ -1,6 +1,6 @@
 # From the lab's earlier multi-robot exploration code (Commerge++ merge server, commergepp_rssi.py).
 # In SKiD-SLAM++ one instance runs per robot (core/tools/replay), fed only with what that robot holds or received.
-"""RSSI consistency of merge candidates (HEX_COMMERGEPP_RSSI=on): no ROS, numpy only; used by commergepp_worker.py.
+"""RSSI consistency of merge candidates (SKID_COMMERGEPP_RSSI=on): no ROS, numpy only; used by commergepp_worker.py.
 
 Every robot receives the fixed anchor.  With the radio set-up's own model (free space: level = P0 - 10 n log10 d,
 P0 the level at 1 m from the transmit power and the frequency, n = 2) a level is a distance d from the robot's
@@ -32,7 +32,7 @@ import numpy as np
 
 
 class Params:
-    sigma_db = 1.0        # how well a level is known: the uncertainty floor the RSSI gradient assumes (HEX_GRAD_NOISE_DB)
+    sigma_db = 1.0        # how well a level is known: the uncertainty floor the RSSI gradient assumes (SKID_GRAD_NOISE_DB)
     reach_m = 10.0        # two keyframes of one affinity cell are at most this far apart
     margin_m = 1.0        # lever arms antenna - sensor of both robots (2 x 0.31 m) + motion within max_age_s
     hypothesis_error_m = 2.0   # a hypothesis up to this far off is still a right one: its separation may be that wrong

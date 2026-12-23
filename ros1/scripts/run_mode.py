@@ -109,7 +109,7 @@ def exploration(args):
         fail('mode:=exploration: stop:= needs a value (simulation seconds)')
     configs = os.path.join(root, 'configs')
 
-    def is_profile(path):  # a run profile names its base condition; sspp.env is such a base, not a profile
+    def is_profile(path):  # a run profile names its base condition; skidpp.env is such a base, not a profile
         with open(path) as lines:
             return any(line.startswith('SKID_CONFIG=') for line in lines)
 
@@ -147,7 +147,7 @@ def exploration(args):
     command = ['bash', os.path.join(root, 'scripts', 'run_run13.sh'), args.config, args.stop, args.seed, args.config]
     note('exploration: profile %s, stop %s s, seed %s, rerun %s, outputs %s, ROS master port %d (shared with this '
          'roslaunch)' % (args.config, args.stop, args.seed or 'default', env.get('SKID_RERUN', 'profile default'),
-                         env.get('SKID_OUTPUTS', '/sspp_outputs'), port))
+                         env.get('SKID_OUTPUTS', '/skidpp_outputs'), port))
 
     # Own session: the run is stopped by its own cleanup (run_scene.sh's EXIT trap, which stops exactly the
     # processes carrying its SKID_SCENE_RUN_ID), never by the terminal's or roslaunch's signals directly.

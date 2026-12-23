@@ -25,7 +25,7 @@ def _package(name):
 
 SKID = _package('skid_exploration')
 pytestmark = pytest.mark.skipif(SKID is None, reason='skid_exploration is not on ROS_PACKAGE_PATH (source the workspace)')
-ROBOTS = {   # robot -> (platform, lidar_type) of the run 12 fleet (configs/sspp.env)
+ROBOTS = {   # robot -> (platform, lidar_type) of the run 12 fleet (configs/skidpp.env)
     'robot1': ('scout', 'os1'),
     'robot2': ('anymal_c', 'avia'),
     'robot3': ('drone', 'mid360'),
@@ -34,7 +34,7 @@ ENV_KEYS = ('SKID_LIO_BACKEND', 'SKID_R1_LIO_BACKEND', 'SKID_R2_LIO_BACKEND', 'S
             'SKID_DRONE_MODE', 'KISS_IMU_ROOT', 'SKID_R1_PLANNER', 'SKID_R2_PLANNER', 'SKID_R3_PLANNER', 'SKID_R2_NAV',
             'SKID_ANYMAL_CONTROLLER', 'SKID_R2_RELEVEL', 'SKID_R2_RELEVEL_TAU_S',
             # set by the exploration image (/opt/kiss_pydeps38); the launch defaults are what is tested here
-            'SKID_KISSIMU_PYTHONPATH', 'SSPP_KISS_IMU')
+            'SKID_KISSIMU_PYTHONPATH', 'SKIDPP_KISS_IMU')
 
 
 class Loaded:
@@ -186,15 +186,15 @@ def test_per_robot_mix(env, expected):
         check_backend(load(robot, env), backend)
 
 
-# The same with the run 11/12 planners (configs/sspp.env): robot1 CUTE, robot2 GBPlanner 3 + ART + tbai, the drone on
+# The same with the run 11/12 planners (configs/skidpp.env): robot1 CUTE, robot2 GBPlanner 3 + ART + tbai, the drone on
 # GBPlanner 3 in its aerial mode.
-SSPP_PLANNERS = {'SKID_R1_PLANNER': 'cute', 'SKID_R2_PLANNER': 'gbplanner', 'SKID_R2_NAV': 'art',
+SKIDPP_PLANNERS = {'SKID_R1_PLANNER': 'cute', 'SKID_R2_PLANNER': 'gbplanner', 'SKID_R2_NAV': 'art',
                  'SKID_R3_PLANNER': 'gbplanner', 'SKID_ANYMAL_CONTROLLER': 'tbai'}
 
 
 @pytest.mark.parametrize('robot,backend', [('robot1', 'fastlio'), ('robot2', 'fastlio'), ('robot3', 'kissimu')])
-def test_run12_mix_with_the_sspp_planners(robot, backend):
-    env = dict(SSPP_PLANNERS, SKID_LIO_BACKEND='fastlio', SKID_R3_LIO_BACKEND='kissimu')
+def test_run12_mix_with_the_skidpp_planners(robot, backend):
+    env = dict(SKIDPP_PLANNERS, SKID_LIO_BACKEND='fastlio', SKID_R3_LIO_BACKEND='kissimu')
     x = load(robot, env)
     check_backend(x, backend)
     if robot == 'robot3':

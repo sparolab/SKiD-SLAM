@@ -75,7 +75,7 @@ def _worker(value):
     os.environ.pop("SKID_CROSS_LEVEL_GATE", None)
     if value is not None:
         os.environ["SKID_CROSS_LEVEL_GATE"] = value
-    for k in ("HEX_COMMERGEPP_RSSI", "HEX_COMMERGEPP_GUIDED", "SKID_MEET_DIRECT", "SSPP_COMMERGEPP_CROSSES",
+    for k in ("SKID_COMMERGEPP_RSSI", "SKID_COMMERGEPP_GUIDED", "SKID_MEET_DIRECT", "SKIDPP_COMMERGEPP_CROSSES",
               "SKID_MERGE_MIN_AREA"):
         os.environ.pop(k, None)
     out = io.StringIO()

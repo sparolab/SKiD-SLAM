@@ -33,13 +33,13 @@ target_link_libraries(rssi_gradient_exploration_node rssi_gradient_policy ${catk
 # in unchanged. The two headers come from exploration/envs/common/rendezvous (taken unchanged out of the source stack's TARE
 # patch), not from a TARE tree. The real path is used: the workspace links this folder.
 get_filename_component(_this_dir "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
-set(SSPP_RENDEZVOUS_INCLUDE "${_this_dir}/../../rendezvous/include")
-if(NOT EXISTS "${SSPP_RENDEZVOUS_INCLUDE}/local_coverage_planner/rf_arrival_state.h")
-  message(FATAL_ERROR "rendezvous headers not found in ${SSPP_RENDEZVOUS_INCLUDE}")
+set(SKIDPP_RENDEZVOUS_INCLUDE "${_this_dir}/../../rendezvous/include")
+if(NOT EXISTS "${SKIDPP_RENDEZVOUS_INCLUDE}/local_coverage_planner/rf_arrival_state.h")
+  message(FATAL_ERROR "rendezvous headers not found in ${SKIDPP_RENDEZVOUS_INCLUDE}")
 endif()
 add_executable(rssi_planner_inlet_node src/rssi_planner_inlet_node.cpp)
 add_dependencies(rssi_planner_inlet_node ${catkin_EXPORTED_TARGETS})
-target_include_directories(rssi_planner_inlet_node PRIVATE "${SSPP_RENDEZVOUS_INCLUDE}")
+target_include_directories(rssi_planner_inlet_node PRIVATE "${SKIDPP_RENDEZVOUS_INCLUDE}")
 target_link_libraries(rssi_planner_inlet_node ${JSONCPP_LIBRARIES} ${catkin_LIBRARIES})
 install(TARGETS rssi_planner_inlet_node RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 

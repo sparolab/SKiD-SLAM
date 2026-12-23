@@ -1,14 +1,14 @@
 #!/bin/bash
 # One three-robot run of a scene (ROS 1 Noetic), SKiD-SLAM++.
 # Copied from the source stack (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
-# gt_logger and Rerun. Changed: the launch (sspp_campus campus_three.launch: no merge server, no coop relay, each
-# robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/sspp_ws), the outputs
-# (/sspp_outputs) and the scene (campus only). No window is ever opened: the run is headless (X display :98).
+# gt_logger and Rerun. Changed: the launch (skidpp_campus campus_three.launch: no merge server, no coop relay, each
+# robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/skidpp_ws), the outputs
+# (/skidpp_outputs) and the scene (campus only). No window is ever opened: the run is headless (X display :98).
 #
-#   SKID_CONFIG=sspp T=10000 DLIM=10000 STOP=900 exploration/scripts/run_scene.sh
+#   SKID_CONFIG=skidpp T=10000 DLIM=10000 STOP=900 exploration/scripts/run_scene.sh
 #
-# SKID_WS       catkin workspace built by exploration/scripts/setup.sh (default /sspp_ws)
-# SKID_OUTPUTS  run directories (default /sspp_outputs)
+# SKID_WS       catkin workspace built by exploration/scripts/setup.sh (default /skidpp_ws)
+# SKID_OUTPUTS  run directories (default /skidpp_outputs)
 #
 # Below: the source stack's list of options. Those of the merge server, the coop relay, HEHA, MUI-TARE, M-TARE and TARE
 # have no effect here (their nodes are not launched).
@@ -26,7 +26,7 @@
 #             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; ros1/setup.sh with
 #             SKID_RERUN_ENV), SKID_RERUN_CONNECT a viewer to stream to (default none = record only;
 #             the viewer needs the GPU), SKID_RERUN_CACHE converted
-#             meshes (default /sspp_outputs/rerun_cache)
+#             meshes (default /skidpp_outputs/rerun_cache)
 # SKID_DISPLAY   explicit X display override (:98 for headless screenshots)
 # SKID_VGL=0   render Gazebo sensors without VirtualGL
 # SKID_OS1_GPU=true  OS1 GPU ray sensor (default); Livox CSV sensors remain CPU
@@ -51,7 +51,7 @@
 #                    covariance (skid_merge log) for the later uncertainty rule
 # SKID_LIO_BACKEND=gt|fastlio|kissicp|kissimu  robot odometry (default gt: Gazebo ground truth). fastlio: FAST-LIO on the
 #             robot's LiDAR + IMU; kissicp: KISS-ICP on its LiDAR (needs kiss-icp in SKID_KISS_PYTHONPATH, default
-#             /sspp_ws/pydeps). Same topics/frames for all (skid_exploration/launch/include/lio_backend.launch).
+#             /skidpp_ws/pydeps). Same topics/frames for all (skid_exploration/launch/include/lio_backend.launch).
 #             SKID_R1_LIO_BACKEND / _R2_ / _R3_ override it per robot. kissimu: KISS-IMU online (kiss_imu_ros1 in the
 #             workspace, the KISS-IMU repository at KISS_IMU_ROOT, default /kiss, its python deps at
 #             SKID_KISSIMU_PYTHONPATH, default /kiss/.pydeps38, config configs/sim/<sensor>.yaml). A bad value or a
@@ -128,12 +128,12 @@
 #                            waypoint while its RSSI inlet guides it after its join (SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED:
 #                            until every robot has joined or it reaches the hold level), HEHA's after that (default on;
 #                            off = the behaviour before: HEHA's waypoints from the robot's join on)
-# SKID_TEAM_PLANNER=muitare  MUI-TARE baseline (re-implemented): native TARE per robot, AutoMerge-style region
+# SKID_TEAM_PLANNER=active_merge  MUI-TARE baseline (re-implemented): native TARE per robot, AutoMerge-style region
 #                            selection, active verification of an overlap before it is merged, M-TARE after the
 #                            merge. Sets SKID_MERGE_SELECTION=automerge and SKID_MTARE_COOPERATIVE=true, RSSI
-#                            guidance off. Constants: skid_muitare/config. Compare with SKID_FLEET=scouts.
+#                            guidance off. Constants: skid_active_merge/config. Compare with SKID_FLEET=scouts.
 # SKID_MERGE_SERVER=commerge|commergepp_inlier|gt  merge server (default commerge). gt: the relative poses from the
-#                            simulator, no registration (the oracle; configs/muitare_oracle.env). Not with
+#                            simulator, no registration (the oracle; configs/active_merge_oracle.env). Not with
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
 #                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
 #                            gt-oracle refusal block below)
@@ -165,18 +165,18 @@
 #                            not a candidate when the robot-to-robot RSSI and the robots' own odometry prove its
 #                            places to be farther apart than 50 m
 # SKID_ACTIVE_MERGE=off|on    MUI-TARE's active merging as a separate choice (default off; on with
-#                            SKID_TEAM_PLANNER=muitare): a registration reaches the map merger only when the overlap's
+#                            SKID_TEAM_PLANNER=active_merge): a registration reaches the map merger only when the overlap's
 #                            inner connection is strong enough; a weaker overlap is first verified by driving one robot
 #                            of the pair to it and along the other robot's key poses. Works with both selections
-#                            (commerge: the selected region stands in for the matched sequence, skid_muitare/README.md)
-# SKID_MUITARE_PREMERGE=tare|rssi|ours what a robot does before the merge while no active merging drives it (default rssi;
-#                            tare with SKID_TEAM_PLANNER=muitare). tare: native TARE without RSSI guidance (sets
+#                            (commerge: the selected region stands in for the matched sequence, skid_active_merge/README.md)
+# SKID_PREMERGE_EXPLORE=tare|rssi|ours what a robot does before the merge while no active merging drives it (default rssi;
+#                            tare with SKID_TEAM_PLANNER=active_merge). tare: native TARE without RSSI guidance (sets
 #                            SKID_RSSI_CUE_MIX=false). rssi: TARE under our RSSI-gradient rendezvous as in the
-#                            M-TARE condition; SKID_TEAM_PLANNER=muitare SKID_MUITARE_PREMERGE=rssi is "MUI-TARE + Ours"
+#                            M-TARE condition; SKID_TEAM_PLANNER=active_merge SKID_PREMERGE_EXPLORE=rssi is "MUI-TARE + Ours"
 #                            ours (with SKID_MTARE_COOPERATIVE=true and robots on gbplanner/cute): each such robot
 #                            explores with its own planner as in configs/ours.env, TARE runs beside it from the start
 #                            only to hold the map and graph M-TARE's handoff takes over (its waypoints unused), and
-#                            M-TARE plans after the merge ("MUI-TARE + Ours", configs/muitare_ours.env; tare and rssi
+#                            M-TARE plans after the merge ("MUI-TARE + Ours", configs/active_merge_ours.env; tare and rssi
 #                            = the behaviour before)
 # SKID_PLANNER=gbplanner|cute  exploration planner of every ground robot: gbplanner = GBPlanner 3,
 #                            cute = GBPlanner 3 + CUTE traversability. Each such robot explores on its own. No
@@ -197,7 +197,7 @@
 #                            guidance until its own merge holds the whole team (paths toward the anchor stay eligible,
 #                            the anchor side is exempt from the coop rules; with no such path it drives to its own anchor
 #                            estimate), holds at the hold level until then or SKID_WHOLE_TEAM_MAX_WAIT_S (default 200 s,
-#                            derivation in configs/sspp.env), keeping SKID_WHOLE_TEAM_SPACING_M (default 2.0; 0 = off)
+#                            derivation in configs/skidpp.env), keeping SKID_WHOLE_TEAM_SPACING_M (default 2.0; 0 = off)
 #                            from joined teammates, and never returns by itself (default false = the behaviour before)
 # SKID_WHOLE_TEAM_WAIT=explore|hold  with SKID_WHOLE_TEAM_RENDEZVOUS=true: how a robot held at the hold level waits,
 #                            before or after its join (default explore: nearby trips bounded by a 45 s return on the
@@ -249,8 +249,8 @@
 #                            height measured from each robot's own scans, every platform, MEASURED_GROUND_PLAN.md)
 # SKID_ART_TARE_RESET=off|on  ART on a robot that TARE drives: while ART finds no way to TARE's waypoint (UNREACHABLE),
 #                            send TARE's own reset_waypoint input, on entry and then every 10 s, so that TARE replaces a
-#                            waypoint behind an obstacle (default off = the behaviour before; on in the muitare_unknown
-#                            and muitare_oracle configs)
+#                            waypoint behind an obstacle (default off = the behaviour before; on in the active_merge_unknown
+#                            and active_merge_oracle configs)
 # SKID_ART_TARE_BLOCK=on|off  ART on a robot that TARE drives: when ART gives up on TARE's waypoint (UNREACHABLE, at the
 #                            moments of SKID_ART_TARE_RESET, whether that is on or not), add a disc of
 #                            SKID_ART_TARE_BLOCK_RADIUS_M (default 1.5) m around it to TARE's no-go boundary for the
@@ -429,7 +429,7 @@ HERE=$ROOT/scripts/scene_runs
 cd "$ROOT"
 SLOT=${SKID_SLOT:-}
 [[ ${SLOT:-0} =~ ^[0-9]+$ ]] && [ "${SLOT:-0}" -le 5000 ] || { echo 'Invalid SKID_SLOT' >&2; exit 2; }
-P=$((14611 + 10 * 10#${SLOT:-0})); LAST=${SKID_OUTPUTS:-/sspp_outputs}/LAST_RUN${SLOT:+_$SLOT}
+P=$((14611 + 10 * 10#${SLOT:-0})); LAST=${SKID_OUTPUTS:-/skidpp_outputs}/LAST_RUN${SLOT:+_$SLOT}
 # MP: the ROS master's port. The slot's own (P) unless SKID_MASTER_PORT names a caller's master.
 MP=$P
 if [ -n "${SKID_MASTER_PORT:-}" ]; then
@@ -448,8 +448,8 @@ fi
 export DISPLAY=${SKID_DISPLAY:-:98}
 # Headless only: the desktop's display (:0, :1) is never used, also not through SKID_DISPLAY.
 case "$DISPLAY" in :0|:0.*|:1|:1.*) echo "DISPLAY=$DISPLAY is a desktop: SKiD-SLAM++ runs are headless (default :98)." >&2; exit 2 ;; esac
-source /opt/ros/noetic/setup.bash; source "${SKID_WS:-/sspp_ws}/devel/setup.bash"
-OUT=${SKID_OUTPUTS:-/sspp_outputs}
+source /opt/ros/noetic/setup.bash; source "${SKID_WS:-/skidpp_ws}/devel/setup.bash"
+OUT=${SKID_OUTPUTS:-/skidpp_outputs}
 # Optional isolated experiment overlay. Without it the existing workspace and
 # binaries are unchanged; a running scene can keep using its original build.
 if [ -n "${SKID_SCENE_OVERLAY_SETUP:-}" ]; then
@@ -521,24 +521,24 @@ esac
 # One switch for the MUI-TARE condition. Set before the profile is loaded: explicit variables
 # override profiles, and the loader rejects the cooperative handoff for independent scenes.
 export SKID_MERGE_SELECTION=${SKID_MERGE_SELECTION:-commerge}
-if [ "${SKID_TEAM_PLANNER:-mtare}" = muitare ]; then
+if [ "${SKID_TEAM_PLANNER:-mtare}" = active_merge ]; then
   # The published baseline: AutoMerge-style selection, active merging, native TARE before the merge.
   export SKID_MERGE_SELECTION=automerge SKID_MTARE_COOPERATIVE=true
-  export SKID_ACTIVE_MERGE=${SKID_ACTIVE_MERGE:-on} SKID_MUITARE_PREMERGE=${SKID_MUITARE_PREMERGE:-tare}
+  export SKID_ACTIVE_MERGE=${SKID_ACTIVE_MERGE:-on} SKID_PREMERGE_EXPLORE=${SKID_PREMERGE_EXPLORE:-tare}
 fi
 # MUI-TARE's parts as separate choices; without them the M-TARE condition is unchanged.
-export SKID_ACTIVE_MERGE=${SKID_ACTIVE_MERGE:-off} SKID_MUITARE_PREMERGE=${SKID_MUITARE_PREMERGE:-rssi}
+export SKID_ACTIVE_MERGE=${SKID_ACTIVE_MERGE:-off} SKID_PREMERGE_EXPLORE=${SKID_PREMERGE_EXPLORE:-rssi}
 case "$SKID_ACTIVE_MERGE" in
   on|off) ;;
   *) echo 'SKID_ACTIVE_MERGE must be on or off.' >&2; exit 2 ;;
 esac
-case "$SKID_MUITARE_PREMERGE" in
+case "$SKID_PREMERGE_EXPLORE" in
   tare|rssi) ;;
   ours)
     if [ "${SKID_MTARE_COOPERATIVE:-false}" != true ] || [ "${SKID_TEAM_PLANNER:-mtare}" != mtare ]; then
-      echo 'SKID_MUITARE_PREMERGE=ours needs SKID_MTARE_COOPERATIVE=true and the M-TARE team planner (SKID_TEAM_PLANNER=mtare).' >&2; exit 2
+      echo 'SKID_PREMERGE_EXPLORE=ours needs SKID_MTARE_COOPERATIVE=true and the M-TARE team planner (SKID_TEAM_PLANNER=mtare).' >&2; exit 2
     fi ;;
-  *) echo 'SKID_MUITARE_PREMERGE must be tare, rssi or ours.' >&2; exit 2 ;;
+  *) echo 'SKID_PREMERGE_EXPLORE must be tare, rssi or ours.' >&2; exit 2 ;;
 esac
 case "${SKID_GB_COOP:-off}" in
   off) ;;
@@ -615,10 +615,10 @@ case "${SKID_KEYFRAME_RECORDER:-on}" in
   on|off) ;;
   *) echo 'SKID_KEYFRAME_RECORDER must be on or off.' >&2; exit 2 ;;
 esac
-if [ "${SKID_TEAM_PLANNER:-mtare}" = heha ] && { [ "$SKID_ACTIVE_MERGE" = on ] || [ "$SKID_MUITARE_PREMERGE" = tare ]; }; then
-  echo 'SKID_ACTIVE_MERGE=on and SKID_MUITARE_PREMERGE=tare are not available with SKID_TEAM_PLANNER=heha (HEHA drives its robots itself).' >&2; exit 2
+if [ "${SKID_TEAM_PLANNER:-mtare}" = heha ] && { [ "$SKID_ACTIVE_MERGE" = on ] || [ "$SKID_PREMERGE_EXPLORE" = tare ]; }; then
+  echo 'SKID_ACTIVE_MERGE=on and SKID_PREMERGE_EXPLORE=tare are not available with SKID_TEAM_PLANNER=heha (HEHA drives its robots itself).' >&2; exit 2
 fi
-if [ "$SKID_MUITARE_PREMERGE" = tare ]; then export SKID_RSSI_CUE_MIX=false; fi
+if [ "$SKID_PREMERGE_EXPLORE" = tare ]; then export SKID_RSSI_CUE_MIX=false; fi
 # One switch for the HEHA + Ours condition: the rendezvous of the M-TARE condition before the merge, the
 # team HEHA in Commerge's common frame after it (no M-TARE handoff).
 if [ "${SKID_TEAM_PLANNER:-mtare}" = heha ] && [ "${SKID_HEHA_PREMERGE:-heha}" = rssi ]; then
@@ -754,7 +754,7 @@ eval "$PROFILE_EXPORTS"
 # >>> odometry backend check (scripts/test_run_scene_bievr_backend.sh runs this block alone)
 # Odometry backend of each robot (SKID_LIO_BACKEND, per robot SKID_R<n>_LIO_BACKEND; load_scene_profile.py checked
 # the values). Resolved here and exported per robot; the backend each launched robot needs must be installed.
-lio_ws=${SKID_WS:-/sspp_ws}
+lio_ws=${SKID_WS:-/skidpp_ws}
 for i in 1 2 3; do
   k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}
   case "$b" in
@@ -786,8 +786,8 @@ for i in 1 2 3; do
       [ -f "$bpar" ] || { echo "$k=bievr: no BIEVR-LIO parameter file at SKID_BIEVR_PARAMS=$bpar." >&2; exit 2; }
       case "$bcfg$bpar" in *[[:space:]]*) echo "$k=bievr: SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS must not contain white space." >&2; exit 2 ;; esac ;;
     kissicp)
-      [ -d "${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps}/kiss_icp" ] || {
-        echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps} (setup.sh step 1b)." >&2; exit 2; } ;;
+      [ -d "${SKID_KISS_PYTHONPATH:-/skidpp_ws/pydeps}/kiss_icp" ] || {
+        echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/skidpp_ws/pydeps} (setup.sh step 1b)." >&2; exit 2; } ;;
     kissimu)
       kroot=${KISS_IMU_ROOT:-/kiss}
       [ -f "$kroot/configs/sim/$sensor.yaml" ] && [ -f "$kroot/kiss_imu_ros1/scripts/kiss_imu_node.py" ] || {
@@ -799,8 +799,8 @@ for i in 1 2 3; do
   esac
 done
 # <<< odometry backend check
-if [ "${SKID_INDEPENDENT_RSSI:-false}" = true ] && { [ "$SKID_ACTIVE_MERGE" = on ] || [ "$SKID_MUITARE_PREMERGE" = tare ]; }; then
-  echo 'SKID_ACTIVE_MERGE=on and SKID_MUITARE_PREMERGE=tare need the fleet merge pipeline: not with SKID_INDEPENDENT_RSSI=true.' >&2; exit 2
+if [ "${SKID_INDEPENDENT_RSSI:-false}" = true ] && { [ "$SKID_ACTIVE_MERGE" = on ] || [ "$SKID_PREMERGE_EXPLORE" = tare ]; }; then
+  echo 'SKID_ACTIVE_MERGE=on and SKID_PREMERGE_EXPLORE=tare need the fleet merge pipeline: not with SKID_INDEPENDENT_RSSI=true.' >&2; exit 2
 fi
 # Simulation speed cap (see the head of this file). The default applies to the measured case only.
 if [ -z "${SKID_SIM_RTF_MAX:-}" ]; then
@@ -1039,7 +1039,7 @@ printf 'DISPLAY=%s\nROS_MASTER_URI=%s\nGAZEBO_MASTER_URI=%s\nTASK_TIME_LIMIT_S=%
 VGL=(); [ "${SKID_VGL:-1}" = 1 ] && [ -x /opt/VirtualGL/bin/vglrun ] && VGL=(/opt/VirtualGL/bin/vglrun -d egl)
 
 # Detach from terminal signals; the EXIT trap tracks all child sessions by run ID.
-setsid "${VGL[@]}" roslaunch --port="$MP" sspp_campus campus_three.launch log_dir:="$RUN" \
+setsid "${VGL[@]}" roslaunch --port="$MP" skidpp_campus campus_three.launch log_dir:="$RUN" \
   task_time_limit_s:="${T:-180}" task_distance_limit_m:="${DLIM:-150}" gazebo_gui:=false \
   single_rviz:=false gazebo_seed:="$((10#$SKID_GAZEBO_SEED))" 9>&- > "$RUN/launch.log" 2>&1 &
 LAUNCH=$!

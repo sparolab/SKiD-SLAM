@@ -2,16 +2,16 @@
 # Smoke run of the logger without a simulation, inside the exploration container (no viewer: .rrd only):
 # builds skid_msgs + skid_rerun in /tmp/ws, starts a ROS master on SKID_SMOKE_PORT (14911), the synthetic publishers
 # (synth_pub.py: 30 s of simulated time) and the logger, and writes $SKID_SMOKE_OUT/smoke.rrd.
-#   SKID_SMOKE_OUT   output folder (default /sspp_outputs/skid_rerun_smoke)
+#   SKID_SMOKE_OUT   output folder (default /skidpp_outputs/skid_rerun_smoke)
 #   SKID_SMOKE_STOP  the logger's ~stop_s, s of simulated time (default 0 = the end marker on shutdown only)
-#   SKID_RERUN_PYTHON the Rerun environment's interpreter (default /sspp_outputs/rerun_env/python)
+#   SKID_RERUN_PYTHON the Rerun environment's interpreter (default /skidpp_outputs/rerun_env/python)
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PKG=$(cd "$HERE/../.." && pwd)
 ROS1=$(cd "$PKG/.." && pwd)
-OUT=${SKID_SMOKE_OUT:-/sspp_outputs/skid_rerun_smoke}
+OUT=${SKID_SMOKE_OUT:-/skidpp_outputs/skid_rerun_smoke}
 PORT=${SKID_SMOKE_PORT:-14911}
-PY=${SKID_RERUN_PYTHON:-/sspp_outputs/rerun_env/python}
+PY=${SKID_RERUN_PYTHON:-/skidpp_outputs/rerun_env/python}
 source /opt/ros/noetic/setup.bash
 mkdir -p /tmp/ws/src "$OUT"
 ln -sfn "$ROS1/skid_msgs" /tmp/ws/src/skid_msgs

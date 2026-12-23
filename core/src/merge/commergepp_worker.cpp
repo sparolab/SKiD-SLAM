@@ -44,17 +44,17 @@ CommergeppWorker::CommergeppWorker(const WorkerOptions& s, const std::vector<std
         unsetenv("PYTHONPATH");
         unsetenv("PYTHONHOME");
         // the worker's own option names (commergepp_worker.py)
-        setenv("HEX_COMMERGEPP_HOLD_REGIONS", s.hold.c_str(), 1);
-        setenv("HEX_COMMERGEPP_GUIDED", s.guided ? "on" : "off", 1);
-        setenv("HEX_COMMERGEPP_GUIDED_MAX_ERROR", std::to_string(s.guided_max_error).c_str(), 1);
-        setenv("HEX_COMMERGEPP_GUIDED_REACH_M", std::to_string(s.guided_reach_m).c_str(), 1);
-        setenv("HEX_COMMERGEPP_RSSI", s.rssi ? "on" : "off", 1);
-        setenv("HEX_COMMERGEPP_RSSI_SIGMA_DB", std::to_string(s.rssi_sigma_db).c_str(), 1);
-        setenv("HEX_COMMERGEPP_RSSI_REACH_M", std::to_string(s.rssi_reach_m).c_str(), 1);
-        setenv("HEX_COMMERGEPP_RSSI_MARGIN_M", std::to_string(s.rssi_margin_m).c_str(), 1);
-        setenv("HEX_COMMERGEPP_RSSI_FLOOR_DBM", std::to_string(s.rssi_floor_dbm).c_str(), 1);
+        setenv("SKID_COMMERGEPP_HOLD_REGIONS", s.hold.c_str(), 1);
+        setenv("SKID_COMMERGEPP_GUIDED", s.guided ? "on" : "off", 1);
+        setenv("SKID_COMMERGEPP_GUIDED_MAX_ERROR", std::to_string(s.guided_max_error).c_str(), 1);
+        setenv("SKID_COMMERGEPP_GUIDED_REACH_M", std::to_string(s.guided_reach_m).c_str(), 1);
+        setenv("SKID_COMMERGEPP_RSSI", s.rssi ? "on" : "off", 1);
+        setenv("SKID_COMMERGEPP_RSSI_SIGMA_DB", std::to_string(s.rssi_sigma_db).c_str(), 1);
+        setenv("SKID_COMMERGEPP_RSSI_REACH_M", std::to_string(s.rssi_reach_m).c_str(), 1);
+        setenv("SKID_COMMERGEPP_RSSI_MARGIN_M", std::to_string(s.rssi_margin_m).c_str(), 1);
+        setenv("SKID_COMMERGEPP_RSSI_FLOOR_DBM", std::to_string(s.rssi_floor_dbm).c_str(), 1);
         if (s.crosses)
-            setenv("SSPP_COMMERGEPP_CROSSES", "on", 1);
+            setenv("SKIDPP_COMMERGEPP_CROSSES", "on", 1);
         std::vector<std::string> args{s.python, s.worker, s.config};
         args.insert(args.end(), order.begin(), order.end());
         std::vector<char*> argv;

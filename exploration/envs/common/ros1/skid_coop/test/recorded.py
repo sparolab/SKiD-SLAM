@@ -4,7 +4,7 @@ that a replay of CoopView can be compared with what the central relay gave the p
 
   SKID_CENTRAL_COOP_RUN  folder of a recorded "ours" run with the central coop relay (GB_COOP=on, frames=merge):
                 its coop_team.jsonl, coop_known_<robot>.bin, coop_status_<robot>.jsonl
-  SSPP_M2_RUN   folder of the M2 replay of that run (per-robot merges; graph_<robot>.jsonl "frames" events)
+  SKIDPP_M2_RUN   folder of the M2 replay of that run (per-robot merges; graph_<robot>.jsonl "frames" events)
 The recordings are not part of the repository: without both variables the tests that need them are skipped.
 """
 import json
@@ -15,7 +15,7 @@ import struct
 import numpy as np
 
 CENTRAL_RUN = os.environ.get('SKID_CENTRAL_COOP_RUN', '')
-M2_RUN = os.environ.get('SSPP_M2_RUN', '')
+M2_RUN = os.environ.get('SKIDPP_M2_RUN', '')
 ROBOTS = ['robot1', 'robot2', 'robot3']
 
 

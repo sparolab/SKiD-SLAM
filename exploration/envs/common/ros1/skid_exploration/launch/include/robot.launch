@@ -42,7 +42,7 @@
        gradient-only aerial planner and all legacy defaults unchanged. -->
   <!-- SKID_MERGE_VERIFY=on (active verification of the Commerge++ merge server, skid_keyframe): the server node
        passes the planner's waypoint on as merge_verification/nominal_waypoint and replaces it while this robot
-       drives along another robot's track; the same hand-over as skid_muitare's, one stage later. Not for a
+       drives along another robot's track; the same hand-over as skid_active_merge's, one stage later. Not for a
        drone on GBPlanner 3: its adapter flies the drive itself (along the server's path, at its flight height;
        gbplanner_aerial_bridge.py), so its mux keeps reading the adapter's waypoint. -->
   <arg name="merge_verify" value="$(eval optenv('SKID_MERGE_VERIFY', 'off') == 'on' and not arg('independent_rssi') and not arg('drone_gbplanner'))"/>

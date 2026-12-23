@@ -25,7 +25,7 @@
   <arg name="gazebo_seed" default="103"/>
   <arg name="startup_hold_s" default="3"/>
   <arg name="scenario" value="campus"/>
-  <arg name="world_file" value="$(find sspp_campus)/worlds/campus_fixed_anchor_three.world"/>
+  <arg name="world_file" value="$(find skidpp_campus)/worlds/campus_fixed_anchor_three.world"/>
   <arg name="rf_config" default="$(find skid_rf_sim)/config/campus_fixed_anchor_three.yaml"/>
   <arg name="independent_rssi" value="$(eval optenv('SKID_INDEPENDENT_RSSI', 'false') == 'true')"/>
   <arg name="robot_count" value="$(eval int(optenv('SKID_ROBOT_COUNT', '3')))"/>

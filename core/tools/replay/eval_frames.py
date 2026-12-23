@@ -13,8 +13,7 @@ the base), for the drone/Scout 0.2-0.7 m off in z.
 Mounts (x, y, z of the LiDAR reference in the model frame): robot.launch sensor_offset_x / model_sensor_z,
 which match the URDFs (anymal_c.urdf.xacro: base -> base_link 0.25 0 -0.0377, base_link -> LiDAR 0 0 0.4877;
 official_scout_os1_64.urdf.xacro: base_link -> LiDAR 0 0 0.4877; drone.urdf.xacro: aerial_lidar_reference_joint
-0 0 -0.20). The platform per robot comes from the run's scene_profile_env.txt (SKID_R<n>_PLATFORM /
-HEX_R<n>_PLATFORM); --mount robotN=x,y,z overrides.
+0 0 -0.20). The platform per robot comes from the run's scene_profile_env.txt (SKID_R<n>_PLATFORM); --mount robotN=x,y,z overrides.
 
 Used by m2_summary.py and merge_eval.py; evaluation only (the replay's own placement for RSSI is unchanged)."""
 import json
@@ -57,11 +56,9 @@ def platforms(run):
     env = run_env(run)
     out = {}
     for n in (1, 2, 3, 4):
-        for prefix in ("SKID", "HEX"):
-            v = env.get("%s_R%d_PLATFORM" % (prefix, n))
-            if v:
-                out["robot%d" % n] = v
-                break
+        v = env.get("SKID_R%d_PLATFORM" % n)
+        if v:
+            out["robot%d" % n] = v
     return out
 
 
@@ -69,7 +66,7 @@ def mounts(run, overrides=None):
     plat = platforms(run)
     env = run_env(run)
     m = {r: np.array(MOUNT[p]) for r, p in plat.items() if p in MOUNT}
-    if env.get("SKID_DRONE_MODE", env.get("HEX_DRONE_MODE", "planar")) != "aerial":
+    if env.get("SKID_DRONE_MODE", "planar") != "aerial":
         m.update({r: np.array((0.0, 0.0, -0.12)) for r, p in plat.items() if p == "drone"})
     for item in overrides or []:
         r, xyz = item.split("=")

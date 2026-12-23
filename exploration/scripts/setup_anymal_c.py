@@ -6,7 +6,7 @@
 
 The output folder (exploration/envs/common/ros1/skid_hardware/generated, not in the repository; it holds the
 upstream licence as UPSTREAM_LICENSE and the checksums in PROVENANCE.json) is what the skid_hardware package
-builds against; exploration/scripts/setup.sh takes the same folder from elsewhere with SSPP_ANYMAL_C_GENERATED.
+builds against; exploration/scripts/setup.sh takes the same folder from elsewhere with SKIDPP_ANYMAL_C_GENERATED.
 Needs git, numpy and scipy (python3-numpy / python3-scipy of the image are enough) and network access to github.com.
 
 Only the description is imported, not GBPlanner/Garden or its navigation stack.

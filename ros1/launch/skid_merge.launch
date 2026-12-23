@@ -10,7 +10,7 @@
   <!-- on: Commerge++ joins as frame estimates; full (default): SKiD's PCM and frame-transform graph over every
        Commerge++ registration of this robot (rotation / translation sigmas below); off: no estimates shared -->
   <arg name="backend" default="$(optenv SKID_MERGE_BACKEND full)"/>
-  <arg name="python" default="$(optenv SKID_COMMERGEPP_PYTHON /sspp_outputs/commergepp_env/bin/python)"/>
+  <arg name="python" default="$(optenv SKID_COMMERGEPP_PYTHON /skidpp_outputs/commergepp_env/bin/python)"/>
   <arg name="worker" default="$(find skid_slam)/../core/commergepp/commergepp_worker.py"/>
   <arg name="config" default="$(find skid_slam)/../core/commergepp/commergepp_inlier.yaml"/>
   <arg name="guided" default="true"/>

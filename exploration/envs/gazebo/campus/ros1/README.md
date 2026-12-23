@@ -7,7 +7,7 @@ world (`worlds/`) and the scene launch (`launch/campus_three.launch`). Install a
 `scripts/setup.sh --env campus-ros1` prepares the sources of this environment only: its submodules (art_planner,
 aede, ugv_gazebo_sim, livox_laser_simulation, champ, champ_robots, husky, yocs_velocity_smoother, CUTE-Planner), its
 patch set (`patches/*.patch`, and on CUTE-Planner's ROS 1 GBPlanner 3 tree CUTE's own patch followed by
-`patches/after_cute/*.patch`) and the AEDE scenes. A second run changes nothing. The workspace `SSPP_WS` gets links
+`patches/after_cute/*.patch`) and the AEDE scenes. A second run changes nothing. The workspace `SKIDPP_WS` gets links
 to exactly this environment's packages:
 
 | `src/` link | Source |

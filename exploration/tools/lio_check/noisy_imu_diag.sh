@@ -3,7 +3,7 @@
 # usage: noisy_imu_diag.sh RAW_BAG DIR ; jobs = "robot seed" lines (seed none = noise-free) from $JOBS
 set -u
 T=$(cd "$(dirname "$0")" && pwd); RAW=$1; D=$2; cd "$D"
-set +u; source /opt/ros/noetic/setup.bash; source "${FASTLIO_WS:-/sspp_ws}/devel/setup.bash"; set -u
+set +u; source /opt/ros/noetic/setup.bash; source "${FASTLIO_WS:-/skidpp_ws}/devel/setup.bash"; set -u
 declare -A S=([robot1]=os1 [robot2]=avia [robot3]=mid360)
 port=15800; fail=0
 while read -r -u 3 r seed; do

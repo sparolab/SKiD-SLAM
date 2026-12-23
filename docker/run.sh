@@ -108,14 +108,14 @@ if [[ -n "$(docker ps -aq -f "name=^${name}\$")" ]]; then
   [[ -n "$(docker ps -q -f "name=^${name}\$")" ]] || run docker start "$name"
 else
   args=(-d --name "$name" --init --shm-size 2g -e TZ="${TZ:-Asia/Seoul}")
-  if [[ -n "${SKID_OUTPUTS:-}" ]]; then run mkdir -p "$SKID_OUTPUTS"; args+=(-v "$SKID_OUTPUTS:/sspp_outputs"); else args+=(-v skid-exploration-outputs:/sspp_outputs); fi
+  if [[ -n "${SKID_OUTPUTS:-}" ]]; then run mkdir -p "$SKID_OUTPUTS"; args+=(-v "$SKID_OUTPUTS:/skidpp_outputs"); else args+=(-v skid-exploration-outputs:/skidpp_outputs); fi
   [[ -n "${SKID_GPUS:-}" ]] && args+=(--gpus "$SKID_GPUS")
   run docker run "${args[@]}" "${extra[@]}" "$image"
 fi
 cat <<MSG
 Container $name is running (image $image). Inside it:
   roslaunch skid_slam run.launch mode:=exploration config:=campus
-Run directories: /sspp_outputs (${SKID_OUTPUTS:-docker volume skid-exploration-outputs}). Stop it with: docker rm -f $name
+Run directories: /skidpp_outputs (${SKID_OUTPUTS:-docker volume skid-exploration-outputs}). Stop it with: docker rm -f $name
 MSG
 # -i: an interactive shell reads ~/.bashrc, which sources the built workspace.
 if [[ -t 0 && -t 1 ]]; then run docker exec -it "$name" bash -i; else echo "Open a shell: docker exec -it $name bash"; fi

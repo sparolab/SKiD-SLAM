@@ -8,7 +8,7 @@ load_profile() {
   local file=$1 line n=0 k
   [[ -f "$file" ]] || { echo "run profile not found: $file" >&2; return 2; }
   grep -q '^SKID_CONFIG=' "$file" || {
-    echo "$file is not a run profile (no SKID_CONFIG= line; a SKID_CONFIG condition file such as sspp.env is the base of a profile, not one itself)" >&2
+    echo "$file is not a run profile (no SKID_CONFIG= line; a SKID_CONFIG condition file such as skidpp.env is the base of a profile, not one itself)" >&2
     return 2; }
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))

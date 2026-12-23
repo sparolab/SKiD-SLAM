@@ -2,7 +2,7 @@
 # The ONE Dockerfile of SKiD-SLAM++ exploration (ROS 1 Noetic). Two targets:
 #
 #   exploration (default, last stage)  everything a run needs, built in: the repository at /opt/skid-slam, its catkin
-#       workspace in /sspp_ws, KISS-IMU's Python dependencies, the tbai
+#       workspace in /skidpp_ws, KISS-IMU's Python dependencies, the tbai
 #       controller, the Commerge++ and Rerun Python environments, the ANYmal C model, the AEDE scenes.
 #       Use `docker/run.sh --exploration` (it makes the build context and builds stage by stage). By hand:
 #         git bundle create /tmp/ctx/skid-slam.bundle HEAD
@@ -15,7 +15,7 @@
 #       development with the repository mounted and the workspace built by hand (exploration/scripts/setup.sh):
 #         docker build --target base -f exploration/docker/Dockerfile.noetic -t skid-slam:exploration-base exploration/docker
 #
-# Build arguments: USERNAME/HOST_UID/HOST_GID (container user, default sspp 1000:1000), TZ, JOBS (parallel build
+# Build arguments: USERNAME/HOST_UID/HOST_GID (container user, default skidpp 1000:1000), TZ, JOBS (parallel build
 # jobs of every stage, default 4), SKID_REPO / SKID_REF (source when the context has no bundle), KISS_PYDEPS
 # (kiss_pydeps38.txt = CPU torch, default; kiss_pydeps38_cu121.txt = CUDA 12.1 torch, 4 GB more), TBAI_PRUNE
 # (0 | 1).
@@ -29,7 +29,7 @@
 # osrf/ros:noetic-desktop-full as of 2025-06-10 (ROS 1 Noetic final; apt source snapshots.ros.org/noetic/final).
 ARG BASE=osrf/ros:noetic-desktop-full@sha256:7dbfb9576d8e6d226c31e06129a82aaab8702695f38eca2116918cb9b9308797
 # The container user: global, so every stage sees the same values.
-ARG USERNAME=sspp
+ARG USERNAME=skidpp
 ARG HOST_UID=1000
 ARG HOST_GID=1000
 FROM ${BASE} AS base
@@ -107,14 +107,14 @@ RUN pip3 install --no-cache-dir --no-deps cmake==3.30.9 && cmake --version | hea
 # 4. User and workspace folder (the mounted repository keeps the host's owner, so builds run as this user).
 RUN groupadd --gid "${HOST_GID}" "${USERNAME}" \
     && useradd --uid "${HOST_UID}" --gid "${HOST_GID}" --create-home --shell /bin/bash "${USERNAME}" \
-    && install -d -o "${USERNAME}" -g "${USERNAME}" /sspp_ws /opt/tbai \
+    && install -d -o "${USERNAME}" -g "${USERNAME}" /skidpp_ws /opt/tbai \
     && ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime && echo "${TZ}" > /etc/timezone \
-    && printf '\n# SKiD-SLAM++: the workspace when it has been built, else ROS.\nif [ -f /sspp_ws/devel/setup.bash ]; then\n  . /sspp_ws/devel/setup.bash\nelse\n  . /opt/ros/noetic/setup.bash\nfi\n' \
+    && printf '\n# SKiD-SLAM++: the workspace when it has been built, else ROS.\nif [ -f /skidpp_ws/devel/setup.bash ]; then\n  . /skidpp_ws/devel/setup.bash\nelse\n  . /opt/ros/noetic/setup.bash\nfi\n' \
        >> "/home/${USERNAME}/.bashrc"
 
 ENV TZ=${TZ} QT_X11_NO_MITSHM=1 NVIDIA_DRIVER_CAPABILITIES=all
 USER ${USERNAME}
-WORKDIR /sspp_ws
+WORKDIR /skidpp_ws
 CMD ["sleep", "infinity"]
 
 # =====================================================================================================================
@@ -163,7 +163,7 @@ COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/exploration/scrip
 # Only tbai's own patches (exploration/patches/tbai, none so far): a change to another patch must not rebuild this stage.
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /tmp/skid_tbai_patches /opt/tbai_setup/patches/tbai
 # /opt/tbai: its activate.sh and workspace record this path, so it is the same in the final image.
-RUN SSPP_TBAI_ENV=/opt/tbai SSPP_TBAI_JOBS="${JOBS}" bash /opt/tbai_setup/scripts/setup_tbai.sh
+RUN SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_TBAI_JOBS="${JOBS}" bash /opt/tbai_setup/scripts/setup_tbai.sh
 # Not needed to run: the package cache (the environment's files are hard links into it, and a COPY between stages
 # would store them twice), the workspace's build tree, documentation. Kept on purpose: headers, the compilers
 # and their sysroot (the MPC generates and compiles its derivative code when it first starts).
@@ -180,10 +180,10 @@ ARG HOST_UID
 ARG HOST_GID
 ARG JOBS=4
 USER root
-RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/sspp_commergepp /opt/skid_rerun
+RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/skidpp_commergepp /opt/skid_rerun
 USER ${USERNAME}
 COPY --from=src /opt/skid-slam/core/commergepp/setup_env.sh /opt/skid-slam/core/commergepp/requirements.txt /opt/env_setup/commergepp/
-RUN SSPP_COMMERGEPP_ENV=/opt/sspp_commergepp SSPP_COMMERGEPP_JOBS="${JOBS}" bash /opt/env_setup/commergepp/setup_env.sh
+RUN SKIDPP_COMMERGEPP_ENV=/opt/skidpp_commergepp SKIDPP_COMMERGEPP_JOBS="${JOBS}" bash /opt/env_setup/commergepp/setup_env.sh
 COPY --from=src /opt/skid-slam/exploration/scripts/setup_rerun.sh /opt/skid-slam/exploration/envs/common/ros1/skid_rerun/requirements.txt /opt/env_setup/rerun/
 RUN SKID_RERUN_ENV=/opt/skid_rerun SKID_RERUN_REQUIREMENTS=/opt/env_setup/rerun/requirements.txt bash /opt/env_setup/rerun/setup_rerun.sh
 
@@ -253,7 +253,7 @@ COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/thirdparty/KISS-IMU /opt/kiss
 COPY --from=assets --chown=${HOST_UID}:${HOST_GID} /opt/aede_mesh /opt/aede_mesh
 COPY --from=tbai --chown=${HOST_UID}:${HOST_GID} /opt/tbai/ws/src/tbai_ros/tbai_ros_msgs /opt/tbai/ws/src/tbai_ros/tbai_ros_msgs
-ENV SSPP_WS=/sspp_ws SSPP_TBAI_ENV=/opt/tbai SSPP_KISS_IMU=/opt/kiss SSPP_AEDE_ASSETS=/opt/aede_mesh
+ENV SKIDPP_WS=/skidpp_ws SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_KISS_IMU=/opt/kiss SKIDPP_AEDE_ASSETS=/opt/aede_mesh
 # The ANYmal C model (generated from the pinned gbplanner_ros; checked against its recorded checksums).
 RUN cd /opt/skid-slam && python3 exploration/scripts/setup_anymal_c.py --source-root /tmp/gbplanner_anymal_c \
     && python3 exploration/scripts/setup_anymal_c.py --check && rm -rf /tmp/gbplanner_anymal_c \
@@ -262,49 +262,49 @@ RUN cd /opt/skid-slam && python3 exploration/scripts/setup_anymal_c.py --source-
 # workspace's links (they point into /opt/skid-slam, /opt/kiss and /opt/tbai) and its CMake arguments: setup.sh's
 # own plus those of the reference workspace (the intra-robot loop node, no tests/examples of third-party packages).
 RUN cd /opt/skid-slam && bash exploration/scripts/setup.sh --env campus-ros1 \
-    && cd /sspp_ws && source /opt/ros/noetic/setup.bash \
+    && cd /skidpp_ws && source /opt/ros/noetic/setup.bash \
     && catkin config --append-args --cmake-args -DBUILD_TESTING=OFF -DBTCPP_EXAMPLES=OFF -DBUILD_GTEST=OFF \
          -DODE_WITH_TESTS=OFF -DLEXY_BUILD_TESTS=OFF -DLEXY_BUILD_EXAMPLES=OFF -DLEXY_BUILD_BENCHMARKS=OFF \
          -DSKID_BUILD_INTRA_NODE=ON >/dev/null \
-    && ls -l /sspp_ws/src /sspp_ws/src/exploration
+    && ls -l /skidpp_ws/src /skidpp_ws/src/exploration
 
 # --- env: everything a run needs except the repository and its built workspace -----------------------------------------
-# For runs of a checkout that is mounted at /opt/skid-slam (see exploration/README.md): the workspace /sspp_ws holds
+# For runs of a checkout that is mounted at /opt/skid-slam (see exploration/README.md): the workspace /skidpp_ws holds
 # only links into /opt/skid-slam, so `skid-build-ws` builds whatever is mounted there.
 FROM base AS env
 ARG USERNAME
 ARG HOST_UID
 ARG HOST_GID
 COPY --from=tbai --chown=${HOST_UID}:${HOST_GID} /opt/tbai /opt/tbai
-COPY --from=pyenvs --chown=${HOST_UID}:${HOST_GID} /opt/sspp_commergepp /opt/sspp_commergepp
+COPY --from=pyenvs --chown=${HOST_UID}:${HOST_GID} /opt/skidpp_commergepp /opt/skidpp_commergepp
 COPY --from=pyenvs --chown=${HOST_UID}:${HOST_GID} /opt/skid_rerun /opt/skid_rerun
 COPY --from=kisspy --chown=${HOST_UID}:${HOST_GID} /opt/kiss_pydeps38 /opt/kiss_pydeps38
 COPY --from=bievr --chown=${HOST_UID}:${HOST_GID} /opt/bievr_lio /opt/bievr_lio
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/kiss /opt/kiss
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/aede_mesh /opt/aede_mesh
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/anymal_c_generated /opt/anymal_c_generated
-COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /sspp_ws /sspp_ws
+COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /skidpp_ws /skidpp_ws
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/exploration/docker/manifest.sh /opt/skid-slam/exploration/docker/skid-build-ws /opt/skid_env/
 USER root
 # /opt/skid-slam: where a checkout is mounted (or, in the exploration target, where the repository is).
 # /aede_mesh, /kiss: the names earlier containers mounted these parts at; checkouts that
 # were prepared there hold links to them.
-RUN install -d -o "${USERNAME}" -g "${USERNAME}" /sspp_outputs /opt/skid-slam && chown "${USERNAME}:${USERNAME}" /opt/skid_env \
+RUN install -d -o "${USERNAME}" -g "${USERNAME}" /skidpp_outputs /opt/skid-slam && chown "${USERNAME}:${USERNAME}" /opt/skid_env \
     && ln -s /opt/skid_env/skid-build-ws /usr/local/bin/skid-build-ws \
     && ln -s /opt/aede_mesh /aede_mesh && ln -s /opt/kiss /kiss && ln -s /opt/kiss_pydeps38 /opt/kiss/.pydeps38
 USER ${USERNAME}
 # Where the run scripts look (exploration/scripts/run_run13.sh, run_scene.sh; a variable that is set wins over
 # the run profile).
-ENV SSPP_WS=/sspp_ws SKID_WS=/sspp_ws SKID_OUTPUTS=/sspp_outputs \
-    SSPP_TBAI_ENV=/opt/tbai SKID_TBAI_ENV=/opt/tbai \
-    SSPP_KISS_IMU=/opt/kiss KISS_IMU_ROOT=/opt/kiss SKID_KISSIMU_PYTHONPATH=/opt/kiss_pydeps38 \
-    SKID_COMMERGEPP_PYTHON=/opt/sspp_commergepp/bin/python SKID_RERUN_PYTHON=/opt/skid_rerun/python \
-    SSPP_AEDE_ASSETS=/opt/aede_mesh SSPP_ANYMAL_C_GENERATED=/opt/anymal_c_generated
+ENV SKIDPP_WS=/skidpp_ws SKID_WS=/skidpp_ws SKID_OUTPUTS=/skidpp_outputs \
+    SKIDPP_TBAI_ENV=/opt/tbai SKID_TBAI_ENV=/opt/tbai \
+    SKIDPP_KISS_IMU=/opt/kiss KISS_IMU_ROOT=/opt/kiss SKID_KISSIMU_PYTHONPATH=/opt/kiss_pydeps38 \
+    SKID_COMMERGEPP_PYTHON=/opt/skidpp_commergepp/bin/python SKID_RERUN_PYTHON=/opt/skid_rerun/python \
+    SKIDPP_AEDE_ASSETS=/opt/aede_mesh SKIDPP_ANYMAL_C_GENERATED=/opt/anymal_c_generated
 # No GPU is needed: Gazebo renders its sensors with Mesa on the headless X display, the Livox sensors are CPU
 # rays, and KISS-IMU's torch is the CPU build (its denoiser is off unless SKID_KISSIMU_WARMSTART is set).
 RUN bash /opt/skid_env/manifest.sh > /opt/skid_env/MANIFEST.txt && grep -c . /opt/skid_env/MANIFEST.txt \
     && sed -n '/^## commits/,/^## KISS-IMU python/p' /opt/skid_env/MANIFEST.txt
-VOLUME /sspp_outputs
+VOLUME /skidpp_outputs
 WORKDIR /opt/skid-slam
 CMD ["sleep", "infinity"]
 
@@ -315,10 +315,10 @@ ARG HOST_GID
 ARG JOBS=4
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
 RUN JOBS="${JOBS}" skid-build-ws \
-    && test -x /sspp_ws/devel/lib/skid_slam/skid_slam_skidMerge && test -x /sspp_ws/devel/lib/skid_slam/skid_slam_skidIntra \
-    && test -x /sspp_ws/devel/lib/bievr_lio_ros1/process_topics \
-    && source /sspp_ws/devel/setup.bash && rospack find sspp_campus && rospack find skid_slam \
-    && rm -rf /sspp_ws/build /sspp_ws/logs && du -sh /sspp_ws /opt/skid-slam
+    && test -x /skidpp_ws/devel/lib/skid_slam/skid_slam_skidMerge && test -x /skidpp_ws/devel/lib/skid_slam/skid_slam_skidIntra \
+    && test -x /skidpp_ws/devel/lib/bievr_lio_ros1/process_topics \
+    && source /skidpp_ws/devel/setup.bash && rospack find skidpp_campus && rospack find skid_slam \
+    && rm -rf /skidpp_ws/build /skidpp_ws/logs && du -sh /skidpp_ws /opt/skid-slam
 
 # --- exploration: env + the repository at the built commit + its workspace: the image that runs by itself ------------
 # Not in it: the workspace's build tree and logs (the devel space is complete without them; changing a package
@@ -327,4 +327,4 @@ FROM env AS exploration
 ARG HOST_UID
 ARG HOST_GID
 COPY --from=ws --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
-COPY --from=ws --chown=${HOST_UID}:${HOST_GID} /sspp_ws /sspp_ws
+COPY --from=ws --chown=${HOST_UID}:${HOST_GID} /skidpp_ws /skidpp_ws

@@ -6,8 +6,8 @@
 set -uo pipefail
 kiss=${KISS_IMU_ROOT:-/opt/kiss}; kisspy=${SKID_KISSIMU_PYTHONPATH:-/opt/kiss_pydeps38}
 tbai=${SKID_TBAI_ENV:-/opt/tbai}
-cpp=${SKID_COMMERGEPP_PYTHON:-/opt/sspp_commergepp/bin/python}; rr=${SKID_RERUN_PYTHON:-/opt/skid_rerun/python}
-mesh=${SSPP_AEDE_ASSETS:-/opt/aede_mesh}; anymal=${SSPP_ANYMAL_C_GENERATED:-/opt/anymal_c_generated}
+cpp=${SKID_COMMERGEPP_PYTHON:-/opt/skidpp_commergepp/bin/python}; rr=${SKID_RERUN_PYTHON:-/opt/skid_rerun/python}
+mesh=${SKIDPP_AEDE_ASSETS:-/opt/aede_mesh}; anymal=${SKIDPP_ANYMAL_C_GENERATED:-/opt/anymal_c_generated}
 head() { git -C "$1" rev-parse HEAD 2>/dev/null || cat "$1/.skid_commit" 2>/dev/null || echo unknown; }
 pylist() { env -u PYTHONPATH -u PYTHONHOME "$1" -c 'import importlib.metadata as m
 print("python", __import__("sys").version.split()[0])

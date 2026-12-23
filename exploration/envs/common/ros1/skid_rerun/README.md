@@ -26,7 +26,7 @@ workspace's `PYTHONPATH`. The exploration image (`docker/run.sh --exploration`) 
 
 ```bash
 SKID_RERUN_ENV=/opt/skid_rerun bash exploration/scripts/setup_rerun.sh
-SKID_RERUN=true SKID_RERUN_PYTHON=/opt/skid_rerun/python SKID_CONFIG=sspp STOP=400 exploration/scripts/run_scene.sh
+SKID_RERUN=true SKID_RERUN_PYTHON=/opt/skid_rerun/python SKID_CONFIG=skidpp STOP=400 exploration/scripts/run_scene.sh
 ```
 
 | Variable | Meaning |
@@ -34,7 +34,7 @@ SKID_RERUN=true SKID_RERUN_PYTHON=/opt/skid_rerun/python SKID_CONFIG=sspp STOP=4
 | `SKID_RERUN` | `true` starts the logger with the run (default `false` = no logger) |
 | `SKID_RERUN_PYTHON` | its interpreter (default `/opt/skid_rerun/bin/python`) |
 | `SKID_RERUN_CONNECT` | also stream to this viewer, e.g. `rerun+http://127.0.0.1:9876/proxy` (default: the recording only) |
-| `SKID_RERUN_CACHE` | converted meshes (default `/sspp_outputs/rerun_cache`) |
+| `SKID_RERUN_CACHE` | converted meshes (default `/skidpp_outputs/rerun_cache`) |
 | `SKID_RERUN_SCENE_MESH` | another scene mesh for the chase views (default the AEDE mesh of the scene, none elsewhere) |
 
 Meshes: Rerun does not read COLLADA. Every mesh a URDF names is converted once with trimesh to `.glb` in
@@ -94,7 +94,7 @@ rerun-sdk (skipped without it).
 
 Smoke run without a simulation (synthetic publishers: three robots, map updates, robot1's merge state at 8, 12 and
 20 s, GBPlanner markers; writes a `.rrd`, opens no viewer), in the exploration container with the Rerun
-environment under `/sspp_outputs/rerun_env`: `test/smoke/run_smoke.sh`.
+environment under `/skidpp_outputs/rerun_env`: `test/smoke/run_smoke.sh`.
 
 ```bash
 catkin build skid_rerun --catkin-make-args run_tests && catkin_test_results build/skid_rerun   # ROS 1

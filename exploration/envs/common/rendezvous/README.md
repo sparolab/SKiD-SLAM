@@ -12,7 +12,7 @@ Tests: `test/test_rf_arrival_state.cpp` (against a verbatim copy of the logic it
 --test-dir build` (GoogleTest).
 
 Users: the planner inlet of the RSSI rendezvous for GBPlanner 3 / CUTE (`envs/common/ros1/skid_rendezvous/src/rssi_planner_inlet_node.cpp`), which includes both headers by these paths. Link the CMake target
-`sspp_rendezvous` (or add `include/`) instead of reaching into a TARE tree.
+`skidpp_rendezvous` (or add `include/`) instead of reaching into a TARE tree.
 
 Provenance:
 

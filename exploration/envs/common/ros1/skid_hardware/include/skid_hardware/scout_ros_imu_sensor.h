@@ -14,8 +14,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.*/
 
-#ifndef MULTI_ROBOT_TARE_SCOUT_ROS_IMU_SENSOR_H
-#define MULTI_ROBOT_TARE_SCOUT_ROS_IMU_SENSOR_H
+#ifndef SCOUT_ROS_IMU_SENSOR_H
+#define SCOUT_ROS_IMU_SENSOR_H
 
 #include <gazebo/common/Plugin.hh>
 #include <gazebo/common/UpdateInfo.hh>
@@ -110,4 +110,4 @@ namespace gazebo
   };
 }
 
-#endif //MULTI_ROBOT_TARE_SCOUT_ROS_IMU_SENSOR_H
+#endif //SCOUT_ROS_IMU_SENSOR_H

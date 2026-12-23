@@ -18,7 +18,7 @@ namespace merge {
 
 struct WorkerOptions
 {
-    std::string python = "/opt/sspp_commergepp/bin/python", worker, config;
+    std::string python = "/opt/skidpp_commergepp/bin/python", worker, config;
     bool guided = true, rssi = true;
     std::string hold = "10:0.5";
     double guided_max_error = 0.5, guided_reach_m = 10.0;

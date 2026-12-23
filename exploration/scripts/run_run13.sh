@@ -18,9 +18,9 @@ repo=$(dirname "$exploration")
 
 kiss_root=${KISS_IMU_ROOT:-$repo/thirdparty/KISS-IMU}
 kiss_py=${SKID_KISSIMU_PYTHONPATH:-$kiss_root/.pydeps38}
-tbai_env=${SSPP_TBAI_ENV:-${SKID_TBAI_ENV:-/tmp/tbai_env}}
-ws=${SKID_WS:-/sspp_ws}
-outputs=${SKID_OUTPUTS:-/sspp_outputs}
+tbai_env=${SKIDPP_TBAI_ENV:-${SKID_TBAI_ENV:-/tmp/tbai_env}}
+ws=${SKID_WS:-/skidpp_ws}
+outputs=${SKID_OUTPUTS:-/skidpp_outputs}
 
 # One line: what is missing, then how to get it.
 die() { echo "run13: $*" >&2; exit 2; }
@@ -45,16 +45,16 @@ sub="Setup: git submodule update --init --checkout thirdparty/KISS-IMU (in $repo
 [[ -e "$kiss_checkout/.git" || -f "$kiss_checkout/.skid_commit" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout. $sub"
 [[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null || cat "$kiss_checkout/.skid_commit" 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss. $sub"
 
-[[ -f "$ws/devel/setup.bash" ]] || die "exploration workspace is not built: $ws (SKID_WS). Setup, inside the exploration image (bash docker/run.sh --exploration): SSPP_FETCH_ASSETS=0 SSPP_WS=$ws bash $exploration/scripts/setup.sh --env campus-ros1 && (cd $ws && catkin build -j4 -p2)"
+[[ -f "$ws/devel/setup.bash" ]] || die "exploration workspace is not built: $ws (SKID_WS). Setup, inside the exploration image (bash docker/run.sh --exploration): SKIDPP_FETCH_ASSETS=0 SKIDPP_WS=$ws bash $exploration/scripts/setup.sh --env campus-ros1 && (cd $ws && catkin build -j4 -p2)"
 [[ -f "$kiss_root/configs/sim/mid360.yaml" ]] || die "missing KISS-IMU Mid-360 config: $kiss_root (KISS_IMU_ROOT). $sub"
 [[ -f "$kiss_root/kiss_imu_ros1/scripts/kiss_imu_node.py" ]] || die "missing KISS-IMU ROS wrapper: $kiss_root (KISS_IMU_ROOT). $sub"
 # These have no stand-alone setup script: the exploration image builds them (bash docker/run.sh --exploration).
 [[ -d "$kiss_py" ]] || die "missing KISS-IMU Python deps: $kiss_py. Setup: bash docker/run.sh --exploration (the image has them at /opt/kiss_pydeps38), or pip install --no-deps --target <dir> -r exploration/docker/kiss_pydeps38.txt and set SKID_KISSIMU_PYTHONPATH=<dir>"
-[[ -d "$tbai_env" ]] || die "missing TBAI environment: $tbai_env. Setup: bash docker/run.sh --exploration (the image has it at /opt/tbai), or SSPP_TBAI_ENV=$tbai_env bash $exploration/scripts/setup_tbai.sh (conda, ~9 GB, 40-60 min), then setup.sh again and rebuild the workspace"
+[[ -d "$tbai_env" ]] || die "missing TBAI environment: $tbai_env. Setup: bash docker/run.sh --exploration (the image has it at /opt/tbai), or SKIDPP_TBAI_ENV=$tbai_env bash $exploration/scripts/setup_tbai.sh (conda, ~9 GB, 40-60 min), then setup.sh again and rebuild the workspace"
 
 mkdir -p "$outputs"
-export SSPP_TBAI_ENV="$tbai_env" SKID_TBAI_ENV="$tbai_env"
-export SSPP_KISS_IMU="$kiss_root" KISS_IMU_ROOT="$kiss_root"
+export SKIDPP_TBAI_ENV="$tbai_env" SKID_TBAI_ENV="$tbai_env"
+export SKIDPP_KISS_IMU="$kiss_root" KISS_IMU_ROOT="$kiss_root"
 export SKID_KISSIMU_PYTHONPATH="$kiss_py"
 export SKID_WS="$ws" SKID_OUTPUTS="$outputs"
 # The run's settings: one profile file (configs/campus.env), shared with

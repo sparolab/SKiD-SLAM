@@ -14,7 +14,7 @@ Inside the build container (Ubuntu 20.04 / ROS Noetic):
 
 ```bash
 exploration/scripts/setup_bievr_lio.sh            # Ceres 2.2.0 (static) + bievr_lio into /opt/bievr_lio
-cd /sspp_ws && catkin build bievr_lio_ros1        # BIEVR_LIO_ROOT=<prefix> for another prefix
+cd /skidpp_ws && catkin build bievr_lio_ros1        # BIEVR_LIO_ROOT=<prefix> for another prefix
 ```
 
 Without the prefix the package is skipped (`bievr_lio_ros1: SKIPPED ...` in the CMake output), the rest of the

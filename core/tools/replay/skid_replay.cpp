@@ -59,7 +59,7 @@ namespace {
 // ------------------------------------------------------------------------------------------------ settings
 struct Settings
 {
-    std::string run, out, python = "/opt/sspp_commergepp/bin/python", worker, config;
+    std::string run, out, python = "/opt/skidpp_commergepp/bin/python", worker, config;
     std::vector<std::string> robots{"robot1", "robot2", "robot3"};
     skid_slam::link::LinkConfig link;
     bool guided = true, rssi = true;

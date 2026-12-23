@@ -2,8 +2,8 @@
 scenario: indoor
 scene_id: indoor_aede_bf0cba7_full_geometry_v1
 config_id: indoor_fixed_anchor_three_20261117_v1
-scene_path: /skid_assets/multi_robot_tare_sionna/indoor_v1/indoor.xml
-scene_metadata_path: /skid_assets/multi_robot_tare_sionna/indoor_v1/scene_metadata.json
+scene_path: /skid_assets/skid_rf_sionna/indoor_v1/indoor.xml
+scene_metadata_path: /skid_assets/skid_rf_sionna/indoor_v1/scene_metadata.json
 scene_metadata_sha256: 1ad75b6c53ab35b90c9353b2b4aa8071b1890af527eee34dc9292ddb63f31e0a
 worker_python: /root/third_party_envs/sionna_rt_2.1.0/bin/python
 backend: cuda_ad_mono_polarized
@@ -101,7 +101,7 @@ scene_bounds:
   - 3.794157028198242
   validation_margin_m: 2.0
 logging:
-  directory: /tmp/multi_robot_tare_fixed_anchor_indoor_three_sionna
+  directory: /tmp/skid_rf_fixed_anchor_indoor_three_sionna
   snapshot_jsonl: snapshots.jsonl
   observation_jsonl: observations.jsonl
   worker_jsonl: worker.jsonl

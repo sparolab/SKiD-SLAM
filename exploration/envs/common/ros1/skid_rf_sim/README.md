@@ -159,7 +159,7 @@ ros1/tools/setup/setup_sionna_rt.sh
 - Python 3.11.13: `/root/third_party_envs/python`
 - virtual environment: `/root/third_party_envs/sionna_rt_2.1.0`
 - Sionna RT 2.1.0 / Mitsuba 3.9.1 / DrJit 1.5.0
-- Garage scene: `/root/third_party_assets/multi_robot_tare_sionna/garage_v2`
+- Garage scene: `/root/third_party_assets/skid_rf_sionna/garage_v2`
 - dependency lock: `requirements-sionna-rt.lock`
 
 ROS Noetic의 system Python 3.8과 system library는 바꾸지 않는다. Sionna RT는
@@ -229,7 +229,7 @@ run_sionna_rt_acceptance.py \
 
 # 단독 observer launch(이미 Garage/Gazebo가 실행 중일 때)
 roslaunch skid_rf_sim garage_observation.launch \
-  log_dir:=/tmp/multi_robot_tare_sionna
+  log_dir:=/tmp/skid_rf_sionna
 
 # 실행 중인 Garage observer의 GT 안테나 배치를 별도 RViz에서 확인
 roslaunch skid_rf_sim garage_radio_visualization.launch
@@ -237,7 +237,7 @@ roslaunch skid_rf_sim garage_radio_visualization.launch
 # 전체 Garage stack에서 opt-in
 roslaunch skid_exploration garage.launch \
   use_global_initial_pose:=false enable_sionna_observation:=true \
-  sionna_observation_log_dir:=/tmp/multi_robot_tare_sionna
+  sionna_observation_log_dir:=/tmp/skid_rf_sionna
 ```
 
 현재 검증된 backend는 `llvm_ad_mono_polarized`다. 이 호스트의 CUDA PathSolver는

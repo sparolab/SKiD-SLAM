@@ -3,9 +3,9 @@
 # github.com/tbai-lab/tbai_ros), built outside the catkin workspace, as in the source stack (ros1/tools/setup/setup_tbai.sh).
 # tbai builds in a conda toolchain (gcc 13, pinocchio, OCS2); the system's ROS Noetic is not touched. Only two
 # processes come from this environment, its controller node and its MPC node; they talk to our ROS master. Its
-# message package tbai_ros_msgs is linked into the catkin workspace by setup.sh (SSPP_TBAI_ENV).
-#   SSPP_TBAI_ENV   where the environment goes (default /opt/tbai)
-#   SSPP_TBAI_JOBS  build jobs (default 4)
+# message package tbai_ros_msgs is linked into the catkin workspace by setup.sh (SKIDPP_TBAI_ENV).
+#   SKIDPP_TBAI_ENV   where the environment goes (default /opt/tbai)
+#   SKIDPP_TBAI_JOBS  build jobs (default 4)
 # Pinned: micromamba 2.10.0 (checksum), every conda package (tbai_env.lock next to this script, copied from the source stack:
 # tbai_ros/.conda/all-gpu-free.yaml as resolved on 2026-12-14, with empy 3.3.4: empy 4 breaks ROS message
 # generation), tbai_ros release_v3.1.0 (95896b5), tbai e97306e (the commit tbai_ros's justfile pins).
@@ -16,8 +16,8 @@ set -euo pipefail
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"  # exploration/scripts/
 lock="${scripts}/tbai_env.lock"
 patches="${scripts}/../patches/tbai"
-dir="${SSPP_TBAI_ENV:-/opt/tbai}"
-jobs="${SSPP_TBAI_JOBS:-4}"
+dir="${SKIDPP_TBAI_ENV:-/opt/tbai}"
+jobs="${SKIDPP_TBAI_JOBS:-4}"
 micromamba_version="2.10.0"
 micromamba_build="0"
 micromamba_sha256="9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b"
@@ -39,7 +39,7 @@ fi
 # Everything below runs without the caller's ROS environment: the conda prefix has its own ROS.
 run() {
   env -i HOME="${dir}/home" PATH=/usr/bin:/bin MAMBA_ROOT_PREFIX="${dir}/mamba" LANG=C.UTF-8 \
-    SSPP_TBAI_JOBS="${jobs}" bash -eo pipefail -c "$1"   # no -u: conda's activation scripts read unset variables
+    SKIDPP_TBAI_JOBS="${jobs}" bash -eo pipefail -c "$1"   # no -u: conda's activation scripts read unset variables
 }
 
 if [[ ! -f "${dir}/.environment_done" ]]; then
@@ -80,11 +80,11 @@ ACTIVATE
 if [[ ! -x "${dir}/ws/devel/lib/tbai_ros_mpc/simple_blind" || ! -x "${dir}/ws/devel/lib/tbai_ros_mpc/quadruped_mpc_node" ]]; then
   run "source '${dir}/activate.sh'; cd '${src}'; \
        nice -n 15 cmake -B'${dir}/build_tbai' -Sdependencies/tbai -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=\$CONDA_PREFIX; \
-       nice -n 15 cmake --build '${dir}/build_tbai' --parallel \${SSPP_TBAI_JOBS}; \
+       nice -n 15 cmake --build '${dir}/build_tbai' --parallel \${SKIDPP_TBAI_JOBS}; \
        nice -n 15 cmake --build '${dir}/build_tbai' --target install >/dev/null"
   run "source '${dir}/activate.sh'; cd '${dir}/ws'; [ -d .catkin_tools ] || catkin init >/dev/null; \
        catkin config --cmake-args -Wno-dev -DCMAKE_BUILD_TYPE=Release >/dev/null; \
-       nice -n 15 catkin build --no-status --no-notify -j\${SSPP_TBAI_JOBS} -p2 tbai_ros_mpc"
+       nice -n 15 catkin build --no-status --no-notify -j\${SKIDPP_TBAI_JOBS} -p2 tbai_ros_mpc"
   rm -rf "${dir}/build_tbai"
 fi
 for node in simple_blind quadruped_mpc_node; do

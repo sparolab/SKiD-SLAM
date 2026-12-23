@@ -128,9 +128,9 @@ def load_profile(scene, environment=None):
             heha_after_merge_only = (environment.get("SKID_HEHA_PREMERGE", "heha") == "rssi" and not independent)
             if "robot%d" % index in heha_robots and not heha_after_merge_only:
                 raise ValueError("robot%d is planned by HEHA (SKID_HEHA_ROBOTS) and cannot also run %s" % (index, planner))
-            # With SKID_MUITARE_PREMERGE=ours the planner drives the robot only before the merge; TARE runs beside it
+            # With SKID_PREMERGE_EXPLORE=ours the planner drives the robot only before the merge; TARE runs beside it
             # for M-TARE's handoff (include/robot.launch, premerge_shadow_tare).
-            shadow_tare = environment.get("SKID_MUITARE_PREMERGE", "") == "ours" and not independent
+            shadow_tare = environment.get("SKID_PREMERGE_EXPLORE", "") == "ours" and not independent
             for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS"):
                 if shadow_tare and flag == "SKID_MTARE_COOPERATIVE":
                     continue

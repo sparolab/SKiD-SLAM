@@ -1,6 +1,6 @@
 # From the lab's earlier multi-robot exploration code (Commerge++ merge server, commergepp_guided.py).
 # In SKiD-SLAM++ one instance runs per robot (core/tools/replay), fed only with what that robot holds or received.
-"""Guided registration for the Commerge++ merge server (HEX_COMMERGEPP_GUIDED=on): the join rule met from data the
+"""Guided registration for the Commerge++ merge server (SKID_COMMERGEPP_GUIDED=on): the join rule met from data the
 server already has, without driving.  Runs inside commergepp_worker.py (the Commerge++ environment), no ROS.
 
 Commerge++ joins a robot when join.min_clique hypotheses agree over join.min_span m; its hypotheses come from

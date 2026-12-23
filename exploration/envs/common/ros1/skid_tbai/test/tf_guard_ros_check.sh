@@ -1,6 +1,6 @@
 #!/bin/bash
 # SKID_TBAI_RESTART_TF_GUARD on a ROS master of its own (port 11399; no simulator, no tbai): run inside a container
-# with the built workspace (/sspp_ws), e.g. docker exec <container> bash <this file> [off|guard|source].
+# with the built workspace (/skidpp_ws), e.g. docker exec <container> bash <this file> [off|guard|source].
 #   1. robot2's robot_state_publisher (tf_prefix robot2) on robot2's URDF (anymal_c.urdf.xacro, controller tbai)
 #   2. a listener (as art_height_mapping) that runs throughout
 #   3. tbai's fixed transforms, started twice (start, then a restart): robot_state_publisher without a prefix on
@@ -14,7 +14,7 @@
 mode=${1:-source}
 HERE=$(cd "$(dirname "$0")" && pwd)
 source /opt/ros/noetic/setup.bash
-source /sspp_ws/devel/setup.bash
+source /skidpp_ws/devel/setup.bash
 set -u
 export ROS_MASTER_URI=http://localhost:11399 ROS_LOG_DIR=$(mktemp -d)
 roscore -p 11399 >/dev/null 2>&1 &

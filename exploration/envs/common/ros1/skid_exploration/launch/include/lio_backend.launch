@@ -75,7 +75,7 @@
   </group>
   <group if="$(eval arg('backend') == 'kissicp')" ns="lio_core">
     <node pkg="skid_exploration" type="kiss_odom.py" name="kiss_odom" output="log" required="true">
-      <env name="PYTHONPATH" value="$(optenv SKID_KISS_PYTHONPATH /sspp_ws/pydeps):$(env PYTHONPATH)"/>
+      <env name="PYTHONPATH" value="$(optenv SKID_KISS_PYTHONPATH /skidpp_ws/pydeps):$(env PYTHONPATH)"/>
       <param name="sensor" value="$(arg sensor)"/>
       <param name="cloud_topic" value="/$(arg robot)/fastlio/points"/>
       <param name="odometry_topic" value="/$(arg robot)/lio_core/odometry"/>

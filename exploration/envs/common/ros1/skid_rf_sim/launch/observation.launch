@@ -4,7 +4,7 @@
   <!-- one robot only (SKID_SOLO, campus_three.launch); empty: robot_count -->
   <arg name="solo" default=""/>
   <arg name="config" default="$(find skid_rf_sim)/config/garage.yaml"/>
-  <arg name="log_dir" default="/tmp/multi_robot_tare_sionna"/>
+  <arg name="log_dir" default="/tmp/skid_rf_sionna"/>
   <arg name="scenario" default="garage"/>
   <arg name="enable_test_controls" default="false"/>
   <arg name="propagation_model" default="$(optenv SKID_RF_MODEL distance_only)"/>

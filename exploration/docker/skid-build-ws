@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build the exploration workspace (/sspp_ws) from the repository at /opt/skid-slam: the checkout the image was
+# Build the exploration workspace (/skidpp_ws) from the repository at /opt/skid-slam: the checkout the image was
 # built from, or one mounted there. The workspace's links and CMake arguments were made when the image was built.
 #   skid-build-ws [catkin build arguments, e.g. a package name]
 #   JOBS=<n>   parallel jobs (default 4)
 # A mounted checkout must have been prepared once with `bash exploration/scripts/setup.sh --env campus-ros1`
 # (submodules, patches, scene links); this script does not change the checkout.
 set -eo pipefail
-ws=${SSPP_WS:-/sspp_ws}
+ws=${SKIDPP_WS:-/skidpp_ws}
 [ -f /opt/skid-slam/ros1/package.xml ] || { echo "skid-build-ws: no repository at /opt/skid-slam (mount a checkout there)" >&2; exit 2; }
 broken=$(find "$ws/src" -xtype l 2>/dev/null | head -5)
 [ -z "$broken" ] || { echo "skid-build-ws: workspace links without a target (run exploration/scripts/setup.sh --env campus-ros1 in the checkout):" >&2; echo "$broken" >&2; exit 2; }

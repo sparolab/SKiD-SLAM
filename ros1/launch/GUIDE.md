@@ -36,7 +36,7 @@ roslaunch skid_slam run.launch config:=majang rviz:=false \
 
 ```bash
 roslaunch skid_slam run.launch mode:=exploration config:=campus
-roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=7 output_dir:=/sspp_outputs/try1
+roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=7 output_dir:=/skidpp_outputs/try1
 ```
 
 | Argument | Default | Description (exploration) |
@@ -44,7 +44,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=
 | `config` | `majang` (pass `campus`) | Run profile [`exploration/configs/<config>.env`](../../exploration/configs): every `SKID_*` setting of the run |
 | `stop` | `1700` | Stop at this simulated time, s |
 | `seed` | empty | Gazebo seed (empty: `run_scene.sh`'s default, 103) |
-| `output_dir` | empty | Where `anchor_run_XXXXXX/` goes (empty: `$SKID_OUTPUTS`, else `/sspp_outputs`) |
+| `output_dir` | empty | Where `anchor_run_XXXXXX/` goes (empty: `$SKID_OUTPUTS`, else `/skidpp_outputs`) |
 | `rerun` | empty | `true` / `false`: record `<run directory>/skid.rrd` for the Rerun viewer (empty: the profile's setting, `true` for `campus`) |
 | `rviz` | `false` | The run is headless; `rviz:=true` prints a note and the run continues without RViz |
 | `exploration_dir` | empty | The repository's `exploration/` folder, when it is not next to this package |

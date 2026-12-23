@@ -1,7 +1,7 @@
 """The merge server's verification drive in gbplanner_aerial_bridge.py (~merge_verification, SKID_MERGE_VERIFY=on
 with the Commerge++ server): a drone that hovers in a hold is sent along a ground robot's track and comes back.
 The bridge is the real one; around it stand a flight backend that flies straight to its goal and the server's own
-path follower (common/muitare, the one commergepp_verification.py uses), stepped by a clock. Needs rospy and the
+path follower (common/active_merge, the one commergepp_verification.py uses), stepped by a clock. Needs rospy and the
 workspace's messages to import the bridge; no ROS master.
 
     python3 -m pytest -p no:cacheprovider -s test_gbplanner_aerial_bridge_verification.py   (in this folder)
@@ -19,8 +19,8 @@ pytest.importorskip('skid_aerial_navigation.msg')
 np = pytest.importorskip('numpy')
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
-sys.path.insert(0, os.path.join(HERE, *(['..'] * 4), 'common', 'muitare', 'python'))
-PathFollower = pytest.importorskip('muitare.trajectory').PathFollower
+sys.path.insert(0, os.path.join(HERE, *(['..'] * 4), 'common', 'active_merge', 'python'))
+PathFollower = pytest.importorskip('active_merge.trajectory').PathFollower
 import gbplanner_aerial_bridge as bridge  # noqa: E402
 from geometry_msgs.msg import PointStamped, PoseStamped  # noqa: E402
 from nav_msgs.msg import Path  # noqa: E402

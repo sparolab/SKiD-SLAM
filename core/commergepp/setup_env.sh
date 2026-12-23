@@ -3,14 +3,14 @@
 # ros1/tools/setup/setup_commergepp.sh: Python 3.11 by uv, everything pinned in requirements.txt (the same
 # file as the exploration framework's commergepp_requirements.txt). ROS's Python is not touched. InLiER builds its C++ core from
 # source: a C++17 compiler, CMake >= 3.15 and Eigen 3 must be there.
-#   SSPP_COMMERGEPP_ENV   where the environment goes (default /opt/sspp_commergepp)
-#   SSPP_COMMERGEPP_JOBS  jobs for InLiER's C++ core (default 4)
+#   SKIDPP_COMMERGEPP_ENV   where the environment goes (default /opt/skidpp_commergepp)
+#   SKIDPP_COMMERGEPP_JOBS  jobs for InLiER's C++ core (default 4)
 set -euo pipefail
 
 requirements="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/requirements.txt"
 uv_version="0.8.22"
 uv_sha256="741ff1f5742c5a4a25d2f829e8395355e43f7a5ae2ebc6368e9ae2df0efb69cf"
-environment_dir="${SSPP_COMMERGEPP_ENV:-/opt/sspp_commergepp}"
+environment_dir="${SKIDPP_COMMERGEPP_ENV:-/opt/skidpp_commergepp}"
 tool_dir="${environment_dir}/.uv-${uv_version}"
 python_install_dir="${environment_dir}/.python"
 archive="$(mktemp --suffix=.tar.gz)"
@@ -31,7 +31,7 @@ export UV_PYTHON_INSTALL_DIR="${python_install_dir}" UV_CACHE_DIR="${environment
 "${tool_dir}/uv" python install 3.11.13
 "${tool_dir}/uv" venv --python 3.11.13 --allow-existing "${environment_dir}"
 # ROS's Python 3.8 packages are not for this interpreter; the C++ core of InLiER with at most 4 jobs.
-env -u PYTHONPATH -u PYTHONHOME MAKEFLAGS="-j${SSPP_COMMERGEPP_JOBS:-4}" CMAKE_BUILD_PARALLEL_LEVEL="${SSPP_COMMERGEPP_JOBS:-4}" \
+env -u PYTHONPATH -u PYTHONHOME MAKEFLAGS="-j${SKIDPP_COMMERGEPP_JOBS:-4}" CMAKE_BUILD_PARALLEL_LEVEL="${SKIDPP_COMMERGEPP_JOBS:-4}" \
   "${tool_dir}/uv" pip install --python "${environment_dir}/bin/python" -r "${requirements}"
 rm -rf "${environment_dir}/.cache"
 env -u PYTHONPATH -u PYTHONHOME PYTHONDONTWRITEBYTECODE=1 "${environment_dir}/bin/python" -c \

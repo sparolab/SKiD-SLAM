@@ -5,13 +5,13 @@
 #
 # Usage, inside the run's container , started right after run_scene.sh:
 #   STOP=600 exploration/tools/lio_check/record_lio.sh            # waits for the next new LAST_RUN
-#   STOP=600 exploration/tools/lio_check/record_lio.sh /sspp_outputs/anchor_run_XXXX   # explicit run dir
+#   STOP=600 exploration/tools/lio_check/record_lio.sh /skidpp_outputs/anchor_run_XXXX   # explicit run dir
 # Env: STOP (sim s, default 600), SLOT (as run_scene.sh, default 0), OUT (default $SKID_OUTPUTS/lio_check),
 #      LIGHT=1 (odometry + GT topics only, for closed-loop runs), CORES (default 18,19), SPLIT_S (sim s per bag part, default 300; parts <run>_lio_<i>.bag, a part is
 #      final once the next part exists).
 set -u
 taskset -cp "${CORES:-18,19}" $$ >/dev/null 2>&1; renice -n 19 -p $$ >/dev/null 2>&1
-OUTS=${SKID_OUTPUTS:-/sspp_outputs}
+OUTS=${SKID_OUTPUTS:-/skidpp_outputs}
 LAST=$OUTS/LAST_RUN${SLOT:+_$SLOT}
 STOP=${STOP:-600}
 OUT=${OUT:-$OUTS/lio_check}

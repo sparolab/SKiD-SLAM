@@ -669,7 +669,7 @@ private:
         for (const auto& p : pts) s.places.push_back(p.head<2>());
         return pl.plan(s).place_way_m;
     }
-    // the way to P of the latest plan (straight x sqrt 2 when the plan has none: the street bound of sspp.env), and
+    // the way to P of the latest plan (straight x sqrt 2 when the plan has none: the street bound of skidpp.env), and
     // the point target_ahead_m along it
     double wayToP(Eigen::Vector2d* ahead) const
     {

@@ -9,7 +9,7 @@
     <param name="worker_script"
            value="$(find skid_rf_sim)/scripts/sionna_rt_worker.py"/>
     <param name="logging/directory"
-           value="/tmp/multi_robot_tare_sionna_fault_test"/>
+           value="/tmp/skid_rf_sionna_fault_test"/>
     <param name="update_hz" value="2.0"/>
   </node>
 
