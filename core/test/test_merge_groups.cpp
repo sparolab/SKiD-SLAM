@@ -81,9 +81,11 @@ protected:
     }
     void TearDown() override
     {
-        robot.clear();
+        close();
         if (!dir.empty()) std::filesystem::remove_all(dir);  // only this fixture's mkdtemp directory
     }
+    // last one first: a worker started later holds the earlier ones' pipes too (fork), so the first cannot end before
+    void close() { while (!robot.empty()) robot.pop_back(); }
     // one exact registration of robots a and b (0..): keyframe of a at world place P, b's 1 m beside it. The scripted
     // worker answers a's keyframe with it, in a and in every robot that receives that keyframe.
     // (off: b's place is wrong by that many metres)
@@ -225,7 +227,7 @@ TEST_F(MergeGroups, GatheringTwoPairsFirstPublishesAWholeTeamWithWrongFrames)
     const int mates[3][3] = {{1, 2, 3}, {2, 1, 3}, {3, 1, 2}};  // robot1's mate, then the other pair
     for (const auto& m : mates)
         for (bool other_first : {false, true}) {
-            robot.clear();
+            close();
             std::filesystem::remove_all(dir);
             SetUp();
             queue.clear();
@@ -307,7 +309,7 @@ TEST_F(MergeGroups, TheLoggedEdgesTellTheUnconnectedPairThePublishedFramesDoNot)
     join(0, 1);
     join(2, 3);
     EXPECT_EQ(robot[0]->frames().size(), 4u);
-    robot.clear();  // closes the logs
+    close();  // closes the logs
     std::ifstream f(dir + "/fusion_robot1.jsonl");
     std::string line;
     Json::Value last;
@@ -336,7 +338,7 @@ TEST_F(MergeGroups, AnUnconnectedRobotTakesItsOwnStartPoseForAnEstimate)
     //   marginal: not a measurement; but when the first two registrations with robot1 contradict each other (no fit),
     //             it is what the robot sends to the team as its estimate to robot1, without a covariance.
     const auto events = [&](const std::string& event) {
-        robot.clear();
+        close();
         std::ifstream f(dir + "/fusion_robot3.jsonl");
         std::vector<Json::Value> out;
         std::string line;
@@ -348,7 +350,7 @@ TEST_F(MergeGroups, AnUnconnectedRobotTakesItsOwnStartPoseForAnEstimate)
         }
         return out;
     };
-    robot.clear();
+    close();
     std::filesystem::remove_all(dir);
     noise = "constant";
     SetUp();
