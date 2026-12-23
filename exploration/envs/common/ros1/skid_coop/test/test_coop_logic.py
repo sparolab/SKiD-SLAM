@@ -87,6 +87,21 @@ def test_frames_periodic_and_refined():
     assert v.tick(4.0) == [] and v.joined and v.mates['robot2'].joined
 
 
+def test_four_robots_the_other_pair_joins_when_its_frames_come():
+    v = C.CoopView('robot3', ['robot1', 'robot2', 'robot4'])
+    eye, T = np.eye(4), pose(5, -2, 0, 0.4)
+    v.on_merge(['robot3', 'robot4'], [eye, T])                       # its partner only
+    assert kinds(v.tick(1.0), C.MateJoined) == [C.MateJoined('robot4', True)]
+    assert kinds(v.on_mate_self('robot1', 'robot1/map', (1, 2, 0), 0.4, 1.5), C.MatePose) == []
+    assert kinds(v.tick(1.5), C.MateJoined) == []
+    v.on_merge(['robot3', 'robot1', 'robot2', 'robot4'], [eye, T, T, T])  # the pairs registered
+    assert kinds(v.tick(2.0), C.MateJoined) == [C.MateJoined('robot1', True), C.MateJoined('robot2', True)]
+    v.on_merge(['robot3'], [eye])                                    # a merge node started again: nobody leaves
+    assert kinds(v.tick(2.5), C.MateJoined) == []
+    assert all(m.joined and np.allclose(m.own_from_mate, T) for m in v.mates.values())
+    assert len(kinds(v.on_mate_self('robot1', 'robot1/map', (1, 2, 0), 0.4, 3.0), C.MatePose)) == 1
+
+
 def test_state_in_another_anchor_frame():
     T1, T2 = pose(3, 4, 0, 0.2), pose(-1, 7, 1, -0.5)               # anchor <- robot1, anchor <- robot2
     got = C.frames_of_state('robot1', ['robot0', 'robot1', 'robot2'], [np.eye(4), T1, T2])
