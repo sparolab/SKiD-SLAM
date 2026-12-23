@@ -7,13 +7,6 @@
   <a href="https://github.com/sparolab/SKiD-SLAM"><img src="https://img.shields.io/badge/-C++-blue?logo=cplusplus" /></a>
   <a href="https://github.com/sparolab/SKiD-SLAM"><img src="https://img.shields.io/badge/ROS-Noetic-blue" /></a>
   <a href="#docker"><img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" /></a>
-  <br />
-  <img src="../assets/skidpp_demo.png" alt="Three robots exploring the campus scene (simulation)" width="80%" />
-  <p>
-    <strong>SKiD-SLAM++: Distributed Cooperative Exploration<br />
-    for Heterogeneous Multi-Robot Teams</strong>
-  </p>
-  <p>Three robots exploring the campus scene (simulation)</p>
 </div>
 
 ______________________________________________________________________
@@ -27,8 +20,6 @@ A wheeled, a legged and a flying robot start at unknown poses, find each other, 
 - :world_map: **Map fusion**: each robot's [SKiD-SLAM](../README.md) back end optimizes the robot-frame graph and keeps its own estimate of its teammates' frames.
 - :signal_strength: **Rendezvous**: before the first fusion, the signal strength (RSSI) of a fixed RF anchor guides the robots toward one place.
 - :dart: **Task allocation and exploration**: a consensus-based bundle auction (CBBA) assigns the regions of the fused map; each robot explores with GBPlanner 3 ([gbplanner_ros](https://github.com/ntnu-arl/gbplanner_ros)), with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner) traversability on the Scout and [ART Planner](https://github.com/leggedrobotics/art_planner) navigation on the ANYmal C.
-
-<p align="center"><img src="../assets/pipeline_pp.svg" alt="SKiD-SLAM++ pipeline" width="95%" /></p>
 
 Mapping on recorded LiDAR/IMU data (SKiD-SLAM) is in the [root README](../README.md). Exploration runs in Gazebo on ROS 1 Noetic.
 
@@ -85,7 +76,7 @@ Three robots explore the campus scene until 1700 s of simulated time. The run is
 
 ### Designed flow
 
-The profile `campus_flow` is `campus` with the switches of the designed cooperative flow on: release on arrival, free exploration and proximity meetings (stages 5-7 of the figure).
+The profile `campus_flow` is `campus` with the switches of the designed cooperative flow on: release on arrival, free exploration and proximity meetings (stages 5-7 in the [configuration guide](docs/GUIDE_config.md)).
 
 ```bash
 roslaunch skid_slam run.launch mode:=exploration config:=campus_flow

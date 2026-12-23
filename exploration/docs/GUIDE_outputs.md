@@ -61,10 +61,3 @@ python3 exploration/tools/explored_volume/scan_volume.py <run folder> --times 30
   `run_all.sh RAW_BAG OUT_DIR` runs the whole check).
 - When comparing the odometry in `gt_lio_diag.jsonl` with ground truth, align the two at the odometry origin first:
   each robot's odometry starts in its own frame.
-
-## The figure in the README
-
-The figure at the top of the README is one three-robot campus simulation run with the designed flow without the
-proximity meeting (release on arrival on). The paths are each robot's estimated trajectory (its own odometry) placed
-in the fused team frame, here the Scout's; the background is the simulator's scene mesh, laid under the team frame
-with one rigid transform fitted to the Scout's trajectory.
