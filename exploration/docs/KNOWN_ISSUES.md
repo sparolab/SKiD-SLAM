@@ -21,6 +21,6 @@
 - One ANYmal C per run (tbai), and `campus` is the only scene.
 - Exploration is ROS 1 only.
 - Not verified yet: the one-step `bash docker/run.sh --exploration` from a clean clone (the image was last built
-  from `exploration/docker/Dockerfile.noetic` stage by stage, at commit `34f9481`, and both run commands of the
+  from `exploration/docker/Dockerfile.noetic` stage by stage, and both run commands of the
   README were started in it); a simulation with `SKID_R2_LIO_BACKEND=bievr` in that image (the node is built and
   the launch checks pass); the GPU build of KISS-IMU's torch.
