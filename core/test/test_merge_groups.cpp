@@ -3,8 +3,10 @@
 // robot_graph_noise marginal, as the exploration runs); Commerge++ is the scripted worker, so this tests the back end's
 // bookkeeping, not registration quality. All registrations here are exact.
 //
-// These tests document PRESENT BEHAVIOUR; two of them show weaknesses that need at least four robots or a group
-// without the fleet's first robot, whose frame anchors the robot-frame graph (map_fusion.cpp gtsamFactorGraph).
+// These tests document PRESENT BEHAVIOUR. A robot publishes only frames that registrations tie to it, and has no place
+// in the first robot's frame before that (test_merge_connected.cpp). Two weaknesses are left and shown here: a group
+// that hears of no estimate with the fleet's first robot has no frames (APairWithoutTheFirstRobotGetsNoFrames), and an
+// estimate is sent only once (GroupsThatMeetLaterMissTheOldEstimates).
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -12,10 +14,8 @@
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <set>
-#include <sstream>
 
 #include <Eigen/Geometry>
 
@@ -46,7 +46,6 @@ protected:
     const std::vector<Eigen::Matrix4d> W{pose(0, 0, 0), pose(40, 10, 0.5), pose(-20, 50, -1.0), pose(30, -40, 2.0)};
     int next = 0;
     double t = 0;
-    std::string noise = "marginal";
 
     static int number(const std::string& r) { return r.back() - '1'; }
     void SetUp() override
@@ -58,7 +57,7 @@ protected:
         MergeOptions o;
         o.out_dir = dir;
         o.full = true;
-        o.robot_graph_noise = noise;
+        o.robot_graph_noise = "marginal";
         o.worker.rssi = false;
         o.worker.python = "/usr/bin/python3";
         o.worker.worker = SKID_TEST_SCRIPTED_WORKER;
@@ -88,8 +87,7 @@ protected:
     void close() { while (!robot.empty()) robot.pop_back(); }
     // one exact registration of robots a and b (0..): keyframe of a at world place P, b's 1 m beside it. The scripted
     // worker answers a's keyframe with it, in a and in every robot that receives that keyframe.
-    // (off: b's place is wrong by that many metres)
-    void registration(int a, int b, double x, double y, double off = 0)
+    void registration(int a, int b, double x, double y)
     {
         const int id = ++next;
         const Eigen::Matrix4d P = pose(x, y, 0.1 * id), Q = P * pose(1, 0, 0.2);
@@ -99,7 +97,7 @@ protected:
         e["target_robot_id"] = kFleet[a];
         e["source_robot_id"] = kFleet[b];
         e["target_keyframe_id"] = e["source_keyframe_id"] = id;
-        e["T"] = matrixJson(P.inverse() * Q * pose(off, 0, 0));
+        e["T"] = matrixJson(P.inverse() * Q);
         e["X_target"] = matrixJson(W[a].inverse() * P);
         e["X_source"] = matrixJson(W[b].inverse() * Q);
         e["guided"] = false;
@@ -167,10 +165,10 @@ TEST_F(MergeGroups, APairWithoutTheFirstRobotGetsNoFrames)
     EXPECT_TRUE(robot[3]->frames().empty());
 }
 
-TEST_F(MergeGroups, AnUnconnectedPairInLinkGetsFramesThatMeanNothing)
+TEST_F(MergeGroups, AnUnconnectedPairInLinkHoldsItsPartnerOnly)
 {
     // everyone hears everyone, but only robot1-robot2 and robot3-robot4 are registered. The estimate of the other pair
-    // enters the graph without any factor to the own group; its frames are published where the optimizer starts them
+    // is in the graph without a factor to the own group: its robots stay unknown
     join(0, 1);
     join(2, 3);
     say("two pairs, in link");
@@ -180,10 +178,10 @@ TEST_F(MergeGroups, AnUnconnectedPairInLinkGetsFramesThatMeanNothing)
     EXPECT_NEAR(error(3, 2), 0, 0.05);
     for (int a : {0, 1})
         for (int b : {2, 3}) {
-            EXPECT_GT(error(a, b), 5.0) << "a frame, metres off, for a robot nobody registered with";
-            EXPECT_GT(error(b, a), 5.0);
+            EXPECT_LT(error(a, b), 0) << "no frame for a robot nobody registered with";
+            EXPECT_LT(error(b, a), 0);
         }
-    // a registration between the groups repairs it in every robot
+    // a registration between the groups gives every robot all four
     join(1, 2);
     say("... then the groups register");
     for (int a = 0; a < 4; ++a)
@@ -219,11 +217,11 @@ TEST_F(MergeGroups, GroupsThatMeetLaterMissTheOldEstimates)
 
 // ---- the gathering: every robot hears every other, the pairs join one after another ----------------------------------
 
-TEST_F(MergeGroups, GatheringTwoPairsFirstPublishesAWholeTeamWithWrongFrames)
+TEST_F(MergeGroups, GatheringTwoPairsFirstIsNoWholeTeamUntilThePairsRegister)
 {
     // robot1 with one teammate, the other two with each other: the three ways to split four robots into two pairs.
-    // From the second pair's estimate on every robot publishes FOUR frames (the whole team, as far as the state says)
-    // and those of the other pair are wrong, until a registration between the pairs passes the PCM (its second one).
+    // Each robot publishes itself and its partner until a registration between the pairs passes the PCM (its second
+    // one); then all four at once.
     const int mates[3][3] = {{1, 2, 3}, {2, 1, 3}, {3, 1, 2}};  // robot1's mate, then the other pair
     for (const auto& m : mates)
         for (bool other_first : {false, true}) {
@@ -232,16 +230,20 @@ TEST_F(MergeGroups, GatheringTwoPairsFirstPublishesAWholeTeamWithWrongFrames)
             SetUp();
             queue.clear();
             const int a = m[0], b = m[1], c = m[2];
-            const auto wrong = [&](int x, int y) {  // x and y in different pairs
+            const auto apart = [&](int x, int y) {  // x and y in different pairs
                 return (x == 0 || x == a) != (y == 0 || y == a);
             };
             const auto window = [&](bool open, const char* when) {
                 for (int x = 0; x < 4; ++x) {
-                    EXPECT_EQ(robot[x]->frames().size(), 4u) << when;
+                    EXPECT_EQ(robot[x]->frames().size(), open ? 2u : 4u) << when;
                     for (int y = 0; y < 4; ++y) {
                         if (x == y) continue;
-                        if (open && wrong(x, y)) EXPECT_GT(error(x, y), 5.0) << when << " robot" << x + 1 << " robot" << y + 1;
-                        else EXPECT_LT(error(x, y), 0.05) << when << " robot" << x + 1 << " robot" << y + 1;
+                        if (open && apart(x, y)) {
+                            EXPECT_LT(error(x, y), 0) << when << " robot" << x + 1 << " robot" << y + 1;
+                        } else {
+                            EXPECT_GE(error(x, y), 0) << when << " robot" << x + 1 << " robot" << y + 1;
+                            EXPECT_LT(error(x, y), 0.05) << when << " robot" << x + 1 << " robot" << y + 1;
+                        }
                     }
                 }
             };
@@ -268,7 +270,7 @@ TEST_F(MergeGroups, GatheringTwoPairsFirstPublishesAWholeTeamWithWrongFrames)
         }
 }
 
-TEST_F(MergeGroups, GatheringInAChainHasNoWrongWindow)
+TEST_F(MergeGroups, GatheringInAChainAddsOneRobotAtATime)
 {
     // a pair that shares a robot with what is already joined to robot1 is right at once
     const auto known = [&](std::set<int> team) {
@@ -287,92 +289,18 @@ TEST_F(MergeGroups, GatheringInAChainHasNoWrongWindow)
     known({0, 1, 2, 3});
 }
 
-TEST_F(MergeGroups, WhenThePairsPartTheWrongFramesStay)
+TEST_F(MergeGroups, WhenThePairsPartTheyStayUnknownToEachOther)
 {
-    // both pairs joined at the gathering, then the robots leave (the wait is over) and the pairs lose each other: what
-    // robot1 holds of the other pair stays as wrong as it was, and nothing withdraws it
+    // both pairs joined at the gathering, then the robots leave (the wait is over) and the pairs lose each other: robot1
+    // never holds a frame of the other pair
     join(0, 1);
     join(2, 3);
-    const double before = error(0, 2);
-    EXPECT_GT(before, 5.0);
+    EXPECT_LT(error(0, 2), 0);
     up = kSameGroup;
     for (int i = 0; i < 100; ++i) registration(0, 1, 30 + 4 * i, 0);
     say("100 s after the pairs parted");
-    EXPECT_EQ(robot[0]->frames().size(), 4u);
-    EXPECT_GT(error(0, 2), 5.0);
-}
-
-TEST_F(MergeGroups, TheLoggedEdgesTellTheUnconnectedPairThePublishedFramesDoNot)
-{
-    // frames() (what the ROS node publishes, one row per robot) has no mark on the other pair's frames. The "frames"
-    // line of fusion_<robot>.jsonl lists the graph's edges, from which the robots not connected to its own follow.
-    join(0, 1);
-    join(2, 3);
-    EXPECT_EQ(robot[0]->frames().size(), 4u);
-    close();  // closes the logs
-    std::ifstream f(dir + "/fusion_robot1.jsonl");
-    std::string line;
-    Json::Value last;
-    while (std::getline(f, line)) {
-        std::istringstream in(line);
-        Json::Value v;
-        in >> v;
-        if (v["event"] == "frames") last = v;
-    }
-    std::set<std::string> with{"robot1"};
-    for (int k = 0; k < 4; ++k)
-        for (const auto& e : last["edges"])
-            if (with.count(e["a"].asString()) || with.count(e["b"].asString())) {
-                with.insert(e["a"].asString());
-                with.insert(e["b"].asString());
-            }
-    EXPECT_EQ(last["frames"].size(), 4u);
-    EXPECT_EQ(with, (std::set<std::string>{"robot1", "robot2"}));
-}
-
-TEST_F(MergeGroups, AnUnconnectedRobotTakesItsOwnStartPoseForAnEstimate)
-{
-    // PRESENT BEHAVIOUR (map_fusion.cpp, the end of gtsamFactorGraph): a robot whose group is not tied to robot1 still
-    // keeps its optimized place as its estimate to robot1.
-    //   constant: that place is a measurement of the next optimization: an own edge robot1-robot3 nobody registered.
-    //   marginal: not a measurement; but when the first two registrations with robot1 contradict each other (no fit),
-    //             it is what the robot sends to the team as its estimate to robot1, without a covariance.
-    const auto events = [&](const std::string& event) {
-        close();
-        std::ifstream f(dir + "/fusion_robot3.jsonl");
-        std::vector<Json::Value> out;
-        std::string line;
-        while (std::getline(f, line)) {
-            std::istringstream in(line);
-            Json::Value v;
-            in >> v;
-            if (v["event"] == event) out.push_back(v);
-        }
-        return out;
-    };
-    close();
-    std::filesystem::remove_all(dir);
-    noise = "constant";
-    SetUp();
-    join(0, 1);
-    join(2, 3);
-    for (int i = 0; i < 3; ++i) registration(2, 3, 40 + 5 * i, 10);
-    const auto frames = events("frames");
-    ASSERT_FALSE(frames.empty());
-    int invented = 0;
-    for (const auto& e : frames.back()["edges"]) invented += e["own"].asBool() && e["a"] == "robot1" && e["b"] == "robot3";
-    EXPECT_GT(invented, 0) << "constant: an own edge to robot1 without a registration";
-
-    std::filesystem::remove_all(dir);
-    noise = "marginal";
-    SetUp();
-    join(0, 1);
-    join(2, 3);
-    registration(0, 2, 0, 30);
-    registration(0, 2, 10, 30, 45);
-    int sent = 0;
-    for (const auto& e : events("estimate")) sent += e["other"] == "robot1" && !e.isMember("sigma");
-    EXPECT_GT(sent, 0) << "marginal: an estimate to robot1 that no fit made";
+    EXPECT_EQ(robot[0]->frames().size(), 2u);
+    EXPECT_LT(error(0, 2), 0);
 }
 
 }  // namespace
