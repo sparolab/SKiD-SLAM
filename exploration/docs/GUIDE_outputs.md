@@ -67,7 +67,9 @@ iteration aims at a point about 10 m along the graph's shortest path. `coop_stat
 | `status` | `ok`, `reached`, `stuck`, `no_path`, `graph_failed` (no local graph: nothing was chosen), `no_goal` |
 
 `local_nav_end` has the same goal fields and the `reason` the goal ended: `reached`, `stuck`, `replaced` (a new goal
-was set), `cbba_enabled` (the region agreement was switched on). Not checked in a run yet.
+was set), `cbba_enabled` (the region agreement was switched on) and, with `SKID_COOP_REASSIGN_CLEAR=on`,
+`new_assignment` or `target_withdrawn`. After a goal ended that way one `no_goal` iteration follows before the
+planner chooses anew. Checked with the planner node alone on a synthetic map, not in a simulation yet.
 
 ## Evaluation tools
 
