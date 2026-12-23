@@ -7,7 +7,7 @@
                                   SIGTERM / SIGHUP are forwarded to it and its cleanup is awaited.
 
 Standard library only (no rospy, no exploration package): a mapping-only build of skid_slam needs nothing else.
-The exploration stack itself (its catkin workspace, KISS-IMU, Holistic Fusion, tbai) is looked for at run time,
+The exploration stack itself (its catkin workspace, KISS-IMU, tbai) is looked for at run time,
 and a missing part is reported in one line with its setup command.
 """
 import argparse
@@ -93,7 +93,7 @@ def master_port():
                 raise OSError('another master answers on 127.0.0.1:%d' % port)
     except (OSError, xmlrpc.client.Error, IndexError) as exc:
         fail('mode:=exploration: the ROS master (%s) must run on this machine and answer on 127.0.0.1:%d (%s). '
-             'Exploration runs on one machine, inside the sspp-explore:noetic image.' % (uri, port, exc))
+             'Exploration runs on one machine, inside the skid-slam:exploration image.' % (uri, port, exc))
     return port
 
 

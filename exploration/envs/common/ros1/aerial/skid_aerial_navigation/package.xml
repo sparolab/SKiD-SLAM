@@ -2,7 +2,7 @@
 <package format="2">
   <name>skid_aerial_navigation</name><version>0.1.0</version>
   <description>Sensor-observed aerial feasibility and FUEL flight backend for TARE.</description>
-  <maintainer email="maintainer@example.com">the source stack maintainers</maintainer>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
   <license>GPL-3.0-or-later</license>
   <buildtool_depend>catkin</buildtool_depend>
   <build_depend>message_generation</build_depend>

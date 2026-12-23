@@ -433,13 +433,13 @@ class GoalCommit:
     """SKID_ANYMAL_NAV_FIX (F1): with ART navigation the waypoint is the end of PCI's path, and PCI plans again as soon
     as the robot is within its path_end_dist_thr (1.0 m) of that end. A path shorter than that is finished the moment
     it arrives, so new ends came every 0.2 to 2 s, often behind the robot: it turned 6 to 9 s in place to face one, walked
-    a few tenths of a metre and got the next (runs 9H8WLh 35-80 s, 0V4GS3 38-75 s; outputs/night_20261218/
-    ANYMAL_OSC_STALL.md). Here a goal, once sent, is kept until ART is done with it:
+    a few tenths of a metre and got the next (seen in two runs).
+    Here a goal, once sent, is kept until ART is done with it:
       - reached: the robot within reach_m of it (ART's own reach_m, 0.35 m) or ART reports REACHED for it;
       - refused: ART reports it UNREACHABLE (art_unreachable);
       - overdue: deadline = L / speed + turn / turn_rate + extra_s after it was taken: L the path still to walk, turn the
         angle between the heading and the goal, speed and turn_rate the robot's achieved ones (ANYmal C: 0.232 m/s,
-        0.299 rad/s, GT over 43 Campus runs, outputs/turn_cost/achieved_turn.txt), extra_s ART's stuck_s (10 s, its
+        0.299 rad/s, GT over 43 Campus runs), extra_s ART's stuck_s (10 s, its
         time without progress);
     and newer path ends that arrive meanwhile are held back (the newest is sent after). A new end within same_m
     (ART's goal_change_m, 0.3 m) of the kept goal is the same goal and is sent as it is. Something else that drives

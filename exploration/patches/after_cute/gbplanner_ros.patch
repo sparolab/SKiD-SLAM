@@ -670,7 +670,7 @@ index 5187915..f8c8934 100644
 +  std::vector<CoopRoundGain> coop_round_gains_;
 +  // Turn cost of a local path (turn_cost.h): heading mode (aerial: free; ground: reversible while the robot's
 +  // pathFollower/twoWayDrive is true, else face), achieved travel speed and in-place turn rate
-+  // (PlanningParams/turn_cost_speed, turn_cost_yaw_rate; outputs/turn_cost/achieved_turn.txt).
++  // (PlanningParams/turn_cost_speed, turn_cost_yaw_rate).
 +  turn_cost::HeadingMode turn_mode_ = turn_cost::HeadingMode::kFace;
 +  double turn_speed_ = 0.0, turn_rate_ = 0.0;
 +  // Logging only (event "round"): why samples of the last local graph were rejected.
@@ -3337,7 +3337,7 @@ index 0000000..8839146
 +
 +namespace {
 +using P = std::array<double, 3>;
-+// ANYmal C, outputs/turn_cost/achieved_turn.txt: travel speed 0.232 m/s, in-place turn rate 0.299 rad/s.
++// ANYmal C, measured: travel speed 0.232 m/s, in-place turn rate 0.299 rad/s.
 +constexpr double kV = 0.232, kW = 0.299;
 +constexpr double kDeg = M_PI / 180;
 +}  // namespace

@@ -1,5 +1,5 @@
-// InLiER's ground height measured from the robot's own scans (inlier/ground_plane measured, SKID_INLIER_GROUND=measured;
-// outputs/night_20261218/MEASURED_GROUND_PLAN.md). No ROS: the adapter and the offline re-encoding of a keyframe dump
+// InLiER's ground height measured from the robot's own scans (inlier/ground_plane measured, SKID_INLIER_GROUND=measured).
+// No ROS: the adapter and the offline re-encoding of a keyframe dump
 // (core/tools/replay kfdump_reground) share it.
 //
 // Why: InLiER's keypoints are centroids in 2 m height slices counted from each robot's own ground plane, so an

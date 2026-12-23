@@ -6,7 +6,7 @@ set -u
 RAW=$1; OUT=$2; IMUF=${3:-}; [ -n "$IMUF" ] || IMUF='/{r}/imu/data'
 T=$(cd "$(dirname "$0")" && pwd)
 set +u; source /opt/ros/noetic/setup.bash; set -u
-export PYTHONPATH=${KISS_PY:-/sspp_outputs/lio_check_20261217/build/py}:${PYTHONPATH:-}
+export PYTHONPATH=${KISS_PY:+$KISS_PY:}${PYTHONPATH:-}   # KISS_PY: folder with the kiss_icp Python package, when it is not installed
 mkdir -p "$OUT"; cd "$OUT"
 python3 "$T/imu_check.py" "$RAW" --out . --imu-topic-fmt "$IMUF" > imu_check.log 2>&1 &
 declare -A S=([robot1]=os1 [robot2]=avia [robot3]=mid360) PORT=([robot1]=15711 [robot2]=15721 [robot3]=15731)

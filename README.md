@@ -55,7 +55,7 @@ bash docker/run.sh --exploration   # exploration: builds skid-slam:exploration, 
 
 Mapping never downloads or builds anything of exploration. A plain `git submodule update --init` (what
 `docker/run.sh` and the from-source steps do) fetches the five mapping submodules only; the ten that exploration
-needs (the Gazebo fleet, planners, KISS-IMU, Holistic Fusion) are marked `update = none` in `.gitmodules` and are
+needs (the Gazebo fleet, planners, KISS-IMU) are marked `update = none` in `.gitmodules` and are
 fetched only with `--checkout` by the exploration setup. `exploration/` carries a `CATKIN_IGNORE`, so a catkin
 workspace that holds this repository builds `skid_slam` alone, and the mapping image's build context leaves the
 folder out.

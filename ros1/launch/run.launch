@@ -1,7 +1,7 @@
 <launch>
     <!-- One entry point:
            mode:=mapping      (default) SKiD-SLAM on three robots' LiDAR/IMU topics, e.g. a bag
-           mode:=exploration  SKiD-SLAM++ exploration in Gazebo (ROS 1, inside the sspp-explore:noetic image);
+           mode:=exploration  SKiD-SLAM++ exploration in Gazebo (ROS 1, inside the skid-slam:exploration image);
                               args: config (run profile exploration/configs/<config>.env, e.g. campus), stop, seed,
                               output_dir, rerun, rviz. Everything else is in the profile. See launch/GUIDE.md. -->
     <arg name="mode" default="mapping"/>

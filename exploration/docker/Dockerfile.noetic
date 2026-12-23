@@ -11,9 +11,9 @@
 #   env  the same without the repository and its built workspace, for runs of a checkout mounted at
 #       /opt/skid-slam (a behaviour branch under work): `docker run -v <checkout>:/opt/skid-slam ...`, then
 #       `skid-build-ws` inside. /opt/skid_env/MANIFEST.txt lists what the environment is made of.
-#   base  Gazebo and the fleet's build dependencies only (the image called sspp-explore:noetic so far), for
+#   base  Gazebo and the fleet's build dependencies only, for
 #       development with the repository mounted and the workspace built by hand (exploration/scripts/setup.sh):
-#         docker build --target base -f exploration/docker/Dockerfile.noetic -t sspp-explore:noetic exploration/docker
+#         docker build --target base -f exploration/docker/Dockerfile.noetic -t skid-slam:exploration-base exploration/docker
 #
 # Build arguments: USERNAME/HOST_UID/HOST_GID (container user, default sspp 1000:1000), TZ, JOBS (parallel build
 # jobs of every stage, default 4), SKID_REPO / SKID_REF (source when the context has no bundle), KISS_PYDEPS

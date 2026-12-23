@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke run of the logger without a simulation, inside a sspp-explore:noetic container (no viewer: .rrd only):
+# Smoke run of the logger without a simulation, inside the exploration container (no viewer: .rrd only):
 # builds skid_msgs + skid_rerun in /tmp/ws, starts a ROS master on SKID_SMOKE_PORT (14911), the synthetic publishers
 # (synth_pub.py: 30 s of simulated time) and the logger, and writes $SKID_SMOKE_OUT/smoke.rrd.
 #   SKID_SMOKE_OUT   output folder (default /sspp_outputs/skid_rerun_smoke)

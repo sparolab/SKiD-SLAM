@@ -25,7 +25,7 @@ cd SKiD-SLAM
 git submodule update --init
 ```
 
-Check that `thirdparty/SOLiD`, `thirdparty/KISS-Matcher` and `thirdparty/small_gicp` are not empty. Use a plain `--init`, not `--recursive`: SOLiD has optional nested submodules that are not needed. The submodules under `exploration/thirdparty/`, `thirdparty/KISS-IMU` and `thirdparty/holistic_fusion` stay empty on purpose (`update = none`): they belong to the exploration mode (`bash docker/run.sh --exploration`) and mapping never needs them; do not fetch them.
+Check that `thirdparty/SOLiD`, `thirdparty/KISS-Matcher` and `thirdparty/small_gicp` are not empty. Use a plain `--init`, not `--recursive`: SOLiD has optional nested submodules that are not needed. The submodules under `exploration/thirdparty/` and `thirdparty/KISS-IMU` stay empty on purpose (`update = none`): they belong to the exploration mode (`bash docker/run.sh --exploration`) and mapping never needs them; do not fetch them.
 
 Layout: `core/` holds the ROS-independent fusion library, and `ros1/` and `ros2/` hold the two packages (both named `skid_slam`). `thirdparty/` holds the git submodules.
 

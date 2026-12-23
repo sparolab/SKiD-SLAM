@@ -45,7 +45,7 @@ sub="Setup: git submodule update --init --checkout thirdparty/KISS-IMU (in $repo
 [[ -e "$kiss_checkout/.git" || -f "$kiss_checkout/.skid_commit" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout. $sub"
 [[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null || cat "$kiss_checkout/.skid_commit" 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss. $sub"
 
-[[ -f "$ws/devel/setup.bash" ]] || die "exploration workspace is not built: $ws (SKID_WS). Setup, inside the sspp-explore:noetic image: SSPP_FETCH_ASSETS=0 SSPP_WS=$ws bash $exploration/scripts/setup.sh --env campus-ros1 && (cd $ws && catkin build -j4 -p2)"
+[[ -f "$ws/devel/setup.bash" ]] || die "exploration workspace is not built: $ws (SKID_WS). Setup, inside the exploration image (bash docker/run.sh --exploration): SSPP_FETCH_ASSETS=0 SSPP_WS=$ws bash $exploration/scripts/setup.sh --env campus-ros1 && (cd $ws && catkin build -j4 -p2)"
 [[ -f "$kiss_root/configs/sim/mid360.yaml" ]] || die "missing KISS-IMU Mid-360 config: $kiss_root (KISS_IMU_ROOT). $sub"
 [[ -f "$kiss_root/kiss_imu_ros1/scripts/kiss_imu_node.py" ]] || die "missing KISS-IMU ROS wrapper: $kiss_root (KISS_IMU_ROOT). $sub"
 # These have no stand-alone setup script: the exploration image builds them (bash docker/run.sh --exploration).

@@ -105,8 +105,8 @@ class CommandGate:
 # no prefix changes: tbai publishes base_link -> <robot>/velodyne, beside the robot's own robot_state_publisher's
 # <robot>/base_link -> <robot>/velodyne. tf2 keeps one parent per static child, the one received last, and /tf_static
 # is latched per publisher: a restarted tbai delivers its message to every listener at connection, after the robot's
-# own, and <robot>/velodyne leaves the robot's tree in every running listener (GY0ilI: art_height_mapping, 624-900 s,
-# "not part of the same tree"; reproduced offline, outputs/handoff_parts/anymalfix.md).
+# own, and <robot>/velodyne leaves the robot's tree in every running listener (seen in a run: art_height_mapping, 624-900 s,
+# "not part of the same tree"; reproduced offline).
 # The fix at the source: tbai gets the URDF with absolute link names made plain (tbai_urdf: "/robot2/velodyne" ->
 # "robot2_velodyne"), so its unprefixed fixed transforms name none of the robot's frames (smoke12, run 12: the two
 # parents of robot2/velodyne are on /tf_static from the start, so even a listener started later may lose the link).

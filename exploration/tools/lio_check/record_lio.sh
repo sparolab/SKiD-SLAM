@@ -1,12 +1,12 @@
 #!/bin/bash
-# Records raw LiDAR + IMU + GT of all three robots for the offline LIO check (lio_check_20261217).
+# Records raw LiDAR + IMU + GT of all three robots for the offline LIO check.
 # Read-only on the run: it only adds one subscriber per topic (every recorded topic already has a subscriber in the
 # stack, so no lazy publisher changes state). Runs at nice 19 on cores 18-19, stops itself at STOP.
 #
-# Usage, inside the run's container (sspp-explore-dev), started right after run_scene.sh:
-#   STOP=600 /sspp_outputs/lio_check_20261217/record_lio.sh            # waits for the next new LAST_RUN
-#   STOP=600 /sspp_outputs/lio_check_20261217/record_lio.sh /sspp_outputs/anchor_run_XXXX   # explicit run dir
-# Env: STOP (sim s, default 600), SLOT (as run_scene.sh, default 0), OUT (default /sspp_outputs/lio_check_20261217),
+# Usage, inside the run's container , started right after run_scene.sh:
+#   STOP=600 exploration/tools/lio_check/record_lio.sh            # waits for the next new LAST_RUN
+#   STOP=600 exploration/tools/lio_check/record_lio.sh /sspp_outputs/anchor_run_XXXX   # explicit run dir
+# Env: STOP (sim s, default 600), SLOT (as run_scene.sh, default 0), OUT (default $SKID_OUTPUTS/lio_check),
 #      LIGHT=1 (odometry + GT topics only, for closed-loop runs), CORES (default 18,19), SPLIT_S (sim s per bag part, default 300; parts <run>_lio_<i>.bag, a part is
 #      final once the next part exists).
 set -u
@@ -14,7 +14,7 @@ taskset -cp "${CORES:-18,19}" $$ >/dev/null 2>&1; renice -n 19 -p $$ >/dev/null 
 OUTS=${SKID_OUTPUTS:-/sspp_outputs}
 LAST=$OUTS/LAST_RUN${SLOT:+_$SLOT}
 STOP=${STOP:-600}
-OUT=${OUT:-$OUTS/lio_check_20261217}
+OUT=${OUT:-$OUTS/lio_check}
 CORES=${CORES:-18,19}
 SPLIT_S=${SPLIT_S:-300}
 RUN=${1:-}

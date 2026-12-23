@@ -90,14 +90,15 @@ if [[ $rebuild == 1 ]] || ! have_image "$image"; then
     # The source of the image: this checkout's HEAD, as a git bundle (works for unpushed commits and worktrees).
     run git -C "$repo" bundle create "$ctx/skid-slam.bundle" HEAD
     builder=(); [[ -n "${SKID_BUILDER:-}" ]] && builder=(--builder "$SKID_BUILDER")
+    pydeps=(); [[ -n "${SKID_KISS_PYDEPS:-}" ]] && pydeps=(--build-arg "KISS_PYDEPS=$SKID_KISS_PYDEPS")
     # Stage by stage, so that at most SKID_JOBS build jobs run at a time (BuildKit would build the stages in
     # parallel). Each stage stays in the build cache; the last line builds the image from them.
     for target in src tbai pyenvs kisspy assets wsprep env ws; do
       run docker buildx build "${builder[@]}" -f "$repo/exploration/docker/Dockerfile.noetic" --target "$target" \
-        --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" "$ctx"
+        --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" "${pydeps[@]}" "$ctx"
     done
     run docker buildx build "${builder[@]}" -f "$repo/exploration/docker/Dockerfile.noetic" --target exploration \
-      --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" --load -t "$image" "$ctx"
+      --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" "${pydeps[@]}" --load -t "$image" "$ctx"
     run rm -rf "$ctx"
   fi
 fi

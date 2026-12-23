@@ -83,7 +83,7 @@
 #             exit 2. The cleanup is unchanged: it stops only processes carrying this run's SKID_SCENE_RUN_ID, never
 #             the caller's master, rosout or viewers.
 # SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
-#             single-robot comparisons before any merge (outputs/turn_cost/README.md). Default: the whole fleet
+#             single-robot comparisons before any merge. Default: the whole fleet
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
 # SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
 # SKID_REFERENCE_SCENE=large_mine|campus  copy that scene's experimental settings; small_maze defaults to large_mine
@@ -142,7 +142,7 @@
 #                            last 20 m of the source robot's own keyframes replace Commerge's region selection for
 #                            that pair, once per meeting (re-armed after 2 m); registration (InLiER), the guided dense
 #                            check, PCM and the join rule as before. Needs the guided checks (skid_merge guided:=true).
-#                            Default off = the behaviour before. outputs/night_20261218/drone_gap/MEET_DIRECT.md
+#                            Default off = the behaviour before.
 # SKID_MATE_ARRIVAL_LEVEL=on|off  SKiD-SLAM++ skid_merge: a teammate's arrival message (skid/mate_anchor_level, the
 #                            waits of rssi_planner_inlet) carries the level the teammate's own arrival rule read (a
 #                            drone's at the reference antenna height) instead of its measured level; SKID_MEET_DIRECT=on
@@ -154,7 +154,7 @@
 #                            hypothesis whose robot-frame transform tilts more than 1 deg (the map frames are
 #                            gravity-level, so a true one turns only about the vertical) is dropped before Commerge++'s
 #                            pool and the SKiD back end's PCM ("level_rejected" event). Default off = the behaviour
-#                            before. Run 11 drone dz 0.35 m: outputs/handoff_parts/dronez.md
+#                            before.
 # SKID_HOLD_TILE_LOG=on|off    SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a "hold_tile" event in
 #                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
 #                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
@@ -203,7 +203,7 @@
 #                            before or after its join (default explore: nearby trips bounded by a 45 s return on the
 #                            known way back, the arrival judge paused; robots not joined to each other stand 25 s, then
 #                            move one at a time; 200 s limit also before the join, then normal exploration with comebacks;
-#                            outputs/whole_team_rendezvous/WAITING_DESIGN.md; hold = the behaviour before: standing hold.
+#                            hold = the behaviour before: standing hold.
 #                            Development selector for the before/after comparison: hold goes, or becomes test-only, once
 #                            explore has proven out)
 # SKID_WAIT_MAP_SNAPSHOTS=true  with SKID_WHOLE_TEAM_WAIT=explore: the planner map of a waiting robot is saved at
@@ -258,8 +258,7 @@
 # SKID_ANYMAL_NAV_FIX=off|on  ANYmal C with ART (GBPlanner 3 / CUTE bridge and ART adapter): keep the goal until ART
 #                            answers or its time is up, stuck only when the robot did not walk forward, keep a turn in
 #                            place over a goal change, way back also from a short track and after refused goals, the
-#                            turn to the goal ends at dirDiffThre (default off = the behaviour before;
-#                            outputs/night_20261218/ANYMAL_OSC_STALL.md)
+#                            turn to the goal ends at dirDiffThre (default off = the behaviour before)
 # SKID_ART_SLOPE_FIT_RADIUS_M ART: radius (m) of the terrain plane the two limits are judged on (default: the
 #                            platform's file; ANYmal C 1.3, the radius that goes with limits of 4 degrees)
 # SKID_ANYMAL_WAYPOINT_OBSERVATION=false|true  ANYmal C + Avia, path follower: turn to every waypoint that moved 0.3 m
@@ -737,7 +736,7 @@ esac
 # starts skid_merge (registration), coop_view takes its frames only from /<robot>/skid/map_merge/state. A run with
 # them would silently be a registration run. Refused until a gt merge-state node exists.
 if [ "${SKID_MERGE_SERVER:-}" = gt ] || [ "${SKID_COOP_FRAMES:-}" = gt ]; then
-  echo 'SKID_MERGE_SERVER=gt / SKID_COOP_FRAMES=gt: not implemented in SKiD-SLAM++: no gt merge node (skid_merge always runs); see outputs/night_20261218/surface_metric/E_GAP.md.' >&2; exit 2
+  echo 'SKID_MERGE_SERVER=gt / SKID_COOP_FRAMES=gt: not implemented in SKiD-SLAM++: no gt merge node (skid_merge always runs).' >&2; exit 2
 fi
 # <<< gt-oracle refusal
 case "${SKID_MERGE_SERVER:-commerge}" in

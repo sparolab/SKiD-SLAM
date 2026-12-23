@@ -1,8 +1,7 @@
 #pragma once
 
 // Waiting at the anchor by nearby exploration (whole-team rendezvous, SKID_WHOLE_TEAM_WAIT=explore; hold = the
-// standing hold before). ROS-free; rssi_planner_inlet_node runs it, test/test_wait_excursion.cpp tests it. Design and
-// derivations: outputs/whole_team_rendezvous/WAITING_DESIGN.md.
+// standing hold before). ROS-free; rssi_planner_inlet_node runs it, test/test_wait_excursion.cpp tests it.
 //
 // The caller starts it when the robot is held at the hold level (before its join: the arrival judge; after: the
 // whole-team hold) and ends it with Release() when the whole-team hold releases. Every tick Step() says whether the

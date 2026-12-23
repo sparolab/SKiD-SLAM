@@ -44,13 +44,13 @@ textures) in a background thread: about 3 minutes and 20 GB of memory the first 
 
 ## Viewer
 
-The viewer must be the version of the SDK (0.46.1). On the desktop, in its own environment (not `~/.local`):
+The viewer must be the version of the SDK (0.46.1). On the desktop, in its own environment `<venv>`:
 
 ```bash
-uv venv --python 3.12 ~/coauthor_ws/the source stack/env/rerun_venv
-uv pip install --python ~/coauthor_ws/the source stack/env/rerun_venv/bin/python rerun-sdk==0.46.1
-~/coauthor_ws/the source stack/env/rerun_venv/bin/rerun <run folder>/skid.rrd      # a recording, finished or growing
-~/coauthor_ws/the source stack/env/rerun_venv/bin/rerun                                # live: listens on port 9876
+uv venv --python 3.12 <venv>
+uv pip install --python <venv>/bin/python rerun-sdk==0.46.1
+<venv>/bin/rerun <run folder>/skid.rrd      # a recording, finished or growing
+<venv>/bin/rerun                                # live: listens on port 9876
 ```
 
 Live: start the viewer first, then the run with `SKID_RERUN_CONNECT=rerun+http://<viewer host>:9876/proxy`. With
@@ -74,7 +74,7 @@ virtual display):
 
 ```bash
 Xvfb :46 -screen 0 1920x1080x24 &
-DISPLAY=:46 ~/coauthor_ws/the source stack/env/rerun_ros/bin/rerun --port 9877 --memory-limit 8GB --window-size 1920x1080
+DISPLAY=:46 <venv>/bin/rerun --port 9877 --memory-limit 8GB --window-size 1920x1080
 nvidia-smi --query-compute-apps=pid,process_name --format=csv    # the rerun process must be listed
 ```
 
@@ -93,7 +93,7 @@ robot's merge state, merge events), `markers.py` (GBPlanner MarkerArrays, fronti
 rerun-sdk (skipped without it).
 
 Smoke run without a simulation (synthetic publishers: three robots, map updates, robot1's merge state at 8, 12 and
-20 s, GBPlanner markers; writes a `.rrd`, opens no viewer), in a `sspp-explore:noetic` container with the Rerun
+20 s, GBPlanner markers; writes a `.rrd`, opens no viewer), in the exploration container with the Rerun
 environment under `/sspp_outputs/rerun_env`: `test/smoke/run_smoke.sh`.
 
 ```bash

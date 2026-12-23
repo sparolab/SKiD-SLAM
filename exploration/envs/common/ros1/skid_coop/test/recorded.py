@@ -2,11 +2,10 @@
 the planner's side of the cooperative stage (gbplanner coop_team.h: Team::SetFrame / AddKnown / KnownCells), so
 that a replay of CoopView can be compared with what the central relay gave the planners in that run.
 
-  SKID_CENTRAL_COOP_RUN  the source stack's "ours" run with the central coop relay (GB_COOP=on, frames=merge), run
-                dNyG2D: its coop_team.jsonl, coop_known_<robot>.bin, coop_status_<robot>.jsonl
-                (default ~/research_ws/SKiD-SLAMpp/outputs/reference_central_coop_dNyG2D)
-  SSPP_M2_RUN   the M2 replay of that run (per-robot merges; graph_<robot>.jsonl "frames" events)
-                (default ~/research_ws/SKiD-SLAMpp/m2_results_20261217/m2_ideal_guided)
+  SKID_CENTRAL_COOP_RUN  folder of a recorded "ours" run with the central coop relay (GB_COOP=on, frames=merge):
+                its coop_team.jsonl, coop_known_<robot>.bin, coop_status_<robot>.jsonl
+  SSPP_M2_RUN   folder of the M2 replay of that run (per-robot merges; graph_<robot>.jsonl "frames" events)
+The recordings are not part of the repository: without both variables the tests that need them are skipped.
 """
 import json
 import math
@@ -15,14 +14,14 @@ import struct
 
 import numpy as np
 
-CENTRAL_RUN = os.environ.get('SKID_CENTRAL_COOP_RUN',
-                             os.path.expanduser('~/research_ws/SKiD-SLAMpp/outputs/reference_central_coop_dNyG2D'))
-M2_RUN = os.environ.get('SSPP_M2_RUN',
-                        os.path.expanduser('~/research_ws/SKiD-SLAMpp/m2_results_20261217/m2_ideal_guided'))
+CENTRAL_RUN = os.environ.get('SKID_CENTRAL_COOP_RUN', '')
+M2_RUN = os.environ.get('SSPP_M2_RUN', '')
 ROBOTS = ['robot1', 'robot2', 'robot3']
 
 
 def available():
+    if not CENTRAL_RUN or not M2_RUN:
+        return False
     need = [os.path.join(CENTRAL_RUN, 'coop_team.jsonl')]
     need += [os.path.join(CENTRAL_RUN, 'coop_known_%s.bin' % r) for r in ROBOTS]
     need += [os.path.join(CENTRAL_RUN, 'coop_status_%s.jsonl' % r) for r in ROBOTS]
