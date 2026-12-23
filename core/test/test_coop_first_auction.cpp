@@ -146,7 +146,7 @@ struct Team
     std::vector<Robot> r;
     std::map<double, std::vector<std::vector<int>>> joins;   // time -> the connected groups from then on
     double now = 0;
-    int revision = 0;
+    int revision = 0, step = 0;
 
     Team(int n, bool option, std::map<double, std::vector<std::vector<int>>> j) : r(n), joins(std::move(j))
     {
@@ -170,7 +170,7 @@ struct Team
     // every 0.2 s; the merge publishes its state again with new poses every second, the teammates' maps every 2 s
     void run(double until)
     {
-        for (; now < until; now += 0.2) {
+        for (; now < until; now = ++step / 5.0) {   // 0.2 s steps without adding up rounding (200 s is 200.0)
             const bool second = std::fmod(now + 1e-6, 1.0) < 0.2, map = std::fmod(now + 1e-6, 2.0) < 0.2;
             const std::vector<std::vector<int>>* groups = nullptr;
             for (const auto& kv : joins)
