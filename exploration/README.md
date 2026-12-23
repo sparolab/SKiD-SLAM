@@ -28,7 +28,7 @@ This builds the image `skid-slam:exploration` from the checked-out commit (uncom
 starts the container `skid-exploration` and opens a shell in it. `<outputs>` is a host folder for the run
 directories, mounted at `/sspp_outputs`; without `SKID_OUTPUTS` they go to the docker volume
 `skid-exploration-outputs`. The image holds the repository (`/opt/skid-slam`), its built catkin workspace
-(`/sspp_ws`), the Gazebo scenes, the ANYmal C model, KISS-IMU, the tbai controller and the Python environments of
+(`/sspp_ws`), the Gazebo scenes, the ANYmal C model, KISS-IMU, BIEVR-LIO, the tbai controller and the Python environments of
 Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commits and packages it is made of.
 
 | `docker/run.sh` | |
@@ -52,16 +52,11 @@ build argument, then start it with a GPU:
 SKID_KISS_PYDEPS=kiss_pydeps38_cu121.txt SKID_GPUS=all bash docker/run.sh --exploration --rebuild
 ```
 
-**BIEVR-LIO for the ANYmal** (`SKID_R2_LIO_BACKEND=bievr`). Not in the image. Inside the container:
-
-```bash
-SSPP_BIEVR_LIO=1 bash exploration/scripts/setup.sh --env campus-ros1   # fetch the pinned BIEVR-LIO sources
-bash exploration/scripts/setup_bievr_lio.sh                            # Ceres 2.2.0 + BIEVR-LIO into /opt/bievr_lio
-skid-build-ws bievr_lio_ros1                                           # the ROS 1 node
-```
-
-Without these steps the package is skipped at build time and `SKID_R2_LIO_BACKEND=bievr` stops the run with one
-line. Details: `envs/common/ros1/bievr_lio_ros1/README.md`.
+**BIEVR-LIO for the ANYmal** (`SKID_R2_LIO_BACKEND=bievr`). The image carries its library (`/opt/bievr_lio`,
+with Ceres 2.2.0 linked in statically) and the built node, so the backend is only a choice of the run command. In an
+environment without that prefix the package `bievr_lio_ros1` is skipped at build time and
+`SKID_R2_LIO_BACKEND=bievr` stops the run with one line; `envs/common/ros1/bievr_lio_ros1/README.md` has the build
+steps.
 
 **Your own checkout in the environment.** The Dockerfile target `env` is the image without the repository and its
 workspace, for a checkout mounted at `/opt/skid-slam`:
@@ -126,8 +121,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 
 Ground truth from the simulator is logged for evaluation only and is not an input of any robot.
 
-**ANYmal backend.** `SKID_R2_LIO_BACKEND=fastlio` (default) or `bievr` (optional, see
-[Optional parts](#optional-parts)):
+**ANYmal backend.** `SKID_R2_LIO_BACKEND=fastlio` (default) or `bievr`:
 
 ```bash
 SKID_R2_LIO_BACKEND=bievr roslaunch skid_slam run.launch mode:=exploration config:=campus

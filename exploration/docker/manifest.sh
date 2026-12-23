@@ -14,6 +14,7 @@ print("python", __import__("sys").version.split()[0])
 for n in sorted({(d.metadata["Name"] or "").lower().replace("_", "-") + "==" + d.version for d in m.distributions()}): print(n)' 2>&1; }
 echo "## commits"
 echo "KISS-IMU $(head "$kiss")"
+echo "BIEVR-LIO $(cat "${BIEVR_LIO_ROOT:-/opt/bievr_lio}/share/bievr_lio/COMMIT" 2>/dev/null || echo "not installed")"
 echo "tbai_ros $(head "$tbai/ws/src/tbai_ros")"
 echo "tbai $(head "$tbai/ws/src/tbai_ros/dependencies/tbai")"
 echo "## KISS-IMU python packages ($kisspy)"

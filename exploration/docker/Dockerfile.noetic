@@ -146,6 +146,7 @@ RUN --mount=type=bind,target=/ctx \
          || GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout; } \
     && git rev-parse HEAD && git submodule status \
     && git -C thirdparty/KISS-IMU rev-parse HEAD > thirdparty/KISS-IMU/.skid_commit \
+    && git -C exploration/thirdparty/BIEVR-LIO rev-parse HEAD > exploration/thirdparty/BIEVR-LIO/.skid_commit \
     && mkdir -p /tmp/skid_tbai_patches \
     && if [ -d exploration/patches/tbai ]; then cp -r exploration/patches/tbai/. /tmp/skid_tbai_patches/; fi
 
@@ -207,6 +208,25 @@ RUN python3 -m pip install --no-cache-dir --user 'pip==24.3.1' \
     && PYTHONPATH=/opt/kiss_pydeps38 python3 -c 'import numpy, scipy, sklearn, torch, small_gicp, yaml; print("KISS-IMU deps:", numpy.__version__, torch.__version__)' \
     && du -sh /opt/kiss_pydeps38
 
+# --- bievr: BIEVR-LIO's library prefix for the odometry backend SKID_R2_LIO_BACKEND=bievr (27 MB; about 12 min with
+#     4 jobs, almost all of it Ceres) -------------------------------------------------------------------------------
+# exploration/scripts/setup_bievr_lio.sh: Ceres 2.2.0 built STATIC with -fPIC into /opt/bievr_lio and linked into
+# libbievr_lio.so, so no libceres.so is added: focal's libceres 1.14 (base, for the planners) stays the only shared
+# Ceres and nothing outside the package bievr_lio_ros1 looks into the prefix. Uses base's Eigen 3.3.7, glog 0.4,
+# gflags 2.2.2, TBB 2020.1, SuiteSparse 5.7.1 (a dependency of libceres-dev) and yaml-cpp: no new apt package.
+# Fetches ceres-solver 2.2.0 from GitHub (pinned by commit in the script); BIEVR-LIO is the repository's submodule.
+FROM base AS bievr
+ARG USERNAME
+ARG JOBS=4
+USER root
+RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/bievr_lio
+USER ${USERNAME}
+COPY --from=src /opt/skid-slam/exploration/scripts/setup_bievr_lio.sh /opt/env_setup/bievr/
+COPY --from=src /opt/skid-slam/exploration/thirdparty/BIEVR-LIO /opt/env_setup/bievr/BIEVR-LIO
+RUN bash /opt/env_setup/bievr/setup_bievr_lio.sh --prefix /opt/bievr_lio --src /opt/env_setup/bievr/BIEVR-LIO \
+      --jobs "${JOBS}" \
+    && test -f /opt/bievr_lio/lib/libbievr_lio.so && ! ls /opt/bievr_lio/lib/libceres.so* 2>/dev/null && du -sh /opt/bievr_lio
+
 # --- assets: the AEDE scenes (AEDE's own download, about 1 GB from Google Drive) ---------------------------------------
 FROM base AS assets
 ARG USERNAME
@@ -259,6 +279,7 @@ COPY --from=tbai --chown=${HOST_UID}:${HOST_GID} /opt/tbai /opt/tbai
 COPY --from=pyenvs --chown=${HOST_UID}:${HOST_GID} /opt/sspp_commergepp /opt/sspp_commergepp
 COPY --from=pyenvs --chown=${HOST_UID}:${HOST_GID} /opt/skid_rerun /opt/skid_rerun
 COPY --from=kisspy --chown=${HOST_UID}:${HOST_GID} /opt/kiss_pydeps38 /opt/kiss_pydeps38
+COPY --from=bievr --chown=${HOST_UID}:${HOST_GID} /opt/bievr_lio /opt/bievr_lio
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/kiss /opt/kiss
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/aede_mesh /opt/aede_mesh
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/anymal_c_generated /opt/anymal_c_generated
@@ -295,6 +316,7 @@ ARG JOBS=4
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
 RUN JOBS="${JOBS}" skid-build-ws \
     && test -x /sspp_ws/devel/lib/skid_slam/skid_slam_skidMerge && test -x /sspp_ws/devel/lib/skid_slam/skid_slam_skidIntra \
+    && test -x /sspp_ws/devel/lib/bievr_lio_ros1/process_topics \
     && source /sspp_ws/devel/setup.bash && rospack find sspp_campus && rospack find skid_slam \
     && rm -rf /sspp_ws/build /sspp_ws/logs && du -sh /sspp_ws /opt/skid-slam
 
