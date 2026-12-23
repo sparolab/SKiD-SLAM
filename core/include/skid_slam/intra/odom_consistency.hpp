@@ -74,5 +74,26 @@ inline OdomTranslationCheck checkOdomTranslation(const OdomConsistencyParams& p,
     return c;
 }
 
+// How an accepted loop turns the query keyframe against the raw odometry, in the odometry frame (logging only):
+// H = T_match T_match_query T_query^-1 with the raw odometry poses; roll, pitch, yaw of H (Rz Ry Rx) and its tilt, the
+// angle between H's z axis and the vertical (as the cross-registration level gate measures it).
+struct LoopTurn
+{
+    double roll_deg = 0, pitch_deg = 0, yaw_deg = 0, tilt_deg = 0;
+};
+
+inline LoopTurn loopTurn(const Eigen::Isometry3d& T_match_query, const Eigen::Isometry3d& raw_query,
+                         const Eigen::Isometry3d& raw_match)
+{
+    const Eigen::Matrix3d H = raw_match.linear() * T_match_query.linear() * raw_query.linear().transpose();
+    const double deg = 180.0 / M_PI;
+    LoopTurn t;
+    t.roll_deg = std::atan2(H(2, 1), H(2, 2)) * deg;
+    t.pitch_deg = std::asin(std::max(-1.0, std::min(1.0, -H(2, 0)))) * deg;
+    t.yaw_deg = std::atan2(H(1, 0), H(0, 0)) * deg;
+    t.tilt_deg = std::atan2(std::hypot(H(0, 2), H(1, 2)), H(2, 2)) * deg;
+    return t;
+}
+
 }  // namespace intra
 }  // namespace skid_slam

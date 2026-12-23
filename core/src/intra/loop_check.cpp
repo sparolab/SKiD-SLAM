@@ -36,8 +36,8 @@ struct LoopChecker::Scans
 };
 
 LoopChecker::LoopChecker(const Params& p, const OdomConsistencyParams& oc,
-                         const solid::backend::LoopClosingParams& lc)
-    : p_(p), oc_(oc), lc_(lc), scans_(new Scans)
+                         const solid::backend::LoopClosingParams& lc, bool keep_scans)
+    : p_(p), oc_(oc), lc_(lc), keep_scans_(keep_scans || oc.enable), scans_(new Scans)
 {
 }
 
@@ -45,7 +45,7 @@ LoopChecker::~LoopChecker() = default;
 
 void LoopChecker::addKeyframe(const Cloud& scan)
 {
-    if (oc_.enable)
+    if (keep_scans_)
         scans_->scans.push_back(voxel(Cloud::ConstPtr(new Cloud(scan)), lc_.scan_voxel));
 }
 
@@ -124,6 +124,38 @@ CheckedLoop LoopChecker::tryLoop(solid::backend::LoopCloser& closer, const Candi
         return out;
     }
     out.result = closer.try_loop(c.query_id, c.match_id, c.yaw_rad);  // registers again and adds the loop
+    return out;
+}
+
+CheckedLoop LoopChecker::tryLoop(LevelPoseGraph& graph, const Candidate& c) const
+{
+    CheckedLoop out;
+    out.result.query = c.query_id;
+    out.result.match = c.match_id;
+    const Eigen::Isometry3d query = graph.poses()[c.query_id], match = graph.poses()[c.match_id];
+    out.within_radius = withinLoopRadius(p_, query, match);
+    if (!out.within_radius)
+        return out;
+    if (oc_.enable) {
+        out.yaw = checkOdomYaw(oc_, c.yaw_rad, query, match);
+        if (!out.yaw.ok) {
+            out.rejected = "odom_yaw_inconsistent";
+            return out;
+        }
+    }
+    out.result = registerLoop(graph.poses(), c.query_id, c.match_id, c.yaw_rad);
+    if (!out.result.accepted)
+        return out;
+    if (oc_.enable) {
+        out.has_translation = true;
+        out.translation = checkOdomTranslation(oc_, out.result.T_match_query, query, match);
+        if (!out.translation.ok) {
+            out.result.accepted = false;
+            out.rejected = "odom_translation_inconsistent";
+            return out;
+        }
+    }
+    graph.addLoop(out.result);
     return out;
 }
 

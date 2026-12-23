@@ -109,6 +109,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_CROSS_LEVEL_GATE` | `on` | profile | drop a registration whose transform tilts more than 1 deg |
 | `SKID_INTRA_LOOP` | `on` | profile | intra-robot loop closing |
 | `SKID_INTRA_ODOM_CONSISTENCY` | `off` | env | intra-robot loops must agree with the odometry's relative pose |
+| `SKID_INTRA_4DOF` | `off` | env | intra-robot loops correct x, y, z and yaw only; roll and pitch stay the odometry's (all robots); see [4-DoF intra-robot loops](#4-dof-intra-robot-loops) |
 | `SKID_GB_COOP`, `SKID_COOP_CBBA` | `on`, `on` | profile | cooperative stage after the fusion, with CBBA auctions |
 | `SKID_COOP_RELEASE_ON_ARRIVAL` | `off` | env | drop the assigned region on arrival and explore freely |
 | `SKID_COOP_FREE_EXPLORE_S` | `0` | env | with release on arrival: auction after this long in free exploration, s (0 = no timer) |
@@ -127,6 +128,31 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_RERUN` | `true` | env or `rerun:=` | record `skid.rrd` |
 | `SKID_R2_SENSOR_BAG_S` | `0` | env | record the ANYmal's raw sensors to `robot2_sensors.bag` until this simulated time, s |
 | `SKID_OUTPUTS` | `/skidpp_outputs` | env or `output_dir:=` | where run folders go |
+
+### 4-DoF intra-robot loops
+
+With `SKID_INTRA_4DOF=on` a slightly tilted loop cannot tilt a robot's map. What it relies on and what it costs:
+
+- It relies on gravity-levelled odometry. An odometry that is itself tilted is not repaired (seen once, about 1 deg on
+  the ANYmal).
+- It repairs less height drift. The 6-DoF graph also absorbs height drift by tilting keyframes a little; with four
+  degrees of freedom the drift can only be spread over the odometry's height steps. Synthetic 80 m drive with one loop
+  at its end, height error of the map (rms over the keyframes, m):
+
+  | Height drift of the odometry | 0 | 0.2 | 0.4 | 0.8 |
+  |---|---|---|---|---|
+  | odometry | 0.00 | 0.12 | 0.23 | 0.46 |
+  | correct loop, off (6-DoF) | 0.00 | 0.02 | 0.05 | 0.09 |
+  | correct loop, on (4-DoF) | 0.00 | 0.03 | 0.07 | 0.15 |
+  | loop tilted by 0.85 deg, off (6-DoF) | 0.11 | 0.12 | 0.14 | 0.18 |
+  | loop tilted by 0.85 deg, on (4-DoF) | 0.00 | 0.04 | 0.07 | 0.15 |
+
+  The error a tilted loop causes grows with the size of the map; this one is 20 m wide.
+- The robot-to-robot frame transforms keep six degrees of freedom, so a teammate's map placed in this robot's frame can
+  still tilt.
+
+Horizontal position is corrected as well as with six degrees of freedom (within 5 mm rms on recorded runs, replayed
+offline). Not tested in a full run yet.
 
 ## Mission box
 
