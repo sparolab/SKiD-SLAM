@@ -1,0 +1,34 @@
+# BIEVR-LIO (ethz-asl/BIEVR-LIO c604b70) parameters for the simulated ANYmal: upstream's config/params.yaml values,
+# except debug.dashboard (False: the node's stdout is a log file) and max_num_threads (2: measured 0.22-0.28 of one
+# core at 10 Hz scans; 0 would take every core of the simulation host).
+map:
+  pixel_size_m: 0.05          # pixel side length [m]
+  voxel_size_m: 0.5           # voxel side length [m]
+  normal_tolerance_deg: 3     # normal change that triggers a reprojection of the voxel image [deg]
+  smooth: True                # smooth the voxel image
+  weighted: True              # weighted pixel update
+  max_size: 1500000           # maximum number of voxels kept in the map
+  frame: "bievr_world"        # TF goes to a private topic (lio_backend.launch); nothing reads these frame names
+
+preprocess:
+  downsample_resolution_m: 0.1   # with informed sampling: the high-resolution voxels [m]
+  informed_sampling: True
+  point_filter_num: 1            # keep every point
+
+optimization:
+  huber_delta: 0.1
+
+imu:
+  window_s: 10    # time window of the inertial optimisation [s]
+  t_init: 0.2     # time to initialise biases and gravity [s]; bievr_odom_relay.py checks this window (window_s)
+  frame: "bievr_imu"
+
+debug:
+  publish_all_clouds: False
+  timing: False
+  log: False
+  dashboard: False
+  dashboard_ascii_path: ""
+  trajectory_path: ""
+
+max_num_threads: 2

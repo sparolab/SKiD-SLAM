@@ -1,0 +1,18 @@
+# BIEVR-LIO (ethz-asl/BIEVR-LIO c604b70) sensor config for the Gazebo avia model on the simulated ANYmal (robot2).
+# One set per sensor type, never per run (as skid_exploration/config/lio/fastlio_<sensor>.yaml).
+# Input = the fastlio_cloud_filter output, already in the level LiDAR/IMU frame <robot>/velodyne: the IMU sits on that
+# link at pose 0, so the LiDAR -> IMU calibration is identity. The cloud reaches BIEVR-LIO through bievr_odom_relay.py
+# with a zero per-point time field (a Gazebo ray scan is one simulated instant).
+topics:   # placeholders, remapped per robot in skid_exploration/launch/include/lio_backend.launch
+  pointcloud: "/bievr_lio_in/points"
+  imu: "/bievr_lio_in/imu"
+
+calibration:   # T_IMU_LIDAR (LiDAR -> IMU)
+  translation: [0.0, 0.0, 0.0]
+  rotation: [1, 0, 0,
+             0, 1, 0,
+             0, 0, 1]
+
+lidar:
+  min_range_m: 0.5   # as FAST-LIO's blind 0.5
+  max_range_m: 100   # as FAST-LIO's det_range

@@ -63,3 +63,7 @@
 	url = https://github.com/sparolab/KISS-IMU.git
 	branch = ros-wrappers
 	update = none
+[submodule "exploration/thirdparty/BIEVR-LIO"]
+	path = exploration/thirdparty/BIEVR-LIO
+	url = https://github.com/ethz-asl/BIEVR-LIO.git
+	update = none

@@ -19,6 +19,9 @@
 #                     (needed to build skid_hardware)
 #   SSPP_KISS_IMU     KISS-IMU repository as the build/sim containers see it (e.g. /kiss, a bind mount of the KISS-IMU
 #                     checkout); its kiss_imu_ros1 package is linked into the workspace (SKID_LIO_BACKEND=kissimu)
+#   SSPP_BIEVR_LIO    1 = also fetch the pinned BIEVR-LIO sources (submodule exploration/thirdparty/BIEVR-LIO,
+#                     ethz-asl/BIEVR-LIO c604b70, BSD-3-Clause) for the optional backend SKID_R2_LIO_BACKEND=bievr;
+#                     scripts/setup_bievr_lio.sh builds them (default 0: not fetched, the package is skipped)
 set -euo pipefail
 expl="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # exploration/
 repo="$(dirname "$expl")"
@@ -88,6 +91,12 @@ if [[ "${solid_lio:-0}" == 1 ]]; then
   if [[ -n "${SSPP_WS:-}" && ! -d "$SSPP_WS/pydeps/kiss_icp" ]]; then
     python3 -m pip install -q --target "$SSPP_WS/pydeps" kiss-icp==1.3.0
   fi
+fi
+
+# 1c. Optional: BIEVR-LIO's pinned sources, unmodified (SKID_R2_LIO_BACKEND=bievr). Only fetched here; it is not a
+#     workspace package: scripts/setup_bievr_lio.sh builds it into a prefix that envs/common/ros1/bievr_lio_ros1 uses.
+if [[ "${SSPP_BIEVR_LIO:-0}" == 1 ]]; then
+  git -C "$repo" submodule update --init --checkout exploration/thirdparty/BIEVR-LIO
 fi
 
 # 2. patches/<name>.patch of this environment's set: the whole change to thirdparty/<name>, from the pinned commit to

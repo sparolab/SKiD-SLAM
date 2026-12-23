@@ -1,12 +1,21 @@
 <launch>
   <!--
-    Estimated odometry for one robot (SKID_LIO_BACKEND=fastlio|kissicp|kissimu; gt keeps gt_odom_bridge / aerial_gt_odom_bridge).
+    Estimated odometry for one robot (SKID_LIO_BACKEND=fastlio|kissicp|kissimu, robot2 also bievr; gt keeps gt_odom_bridge / aerial_gt_odom_bridge).
     Publishes exactly what the GT bridges publish: /<robot>/fastlio/odometry (camera_init -> body, the level LiDAR/IMU
     reference <robot>/velodyne relative to its first pose, scan stamp) and /<robot>/fastlio/gravity. Inputs are the
     robot's own gated sensor streams from fastlio_cloud_filter; no Gazebo state.
       fastlio  FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1), config/lio/fastlio_<sensor>.yaml, one set per sensor type
       kissicp  KISS-ICP 1.3.0 (kiss_odom.py), LiDAR only; gravity still from the gated IMU
       kissimu  KISS-IMU online (sparolab/KISS-IMU kiss_imu_ros1, $KISS_IMU_ROOT), LiDAR + IMU, configs/sim/<sensor>.yaml
+      bievr    (ANYmal robot2 only; optional, needs the prefix of exploration/scripts/setup_bievr_lio.sh:
+               ../bievr_lio_ros1/README.md) BIEVR-LIO (ethz-asl/BIEVR-LIO c604b70, LiDAR + IMU) instead of FAST-LIO:
+               process_topics with bievr_lio_ros1/config/bievr_<sensor>.yaml + params.yaml on the gated IMU and on
+               lio_core/points_timed (the gated cloud with a zero per-point time field, from bievr_odom_relay.py),
+               into lio_core/bievr_lio/odom (the IMU pose in BIEVR-LIO's gravity-aligned world).
+               bievr_odom_relay.py re-expresses it relative to its first pose into lio_core/odometry (camera_init ->
+               body, one pose per gated scan with the scan's stamp, as FAST-LIO) and checks the start: "EVENT
+               bievr_init_ok", or "EVENT bievr_init_not_standstill" / "EVENT bievr_init_timeout" and the required
+               relay exits with code 3, which ends the run. TF stays on a private topic (internal_tf/bievr).
     fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal) was removed 2026-12-22: loading this file with it fails with
     that message. The ANYmal runs fastlio.
   -->
@@ -34,6 +43,34 @@
       <remap from="/cloud_effected" to="/$(arg robot)/lio_core/cloud_effected"/>
       <remap from="/Laser_map" to="/$(arg robot)/lio_core/laser_map"/>
       <remap from="/tf" to="/$(arg robot)/internal_tf/fastlio"/>
+    </node>
+  </group>
+  <group if="$(eval arg('backend') == 'bievr')" ns="lio_core">
+    <!-- one config set per sensor type; SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS name other files -->
+    <arg name="bievr_sensor_config" value="$(eval optenv('SKID_BIEVR_SENSOR_CONFIG', '') or find('bievr_lio_ros1') + '/config/bievr_' + arg('sensor') + '.yaml')"/>
+    <arg name="bievr_params" value="$(eval optenv('SKID_BIEVR_PARAMS', '') or find('bievr_lio_ros1') + '/config/params.yaml')"/>
+    <node pkg="bievr_lio_ros1" type="process_topics" name="bievr_lio" output="log" required="true"
+          args="--sensor_config_file $(arg bievr_sensor_config) --params_file $(arg bievr_params)">
+      <remap from="/bievr_lio_in/points" to="/$(arg robot)/lio_core/points_timed"/>
+      <remap from="/bievr_lio_in/imu" to="/$(arg robot)/fastlio/imu"/>
+      <remap from="/tf" to="/$(arg robot)/internal_tf/bievr"/>
+      <!-- process_topics advertises absolute names: its outputs go under this robot's lio_core -->
+      <remap from="/bievr_lio/odom" to="/$(arg robot)/lio_core/bievr_lio/odom"/>
+      <remap from="/bievr_lio/bias/acc" to="/$(arg robot)/lio_core/bievr_lio/bias/acc"/>
+      <remap from="/bievr_lio/bias/gyro" to="/$(arg robot)/lio_core/bievr_lio/bias/gyro"/>
+      <remap from="/bievr_lio/points/registered" to="/$(arg robot)/lio_core/bievr_lio/points/registered"/>
+      <remap from="/bievr_lio/points/fine" to="/$(arg robot)/lio_core/bievr_lio/points/fine"/>
+      <remap from="/bievr_lio/points/coarse" to="/$(arg robot)/lio_core/bievr_lio/points/coarse"/>
+      <remap from="/bievr_lio/points/effective" to="/$(arg robot)/lio_core/bievr_lio/points/effective"/>
+      <remap from="/bievr_lio/points/undistorted" to="/$(arg robot)/lio_core/bievr_lio/points/undistorted"/>
+    </node>
+    <node pkg="skid_exploration" type="bievr_odom_relay.py" name="bievr_odom_relay" output="screen" required="true">
+      <param name="robot" value="$(arg robot)"/>
+      <param name="points_topic" value="/$(arg robot)/fastlio/points"/>
+      <param name="timed_points_topic" value="/$(arg robot)/lio_core/points_timed"/>
+      <param name="imu_topic" value="/$(arg robot)/fastlio/imu"/>
+      <param name="input_topic" value="/$(arg robot)/lio_core/bievr_lio/odom"/>
+      <param name="output_topic" value="/$(arg robot)/lio_core/odometry"/>
     </node>
   </group>
   <group if="$(eval arg('backend') == 'kissicp')" ns="lio_core">

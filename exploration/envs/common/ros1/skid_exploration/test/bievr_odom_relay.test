@@ -1,0 +1,13 @@
+<launch>
+  <!-- bievr_odom_relay.py as a node (SKID_R2_LIO_BACKEND=bievr): the timed cloud for BIEVR-LIO, the backend output
+       relative to the first pose on the scan stamps, and the loud start failures (exit code 3). -->
+  <node pkg="skid_exploration" type="bievr_odom_relay.py" name="bievr_odom_relay" ns="robot8/lio_core" required="true">
+    <param name="robot" value="robot8"/>
+    <param name="points_topic" value="/robot8/fastlio/points"/>
+    <param name="timed_points_topic" value="/robot8/lio_core/points_timed"/>
+    <param name="imu_topic" value="/robot8/fastlio/imu"/>
+    <param name="input_topic" value="/robot8/lio_core/bievr_lio/odom"/>
+    <param name="output_topic" value="/robot8/lio_core/odometry"/>
+  </node>
+  <test pkg="skid_exploration" type="test_bievr_odom_relay_ros.py" test-name="bievr_odom_relay" time-limit="120"/>
+</launch>

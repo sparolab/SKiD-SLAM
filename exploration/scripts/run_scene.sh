@@ -57,6 +57,15 @@
 #             SKID_KISSIMU_PYTHONPATH, default /kiss/.pydeps38, config configs/sim/<sensor>.yaml). A bad value or a
 #             missing backend (fastlio: no built fastlio_mapping in SKID_WS) exits 2. The value each launched robot
 #             gets is exported as SKID_R<n>_LIO_BACKEND, so scene_profile_env.txt records it.
+#             SKID_R2_LIO_BACKEND=bievr (robot2 = ANYmal only, avia LiDAR; OPTIONAL, default stays fastlio): BIEVR-LIO
+#             (ethz-asl/BIEVR-LIO c604b70, LiDAR + IMU) instead of FAST-LIO, same topics/frames after it
+#             (lio_backend.launch, envs/common/ros1/bievr_lio_ros1/README.md). Needs the built node
+#             (SKID_WS/devel/lib/bievr_lio_ros1/process_topics; the package is skipped in a build without the prefix
+#             of scripts/setup_bievr_lio.sh) and bievr_lio_ros1/config/bievr_<sensor>.yaml + params.yaml
+#             (SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS name other files). Anything missing, or bievr for another
+#             robot, exits 2. launch.log gets "EVENT bievr_init_ok" or, when BIEVR-LIO does not initialise on the
+#             standing robot, "EVENT bievr_init_not_standstill" / "EVENT bievr_init_timeout" and the run ends
+#             (required node, exit code 3). SKID_R2_RELEVEL=on works on top.
 #             Removed 2026-12-22: the value fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal) and every SKID_HF_*
 #             variable. fastlio_hf exits 2 ("removed 2026-12-22 (Holistic Fusion); use fastlio"); a SKID_HF_* variable
 #             that is still set is named in a warning and has no effect.
@@ -743,6 +752,7 @@ case "${SKID_MERGE_SERVER:-commerge}" in
 esac
 PROFILE_EXPORTS=$(python3 envs/common/ros1/skid_exploration/scripts/load_scene_profile.py "$SKID_SCENE") || exit 2
 eval "$PROFILE_EXPORTS"
+# >>> odometry backend check (scripts/test_run_scene_bievr_backend.sh runs this block alone)
 # Odometry backend of each robot (SKID_LIO_BACKEND, per robot SKID_R<n>_LIO_BACKEND; load_scene_profile.py checked
 # the values). Resolved here and exported per robot; the backend each launched robot needs must be installed.
 lio_ws=${SKID_WS:-/sspp_ws}
@@ -750,7 +760,8 @@ for i in 1 2 3; do
   k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}
   case "$b" in
     gt|fastlio|kissicp|kissimu) ;;
-    *) echo "$k must be gt, fastlio, kissicp or kissimu." >&2; exit 2 ;;
+    bievr) [ "$i" = 2 ] || { echo "$k=bievr: BIEVR-LIO is set up for robot2 (ANYmal) only." >&2; exit 2; } ;;
+    *) echo "$k must be gt, fastlio, kissicp or kissimu$([ "$i" = 2 ] && echo " (robot2 also bievr)")." >&2; exit 2 ;;
   esac
   export "$k=$b"
   if [ -n "$SKID_SOLO" ]; then [ "$SKID_SOLO" = robot$i ] || continue; else [ "$i" -le "${SKID_ROBOT_COUNT:-3}" ] || continue; fi
@@ -762,6 +773,19 @@ for i in 1 2 3; do
         echo "$k=$b: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
       [ -f envs/common/ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
         echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; } ;;
+    bievr)
+      bnode=$lio_ws/devel/lib/bievr_lio_ros1/process_topics
+      [ -x "$bnode" ] || {
+        echo "$k=bievr: no BIEVR-LIO node ($bnode). The package bievr_lio_ros1 is skipped in a build without the BIEVR-LIO prefix; optional: scripts/setup_bievr_lio.sh, then catkin build bievr_lio_ros1 (envs/common/ros1/bievr_lio_ros1/README.md)." >&2; exit 2; }
+      # only the prefix's library: ROS libraries resolve through the environment roslaunch gets later
+      ! ldd "$bnode" 2>&1 | grep -q 'libbievr_lio.*not found' || {
+        echo "$k=bievr: libbievr_lio.so of process_topics is not found (the prefix it was built against, BIEVR_LIO_ROOT, is not in this container)." >&2; exit 2; }
+      bcfg=${SKID_BIEVR_SENSOR_CONFIG:-envs/common/ros1/bievr_lio_ros1/config/bievr_$sensor.yaml}
+      [ -f "$bcfg" ] || {
+        echo "$k=bievr: no BIEVR-LIO sensor config for the $sensor LiDAR ($bcfg; SKID_BIEVR_SENSOR_CONFIG names another file)." >&2; exit 2; }
+      bpar=${SKID_BIEVR_PARAMS:-envs/common/ros1/bievr_lio_ros1/config/params.yaml}
+      [ -f "$bpar" ] || { echo "$k=bievr: no BIEVR-LIO parameter file at SKID_BIEVR_PARAMS=$bpar." >&2; exit 2; }
+      case "$bcfg$bpar" in *[[:space:]]*) echo "$k=bievr: SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS must not contain white space." >&2; exit 2 ;; esac ;;
     kissicp)
       [ -d "${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps}/kiss_icp" ] || {
         echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/sspp_ws/pydeps} (setup.sh step 1b)." >&2; exit 2; } ;;
@@ -775,6 +799,7 @@ for i in 1 2 3; do
         echo "$k=kissimu: kiss_imu_ros1 is not in the workspace ($lio_ws/src/kiss_imu_ros1 -> \$KISS_IMU_ROOT/kiss_imu_ros1)." >&2; exit 2; } ;;
   esac
 done
+# <<< odometry backend check
 if [ "${SKID_INDEPENDENT_RSSI:-false}" = true ] && { [ "$SKID_ACTIVE_MERGE" = on ] || [ "$SKID_MUITARE_PREMERGE" = tare ]; }; then
   echo 'SKID_ACTIVE_MERGE=on and SKID_MUITARE_PREMERGE=tare need the fleet merge pipeline: not with SKID_INDEPENDENT_RSSI=true.' >&2; exit 2
 fi

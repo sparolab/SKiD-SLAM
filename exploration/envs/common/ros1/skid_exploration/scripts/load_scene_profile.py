@@ -75,8 +75,9 @@ def load_profile(scene, environment=None):
     for index in (1, 2, 3):
         key = "SKID_R%d_LIO_BACKEND" % index
         value = environment.get(key, profile.get(key, odometry_backend))
-        if value not in backends:
-            raise ValueError("%s=%s; expected one of %s" % (key, value, backends))
+        # bievr (BIEVR-LIO, LiDAR + IMU; optional, needs its own build) is the ANYmal's (robot2) only, never fleet-wide
+        if value not in backends and not (index == 2 and value == "bievr"):
+            raise ValueError("%s=%s; expected one of %s%s" % (key, value, backends, " or bievr" if index == 2 else ""))
     # Only the spinning OS1 has a drop-in GPU plugin. Livox keeps its CSV rays.
     profile.setdefault("SKID_OS1_GPU", True)
     rf_model = environment.get("SKID_RF_MODEL", profile["SKID_RF_MODEL"])
