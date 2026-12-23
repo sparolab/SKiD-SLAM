@@ -109,6 +109,6 @@ The launcher writes each run's logs and artifacts below `SKID_OUTPUTS`.
 - 2026-12-22: Holistic Fusion (HF) removed: the backend value `fastlio_hf`, every `SKID_HF_*` variable, `hf_odom_fuser.py`,
   `hf_node.sh`, `tools/hf/`, the `thirdparty/holistic_fusion` submodule and the GTSAM 4.3 build in `docker/Dockerfile.run13`.
   HF died during runs with `gtsam::IndeterminateSystemException` and needed a start-of-run anchor procedure; the ANYmal
-  (robot2) runs FAST-LIO (`SKID_R2_LIO_BACKEND=fastlio`), and SPARO-Odom is being wired as an optional backend.
+  (robot2) runs FAST-LIO (`SKID_R2_LIO_BACKEND=fastlio`).
   `fastlio_hf` now exits with "removed 2026-12-22 (Holistic Fusion); use fastlio"; a `SKID_HF_*` variable that is still
   set is named in a warning and has no effect.

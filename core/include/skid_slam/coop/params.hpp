@@ -170,8 +170,8 @@ struct Params
     // acknowledgement is at most meet_copresence_s old (3 ACK periods), i.e. all are at P at the same time; while
     // gathering there are no wait excursions and a robot beyond near_region_m (not match_radius_m) is pulled back to P.
     bool meet_copresence = false;
-    // release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL, default off = the region stays held as before; docs/
-    // RUN13_HANDOFF.md section 6). Phases assigned_travel -> free_explore -> auction_pending, each change logged with
+    // release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL, default off = the region stays held as before).
+    // Phases assigned_travel -> free_explore -> auction_pending, each change logged with
     // its reason ("phase:<name>:<reason>"). On arrival (near_region_m, as "near") the steering target and the held
     // region are dropped without a new round and the local planner explores freely. One auction is asked for on:
     //   fusion             a natural meeting (the node's fusion_complete): after the pose-graph update and a fresh

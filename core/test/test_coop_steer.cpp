@@ -1162,7 +1162,7 @@ TEST(CoopSteer, ContinueRekeyCannotFinishNeedsAMeeting)
     EXPECT_FALSE(hasEvent(ev, "give_back"));
 }
 
-// ---- release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL; docs/RUN13_HANDOFF.md section 6) ---------------------------
+// ---- release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL) -------------------------------------------------------------
 
 namespace {
 Params releaseParams(double timer_s = 0)

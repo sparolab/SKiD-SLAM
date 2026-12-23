@@ -167,9 +167,6 @@
     <param name="wait_for_start" value="$(arg wait_for_start)"/>
     <!-- the legged robot's achieved speed scales with its command (0.232 m/s measured at 0.3 m/s) -->
     <param if="$(eval str(arg('max_speed')) != '' and arg('platform') == 'anymal_c')" name="commit_speed_mps" type="double" value="$(eval 0.232 * float(arg('max_speed')) / 0.3)"/>
-    <!-- Pre-fusion rendezvous owns all motion.  Do not run the platform's legacy
-         straight-ahead warm-up before the initial meeting target. -->
-    <param if="$(eval optenv('SKID_INITIAL_MEETING', 'off') == 'on')" name="start_forward_m" value="0.0"/>
     <!-- Optional short motion bootstrap for RSSI-gradient history.  This is
          not exploration or CBBA; once an RSSI cue is available, guidance
          owns the pre-fusion motion. -->
