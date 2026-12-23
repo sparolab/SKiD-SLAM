@@ -128,7 +128,7 @@
 #                            waypoint while its RSSI inlet guides it after its join (SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED:
 #                            until every robot has joined or it reaches the hold level), HEHA's after that (default on;
 #                            off = the behaviour before: HEHA's waypoints from the robot's join on)
-# SKID_TEAM_PLANNER=active_merge  MUI-TARE baseline (re-implemented): native TARE per robot, AutoMerge-style region
+# SKID_TEAM_PLANNER=mui-tare  MUI-TARE baseline (re-implemented): native TARE per robot, AutoMerge-style region
 #                            selection, active verification of an overlap before it is merged, M-TARE after the
 #                            merge. Sets SKID_MERGE_SELECTION=automerge and SKID_MTARE_COOPERATIVE=true, RSSI
 #                            guidance off. Constants: skid_active_merge/config. Compare with SKID_FLEET=scouts.
@@ -165,14 +165,14 @@
 #                            not a candidate when the robot-to-robot RSSI and the robots' own odometry prove its
 #                            places to be farther apart than 50 m
 # SKID_ACTIVE_MERGE=off|on    MUI-TARE's active merging as a separate choice (default off; on with
-#                            SKID_TEAM_PLANNER=active_merge): a registration reaches the map merger only when the overlap's
+#                            SKID_TEAM_PLANNER=mui-tare): a registration reaches the map merger only when the overlap's
 #                            inner connection is strong enough; a weaker overlap is first verified by driving one robot
 #                            of the pair to it and along the other robot's key poses. Works with both selections
 #                            (commerge: the selected region stands in for the matched sequence, skid_active_merge/README.md)
 # SKID_PREMERGE_EXPLORE=tare|rssi|ours what a robot does before the merge while no active merging drives it (default rssi;
-#                            tare with SKID_TEAM_PLANNER=active_merge). tare: native TARE without RSSI guidance (sets
+#                            tare with SKID_TEAM_PLANNER=mui-tare). tare: native TARE without RSSI guidance (sets
 #                            SKID_RSSI_CUE_MIX=false). rssi: TARE under our RSSI-gradient rendezvous as in the
-#                            M-TARE condition; SKID_TEAM_PLANNER=active_merge SKID_PREMERGE_EXPLORE=rssi is "MUI-TARE + Ours"
+#                            M-TARE condition; SKID_TEAM_PLANNER=mui-tare SKID_PREMERGE_EXPLORE=rssi is "MUI-TARE + Ours"
 #                            ours (with SKID_MTARE_COOPERATIVE=true and robots on gbplanner/cute): each such robot
 #                            explores with its own planner as in configs/ours.env, TARE runs beside it from the start
 #                            only to hold the map and graph M-TARE's handoff takes over (its waypoints unused), and
@@ -521,7 +521,7 @@ esac
 # One switch for the MUI-TARE condition. Set before the profile is loaded: explicit variables
 # override profiles, and the loader rejects the cooperative handoff for independent scenes.
 export SKID_MERGE_SELECTION=${SKID_MERGE_SELECTION:-commerge}
-if [ "${SKID_TEAM_PLANNER:-mtare}" = active_merge ]; then
+if [ "${SKID_TEAM_PLANNER:-mtare}" = mui-tare ]; then
   # The published baseline: AutoMerge-style selection, active merging, native TARE before the merge.
   export SKID_MERGE_SELECTION=automerge SKID_MTARE_COOPERATIVE=true
   export SKID_ACTIVE_MERGE=${SKID_ACTIVE_MERGE:-on} SKID_PREMERGE_EXPLORE=${SKID_PREMERGE_EXPLORE:-tare}
