@@ -120,6 +120,10 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_MEET_MATE_PROXIMITY_M` | `0` | env | proximity meeting: joined robots closer than this, m (0 = off) |
 | `SKID_MEET_MATE_REGISTER` | `off` | env | the proximity meeting registers first, then holds its auction |
 | `SKID_MEET_MATE_REGISTER_TIMEOUT_S` | `60` | env | the auction comes at the latest this long after the meeting opened, s |
+| `SKID_MEET_MATE_REGISTER_AT` | `closest` | env | when the meeting asks for its one registration: `closest` (at the closest approach), `distance` (within `SKID_MEET_MATE_REGISTER_M`) or `rssi` (the robot's own radio level of the teammate at `SKID_MEET_MATE_REGISTER_DBM` or above); with `distance` / `rssi` otherwise when the pair parts again or after `SKID_MEET_MATE_REGISTER_MAX_WAIT_S`, and the auction comes at the latest that wait plus half of `SKID_MEET_MATE_REGISTER_TIMEOUT_S` after the opening |
+| `SKID_MEET_MATE_REGISTER_M` | `5` | env | `distance`: the registration is asked for within this distance, m |
+| `SKID_MEET_MATE_REGISTER_DBM` | `-40` | env | `rssi`: the registration is asked for at this level or above, dBm (-40 dBm is 3.9 m in free space) |
+| `SKID_MEET_MATE_REGISTER_MAX_WAIT_S` | `120` | env | `distance` / `rssi`: the registration is asked for at the latest this long after the meeting opened, s |
 | `SKID_MEET_DIRECT_RETRY_S` | `0` | env | retry the meeting registration of an unjoined pair after this long, s (0 = off) |
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `off`, `off` | env | drone: climb back into the height band; recheck the band in flight |

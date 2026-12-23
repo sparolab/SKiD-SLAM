@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <deque>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -56,6 +58,27 @@ namespace skid_coop {
 // the fusion_complete, which each robot reaches by itself (answer or timeout), never by waiting for the other robot.
 // A join (new robot in the aligned set) during an open meeting closes it (superseded): the join's fusion follows.
 // No approach behaviour: the robots are not steered.
+//
+// SKID_MEET_MATE_REGISTER_AT = distance | rssi (setMateRegisterAt; default closest = everything above, that code is not
+// touched): WHEN step 2 asks. The meeting opens as above (pose-based, R); its one request per teammate waits for the
+// first of
+//   within_distance  (distance) the teammate is within register_m (SKID_MEET_MATE_REGISTER_M, horizontal, the
+//                    same on-board positions as the range),
+//   within_rssi      (rssi) this robot's own radio level of the teammate (mateRssi; the node's link observations
+//                    with this robot as the receiver) is at or above register_dbm (SKID_MEET_MATE_REGISTER_DBM):
+//                    the median of the last kRssiSamples levels, at least kRssiMin of them newer than kRssiFreshS,
+//                    so that one spike asks for nothing,
+//   parting          the distance is leave_margin_m above the meeting's minimum: the closest approach is over. The
+//                    registration works on the last metres of both robots' paths, so it is asked while that
+//                    approach is still in them, not when the pair leaves the range (an episode opens below R, so
+//                    leaving, > R + leave_margin_m, is never earlier; episode_end: the teammate is out of the range
+//                    at once after a gap in its positions),
+//   max_wait         max_wait_s (SKID_MEET_MATE_REGISTER_MAX_WAIT_S) after the opening, wherever the pair is.
+// timeout_s does not ask here (no deadline) and does not count from the opening: the meeting closes when every
+// request is answered, or half of timeout_s after the last request (timeout), i.e. at the latest max_wait_s + half
+// of timeout_s after the opening. A teammate that enters the range while the meeting is open joins it
+// ("mate_meeting_joined": its one request by the same rules, the same one fusion_complete) instead of being used up
+// by that fusion without a request. Still one request per teammate, one record, one fusion_complete, one auction.
 class MeetingCoordinator
 {
 public:
@@ -71,7 +94,10 @@ public:
         std::uint64_t meeting = 0;  // the meeting's number (open, request, closed, its fusion_complete)
         bool registered = false;    // closed / fusion_complete: a hypothesis of this meeting was accepted
         std::string detail;         // closed: the meeting's record, JSON members without braces
+        // SKID_MEET_MATE_REGISTER_AT = rssi only: the level that asked (request), NaN otherwise
+        double rssi_dbm = std::numeric_limits<double>::quiet_NaN();
     };
+    enum class RegisterAt { kClosest, kDistance, kRssi };
 
     // the merge node's answer to one mate_register_request (skid/meet_registered)
     struct Registered
@@ -102,6 +128,18 @@ public:
         timeout_s_ = std::isfinite(timeout_s) && timeout_s > 0 ? timeout_s : 60.0;
     }
     bool mateRegister() const { return register_ && mateProximity(); }
+    // SKID_MEET_MATE_REGISTER_AT: "distance" / "rssi", anything else = closest (as before). register_m
+    // (SKID_MEET_MATE_REGISTER_M), register_dbm (SKID_MEET_MATE_REGISTER_DBM), max_wait_s
+    // (SKID_MEET_MATE_REGISTER_MAX_WAIT_S): a value that is not usable gives the default
+    void setMateRegisterAt(const std::string& at, double register_m = 5.0, double register_dbm = -40.0,
+                           double max_wait_s = 120.0)
+    {
+        at_ = at == "distance" ? RegisterAt::kDistance : at == "rssi" ? RegisterAt::kRssi : RegisterAt::kClosest;
+        register_m_ = std::isfinite(register_m) && register_m > 0 ? register_m : 5.0;
+        register_dbm_ = std::isfinite(register_dbm) ? register_dbm : -40.0;
+        max_wait_s_ = std::isfinite(max_wait_s) && max_wait_s > 0 ? max_wait_s : 120.0;
+    }
+    RegisterAt mateRegisterAt() const { return mateRegister() ? at_ : RegisterAt::kClosest; }
     bool meetingOpen() const { return meeting_.open; }
 
     // The merge node's report (skid/meet_registered: one flat JSON object as jsoncpp writes it; the members read
@@ -193,6 +231,16 @@ public:
             m.ref = pos;
             m.ref_valid = true;
         }
+    }
+
+    // SKID_MEET_MATE_REGISTER_AT = rssi: this robot's own radio level of a teammate (dBm), stamp = the measurement's
+    void mateRssi(const std::string& mate, double dbm, double stamp)
+    {
+        if (mateRegisterAt() != RegisterAt::kRssi || mate.empty() || mate == self_ || !std::isfinite(dbm + stamp)) return;
+        auto& q = rssi_[mate];
+        if (!q.empty() && stamp <= q.back().first) return;  // out of order, or the same measurement again
+        q.emplace_back(stamp, dbm);
+        while (q.size() > kRssiSamples) q.pop_front();
     }
 
     // each node tick with the switch on. hold: nullptr = a meeting may start now, else why not (logged)
@@ -343,6 +391,7 @@ private:
     struct MeetingMate
     {
         double dmin = 0, t_dmin = 0, d_ask = -1, t_ask = -1, t_done = -1;
+        double dbm_ask = std::numeric_limits<double>::quiet_NaN();  // SKID_MEET_MATE_REGISTER_AT = rssi
         bool asked = false, done = false;
         std::string why;
         Registered r;
@@ -358,6 +407,7 @@ private:
     // an open meeting: the registration request per teammate at its closest approach, then the closing
     void meetingTick(const Eigen::Vector3d& self_pos, double now)
     {
+        if (at_ != RegisterAt::kClosest) return meetingTickAt(self_pos, now);
         bool all_done = true;
         for (auto& kv : meeting_.mates) {
             MeetingMate& mm = kv.second;
@@ -390,6 +440,83 @@ private:
         if (all_done) closeMeeting(self_pos, now, "");
         else if (now - meeting_.t_open >= timeout_s_) closeMeeting(self_pos, now, "timeout");
     }
+    // the filtered level of a teammate (median of the last kRssiSamples), false: too few recent measurements
+    bool rssiLevel(const std::string& mate, double now, double& dbm) const
+    {
+        const auto it = rssi_.find(mate);
+        if (it == rssi_.end()) return false;
+        std::vector<double> v;
+        std::size_t recent = 0;
+        for (const auto& s : it->second) {
+            v.push_back(s.second);
+            if (now - s.first <= kRssiFreshS) ++recent;
+        }
+        if (recent < kRssiMin) return false;
+        std::sort(v.begin(), v.end());
+        dbm = v.size() % 2 ? v[v.size() / 2] : 0.5 * (v[v.size() / 2 - 1] + v[v.size() / 2]);
+        return true;
+    }
+    // SKID_MEET_MATE_REGISTER_AT = distance | rssi: the open meeting's requests and its closing
+    void meetingTickAt(const Eigen::Vector3d& self_pos, double now)
+    {
+        // a teammate that entered the range after the opening (the meeting's own were disarmed there) joins it
+        for (const auto& kv : mates_) {
+            const Mate& m = kv.second;
+            if (!m.have || !m.near || !m.armed || now - m.stamp > max_age_s_ || meeting_.mates.count(kv.first)) continue;
+            MeetingMate mm;
+            mm.dmin = m.dist;
+            mm.t_dmin = now;
+            meeting_.mates[kv.first] = mm;
+            meeting_.all += (meeting_.all.empty() ? "" : ",") + kv.first;
+            Event e{"mate_meeting_joined", kv.first, "", now};
+            e.dist_m = m.dist;
+            e.age_s = now - m.stamp;
+            e.armed = true;
+            e.mates = meeting_.all;
+            e.meeting = meeting_.n;
+            events_.push_back(e);
+        }
+        bool all_asked = true, all_done = true;
+        double t_last_ask = -1;
+        for (auto& kv : meeting_.mates) {
+            MeetingMate& mm = kv.second;
+            if (!mm.asked) {
+                const Mate& m = mates_[kv.first];
+                const bool fresh = m.have && now - m.stamp <= max_age_s_;
+                if (fresh && m.dist < mm.dmin - kCloserM) {
+                    mm.dmin = m.dist;
+                    mm.t_dmin = now;
+                }
+                double dbm = std::numeric_limits<double>::quiet_NaN();
+                const bool level = at_ == RegisterAt::kRssi && rssiLevel(kv.first, now, dbm);
+                const char* why = at_ == RegisterAt::kDistance && fresh && m.dist <= register_m_ ? "within_distance"
+                                  : level && dbm >= register_dbm_ ? "within_rssi"
+                                  : fresh && !m.near ? "episode_end"
+                                  : fresh && m.dist >= mm.dmin + leave_margin_m_ ? "parting"
+                                  : now - meeting_.t_open >= max_wait_s_ ? "max_wait" : nullptr;
+                if (why) {
+                    mm.asked = true;
+                    mm.t_ask = now;
+                    mm.d_ask = fresh ? m.dist : mm.dmin;
+                    mm.dbm_ask = dbm;
+                    mm.why = why;
+                    Event e{"mate_register_request", kv.first, "", now};
+                    e.dist_m = mm.d_ask;
+                    e.age_s = m.have ? now - m.stamp : -1;
+                    e.armed = true;
+                    e.why = why;
+                    e.meeting = meeting_.n;
+                    e.rssi_dbm = dbm;
+                    events_.push_back(e);
+                }
+            }
+            all_asked = all_asked && mm.asked;
+            all_done = all_done && mm.asked && mm.done;
+            t_last_ask = std::max(t_last_ask, mm.t_ask);
+        }
+        if (all_done) closeMeeting(self_pos, now, "");
+        else if (all_asked && now - t_last_ask >= 0.5 * timeout_s_) closeMeeting(self_pos, now, "timeout");
+    }
     // the meeting's record, then (unless a join took over) its one fusion_complete
     void closeMeeting(const Eigen::Vector3d& self_pos, double now, const std::string& why)
     {
@@ -407,6 +534,7 @@ private:
                 if (t_first_ask < 0 || mm.t_ask < t_first_ask) t_first_ask = mm.t_ask;
                 per << ",\"asked_why\":\"" << mm.why << "\",\"asked_at_m\":" << mm.d_ask << ",\"asked_after_s\":"
                     << mm.t_ask - meeting_.t_open;
+                if (std::isfinite(mm.dbm_ask)) per << ",\"asked_at_dbm\":" << mm.dbm_ask;
             }
             per << ",\"answered\":" << (mm.done ? "true" : "false");
             if (mm.done) {
@@ -444,6 +572,12 @@ private:
           << ",\"stage_s\":{\"open_to_request\":" << (t_first_ask < 0 ? -1.0 : t_first_ask - meeting_.t_open)
           << ",\"request_to_answer\":" << (t_first_ask < 0 || t_last_done < 0 ? -1.0 : t_last_done - t_first_ask)
           << ",\"total\":" << now - meeting_.t_open << "},\"per_mate\":[" << per.str() << "]";
+        if (at_ != RegisterAt::kClosest) {  // the new members come last, and only in these modes
+            z << ",\"register_at\":\"" << (at_ == RegisterAt::kRssi ? "rssi" : "distance") << "\"";
+            if (at_ == RegisterAt::kRssi) z << ",\"register_dbm\":" << register_dbm_;
+            else z << ",\"register_m\":" << register_m_;
+            z << ",\"max_wait_s\":" << max_wait_s_;
+        }
         Event c{"mate_meeting_closed", meeting_.best, "", now};
         c.dist_m = mates_[meeting_.best].dist;
         c.age_s = now - mates_[meeting_.best].stamp;
@@ -510,8 +644,15 @@ private:
     // SKID_MEET_MATE_REGISTER: the closest approach, causally -- the minimum counts as lower only by kCloserM (the
     // position's noise), it is passed once the distance is kPassedM above it, and held after kStillS without a lower one
     static constexpr double kCloserM = 0.25, kPassedM = 1.0, kStillS = 10.0;
+    // SKID_MEET_MATE_REGISTER_AT = rssi: the level is the median of the last kRssiSamples measurements (1 s at the
+    // link observations' 5 Hz), of which at least kRssiMin are newer than kRssiFreshS
+    static constexpr std::size_t kRssiSamples = 5, kRssiMin = 3;
+    static constexpr double kRssiFreshS = 2.0;
     bool register_ = false;
     double timeout_s_ = 60.0;
+    RegisterAt at_ = RegisterAt::kClosest;
+    double register_m_ = 5.0, register_dbm_ = -40.0, max_wait_s_ = 120.0;
+    std::map<std::string, std::deque<std::pair<double, double>>> rssi_;  // per teammate: (stamp, dBm), oldest first
     Meeting meeting_;
     double range_m_ = 0.0, leave_margin_m_ = 5.0, max_age_s_ = 6.0;
     std::map<std::string, Mate> mates_;

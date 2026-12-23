@@ -17,6 +17,12 @@
 - An odometry divergence guard is not included yet: a diverged odometry is not detected or contained.
 - The registration of an assigned region is a single attempt.
 - A proximity-meeting registration rarely succeeds when the robots are more than about 20 m apart.
+  `SKID_MEET_MATE_REGISTER_AT=distance|rssi` (default `closest`) delays the meeting's one request until the pair is
+  close, parts again or a maximum wait has passed. Not verified: the code is not compiled, its unit tests
+  (`core/test/test_coop_meeting_coordinator.cpp`, `MeetingCoordinatorRegisterAt`) are not run, and no simulation
+  has used it; only the option checks (`test_run_scene_meet_register_at.sh`) are run. With `rssi`, `coop_node`
+  reads the simulated link observations (`/sionna_observation/links`), so `skid_coop` now depends on
+  `skid_rf_sim`.
 - A registration between two robots that are already joined is given to PCM only when Commerge++'s graph check accepts
   it (`cross_dropped` in `skid_merge/fusion_robot<n>.jsonl` lists the others). Before, a rejected one was used too, and
   two of them that agreed with each other could move a robot's frame by tens of metres. In six logged
