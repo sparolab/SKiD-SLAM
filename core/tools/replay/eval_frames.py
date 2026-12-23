@@ -32,10 +32,15 @@ MOUNT = {
 }
 
 
+def _matrix(rotation):
+    """Rotation matrix; SciPy before 1.4 (ROS Noetic's) names it as_dcm."""
+    return rotation.as_matrix() if hasattr(rotation, "as_matrix") else rotation.as_dcm()
+
+
 def pose6(v):
     """x y z roll pitch yaw (deg, as gt_lio_diag.jsonl) -> 4x4"""
     T = np.eye(4)
-    T[:3, :3] = Rotation.from_euler("xyz", v[3:6], degrees=True).as_matrix()
+    T[:3, :3] = _matrix(Rotation.from_euler("xyz", v[3:6], degrees=True))
     T[:3, 3] = v[:3]
     return T
 
@@ -134,6 +139,6 @@ def error(T_gt, T):
 def pose6_rad(p):
     """x y z roll pitch yaw (rad, as SKiD's Pose6D json) -> 4x4"""
     T = np.eye(4)
-    T[:3, :3] = Rotation.from_euler("xyz", p[3:6]).as_matrix()
+    T[:3, :3] = _matrix(Rotation.from_euler("xyz", p[3:6]))
     T[:3, 3] = p[:3]
     return T

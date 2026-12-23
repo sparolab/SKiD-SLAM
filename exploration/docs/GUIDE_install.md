@@ -5,7 +5,8 @@
 ## Requirements
 
 - Linux host with Docker and BuildKit (`docker buildx`), network access during the build.
-- About 16 GB of disk for the image, 16 GB of RAM or more, 2-3 hours for the first build.
+- About 16 GB of disk for the image, plus the build cache. The first build took about 1.5 hours with the default
+  four build jobs on four cores, under a 24 GB memory limit of the builder (the memory actually needed was not measured).
 - No GPU is needed: Gazebo renders its sensors on a headless X display in the container.
 
 ## Image

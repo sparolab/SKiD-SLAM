@@ -38,7 +38,7 @@ cd SKiD-SLAM
 SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration
 ```
 
-This builds the image `skid-slam:exploration` with everything in it (about 16 GB, 2-3 hours the first time, 16 GB of RAM or more, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories.
+This builds the image `skid-slam:exploration` with everything in it (about 16 GB, about 1.5 hours the first time with the default four build jobs, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories.
 
 ### From source
 
@@ -72,7 +72,7 @@ Inside the container:
 roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
 
-Three robots explore the campus scene until 1700 s of simulated time. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
+Three robots explore the campus scene until 1700 s of simulated time. The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
 
 ### Designed flow
 
