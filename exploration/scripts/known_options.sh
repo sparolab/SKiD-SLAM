@@ -6,7 +6,7 @@
 # X, ignored"), so a switch that was removed or misspelt cannot change a run without a word.
 # A name is known when it is written out anywhere in the code, configuration, launch files, patches or tests
 # below (not in the *.md documentation). Added to those:
-#   - per robot names: one written out for one robot (SKID_R2_NAV) holds for robots 1-3, and so does one the code
+#   - per robot names: one written out for one robot (SKID_R2_NAV) holds for robots 1-4, and so does one the code
 #     builds from the robot's number (SKID_R%s_LASERS, SKID_R${i}_LIDAR, SKID_R<n>_MAX_SPEED);
 #   - EXTRA: switches of branches that are not merged yet, so a profile written for them gives no warning here.
 set -euo pipefail
@@ -28,8 +28,8 @@ generate() {
       sed -E 's/^SKID_R[^_]+_/SKID_R1_/'
     printf '%s\n' $EXTRA
   } | grep -vx 'SKID_R' | LC_ALL=C sort -u > "$1.raw"
-  # a name written out for one robot holds for all three
-  { cat "$1.raw"; sed -nE 's/^SKID_R[123]_(.+)$/\1/p' "$1.raw" | while read -r s; do printf 'SKID_R%s_%s\n' 1 "$s" 2 "$s" 3 "$s"; done; } |
+  # a name written out for one robot holds for all four
+  { cat "$1.raw"; sed -nE 's/^SKID_R[1234]_(.+)$/\1/p' "$1.raw" | while read -r s; do printf 'SKID_R%s_%s\n' 1 "$s" 2 "$s" 3 "$s" 4 "$s"; done; } |
     LC_ALL=C sort -u > "$1"
   rm -f "$1.raw"
 }

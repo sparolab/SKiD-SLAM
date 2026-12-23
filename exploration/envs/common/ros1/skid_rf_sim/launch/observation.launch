@@ -27,6 +27,9 @@
     <param name="scenario" value="$(arg scenario)"/>
     <rosparam if="$(eval arg('solo') == '' and arg('robot_count') == 1)" param="active_robot_ids">[robot1]</rosparam>
     <rosparam if="$(eval arg('solo') == '' and arg('robot_count') == 2)" param="active_robot_ids">[robot1, robot2]</rosparam>
+    <!-- a team of four (config names robots 1-3): robot4's radio, the same device -->
+    <rosparam if="$(eval arg('robot_count') == 4)" command="load" file="$(find skid_rf_sim)/config/radio_robot4.yaml"/>
+    <rosparam if="$(eval arg('solo') == '' and arg('robot_count') == 4)" param="active_robot_ids">[robot1, robot2, robot3, robot4]</rosparam>
     <rosparam if="$(eval arg('solo') != '')" param="active_robot_ids" subst_value="true">[$(arg solo)]</rosparam>
     <param name="worker_script"
            value="$(find skid_rf_sim)/scripts/sionna_rt_worker.py"/>

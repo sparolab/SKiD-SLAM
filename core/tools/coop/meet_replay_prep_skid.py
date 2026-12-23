@@ -13,8 +13,17 @@ coop_team.jsonl of the exploration framework.
 """
 import glob, json, math, re, struct, sys
 
-PLATFORM = {"robot1": "scout", "robot2": "anymal_c", "robot3": "drone"}
-ROBOTS = ("robot1", "robot2", "robot3")
+
+
+def team(d):
+    """robot -> platform of a run, from its scene_profile_env.txt (SKID_ROBOT_COUNT, SKID_R<n>_PLATFORM)"""
+    env = dict(l.rstrip("\n").split("=", 1) for l in open(d + "/scene_profile_env.txt") if "=" in l)
+    out = {}
+    for n in range(1, int(env.get("SKID_ROBOT_COUNT", 3)) + 1):
+        if not env.get("SKID_R%d_PLATFORM" % n):
+            sys.exit("prep: no SKID_R%d_PLATFORM in %s/scene_profile_env.txt" % (n, d))
+        out["robot%d" % n] = env["SKID_R%d_PLATFORM" % n]
+    return out
 
 
 def rpy_mat(x, y, z, r, p, w):
@@ -25,10 +34,12 @@ def rpy_mat(x, y, z, r, p, w):
 
 
 def main(d, out):
+    PLATFORM = team(d)
+    ROBOTS = tuple(PLATFORM)
     tj = None
     for l in open(d + "/coop_cbba_robot1.jsonl"):
         e = json.loads(l)
-        if e.get("event") == "team" and e["data"].get("mates") == 2:
+        if e.get("event") == "team" and e["data"].get("mates") == len(ROBOTS) - 1:
             tj = e["stamp_s"]
             break
     if tj is None:

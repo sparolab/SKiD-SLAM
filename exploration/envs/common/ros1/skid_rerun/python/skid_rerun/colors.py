@@ -1,10 +1,11 @@
 """One fixed colour per robot, used everywhere (RViz and Rerun), and the colour of a merged group."""
 
-# robot1 (Scout) orange, robot2 (ANYmal C) green, robot3 (drone) blue; RGB 0-255.
+# robot1 (Scout) orange, robot2 (ANYmal C) green, robot3 (drone) blue, robot4 (second Scout) yellow; RGB 0-255.
 ROBOT_COLORS = {
     'robot1': (242, 140, 40),
     'robot2': (46, 194, 126),
     'robot3': (61, 142, 240),
+    'robot4': (240, 214, 62),
 }
 FALLBACK = (200, 200, 200)
 # maps of robots drawn at their aligned pose: one shared light colour

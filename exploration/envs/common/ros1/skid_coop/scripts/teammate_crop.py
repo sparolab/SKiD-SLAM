@@ -35,12 +35,13 @@ class Node:
     def __init__(self):
         ns = rospy.get_namespace().strip('/')
         self.robot = rospy.get_param('~robot', ns)
-        self.platform = rospy.get_param('~platform', 'scout')
+        self.platform = T.check_platform(rospy.get_param('~platform', 'scout'))
         mates = rospy.get_param('~mates', [])
         if isinstance(mates, str):
             mates = [m.strip() for m in mates.split(',') if m.strip()]
-        plat = {m: os.environ.get('SKID_R%s_PLATFORM' % m.replace('robot', ''), 'scout') for m in mates}
+        plat = {m: T.platform_of(m, os.environ) for m in mates}
         self.crop = T.Crop(plat, float(rospy.get_param('~max_age_s', T.DEFAULT_MAX_AGE_S)))
+        self.platforms = dict(plat)
         self.lock = threading.Lock()
         self.tf = deque(maxlen=200)       # (stamp, R, t)
         self.pending = deque(maxlen=20)   # clouds waiting for their transform
@@ -60,6 +61,16 @@ class Node:
         rospy.Subscriber('~cloud_in', PointCloud2, self.on_cloud, queue_size=4, buff_size=2 ** 24)
         rospy.Subscriber('gbplanner/coop/mate', Odometry, self.on_mate, queue_size=20)
 
+    def platform_of(self, mate):
+        if mate not in self.platforms:
+            try:
+                self.platforms[mate] = T.platform_of(mate, os.environ)
+            except ValueError as error:   # a callback's exception would only be printed: end the node, visibly
+                rospy.logfatal(str(error))
+                rospy.signal_shutdown(str(error))
+                raise
+        return self.platforms[mate]
+
     def write(self, d):
         if self.log:
             self.log.write(json.dumps(d) + '\n')
@@ -70,7 +81,7 @@ class Node:
         p = msg.pose.pose.position
         with self.lock:
             self.crop.on_mate(mate, (p.x, p.y, p.z), msg.twist.twist.linear.x, msg.header.stamp.to_sec(),
-                              platform=os.environ.get('SKID_R%s_PLATFORM' % mate.replace('robot', ''), 'scout'))
+                              platform=self.platform_of(mate))
 
     def on_tf(self, msg):
         tr, q = msg.transform.translation, msg.transform.rotation

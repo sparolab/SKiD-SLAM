@@ -208,8 +208,8 @@
     <param name="independent_rssi" value="$(arg independent_rssi)"/>
     <param name="target_enabled" value="$(arg rssi_target)"/>
     <param name="fixed_target_enabled" value="$(eval str(optenv('SKID_RSSI_FIXED_TARGET', 'false')).lower() == 'true')"/>
-    <param name="fixed_target_x" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_X' % ({'robot1': '1', 'robot2': '2', 'robot3': '3'}.get(arg('robot'), '')), '0.0')))"/>
-    <param name="fixed_target_y" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_Y' % ({'robot1': '1', 'robot2': '2', 'robot3': '3'}.get(arg('robot'), '')), '0.0')))"/>
+    <param name="fixed_target_x" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_X' % ({'robot1': '1', 'robot2': '2', 'robot3': '3', 'robot4': '4'}.get(arg('robot'), '')), '0.0')))"/>
+    <param name="fixed_target_y" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_Y' % ({'robot1': '1', 'robot2': '2', 'robot3': '3', 'robot4': '4'}.get(arg('robot'), '')), '0.0')))"/>
     <param name="cue_min_signal_confidence" type="double" value="$(optenv SKID_RSSI_MIN_CUE_CONFIDENCE 0.0)"/>
     <param name="rf_arrival_hold_dbm" type="str" value="$(optenv SKID_ARRIVAL_DBM -40)"/>
     <param name="rf_arrival_touch_dbm" type="str" value="$(optenv SKID_TOUCH_DBM -34)"/>
@@ -218,7 +218,7 @@
     <param name="log_dir" value="$(arg log_dir)"/>
     <!-- as in gbplanner_rssi.launch: guidance after the join while a teammate is not joined -->
     <param name="guide_until_team_joined" value="$(optenv SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
-    <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
+    <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3', 'robot4'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
     <!-- SKID_WHOLE_TEAM_RENDEZVOUS (default false = as before): after the join, guidance toward the anchor until this
          robot's own merge holds the whole team; at the hold level it holds until then or SKID_WHOLE_TEAM_MAX_WAIT_S
          (see configs/skidpp.env for the value's derivation), keeping SKID_WHOLE_TEAM_SPACING_M from joined teammates. -->
@@ -233,6 +233,7 @@
     <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>
     <remap if="$(eval arg('robot') != 'robot2')" from="/robot2/coop/joined" to="/$(arg robot)/skid/mates/robot2/joined"/>
     <remap if="$(eval arg('robot') != 'robot3')" from="/robot3/coop/joined" to="/$(arg robot)/skid/mates/robot3/joined"/>
+    <remap if="$(eval arg('robot') != 'robot4' and int(optenv('SKID_ROBOT_COUNT', '3')) > 3)" from="/robot4/coop/joined" to="/$(arg robot)/skid/mates/robot4/joined"/>
   </node>
   <node pkg="skid_exploration" type="gbplanner_elevation_map.py" name="gbplanner_elevation_map" output="screen" required="true">
     <rosparam command="load" file="$(arg config_folder)/skid_bridge.yaml"/>

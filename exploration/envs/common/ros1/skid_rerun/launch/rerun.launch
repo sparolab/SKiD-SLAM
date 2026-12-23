@@ -9,7 +9,7 @@
 
   <node pkg="skid_rerun" type="skid_rerun_logger.py" name="skid_rerun_logger" output="screen"
         required="false" launch-prefix="$(optenv SKID_RERUN_PYTHON /opt/skid_rerun/bin/python)">
-    <rosparam subst_value="true" param="robots">$(eval ['robot1','robot2','robot3'][:int(arg('robot_count'))])</rosparam>
+    <rosparam subst_value="true" param="robots">$(eval ['robot1','robot2','robot3','robot4'][:int(arg('robot_count'))])</rosparam>
     <param name="run_dir" value="$(arg log_dir)"/>
     <param name="recording" value="$(eval (arg('log_dir') + '/skid.rrd') if arg('log_dir') else '')"/>
     <!-- a viewer to stream to, e.g. rerun+http://127.0.0.1:9876/proxy (empty: the recording only) -->
@@ -30,10 +30,12 @@
     <param name="platforms/robot1" value="$(optenv SKID_R1_PLATFORM scout)"/>
     <param name="platforms/robot2" value="$(optenv SKID_R2_PLATFORM scout)"/>
     <param name="platforms/robot3" value="$(optenv SKID_R3_PLATFORM scout)"/>
+    <param if="$(eval arg('robot_count') >= 4)" name="platforms/robot4" value="$(env SKID_R4_PLATFORM)"/>
     <!-- what the chase view colours: cute = CUTE's travel map (cost), art = ART Planner's map, occupancy = the
          planner's mapped surface (a drone), none -->
     <param name="traversability/robot1" value="$(eval 'cute' if optenv('SKID_R1_PLANNER', optenv('SKID_PLANNER', 'tare')) == 'cute' else 'art' if optenv('SKID_R1_NAV', optenv('SKID_NAV', 'default')) == 'art' else 'occupancy' if optenv('SKID_R1_PLATFORM', 'scout') == 'drone' and optenv('SKID_R1_PLANNER', '') == 'gbplanner' else 'none')"/>
     <param name="traversability/robot2" value="$(eval 'cute' if optenv('SKID_R2_PLANNER', optenv('SKID_PLANNER', 'tare')) == 'cute' else 'art' if optenv('SKID_R2_NAV', optenv('SKID_NAV', 'default')) == 'art' else 'occupancy' if optenv('SKID_R2_PLATFORM', 'scout') == 'drone' and optenv('SKID_R2_PLANNER', '') == 'gbplanner' else 'none')"/>
     <param name="traversability/robot3" value="$(eval 'cute' if optenv('SKID_R3_PLANNER', optenv('SKID_PLANNER', 'tare')) == 'cute' else 'art' if optenv('SKID_R3_NAV', optenv('SKID_NAV', 'default')) == 'art' else 'occupancy' if optenv('SKID_R3_PLATFORM', 'scout') == 'drone' and optenv('SKID_R3_PLANNER', '') == 'gbplanner' else 'none')"/>
+    <param if="$(eval arg('robot_count') >= 4)" name="traversability/robot4" value="$(eval 'cute' if optenv('SKID_R4_PLANNER', optenv('SKID_PLANNER', 'tare')) == 'cute' else 'art' if optenv('SKID_R4_NAV', optenv('SKID_NAV', 'default')) == 'art' else 'occupancy' if optenv('SKID_R4_PLATFORM', 'scout') == 'drone' and optenv('SKID_R4_PLANNER', '') == 'gbplanner' else 'none')"/>
   </node>
 </launch>

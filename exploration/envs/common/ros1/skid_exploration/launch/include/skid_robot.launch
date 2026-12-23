@@ -13,7 +13,7 @@
     dump under <log_dir>/keyframes with SKID_KEYFRAME_DUMP=on.
   -->
   <arg name="robot"/>
-  <!-- the robot's index (1, 2, 3): selects SKID_R<i>_* -->
+  <!-- the robot's index (1, 2, ...): selects SKID_R<i>_* -->
   <arg name="index"/>
   <arg name="mates"/>
   <arg name="log_dir"/>

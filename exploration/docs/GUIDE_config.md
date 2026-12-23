@@ -70,6 +70,17 @@ still overridable from the environment.
 | `robot2` | ANYmal C | Livox Avia | FAST-LIO (default) or BIEVR-LIO | GBPlanner 3 | ART Planner, tbai controller |
 | `robot3` | Drone | Livox Mid-360 | KISS-IMU | GBPlanner 3 aerial | aerial flight backend |
 
+**Four robots.** `SKID_FLEET=heterogeneous_four` adds a second Scout as `robot4` to either profile (not yet run in
+the simulator):
+
+```bash
+SKID_FLEET=heterogeneous_four roslaunch skid_slam run.launch mode:=exploration config:=campus_flow
+```
+
+A fleet file (`config/fleets/<fleet>.yaml`, start poses of the added robots in `<fleet>_<scene>.yaml`) gives the team:
+one `SKID_R<n>_PLATFORM` per robot. `robot4` has no defaults in the launch files; a missing setting or a platform
+without planner and cooperation files stops the run. `campus_three.launch` launches at most four robots.
+
 Ground truth from the simulator is logged for evaluation only and is not an input of any robot.
 
 **ANYmal backend.** `SKID_R2_LIO_BACKEND=fastlio` (default) or `bievr`:
@@ -97,6 +108,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_R1_LIO_BACKEND`, `SKID_R3_LIO_BACKEND` | `fastlio`, `kissimu` | profile | Scout and drone odometry |
 | `SKID_ANYMAL_CONTROLLER` | `tbai` | env | ANYmal locomotion controller: `tbai` or `champ` |
 | `SKID_R1_PLANNER`, `SKID_R2_PLANNER`, `SKID_R3_PLANNER` | `cute`, `gbplanner`, `gbplanner` | env | exploration planner per robot |
+| `SKID_FLEET` | `heterogeneous` | env | the team: `heterogeneous`, `scouts` or `heterogeneous_four` |
 | `SKID_SOLO` | empty | env | `robot1` / `robot2` / `robot3`: launch only that robot |
 | `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z` | `460`, `65` | env | mission box: half extents of GBPlanner's global box around each robot's start, m |
 | `SKID_GB_AERIAL_Z_MIN`, `SKID_GB_AERIAL_Z_MAX` | `-6`, `8` | env | drone: height limits of that box, m in the drone's map frame |

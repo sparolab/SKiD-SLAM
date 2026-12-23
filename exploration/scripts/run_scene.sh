@@ -1,5 +1,5 @@
 #!/bin/bash
-# One three-robot run of a scene (ROS 1 Noetic), SKiD-SLAM++.
+# One run of a scene (three robots; four with SKID_FLEET=heterogeneous_four) (ROS 1 Noetic), SKiD-SLAM++.
 # Copied from the source stack (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
 # gt_logger and Rerun. Changed: the launch (skidpp_campus campus_three.launch: no merge server, no coop relay, each
 # robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/skidpp_ws), the outputs
@@ -15,7 +15,8 @@
 #
 # SKID_SCENE   campus | tunnel | indoor | large_mine | military_fortress | travel_hill | small_maze | forest | urban_street
 # SKID_FLEET   heterogeneous (Mine: Scout/OS1, Husky/Avia, drone/Mid-360;
-#             elsewhere ANYmal C/Avia instead of Husky) | scouts
+#             elsewhere ANYmal C/Avia instead of Husky) | scouts | heterogeneous_four (heterogeneous + a second
+#             Scout/OS1 as robot4; campus). The fleet file gives the team size (SKID_ROBOT_COUNT) and each robot's type
 # SKID_AFFINITY selected from platforms: heterogeneous=inlier, all Scout=solid
 # T           task time limit passed to the controller, s (default 180)
 # STOP        optional automatic stop at this simulated time, s (default: disabled)
@@ -52,7 +53,7 @@
 # SKID_LIO_BACKEND=gt|fastlio|kissicp|kissimu  robot odometry (default gt: Gazebo ground truth). fastlio: FAST-LIO on the
 #             robot's LiDAR + IMU; kissicp: KISS-ICP on its LiDAR (needs kiss-icp in SKID_KISS_PYTHONPATH, default
 #             /skidpp_ws/pydeps). Same topics/frames for all (skid_exploration/launch/include/lio_backend.launch).
-#             SKID_R1_LIO_BACKEND / _R2_ / _R3_ override it per robot. kissimu: KISS-IMU online (kiss_imu_ros1 in the
+#             SKID_R<n>_LIO_BACKEND overrides it per robot. kissimu: KISS-IMU online (kiss_imu_ros1 in the
 #             workspace, the KISS-IMU repository at KISS_IMU_ROOT, default /kiss, its python deps at
 #             SKID_KISSIMU_PYTHONPATH, default /kiss/.pydeps38, config configs/sim/<sensor>.yaml). A bad value or a
 #             missing backend (fastlio: no built fastlio_mapping in SKID_WS) exits 2. The value each launched robot
@@ -486,7 +487,7 @@ fi
 # >>> removed names (test: scripts/test_run_scene_removed_names.sh runs this block alone)
 # Holistic Fusion was removed 2026-12-22. The backend value is refused; a SKID_HF_* variable left in an old
 # environment (also from SKID_CONFIG or the image) is named and has no effect.
-for k in SKID_LIO_BACKEND SKID_R1_LIO_BACKEND SKID_R2_LIO_BACKEND SKID_R3_LIO_BACKEND; do
+for k in SKID_LIO_BACKEND SKID_R{1..9}_LIO_BACKEND; do
   [ "${!k:-}" != fastlio_hf ] || { echo "$k=fastlio_hf: removed 2026-12-22 (Holistic Fusion); use fastlio." >&2; exit 2; }
 done
 for k in $(compgen -v SKID_HF_); do
@@ -498,8 +499,8 @@ done
 # <<< removed names
 export SKID_SCENE=${SKID_SCENE:-campus}
 case "${SKID_SOLO:=}" in
-  ''|robot1|robot2|robot3) export SKID_SOLO ;;
-  *) echo 'SKID_SOLO must be empty, robot1, robot2 or robot3.' >&2; exit 2 ;;
+  ''|robot[1-9]) export SKID_SOLO ;;   # a robot of the fleet: checked after the scene profile
+  *) echo 'SKID_SOLO must be empty or robot1, robot2, ... of the fleet.' >&2; exit 2 ;;
 esac
 export SKID_GAZEBO_SEED=${SKID_GAZEBO_SEED:-103}
 if ! [[ "$SKID_GAZEBO_SEED" =~ ^[0-9]{1,10}$ ]] || (( 10#$SKID_GAZEBO_SEED > 2147483647 )); then
@@ -751,20 +752,26 @@ case "${SKID_MERGE_SERVER:-commerge}" in
 esac
 PROFILE_EXPORTS=$(python3 envs/common/ros1/skid_exploration/scripts/load_scene_profile.py "$SKID_SCENE") || exit 2
 eval "$PROFILE_EXPORTS"
+# robots with settings: the fleet's; robots 1-3 also in a reduced independent roster
+n_robots=${SKID_ROBOT_COUNT:-3}; [ "$n_robots" -ge 3 ] || n_robots=3
+[ -z "$SKID_SOLO" ] || [ "${SKID_SOLO#robot}" -le "$n_robots" ] || {
+  echo "SKID_SOLO=$SKID_SOLO: the fleet ${SKID_FLEET:-} has $n_robots robots." >&2; exit 2; }
 # >>> odometry backend check (scripts/test_run_scene_bievr_backend.sh runs this block alone)
 # Odometry backend of each robot (SKID_LIO_BACKEND, per robot SKID_R<n>_LIO_BACKEND; load_scene_profile.py checked
 # the values). Resolved here and exported per robot; the backend each launched robot needs must be installed.
 lio_ws=${SKID_WS:-/skidpp_ws}
-for i in 1 2 3; do
-  k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}
+for i in $(seq 1 "${n_robots:-3}"); do
+  k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}; pk=SKID_R${i}_PLATFORM
+  # a robot whose platform is not set (this block alone, scripts/test_run_scene_bievr_backend.sh): robot2 is the ANYmal
+  type=${!pk:-$([ "$i" = 2 ] && echo anymal_c || echo scout)}
   case "$b" in
     gt|fastlio|kissicp|kissimu) ;;
-    bievr) [ "$i" = 2 ] || { echo "$k=bievr: BIEVR-LIO is set up for robot2 (ANYmal) only." >&2; exit 2; } ;;
-    *) echo "$k must be gt, fastlio, kissicp or kissimu$([ "$i" = 2 ] && echo " (robot2 also bievr)")." >&2; exit 2 ;;
+    bievr) [ "$type" = anymal_c ] || { echo "$k=bievr: BIEVR-LIO is set up for an ANYmal C only (robot$i: $type)." >&2; exit 2; } ;;
+    *) echo "$k must be gt, fastlio, kissicp or kissimu$([ "$type" = anymal_c ] && echo " (an ANYmal C also bievr)")." >&2; exit 2 ;;
   esac
   export "$k=$b"
   if [ -n "$SKID_SOLO" ]; then [ "$SKID_SOLO" = robot$i ] || continue; else [ "$i" -le "${SKID_ROBOT_COUNT:-3}" ] || continue; fi
-  pk=SKID_R${i}_PLATFORM; lk=SKID_R${i}_LIDAR; sensor=${!lk:-os1}
+  lk=SKID_R${i}_LIDAR; sensor=${!lk:-os1}
   [ "${!pk:-scout}" = drone ] && [ "${SKID_DRONE_MODE:-planar}" = aerial ] && sensor=mid360
   case "$b" in
     fastlio)
@@ -976,8 +983,7 @@ case "${SKID_ANYMAL_CONTROLLER:-champ}" in
     for d in "${prefixes[@]}"; do [ -e "$d/lib/libskid_tbai_state.so" ] && built=true; done
     $built || {
       echo 'SKID_ANYMAL_CONTROLLER=tbai: skid_tbai is not built (ros1/setup.sh with SKID_TBAI_ENV, then build the workspace).' >&2; exit 2; }
-    n=0; i=0; for p in "${SKID_R1_PLATFORM:-scout}" "${SKID_R2_PLATFORM:-scout}" "${SKID_R3_PLATFORM:-scout}"; do
-      i=$((i + 1)); [ "$i" -le "${SKID_ROBOT_COUNT:-3}" ] && [ "$p" = anymal_c ] && n=$((n + 1)); done
+    n=0; for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do pk=SKID_R${i}_PLATFORM; [ "${!pk:-scout}" != anymal_c ] || n=$((n + 1)); done
     # tbai's nodes read parameters at fixed global names: one robot of that kind per ROS master.
     [ "$n" -le 1 ] || { echo 'SKID_ANYMAL_CONTROLLER=tbai allows one ANYmal C per run.' >&2; exit 2; } ;;
   *) echo 'SKID_ANYMAL_CONTROLLER must be champ or tbai.' >&2; exit 2 ;;
@@ -1051,7 +1057,7 @@ if [ "${SKID_REG_LOG:-1}" != 0 ] && [ "${SKID_INDEPENDENT_RSSI:-false}" != true 
 fi
 if [ "${SKID_WAIT_MAP_SNAPSHOTS:-false}" = true ]; then
   echo "Waiting robots' planner maps at wait_start / wait_turn_back / wait_release -> $RUN/wait_maps"
-  setsid python3 -u "$HERE/wait_map_snapshots.py" "$RUN" --parent-pid "$$" 9>&- > /dev/null 2>&1 &
+  setsid python3 -u "$HERE/wait_map_snapshots.py" "$RUN" --robots "$(seq -s, -f 'robot%g' 1 "${SKID_ROBOT_COUNT:-3}")" --parent-pid "$$" 9>&- > /dev/null 2>&1 &
 fi
 MASTER_READY=false
 for ((i=0; i<30; i++)); do
