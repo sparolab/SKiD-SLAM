@@ -1,0 +1,133 @@
+# Installation guide (SKiD-SLAM++ exploration)
+
+[← exploration README](../README.md)
+
+## Requirements
+
+- Linux host with Docker and BuildKit (`docker buildx`), network access during the build.
+- About 16 GB of disk for the image, 16 GB of RAM or more, 2-3 hours for the first build.
+- No GPU is needed: Gazebo renders its sensors on a headless X display in the container.
+
+## Image
+
+```bash
+git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git
+cd SKiD-SLAM
+SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration
+```
+
+This builds the image `skid-slam:exploration` from the checked-out commit (uncommitted changes are not part of it),
+starts the container `skid-exploration` and opens a shell in it. `<outputs>` is a host folder for the run
+directories, mounted at `/skidpp_outputs`; without `SKID_OUTPUTS` they go to the docker volume
+`skid-exploration-outputs`. The image holds the repository (`/opt/skid-slam`), its built catkin workspace
+(`/skidpp_ws`), the Gazebo scenes, the ANYmal C model, KISS-IMU, BIEVR-LIO, the tbai controller and the Python environments of
+Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commits and packages it is made of.
+
+| `docker/run.sh` | |
+|---|---|
+| `--build-only` | build the image, start no container |
+| `--rebuild` | build even when the image exists |
+| `--dry-run` | print the commands instead of running them |
+| `SKID_JOBS=<n>` | parallel build jobs per stage (default 4) |
+| `SKID_GPUS=<value>` | value for `docker run --gpus` (default: none) |
+| `SKID_KISS_PYDEPS=<file>` | KISS-IMU's Python package list in `exploration/docker/` (default `kiss_pydeps38.txt`, CPU torch) |
+
+Stop and remove the container with `docker rm -f skid-exploration`.
+
+## GPU build of KISS-IMU's torch
+
+The default image carries the CPU build of torch. KISS-IMU uses torch only when `SKID_KISSIMU_WARMSTART` is set. For
+the CUDA 12.1 build (about 4 GB more), rebuild with the other package list and start the container with a GPU:
+
+```bash
+SKID_KISS_PYDEPS=kiss_pydeps38_cu121.txt SKID_GPUS=all bash docker/run.sh --exploration --rebuild
+```
+
+## BIEVR-LIO
+
+`SKID_R2_LIO_BACKEND=bievr` selects BIEVR-LIO for the ANYmal C. The image carries its library (`/opt/bievr_lio`,
+with Ceres 2.2.0 linked in statically) and the built node, so the backend is only a choice of the run command. In an
+environment without that prefix the package `bievr_lio_ros1` is skipped at build time and
+`SKID_R2_LIO_BACKEND=bievr` stops the run with one line; [`bievr_lio_ros1/README.md`](../envs/common/ros1/bievr_lio_ros1/README.md) has the build
+steps.
+
+## Your own checkout in the environment
+
+The Dockerfile target `env` is the image without the repository and its workspace, for a checkout mounted at
+`/opt/skid-slam`:
+
+```bash
+mkdir -p <ctx> && git bundle create <ctx>/skid-slam.bundle HEAD
+docker buildx build -f exploration/docker/Dockerfile.noetic --target env -t skid-slam:exploration-env <ctx>
+docker run -d --name skid-env --init --shm-size 2g \
+  -v <repo>:/opt/skid-slam -v <outputs>:/skidpp_outputs skid-slam:exploration-env
+docker exec -it skid-env bash
+git submodule update --init                             # inside, once per checkout
+bash exploration/scripts/setup.sh --env campus-ros1     # inside, once per checkout: submodules, patches, links
+skid-build-ws                                           # inside: catkin build of /skidpp_ws (JOBS=<n>, default 4)
+```
+
+## Third-party parts
+
+All are fetched at pinned commits by the image build; none is copied into this repository except as patches
+(`exploration/patches/`).
+
+| Part | Source | Licence |
+|---|---|---|
+| SKiD-SLAM++ (this repository) | | BSD-3-Clause |
+| FAST-LIO | `thirdparty/SOLiD/thirdparty/FAST_LIO` | see upstream |
+| KISS-IMU | `sparolab/KISS-IMU` | see upstream |
+| BIEVR-LIO (optional) | `ethz-asl/BIEVR-LIO` | BSD-3-Clause |
+| Ceres 2.2.0 (with BIEVR-LIO) | `ceres-solver` | BSD-3-Clause |
+| InLiER | `LTU-RAI/InLiER` | see upstream |
+| Commerge++ | `sparolab/Commerge`, branch `commergepp` | see upstream |
+| KISS-Matcher, small_gicp | `MIT-SPARK/KISS-Matcher`, `koide3/small_gicp` | see upstream |
+| GBPlanner 3 + CUTE | `sparolab/CUTE-Planner` | see upstream |
+| ART Planner | `leggedrobotics/art_planner` | see upstream |
+| tbai controller | `tbai-lab/tbai_ros`, `tbai-lab/tbai` | see upstream |
+| ANYmal C model | generated from `ntnu-arl/gbplanner_ros` (its licence is kept as `UPSTREAM_LICENSE`) | see upstream |
+| AEDE scenes and local planner | `HongbiaoZ/autonomous_exploration_development_environment` | see upstream |
+| CHAMP, Scout / Husky / Livox simulation | `chvmp/champ`, `chvmp/robots`, `agilexrobotics/ugv_gazebo_sim`, `dongjineee/husky`, `Livox-SDK/livox_laser_simulation`, `chvmp/yocs_velocity_smoother` | see upstream |
+| Scout IMU sensor plugin | `envs/common/ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
+
+## Tests
+
+The image's workspace is built without tests. These run from the repository root without a simulation:
+
+```bash
+bash exploration/scripts/test_known_options.sh             # the option list matches the sources and the profiles
+bash exploration/scripts/test_run_scene_removed_names.sh   # removed names are refused or warned about
+bash exploration/scripts/test_run_scene_relevel.sh         # re-level options
+bash exploration/scripts/test_run_scene_gt_refusal.sh      # ground-truth merge switches are refused
+bash exploration/scripts/test_mate_arrival_level.sh        # arrival-level option
+bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
+bash exploration/scripts/test_flow_profile.sh              # campus_flow = campus + the flow switches
+```
+
+Core library (gtest) and the cooperative logic (pytest):
+
+```bash
+cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
+cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
+```
+
+## Layout
+
+```
+exploration/
+├── configs/      run profiles (campus.env, campus_flow.env), base condition (skidpp.env), known_options.txt
+├── docs/         guides: installation, configuration, outputs, known issues
+├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
+├── envs/
+│   ├── common/ros1/   robot packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe,
+│   │                  skid_link_relay, skid_rf_sim, skid_hardware, skid_tbai, skid_rerun, aerial/, ...
+│   └── gazebo/campus/ros1/   the campus world and campus_three.launch
+├── patches/      our changes to third-party projects, applied by setup.sh
+├── scripts/      setup.sh, setup_tbai.sh, setup_rerun.sh, setup_bievr_lio.sh, run_run13.sh, run_scene.sh,
+│                 known_options.sh, test_*.sh, scene_runs/ (run helpers)
+├── thirdparty/   submodules (fetched by setup.sh)
+└── tools/        lio_check/ (offline odometry checks), explored_volume/ (explored-volume metric)
+```
+
+The merge and back-end code shared with mapping is in `core/` and `ros1/` at the repository root. Mapping mode,
+citation and licence: [root README](../../README.md).

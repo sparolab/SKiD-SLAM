@@ -35,6 +35,8 @@ Each robot maps on its own, and the maps merge into one as soon as the robots re
 
 <p align="center"><img src="assets/pipeline.png" alt="SKiD-SLAM pipeline" width="95%" /></p>
 
+> **SKiD-SLAM++** (work in progress): cooperative exploration with a heterogeneous robot team in Gazebo, built on this map fusion. See [`exploration/`](exploration/README.md).
+
 ______________________________________________________________________
 
 ## :package: Installation
@@ -54,13 +56,13 @@ bash docker/run.sh --exploration   # exploration: builds skid-slam:exploration, 
 ```
 
 Mapping never downloads or builds anything of exploration. A plain `git submodule update --init` (what
-`docker/run.sh` and the from-source steps do) fetches the five mapping submodules only; the ten that exploration
-needs (the Gazebo fleet, planners, KISS-IMU) are marked `update = none` in `.gitmodules` and are
+`docker/run.sh` and the from-source steps do) fetches the five mapping submodules only; the eleven that exploration
+needs (the Gazebo fleet, planners, KISS-IMU, BIEVR-LIO) are marked `update = none` in `.gitmodules` and are
 fetched only with `--checkout` by the exploration setup. `exploration/` carries a `CATKIN_IGNORE`, so a catkin
 workspace that holds this repository builds `skid_slam` alone, and the mapping image's build context leaves the
 folder out.
 
-`git submodule status` therefore shows a leading `-` (not initialised) for those ten in a mapping clone. That is
+`git submodule status` therefore shows a leading `-` (not initialised) for those eleven in a mapping clone. That is
 expected, not an error. To fetch them without the exploration setup script:
 
 ```bash
