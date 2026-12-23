@@ -100,6 +100,13 @@
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), $(arg z_min)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg z_max)]</rosparam>
+    <!-- SKID_SCENE_FENCE=on (default off): the simulation geofence (scene_fence.py) arrives on
+         gbplanner/untraversable_polygon; the planner uses such areas only with the geofence check on. -->
+    <param if="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')" name="PlanningParams/geofence_checking_enable" value="true"/>
+    <rosparam if="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')" param="GeofenceParams/AreaList">[]</rosparam>
+    <!-- A robot that has drifted into the fence's margin plans its way back: edges from its own position may leave
+         an area its box already touches (geofence_root_exit.patch); no vertex is placed inside an area. -->
+    <param if="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')" name="PlanningParams/geofence_clear_start" value="true"/>
     <param name="world_frame" value="$(arg map_frame)"/>
     <param unless="$(arg visualize)" name="update_mesh_every_n_sec" value="0.0"/>
     <remap from="odometry" to="gbplanner/odometry"/>
