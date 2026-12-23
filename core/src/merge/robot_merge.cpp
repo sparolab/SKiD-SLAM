@@ -127,7 +127,10 @@ RobotMerge::RobotMerge(const MergeOptions& o, const std::vector<std::string>& fl
     fusion_ = std::make_unique<MapFusion>(cfg, cb);
 }
 
-RobotMerge::~RobotMerge() = default;
+RobotMerge::~RobotMerge()
+{
+    dropHeldCross("no_verdict", now_);
+}
 
 void RobotMerge::onFrameGraph(const MapFusion::FrameGraph& g)
 {
@@ -259,6 +262,84 @@ void RobotMerge::graphLoops(const Json::Value& e, double t)
     }
 }
 
+// full: one of this robot's crosses into the SKiD PCM
+void RobotMerge::addCross(const Json::Value& e, double t)
+{
+    const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
+    const bool own_target = target == id_, own_source = source == id_;
+    if (own_target == own_source || !fusion_of_robot_.count(target) || !fusion_of_robot_.count(source))
+        return;  // a cross between two teammates: Commerge++'s, not this robot's loop
+    const Eigen::Matrix4d T = matrixOf(e, "T");  // target kf <- source kf
+    MapFusion::InterRobotLoop l;
+    l.other = fusion_of_robot_.at(own_target ? source : target);
+    l.own_index = (own_target ? e["target_keyframe_id"] : e["source_keyframe_id"]).asInt();
+    l.other_index = (own_target ? e["source_keyframe_id"] : e["target_keyframe_id"]).asInt();
+    l.own_pose = toPose6D(own_target ? matrixOf(e, "X_target") : matrixOf(e, "X_source"));
+    l.other_pose = toPose6D(own_target ? matrixOf(e, "X_source") : matrixOf(e, "X_target"));
+    if (o_.intra) {  // SKID_INTRA_LOOP: the keyframes' current (loop-corrected) poses, not the worker's raw ones
+        const auto own_now = local_pose_.find({id_, (std::uint64_t)l.own_index});
+        const auto other_now = local_pose_.find({own_target ? source : target, (std::uint64_t)l.other_index});
+        if (own_now != local_pose_.end()) l.own_pose = toPose6D(own_now->second);
+        if (other_now != local_pose_.end()) l.other_pose = toPose6D(other_now->second);
+    }
+    l.T_otherkf_ownkf = toPose6D(own_target ? Eigen::Matrix4d(T.inverse()) : T);
+    l.noise_variance = 0.01f;  // every cross alike (Commerge++ weighs them alike above its fit floor)
+    l.rot_sigma_rad = o_.loop_rot_sigma_rad;
+    l.trans_sigma_m = o_.loop_trans_sigma_m;
+    now_ = t;
+    const auto v = fusion_->addInterRobotLoop(l);
+    const std::string other = own_target ? source : target;
+    if (e.get("source", "").asString() == "meet_proximity") {  // meet_register: this meeting's hypotheses
+        const auto open = proximity_.find(other);
+        if (open != proximity_.end()) {
+            ++open->second.crosses;
+            open->second.pcm_updated = open->second.pcm_updated || v.updated;
+        }
+    }
+    auto& ids = loop_cross_[other];
+    ids.push_back(e["cross_id"].asInt());
+    Json::Value x;
+    x["type"] = "pcm";
+    x["replay_time"] = t;
+    x["other"] = other;
+    x["cross_id"] = e["cross_id"];
+    x["commerge_stage"] = e["stage"];
+    x["guided"] = e["guided"];
+    x["pcm_ran"] = v.pcm_ran;
+    x["updated"] = v.updated;
+    x["loops"] = Json::Value(Json::arrayValue);
+    for (int id : ids) x["loops"].append(id);
+    x["accepted"] = Json::Value(Json::arrayValue);
+    for (int i : v.accepted)
+        if (i >= 0 && i < (int)ids.size()) x["accepted"].append(ids[i]);
+    if (o_.graph_log)
+        graph_log_ << json(x) << "\n";
+    x.removeMember("type");
+    x["event"] = "pcm";
+    fusion_log_ << json(x) << "\n";
+}
+
+// full: the cross waiting for its verdict is not used; an own one is logged
+void RobotMerge::dropHeldCross(const std::string& reason, double t)
+{
+    if (!held_cross_)
+        return;
+    const Json::Value e = *held_cross_;
+    held_cross_.reset();
+    const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
+    if ((target == id_) == (source == id_))
+        return;  // never this robot's loop
+    Json::Value x;
+    x["event"] = "cross_dropped";
+    x["replay_time"] = t;
+    x["other"] = target == id_ ? source : target;
+    x["cross_id"] = e["cross_id"];
+    x["commerge_stage"] = e["stage"];
+    x["source"] = e["source"];
+    x["reason"] = reason;
+    fusion_log_ << json(x) << "\n";
+}
+
 // the worker's events: joins / crosses go to MapFusion, scans it wants are served (own) or asked over the link
 void RobotMerge::sync(double t)
 {
@@ -289,59 +370,24 @@ void RobotMerge::sync(double t)
             else  // two teammates joined in this robot's worker: kept here, not shared (only own estimates are)
                 fusion_->addRobotTransform(fusion_of_robot_.at(source), fusion_of_robot_.at(target), toPose6D(T));
         } else if (ev == "cross" && o_.full) {
-            const std::string target = e["target_robot_id"].asString(), source = e["source_robot_id"].asString();
-            const bool own_target = target == id_, own_source = source == id_;
-            if (own_target == own_source || !fusion_of_robot_.count(target) || !fusion_of_robot_.count(source))
-                continue;  // a cross between two teammates: Commerge++'s, not this robot's loop
-            const Eigen::Matrix4d T = matrixOf(e, "T");  // target kf <- source kf
-            MapFusion::InterRobotLoop l;
-            l.other = fusion_of_robot_.at(own_target ? source : target);
-            l.own_index = (own_target ? e["target_keyframe_id"] : e["source_keyframe_id"]).asInt();
-            l.other_index = (own_target ? e["source_keyframe_id"] : e["target_keyframe_id"]).asInt();
-            l.own_pose = toPose6D(own_target ? matrixOf(e, "X_target") : matrixOf(e, "X_source"));
-            l.other_pose = toPose6D(own_target ? matrixOf(e, "X_source") : matrixOf(e, "X_target"));
-            if (o_.intra) {  // SKID_INTRA_LOOP: the keyframes' current (loop-corrected) poses, not the worker's raw ones
-                const auto own_now = local_pose_.find({id_, (std::uint64_t)l.own_index});
-                const auto other_now = local_pose_.find({own_target ? source : target, (std::uint64_t)l.other_index});
-                if (own_now != local_pose_.end()) l.own_pose = toPose6D(own_now->second);
-                if (other_now != local_pose_.end()) l.other_pose = toPose6D(other_now->second);
+            // A pair joined on both sides: Commerge++ gates the cross against its graph at once and says so in the
+            // cross_verdict that follows. The cross waits for it; a rejected one never enters the PCM.
+            if (e["stage"].asString() == "after_join") {
+                dropHeldCross("no_verdict", t);  // the verdict of the one before never came
+                held_cross_ = e;
+            } else {
+                addCross(e, t);  // before the join there is no verdict yet (it comes with the join): used at once
             }
-            l.T_otherkf_ownkf = toPose6D(own_target ? Eigen::Matrix4d(T.inverse()) : T);
-            l.noise_variance = 0.01f;  // every cross alike (Commerge++ weighs them alike above its fit floor)
-            l.rot_sigma_rad = o_.loop_rot_sigma_rad;
-            l.trans_sigma_m = o_.loop_trans_sigma_m;
-            now_ = t;
-            const auto v = fusion_->addInterRobotLoop(l);
-            const std::string other = own_target ? source : target;
-            if (e.get("source", "").asString() == "meet_proximity") {  // meet_register: this meeting's hypotheses
-                const auto open = proximity_.find(other);
-                if (open != proximity_.end()) {
-                    ++open->second.crosses;
-                    open->second.pcm_updated = open->second.pcm_updated || v.updated;
+        } else if (ev == "cross_verdict" && o_.full) {
+            if (held_cross_ && (*held_cross_)["cross_id"] == e["cross_id"]) {
+                if (e["accepted"].asBool()) {
+                    const Json::Value cross = *held_cross_;
+                    held_cross_.reset();
+                    addCross(cross, t);
+                } else {
+                    dropHeldCross(e["gate"].asString(), t);
                 }
             }
-            auto& ids = loop_cross_[other];
-            ids.push_back(e["cross_id"].asInt());
-            Json::Value x;
-            x["type"] = "pcm";
-            x["replay_time"] = t;
-            x["other"] = other;
-            x["cross_id"] = e["cross_id"];
-            x["commerge_stage"] = e["stage"];
-            x["guided"] = e["guided"];
-            x["pcm_ran"] = v.pcm_ran;
-            x["updated"] = v.updated;
-            x["loops"] = Json::Value(Json::arrayValue);
-            for (int id : ids) x["loops"].append(id);
-            x["accepted"] = Json::Value(Json::arrayValue);
-            for (int i : v.accepted)
-                if (i >= 0 && i < (int)ids.size()) x["accepted"].append(ids[i]);
-            if (o_.graph_log)
-                graph_log_ << json(x) << "\n";
-            x.removeMember("type");
-            x["event"] = "pcm";
-            fusion_log_ << json(x) << "\n";
-        } else if (ev == "cross_verdict" && o_.full) {
             if (o_.graph_log) {
                 Json::Value x;
                 x["type"] = "commerge_verdict";

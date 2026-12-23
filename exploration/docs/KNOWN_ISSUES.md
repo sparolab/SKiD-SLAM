@@ -17,6 +17,11 @@
 - An odometry divergence guard is not included yet: a diverged odometry is not detected or contained.
 - The registration of an assigned region is a single attempt.
 - A proximity-meeting registration rarely succeeds when the robots are more than about 20 m apart.
+- A registration between two robots that are already joined is given to PCM only when Commerge++'s graph check accepts
+  it (`cross_dropped` in `skid_merge/fusion_robot<n>.jsonl` lists the others). Before, a rejected one was used too, and
+  two of them that agreed with each other could move a robot's frame by tens of metres. In six logged
+  runs the check rejected 7 such registrations, all wrong by 215-223 m at the keyframe, and no correct one. A
+  registration made before the join has no verdict when it is used; there PCM alone decides, as before.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
 - One ANYmal C per run (tbai), and `campus` is the only scene.
 - Exploration is ROS 1 only.

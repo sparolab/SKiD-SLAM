@@ -12,6 +12,8 @@
 //     combines them; map_transform is the frame the robot publishes (fleet[0] anchors the frames).
 //   - backend full (SKiD back end): every Commerge++ registration that involves the robot (cross event) goes to
 //     SKiD's PCM (addInterRobotLoop) -> frame transform -> frame-transform graph; joins are logged, not used.
+//     A cross between two joined robots waits for Commerge++'s verdict (cross_verdict, gate graph_chi2) and is
+//     dropped when rejected (cross_dropped in fusion_<robot>.jsonl).
 //   - backend off: no estimates are shared (each robot's frames come from its own worker's joins only).
 // Outputs in out_dir: events_<robot>.jsonl, fusion_<robot>.jsonl, and with graph_log graph_<robot>.jsonl.
 #pragma once
@@ -275,6 +277,8 @@ public:
 
 private:
     void sync(double t);
+    void addCross(const Json::Value& e, double t);
+    void dropHeldCross(const std::string& reason, double t);
     void graphNode(const std::string& owner, std::uint64_t k, double t);
     void graphLoops(const Json::Value& e, double t);
     void onFrameGraph(const MapFusion::FrameGraph& g);
@@ -304,6 +308,8 @@ private:
     // graph log: held keyframes -> pose in this robot's frame last written (none before the first frames)
     std::map<std::pair<std::string, std::uint64_t>, std::optional<Eigen::Matrix4d>> node_map_;
     std::map<std::string, std::vector<int>> loop_cross_;  // full: teammate -> cross ids of its loops, in order
+    // full: an after_join cross waiting for its cross_verdict (the worker's next event); only an accepted one is used
+    std::optional<Json::Value> held_cross_;
     // meet_register: the open registration request per teammate (one at a time; a newer one replaces it)
     struct ProximityMeeting
     {
