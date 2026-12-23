@@ -46,6 +46,7 @@ protected:
     const std::vector<Eigen::Matrix4d> W{pose(0, 0, 0), pose(40, 10, 0.5), pose(-20, 50, -1.0), pose(30, -40, 2.0)};
     int next = 0;
     double t = 0;
+    std::string noise = "marginal";
 
     static int number(const std::string& r) { return r.back() - '1'; }
     void SetUp() override
@@ -57,7 +58,7 @@ protected:
         MergeOptions o;
         o.out_dir = dir;
         o.full = true;
-        o.robot_graph_noise = "marginal";
+        o.robot_graph_noise = noise;
         o.worker.rssi = false;
         o.worker.python = "/usr/bin/python3";
         o.worker.worker = SKID_TEST_SCRIPTED_WORKER;
@@ -85,7 +86,8 @@ protected:
     }
     // one exact registration of robots a and b (0..): keyframe of a at world place P, b's 1 m beside it. The scripted
     // worker answers a's keyframe with it, in a and in every robot that receives that keyframe.
-    void registration(int a, int b, double x, double y)
+    // (off: b's place is wrong by that many metres)
+    void registration(int a, int b, double x, double y, double off = 0)
     {
         const int id = ++next;
         const Eigen::Matrix4d P = pose(x, y, 0.1 * id), Q = P * pose(1, 0, 0.2);
@@ -95,7 +97,7 @@ protected:
         e["target_robot_id"] = kFleet[a];
         e["source_robot_id"] = kFleet[b];
         e["target_keyframe_id"] = e["source_keyframe_id"] = id;
-        e["T"] = matrixJson(P.inverse() * Q);
+        e["T"] = matrixJson(P.inverse() * Q * pose(off, 0, 0));
         e["X_target"] = matrixJson(W[a].inverse() * P);
         e["X_source"] = matrixJson(W[b].inverse() * Q);
         e["guided"] = false;
@@ -324,6 +326,51 @@ TEST_F(MergeGroups, TheLoggedEdgesTellTheUnconnectedPairThePublishedFramesDoNot)
             }
     EXPECT_EQ(last["frames"].size(), 4u);
     EXPECT_EQ(with, (std::set<std::string>{"robot1", "robot2"}));
+}
+
+TEST_F(MergeGroups, AnUnconnectedRobotTakesItsOwnStartPoseForAnEstimate)
+{
+    // PRESENT BEHAVIOUR (map_fusion.cpp, the end of gtsamFactorGraph): a robot whose group is not tied to robot1 still
+    // keeps its optimized place as its estimate to robot1.
+    //   constant: that place is a measurement of the next optimization: an own edge robot1-robot3 nobody registered.
+    //   marginal: not a measurement; but when the first two registrations with robot1 contradict each other (no fit),
+    //             it is what the robot sends to the team as its estimate to robot1, without a covariance.
+    const auto events = [&](const std::string& event) {
+        robot.clear();
+        std::ifstream f(dir + "/fusion_robot3.jsonl");
+        std::vector<Json::Value> out;
+        std::string line;
+        while (std::getline(f, line)) {
+            std::istringstream in(line);
+            Json::Value v;
+            in >> v;
+            if (v["event"] == event) out.push_back(v);
+        }
+        return out;
+    };
+    robot.clear();
+    std::filesystem::remove_all(dir);
+    noise = "constant";
+    SetUp();
+    join(0, 1);
+    join(2, 3);
+    for (int i = 0; i < 3; ++i) registration(2, 3, 40 + 5 * i, 10);
+    const auto frames = events("frames");
+    ASSERT_FALSE(frames.empty());
+    int invented = 0;
+    for (const auto& e : frames.back()["edges"]) invented += e["own"].asBool() && e["a"] == "robot1" && e["b"] == "robot3";
+    EXPECT_GT(invented, 0) << "constant: an own edge to robot1 without a registration";
+
+    std::filesystem::remove_all(dir);
+    noise = "marginal";
+    SetUp();
+    join(0, 1);
+    join(2, 3);
+    registration(0, 2, 0, 30);
+    registration(0, 2, 10, 30, 45);
+    int sent = 0;
+    for (const auto& e : events("estimate")) sent += e["other"] == "robot1" && !e.isMember("sigma");
+    EXPECT_GT(sent, 0) << "marginal: an estimate to robot1 that no fit made";
 }
 
 }  // namespace
