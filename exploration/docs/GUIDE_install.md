@@ -104,6 +104,7 @@ bash exploration/scripts/test_mate_arrival_level.sh        # arrival-level optio
 bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
 bash exploration/scripts/test_flow_profile.sh              # campus_flow = campus + the flow switches
 bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence option
+bash exploration/scripts/test_run_scene_first_auction.sh   # first auction with the whole team only
 ```
 
 Core library (gtest) and the cooperative logic (pytest):

@@ -66,6 +66,7 @@
 #include <vector>
 
 #include "skid_rendezvous/wait_excursion.hpp"
+#include "skid_coop/first_auction.hpp"
 #include "skid_coop/meeting_coordinator.hpp"
 #include "skid_slam/coop/cbba.hpp"
 #include "skid_slam/coop/meet.hpp"
@@ -205,6 +206,11 @@ public:
         // ordered episode -- registration, optimisation, exchange, one auction (meeting_coordinator.hpp);
         // ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S): the auction waits at most this long
         coordinator_.setMateRegister(pn_.param("meet_mate_register", false), pn_.param("meet_mate_register_timeout_s", 60.0));
+        // SKID_COOP_FIRST_AUCTION_WHOLE_TEAM (default off): no auction before this robot's merge holds every teammate
+        // (first_auction.hpp)
+        std::set<std::string> whole(mates_.begin(), mates_.end());
+        whole.insert(robot_);
+        first_auction_ = skid_coop::FirstAuctionGate(pn_.param("first_auction_whole_team", false), whole);
         fusion_gate_ = skid_slam::coop::FusionAuction(P_.fusion_wait_s);
         P_.meet_near = pn_.param("meet_near", false);
         steer_ = Steer(P_);
@@ -419,7 +425,9 @@ private:
         // old map and produce zero regions (the Run44 ANYmal failure).  Re-run
         // one round as soon as the post-fusion teammate cells arrive.
         fusion_gate_.teamMap(team_known_serial_);
-        if (!P_.release_on_arrival && fusion_round_pending_ && team_known_serial_ > fusion_wait_serial_ && agent_) {
+        if (!P_.release_on_arrival && fusion_round_pending_ && team_known_serial_ > fusion_wait_serial_ && agent_ &&
+            firstAuctionAllowed()) {
+            first_auction_.begun();
             fusion_round_pending_ = false;
             cbba_enabled_ = true;
             agent_->setTeam(ros::Time::now().toSec(), T_own_mate_);
@@ -431,6 +439,21 @@ private:
             fusion_tick_ = true;  // release_on_arrival: this round is the fusion's auction
             plan_t_ = -1e9;
         }
+    }
+    // SKID_COOP_FIRST_AUCTION_WHOLE_TEAM: the pending auction may start (off, or after the first one: always). Not when
+    // a teammate has gone from the merge again: then it is held until the team is whole.
+    bool firstAuctionAllowed()
+    {
+        if (first_auction_.keep(robot_, T_own_mate_)) return true;
+        fusion_round_pending_ = false;
+        event("first_auction_held", missingRobots());
+        return false;
+    }
+    std::string missingRobots() const
+    {
+        std::string list;
+        for (const auto& r : first_auction_.missing(robot_, T_own_mate_)) list += (list.empty() ? "\"" : ",\"") + r + "\"";
+        return "{\"missing\":[" + list + "]}";
     }
     void onMateFrame(const geometry_msgs::TransformStamped::ConstPtr& m)
     {
@@ -456,6 +479,7 @@ private:
             token << ";";
         }
         merge_token_ = token.str();
+        first_auction_.aligned(m->aligned_robots);
         fusion_gate_.poseToken(merge_token_);  // release_on_arrival: the pose graph moved after the meeting
         coordinator_.mapState(m->accepted_alignment_count, m->aligned_robots, token.str(), pos_, ros::Time::now().toSec());
     }
@@ -485,7 +509,8 @@ private:
             // just met sends a newer round (the partner's fusion round: its auction is off too until it starts one).
             // This robot takes part in that round fully and does not start a second one for the meeting.
             if (enabled_ && P_.release_on_arrival && P_.free_local && fusion_round_pending_ && agent_ &&
-                a.sender == fusion_mate_ && a.round > agent_->round()) {
+                a.sender == fusion_mate_ && a.round > agent_->round() && firstAuctionAllowed()) {
+                first_auction_.begun();
                 fusion_round_pending_ = false;
                 fusion_gate_.cancel();
                 cbba_enabled_ = true;
@@ -799,7 +824,9 @@ private:
                     ms.data = "{\"phase\":\"natural\",\"epoch\":" + std::to_string(++natural_n_) + "}";
                     meet_state_pub_.publish(ms);
                 }
-                fusion_round_pending_ = true;
+                // SKID_COOP_FIRST_AUCTION_WHOLE_TEAM: held while the team is not whole (off: never)
+                fusion_round_pending_ = first_auction_.ask(robot_, T_own_mate_);
+                if (!fusion_round_pending_) event("first_auction_held", missingRobots());
                 fusion_mate_ = e.mate;
                 fusion_wait_serial_ = team_known_serial_;
                 fusion_gate_.fusion(now, merge_token_, team_known_serial_);
@@ -812,12 +839,18 @@ private:
                 disable_reason_ = "first_natural_fusion";
             }
         }
+        if (first_auction_.due(robot_, T_own_mate_)) {   // the team is whole: the held auction, as from the last join
+            fusion_round_pending_ = true;
+            event("first_auction_open", missingRobots());
+        }
         // release_on_arrival: the meeting's one auction, after the pose-graph update and a fresh teammate map, or
         // after fusion_wait_s at the latest
         if (P_.release_on_arrival && fusion_round_pending_ && agent_ &&
-            now - agent_->roundStart() >= P_.auction_min_gap_s) {  // held until the gap has passed
+            now - agent_->roundStart() >= P_.auction_min_gap_s &&  // held until the gap has passed
+            firstAuctionAllowed()) {
             const std::string why = fusion_gate_.poll(now);
             if (!why.empty()) {
+                first_auction_.begun();
                 fusion_round_pending_ = false;
                 cbba_enabled_ = true;
                 agent_->setTeam(now, T_own_mate_, !P_.free_local);  // free_local: the trigger below is the one round
@@ -1248,6 +1281,7 @@ private:
     std::string fusion_mate_;  // the robot of the pending fusion round's meeting
     bool fusion_tick_ = false;
     skid_slam::coop::FusionAuction fusion_gate_;
+    skid_coop::FirstAuctionGate first_auction_;  // SKID_COOP_FIRST_AUCTION_WHOLE_TEAM
     std::string merge_token_;
     bool intra_natural_ = false;
     std::uint64_t natural_n_ = 0;

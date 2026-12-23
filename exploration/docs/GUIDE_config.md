@@ -126,6 +126,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_COOP_FREE_EXPLORE_S` | `0` | env | with release on arrival: auction after this long in free exploration, s (0 = no timer) |
 | `SKID_COOP_KEEP_TARGET` | `off` | env | a travelling robot keeps its region through a round it did not start |
 | `SKID_COOP_FREE_LOCAL` | `off` | env | a freely exploring robot bids only on regions within 10 m in a round it did not start |
+| `SKID_COOP_FIRST_AUCTION_WHOLE_TEAM` | `off` | env | no auction before a robot's own merge holds the whole team |
 | `SKID_COOP_AUCTION_MIN_GAP_S` | `0` | env | smallest time between two auctions, s (0 = off) |
 | `SKID_MEET_MATE_PROXIMITY_M` | `0` | env | proximity meeting: joined robots closer than this, m (0 = off) |
 | `SKID_MEET_MATE_REGISTER` | `off` | env | the proximity meeting registers first, then holds its auction |

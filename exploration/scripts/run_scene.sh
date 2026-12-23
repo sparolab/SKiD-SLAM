@@ -321,6 +321,10 @@
 # SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU, raw cloud, joint states, tbai state, foot
 #     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time.
 # SKID_COOP_IDLE_GAP=on|off  (default off) idle rounds (SKID_COOP_IDLE_ROUND) also keep SKID_COOP_AUCTION_MIN_GAP_S.
+# SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on|off  (default off) no auction before a robot's own merge holds the whole team: a
+#   join of part of the team at the gathering starts none (and so does not delay the whole team's by
+#   SKID_COOP_AUCTION_MIN_GAP_S). If a teammate drops out of the merge before that first auction, it waits for it again.
+#   It does not keep a robot at the anchor: SKID_WHOLE_TEAM_MAX_WAIT_S does.
 # SKID_COOP_FREE_LOCAL=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot exploring freely that follows a
 #   round it did not start bids only on regions within 10 m of itself (pinned, so no teammate drives into them) and does
 #   not travel; farther regions are left to the robots that will travel. A round it starts itself is bid on as before.
@@ -612,6 +616,14 @@ case "${SKID_MEET:=off}" in
     fi ;;
   *) echo 'SKID_MEET must be off, periodic, or opportunistic.' >&2; exit 2 ;;
 esac
+# >>> first auction (test: scripts/test_run_scene_first_auction.sh runs this block alone)
+case "${SKID_COOP_FIRST_AUCTION_WHOLE_TEAM:=off}" in
+  off) export SKID_COOP_FIRST_AUCTION_WHOLE_TEAM ;;
+  on) [ "${SKID_COOP_CBBA:-off}" = on ] || { echo 'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on needs SKID_COOP_CBBA=on.' >&2; exit 2; }
+      export SKID_COOP_FIRST_AUCTION_WHOLE_TEAM ;;
+  *) echo 'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM must be on or off.' >&2; exit 2 ;;
+esac
+# <<< first auction
 # meeting rules R1-R4 (on|off, default off; need SKID_MEET=periodic)
 for v in SKID_COOP_IDLE_GAP SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFILL SKID_MEET_WINDOW SKID_MEET_NEAR SKID_MEET_COPRESENCE SKID_COOP_RELEASE_ON_ARRIVAL SKID_COOP_KEEP_TARGET SKID_COOP_FREE_LOCAL; do
   val="${!v:-off}"

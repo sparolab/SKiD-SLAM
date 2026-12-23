@@ -23,7 +23,7 @@ if(SKID_COOP_BUILD_TESTS)
   add_executable(skid_coop_tests ${_coop_root}/test/test_coop_cbba.cpp ${_coop_root}/test/test_coop_regions.cpp
     ${_coop_root}/test/test_coop_harness.cpp ${_coop_root}/test/test_coop_four.cpp ${_coop_root}/test/test_coop_steer.cpp
     ${_coop_root}/test/test_coop_bidlog.cpp ${_coop_root}/test/test_coop_meet.cpp
-    ${_coop_root}/test/test_coop_meeting_coordinator.cpp)
+    ${_coop_root}/test/test_coop_meeting_coordinator.cpp ${_coop_root}/test/test_coop_first_auction.cpp)
   # the natural-meeting coordinator is the ROS package's header (ROS-free, Eigen only)
   target_include_directories(skid_coop_tests PRIVATE ${_coop_root}/../exploration/envs/common/ros1/skid_coop/include)
   target_compile_definitions(skid_coop_tests PRIVATE SKID_COOP_CONFIG_DIR="${_coop_root}/../exploration/envs/common/ros1/skid_hardware/config"

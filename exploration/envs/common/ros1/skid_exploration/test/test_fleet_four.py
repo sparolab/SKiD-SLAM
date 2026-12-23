@@ -252,3 +252,12 @@ def test_the_fence_covers_every_robot_of_the_team():
             out = campus(dict(run_env(fleet), SKID_SCENE_FENCE=fence))
             frames = [a['value'] for p, a in out if p.endswith('node[scene_fence]/param[frame]')]
             assert frames == (['%s/map' % r for r in team] if fence == 'on' else [])
+
+
+def test_the_first_auction_option_reaches_every_coop_node_and_is_absent_by_default():
+    path, given = os.path.join(INCLUDE, 'skid_robot.launch'), {'robot': 'robot4', 'index': '4', 'mates': 'robot1,robot2,robot3', 'log_dir': '/run'}
+    for value, want in ((None, []), ('off', []), ('on', ['true'])):
+        env = dict(run_env('heterogeneous_four'), SKID_GB_COOP='on', SKID_COOP_CBBA='on', **({'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM': value} if value else {}))
+        out = L.elements(path, given, env)
+        assert any('node[coop_node]' in p for p, _ in out)
+        assert [a['value'] for p, a in out if p.endswith('param[first_auction_whole_team]')] == want
