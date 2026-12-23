@@ -1,0 +1,15 @@
+# Simulation geofence of the campus scene (SKID_SCENE_FENCE=on): keeps the robots on the finite terrain model.
+#
+# The terrain is a finite mesh (models/campus/meshes/campus.dae, placed at the world origin). Its extent in the
+# Gazebo world frame is x -219.1 .. 131.9 m, y -181.3 .. 162.9 m; the south-east corner is cut along the line
+# (-120, -160) .. (130, -70) and the strip north of y = 150 is only partly modelled. Beyond the mesh there is
+# nothing for a LiDAR to return, so an odometry that leaves it has nothing to hold on to.
+#
+# keep_in: a convex polygon in the world frame (x, y in m, counter-clockwise), the outline of the mesh moved
+# 10 m inward (margin_m). Every 10 m cell inside it holds mesh vertices.
+#
+# This is simulator knowledge. It is given only to the exploration planners, as areas they must not plan into
+# (scene_fence.py); mapping, registration, fusion and task allocation never see it.
+margin_m: 10.0
+outline: [[-219.0, -181.0], [-185.0, -181.0], [-120.0, -160.0], [130.0, -70.0], [132.0, 150.0], [-219.0, 150.0]]
+keep_in: [[-209.0, -171.0], [-187.0, -171.0], [-123.0, -151.0], [120.0, -63.0], [122.0, 140.0], [-209.0, 140.0]]

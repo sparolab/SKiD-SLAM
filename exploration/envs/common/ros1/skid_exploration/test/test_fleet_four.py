@@ -147,12 +147,16 @@ def test_four_robots_are_launched_as_a_team():
     assert relay == ['[robot1, robot2, robot3, robot4]']
 
 
-def test_the_start_pose_reaches_the_spawner_only():
-    env = run_env('heterogeneous_four')
+def test_the_start_pose_reaches_the_simulator_side_only():
+    """the spawner and, with SKID_SCENE_FENCE=on, the simulator's geofence node, whose areas go to the planner only
+    (test_scene_fence.py)"""
     marks = dict(SKID_R4_X='48.123', SKID_R4_Y='1.0456', SKID_R4_Z='1.5377', SKID_R4_YAW='1.5788')
-    for path, a in campus(dict(env, **marks)):
-        for v in marks.values():
-            assert v not in repr(a) or path.endswith('node[sequential_scout_spawner]/rosparam'), path
+    for fence in ('off', 'on'):
+        seen = set()
+        for path, a in campus(dict(run_env('heterogeneous_four'), SKID_SCENE_FENCE=fence, **marks)):
+            if any(v in repr(a) for v in marks.values()):
+                seen.add(re.search(r'node\[(\w+)\]', path).group(1))
+        assert seen == ({'sequential_scout_spawner', 'scene_fence'} if fence == 'on' else {'sequential_scout_spawner'})
     users = []   # and no other launch file or node reads the variable
     for folder, _, files in os.walk(os.path.join(EXPLORATION, 'envs')):
         for f in files:
@@ -240,3 +244,11 @@ def test_the_viewer_shows_robot4():
         assert sorted(kinds) == sorted(maps) == TEAM[:count]
         if count == 4:
             assert kinds['robot4'] == 'scout' and maps['robot4'] == maps['robot1'] == 'cute'
+
+
+def test_the_fence_covers_every_robot_of_the_team():
+    for fleet, team in ((None, TEAM[:3]), ('heterogeneous_four', TEAM)):
+        for fence in ('off', 'on'):
+            out = campus(dict(run_env(fleet), SKID_SCENE_FENCE=fence))
+            frames = [a['value'] for p, a in out if p.endswith('node[scene_fence]/param[frame]')]
+            assert frames == (['%s/map' % r for r in team] if fence == 'on' else [])

@@ -13,7 +13,8 @@
       skid_robot.launch x3, skid_link_relay   keyframe adapter, skid_merge (placeholder), coop_view; link relay
       skid_rerun                      live viewer, SKID_RERUN=true only
 
-    Spawn poses go to the spawner and nowhere else; robots run in local frames. The experiment's end (STOP) is the
+    Spawn poses go to the spawner and, with SKID_SCENE_FENCE=on, to the simulator's geofence (below); robots run in
+    local frames. The experiment's end (STOP) is the
     run script's timer.
 
     robot4 exists only with SKID_ROBOT_COUNT 4 (SKID_FLEET=heterogeneous_four). Its settings have no defaults here:
@@ -183,4 +184,32 @@
     <arg name="robot_count" value="$(arg robot_count)"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
   </include>
+
+  <!-- SKID_SCENE_FENCE=on (default off): simulation geofence. The campus terrain is a finite mesh; the polygon in
+       config/scene_fence.yaml (world frame) is turned into each robot's own frame with the pose the simulator
+       spawned it at (the arguments above; no topic is read) and given to that robot's exploration planner as
+       areas it must not plan into (scene_fence.py). Only the planners get it: it is simulator knowledge. -->
+  <arg name="scene_fence" value="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
+  <group if="$(arg scene_fence)">
+    <node if="$(arg run1)" ns="robot1" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="spawn_x" value="$(arg robot1_x)"/><param name="spawn_y" value="$(arg robot1_y)"/>
+      <param name="spawn_yaw" value="$(arg robot1_yaw)"/><param name="frame" value="robot1/map"/>
+    </node>
+    <node if="$(arg run2)" ns="robot2" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="spawn_x" value="$(arg robot2_x)"/><param name="spawn_y" value="$(arg robot2_y)"/>
+      <param name="spawn_yaw" value="$(arg robot2_yaw)"/><param name="frame" value="robot2/map"/>
+    </node>
+    <node if="$(arg run3)" ns="robot3" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="spawn_x" value="$(arg robot3_x)"/><param name="spawn_y" value="$(arg robot3_y)"/>
+      <param name="spawn_yaw" value="$(arg robot3_yaw)"/><param name="frame" value="robot3/map"/>
+    </node>
+    <node if="$(arg run4)" ns="robot4" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="spawn_x" value="$(env SKID_R4_X)"/><param name="spawn_y" value="$(env SKID_R4_Y)"/>
+      <param name="spawn_yaw" value="$(env SKID_R4_YAW)"/><param name="frame" value="robot4/map"/>
+    </node>
+  </group>
 </launch>

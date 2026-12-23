@@ -111,6 +111,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_FLEET` | `heterogeneous` | env | the team: `heterogeneous`, `scouts` or `heterogeneous_four` |
 | `SKID_SOLO` | empty | env | `robot1` / `robot2` / `robot3`: launch only that robot |
 | `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z` | `460`, `65` | env | mission box: half extents of GBPlanner's global box around each robot's start, m |
+| `SKID_SCENE_FENCE` | `off` | env | [simulation geofence](#simulation-geofence): the planners keep the robots on the terrain mesh |
 | `SKID_GB_AERIAL_Z_MIN`, `SKID_GB_AERIAL_Z_MAX` | `-6`, `8` | env | drone: height limits of that box, m in the drone's map frame |
 | `SKID_DRONE_MIN_AGL`, `SKID_DRONE_MAX_AGL` | `0.8`, `5.0` | env | drone: body height above observed ground, m |
 | `SKID_RELAY_LINK_MODE` | `rssi` | profile | robot-to-robot link: `rssi` (up while the RSSI is above `SKID_RELAY_THRESHOLD_DBM`, default -70 dBm) or `ideal` (every message delivered) |
@@ -148,6 +149,28 @@ above all, over the area of interest (`campus_flow` sets `SKID_GB_BOUND_XY` to 1
 SKID_GB_BOUND_XY=<m> SKID_GB_AERIAL_Z_MIN=<m> SKID_GB_AERIAL_Z_MAX=<m> \
   roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
+
+### Simulation geofence
+
+The mission box is centred on each robot's start, so it does not follow the edge of the scene. The campus terrain is
+a finite mesh (x -219 .. 132 m, y -181 .. 163 m in the Gazebo world frame, with the south-east corner cut off), and a
+robot that leaves it has no ground under it and nothing for its LiDAR odometry to hold on to. `SKID_SCENE_FENCE=on`
+(default `off`) keeps the robots on the mesh:
+
+```bash
+SKID_SCENE_FENCE=on roslaunch skid_slam run.launch mode:=exploration config:=campus_flow
+```
+
+The scene file [`envs/gazebo/campus/ros1/config/scene_fence.yaml`](../envs/gazebo/campus/ros1/config/scene_fence.yaml)
+holds one convex polygon in the world frame: the outline of the mesh, 10 m inward. The simulator turns it into each
+robot's own frame with the pose it spawned that robot at, and gives the outside of the polygon to the robot's
+exploration planner as areas it must not plan into (GBPlanner 3 and CUTE; a run with a TARE robot is refused). The
+mission box still applies.
+
+This is a boundary of the simulated test area, not something a robot knows about the world: the spawn pose is
+simulator knowledge. Only the planners receive the fence. Mapping, registration, fusion and task allocation do not
+see it, and the fence does not tell a robot where it or a teammate is. The planner still counts unknown space
+beyond the fence as worth seeing, so a robot can stay near the fence looking outward; it does not cross it.
 
 ## Scene and environment files
 
