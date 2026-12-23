@@ -8,6 +8,9 @@
 // registration first (registerLoop: LoopCloser's submaps and GICP, on the poses given); only a candidate that passes
 // the yaw check, the fitness limit and the translation check goes to try_loop, which registers it again (the same
 // result) and adds it. An accepted loop costs two registrations; the scans are stored twice.
+//
+// With a LevelPoseGraph (SKID_INTRA_4DOF) in place of LoopCloser: the same radius, checks, registration (registerLoop
+// on the level graph's poses) and fitness limit; an accepted loop is added once. Construct with keep_scans = true.
 #pragma once
 
 #include <cstddef>
@@ -18,6 +21,7 @@
 #include <solid/backend/loop_closer.hpp>
 
 #include "skid_slam/intra/intra_detector.hpp"
+#include "skid_slam/intra/level_pose_graph.hpp"
 #include "skid_slam/intra/odom_consistency.hpp"
 
 namespace skid_slam {
@@ -36,26 +40,31 @@ struct CheckedLoop
 class LoopChecker
 {
 public:
-    LoopChecker(const Params& p, const OdomConsistencyParams& oc, const solid::backend::LoopClosingParams& lc);
+    LoopChecker(const Params& p, const OdomConsistencyParams& oc, const solid::backend::LoopClosingParams& lc,
+                bool keep_scans = false);
     ~LoopChecker();
 
     const OdomConsistencyParams& consistency() const { return oc_; }
 
-    // Every keyframe, in the order of LoopCloser::add_keyframe (sensor-frame scan). Nothing is kept when off.
+    // Every keyframe, in the order of LoopCloser::add_keyframe (sensor-frame scan). Nothing is kept when off
+    // (unless keep_scans).
     void addKeyframe(const solid::backend::LoopCloser::Cloud& scan);
 
     // LoopCloser::try_loop's registration without the pose graph: GICP between the two keyframes' submaps built on
-    // `poses`, from the yaw and its negative; accepted = fitness below icp_max_fitness. Needs the consistency on.
+    // `poses`, from the yaw and its negative; accepted = fitness below icp_max_fitness. Needs the consistency on or
+    // keep_scans.
     solid::backend::LoopResult registerLoop(const std::vector<Eigen::Isometry3d>& poses, std::size_t query,
                                             std::size_t match, double yaw_rad) const;
 
     // The candidate against closer.poses(); closer.try_loop only when every check passes.
     CheckedLoop tryLoop(solid::backend::LoopCloser& closer, const Candidate& c) const;
+    CheckedLoop tryLoop(LevelPoseGraph& graph, const Candidate& c) const;
 
 private:
     Params p_;
     OdomConsistencyParams oc_;
     solid::backend::LoopClosingParams lc_;
+    bool keep_scans_;
     struct Scans;
     std::unique_ptr<Scans> scans_;
 };

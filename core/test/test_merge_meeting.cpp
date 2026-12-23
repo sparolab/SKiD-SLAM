@@ -105,6 +105,31 @@ TEST_F(MergeMeeting, WaitsForBothRobotsAndSendsOncePerEpoch)
     EXPECT_EQ(batches().size(), 1u);  // even after ACK + cooldown, one batch per meeting
 }
 
+// A yaw + translation correction (SKID_INTRA_4DOF) leaves roll and pitch of the poses sent to a teammate.
+TEST_F(MergeMeeting, LevelCorrectionKeepsRollAndPitchInTheBatch)
+{
+    Eigen::Matrix4d raw = Eigen::Matrix4d::Identity(), c = raw;
+    raw.topLeftCorner<3, 3>() = (Eigen::AngleAxisd(0.7, Eigen::Vector3d::UnitZ())
+                                 * Eigen::AngleAxisd(-0.04, Eigen::Vector3d::UnitY())
+                                 * Eigen::AngleAxisd(0.05, Eigen::Vector3d::UnitX())).toRotationMatrix();
+    raw(0, 3) = 20;
+    c.topLeftCorner<3, 3>() = Eigen::AngleAxisd(0.1, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    c.topRightCorner<3, 1>() << 1, -2, 0.5;
+    robot->ownKeyframe(1.0, 7, raw, {7}, -40);
+    robot->ownIntraCorrection(2.0, {{1.0, c}});
+    out.clear();
+    robot->meetState(true, 3, 10);
+    peer(3, 1, 12, true, 12);
+    ASSERT_EQ(batches().size(), 1u);
+    const auto received = wire::decodeKfPoseBatch(wire::encode(batches()[0]));  // over the wire
+    ASSERT_EQ(received->poses.size(), 1u);
+    const Eigen::Matrix4d& P = received->poses[0].second;
+    EXPECT_NEAR(std::atan2(P(2, 1), P(2, 2)), 0.05, 1e-9);
+    EXPECT_NEAR(std::asin(-P(2, 0)), -0.04, 1e-9);
+    EXPECT_NEAR(std::atan2(P(1, 0), P(0, 0)), 0.8, 1e-9);
+    EXPECT_NEAR(P(2, 3), 0.5, 1e-9);
+}
+
 TEST_F(MergeMeeting, RejectsOutsideGatherOldEpochLegacyAndWrongOwnerWithoutAck)
 {
     KfPoseBatchMsg b;

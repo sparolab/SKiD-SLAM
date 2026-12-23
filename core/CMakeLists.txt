@@ -85,7 +85,8 @@ if(SKID_WITH_INLIER)
 endif()
 
 if(SKID_BUILD_INTRA)
-  add_library(skid_intra STATIC src/intra/intra_detector.cpp src/intra/loop_check.cpp)
+  add_library(skid_intra STATIC src/intra/intra_detector.cpp src/intra/loop_check.cpp
+    src/intra/level_pose_graph.cpp)
   target_link_libraries(skid_intra PUBLIC skid_core solid::backend)
   add_executable(intra_replay tools/intra/intra_replay.cpp)
   target_link_libraries(intra_replay PRIVATE skid_intra)

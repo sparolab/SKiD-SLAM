@@ -31,6 +31,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `registration.log` | registration requests, approvals, rejections and map joins, as they happen |
 | `skid_merge/events_robot<n>.jsonl` | merge events of each robot: candidates, verdicts, joins, keyframes |
 | `skid_merge/fusion_robot<n>.jsonl` | the robot-frame graph after each optimisation; `pcm`: a registration given to PCM; `cross_dropped`: a registration between joined robots not given to PCM (`reason`: `graph_chi2` = Commerge++ rejected it against its graph, `no_verdict` = no verdict came) |
+| `skid_intra/intra_robot<n>.jsonl` | intra-robot loop closing: every candidate and verdict; an accepted loop also has its rotation against the raw odometry, `turn_vs_odom_deg` [roll, pitch, yaw] and `tilt_vs_odom_deg` (logging only; not in logs of earlier versions) |
 | `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings |
 | `coop_status_robot<n>.jsonl` | cooperative steering status |
 | `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages |

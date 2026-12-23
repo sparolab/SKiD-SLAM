@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <random>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <solid/backend/loop_closer.hpp>
 
 #include "skid_slam/intra/intra_detector.hpp"
+#include "skid_slam/intra/level_pose_graph.hpp"
 #include "skid_slam/intra/loop_check.hpp"
 #include "skid_slam/intra/odom_consistency.hpp"
 
@@ -502,6 +504,194 @@ TEST(IntraOdomConsistency, OnRejectsTranslationAfterGicp)
     EXPECT_EQ(got.result.fitness, ref.result.fitness);  // GICP did accept it
     EXPECT_LT(got.result.fitness, on.lc.icp_max_fitness);
     EXPECT_TRUE(on.closer->accepted_loops().empty());
+}
+
+// ---- SKID_INTRA_4DOF (core/intra/level_pose_graph.hpp) ----
+namespace {
+
+double rollDeg(const Eigen::Matrix3d& R) { return std::atan2(R(2, 1), R(2, 2)) / kDeg; }
+double pitchDeg(const Eigen::Matrix3d& R) { return std::asin(-R(2, 0)) / kDeg; }
+
+// The turn map <- odom of keyframe i.
+Eigen::Matrix3d correctionTurn(const std::vector<Eigen::Isometry3d>& poses, const std::vector<Eigen::Isometry3d>& odom,
+                               std::size_t i)
+{
+    return poses[i].linear() * odom[i].linear().transpose();
+}
+
+// The Drive with exact odometry; the scans of the last keyframes are taken in a world tilted about the query by
+// `tilt_deg`, so GICP registers the revisit with that tilt although the odometry is level.
+struct TiltedRevisit
+{
+    Drive d;
+    solid::backend::LoopClosingParams lc;
+    solid::backend::LoopCloser closer;
+    skid_slam::intra::LevelPoseGraph level;
+    skid_slam::intra::LoopChecker checker6, checker4;
+    std::size_t last;
+
+    explicit TiltedRevisit(double tilt_deg)
+        : closer(lc), level(lc), checker6(skid_slam::intra::Params(), OdomConsistencyParams(), lc),
+          checker4(skid_slam::intra::Params(), OdomConsistencyParams(), lc, true), last(d.truth.size() - 1)
+    {
+        Eigen::Isometry3d G = Eigen::Isometry3d::Identity();
+        G.translate(d.truth[last].translation());
+        G.rotate(Eigen::AngleAxisd(tilt_deg * kDeg, Eigen::Vector3d::UnitX()));
+        G.translate(Eigen::Vector3d(-d.truth[last].translation()));
+        for (std::size_t i = 0; i <= last; ++i) {
+            const Cloud scan = toCloud(scanAt(d.world, i + 10 > last ? G * d.truth[i] : d.truth[i]));
+            closer.add_keyframe(i, d.truth[i], scan);
+            level.addKeyframe(d.truth[i]);
+            checker6.addKeyframe(scan);
+            checker4.addKeyframe(scan);
+        }
+    }
+};
+
+}  // namespace
+
+// A loop 0.85 deg off level: six degrees of freedom tilt the map with it, four leave roll and pitch as they were.
+TEST(IntraFourDof, TiltedLoopLeavesRollAndPitch)
+{
+    TiltedRevisit t(0.85);
+    const auto six = t.checker6.tryLoop(t.closer, {t.last, 0, 1.0, 0.0});
+    const auto four = t.checker4.tryLoop(t.level, {t.last, 0, 1.0, 0.0});
+    ASSERT_TRUE(six.result.accepted) << six.result.fitness;
+    ASSERT_TRUE(four.result.accepted) << four.result.fitness;
+    EXPECT_TRUE(six.result.T_match_query.matrix() == four.result.T_match_query.matrix());  // the same registration
+    const auto turn = skid_slam::intra::loopTurn(four.result.T_match_query, t.d.truth[t.last], t.d.truth[0]);
+    EXPECT_NEAR(turn.tilt_deg, 0.85, 0.1);
+    double most = 0;
+    for (std::size_t i = 0; i <= t.last; ++i) {
+        const Eigen::Matrix3d C6 = correctionTurn(t.closer.poses(), t.d.truth, i);
+        const Eigen::Matrix3d C4 = correctionTurn(t.level.poses(), t.d.truth, i);
+        most = std::max({most, std::abs(rollDeg(C6)), std::abs(pitchDeg(C6))});
+        EXPECT_NEAR(rollDeg(C4), 0.0, 1e-9) << "keyframe " << i;
+        EXPECT_NEAR(pitchDeg(C4), 0.0, 1e-9) << "keyframe " << i;
+    }
+    EXPECT_GT(most, 0.1);
+    EXPECT_NEAR(rollDeg(t.level.correction().linear()), 0.0, 1e-9);
+    EXPECT_NEAR(pitchDeg(t.level.correction().linear()), 0.0, 1e-9);
+    EXPECT_EQ(t.level.acceptedLoops().size(), 1u);
+}
+
+// What four degrees of freedom repair and what they leave. Drive: 80 steps with 0.8 m of height drift and 8 deg of yaw
+// drift (2.03 m of 3-D end error), a swaying body, one correct loop at the end. Both graphs, at once after the loop
+// and after three more keyframes (the Cauchy kernel needs a few updates; online each new keyframe is one).
+//   - roll and pitch stay the odometry's;
+//   - horizontal position and yaw are repaired as with six degrees of freedom;
+//   - height drift is repaired LESS: it can only be spread over the odometry's height steps, while the 6-DoF graph also
+//     tilts keyframes a little to absorb it. What stays is what the noise model gives: of a drift D over N steps,
+//     D v / (v + N s_odom^2) with v = s_loop^2 / w, w the Cauchy weight of the loop.
+TEST(IntraFourDof, RepairsHorizontalAndYawButLessHeightDrift)
+{
+    Drive d;
+    std::vector<Eigen::Isometry3d> truth = d.truth, odom = d.odom;
+    for (std::size_t i = 0; i < truth.size(); ++i) {  // a swaying body, the same in truth and odometry
+        Eigen::Isometry3d s = Eigen::Isometry3d::Identity();
+        s.linear() = (Eigen::AngleAxisd(3 * kDeg * std::sin(1.1 * i), Eigen::Vector3d::UnitY())
+                      * Eigen::AngleAxisd(2 * kDeg * std::cos(0.7 * i), Eigen::Vector3d::UnitX())).toRotationMatrix();
+        truth[i] = truth[i] * s;
+        odom[i] = odom[i] * s;
+    }
+    const std::size_t q = truth.size() - 1;
+    solid::backend::LoopClosingParams lc;
+    solid::backend::LoopCloser six(lc);
+    skid_slam::intra::LevelPoseGraph four(lc);
+    skid_slam::intra::LoopChecker checker(skid_slam::intra::Params(), OdomConsistencyParams(), lc, true);
+    Cloud scan;
+    for (std::size_t i = 0; i <= q; ++i) {
+        scan = toCloud(scanAt(d.world, truth[i]));
+        six.add_keyframe(i, odom[i], scan);
+        four.addKeyframe(odom[i]);
+        checker.addKeyframe(scan);
+    }
+    for (std::size_t i = 0; i <= q; ++i)  // no loop: the odometry itself
+        EXPECT_LT((four.poses()[i].matrix() - odom[i].matrix()).norm(), 1e-6) << "keyframe " << i;
+
+    struct Left { double horizontal, height, all, yaw_deg; };
+    const auto left = [&](const Eigen::Isometry3d& P) {
+        const Eigen::Vector3d e = P.translation() - truth[q].translation();
+        const Eigen::Matrix3d R = P.linear() * truth[q].linear().transpose();
+        return Left{e.head<2>().norm(), std::abs(e.z()), e.norm(), std::abs(std::atan2(R(1, 0), R(0, 0))) / kDeg};
+    };
+    const auto print = [](const char* what, const Left& l) {
+        std::printf("  %-22s horizontal %.3f m  height %.3f m  3-D %.3f m  yaw %.2f deg\n", what, l.horizontal, l.height,
+                    l.all, l.yaw_deg);
+    };
+    const Left before = left(odom[q]);
+    ASSERT_NEAR(before.height, 0.8, 0.05);
+    const auto loop = checker.tryLoop(four, {q, 0, 1.0, 0.0});
+    ASSERT_TRUE(loop.result.accepted);
+    ASSERT_TRUE(six.try_loop(q, 0, 0.0).accepted);
+    print("before the loop", before);
+    print("6-DoF at once", left(six.poses()[q]));
+    print("4-DoF at once", left(four.poses()[q]));
+    for (int k = 1; k <= 3; ++k) {
+        six.add_keyframe(q + k, odom[q], scan);
+        four.addKeyframe(odom[q]);
+    }
+    const Left l6 = left(six.poses()[q]), l4 = left(four.poses()[q]);
+    print("6-DoF 3 keyframes on", l6);
+    print("4-DoF 3 keyframes on", l4);
+
+    // horizontal and yaw: as with six degrees of freedom, within 2 cm and 0.2 deg
+    EXPECT_NEAR(l4.horizontal, l6.horizontal, 0.02);
+    EXPECT_NEAR(l4.yaw_deg, l6.yaw_deg, 0.2);
+    // height: what the noise model leaves, and more than six degrees of freedom leave
+    const Eigen::Isometry3d r = loop.result.T_match_query.inverse() * (four.poses()[0].inverse() * four.poses()[q]);
+    const double e2 = std::pow(r.translation().norm() / lc.loop_sigma_trans, 2)
+        + std::pow(Eigen::AngleAxisd(r.linear()).angle() / (lc.loop_sigma_rot_deg * kDeg), 2);
+    const double v = lc.loop_sigma_trans * lc.loop_sigma_trans * (1 + e2);
+    const double share = v / (v + q * lc.odom_sigma_trans * lc.odom_sigma_trans);
+    std::printf("  4-DoF height by the noise model %.3f m\n", share * before.height);
+    EXPECT_NEAR(l4.height, share * before.height, 0.05);  // 5 cm: the registration's own error
+    EXPECT_GT(l4.height, l6.height);
+    for (std::size_t i = 0; i <= q; ++i) {
+        EXPECT_NEAR(rollDeg(four.poses()[i].linear()), rollDeg(odom[i].linear()), 1e-9);
+        EXPECT_NEAR(pitchDeg(four.poses()[i].linear()), pitchDeg(odom[i].linear()), 1e-9);
+    }
+    EXPECT_LT((four.correction().matrix() * odom[q].matrix() - four.poses().back().matrix()).norm(), 1e-9);
+}
+
+// The odometry checks work on the level graph as on LoopCloser; a rejected loop changes nothing.
+TEST(IntraFourDof, OdometryChecksStillReject)
+{
+    Drive d;
+    solid::backend::LoopClosingParams lc;
+    skid_slam::intra::LevelPoseGraph level(lc);
+    skid_slam::intra::LoopChecker checker(skid_slam::intra::Params(), consistencyOn(), lc, true);
+    std::vector<Eigen::Isometry3d> odom = d.truth;
+    for (std::size_t i = odom.size() - 6; i < odom.size(); ++i) odom[i].translation() += Eigen::Vector3d(5.0, 0, 0);
+    for (std::size_t i = 0; i < odom.size(); ++i) {
+        level.addKeyframe(odom[i]);
+        checker.addKeyframe(toCloud(scanAt(d.world, d.truth[i])));
+    }
+    const std::size_t q = odom.size() - 1;
+    const auto before = level.poses();
+    EXPECT_STREQ(checker.tryLoop(level, {q, 0, 1.0, M_PI / 2}).rejected, "odom_yaw_inconsistent");
+    EXPECT_STREQ(checker.tryLoop(level, {q, 0, 1.0, 0.0}).rejected, "odom_translation_inconsistent");
+    EXPECT_FALSE(checker.tryLoop(level, {q, 40, 1.0, 0.0}).within_radius);
+    EXPECT_TRUE(level.acceptedLoops().empty());
+    for (std::size_t i = 0; i <= q; ++i) EXPECT_TRUE(level.poses()[i].matrix() == before[i].matrix());
+}
+
+TEST(IntraFourDof, LoopTurnAgainstTheOdometry)
+{
+    const Eigen::Isometry3d match = planar(1, 2, 70), query = planar(4, 1, -160);
+    const Eigen::Isometry3d rel = match.inverse() * query;
+    auto t = skid_slam::intra::loopTurn(rel, query, match);
+    EXPECT_NEAR(t.tilt_deg, 0.0, 1e-6);
+    EXPECT_NEAR(t.yaw_deg, 0.0, 1e-9);
+    // the query turned by 2 deg of yaw, then 0.85 deg of roll, in the odometry frame
+    Eigen::Isometry3d q = query;
+    q.linear() = Eigen::AngleAxisd(2 * kDeg, Eigen::Vector3d::UnitZ()).toRotationMatrix()
+        * Eigen::AngleAxisd(0.85 * kDeg, Eigen::Vector3d::UnitX()).toRotationMatrix() * query.linear();
+    t = skid_slam::intra::loopTurn(match.inverse() * q, query, match);
+    EXPECT_NEAR(t.roll_deg, 0.85, 1e-9);
+    EXPECT_NEAR(t.pitch_deg, 0.0, 1e-9);
+    EXPECT_NEAR(t.yaw_deg, 2.0, 1e-9);
+    EXPECT_NEAR(t.tilt_deg, 0.85, 1e-9);
 }
 
 #ifdef SKID_WITH_INLIER

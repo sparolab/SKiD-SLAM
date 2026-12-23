@@ -18,7 +18,8 @@
 //        skid_intra/odometry (nav_msgs/Odometry): every scan, correction x odometry
 //   log  <log_dir>/intra_<robot>.jsonl: every candidate (score, yaw, radius gate, GICP fitness, accepted); with
 //        ~odom_consistency also one candidate_rejected event per candidate it rejects (reason odom_yaw_inconsistent |
-//        odom_translation_inconsistent, both yaws, both translations, the differences and the limits)
+//        odom_translation_inconsistent, both yaws, both translations, the differences and the limits); an accepted
+//        candidate also has turn_vs_odom_deg [roll, pitch, yaw] and tilt_vs_odom_deg: the loop against the raw odometry
 // Parameters (private): descriptor (inlier), keyframe_dist (1.0 m), keyframe_angle_deg (10), exclude_recent (50),
 //   max_candidates (1), min_score (0.30, InLiER BEAM), min_shared_bins (4), min_shared_az_cols (3), num_candidates (30),
 //   inlier_voxel (0.5), solid_min_score (0.99), max_loop_dist (10 m), icp_max_fitness (0.3), icp_max_dist (2.0),
@@ -26,7 +27,9 @@
 //   (0.5/3), map_frame (<robot>/intra_map), max_stamp_gap_s (0.05: cloud/odometry pairing), log_dir,
 //   odom_consistency (false; SKID_INTRA_ODOM_CONSISTENCY, core/intra/odom_consistency.hpp: a candidate must agree with
 //   the relative pose of its two keyframes in the current estimate), odom_max_yaw_diff_deg (30: the descriptor's yaw,
-//   before GICP), odom_max_trans_diff_m (2.0: the loop's translation, after GICP).
+//   before GICP), odom_max_trans_diff_m (2.0: the loop's translation, after GICP),
+//   four_dof (false; SKID_INTRA_4DOF, core/intra/level_pose_graph.hpp: loops correct x, y, z and yaw; roll and pitch
+//   stay the odometry's).
 #include <nav_msgs/Odometry.h>
 #include <nav_msgs/Path.h>
 #include <ros/ros.h>
@@ -102,12 +105,15 @@ public:
         lc.odom_sigma_rot_deg = pnh_.param("odom_sigma_rot_deg", 1.0);
         lc.loop_sigma_trans = pnh_.param("loop_sigma_trans", 0.5);
         lc.loop_sigma_rot_deg = pnh_.param("loop_sigma_rot_deg", 3.0);
-        closer_ = std::make_unique<solid::backend::LoopCloser>(lc);
+        if (pnh_.param("four_dof", false))
+            level_ = std::make_unique<skid_slam::intra::LevelPoseGraph>(lc);
+        else
+            closer_ = std::make_unique<solid::backend::LoopCloser>(lc);
         skid_slam::intra::OdomConsistencyParams oc;
         oc.enable = pnh_.param("odom_consistency", false);
         oc.max_yaw_diff_deg = pnh_.param("odom_max_yaw_diff_deg", 30.0);
         oc.max_trans_diff_m = pnh_.param("odom_max_trans_diff_m", 2.0);
-        checker_ = std::make_unique<skid_slam::intra::LoopChecker>(p, oc, lc);
+        checker_ = std::make_unique<skid_slam::intra::LoopChecker>(p, oc, lc, level_ != nullptr);
 
         map_frame_ = pnh_.param<std::string>("map_frame", robot_ + "/intra_map");
         max_gap_ = pnh_.param("max_stamp_gap_s", 0.05);
@@ -131,9 +137,13 @@ public:
         if (oc.enable)
             ROS_INFO("[skid_intra %s] odometry consistency: descriptor yaw within %.1f deg, loop translation within "
                      "%.2f m of the keyframes' relative pose", robot_.c_str(), oc.max_yaw_diff_deg, oc.max_trans_diff_m);
+        if (level_)
+            ROS_INFO("[skid_intra %s] 4-DoF pose graph: roll and pitch stay the odometry's", robot_.c_str());
     }
 
 private:
+    const std::vector<Eigen::Isometry3d>& poses() const { return level_ ? level_->poses() : closer_->poses(); }
+
     void odom(const nav_msgs::Odometry::ConstPtr& m)
     {
         odoms_.push_back(m);
@@ -224,14 +234,18 @@ private:
             x.x = q.x(), x.y = q.y(), x.z = q.z(), x.intensity = 0;
             scan.push_back(x);
         }
-        closer_->add_keyframe(id, pose, scan);
+        if (level_)
+            level_->addKeyframe(pose);
+        else
+            closer_->add_keyframe(id, pose, scan);
         checker_->addKeyframe(scan);
         odom_poses_.push_back(pose);
         stamps_.push_back(stamp);
         bool closed = false;
         for (const auto& l : cands) {
             // the odometry radius, then LoopCloser::try_loop; with ~odom_consistency its two checks around the GICP
-            const skid_slam::intra::CheckedLoop checked = checker_->tryLoop(*closer_, l);
+            const skid_slam::intra::CheckedLoop checked = level_ ? checker_->tryLoop(*level_, l)
+                                                                       : checker_->tryLoop(*closer_, l);
             const bool near = checked.within_radius;
             const solid::backend::LoopResult& r = checked.result;
             closed = closed || r.accepted;
@@ -242,11 +256,18 @@ private:
                      << l.match_id << ",\"match_stamp\":" << stamps_[l.match_id].toSec() << ",\"score\":" << l.score
                      << ",\"yaw_rad\":" << l.yaw_rad << ",\"within_radius\":" << (near ? "true" : "false")
                      << ",\"fitness\":" << r.fitness << ",\"accepted\":" << (r.accepted ? "true" : "false")
-                     << ",\"T_match_query_t\":[" << d.x() << "," << d.y() << "," << d.z() << "]}\n";
+                     << ",\"T_match_query_t\":[" << d.x() << "," << d.y() << "," << d.z() << "]";
+                if (r.accepted) {  // logging only
+                    const auto turn = skid_slam::intra::loopTurn(r.T_match_query, odom_poses_[l.query_id],
+                                                                 odom_poses_[l.match_id]);
+                    log_ << ",\"turn_vs_odom_deg\":[" << turn.roll_deg << "," << turn.pitch_deg << "," << turn.yaw_deg
+                         << "],\"tilt_vs_odom_deg\":" << turn.tilt_deg;
+                }
+                log_ << "}\n";
                 if (checked.rejected[0] != '\0') {
                     const auto& oc = checker_->consistency();
-                    const Eigen::Vector3d o = skid_slam::intra::odomMatchQuery(closer_->poses()[l.query_id],
-                                                                              closer_->poses()[l.match_id])
+                    const Eigen::Vector3d o = skid_slam::intra::odomMatchQuery(poses()[l.query_id],
+                                                                              poses()[l.match_id])
                                                   .translation();
                     log_ << "{\"event\":\"candidate_rejected\",\"robot\":\"" << robot_ << "\",\"stamp\":"
                          << stamp.toSec() << ",\"reason\":\"" << checked.rejected << "\",\"query\":" << l.query_id
@@ -270,14 +291,15 @@ private:
                 ROS_INFO("[skid_intra %s] loop %zu -> %zu score %.2f fitness %.3f", robot_.c_str(), l.query_id,
                          l.match_id, l.score, r.fitness);
         }
-        correction_ = closer_->correction();
+        correction_ = level_ ? level_->correction() : closer_->correction();
         if (closed) {
             publish(stamp);
             if (log_.is_open()) {
                 const Eigen::Vector3d t = correction_.translation();
                 log_ << std::setprecision(10) << "{\"event\":\"loop_closed\",\"robot\":\"" << robot_ << "\",\"stamp\":"
                      << stamp.toSec() << ",\"keyframes\":" << detector_->size() << ",\"loops\":"
-                     << closer_->accepted_loops().size() << ",\"correction_t\":[" << t.x() << "," << t.y() << ","
+                     << (level_ ? level_->acceptedLoops() : closer_->accepted_loops()).size()
+                     << ",\"correction_t\":[" << t.x() << "," << t.y() << ","
                      << t.z() << "],\"ms\":" << (ros::WallTime::now() - t0).toSec() * 1e3 << "}\n";
                 log_.flush();
             }
@@ -289,7 +311,7 @@ private:
         nav_msgs::Path corr, path;
         corr.header.stamp = path.header.stamp = stamp;
         corr.header.frame_id = path.header.frame_id = map_frame_;
-        const auto& P = closer_->poses();
+        const auto& P = poses();
         for (std::size_t i = 0; i < P.size() && i < odom_poses_.size(); ++i) {
             geometry_msgs::PoseStamped s;
             s.header.stamp = stamps_[i];
@@ -307,7 +329,8 @@ private:
     std::string robot_, map_frame_;
     double max_gap_ = 0.05;
     std::unique_ptr<skid_slam::intra::IntraDetector> detector_;
-    std::unique_ptr<solid::backend::LoopCloser> closer_;
+    std::unique_ptr<solid::backend::LoopCloser> closer_;             // the pose graph, unless ~four_dof:
+    std::unique_ptr<skid_slam::intra::LevelPoseGraph> level_;
     std::unique_ptr<skid_slam::intra::LoopChecker> checker_;
     std::deque<nav_msgs::Odometry::ConstPtr> odoms_;
     std::deque<sensor_msgs::PointCloud2::ConstPtr> clouds_;

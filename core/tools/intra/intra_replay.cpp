@@ -8,6 +8,7 @@
 //   node does)  min_score=0.30  min_shared_bins=4  min_shared_az_cols=3  num_candidates=30  exclude_recent=30
 //   max_candidates=1  max_loop_dist=10  icp_max_fitness=0.3  icp_max_dist=2.0  submap_keyframes=5  solid_min_score=0.99
 //   odom_consistency=0|1 (0; SKID_INTRA_ODOM_CONSISTENCY)  odom_max_yaw_diff_deg=30  odom_max_trans_diff_m=2.0
+//   four_dof=0|1 (0; SKID_INTRA_4DOF)
 // out: <out_dir>/candidates.csv  query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz
 //        (fitness -2: outside the odometry radius; with odom_consistency=1 also the column rejected:
 //        odom_yaw_inconsistent | odom_translation_inconsistent | empty)
@@ -87,8 +88,10 @@ int main(int argc, char** argv)
     poses << "id,stamp,x,y,z,qx,qy,qz,qw,cx,cy,cz,cqx,cqy,cqz,cqw\n" << std::setprecision(10);
 
     skid_slam::intra::IntraDetector det(p);
+    const bool four_dof = get("four_dof", "0") == "1";
     solid::backend::LoopCloser closer(lc);
-    skid_slam::intra::LoopChecker checker(p, oc, lc);
+    skid_slam::intra::LevelPoseGraph level(lc);  // used instead with four_dof=1
+    skid_slam::intra::LoopChecker checker(p, oc, lc, four_dof);
     std::vector<Eigen::Isometry3d> raw;
     std::size_t n_cand = 0, n_acc = 0;
     const auto t0 = std::chrono::steady_clock::now();
@@ -103,10 +106,13 @@ int main(int argc, char** argv)
             x.x = q.x(), x.y = q.y(), x.z = q.z(), x.intensity = 0;
             scan.push_back(x);
         }
-        closer.add_keyframe(det.size() - 1, T, scan);
+        if (four_dof)
+            level.addKeyframe(T);
+        else
+            closer.add_keyframe(det.size() - 1, T, scan);
         checker.addKeyframe(scan);
         for (const auto& l : c) {
-            const skid_slam::intra::CheckedLoop checked = checker.tryLoop(closer, l);
+            const skid_slam::intra::CheckedLoop checked = four_dof ? checker.tryLoop(level, l) : checker.tryLoop(closer, l);
             solid::backend::LoopResult res = checked.result;
             if (!checked.within_radius)
                 res.fitness = -2;  // not checked (odometry radius)
@@ -121,7 +127,7 @@ int main(int argc, char** argv)
             cand << '\n';
         }
     }
-    const auto& cp = closer.poses();
+    const auto& cp = four_dof ? level.poses() : closer.poses();
     for (std::size_t i = 0; i < raw.size(); ++i) {
         poses << i << ',' << det.keyframeStamps()[i] << ',';
         writePose(poses, raw[i]);
