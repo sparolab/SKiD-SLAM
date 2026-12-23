@@ -2,7 +2,7 @@
 <package format="2">
   <name>sspp_campus</name>
   <version>0.1.0</version>
-  <description>SKiD-SLAM++ on AEDE's campus (Gazebo, ROS 1): the scene launch and world, from the source stack's fixed-anchor campus (8cd9999).</description>
+  <description>SKiD-SLAM++ on AEDE's campus (Gazebo, ROS 1): the scene launch and world, from the source stack's fixed-anchor campus.</description>
   <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
   <license>BSD-3-Clause</license>
   <buildtool_depend>catkin</buildtool_depend>

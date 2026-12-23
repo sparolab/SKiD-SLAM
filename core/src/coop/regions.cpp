@@ -407,7 +407,7 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         const Eigen::Matrix4d& T = mt.T_own_mate;
         for (const auto& kv : *mt.terrain) {
             Eigen::Vector4d p = T * Eigen::Vector4d((cellX(kv.first) + 0.5) * h, (cellY(kv.first) + 0.5) * h, kv.second.ground, 1);
-            // the cell's centre only (Coauthor Manager 2026-12-18: centre and quarter-cell corners lost and
+            // the cell's centre only (centre and quarter-cell corners lost and
             // wrongly opened more ways against the raw clouds); a rotated grid may leave a receiver cell empty
             int x = int(std::floor((p.x() - w.lo.x()) / h)), y = int(std::floor((p.y() - w.lo.y()) / h));
             if (x < 0 || y < 0 || x >= w.px || y >= w.py) continue;

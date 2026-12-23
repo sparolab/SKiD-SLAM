@@ -5,7 +5,7 @@
 //   kiss_gicp (default; the behaviour before): voxelize, KISS-Matcher -> small_gicp, SKiD-SLAM's checks
 //              (fitness_threshold, min_overlap, require_kiss_valid, min_kiss_inliers).
 //   commerge:  Commerge's register_submaps (KISS-Matcher + GICP; reproduced from Commerge main 9a9e354) + two-way
-//              small_gicp and the acceptance checks of Hexplore's official_commerge_server (KISS inliers, GICP
+//              small_gicp and the acceptance checks of the exploration framework's official_commerge_server (KISS inliers, GICP
 //              inliers both ways, inverse closure, error per inlier both ways).
 #pragma once
 
@@ -80,7 +80,7 @@ struct KissGicpConfig
     int min_kiss_inliers = 0;
 };
 
-// Hexplore's official_commerge_server defaults (config/pipeline.yaml).
+// the exploration framework's official_commerge_server defaults (config/pipeline.yaml).
 struct CommergeRegistrationConfig
 {
     double voxel = 0.4;                     // registration_voxel

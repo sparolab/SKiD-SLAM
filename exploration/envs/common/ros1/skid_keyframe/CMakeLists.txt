@@ -1,4 +1,4 @@
-# Robot-side keyframe adapter of SKiD-SLAM++, from the source stack 8cd9999 ros1/server/merge/skid_keyframe (adapter only).
+# Robot-side keyframe adapter of SKiD-SLAM++, from the source stack ros1/server/merge/skid_keyframe (adapter only).
 # Builds against SKiD-SLAM's thirdparty/: SOLiD (solid::core) and InLiER (inlier_core). SKiD pins Commerge's commergepp
 # branch, which has no C++ library, so Commerge is not linked: its two Eigen types are in commerge_types.hpp and the
 # InLiER++ uplink encoder is core/include/skid_slam/replay/inlierpp_uplink.hpp (the M2 replay's copy).

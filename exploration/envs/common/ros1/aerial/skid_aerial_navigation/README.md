@@ -46,7 +46,7 @@ Both streams must be fresh for planning and post-arrival observation. Status
 reports each scan stamp/count; `last_scan_stamp` is the older of the two latest
 integrated acquisitions. A delayed scan cannot move the current-height reference
 back to an older BODY pose. Verification is recorded in
-`docs/handoff/2026-11-23/dual_mid360_planning.md` in Miryeong's multi_robot_tare repository.
+the handoff notes of the earlier exploration code (not in this repository).
 
 Body envelope is a cylinder radius 0.55 m, half-height 0.27 m, covering the actual
 rotor guard/body, both sensors and tracking allowance. Every voxel intersected by that volume

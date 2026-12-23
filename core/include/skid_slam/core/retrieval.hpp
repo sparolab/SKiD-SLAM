@@ -3,7 +3,7 @@
 // Two implementations:
 //   SOLiD  (default; the behaviour before): solid::Database, R-SOLiD L2-normalized, KD-tree knn, cosine score.
 //   InLiER (needs SKID_WITH_INLIER): inlier::Matcher, BEAM score of the tokens against every eligible keyframe,
-//          negative scores clamped to 0 (as Hexplore's official_commerge_server inlierAffinity()).
+//          negative scores clamped to 0 (as the exploration framework's official_commerge_server inlierAffinity()).
 #pragma once
 
 #include <functional>
@@ -47,9 +47,9 @@ std::unique_ptr<RetrievalDatabase> makeSolidDatabase(const solid::Config& cfg);
 struct InlierRetrievalConfig
 {
     int num_candidates = 30;     // at most this many candidates per query
-    float min_score = 0.30f;     // BEAM score threshold (Hexplore's HEX_AFF_THR_INLIER)
-    int min_shared_bins = 4;     // BEAM (Hexplore's beam/min_shared_bins)
-    int min_shared_az_cols = 3;  // BEAM (Hexplore's beam/min_shared_az_cols)
+    float min_score = 0.30f;     // BEAM score threshold (the merge server's InLiER affinity threshold)
+    int min_shared_bins = 4;     // BEAM (the exploration framework's beam/min_shared_bins)
+    int min_shared_az_cols = 3;  // BEAM (the exploration framework's beam/min_shared_az_cols)
 };
 
 // Throws std::runtime_error when the library was built without SKID_WITH_INLIER.

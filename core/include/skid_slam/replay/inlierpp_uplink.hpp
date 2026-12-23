@@ -1,5 +1,5 @@
-// From sparolab/Hexplore fed155c, ros1/server/merge/hexplore_commerge/include/hexplore_commerge/inlierpp_uplink.hpp
-// (hogyun2, 3b828b0); only the namespace changed. Needs InLiER (SKID_WITH_INLIER) and zlib.
+// From the lab's earlier multi-robot exploration code (inlierpp_uplink.hpp of its merge server);
+// only the namespace changed. Needs InLiER (SKID_WITH_INLIER) and zlib.
 #pragma once
 // Robot side of Commerge++'s InLiER uplink (sparolab/Commerge, branch commergepp: commergepp.inlier): one keyframe as
 // an InLiER++ PROTOCOL v1 payload, written to the format commergepp.inlier.protocol.parse reads, for a

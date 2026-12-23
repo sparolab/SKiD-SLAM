@@ -125,7 +125,7 @@ TEST(Registration, KissGicpRecoversOffset)
 }
 
 #ifdef SKID_WITH_INLIER
-TEST(Inlier, EncodeLikeHexploreAdapter)
+TEST(Inlier, EncodeLikeKeyframeAdapter)
 {
     synthetic::Pair pair;
     const auto d = skid_slam::encodeInlier(points(*synthetic::scan(pair.world_points, pair.worldPose(0, 5))), 0.5);

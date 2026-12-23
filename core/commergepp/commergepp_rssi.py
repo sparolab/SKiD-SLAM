@@ -1,4 +1,4 @@
-# From sparolab/Hexplore fed155c (hogyun2; Commerge++ merge server 3b828b0), ros1/server/merge/hexplore_commerge/scripts/commergepp_rssi.py.
+# From the lab's earlier multi-robot exploration code (Commerge++ merge server, commergepp_rssi.py).
 # In SKiD-SLAM++ one instance runs per robot (core/tools/replay), fed only with what that robot holds or received.
 """RSSI consistency of merge candidates (HEX_COMMERGEPP_RSSI=on): no ROS, numpy only; used by commergepp_worker.py.
 

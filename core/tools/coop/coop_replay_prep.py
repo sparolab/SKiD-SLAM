@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small inputs of coop_replay from a stored Hexplore run (the large ones, coop_known_*.bin and keyframes/*.kfdump,
+"""Small inputs of coop_replay from a stored exploration run (the large ones, coop_known_*.bin and keyframes/*.kfdump,
 coop_replay reads itself).
 
   coop_replay_prep.py <run dir> <out.txt>

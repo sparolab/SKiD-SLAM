@@ -1,4 +1,4 @@
-# From sparolab/Hexplore fed155c, ros1/server/merge/hexplore_commerge/commergepp_requirements.txt (unchanged below).
+# From the lab's earlier multi-robot exploration code (unchanged below).
 # The environment of the Commerge++ merge server (HEX_MERGE_SERVER=commergepp_inlier), apart from ROS: Python >= 3.10
 # (inlier 1.2.1 asks for it; ROS 1 Noetic's system Python is 3.8, so this is an interpreter of its own, given to the
 # server as HEX_COMMERGEPP_PYTHON, default /opt/commergepp/bin/python):

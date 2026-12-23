@@ -91,7 +91,7 @@ if(SKID_BUILD_INTRA)
   target_link_libraries(intra_replay PRIVATE skid_intra)
 endif()
 
-# Replay tool (M2, tools/replay/skid_replay.cpp): distributed Commerge++ merge replayed from a Hexplore run's keyframe
+# Replay tool (M2, tools/replay/skid_replay.cpp): distributed Commerge++ merge replayed from an exploration run's keyframe
 # dumps through the link model. OFF (default) = the build before. Needs SKID_WITH_INLIER, jsoncpp and zlib; at run
 # time the Commerge++ environment of commergepp/setup_env.sh.
 option(SKID_BUILD_REPLAY "Build the skid_replay tool" OFF)

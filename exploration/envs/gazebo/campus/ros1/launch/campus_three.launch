@@ -1,7 +1,7 @@
 <launch>
   <!--
     SKiD-SLAM++ on AEDE's campus with a fixed RF anchor: three robots, no central server.
-    Copied from the source stack 8cd9999 (skid_exploration fixed_anchor_campus_three.launch + experiment.launch) and
+    Copied from the source stack (skid_exploration fixed_anchor_campus_three.launch + experiment.launch) and
     trimmed: no merge pipeline (skid_keyframe), no map_merge frame manager, no gbplanner_coop_team relay, no
     HEHA / MUI-TARE / M-TARE parts, no RViz.
 

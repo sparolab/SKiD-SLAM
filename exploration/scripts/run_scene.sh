@@ -1,6 +1,6 @@
 #!/bin/bash
 # One three-robot run of a scene (ROS 1 Noetic), SKiD-SLAM++.
-# Copied from the source stack 8cd9999 (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
+# Copied from the source stack (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
 # gt_logger and Rerun. Changed: the launch (sspp_campus campus_three.launch: no merge server, no coop relay, each
 # robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/sspp_ws), the outputs
 # (/sspp_outputs) and the scene (campus only). No window is ever opened: the run is headless (X display :98).

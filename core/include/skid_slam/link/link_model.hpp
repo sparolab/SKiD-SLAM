@@ -2,7 +2,7 @@
 // message.
 //
 //   mode "rssi" (default): a directed link a -> b is up while the free-space RSSI at b of a's transmitter is at
-//        least threshold_dbm. Formula and radio settings of Hexplore's hexplore_rf_sim (distance_only model,
+//        least threshold_dbm. Formula and radio settings of skid_rf_sim (distance_only model,
 //        README): d = max(3D antenna distance, distance_min_m), gain = min(1, (c / (4 pi f d))^2),
 //        RSSI = tx_power_dbm + 10 log10(gain); 2.412 GHz, 12 dBm, antenna 0.8 m above the base.
 //   mode "ideal": every link is always up, no byte limit, no delay (the central merge's assumption).
@@ -31,16 +31,16 @@ struct LinkConfig
 {
     std::string mode = "rssi";          // "rssi" | "ideal"
     double threshold_dbm = -70.0;       // link up at or above this RSSI
-    double frequency_hz = 2.412e9;      // hexplore_rf_sim
-    double tx_power_dbm = 12.0;         // hexplore_rf_sim
-    double distance_min_m = 1.0;        // hexplore_rf_sim
+    double frequency_hz = 2.412e9;      // skid_rf_sim
+    double tx_power_dbm = 12.0;         // skid_rf_sim
+    double distance_min_m = 1.0;        // skid_rf_sim
     double bytes_per_second = 0.0;      // per directed link; 0 = no limit
     double latency_s = 0.0;             // added to every delivered message
     double max_queue_delay_s = 30.0;    // a message waiting longer is dropped
     std::uint64_t max_queue_bytes = 64ull << 20;  // per directed link
 };
 
-// Free-space RSSI (dBm) at distance d (m), as hexplore_rf_sim's distance_only model.
+// Free-space RSSI (dBm) at distance d (m), as skid_rf_sim's distance_only model.
 double freeSpaceRssiDbm(double distance_m, double frequency_hz, double tx_power_dbm, double distance_min_m = 1.0);
 
 struct Message

@@ -210,7 +210,7 @@ struct Params
     double path_cell_m = 0.4;          // shortest-path grid
     double terrain_cell_m = 0.2;       // height grid of the robot's own clouds
     double terrain_resend_m = 0.03;    // a terrain cell is sent again when ground or step moved this far from the
-                                       // value last sent (Coauthor Manager 2026-12-18)
+                                       // value last sent
     double terrain_resend_grad = 0.04; // ... or its gradient (dz/dx or dz/dy) this far (3 cm over the 0.75 m radius)
     SlopeFit terrain_fit;              // set from the ANYmal's config (readRobotConfig: fit); default none
     double pad_m = 24.0;               // the map grid reaches this far beyond the known cells

@@ -93,7 +93,7 @@ index b5a7f89..34164bc 100644
  )
  
 +if(CATKIN_ENABLE_TESTING)
-+  # GeofenceManager::getEdgeStatus (PlanningParams/geofence_clear_start), geometry of run uQEneN.
++  # GeofenceManager::getEdgeStatus (PlanningParams/geofence_clear_start), geometry of a recorded run.
 +  catkin_add_gtest(test_geofence_root_exit test/test_geofence_root_exit.cpp)
 +  if(TARGET test_geofence_root_exit)
 +    target_link_libraries(test_geofence_root_exit ${PROJECT_NAME} ${catkin_LIBRARIES})
@@ -208,7 +208,7 @@ index 0000000..6489a36
 +++ b/planner_common/test/test_geofence_root_exit.cpp
 @@ -0,0 +1,87 @@
 +// Unit test of GeofenceManager::getEdgeStatus (PlanningParams/geofence_clear_start, SKID_GEOFENCE_CLEAR_START).
-+// Geometry of run uQEneN (Hexplore, ours, seed 105): the ANYmal C's robot box (RobotParams size 1.3 m + size_extension
++// Geometry of a recorded run: the ANYmal C's robot box (RobotParams size 1.3 m + size_extension
 +// 0.2 m, a square without yaw), the untraversable area its bridge reported at 451.2 s for a refused waypoint, and the
 +// robot at 482.7 s, 0.42 m from that area: GBPlanner formed "a graph with [1] vertices and [0] edges" until 864 s.
 +#include "planner_common/geofence_manager.h"

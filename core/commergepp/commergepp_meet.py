@@ -1,4 +1,4 @@
-# SKiD-SLAM++ (B10, Hogyun 2026-12-18): direct registration at a meeting, SKID_MEET_DIRECT=on.
+# SKiD-SLAM++: direct registration at a meeting, SKID_MEET_DIRECT=on.
 """At a meeting the two robots stand together near the anchor P and see the same area, so the overlap Commerge's
 affinity selection looks for is known.  This drops ONLY that selection for such a pair: hypotheses come from anchors
 cut along the last ``path_m`` of the source robot's own keyframes, each registered against the target robot's

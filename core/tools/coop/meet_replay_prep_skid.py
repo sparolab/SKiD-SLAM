@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """meet_replay / coop_replay prep from a SKiD-SLAM++ run (skid_merge + coop_node), where coop_replay_prep.py needs the
-Hexplore coop_team.jsonl.
+coop_team.jsonl of the exploration framework.
 
   meet_replay_prep_skid.py <run dir> <out.txt>
 

@@ -6,7 +6,7 @@ Heterogeneous multi-robot exploration on top of SKiD-SLAM, each robot merging on
 scripts (`scripts/`) and run conditions (`configs/`). Campus: `envs/gazebo/campus/ros1/README.md`.
 
 Provenance: the robot packages, launch files, run script and patches here (called "the source stack" in their
-comments) are taken from Hexplore (sparolab/Hexplore, commit 8cd9999) and renamed (`hexplore_*` → `skid_*`, `HEX_*` → `SKID_*`).
+comments) are taken from the lab's earlier multi-robot exploration code and renamed to `skid_*` / `SKID_*`.
 
 ## Install and run
 

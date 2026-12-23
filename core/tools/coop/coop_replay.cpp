@@ -1,4 +1,4 @@
-// Check A of the cooperative exploration on a stored Hexplore run (DESIGN.md section 5 A and "Terrain layer between
+// Check A of the cooperative exploration on a stored exploration run (DESIGN.md section 5 A and "Terrain layer between
 // robots"): every robot's regions, bids and CBBA agreement at the merge, with three sources for the ground only
 // teammates have seen:
 //   raw     the teammates' raw clouds, placed with the TRUE relative transforms, terrain computed per robot (reference)
@@ -285,7 +285,7 @@ int main(int argc, char** argv)
             raw[r][m] = L.cells();
         }
 
-    // ---- the ANYmal's slope check (Coauthor Manager 2026-12-18): the edges that close its ways ----
+    // ---- the ANYmal's slope check: the edges that close its ways ----
     // Ways planned without the slope check; a region whose way with it is gone or > 1.2 x + 5 m is "closed"; every
     // edge of the slope-free way the check refuses is reported with (a) the layer plane used (5 x 5 cells of 0.4 m),
     // (b) ART's plane over 0.75 m on the source robot's 0.2 m cells, (b4) the same on its 0.4 m layer cells; the true
@@ -614,7 +614,7 @@ int main(int argc, char** argv)
         std::map<std::string, double> vo;
         double gapo;
         judge(mo, oldp, vo, gapo);
-        // old rule without the limit of 3 (CM ext.py oldx): all its own regions, nearest first
+        // old rule without the limit of 3 (ext.py oldx of the offline test): all its own regions, nearest first
         std::map<std::string, std::vector<int>> olda;
         {
             Params Pa = P;
@@ -651,7 +651,7 @@ int main(int argc, char** argv)
             }
             (void)Pa;
         }
-        // continuation (CM ext.py ext, the same for both rules): the robot that finishes first goes on to the
+        // continuation (ext.py ext of the offline test, the same for both rules): the robot that finishes first goes on to the
         // nearest region nobody holds, until 300 s. A region of robot r is held when half or more of its cells
         // (common frame) are in regions already on someone's list (robots' region lists differ; no keys here).
         auto extend = [&](std::map<std::string, std::vector<int>> p) {

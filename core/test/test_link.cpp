@@ -41,7 +41,7 @@ Message msg(const std::string& from, const std::string& to, std::uint64_t bytes,
 
 TEST(Link, FreeSpaceRssiAsRfSim)
 {
-    // hexplore_rf_sim: 2.412 GHz, 12 dBm; the level at 1 m logged in dNyG2D's events is -28.095329291245648
+    // skid_rf_sim: 2.412 GHz, 12 dBm; the level at 1 m logged in dNyG2D's events is -28.095329291245648
     EXPECT_NEAR(skid_slam::link::freeSpaceRssiDbm(1.0, 2.412e9, 12.0), -28.095329291245648, 1e-9);
     EXPECT_NEAR(skid_slam::link::freeSpaceRssiDbm(0.2, 2.412e9, 12.0), -28.095329291245648, 1e-9);  // 1 m floor
     EXPECT_NEAR(skid_slam::link::freeSpaceRssiDbm(10.0, 2.412e9, 12.0), -48.095329291245648, 1e-9);

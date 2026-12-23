@@ -5,7 +5,7 @@
 
 RUN_DIR: the run folder with gt_lio_diag.jsonl and scene_profile_env.txt (platforms -> LiDAR mounts).
 --merge: a folder with events_<robot>.jsonl / fusion_<robot>.jsonl (skid_replay --out, or <run>/skid_merge).
---central: Hexplore's official_commerge/events.jsonl (commergepp_join lines).
+--central: the exploration framework's official_commerge/events.jsonl (commergepp_join lines).
 Estimates: every "join" (T = target <- source), each robot's last published frame graph ("frames": the other
 robots' frames in its own), and the central joins. CSV on stdout: one line per estimate, error vs the LiDAR-frame
 GT (xy m, |yaw| deg, 3D m, rotation deg); with --old also vs the former SE(2) GT (xy m, |yaw| deg)."""

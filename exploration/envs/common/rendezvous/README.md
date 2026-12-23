@@ -18,11 +18,8 @@ Users: the planner inlet of the RSSI rendezvous for GBPlanner 3 / CUTE (the sour
 
 Provenance:
 
-- Authors: `rssi_viewpoint_scoring.h` is Miryeong Park's (git author miiiiiryeong; commits 84d743e 2026-11-13,
-  8a09eef 2026-11-16, e5a160e 2026-11-23), extended by Hogyun Kim. `rf_arrival_state.h` is Hogyun Kim's (dbaeda6
-  2026-11-18), built on Miryeong Park's RF-guided exploration (e5a160e and earlier). Both moved into the source stack in
-  2d064b5.
-- Files: the four files are taken unchanged from the source stack commit 8cd9999, `ros1/robot/patches/tare_planner.patch`
+- Authors: `rssi_viewpoint_scoring.h` is Miryeong Park's, extended by Hogyun Kim. `rf_arrival_state.h` is Hogyun Kim's, built on Miryeong Park's RF-guided exploration.
+- Files: the four files are taken unchanged from the source stack, `ros1/robot/patches/tare_planner.patch`
   (new files under `src/tare_planner/include/local_coverage_planner/` and `src/tare_planner/test/`), where they
   only lived inside the TARE patch. The include folder keeps the name `local_coverage_planner/` so that the inlet
   compiles unchanged.

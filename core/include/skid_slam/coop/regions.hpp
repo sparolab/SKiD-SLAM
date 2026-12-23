@@ -17,7 +17,7 @@
 // nearest frontier cell. Gain: rays of the robot's own LiDAR model from up to 3 viewpoints, unknown cells of the
 // region only, stopped at mapped surfaces, cells below the ground left out. Regions with < 300 m3 are dropped.
 //
-// Origin: Coauthor Manager's offline test (feas2x.py, feas3x.py, ter.py, var.py; 2026-12-17), rewritten, not ported.
+// Origin: an offline test (feas2x.py, feas3x.py, ter.py, var.py; 2026-12-17), rewritten, not ported.
 #pragma once
 
 #include <cstdint>

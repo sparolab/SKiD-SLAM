@@ -12,7 +12,7 @@
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 list=exploration/configs/known_options.txt
-EXTRA="SKID_MEET_DIRECT_REARM_AWAY SKID_WAIT_GROUP_TURNS SKID_WAIT_GROUP_STAY"
+EXTRA=""
 generate() {
   cd "$repo"
   {

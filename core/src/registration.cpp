@@ -220,7 +220,7 @@ std::optional<SubmapRegistration> registerSubmaps(const std::vector<Eigen::Vecto
     return reg;
 }
 
-// registerSubmaps + two-way small_gicp + the acceptance checks of Hexplore's official_commerge_server.cpp
+// registerSubmaps + two-way small_gicp + the acceptance checks of the exploration framework's official_commerge_server.cpp
 // (registration worker, ~618-640).
 class CommergeRegistration : public CloudRegistration
 {

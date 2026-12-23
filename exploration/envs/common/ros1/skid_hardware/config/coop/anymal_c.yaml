@@ -1,6 +1,6 @@
 # Cooperative exploration (core/include/skid_slam/coop): what this robot bids with. Off unless coop is switched on.
 # Limits of the tbai controller our runs use (NOT the CHAMP numbers in art/anymal_c): step 0.10 m (obstacle height,
-# checked against the ANYmal's tracks, Coauthor Manager 2026-12-17). The slope limits, the plane they are measured
+# checked against the ANYmal's tracks). The slope limits, the plane they are measured
 # on and the start-free rule are read from where ART gets them (not repeated here): robot.launch (tbai defaults of
 # slope_along_deg 12, slope_cross_deg 10, slope_fit_radius_m 0.75, slope_start_free_max_deg 15), art_planner.yaml
 # (start_free_m, torso for the minimum-cell rule) and art_planner.patch (fit_object_m).

@@ -1,5 +1,5 @@
 // Who steers the robot after the merge, the rendezvous or the region agreement (ROS-free). Part C of the cooperative
-// exploration (DESIGN.md; Coauthor Manager 2026-12-18). The coop node calls Steer::step() every tick; the planner only
+// exploration (DESIGN.md). The coop node calls Steer::step() every tick; the planner only
 // obeys its outputs (gbplanner/coop_target, gbplanner/coop_assign), so the priority lives here, in one place.
 //
 // Priority (the forced global step has two users, never both at once):

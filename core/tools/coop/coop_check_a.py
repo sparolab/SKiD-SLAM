@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check A summary: coop_replay outputs of the stored runs against Coauthor Manager's offline test (feas3x.py +
+"""Check A summary: coop_replay outputs of the stored runs against the offline test (feas3x.py +
 var.py "CBBA 15+share"), and the three terrain sources (raw / layer / coarse, and layer without tracks).
 
   coop_check_a.py <runs.txt> <ours dir> <ref dir>

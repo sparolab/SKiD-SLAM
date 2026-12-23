@@ -1,11 +1,11 @@
 # explored_volume
 
-`scan_volume.py` computes the explored-volume metric "E" of a run from the recorded keyframe scans and GT. It uses no planner map, and the same code runs on our runs and on the Hexplore baselines. It needs only python3 and numpy. The script's docstring holds the full definition.
+`scan_volume.py` computes the explored-volume metric "E" of a run from the recorded keyframe scans and GT. It uses no planner map, and the same code runs on our runs and on the baseline runs. It needs only python3 and numpy. The script's docstring holds the full definition.
 
 ```
 python3 scan_volume.py RUN_DIR --times 300 600 900 --out e.csv                   # each sensor's own max range
 python3 scan_volume.py RUN_DIR --times 300 600 900 --range-m 30 --out e30.csv    # range-cap sensitivity
-python3 scan_volume.py --reproduce-c RUN_DIR --metrics-dir DIR   # Hexplore metrics.py (md5 2fcde80e, in DIR) vs its re-implementation here
+python3 scan_volume.py --reproduce-c RUN_DIR --metrics-dir DIR   # the baseline framework's metrics.py (in DIR) vs its re-implementation here
 python3 -m pytest -p no:cacheprovider test_scan_volume.py
 ```
 

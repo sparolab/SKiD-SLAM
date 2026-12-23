@@ -1,6 +1,6 @@
 """One robot's view of the cooperative stage of the GBPlanner family, without ROS.
 
-The merge mode of the source stack's central relay (skid_exploration/scripts/gbplanner_coop_team.py, 8cd9999),
+The merge mode of the source stack's central relay (skid_exploration/scripts/gbplanner_coop_team.py),
 restricted to one robot: the team is what this robot's own map merge holds, and the transforms are this robot's own.
 The ROS 1 node (scripts/coop_view.py) is a thin wrapper; a ROS 2 node can wrap the same class.
 

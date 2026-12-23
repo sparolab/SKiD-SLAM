@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# From sparolab/Hexplore fed155c (hogyun2; Commerge++ merge server 3b828b0), ros1/server/merge/hexplore_commerge/scripts/commergepp_worker.py.
+# From the lab's earlier multi-robot exploration code (Commerge++ merge server, commergepp_worker.py).
 # In SKiD-SLAM++ one instance runs per robot (core/tools/replay), fed only with what that robot holds or received.
 """commergepp_worker.py CONFIG.yaml ROBOT_ID [ROBOT_ID ...]
 

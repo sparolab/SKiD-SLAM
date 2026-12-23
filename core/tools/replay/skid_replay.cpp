@@ -1,14 +1,14 @@
-// skid_replay: distributed merge replayed from one Hexplore run's keyframe dumps (M2, offline, ROS-free).
+// skid_replay: distributed merge replayed from one exploration run's keyframe dumps (M2, offline, ROS-free).
 //
 // Per robot: one skid_slam::merge::RobotMerge (core/src/merge: its Commerge++ worker with that robot first, and the
 // SKiD back end above it; see robot_merge.hpp). The ROS node skidMergeNode drives the same class.
 // Everything between robots goes through exchange::Bus / link::LinkModel; nothing else connects two robots.
 // --backend off: no estimates are shared (each robot's frames come from its own worker's joins only).
 //
-// Inputs (a run folder of Hexplore's run_scene.sh):
+// Inputs (a run folder of run_scene.sh):
 //   <run>/keyframes/<robot>.kfdump      keyframes: id, stamp, local sensor pose, InLiER tokens + keypoints, scan
 //   <run>/gt_lio_diag.jsonl             GT and odometry poses (x y z roll pitch yaw, deg): each robot's local map in
-//                                       the world from the first record with both (as Hexplore's summarize.py)
+//                                       the world from the first record with both (as the exploration framework's summarize.py)
 // Positions (link RSSI, anchor levels) = world pose of the keyframe sensor (local pose in the GT-placed local map),
 // linear between keyframes, + the antenna height (rf_sim: 0.8 m above the base).
 //
@@ -64,7 +64,7 @@ struct Settings
     skid_slam::link::LinkConfig link;
     bool guided = true, rssi = true;
     std::string hold = "10:0.5";
-    // dNyG2D's "ready" record (Hexplore pipeline.launch values)
+    // dNyG2D's "ready" record (pipeline.launch values)
     double guided_max_error = 0.5, guided_reach_m = 10.0;
     double rssi_sigma_db = 0.1, rssi_reach_m = 10.0, rssi_margin_m = 1.0, rssi_floor_dbm = -90.0;
     int residual_bits = 4;
@@ -72,7 +72,7 @@ struct Settings
     Eigen::Vector3d anchor{4.0, -12.0, 2.8706375};  // campus_fixed_anchor_three.yaml
     double anchor_tx_dbm = 12.0;
     double antenna_height = 0.8;
-    double scan_timeout_s = 15.0;  // Hexplore's guided_scan_timeout_s
+    double scan_timeout_s = 15.0;  // the exploration framework's guided_scan_timeout_s
     double scan_answer_margin_s = 0.0;  // SKID_SCAN_TIMEOUT_FIX (robot_merge.hpp); 0 = the behaviour before
     double tail_s = 60.0;          // replayed after the last keyframe
     bool full = false;             // --backend full: SKiD PCM over every Commerge++ registration (cross events) ->

@@ -76,15 +76,15 @@ struct MapFusionConfig
     std::string robot_graph_noise = "constant";
 
     // descriptor: "solid" | "inlier" (default "solid"; "solid" = the behaviour before).
-    //   inlier: makeKeyframe encodes InLiER tokens + keypoints (Hexplore's adapter), retrieval by BEAM score.
+    //   inlier: makeKeyframe encodes InLiER tokens + keypoints (the exploration framework's adapter), retrieval by BEAM score.
     //   Needs skid_core built with SKID_WITH_INLIER.
     std::string descriptor = "solid";
     solid::Config solid;  // descriptor + database (knn, min_similarity)
-    double inlier_voxel_size = 0.5;            // scan voxel before InLiER encoding (Hexplore's inlier/voxel_size)
-    InlierRetrievalConfig inlier_retrieval;    // BEAM gates + score threshold (defaults = Hexplore's server)
+    double inlier_voxel_size = 0.5;            // scan voxel before InLiER encoding (the exploration framework's inlier/voxel_size)
+    InlierRetrievalConfig inlier_retrieval;    // BEAM gates + score threshold (defaults = the exploration framework's server)
 
     // registration: "kiss_gicp" | "commerge" (default "kiss_gicp"; "kiss_gicp" = the behaviour before).
-    //   commerge: Commerge's register_submaps + two-way small_gicp + Hexplore's acceptance checks (commerge below);
+    //   commerge: Commerge's register_submaps + two-way small_gicp + the exploration framework's acceptance checks (commerge below);
     //   the kiss_gicp fields (reg_voxel_size ... min_kiss_inliers) are then not used.
     std::string registration = "kiss_gicp";
     CommergeRegistrationConfig commerge;

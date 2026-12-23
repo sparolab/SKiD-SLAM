@@ -10,7 +10,7 @@ at the first record that has both. The older evaluation (SE(2) of GT * SE(2) of 
 origins) leaves M out: for the ANYmal that puts every pair transform 0.25 m off in xy (its LiDAR is 0.25 m ahead of
 the base), for the drone/Scout 0.2-0.7 m off in z.
 
-Mounts (x, y, z of the LiDAR reference in the model frame): Hexplore robot.launch sensor_offset_x / model_sensor_z,
+Mounts (x, y, z of the LiDAR reference in the model frame): robot.launch sensor_offset_x / model_sensor_z,
 which match the URDFs (anymal_c.urdf.xacro: base -> base_link 0.25 0 -0.0377, base_link -> LiDAR 0 0 0.4877;
 official_scout_os1_64.urdf.xacro: base_link -> LiDAR 0 0 0.4877; drone.urdf.xacro: aerial_lidar_reference_joint
 0 0 -0.20). The platform per robot comes from the run's scene_profile_env.txt (SKID_R<n>_PLATFORM /
@@ -107,7 +107,7 @@ def world_from_odom(run, robots=("robot1", "robot2", "robot3"), overrides=None):
 
 
 def world_from_odom_old(run, robots=("robot1", "robot2", "robot3")):
-    """old: SE(2) of GT * SE(2) of odometry^-1 + z offset (skid_replay origins / Hexplore summarize.py)"""
+    """old: SE(2) of GT * SE(2) of odometry^-1 + z offset (skid_replay origins / the exploration framework's summarize.py)"""
     W = {}
     for rb, (g, l, _) in first_records(run, robots).items():
         th = math.radians(g[5] - l[5])

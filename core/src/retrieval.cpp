@@ -89,7 +89,7 @@ private:
 
 #ifdef SKID_WITH_INLIER
 // ---------------------------------------------------------------------------------------------------------------
-// InLiER: BEAM score of the query tokens against every eligible stored keyframe (Hexplore's
+// InLiER: BEAM score of the query tokens against every eligible stored keyframe (the exploration framework's
 // official_commerge_server inlierAffinity(): default InLiERConfig grid, score_threshold off, negative scores
 // clamped to 0), then min_score and num_candidates.
 class InlierDatabase : public RetrievalDatabase

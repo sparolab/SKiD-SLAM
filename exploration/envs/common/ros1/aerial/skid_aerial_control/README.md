@@ -49,7 +49,7 @@ The planar branch retains its original 0.12 m mount and sensor processing;
 the standalone drone xacro defaults to MID360 rather than inheriting OS1.
 Earlier side-mounted dual-MID360 results are historical. The current upper/lower
 mounts and separated mapping/TARE inputs are documented in
-`docs/handoff/2026-11-23/dual_mid360_planning.md` in Miryeong's multi_robot_tare repository.
+the handoff notes of the earlier exploration code (not in this repository).
 
 ## Interface
 

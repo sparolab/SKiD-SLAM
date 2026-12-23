@@ -2,7 +2,7 @@
   <!--
     One robot's RSSI-gradient exploration controller (SKiD-SLAM++): the source stack's rssi_gradient_exploration node in its
     per-robot mode (~robot_id), one instance per robot in that robot's namespace, deciding only for that robot.
-    The parameters are the source stack's experiment.launch ones (8cd9999), unchanged, except:
+    The parameters are the source stack's experiment.launch ones, unchanged, except:
       robot_id              this robot (instead of the fleet roster robot_ids)
       merge_state_topic     this robot's own merge state (CommergeMapMergeState, /<robot>/skid/map_merge/state,
                             M3_PLAN.md interface contract), in place of the fleet map evidence on /fleet/*: the
