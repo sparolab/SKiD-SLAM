@@ -9,7 +9,7 @@
   gathering: `coop_node` switches it off when the anchor hold or the post-join guidance is released after a join,
   or at the first fusion of a natural meeting (event `meet_disabled_after_first_release` in
   `coop_cbba_robot<n>.jsonl`). There is no second scheduled meeting, and `SKID_MEET_MAX_GAP_S` has no effect after
-  that.
+  that. Not verified by a run for the default profile.
 - Without a [mission box](GUIDE_config.md#mission-box) nothing keeps a robot inside the area of interest. This
   matters most for the drone: over empty space its LiDAR odometry diverges. `campus_flow` sets a 150 m box.
 - Keyframes sent while a robot-to-robot link is down are held for 30 s and then dropped; the teammate never
