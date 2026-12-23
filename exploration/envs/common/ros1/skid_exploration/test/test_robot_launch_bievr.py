@@ -145,9 +145,11 @@ def test_scene_profile_accepts_bievr_for_robot2_only():
     spec = importlib.util.spec_from_file_location('load_scene_profile', path)
     profile = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(profile)
-    assert profile.load_profile('campus', {'SKID_R2_LIO_BACKEND': 'bievr'}) is not None
+    # the planners of the campus run: without them the profile is refused for another reason (no TARE in this tree)
+    run = {'SKID_PLANNER': 'gbplanner', 'SKID_R3_PLANNER': 'gbplanner', 'SKID_DRONE_MODE': 'aerial'}
+    assert profile.load_profile('campus', dict(run, SKID_R2_LIO_BACKEND='bievr')) is not None
     for env in ({'SKID_R1_LIO_BACKEND': 'bievr'}, {'SKID_R3_LIO_BACKEND': 'bievr'}, {'SKID_LIO_BACKEND': 'bievr'}):
-        with pytest.raises(ValueError):
-            profile.load_profile('campus', env)
+        with pytest.raises(ValueError, match='LIO_BACKEND'):
+            profile.load_profile('campus', dict(run, **env))
     with pytest.raises(ValueError, match='or bievr'):
-        profile.load_profile('campus', {'SKID_R2_LIO_BACKEND': 'bievrx'})
+        profile.load_profile('campus', dict(run, SKID_R2_LIO_BACKEND='bievrx'))
