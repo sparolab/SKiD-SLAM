@@ -99,6 +99,7 @@ catkin_install_python(PROGRAMS
   scripts/gbplanner_aerial_scan.py
   scripts/rssi_aerial_arrival_level.py
   scripts/gt_odom_bridge.py
+  scripts/scene_fence.py
   scripts/load_scene_profile.py
   scripts/odom_z_shift.py
   scripts/plio_dense_cloud.py
