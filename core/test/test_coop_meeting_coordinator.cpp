@@ -1,8 +1,11 @@
 // skid_coop's MeetingCoordinator (exploration/envs/common/ros1/skid_coop/include, ROS-free): when a natural meeting
 // (fusion_complete) starts. Switch off (default): the join, then a same-topology map revision after an anchor signal
 // and 8 m of motion. SKID_MEET_MATE_PROXIMITY_M: a joined teammate in range again after the pair parted.
+// SKID_MEET_MATE_REGISTER: that meeting as one ordered episode; SKID_MEET_MATE_REGISTER_AT: when it registers.
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -711,6 +714,365 @@ TEST(MeetingCoordinatorRegister, ParsesTheMergeNodesReport)
     EXPECT_EQ(r.added, 0u);
     EXPECT_FALSE(MeetingCoordinator::parseRegistered("{\"event\":\"join\"}", who, meeting, r));
     EXPECT_FALSE(MeetingCoordinator::parseRegistered("", who, meeting, r));
+}
+
+// ---- SKID_MEET_MATE_REGISTER_AT = distance | rssi: when the meeting's one request is made ------------------------
+
+// Drive (robot1 along +x at 1 m/s, x = t - 100) with the request at a distance or a radio level. With the teammate
+// at (60, 5) the meeting opens at t = 131 and the distance is 9.43 m at t = 152 (10.3 m at 151); with it at (60, 12)
+// the meeting opens at t = 133, the closest approach is 12 m at t = 160 (the minimum the coordinator holds is
+// 12.04 m, of t = 159: 12 m is not 0.25 m lower) and the distance is 5 m above that minimum from t = 173 (17.69 m;
+// 16.97 m at 172); the pair leaves (> 35 m) at t = 193.
+struct DriveAt : Drive
+{
+    DriveAt(const std::string& at, double register_m = 5.0, double register_dbm = -40.0, double max_wait_s = 120.0,
+            double timeout_s = 120.0)
+        : Drive(timeout_s)
+    {
+        c.setMateRegisterAt(at, register_m, register_dbm, max_wait_s);
+    }
+    using Drive::until;
+    void until(double t0, double t1, const V& mate_pos)
+    {
+        for (double t = t0; t <= t1; t += 1) step(t, mate_pos);
+    }
+};
+
+TEST(MeetingCoordinatorRegisterAt, ClosestOrAnUnknownValueIsTheStreamAsBefore)
+{
+    Drive before;
+    DriveAt closest("closest", 10.0, -40.0, 20.0), unknown("nearest", 10.0, -40.0, 20.0);
+    EXPECT_EQ(closest.c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kClosest);
+    EXPECT_EQ(unknown.c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kClosest);
+    for (Drive* d : {&before, static_cast<Drive*>(&closest), static_cast<Drive*>(&unknown)}) {
+        d->until(101, 170);
+        d->c.mateRssi("robot2", -20.0, 170.2);  // a level changes nothing here
+        d->c.registered("robot2", 1, answer(1), 170.5);
+        d->until(171, 200);
+    }
+    ASSERT_EQ(count(before.all, "mate_register_request"), 1);
+    EXPECT_EQ(find(before.all, "mate_register_request")->why, "passed_closest");
+    for (const Drive* d : {static_cast<const Drive*>(&closest), static_cast<const Drive*>(&unknown)}) {
+        ASSERT_EQ(d->all.size(), before.all.size());
+        for (std::size_t i = 0; i < before.all.size(); ++i) {
+            const auto &a = before.all[i], &b = d->all[i];
+            EXPECT_EQ(a.name, b.name) << i;
+            EXPECT_EQ(a.mate, b.mate) << i;
+            EXPECT_EQ(a.revision, b.revision) << i;
+            EXPECT_EQ(a.stamp, b.stamp) << i;
+            EXPECT_EQ(a.dist_m, b.dist_m) << i;
+            EXPECT_EQ(a.why, b.why) << i;
+            EXPECT_EQ(a.mates, b.mates) << i;
+            EXPECT_EQ(a.meeting, b.meeting) << i;
+            EXPECT_EQ(a.registered, b.registered) << i;
+            EXPECT_EQ(a.detail, b.detail) << i << ": the record has no new member";
+            EXPECT_TRUE(std::isnan(b.rssi_dbm)) << i;
+        }
+    }
+    EXPECT_EQ(find(before.all, "mate_meeting_closed")->detail.find("register_at"), std::string::npos);
+}
+
+TEST(MeetingCoordinatorRegisterAt, WithoutTheRegisterSwitchItIsNothing)
+{
+    MeetingCoordinator c = joined(30);
+    c.setMateRegisterAt("distance", 10.0);
+    EXPECT_EQ(c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kClosest);
+    for (double t = 101; t <= 140; t += 1) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        c.tick(V(t - 100, 0, 0), t);
+    }
+    const Events ev = c.takeEvents();
+    EXPECT_EQ(count(ev, "fusion_complete"), 1) << "the meeting fires at entry, as with the register switch off";
+    EXPECT_EQ(count(ev, "mate_meeting_open"), 0);
+    EXPECT_EQ(count(ev, "mate_register_request"), 0);
+}
+
+TEST(MeetingCoordinatorRegisterAt, DistanceAsksWhenTheTeammateIsWithinIt)
+{
+    DriveAt d("distance", 10.0);
+    EXPECT_EQ(d.c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kDistance);
+    d.until(101, 151);
+    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1) << "the meeting opens by the range, as before";
+    EXPECT_EQ(find(d.all, "mate_meeting_open")->stamp, 131);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0) << "10.3 m at t = 151";
+    d.step(152);
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    const auto* ask = find(d.all, "mate_register_request");
+    EXPECT_EQ(ask->mate, "robot2");
+    EXPECT_EQ(ask->why, "within_distance");
+    EXPECT_EQ(ask->meeting, 1u);
+    EXPECT_NEAR(ask->dist_m, std::hypot(8.0, 5.0), 1e-9);
+    EXPECT_TRUE(std::isnan(ask->rssi_dbm));
+    EXPECT_EQ(count(d.all, "fusion_complete"), 0) << "waits for the answer";
+    d.c.registered("robot2", 1, answer(2, true, 0.4), 152.5);
+    const Events ev = d.step(153);
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].name, "mate_meeting_closed");
+    EXPECT_TRUE(ev[0].why.empty());
+    EXPECT_TRUE(ev[0].registered);
+    EXPECT_NE(ev[0].detail.find("\"asked_why\":\"within_distance\""), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"open_to_request\":21"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"timeout\":false"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find(",\"register_at\":\"distance\",\"register_m\":10,\"max_wait_s\":120"), std::string::npos)
+        << ev[0].detail;
+    EXPECT_EQ(ev[0].detail.find("asked_at_dbm"), std::string::npos) << ev[0].detail;
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    EXPECT_EQ(ev[1].revision, "proximity|1");
+    d.until(154, 200);  // past the closest point and out of the range
+    EXPECT_EQ(count(d.all, "mate_register_request"), 1) << "one request per teammate and meeting";
+    EXPECT_EQ(count(d.all, "mate_meeting_closed"), 1);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 1) << "one auction per meeting";
+    EXPECT_EQ(count(d.all, "mate_meeting_open"), 1);
+}
+
+TEST(MeetingCoordinatorRegisterAt, NeverWithinItAsksOnceWhenThePairParts)
+{
+    const V far(60, 12, 0);
+    DriveAt d("distance", 5.0);
+    d.until(101, 172, far);
+    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(d.all, "mate_meeting_open")->stamp, 133);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0)
+        << "not at the closest point (t = 160), not 1 m past it, not after 10 s: 16.97 m at t = 172";
+    EXPECT_EQ(count(d.all, "fusion_complete"), 0) << "the auction waits for the request";
+    EXPECT_TRUE(d.c.meetingOpen());
+    d.step(173, far);
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    const auto* ask = find(d.all, "mate_register_request");
+    EXPECT_EQ(ask->why, "parting");
+    EXPECT_NEAR(ask->dist_m, std::hypot(13.0, 12.0), 1e-9);
+    d.c.registered("robot2", 1, answer(0), 173.5);
+    const Events ev = d.step(174, far);
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].name, "mate_meeting_closed");
+    EXPECT_FALSE(ev[0].registered);
+    EXPECT_NE(ev[0].detail.find("\"asked_why\":\"parting\""), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"closest_m\":12.0416"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"requests\":1,\"answers\":1"), std::string::npos) << ev[0].detail;
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    d.until(175, 200, far);  // leaves the range at t = 193
+    EXPECT_EQ(count(d.all, "mate_proximity_leave"), 1);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 1) << "exactly one request";
+    EXPECT_EQ(count(d.all, "mate_meeting_closed"), 1);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 1) << "exactly one auction";
+    EXPECT_EQ(count(d.all, "mate_meeting_open"), 1);
+}
+
+TEST(MeetingCoordinatorRegisterAt, TheTimeoutCountsFromTheRequestNotFromTheOpening)
+{
+    const V far(60, 12, 0);
+    DriveAt d("distance", 5.0, -40.0, 120.0, 20.0);  // closest: asked at 143 (deadline), closed at 153
+    d.until(101, 172, far);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0) << "the timeout asks for nothing";
+    EXPECT_EQ(count(d.all, "mate_meeting_closed"), 0) << "and closes nothing before the request";
+    d.until(173, 182, far);
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    EXPECT_EQ(find(d.all, "mate_register_request")->stamp, 173);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 0) << "9 s after the request";
+    const Events ev = d.step(183, far);
+    ASSERT_EQ(ev.size(), 2u) << "half the timeout after the request, without an answer";
+    EXPECT_EQ(ev[0].name, "mate_meeting_closed");
+    EXPECT_EQ(ev[0].why, "timeout");
+    EXPECT_NE(ev[0].detail.find("\"timeout\":true"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"answers\":0"), std::string::npos) << ev[0].detail;
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    d.c.registered("robot2", 1, answer(3), 184);  // the late answer starts no second auction
+    d.until(184, 192, far);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 1);
+    EXPECT_EQ(count(d.all, "mate_meeting_closed"), 1);
+}
+
+TEST(MeetingCoordinatorRegisterAt, MaxWaitAsksWhereThePairIs)
+{
+    // robot1 stops at x = 45: the pair stays 19.21 m apart, neither within 5 m nor parting
+    MeetingCoordinator c = joined(30);
+    c.setMateRegister(true, 20.0);
+    c.setMateRegisterAt("distance", 5.0, -40.0, 40.0);
+    Events all;
+    const auto step = [&](double t) {
+        mate(c, "robot2", V(60, 12, 0), t);
+        c.tick(V(std::min(t - 100, 45.0), 0, 0), t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+        return ev;
+    };
+    for (double t = 101; t <= 172; t += 1) step(t);
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_open")->stamp, 133);
+    EXPECT_EQ(count(all, "mate_register_request"), 0) << "39 s after the opening; standing still asks for nothing";
+    step(173);
+    ASSERT_EQ(count(all, "mate_register_request"), 1);
+    EXPECT_EQ(find(all, "mate_register_request")->why, "max_wait");
+    EXPECT_NEAR(find(all, "mate_register_request")->dist_m, std::hypot(15.0, 12.0), 1e-9);
+    for (double t = 174; t <= 182; t += 1) step(t);
+    EXPECT_EQ(count(all, "fusion_complete"), 0);
+    const Events ev = step(183);
+    ASSERT_EQ(ev.size(), 2u) << "max wait + half the timeout after the opening at the latest";
+    EXPECT_EQ(ev[0].why, "timeout");
+    EXPECT_NE(ev[0].detail.find("\"asked_why\":\"max_wait\""), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"max_wait_s\":40"), std::string::npos) << ev[0].detail;
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    for (double t = 184; t <= 230; t += 1) step(t);
+    EXPECT_EQ(count(all, "mate_register_request"), 1);
+    EXPECT_EQ(count(all, "fusion_complete"), 1) << "the pair has not parted: no second meeting";
+}
+
+TEST(MeetingCoordinatorRegisterAt, OutOfTheRangeAfterAGapInThePositionsIsTheEpisodesEnd)
+{
+    const V far(60, 12, 0);
+    DriveAt d("distance", 5.0);
+    d.until(101, 165, far);
+    ASSERT_TRUE(d.c.meetingOpen());
+    for (double t = 166; t <= 199; t += 1) {  // no position of the teammate: nothing is decided on an old one
+        d.c.tick(V(t - 100, 0, 0), t);
+        const Events ev = d.c.takeEvents();
+        d.all.insert(d.all.end(), ev.begin(), ev.end());
+    }
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0);
+    d.step(200, far);  // 41.76 m
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    EXPECT_EQ(find(d.all, "mate_register_request")->why, "episode_end");
+    EXPECT_NEAR(find(d.all, "mate_register_request")->dist_m, std::hypot(40.0, 12.0), 1e-9);
+    EXPECT_EQ(count(d.all, "mate_proximity_leave"), 1);
+}
+
+TEST(MeetingCoordinatorRegisterAt, TwoTeammatesEachAskedOnceOneAuction)
+{
+    MeetingCoordinator c = joined(30);
+    c.setMateRegister(true, 120.0);
+    c.setMateRegisterAt("distance", 10.0);
+    Events all;
+    const auto step = [&](double t) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        mate(c, "robot3", V(60, -5, 0), t);
+        c.tick(V(t - 100, 0, 0), t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+    };
+    for (double t = 101; t <= 152; t += 1) step(t);
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_open")->mates, "robot2,robot3");
+    EXPECT_EQ(count(all, "mate_meeting_joined"), 0);
+    ASSERT_EQ(count(all, "mate_register_request"), 2) << "both within 10 m at t = 152";
+    c.registered("robot2", 1, answer(0), 152.5);
+    step(153);
+    EXPECT_EQ(count(all, "fusion_complete"), 0) << "robot3's answer is still out";
+    c.registered("robot3", 1, answer(1), 153.5);
+    for (double t = 154; t <= 200; t += 1) step(t);
+    EXPECT_EQ(count(all, "mate_register_request"), 2);
+    ASSERT_EQ(count(all, "fusion_complete"), 1);
+    EXPECT_TRUE(find(all, "fusion_complete")->registered);
+    EXPECT_EQ(find(all, "fusion_complete")->stamp, 154);
+    EXPECT_NE(find(all, "mate_meeting_closed")->detail.find("\"requests\":2,\"answers\":2"), std::string::npos);
+}
+
+TEST(MeetingCoordinatorRegisterAt, ATeammateEnteringDuringTheMeetingJoinsIt)
+{
+    // robot2 at (60, 5): in range at t = 131, within 10 m at t = 152. robot3 at (60, -12): in range at t = 133,
+    // never within 10 m, parting at t = 173
+    MeetingCoordinator c = joined(30);
+    c.setMateRegister(true, 120.0);
+    c.setMateRegisterAt("distance", 10.0);
+    Events all;
+    const auto step = [&](double t) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        mate(c, "robot3", V(60, -12, 0), t);
+        c.tick(V(t - 100, 0, 0), t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+        return ev;
+    };
+    for (double t = 101; t <= 132; t += 1) step(t);
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_open")->mates, "robot2");
+    EXPECT_EQ(count(all, "mate_meeting_joined"), 0);
+    step(133);
+    ASSERT_EQ(count(all, "mate_meeting_joined"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_joined")->mate, "robot3");
+    EXPECT_EQ(find(all, "mate_meeting_joined")->mates, "robot2,robot3");
+    EXPECT_EQ(find(all, "mate_meeting_joined")->meeting, 1u);
+    for (double t = 134; t <= 152; t += 1) step(t);
+    ASSERT_EQ(count(all, "mate_register_request"), 1);
+    EXPECT_EQ(find(all, "mate_register_request")->mate, "robot2");
+    EXPECT_EQ(find(all, "mate_register_request")->why, "within_distance");
+    c.registered("robot2", 1, answer(1), 152.5);
+    for (double t = 153; t <= 172; t += 1) step(t);
+    EXPECT_EQ(count(all, "fusion_complete"), 0) << "robot3 has not been asked yet";
+    EXPECT_EQ(count(all, "mate_register_request"), 1);
+    const Events ask = step(173);
+    ASSERT_EQ(count(ask, "mate_register_request"), 1);
+    EXPECT_EQ(find(ask, "mate_register_request")->mate, "robot3");
+    EXPECT_EQ(find(ask, "mate_register_request")->why, "parting");
+    c.registered("robot3", 1, answer(0), 173.5);
+    const Events ev = step(174);
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].name, "mate_meeting_closed");
+    EXPECT_EQ(ev[0].mates, "robot2,robot3");
+    EXPECT_TRUE(ev[0].registered) << "robot2's hypothesis";
+    EXPECT_NE(ev[0].detail.find("\"requests\":2,\"answers\":2"), std::string::npos) << ev[0].detail;
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    EXPECT_EQ(ev[1].mates, "robot2,robot3");
+    for (double t = 175; t <= 200; t += 1) step(t);
+    EXPECT_EQ(count(all, "mate_meeting_open"), 1) << "one meeting";
+    EXPECT_EQ(count(all, "mate_register_request"), 2) << "one request per teammate";
+    EXPECT_EQ(count(all, "fusion_complete"), 1) << "one auction";
+}
+
+TEST(MeetingCoordinatorRegisterAt, RssiAsksAtTheLevelAndNotOnOneSpike)
+{
+    const V far(60, 12, 0);
+    DriveAt d("rssi", 5.0, -40.0);
+    EXPECT_EQ(d.c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kRssi);
+    // five levels in the second before t, the last one at t
+    const auto levels = [&d](double t, const std::vector<double>& dbm) {
+        for (std::size_t i = 0; i < dbm.size(); ++i) d.c.mateRssi("robot2", dbm[i], t - 0.2 * (dbm.size() - 1 - i));
+    };
+    d.until(101, 134, far);
+    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1);
+    levels(135, {-30.0, -30.0});  // two measurements are not a level
+    d.until(135, 139, far);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0);
+    levels(140, {-60.0, -60.0, -20.0, -60.0, -60.0});  // one spike: the median is -60
+    d.step(140, far);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0);
+    levels(141, {-30.0});  // of the last five two are high
+    d.step(141, far);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0);
+    d.until(142, 149, far);  // nothing measured: the old levels ask for nothing
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0);
+    levels(150, {-35.0, -35.0, -35.0, -35.0, -35.0});
+    d.step(150, far);
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    const auto* ask = find(d.all, "mate_register_request");
+    EXPECT_EQ(ask->why, "within_rssi");
+    EXPECT_NEAR(ask->rssi_dbm, -35.0, 1e-12);
+    EXPECT_NEAR(ask->dist_m, std::hypot(10.0, 12.0), 1e-9) << "the distance is recorded, not used";
+    d.c.registered("robot2", 1, answer(1), 150.5);
+    const Events ev = d.step(151, far);
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_NE(ev[0].detail.find("\"asked_why\":\"within_rssi\""), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"asked_at_dbm\":-35"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find(",\"register_at\":\"rssi\",\"register_dbm\":-40,\"max_wait_s\":120"), std::string::npos)
+        << ev[0].detail;
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    d.until(152, 200, far);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 1);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 1);
+}
+
+TEST(MeetingCoordinatorRegisterAt, RssiNeverAtTheLevelAsksWhenThePairPartsAndIgnoresTheDistance)
+{
+    DriveAt d("rssi", 10.0, -40.0);  // 10 m is not read in this mode: the teammate passes at 5 m
+    for (double t = 101; t <= 170; t += 1) {
+        for (double dt : {0.8, 0.6, 0.4, 0.2, 0.0}) d.c.mateRssi("robot2", -48.0, t - dt);
+        d.step(t);
+    }
+    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1);
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    const auto* ask = find(d.all, "mate_register_request");
+    EXPECT_EQ(ask->why, "parting") << "5 m above the minimum it holds (5.10 m, t = 159): 10.3 m at t = 169, 9.43 m at 168";
+    EXPECT_EQ(ask->stamp, 169);
+    EXPECT_NEAR(ask->rssi_dbm, -48.0, 1e-12) << "the level at the request is recorded";
 }
 
 }  // namespace

@@ -339,6 +339,22 @@
 #   registration runs; nothing steers the robots toward each other.
 # SKID_MEET_MATE_REGISTER_TIMEOUT_S=<s>  (default 60) that fusion_complete comes at the latest <s> after the opening;
 #   the registration is asked for at the latest after half of it.
+# SKID_MEET_MATE_REGISTER_AT=closest|distance|rssi  (default closest = as above; the others only with
+#   SKID_MEET_MATE_REGISTER=on) when the meeting's one request per teammate is made. The meeting still opens by the
+#   positions (SKID_MEET_MATE_PROXIMITY_M). distance: when the teammate is within SKID_MEET_MATE_REGISTER_M. rssi: when
+#   this robot's own radio level of the teammate (the link observations with this robot as the receiver; median of
+#   the last 5, never a position or a distance) is at least SKID_MEET_MATE_REGISTER_DBM. If that does not happen:
+#   when the pair parts again (5 m above the meeting's smallest distance: the registration works on the last 20 m
+#   of both paths, so it is asked while the closest approach is in them), or SKID_MEET_MATE_REGISTER_MAX_WAIT_S after
+#   the opening. mate_register_request why = within_distance | within_rssi | parting | episode_end | max_wait. The
+#   answer is waited for half of SKID_MEET_MATE_REGISTER_TIMEOUT_S after the request, so the auction comes at the
+#   latest MAX_WAIT_S + half of TIMEOUT_S after the opening. A teammate entering the range during the meeting joins
+#   it (mate_meeting_joined). Still one request per teammate, one fusion_complete, one auction; no steering.
+# SKID_MEET_MATE_REGISTER_M=<m>  (default 5) distance: the request is made within this many metres (horizontal).
+# SKID_MEET_MATE_REGISTER_DBM=<dBm>  (default -40, the anchor hold level SKID_ARRIVAL_DBM; 3.9 m in free space at
+#   12 dBm, 2.412 GHz) rssi: the request is made at this level or above.
+# SKID_MEET_MATE_REGISTER_MAX_WAIT_S=<s>  (default 120) distance / rssi: the request is made at the latest <s> after
+#   the opening.
 # SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
 #                            target and the held region are dropped without a round (phase free_explore); one auction on
 #                            a natural meeting (after the pose update + fresh team map, 30 s at most), stall (own
@@ -689,6 +705,30 @@ case "${SKID_MEET_MATE_REGISTER_TIMEOUT_S:=60}" in
 esac
 if [ "$SKID_MEET_MATE_REGISTER" = on ] && ! awk -v r="$SKID_MEET_MATE_PROXIMITY_M" 'BEGIN { exit !(r > 0) }'; then
   echo 'SKID_MEET_MATE_REGISTER=on needs SKID_MEET_MATE_PROXIMITY_M > 0 (it is the proximity meeting that registers).' >&2
+  exit 2
+fi
+case "${SKID_MEET_MATE_REGISTER_AT:=closest}" in
+  closest|distance|rssi) export SKID_MEET_MATE_REGISTER_AT ;;
+  *) echo 'SKID_MEET_MATE_REGISTER_AT must be closest, distance or rssi.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET_MATE_REGISTER_M:=5}" in
+  ''|*[!0-9.]*|*.*.*|.*) echo 'SKID_MEET_MATE_REGISTER_M must be a number of metres above 0.' >&2; exit 2 ;;
+  *) export SKID_MEET_MATE_REGISTER_M ;;
+esac
+case "${SKID_MEET_MATE_REGISTER_DBM:=-40}" in
+  ''|-|*[!0-9.-]*|*.*.*|?*-*|.*|-.*) echo 'SKID_MEET_MATE_REGISTER_DBM must be a level in dBm (e.g. -40).' >&2; exit 2 ;;
+  *) export SKID_MEET_MATE_REGISTER_DBM ;;
+esac
+case "${SKID_MEET_MATE_REGISTER_MAX_WAIT_S:=120}" in
+  ''|*[!0-9.]*|*.*.*|.*) echo 'SKID_MEET_MATE_REGISTER_MAX_WAIT_S must be a number of seconds above 0.' >&2; exit 2 ;;
+  *) export SKID_MEET_MATE_REGISTER_MAX_WAIT_S ;;
+esac
+if ! awk -v m="$SKID_MEET_MATE_REGISTER_M" -v w="$SKID_MEET_MATE_REGISTER_MAX_WAIT_S" 'BEGIN { exit !(m > 0 && w > 0) }'; then
+  echo 'SKID_MEET_MATE_REGISTER_M and SKID_MEET_MATE_REGISTER_MAX_WAIT_S must be above 0.' >&2
+  exit 2
+fi
+if [ "$SKID_MEET_MATE_REGISTER_AT" != closest ] && [ "$SKID_MEET_MATE_REGISTER" != on ]; then
+  echo "SKID_MEET_MATE_REGISTER_AT=$SKID_MEET_MATE_REGISTER_AT needs SKID_MEET_MATE_REGISTER=on (it is that meeting's request)." >&2
   exit 2
 fi
 case "${SKID_INTRA_NATURAL:=off}" in

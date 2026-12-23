@@ -149,6 +149,20 @@
     <param name="meet_mate_register" value="true" if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
     <param name="meet_mate_register_timeout_s" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_TIMEOUT_S', '60')))"
            if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
+    <!-- SKID_MEET_MATE_REGISTER_AT=closest|distance|rssi (default closest: none of the four parameters is set, the
+         node as before; the others only with SKID_MEET_MATE_REGISTER=on): when that one request is made. distance:
+         the teammate within SKID_MEET_MATE_REGISTER_M (default 5); rssi: this robot's own radio level of the
+         teammate (/sionna_observation/links, rx = this robot) at SKID_MEET_MATE_REGISTER_DBM (default -40) or
+         above; else when the pair parts again, or SKID_MEET_MATE_REGISTER_MAX_WAIT_S (default 120) after the
+         opening (skid_coop/meeting_coordinator.hpp). -->
+    <param name="meet_mate_register_at" value="$(optenv SKID_MEET_MATE_REGISTER_AT closest)"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
+    <param name="meet_mate_register_m" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_M', '5')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
+    <param name="meet_mate_register_dbm" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_DBM', '-40')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
+    <param name="meet_mate_register_max_wait_s" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_MAX_WAIT_S', '120')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
     <param name="free_explore_s" value="$(eval float(optenv('SKID_COOP_FREE_EXPLORE_S', '0')))"/>
     <!-- SKID_MEET_NEAR      R5 the next meeting's candidates always include the 2 region centres nearest to P -->
     <param name="meet_near" value="$(eval optenv('SKID_MEET_NEAR', 'off') == 'on')"/>

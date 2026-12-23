@@ -21,6 +21,15 @@
 //          (in skid/meet_registered), mate_meeting_closed (the meeting's record), then the one fusion_complete; at
 //          the latest ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S, default 60) after the
 //          opening. CBBA is not touched before that fusion_complete.
+//          ~meet_mate_register_at (SKID_MEET_MATE_REGISTER_AT, default closest = as above): distance | rssi delay
+//          that one request until the teammate is within ~meet_mate_register_m (SKID_MEET_MATE_REGISTER_M, 5), or
+//          (rssi) this robot's own radio level of the teammate is at least ~meet_mate_register_dbm
+//          (SKID_MEET_MATE_REGISTER_DBM, -40): in ~rf_links (/sionna_observation/links,
+//          skid_rf_sim/SionnaLinkObservation), the VALID observations with rx = this robot and tx = the teammate;
+//          no position or distance is read from them. Otherwise it is asked when the pair parts again, or
+//          ~meet_mate_register_max_wait_s (SKID_MEET_MATE_REGISTER_MAX_WAIT_S, 120) after the opening
+//          (why: within_distance, within_rssi, parting, episode_end, max_wait); a teammate entering the range
+//          meanwhile joins the meeting (mate_meeting_joined). meeting_coordinator.hpp has the rules.
 // Out: skid/out/coop_auction, skid/out/coop_terrain (UInt8MultiArray, for the link relay),
 //      gbplanner/coop_target (PointStamped; NaN point = none), gbplanner/coop_assign (PointCloud2 x y z intensity:
 //      centres of the regions every robot holds, intensity 1 = this robot's, 0 = a teammate's; empty = rule 2),
@@ -42,6 +51,7 @@
 #include <sensor_msgs/PointCloud2.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
 #include <skid_msgs/CommergeMapMergeState.h>
+#include <skid_rf_sim/SionnaLinkObservation.h>
 #include <std_msgs/Bool.h>
 #include <std_msgs/String.h>
 #include <std_msgs/UInt8MultiArray.h>
@@ -205,6 +215,11 @@ public:
         // ordered episode -- registration, optimisation, exchange, one auction (meeting_coordinator.hpp);
         // ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S): the auction waits at most this long
         coordinator_.setMateRegister(pn_.param("meet_mate_register", false), pn_.param("meet_mate_register_timeout_s", 60.0));
+        // SKID_MEET_MATE_REGISTER_AT (default closest = as before): when the meeting's one request is made
+        // (meeting_coordinator.hpp); the three values beside it are read only by distance / rssi
+        coordinator_.setMateRegisterAt(pn_.param<std::string>("meet_mate_register_at", "closest"),
+                                       pn_.param("meet_mate_register_m", 5.0), pn_.param("meet_mate_register_dbm", -40.0),
+                                       pn_.param("meet_mate_register_max_wait_s", 120.0));
         fusion_gate_ = skid_slam::coop::FusionAuction(P_.fusion_wait_s);
         P_.meet_near = pn_.param("meet_near", false);
         steer_ = Steer(P_);
@@ -262,6 +277,18 @@ public:
                     coordinator_.registered(mate, meeting, reg, ros::Time::now().toSec());
                 }));
         }
+        // SKID_MEET_MATE_REGISTER_AT = rssi: this robot's own radio level of each teammate (rx = this robot, tx = the
+        // teammate), as its radio reports it; nothing else of the observation is read
+        if (coordinator_.mateRegisterAt() == skid_coop::MeetingCoordinator::RegisterAt::kRssi)
+            subs_.push_back(nh_.subscribe<skid_rf_sim::SionnaLinkObservation>(
+                pn_.param<std::string>("rf_links", "/sionna_observation/links"), 200,
+                [this](const skid_rf_sim::SionnaLinkObservation::ConstPtr& m) {
+                    if (m->rx_id != robot_ || m->status != "VALID" ||
+                        std::find(mates_.begin(), mates_.end(), m->tx_id) == mates_.end())
+                        return;
+                    std::lock_guard<std::mutex> lock(mu_);
+                    coordinator_.mateRssi(m->tx_id, m->simulated_rx_power_dbm, m->source_stamp.toSec());
+                }));
         subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rf_arrival_hold", 2, [this](const std_msgs::Bool::ConstPtr& m) {
             std::lock_guard<std::mutex> lock(mu_);
             if (hold_ && !m->data && hold_seen_ && !T_own_mate_.empty()) disable_planned_meet_ = true;
@@ -774,6 +801,7 @@ private:
                 z << "{\"mate\":\"" << e.mate << "\",\"dist_m\":" << num(e.dist_m) << ",\"age_s\":" << num(e.age_s)
                   << ",\"range_m\":" << num(mate_proximity_m_) << ",\"armed\":" << (e.armed ? "true" : "false");
                 if (!e.why.empty()) z << ",\"why\":\"" << e.why << "\"";
+                if (std::isfinite(e.rssi_dbm)) z << ",\"rssi_dbm\":" << num(e.rssi_dbm);
                 if (!e.mates.empty()) z << ",\"mates\":\"" << e.mates << "\"";
                 if (!e.revision.empty()) z << ",\"revision\":\"" << e.revision << "\",\"trigger\":\"mate_proximity\"";
                 if (e.meeting) {  // SKID_MEET_MATE_REGISTER: the meeting's number, and its record when it closes

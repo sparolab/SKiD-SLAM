@@ -101,6 +101,7 @@ bash exploration/scripts/test_run_scene_removed_names.sh   # removed names are r
 bash exploration/scripts/test_run_scene_relevel.sh         # re-level options
 bash exploration/scripts/test_run_scene_gt_refusal.sh      # ground-truth merge switches are refused
 bash exploration/scripts/test_mate_arrival_level.sh        # arrival-level option
+bash exploration/scripts/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
 bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
 bash exploration/scripts/test_flow_profile.sh              # campus_flow = campus + the flow switches
 ```
