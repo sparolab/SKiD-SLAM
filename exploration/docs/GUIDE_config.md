@@ -35,9 +35,8 @@ The launch arguments (`stop`, `seed`, `output_dir`, `rerun`) are in the [launch 
 7. **Proximity meeting.** When two joined robots come close again, they register once, optimise, exchange the
    corrected poses and hold one auction. A stall or exhausted frontiers also start an auction.
 
-Stages 5-7 are behind switches. The default profile `campus` leaves them off: it is the older flow, in which the
-team plans its next meeting at each meeting (`SKID_MEET=periodic`) and a robot keeps its region until the next
-auction. This default will change. The profile `campus_flow` is `campus` with the switches of the designed flow on:
+Stages 5-7 are behind switches. The default profile `campus` leaves them off: it is the older flow, in which a robot keeps its
+region until the next auction. This default will change. The profile `campus_flow` is `campus` with the switches of the designed flow on:
 
 ```bash
 roslaunch skid_slam run.launch mode:=exploration config:=campus_flow

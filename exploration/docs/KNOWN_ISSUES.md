@@ -2,12 +2,14 @@
 
 [← exploration README](../README.md)
 
-- The default profile `campus` is the older flow: at each whole-team meeting the team plans its next meeting
-  (`SKID_MEET=periodic`, `SKID_MEET_MAX_GAP_S=720`: 720 s after the agreement) and a robot keeps its region until the
-  next auction. `campus_flow` selects the designed flow (release on arrival, free exploration, proximity meetings).
-  The default will change.
-- `campus_flow` leaves `SKID_MEET=periodic` and the 720 s gap as they are in `campus`; how the planned meeting
-  interacts with release on arrival has not been checked in a full run.
+- The default profile `campus` is the older flow: a robot keeps its assigned region until the next auction.
+  `campus_flow` selects the designed flow (release on arrival, free exploration, proximity meetings). The default
+  will change.
+- Both profiles set `SKID_MEET=periodic` with `SKID_MEET_MAX_GAP_S=720`. The planned meeting serves only the first
+  gathering: `coop_node` switches it off when the anchor hold or the post-join guidance is released after a join,
+  or at the first fusion of a natural meeting (event `meet_disabled_after_first_release` in
+  `coop_cbba_robot<n>.jsonl`). There is no second scheduled meeting, and `SKID_MEET_MAX_GAP_S` has no effect after
+  that.
 - Without a [mission box](GUIDE_config.md#mission-box) nothing keeps a robot inside the area of interest. This
   matters most for the drone: over empty space its LiDAR odometry diverges. `campus_flow` sets a 150 m box.
 - Keyframes sent while a robot-to-robot link is down are held for 30 s and then dropped; the teammate never
