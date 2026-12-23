@@ -217,7 +217,7 @@ TEST_F(MergeMeeting, NaturalMeetingSendsOnceToAMateThatAlsoMet)
     robot->meetState(true, 3, 11);  // a scheduled gather does not open it
     peer(1, 2, 12, true, 12);
     EXPECT_TRUE(batches().empty());
-    robot->naturalMeeting(27);  // this robot sees the same meeting 17 s later (6QKxG0: 219.2 s and 236.2 s)
+    robot->naturalMeeting(27);  // this robot sees the same meeting 17 s later (in one run: 219.2 s and 236.2 s)
     peer(1, 3, 27.5, true, 27.5);
     ASSERT_EQ(batches().size(), 1u);
     EXPECT_EQ(batches()[0].meeting->epoch, 1u) << "the sender's own natural-meeting count";

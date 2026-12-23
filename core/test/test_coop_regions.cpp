@@ -418,7 +418,7 @@ RobotConfig drone() { return readRobotConfig(kCfg + "drone.yaml"); }
 
 TEST(CoopRegions, AirBandOffAHedgeTheDroneFliesOverClosesItIn)
 {
-    // run 11 CfQlOr robot3 at 627.6 s: walled in by columns with a surface 1.6-3.2 m above their ground
+    // run 11 robot3 at 627.6 s: walled in by columns with a surface 1.6-3.2 m above their ground
     EXPECT_FALSE(reachesPastWall(drone(), 0.0, 2.4));
     EXPECT_TRUE(reachesPastWall(drone(), 0.0, 0.0)) << "no wall: open";
 }

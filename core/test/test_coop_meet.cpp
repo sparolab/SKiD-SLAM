@@ -892,7 +892,7 @@ TEST(CoopMeetRules, R4GatheringRobotFarFromPIsSteeredBack)
     Steer off(meetParams());
     SteerOutput o = off.step(in);
     EXPECT_EQ(o.owner, SteerOutput::Owner::kMeet);
-    EXPECT_FALSE(o.target) << "off: local planning (the 46 m wander of CfQlOr)";
+    EXPECT_FALSE(o.target) << "off: local planning (the 46 m wander of run 11)";
     Params P = meetParams();
     P.meet_window = true;
     Steer s(P);

@@ -190,7 +190,7 @@ struct MergeOptions
     // intra_natural (SKID_INTRA_NATURAL, default off; with intra_at_meetings): the meeting is the natural one
     // (naturalMeeting(), from the coop node's fusion_complete), not the scheduled gather: meetState() is ignored. An
     // accepted cross registration without a meeting opens nothing. The episode stays open intra_natural_window_s
-    // (the two robots of 6QKxG0 saw the same meeting 17 s apart).
+    // (two robots of one run saw the same meeting 17 s apart).
     bool intra_natural = false;
     double intra_natural_window_s = 60.0;
 };

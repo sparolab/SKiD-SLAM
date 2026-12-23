@@ -89,7 +89,7 @@ def level_gate(value):
     """SKID_CROSS_LEVEL_GATE = on | off (default off): every robot's map frame is gravity-level (GT odometry, or LIO
     through the fixed-gravity adapter), so the true transform between two of them turns only about the vertical. A
     hypothesis whose frame transform ``X_a T X_b^-1`` tilts more than LEVEL_MAX_DEG is dropped before the server sees
-    it (no cross event, no pool, no PCM in the SKiD back end). Run 11 (CfQlOr): robot1-robot3 region registrations
+    it (no cross event, no pool, no PCM in the SKiD back end). Run 11: robot1-robot3 region registrations
     come in two modes, level (tilt <= 0.65 deg, z right) and tilted (1.5-3.3 deg about one horizontal axis, z ~1 m
     high); 14 of the 23 robot1 accepted were tilted and moved the drone frame up 0.35 m. Returns the max tilt in
     degrees, or None when off."""

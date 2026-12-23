@@ -265,7 +265,7 @@ def test_the_fix_names_the_frame_the_offset_is_measured_from():
 
 
 def test_off_keeps_the_old_tree():
-    """The behaviour before (run 10 GY0ilI, run 11 CfQlOr, smoke12 JNkMTF): Scout fine, ANYmal C's map -> velodyne
+    """The behaviour before (runs 10, 11 and a later smoke run): Scout fine, ANYmal C's map -> velodyne
     0.25 m behind / 0.038 m above the LiDAR, the aerial drone's map cut off from drone_body and every sensor."""
     scout = tree('scout', 'robot1', 'os1', False, 'off')
     assert not _problems(scout)

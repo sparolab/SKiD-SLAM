@@ -623,7 +623,7 @@ TEST(CoopCbbaAgent, ANewTeammateWithoutAJoinRoundLeavesTheRoundToTheCaller)
     a->setTeam(0.0, team);                    // as before: the newcomer starts a "join" round
     EXPECT_EQ(a->round(), 1);
     a->trigger(0.02, "fusion_complete_map_ready");
-    EXPECT_EQ(a->round(), 2) << "the double of run HvnWsl";
+    EXPECT_EQ(a->round(), 2) << "the double seen in a run";
     b->setTeam(0.0, team, false);             // the caller starts the meeting's round itself
     EXPECT_EQ(b->round(), 0);
     b->trigger(0.02, "fusion_complete_map_ready");

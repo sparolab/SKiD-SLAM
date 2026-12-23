@@ -2,7 +2,7 @@
 """SKID_CROSS_LEVEL_GATE (commergepp_worker.py): the switch's values, the tilt of a frame transform, and the gate in the
 worker's hypothesis hook -- a tilted hypothesis never reaches the server (no cross event, no pool), a level one does,
 and with the switch off everything passes as before. Fixtures: two robot1 <- robot3 region registrations of run 11
-(CfQlOr, skid_merge/events_robot1.jsonl): 312.3 s kf 130->297 (tilted 2.72 deg, z 2.55 m) and 317.3 s kf 149->306
+(run 11, skid_merge/events_robot1.jsonl): 312.3 s kf 130->297 (tilted 2.72 deg, z 2.55 m) and 317.3 s kf 149->306
 (level 0.14 deg, z 1.59 m). The Commerge++ package is replaced by a stub (only the hook is under test). Plain asserts,
 numpy only. Run: python3 core/commergepp/test_cross_level_gate.py"""
 import io

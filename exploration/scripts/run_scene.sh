@@ -675,7 +675,7 @@ export SKID_INTRA_ROBOTS="${SKID_INTRA_ROBOTS:-}"
 # keyframes in skid_intra's current estimate: the descriptor's yaw (either sign) within 30 deg of their relative yaw
 # (checked before GICP), and the loop's translation within 2.0 m of their relative translation (after GICP). A
 # rejection is logged in skid_intra/intra_<robot>.jsonl (candidate_rejected: odom_yaw_inconsistent |
-# odom_translation_inconsistent). anchor_run_HvnWsl: ANYmal closed two loops 8 m apart, facing opposite ways.
+# odom_translation_inconsistent). Seen in a run: the ANYmal closed two loops 8 m apart, facing opposite ways.
 case "${SKID_INTRA_ODOM_CONSISTENCY:=off}" in
   on|off) export SKID_INTRA_ODOM_CONSISTENCY ;;
   *) echo 'SKID_INTRA_ODOM_CONSISTENCY must be on or off.' >&2; exit 2 ;;
