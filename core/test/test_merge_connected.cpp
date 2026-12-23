@@ -3,8 +3,9 @@
 // are registered with each other. What follows from the frames is checked with the real classes that decide it: the
 // whole-team hold at the anchor (skid_rendezvous WholeTeamHold) and the start of the auction (skid_coop
 // MeetingCoordinator); the ROS nodes between them are not run.
-// RobotMerge and MapFusion are the real ones (backend full, robot_graph_noise marginal); the worker is scripted
-// (fixtures/scripted_merge_worker.py) and every registration is exact.
+// RobotMerge and MapFusion are the real ones (backend full, both robot_graph_noise models); the worker is scripted
+// (fixtures/scripted_merge_worker.py) and every registration is exact. MappingTeam uses MapFusion without RobotMerge, as
+// the ROS 1 and ROS 2 mapping nodes do.
 #include <gtest/gtest.h>
 
 #include <cstdlib>
@@ -187,11 +188,12 @@ struct Team
 TEST(MergeConnected, EachOfTwoPairsHoldsItsPartnerOnlyUntilThePairsRegister)
 {
     const int splits[3][3] = {{1, 2, 3}, {2, 1, 3}, {3, 1, 2}};  // robot1's partner, then the pair without robot1
-    for (const auto& s : splits)
+    for (const std::string noise : {"marginal", "constant"})
+      for (const auto& s : splits)
         for (bool without_first : {false, true}) {  // which pair joins first
             const int a = s[0], b = s[1], c = s[2];
-            const std::string name = "1-" + std::to_string(a + 1) + (without_first ? " second" : " first");
-            Team T;
+            const std::string name = noise + " 1-" + std::to_string(a + 1) + (without_first ? " second" : " first");
+            Team T(4, noise);
             const auto pairs = [&](const std::string& when) {
                 T.holds(0, {0, a}, name + ", " + when);
                 T.holds(a, {0, a}, name + ", " + when);
@@ -270,6 +272,102 @@ TEST(MergeConnected, TheLogHoldsTheSameFramesAndEveryEdge)
     bool other_pair = false;
     for (const auto& e : last["edges"]) other_pair = other_pair || (e["a"] == "robot3" && e["b"] == "robot4");
     EXPECT_TRUE(other_pair) << "the other pair's estimate is still logged as an edge";
+}
+
+TEST(MergeConnected, AnUnconnectedPairSendsNoEstimateToTheFirstRobot)
+{
+    // robot3's place in robot1's frame is no estimate while nothing ties the pairs: it is not published, not kept as a
+    // measurement (constant), not sent when the first two registrations with robot1 contradict each other (no fit)
+    for (const std::string noise : {"constant", "marginal"}) {
+        Team T(4, noise);
+        T.join(0, 1);
+        T.join(2, 3);
+        for (int i = 0; i < 3; ++i) T.registration(2, 3, 40 + 5 * i, 10);
+        T.registration(0, 2, 0, 30);
+        T.registration(0, 2, 10, 30, 45);
+        T.holds(2, {2, 3}, noise);
+        const auto sent = T.log(2, "estimate");
+        EXPECT_FALSE(sent.empty());
+        for (const auto& e : sent) EXPECT_EQ(e["other"].asString(), "robot4") << noise;
+        EXPECT_TRUE(T.log(2, "map_transform").empty()) << noise;
+        for (const auto& e : T.log(2, "frames").back()["edges"])
+            EXPECT_FALSE(e["own"].asBool() && e["a"] == "robot1") << noise << ": an edge to robot1 nobody registered";
+    }
+}
+
+// four MapFusions that share their estimates, as the mapping nodes (ros1 / ros2 mapFusion.cpp) run them
+struct MappingTeam
+{
+    struct Sent { int from; std::string to; skid_slam::Pose6D T; };
+    std::vector<std::unique_ptr<skid_slam::MapFusion>> robot;
+    std::vector<int> published = {0, 0, 0, 0};                 // odom -> map transforms (trans_map)
+    std::vector<skid_slam::Pose6D> last = std::vector<skid_slam::Pose6D>(4);
+    std::vector<Sent> sent;
+    std::size_t delivered = 0;
+    const std::vector<Eigen::Matrix4d> W{pose(0, 0, 0), pose(40, 10, 0.5), pose(-20, 50, -1.0), pose(30, -40, 2.0)};
+    std::string dir;
+
+    MappingTeam(const std::string& matching, const std::string& noise)
+    {
+        char path[] = "/tmp/skid-map-connected-XXXXXX";
+        dir = mkdtemp(path);
+        for (int r = 0; r < 4; ++r) {
+            skid_slam::MapFusionConfig cfg;
+            cfg.robot_id = "jackal" + std::to_string(r);
+            cfg.pcm_matrix_dir = dir;
+            cfg.matching = matching;
+            cfg.robot_graph_noise = noise;
+            skid_slam::MapFusion::Callbacks cb;
+            cb.map_transform = [this, r](const skid_slam::Pose6D& p) { ++published[r]; last[r] = p; };
+            cb.robot_transform = [this, r](const std::string& to, const skid_slam::Pose6D& T) { sent.push_back({r, to, T}); };
+            robot.push_back(std::make_unique<skid_slam::MapFusion>(cfg, cb));
+        }
+    }
+    ~MappingTeam()
+    {
+        robot.clear();
+        std::filesystem::remove_all(dir);
+    }
+    MappingTeam(const MappingTeam&) = delete;
+    // b estimates its frame in a's (a < b: what asymmetric matching, the nodes' default, does)
+    void estimate(int a, int b)
+    {
+        robot[b]->addPairwiseEstimate("jackal" + std::to_string(a), toPose6D(W[a].inverse() * W[b]));
+        for (; delivered < sent.size(); ++delivered) {
+            const Sent m = sent[delivered];
+            for (int r = 1; r < 4; ++r)  // the first robot's node does not listen to them
+                if (r != m.from) robot[r]->addRobotTransform("jackal" + std::to_string(m.from), m.to, m.T);
+        }
+    }
+    void placed(int r, const std::string& when) const
+    {
+        ASSERT_GT(published[r], 0) << when << ": jackal" << r;
+        const Eigen::Matrix4d D = (W[0].inverse() * W[r]).inverse() * toMatrix(last[r]);
+        EXPECT_LT((D.topRightCorner<3, 1>().norm()), 0.05) << when << ": jackal" << r;
+    }
+};
+
+TEST(MapFusionConnected, AnUnconnectedPairPublishesNoMapTransformUntilItIsTied)
+{
+    for (const std::string matching : {"asymmetric", "symmetric"})
+        for (const std::string noise : {"constant", "marginal"}) {
+            const std::string when = matching + ", " + noise;
+            MappingTeam T(matching, noise);
+            T.estimate(0, 1);
+            T.estimate(2, 3);
+            for (int i = 0; i < 3; ++i) T.estimate(2, 3);
+            T.placed(1, when);
+            for (int r : {2, 3}) {
+                EXPECT_EQ(T.published[r], 0) << when << ": jackal" << r;
+                T.robot[r]->publishMapTransform();  // asked again by a loop message: still nothing to say
+                EXPECT_EQ(T.published[r], 0) << when << ": jackal" << r;
+            }
+            for (const auto& m : T.sent) EXPECT_FALSE(m.from >= 2 && m.to == "jackal0") << when;
+            T.estimate(1, 2);
+            for (int r : {1, 2, 3}) T.placed(r, when + ", tied");
+            T.estimate(2, 3);
+            for (int r : {1, 2, 3}) T.placed(r, when + ", later");
+        }
 }
 
 TEST(MergeConnected, ThreeRobotsAPairWithoutTheFirstNeverEstimatesItsPlaceByItself)
