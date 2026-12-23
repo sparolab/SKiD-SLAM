@@ -817,4 +817,22 @@ TEST(MeetingCoordinatorFour, TheNewcomerOpensItsOwnMeetingWithRobotsThatLeaveItO
     EXPECT_EQ(find(all, "mate_meeting_open")->mates, "robot1,robot2");
 }
 
+TEST(MeetingCoordinatorFour, CorrectedFramesOfAKnownTeamStartNoNewFusion)
+{
+    // PRESENT BEHAVIOUR: the merge state names all four robots although two of them are not connected to this one yet
+    // (test_merge_groups.cpp). That starts the join's fusion, i.e. the auction. When a registration between the pairs
+    // corrects the frames the team is the same, so the correction starts nothing.
+    MeetingCoordinator c("robot1");
+    c.setMateProximity(30);
+    c.setMateRegister(true);
+    c.mapState(1, {"robot1", "robot2"}, "a", V(0, 0, 0), 195);
+    EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 1);
+    c.mapState(3, kFour, "wrong", V(0, 0, 0), 200);
+    const Events ev = c.takeEvents();
+    ASSERT_EQ(count(ev, "fusion_complete"), 1);
+    EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot3");
+    c.mapState(3, kFour, "corrected", V(20, 0, 0), 240);
+    EXPECT_TRUE(c.takeEvents().empty());
+}
+
 }  // namespace
