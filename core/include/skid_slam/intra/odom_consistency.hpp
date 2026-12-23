@@ -1,5 +1,5 @@
 // Odometry consistency of an intra-robot loop candidate (SKID_INTRA_ODOM_CONSISTENCY, default off = no check).
-// GICP fitness alone accepts a look-alike place: anchor_run_HvnWsl robot2 (ANYmal, Livox Avia forward cone) closed
+// GICP fitness alone accepts a look-alike place: in a recorded run, robot2 (ANYmal, Livox Avia forward cone) closed
 // keyframes 677 <-> 510 and 678 <-> 509, 8 m apart and facing opposite ways, at fitness 0.26 / 0.25 from the
 // descriptor's yaw 0. Two checks against the relative pose of the two keyframes in the estimate the odometry radius
 // (intra_detector.hpp withinLoopRadius) already uses, T_odom = match^-1 * query (the query keyframe in the match

@@ -18,7 +18,7 @@ struct GravityFrameConfig {
   double maximum_receipt_age_s = 0.5;
   // SKID_GRAVITY_LATCH_FIX (defaults = the behaviour before: 1 us tolerance, latched for ever). A source stamp
   // later than "now" or than a receipt (future_source_or_receipt) is the adapter's /clock lagging the stamping
-  // node under load (run 8KKwCo: 1 ms /clock steps), not bad data. With the fix:
+  // node under load (a recorded run: 1 ms /clock steps), not bad data. With the fix:
   //   future_tolerance_s     skew accepted as equal times; 0.05 s = half the 10 Hz FAST-LIO / LiDAR period, so a
   //                          triple cannot be taken for its neighbour
   //   future_reset_triples   after a future_source_or_receipt latch, this many consecutive consistent triples

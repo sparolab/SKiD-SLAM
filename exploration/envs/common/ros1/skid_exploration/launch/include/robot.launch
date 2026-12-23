@@ -609,7 +609,7 @@
            the 15 degrees that were walked across, and 1.5 degrees over what was walked along.
            Leaving ground over a limit (start_free_m, the torso length): within that distance still at most
            15 degrees across and along, the steepest ground walked in those tests; without it the robot
-           left such ground over 36 to 54 degrees and fell (run anchor_run_qSEmcy, 622 s and 753 s).
+           left such ground over 36 to 54 degrees and fell (in one run, 622 s and 753 s).
            CHAMP: the platform's file (0 / 0 = no limit; measured 4 / 4 with 1.3 m). -->
       <arg name="slope_cross_deg" value="$(eval optenv('SKID_ART_SLOPE_CROSS_DEG', '10' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
       <arg name="slope_along_deg" value="$(eval optenv('SKID_ART_SLOPE_ALONG_DEG', '12' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>

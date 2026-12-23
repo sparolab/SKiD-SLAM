@@ -911,7 +911,7 @@ def test_blocked_goals_not_where_the_robot_stands_nor_twice():
 
 def test_blocked_goals_follow_the_reset_moments():
     """The adapter blocks at the moments of the TARE reset: entering UNREACHABLE and every period while it lasts.
-    The same waypoint (TARE sent (3.0, -7.8) 92 times in anchor_run_4ewUs9) is blocked once."""
+    The same waypoint (TARE sent (3.0, -7.8) 92 times in a recorded run) is blocked once."""
     pacer, blocks = core.ResetPacer(10.0), core.BlockedGoals(1.5)
     added = [t for t in [round(0.1 * k, 1) for k in range(0, 351)]
              if pacer.due('UNREACHABLE', t) and blocks.add((3.0, -7.8), (7.0, -2.0))]
@@ -957,7 +957,7 @@ def test_rate_limit():
 # ---------------------------------------------------------------- SKID_ART_GOAL_FIX
 def test_no_valid_goal_is_unreachable_after_min_fails_rounds_not_after_unreachable_s():
     """ART's own goal test (~valid_goal) found no valid pose near the target: reported after min_fails rounds
-    (plan_period_s apart), where invalid_goal answers back off 0.5 m at a time for unreachable_s (run 9H8WLh: 25
+    (plan_period_s apart), where invalid_goal answers back off 0.5 m at a time for unreachable_s (a recorded run: 25
     refusals in 20 s before UNREACHABLE)."""
     def run(reason):
         n, g = nav(unreachable_s=8.0, plan_period_s=1.0, retry_period_s=3.0, min_fails=2), flat()
@@ -993,7 +993,7 @@ def test_valid_goal_target():
 
 
 def replay_4etueu_goal16(goal_side_timer):
-    """Run 4eTueu, robot2, goal 16 (test/data/4eTueu_robot2_goal16.jsonl, from robot2_art_nav.jsonl): ART's answers
+    """A recorded run, robot2, goal 16 (test/data/4eTueu_robot2_goal16.jsonl, from robot2_art_nav.jsonl): ART's answers
     replayed at their times (request at sim_s - call_s), the robot where the plans started (interpolated), the goal
     sent every 0.1 s. Returns (first UNREACHABLE time, the navigator)."""
     path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', '4eTueu_robot2_goal16.jsonl')
@@ -1047,7 +1047,7 @@ def test_goal_side_timer_off_by_default():
 
 
 def test_forward_stuck_counts_the_way_walked_along_the_heading():
-    """SKID_ANYMAL_NAV_FIX (Config.forward_stuck): run 9H8WLh 70-83 s, the robot walked 3.3 m to and fro between
+    """SKID_ANYMAL_NAV_FIX (Config.forward_stuck): a recorded run 70-83 s, the robot walked 3.3 m to and fro between
     short goals on either side, all within 1 m of where the count began, and was taken as stuck. Walking that
     gets on (each leg along the heading) is not stuck with the fix; slipping back before a bank still is."""
     def run(forward_stuck, legs):

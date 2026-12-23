@@ -59,7 +59,7 @@ inline bool AglRecoveryTarget(const ObservedMap& map, const Vec& body,
 }
 
 // SKID_AERIAL_BELOW_BAND_CLIMB: the same vertical ascent, offered when a goal is refused because the body
-// rests below the height band (anchor_run_HvnWsl: AGL 0.49 m under min_agl 0.8 m, every start refused from
+// rests below the height band (a recorded run: AGL 0.49 m under min_agl 0.8 m, every start refused from
 // 501.8 s on). It decides nothing by itself: the ascent is AglRecoveryTarget with a larger permitted deficit,
 // so the body volume and every step of the column up to ground + min_agl + clearance must be observed free
 // over measured ground. `why` names the first condition that fails; the numbers go into the event log.

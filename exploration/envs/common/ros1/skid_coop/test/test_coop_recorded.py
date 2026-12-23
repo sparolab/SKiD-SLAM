@@ -1,4 +1,4 @@
-"""CoopView per robot against the central relay of the recorded source-stack run dNyG2D (ours, SKID_GB_COOP=on).
+"""CoopView per robot against the central relay of the recorded source-stack run (ours, SKID_GB_COOP=on).
 
 Inputs replayed, for each robot on its own:
   - its own merge: the M2 replay's per-robot frames (graph_<robot>.jsonl), i.e. /<robot>/skid/map_merge/state;

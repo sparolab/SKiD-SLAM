@@ -237,7 +237,7 @@ TEST(Commerge, RejectsDifferentPlaces)
     EXPECT_FALSE(r.reason.empty());
 }
 
-// Real scans (anchor_run_dNyG2D, cut by tools/replay/extract_test_scans.py; poses = GT-placed world poses): robot1
+// Real scans (a recorded run, cut by tools/replay/extract_test_scans.py; poses = GT-placed world poses): robot1
 // and robot2 at one place are accepted at the GT transform, three pairs > 50 m apart are rejected.
 TEST(Commerge, RealScansSamePlaceAcceptedSeparatePlacesRejected)
 {

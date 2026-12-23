@@ -206,7 +206,7 @@ struct Logged
     Eigen::Isometry3d loop;
 };
 
-// anchor_run_HvnWsl robot2 (ANYmal, Livox Avia): the two false loops, 677 <-> 510 and 678 <-> 509
+// in a recorded run, robot2 (ANYmal, Livox Avia): the two false loops, 677 <-> 510 and 678 <-> 509
 const Logged kFalse[2] = {
     {poseOf(97.17788387461961, -3.444130258244344, -0.2858387507577618, 0.03420093700898607, -0.007044297509557093,
             0.7436566065573597, 0.6676492532040282),

@@ -175,7 +175,7 @@ class AerialBridge:
         self.cap_agl = min(self.max_agl, self.measurable_agl) if self.ground_cap else self.max_agl
         # ground_cap_stale (SKID_DRONE_GROUND_CAP_STALE=on; off = as before; acts only with ground_cap): over
         # unmeasured ground the cap stands on the ground last measured under the body, however old. In
-        # anchor_run_HvnWsl that ground (-2.79 m, measured at 423.6 s) held the body at the cap (-2.79 + 3.38 =
+        # A recorded run that ground (-2.79 m, measured at 423.6 s) held the body at the cap (-2.79 + 3.38 =
         # 0.59 m) for 68 s along a gap where the fit found no plane, while the planner's paths asked for more
         # (488.4 s: wanted 1.886, sent 0.584); at that height the body then crossed onto a raised terrace and
         # arrived 0.49 m above it, below the band. So a goal over unmeasured ground is not capped when the last
@@ -641,7 +641,7 @@ class AerialBridge:
     def note_start_blocked(self, now):
         """The planner is not started while the backend's body state is not FREE (ready_to_fly). After a planner
         restart that holds for as long as the state does (a body at rest below the height band: every start refused,
-        anchor_run_HvnWsl from 530.8 s), and nothing else is logged meanwhile: one line per 10 s."""
+        A recorded run from 530.8 s), and nothing else is logged meanwhile: one line per 10 s."""
         status = self.status
         if status is None or (now - status.header.stamp).to_sec() > 2.0 or not status.map_ready:
             return

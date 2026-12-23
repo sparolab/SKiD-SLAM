@@ -115,7 +115,7 @@ class RssiPlannerInlet {
     hold_dbm_ = arrival.hold_dbm;
     // After this robot joins the team, its guidance toward the anchor goes on while a teammate is not joined yet
     // and until this robot has reached the hold level once: a robot waiting at the anchor is merged only when a
-    // joined robot drives past it, which without this was left to the robot's momentum (anchor_run_UkxbnM: the
+    // joined robot drives past it, which without this was left to the robot's momentum (a recorded run: the
     // Scout passed 7.4 m from the waiting drone and the drone never joined). No hold after the join.
     p_.param("guide_until_team_joined", guide_until_team_joined_, false);
     std::string team;

@@ -419,7 +419,7 @@ def _commit():
 
 
 def test_kept_goal_holds_newer_path_ends_until_it_is_reached():
-    """Run 9H8WLh 42.4-50.4 s: goal 11 (4.18, -0.57) 1.07 m behind-right of the robot at (4.20, 0.49) heading
+    """A recorded run 42.4-50.4 s: goal 11 (4.18, -0.57) 1.07 m behind-right of the robot at (4.20, 0.49) heading
     0.77 rad; the next ends came at once on the other side. They are held until the robot is within reach_m."""
     c = _commit()
     pose = (4.20, 0.49, 0.4, 0.77)

@@ -146,7 +146,7 @@ class WayBack:
     point the robot did not reach within timeout_s is not given again, nor any track point within back_m of it,
     so the next way back leads to the newest point beyond it. False: as before.
 
-    short_track (SKID_ANYMAL_NAV_FIX, F5; False: as before): no track point back_m away (run 9H8WLh: the whole track
+    short_track (SKID_ANYMAL_NAV_FIX, F5; False: as before): no track point back_m away (a recorded run: the whole track
     of the robot since its start lay within 3 m, way_back_no_track twice) is not the end of it: the farthest track
     point at least leave_m away is taken (the ground the robot walked on is ground it can walk on, and leave_m is
     what this class itself takes as having got away)."""
@@ -253,7 +253,7 @@ def way_back_applies(art, robots):
     """True if WayBack runs for this robot: always with ART navigation; without it (the AEDE local planner drives,
     SKID_NAV other than art) only with robots 'all' (SKID_GB_WAY_BACK=all). Without ART the planner is asked again
     only by the stall watchdog (no ART adapter reports unreachable ends or closed places), so the way back starts
-    no_path_s after a stall restart that brought no path (anchor_run_01ON4k: the Scout's start cell was not clear
+    no_path_s after a stall restart that brought no path (a recorded run: the Scout's start cell was not clear
     after it had climbed onto an obstacle, and every call for 590 s gave a graph of one vertex and no path), or
     after_s after it when paths came and the robot is still within leave_m of the place."""
     return bool(art) or robots == 'all'
@@ -284,7 +284,7 @@ def refused_goal_rectangle(status, goal, pose, half_m, clear_m, while_closed=Fal
     refusal is about the goal (GOAL_REFUSALS; not 'invalid_start', which is the robot's own place) and the
     adapter holds no place closed after a stuck event: such a place is reported itself, and a refusal while it
     is closed may be its doing, not the goal's. while_closed (SKID_ART_GOAL_FIX; default False = the behaviour
-    before): report it also while such a place is closed. Run 9H8WLh: with the place closed after a stuck event,
+    before): report it also while such a place is closed. A recorded run: with the place closed after a stuck event,
     five refusals in 40 s (156-196 s) were never reported, and the planner kept sending goals in the same spot."""
     reason = status.get('reason') if isinstance(status, dict) else None
     if reason not in GOAL_REFUSALS:

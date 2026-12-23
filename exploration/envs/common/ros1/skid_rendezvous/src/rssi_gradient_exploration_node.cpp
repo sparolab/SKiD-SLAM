@@ -751,7 +751,7 @@ class GradientExplorationNode {
     descriptors_[am::descriptorKey(m)]=m;
     // The cache is bounded per robot, oldest first within that robot. One bound over all robots dropped the
     // keyframes of a robot held at the anchor (few, old keyframes) while the others kept mapping, and a later
-    // accepted registration that refers to one of them was not admitted (anchor_run_kI0a5S, robot1 <- robot3).
+    // accepted registration that refers to one of them was not admitted (a recorded run, robot1 <- robot3).
     std::size_t own_count=0;
     for(const auto& item:descriptors_)if(item.second.robot_id==id)++own_count;
     while(own_count>descriptor_cache_per_robot_) {

@@ -145,7 +145,7 @@ TEST(GravityFrame, TransformedFloatOverflowRejected) {
 }
 }  // namespace
 
-// SKID_GRAVITY_LATCH_FIX: run 8KKwCo latched for ever at 144 s on a receipt one /clock tick (1 ms) earlier than
+// SKID_GRAVITY_LATCH_FIX: a recorded run latched for ever at 144 s on a receipt one /clock tick (1 ms) earlier than
 // the source stamp (the adapter's /clock lagging under load).
 GravityFrameConfig fixed() { GravityFrameConfig c = config(); c.future_tolerance_s = .05; c.future_reset_triples = 10; return c; }
 TEST(GravityFrameLatchFix, DefaultStillLatchesForEverOnOneClockTick) {

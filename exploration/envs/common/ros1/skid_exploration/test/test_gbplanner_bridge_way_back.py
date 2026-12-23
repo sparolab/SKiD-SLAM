@@ -85,7 +85,7 @@ def _path(b, points, t):
 
 
 def _run_01on4k(monkeypatch, robots):
-    """anchor_run_01ON4k, robot1 (Scout, CUTE, no ART), shortened: the robot comes up to the obstacle along
+    """A recorded run, robot1 (Scout, CUTE, no ART), shortened: the robot comes up to the obstacle along
     y = x + 37.6 (the logged poses from 200.8 s), climbs it, backs off and stands at (-3.94, 35.84) from 224 s;
     from then on the planner's only answer is the stop's path of length 0 (start position not clear)."""
     b = _stepping_bridge(monkeypatch, robots)
@@ -135,7 +135,7 @@ def test_without_a_stall_nothing_changes(monkeypatch):
 
 
 def test_short_track_takes_the_farthest_point_left_with_the_nav_fix():
-    """SKID_ANYMAL_NAV_FIX (F5): run 9H8WLh, the whole track within 3 m of the robot gave way_back_no_track."""
+    """SKID_ANYMAL_NAV_FIX (F5): a recorded run, the whole track within 3 m of the robot gave way_back_no_track."""
     for short in (False, True):
         w = bridge.WayBack(3.0, 30.0, 60.0, 10.0, no_repeat=True, short_track=short)
         for x in (0.0, 0.5, 1.0, 1.5, 2.0, 2.5):
@@ -155,7 +155,7 @@ def test_short_track_takes_the_farthest_point_left_with_the_nav_fix():
 
 
 def test_refusal_loop_starts_the_way_back_after_stall_s_without_motion():
-    """SKID_ANYMAL_NAV_FIX (F6): run 9H8WLh, motion last at 136 s, refusals at 156-232 s; with stall_s 40 the
+    """SKID_ANYMAL_NAV_FIX (F6): a recorded run, motion last at 136 s, refusals at 156-232 s; with stall_s 40 the
     loop is found at 176.x s (the first refusal after the motion counts) and the way back starts at once."""
     assert not bridge.refusal_loop(170.0, 136.0, 156.4, 40.0)
     assert bridge.refusal_loop(176.5, 136.0, 156.4, 40.0)

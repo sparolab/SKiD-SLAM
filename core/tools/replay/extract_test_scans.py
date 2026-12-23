@@ -1,4 +1,4 @@
-"""Cut the keyframe scans of core/test/data/dnyg2d_scans.kfdump from an exploration run (anchor_run_dNyG2D).
+"""Cut the keyframe scans of core/test/data/dnyg2d_scans.kfdump from a recorded exploration run.
 
     python3 extract_test_scans.py RUN_DIR OUT.kfdump
 

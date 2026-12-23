@@ -629,7 +629,7 @@ class AerialNavigation {
   }
   // A clone of the whole local map under the live map lock: scan integration waits for it. One clone at a time:
   // a caller that waited for another clone takes that one when it is fresh enough, instead of cloning again (in
-  // anchor_run_UB6e4t the query threads and the timer cloned one after the other and held the lock for seconds).
+  // A recorded run the query threads and the timer cloned one after the other and held the lock for seconds).
   std::shared_ptr<Snapshot> buildSnapshot(double fresh_enough) {
     std::lock_guard<std::mutex> b(build_mutex_);
     if(auto fresh=freshSnapshot(fresh_enough))return fresh;

@@ -139,7 +139,7 @@ TEST(AerialMinimumAglRecovery, RejectsUnknownSpaceAndMeasuredObstacle) {
   map.replaceSharedTerrain({}, {body+Vec(0,0,.48)}, 10.);
   EXPECT_FALSE(skid_aerial::AglRecoveryTarget(map,body,.1,.25,target));
 }
-// anchor_run_HvnWsl, robot3 from 501 s. The numbers are the run's, with the measured ground moved to z 0 (in the
+// A recorded run, robot3 from 501 s. The numbers are the run's, with the measured ground moved to z 0 (in the
 // run: body z 0.584, ground 0.093, AGL 0.491; min_agl 0.8, max_agl 5.0, unknown ground allowed, 5 m vertical).
 // The backend's own checks, in the order the node applies them: the start is refused for its height alone, the
 // old recovery (deficit <= 0.10 m) does not apply, the below-band climb is offered, every step of it passes the

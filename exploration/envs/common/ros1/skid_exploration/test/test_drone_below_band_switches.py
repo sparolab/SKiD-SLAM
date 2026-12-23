@@ -1,4 +1,4 @@
-"""The three drone switches for a body below the height band (anchor_run_HvnWsl): each is off by default and on only
+"""The three drone switches for a body below the height band (a recorded run): each is off by default and on only
 for the value on, resolved with roslaunch's own substitution code, and run_scene.sh / the run profile configs/campus.env know them.
 
     python3 -m pytest -p no:cacheprovider test_drone_below_band_switches.py   (in this folder)

@@ -131,7 +131,7 @@ struct Params
     // steer's no_region time), its map has grown since the last round, at most one per start_after_s (IdleRound).
     bool idle_round = false;
     // SKID_COOP_IDLE_GAP: idle rounds also keep auction_min_gap_s from the last round of any cause and from the last
-    // idle round (off: start_after_s only; run 5uj2Nf: 10 idle rounds 5.2 s apart while the team waited for a fusion).
+    // idle round (off: start_after_s only; a recorded run: 10 idle rounds 5.2 s apart while the team waited for a fusion).
     bool idle_gap = false;
     // Planned meetings (SKID_MEET, default off; meet.hpp). At every whole-team meeting the team agrees the next one,
     // place P and time t_meet, and each robot's bundle holds only regions it can cover and still reach P by t_meet.

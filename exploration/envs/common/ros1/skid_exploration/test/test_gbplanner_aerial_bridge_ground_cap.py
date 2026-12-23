@@ -135,7 +135,7 @@ def test_a_capped_goal_that_is_not_free_below_is_not_flown_at_its_height():
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# SKID_DRONE_GROUND_CAP_STALE and the start-blocked log line: anchor_run_HvnWsl, robot3 (its own map frame).
+# SKID_DRONE_GROUND_CAP_STALE and the start-blocked log line: a recorded run, robot3 (its own map frame).
 #   423.6 s  last measured ground: body (70.362, -7.455, 0.414), AGL 3.2 -> ground -2.786
 #   424-491.6 s  ground unknown (no plane in the fit); the body flies at the cap, -2.786 + 3.38 = 0.59
 #   488.4 s  goal seq 62: body (61.755, -15.067, 0.586); the planner's path end (60.879, -20.828, 1.886); ground

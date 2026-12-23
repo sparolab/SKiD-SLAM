@@ -359,7 +359,7 @@ TEST(MeetingCoordinator, HeldMeetingStartsWhenTheHoldEndsAndIsDroppedWhenThePair
 TEST(MeetingCoordinator, OnAnchorSignalsAndMapRevisionsAloneStartNothing)
 {
     MeetingCoordinator c = joined(30);
-    c.proximity(true, "post_join_guidance");        // the pulse that armed robot1 in anchor_run_wv6I2V
+    c.proximity(true, "post_join_guidance");        // the pulse that armed robot1 in a recorded run
     c.proximity(false, "post_join_guidance");
     c.mapState(2, kTeam, "t1", V(20, 0, 0), 130);
     EXPECT_TRUE(c.takeEvents().empty());
