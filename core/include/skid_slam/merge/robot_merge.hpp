@@ -193,6 +193,11 @@ struct MergeOptions
     // (two robots of one run saw the same meeting 17 s apart).
     bool intra_natural = false;
     double intra_natural_window_s = 60.0;
+    // meet_register (SKID_MEET_MATE_REGISTER, default off; with the coop node's SKID_MEET_MATE_PROXIMITY_M): at a
+    // proximity meeting the node asks the worker for one meet_direct registration episode with the teammate
+    // (proximityMeeting()). Nothing after the trigger changes: the worker's fit / dense / level / RSSI gates, its
+    // pool and join rule or graph check, and the back end's PCM. Off: proximityMeeting() only reports "off".
+    bool meet_register = false;
 };
 
 // The margin by which the requester outwaits the owner (SKID_SCAN_TIMEOUT_FIX): the request and the answer may each
@@ -238,6 +243,13 @@ public:
     void meetState(bool gather, std::uint64_t epoch, double t);
     // intra_natural: this robot's natural meeting (the coop node's fusion_complete) opens its episode
     void naturalMeeting(double t);
+    // meet_register: the coop node's proximity meeting n with `mate` -- the worker is asked for one registration
+    // episode with it. Exactly one report per call reaches onMeetRegistered (at once when nothing can be tried,
+    // else when the worker's episode closed, i.e. after its dense check): the worker's "meet_proximity" event plus
+    // what the back end did with the episode's hypotheses (crosses, pcm_updated, frame_updates, the change of the
+    // frame transform to the teammate in m / deg, seconds since the request). Also noted in the events file.
+    void proximityMeeting(const std::string& mate, std::uint32_t n, double t);
+    void onMeetRegistered(std::function<void(const Json::Value&)> f) { meet_registered_ = std::move(f); }
     // a message a teammate sent (keyframe, scan_request, scan_response, transform, kf_pose, kf_pose_ack, meet_state)
     // delivered at `at`
     void receive(const link::Message& m, double at);
@@ -292,6 +304,18 @@ private:
     // graph log: held keyframes -> pose in this robot's frame last written (none before the first frames)
     std::map<std::pair<std::string, std::uint64_t>, std::optional<Eigen::Matrix4d>> node_map_;
     std::map<std::string, std::vector<int>> loop_cross_;  // full: teammate -> cross ids of its loops, in order
+    // meet_register: the open registration request per teammate (one at a time; a newer one replaces it)
+    struct ProximityMeeting
+    {
+        std::uint32_t n = 0;
+        double t0 = 0;
+        bool had_frame = false, pcm_updated = false;
+        Eigen::Matrix4d T0 = Eigen::Matrix4d::Identity();  // this robot's frame <- the teammate's, at the request
+        std::uint64_t frame_updates0 = 0, crosses = 0;
+    };
+    std::map<std::string, ProximityMeeting> proximity_;
+    std::function<void(const Json::Value&)> meet_registered_;
+    void meetRegistered(const std::string& mate, Json::Value v, double t);
     Json::Value health_;
     std::uint64_t health_updates_ = 0;
     // guided registration: scans asked of teammates, (owner, keyframe) -> time asked

@@ -313,6 +313,13 @@ void RobotMerge::sync(double t)
             now_ = t;
             const auto v = fusion_->addInterRobotLoop(l);
             const std::string other = own_target ? source : target;
+            if (e.get("source", "").asString() == "meet_proximity") {  // meet_register: this meeting's hypotheses
+                const auto open = proximity_.find(other);
+                if (open != proximity_.end()) {
+                    ++open->second.crosses;
+                    open->second.pcm_updated = open->second.pcm_updated || v.updated;
+                }
+            }
             auto& ids = loop_cross_[other];
             ids.push_back(e["cross_id"].asInt());
             Json::Value x;
@@ -344,6 +351,8 @@ void RobotMerge::sync(double t)
                 x["gate"] = e["gate"];
                 graph_log_ << json(x) << "\n";
             }
+        } else if (ev == "meet_proximity") {  // meet_register: the worker's episode closed (or was not tried)
+            meetRegistered(e["source_robot_id"].asString(), e, t);
         } else if (ev == "scans_wanted") {
             std::vector<std::pair<std::string, std::uint64_t>> own;
             for (const auto& q : e["scans"]) {
@@ -729,6 +738,61 @@ void RobotMerge::naturalMeeting(double t)
     v["until"] = nat_until_;
     intraEvent(v, t);
     publishMeetState(t);
+}
+
+void RobotMerge::proximityMeeting(const std::string& mate, std::uint32_t n, double t)
+{
+    Json::Value v;
+    v["event"] = "meet_proximity";
+    v["meeting"] = n;
+    v["target_robot_id"] = id_;
+    v["source_robot_id"] = mate;
+    v["stamp"] = t;
+    v["result"] = "not_attempted";
+    ProximityMeeting m;
+    m.n = n;
+    m.t0 = t;
+    m.frame_updates0 = frame_updates_;
+    const auto f = frames_.find(mate);
+    if (f != frames_.end()) {
+        m.had_frame = true;
+        m.T0 = f->second;
+    }
+    proximity_[mate] = m;
+    if (!o_.meet_register || mate == id_ || !fusion_of_robot_.count(mate)) {
+        v["reason"] = !o_.meet_register ? "off" : "unknown_teammate";
+        worker_->note(v, t);
+        meetRegistered(mate, v, t);
+        return;
+    }
+    now_ = t;
+    worker_->proximity(mate, t, n);
+    sync(t);  // registrations (and the report, when none passed the fit); the dense check's scans are asked for
+}
+
+// one report per request: the worker's closing event + what the back end made of the episode
+void RobotMerge::meetRegistered(const std::string& mate, Json::Value v, double t)
+{
+    const auto open = proximity_.find(mate);
+    if (open == proximity_.end() || open->second.n != v.get("meeting", 0).asUInt()) return;  // an older request's
+    const ProximityMeeting m = open->second;
+    proximity_.erase(open);
+    v["crosses"] = Json::UInt64(m.crosses);        // hypotheses handed to the back end's PCM (full)
+    v["pcm_updated"] = m.pcm_updated;              // the frame transform to the teammate was estimated again
+    v["frame_updates"] = Json::UInt64(frame_updates_ - m.frame_updates0);
+    v["seconds"] = t - m.t0;
+    const auto f = frames_.find(mate);
+    if (m.had_frame && f != frames_.end()) {
+        const Eigen::Matrix4d D = m.T0.inverse() * f->second;
+        v["transform_change_m"] = D.topRightCorner<3, 1>().norm();
+        v["transform_change_deg"] =
+            std::acos(std::max(-1.0, std::min(1.0, (D.topLeftCorner<3, 3>().trace() - 1.0) / 2.0))) * 180.0 / M_PI;
+    }
+    v["frame_known"] = f != frames_.end();
+    Json::Value note = v;
+    note["event"] = "meet_registered";
+    worker_->note(note, t);
+    if (meet_registered_) meet_registered_(v);
 }
 
 void RobotMerge::publishMeetState(double t)

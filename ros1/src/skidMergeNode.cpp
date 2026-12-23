@@ -29,6 +29,11 @@
 //   out  skid/out/{kf_pose_to_<b>, kf_pose_ack_to_<b>}; in skid/link/<mate>/{kf_pose_to_<robot>, kf_pose_ack_to_<robot>}
 //   out  skid/out/meet_state; in skid/link/<mate>/meet_state: 1 Hz phase evidence through the link, not a direct
 //        subscription to another robot's coop topic. All participating merge nodes and the relay must be rebuilt.
+// SKID_MEET_MATE_REGISTER (~meet_register, default off; no topic below exists when off):
+//   in   coop/meet_register (std_msgs/String {"mate","meeting"}, coop_node): its proximity meeting with a teammate
+//        -> RobotMerge::proximityMeeting (one meet_direct registration episode of the worker with that teammate)
+//   out  skid/meet_registered (std_msgs/String, JSON): the one report per request (registrations, passed_fit,
+//        passed_dense, added, crosses, pcm_updated, transform_change_m / _deg, seconds)
 #include <ros/ros.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
 #include <skid_msgs/CommergeDescriptor.h>
@@ -151,6 +156,7 @@ public:
         o.intra = pnh.param<bool>("intra", false);
         o.intra_at_meetings = pnh.param<bool>("intra_at_meetings", true);
         o.intra_natural = pnh.param<bool>("intra_natural", false);  // SKID_INTRA_NATURAL
+        o.meet_register = pnh.param<bool>("meet_register", false);  // SKID_MEET_MATE_REGISTER
 
         const std::string ns = "/" + robot_;
         for (const auto& mate : fleet_) {
@@ -184,6 +190,28 @@ public:
             askOwnScan(k, std::move(done));
         };
         merge_ = std::make_unique<merge::RobotMerge>(o, fleet_, robot_, outbox, own_scan);
+        if (o.meet_register) {
+            meet_registered_ = nh_.advertise<std_msgs::String>(ns + "/skid/meet_registered", 10);
+            merge_->onMeetRegistered([this](const Json::Value& v) {
+                std_msgs::String out;
+                out.data = merge::json(v);
+                meet_registered_.publish(out);
+            });
+            subs_.push_back(nh_.subscribe<std_msgs::String>(ns + "/coop/meet_register", 10,
+                [this](const std_msgs::String::ConstPtr& m) {
+                    Json::Value v;
+                    Json::CharReaderBuilder b;
+                    std::string error;
+                    std::istringstream in(m->data);
+                    if (!Json::parseFromStream(b, in, &v, &error) || !v["mate"].isString() || !v["meeting"].isUInt()) {
+                        ROS_WARN("[skid_merge %s] meet_register not understood: %s", robot_.c_str(), m->data.c_str());
+                        return;
+                    }
+                    run([&] { merge_->proximityMeeting(v["mate"].asString(), v["meeting"].asUInt(), now()); });
+                }));
+            ROS_INFO("[skid_merge %s] SKID_MEET_MATE_REGISTER on (a registration episode per proximity meeting)",
+                     robot_.c_str());
+        }
         ROS_INFO("[skid_merge %s] fleet %s, backend %s, output %s", robot_.c_str(),
                  pnh.param<std::string>("fleet", "robot1,robot2,robot3").c_str(), backend.c_str(), o.out_dir.c_str());
 
@@ -491,7 +519,7 @@ private:
     std::vector<std::string> fleet_;
     std::unique_ptr<merge::RobotMerge> merge_;
     std::map<std::string, ros::Publisher> out_;
-    ros::Publisher scan_req_, state_, mate_level_;
+    ros::Publisher scan_req_, state_, mate_level_, meet_registered_;
     std::vector<ros::Subscriber> subs_;
     ros::Timer timer_;
     std::map<std::uint64_t, Bytes> payloads_;

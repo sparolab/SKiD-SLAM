@@ -15,6 +15,12 @@
 //          metres (its pose from gbplanner/coop/mate, i.e. received over the link) after the pair parted is a natural
 //          meeting (skid_coop/meeting_coordinator.hpp); events mate_proximity_enter / mate_proximity_leave /
 //          the pair's 8 m gate reads skid/link/<mate>/coop_self (the teammate's own frame); mate_meeting_held (why: not_moved_8m, min_gap, fusion_pending, rendezvous_hold, stale_position)
+//          ~meet_mate_register (SKID_MEET_MATE_REGISTER, default off; needs ~meet_mate_proximity_m > 0): the
+//          proximity meeting as one ordered episode -- mate_meeting_open, mate_register_request (out
+//          coop/meet_register {"mate","meeting"} to this robot's merge node, at the closest approach), its report
+//          (in skid/meet_registered), mate_meeting_closed (the meeting's record), then the one fusion_complete; at
+//          the latest ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S, default 60) after the
+//          opening. CBBA is not touched before that fusion_complete.
 // Out: skid/out/coop_auction, skid/out/coop_terrain (UInt8MultiArray, for the link relay),
 //      gbplanner/coop_target (PointStamped; NaN point = none), gbplanner/coop_assign (PointCloud2 x y z intensity:
 //      centres of the regions every robot holds, intensity 1 = this robot's, 0 = a teammate's; empty = rule 2),
@@ -195,6 +201,10 @@ public:
         mate_proximity_m_ = pn_.param("meet_mate_proximity_m", 0.0);
         coordinator_.setMateProximity(mate_proximity_m_, pn_.param("meet_mate_leave_margin_m", 5.0),
                                       pn_.param("meet_mate_max_age_s", 6.0));
+        // SKID_MEET_MATE_REGISTER (default off; with SKID_MEET_MATE_PROXIMITY_M): the proximity meeting as one
+        // ordered episode -- registration, optimisation, exchange, one auction (meeting_coordinator.hpp);
+        // ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S): the auction waits at most this long
+        coordinator_.setMateRegister(pn_.param("meet_mate_register", false), pn_.param("meet_mate_register_timeout_s", 60.0));
         fusion_gate_ = skid_slam::coop::FusionAuction(P_.fusion_wait_s);
         P_.meet_near = pn_.param("meet_near", false);
         steer_ = Steer(P_);
@@ -236,6 +246,22 @@ public:
                         const auto& q = m->pose.pose.position;
                         coordinator_.mateOdometry(mate, Eigen::Vector3d(q.x, q.y, q.z), m->header.stamp.toSec());
                     }));
+        // SKID_MEET_MATE_REGISTER: the request to this robot's merge node and its one report per request
+        if (coordinator_.mateRegister()) {
+            meet_register_pub_ = nh_.advertise<std_msgs::String>(r + "coop/meet_register", 10);
+            subs_.push_back(nh_.subscribe<std_msgs::String>(r + "skid/meet_registered", 10,
+                [this](const std_msgs::String::ConstPtr& m) {
+                    std::lock_guard<std::mutex> lock(mu_);
+                    std::string mate;
+                    std::uint64_t meeting = 0;
+                    skid_coop::MeetingCoordinator::Registered reg;
+                    if (!skid_coop::MeetingCoordinator::parseRegistered(m->data, mate, meeting, reg)) {
+                        ROS_WARN("[coop %s] meet_registered not understood: %s", robot_.c_str(), m->data.c_str());
+                        return;
+                    }
+                    coordinator_.registered(mate, meeting, reg, ros::Time::now().toSec());
+                }));
+        }
         subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "rf_arrival_hold", 2, [this](const std_msgs::Bool::ConstPtr& m) {
             std::lock_guard<std::mutex> lock(mu_);
             if (hold_ && !m->data && hold_seen_ && !T_own_mate_.empty()) disable_planned_meet_ = true;
@@ -750,7 +776,18 @@ private:
                 if (!e.why.empty()) z << ",\"why\":\"" << e.why << "\"";
                 if (!e.mates.empty()) z << ",\"mates\":\"" << e.mates << "\"";
                 if (!e.revision.empty()) z << ",\"revision\":\"" << e.revision << "\",\"trigger\":\"mate_proximity\"";
+                if (e.meeting) {  // SKID_MEET_MATE_REGISTER: the meeting's number, and its record when it closes
+                    z << ",\"meeting\":" << e.meeting;
+                    if (e.name == "mate_meeting_closed" || e.name == "fusion_complete")
+                        z << ",\"registered\":" << (e.registered ? "true" : "false");
+                    if (!e.detail.empty()) z << "," << e.detail;
+                }
                 z << "}";
+                if (e.name == "mate_register_request") {
+                    std_msgs::String ask;
+                    ask.data = "{\"mate\":\"" + e.mate + "\",\"meeting\":" + std::to_string(e.meeting) + "}";
+                    meet_register_pub_.publish(ask);
+                }
                 event(e.name == "fusion_complete" ? "meeting_fusion_complete" : e.name, z.str());
             } else if (!e.why.empty()) {  // held on old positions only
                 event(e.name, "{\"mate\":\"" + e.mate + "\",\"why\":\"" + e.why + "\",\"mates\":\"" + e.mates + "\"}");
@@ -1150,7 +1187,7 @@ private:
     ros::NodeHandle nh_, pn_;
     std::vector<ros::Subscriber> subs_;
     ros::Publisher auction_pub_, terrain_pub_, target_pub_, assign_pub_, cbba_enabled_pub_, status_pub_, assigned_pub_, meet_pub_;
-    ros::Publisher meet_state_pub_;
+    ros::Publisher meet_state_pub_, meet_register_pub_;
     Meeting::Phase meet_state_phase_ = Meeting::Phase::kIdle;
     std::uint64_t meet_state_epoch_ = 0;
     bool meet_state_sent_ = false;

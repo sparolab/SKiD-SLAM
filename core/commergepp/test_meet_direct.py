@@ -253,6 +253,116 @@ def test_trigger_reads_the_arrival_level_not_the_measured_one():
     W.Worker.arrival(NS(meet=None, names="abc"), 0, 1.0, -30.0)    # switch off: nothing to note
 
 
+def _proximity_world(joined, fits=(0.5, 0.01), names="ab"):
+    """A fake server / guided module for Meet.proximity: robots a (the worker's own) and b, the map holds ``joined``."""
+    from types import SimpleNamespace as NS
+    ka, PA = track()
+    kb, PB = track(drive_m=30.0)
+    kb = [k + 1000 for k in kb]
+    T = lambda q: np.r_[np.c_[np.eye(3), q], [[0, 0, 0, 1]]]
+    mk = lambda ks, P: NS(keys=ks, X={k: T(q) for k, q in zip(ks, P)})
+    calls, asked, said = [], [], []
+
+    class Srv:
+        threshold = 0.08
+        side = {"a": mk(ka, PA), "b": mk(kb, PB)}
+        pairs = {("a", "b"): NS(pool=[])}
+        graph = NS(joined=set(joined))
+
+        def _register(self, pair, SA, SB, a0, b0):
+            calls.append((list(SA), list(SB), a0, b0))
+            return NS(a=a0, b=b0, score=fits[(len(calls) - 1) % len(fits)], accepted=False), (len(SA), len(SB))
+
+        def _hypothesis(self, c):
+            raise AssertionError("not before the dense check")
+
+    class G:
+        next_id, checks = 1, {}
+
+        def distinct(self, r, ks):
+            return ks[:10]
+
+        def ask(self, check, stage, now):
+            asked.append((stage, check))
+
+    w = NS(srv=Srv(), names=names, id={"a": "robot1", "b": "robot2"}, guided=G(),
+           say=lambda e, **f: said.append((e, f)), standing_any=lambda side_: False)
+    return w, calls, asked, said
+
+
+def test_proximity_episode_lifts_only_the_trigger():
+    """SKID_MEET_MATE_REGISTER: Meet.proximity runs the same episode for the named teammate with both robots in the
+    map, nobody standing and no anchor level; the candidates go to the same dense check, tagged; the closing event
+    comes when the dense check is done and counts what passed."""
+    for joined in ({"a", "b"}, {"a"}):
+        w, calls, asked, said = _proximity_world(joined)
+        m = M.Meet(w, M.Params(), direct=False)
+        m.step(100.0)                                   # the module's own trigger is off
+        assert not calls
+        m.proximity("b", 100.0, n=7)
+        assert len(calls) == 5 and len(asked) == 1 and asked[0][0] == "candidates"
+        check = asked[0][1]
+        assert check["source"] == "meet_proximity" and check["proximity"] is True and len(check["anchors"]) == 3
+        assert all(f.get("trigger") == "proximity" and f.get("meeting") == 7 for e, f in said if e == "meet_direct")
+        assert not [1 for e, f in said if e == "meet_proximity"]            # not before the dense check
+        kept = [c for c, *_ in check["anchors"]][:2]                         # the dense check kept two
+        if len(joined) == 2:
+            kept[0].accepted = True                                          # the graph check took one of them
+        else:
+            w.srv.pairs[("a", "b")].pool.extend(kept)
+        check["on_done"](kept, 103.0)
+        done = [f for e, f in said if e == "meet_proximity"]
+        assert len(done) == 1 and done[0]["result"] == "done" and done[0]["meeting"] == 7
+        assert (done[0]["registrations"], done[0]["passed_fit"], done[0]["passed_dense"]) == (5, 3, 2)
+        if len(joined) == 2:
+            assert done[0]["path"] == "graph_check" and done[0]["added"] == 1 and not done[0]["joined"]
+        else:
+            assert done[0]["path"] == "pool" and done[0]["added"] == 2 and done[0]["pool"] == [0, 2]
+
+
+def test_proximity_episode_without_a_fit_closes_at_once():
+    w, calls, asked, said = _proximity_world({"a", "b"}, fits=(0.01,))
+    m = M.Meet(w, M.Params(), direct=False)
+    m.proximity("b", 100.0, n=1)
+    assert len(calls) == 5 and not asked
+    done = [f for e, f in said if e == "meet_proximity"]
+    assert len(done) == 1 and done[0]["passed_fit"] == 0 and done[0]["added"] == 0 and done[0]["result"] == "done"
+
+
+def test_proximity_gate_rejected_hypotheses_are_not_counted_as_added():
+    w, calls, asked, said = _proximity_world({"a"})
+    m = M.Meet(w, M.Params(), direct=False)
+    m.proximity("b", 100.0, n=2)
+    kept = [c for c, *_ in asked[0][1]["anchors"]][:2]
+    kept[0].level_rejected = True                       # SKID_CROSS_LEVEL_GATE dropped it in Server._hypothesis
+    asked[0][1]["on_done"](kept, 101.0)
+    done = [f for e, f in said if e == "meet_proximity"][0]
+    assert done["passed_dense"] == 2 and done["gate_rejected"] == 1 and done["added"] == 1
+
+
+def test_proximity_not_attempted_cases():
+    w, calls, asked, said = _proximity_world({"a"})
+    m = M.Meet(w, M.Params(), direct=False)
+    w.srv.pairs = {}
+    m.proximity("b", 100.0, n=3)
+    assert not calls and said[-1][0] == "meet_proximity" and said[-1][1]["reason"] == "no_pair"
+    w, calls, asked, said = _proximity_world({"a"})
+    w.guided = None
+    M.Meet(w, M.Params(), direct=False).proximity("b", 100.0, n=4)
+    assert not calls and said[-1][1]["reason"] == "needs_guided"
+
+
+def test_the_meetings_own_trigger_is_unchanged_by_the_new_argument():
+    """Meet(...) as before (direct=True): both robots in the map still gets no episode from step()."""
+    w, calls, asked, said = _proximity_world({"a", "b"})
+    w.standing_any = lambda side_: True
+    m = M.Meet(w, M.Params())
+    m.note_level("a", 99.0, -35.0)
+    m.note_level("b", 99.0, -36.0)
+    m.step(100.0)
+    assert not calls
+
+
 if __name__ == "__main__":
     for name, f in sorted(globals().items()):
         if name.startswith("test_"):

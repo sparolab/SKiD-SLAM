@@ -321,6 +321,16 @@
 #   SKID_COOP_AUCTION_MIN_GAP_S has passed; the pair leaves at <m> + 5 m; a teammate position older than 6 s starts
 #   nothing. With it the anchor signals (arrival hold, post-join guidance) no longer arm a meeting. No registration is
 #   asked for and no acceptance check changes. Events mate_proximity_enter / _leave, mate_meeting_held (why).
+# SKID_MEET_MATE_REGISTER=on|off  (default off; only with SKID_MEET_MATE_PROXIMITY_M > 0) the proximity meeting is one
+#   ordered episode per robot: open (mate_meeting_open) -> ONE cross registration episode per teammate at the closest
+#   approach (mate_register_request; the meet_direct path of the robot's own worker with the standing / anchor-level
+#   / one-robot-in-the-map conditions lifted; fit, dense check, level and RSSI gates, PCM, clique 3 / span 10 m or
+#   the graph check exactly as they are; hypotheses of an unjoined pair accumulate over meetings) -> the pose graph
+#   takes what was accepted -> mate_meeting_closed (registered or not, hypotheses added, transform change, time per
+#   stage, timeout) -> the one fusion_complete (pose exchange, one auction). CBBA is not switched off while the
+#   registration runs; nothing steers the robots toward each other.
+# SKID_MEET_MATE_REGISTER_TIMEOUT_S=<s>  (default 60) that fusion_complete comes at the latest <s> after the opening;
+#   the registration is asked for at the latest after half of it.
 # SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
 #                            target and the held region are dropped without a round (phase free_explore); one auction on
 #                            a natural meeting (after the pose update + fresh team map, 30 s at most), stall (own
@@ -661,6 +671,18 @@ case "${SKID_MEET_MATE_PROXIMITY_M:=0}" in
   ''|*[!0-9.]*|*.*.*) echo 'SKID_MEET_MATE_PROXIMITY_M must be a number of metres (0 = off).' >&2; exit 2 ;;
   *) export SKID_MEET_MATE_PROXIMITY_M ;;
 esac
+case "${SKID_MEET_MATE_REGISTER:=off}" in
+  on|off) export SKID_MEET_MATE_REGISTER ;;
+  *) echo 'SKID_MEET_MATE_REGISTER must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET_MATE_REGISTER_TIMEOUT_S:=60}" in
+  ''|*[!0-9.]*|*.*.*) echo 'SKID_MEET_MATE_REGISTER_TIMEOUT_S must be a number of seconds.' >&2; exit 2 ;;
+  *) export SKID_MEET_MATE_REGISTER_TIMEOUT_S ;;
+esac
+if [ "$SKID_MEET_MATE_REGISTER" = on ] && ! awk -v r="$SKID_MEET_MATE_PROXIMITY_M" 'BEGIN { exit !(r > 0) }'; then
+  echo 'SKID_MEET_MATE_REGISTER=on needs SKID_MEET_MATE_PROXIMITY_M > 0 (it is the proximity meeting that registers).' >&2
+  exit 2
+fi
 case "${SKID_INTRA_NATURAL:=off}" in
   on|off) export SKID_INTRA_NATURAL ;;
   *) echo 'SKID_INTRA_NATURAL must be on or off.' >&2; exit 2 ;;

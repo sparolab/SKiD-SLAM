@@ -120,6 +120,15 @@ void CommergeppWorker::arrival(const std::string& robot, double stamp, double db
     record('A', body);
 }
 
+void CommergeppWorker::proximity(const std::string& mate, double stamp, std::uint32_t n)
+{
+    std::string body;
+    put(body, std::uint8_t(index(mate)));
+    put(body, stamp);
+    put(body, n);
+    record('M', body);
+}
+
 void CommergeppWorker::scan(const std::string& robot, std::uint64_t keyframe, const std::vector<Eigen::Vector3f>* points)
 {
     std::string body;

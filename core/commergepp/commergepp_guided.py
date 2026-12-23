@@ -280,7 +280,10 @@ class Guided:
         srv, p = self.w.srv, self.p
         r, s = check["pair"]
         c1 = check["c1"]
-        if r in srv.graph.joined and s in srv.graph.joined:
+        # SKID_MEET_MATE_REGISTER (check["proximity"]): a pair with both robots in the map is checked too -- its
+        # hypotheses go to the server's graph check (Server._hypothesis), not to a pool
+        both_in = not check.get("proximity") and r in srv.graph.joined and s in srv.graph.joined
+        if both_in:
             self.w.say("guided", result="joined_meanwhile", **self.note(check, now))
             return self.drop(check)
         if check["stage"] == "prior":
@@ -293,9 +296,9 @@ class Guided:
             self.passed.add(check["key"])
             self.w.say("guided", result="prior_passed", prior_check=check["prior_check"], **self.note(check, now))
             return self.ask(check, "candidates", now)
-        logged, kept = len(srv.log), 0
+        logged, kept, made = len(srv.log), 0, []
         for g, SA, SB, d in check["anchors"]:
-            if r in srv.graph.joined and s in srv.graph.joined:
+            if not check.get("proximity") and r in srv.graph.joined and s in srv.graph.joined:
                 break
             self.done.add((r, s, g.a, g.b))
             q = dense_check(self.cloud(r, SA), self.cloud(s, SB), g.H, p)
@@ -311,8 +314,11 @@ class Guided:
             c.guided, c.keyframes, c.keypoints = True, g.keyframes, g.keypoints
             c.source = check.get("source", "guided")      # SKID_MEET_DIRECT: "meet_direct" 
             kept += 1
-            srv._hypothesis(c)                    # the branch's pool and join rule
+            srv._hypothesis(c)                    # the branch's pool and join rule (both in the map: its graph check)
+            made.append(c)
         srv._optimize()
         self.w.say("guided", result="checked", prior_check=check.get("prior_check"), kept=kept, **self.note(check, now))
         self.drop(check)
         self.w.report(logged)                     # a join, if the rule is now met
+        if check.get("on_done"):                  # SKID_MEET_MATE_REGISTER: the meeting's closing event
+            check["on_done"](made, now)

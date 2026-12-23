@@ -55,6 +55,10 @@
     <param name="intra" value="$(arg intra)"/>
     <param name="intra_at_meetings" value="$(eval optenv('SKID_INTRA_AT_MEETINGS', 'on') == 'on')"/>
     <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
+    <!-- SKID_MEET_MATE_REGISTER=on|off (default off: the parameter is not set, the node and its topics as before):
+         at a proximity meeting of the coop node (SKID_MEET_MATE_PROXIMITY_M) the worker runs one meet_direct
+         registration episode with that teammate; every acceptance check as it is. -->
+    <param name="meet_register" value="true" if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
   </node>
 
   <node if="$(arg intra)" pkg="skid_slam" type="skid_slam_skidIntra" name="skid_intra" ns="$(arg robot)" output="log"

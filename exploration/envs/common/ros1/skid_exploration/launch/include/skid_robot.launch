@@ -140,6 +140,15 @@
          position older than 6 s starts nothing; the anchor signals no longer arm (skid_coop/meeting_coordinator.hpp).
          No registration is asked for. -->
     <param name="meet_mate_proximity_m" value="$(eval float(optenv('SKID_MEET_MATE_PROXIMITY_M', '0')))"/>
+    <!-- SKID_MEET_MATE_REGISTER=on|off (default off: neither parameter is set, the node as before; only with
+         SKID_MEET_MATE_PROXIMITY_M > 0): the proximity meeting is one ordered episode: open, ONE meet_direct
+         registration episode per teammate at the closest approach (asked of this robot's merge node; every
+         acceptance check as it is), the pose-graph update, then the one fusion_complete (pose exchange + one
+         auction). SKID_MEET_MATE_REGISTER_TIMEOUT_S=<s> (default 60): the fusion_complete comes at the latest this
+         long after the opening, registered or not. The robots are not steered toward each other. -->
+    <param name="meet_mate_register" value="true" if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
+    <param name="meet_mate_register_timeout_s" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_TIMEOUT_S', '60')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
     <param name="free_explore_s" value="$(eval float(optenv('SKID_COOP_FREE_EXPLORE_S', '0')))"/>
     <!-- SKID_MEET_NEAR      R5 the next meeting's candidates always include the 2 region centres nearest to P -->
     <param name="meet_near" value="$(eval optenv('SKID_MEET_NEAR', 'off') == 'on')"/>

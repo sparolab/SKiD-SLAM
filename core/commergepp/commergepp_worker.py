@@ -27,6 +27,9 @@ stdin   records  [1 byte type][uint32 LE length][body]
              [float64 LE level at 1 m, dBm][anchor id, UTF-8]; sent as measured, before the keyframes of that time
           A  (SKID_MEET_DIRECT) the level a robot's own arrival rule reads, at a keyframe: [uint8 robot index]
              [float64 LE stamp, s][float64 LE dBm]; only the meeting trigger uses it (R levels do not)
+          M  (SKID_MEET_MATE_REGISTER) the node's proximity meeting with a teammate: [uint8 robot index]
+             [float64 LE stamp, s][uint32 LE meeting number]; one meet_direct episode with it, answered by one
+             "meet_proximity" event (commergepp_meet.py)
           F  the run is over: Server.finish() (every open region is closed)
           P  (SKiD-SLAM++) ping: answered with {"event": "pong"} once every record before it is processed, so that a
              driver can feed several workers in a fixed order
@@ -320,9 +323,15 @@ class Worker:
         # anchors from the last 20 m of own keyframes replace the region selection; registration, the guided dense
         # check, PCM and the join rule as today). Needs HEX_COMMERGEPP_GUIDED=on.
         self.meet = None
+        # SKID_MEET_MATE_REGISTER = on | off (default off): the node may ask for a meet_direct episode with a named
+        # teammate (record M; commergepp_meet.Meet.proximity). Without SKID_MEET_DIRECT the module's own trigger is off.
+        self.meet_register = os.environ.get("SKID_MEET_MATE_REGISTER", "off") == "on"
         if os.environ.get("SKID_MEET_DIRECT", "off") == "on":
             import commergepp_meet
             self.meet = commergepp_meet.Meet(self)
+        elif self.meet_register:
+            import commergepp_meet
+            self.meet = commergepp_meet.Meet(self, direct=False)
         cp = self.cfg.commergepp
         self.say("ready", stream_key=int(self.cfg.key), residual_bits=int(self.cfg.residual_bits),
                  incremental=bool(self.cfg.incremental), map_robot=self.robots[0],
@@ -439,6 +448,26 @@ class Worker:
         if self.meet is not None:
             self.meet.note_level(self.names[robot], stamp, dbm)
 
+    def proximity(self, robot, stamp, n):
+        """SKID_MEET_MATE_REGISTER: the node's proximity meeting n with teammate ``robot`` -- one registration
+        episode of this worker's robot with it (commergepp_meet.Meet.proximity). Always answered by one
+        "meet_proximity" event (an error ends the meeting path, with an event, as elsewhere)."""
+        row = dict(stamp=float(stamp), target_robot_id=self.robots[0], source_robot_id=self.robots[robot], meeting=int(n))
+        if not self.meet_register or self.meet is None:
+            self.say("meet_proximity", result="not_attempted", reason="off", **row)
+            return
+        logged = len(self.srv.log)
+        try:
+            self.srv.now = max(float(stamp), float(getattr(self.srv, "now", stamp) or stamp))
+            self.meet.proximity(self.names[robot], self.srv.now, n)
+        except Exception as error:
+            import traceback
+            traceback.print_exc()
+            self.say("meet_direct_error", reason="%s: %s" % (type(error).__name__, error))
+            self.say("meet_proximity", result="not_attempted", reason="error", **row)
+            self.meet = None
+        self.report(logged)
+
     def scan(self, robot, keyframe, points):
         """A robot's dense scan of one keyframe (sensor frame), asked for by a 'scans_wanted' event; None: not there."""
         self.guide(lambda: self.guided.scan(self.names[robot], keyframe, points, self.srv.now))
@@ -550,6 +579,9 @@ def main():
             elif kind == b"A":
                 robot, stamp, dbm = struct.unpack_from("<Bdd", body)
                 worker.arrival(robot, stamp, dbm)
+            elif kind == b"M":
+                robot, stamp, n = struct.unpack_from("<BdI", body)
+                worker.proximity(robot, stamp, n)
             elif kind == b"F":
                 worker.finish()
             elif kind == b"P":

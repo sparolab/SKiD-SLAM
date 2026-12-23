@@ -40,6 +40,9 @@ public:
     void level(const std::string& robot, double stamp, double dbm, double level_1m, const std::string& anchor);
     // SKID_MEET_DIRECT: the level the robot's own arrival rule reads (record A; the meeting trigger only)
     void arrival(const std::string& robot, double stamp, double dbm);
+    // SKID_MEET_MATE_REGISTER: the coop node's proximity meeting n with a teammate (record M): one meet_direct
+    // registration episode of this robot with it; answered by one "meet_proximity" event
+    void proximity(const std::string& mate, double stamp, std::uint32_t n);
     // points == nullptr: the robot no longer has it (missing)
     void scan(const std::string& robot, std::uint64_t keyframe, const std::vector<Eigen::Vector3f>* points);
     void finish();

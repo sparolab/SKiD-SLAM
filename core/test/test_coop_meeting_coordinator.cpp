@@ -397,4 +397,320 @@ TEST(MeetingCoordinator, NothingBeforeTheJoin)
     EXPECT_TRUE(c.takeEvents().empty());
 }
 
+// ---- SKID_MEET_MATE_REGISTER: the proximity meeting as one ordered episode ---------------------------------------
+
+using Registered = MeetingCoordinator::Registered;
+
+// robot1 (joined, register on) drives along +x at 1 m/s from t = 100; robot2 stands at (60, 5): in range (30 m) from
+// x = 30.5 (t = 131), closest (5 m) at x = 60, 1 m above the minimum again at t = 164. Timeout 120 s unless a test
+// says otherwise, so that the request's deadline (half of it) is not what asks
+struct Drive
+{
+    MeetingCoordinator c = joined(30);
+    Events all;
+    explicit Drive(double timeout_s = 120.0) { c.setMateRegister(true, timeout_s); }
+    Events step(double t, const V& mate_pos = V(60, 5, 0))
+    {
+        mate(c, "robot2", mate_pos, t);
+        c.tick(V(t - 100, 0, 0), t);
+        Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+        return ev;
+    }
+    void until(double t0, double t1) { for (double t = t0; t <= t1; t += 1) step(t); }
+};
+
+Registered answer(unsigned added, bool pcm = false, double change_m = 0)
+{
+    Registered r;
+    r.attempted = true;
+    r.registrations = 5;
+    r.passed_fit = added + 1;
+    r.passed_dense = added;
+    r.added = added;
+    r.pcm_updated = pcm;
+    r.change_m = change_m;
+    r.change_deg = change_m > 0 ? 0.5 : 0;
+    r.seconds = 3;
+    return r;
+}
+
+TEST(MeetingCoordinatorRegister, NeedsTheProximitySwitch)
+{
+    MeetingCoordinator c("robot1");
+    c.setMateRegister(true);
+    EXPECT_FALSE(c.mateRegister()) << "R = 0: the register switch alone is nothing";
+    c.setMateProximity(30);
+    EXPECT_TRUE(c.mateRegister());
+    c.setMateRegister(false);
+    EXPECT_FALSE(c.mateRegister());
+}
+
+TEST(MeetingCoordinatorRegister, OffTheMeetingFiresAtEntryAsBefore)
+{
+    MeetingCoordinator c = joined(30);
+    for (double t = 101; t <= 140; t += 1) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        c.tick(V(t - 100, 0, 0), t);
+    }
+    const Events ev = c.takeEvents();
+    EXPECT_EQ(count(ev, "fusion_complete"), 1);
+    EXPECT_EQ(count(ev, "mate_meeting_open"), 0);
+    EXPECT_EQ(count(ev, "mate_register_request"), 0);
+    EXPECT_EQ(find(ev, "fusion_complete")->meeting, 0u);
+    EXPECT_FALSE(c.meetingOpen());
+}
+
+TEST(MeetingCoordinatorRegister, OpenThenRegisterAtClosestApproachThenOneFusion)
+{
+    Drive d;
+    d.until(101, 131);
+    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1) << "opened where the meeting would have fired";
+    EXPECT_EQ(count(d.all, "fusion_complete"), 0) << "the auction is the last step";
+    EXPECT_EQ(find(d.all, "mate_meeting_open")->meeting, 1u);
+    EXPECT_EQ(find(d.all, "mate_meeting_open")->mates, "robot2");
+    EXPECT_TRUE(d.c.meetingOpen());
+    d.until(132, 163);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 0) << "still approaching or within 1 m of the minimum";
+    d.step(164);
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    const auto* ask = find(d.all, "mate_register_request");
+    EXPECT_EQ(ask->mate, "robot2");
+    EXPECT_EQ(ask->why, "passed_closest");
+    EXPECT_EQ(ask->meeting, 1u);
+    EXPECT_NEAR(ask->dist_m, std::hypot(4.0, 5.0), 1e-9);
+    d.until(165, 170);
+    EXPECT_EQ(count(d.all, "mate_register_request"), 1) << "one request per teammate and meeting";
+    EXPECT_EQ(count(d.all, "fusion_complete"), 0) << "waits for the answer";
+    d.c.registered("robot2", 1, answer(2, true, 0.4), 170.5);
+    const Events ev = d.step(171);
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].name, "mate_meeting_closed");
+    EXPECT_EQ(ev[1].name, "fusion_complete") << "after the record, never before the registration";
+    EXPECT_TRUE(ev[0].registered);
+    EXPECT_TRUE(ev[0].why.empty());
+    EXPECT_NE(ev[0].detail.find("\"registered\":true"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"hypotheses_added\":2"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"transform_change_m\":0.4"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"timeout\":false"), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"asked_why\":\"passed_closest\""), std::string::npos) << ev[0].detail;
+    EXPECT_NE(ev[0].detail.find("\"open_to_request\":33"), std::string::npos) << ev[0].detail;
+    EXPECT_EQ(ev[1].revision, "proximity|1");
+    EXPECT_EQ(ev[1].mate, "robot2");
+    EXPECT_EQ(ev[1].meeting, 1u);
+    EXPECT_TRUE(ev[1].registered);
+    EXPECT_FALSE(d.c.meetingOpen());
+    d.until(172, 190);  // still inside R + 5 m of the teammate (x up to 90: 30.4 m), then leaving
+    EXPECT_EQ(count(d.all, "fusion_complete"), 1) << "one auction per meeting";
+    EXPECT_EQ(count(d.all, "mate_meeting_open"), 1);
+}
+
+TEST(MeetingCoordinatorRegister, NothingRegisteredStillExchangesAndAuctions)
+{
+    Drive d;
+    d.until(101, 164);
+    Registered none = answer(0);
+    d.c.registered("robot2", 1, none, 165);
+    const Events ev = d.step(166);
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].name, "mate_meeting_closed");
+    EXPECT_FALSE(ev[0].registered);
+    EXPECT_NE(ev[0].detail.find("\"registered\":false"), std::string::npos);
+    EXPECT_NE(ev[0].detail.find("\"hypotheses_added\":0"), std::string::npos);
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    EXPECT_FALSE(ev[1].registered);
+}
+
+TEST(MeetingCoordinatorRegister, AnAnswerThatCouldNotTryClosesToo)
+{
+    Drive d;
+    d.until(101, 164);
+    Registered r;
+    r.reason = "few_keyframes";
+    d.c.registered("robot2", 1, r, 165);
+    const Events ev = d.step(166);
+    ASSERT_EQ(count(ev, "fusion_complete"), 1);
+    EXPECT_NE(find(ev, "mate_meeting_closed")->detail.find("\"reason\":\"few_keyframes\""), std::string::npos);
+    EXPECT_NE(find(ev, "mate_meeting_closed")->detail.find("\"attempted\":0"), std::string::npos);
+}
+
+TEST(MeetingCoordinatorRegister, TimeoutStartsTheAuctionWithoutAnAnswer)
+{
+    Drive d(60.0);
+    d.until(101, 190);
+    ASSERT_EQ(count(d.all, "mate_register_request"), 1);
+    EXPECT_EQ(find(d.all, "mate_register_request")->why, "deadline") << "30 s after the opening, before the closest point";
+    EXPECT_EQ(count(d.all, "fusion_complete"), 0) << "opened at 131: 59 s";
+    const Events ev = d.step(191);
+    ASSERT_EQ(ev.size(), 2u);
+    EXPECT_EQ(ev[0].name, "mate_meeting_closed");
+    EXPECT_EQ(ev[0].why, "timeout");
+    EXPECT_NE(ev[0].detail.find("\"timeout\":true"), std::string::npos);
+    EXPECT_NE(ev[0].detail.find("\"answers\":0"), std::string::npos);
+    EXPECT_EQ(ev[1].name, "fusion_complete");
+    d.c.registered("robot2", 1, answer(3), 192);  // the late answer: its hypotheses are in the graph, no second auction
+    d.until(192, 200);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 1);
+    EXPECT_EQ(count(d.all, "mate_meeting_closed"), 1);
+}
+
+TEST(MeetingCoordinatorRegister, StandingNearEachOtherAsksAfterTheMinimumHeld)
+{
+    MeetingCoordinator c = joined(30);
+    c.setMateRegister(true);
+    Events all;
+    const auto step = [&](double t, const V& self, const V& other) {
+        mate(c, "robot2", other, t);
+        c.tick(self, t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+    };
+    step(101, V(0, 0, 0), V(60, 0, 0));
+    step(102, V(40, 0, 0), V(60, 0, 0));  // 20 m: in range, moved 40 m -> open; then both stand
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    for (double t = 103; t <= 111; t += 1) step(t, V(40, 0, 0), V(60, 0, 0));
+    EXPECT_EQ(count(all, "mate_register_request"), 0);
+    step(112, V(40, 0, 0), V(60, 0, 0));
+    ASSERT_EQ(count(all, "mate_register_request"), 1);
+    EXPECT_EQ(find(all, "mate_register_request")->why, "closest_held");
+}
+
+TEST(MeetingCoordinatorRegister, ASlowApproachAsksAtHalfTheTimeout)
+{
+    MeetingCoordinator c = joined(30);
+    c.setMateRegister(true, 40.0);
+    Events all;
+    mate(c, "robot2", V(60, 0, 0), 101);
+    c.tick(V(20, 0, 0), 101);  // 40 m: outside
+    double x = 31;
+    for (double t = 102; t <= 125; t += 1) {  // enters at 29 m, then creeps toward robot2 by 0.5 m/s
+        mate(c, "robot2", V(60, 0, 0), t);
+        c.tick(V(x, 0, 0), t);
+        x += 0.5;
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+    }
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    ASSERT_EQ(count(all, "mate_register_request"), 1);
+    EXPECT_EQ(find(all, "mate_register_request")->why, "deadline");
+    EXPECT_DOUBLE_EQ(find(all, "mate_register_request")->stamp - find(all, "mate_meeting_open")->stamp, 20.0);
+}
+
+TEST(MeetingCoordinatorRegister, AnswersOfAnotherMeetingOrTeammateAreIgnored)
+{
+    Drive d;
+    d.until(101, 164);
+    d.c.registered("robot2", 7, answer(2), 165);
+    d.c.registered("robot3", 1, answer(2), 165);
+    d.until(165, 170);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 0);
+    d.c.registered("robot2", 1, answer(1), 170.5);
+    d.step(171);
+    EXPECT_EQ(count(d.all, "fusion_complete"), 1);
+}
+
+TEST(MeetingCoordinatorRegister, TwoTeammatesOneMeetingOneAuction)
+{
+    MeetingCoordinator c = joined(30);
+    c.setMateRegister(true);
+    Events all;
+    const auto step = [&](double t, const V& self) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        mate(c, "robot3", V(60, -5, 0), t);
+        c.tick(self, t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+    };
+    for (double t = 101; t <= 164; t += 1) step(t, V(t - 100, 0, 0));
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_open")->mates, "robot2,robot3");
+    EXPECT_EQ(count(all, "mate_register_request"), 2);
+    c.registered("robot2", 1, answer(0), 165);
+    step(166, V(66, 0, 0));
+    EXPECT_EQ(count(all, "fusion_complete"), 0) << "robot3's answer is still out";
+    c.registered("robot3", 1, answer(1), 166.5);
+    step(167, V(67, 0, 0));
+    ASSERT_EQ(count(all, "fusion_complete"), 1);
+    EXPECT_TRUE(find(all, "fusion_complete")->registered);
+    EXPECT_NE(find(all, "mate_meeting_closed")->detail.find("\"requests\":2,\"answers\":2"), std::string::npos);
+}
+
+TEST(MeetingCoordinatorRegister, AJoinDuringAnOpenMeetingTakesOver)
+{
+    MeetingCoordinator c("robot1");
+    c.setMateProximity(30);
+    c.setMateRegister(true);
+    c.mapState(1, {"robot1", "robot2"}, "t0", V(0, 0, 0), 100);
+    c.takeEvents();
+    for (double t = 101; t <= 140; t += 1) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        c.tick(V(t - 100, 0, 0), t);
+    }
+    ASSERT_EQ(count(c.takeEvents(), "mate_meeting_open"), 1);
+    c.mapState(2, kTeam, "t1", V(40, 0, 0), 141);  // robot3 joins
+    const Events ev = c.takeEvents();
+    ASSERT_EQ(count(ev, "mate_meeting_closed"), 1);
+    EXPECT_EQ(find(ev, "mate_meeting_closed")->why, "superseded_by_join");
+    ASSERT_EQ(count(ev, "fusion_complete"), 1) << "the join's, not a second one of the meeting";
+    EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot3");
+    EXPECT_EQ(find(ev, "fusion_complete")->meeting, 0u);
+    EXPECT_FALSE(c.meetingOpen());
+}
+
+TEST(MeetingCoordinatorRegister, AHoldKeepsTheMeetingFromOpeningNotFromClosing)
+{
+    Drive d;
+    for (double t = 101; t <= 135; t += 1) {
+        mate(d.c, "robot2", V(60, 5, 0), t);
+        d.c.tick(V(t - 100, 0, 0), t, "min_gap");
+    }
+    Events ev = d.c.takeEvents();
+    EXPECT_EQ(count(ev, "mate_meeting_open"), 0);
+    EXPECT_EQ(count(ev, "mate_meeting_held"), 1);
+    d.until(136, 164);
+    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1);
+    d.c.registered("robot2", 1, answer(1), 165);
+    mate(d.c, "robot2", V(60, 5, 0), 166);
+    d.c.tick(V(66, 0, 0), 166, "min_gap");  // a hold that appears meanwhile does not keep the meeting open
+    ev = d.c.takeEvents();
+    EXPECT_EQ(count(ev, "fusion_complete"), 1);
+}
+
+TEST(MeetingCoordinatorRegister, ParsesTheMergeNodesReport)
+{
+    const std::string json =
+        "{\"added\":2,\"crosses\":2,\"event\":\"meet_proximity\",\"frame_known\":true,\"frame_updates\":1,"
+        "\"gate_rejected\":0,\"in_map_after\":[\"robot1\",\"robot3\"],\"joined\":false,\"meeting\":4,"
+        "\"passed_dense\":2,\"passed_fit\":3,\"path\":\"graph_check\",\"pcm_updated\":true,\"pool\":[0,0],"
+        "\"registrations\":5,\"result\":\"done\",\"seconds\":6.25,\"source_robot_id\":\"robot3\",\"stamp\":1521.7,"
+        "\"target_robot_id\":\"robot1\",\"transform_change_deg\":0.31,\"transform_change_m\":0.42}";
+    std::string who;
+    std::uint64_t meeting = 0;
+    Registered r;
+    ASSERT_TRUE(MeetingCoordinator::parseRegistered(json, who, meeting, r));
+    EXPECT_EQ(who, "robot3");
+    EXPECT_EQ(meeting, 4u);
+    EXPECT_TRUE(r.attempted);
+    EXPECT_EQ(r.registrations, 5u);
+    EXPECT_EQ(r.passed_fit, 3u);
+    EXPECT_EQ(r.passed_dense, 2u);
+    EXPECT_EQ(r.added, 2u);
+    EXPECT_FALSE(r.joined);
+    EXPECT_TRUE(r.pcm_updated);
+    EXPECT_DOUBLE_EQ(r.change_m, 0.42);
+    EXPECT_DOUBLE_EQ(r.change_deg, 0.31);
+    EXPECT_DOUBLE_EQ(r.seconds, 6.25);
+
+    const std::string off = "{\"event\":\"meet_proximity\",\"meeting\":5,\"reason\":\"off\",\"result\":\"not_attempted\","
+                            "\"seconds\":0,\"source_robot_id\":\"robot2\",\"target_robot_id\":\"robot1\"}";
+    ASSERT_TRUE(MeetingCoordinator::parseRegistered(off, who, meeting, r));
+    EXPECT_EQ(who, "robot2");
+    EXPECT_EQ(meeting, 5u);
+    EXPECT_FALSE(r.attempted);
+    EXPECT_EQ(r.reason, "off");
+    EXPECT_EQ(r.added, 0u);
+    EXPECT_FALSE(MeetingCoordinator::parseRegistered("{\"event\":\"join\"}", who, meeting, r));
+    EXPECT_FALSE(MeetingCoordinator::parseRegistered("", who, meeting, r));
+}
+
 }  // namespace
