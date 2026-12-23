@@ -225,6 +225,12 @@
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
 #                            or the planner's configured v_max
 # SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (scene default)
+# SKID_SCENE_FENCE=on|off  (default off) simulation geofence, Campus with GBPlanner 3 / CUTE robots: the scene's keep-in
+#                            polygon (envs/gazebo/campus/ros1/config/scene_fence.yaml, world frame: the terrain mesh's
+#                            outline 10 m inward) is given to each robot's exploration planner, in that robot's own frame,
+#                            as areas it must not plan into, so no robot leaves the finite terrain model. The simulator
+#                            converts it with the pose it spawned the robot at (scene_fence.py). Only the planners get
+#                            it; mapping, registration, fusion and task allocation do not. SKID_GB_BOUND_XY still applies.
 # SKID_GEOFENCE_CLEAR_START=true  GBPlanner 3 / CUTE with SKID_NAV=art: an edge from the robot's own position may leave a
 #                            geofence area (an untraversable area the bridge reported) that its start box already
 #                            touches; other edges still respect the area, and it stays (default false = the behaviour
@@ -556,6 +562,20 @@ case "${SKID_GB_COOP:-off}" in
     esac ;;
   *) echo 'SKID_GB_COOP must be off, on or release.' >&2; exit 2 ;;
 esac
+# >>> scene fence (test: scripts/test_run_scene_fence.sh runs this block alone)
+case "${SKID_SCENE_FENCE:=off}" in
+  off) export SKID_SCENE_FENCE ;;
+  on)
+    [ "${SKID_SCENE:-campus}" = campus ] || { echo 'SKID_SCENE_FENCE=on: only the campus scene has a fence polygon (envs/gazebo/campus/ros1/config/scene_fence.yaml).' >&2; exit 2; }
+    for n in 1 2 3; do
+      [ "$n" -le "${SKID_ROBOT_COUNT:-3}" ] || continue
+      v=SKID_R${n}_PLANNER; v=${!v:-${SKID_PLANNER:-tare}}
+      case "$v" in gbplanner|cute) ;; *) echo "SKID_SCENE_FENCE=on: robot$n plans with '$v'; the fence is given to GBPlanner 3 / CUTE only (SKID_PLANNER / SKID_R${n}_PLANNER)." >&2; exit 2 ;; esac
+    done
+    export SKID_SCENE_FENCE ;;
+  *) echo 'SKID_SCENE_FENCE must be on or off.' >&2; exit 2 ;;
+esac
+# <<< scene fence
 case "${SKID_GEOFENCE_CLEAR_START:=false}" in
   true|false) export SKID_GEOFENCE_CLEAR_START ;;
   *) echo 'SKID_GEOFENCE_CLEAR_START must be true or false.' >&2; exit 2 ;;

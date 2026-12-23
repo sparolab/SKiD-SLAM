@@ -22,6 +22,16 @@
   two of them that agreed with each other could move a robot's frame by tens of metres. In six logged
   runs the check rejected 7 such registrations, all wrong by 215-223 m at the keyframe, and no correct one. A
   registration made before the join has no verdict when it is used; there PCM alone decides, as before.
+- A robot publishes the frame of a teammate, and its own place in the first robot's map, only when registrations tie
+  the two together, directly or through other robots. Before, with four robots or more that had joined as two
+  separate pairs, each pair also published the other pair's frames, wrong by tens of metres, and the team counted as
+  complete. Three robots are not affected. Unit tests with four robots: `core/test/test_merge_connected.cpp`; no
+  simulation with four robots yet. What remains:
+  - a group without the fleet's first robot has no frames while it receives no estimate that involves the first robot;
+  - an estimate is sent once, when it is made: groups that joined out of range of each other learn each other's
+    estimates only when a new registration renews them;
+  - in the mapping nodes (`mapFusion`, ROS 1 and ROS 2) a robot that is not tied to the first one publishes no
+    `trans_map`; its `map` -> `odom` transform stays the identity until then, as before its first join.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
 - One ANYmal C per run (tbai), and `campus` is the only scene.
 - Exploration is ROS 1 only.
