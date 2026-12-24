@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- For a replay in a container that may be paused (docker pause), only: FASTRTPS_DEFAULT_PROFILES_FILE=<this file>.
+     Fast DDS drops a peer it has not heard from for 20 s; after a longer pause the nodes unmatch and match again, and what
+     is published meanwhile is lost. With an endless lease they stay matched. Not for runs. -->
+<profiles xmlns="http://www.eprosima.com">
+  <participant profile_name="replay" is_default_profile="true">
+    <rtps>
+      <builtin>
+        <discovery_config>
+          <leaseDuration><sec>DURATION_INFINITY</sec></leaseDuration>
+        </discovery_config>
+      </builtin>
+    </rtps>
+  </participant>
+</profiles>

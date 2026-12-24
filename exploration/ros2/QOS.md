@@ -115,6 +115,18 @@ one exception it allows is listed under "Exceptions" with its reason.
 50: R, TL (L). Model poses 1: BE, V (S). `test_logger_contract.py` checks these names, depths and durabilities; the
 QoS pair test does not start the logger (it needs rerun-sdk).
 
+### skid_exploration (odometry backends)
+
+| Topic | Type | Pub | Sub | Rel | Dur | Depth (pub / sub) | Rule, why |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `/<r>/fastlio/imu` | Imu | (cloud filter, not ported) | FAST-LIO 2000, BIEVR-LIO 2000, bievr_odom_relay 2000, KISS-IMU 2000, lio_odom_adapter 400 | R | V | as listed | Q; FAST-LIO and BIEVR-LIO keep 200000 and 100000 in ROS 1: 2000 is 10 s at 200 Hz. Their upstream ROS 2 depths (10 R; 5 BE) hold 50 and 25 ms, less than one slow scan |
+| `/<r>/fastlio/points` | PointCloud2 | (cloud filter, not ported) | FAST-LIO 200, KISS-IMU 20, bievr_odom_relay 50, lio_odom_adapter 20 | R | V | as listed | Q; 200 scans = 20 s at 10 Hz (200000 in ROS 1) |
+| `/<r>/lio_core/points_timed` | PointCloud2 | bievr_odom_relay | BIEVR-LIO | R | V | 50 / 200 | Q (D) |
+| `/<r>/lio_core/bievr_lio/odom` (and its other outputs) | Odometry, ... | BIEVR-LIO | bievr_odom_relay (`odom`) | R | TL | 10 / 100 | L: advertised with the first message, so a V subscription loses the first pose |
+| `/<r>/lio_core/odometry` | Odometry | FAST-LIO 20, KISS-IMU 100, bievr_odom_relay 50 | lio_odom_adapter | R | V | as listed / 50 | Q (D) |
+| `/<r>/fastlio/odometry`, `/<r>/fastlio/gravity` | Odometry, Vector3Stamped | lio_odom_adapter | (gravity adapter, not ported) | R | V | 20 | Q |
+| `/<r>/internal_tf/fastlio`, `/<r>/internal_tf/bievr` | TFMessage | FAST-LIO, BIEVR-LIO | nobody | R | V | tf2's | the backend's own `camera_init` TF stays off `/tf`, as in ROS 1 |
+
 ## Exceptions
 
 - **The relay's delivered topics (`/<b>/skid/link/<a>/<name>`) are TL, their subscriptions V.** In ROS 1 the relay
