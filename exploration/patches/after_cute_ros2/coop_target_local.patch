@@ -1,0 +1,191 @@
+diff --git a/gbplanner/include/gbplanner/coop_team.h b/gbplanner/include/gbplanner/coop_team.h
+index c3c3bee..dba2482 100644
+--- a/gbplanner/include/gbplanner/coop_team.h
++++ b/gbplanner/include/gbplanner/coop_team.h
+@@ -494,6 +494,41 @@ inline RouteChoice ChooseByRoute(double rx, double ry, double tx, double ty, con
+   return c;
+ }
+ 
++// Local step toward the target (PlanningParams/coop_target_local, SKID_COOP_TARGET_LOCAL; default false = the
++// behaviour before). The forced step above needs a vertex of the global graph one planner step closer to the target
++// than the robot. Toward a target in unexplored space the graph has none (run 4nZ5N3, robot1: the look-ahead target
++// 13-15 m ahead, the graph 0.1-5.6 m toward it, 6 m needed), so the step was refused and the local step went wherever
++// the exploration gain was largest: 100 m of path for 5 m of net displacement. With the option, while the target is
++// set the local step takes, among this round's collision-free local paths, the one that ends nearest the target,
++// when it ends at least min_progress_m closer than the robot stands; exploration gain is not asked (the way to a
++// region may lead through mapped space). No such path: fire false, the planner's own choice, and the caller logs it.
++struct LocalEnd {
++  int id = -1;
++  double x = 0, y = 0;
++};
++struct LocalChoice {
++  bool fire = false;
++  int id = -1;
++  double progress_m = -std::numeric_limits<double>::infinity();   // of the best path, also when it does not fire
++  double own_m = 0;
++};
++inline LocalChoice ChooseLocalByTarget(bool enabled, double rx, double ry, double tx, double ty,
++                                       const std::vector<LocalEnd>& ends, double min_progress_m) {
++  LocalChoice c;
++  c.own_m = std::hypot(tx - rx, ty - ry);
++  if (!enabled) return c;
++  for (const auto& e : ends) {
++    const double progress = c.own_m - std::hypot(e.x - tx, e.y - ty);
++    if (progress > c.progress_m) {
++      c.progress_m = progress;
++      c.id = e.id;
++    }
++  }
++  c.fire = c.id >= 0 && c.progress_m >= min_progress_m;
++  if (!c.fire) c.id = -1;
++  return c;
++}
++
+ // Gate fallback (PlanningParams/coop_gate_fallback, SKID_COOP_GATE_FALLBACK; default false = the behaviour before).
+ // When the gate refused the coop target in this round and the planner takes its own global step, that step goes to
+ // the stored frontier with the shortest route + straight remainder to the target, among the reachable ones (finite
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 7df9f66..d1577c9 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -561,6 +561,10 @@ class Rrg {
+   // in this round (coop_gate_refused_), the planner's own global step goes to the stored frontier with the shortest
+   // route + straight remainder to the target (coop_team::NearestFrontierByRoute), coop_fallback_vertex_.
+   bool coop_gate_fallback_ = false, coop_gate_refused_ = false;
++  // PlanningParams/coop_target_local (default false): while the coop target is set, the local step takes the local
++  // path that ends nearest the target (coop_team::ChooseLocalByTarget); coop_target_local_min_m: its least progress.
++  bool coop_target_local_ = false;
++  double coop_target_local_min_m_ = 1.0;
+   // When false, cooperation is team-new-only: do not select an already-known
+   // frontier from this robot's own map when no team-new target exists.
+   bool coop_own_map_fallback_ = true;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 3096abe..4c2abd5 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -2702,6 +2702,46 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+   // RSSI guidance: with a fresh cue and a path that advances along it, the best path is the one of the best
+   // mix of the planner's gain and the progress along the cue (rssi_guidance.h).
+   const bool rssi_selected = rssi_enable_ && rssiSelectPath(rssi_candidates, best_gain, best_path_id);
++  // coop_target_local: while the region agreement's target is set, this local step is the local path that ends
++  // nearest the target; never a silent return to the planner's own choice (logged either way). The forced global
++  // step below still comes first when the global graph knows a place one step closer.
++  bool coop_local_selected = false;
++  if (coop_target_local_ && !rssi_selected) {
++    coop_team::CoopTarget ct;
++    {
++      std::lock_guard<std::mutex> lock(coop_mutex_);
++      ct = coop_target_;
++    }
++    if (ct.Fresh(ros::Time::now().toSec())) {
++      std::vector<coop_team::LocalEnd> ends;
++      ends.reserve(coop_round_paths.size());
++      for (const CoopRoundPath& c : coop_round_paths) {
++        coop_team::LocalEnd e;
++        e.id = c.id;
++        e.x = c.end_x;
++        e.y = c.end_y;
++        ends.push_back(e);
++      }
++      const coop_team::LocalChoice lc = coop_team::ChooseLocalByTarget(
++          true, current_state_[0], current_state_[1], ct.x, ct.y, ends, coop_target_local_min_m_);
++      const int own_id = best_gain > 0 ? best_path_id : -1;
++      if (lc.fire) {
++        coop_local_selected = true;
++        best_path_id = lc.id;
++        for (const CoopRoundPath& c : coop_round_paths)
++          if (c.id == lc.id) best_gain = std::max(c.total, 1e-6);   // a path is taken also without exploration gain
++      }
++      char ctext[320];
++      std::snprintf(ctext, sizeof(ctext),
++                    "{\"event\":\"coop_target_local\",\"stamp_s\":%.2f,\"target\":[%.2f,%.2f],\"own_m\":%.1f,"
++                    "\"path\":%d,\"progress_m\":%.1f,\"min_m\":%.1f,\"paths\":%zu,\"planner_path\":%d}",
++                    ros::Time::now().toSec(), ct.x, ct.y, lc.own_m, lc.id,
++                    std::isfinite(lc.progress_m) ? lc.progress_m : -1.0, coop_target_local_min_m_, ends.size(), own_id);
++      std_msgs::msg::String cout_msg;
++      cout_msg.data = ctext;
++      coop_status_pub_.publish(cout_msg);
++    }
++  }
+   if (coop_enable_) {   // logging only: one line per evaluation
+     const CoopRoundPath* chosen = NULL;
+     const CoopRoundPath* by_volume = NULL;
+@@ -2750,7 +2790,8 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+     else std::snprintf(rays[2], sizeof(rays[2]), "null");
+     // consistent: the path the planner chose is the one with the largest logged total (not asked when the RSSI
+     // stage chose, or nothing was chosen).
+-    const bool consistent = rssi_selected || !chosen || !by_total || !(by_total->total > chosen->total);
++    const bool consistent = rssi_selected || coop_local_selected || !chosen || !by_total ||
++                            !(by_total->total > chosen->total);
+     char text[1400];
+     std::snprintf(text, sizeof(text),
+                   "{\"event\":\"round\",\"stamp_s\":%.2f,\"mode\":%d,\"paths\":%zu,\"best_gain\":%.6g,"
+@@ -2845,7 +2886,8 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+ 
+   if (planning_params_.auto_global_planner_enable) {
+     // A path chosen with the RSSI cue is not a low-gain round: near the transmitter nothing is left to map.
+-    if ((!frontier_exists && !rssi_selected) || best_gain <= 0) {
++    // nor is a path taken toward the coop target (coop_target_local)
++    if ((!frontier_exists && !rssi_selected && !coop_local_selected) || best_gain <= 0) {
+       ++num_low_gain_iters_;
+       ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "No frontier found in this round. Total rounds: %d",
+                num_low_gain_iters_);
+@@ -4172,6 +4214,10 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
+   if (!ros::param::get(rssi_ns + "/coop_gate_fallback", coop_gate_fallback_)) coop_gate_fallback_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_own_map_fallback", coop_own_map_fallback_)) coop_own_map_fallback_ = true;
++  if (!ros::param::get(rssi_ns + "/coop_target_local", coop_target_local_)) coop_target_local_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_target_local_min_m", coop_target_local_min_m_)) coop_target_local_min_m_ = 1.0;
++  coop_target_local_ = coop_target_local_ && coop_cbba_;
++  if (coop_target_local_) ROS_INFO("[Rrg] coop target local: the local step goes toward a set coop target (least progress %.1f m)", coop_target_local_min_m_);
+   if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
+diff --git a/gbplanner/test/test_coop_team.cpp b/gbplanner/test/test_coop_team.cpp
+index c0d58e4..c04584f 100644
+--- a/gbplanner/test/test_coop_team.cpp
++++ b/gbplanner/test/test_coop_team.cpp
+@@ -542,6 +542,43 @@ std::vector<coop_team::RoutePlace> FallbackFrontiers() {
+ }
+ }  // namespace
+ 
++TEST(CoopTeam, LocalStepTakesThePathEndingNearestTheTarget) {
++  // robot at the origin, target 15 m east; local paths end 5 m east, 4 m north, 6 m west
++  std::vector<coop_team::LocalEnd> E(3);
++  E[0].id = 7; E[0].x = 5; E[0].y = 0;
++  E[1].id = 8; E[1].x = 0; E[1].y = 4;
++  E[2].id = 9; E[2].x = -6; E[2].y = 0;
++  coop_team::LocalChoice c = coop_team::ChooseLocalByTarget(true, 0, 0, 15, 0, E, 1.0);
++  EXPECT_TRUE(c.fire);
++  EXPECT_EQ(c.id, 7);
++  EXPECT_NEAR(c.progress_m, 5.0, 1e-9);
++  EXPECT_NEAR(c.own_m, 15.0, 1e-9);
++}
++
++TEST(CoopTeam, LocalStepNeedsTheLeastProgress) {
++  // run 4nZ5N3 robot1 at 293.8 s: nothing leads toward the target (0.1 m): the planner's own choice, and it is said
++  std::vector<coop_team::LocalEnd> E(2);
++  E[0].id = 1; E[0].x = 0.1; E[0].y = 0;
++  E[1].id = 2; E[1].x = -3; E[1].y = 2;
++  coop_team::LocalChoice c = coop_team::ChooseLocalByTarget(true, 0, 0, 15, 0, E, 1.0);
++  EXPECT_FALSE(c.fire);
++  EXPECT_EQ(c.id, -1);
++  EXPECT_NEAR(c.progress_m, 0.1, 1e-9);
++  c = coop_team::ChooseLocalByTarget(true, 0, 0, 15, 0, std::vector<coop_team::LocalEnd>(), 1.0);
++  EXPECT_FALSE(c.fire);
++  // a path that only goes sideways does not count, however long
++  E[0].x = 0; E[0].y = 8;
++  EXPECT_FALSE(coop_team::ChooseLocalByTarget(true, 0, 0, 15, 0, E, 1.0).fire);
++}
++
++TEST(CoopTeam, LocalStepOffIsThePlannersOwnChoice) {
++  std::vector<coop_team::LocalEnd> E(1);
++  E[0].id = 7; E[0].x = 5; E[0].y = 0;
++  coop_team::LocalChoice c = coop_team::ChooseLocalByTarget(false, 0, 0, 15, 0, E, 1.0);
++  EXPECT_FALSE(c.fire);
++  EXPECT_EQ(c.id, -1);
++}
++
+ TEST(CoopTeam, GateFallbackChoosesTheFrontierNearestByRoute) {
+   const coop_team::RouteChoice c = coop_team::NearestFrontierByRoute(true, true, 13.8, 33.4, FallbackFrontiers());
+   ASSERT_TRUE(c.fire);
