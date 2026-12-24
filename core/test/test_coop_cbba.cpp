@@ -780,3 +780,68 @@ TEST(CoopGivebackZone, AnotherRobotStillTakesTheRegion)
     EXPECT_FALSE(L.ag[0]->target(20).has_value());
     EXPECT_TRUE(L.ag[1]->target(20).has_value());
 }
+
+// a recorded auction (four robots, 351.7 s): the regions each robot saw, in the world frame, with their gain and the
+// robot's own value of each as a first region (-1: outside the ANYmal's first-region limit). robot3 starts the round,
+// robot2 and robot4 keep the region they travel to. Before: robot1 and robot2 both hold the place near (0, 6).
+TEST(CoopTargetSpacing, RecordedAuctionOfFourRobots)
+{
+    struct Rec { Eigen::Vector2d c; double gain, value; };
+    static const std::vector<std::vector<Rec>> kRec{
+    {  // robot1
+        {{-32.4, -35.5}, 1733, 896}, {{-40.4, -32.3}, 3839, 1674}, {{-2.2, 5.5}, 4755, 3320},
+        {{-15.8, 3.0}, 2505, 1499}, {{-34.8, -17.1}, 2292, 1113}, {{-31.7, -8.3}, 2078, 1125},
+        {{-25.3, -1.9}, 1528, 881}, {{19.5, -16.0}, 1916, 1434}, {{17.1, -5.6}, 4589, 3257}},
+    {  // robot2
+        {{-34.8, -30.7}, 5058, -1}, {{-30.8, -13.3}, 4271, -1}, {{-24.9, -4.7}, 5092, -1},
+        {{-21.6, -40.9}, 4783, -1}, {{-18.9, -33.8}, 2329, -1}, {{1.2, 6.2}, 5036, 2932},
+        {{21.6, -5.1}, 6222, 3056}},
+    {  // robot3
+        {{22.7, -5.8}, 7445, 5462}, {{16.0, 2.7}, 2403, 1792}, {{8.5, 5.6}, 1582, 1157},
+        {{-14.7, -27.0}, 2081, 1205}, {{-9.9, 8.2}, 626, 405}, {{3.1, 7.1}, 1065, 738},
+        {{-4.3, 7.5}, 1822, 1237}, {{-16.9, 10.1}, 3153, 1770}, {{-21.0, -22.8}, 3966, 2309},
+        {{-33.8, -15.1}, 6266, 2963}, {{-37.3, -0.8}, 6107, 2612}, {{-29.5, 9.5}, 4368, 2075}},
+    {  // robot4
+        {{45.9, -31.4}, 6778, 2624}, {{-16.4, -7.9}, 4142, 2943}, {{-14.9, -20.0}, 4233, 3307},
+        {{67.6, 4.5}, 3845, 1102}, {{64.4, -9.1}, 4111, 1351}, {{0.4, 8.8}, 5804, 4013},
+        {{55.7, 19.0}, 2841, 817}},
+    };
+    for (bool on : {false, true}) {
+        Params P;
+        P.keep_target = P.release_on_arrival = true;
+        P.target_spacing = on;
+        P.bundle_max = 1;
+        Loop L;
+        for (std::size_t r = 0; r < kRec.size(); ++r)
+            L.ag.push_back(std::make_unique<Agent>(synth::name(int(r)), P, Body(), [r]() {
+                OwnRegions o;
+                for (const auto& x : kRec[r]) { o.centre.push_back(x.c); o.gain_m3.push_back(x.gain); }
+                o.value = [r](const std::vector<int>& p) {
+                    if (p.empty()) return 0.0;
+                    const double v = kRec[r][p[0]].value;
+                    return v < 0 ? -std::numeric_limits<double>::infinity() : v;
+                };
+                return o;
+            }));
+        // everyone is in one team before the round
+        for (auto& a : L.ag) {
+            std::map<std::string, Eigen::Matrix4d> team;
+            for (auto& b : L.ag)
+                if (b != a) team[b->name()] = Eigen::Matrix4d::Identity();
+            a->setTeam(0, team, false);
+        }
+        for (double t = 0; t < 10; t += 0.05) L.step(t);
+        L.ag[1]->hold(Eigen::Vector2d(1.2, 6.2));
+        L.ag[3]->hold(Eigen::Vector2d(45.9, -31.4));
+        L.ag[2]->trigger(10, "consumed");
+        for (double t = 10; t < 20; t += 0.05) L.step(t);
+        auto rep = synth::check(L.ag, 20);
+        EXPECT_TRUE(rep.ok) << rep.text;
+        EXPECT_EQ(rep.robots_with_target, 4);
+        EXPECT_EQ(rep.dup_place, on ? 0 : 1);
+        EXPECT_LT((L.ag[1]->target(20)->centre - Eigen::Vector2d(1.2, 6.2)).norm(), 1e-6) << "the traveller keeps its region";
+        const Eigen::Vector2d c = L.ag[0]->target(20)->centre;
+        if (!on) EXPECT_LT((c - Eigen::Vector2d(-2.2, 5.5)).norm(), 1e-6) << "as recorded";
+        else EXPECT_GT((c - Eigen::Vector2d(1.2, 6.2)).norm(), P.match_radius_m);
+    }
+}
