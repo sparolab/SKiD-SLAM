@@ -1,0 +1,14 @@
+# Complete per-robot assignment snapshot. A newer generation replaces the
+# previous snapshot; an identical replay at the same generation is idempotent.
+uint64 assignment_generation
+string[] unfinished_cell_ids
+string[] unfinished_viewpoint_ids
+string[] unfinished_task_ids
+---
+bool accepted
+bool changed
+uint64 active_assignment_generation
+string[] active_unfinished_cell_ids
+string[] active_unfinished_viewpoint_ids
+string[] active_unfinished_task_ids
+string message

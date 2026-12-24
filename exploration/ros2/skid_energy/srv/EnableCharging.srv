@@ -1,0 +1,6 @@
+bool enable
+string charger_id
+---
+bool success
+bool charging_enabled
+string message

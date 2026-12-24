@@ -1,0 +1,18 @@
+std_msgs/Header header
+
+string robot_id
+float64 distance_m
+float64 total_abs_turn_rad
+float64 ascent_m
+float64 descent_m
+float64 estimated_duration_s
+float64 rolling_energy_wh
+float64 turning_energy_wh
+float64 grade_energy_wh
+float64 auxiliary_energy_wh
+float64 total_energy_wh
+float64 uncertainty_wh
+float64 predicted_end_soc
+bool return_feasible
+bool valid
+string status_message

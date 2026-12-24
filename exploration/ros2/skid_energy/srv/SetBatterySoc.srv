@@ -1,0 +1,5 @@
+float64 soc
+---
+bool success
+float64 applied_soc
+string message

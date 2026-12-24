@@ -1,0 +1,8 @@
+# Set use_configured_initial_soc to true for the configured startup SOC.
+# Otherwise requested_soc is used after validation.
+bool use_configured_initial_soc
+float64 requested_soc
+---
+bool success
+float64 applied_soc
+string message
