@@ -1,0 +1,53 @@
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 9dae8be..7df9f66 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -561,6 +561,9 @@ class Rrg {
+   // in this round (coop_gate_refused_), the planner's own global step goes to the stored frontier with the shortest
+   // route + straight remainder to the target (coop_team::NearestFrontierByRoute), coop_fallback_vertex_.
+   bool coop_gate_fallback_ = false, coop_gate_refused_ = false;
++  // When false, cooperation is team-new-only: do not select an already-known
++  // frontier from this robot's own map when no team-new target exists.
++  bool coop_own_map_fallback_ = true;
+   int coop_fallback_vertex_ = -1;
+   coop_team::CoopTarget coop_target_;
+   std::vector<coop_team::AssignedRegion> coop_assign_;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 0cd83c5..3096abe 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -2499,6 +2499,13 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+   // none of the stored frontiers is new to the team either, the robot falls back to its own map
+   // (coop_team::Fallback).
+   const bool was = coop_fallback_.active();
++  if (!coop_own_map_fallback_) {
++    // Strict cooperative mode: wait for a new team target instead of running
++    // the planner again with this robot's own map and revisiting old space.
++    coopFallbackEvent(was, ok ? "a local step found team-new space"
++                              : "team-new-only: waiting for team-new space");
++    return status;
++  }
+   const bool stored = coop_fallback_.AsksStored(ok, exhausted, joined > 0) && coopTeamFrontierStored();
+   const coop_team::Fallback::Action action =
+       coop_fallback_.AfterLocalStep(ok, exhausted, joined > 0, stored, ros::Time::now().toSec());
+@@ -4164,6 +4171,7 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_route_gate", coop_route_gate_)) coop_route_gate_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
+   if (!ros::param::get(rssi_ns + "/coop_gate_fallback", coop_gate_fallback_)) coop_gate_fallback_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_own_map_fallback", coop_own_map_fallback_)) coop_own_map_fallback_ = true;
+   if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
+@@ -10495,6 +10503,12 @@ void Rrg::coopBeginGlobal(const std::vector<Vertex*>& frontiers) {
+     }
+     coop_gain_mode_ = 0;
+     const bool was = coop_fallback_.active();
++    if (!coop_own_map_fallback_ && !any_new) {
++      // Strict cooperative mode: no own-map global step. Hold until a newly
++      // announced team frontier or a new CBBA assignment exists.
++      coopFallbackEvent(was, "team-new-only: no stored frontier is new to the team");
++      return;
++    }
+     coop_global_plain_ = coop_fallback_.GlobalStep(any_new, now);
+     coopFallbackEvent(was, any_new ? "a stored frontier is new to the team"
+                                    : "no stored frontier is new to the team");
