@@ -76,11 +76,17 @@ a fast disk: it is written through the same queued writer as the log.
   result does not depend on the machine's speed. `compare.py` compares
   the two `coop_cbba_<robot>.jsonl` outputs (`plan_ms` and the start line's stamp are not compared).
 
-  Open: in one earlier replace-mode replay (of 4), robot3 applied the teammates' frames of the 422.5 s join only at
-  the 2 s resend (team at 424.61 s instead of 422.61 s) while its ticks ran. It did not come back in 20 traced
-  replays of 400-560 s, 14 of 415-430 s and 6 after the change above (all equal to ROS 1); the traces showed no
-  delivery slower than 13 ms. A delivery that the middleware repairs late would match it, and the idle test cannot
-  see a message in flight; this is not shown.
+  The ROS 2 driver also waits until every message it published has been through its callback: the nodes run with
+  their callback trace on (`<out>/trace/cb_trace_<robot>.csv`) and the driver counts the lines per topic, checks the
+  last `/clock` time and the tick it made due. `summary.json` lists under `late` every message that was still out when
+  the nodes already looked idle. Not covered: a message from a node to the driver (`skid/out/*`), and the ROS 1 driver,
+  which has the idle test only.
+
+  Replace mode, 2026-12-25: `anchor_run_NSnxEE` 400-560 s three times and `anchor_run_wv6I2V` 250-410 s once, all lines
+  of all robots equal to the ROS 1 node's (the start line aside), no message late, no timeout.
+
+  This replay shows agreement with ROS 1 on the same inputs. It waits for the nodes, so it says nothing about
+  real-time behaviour.
 
 ```bash
 # ROS 1 (Noetic, roscore with /use_sim_time true), the ROS 1 coop_node built from the ROS 1 package
@@ -90,3 +96,17 @@ python3 drive_ros2.py <run folder> 400 560 out_ros2_replace --replace
 python3 drive_ros2.py <run folder> 400 560 out_ros2_add
 python3 compare.py out_ros1 out_ros2_replace
 ```
+
+## Open
+
+- **One teammate frame applied 2 s late, once, cause not found.** Replace-mode replay `F_ros2_replace_1` of
+  `anchor_run_NSnxEE` 400-560 s: robot3 applied the teammates' frames sent at 422.61 s only at the 2 s resend. The log
+  that shows it is `F_ros2_replace_1/coop_cbba_robot3.jsonl` (first `team` event at 424.61 s; 422.61 s in every other
+  replay and in ROS 1, for example `F_ros1_1/coop_cbba_robot3.jsonl`); it has 209 lines instead of 210. That replay ran
+  before the callback trace existed, so there is no trace of it. Its ticks ran meanwhile.
+  It was not reproduced in 20 traced replays of 400-560 s, 14 of 415-430 s and 6 after the log got its own thread, nor
+  in 3 replays of 400-560 s that waited for every message (`Q_1` to `Q_3`: equal to ROS 1, `late` empty); the
+  slowest delivery in those three was 12.4 ms. A message still in flight when the
+  nodes looked idle would match it, and the old driver could not see one; the driver now waits for each message, so a
+  replay can no longer move on past one. That does not show that this was the cause, and a run without the driver has no
+  such wait.

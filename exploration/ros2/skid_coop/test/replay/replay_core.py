@@ -11,6 +11,11 @@ A driver (drive_ros1.py, drive_ros2.py) gives an adapter with:
 The nodes are judged idle when their CPU time (utime + stime of /proc/<pid>/stat, all threads) has not grown over
 `quiet` consecutive polls and none of their threads waits on the disk (state D); the timeline only moves on then, so every input slot is processed before the next one and
 the result does not depend on the machine's speed.
+Idle does not show a message still on its way. An adapter that can tell also gives
+  pending() -> [text]                              what the nodes have not taken yet ([] = every message sent so far
+                                                   has been through its callback)
+and the timeline then waits for that too (wait_taken); `late` lists every message that was still out when the nodes
+already looked idle, i.e. where the idle test alone would have gone on too early.
 """
 import json
 import os
@@ -84,6 +89,24 @@ def wait_idle(adapter, pids, poll=0.02, quiet=3, timeout=30.0):
     return False
 
 
+def wait_taken(adapter, pids, late, where, timeout=30.0):
+    """Idle, and (adapter.pending) every message published so far taken by its node. False on a timeout."""
+    ok = wait_idle(adapter, pids)
+    pending = getattr(adapter, 'pending', None)
+    if pending is None:
+        return ok
+    left = pending()
+    if not left:
+        return ok
+    began = time.time()
+    first = left
+    while left and time.time() < began + timeout:
+        adapter.spin(0.005)
+        left = pending()
+    late.append({'at': where, 'what': first, 'wait_s': round(time.time() - began, 3), 'taken': not left})
+    return wait_idle(adapter, pids) and ok and not left
+
+
 def run(adapter, run_dir, t0, t1, out_dir, extra_params=None, robots=ROBOTS, settle_s=4.0, log=print):
     os.makedirs(out_dir, exist_ok=True)
     t0_ns, steps = build(run_dir, robots, t0, t1)
@@ -115,16 +138,17 @@ def run(adapter, run_dir, t0, t1, out_dir, extra_params=None, robots=ROBOTS, set
             if p.poll() is not None:
                 raise RuntimeError('a coop_node exited at start (see node_*.out)')
         pids = [p.pid for p in procs]
-        waits = 0
+        waits, late = 0, []  # late: messages not yet taken when the nodes already looked idle
         for k, (t_ns, msgs) in enumerate(steps):
+            where = round(t_ns / NS, 3)
             # tick slot: the timers fire; their skid/out messages are taken after the nodes are idle
             adapter.set_clock(tick_slot(t_ns))
-            waits += not wait_idle(adapter, pids)
+            waits += not wait_taken(adapter, pids, late, where)
             # input slot: the link first (what the teammates sent at the tick), then the timeline
             # the nodes take /clock on its own subscription (ROS 1) or clock thread (ROS 2): let them settle on
             # the input-slot time before any input arrives, or a callback may still read the tick-slot time
             adapter.set_clock(t_ns)
-            waits += not wait_idle(adapter, pids)
+            waits += not wait_taken(adapter, pids, late, where)
             # Messages of two topics that arrive together have no defined order in ROS 1 or ROS 2, and a node's
             # log (serial numbers, auction merges) follows the order it takes them in; a link message can also start
             # a round (~0.1 s of planning) that would race the slot's odometry on the second callback thread. So the
@@ -134,15 +158,16 @@ def run(adapter, run_dir, t0, t1, out_dir, extra_params=None, robots=ROBOTS, set
                 for dst in robots:
                     if dst != src:
                         adapter.give_link(dst, src, name, payload)
-                waits += not wait_idle(adapter, pids)
+                waits += not wait_taken(adapter, pids, late, where)
             for i, m in enumerate(msgs):
                 adapter.publish(m, t_ns)
                 if m[0] == 'team_known' and i + 1 < len(msgs):
-                    waits += not wait_idle(adapter, pids)
-            waits += not wait_idle(adapter, pids)
+                    waits += not wait_taken(adapter, pids, late, where)
+            waits += not wait_taken(adapter, pids, late, where)
             if k % 100 == 0:
                 log('t %.2f (%d/%d)' % (t_ns / NS, k, len(steps)))
-        return {'steps': len(steps), 'idle_timeouts': waits, 'unsubscribed_topics': unmatched}
+        return {'steps': len(steps), 'idle_timeouts': waits, 'unsubscribed_topics': unmatched,
+                'taken_checked': hasattr(adapter, 'pending'), 'late': late}
     finally:
         for p in procs:
             if p.poll() is None:

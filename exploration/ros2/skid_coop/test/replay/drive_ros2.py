@@ -5,6 +5,10 @@
 --replace: the node's TEST ONLY test_replace_mate_map:=true, the team_known of the ROS 1 node of 6b88be5..388f144
 (each message replaces the teammate's cells), for a line-for-line comparison with it; without it the node's only run
 behaviour (the messages add up). Writes <out dir>/coop_cbba_<robot>.jsonl and summary.json.
+The nodes run with their callback trace on (SKID_COOP_CALLBACK_TRACE=<out dir>/trace): a line per callback, written when
+the callback has ended. The replay goes on only when the trace shows every published message (and the /clock time, and
+the tick that time made due) as taken (class Taken); messages that were still out at an idle node are in summary.json
+under "late".
 """
 import argparse
 import json
@@ -58,9 +62,48 @@ def transform_of(T):
     return t
 
 
+class Taken(object):
+    """What one coop_node has taken, read from its callback trace as the file grows."""
+
+    def __init__(self, path):
+        self.path, self.file, self.rest = path, None, ''
+        self.count = {}        # topic -> callbacks ended
+        self.clock = -1.0      # the last /clock time the node has
+        self.tick_due = False  # that time (or one before it) made the tick due, and no tick has ended since
+
+    def read(self):
+        if self.file is None:
+            if not os.path.exists(self.path):
+                return
+            self.file = open(self.path)
+        lines = (self.rest + self.file.read()).split('\n')
+        self.rest = lines.pop()  # a line still being written
+        for line in lines:
+            name, _, _, _, _, sim0, _, note = line.split(',', 7)
+            if name == 'name':
+                continue
+            if name == 'clock':
+                self.clock = float(sim0)
+                if note.startswith('until_ns=') and int(note[9:]) <= 0:
+                    self.tick_due = True
+            elif name == 'tick':
+                self.tick_due = False
+            else:
+                self.count[name] = self.count.get(name, 0) + 1
+
+
 class Ros2Adapter(object):
-    def __init__(self, config_dir):
+    def __init__(self, config_dir, trace_dir):
         rclpy.init()
+        os.makedirs(trace_dir, exist_ok=True)
+        for r in replay_core.ROBOTS:  # an old trace would count as taken
+            path = os.path.join(trace_dir, 'cb_trace_%s.csv' % r)
+            if os.path.exists(path):
+                os.remove(path)
+        os.environ['SKID_COOP_CALLBACK_TRACE'] = trace_dir  # inherited by the nodes
+        self.taken = {r: Taken(os.path.join(trace_dir, 'cb_trace_%s.csv' % r)) for r in replay_core.ROBOTS}
+        self.sent = {}
+        self.clock_s = -1.0
         self.node = rclpy.create_node('coop_replay_driver')
         self.config_dir = config_dir
         self.clock = self.node.create_publisher(Clock, '/clock', 10)
@@ -77,6 +120,26 @@ class Ros2Adapter(object):
                              durability=DurabilityPolicy.TRANSIENT_LOCAL if latched else DurabilityPolicy.VOLATILE)
             self.pubs[topic] = self.node.create_publisher(cls, topic, qos)
         return self.pubs[topic]
+
+    def send(self, topic, msg):
+        """Publish, and note that the node has to take it (a topic nobody subscribes in this configuration does not count)."""
+        if self.pubs[topic].get_subscription_count() > 0:
+            self.sent[topic] = self.sent.get(topic, 0) + 1
+        self.pubs[topic].publish(msg)
+
+    def pending(self):
+        out = []
+        for r, t in self.taken.items():
+            t.read()
+            if t.clock < self.clock_s - 1e-6:
+                out.append('%s clock %.3f of %.3f' % (r, t.clock, self.clock_s))
+            if t.tick_due:
+                out.append('%s tick' % r)
+        for topic, n in self.sent.items():
+            have = self.taken[topic.split('/')[1]].count.get(topic, 0)
+            if have < n:
+                out.append('%s %d of %d' % (topic, have, n))
+        return out
 
     def prepare(self, table):
         classes = {'cloud': PointCloud2, 'odom': Odometry, 'tf': TransformStamped, 'merge': CommergeMapMergeState, 'bool': Bool, 'bytes': UInt8MultiArray}
@@ -100,6 +163,7 @@ class Ros2Adapter(object):
         return argv
 
     def set_clock(self, t_ns):
+        self.clock_s = t_ns / float(NS)
         self.clock.publish(Clock(clock=stamp(t_ns)))
 
     def spin(self, seconds):
@@ -110,46 +174,45 @@ class Ros2Adapter(object):
         return out
 
     def give_link(self, dst, src, name, payload):
-        self.pub(UInt8MultiArray, '/%s/skid/link/%s/%s' % (dst, src, name), 50).publish(
-            UInt8MultiArray(data=list(payload)))
+        self.send('/%s/skid/link/%s/%s' % (dst, src, name), UInt8MultiArray(data=list(payload)))
 
     def publish(self, m, t_ns):
         kind, r = m[0], m[1]
         p = '/%s/' % r
         if kind == 'known':
-            self.pub(PointCloud2, p + 'gbplanner/coop/known').publish(cloud(m[2], '%s/map' % r, t_ns))
+            self.send(p + 'gbplanner/coop/known', cloud(m[2], '%s/map' % r, t_ns))
         elif kind == 'team_known':
-            self.pub(PointCloud2, p + 'gbplanner/coop/team_known').publish(cloud(m[3], m[2], t_ns))
+            self.send(p + 'gbplanner/coop/team_known', cloud(m[3], m[2], t_ns))
         elif kind == 'odom':
             o = Odometry()
             o.header.stamp, o.header.frame_id = stamp(t_ns), '%s/map' % r
             o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = m[2]
             o.pose.pose.orientation.w = 1.0
-            self.pub(Odometry, p + 'gbplanner/odometry', 20).publish(o)
+            self.send(p + 'gbplanner/odometry', o)
         elif kind == 'self':
             o = Odometry()
             o.header.stamp, o.header.frame_id = stamp(t_ns), '%s/map' % r
             o.pose.pose.orientation.w = 1.0
             o.twist.twist.linear.x = float(m[2])
-            self.pub(Odometry, p + 'gbplanner/coop/self', 5).publish(o)
+            self.send(p + 'gbplanner/coop/self', o)
         elif kind == 'mate_self':
             o = Odometry()
             o.header.stamp, o.header.frame_id = stamp(t_ns), '%s/map' % m[2]
             o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = m[3]
             o.pose.pose.orientation.w = 1.0
-            self.pub(Odometry, p + 'skid/link/%s/coop_self' % m[2], 20).publish(o)
+            self.send(p + 'skid/link/%s/coop_self' % m[2], o)
         elif kind == 'mate':
             o = Odometry()
             o.header.stamp, o.header.frame_id, o.child_frame_id = stamp(t_ns), m[2], m[3]
             o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = (float(v) for v in m[4])
             o.pose.pose.orientation.w = 1.0
             o.twist.twist.linear.x = float(m[5])
-            self.pub(Odometry, p + 'gbplanner/coop/mate', 20).publish(o)
+            self.send(p + 'gbplanner/coop/mate', o)
         elif kind == 'mate_frame':
             o = TransformStamped()
             o.header.stamp, o.header.frame_id, o.child_frame_id = stamp(t_ns), m[2], m[3]
             o.transform = transform_of(m[4])
-            self.pub(TransformStamped, p + 'gbplanner/coop/mate_frame', 20).publish(o)
+            self.send(p + 'gbplanner/coop/mate_frame', o)
         elif kind == 'merge':
             o = CommergeMapMergeState()
             o.header.stamp, o.header.frame_id = stamp(t_ns), '%s/map' % r
@@ -158,9 +221,9 @@ class Ros2Adapter(object):
             o.local_map_frames = ['%s/map' % a for a in m[2]]
             o.transforms_common_from_local = [transform_of(T) for T in m[3]]
             o.accepted_alignment_count = int(m[4])
-            self.pub(CommergeMapMergeState, p + 'skid/map_merge/state', 5).publish(o)
+            self.send(p + 'skid/map_merge/state', o)
         elif kind == 'bool':
-            self.pub(Bool, p + m[2], 2).publish(Bool(data=bool(m[3])))
+            self.send(p + m[2], Bool(data=bool(m[3])))
         else:
             raise ValueError(kind)
 
@@ -178,7 +241,7 @@ def main():
     ap.add_argument('--replace', action='store_true')
     ap.add_argument('--config-dir', default=DEFAULT_CONFIG)
     a = ap.parse_args()
-    adapter = Ros2Adapter(a.config_dir)
+    adapter = Ros2Adapter(a.config_dir, os.path.join(a.out, 'trace'))
     try:
         res = replay_core.run(adapter, a.run, a.t0, a.t1, a.out, {'test_replace_mate_map': True} if a.replace else {})
     finally:
