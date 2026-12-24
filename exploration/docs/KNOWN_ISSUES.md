@@ -18,11 +18,13 @@
 - The registration of an assigned region is a single attempt.
 - A proximity-meeting registration rarely succeeds when the robots are more than about 20 m apart.
   `SKID_MEET_MATE_REGISTER_AT=distance|rssi` (default `closest`) delays the meeting's one request until the pair is
-  close, parts again or a maximum wait has passed. Not verified: the code is not compiled, its unit tests
-  (`core/test/test_coop_meeting_coordinator.cpp`, `MeetingCoordinatorRegisterAt`) are not run, and no simulation
-  has used it; only the option checks (`test_run_scene_meet_register_at.sh`) are run. With `rssi`, `coop_node`
-  reads the simulated link observations (`/sionna_observation/links`), so `skid_coop` now depends on
+  close, parts again or a maximum wait has passed. In one staged campus simulation with `distance` the pairs parted
+  before they were within 5 m, so the requests came at parting, 19 to 35 m apart. `rssi` has only its unit tests; with
+  it `coop_node` reads the simulated link observations (`/sionna_observation/links`), so `skid_coop` depends on
   `skid_rf_sim`.
+- `SKID_MEET_APPROACH` (default off) has not yet brought two robots together in a simulation. In its first staged run every
+  approach ended before the robots moved: the teammate found no way in its map to any proposed point, or did not answer
+  because its own meeting was already open with the third robot (a robot that joins an open meeting is not approached).
 - A registration between two robots that are already joined is given to PCM only when Commerge++'s graph check accepts
   it (`cross_dropped` in `skid_merge/fusion_robot<n>.jsonl` lists the others). Before, a rejected one was used too, and
   two of them that agreed with each other could move a robot's frame by tens of metres. In six logged
@@ -35,8 +37,8 @@
 - A robot publishes the frame of a teammate, and its own place in the first robot's map, only when registrations tie
   the two together, directly or through other robots. Before, with four robots or more that had joined as two
   separate pairs, each pair also published the other pair's frames, wrong by tens of metres, and the team counted as
-  complete. Three robots are not affected. Unit tests with four robots: `core/test/test_merge_connected.cpp`; no
-  simulation with four robots yet. What remains:
+  complete. Three robots are not affected. Unit tests with four robots: `core/test/test_merge_connected.cpp`; one
+  campus simulation with four robots so far. What remains:
   - a group without the fleet's first robot has no frames while it receives no estimate that involves the first robot;
   - an estimate is sent once, when it is made: groups that joined out of range of each other learn each other's
     estimates only when a new registration renews them;
