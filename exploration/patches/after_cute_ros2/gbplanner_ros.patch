@@ -1,0 +1,3471 @@
+diff --git a/gbplanner/CMakeLists.txt b/gbplanner/CMakeLists.txt
+index cf7dd53..4de6623 100644
+--- a/gbplanner/CMakeLists.txt
++++ b/gbplanner/CMakeLists.txt
+@@ -50,4 +50,13 @@ install(DIRECTORY config launch scripts DESTINATION share/${PROJECT_NAME})
+ install(PROGRAMS scripts/ros1_params_to_ros2.py DESTINATION lib/${PROJECT_NAME})
+ ament_export_include_directories(include)
+ ament_export_dependencies(rclcpp ros1_compat planner_common map_manager adaptive_obb planner_msgs planner_semantic_msgs kdtree geometry_msgs visualization_msgs nav_msgs sensor_msgs std_msgs std_srvs tf2 tf2_ros tf2_geometry_msgs pcl_conversions grid_map_core grid_map_ros grid_map_msgs behaviortree_cpp ament_index_cpp)
++if(BUILD_TESTING)
++  find_package(ament_cmake_gtest REQUIRED)
++  ament_add_gtest(test_rssi_guidance test/test_rssi_guidance.cpp)
++  target_include_directories(test_rssi_guidance PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
++  ament_add_gtest(test_coop_team test/test_coop_team.cpp)
++  target_include_directories(test_coop_team PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
++  ament_add_gtest(test_turn_cost test/test_turn_cost.cpp)
++  target_include_directories(test_turn_cost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
++endif()
+ ament_package()
+diff --git a/gbplanner/include/gbplanner/coop_team.h b/gbplanner/include/gbplanner/coop_team.h
+new file mode 100644
+index 0000000..1bf8e0b
+--- /dev/null
++++ b/gbplanner/include/gbplanner/coop_team.h
+@@ -0,0 +1,499 @@
++#ifndef GBPLANNER_COOP_TEAM_H_
++#define GBPLANNER_COOP_TEAM_H_
++
++// Cooperative stage of the GBPlanner family: what a robot knows about its joined teammates, and the two
++// conditions the planner's gain uses. No ROS here.
++//
++//   Rule 1 (team map):  a voxel that a joined teammate knows is not unknown, and an unknown voxel counts only if
++//                       it can be seen: not behind a surface a teammate has mapped. The planner counts unknown
++//                       voxels along its sensor rays as gain and stops a ray at a surface of its own map; with
++//                       this the count is taken on the union of the team's maps, surfaces included. (Without the
++//                       second half a ray through space only a teammate has mapped runs on through that
++//                       teammate's ground and walls into volume nobody can see, and counts it.)
++//   Rule 2 (division):  a place counts for this robot only if no joined teammate reaches it sooner, time =
++//                       straight distance / the speed that robot announces (AchievedSpeed below). Straight
++//                       distance is the one cost every robot can evaluate for every other without exchanging
++//                       graphs; the same measure on both sides keeps the partition consistent.
++//
++// A teammate's known volume is kept as that teammate sent it: cells of its own lattice (cell = the resolution at
++// which its planner counts gain), plus the transform from this robot's frame into the teammate's. A point is
++// tested by transforming it there; nothing is resampled, so a rotation between the frames leaves no holes and
++// a refined transform needs no new data. A cell counts as known only if the transformed point's own cell is
++// known (no dilation): an error of the transform then costs duplicated work at the border of the teammate's
++// volume, never space that nobody maps. A cell is also marked if the teammate's map has a surface in it (any
++// occupied voxel of the cell); such a cell ends a ray that reaches it through space the robot has not mapped.
++// That is coarser than the map (a ray grazing the ground inside a ground cell is ended too), so it errs to gain
++// not counted from this place, never to counting what cannot be seen.
++
++#include <cmath>
++#include <cstddef>
++#include <limits>
++#include <map>
++#include <string>
++#include <unordered_set>
++#include <vector>
++
++namespace coop_team {
++
++struct Cell {
++  int x = 0, y = 0, z = 0;
++};
++
++inline Cell CellOf(double x, double y, double z, double size) {
++  Cell c;
++  c.x = static_cast<int>(std::floor(x / size));
++  c.y = static_cast<int>(std::floor(y / size));
++  c.z = static_cast<int>(std::floor(z / size));
++  return c;
++}
++
++inline void Centre(const Cell& c, double size, double* p) {
++  p[0] = (c.x + 0.5) * size;
++  p[1] = (c.y + 0.5) * size;
++  p[2] = (c.z + 0.5) * size;
++}
++
++// A set of cells (indices within +-2^20 per axis: +-800 km at 0.8 m).
++class KnownSet {
++ public:
++  bool Insert(const Cell& c) { return cells_.insert(Key(c)).second; }
++  bool Has(const Cell& c) const { return cells_.count(Key(c)) != 0; }
++  std::size_t Size() const { return cells_.size(); }
++
++ private:
++  static long long Key(const Cell& c) {
++    const long long o = 1LL << 20;
++    return ((c.x + o) << 42) | ((c.y + o) << 21) | (c.z + o);
++  }
++  std::unordered_set<long long> cells_;
++};
++
++// Rigid transform q = R p + t (R row-major).
++struct Frame {
++  double r[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
++  double t[3] = {0, 0, 0};
++
++  static Frame FromQuaternion(double qx, double qy, double qz, double qw, double tx, double ty, double tz) {
++    Frame f;
++    const double n = std::sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
++    if (n > 0) { qx /= n; qy /= n; qz /= n; qw /= n; } else { qx = qy = qz = 0; qw = 1; }
++    f.r[0] = 1 - 2 * (qy * qy + qz * qz); f.r[1] = 2 * (qx * qy - qz * qw);     f.r[2] = 2 * (qx * qz + qy * qw);
++    f.r[3] = 2 * (qx * qy + qz * qw);     f.r[4] = 1 - 2 * (qx * qx + qz * qz); f.r[5] = 2 * (qy * qz - qx * qw);
++    f.r[6] = 2 * (qx * qz - qy * qw);     f.r[7] = 2 * (qy * qz + qx * qw);     f.r[8] = 1 - 2 * (qx * qx + qy * qy);
++    f.t[0] = tx; f.t[1] = ty; f.t[2] = tz;
++    return f;
++  }
++  void Apply(const double* p, double* q) const {
++    for (int i = 0; i < 3; ++i) q[i] = r[3 * i] * p[0] + r[3 * i + 1] * p[1] + r[3 * i + 2] * p[2] + t[i];
++  }
++};
++
++struct Mate {
++  bool joined = false;       // its frame is known
++  Frame from_own;            // teammate's frame <- this robot's frame
++  double cell = 0;           // the teammate's cell size
++  KnownSet known;            // in the teammate's lattice
++  KnownSet occupied;         // those of them with a surface inside (subset of known)
++  bool has_pose = false;
++  double pose[3] = {0, 0, 0};   // in this robot's frame
++  double speed = 0;             // the speed it announces
++  double pose_stamp = 0;
++};
++
++class Team {
++ public:
++  void SetFrame(const std::string& mate, const Frame& mate_from_own) {
++    Mate& m = mates_[mate];
++    m.from_own = mate_from_own;
++    m.joined = true;
++  }
++  // One known cell of a teammate, given by a point of it in the teammate's frame; occupied = its map has a
++  // surface in the cell.
++  bool AddKnown(const std::string& mate, double cell, double x, double y, double z, bool occupied = false) {
++    if (!(cell > 0)) return false;
++    Mate& m = mates_[mate];
++    if (m.cell > 0 && std::fabs(m.cell - cell) > 1e-9) return false;   // one lattice per teammate
++    m.cell = cell;
++    const Cell c = CellOf(x, y, z, cell);
++    if (occupied) m.occupied.Insert(c);
++    return m.known.Insert(c);
++  }
++  void SetPose(const std::string& mate, double x, double y, double z, double speed, double stamp) {
++    Mate& m = mates_[mate];
++    m.pose[0] = x; m.pose[1] = y; m.pose[2] = z;
++    m.speed = speed;
++    m.pose_stamp = stamp;
++    m.has_pose = true;
++  }
++
++  // Rule 1: does a joined teammate know the voxel at p (this robot's frame)?
++  bool Known(const double* p) const {
++    for (const auto& item : mates_) {
++      const Mate& m = item.second;
++      if (!m.joined || !(m.cell > 0) || m.known.Size() == 0) continue;
++      double q[3];
++      m.from_own.Apply(p, q);
++      if (m.known.Has(CellOf(q[0], q[1], q[2], m.cell))) return true;
++    }
++    return false;
++  }
++
++  // What the joined teammates know of the cell of p (this robot's frame): kNobody, kKnown (no surface in it) or
++  // kSurface (a teammate's map has a surface in it).
++  enum Knowledge { kNobody = 0, kKnown = 1, kSurface = 2 };
++  Knowledge Status(const double* p) const {
++    Knowledge best = kNobody;
++    for (const auto& item : mates_) {
++      const Mate& m = item.second;
++      if (!m.joined || !(m.cell > 0) || m.known.Size() == 0) continue;
++      double q[3];
++      m.from_own.Apply(p, q);
++      const Cell c = CellOf(q[0], q[1], q[2], m.cell);
++      if (m.occupied.Has(c)) return kSurface;
++      if (m.known.Has(c)) best = kKnown;
++    }
++    return best;
++  }
++
++  // Is p hidden from `origin` by a surface a teammate has mapped? The line is walked in half-cell steps through
++  // each teammate's lattice; the cell the line starts in does not count. For the gain function that tests voxel
++  // by voxel; the ray functions use RayGate.
++  bool Hidden(const double* origin, const double* p) const {
++    for (const auto& item : mates_) {
++      const Mate& m = item.second;
++      if (!m.joined || !(m.cell > 0) || m.occupied.Size() == 0) continue;
++      double a[3], b[3];
++      m.from_own.Apply(origin, a);
++      m.from_own.Apply(p, b);
++      const Cell first = CellOf(a[0], a[1], a[2], m.cell);
++      const int steps = static_cast<int>(std::ceil(Distance(a, b) / (0.5 * m.cell)));
++      for (int k = 1; k < steps; ++k) {
++        const double s = static_cast<double>(k) / steps;
++        const Cell c = CellOf(a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1]), a[2] + s * (b[2] - a[2]), m.cell);
++        if (c.x == first.x && c.y == first.y && c.z == first.z) continue;
++        if (m.occupied.Has(c)) return true;
++      }
++    }
++    return false;
++  }
++
++  // Rule 2: true unless a joined teammate with a live pose reaches p sooner than this robot (at `own`, speed
++  // own_speed). A teammate not heard for pose_timeout does not take anything; equal times count for both.
++  bool Mine(const double* p, const double* own, double own_speed, double now, double pose_timeout) const {
++    if (!(own_speed > 0)) return true;
++    const double mine = Distance(p, own) / own_speed;
++    for (const auto& item : mates_) {
++      const Mate& m = item.second;
++      if (!m.joined || !m.has_pose || !(m.speed > 0)) continue;
++      if (now - m.pose_stamp > pose_timeout || now < m.pose_stamp) continue;
++      if (Distance(p, m.pose) / m.speed < mine) return false;
++    }
++    return true;
++  }
++
++  std::size_t Joined() const {
++    std::size_t n = 0;
++    for (const auto& item : mates_) n += item.second.joined ? 1 : 0;
++    return n;
++  }
++  std::size_t KnownCells() const {
++    std::size_t n = 0;
++    for (const auto& item : mates_) n += item.second.joined ? item.second.known.Size() : 0;
++    return n;
++  }
++
++ private:
++  static double Distance(const double* a, const double* b) {
++    return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
++  }
++  std::map<std::string, Mate> mates_;
++};
++
++// Rule 1 along the planner's sensor rays. The map gives the samples of a scan ray by ray, each from the sensor
++// outward up to the first surface of the robot's own map. Give every sample to Counts in that order: an unknown
++// one counts unless a joined teammate knows its cell, or the ray has before it passed, through space unknown to
++// the robot itself, a cell in which a teammate's map has a surface. Where the robot's own map knows a sample its
++// own map decides (the ray goes on), whatever a teammate's coarser cell says. A new ray is recognised by its first
++// sample, which lies in the voxel of the sensor (within `origin_radius` of it: 0.9 of the map's voxel size).
++class RayGate {
++ public:
++  // own_unknown: the sample is unknown in the robot's own map. Returns false only for an unknown sample that is
++  // not gain.
++  bool Counts(const Team& team, const double* origin, const double* p, bool own_unknown, double origin_radius) {
++    const double d = std::sqrt((p[0] - origin[0]) * (p[0] - origin[0]) + (p[1] - origin[1]) * (p[1] - origin[1]) +
++                               (p[2] - origin[2]) * (p[2] - origin[2]));
++    if (d <= origin_radius) hidden_ = false;   // a new ray starts
++    if (!own_unknown) return true;
++    const Team::Knowledge k = team.Status(p);
++    if (k == Team::kSurface) hidden_ = true;
++    return k == Team::kNobody && !hidden_;
++  }
++  bool hidden() const { return hidden_; }
++
++ private:
++  bool hidden_ = false;
++};
++
++// Lexicographic gain. Rule 1 leaves a robot that stands in space its teammates have mapped without gain, although
++// the robot plans on its own map only and has to cross that space to reach anything new. So the gain has two
++// levels: first what is new to the team (rules 1 and 2), within the robot's reach = its local graph and, after the
++// planner's own low-gain rounds, the frontiers stored in its global graph; only when neither holds anything new
++// to the team the robot is in the fallback state, in which each planning step still tries the team gain first
++// and otherwise takes the plain gain on the robot's own map (rules 1 and 2 off for that step). The state ends
++// with the first step that finds team-new space. This class is the state and its record (time and path spent in
++// it, the hold at the meeting place left out).
++class Fallback {
++ public:
++  enum Action {
++    kTeam,      // take the path chosen with the team gain
++    kPlanner,   // nothing chosen: the planner's own course (wait a round, or its global step)
++    kPlain      // evaluate this step again with the plain gain on the own map
++  };
++  // After the local step's evaluation with the team gain. ok: it chose a path. exhausted: the planner's low-gain
++  // rounds are over and it asks for its global step. joined: a teammate has joined. Must the stored frontiers be
++  // looked at (stored_team_new of AfterLocalStep)?
++  bool AsksStored(bool ok, bool exhausted, bool joined) const { return !active_ && !ok && exhausted && joined; }
++  Action AfterLocalStep(bool ok, bool exhausted, bool joined, bool stored_team_new, double now) {
++    if (ok) {
++      Leave(now);
++      return kTeam;
++    }
++    if (active_) return kPlain;
++    if (!exhausted || !joined || stored_team_new) return kPlanner;
++    Enter(now);
++    return kPlain;
++  }
++  // The global step with a joined teammate. team_new: one of the stored frontiers is new to the team. Returns
++  // true when the step has to choose on the robot's own map.
++  bool GlobalStep(bool team_new, double now) {
++    if (team_new) {
++      Leave(now);
++      return false;
++    }
++    Enter(now);
++    ++global_plain_steps_;
++    return true;
++  }
++  void PlainStepTaken() { ++plain_steps_; }
++  // The robot's position at time t; held = held at the meeting place.
++  void Tick(double x, double y, double z, double t, bool held) {
++    const double p[3] = {x, y, z};
++    if (ticked_ && t > last_t_ && active_ && !held) {
++      seconds_ += t - last_t_;
++      metres_ += std::sqrt((p[0] - last_[0]) * (p[0] - last_[0]) + (p[1] - last_[1]) * (p[1] - last_[1]) +
++                           (p[2] - last_[2]) * (p[2] - last_[2]));
++    }
++    for (int i = 0; i < 3; ++i) last_[i] = p[i];
++    last_t_ = t;
++    ticked_ = true;
++  }
++  bool active() const { return active_; }
++  int episodes() const { return episodes_; }
++  int ended() const { return ended_; }                    // episodes that ended by finding team-new space
++  int plain_steps() const { return plain_steps_; }
++  int global_plain_steps() const { return global_plain_steps_; }
++  double seconds() const { return seconds_; }
++  double metres() const { return metres_; }
++  double episode_seconds() const { return episode_s_; }   // of the episode that ended last
++  double episode_metres() const { return episode_m_; }
++
++ private:
++  void Enter(double now) {
++    if (active_) return;
++    active_ = true;
++    ++episodes_;
++    since_ = now;
++    from_m_ = metres_;
++  }
++  void Leave(double now) {
++    if (!active_) return;
++    active_ = false;
++    ++ended_;
++    episode_s_ = now - since_;
++    episode_m_ = metres_ - from_m_;
++  }
++  bool active_ = false, ticked_ = false;
++  int episodes_ = 0, ended_ = 0, plain_steps_ = 0, global_plain_steps_ = 0;
++  double seconds_ = 0, metres_ = 0, since_ = 0, from_m_ = 0, episode_s_ = 0, episode_m_ = 0;
++  double last_[3] = {0, 0, 0}, last_t_ = 0;
++};
++
++// The speed a robot announces for rule 2: the mean speed it has achieved on its own odometry since its first
++// motion, path length over elapsed time, stops included (a stall, a slow slope or the time to plan is part of how
++// fast this platform covers ground in this scene, which is what the division is about). A configured top speed
++// says what the vehicle may do, not what it does: a legged robot walks well below its limit, and a limit can be
++// set elsewhere than in the planner. One kind of stop is left out, time and path: the hold at the meeting place
++// (`held`), which is the team's waiting and not the platform's speed (it would make the robot that arrived first
++// look the slowest). "First motion" = the robot has left the cell of size `cell` it started in (the planner's own
++// map resolution; the wait for the start is not counted). Until `horizon` (one planner horizon) has been
++// travelled, the configured speed is announced. A cumulative mean needs no window; it follows a change slowly,
++// which fits a quantity that describes the platform in the scene. Path length is summed over the samples given
++// (chords).
++class AchievedSpeed {
++ public:
++  void Configure(double configured, double horizon, double cell) {
++    configured_ = configured;
++    horizon_ = horizon;
++    cell_ = cell;
++  }
++  // The robot's position at time t; held = the robot is held at the meeting place now.
++  void Add(double x, double y, double z, double t, bool held) {
++    const double p[3] = {x, y, z};
++    if (!started_ || t < last_t_) {   // the first sample, or the clock was set back: start again
++      started_ = true;
++      moved_ = false;
++      path_ = time_ = 0;
++      for (int i = 0; i < 3; ++i) start_[i] = p[i];
++    } else if (!moved_) {
++      moved_ = Distance(p, start_) > cell_;   // counted from this sample on
++    } else if (!held) {
++      path_ += Distance(p, last_);
++      time_ += t - last_t_;
++    }
++    for (int i = 0; i < 3; ++i) last_[i] = p[i];
++    last_t_ = t;
++  }
++  bool Measured() const { return path_ > 0 && path_ >= horizon_ && time_ > 0; }
++  double Value() const { return Measured() ? path_ / time_ : configured_; }
++  double Path() const { return path_; }
++  double Time() const { return time_; }
++
++ private:
++  static double Distance(const double* a, const double* b) {
++    return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
++  }
++  double configured_ = 0, horizon_ = 0, cell_ = 0;
++  bool started_ = false, moved_ = false;
++  double path_ = 0, time_ = 0, last_t_ = 0;
++  double start_[3] = {0, 0, 0}, last_[3] = {0, 0, 0};
++};
++
++// Bookkeeping of the division at the planner's global step: which stored frontiers are this robot's, which a
++// teammate's, and for how long a frontier has been a teammate's without being taken. If none of the reachable
++// frontiers is this robot's, the division is lifted for it ("helper") until a global step finds one again.
++class GlobalDivision {
++ public:
++  struct Counts {
++    int mine = 0, mates = 0;
++    bool helper = false;
++    double oldest_s = 0;   // longest time a frontier has been a teammate's
++    int aged = 0;          // frontiers that have been a teammate's for more than aged_after_s
++  };
++  // One reachable stored frontier of this global step.
++  void Add(int id, bool mine, double now) {
++    seen_.insert(id);
++    if (mine) {
++      ++counts_.mine;
++      since_.erase(id);
++      return;
++    }
++    ++counts_.mates;
++    if (since_.count(id) == 0) since_[id] = now;
++  }
++  Counts Finish(double now, double aged_after_s) {
++    for (auto it = since_.begin(); it != since_.end();) {   // a frontier that is no frontier any more
++      if (seen_.count(it->first) == 0) it = since_.erase(it); else ++it;
++    }
++    for (const auto& item : since_) {
++      const double age = now - item.second;
++      if (age > counts_.oldest_s) counts_.oldest_s = age;
++      if (age > aged_after_s) ++counts_.aged;
++    }
++    counts_.helper = counts_.mine == 0 && counts_.mates > 0;
++    const Counts out = counts_;
++    counts_ = Counts();
++    seen_.clear();
++    return out;
++  }
++
++ private:
++  Counts counts_;
++  std::unordered_set<int> seen_;
++  std::map<int, double> since_;
++};
++
++// ---- Region agreement (PlanningParams/coop_cbba, default false; skid_coop coop_node) ----------------------------
++// The node decides who steers and where (SKiD core coop/steer.hpp); the planner only obeys two topics:
++//   gbplanner/coop_target  a point on the way to this robot's region: while it is set (and fresh), every planning
++//                          step is a global step to the graph vertex nearest it, if the graph holds one clearly
++//                          (one planner step) closer to it than the robot is; else the normal local step. NaN: none.
++//   gbplanner/coop_assign  centres of the regions every robot holds (intensity 1: this robot's). Newly opened space
++//                          (rule 2's place) belongs to this robot when the nearest assigned centre is its own. The
++//                          distance is the straight line (asked per graph vertex; a way along the map would cost a
++//                          search per vertex). Empty: rule 2.
++struct AssignedRegion {
++  double x = 0, y = 0;
++  bool mine = false;
++};
++
++// 1: the nearest assigned region is this robot's, 0: a teammate's, -1: no assignment (rule 2 decides).
++inline int AssignedMine(double x, double y, const std::vector<AssignedRegion>& regions) {
++  int best = -1;
++  double bd = std::numeric_limits<double>::infinity();
++  for (const auto& r : regions) {
++    const double d = std::hypot(r.x - x, r.y - y);
++    if (d < bd) { bd = d; best = r.mine ? 1 : 0; }
++  }
++  return best;
++}
++
++struct CoopTarget {
++  bool set = false;
++  double x = 0, y = 0, stamp = -1.0;
++  // the node resends every second; older than max_age_s: the node is gone, the target no longer holds
++  bool Fresh(double now, double max_age_s = 5.0) const { return set && now - stamp <= max_age_s && now >= stamp - 1.0; }
++  // whether the step must be a global one: some place (vertex) is clearly closer to the target than the robot
++  template <class Places>
++  bool CloserPlace(double rx, double ry, const Places& places, double step_m) const {
++    const double own = std::hypot(x - rx, y - ry);
++    for (const auto& p : places)
++      if (std::hypot(p.first - x, p.second - y) < own - step_m) return true;
++    return false;
++  }
++};
++
++// Route gate (PlanningParams/coop_route_gate, default false): the forced step needs a graph vertex the robot can
++// reach whose straight distance to the target is at least one planner step (step_m) smaller than the robot's, and
++// among those the one with the shortest route + straight remainder, at most detour x the robot's own distance.
++// The straight gate (CoopTarget::CloserPlace) asks only for a closer vertex, reachable or not.
++struct RoutePlace {
++  int id = -1;
++  double x = 0, y = 0;
++  double route_m = std::numeric_limits<double>::infinity();   // graph distance from the robot; inf: unreachable
++};
++struct RouteChoice {
++  bool fire = false;
++  int id = -1;                       // the chosen vertex
++  double remaining_m = std::numeric_limits<double>::infinity(), route_m = std::numeric_limits<double>::infinity();
++  // for the log when it does not fire: the vertex nearest the target (any), how much closer it is than the robot
++  int nearest_id = -1;
++  double nearest_gain_m = -std::numeric_limits<double>::infinity(), nearest_route_m = std::numeric_limits<double>::infinity();
++  double own_m = 0;
++};
++inline RouteChoice ChooseByRoute(double rx, double ry, double tx, double ty, const std::vector<RoutePlace>& places,
++                                 double step_m, double detour) {
++  RouteChoice c;
++  c.own_m = std::hypot(tx - rx, ty - ry);
++  double best_total = std::numeric_limits<double>::infinity();
++  for (const auto& p : places) {
++    const double rem = std::hypot(p.x - tx, p.y - ty);
++    if (c.own_m - rem > c.nearest_gain_m) {
++      c.nearest_gain_m = c.own_m - rem;
++      c.nearest_id = p.id;
++      c.nearest_route_m = p.route_m;
++    }
++    if (!std::isfinite(p.route_m) || rem > c.own_m - step_m) continue;
++    const double total = p.route_m + rem;
++    if (total > detour * c.own_m || total >= best_total) continue;
++    best_total = total;
++    c.fire = true;
++    c.id = p.id;
++    c.remaining_m = rem;
++    c.route_m = p.route_m;
++  }
++  return c;
++}
++
++}  // namespace coop_team
++
++#endif  // GBPLANNER_COOP_TEAM_H_
+diff --git a/gbplanner/include/gbplanner/reliable_subscribe.h b/gbplanner/include/gbplanner/reliable_subscribe.h
+new file mode 100644
+index 0000000..9d6dbe4
+--- /dev/null
++++ b/gbplanner/include/gbplanner/reliable_subscribe.h
+@@ -0,0 +1,32 @@
++// Subscriptions of the RSSI guidance and the cooperative stage, ROS 2 only. ros1_compat's NodeHandle::subscribe is best
++// effort and volatile: a map increment could be dropped, and the last message of a latched topic would be missed. These
++// are what ROS 1 gives: reliable with the queue as depth, and for a topic its publisher latches, transient_local too (it
++// connects to transient_local publishers only; exploration/ros2/QOS.md of SKiD-SLAM lists the topics).
++// The callbacks run in the node's default group, as all others: never in the middle of a planning iteration.
++#pragma once
++
++#include <cstdint>
++#include <string>
++
++#include <rclcpp/rclcpp.hpp>
++#include <ros1_compat/node_handle.h>
++
++namespace reliable {
++
++template <typename M, typename C>
++ros::Subscriber Make(const std::string& topic, const rclcpp::QoS& qos, void (C::*callback)(const M&), C* object) {
++  return ros::Subscriber(ros1_compat::node()->create_subscription<M>(
++      topic, qos, [object, callback](typename M::ConstSharedPtr m) { (object->*callback)(*m); }));
++}
++
++template <typename M, typename C>
++ros::Subscriber Subscribe(const std::string& topic, uint32_t queue, void (C::*callback)(const M&), C* object) {
++  return Make(topic, rclcpp::QoS(queue), callback, object);
++}
++
++template <typename M, typename C>
++ros::Subscriber SubscribeLatched(const std::string& topic, uint32_t queue, void (C::*callback)(const M&), C* object) {
++  return Make(topic, rclcpp::QoS(queue).transient_local(), callback, object);
++}
++
++}  // namespace reliable
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 826b184..58d4920 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -11,6 +11,8 @@
+ #include <eigen3/Eigen/Dense>
+ #include <geometry_msgs/msg/point_stamped.hpp>
+ #include <geometry_msgs/msg/polygon.hpp>
++#include <geometry_msgs/msg/vector3_stamped.hpp>
++#include <std_msgs/msg/string.hpp>
+ #include <geometry_msgs/msg/polygon_stamped.hpp>
+ #include <kdtree/kdtree.h>
+ #include <pcl/common/distances.h>
+@@ -25,6 +27,10 @@
+ #include <ros1_compat/tf_listener.h>
+ #include <geometry_msgs/msg/point_stamped.hpp>
+ #include <sensor_msgs/msg/point_cloud2.hpp>
++#include <geometry_msgs/msg/transform_stamped.hpp>
++#include <nav_msgs/msg/odometry.hpp>
++#include <std_msgs/msg/bool.hpp>
++#include <mutex>
+ #include <std_msgs/msg/bool.hpp>
+ #include <std_msgs/msg/float32_multi_array.hpp>
+ #include <std_srvs/srv/trigger.hpp>
+@@ -36,6 +42,9 @@
+ 
+ #include "adaptive_obb/adaptive_obb.h"
+ #include "gbplanner/gbplanner_rviz.h"
++#include "gbplanner/rssi_guidance.h"
++#include "gbplanner/coop_team.h"
++#include "gbplanner/turn_cost.h"
+ #include "planner_common/geofence_manager.h"
+ #include "planner_common/graph.h"
+ #include "planner_common/graph_base.h"
+@@ -462,6 +471,191 @@ class Rrg {
+   // CUTE: raise the vertex confidence from the confidence layer; false if the layer has no value there.
+   bool cuteUpdateVertexConfidence(std::shared_ptr<GraphManager> graph_manager, Vertex* v);
+ 
++  // RSSI guidance (enabled by PlanningParams/rssi_enable; false = planner unchanged). See rssi_guidance.h.
++  void rssiCueCallback(const geometry_msgs::msg::Vector3Stamped& msg);
++  // One candidate of the local step: the part of a root-to-leaf path that one planning step hands out.
++  rssi_guidance::Candidate rssiCandidate(int id, double gain, const std::vector<Eigen::Vector3d>& path,
++                                         bool frontier) const;
++  // Target (rssi_target_topic): an estimate of the transmitter's position made outside the planner from the
++  // robot's own samples (x, y; z = its spread in metres). While it is fresh, the local step measures progress
++  // toward it instead of along the instantaneous cue (except in the strong-signal regime, where the cue leads
++  // the last metres; and only while the estimate is certain: radius <= half the distance to it), the global step
++  // ranks its frontiers by the estimated route through the frontier to the target region
++  // (gain x exp(-0.01 * max(0, distance frontier-target - radius)): the planner's own distance penalty, so a
++  // wide estimate changes nothing), offers the reachable graph vertex nearest to a certain estimate as one more
++  // candidate of that ranking (a go-to when no frontier leads closer), and when the robot has not come
++  // rssi_target_progress_m (traverse_length_max) closer for rssi_target_patience_s (8 steps at v_max), the
++  // global step is run if the graph knows a place clearly closer. Where no path reaches a frontier, the
++  // guide-only choice is the route through the local graph to its vertex nearest to the estimate.
++  void rssiTargetCallback(const geometry_msgs::msg::PointStamped& msg);
++  // Start of a local step: the cue this step uses and the progress watchdog.
++  void rssiPrepare();
++  bool rssiTargetFresh(double now) const {
++    return rssi_target_set_ && now - rssi_target_stamp_ <= 30.0 && now >= rssi_target_stamp_ - 1.0;
++  }
++  ros::Subscriber rssi_target_sub_;
++  rssi_guidance::Cue rssi_guide_;      // the cue of this step: rssi_cue_ or the bearing to the target
++  bool rssi_target_set_ = false, rssi_force_global_ = false, rssi_forced_now_ = false;
++  double rssi_target_x_ = 0, rssi_target_y_ = 0, rssi_target_spread_ = 0, rssi_target_stamp_ = 0;
++  double rssi_target_best_ = -1, rssi_target_progress_stamp_ = 0;
++  double rssi_target_progress_m_ = -1.0, rssi_target_patience_s_ = -1.0;
++  bool rssiTargetCertain() const {
++    return rssi_target_spread_ <= 0.5 * std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++  }
++  void rssiAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
++  int rssi_forced_globals_ = 0;
++  // The reachable vertex of the local graph nearest to the target, if clearly closer than the robot and not on
++  // the robot's recent track.
++  const Vertex* rssiNearestGraphVertex(double now);
++  // The robot's own track (from the odometry), for the no-way-back rule.
++  void rssiTrailUpdate(const StateVec& state);
++
++  // Cooperative stage (PlanningParams/coop_enable; false = planner unchanged). See coop_team.h.
++  //   out: gbplanner/coop/known   the cells of this robot's map that have become known (PointCloud2 of cell
++  //                               centres in the robot's frame, |intensity| = cell size, intensity < 0: the map
++  //                               has a surface in the cell; a cell is sent again when a surface is found in
++  //                               it later), every coop_period_s
++  //        gbplanner/coop/self    pose and speed (Odometry: twist.linear.x; PlanningParams/coop_speed:
++  //                               "achieved" (default) = coop_team::AchievedSpeed, "configured" = v_max)
++  //        gbplanner/coop/status  counters (String, JSON)
++  //   in:  gbplanner/coop/mate_frame  TransformStamped: header.frame_id = a joined teammate's frame,
++  //                                   transform = teammate's frame <- this robot's frame
++  //        gbplanner/coop/team_known  a teammate's known cells as it sent them (header.frame_id = its frame)
++  //        gbplanner/coop/mate        a teammate's pose in THIS robot's frame (child_frame_id = its frame) and
++  //                                   the speed it announces (twist.linear.x)
++  //        rf_arrival_hold            (robot namespace) the arrival judge's hold: left out of the achieved speed
++  void coopTimerCallback(const ros::TimerEvent& event);
++  void coopFrameCallback(const geometry_msgs::msg::TransformStamped& msg);
++  void coopKnownCallback(const sensor_msgs::msg::PointCloud2& msg);
++  void coopMateCallback(const nav_msgs::msg::Odometry& msg);
++  void coopHoldCallback(const std_msgs::msg::Bool& msg);
++  // Rule 1 on the samples of the gain rays, in the order the map gives them (coop_team::RayGate): false for an
++  // unknown sample that is not gain (a joined teammate knows it, or it lies behind a teammate's surface).
++  bool coopRayCounts(const Eigen::Vector3d& origin, const Eigen::Vector3d& voxel, bool unknown, bool team);
++  // The same for the gain function that tests voxel by voxel (unknown voxels only).
++  bool coopVoxelCounts(const Eigen::Vector3d& origin, const Eigen::Vector3d& voxel);
++  // Lexicographic gain: first what is new to the team (rules 1 and 2); the plain gain on the robot's own map
++  // only for a planning step that finds none of that within the robot's reach (local graph, then the stored
++  // frontiers). evaluateGraph() makes that choice around the planner's own evaluation, coopEvaluateGraph().
++  GraphStatus coopEvaluateGraph();
++  bool coopTeamFrontierStored();                   // is a stored frontier new to the team?
++  void coopFallbackEvent(bool was, const char* why);   // report a change of the fallback state
++  double coopFrontierFactor(const Vertex* frontier);
++  // Rule 2: false for a place a joined teammate reaches sooner (always true while this robot helps).
++  bool coopMine(const StateVec& state);
++  // Region agreement (PlanningParams/coop_cbba; off: none of this runs). See coop_team.h, CoopTarget.
++  void coopTargetCallback(const geometry_msgs::msg::PointStamped& msg);
++  void coopAssignCallback(const sensor_msgs::msg::PointCloud2& msg);
++  bool coopTargetPending();
++  void coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
++  bool coop_cbba_ = false;
++  bool coop_forced_now_ = false;       // this global step goes to the coop target's vertex
++  bool coop_route_gate_ = false;       // PlanningParams/coop_route_gate: route length instead of straight line
++  double coop_route_detour_ = 2.0;     // route + remainder at most this x the robot's straight distance
++  double coop_skip_logged_ = -1e9;     // last "coop_target_skip" line (sim s)
++  int coop_target_vertex_ = -1, coop_target_steps_ = 0;
++  coop_team::CoopTarget coop_target_;
++  std::vector<coop_team::AssignedRegion> coop_assign_;
++  ros::Subscriber coop_target_sub_, coop_assign_sub_;
++  // Global step: which of the reachable stored frontiers are this robot's; none = this robot helps.
++  void coopBeginGlobal(const std::vector<Vertex*>& frontiers);
++  bool coop_enable_ = false;
++  double coop_cell_ = -1.0;            // cell of the exchanged known volume; < 0: exp_gain_voxel_size
++  double coop_period_s_ = 2.0;         // period of the own announcements
++  double coop_pose_timeout_s_ = -1.0;  // a teammate not heard for this long takes nothing; < 0: 5 periods
++  double coop_range_ = 0.0;            // largest range of the exploration sensors
++  bool coop_helper_ = false;           // none of the reachable frontiers is this robot's: division lifted
++  bool coop_speed_achieved_ = true;    // announce the achieved speed (false: the configured v_max)
++  // Logging only (event "round"): where the unknown voxels lie that a gain computation of the local graph
++  // counted, seen from its vertex: above its horizon (more than 2.5 deg up), below it (more than 2.5 deg down),
++  // level; and `low`: more than the robot's height and one cell under the vertex (under level ground).
++  struct CoopRoundGain {
++    double x, y, z;
++    int up, level, down, low;
++  };
++  std::vector<CoopRoundGain> coop_round_gains_;
++  // Turn cost of a local path (turn_cost.h): heading mode (aerial: free; ground: reversible while the robot's
++  // pathFollower/twoWayDrive is true, else face), achieved travel speed and in-place turn rate
++  // (PlanningParams/turn_cost_speed, turn_cost_yaw_rate).
++  turn_cost::HeadingMode turn_mode_ = turn_cost::HeadingMode::kFace;
++  double turn_speed_ = 0.0, turn_rate_ = 0.0;
++  // Logging only (event "round"): why samples of the last local graph were rejected.
++  struct CoopSampleStats {
++    int calls = 0, found = 0, outside = 0, cute_visits = 0, cute_travel = 0, geofence = 0, no_ground = 0,
++        box_not_free = 0;
++    int expand_ok = 0, expand_kdtree = 0, expand_collision = 0, expand_short = 0, expand_geofence = 0;
++  } coop_sample_stats_;
++  coop_team::AchievedSpeed coop_speed_;
++  double coop_speed_now_ = 0.0;        // the speed announced last, also this robot's own in rule 2
++  bool coop_held_ = false;             // newest rf_arrival_hold
++  coop_team::Team coop_team_;
++  coop_team::KnownSet coop_own_;           // cells announced
++  coop_team::KnownSet coop_own_surface_;   // of them announced with a surface
++  coop_team::KnownSet coop_own_final_;     // cells that need no further look (a surface, or every voxel known)
++  coop_team::RayGate coop_gate_;
++  // Which gain the gain functions count: 0 = by function (the functions of the local graph: what is new to the
++  // team; the re-check of the stored frontiers: the robot's own map, so that the global graph keeps its
++  // frontiers as the planner has them), 1 = new to the team, 2 = the robot's own map (rules 1 and 2 off).
++  int coop_gain_mode_ = 0;
++  coop_team::Fallback coop_fallback_;      // the fallback state: no team-new space within reach
++  bool coop_global_plain_ = false;         // this global step chooses on the own map
++  bool coop_tier_on_ = false;              // this global step: only the frontiers in coop_tier_ are candidates
++  std::unordered_map<int, double> coop_tier_;   // this global step: stored frontiers new to the team, their gain
++  double coop_announce_ms_ = 0.0;
++  coop_team::GlobalDivision coop_division_;
++  std::mutex coop_mutex_;
++  long long coop_voxels_skipped_ = 0, coop_vertices_skipped_ = 0;
++  int coop_global_steps_ = 0, coop_helper_steps_ = 0;
++  ros::Subscriber coop_frame_sub_, coop_known_sub_, coop_mate_sub_, coop_hold_sub_;
++  ros::Publisher coop_known_pub_, coop_self_pub_, coop_status_pub_;
++  ros::Timer coop_timer_;
++  // Whole-team rendezvous (PlanningParams/rssi_whole_team; false = planner unchanged). The inlet keeps guiding this
++  // robot toward the anchor after its join while its own merge does not hold every teammate; it says so on
++  // rssi_whole_team_topic (/<robot>/rssi_post_join_guidance, latched Bool). Meanwhile, in the local step:
++  //   - a vertex on the anchor side (closer to the fresh anchor estimate than the robot; without one, ahead along
++  //     the fresh cue) is exempt from coop rules 1 and 2 (coopAnchorExempt), elsewhere they apply as usual;
++  //   - a candidate that leads toward the anchor stays eligible for the RSSI term (rssi_guidance::Toward);
++  //   - when no candidate leads toward the anchor (the RSSI choice is off or its path does not advance), the robot
++  //     goes to the reachable local-graph vertex nearest to its own anchor estimate, else the global step is run
++  //     toward it when the global graph knows a place clearly closer.
++  void rssiWholeTeamCallback(const std_msgs::msg::Bool& msg);
++  bool rssiWholeTeamActive() const {
++    return rssi_whole_team_ && rssi_whole_team_on_ && rssi_enable_ && coop_enable_;
++  }
++  bool coopAnchorExempt(const StateVec& state);
++  bool rssi_whole_team_ = false;       // the option
++  bool rssi_whole_team_on_ = false;    // newest rssi_post_join_guidance
++  bool coop_anchor_scope_ = false;     // inside the local step's team evaluation (the exemption applies only there)
++  int rssi_whole_team_gain_exempt_ = 0, rssi_whole_team_mine_exempt_ = 0;   // this step, for the status line
++  ros::Subscriber rssi_whole_team_sub_;
++  // Path length one planning step hands out: traverse_length_max, shorter during the strong-signal ascent.
++  double rssiTraverseLimit() const {
++    return rssi_step_limit_ > 0 ? std::min(rssi_step_limit_, planning_params_.traverse_length_max)
++                                : planning_params_.traverse_length_max;
++  }
++  // Local step: mixes the path gains with the cue. True if it set best_gain / best_path_id.
++  bool rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates, double& best_gain,
++                      int& best_path_id);
++  // Global step: factor on the gain of a frontier to re-position to.
++  double rssiFrontierFactor(const Vertex* frontier) const;
++  bool rssi_enable_ = false;
++  double rssi_weight_max_ = 0.85;      // largest weight of the RSSI term in the local mix (TARE: 0.85)
++  double rssi_validity_s_ = 10.0;      // the cue's weight decays linearly to zero over this age (TARE: 10 s)
++  double rssi_frontier_lambda_ = 0.5;  // frontier gain x (1 + lambda * signal * cosine) (TARE: 0.5)
++  double rssi_ascent_signal_ = 0.3;    // strong-signal ascent from this signal on (> 1: never)
++  // Lengths and times follow the robot's own planner parameters when left at -1 (resolved in loadParams):
++  double rssi_ascent_step_m_ = -1.0;   // path length handed out per step during the ascent (traverse_length_max / 3)
++  double rssi_revisit_radius_ = -1.0;  // no RSSI credit for a path ending this close to the recent track
++                                       // (traverse_length_max / 2; 0: off)
++  double rssi_revisit_window_s_ = -1.0;  // (20 * traverse_length_max / v_max)
++  double rssi_step_limit_ = 0.0;       // 0: traverse_length_max
++  std::deque<rssi_guidance::TrailPoint> rssi_trail_;
++  bool rssi_stall_check_ = false;  // a back-and-forth under the cue without a frontier counts as low gain
++  int rssi_stall_drops_ = 0;
++  rssi_guidance::Cue rssi_cue_;
++  ros::Subscriber rssi_cue_sub_;
++  ros::Publisher rssi_status_pub_;
++
+   ros::Subscriber traversability_map_sub_;
+   grid_map::GridMap traversability_map_;
+   grid_map::GridMap* traversability_map_ptr_ = nullptr;
+diff --git a/gbplanner/include/gbplanner/rssi_guidance.h b/gbplanner/include/gbplanner/rssi_guidance.h
+new file mode 100644
+index 0000000..3bff798
+--- /dev/null
++++ b/gbplanner/include/gbplanner/rssi_guidance.h
+@@ -0,0 +1,281 @@
++#pragma once
++
++// RSSI guidance of the exploration planner (PlanningParams/rssi_enable; false = planner unchanged).
++//
++// The planner receives a receiver-local cue: a horizontal direction in which the received signal strength
++// grows, its confidence in [0, 1], the time of the RF measurement behind it and a progress reference [m].
++// It never receives the position of the transmitter. The cue enters two decisions of the planner:
++//
++//   local step (Rrg::evaluateGraph): every candidate path i has the planner's own gain G_i (volumetric gain,
++//   path length and direction penalties and, with CUTE, the confidence gain). With the cue,
++//       score_i = (1 - q) * G_i / max_j G_j  +  q * (1 - C_i)
++//       C_i     = RssiCost(path_i)       in [0, 1], 0.5 = no progress along the cue, 0 = full progress
++//       q       = weight_max * signal * max_j UphillSupport(path_j),   signal = age decay * confidence
++//   and the path of the best score is taken. q is one value per planning cycle. Without a fresh cue, or when
++//   no candidate advances along it, q = 0 and the choice is the planner's own.
++//   The cue ranks exploration candidates only: while any path reaches a frontier (the planner's own flag),
++//   only such paths are scored, so the cue cannot send the robot back into mapped space (TARE likewise mixes
++//   only unvisited viewpoints that still cover something). When no path reaches a frontier (everything in
++//   sensor range is mapped, as close to the transmitter), the path that advances most along the cue is chosen.
++//
++//   The cue does not pull the robot back where it has just been: a path that ends within revisit_radius of the
++//   robot's own track of the last revisit_window seconds gets no RSSI credit (cost 0.5, no support), so in a
++//   dead end of the signal the planner's gain decides. TARE: TargetMemory::RecentlyOccupied (0.75 m, 30 s for
++//   its 1.5 m steps; here 3 m, 120 s for the planner's 6 m steps).
++//   Strong signal (ascent): once the cue's progress reference is below 3 m (the RSSI node shrinks it within
++//   10 dB of the touch level; TARE's support and cost then credit short advances fully) and
++//   signal >= ascent_signal, the paths are ranked by progress along the cue alone, whether they reach a
++//   frontier or the track or not, and the planner hands out only ascent_step metres before it plans again
++//   with a fresh cue: the last metres are a climb of the signal, not exploration.
++//
++//   whole-team rendezvous (PlanningParams/rssi_whole_team, default false = all of the above unchanged): while the
++//   RSSI inlet keeps guiding a robot after its join because its own merge does not yet hold the whole team
++//   (/<robot>/rssi_post_join_guidance), a candidate that leads toward the anchor (Toward) is eligible even without
++//   gain on a frontier, and the planner exempts the anchor side from the cooperative rules (Rrg::coopAnchorExempt).
++//   When no candidate leads toward the anchor, the planner drives to the robot's own anchor estimate over its
++//   graph (known free space) instead of taking its own choice away from it.
++//
++//   global step (choice of the frontier to re-position to): gain_f *= 1 + lambda * signal * cos(angle between
++//   the cue and the direction to frontier f).
++//
++// This is the mix of TARE's RSSI guidance, so that the planners are guided alike: Metrics, UphillSupport,
++// RssiCost and the weight are tare_planner's local_coverage_planner/gradient_path_scoring.h
++// (cost = (1 - q) * tare + q * rf with q = 0.85 * signal * support), the frontier factor and the age decay
++// are rssi_viewpoint_scoring.h (score = marginal * (1 + lambda * decay * cosine), decay over 10 s).
++// ROS-free; tested by test/test_rssi_guidance.cpp.
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <deque>
++#include <vector>
++
++namespace rssi_guidance {
++
++using Point = std::array<double, 3>;
++
++struct Cue {
++  bool valid = false;
++  double gx = 0, gy = 0;            // unit direction of growing signal, planner frame
++  double confidence = 0;            // [0, 1]
++  double stamp = 0;                 // time of the RF measurement [s]
++  double progress_reference = 3.;   // advance along the cue that counts as full progress [m]
++};
++
++// Wire format (geometry_msgs/Vector3Stamped): (x, y) = direction scaled by the confidence, z = progress
++// reference [m], header.stamp = time of the RF measurement.
++inline Cue MakeCue(double vx, double vy, double progress_reference, double stamp) {
++  Cue cue;
++  const double norm = std::hypot(vx, vy);
++  if (!std::isfinite(norm) || norm <= 1e-6 || !std::isfinite(stamp) || stamp <= 0) return cue;
++  cue.gx = vx / norm;
++  cue.gy = vy / norm;
++  cue.confidence = std::min(1., norm);
++  cue.stamp = stamp;
++  if (std::isfinite(progress_reference) && progress_reference >= .5 && progress_reference <= 3.)
++    cue.progress_reference = progress_reference;
++  cue.valid = true;
++  return cue;
++}
++
++inline double AgeDecay(const Cue& cue, double now, double validity_s) {
++  if (!cue.valid || !std::isfinite(now) || !(validity_s > 0) || now < cue.stamp - 1.) return 0.;
++  return std::max(0., std::min(1., 1. - (now - cue.stamp) / validity_s));
++}
++
++inline double Signal(const Cue& cue, double now, double validity_s) {
++  return AgeDecay(cue, now, validity_s) * cue.confidence;
++}
++
++// The first max_length metres of a path: what the planner hands out for execution in one step.
++inline std::vector<Point> Prefix(const std::vector<Point>& path, double max_length) {
++  std::vector<Point> out;
++  double length = 0;
++  for (std::size_t i = 0; i < path.size(); ++i) {
++    if (i == 0) { out.push_back(path[0]); continue; }
++    const double dx = path[i][0] - path[i-1][0], dy = path[i][1] - path[i-1][1], dz = path[i][2] - path[i-1][2];
++    const double ds = std::sqrt(dx * dx + dy * dy + dz * dz);
++    if (!std::isfinite(ds)) return {};
++    if (length + ds >= max_length && ds > 1e-9) {
++      const double t = std::max(0., (max_length - length) / ds);
++      out.push_back({path[i-1][0] + t * dx, path[i-1][1] + t * dy, path[i-1][2] + t * dz});
++      return out;
++    }
++    length += ds;
++    out.push_back(path[i]);
++  }
++  return out;
++}
++
++struct Metrics {
++  bool valid = false;
++  double length = 0, planar_length = 0, prefix_cosine = 0, mean_cosine = 0, net_projection = 0;
++};
++
++// tare_planner gradient_path::Evaluate.
++inline Metrics Evaluate(const std::vector<Point>& path, double gx, double gy) {
++  constexpr double kPrefixLength = 0.75;
++  Metrics m;
++  const double norm = std::hypot(gx, gy);
++  if (!std::isfinite(norm) || norm <= 1e-12 || path.size() < 2) return m;
++  gx /= norm; gy /= norm;
++  double prefix_length = 0, prefix_projection = 0;
++  for (const auto& p : path) for (double x : p) if (!std::isfinite(x)) return Metrics{};
++  for (std::size_t i = 1; i < path.size(); ++i) {
++    const double dx = path[i][0] - path[i-1][0], dy = path[i][1] - path[i-1][1];
++    const double dz = path[i][2] - path[i-1][2], ds = std::hypot(dx, dy);
++    m.length += std::hypot(ds, dz);
++    if (ds <= 1e-12) continue;
++    const double projection = gx * dx + gy * dy;
++    const double cosine = std::max(-1., std::min(1., projection / ds));
++    const double prefix_ds = std::max(0., std::min(ds, kPrefixLength - prefix_length));
++    prefix_length += prefix_ds; prefix_projection += prefix_ds * cosine;
++    m.planar_length += ds; m.net_projection += projection;
++  }
++  if (!std::isfinite(m.length) || m.planar_length <= 1e-12 || prefix_length <= 1e-12) return Metrics{};
++  m.mean_cosine = m.net_projection / m.planar_length;
++  m.prefix_cosine = prefix_projection / prefix_length;
++  m.valid = true;
++  return m;
++}
++
++// tare_planner gradient_path::UphillSupport: 1 for a straight advance of progress_reference along the cue.
++inline double UphillSupport(const Metrics& m, double progress_reference) {
++  if (!m.valid || m.length > 8.) return 0.;
++  auto unit = [](double x) { return std::max(0., std::min(1., x)); };
++  return unit(m.net_projection / progress_reference) * unit(m.mean_cosine) * (.5 + .5 * unit(m.prefix_cosine));
++}
++
++// tare_planner gradient_path::RssiCost: in [0, 1], smaller is better.
++inline double RssiCost(const Metrics& m, double progress_reference) {
++  if (!m.valid) return .5;
++  const double advance = m.net_projection / std::max(progress_reference, m.length);
++  return .5 * (1. - std::max(-1., std::min(1., advance)));
++}
++
++// tare_planner gradient_path::RssiWeight (weight_max 0.85).
++inline double Weight(double signal, double support, double weight_max) {
++  return std::max(0., std::min(1., weight_max)) * std::max(0., std::min(1., signal)) *
++         std::max(0., std::min(1., support));
++}
++
++struct TrailPoint { double x, y, stamp; };
++
++// True if (x, y) lies within radius of the track of the last window seconds, not counting the part of the
++// track around the robot's present position (cx, cy): every short path ends near that.
++inline bool OnTrail(double x, double y, double cx, double cy, const std::deque<TrailPoint>& trail, double now,
++                    double window, double radius) {
++  if (!(radius > 0)) return false;
++  for (const auto& p : trail) {
++    if (now - p.stamp > window || std::hypot(p.x - cx, p.y - cy) < 2. * radius) continue;
++    if (std::hypot(p.x - x, p.y - y) < radius) return true;
++  }
++  return false;
++}
++
++struct Candidate {
++  int id = -1;
++  double gain = 0;     // the planner's own path gain, >= 0
++  Metrics metrics;     // of the executed prefix
++  bool frontier = false;  // the path reaches a frontier vertex (the planner's flag)
++  double dx = 0, dy = 0;  // planar displacement of the executed prefix
++  bool revisit = false;   // the prefix ends on the robot's recent track
++  bool toward = false;    // whole-team rendezvous only: the prefix leads toward the anchor (Toward below)
++};
++
++// Whole-team rendezvous (PlanningParams/rssi_whole_team): a prefix "leads toward the anchor" when it advances along
++// the guide (net advance > 0 and mean cosine > 0, TARE's UphillSupport > 0) and does not end on the robot's recent
++// track. Such a candidate stays eligible for the RSSI term even where the cooperative rules left it no gain.
++inline bool Toward(const Metrics& m, bool revisit, double progress_reference) {
++  return m.valid && !revisit && UphillSupport(m, progress_reference) > 0;
++}
++
++struct Selection {
++  bool active = false;   // true: take `id` with `score`; false: keep the planner's own choice
++  int id = -1, native_id = -1;
++  int eligible = 0;      // candidates the cue ranked
++  double score = 0, q = 0, signal = 0, support = 0, cost = .5;
++  bool changed = false;  // the cue chose another path than the planner's own best
++  bool rescued = false;  // no candidate reached a frontier: the path was chosen by the cue alone
++  bool ascent = false;   // strong signal: ranked by progress along the cue alone
++  int revisits = 0;      // candidates without RSSI credit because they end on the recent track
++  double sel_dx = 0, sel_dy = 0, nat_dx = 0, nat_dy = 0;  // displacement of the chosen and of the planner's own path
++  int toward_overrides = 0;  // keep_toward: candidates eligible only because they lead toward the anchor
++};
++
++inline Selection Select(const std::vector<Candidate>& candidates, double signal, double progress_reference,
++                        double weight_max, double ascent_signal = 2., bool keep_toward = false) {
++  Selection s;
++  s.signal = std::isfinite(signal) ? std::max(0., std::min(1., signal)) : 0.;
++  auto finish = [&s, &candidates]() {
++    for (const auto& c : candidates) {
++      if (c.id == s.id) { s.sel_dx = c.dx; s.sel_dy = c.dy; }
++      if (c.id == s.native_id) { s.nat_dx = c.dx; s.nat_dy = c.dy; }
++    }
++    return s;
++  };
++  if (s.signal > 0 && s.signal >= ascent_signal && progress_reference < 3.) {
++    double gain_best = 0, cost_best = .5;
++    for (const auto& c : candidates) {
++      if (c.gain > gain_best) { gain_best = c.gain; s.native_id = c.id; }
++      const double cost = RssiCost(c.metrics, progress_reference);
++      if (cost < cost_best) { cost_best = cost; s.id = c.id; }
++      s.support = std::max(s.support, UphillSupport(c.metrics, progress_reference));
++    }
++    if (s.id >= 0) {
++      s.eligible = static_cast<int>(candidates.size());
++      s.active = s.ascent = true;
++      s.q = 1.; s.cost = cost_best; s.score = 1. - cost_best;
++      s.changed = s.id != s.native_id;
++      return finish();
++    }
++    s.native_id = -1; s.support = 0;   // nothing advances along the cue: the ordinary mix decides
++  }
++  double native_max = 0, gain_max = 0;
++  bool any_frontier = false;
++  for (const auto& c : candidates) {
++    if (c.gain > native_max) { native_max = c.gain; s.native_id = c.id; }   // the planner's rule: first strict maximum
++    any_frontier = any_frontier || (c.frontier && c.gain > 0);
++  }
++  // keep_toward (whole-team rendezvous): a candidate that leads toward the anchor is eligible as well, whether or
++  // not the gain left to it reaches a frontier (the cooperative rules give no gain where a teammate has mapped).
++  auto eligible = [any_frontier, keep_toward](const Candidate& c) {
++    return !any_frontier || (c.frontier && c.gain > 0) || (keep_toward && c.toward);
++  };
++  for (const auto& c : candidates) {
++    if (!eligible(c)) continue;
++    ++s.eligible;
++    if (keep_toward && c.toward && any_frontier && !(c.frontier && c.gain > 0)) ++s.toward_overrides;
++    gain_max = std::max(gain_max, c.gain);
++    if (c.revisit) { ++s.revisits; continue; }
++    s.support = std::max(s.support, UphillSupport(c.metrics, progress_reference));
++  }
++  s.q = Weight(s.signal, s.support, weight_max);
++  if (!(s.q > 0)) return finish();
++  double best = -1;
++  for (const auto& c : candidates) {
++    if (!eligible(c)) continue;
++    // Gain that reaches no frontier is what the planner itself calls a low-gain round: it does not count.
++    const double native = any_frontier && gain_max > 0 ? std::max(0., c.gain) / gain_max : 0.;
++    const double cost = c.revisit ? .5 : RssiCost(c.metrics, progress_reference);
++    const double score = (1. - s.q) * native + s.q * (1. - cost);
++    if (score > best) { best = score; s.id = c.id; s.cost = cost; }
++  }
++  // Without a frontier only a path that advances along the cue is worth driving.
++  if (s.id < 0 || (!any_frontier && !(s.cost < .5))) { s.id = -1; return finish(); }
++  s.active = true;
++  s.score = best;
++  s.changed = s.id != s.native_id;
++  s.rescued = !any_frontier;
++  return finish();
++}
++
++// tare_planner rssi_viewpoint::Score with the direction to a far target instead of a path.
++inline double FrontierFactor(double dx, double dy, const Cue& cue, double signal, double lambda) {
++  const double distance = std::hypot(dx, dy);
++  if (!cue.valid || !(signal > 0) || !std::isfinite(distance) || distance <= 1e-6) return 1.;
++  const double cosine = std::max(-1., std::min(1., (cue.gx * dx + cue.gy * dy) / distance));
++  return 1. + std::max(0., std::min(1., lambda)) * std::min(1., signal) * cosine;
++}
++
++}  // namespace rssi_guidance
+diff --git a/gbplanner/include/gbplanner/turn_cost.h b/gbplanner/include/gbplanner/turn_cost.h
+new file mode 100644
+index 0000000..25e0ab7
+--- /dev/null
++++ b/gbplanner/include/gbplanner/turn_cost.h
+@@ -0,0 +1,85 @@
++// Turn cost of a local path (ROS-free): the time a robot needs to turn toward the start of a path, next to the time
++// it needs to travel it.
++//
++//   travel time T = L / v + theta / w
++//   factor       = (L / v) / T          (1 without a turn; the path gain is multiplied by it)
++//
++// L      path length, m
++// v      the robot's achieved travel speed, m/s (GT, while moving)
++// w      the robot's achieved in-place turn rate, rad/s (GT)
++// theta  the turn before the path, rad: the angle between the robot's heading and the direction to the first path
++//        point at least kLeadM along the path (the first vertex can lie a few cm from the root)
++//
++// The factor is the share of the path's time spent travelling, so it needs no weight of its own. It scales every
++// candidate, never makes a positive gain zero, and leaves a robot that need not face its goal unchanged:
++//   kFace        turns to face the path (a forward-only LiDAR, e.g. ANYmal C with the Avia; pathFollower twoWayDrive
++//                false): theta as above, in [0, pi]
++//   kReversible  drives backward as well (pathFollower twoWayDrive true, e.g. Scout): min(theta, pi - theta)
++//   kFree        heading-free (the aerial robot: its flight backend chooses the heading, its LiDARs see all round):
++//                no turn, factor 1
++#ifndef GBPLANNER_TURN_COST_H_
++#define GBPLANNER_TURN_COST_H_
++
++#include <algorithm>
++#include <cmath>
++#include <string>
++#include <vector>
++
++namespace turn_cost {
++
++enum class HeadingMode { kFace, kReversible, kFree };
++
++constexpr double kLeadM = 0.3;      // the start direction is taken this far along the path
++constexpr double kMinLengthM = 0.05;  // a shorter path counts as this long (no division by zero, factor > 0)
++
++inline const char* Name(HeadingMode m) {
++  return m == HeadingMode::kFace ? "face" : (m == HeadingMode::kReversible ? "reversible" : "free");
++}
++
++inline double WrapAngle(double a) {
++  a = std::fmod(a + M_PI, 2 * M_PI);
++  if (a < 0) a += 2 * M_PI;
++  return a - M_PI;
++}
++
++// The planar direction from the path's first point to its point kLeadM along it (interpolated; the last point when
++// the path is shorter). False when the path has no planar extent.
++template <typename Point>
++bool StartDirection(const std::vector<Point>& path, double* dx, double* dy, double lead_m = kLeadM) {
++  if (path.size() < 2) return false;
++  const double x0 = path[0][0], y0 = path[0][1];
++  double walked = 0;
++  for (std::size_t i = 1; i < path.size(); ++i) {
++    const double ax = path[i - 1][0], ay = path[i - 1][1];
++    const double bx = path[i][0], by = path[i][1];
++    const double seg = std::hypot(bx - ax, by - ay);
++    if (walked + seg >= lead_m && seg > 0) {
++      const double s = (lead_m - walked) / seg;
++      *dx = ax + s * (bx - ax) - x0;
++      *dy = ay + s * (by - ay) - y0;
++      return std::hypot(*dx, *dy) > 1e-6;
++    }
++    walked += seg;
++  }
++  *dx = path.back()[0] - x0;
++  *dy = path.back()[1] - y0;
++  return std::hypot(*dx, *dy) > 1e-6;
++}
++
++// The turn before a path that starts in direction (dx, dy), for a robot with heading yaw, rad in [0, pi].
++inline double Turn(double yaw, double dx, double dy, HeadingMode mode) {
++  if (mode == HeadingMode::kFree) return 0;
++  const double theta = std::fabs(WrapAngle(std::atan2(dy, dx) - yaw));
++  return mode == HeadingMode::kReversible ? std::min(theta, M_PI - theta) : theta;
++}
++
++// (L / v) / (L / v + theta / w); 1 when there is no turn or no valid speed or turn rate.
++inline double Factor(double length_m, double turn_rad, double speed, double turn_rate) {
++  if (!(turn_rad > 0) || !(speed > 0) || !(turn_rate > 0)) return 1;
++  const double travel = std::max(length_m, kMinLengthM) / speed;
++  return travel / (travel + turn_rad / turn_rate);
++}
++
++}  // namespace turn_cost
++
++#endif  // GBPLANNER_TURN_COST_H_
+diff --git a/gbplanner/package.xml b/gbplanner/package.xml
+index 830b444..8b6f34f 100644
+--- a/gbplanner/package.xml
++++ b/gbplanner/package.xml
+@@ -29,5 +29,6 @@
+   <depend>grid_map_msgs</depend>
+   <depend>behaviortree_cpp</depend>
+   <depend>ament_index_cpp</depend>
++  <test_depend>ament_cmake_gtest</test_depend>
+   <export><build_type>ament_cmake</build_type></export>
+ </package>
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 8f89f31..7419329 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -1,5 +1,6 @@
+ #include <algorithm>
+ #include "gbplanner/rrg.h"
++#include "gbplanner/reliable_subscribe.h"
+ 
+ #include <opencv2/highgui.hpp>
+ #include <opencv2/opencv.hpp>
+@@ -407,6 +408,7 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+   reduced_global_space.min_val += 0.5 * robot_box_size_;
+   reduced_global_space.max_val -= 0.5 * robot_box_size_;
+ 
++  ++coop_sample_stats_.calls;   // logging only
+   while (!found && while_thres--) {
+     hanging = false;
+     random_sampler_.generate(root_vertex_->state, state);
+@@ -415,9 +417,12 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+     Eigen::Vector3d sample = state.head(3);
+     if (planning_params_.cute_enable) {
+       // CUTE: visit-count rejection and footprint traversability replace the space check.
+-      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha)) continue;
+-      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost)) continue;
+-    } else if (!reduced_global_space.isInsideSpace(sample)) continue;
++      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha)) { ++coop_sample_stats_.cute_visits; continue; }
++      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost)) {
++        ++coop_sample_stats_.cute_travel;
++        continue;
++      }
++    } else if (!reduced_global_space.isInsideSpace(sample)) { ++coop_sample_stats_.outside; continue; }
+ 
+     // Check if in geofence areas.
+     if ((planning_params_.geofence_checking_enable) &&
+@@ -425,8 +430,10 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+          geofence_manager_->getBoxStatus(
+              Eigen::Vector2d(state[0] + robot_params_.center_offset[0],
+                              state[1] + robot_params_.center_offset[1]),
+-             Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1]))))
++             Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1])))) {
++      ++coop_sample_stats_.geofence;
+       continue;
++    }
+ 
+     if (robot_params_.type == RobotType::kGroundRobot) {
+       Eigen::Vector3d sample;
+@@ -434,7 +441,7 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+                robot_params_.center_offset;
+       VoxelStatus vs;
+       double ground_dist = projectSampleEleMap(sample, vs);
+-      if (ground_dist < 0.0) continue;
++      if (ground_dist < 0.0) { ++coop_sample_stats_.no_ground; continue; }
+       if (vs == VoxelStatus::kUnknown) {
+         hanging = true;
+       }
+@@ -453,7 +460,9 @@ bool Rrg::sampleVertex(Vertex& vertex) {
+             robot_box_size_, true)) {
+       random_sampler_.pushSample(state, true);  // for debug purpose.
+       found = true;
++      ++coop_sample_stats_.found;
+     } else {
++      ++coop_sample_stats_.box_not_free;
+       stat_->num_vertices_fail++;
+       random_sampler_.pushSample(state, false);
+     }
+@@ -474,14 +483,21 @@ bool Rrg::sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
+   BoundedSpaceParams reduced_global_space = global_space_params_;
+   reduced_global_space.min_val += 0.5 * robot_box_size_;
+   reduced_global_space.max_val -= 0.5 * robot_box_size_;
++  ++coop_sample_stats_.calls;   // logging only
+   while (!found && while_thres--) {
+     hanging = false;
+     random_sampler.generate(root_state, state);
+     Eigen::Vector3d sample = state.head(3);
+     if (planning_params_.cute_enable) {
+-      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha_adaptive)) continue;
+-      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost_adaptive)) continue;
+-    } else if (!reduced_global_space.isInsideSpace(sample)) continue;
++      if (cuteRejectByVisits(state, planning_params_.cute_visit_alpha_adaptive)) {
++        ++coop_sample_stats_.cute_visits;
++        continue;
++      }
++      if (!cuteFootprintTraversable(state[0], state[1], planning_params_.cute_sample_max_cost_adaptive)) {
++        ++coop_sample_stats_.cute_travel;
++        continue;
++      }
++    } else if (!reduced_global_space.isInsideSpace(sample)) { ++coop_sample_stats_.outside; continue; }
+ 
+     if (robot_params_.type == RobotType::kGroundRobot) {
+       Eigen::Vector3d sample;
+@@ -489,7 +505,7 @@ bool Rrg::sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
+                robot_params_.center_offset;
+       VoxelStatus vs;
+       double ground_dist = projectSampleEleMap(sample, vs);
+-      if (ground_dist < 0.0) continue;
++      if (ground_dist < 0.0) { ++coop_sample_stats_.no_ground; continue; }
+       if (vs == VoxelStatus::kUnknown) {
+         hanging = true;
+       }
+@@ -507,7 +523,9 @@ bool Rrg::sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
+             robot_box_size_, !planning_params_.cute_enable)) {
+       random_sampler.pushSample(state, true);  // for debug purpose.
+       found = true;
++      ++coop_sample_stats_.found;
+     } else {
++      ++coop_sample_stats_.box_not_free;
+       stat_->num_vertices_fail++;
+       random_sampler.pushSample(state, false);
+       // hanging = false;
+@@ -2040,6 +2058,7 @@ Rrg::GraphStatus Rrg::buildGraph() {
+   auto t2 = t1;
+ 
+ 
++  coop_sample_stats_ = CoopSampleStats();   // logging only
+   bool use_edge_limit = true;
+   for(int i=0;i<4;i++){
+     if (init_pdf_type[i] == RandomSamplerBase::RandomDistributionType::kNormalUniform){
+@@ -2096,6 +2115,14 @@ Rrg::GraphStatus Rrg::buildGraph() {
+       num_vertices += rep.num_vertices_added;
+       num_edges += rep.num_edges_added;
+     }
++    switch (rep.status) {   // logging only
++      case ExpandGraphStatus::kSuccess: ++coop_sample_stats_.expand_ok; break;
++      case ExpandGraphStatus::kErrorKdTree: ++coop_sample_stats_.expand_kdtree; break;
++      case ExpandGraphStatus::kErrorCollisionEdge: ++coop_sample_stats_.expand_collision; break;
++      case ExpandGraphStatus::kErrorShortEdge: ++coop_sample_stats_.expand_short; break;
++      case ExpandGraphStatus::kErrorGeofenceViolated: ++coop_sample_stats_.expand_geofence; break;
++      default: break;
++    }
+ 
+     if (!planning_params_.cute_enable &&
+         (loop_count >= planning_params_.num_loops_cutoff) &&
+@@ -2425,6 +2452,50 @@ void Rrg::correctYaw() {
+ }
+ 
+ Rrg::GraphStatus Rrg::evaluateGraph() {
++  if (!coop_enable_ || planning_params_.only_opening_traversal) return coopEvaluateGraph();
++  coop_forced_now_ = false;
++  // First what is new to the team (rules 1 and 2).
++  const int low_before = num_low_gain_iters_;
++  const bool trig_before = auto_global_planner_trig_;
++  coop_gain_mode_ = 0;
++  coop_anchor_scope_ = rssiWholeTeamActive();   // whole-team rendezvous: the anchor side is exempt in this evaluation
++  rssi_whole_team_gain_exempt_ = rssi_whole_team_mine_exempt_ = 0;
++  Rrg::GraphStatus status = coopEvaluateGraph();
++  coop_anchor_scope_ = false;
++  if (rssi_enable_ && rssi_forced_now_) return status;   // the RSSI stage asked for the global step
++  if (coop_forced_now_) return status;                   // the region agreement asked for it
++  const bool ok = status == Rrg::GraphStatus::OK;
++  const bool exhausted = status == Rrg::GraphStatus::CONSEC_LOW_GAIN;
++  if (!ok && !exhausted && status != Rrg::GraphStatus::NO_GAIN) return status;   // an error of the evaluation
++  std::size_t joined = 0;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    joined = coop_team_.Joined();
++  }
++  // The planner's own escalation stays: low-gain rounds, then the global step to a stored frontier. Only when
++  // none of the stored frontiers is new to the team either, the robot falls back to its own map
++  // (coop_team::Fallback).
++  const bool was = coop_fallback_.active();
++  const bool stored = coop_fallback_.AsksStored(ok, exhausted, joined > 0) && coopTeamFrontierStored();
++  const coop_team::Fallback::Action action =
++      coop_fallback_.AfterLocalStep(ok, exhausted, joined > 0, stored, ros::Time::now().toSec());
++  coopFallbackEvent(was, ok ? "a local step found team-new space"
++                            : "no team-new space in the local graph or at a stored frontier");
++  if (action != coop_team::Fallback::kPlain) return status;
++  // The plain evaluation counts the low-gain rounds of the fallback state from here on.
++  num_low_gain_iters_ = was ? low_before : 0;
++  auto_global_planner_trig_ = trig_before;
++  coop_gain_mode_ = 2;
++  status = coopEvaluateGraph();
++  coop_gain_mode_ = 0;
++  if (status == Rrg::GraphStatus::OK) coop_fallback_.PlainStepTaken();
++  return status;
++}
++
++// Turn cost (turn_cost.h): false = computed and logged only, true = the path gain is multiplied by it.
++static constexpr bool kTurnCostApplied = false;
++
++Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+   Rrg::GraphStatus gstatus = Rrg::GraphStatus::OK;
+ 
+   if(planning_params_.only_opening_traversal) {
+@@ -2447,6 +2518,7 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+ 
+   correctYaw();
+ 
++  coop_round_gains_.clear();   // logging only
+   // Gain calculation for each vertex.
+   computeExplorationGain(planning_params_.leafs_only_for_volumetric_gain,
+                          planning_params_.cluster_vertices_for_gain);
+@@ -2460,6 +2532,20 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+   int best_path_id = 0;
+   int num_leaf_vertices = leaf_vertices.size();
+   bool frontier_exists = false;
++  std::vector<rssi_guidance::Candidate> rssi_candidates;
++  // Logging only (gbplanner/coop/status, event "round"): what each candidate path's gain is made of. Nothing
++  // reads these variables for a decision.
++  struct CoopRoundPath {
++    int id;
++    double volume, total, unknown_m;
++    bool frontier;
++    double length, turn, end_x, end_y, turn_factor;   // turn cost (turn_cost.h): turn before the path, its factor
++  };
++  std::vector<CoopRoundPath> coop_round_paths;
++  std::vector<int> coop_round_frontiers;
++  double coop_round_frontier_max_m = 0.0;
++  int coop_round_frontier_max_id = -1;
++  if (rssi_enable_) rssiPrepare();
+   std::vector<int> negative_edge_leafs;
+   std::vector<Eigen::Vector3d> inadmissible_negative_edges;
+   int path_len_count = 0, path_dir_count = 0;
+@@ -2483,6 +2569,9 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+         double vol_gain =
+             v_id->vol_gain.gain *
+             exp(-v_id->is_hanging * planning_params_.hanging_vertex_penalty);
++        // Cooperative stage: a vertex a joined teammate reaches sooner is that teammate's.
++        const bool coop_mine = !coop_enable_ || coopMine(v_id->state);
++        if (!coop_mine) vol_gain = 0;
+ 
+         // if (ind > 0 && robot_params_.type == RobotType::kGroundRobot) {
+         //   double inclination =
+@@ -2511,8 +2600,18 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+           path_gain += vol_gain * exp(-lambda * path_length);
+           v_id->vol_gain.accumulative_gain = path_gain;
+           num_unknown_voxels += v_id->vol_gain.num_unknown_voxels;
+-          if (v_id->vol_gain.is_frontier && !v_id->is_hanging)
++          if (v_id->vol_gain.is_frontier && !v_id->is_hanging && coop_mine)
+             frontier_exists = true;
++          if (coop_enable_ && v_id->vol_gain.is_frontier && !v_id->is_hanging && coop_mine &&
++              std::find(coop_round_frontiers.begin(), coop_round_frontiers.end(), v_id->id) ==
++                  coop_round_frontiers.end()) {   // logging only
++            coop_round_frontiers.push_back(v_id->id);
++            const double unknown_m = v_id->vol_gain.num_unknown_voxels * map_manager_->getResolution();
++            if (unknown_m > coop_round_frontier_max_m) {
++              coop_round_frontier_max_m = unknown_m;
++              coop_round_frontier_max_id = v_id->id;
++            }
++          }
+         }
+       }
+       path_len_time += tc.endTimer();
+@@ -2530,8 +2629,37 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+           Trajectory::computeDistanceBetweenTrajectoryAndDirection(
+               path_list, exploring_direction_, 0.2, true);
+       path_gain *= exp(-lambda2 * fw_ratio);
++      // Turn cost (turn_cost.h): the turn from the robot's heading to the start of the path, and the share of the
++      // path's time spent travelling. Logged only.
++      double start_dx = 0, start_dy = 0;
++      const double turn = turn_cost::StartDirection(path_list, &start_dx, &start_dy)
++                              ? turn_cost::Turn(current_state_[3], start_dx, start_dy, turn_mode_)
++                              : 0.0;
++      const double path_length = local_graph_->getShortestDistance(id, local_graph_rep_);
++      const double turn_factor = turn_cost::Factor(path_length, turn, turn_speed_, turn_rate_);
++      const double coop_round_volume = path_gain;   // logging only: the gain before CUTE's confidence factor
+       if (planning_params_.cute_enable)
+         path_gain *= computeConfidenceGain(path, planning_params_.cute_conf_threshold);
++      if (coop_enable_) {   // logging only
++        CoopRoundPath entry;
++        entry.id = id;
++        entry.volume = coop_round_volume;
++        entry.total = path_gain;
++        entry.unknown_m = num_unknown_voxels * map_manager_->getResolution();
++        entry.length = path_length;
++        entry.turn = turn;
++        entry.end_x = path_list.back()[0];
++        entry.end_y = path_list.back()[1];
++        entry.turn_factor = turn_factor;
++        entry.frontier = false;
++        for (const Vertex* v : path) entry.frontier = entry.frontier || (v->vol_gain.is_frontier && !v->is_hanging);
++        coop_round_paths.push_back(entry);
++      }
++      if (rssi_enable_) {
++        bool path_frontier = false;   // the planner's own frontier flag, for this path
++        for (const Vertex* v : path) path_frontier = path_frontier || (v->vol_gain.is_frontier && !v->is_hanging);
++        rssi_candidates.push_back(rssiCandidate(id, path_gain, path_list, path_frontier));
++      }
+ 
+       if (path_gain > best_gain) {
+         best_gain = path_gain;
+@@ -2541,6 +2669,118 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+       path_dir_time += tc.endTimer();
+     }
+   }
++  // RSSI guidance: with a fresh cue and a path that advances along it, the best path is the one of the best
++  // mix of the planner's gain and the progress along the cue (rssi_guidance.h).
++  const bool rssi_selected = rssi_enable_ && rssiSelectPath(rssi_candidates, best_gain, best_path_id);
++  if (coop_enable_) {   // logging only: one line per evaluation
++    const CoopRoundPath* chosen = NULL;
++    const CoopRoundPath* by_volume = NULL;
++    const CoopRoundPath* by_total = NULL;
++    for (const CoopRoundPath& c : coop_round_paths) {
++      if (best_gain > 0 && c.id == best_path_id) chosen = &c;
++      if (!by_volume || c.volume > by_volume->volume) by_volume = &c;
++      if (!by_total || c.total > by_total->total) by_total = &c;
++    }
++    // Where the unknown of a vertex lies: the gain computation made at it, or at the vertex its gain was taken
++    // from (the planner computes one gain per cluster of vertices); "null" when none is near.
++    const double resolution = map_manager_->getResolution();
++    auto rays_of = [&](int vertex_id, char* out, std::size_t size) {
++      const Vertex* v = local_graph_->getVertex(vertex_id);
++      const CoopRoundGain* best = NULL;
++      double best_d = planning_params_.clustering_radius + 0.05;
++      if (v) {
++        for (const CoopRoundGain& g : coop_round_gains_) {
++          const double d = std::sqrt((g.x - v->state[0]) * (g.x - v->state[0]) + (g.y - v->state[1]) * (g.y - v->state[1]) +
++                                     (g.z - v->state[2]) * (g.z - v->state[2]));
++          if (d <= best_d) { best_d = d; best = &g; }
++        }
++      }
++      if (!best) std::snprintf(out, size, "null");
++      else std::snprintf(out, size, "{\"up_m\":%.1f,\"level_m\":%.1f,\"down_m\":%.1f,\"low_m\":%.1f}",
++                         best->up * resolution, best->level * resolution, best->down * resolution,
++                         best->low * resolution);
++    };
++    char one[2][340];
++    char rays[3][120];
++    const CoopRoundPath* shown[2] = {chosen, by_volume};
++    for (int i = 0; i < 2; ++i) {
++      const CoopRoundPath* c = shown[i];
++      if (!c) {
++        std::snprintf(one[i], sizeof(one[i]), "null");
++      } else {   // factor 0: not defined, the volume part is 0
++        rays_of(c->id, rays[i], sizeof(rays[i]));
++        std::snprintf(one[i], sizeof(one[i]),
++                      "{\"id\":%d,\"volume\":%.6g,\"factor\":%.6g,\"total\":%.6g,\"frontier\":%s,"
++                      "\"unknown_m\":%.1f,\"leaf\":%s}",
++                      c->id, c->volume, c->volume > 0 ? c->total / c->volume : 0.0, c->total,
++                      c->frontier ? "true" : "false", c->unknown_m, rays[i]);
++      }
++    }
++    if (coop_round_frontier_max_id >= 0) rays_of(coop_round_frontier_max_id, rays[2], sizeof(rays[2]));
++    else std::snprintf(rays[2], sizeof(rays[2]), "null");
++    // consistent: the path the planner chose is the one with the largest logged total (not asked when the RSSI
++    // stage chose, or nothing was chosen).
++    const bool consistent = rssi_selected || !chosen || !by_total || !(by_total->total > chosen->total);
++    char text[1400];
++    std::snprintf(text, sizeof(text),
++                  "{\"event\":\"round\",\"stamp_s\":%.2f,\"mode\":%d,\"paths\":%zu,\"best_gain\":%.6g,"
++                  "\"rssi_selected\":%s,\"chosen\":%s,\"by_volume\":%s,\"same\":%s,\"consistent\":%s,"
++                  "\"frontier_exists\":%s,\"frontier_vertices\":%zu,\"frontier_max_m\":%.1f,"
++                  "\"frontier_max\":%s,"
++                  "\"low_gain_rounds_before\":%d,\"x\":%.2f,\"y\":%.2f,\"z\":%.2f}",
++                  ros::Time::now().toSec(), coop_gain_mode_, coop_round_paths.size(), best_gain,
++                  rssi_selected ? "true" : "false", one[0], one[1],
++                  (chosen && by_volume && chosen->id == by_volume->id) ? "true" : "false",
++                  consistent ? "true" : "false", frontier_exists ? "true" : "false", coop_round_frontiers.size(),
++                  coop_round_frontier_max_m, rays[2], num_low_gain_iters_, current_state_[0], current_state_[1],
++                  current_state_[2]);
++    // Turn cost and the local graph (logging only): the robot's heading and the planner's exploring direction, the
++    // heading mode, the graph's vertices, why samples were rejected, and every candidate as
++    // [id, length m, turn deg, end x, end y, gain (the one compared), turn factor].
++    std::string round_text(text);
++    if (!round_text.empty() && round_text.back() == '}') round_text.pop_back();
++    char extra[900];
++    const CoopSampleStats& ss = coop_sample_stats_;
++    std::snprintf(extra, sizeof(extra),
++                  ",\"yaw\":%.3f,\"exploring_direction\":%.3f,\"turn_mode\":\"%s\",\"turn_speed\":%.3f,"
++                  "\"turn_rate\":%.3f,\"turn_cost_applied\":%s,\"vertices\":%d,"
++                  "\"samples\":{\"calls\":%d,\"found\":%d,\"outside\":%d,\"cute_visits\":%d,\"cute_travel\":%d,"
++                  "\"geofence\":%d,\"no_ground\":%d,\"box_not_free\":%d,\"expand_ok\":%d,\"expand_kdtree\":%d,"
++                  "\"expand_collision\":%d,\"expand_short\":%d,\"expand_geofence\":%d},\"candidates\":[",
++                  current_state_[3], exploring_direction_, turn_cost::Name(turn_mode_), turn_speed_, turn_rate_,
++                  kTurnCostApplied ? "true" : "false", local_graph_->getNumVertices(), ss.calls, ss.found,
++                  ss.outside, ss.cute_visits, ss.cute_travel, ss.geofence, ss.no_ground, ss.box_not_free,
++                  ss.expand_ok, ss.expand_kdtree, ss.expand_collision, ss.expand_short, ss.expand_geofence);
++    round_text += extra;
++    for (std::size_t i = 0; i < coop_round_paths.size(); ++i) {
++      const CoopRoundPath& c = coop_round_paths[i];
++      char one_path[160];
++      std::snprintf(one_path, sizeof(one_path), "%s[%d,%.2f,%.1f,%.2f,%.2f,%.6g,%.3f]", i ? "," : "", c.id,
++                    c.length, c.turn * 180.0 / M_PI, c.end_x, c.end_y, c.total, c.turn_factor);
++      round_text += one_path;
++    }
++    round_text += "]}";
++    std_msgs::msg::String round_status;
++    round_status.data = round_text;
++    coop_status_pub_.publish(round_status);
++  }
++  if (rssi_enable_ && rssi_force_global_ && planning_params_.auto_global_planner_enable) {
++    // No progress toward the RSSI target: let the global step choose the frontier with the shortest route to it.
++    rssi_force_global_ = false;
++    rssi_forced_now_ = true;   // this global step may only lead closer to the target
++    num_low_gain_iters_ = 0;
++    auto_global_planner_trig_ = true;
++    return Rrg::GraphStatus::CONSEC_LOW_GAIN;
++  }
++  // The region agreement: while its target is set, the step goes to the graph vertex nearest it (never in the same
++  // step as the RSSI stage's; the node keeps the target off while the rendezvous owns the robot).
++  if (coop_cbba_ && !(rssi_enable_ && rssi_forced_now_) && planning_params_.auto_global_planner_enable &&
++      coopTargetPending()) {
++    coop_forced_now_ = true;
++    num_low_gain_iters_ = 0;
++    auto_global_planner_trig_ = true;
++    return Rrg::GraphStatus::CONSEC_LOW_GAIN;
++  }
+   ROS_WARN_COND(global_verbosity >= Verbosity::DEBUG, "Mean path len timer: %f", path_len_time / path_len_count);
+   ROS_WARN_COND(global_verbosity >= Verbosity::DEBUG, "Mean path dir timer: %f", path_dir_time / path_dir_count);
+ 
+@@ -2548,7 +2788,8 @@ Rrg::GraphStatus Rrg::evaluateGraph() {
+   double dt;
+ 
+   if (planning_params_.auto_global_planner_enable) {
+-    if (!frontier_exists || best_gain <= 0) {
++    // A path chosen with the RSSI cue is not a low-gain round: near the transmitter nothing is left to map.
++    if ((!frontier_exists && !rssi_selected) || best_gain <= 0) {
+       ++num_low_gain_iters_;
+       ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "No frontier found in this round. Total rounds: %d",
+                num_low_gain_iters_);
+@@ -3824,6 +4065,112 @@ bool Rrg::loadParams(bool shared_params) {
+   if (planning_params_.cute_enable && traversability_map_sub_.getTopic().empty())
+     traversability_map_sub_ = nh_.subscribe(planning_params_.cute_travel_map_topic, 1,
+                                             &Rrg::traversabilityCallback, this);
++  // RSSI guidance; the defaults are the values of TARE's guidance, used only with rssi_enable.
++  const std::string rssi_ns = ns + "/PlanningParams";
++  if (!ros::param::get(rssi_ns + "/rssi_enable", rssi_enable_)) rssi_enable_ = false;
++  if (!ros::param::get(rssi_ns + "/rssi_weight_max", rssi_weight_max_)) rssi_weight_max_ = 0.85;
++  if (!ros::param::get(rssi_ns + "/rssi_stall_check", rssi_stall_check_)) rssi_stall_check_ = false;
++  if (!ros::param::get(rssi_ns + "/rssi_validity_s", rssi_validity_s_)) rssi_validity_s_ = 10.0;
++  if (!ros::param::get(rssi_ns + "/rssi_frontier_lambda", rssi_frontier_lambda_)) rssi_frontier_lambda_ = 0.5;
++  if (!ros::param::get(rssi_ns + "/rssi_ascent_signal", rssi_ascent_signal_)) rssi_ascent_signal_ = 0.3;
++  if (!ros::param::get(rssi_ns + "/rssi_ascent_step_m", rssi_ascent_step_m_)) rssi_ascent_step_m_ = -1.0;
++  if (!ros::param::get(rssi_ns + "/rssi_revisit_radius", rssi_revisit_radius_)) rssi_revisit_radius_ = -1.0;
++  if (!ros::param::get(rssi_ns + "/rssi_revisit_window_s", rssi_revisit_window_s_)) rssi_revisit_window_s_ = -1.0;
++  {
++    const double step = planning_params_.traverse_length_max, speed = std::max(0.05, planning_params_.v_max);
++    if (rssi_ascent_step_m_ < 0) rssi_ascent_step_m_ = step / 3.0;
++    if (rssi_revisit_radius_ < 0) rssi_revisit_radius_ = step / 2.0;
++    if (rssi_revisit_window_s_ < 0) rssi_revisit_window_s_ = 20.0 * step / speed;
++  }
++  if (!ros::param::get(rssi_ns + "/rssi_whole_team", rssi_whole_team_)) rssi_whole_team_ = false;
++  // Turn cost of a local path (turn_cost.h). The heading mode follows the robot: aerial = free (its flight backend
++  // chooses the heading); ground = reversible while its path follower drives both ways (pathFollower/twoWayDrive),
++  // else it turns to face the path.
++  if (!ros::param::get(rssi_ns + "/turn_cost_speed", turn_speed_)) turn_speed_ = 0.0;
++  if (!ros::param::get(rssi_ns + "/turn_cost_yaw_rate", turn_rate_)) turn_rate_ = 0.0;
++  {
++    bool two_way = false;
++    // ROS 1 reads the path follower's own parameter (<ns>/pathFollower/twoWayDrive). A ROS 2 parameter belongs to one
++    // node: the launch file gives this node the same value under the same name.
++    const std::string follower = "pathFollower/twoWayDrive";
++    const bool known = ros::param::get(follower, two_way);
++    if (!known && robot_params_.type != RobotType::kAerialRobot)
++      ROS_WARN("[Rrg] %s is not set on this node: the turn cost assumes a robot that turns to face the path",
++               follower.c_str());
++    turn_mode_ = robot_params_.type == RobotType::kAerialRobot
++                     ? turn_cost::HeadingMode::kFree
++                     : (two_way ? turn_cost::HeadingMode::kReversible : turn_cost::HeadingMode::kFace);
++    ROS_INFO("[Rrg] turn cost: heading %s (%s %s), travel speed %.3f m/s, turn rate %.3f rad/s",
++             turn_cost::Name(turn_mode_), follower.c_str(),
++             known ? (two_way ? "true" : "false") : "not set", turn_speed_, turn_rate_);
++  }
++  if (!ros::param::get(rssi_ns + "/coop_enable", coop_enable_)) coop_enable_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_cbba", coop_cbba_)) coop_cbba_ = false;
++  coop_cbba_ = coop_cbba_ && coop_enable_;   // the region agreement works inside the cooperative stage only
++  if (!ros::param::get(rssi_ns + "/coop_route_gate", coop_route_gate_)) coop_route_gate_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
++  if (!ros::param::get(rssi_ns + "/coop_cell_m", coop_cell_)) coop_cell_ = -1.0;
++  if (!ros::param::get(rssi_ns + "/coop_period_s", coop_period_s_)) coop_period_s_ = 2.0;
++  if (!ros::param::get(rssi_ns + "/coop_pose_timeout_s", coop_pose_timeout_s_)) coop_pose_timeout_s_ = -1.0;
++  if (coop_cell_ <= 0) coop_cell_ = planning_params_.exp_gain_voxel_size;   // the resolution the gain is counted at
++  if (coop_period_s_ <= 0) coop_period_s_ = 2.0;
++  if (coop_pose_timeout_s_ <= 0) coop_pose_timeout_s_ = 5.0 * coop_period_s_;
++  std::string coop_speed_mode;
++  if (!ros::param::get(rssi_ns + "/coop_speed", coop_speed_mode)) coop_speed_mode = "achieved";
++  coop_speed_achieved_ = coop_speed_mode != "configured";
++  // Achieved speed: configured v_max until one planner horizon is travelled; "first motion" = out of one map cell.
++  coop_speed_.Configure(planning_params_.v_max, planning_params_.traverse_length_max, coop_cell_);
++  if (coop_speed_now_ <= 0) coop_speed_now_ = planning_params_.v_max;
++  coop_range_ = 0.0;
++  for (const std::string& name : planning_params_.exp_sensor_list)
++    coop_range_ = std::max(coop_range_, sensor_params_.sensor[name].max_range);
++  if (coop_enable_ && coop_known_pub_.getTopic().empty()) {
++    coop_known_pub_ = nh_.advertise<sensor_msgs::msg::PointCloud2>("gbplanner/coop/known", 50);
++    coop_self_pub_ = nh_.advertise<nav_msgs::msg::Odometry>("gbplanner/coop/self", 5);
++    coop_status_pub_ = nh_.advertise<std_msgs::msg::String>("gbplanner/coop/status", 20);
++    coop_frame_sub_ = reliable::Subscribe("gbplanner/coop/mate_frame", 20, &Rrg::coopFrameCallback, this);
++    coop_known_sub_ = reliable::Subscribe("gbplanner/coop/team_known", 200, &Rrg::coopKnownCallback, this);
++    coop_mate_sub_ = reliable::Subscribe("gbplanner/coop/mate", 20, &Rrg::coopMateCallback, this);
++    coop_hold_sub_ = reliable::SubscribeLatched("rf_arrival_hold", 2, &Rrg::coopHoldCallback, this);
++    if (coop_cbba_) {
++      coop_target_sub_ = reliable::SubscribeLatched("gbplanner/coop_target", 2, &Rrg::coopTargetCallback, this);
++      coop_assign_sub_ = reliable::SubscribeLatched("gbplanner/coop_assign", 2, &Rrg::coopAssignCallback, this);
++      ROS_INFO("[Rrg] region agreement on: gbplanner/coop_target, gbplanner/coop_assign");
++    }
++    coop_timer_ = nh_.createTimer(ros::Duration(coop_period_s_), &Rrg::coopTimerCallback, this);
++    ROS_INFO("[Rrg] cooperative stage: cell %.2f m, announcements every %.1f s, sensor range %.1f m, speed %s "
++             "(configured %.2f m/s, horizon %.1f m)", coop_cell_, coop_period_s_, coop_range_,
++             coop_speed_achieved_ ? "achieved" : "configured", planning_params_.v_max,
++             planning_params_.traverse_length_max);
++  }
++  if (rssi_enable_ && rssi_cue_sub_.getTopic().empty()) {
++    std::string cue_topic, status_topic;
++    if (!ros::param::get(rssi_ns + "/rssi_cue_topic", cue_topic)) cue_topic = "rssi_guidance/cue";
++    if (!ros::param::get(rssi_ns + "/rssi_status_topic", status_topic)) status_topic = "rssi_guidance/status";
++    rssi_cue_sub_ = reliable::SubscribeLatched(cue_topic, 1, &Rrg::rssiCueCallback, this);
++    rssi_status_pub_ = nh_.advertise<std_msgs::msg::String>(status_topic, 20);
++    std::string target_topic;
++    if (ros::param::get(rssi_ns + "/rssi_target_topic", target_topic) && !target_topic.empty())
++      rssi_target_sub_ = reliable::Subscribe(target_topic, 1, &Rrg::rssiTargetCallback, this);
++    if (!ros::param::get(rssi_ns + "/rssi_target_progress_m", rssi_target_progress_m_)) rssi_target_progress_m_ = -1.0;
++    if (!ros::param::get(rssi_ns + "/rssi_target_patience_s", rssi_target_patience_s_)) rssi_target_patience_s_ = -1.0;
++    const double step = planning_params_.traverse_length_max, speed = std::max(0.05, planning_params_.v_max);
++    if (rssi_target_progress_m_ < 0) rssi_target_progress_m_ = step;
++    if (rssi_target_patience_s_ < 0) rssi_target_patience_s_ = 8.0 * step / speed;
++    ROS_INFO("[Rrg] RSSI guidance: step %.1f m, v_max %.2f m/s -> ascent step %.1f m, track radius %.1f m, track "
++             "window %.0f s, target progress %.1f m in %.0f s; target topic '%s'", step, speed, rssi_ascent_step_m_,
++             rssi_revisit_radius_, rssi_revisit_window_s_, rssi_target_progress_m_, rssi_target_patience_s_,
++             target_topic.c_str());
++    ROS_INFO("[Rrg] RSSI guidance enabled: cue %s, weight_max %.2f, validity %.1f s, frontier lambda %.2f",
++             rssi_cue_sub_.getTopic().c_str(), rssi_weight_max_, rssi_validity_s_, rssi_frontier_lambda_);
++  }
++  if (rssi_enable_ && rssi_whole_team_ && rssi_whole_team_sub_.getTopic().empty()) {
++    std::string topic;
++    if (!ros::param::get(rssi_ns + "/rssi_whole_team_topic", topic) || topic.empty()) topic = "rssi_post_join_guidance";
++    rssi_whole_team_sub_ = reliable::SubscribeLatched(topic, 2, &Rrg::rssiWholeTeamCallback, this);
++    ROS_INFO("[Rrg] whole-team rendezvous: anchor side exempt from the coop rules while %s is true%s",
++             rssi_whole_team_sub_.getTopic().c_str(), coop_enable_ ? "" : " (inactive: coop_enable is false)");
++  }
+   return true;
+ }
+ 
+@@ -4145,6 +4492,8 @@ void Rrg::computeExplorationGain(bool only_leaf_vertices, bool clustering) {
+ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
+                                 bool vis_en) {
+   vgain.reset();
++  const bool coop_exempt = coop_enable_ && coopAnchorExempt(state);   // whole-team rendezvous: anchor side
++  if (coop_exempt) ++rssi_whole_team_gain_exempt_;
+   double step_size = planning_params_.exp_gain_voxel_size;
+   // Scan winthin a local space and sensor range.
+   // Compute the local bound.
+@@ -4227,6 +4576,8 @@ void Rrg::computeVolumetricGain(StateVec& state, VolumetricGain& vgain,
+                 map_manager_->getRayStatus(origin, voxel, true);
+             if (vs_ray != VoxelStatus::kOccupied) {
+               VoxelStatus vs = map_manager_->getVoxelStatus(voxel);
++              if (coop_enable_ && vs == VoxelStatus::kUnknown && !coop_exempt && !coopVoxelCounts(origin, voxel))
++                continue;
+               if (vs == VoxelStatus::kUnknown) {
+                 ++num_unknown_voxels;
+               } else if (vs == VoxelStatus::kFree) {
+@@ -4297,6 +4648,13 @@ void Rrg::computeInspectionGainRayModel(Vertex* vert) {
+ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
+                                         bool vis_en, bool iterative) {
+   vgain.reset();
++  const bool coop_exempt = coop_enable_ && coopAnchorExempt(state);   // whole-team rendezvous: anchor side
++  if (coop_exempt) ++rssi_whole_team_gain_exempt_;
++  if (coop_enable_) {   // logging only
++    if (coop_round_gains_.size() > 20000) coop_round_gains_.clear();
++    CoopRoundGain record = {state[0], state[1], state[2], 0, 0, 0, 0};
++    coop_round_gains_.push_back(record);
++  }
+ 
+   std::vector<std::tuple<int, int, int, int>> gain_log;
+   std::vector<std::pair<Eigen::Vector3d, VoxelStatus>> voxel_log;
+@@ -4342,6 +4700,16 @@ void Rrg::computeVolumetricGainRayModel(StateVec& state, VolumetricGain& vgain,
+     for (auto& vl : voxel_log_tmp) {
+       Eigen::Vector3d voxel = vl.first;
+       VoxelStatus vs = vl.second;
++      if (coop_enable_ &&
++          !coopRayCounts(origin, voxel, vs == VoxelStatus::kUnknown, coop_gain_mode_ != 2 && !coop_exempt)) continue;
++      if (coop_enable_ && vs == VoxelStatus::kUnknown && !coop_round_gains_.empty() &&
++          global_space_params_.isInsideSpace(voxel)) {   // logging only
++        CoopRoundGain& record = coop_round_gains_.back();
++        const double dz = voxel.z() - origin.z();
++        const double rise = 0.0437 * std::hypot(voxel.x() - origin.x(), voxel.y() - origin.y());   // tan(2.5 deg)
++        if (dz > rise) ++record.up; else if (dz < -rise) ++record.down; else ++record.level;
++        if (dz < -(planning_params_.robot_height + coop_cell_)) ++record.low;
++      }
+       if (vs == VoxelStatus::kUnknown) ++raw_unk_voxels_count;
+       if (vs == VoxelStatus::kOccupied) ++raw_occ_voxels_count;
+       if (global_space_params_.isInsideSpace(voxel)) {
+@@ -4444,6 +4812,7 @@ void Rrg::computeVolumetricGainRayModelNoBound(StateVec& state,
+     for (auto& vl : voxel_log_tmp) {
+       Eigen::Vector3d voxel = vl.first;
+       VoxelStatus vs = vl.second;
++      if (coop_enable_ && !coopRayCounts(origin, voxel, vs == VoxelStatus::kUnknown, coop_gain_mode_ == 1)) continue;
+       if (global_space_params_.isInsideSpace(voxel)) {
+         // valid voxel.
+         if (vs == VoxelStatus::kUnknown) {
+@@ -5168,7 +5537,7 @@ std::vector<geometry_msgs::msg::Pose> Rrg::getBestPathSimplified()
+     double seg_length = (p1 - p0).norm();
+     traverse_length += seg_length;
+     traverse_time += seg_length / planning_params_.v_max;
+-    if ((traverse_length > planning_params_.traverse_length_max) ||
++    if ((traverse_length > rssiTraverseLimit()) ||
+         (traverse_time > planning_params_.traverse_time_max)) {
+       break;
+     }
+@@ -5408,7 +5777,7 @@ std::vector<geometry_msgs::msg::Pose> Rrg::getBestPath(std::string tgt_frame,
+     double seg_length = (p1 - p0).norm();
+     traverse_length += seg_length;
+     traverse_time += seg_length / planning_params_.v_max;
+-    if ((traverse_length > planning_params_.traverse_length_max) ||
++    if ((traverse_length > rssiTraverseLimit()) ||
+         (traverse_time > planning_params_.traverse_time_max)) {
+       break;
+     }
+@@ -7557,6 +7926,7 @@ bool Rrg::addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
+ }
+ 
+ void Rrg::setState(StateVec& state) {
++  if (rssi_enable_) rssiTrailUpdate(state);
+   if (!odometry_ready) {
+     // First time receive the pose/odometry for planning purpose.
+     // Reset the octomap
+@@ -8681,6 +9051,9 @@ std::vector<geometry_msgs::msg::Pose> Rrg::calculateGlobalPath()
+       feasible_global_frontiers.push_back(f);
+     }
+   }
++  if (rssi_enable_) rssiAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  if (coop_cbba_) coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  if (coop_enable_) coopBeginGlobal(feasible_global_frontiers);
+   ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
+             (int)feasible_global_frontiers.size());
+   if (feasible_global_frontiers.size() <= 0) {
+@@ -8734,6 +9107,9 @@ std::vector<geometry_msgs::msg::Pose> Rrg::calculateGlobalPath()
+                         exp(-kGDistancePenalty * current_to_frontier_distance);
+     }
+     exp_gain *= time_spare;
++    if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
++    if (coop_enable_) exp_gain *= coopFrontierFactor(f);
++    if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
+     frontier_exp_gain[f->id] = exp_gain;
+     if (exp_gain > best_gain) {
+       best_gain = exp_gain;
+@@ -9078,7 +9454,10 @@ std::vector<geometry_msgs::msg::Pose> Rrg::runGlobalPlanner(int vertex_id,
+         }
+       }
+     }
+-    ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
++    if (rssi_enable_) rssiAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  if (coop_cbba_) coopAddTargetVertex(feasible_global_frontiers, frontier_graph_rep);
++  if (coop_enable_) coopBeginGlobal(feasible_global_frontiers);
++  ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Get %d feasible frontiers from global frontiers.",
+              (int)feasible_global_frontiers.size());
+     if (feasible_global_frontiers.size() <= 0) {
+       ROS_INFO_COND(global_verbosity >= Verbosity::INFO, 
+@@ -9131,6 +9510,9 @@ std::vector<geometry_msgs::msg::Pose> Rrg::runGlobalPlanner(int vertex_id,
+                           exp(-kGDistancePenalty * current_to_frontier_distance);
+       }
+       if (!ignore_time) exp_gain *= time_spare;
++      if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
++    if (coop_enable_) exp_gain *= coopFrontierFactor(f);
++    if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
+       frontier_exp_gain[f->id] = exp_gain;
+       if (exp_gain > best_gain) {
+         best_gain = exp_gain;
+@@ -9461,6 +9843,754 @@ double Rrg::computeConfidenceGain(const std::vector<Vertex*> path, float thresho
+   return max_gain;
+ }
+ 
++void Rrg::rssiCueCallback(const geometry_msgs::msg::Vector3Stamped& msg) {
++  // (x, y): direction of growing signal scaled by its confidence, z: progress reference [m], stamp: time of
++  // the RF measurement. A message that is not a usable cue (zero vector) withdraws the cue.
++  rssi_cue_ = rssi_guidance::MakeCue(msg.vector.x, msg.vector.y, msg.vector.z, ros::Time(msg.header.stamp).toSec());
++}
++
++void Rrg::rssiTargetCallback(const geometry_msgs::msg::PointStamped& msg) {
++  if (!std::isfinite(msg.point.x) || !std::isfinite(msg.point.y) || !std::isfinite(msg.point.z)) return;
++  rssi_target_x_ = msg.point.x; rssi_target_y_ = msg.point.y;
++  rssi_target_spread_ = std::max(0.0, msg.point.z);
++  rssi_target_stamp_ = ros::Time(msg.header.stamp).toSec();
++  rssi_target_set_ = true;
++}
++
++void Rrg::rssiPrepare() {
++  const double now = ros::Time::now().toSec();
++  rssi_guide_ = rssi_cue_;
++  rssi_force_global_ = false;
++  rssi_forced_now_ = false;
++  if (!rssiTargetFresh(now)) { rssi_target_best_ = -1; return; }
++  const double dx = rssi_target_x_ - current_state_[0], dy = rssi_target_y_ - current_state_[1];
++  const double dist = std::hypot(dx, dy);
++  // The last metres follow the measured gradient (the target is a model fit, the gradient is not); an
++  // uncertain estimate leads only while there is no cue at all.
++  const double cue_signal = rssi_guidance::Signal(rssi_cue_, now, rssi_validity_s_);
++  const bool final_approach = cue_signal > 0 && rssi_cue_.progress_reference < 3.0;
++  if (final_approach || dist <= 1.0 || (!rssiTargetCertain() && cue_signal > 0)) return;
++  // Progress reference as the RSSI node's: a full step far away, shrinking within two steps of the estimate, so
++  // that the strong-signal ascent also works toward the estimate when the cue is missing.
++  const double full = 3.0;
++  rssi_guide_ = rssi_guidance::MakeCue(dx / dist, dy / dist, std::max(0.5, std::min(full, 0.5 * dist)), now);
++  if (!rssiTargetCertain()) return;   // no watchdog on an uncertain estimate
++  if (rssi_target_best_ < 0 || dist < rssi_target_best_ - rssi_target_progress_m_) {
++    rssi_target_best_ = dist;
++    rssi_target_progress_stamp_ = now;
++  } else if (now - rssi_target_progress_stamp_ > rssi_target_patience_s_) {
++    rssi_target_progress_stamp_ = now;
++    rssi_target_best_ = dist;   // progress counts from here again
++    // The global step is of use only if the graph knows a place clearly closer to the target than the robot is
++    // now (the robot has drifted away from its best approach). The planner's stored frontiers alone are not:
++    // measured on Campus, they were nine old ones around the start, all farther from the target.
++    bool closer = false;
++    for (const auto& item : global_graph_->vertices_map_) {
++      const Vertex* v = item.second;
++      if (v && std::hypot(v->state[0] - rssi_target_x_, v->state[1] - rssi_target_y_) <
++                   dist - planning_params_.traverse_length_max) { closer = true; break; }
++    }
++    if (closer) {
++      rssi_force_global_ = true;
++      ++rssi_forced_globals_;
++    }
++    ROS_WARN("[Rrg] RSSI target (%.1f, %.1f) +-%.0f m: %.0f m away, no progress for %.0f s: %s (%d)",
++             rssi_target_x_, rssi_target_y_, rssi_target_spread_, dist, rssi_target_patience_s_,
++             closer ? "global step, back to the nearest known place" : "no known place is closer, exploring on",
++             rssi_forced_globals_);
++  }
++}
++
++void Rrg::rssiAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
++  if (!rssiTargetFresh(ros::Time::now().toSec()) || !rssiTargetCertain() || !from_robot.status) return;
++  const double own = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++  Vertex* best = NULL;
++  double best_remaining = own - planning_params_.traverse_length_max;   // worth a move only if clearly closer
++  for (const auto& item : global_graph_->vertices_map_) {
++    Vertex* v = item.second;
++    if (!v || from_robot.distance_map.count(v->id) == 0) continue;
++    const double route = from_robot.distance_map.at(v->id);
++    if (!std::isfinite(route) || route >= 1e6) continue;    // not connected to the robot
++    const double remaining = std::hypot(v->state[0] - rssi_target_x_, v->state[1] - rssi_target_y_);
++    if (remaining < best_remaining) { best_remaining = remaining; best = v; }
++  }
++  if (!best || std::find(candidates.begin(), candidates.end(), best) != candidates.end()) return;
++  candidates.push_back(best);
++  ROS_INFO("[Rrg] RSSI target (%.1f, %.1f) +-%.0f m: graph vertex %d, %.0f m from it (robot %.0f m), offered to the "
++           "global step", rssi_target_x_, rssi_target_y_, rssi_target_spread_, best->id, best_remaining, own);
++}
++
++const Vertex* Rrg::rssiNearestGraphVertex(double now) {
++  const double own = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++  const Vertex* best = NULL;
++  double best_remaining = own - 0.5 * planning_params_.traverse_length_max;   // clearly closer: half a step
++  for (const auto& item : local_graph_->vertices_map_) {
++    const Vertex* v = item.second;
++    if (!v || local_graph_rep_.distance_map.count(v->id) == 0) continue;
++    const double route = local_graph_rep_.distance_map.at(v->id);
++    if (!std::isfinite(route) || route >= 1e6) continue;
++    const double remaining = std::hypot(v->state[0] - rssi_target_x_, v->state[1] - rssi_target_y_);
++    if (remaining >= best_remaining) continue;
++    if (rssi_guidance::OnTrail(v->state[0], v->state[1], current_state_[0], current_state_[1], rssi_trail_, now,
++                               rssi_revisit_window_s_, rssi_revisit_radius_)) continue;
++    best_remaining = remaining;
++    best = v;
++  }
++  return best;
++}
++
++void Rrg::coopTimerCallback(const ros::TimerEvent& /*event*/) {
++  if (!coop_enable_ || !odometry_ready) return;
++  const ros::Time stamp = ros::Time::now();
++  const StateVec state = current_state_;
++  // The cells within sensor range of the robot whose voxel has become known since the last round. The map
++  // changes only there; a cell stands for the voxel at its centre, as a gain ray samples it. A cell is marked
++  // (intensity < 0) when the map has a surface in it: any occupied voxel of the cell, because a surface of the
++  // map is thinner than a cell and the centre alone would miss part of the walls. A cell is looked at until it
++  // has a surface or all its voxels are known; one found to hold a surface later is sent again.
++  const auto announce_t0 = std::chrono::high_resolution_clock::now();
++  const double voxel_size = map_manager_->getResolution();
++  const int per_side = std::max(1, static_cast<int>(std::lround(coop_cell_ / std::max(1e-3, voxel_size))));
++  const double sub = coop_cell_ / per_side;
++  pcl::PointCloud<pcl::PointXYZI> fresh;
++  const double c = coop_cell_, range = coop_range_;
++  const coop_team::Cell lo = coop_team::CellOf(state[0] - range, state[1] - range, state[2] - range, c);
++  const coop_team::Cell hi = coop_team::CellOf(state[0] + range, state[1] + range, state[2] + range, c);
++  coop_team::Cell cell;
++  for (cell.x = lo.x; cell.x <= hi.x; ++cell.x) {
++    for (cell.y = lo.y; cell.y <= hi.y; ++cell.y) {
++      for (cell.z = lo.z; cell.z <= hi.z; ++cell.z) {
++        if (coop_own_final_.Has(cell)) continue;
++        double p[3];
++        coop_team::Centre(cell, c, p);
++        const double dx = p[0] - state[0], dy = p[1] - state[1], dz = p[2] - state[2];
++        if (dx * dx + dy * dy + dz * dz > range * range) continue;
++        const bool announced = coop_own_.Has(cell);
++        if (!announced &&
++            map_manager_->getVoxelStatus(Eigen::Vector3d(p[0], p[1], p[2])) == VoxelStatus::kUnknown)
++          continue;
++        bool surface = false, complete = true;
++        for (int i = 0; i < per_side && !surface; ++i) {
++          for (int j = 0; j < per_side && !surface; ++j) {
++            for (int k = 0; k < per_side && !surface; ++k) {
++              const Eigen::Vector3d q(p[0] - 0.5 * c + (i + 0.5) * sub, p[1] - 0.5 * c + (j + 0.5) * sub,
++                                      p[2] - 0.5 * c + (k + 0.5) * sub);
++              const VoxelStatus status = map_manager_->getVoxelStatus(q);
++              if (status == VoxelStatus::kOccupied) surface = true;
++              else if (status == VoxelStatus::kUnknown) complete = false;
++            }
++          }
++        }
++        if (surface || complete) coop_own_final_.Insert(cell);
++        if (announced && !surface) continue;
++        coop_own_.Insert(cell);
++        if (surface) coop_own_surface_.Insert(cell);
++        pcl::PointXYZI point;
++        point.x = p[0]; point.y = p[1]; point.z = p[2];
++        point.intensity = surface ? -c : c;
++        fresh.push_back(point);
++      }
++    }
++  }
++  if (!fresh.empty()) {
++    sensor_msgs::msg::PointCloud2 out;
++    pcl::toROSMsg(fresh, out);
++    out.header.stamp = stamp;
++    out.header.frame_id = planning_params_.global_frame_id;
++    coop_known_pub_.publish(out);
++  }
++  coop_announce_ms_ = std::chrono::duration<double, std::milli>(
++      std::chrono::high_resolution_clock::now() - announce_t0).count();
++  // Time and path in the fallback state (the hold at the meeting place left out, as for the speed).
++  coop_fallback_.Tick(state[0], state[1], state[2], stamp.toSec(), coop_held_);
++  nav_msgs::msg::Odometry self;
++  self.header.stamp = stamp;
++  self.header.frame_id = planning_params_.global_frame_id;
++  self.pose.pose.position.x = state[0];
++  self.pose.pose.position.y = state[1];
++  self.pose.pose.position.z = state[2];
++  self.pose.pose.orientation.w = 1.0;
++  std::size_t joined = 0, team_known = 0;
++  double speed = planning_params_.v_max, achieved = 0, speed_path = 0;
++  bool held = false, measured = false;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    held = coop_held_;
++    coop_speed_.Add(state[0], state[1], state[2], stamp.toSec(), held);
++    measured = coop_speed_.Measured();
++    achieved = coop_speed_.Value();
++    speed_path = coop_speed_.Path();
++    if (coop_speed_achieved_) speed = achieved;
++    coop_speed_now_ = speed;
++    joined = coop_team_.Joined();
++    team_known = coop_team_.KnownCells();
++  }
++  self.twist.twist.linear.x = speed;
++  coop_self_pub_.publish(self);
++  char text[1200];
++  std::snprintf(text, sizeof(text),
++                "{\"event\":\"state\",\"stamp_s\":%.2f,\"own_cells\":%zu,\"new_cells\":%zu,\"joined\":%zu,"
++                "\"team_cells\":%zu,\"voxels_skipped\":%lld,\"vertices_skipped\":%lld,\"global_steps\":%d,"
++                "\"helper_steps\":%d,\"helper\":%s,\"speed\":%.3f,\"speed_achieved\":%.3f,"
++                "\"speed_measured\":%s,\"speed_path_m\":%.1f,\"held\":%s,\"surface_cells\":%zu,"
++                "\"announce_ms\":%.1f,\"fallback\":%s,\"fallback_s\":%.1f,\"fallback_m\":%.1f,"
++                "\"fallback_episodes\":%d,\"fallback_ended\":%d,\"plain_steps\":%d,\"global_plain_steps\":%d}",
++                stamp.toSec(), coop_own_.Size(), fresh.size(), joined, team_known, coop_voxels_skipped_,
++                coop_vertices_skipped_, coop_global_steps_, coop_helper_steps_, coop_helper_ ? "true" : "false",
++                speed, achieved, measured ? "true" : "false", speed_path, held ? "true" : "false",
++                coop_own_surface_.Size(), coop_announce_ms_, coop_fallback_.active() ? "true" : "false",
++                coop_fallback_.seconds(), coop_fallback_.metres(), coop_fallback_.episodes(),
++                coop_fallback_.ended(), coop_fallback_.plain_steps(), coop_fallback_.global_plain_steps());
++  std_msgs::msg::String status;
++  status.data = text;
++  coop_status_pub_.publish(status);
++}
++
++void Rrg::coopFrameCallback(const geometry_msgs::msg::TransformStamped& msg) {
++  const auto& q = msg.transform.rotation;
++  const auto& t = msg.transform.translation;
++  if (msg.header.frame_id.empty() || !std::isfinite(q.x + q.y + q.z + q.w + t.x + t.y + t.z)) return;
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_team_.SetFrame(msg.header.frame_id, coop_team::Frame::FromQuaternion(q.x, q.y, q.z, q.w, t.x, t.y, t.z));
++}
++
++void Rrg::coopKnownCallback(const sensor_msgs::msg::PointCloud2& msg) {
++  if (msg.header.frame_id.empty() || msg.header.frame_id == planning_params_.global_frame_id) return;
++  pcl::PointCloud<pcl::PointXYZI> cloud;
++  pcl::fromROSMsg(msg, cloud);
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  for (const auto& point : cloud.points) {
++    if (!std::isfinite(point.x + point.y + point.z + point.intensity)) continue;
++    coop_team_.AddKnown(msg.header.frame_id, std::fabs(point.intensity), point.x, point.y, point.z,
++                        point.intensity < 0);
++  }
++}
++
++void Rrg::coopMateCallback(const nav_msgs::msg::Odometry& msg) {
++  const auto& p = msg.pose.pose.position;
++  if (msg.child_frame_id.empty() || msg.child_frame_id == planning_params_.global_frame_id ||
++      msg.header.frame_id != planning_params_.global_frame_id || !std::isfinite(p.x + p.y + p.z)) return;
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_team_.SetPose(msg.child_frame_id, p.x, p.y, p.z, msg.twist.twist.linear.x, ros::Time(msg.header.stamp).toSec());
++}
++
++void Rrg::coopHoldCallback(const std_msgs::msg::Bool& msg) {
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_held_ = msg.data;
++}
++
++void Rrg::coopTargetCallback(const geometry_msgs::msg::PointStamped& msg) {
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_target_.set = std::isfinite(msg.point.x) && std::isfinite(msg.point.y) &&
++                     (msg.header.frame_id.empty() || msg.header.frame_id == planning_params_.global_frame_id);
++  coop_target_.x = msg.point.x;
++  coop_target_.y = msg.point.y;
++  coop_target_.stamp = ros::Time::now().toSec();
++}
++
++void Rrg::coopAssignCallback(const sensor_msgs::msg::PointCloud2& msg) {
++  pcl::PointCloud<pcl::PointXYZI> cloud;
++  pcl::fromROSMsg(msg, cloud);
++  std::vector<coop_team::AssignedRegion> regions;
++  for (const auto& p : cloud.points) {
++    if (!std::isfinite(p.x + p.y + p.intensity)) continue;
++    coop_team::AssignedRegion r;
++    r.x = p.x;
++    r.y = p.y;
++    r.mine = p.intensity > 0.5f;
++    regions.push_back(r);
++  }
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_assign_.swap(regions);
++}
++
++bool Rrg::coopTargetPending() {
++  coop_team::CoopTarget t;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    t = coop_target_;
++  }
++  if (!t.Fresh(ros::Time::now().toSec()) || !global_graph_) return false;
++  const double step = planning_params_.traverse_length_max;
++  const double now = ros::Time::now().toSec();
++  bool fire = false;
++  if (!coop_route_gate_) {   // the straight gate, as before
++    std::vector<std::pair<double, double>> xy;
++    xy.reserve(global_graph_->vertices_map_.size());
++    for (const auto& item : global_graph_->vertices_map_)
++      if (item.second) xy.emplace_back(item.second->state[0], item.second->state[1]);
++    fire = t.CloserPlace(current_state_[0], current_state_[1], xy, step);
++    if (fire || now - coop_skip_logged_ < 5.0) return fire;   // routes are computed below only for the log
++  }
++  // the vertices with their route from the robot (graph distance from the vertex nearest the robot; read only)
++  Timer route_timer;
++  std::vector<coop_team::RoutePlace> places;
++  places.reserve(global_graph_->vertices_map_.size());
++  ShortestPathsReport rep;
++  Vertex* nv = NULL;
++  StateVec s = current_state_;
++  double base = 0;
++  const bool routed = global_graph_->getNumVertices() > 0 && global_graph_->getNearestVertex(&s, &nv) && nv &&
++                      global_graph_->findShortestPaths(nv->id, rep);
++  if (routed) base = std::hypot(nv->state[0] - current_state_[0], nv->state[1] - current_state_[1]);
++  for (const auto& item : global_graph_->vertices_map_) {
++    if (!item.second) continue;
++    coop_team::RoutePlace p;
++    p.id = item.second->id;
++    p.x = item.second->state[0];
++    p.y = item.second->state[1];
++    if (routed && rep.distance_map.count(p.id)) {
++      const double d = rep.distance_map.at(p.id);
++      if (std::isfinite(d) && d < 1e6) p.route_m = base + d;
++    }
++    places.push_back(p);
++  }
++  const coop_team::RouteChoice ch =
++      coop_team::ChooseByRoute(current_state_[0], current_state_[1], t.x, t.y, places, step, coop_route_detour_);
++  if (coop_route_gate_) fire = ch.fire;
++  const double route_ms = route_timer.endTimer();
++  // logging only: why the step did not fire (every 5 s at most), with either gate
++  if (!fire && now - coop_skip_logged_ >= 5.0) {
++    coop_skip_logged_ = now;
++    char text[480];
++    std::snprintf(text, sizeof(text),
++                  "{\"event\":\"coop_target_skip\",\"stamp_s\":%.2f,\"gate\":\"%s\",\"target\":[%.2f,%.2f],"
++                  "\"own_m\":%.1f,\"nearest_vertex\":%d,\"nearest_gain_m\":%.1f,\"nearest_route_m\":%.1f,"
++                  "\"limit_m\":%.1f,\"route_best_vertex\":%d,\"routed\":%d,\"vertices\":%d,\"route_ms\":%.2f}",
++                  now, coop_route_gate_ ? "route" : "straight", t.x, t.y, ch.own_m, ch.nearest_id,
++                  std::isfinite(ch.nearest_gain_m) ? ch.nearest_gain_m : -1.0,
++                  std::isfinite(ch.nearest_route_m) ? ch.nearest_route_m : -1.0, step, ch.id, routed ? 1 : 0,
++                  int(places.size()), route_ms);
++    std_msgs::msg::String out;
++    out.data = text;
++    coop_status_pub_.publish(out);
++  }
++  return fire;
++}
++
++void Rrg::coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
++  if (!coop_forced_now_) return;
++  coop_team::CoopTarget t;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    t = coop_target_;
++  }
++  const double own = std::hypot(t.x - current_state_[0], t.y - current_state_[1]);
++  Vertex* best = NULL;
++  double best_remaining = own - planning_params_.traverse_length_max;   // worth a move only if clearly closer
++  if (coop_route_gate_ && from_robot.status) {   // route + remainder (coop_team::ChooseByRoute)
++    std::vector<coop_team::RoutePlace> places;
++    for (const auto& item : global_graph_->vertices_map_) {
++      Vertex* v = item.second;
++      if (!v || from_robot.distance_map.count(v->id) == 0) continue;
++      const double route = from_robot.distance_map.at(v->id);
++      if (!std::isfinite(route) || route >= 1e6) continue;
++      coop_team::RoutePlace p;
++      p.id = v->id;
++      p.x = v->state[0];
++      p.y = v->state[1];
++      p.route_m = route;
++      places.push_back(p);
++    }
++    const coop_team::RouteChoice ch = coop_team::ChooseByRoute(current_state_[0], current_state_[1], t.x, t.y, places,
++                                                               planning_params_.traverse_length_max, coop_route_detour_);
++    if (ch.fire && global_graph_->vertices_map_.count(ch.id)) {
++      best = global_graph_->vertices_map_.at(ch.id);
++      best_remaining = ch.remaining_m;
++    }
++  } else if (from_robot.status)
++    for (const auto& item : global_graph_->vertices_map_) {
++      Vertex* v = item.second;
++      if (!v || from_robot.distance_map.count(v->id) == 0) continue;
++      const double route = from_robot.distance_map.at(v->id);
++      if (!std::isfinite(route) || route >= 1e6) continue;    // not connected to the robot
++      const double remaining = std::hypot(v->state[0] - t.x, v->state[1] - t.y);
++      if (remaining < best_remaining) { best_remaining = remaining; best = v; }
++    }
++  char text[300];
++  if (!best) {
++    coop_forced_now_ = false;   // no connected place is closer: this global step is the planner's own
++    coop_target_vertex_ = -1;
++    std::snprintf(text, sizeof(text), "{\"event\":\"coop_target_step\",\"stamp_s\":%.2f,\"vertex\":-1,"
++                  "\"target\":[%.2f,%.2f],\"own_m\":%.1f}", ros::Time::now().toSec(), t.x, t.y, own);
++  } else {
++    coop_target_vertex_ = best->id;
++    ++coop_target_steps_;
++    if (std::find(candidates.begin(), candidates.end(), best) == candidates.end()) candidates.push_back(best);
++    std::snprintf(text, sizeof(text), "{\"event\":\"coop_target_step\",\"stamp_s\":%.2f,\"vertex\":%d,"
++                  "\"target\":[%.2f,%.2f],\"own_m\":%.1f,\"remaining_m\":%.1f,\"steps\":%d}",
++                  ros::Time::now().toSec(), best->id, t.x, t.y, own, best_remaining, coop_target_steps_);
++  }
++  std_msgs::msg::String out;
++  out.data = text;
++  coop_status_pub_.publish(out);
++}
++
++bool Rrg::coopRayCounts(const Eigen::Vector3d& origin, const Eigen::Vector3d& voxel, bool unknown, bool team) {
++  if (!team) return true;
++  const double o[3] = {origin[0], origin[1], origin[2]};
++  const double p[3] = {voxel[0], voxel[1], voxel[2]};
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  // The first sample of a ray lies in the voxel of the sensor: within 0.87 voxel sizes of it.
++  if (coop_gate_.Counts(coop_team_, o, p, unknown, 0.9 * map_manager_->getResolution())) return true;
++  ++coop_voxels_skipped_;
++  return false;
++}
++
++bool Rrg::coopVoxelCounts(const Eigen::Vector3d& origin, const Eigen::Vector3d& voxel) {
++  if (coop_gain_mode_ == 2) return true;
++  const double o[3] = {origin[0], origin[1], origin[2]};
++  const double p[3] = {voxel[0], voxel[1], voxel[2]};
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  if (coop_team_.Status(p) == coop_team::Team::kNobody && !coop_team_.Hidden(o, p)) return true;
++  ++coop_voxels_skipped_;
++  return false;
++}
++
++bool Rrg::coopTeamFrontierStored() {
++  if (!global_graph_) return false;
++  bool found = false;
++  coop_gain_mode_ = 1;
++  const int n = global_graph_->getNumVertices();
++  for (int id = 0; id < n && !found; ++id) {
++    Vertex* v = global_graph_->getVertex(id);
++    if (!v || v->type != VertexType::kFrontier) continue;
++    VolumetricGain gain;
++    StateVec state = v->state;
++    computeVolumetricGainRayModelNoBound(state, gain);
++    found = gain.is_frontier;
++  }
++  coop_gain_mode_ = 0;
++  return found;
++}
++
++void Rrg::coopFallbackEvent(bool was, const char* why) {
++  const bool on = coop_fallback_.active();
++  if (on == was) return;
++  const double now = ros::Time::now().toSec();
++  double episode_s = 0, episode_m = 0;
++  if (on) {
++    ROS_INFO("[Rrg] coop: %s: this robot plans on its own map until a step finds team-new space", why);
++  } else {
++    episode_s = coop_fallback_.episode_seconds();
++    episode_m = coop_fallback_.episode_metres();
++    ROS_INFO("[Rrg] coop: %s, after %.0f s and %.1f m on the own map", why, episode_s, episode_m);
++  }
++  char text[400];
++  std::snprintf(text, sizeof(text),
++                "{\"event\":\"fallback\",\"stamp_s\":%.2f,\"on\":%s,\"why\":\"%s\",\"episode_s\":%.1f,"
++                "\"episode_m\":%.1f,\"x\":%.2f,\"y\":%.2f,\"z\":%.2f}",
++                now, on ? "true" : "false", why, episode_s, episode_m, current_state_[0], current_state_[1],
++                current_state_[2]);
++  std_msgs::msg::String status;
++  status.data = text;
++  coop_status_pub_.publish(status);
++}
++
++double Rrg::coopFrontierFactor(const Vertex* frontier) {
++  if (coop_cbba_ && coop_forced_now_) return 1.0;   // the region agreement's step (exp_gain set by the caller)
++  if (coop_global_plain_) return 1.0;               // this step chooses on the robot's own map
++  if (!coop_tier_on_) return coopMine(frontier->state) ? 1.0 : 0.0;   // no joined teammate
++  const auto it = coop_tier_.find(frontier->id);
++  if (it == coop_tier_.end()) return 0.0;           // not new to the team
++  if (!coopMine(frontier->state)) return 0.0;       // a teammate's (never while this robot helps)
++  // Where the planner ranks by gain, the gain is the one new to the team.
++  if (planning_params_.select_closest_frontier || !(frontier->vol_gain.gain > 0)) return 1.0;
++  return it->second / frontier->vol_gain.gain;
++}
++
++bool Rrg::coopMine(const StateVec& state) {
++  if (coop_gain_mode_ == 2) return true;
++  if (coop_helper_) return true;
++  if (coopAnchorExempt(state)) {   // whole-team rendezvous: the anchor side is not divided
++    ++rssi_whole_team_mine_exempt_;
++    return true;
++  }
++  const double p[3] = {state[0], state[1], state[2]};
++  const double own[3] = {current_state_[0], current_state_[1], current_state_[2]};
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  if (coop_cbba_) {   // the region agreement: the nearest assigned region decides (none assigned: rule 2)
++    const int a = coop_team::AssignedMine(state[0], state[1], coop_assign_);
++    if (a == 1) return true;
++    if (a == 0) {
++      ++coop_vertices_skipped_;
++      return false;
++    }
++  }
++  if (coop_team_.Mine(p, own, coop_speed_now_, ros::Time::now().toSec(), coop_pose_timeout_s_)) return true;
++  ++coop_vertices_skipped_;
++  return false;
++}
++
++void Rrg::coopBeginGlobal(const std::vector<Vertex*>& frontiers) {
++  const double now = ros::Time::now().toSec();
++  const bool was_helper = coop_helper_;
++  coop_helper_ = false;   // judged afresh at every global step
++  // The stored frontiers are kept by the robot's own map. First those of them that are new to the team.
++  coop_tier_.clear();
++  coop_global_plain_ = false;
++  coop_tier_on_ = false;
++  std::size_t joined = 0;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    joined = coop_team_.Joined();
++  }
++  if (rssi_enable_ && rssi_forced_now_) {
++    coop_global_plain_ = true;   // a step the RSSI stage forced is that stage's
++    return;
++  }
++  if (coop_cbba_ && coop_forced_now_) {
++    coop_global_plain_ = true;   // a step the region agreement forced goes to its target's vertex
++    return;
++  }
++  if (joined > 0) {
++    coop_tier_on_ = true;
++    coop_gain_mode_ = 1;
++    bool any_new = false;
++    for (const Vertex* f : frontiers) {
++      if (!f) continue;
++      if (f->type != VertexType::kFrontier) {   // not a stored frontier: the vertex the RSSI stage offers
++        coop_tier_[f->id] = f->vol_gain.gain;
++        continue;
++      }
++      VolumetricGain gain;
++      StateVec state = f->state;
++      computeVolumetricGainRayModelNoBound(state, gain);
++      if (gain.is_frontier) {
++        coop_tier_[f->id] = gain.gain;
++        any_new = true;
++      }
++    }
++    coop_gain_mode_ = 0;
++    const bool was = coop_fallback_.active();
++    coop_global_plain_ = coop_fallback_.GlobalStep(any_new, now);
++    coopFallbackEvent(was, any_new ? "a stored frontier is new to the team"
++                                   : "no stored frontier is new to the team");
++    if (coop_global_plain_) {
++      // None is new to the team: this step chooses on the robot's own map, as the planner alone would.
++      char note[200];
++      std::snprintf(note, sizeof(note),
++                    "{\"event\":\"global_plain\",\"stamp_s\":%.2f,\"stored\":%zu}", now, frontiers.size());
++      std_msgs::msg::String out;
++      out.data = note;
++      coop_status_pub_.publish(out);
++      return;
++    }
++  }
++  for (const Vertex* f : frontiers) {
++    if (f && (!coop_tier_on_ || coop_tier_.count(f->id))) coop_division_.Add(f->id, coopMine(f->state), now);
++  }
++  // "aged": a teammate's for longer than the time of 20 planner steps (the time scale of the own-track rule);
++  // a count for the record only.
++  const double aged_after = 20.0 * planning_params_.traverse_length_max / std::max(0.05, planning_params_.v_max);
++  const coop_team::GlobalDivision::Counts counts = coop_division_.Finish(now, aged_after);
++  coop_helper_ = counts.helper;
++  ++coop_global_steps_;
++  if (coop_helper_) ++coop_helper_steps_;
++  ROS_INFO("[Rrg] coop global step %d: %d frontiers mine, %d a teammate's (oldest %.0f s, %d older than %.0f s)%s",
++           coop_global_steps_, counts.mine, counts.mates, counts.oldest_s, counts.aged, aged_after,
++           coop_helper_ ? ": none is mine, helping" : (was_helper ? ": own frontier again" : ""));
++  char text[300];
++  std::snprintf(text, sizeof(text),
++                "{\"event\":\"global_step\",\"stamp_s\":%.2f,\"mine\":%d,\"mates\":%d,\"helper\":%s,"
++                "\"oldest_s\":%.1f,\"aged\":%d,\"aged_after_s\":%.1f,\"stored\":%zu}",
++                now, counts.mine, counts.mates, coop_helper_ ? "true" : "false", counts.oldest_s, counts.aged,
++                aged_after, frontiers.size());
++  std_msgs::msg::String status;
++  status.data = text;
++  coop_status_pub_.publish(status);
++}
++
++void Rrg::rssiWholeTeamCallback(const std_msgs::msg::Bool& msg) {
++  if (msg.data != rssi_whole_team_on_)
++    ROS_INFO("[Rrg] whole-team rendezvous: post-join guidance %s", msg.data ? "on" : "off");
++  rssi_whole_team_on_ = msg.data;
++}
++
++bool Rrg::coopAnchorExempt(const StateVec& state) {
++  if (!coop_anchor_scope_ || !rssiWholeTeamActive()) return false;
++  const double now = ros::Time::now().toSec();
++  bool exempt = false;
++  if (rssiTargetFresh(now)) {   // closer to this robot's own anchor estimate than the robot is
++    exempt = std::hypot(state[0] - rssi_target_x_, state[1] - rssi_target_y_) <
++             std::hypot(current_state_[0] - rssi_target_x_, current_state_[1] - rssi_target_y_);
++  } else if (rssi_guidance::Signal(rssi_cue_, now, rssi_validity_s_) > 0) {   // ahead along the fresh cue
++    exempt = (state[0] - current_state_[0]) * rssi_cue_.gx + (state[1] - current_state_[1]) * rssi_cue_.gy > 0;
++  }
++  return exempt;
++}
++
++void Rrg::rssiTrailUpdate(const StateVec& state) {
++  const double now = ros::Time::now().toSec();
++  if (!rssi_trail_.empty() && now < rssi_trail_.back().stamp) rssi_trail_.clear();
++  if (rssi_trail_.empty() || std::hypot(state[0] - rssi_trail_.back().x, state[1] - rssi_trail_.back().y) >= 0.5)
++    rssi_trail_.push_back({state[0], state[1], now});
++  while (!rssi_trail_.empty() && now - rssi_trail_.front().stamp > rssi_revisit_window_s_) rssi_trail_.pop_front();
++}
++
++rssi_guidance::Candidate Rrg::rssiCandidate(int id, double gain, const std::vector<Eigen::Vector3d>& path,
++                                            bool frontier) const {
++  rssi_guidance::Candidate c;
++  c.id = id; c.gain = gain; c.frontier = frontier;
++  std::vector<rssi_guidance::Point> points;
++  points.reserve(path.size());
++  for (const auto& p : path) points.push_back({p.x(), p.y(), p.z()});
++  // One planning step hands out about traverse_length_max of the path (getBestPath); TARE's support is
++  // defined for routes of at most 8 m.
++  const double horizon = std::max(1.0, std::min(planning_params_.traverse_length_max, 8.0));
++  const std::vector<rssi_guidance::Point> prefix = rssi_guidance::Prefix(points, horizon);
++  if (prefix.size() < 2) return c;
++  c.dx = prefix.back()[0] - prefix.front()[0];
++  c.dy = prefix.back()[1] - prefix.front()[1];
++  if (!rssi_guide_.valid) return c;
++  c.metrics = rssi_guidance::Evaluate(prefix, rssi_guide_.gx, rssi_guide_.gy);
++  c.revisit = rssi_guidance::OnTrail(prefix.back()[0], prefix.back()[1], prefix.front()[0], prefix.front()[1],
++                                     rssi_trail_, ros::Time::now().toSec(), rssi_revisit_window_s_,
++                                     rssi_revisit_radius_);
++  if (rssiWholeTeamActive())
++    c.toward = rssi_guidance::Toward(c.metrics, c.revisit, rssi_guide_.progress_reference);
++  return c;
++}
++
++bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates, double& best_gain,
++                         int& best_path_id) {
++  const double now = ros::Time::now().toSec();
++  const double signal = rssi_guidance::Signal(rssi_guide_, now, rssi_validity_s_);
++  const bool whole_team = rssiWholeTeamActive();
++  rssi_guidance::Selection s = rssi_guidance::Select(candidates, signal, rssi_guide_.progress_reference,
++                                                     rssi_weight_max_, rssi_ascent_signal_, whole_team);
++  // No path reaches a frontier and there is a certain estimate of where the source is: "towards the source" is
++  // then the route through the planner's own graph to the graph vertex nearest to the estimate, not the straight
++  // line (which a wall can close). Where the graph knows no vertex clearly closer than the robot, or only one
++  // on the robot's recent track, the guide has nothing to offer and the planner's own exploration decides
++  // (low gain, then its global step). Outside the strong-signal ascent only.
++  bool any_frontier = false;
++  for (const auto& c : candidates) any_frontier = any_frontier || (c.frontier && c.gain > 0);
++  if (!any_frontier && !s.ascent && rssiTargetFresh(now) && rssiTargetCertain()) {
++    s.active = s.changed = s.rescued = false;
++    s.id = -1;
++    const Vertex* goal = rssiNearestGraphVertex(now);
++    if (goal) {
++      s.active = s.rescued = true;
++      s.id = goal->id;
++      s.changed = s.id != s.native_id;
++      s.score = 1.0;
++      s.sel_dx = goal->state[0] - current_state_[0];
++      s.sel_dy = goal->state[1] - current_state_[1];
++    }
++  }
++  // Whole-team rendezvous: no candidate leads toward the anchor (no RSSI choice, or its path does not advance
++  // along the guide). The robot then goes to its own anchor estimate over known free space: the reachable vertex of
++  // its local graph nearest to the estimate; if the local graph has none clearly closer, the global step toward
++  // the estimate, when the global graph knows a place clearly closer (as the progress watchdog in rssiPrepare). Not
++  // during the strong-signal ascent, which already ranks by progress alone.
++  bool whole_team_goto = false, whole_team_global = false;
++  if (whole_team && !s.ascent && !s.rescued && !(s.active && s.cost < .5) && rssiTargetFresh(now) &&
++      rssiTargetCertain()) {
++    const Vertex* goal = rssiNearestGraphVertex(now);
++    if (goal) {
++      s.active = s.rescued = true;
++      s.id = goal->id;
++      s.changed = s.id != s.native_id;
++      s.score = 1.0;
++      s.sel_dx = goal->state[0] - current_state_[0];
++      s.sel_dy = goal->state[1] - current_state_[1];
++      whole_team_goto = true;
++    } else if (planning_params_.auto_global_planner_enable) {
++      const double dist = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++      for (const auto& item : global_graph_->vertices_map_) {
++        const Vertex* v = item.second;
++        if (v && std::hypot(v->state[0] - rssi_target_x_, v->state[1] - rssi_target_y_) <
++                     dist - planning_params_.traverse_length_max) { whole_team_global = true; break; }
++      }
++      if (whole_team_global) {
++        s.active = s.rescued = s.changed = false;
++        s.id = -1;
++        rssi_force_global_ = true;   // evaluated right after this selection (coopEvaluateGraph)
++        ++rssi_forced_globals_;
++      }
++    }
++  }
++  // A path the cue chose where no candidate reaches a frontier is kept only while it moves the robot on. When
++  // the track of the last rssi_target_patience_s stays within one step of its centre although the robot drove
++  // more than two steps in that time, the cue has led it back and forth (a flat or noisy field behind a wall):
++  // the round counts as a low-gain round, so that the planner's global step leads around the obstacle.
++  if (s.active && s.rescued && !s.ascent && rssi_stall_check_) {
++    const double step = planning_params_.traverse_length_max, since = now - rssi_target_patience_s_;
++    double cx = 0, cy = 0, driven = 0;
++    int n = 0;
++    bool covered = false;
++    const rssi_guidance::TrailPoint* prev = nullptr;
++    for (const auto& p : rssi_trail_) {
++      if (p.stamp < since) { covered = true; continue; }
++      cx += p.x; cy += p.y; ++n;
++      if (prev) driven += std::hypot(p.x - prev->x, p.y - prev->y);
++      prev = &p;
++    }
++    if (covered && n > 1 && driven > 2.0 * step) {
++      cx /= n; cy /= n;
++      double spread = 0;
++      for (const auto& p : rssi_trail_)
++        if (p.stamp >= since) spread = std::max(spread, std::hypot(p.x - cx, p.y - cy));
++      if (spread < step) {
++        s.active = s.rescued = s.changed = false;
++        s.id = -1;
++        ++rssi_stall_drops_;
++        ROS_WARN_THROTTLE(10.0, "[Rrg] RSSI cue: %.0f m driven within %.1f m in %.0f s, no frontier: low-gain round, "
++                          "the global step decides (%d)", driven, spread, rssi_target_patience_s_, rssi_stall_drops_);
++      }
++    }
++  }
++  rssi_step_limit_ = s.active && s.ascent ? std::max(0.5, rssi_ascent_step_m_) : 0.0;
++  if (s.active) {
++    best_gain = s.score;
++    best_path_id = s.id;
++  }
++  if (rssi_status_pub_) {
++    char text[1024];
++    int n = std::snprintf(text, sizeof(text),
++                  "{\"schema\":\"gbplanner_rssi_status_v1\",\"stamp_s\":%.3f,\"candidates\":%d,\"eligible\":%d,"
++                  "\"cue_age_s\":%.3f,\"signal\":%.4f,\"support\":%.4f,\"q\":%.4f,\"active\":%s,"
++                  "\"changed\":%s,\"rescued\":%s,\"selected\":%d,\"native\":%d,\"rssi_cost\":%.4f,"
++                  "\"cue_xy\":[%.4f,%.4f],\"ascent\":%s,\"revisits\":%d,\"sel_dir\":[%.3f,%.3f],"
++                  "\"nat_dir\":[%.3f,%.3f]}",
++                  now, static_cast<int>(candidates.size()), s.eligible, rssi_guide_.valid ? now - rssi_guide_.stamp : -1.0,
++                  s.signal, s.support, s.q, s.active ? "true" : "false", s.changed ? "true" : "false",
++                  s.rescued ? "true" : "false", s.id, s.native_id, s.cost, rssi_guide_.gx, rssi_guide_.gy,
++                  s.ascent ? "true" : "false", s.revisits, s.sel_dx, s.sel_dy, s.nat_dx, s.nat_dy);
++    if (rssi_whole_team_ && n > 1 && n < static_cast<int>(sizeof(text))) {
++      // Whole-team rendezvous: appended inside the object, only with the option (the line is unchanged without it).
++      std::snprintf(text + n - 1, sizeof(text) - (n - 1),
++                    ",\"whole_team\":{\"active\":%s,\"toward_overrides\":%d,\"goto_target\":%s,"
++                    "\"goto_global\":%s,\"gain_exempt\":%d,\"mine_exempt\":%d}}",
++                    whole_team ? "true" : "false", s.toward_overrides, whole_team_goto ? "true" : "false",
++                    whole_team_global ? "true" : "false", rssi_whole_team_gain_exempt_,
++                    rssi_whole_team_mine_exempt_);
++    }
++    std_msgs::msg::String status;
++    status.data = text;
++    rssi_status_pub_.publish(status);
++  }
++  return s.active;
++}
++
++double Rrg::rssiFrontierFactor(const Vertex* frontier) const {
++  if (!frontier) return 1.0;
++  if (rssiTargetFresh(ros::Time::now().toSec())) {
++    const double remaining = std::hypot(frontier->state[0] - rssi_target_x_, frontier->state[1] - rssi_target_y_);
++    ROS_INFO("[Rrg] RSSI global candidate %d at (%.1f, %.1f): %.0f m from the target (robot %.0f m)", frontier->id,
++             frontier->state[0], frontier->state[1], remaining,
++             std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]));
++    const double own = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++    if (rssi_forced_now_ && remaining >= own) return 0.0;   // a step forced for lack of progress never leads away
++    return std::exp(-0.01 * std::max(0.0, remaining - rssi_target_spread_));   // 0.01: the planner's kGDistancePenalty
++  }
++  const double signal = rssi_guidance::Signal(rssi_cue_, ros::Time::now().toSec(), rssi_validity_s_);
++  return rssi_guidance::FrontierFactor(frontier->state[0] - current_state_[0],
++                                       frontier->state[1] - current_state_[1], rssi_cue_, signal,
++                                       rssi_frontier_lambda_);
++}
++
+ void Rrg::eleMapCallback(const grid_map_msgs::msg::GridMap& msg)
+ {
+   grid_map::GridMapRosConverter::fromMessage(msg, ele_map_);
+diff --git a/gbplanner/test/test_coop_team.cpp b/gbplanner/test/test_coop_team.cpp
+new file mode 100644
+index 0000000..93aae78
+--- /dev/null
++++ b/gbplanner/test/test_coop_team.cpp
+@@ -0,0 +1,530 @@
++// Unit tests of coop_team.h (no ROS): g++ -std=c++17 -Iinclude test/test_coop_team.cpp -lgtest -lgtest_main -lpthread
++#include <cmath>
++
++#include <gtest/gtest.h>
++
++#include "gbplanner/coop_team.h"
++
++using coop_team::Cell;
++using coop_team::CellOf;
++using coop_team::Frame;
++using coop_team::GlobalDivision;
++using coop_team::KnownSet;
++using coop_team::Team;
++
++namespace {
++const double kPi = 3.14159265358979323846;
++Frame Yaw(double yaw, double tx, double ty, double tz) {
++  return Frame::FromQuaternion(0, 0, std::sin(yaw / 2), std::cos(yaw / 2), tx, ty, tz);
++}
++}  // namespace
++
++TEST(CoopTeam, CellsFloorAlsoBelowZero) {
++  EXPECT_EQ(CellOf(0.1, 0.79, 0.8, 0.8).x, 0);
++  EXPECT_EQ(CellOf(0.1, 0.79, 0.8, 0.8).y, 0);
++  EXPECT_EQ(CellOf(0.1, 0.79, 0.8, 0.8).z, 1);
++  EXPECT_EQ(CellOf(-0.1, -0.8, -0.81, 0.8).x, -1);
++  EXPECT_EQ(CellOf(-0.1, -0.8, -0.81, 0.8).y, -1);
++  EXPECT_EQ(CellOf(-0.1, -0.8, -0.81, 0.8).z, -2);
++  double p[3];
++  coop_team::Centre(CellOf(-0.1, 0.1, 2.0, 0.8), 0.8, p);
++  EXPECT_NEAR(p[0], -0.4, 1e-12);
++  EXPECT_NEAR(p[1], 0.4, 1e-12);
++  EXPECT_NEAR(p[2], 2.0, 1e-12);
++}
++
++TEST(CoopTeam, KnownSetKeepsNegativeAndLargeIndicesApart) {
++  KnownSet s;
++  Cell a; a.x = -3; a.y = 2; a.z = 0;
++  Cell b; b.x = 3; b.y = -2; b.z = 0;
++  Cell c; c.x = 100000; c.y = -100000; c.z = 7;
++  EXPECT_TRUE(s.Insert(a));
++  EXPECT_FALSE(s.Insert(a));
++  EXPECT_TRUE(s.Insert(c));
++  EXPECT_TRUE(s.Has(a));
++  EXPECT_FALSE(s.Has(b));
++  EXPECT_TRUE(s.Has(c));
++  EXPECT_EQ(s.Size(), 2u);
++}
++
++TEST(CoopTeam, NothingIsKnownWithoutAJoinedTeammate) {
++  Team team;
++  const double p[3] = {1, 1, 0};
++  EXPECT_FALSE(team.Known(p));
++  // cells arrive before the frame: still not joined, so not used
++  EXPECT_TRUE(team.AddKnown("robot2/map", 0.8, 1, 1, 0));
++  EXPECT_FALSE(team.Known(p));
++  EXPECT_EQ(team.Joined(), 0u);
++  team.SetFrame("robot2/map", Frame());
++  EXPECT_TRUE(team.Known(p));
++  EXPECT_EQ(team.Joined(), 1u);
++  EXPECT_EQ(team.KnownCells(), 1u);
++}
++
++TEST(CoopTeam, KnownIsTestedInTheTeammatesLatticeThroughTheTransform) {
++  // The teammate's frame is turned by 30 deg and shifted. It knows a full block of its own cells; every point
++  // of that block, expressed in this robot's frame, is known: no holes from the rotation.
++  Team team;
++  const double yaw = 30 * kPi / 180;
++  const Frame mate_from_own = Yaw(yaw, 12.3, -4.56, 0.2);
++  team.SetFrame("robot2/map", mate_from_own);
++  for (double x = 0.4; x < 16; x += 0.8)
++    for (double y = 0.4; y < 16; y += 0.8) team.AddKnown("robot2/map", 0.8, x, y, 0.4);
++  int tested = 0;
++  for (double x = 0.05; x < 16; x += 0.37) {
++    for (double y = 0.05; y < 16; y += 0.37) {
++      // the point in the teammate's frame -> into this robot's frame (inverse of mate_from_own)
++      const double dx = x - 12.3, dy = y + 4.56;
++      const double p[3] = {std::cos(yaw) * dx + std::sin(yaw) * dy, -std::sin(yaw) * dx + std::cos(yaw) * dy, 0.4 - 0.2};
++      EXPECT_TRUE(team.Known(p)) << x << " " << y;
++      ++tested;
++    }
++  }
++  EXPECT_GT(tested, 1000);
++  // outside the block, and one layer above it: unknown
++  const double out[3] = {-100, 0, 0.2};
++  EXPECT_FALSE(team.Known(out));
++  const double dx = 4.0 - 12.3, dy = 4.0 + 4.56;
++  const double above[3] = {std::cos(yaw) * dx + std::sin(yaw) * dy, -std::sin(yaw) * dx + std::cos(yaw) * dy, 1.0 - 0.2};
++  EXPECT_FALSE(team.Known(above));
++}
++
++TEST(CoopTeam, ATransformErrorOfOneCellMovesTheKnownLayerAndNeverAddsToIt) {
++  // The teammate knows the layer z in [0, 0.8) of its frame. With a transform that is 0.8 m off in z the layer
++  // is found one cell higher in this robot's frame: the true layer is counted unknown (work may be repeated
++  // there), and exactly one layer is wrongly taken as known; the number of known cells does not grow.
++  Team exact, shifted;
++  exact.SetFrame("m", Frame());
++  shifted.SetFrame("m", Yaw(0, 0, 0, -0.8));
++  for (double x = 0.4; x < 8; x += 0.8) {
++    exact.AddKnown("m", 0.8, x, 0.4, 0.4);
++    shifted.AddKnown("m", 0.8, x, 0.4, 0.4);
++  }
++  int exact_known = 0, shifted_known = 0;
++  for (double z = -1.2; z < 2.5; z += 0.8) {
++    for (double x = 0.4; x < 8; x += 0.8) {
++      const double p[3] = {x, 0.4, z};
++      exact_known += exact.Known(p) ? 1 : 0;
++      shifted_known += shifted.Known(p) ? 1 : 0;
++    }
++  }
++  EXPECT_EQ(exact_known, 10);
++  EXPECT_EQ(shifted_known, 10);
++  const double true_layer[3] = {2.0, 0.4, 0.4}, layer_above[3] = {2.0, 0.4, 1.2};
++  EXPECT_TRUE(exact.Known(true_layer));
++  EXPECT_FALSE(shifted.Known(true_layer));
++  EXPECT_TRUE(shifted.Known(layer_above));
++}
++
++TEST(CoopTeam, ASecondLatticeOfTheSameTeammateIsRefused) {
++  Team team;
++  team.SetFrame("m", Frame());
++  EXPECT_TRUE(team.AddKnown("m", 0.8, 0.4, 0.4, 0.4));
++  EXPECT_FALSE(team.AddKnown("m", 0.5, 5, 5, 5));
++  EXPECT_FALSE(team.AddKnown("m", 0.0, 5, 5, 5));
++  EXPECT_EQ(team.KnownCells(), 1u);
++}
++
++TEST(CoopTeam, EverythingIsMineWithoutTeammatePoses) {
++  Team team;
++  team.SetFrame("m", Frame());
++  const double own[3] = {0, 0, 0}, far[3] = {100, 0, 0};
++  EXPECT_TRUE(team.Mine(far, own, 1.0, 10.0, 5.0));
++}
++
++TEST(CoopTeam, DivisionByTravelTime) {
++  Team team;
++  team.SetFrame("m", Frame());
++  team.SetPose("m", 10, 0, 0, 1.0, 100.0);
++  const double own[3] = {0, 0, 0};
++  const double near_me[3] = {4, 0, 0}, near_mate[3] = {6, 0, 0}, middle[3] = {5, 0, 0};
++  EXPECT_TRUE(team.Mine(near_me, own, 1.0, 100.5, 5.0));
++  EXPECT_FALSE(team.Mine(near_mate, own, 1.0, 100.5, 5.0));
++  EXPECT_TRUE(team.Mine(middle, own, 1.0, 100.5, 5.0));   // equal times count for both
++  // a robot twice as fast takes the larger share: the border moves from 5 m to 6.67 m
++  EXPECT_TRUE(team.Mine(near_mate, own, 2.0, 100.5, 5.0));
++  const double beyond[3] = {7, 0, 0};
++  EXPECT_FALSE(team.Mine(beyond, own, 2.0, 100.5, 5.0));
++  // height counts: a teammate 10 m above the point is farther than this robot 6 m beside it
++  Team air;
++  air.SetFrame("d", Frame());
++  air.SetPose("d", 6, 0, 10, 1.0, 100.0);
++  EXPECT_TRUE(air.Mine(near_mate, own, 1.0, 100.5, 5.0));
++}
++
++TEST(CoopTeam, ThePartitionIsConsistentSeenFromBothRobots) {
++  // Robot A at the origin of its frame, robot B 10 m east of it and its frame turned by 90 deg. Each place is
++  // taken by exactly one of them (off the border), whichever frame the test is made in.
++  const double yaw = kPi / 2;
++  Team a, b;
++  a.SetFrame("b", Yaw(-yaw, 0, 10, 0));   // p_b = R(-yaw) p_a + t, B stands at (10, 0) in A's frame
++  a.SetPose("b", 10, 0, 0, 0.5, 0.0);
++  b.SetFrame("a", Yaw(yaw, 10, 0, 0));
++  b.SetPose("a", 0, 10, 0, 1.0, 0.0);     // A in B's frame: R(-yaw) * (0 - 10, 0) = (0, 10)
++  const double a_own[3] = {0, 0, 0}, b_own[3] = {0, 0, 0};
++  int both = 0, none = 0, count = 0;
++  for (double x = -20.3; x < 30; x += 1.7) {
++    for (double y = -20.1; y < 20; y += 1.3) {
++      const double pa[3] = {x, y, 0};
++      const double pb[3] = {std::cos(-yaw) * x - std::sin(-yaw) * y + 0, std::sin(-yaw) * x + std::cos(-yaw) * y + 10, 0};
++      const bool mine_a = a.Mine(pa, a_own, 1.0, 1.0, 5.0), mine_b = b.Mine(pb, b_own, 0.5, 1.0, 5.0);
++      both += (mine_a && mine_b) ? 1 : 0;
++      none += (!mine_a && !mine_b) ? 1 : 0;
++      ++count;
++    }
++  }
++  EXPECT_GT(count, 500);
++  EXPECT_EQ(both, 0);
++  EXPECT_EQ(none, 0);
++}
++
++TEST(CoopTeam, ASilentTeammateTakesNothing) {
++  Team team;
++  team.SetFrame("m", Frame());
++  team.SetPose("m", 10, 0, 0, 1.0, 100.0);
++  const double own[3] = {0, 0, 0}, near_mate[3] = {9, 0, 0};
++  EXPECT_FALSE(team.Mine(near_mate, own, 1.0, 104.0, 5.0));
++  EXPECT_TRUE(team.Mine(near_mate, own, 1.0, 106.0, 5.0));   // not heard for more than the timeout
++  // a teammate whose frame is not joined does not divide either
++  Team other;
++  other.SetPose("x", 10, 0, 0, 1.0, 100.0);
++  EXPECT_TRUE(other.Mine(near_mate, own, 1.0, 100.5, 5.0));
++}
++
++namespace {
++// The samples of one ray from `origin` along (dx, dy, 0) in steps of 0.2 m, as the map gives them: unknown in the
++// robot's own map from `own_known_m` on. Returns the number of unknown samples that count as gain.
++int CountRay(coop_team::RayGate* gate, const Team& team, const double* origin, double length, double own_known_m,
++             double dx = 1.0, double dy = 0.0) {
++  int counted = 0;
++  for (int i = 0; i * 0.2 <= length + 1e-9; ++i) {
++    const double p[3] = {origin[0] + i * 0.2 * dx, origin[1] + i * 0.2 * dy, origin[2]};
++    const bool unknown = i * 0.2 >= own_known_m - 1e-9;
++    if (gate->Counts(team, origin, p, unknown, 0.18) && unknown) ++counted;
++  }
++  return counted;
++}
++}  // namespace
++
++TEST(CoopTeam, ARayStopsAtASurfaceATeammateHasMapped) {
++  // The robot's own map ends 2.4 m ahead. A teammate has mapped the cells 3..12 (2.4-10.4 m ahead): free air up to
++  // a wall in cell 10 (8.0-8.8 m); it knows nothing behind its volume (from 10.4 m on: inside the building).
++  Team team;
++  team.SetFrame("mate/map", Frame());
++  for (int k = 3; k <= 12; ++k) team.AddKnown("mate/map", 0.8, (k + 0.5) * 0.8, 0.4, 0.4, k == 10);
++  const double origin[3] = {0.1, 0.4, 0.4};
++  coop_team::RayGate gate;
++  // Known / not known alone (the first version) counts every sample behind the teammate's volume.
++  int phantom = 0;
++  for (int i = 0; i * 0.2 <= 20.0 + 1e-9; ++i) {
++    const double p[3] = {origin[0] + i * 0.2, 0.4, 0.4};
++    if (i * 0.2 >= 2.4 - 1e-9 && !team.Known(p)) ++phantom;
++  }
++  EXPECT_EQ(phantom, 49);   // 10.5 m ... 20.1 m
++  EXPECT_EQ(CountRay(&gate, team, origin, 20.0, 2.4), 0);
++  EXPECT_TRUE(gate.hidden());
++  // The same ray without the wall (the teammate saw free air up to 10.4 m): what lies behind its volume is gain.
++  Team open;
++  open.SetFrame("mate/map", Frame());
++  for (int k = 3; k <= 12; ++k) open.AddKnown("mate/map", 0.8, (k + 0.5) * 0.8, 0.4, 0.4, false);
++  coop_team::RayGate gate2;
++  EXPECT_EQ(CountRay(&gate2, open, origin, 20.0, 2.4), phantom);
++}
++
++TEST(CoopTeam, EveryRayIsJudgedByItselfAndTheOwnMapGoesFirst) {
++  Team team;
++  team.SetFrame("mate/map", Frame());
++  team.AddKnown("mate/map", 0.8, 4.4, 0.4, 0.4, true);   // a teammate's surface in the cell at 4.0-4.8 m, y 0-0.8
++  const double origin[3] = {0.1, 0.4, 0.4};
++  coop_team::RayGate gate;
++  // Ray 1 reaches that cell through space the robot has not mapped: hidden behind it.
++  EXPECT_EQ(CountRay(&gate, team, origin, 12.0, 2.0), 10);          // 2.0-3.8 m only
++  // Ray 2, the next in the list, goes another way (+y): nothing hides it.
++  EXPECT_EQ(CountRay(&gate, team, origin, 12.0, 2.0, 0.0, 1.0), 51);   // 2.0-12.0 m
++  // Ray 3 passes the cell inside the robot's own known space (own map known up to 6 m): the robot's own map
++  // decides there, the teammate's coarser cell does not end the ray.
++  EXPECT_EQ(CountRay(&gate, team, origin, 12.0, 6.0), 31);          // 6.0-12.0 m
++  // Ray 4: a ray that ends early (own surface at 1 m) does not disturb the next one.
++  EXPECT_EQ(CountRay(&gate, team, origin, 1.0, 5.0), 0);
++  EXPECT_EQ(CountRay(&gate, team, origin, 12.0, 2.0), 10);
++}
++
++TEST(CoopTeam, HiddenWalksTheLineThroughTheTeammatesSurfaces) {
++  Team team;
++  Frame turned = Frame::FromQuaternion(0, 0, std::sin(kPi / 8), std::cos(kPi / 8), 3.0, -2.0, 0.5);
++  team.SetFrame("mate/map", turned);
++  const double wall[3] = {6.0, 0.0, 0.0};
++  double q[3];
++  turned.Apply(wall, q);
++  team.AddKnown("mate/map", 0.8, q[0], q[1], q[2], true);
++  const double origin[3] = {0, 0, 0}, behind[3] = {12, 0, 0}, before[3] = {4, 0, 0}, beside[3] = {12, 6, 0};
++  EXPECT_TRUE(team.Hidden(origin, behind));
++  EXPECT_FALSE(team.Hidden(origin, before));
++  EXPECT_FALSE(team.Hidden(origin, beside));
++  EXPECT_FALSE(team.Hidden(wall, behind));     // the cell the line starts in does not count
++  EXPECT_EQ(team.Status(wall), Team::kSurface);
++  EXPECT_EQ(team.Status(behind), Team::kNobody);
++  Team nobody;
++  EXPECT_FALSE(nobody.Hidden(origin, behind));
++}
++
++TEST(CoopTeam, TeamNewSpaceGoesFirstAndTheOwnMapOnlyWhenNoneIsInReach) {
++  typedef coop_team::Fallback F;
++  F f;
++  // A path with team gain: taken. No gain in a round: the planner's own course (it counts its low-gain rounds).
++  EXPECT_EQ(f.AfterLocalStep(true, false, true, false, 10), F::kTeam);
++  EXPECT_FALSE(f.AsksStored(false, false, true));
++  EXPECT_EQ(f.AfterLocalStep(false, false, true, false, 12), F::kPlanner);
++  // The rounds are over and a stored frontier is new to the team: the planner's global step goes there.
++  EXPECT_TRUE(f.AsksStored(false, true, true));
++  EXPECT_EQ(f.AfterLocalStep(false, true, true, true, 14), F::kPlanner);
++  EXPECT_FALSE(f.active());
++  // Without a joined teammate the stage never falls back (team gain = plain gain).
++  EXPECT_FALSE(f.AsksStored(false, true, false));
++  EXPECT_EQ(f.AfterLocalStep(false, true, false, false, 15), F::kPlanner);
++  // The rounds are over and no stored frontier is new to the team: the fallback state, this step on the own map.
++  EXPECT_EQ(f.AfterLocalStep(false, true, true, false, 20), F::kPlain);
++  EXPECT_TRUE(f.active());
++  EXPECT_EQ(f.episodes(), 1);
++  // In the state every step that finds nothing new to the team is evaluated on the own map at once (no rounds,
++  // no look at the stored frontiers), also one that merely had no gain.
++  EXPECT_FALSE(f.AsksStored(false, false, true));
++  EXPECT_FALSE(f.AsksStored(false, true, true));
++  EXPECT_EQ(f.AfterLocalStep(false, false, true, false, 22), F::kPlain);
++  EXPECT_EQ(f.AfterLocalStep(false, true, true, false, 24), F::kPlain);
++  EXPECT_EQ(f.episodes(), 1);
++  // The first step that finds team-new space ends it.
++  EXPECT_EQ(f.AfterLocalStep(true, false, true, false, 50), F::kTeam);
++  EXPECT_FALSE(f.active());
++  EXPECT_EQ(f.ended(), 1);
++  EXPECT_NEAR(f.episode_seconds(), 30.0, 1e-9);
++}
++
++TEST(CoopTeam, TheGlobalStepChoosesTeamNewFrontiersFirst) {
++  coop_team::Fallback f;
++  EXPECT_FALSE(f.GlobalStep(true, 5));    // a stored frontier is new to the team: among those
++  EXPECT_FALSE(f.active());
++  EXPECT_TRUE(f.GlobalStep(false, 10));   // none: on the own map, and the robot is in the fallback state
++  EXPECT_TRUE(f.active());
++  EXPECT_TRUE(f.GlobalStep(false, 20));
++  EXPECT_EQ(f.episodes(), 1);
++  EXPECT_EQ(f.global_plain_steps(), 2);
++  EXPECT_FALSE(f.GlobalStep(true, 40));   // a team-new frontier again: the state ends
++  EXPECT_FALSE(f.active());
++  EXPECT_EQ(f.ended(), 1);
++}
++
++TEST(CoopTeam, TheFallbackRecordCountsTimeAndPathInTheStateWithoutTheHold) {
++  typedef coop_team::Fallback F;
++  F f;
++  f.Tick(0, 0, 0, 0, false);
++  f.Tick(2, 0, 0, 4, false);                       // not in the state: nothing counted
++  EXPECT_EQ(f.seconds(), 0);
++  EXPECT_EQ(f.AfterLocalStep(false, true, true, false, 4), F::kPlain);
++  f.Tick(4, 0, 0, 8, false);
++  f.Tick(4, 0, 0, 12, true);                       // held at the meeting place: left out
++  f.Tick(4, 3, 0, 16, false);
++  EXPECT_NEAR(f.seconds(), 8.0, 1e-9);
++  EXPECT_NEAR(f.metres(), 5.0, 1e-9);
++  EXPECT_EQ(f.AfterLocalStep(true, false, true, false, 16), F::kTeam);
++  EXPECT_NEAR(f.episode_metres(), 5.0, 1e-9);
++  f.Tick(9, 3, 0, 20, false);                      // after the state
++  EXPECT_NEAR(f.metres(), 5.0, 1e-9);
++  // A second episode that has not ended by the end of the run: counted as an episode, not as ended.
++  EXPECT_EQ(f.AfterLocalStep(false, true, true, false, 30), F::kPlain);
++  f.PlainStepTaken();
++  EXPECT_EQ(f.episodes(), 2);
++  EXPECT_EQ(f.ended(), 1);
++  EXPECT_EQ(f.plain_steps(), 1);
++}
++
++TEST(CoopTeam, TheAnnouncedSpeedIsTheConfiguredOneUntilAHorizonIsTravelled) {
++  coop_team::AchievedSpeed speed;
++  speed.Configure(0.5, 6.0, 0.8);
++  EXPECT_DOUBLE_EQ(speed.Value(), 0.5);
++  // Waiting for the start for 30 s is not motion: the clock has not started.
++  for (int t = 0; t <= 30; t += 2) speed.Add(0, 0, 0, t, false);
++  EXPECT_DOUBLE_EQ(speed.Time(), 0.0);
++  // Driving at 1.2 m/s. The sample at which it has left its start cell is the origin (path 0, time 0).
++  speed.Add(2.4, 0, 0, 32, false);
++  EXPECT_DOUBLE_EQ(speed.Path(), 0.0);
++  speed.Add(4.8, 0, 0, 34, false);
++  speed.Add(7.2, 0, 0, 36, false);
++  EXPECT_FALSE(speed.Measured());   // 4.8 m: less than the horizon
++  EXPECT_DOUBLE_EQ(speed.Value(), 0.5);
++  speed.Add(9.6, 0, 0, 38, false);
++  EXPECT_TRUE(speed.Measured());
++  EXPECT_NEAR(speed.Value(), 1.2, 1e-9);
++  EXPECT_NEAR(speed.Path(), 7.2, 1e-9);
++}
++
++TEST(CoopTeam, TheHoldAtTheMeetingPlaceIsLeftOutOfTheSpeedOtherStopsAreNot) {
++  // Run t_on1, robot1 in round numbers: 100 m in 100 s, then held for 80 s until the team is formed.
++  coop_team::AchievedSpeed speed;
++  speed.Configure(0.5, 6.0, 0.8);
++  speed.Add(0, 0, 0, 0, false);
++  for (int t = 2; t <= 102; t += 2) speed.Add(t, 0, 0, t, false);
++  EXPECT_NEAR(speed.Value(), 1.0, 1e-9);
++  for (int t = 104; t <= 182; t += 2) speed.Add(102, 0, 0, t, true);
++  EXPECT_NEAR(speed.Value(), 1.0, 1e-9);        // not 100 m / 180 s
++  EXPECT_NEAR(speed.Time(), 100.0, 1e-9);
++  // Released, it comes to the join with the speed of its approach and goes on at 1 m/s.
++  for (int t = 184; t <= 204; t += 2) speed.Add(102 + (t - 182), 0, 0, t, false);
++  EXPECT_NEAR(speed.Value(), 1.0, 1e-9);
++  // A stop that is the platform's own (not held) counts: 20 s standing.
++  for (int t = 206; t <= 224; t += 2) speed.Add(124, 0, 0, t, false);
++  EXPECT_NEAR(speed.Value(), 122.0 / 142.0, 1e-9);
++  // Motion while held (the touch and the way back to the arrival point) is left out, path and time.
++  coop_team::AchievedSpeed other;
++  other.Configure(0.5, 6.0, 0.8);
++  other.Add(0, 0, 0, 0, false);
++  for (int t = 2; t <= 22; t += 2) other.Add(t, 0, 0, t, false);
++  other.Add(25, 0, 0, 24, true);
++  other.Add(22, 0, 0, 26, true);
++  EXPECT_NEAR(other.Path(), 20.0, 1e-9);
++  EXPECT_NEAR(other.Time(), 20.0, 1e-9);
++}
++
++TEST(CoopTeam, TheSpeedIsOverThePathNotTheDisplacementAndStaysAboveZero) {
++  coop_team::AchievedSpeed speed;
++  speed.Configure(0.3, 6.0, 0.8);
++  // A slow walker: out for 50 s at 0.2 m/s, 20 s standing, back for 50 s.
++  speed.Add(-1, 0, 0, -2, false);
++  for (int t = 0; t <= 50; t += 2) speed.Add(0.2 * t, 0, 0, t, false);
++  for (int t = 52; t <= 70; t += 2) speed.Add(10, 0, 0, t, false);
++  for (int t = 72; t <= 120; t += 2) speed.Add(10 - 0.2 * (t - 70), 0, 0, t, false);
++  EXPECT_TRUE(speed.Measured());
++  EXPECT_NEAR(speed.Value(), 20.0 / 120.0, 1e-9);
++  // A robot that has moved keeps a finite travel time however long it stands afterwards.
++  for (int t = 122; t <= 1000; t += 2) speed.Add(0, 0, 0, t, false);
++  EXPECT_NEAR(speed.Value(), 0.02, 1e-9);
++}
++
++TEST(CoopTeam, AClockSetBackStartsTheSpeedMeasurementAgain) {
++  coop_team::AchievedSpeed speed;
++  speed.Configure(0.5, 6.0, 0.8);
++  for (int t = 100; t <= 122; t += 2) speed.Add(t, 0, 0, t, false);
++  EXPECT_NEAR(speed.Value(), 1.0, 1e-9);
++  speed.Add(122, 0, 0, 5, false);
++  EXPECT_FALSE(speed.Measured());
++  EXPECT_DOUBLE_EQ(speed.Value(), 0.5);
++}
++
++TEST(CoopTeam, TheDivisionFollowsTheAchievedSpeeds) {
++  // A wheeled robot and a legged one, both configured with 0.5 m/s; the walker achieves 0.2 m/s. Now the wheeled
++  // robot is at 0 and the walker at 20; a place 14 m from the one and 6 m from the other.
++  coop_team::AchievedSpeed wheeled, legged;
++  wheeled.Configure(0.5, 6.0, 0.8);
++  legged.Configure(0.5, 6.0, 0.8);
++  for (int t = 0; t <= 60; t += 2) {
++    wheeled.Add(30 - 0.5 * t, 0, 0, t, false);
++    legged.Add(8 + 0.2 * t, 0, 0, t, false);
++  }
++  EXPECT_NEAR(wheeled.Value(), 0.5, 1e-9);
++  EXPECT_NEAR(legged.Value(), 0.2, 1e-9);
++  const double own[3] = {0, 0, 0};
++  const double place[3] = {14, 0, 0}, nearer_the_walker[3] = {15, 0, 0};
++  Team achieved, configured;
++  achieved.SetFrame("legged/map", Frame());
++  achieved.SetPose("legged/map", 20, 0, 0, legged.Value(), 60.0);
++  configured.SetFrame("legged/map", Frame());
++  configured.SetPose("legged/map", 20, 0, 0, 0.5, 60.0);
++  EXPECT_FALSE(configured.Mine(place, own, 0.5, 60.0, 10.0));                       // 28 s against 12 s
++  EXPECT_TRUE(achieved.Mine(place, own, wheeled.Value(), 60.0, 10.0));              // 28 s against 30 s
++  EXPECT_FALSE(achieved.Mine(nearer_the_walker, own, wheeled.Value(), 60.0, 10.0));   // 30 s against 25 s
++}
++
++TEST(CoopTeam, GlobalDivisionCountsHelperAndAges) {
++  GlobalDivision division;
++  division.Add(1, true, 100.0);
++  division.Add(2, false, 100.0);
++  division.Add(3, false, 100.0);
++  GlobalDivision::Counts c = division.Finish(100.0, 60.0);
++  EXPECT_EQ(c.mine, 1);
++  EXPECT_EQ(c.mates, 2);
++  EXPECT_FALSE(c.helper);
++  EXPECT_EQ(c.aged, 0);
++  // 90 s later: 1 is gone (explored), 2 is still the teammate's, 3 has become mine
++  division.Add(2, false, 190.0);
++  division.Add(3, true, 190.0);
++  c = division.Finish(190.0, 60.0);
++  EXPECT_EQ(c.mine, 1);
++  EXPECT_EQ(c.mates, 1);
++  EXPECT_NEAR(c.oldest_s, 90.0, 1e-9);
++  EXPECT_EQ(c.aged, 1);
++  // only teammates' frontiers left: helper
++  division.Add(2, false, 250.0);
++  c = division.Finish(250.0, 60.0);
++  EXPECT_TRUE(c.helper);
++  EXPECT_NEAR(c.oldest_s, 150.0, 1e-9);
++  // frontier 2 was taken by somebody (no frontier any more) and comes back later: its age starts again
++  c = division.Finish(300.0, 60.0);
++  EXPECT_FALSE(c.helper);
++  EXPECT_EQ(c.mates, 0);
++  division.Add(2, false, 400.0);
++  c = division.Finish(400.0, 60.0);
++  EXPECT_NEAR(c.oldest_s, 0.0, 1e-9);
++}
++
++// Region agreement (PlanningParams/coop_cbba): newly opened space and the forced step toward the coop target.
++TEST(CoopTeam, AssignedRegionDecidesNewSpaceElseRule2) {
++  std::vector<coop_team::AssignedRegion> none;
++  EXPECT_EQ(coop_team::AssignedMine(3, 4, none), -1) << "no assignment: rule 2 decides (the planner as before)";
++  std::vector<coop_team::AssignedRegion> a(2);
++  a[0].x = 10; a[0].y = 0; a[0].mine = true;
++  a[1].x = -10; a[1].y = 0; a[1].mine = false;
++  EXPECT_EQ(coop_team::AssignedMine(4, 5, a), 1);
++  EXPECT_EQ(coop_team::AssignedMine(-1, 0, a), 0);
++}
++
++TEST(CoopTeam, CoopTargetForcesAGlobalStepOnlyTowardACloserPlace) {
++  coop_team::CoopTarget t;
++  EXPECT_FALSE(t.Fresh(100.0)) << "never set";
++  t.set = true; t.x = 40; t.y = 0; t.stamp = 100.0;
++  EXPECT_TRUE(t.Fresh(103.0));
++  EXPECT_FALSE(t.Fresh(106.0)) << "the node resends every second; 5 s old: gone";
++  std::vector<std::pair<double, double>> places{{0, 0}, {5, 0}, {20, 1}};
++  EXPECT_TRUE(t.CloserPlace(0, 0, places, 10.0)) << "a vertex 20 m closer than the robot";
++  EXPECT_FALSE(t.CloserPlace(15, 0, places, 10.0)) << "nothing a planner step (10 m) closer: local planning";
++  t.set = false;
++  EXPECT_FALSE(t.Fresh(100.5)) << "NaN target = none";
++}
++
++// Route gate (PlanningParams/coop_route_gate): route length instead of straight line.
++TEST(CoopTeam, RouteGateNeedsAReachableCloserVertex) {
++  const double inf = std::numeric_limits<double>::infinity();
++  // robot at 0,0; target 40,0; one vertex 25 m closer but unreachable (behind a wall, another graph piece)
++  std::vector<coop_team::RoutePlace> P(1);
++  P[0].id = 7; P[0].x = 25; P[0].y = 0; P[0].route_m = inf;
++  coop_team::CoopTarget t;
++  t.set = true; t.x = 40; t.y = 0; t.stamp = 0;
++  EXPECT_TRUE(t.CloserPlace(0, 0, std::vector<std::pair<double, double>>{{25, 0}}, 10.0)) << "straight gate fires";
++  coop_team::RouteChoice c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  EXPECT_FALSE(c.fire) << "route gate does not";
++  EXPECT_EQ(c.nearest_id, 7);
++  EXPECT_NEAR(c.nearest_gain_m, 25.0, 1e-9) << "logged: the nearest vertex is 25 m closer";
++}
++
++TEST(CoopTeam, RouteGatePrefersTheShortRouteAndRefusesLongDetours) {
++  std::vector<coop_team::RoutePlace> P(2);
++  // a: 30 m closer but reached by a 70 m detour (west and around); b: 15 m closer, 16 m route
++  P[0].id = 1; P[0].x = 30; P[0].y = 0; P[0].route_m = 70;
++  P[1].id = 2; P[1].x = 15; P[1].y = 1; P[1].route_m = 16;
++  coop_team::RouteChoice c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  ASSERT_TRUE(c.fire);
++  EXPECT_EQ(c.id, 2) << "16 + 25 < 70 + 10";
++  P.pop_back();
++  c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 1.5);
++  EXPECT_FALSE(c.fire) << "70 + 10 > 1.5 x 40: the detour is refused";
++  c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  EXPECT_TRUE(c.fire) << "80 <= 2 x 40";
++}
++
++TEST(CoopTeam, RouteGateNothingCloserIsLocalPlanning) {
++  std::vector<coop_team::RoutePlace> P(1);
++  P[0].id = 3; P[0].x = 5; P[0].y = 0; P[0].route_m = 5;
++  coop_team::RouteChoice c = coop_team::ChooseByRoute(0, 0, 40, 0, P, 10.0, 2.0);
++  EXPECT_FALSE(c.fire) << "5 m closer < one 10 m step";
++  EXPECT_NEAR(c.nearest_gain_m, 5.0, 1e-9);
++  EXPECT_NEAR(c.own_m, 40.0, 1e-9);
++}
+diff --git a/gbplanner/test/test_rssi_guidance.cpp b/gbplanner/test/test_rssi_guidance.cpp
+new file mode 100644
+index 0000000..81604e6
+--- /dev/null
++++ b/gbplanner/test/test_rssi_guidance.cpp
+@@ -0,0 +1,257 @@
++// Unit test of gbplanner/rssi_guidance.h (ROS-free).
++#include "gbplanner/rssi_guidance.h"
++
++#include <gtest/gtest.h>
++
++using namespace rssi_guidance;
++
++namespace {
++Candidate Make(int id, double gain, const std::vector<Point>& path, const Cue& cue, bool frontier = true) {
++  Candidate c;
++  c.id = id; c.gain = gain; c.metrics = Evaluate(Prefix(path, 6.), cue.gx, cue.gy); c.frontier = frontier;
++  return c;
++}
++const std::vector<Point> kEast{{0, 0, 0}, {3, 0, 0}, {6, 0, 0}};
++const std::vector<Point> kWest{{0, 0, 0}, {-3, 0, 0}, {-6, 0, 0}};
++const std::vector<Point> kNorth{{0, 0, 0}, {0, 3, 0}, {0, 6, 0}};
++}  // namespace
++
++TEST(RssiGuidance, CueWireFormat) {
++  const Cue cue = MakeCue(0.3, 0.4, 1.5, 100.);
++  ASSERT_TRUE(cue.valid);
++  EXPECT_NEAR(cue.gx, 0.6, 1e-12);
++  EXPECT_NEAR(cue.gy, 0.8, 1e-12);
++  EXPECT_NEAR(cue.confidence, 0.5, 1e-12);
++  EXPECT_DOUBLE_EQ(cue.progress_reference, 1.5);
++  EXPECT_FALSE(MakeCue(0, 0, 3, 100).valid);
++  EXPECT_FALSE(MakeCue(1, 0, 3, 0).valid);
++  EXPECT_FALSE(MakeCue(std::nan(""), 0, 3, 100).valid);
++  EXPECT_DOUBLE_EQ(MakeCue(3, 0, 3, 100).confidence, 1.);          // clamped
++  EXPECT_DOUBLE_EQ(MakeCue(1, 0, 9, 100).progress_reference, 3.);  // out of [0.5, 3]: default
++}
++
++TEST(RssiGuidance, AgeDecayAsTare) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  EXPECT_DOUBLE_EQ(AgeDecay(cue, 100., 10.), 1.);
++  EXPECT_NEAR(AgeDecay(cue, 104., 10.), 0.6, 1e-12);
++  EXPECT_DOUBLE_EQ(AgeDecay(cue, 110., 10.), 0.);
++  EXPECT_DOUBLE_EQ(AgeDecay(cue, 200., 10.), 0.);
++  EXPECT_DOUBLE_EQ(AgeDecay(cue, 98., 10.), 0.);   // measurement from the future
++  EXPECT_DOUBLE_EQ(AgeDecay(Cue{}, 100., 10.), 0.);
++  EXPECT_NEAR(Signal(MakeCue(0.5, 0, 3, 100.), 105., 10.), 0.25, 1e-12);
++}
++
++TEST(RssiGuidance, PrefixCutsAtTheExecutedLength) {
++  const auto p = Prefix({{0, 0, 0}, {4, 0, 0}, {4, 5, 0}}, 6.);
++  ASSERT_EQ(p.size(), 3u);
++  EXPECT_NEAR(p[2][0], 4., 1e-12);
++  EXPECT_NEAR(p[2][1], 2., 1e-12);
++  EXPECT_EQ(Prefix(kEast, 20.).size(), 3u);
++  EXPECT_NEAR(Evaluate(Prefix({{0, 0, 0}, {20, 0, 0}}, 6.), 1, 0).length, 6., 1e-9);
++}
++
++TEST(RssiGuidance, MetricsSupportAndCostAsTare) {
++  const Metrics east = Evaluate(kEast, 1, 0), west = Evaluate(kWest, 1, 0), north = Evaluate(kNorth, 1, 0);
++  EXPECT_DOUBLE_EQ(UphillSupport(east, 3.), 1.);
++  EXPECT_DOUBLE_EQ(UphillSupport(west, 3.), 0.);
++  EXPECT_DOUBLE_EQ(UphillSupport(north, 3.), 0.);
++  EXPECT_DOUBLE_EQ(RssiCost(east, 3.), 0.);
++  EXPECT_DOUBLE_EQ(RssiCost(west, 3.), 1.);
++  EXPECT_DOUBLE_EQ(RssiCost(north, 3.), .5);
++  EXPECT_DOUBLE_EQ(RssiCost(Metrics{}, 3.), .5);
++  // tare_planner's test values: a 1 m spur then a turn.
++  const Metrics spur = Evaluate({{0, 0, 0}, {.75, 0, 0}, {.75, .25, 0}}, 1, 0);
++  EXPECT_NEAR(UphillSupport(spur, 1.), .75 * .75, 1e-12);
++  EXPECT_LT(RssiCost(spur, 1.), RssiCost(spur, 3.));
++  EXPECT_DOUBLE_EQ(UphillSupport(Evaluate({{0, 0, 0}, {9, 0, 0}}, 1, 0), 3.), 0.);  // longer than 8 m
++  EXPECT_NEAR(Weight(.9, .5, .85), .85 * .45, 1e-12);
++}
++
++TEST(RssiGuidance, WithoutCueThePlannerChoiceStands) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  const std::vector<Candidate> c{Make(1, 5., kWest, cue), Make(2, 9., kNorth, cue), Make(3, 9., kEast, cue)};
++  const Selection s = Select(c, 0., 3., .85);
++  EXPECT_FALSE(s.active);
++  EXPECT_EQ(s.native_id, 2);       // first strict maximum, as the planner's loop
++  EXPECT_DOUBLE_EQ(s.q, 0.);
++}
++
++TEST(RssiGuidance, NoUphillPathMeansNoRssiWeight) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  const std::vector<Candidate> c{Make(1, 5., kWest, cue), Make(2, 9., kNorth, cue)};
++  const Selection s = Select(c, 1., 3., .85);
++  EXPECT_FALSE(s.active);
++  EXPECT_DOUBLE_EQ(s.support, 0.);
++}
++
++TEST(RssiGuidance, StrongCueTurnsTheChoiceUphill) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  const std::vector<Candidate> c{Make(1, 10., kWest, cue), Make(2, 6., kNorth, cue), Make(3, 2., kEast, cue)};
++  const Selection s = Select(c, 1., 3., .85);
++  ASSERT_TRUE(s.active);
++  EXPECT_NEAR(s.q, .85, 1e-12);
++  EXPECT_EQ(s.id, 3);
++  EXPECT_EQ(s.native_id, 1);
++  EXPECT_TRUE(s.changed);
++  EXPECT_FALSE(s.rescued);
++  EXPECT_NEAR(s.score, .15 * .2 + .85 * 1., 1e-12);
++}
++
++TEST(RssiGuidance, WeakCueOnlyBreaksNearTies) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  const std::vector<Candidate> far{Make(1, 10., kWest, cue), Make(3, 2., kEast, cue)};
++  const Selection s = Select(far, .1, 3., .85);        // q = 0.085
++  ASSERT_TRUE(s.active);
++  EXPECT_EQ(s.id, 1);
++  EXPECT_FALSE(s.changed);
++  const std::vector<Candidate> tie{Make(1, 10., kWest, cue), Make(3, 9.5, kEast, cue)};
++  EXPECT_EQ(Select(tie, .1, 3., .85).id, 3);
++}
++
++TEST(RssiGuidance, TheCueRanksOnlyPathsThatReachAFrontier) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  // East is up the gradient but leads back into mapped space; west and north reach frontiers.
++  const std::vector<Candidate> c{Make(1, 10., kWest, cue), Make(2, 4., kNorth, cue), Make(3, 1., kEast, cue, false)};
++  const Selection blocked = Select(c, 1., 3., .85);
++  EXPECT_FALSE(blocked.active);          // no frontier path advances along the cue: the planner's choice
++  EXPECT_EQ(blocked.eligible, 2);
++  EXPECT_DOUBLE_EQ(blocked.support, 0.);
++  const std::vector<Point> north_east{{0, 0, 0}, {3, 3, 0}, {6, 6, 0}};
++  std::vector<Candidate> d = c;
++  d.push_back(Make(4, 2., north_east, cue));
++  const Selection s = Select(d, 1., 3., .85);
++  ASSERT_TRUE(s.active);
++  EXPECT_EQ(s.id, 4);                    // the frontier path up the gradient, not the mapped one
++  EXPECT_EQ(s.eligible, 3);
++  EXPECT_FALSE(s.rescued);
++}
++
++TEST(RssiGuidance, WithoutAnyFrontierTheCueStillYieldsAPath) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  const std::vector<Candidate> c{Make(1, 0., kWest, cue, false), Make(2, 0.3, kNorth, cue, false),
++                                 Make(3, 0., kEast, cue, false)};
++  const Selection s = Select(c, .5, 3., .85);
++  ASSERT_TRUE(s.active);
++  EXPECT_EQ(s.id, 3);
++  EXPECT_TRUE(s.rescued);
++  EXPECT_EQ(s.native_id, 2);
++  const std::vector<Candidate> away{Make(1, 0., kWest, cue, false), Make(2, 0.3, kNorth, cue, false)};
++  EXPECT_FALSE(Select(away, .5, 3., .85).active);   // nothing advances along the cue: no path from the cue
++  EXPECT_GT(s.score, 0.);
++  EXPECT_FALSE(Select(c, 0., 3., .85).active);
++  EXPECT_FALSE(Select({}, 1., 3., .85).active);
++}
++
++TEST(RssiGuidance, NoRssiCreditForAPathBackOntoTheRecentTrack) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  std::deque<TrailPoint> trail;
++  for (int i = 0; i <= 40; ++i) trail.push_back({-20. + .5 * i, 0., 60. + i});   // came from the west to (0, 0)
++  EXPECT_TRUE(OnTrail(-8., 1., 0., 0., trail, 100., 120., 3.));
++  EXPECT_FALSE(OnTrail(-2., 0., 0., 0., trail, 100., 120., 3.));    // the track around the robot does not count
++  EXPECT_FALSE(OnTrail(-8., 5., 0., 0., trail, 100., 120., 3.));
++  EXPECT_FALSE(OnTrail(-8., 1., 0., 0., trail, 400., 120., 3.));    // older than the window
++  EXPECT_FALSE(OnTrail(-8., 1., 0., 0., trail, 100., 120., 0.));    // radius 0: off
++  // The cue points east; the eastern path is the way the robot came, the northern one reaches a frontier.
++  Candidate back = Make(1, 1., kEast, cue), north = Make(2, 5., kNorth, cue);
++  EXPECT_EQ(Select({back, north}, 1., 3., .85).id, 1);
++  back.revisit = true;
++  const Selection s = Select({back, north}, 1., 3., .85);
++  EXPECT_FALSE(s.active);             // no other path advances along the cue: the planner's own choice
++  EXPECT_EQ(s.native_id, 2);
++  EXPECT_EQ(s.revisits, 1);
++}
++
++TEST(RssiGuidance, StrongSignalRanksByProgressAlone) {
++  const Cue cue = MakeCue(1, 0, 1.5, 100.);
++  Candidate west = Make(1, 10., kWest, cue), north = Make(2, 6., kNorth, cue), east = Make(3, 0., kEast, cue, false);
++  east.revisit = true; east.dx = 6.; west.dx = -6.;
++  const Selection mix = Select({west, north, east}, .8, 1.5, .85);           // ascent off (default)
++  EXPECT_FALSE(mix.ascent);
++  EXPECT_NE(mix.id, 3);
++  const Selection s = Select({west, north, east}, .8, 1.5, .85, .3);
++  ASSERT_TRUE(s.active);
++  EXPECT_TRUE(s.ascent);
++  EXPECT_EQ(s.id, 3);                 // mapped, on the track, without gain: still the way up
++  EXPECT_EQ(s.native_id, 1);
++  EXPECT_TRUE(s.changed);
++  EXPECT_DOUBLE_EQ(s.sel_dx, 6.);
++  EXPECT_DOUBLE_EQ(s.nat_dx, -6.);
++  EXPECT_FALSE(Select({west, north, east}, .8, 3., .85, .3).ascent);         // far from the touch level
++  EXPECT_FALSE(Select({west, north, east}, .2, 1.5, .85, .3).ascent);        // weak cue
++  EXPECT_FALSE(Select({west, north}, .8, 1.5, .85, .3).ascent);              // nothing advances: ordinary mix
++}
++
++TEST(RssiGuidance, FrontierFactorAsTareViewpointScore) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  EXPECT_NEAR(FrontierFactor(10, 0, cue, 1., .5), 1.5, 1e-12);
++  EXPECT_NEAR(FrontierFactor(-10, 0, cue, 1., .5), .5, 1e-12);
++  EXPECT_NEAR(FrontierFactor(0, 10, cue, 1., .5), 1., 1e-12);
++  EXPECT_NEAR(FrontierFactor(10, 0, cue, .4, .5), 1.2, 1e-12);
++  EXPECT_DOUBLE_EQ(FrontierFactor(10, 0, cue, 0., .5), 1.);
++  EXPECT_DOUBLE_EQ(FrontierFactor(10, 0, Cue{}, 1., .5), 1.);
++  EXPECT_DOUBLE_EQ(FrontierFactor(0, 0, cue, 1., .5), 1.);
++}
++
++// Whole-team rendezvous (keep_toward): after a partial join the cooperative rules leave the paths toward the anchor
++// without gain (a teammate has mapped there or reaches it sooner). Without the option only the gainful paths away
++// from the anchor are eligible and the cue has no weight (anchor_run_LFIdW2, robot1 after 319.5 s: q = 0).
++TEST(RssiGuidance, WholeTeamKeepsPathsTowardTheAnchorEligible) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  std::vector<Candidate> c{Make(1, 0., kEast, cue, false), Make(2, 5., kWest, cue), Make(3, 4., kNorth, cue)};
++  for (auto& x : c) x.toward = Toward(x.metrics, x.revisit, cue.progress_reference);
++  EXPECT_TRUE(c[0].toward);
++  EXPECT_FALSE(c[1].toward);
++  EXPECT_FALSE(c[2].toward);   // no advance along the cue
++
++  const Selection off = Select(c, 1., 3., .85);
++  EXPECT_FALSE(off.active);    // the planner's own choice: west
++  EXPECT_EQ(off.native_id, 2);
++  EXPECT_EQ(off.eligible, 2);
++  EXPECT_EQ(off.toward_overrides, 0);
++
++  const Selection on = Select(c, 1., 3., .85, 2., true);
++  EXPECT_TRUE(on.active);
++  EXPECT_EQ(on.id, 1);         // toward the anchor
++  EXPECT_EQ(on.eligible, 3);
++  EXPECT_EQ(on.toward_overrides, 1);
++  EXPECT_LT(on.cost, .5);
++}
++
++TEST(RssiGuidance, TowardExcludesTheRecentTrackAndBackwardPaths) {
++  const Cue cue = MakeCue(1, 0, 3, 100.);
++  const Metrics east = Evaluate(Prefix(kEast, 6.), cue.gx, cue.gy);
++  const Metrics west = Evaluate(Prefix(kWest, 6.), cue.gx, cue.gy);
++  EXPECT_TRUE(Toward(east, false, 3.));
++  EXPECT_FALSE(Toward(east, true, 3.));    // ends on the recent track
++  EXPECT_FALSE(Toward(west, false, 3.));
++  EXPECT_FALSE(Toward(Metrics{}, false, 3.));
++}
++
++// Off (keep_toward false) the toward flag is ignored: the selection equals the one without the flag, on random sets.
++TEST(RssiGuidance, WholeTeamOffIsTheSelectionBefore) {
++  unsigned seed = 7;
++  auto rnd = [&seed]() { seed = seed * 1103515245u + 12345u; return ((seed >> 8) & 0xffff) / 65535.; };
++  for (int trial = 0; trial < 500; ++trial) {
++    const Cue cue = MakeCue(rnd() - .5, rnd() - .5, .5 + 2.5 * rnd(), 100.);
++    std::vector<Candidate> with, without;
++    for (int i = 0; i < 12; ++i) {
++      const double a = 6.283 * rnd(), l = 1. + 5. * rnd();
++      Candidate c = Make(i, rnd() < .4 ? 0. : 10. * rnd(), {{0, 0, 0}, {l * std::cos(a), l * std::sin(a), 0}}, cue,
++                         rnd() < .7);
++      c.revisit = rnd() < .2;
++      without.push_back(c);
++      c.toward = Toward(c.metrics, c.revisit, cue.progress_reference);
++      with.push_back(c);
++    }
++    const double signal = rnd();
++    const Selection a = Select(with, signal, cue.progress_reference, .85, .3);
++    const Selection b = Select(without, signal, cue.progress_reference, .85, .3);
++    ASSERT_EQ(a.active, b.active);
++    ASSERT_EQ(a.id, b.id);
++    ASSERT_EQ(a.native_id, b.native_id);
++    ASSERT_EQ(a.eligible, b.eligible);
++    ASSERT_DOUBLE_EQ(a.q, b.q);
++    ASSERT_DOUBLE_EQ(a.score, b.score);
++    ASSERT_EQ(a.toward_overrides, 0);
++  }
++}
+diff --git a/gbplanner/test/test_turn_cost.cpp b/gbplanner/test/test_turn_cost.cpp
+new file mode 100644
+index 0000000..4e73ef7
+--- /dev/null
++++ b/gbplanner/test/test_turn_cost.cpp
+@@ -0,0 +1,87 @@
++// Unit test of gbplanner/turn_cost.h (ROS-free).
++#include "gbplanner/turn_cost.h"
++
++#include <array>
++#include <gtest/gtest.h>
++
++using namespace turn_cost;
++
++namespace {
++using P = std::array<double, 3>;
++// ANYmal C, measured: travel speed 0.232 m/s, in-place turn rate 0.299 rad/s.
++constexpr double kV = 0.232, kW = 0.299;
++constexpr double kDeg = M_PI / 180;
++}  // namespace
++
++TEST(TurnCost, WrapAngle) {
++  EXPECT_NEAR(WrapAngle(3 * M_PI / 2), -M_PI / 2, 1e-12);
++  EXPECT_NEAR(WrapAngle(-3 * M_PI / 2), M_PI / 2, 1e-12);
++  EXPECT_NEAR(WrapAngle(0.3), 0.3, 1e-12);
++  EXPECT_NEAR(std::fabs(WrapAngle(M_PI)), M_PI, 1e-12);
++}
++
++TEST(TurnCost, NoTurnNoCost) {
++  EXPECT_DOUBLE_EQ(Factor(1.0, 0.0, kV, kW), 1.0);
++  EXPECT_DOUBLE_EQ(Turn(0.5, std::cos(0.5), std::sin(0.5), HeadingMode::kFace), 0.0);
++}
++
++TEST(TurnCost, HeadingModes) {
++  // A path straight behind the robot (heading +x, path -x).
++  EXPECT_NEAR(Turn(0, -1, 0, HeadingMode::kFace), M_PI, 1e-12);
++  EXPECT_NEAR(Turn(0, -1, 0, HeadingMode::kReversible), 0.0, 1e-12);   // drives backward
++  EXPECT_DOUBLE_EQ(Turn(0, -1, 0, HeadingMode::kFree), 0.0);
++  // Beside it: a reversible robot also turns 90 degrees.
++  EXPECT_NEAR(Turn(0, 0, 1, HeadingMode::kFace), M_PI / 2, 1e-12);
++  EXPECT_NEAR(Turn(0, 0, 1, HeadingMode::kReversible), M_PI / 2, 1e-12);
++  // 135 degrees: a reversible robot backs off at 45.
++  EXPECT_NEAR(Turn(0, -1, 1, HeadingMode::kReversible), M_PI / 4, 1e-12);
++  // Across the +-pi seam.
++  EXPECT_NEAR(Turn(170 * kDeg, std::cos(-170 * kDeg), std::sin(-170 * kDeg), HeadingMode::kFace), 20 * kDeg, 1e-9);
++  // A heading-free robot is never charged, whatever the speeds.
++  EXPECT_DOUBLE_EQ(Factor(1.0, Turn(0, -1, 0, HeadingMode::kFree), kV, kW), 1.0);
++}
++
++TEST(TurnCost, RunAFG0YAat48s) {
++  // anchor_run_aFG0YA, sim 48.2 s: the ANYmal (yaw 0.807 rad) chose a 1.42 m path to (4.0, -0.27) from (4.73, 0.95).
++  const double theta = Turn(0.807, 4.0 - 4.73, -0.27 - 0.95, HeadingMode::kFace);
++  EXPECT_NEAR(theta / kDeg, 166.0, 2.0);
++  const double f = Factor(1.42, theta, kV, kW);
++  // (1.42 / 0.232) / (1.42 / 0.232 + theta / 0.299) = 6.12 / (6.12 + 9.7)
++  EXPECT_NEAR(f, 0.387, 0.01);
++  // A 0.5 m path ahead (10 degrees off) keeps nearly all its gain.
++  EXPECT_GT(Factor(0.5, 10 * kDeg, kV, kW), 0.73);
++  // The same 168-degree turn before a 0.5 m path: most of its time is the turn.
++  EXPECT_LT(Factor(0.5, 168 * kDeg, kV, kW), 0.2);
++}
++
++TEST(TurnCost, FactorBounds) {
++  for (double L : {0.0, 0.01, 0.3, 1.0, 5.0})
++    for (double th : {0.01, 1.0, M_PI}) {
++      const double f = Factor(L, th, kV, kW);
++      EXPECT_GT(f, 0.0) << L << " " << th;   // a positive gain stays positive
++      EXPECT_LE(f, 1.0);
++    }
++  // Longer paths and smaller turns cost less.
++  EXPECT_LT(Factor(0.5, 1.0, kV, kW), Factor(2.0, 1.0, kV, kW));
++  EXPECT_LT(Factor(1.0, 2.0, kV, kW), Factor(1.0, 1.0, kV, kW));
++  // Without a valid speed or turn rate nothing is charged.
++  EXPECT_DOUBLE_EQ(Factor(1.0, 1.0, 0.0, kW), 1.0);
++  EXPECT_DOUBLE_EQ(Factor(1.0, 1.0, kV, 0.0), 1.0);
++}
++
++TEST(TurnCost, StartDirection) {
++  double dx = 0, dy = 0;
++  // The first vertex lies 5 cm from the root, the path then turns: the direction is taken 0.3 m along it.
++  const std::vector<P> path{{0, 0, 0}, {0.05, 0, 0}, {0.05, 1.0, 0}};
++  ASSERT_TRUE(StartDirection(path, &dx, &dy));
++  EXPECT_NEAR(dx, 0.05, 1e-12);
++  EXPECT_NEAR(dy, 0.25, 1e-12);
++  // Shorter than the lead: the last point.
++  const std::vector<P> shorter{{1, 1, 0}, {1.1, 1.1, 0}};
++  ASSERT_TRUE(StartDirection(shorter, &dx, &dy));
++  EXPECT_NEAR(dx, 0.1, 1e-12);
++  EXPECT_NEAR(dy, 0.1, 1e-12);
++  // No planar extent (a vertical step) or a single point: no direction.
++  EXPECT_FALSE(StartDirection(std::vector<P>{{0, 0, 0}, {0, 0, 1}}, &dx, &dy));
++  EXPECT_FALSE(StartDirection(std::vector<P>{{0, 0, 0}}, &dx, &dy));
++}
