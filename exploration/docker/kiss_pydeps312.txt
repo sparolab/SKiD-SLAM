@@ -1,0 +1,23 @@
+# KISS-IMU's Python 3.12 dependencies for ROS 2 Jazzy (SKID_LIO_BACKEND=kissimu), the twin of kiss_pydeps38.txt:
+# `pip install --no-deps --target <folder> -r` into a folder of their own (SKID_KISSIMU_PYTHONPATH, default
+# /kiss/.pydeps312), so that they do not replace Ubuntu's numpy/scipy.
+# The versions are those of kiss_pydeps38.txt, except numpy and scipy, whose pinned releases have no Python 3.12 wheel:
+# numpy 1.26.4 (Ubuntu 24.04's version, the one rclpy uses) and scipy 1.11.4; setuptools is new (Python 3.12 has none).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.4.1+cpu
+numpy==1.26.4
+scipy==1.11.4
+scikit-learn==1.3.2
+small_gicp==1.0.1
+PyYAML==6.0.3
+joblib==1.4.2
+threadpoolctl==3.5.0
+filelock==3.16.1
+fsspec==2025.3.0
+Jinja2==3.1.6
+MarkupSafe==2.1.5
+mpmath==1.3.0
+networkx==3.1
+sympy==1.13.3
+typing_extensions==4.13.2
+setuptools==75.3.0
