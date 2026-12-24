@@ -139,12 +139,24 @@ void RobotMerge::onFrameGraph(const MapFusion::FrameGraph& g)
     const int own = fusion_name_.back() - '0';
     if (!g.frames.count(own))
         return;
+    // Only robots that a chain of edges ties to this one. The graph may also hold a group of others joined among
+    // themselves (four robots or more); nothing measures where that group is, its frames are the optimizer's start.
+    std::set<int> tied{own};
+    for (size_t before = 0; before != tied.size();) {
+        before = tied.size();
+        for (const auto& e : g.edges)
+            if (tied.count(e.a) || tied.count(e.b)) {
+                tied.insert(e.a);
+                tied.insert(e.b);
+            }
+    }
     const Eigen::Matrix4d inv_own = toMatrix(g.frames.at(own)).inverse();
     Json::Value v;
     v["type"] = "frames";
     v["replay_time"] = now_;
     for (const auto& [n, p] : g.frames)
-        v["frames"][robot_of_fusion_.at("r" + std::to_string(n))] = poseJson(toPose6D(inv_own * toMatrix(p)));
+        if (tied.count(n))
+            v["frames"][robot_of_fusion_.at("r" + std::to_string(n))] = poseJson(toPose6D(inv_own * toMatrix(p)));
     v["edges"] = Json::Value(Json::arrayValue);
     for (const auto& e : g.edges) {
         Json::Value x;
@@ -160,7 +172,8 @@ void RobotMerge::onFrameGraph(const MapFusion::FrameGraph& g)
     fusion_log_ << json(v) << "\n";
     std::map<std::string, Eigen::Matrix4d> frame;
     for (const auto& [n, p] : g.frames)
-        frame[robot_of_fusion_.at("r" + std::to_string(n))] = inv_own * toMatrix(p);
+        if (tied.count(n))
+            frame[robot_of_fusion_.at("r" + std::to_string(n))] = inv_own * toMatrix(p);
     frames_ = frame;
     ++frame_updates_;
     if (!o_.graph_log)

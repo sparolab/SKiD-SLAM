@@ -913,6 +913,7 @@ struct MapFusion::Impl
         std::vector<MapFusion::FrameGraph::Edge> frame_edges;  // only with callbacks.frame_graph
         bool own_constraints = true;
         std::set<int> constrained{0};  // frames that some factor touches
+        std::vector<std::pair<int, int>> factors;  // the robots of each pair with a factor
         // measurements: frame of id_b in the frame of id_a. Asymmetric matching always has id_a < id_b; symmetric
         // matching inverts them when id_a > id_b so that each factor is id_0 = min -> id_1 = max.
         auto addConstraints = [&](int id_a, int id_b, const std::vector<Pose6D>& measurements,
@@ -942,6 +943,7 @@ struct MapFusion::Impl
             gtsam::Pose3 measurement_latest = oriented(measurements.back());
             constrained.insert(id_0);
             constrained.insert(id_1);
+            factors.emplace_back(id_0, id_1);
             if (callbacks.frame_graph)
                 frame_edges.push_back({id_0, id_1, toPose6D(measurement_latest), own_constraints});
             if (id_0 == 0) {
@@ -1025,6 +1027,20 @@ struct MapFusion::Impl
             g.edges = std::move(frame_edges);
             callbacks.frame_graph(g);
         }
+
+        // Four robots or more: this robot's group may have no factor to robot 0's (two pairs that joined separately).
+        // Its place in robot 0's frame is then the optimizer's start, not an estimate: not published, not kept.
+        std::set<int> tied{0};
+        for (size_t before = 0; before != tied.size();) {
+            before = tied.size();
+            for (const auto& [a, b] : factors)
+                if (tied.count(a) || tied.count(b)) {
+                    tied.insert(a);
+                    tied.insert(b);
+                }
+        }
+        if (!tied.count(_robot_id_th))
+            return;
 
         _trans_to_publish.x = est.translation().x();
         _trans_to_publish.y = est.translation().y();
