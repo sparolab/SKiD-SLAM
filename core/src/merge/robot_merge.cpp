@@ -89,6 +89,7 @@ RobotMerge::RobotMerge(const MergeOptions& o, const std::vector<std::string>& fl
     cfg.matching = "symmetric";
     cfg.pcm_matrix_dir = o_.out_dir;
     cfg.robot_graph_noise = o_.robot_graph_noise;
+    cfg.pcm_max_rotation_deg = o_.pcm_max_rotation_deg;
     MapFusion::Callbacks cb;
     cb.map_transform = [this](const Pose6D& p) {
         Json::Value v;

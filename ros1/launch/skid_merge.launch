@@ -52,6 +52,9 @@
     <param name="loop_rot_sigma_rad" value="0.01"/>
     <param name="loop_trans_sigma_m" value="0.3"/>
     <param name="robot_graph_noise" value="$(arg robot_graph_noise)"/>
+    <!-- PCM: two registrations agree only if their residual also turns less than this, deg (0 = off); the PCM limit of
+         5.0 on the mixed residual is unchanged -->
+    <param name="pcm_max_rotation_deg" value="3.3"/>
     <param name="intra" value="$(arg intra)"/>
     <param name="intra_at_meetings" value="$(eval optenv('SKID_INTRA_AT_MEETINGS', 'on') == 'on')"/>
     <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>

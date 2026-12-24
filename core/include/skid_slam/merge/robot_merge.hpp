@@ -172,6 +172,9 @@ struct MergeOptions
     // full: standard deviations of a loop's rotation and translation in the frame-transform fit (default 0.01 rad and
     // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
     double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
+    // full: MapFusionConfig::pcm_max_rotation_deg, on top of the unchanged PCM limit of 5.0 (0 = off, the behaviour
+    // before). Two loops with a rotation sigma of 0.01 rad per axis agree within 3.3 deg in 99.9 % of the cases.
+    double pcm_max_rotation_deg = 3.3;
     // MapFusionConfig::robot_graph_noise of the robot-frame graph: "constant" (default, the behaviour before: variance
     // 1 on every Between, every estimate so far) | "marginal" (latest estimate per pair and source with its covariance;
     // the covariance is sent with the shared estimate)
