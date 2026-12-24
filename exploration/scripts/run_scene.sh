@@ -328,6 +328,15 @@
 # SKID_COOP_FREE_LOCAL=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot exploring freely that follows a
 #   round it did not start bids only on regions within 10 m of itself (pinned, so no teammate drives into them) and does
 #   not travel; farther regions are left to the robots that will travel. A round it starts itself is bid on as before.
+# Corrections of the region agreement found in recorded runs, each on|off (default off), with
+# SKID_COOP_RELEASE_ON_ARRIVAL=on:
+# SKID_COOP_GIVEBACK_ZONE   a region the robot did not reach in time (past_predicted_arrival, no_progress) is left out of
+#   its own bids for 300 s, 15 m around; a robot left without a region explores freely.
+# SKID_COOP_MEETING_JOIN    the partner's auction counts as the meeting's one auction also when this robot has not closed
+#   the meeting itself yet.
+# SKID_COOP_TARGET_SPACING  no region within 15 m of one a teammate holds with a higher bid.
+# SKID_COOP_HEARD_ONLY      the agreement waits only for teammates heard within 3 s (3 heartbeats).
+# SKID_COOP_CONSUMED_SEEN   a region of which nothing was seen is not given back as "consumed".
 # SKID_COOP_KEEP_TARGET=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot on its way to its region
 #   keeps it through a round it did not start (pinned to its region nearest the held centre, also past the ANYmal's
 #   first-region limit); a teammate cannot win that region. Its own give-back or natural meeting re-auctions.
@@ -650,6 +659,15 @@ for v in SKID_COOP_IDLE_GAP SKID_MEET_WAYS_ONLY SKID_MEET_TIMEBOX SKID_MEET_REFI
   case "$val" in
     off) export "$v=off" ;;
     on) [ "$SKID_MEET" = periodic ] || { echo "$v=on needs SKID_MEET=periodic." >&2; exit 2; }; export "$v=on" ;;
+    *) echo "$v must be on or off." >&2; exit 2 ;;
+  esac
+done
+# corrections of the region agreement (on|off, default off; they act only with release on arrival)
+for v in SKID_COOP_GIVEBACK_ZONE SKID_COOP_MEETING_JOIN SKID_COOP_TARGET_SPACING SKID_COOP_HEARD_ONLY SKID_COOP_CONSUMED_SEEN; do
+  case "${!v:-off}" in
+    off) export "$v=off" ;;
+    on) [ "${SKID_COOP_RELEASE_ON_ARRIVAL:-off}" = on ] || { echo "$v=on needs SKID_COOP_RELEASE_ON_ARRIVAL=on." >&2; exit 2; }
+        export "$v=on" ;;
     *) echo "$v must be on or off." >&2; exit 2 ;;
   esac
 done

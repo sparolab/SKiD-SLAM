@@ -151,6 +151,8 @@ public:
     static const char* phaseName(Phase p);
 
 private:
+    double t_pending_ = -1;            // giveback_zone: since when the phase is auction_pending
+    double unseen_logged_t_ = -std::numeric_limits<double>::infinity();  // consumed_seen: the plan logged last
     Params P_;
     std::string key_;
     double best_way_ = 0, best_gain_ = 0, t_prog_ = 0;

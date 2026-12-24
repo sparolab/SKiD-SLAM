@@ -508,6 +508,28 @@ TEST(MeetingCoordinatorRegister, OpenThenRegisterAtClosestApproachThenOneFusion)
     EXPECT_EQ(count(d.all, "mate_meeting_open"), 1);
 }
 
+// SKID_COOP_MEETING_JOIN: the partner may close first; until then this robot's meeting with it counts as open
+TEST(MeetingCoordinatorRegister, OpenMeetingWithNamesTheMeetingUntilItCloses)
+{
+    Drive d;
+    d.until(100, 129);
+    EXPECT_EQ(d.c.openMeetingWith("robot2"), 0u);
+    d.until(130, 140);
+    ASSERT_TRUE(d.c.meetingOpen());
+    const std::uint64_t n = d.c.openMeetingWith("robot2");
+    EXPECT_GT(n, 0u);
+    EXPECT_EQ(d.c.openMeetingWith("robot3"), 0u);
+    d.until(141, 165);  // asked at the closest approach
+    d.c.registered("robot2", n, answer(1), 166);
+    const Events ev = d.step(166);
+    EXPECT_FALSE(d.c.meetingOpen());
+    EXPECT_EQ(d.c.openMeetingWith("robot2"), 0u);
+    std::uint64_t closed = 0;
+    for (const auto& e : ev)
+        if (e.name == "fusion_complete") closed = e.meeting;
+    EXPECT_EQ(closed, n) << "the node knows this fusion's auction by the same number";
+}
+
 TEST(MeetingCoordinatorRegister, NothingRegisteredStillExchangesAndAuctions)
 {
     Drive d;

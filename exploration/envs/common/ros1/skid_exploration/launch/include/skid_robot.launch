@@ -136,6 +136,12 @@
          robot's own merge holds every teammate; a join of part of the team at the gathering starts none
          (skid_coop/first_auction.hpp) -->
     <param if="$(eval optenv('SKID_COOP_FIRST_AUCTION_WHOLE_TEAM', 'off') == 'on')" name="first_auction_whole_team" value="true"/>
+    <!-- Corrections of the region agreement (each on|off, default off: the parameter is not set; coop/params.hpp) -->
+    <param name="giveback_zone" value="true" if="$(eval optenv('SKID_COOP_GIVEBACK_ZONE', 'off') == 'on')"/>
+    <param name="meeting_join" value="true" if="$(eval optenv('SKID_COOP_MEETING_JOIN', 'off') == 'on')"/>
+    <param name="target_spacing" value="true" if="$(eval optenv('SKID_COOP_TARGET_SPACING', 'off') == 'on')"/>
+    <param name="heard_only" value="true" if="$(eval optenv('SKID_COOP_HEARD_ONLY', 'off') == 'on')"/>
+    <param name="consumed_seen" value="true" if="$(eval optenv('SKID_COOP_CONSUMED_SEEN', 'off') == 'on')"/>
     <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
     <!-- SKID_MEET_MATE_PROXIMITY_M=<m> (default 0 = off): after the join, a joined teammate coming within <m> m
          (horizontal; its own pose received over the link, in this robot's frame) after the pair was farther apart

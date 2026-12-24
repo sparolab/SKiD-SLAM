@@ -141,6 +141,11 @@ public:
     }
     RegisterAt mateRegisterAt() const { return mateRegister() ? at_ : RegisterAt::kClosest; }
     bool meetingOpen() const { return meeting_.open; }
+    // the number of the open meeting this teammate takes part in, 0 = none (SKID_COOP_MEETING_JOIN)
+    std::uint64_t openMeetingWith(const std::string& mate) const
+    {
+        return meeting_.open && meeting_.mates.count(mate) ? meeting_.n : 0;
+    }
 
     // The merge node's report (skid/meet_registered: one flat JSON object as jsoncpp writes it; the members read
     // here are top-level numbers, booleans and plain strings). false: not such a report.

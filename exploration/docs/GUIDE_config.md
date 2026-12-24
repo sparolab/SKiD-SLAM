@@ -129,6 +129,11 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_COOP_FREE_LOCAL` | `off` | env | a freely exploring robot bids only on regions within 10 m in a round it did not start |
 | `SKID_COOP_REASSIGN_CLEAR` | `off` | env | a new assignment or a withdrawn region target ends the goal the planner is walking to; `off`: held until reached or stuck. Needs `SKID_COOP_AGREED_REGION=on`. Not checked in a run yet |
 | `SKID_COOP_FIRST_AUCTION_WHOLE_TEAM` | `off` | env | no auction before a robot's own merge holds the whole team |
+| `SKID_COOP_GIVEBACK_ZONE` | `off` | env | a region not reached in time is left out of the robot's own bids for 300 s, 15 m around; without a region left it explores freely |
+| `SKID_COOP_MEETING_JOIN` | `off` | env | one auction per meeting also when the partner closes the meeting first |
+| `SKID_COOP_TARGET_SPACING` | `off` | env | no region within 15 m of one a teammate holds with a higher bid |
+| `SKID_COOP_HEARD_ONLY` | `off` | env | the agreement waits only for teammates heard within 3 s |
+| `SKID_COOP_CONSUMED_SEEN` | `off` | env | a region of which nothing was seen is not given back as consumed |
 | `SKID_COOP_AUCTION_MIN_GAP_S` | `0` | env | smallest time between two auctions, s (0 = off) |
 | `SKID_MEET_MATE_PROXIMITY_M` | `0` | env | proximity meeting: joined robots closer than this, m (0 = off) |
 | `SKID_MEET_MATE_REGISTER` | `off` | env | the proximity meeting registers first, then holds its auction |

@@ -57,6 +57,28 @@ struct Params
     // auction within this time of the team's last round. A natural meeting's auction is held until then (not lost);
     // stall and frontier exhaustion fire once it has passed. Give-backs of a region are not delayed.
     double auction_min_gap_s = 0.0;
+    // Five corrections found in recorded runs, each default off = the behaviour before:
+    // SKID_COOP_GIVEBACK_ZONE: a region given back because the robot did not get there (past_predicted_arrival,
+    // no_progress) is avoided by this robot like the other give-backs with a zone (max(unreachableRadius, match_radius_m)
+    // for unreachable_block_s); without it 27 of 32 such give-backs were followed by the same place. With
+    // release_on_arrival a robot that then gets no region for 2 x start_after_s explores freely (phase free_explore,
+    // "no_region") instead of waiting for an assignment.
+    bool giveback_zone = false;
+    // SKID_COOP_MEETING_JOIN: a teammate's round that arrives while this robot's own meeting with that teammate is still
+    // open is the meeting's one auction: this robot takes part fully and starts none of its own for it (coop_node).
+    bool meeting_join = false;
+    // SKID_COOP_TARGET_SPACING (with match_one_to_one): a robot does not hold a region within match_radius_m of one a
+    // teammate holds under another key with a higher bid. One-to-one matching can leave two such keys when a third
+    // robot has two regions there.
+    bool target_spacing = false;
+    // SKID_COOP_HEARD_ONLY: the agreement waits only for teammates heard within heard_within_s (and those not heard yet
+    // at all, up to start_after_s). 3 heartbeats of 1 s: two lost messages in a row do not drop a teammate, and it is
+    // less than start_after_s, the wait it shortens.
+    bool heard_only = false;
+    double heard_within_s = 3.0;
+    // SKID_COOP_CONSUMED_SEEN: a region is not given back as "consumed" while none of its cells has been seen
+    // (its centre moved in the new plan); the arrival deadline and no_progress still end it.
+    bool consumed_seen = false;
     // way-progress fix, default off (SKID_COOP_WAY_PROGRESS): before arrival (way > near_region_m) progress is the way
     // falling by a path cell below its last value; a longer replanned way becomes the new reference (timer not reset),
     // where off counts only a way below the best ever, so a replan that lengthens the way looks like no progress

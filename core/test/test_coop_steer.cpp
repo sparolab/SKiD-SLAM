@@ -1417,3 +1417,99 @@ TEST(CoopSteerRelease, AuctionMinGapHoldsStallButNotAMeeting)
     }
 }
 
+
+// ---- SKID_COOP_GIVEBACK_ZONE, SKID_COOP_CONSUMED_SEEN --------------------------------------------------------------
+
+TEST(CoopGivebackZone, NotReachedInTimeGivesAZoneOnlyWithTheSwitch)
+{
+    for (bool on : {false, true})
+        for (bool way : {true, false}) {  // past_predicted_arrival | no_progress
+            Params P = releaseParams();
+            P.way_progress = way;
+            P.giveback_zone = on;
+            Released R;
+            R.s = Steer(P);
+            R.s.step(R.in(0, 40));
+            SteerOutput o;
+            double t = 1;
+            for (; t < 1000 && !o.give_back; t += 1) {
+                // way_progress: the way keeps changing (progress), but the robot never arrives
+                o = R.s.step(R.in(t, way ? 40 - std::fmod(t, 25) : 40));
+            }
+            ASSERT_TRUE(o.give_back);
+            EXPECT_EQ(o.reason, way ? "past_predicted_arrival" : "no_progress");
+            EXPECT_EQ(o.avoid, on);
+            if (on) EXPECT_GE(o.avoid_radius_m, P.match_radius_m);
+        }
+}
+
+TEST(CoopGivebackZone, WithoutARegionLeftTheRobotExploresFreelyAndAsksAgain)
+{
+    for (bool on : {false, true}) {
+        Params P = releaseParams();
+        P.giveback_zone = on;
+        Released R;
+        R.s = Steer(P);
+        R.s.step(R.in(0, 40));
+        double t = 1;
+        SteerOutput o;
+        for (; t < 400 && !o.give_back; t += 1) o = R.s.step(R.in(t, 40));
+        ASSERT_TRUE(o.give_back);
+        const double t_give = t - 1;
+        bool free_seen = false;
+        double free_at = -1, asked = -1;
+        for (; t < t_give + 200 && asked < 0; t += 1) {
+            SteerInput i = R.in(t, 40);
+            i.assigned = false;  // every region of this robot lies in its zones
+            i.key.clear();
+            i.since_round_s = t - t_give;
+            o = R.s.step(i);
+            EXPECT_FALSE(o.target) << "no steering target: the planner explores by itself";
+            EXPECT_FALSE(o.owner == SteerOutput::Owner::kRendezvous);
+            if (has(o, "phase:free_explore:no_region")) { free_seen = true; free_at = t; }
+            if (o.auction) asked = t;
+        }
+        EXPECT_EQ(free_seen, on);
+        if (on) {
+            EXPECT_NEAR(free_at - t_give, 2 * P.start_after_s, 1.5);
+            EXPECT_NEAR(asked - free_at, P.no_progress_s, 1.5) << "its map did not grow: the next auction";
+        } else EXPECT_LT(asked, 0);
+    }
+}
+
+TEST(CoopConsumedSeen, ARegionOfWhichNothingWasSeenIsKept)
+{
+    for (bool on : {false, true})
+        for (double seen : {0.0, 500.0}) {
+            Params P = releaseParams();
+            P.agreed_region = true;
+            P.consumed_confirm_plans = 3;
+            P.consumed_seen = on;
+            Released R;
+            R.s = Steer(P);
+            SteerInput i = R.in(0, 40);
+            i.agreed_gain_m3 = 7948;
+            i.seen_m3 = 0;
+            i.region = {40, 0};
+            i.plan_t = -1;
+            R.s.step(i);
+            SteerOutput last;
+            bool consumed = false;
+            for (double t = 1; t <= 13; t += 1) {  // a plan every 4 s without a region within 15 m of the centre
+                SteerInput k = i;
+                k.now = t;
+                k.matched = t < 4;
+                k.way_m = k.matched ? 40 : std::numeric_limits<double>::infinity();
+                k.plan_t = 4 * std::floor(t / 4);
+                k.seen_m3 = seen;
+                last = R.s.step(k);
+                consumed = consumed || last.reason == "consumed";
+                if (consumed) break;
+            }
+            EXPECT_EQ(consumed, !(on && seen <= 0)) << "on " << on << " seen " << seen;
+            if (!consumed) {
+                EXPECT_TRUE(last.target);
+                EXPECT_LT((last.target_xy - i.region).norm(), 1e-9) << "steered to the agreed centre";
+            }
+        }
+}

@@ -122,7 +122,8 @@ public:
         std::string key;
         int region = -1;              // own region index
         Eigen::Vector2d centre;       // own frame
-        bool agreed = false;          // every teammate agreed (else: start_after_s passed)
+        bool agreed = false;          // every teammate agreed (else: start_after_s passed; heard_only: every teammate
+                                      // heard recently, and at least one)
     };
     std::optional<Target> target(double now);
 
@@ -156,6 +157,10 @@ private:
     void enterRound(std::uint32_t r, double now, bool busy, const std::string& reason);
     void recomputeReps();
     void releaseLost();
+    // target_spacing: a teammate's region within match_radius_m of own region `centre`, held under another key than
+    // `key` with a bid above `y` (ties: the smaller robot name); "" = none
+    std::string spacedOut(const std::string& key, const Eigen::Vector2d& centre, double y) const;
+    bool waitsFor(const std::string& mate, double now) const;  // heard_only: the agreement needs this teammate
     void buildBundle();
     bool agreesWith(const AuctionMsg& m) const;
     void changed(double now) { dirty_ = true; changed_at_ = now; }
@@ -172,6 +177,8 @@ private:
     std::vector<std::string> reps_;
     std::map<std::string, Eigen::Vector2d> rep_pos_;
     std::map<std::string, int> own_of_rep_;
+    std::map<std::string, std::map<std::string, Eigen::Vector2d>> rep_at_;  // key -> robot -> its region (own frame)
+    std::map<std::string, double> heard_at_;               // heard_only: own time of the last message per teammate
     std::vector<std::string> own_key_;
     std::map<std::string, double> y_;
     std::map<std::string, std::string> z_;

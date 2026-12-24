@@ -77,6 +77,17 @@ SteerOutput Steer::step(const SteerInput& in)
             setPhase(Phase::kAuctionPending, why, o);
         }
     };
+    // the robot did not get to the region: with giveback_zone its zone is avoided, as by giveBackAvoid below
+    auto giveBackNotReached = [&](const std::string& why) {
+        const Eigen::Vector2d centre = region_;
+        giveBack(why);
+        if (!P_.giveback_zone) return;
+        o.avoid = true;
+        o.avoid_xy = centre;
+        o.avoid_radius_m = std::max(P_.unreachableRadius(in.region_extent_m), P_.match_radius_m);
+    };
+    if (phase_ != Phase::kAuctionPending) t_pending_ = -1;
+    else if (t_pending_ < 0) t_pending_ = in.now;
     // planned meetings: the wait at P, then going to P, before the rendezvous and the regions
     // at P early, nothing being agreed yet, and a region assigned that the deadline still allows (the bundle holds
     // only regions it can be back from by t_meet): explore it; the Meeting goes back to apart once the robot is
@@ -172,6 +183,16 @@ SteerOutput Steer::step(const SteerInput& in)
             if (!held_) near_ = false;
         }
         if (held_ && in.now - t_prog_ > P_.no_progress_s) held_ = near_ = false;
+        if (P_.giveback_zone && P_.release_on_arrival && in.joined && !in.assigned && phase_ == Phase::kAuctionPending &&
+            in.now - t_pending_ >= 2 * P_.start_after_s && in.since_round_s >= 2 * P_.start_after_s) {
+            // the round settled without a region for this robot (all in its zones, or won by others): free exploration,
+            // whose stall / exhaustion events ask for the next auction
+            ignored_key_.clear();
+            given_back_.clear();
+            t_free_ = t_free_grow_ = in.now;
+            free_cells_ = in.map_cells;
+            setPhase(Phase::kFreeExplore, "no_region", o);
+        }
         return o;  // rule 2 until the agreement settles
     }
     if (in.key == given_back_) return o;  // given back, the new round has not moved on yet
@@ -229,7 +250,7 @@ SteerOutput Steer::step(const SteerInput& in)
         deadline_ += in.now - t_interrupt_;  // way_progress: the comeback does not count against the arrival
         o.events.push_back("resumed");
         if (in.now - t_prog_ > P_.no_progress_s) {
-            giveBack("no_progress_after_comeback");
+            giveBackNotReached("no_progress_after_comeback");
             return o;
         }
     }
@@ -262,7 +283,12 @@ SteerOutput Steer::step(const SteerInput& in)
                     unmatched_plan_t_ = in.plan_t;
                     ++unmatched_plans_;
                 }
-                if (unmatched_plans_ >= std::max(1, P_.consumed_confirm_plans)) {
+                const bool unseen = P_.consumed_seen && in.seen_m3 >= 0 && in.seen_m3 <= 0;
+                if (unseen && unmatched_plans_ == std::max(1, P_.consumed_confirm_plans) && in.plan_t > unseen_logged_t_) {
+                    unseen_logged_t_ = in.plan_t;
+                    o.events.push_back("unmatched_but_unseen");  // kept: steered to the agreed centre
+                }
+                if (!unseen && unmatched_plans_ >= std::max(1, P_.consumed_confirm_plans)) {
                     // A re-keyed region can briefly disappear from the fresh plan even though it is
                     // still the same physical area.  Without a spatial exclusion, the next CBBA
                     // round may create a new key for that area and bid on it again.  Keep the
@@ -324,7 +350,7 @@ SteerOutput Steer::step(const SteerInput& in)
             }
         }
         if (!near_ && in.now > deadline_) {
-            giveBack("past_predicted_arrival");
+            giveBackNotReached("past_predicted_arrival");
             return o;
         }
     } else if (!near && std::isfinite(in.way_m) && in.way_m <= best_way_ - P_.path_cell_m) {
@@ -379,7 +405,7 @@ SteerOutput Steer::step(const SteerInput& in)
         }
     }
     if (in.now - t_prog_ > P_.no_progress_s) {
-        giveBack("no_progress");
+        giveBackNotReached("no_progress");
         return o;
     }
     o.owner = SteerOutput::Owner::kCoop;

@@ -201,6 +201,7 @@ void Agent::recomputeReps()
     reps_.clear();
     rep_pos_.clear();
     own_of_rep_.clear();
+    rep_at_.clear();
     own_key_.assign(own_.centre.size(), "");
     auto ownIndex = [&](const std::string& key) {  // "<name>:<round>:<i>" of this robot -> i
         if (key.compare(0, name_.size() + 1, name_ + ":") != 0) return -1;
@@ -236,6 +237,8 @@ void Agent::recomputeReps()
         }
         for (std::size_t i = 0; i < all.size(); ++i)
             if (find(int(i)) == int(i)) { reps_.push_back(all[i].key); rep_pos_[all[i].key] = all[i].c; }
+        if (P_.target_spacing)
+            for (std::size_t i = 0; i < all.size(); ++i) rep_at_[all[find(int(i))].key][robotOf(all[i].key)] = all[i].c;
         for (std::size_t i = 0; i < all.size(); ++i) {
             int o = ownIndex(all[i].key);
             if (o < 0 || o >= int(own_key_.size())) continue;
@@ -281,11 +284,35 @@ void Agent::recomputeReps()
     }
 }
 
+std::string Agent::spacedOut(const std::string& key, const Eigen::Vector2d& centre, double y) const
+{
+    if (!P_.target_spacing) return {};
+    for (const auto& kv : rep_at_) {
+        if (kv.first == key) continue;
+        const std::string z = winner(kv.first);
+        if (z.empty() || z == name_) continue;
+        const auto at_z = kv.second.find(z);  // where the winner drives to: its own region of that key
+        if (at_z == kv.second.end() || (at_z->second - centre).norm() > P_.match_radius_m) continue;
+        const double yo = bid(kv.first);
+        if (yo > y + kEps || (std::fabs(yo - y) <= kEps && z < name_)) return kv.first;
+    }
+    return {};
+}
+
+bool Agent::waitsFor(const std::string& mate, double now) const
+{
+    if (!P_.heard_only) return true;
+    const auto h = heard_at_.find(mate);
+    return h == heard_at_.end() || now - h->second <= P_.heard_within_s;
+}
+
 void Agent::releaseLost()
 {
     std::size_t n = 0;
-    for (; n < b_.size(); ++n)
+    for (; n < b_.size(); ++n) {
         if (winner(b_[n]) != name_ || !own_of_rep_.count(b_[n])) break;
+        if (!spacedOut(b_[n], own_.centre[own_of_rep_[b_[n]]], bid(b_[n])).empty()) break;
+    }
     if (n == b_.size()) return;
     for (std::size_t j = n; j < b_.size(); ++j) {
         const std::string& k = b_[j];
@@ -312,7 +339,7 @@ void Agent::buildBundle()
         double v = own_.value({own_of_rep_[pinned_]});
         const bool kept = P_.keep_target && pin_c_;  // the first-region limit does not take a held region away
         if (!std::isfinite(v) && kept) v = 0;
-        if (std::isfinite(v)) {
+        if (std::isfinite(v) && spacedOut(pinned_, own_.centre[own_of_rep_[pinned_]], kPin + v).empty()) {
             b_.push_back(pinned_);
             p_.push_back(pinned_);
             y_[pinned_] = kPin + v;
@@ -345,6 +372,7 @@ void Agent::buildBundle()
             if (local_c_ && g > P_.min_bid) g += kPin;  // free_local: no teammate wins around a free explorer
             const double y = bid(j);
             const std::string z = winner(j);
+            if (!spacedOut(j, own_.centre[kv.second], g).empty()) continue;
             const bool beats = g > y + kEps || (std::fabs(g - y) <= kEps && !z.empty() && name_ < z);
             if (beats && g > bg) { bg = g; bj = j; bpos = gp; }
         }
@@ -391,6 +419,7 @@ void Agent::receive(const AuctionMsg& m, double now)
 {
     now_ = std::max(now_, now);
     if (m.sender == name_ || !team_.count(m.sender)) return;
+    heard_at_[m.sender] = now;
     if (m.round < round_) { dirty_ = true; return; }  // it will catch up from this robot's next message
     if (m.round > round_) {
         heard_from_ = m.sender;
@@ -463,16 +492,19 @@ std::optional<Agent::Target> Agent::target(double now)
         }
     }
     if (p_.empty()) return std::nullopt;
-    bool all = !team_.empty();
-    for (const auto& kv : team_)
+    bool all = !team_.empty(), any = false;
+    for (const auto& kv : team_) {
+        if (!waitsFor(kv.first, now)) continue;
+        any = true;
         if (!agree_.count(kv.first)) all = false;
+    }
     if (!driving_ && !all && now - round_start_ < P_.start_after_s) return std::nullopt;
     driving_ = true;
     Target t;
     t.key = p_[0];
     t.region = own_of_rep_.at(t.key);
     t.centre = own_.centre[t.region];
-    t.agreed = all;
+    t.agreed = all && any;
     last_target_ = t.centre;
     return t;
 }

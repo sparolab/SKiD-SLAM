@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <random>
 
 #include "coop_synthetic.hpp"
 #include "skid_slam/coop/cbba.hpp"
@@ -629,4 +630,153 @@ TEST(CoopCbbaAgent, ANewTeammateWithoutAJoinRoundLeavesTheRoundToTheCaller)
     b->trigger(0.02, "fusion_complete_map_ready");
     EXPECT_EQ(b->round(), 1);
     EXPECT_EQ(b->role(), "starter");
+}
+
+// ---- SKID_COOP_TARGET_SPACING, SKID_COOP_HEARD_ONLY -----------------------------------------------------------------
+namespace {
+// synth::World with an own region list per robot (KjRWlU, 351.7 s: the drone saw two regions where the others saw one)
+std::unique_ptr<Agent> agentWith(const synth::World& W, int r, const std::vector<synth::Reg>& list, const Params& P)
+{
+    synth::World own = W;
+    own.regions = list;
+    return synth::agent(own, r, P);
+}
+// two first targets within match_radius_m
+int samePlace(std::vector<std::unique_ptr<Agent>>& ag, double now) { return synth::check(ag, now).dup_place; }
+}  // namespace
+
+TEST(CoopTargetSpacing, AThirdRobotsTwoRegionsNoLongerHideOnePlace)
+{
+    for (bool on : {false, true}) {
+        Params P;
+        P.target_spacing = on;
+        synth::World W;
+        W.robots = {{{-19, 0}, 0.45, false}, {{23, 0}, 0.45, false}, {{0, 60}, 0.5, false}};
+        Loop L;
+        // robots 1 and 2 see one region each, 3 m apart; the drone two pieces, each nearest to one of them
+        L.ag.push_back(agentWith(W, 0, {{{0, 0}, 4755}, {{-60, 0}, 900}}, P));
+        L.ag.push_back(agentWith(W, 1, {{{3, 0}, 5035}, {{60, 0}, 900}}, P));
+        L.ag.push_back(agentWith(W, 2, {{{-1.5, 0}, 1822}, {{4.5, 0}, 1065}, {{0, 70}, 7000}}, P));
+        synth::joinAll(L.ag, 0.0);
+        for (double t = 0; t < 10; t += 0.05) L.step(t);
+        auto rep = synth::check(L.ag);
+        EXPECT_TRUE(rep.ok) << rep.text;
+        EXPECT_EQ(rep.dup_place, on ? 0 : 1);
+        EXPECT_EQ(rep.robots_with_target, 3) << "the robot that yields takes its other region";
+    }
+}
+
+// random worlds, different region lists, some worlds with regions closer than match_radius_m, lost messages: the
+// agreement settles, no key is held twice, and no two robots hold regions within match_radius_m of each other
+TEST(CoopTargetSpacing, SettlesWithoutConflictsAlsoWithLossAndDifferentLists)
+{
+    int off_same = 0, off_targets = 0, on_targets = 0;
+    for (unsigned seed = 0; seed < 300; ++seed) {
+        for (bool on : {false, true}) {
+            std::mt19937 g(1000 + seed);
+            std::uniform_real_distribution<double> u(-40, 40), gg(400, 5000), p01(0, 1);
+            synth::World W;
+            const int robots = 2 + int(seed % 3);
+            for (int r = 0; r < robots; ++r) W.robots.push_back({{u(g), u(g)}, 0.25 + 0.1 * r, false});
+            for (int i = 0; i < 14; ++i) W.regions.push_back({{u(g), u(g)}, gg(g)});  // many closer than 15 m
+            Params P;
+            P.target_spacing = on;
+            Loop L;
+            for (int r = 0; r < robots; ++r) L.ag.push_back(synth::agent(W, r, P, int(seed)));
+            synth::joinAll(L.ag, 0.0);
+            const double loss = (seed % 4) * 0.2;  // 0, 20, 40, 60 % of the messages, per receiver
+            double settled = -1;
+            for (double t = 0; t < 60; t += 0.1) {
+                std::vector<AuctionMsg> q;
+                for (auto& a : L.ag)
+                    if (auto m = a->poll(t)) q.push_back(decodeAuction(encodeAuction(*m)));
+                for (const auto& m : q)
+                    for (auto& a : L.ag)
+                        if (p01(g) >= loss) a->receive(m, t);
+                double c = 0;
+                for (auto& a : L.ag) c = std::max(c, a->changedAt());
+                settled = c;
+            }
+            auto rep = synth::check(L.ag, 60.0);
+            ASSERT_TRUE(rep.ok) << "seed " << seed << " on " << on << ": " << rep.text;
+            EXPECT_LT(settled, 45.0) << "seed " << seed << " on " << on << ": still changing";
+            if (!on) { off_same += rep.dup_place; off_targets += rep.robots_with_target; continue; }
+            on_targets += rep.robots_with_target;
+            EXPECT_EQ(rep.dup_place, 0) << "seed " << seed;
+            for (std::size_t a = 0; a < L.ag.size(); ++a)
+                for (std::size_t b = a + 1; b < L.ag.size(); ++b)
+                    for (const auto& ka : L.ag[a]->bundle())
+                        for (const auto& kb : L.ag[b]->bundle())
+                            EXPECT_GT((*L.ag[a]->centreOf(ka) - *L.ag[b]->centreOf(kb)).norm(), P.match_radius_m)
+                                << "seed " << seed << " " << ka << " " << kb;
+        }
+    }
+    std::printf("same-place first targets with the switch off: %d; robots with a target off %d, on %d\n", off_same,
+                off_targets, on_targets);
+    EXPECT_GT(off_same, 0) << "the test worlds must contain the problem";
+}
+
+TEST(CoopHeardOnly, ATeammateOutOfReachIsNotWaitedFor)
+{
+    for (bool on : {false, true}) {
+        Params P;
+        P.heard_only = on;
+        synth::World W = synth::grid(12, 1);
+        Loop L;
+        for (int r = 0; r < 3; ++r) L.ag.push_back(synth::agent(W, r, P));
+        synth::joinAll(L.ag, 0.0);
+        for (double t = 0; t < 10; t += 0.05) L.step(t);
+        // robot3 leaves the radio range at 10 s; robot1 starts a round at 20 s
+        auto gone = std::move(L.ag[2]);
+        L.ag.pop_back();
+        for (double t = 10; t < 20; t += 0.05) L.step(t);
+        L.ag[0]->trigger(20.0, "past_predicted_arrival");
+        double first = -1;
+        bool agreed = false;
+        for (double t = 20; t < 30 && first < 0; t += 0.05) {
+            L.step(t);
+            if (auto x = L.ag[0]->target(t)) { first = t; agreed = x->agreed; }
+        }
+        EXPECT_EQ(agreed, on);
+        if (on) EXPECT_LT(first, 21.0);
+        else EXPECT_GE(first, 25.0 - 1e-6);
+    }
+}
+
+TEST(CoopHeardOnly, ATeammateStillInReachOrNotHeardYetIsWaitedFor)
+{
+    Params P;
+    P.heard_only = true;
+    synth::World W = synth::grid(6, 3);
+    auto a = synth::agent(W, 0, P);
+    a->setTeam(0.0, {{"robot2", Eigen::Matrix4d::Identity()}});
+    EXPECT_FALSE(a->target(4.9).has_value()) << "never heard: up to start_after_s, as before";
+    ASSERT_TRUE(a->target(5.0).has_value());
+    EXPECT_FALSE(a->target(5.0)->agreed);
+    // heard 1 s before the round: waited for until 3 s after that message
+    auto b = synth::agent(W, 1, P);
+    b->setTeam(6.0, {{"robot1", Eigen::Matrix4d::Identity()}});
+    for (double t = 6; t < 6.3; t += 0.1) if (auto m = b->poll(t)) a->receive(*m, 9.0);
+    a->trigger(10.0, "no_progress");
+    EXPECT_FALSE(a->target(11.9).has_value());
+    ASSERT_TRUE(a->target(12.1).has_value());
+    EXPECT_FALSE(a->target(12.1)->agreed) << "nobody in reach: driving alone is not an agreement";
+}
+
+// SKID_COOP_GIVEBACK_ZONE: the zone holds for this robot only
+TEST(CoopGivebackZone, AnotherRobotStillTakesTheRegion)
+{
+    synth::World W;
+    W.robots = {{{0, 0}, 0.45, false}, {{60, 0}, 0.45, false}};
+    W.regions = {{{10, 0}, 4000}};
+    Loop L;
+    for (int r = 0; r < 2; ++r) L.ag.push_back(synth::agent(W, r, Params()));
+    synth::joinAll(L.ag, 0.0);
+    for (double t = 0; t < 8; t += 0.05) L.step(t);
+    ASSERT_TRUE(L.ag[0]->target(8).has_value());
+    L.ag[0]->avoid({10, 0}, 15, 308);
+    L.ag[0]->trigger(8, "past_predicted_arrival");
+    for (double t = 8; t < 20; t += 0.05) L.step(t);
+    EXPECT_FALSE(L.ag[0]->target(20).has_value());
+    EXPECT_TRUE(L.ag[1]->target(20).has_value());
 }

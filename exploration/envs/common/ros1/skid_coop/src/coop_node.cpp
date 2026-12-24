@@ -188,6 +188,11 @@ public:
             throw std::runtime_error("coop_node: ~meet_mode must be off, periodic, or opportunistic, not " + P_.meet_mode);
         P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
         P_.idle_gap = pn_.param("idle_gap", false);      // SKID_COOP_IDLE_GAP (default off)
+        P_.giveback_zone = pn_.param("giveback_zone", false);    // SKID_COOP_GIVEBACK_ZONE
+        P_.meeting_join = pn_.param("meeting_join", false);      // SKID_COOP_MEETING_JOIN
+        P_.target_spacing = pn_.param("target_spacing", false);  // SKID_COOP_TARGET_SPACING
+        P_.heard_only = pn_.param("heard_only", false);          // SKID_COOP_HEARD_ONLY
+        P_.consumed_seen = pn_.param("consumed_seen", false);    // SKID_COOP_CONSUMED_SEEN
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
         P_.unreachable_giveback = pn_.param("unreachable_giveback", false);
@@ -364,6 +369,11 @@ public:
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
                          ",\"idle_round\":" + (P_.idle_round ? "true" : "false") +
                          ",\"idle_gap\":" + (P_.idle_gap ? "true" : "false") +
+                         (P_.giveback_zone ? ",\"giveback_zone\":true" : "") +
+                         (P_.meeting_join ? ",\"meeting_join\":true" : "") +
+                         (P_.target_spacing ? ",\"target_spacing\":true" : "") +
+                         (P_.heard_only ? ",\"heard_only\":true" : "") +
+                         (P_.consumed_seen ? ",\"consumed_seen\":true" : "") +
                          ",\"unreachable_giveback\":" + (P_.unreachable_giveback ? "true" : "false") +
                          ",\"unreachable_k\":" + std::to_string(P_.unreachable_k) + ",\"unreachable_no_path_s\":" +
                          num(P_.unreachable_no_path_s) + ",\"unreachable_margin_m\":" + num(P_.unreachable_margin_m) +
@@ -535,8 +545,13 @@ private:
             // One auction per natural meeting: this robot's own fusion round is still pending and the robot it has
             // just met sends a newer round (the partner's fusion round: its auction is off too until it starts one).
             // This robot takes part in that round fully and does not start a second one for the meeting.
-            if (enabled_ && P_.release_on_arrival && P_.free_local && fusion_round_pending_ && agent_ &&
-                a.sender == fusion_mate_ && a.round > agent_->round() && firstAuctionAllowed()) {
+            // SKID_COOP_MEETING_JOIN: the same while this robot's own meeting with the sender is still open (the partner
+            // closed first): the partner's round is the meeting's auction, and this meeting's own is not started
+            const std::uint64_t open_meeting = P_.meeting_join ? coordinator_.openMeetingWith(a.sender) : 0;
+            if (enabled_ && P_.release_on_arrival && P_.free_local &&
+                ((fusion_round_pending_ && a.sender == fusion_mate_) || open_meeting) && agent_ &&
+                a.round > agent_->round() && firstAuctionAllowed()) {
+                if (open_meeting) joined_meeting_ = open_meeting;
                 first_auction_.begun();
                 fusion_round_pending_ = false;
                 fusion_gate_.cancel();
@@ -545,7 +560,8 @@ private:
                 std_msgs::Bool on;
                 on.data = true;
                 cbba_enabled_pub_.publish(on);
-                event("fusion_round_joined", "{\"mate\":\"" + a.sender + "\",\"round\":" + std::to_string(a.round) + "}");
+                event("fusion_round_joined", "{\"mate\":\"" + a.sender + "\",\"round\":" + std::to_string(a.round) +
+                          (open_meeting ? ",\"open_meeting\":" + std::to_string(open_meeting) : std::string()) + "}");
                 agent_->join(a, tnow);
                 fusion_tick_ = true;
                 plan_t_ = -1e9;
@@ -851,6 +867,11 @@ private:
                     std_msgs::String ms;
                     ms.data = "{\"phase\":\"natural\",\"epoch\":" + std::to_string(++natural_n_) + "}";
                     meet_state_pub_.publish(ms);
+                }
+                if (joined_meeting_ && e.meeting == joined_meeting_) {  // its auction was the partner's round
+                    joined_meeting_ = 0;
+                    event("meeting_auction_held_already", "{\"mate\":\"" + e.mate + "\",\"meeting\":" + std::to_string(e.meeting) + "}");
+                    continue;
                 }
                 // SKID_COOP_FIRST_AUCTION_WHOLE_TEAM: held while the team is not whole (off: never)
                 fusion_round_pending_ = first_auction_.ask(robot_, T_own_mate_);
@@ -1306,6 +1327,7 @@ private:
     std::uint64_t terrain_out_bytes_ = 0, terrain_in_bytes_ = 0;
     std::uint64_t team_known_serial_ = 0, fusion_wait_serial_ = 0;
     bool fusion_round_pending_ = false;
+    std::uint64_t joined_meeting_ = 0;  // SKID_COOP_MEETING_JOIN: the open meeting whose auction was the partner's round
     std::string fusion_mate_;  // the robot of the pending fusion round's meeting
     bool fusion_tick_ = false;
     skid_slam::coop::FusionAuction fusion_gate_;
