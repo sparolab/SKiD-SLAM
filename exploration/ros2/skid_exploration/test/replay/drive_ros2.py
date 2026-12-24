@@ -35,6 +35,7 @@ class Ros2Adapter(object):
         self.pub_imu = self.node.create_publisher(Imu, '/%s/fastlio/imu' % robot, 2000)
         self.pub_cloud = self.node.create_publisher(PointCloud2, '/%s/fastlio/points' % robot, 50)
         self.readers = {'fastlio': (2, 2), 'bievr': (3, 2), 'kissimu': (2, 2)}[backend]   # nodes on the IMU, the cloud
+        self.relayed = ['/%s/lio_core/points_timed' % robot] if backend == 'bievr' else []
         self.subs = [self.node.create_subscription(
             Odometry, '/%s/%s' % (robot, t),
             lambda m, f=f: f(m.header.stamp.sec * lio_replay.NS + m.header.stamp.nanosec, m.pose.pose.position,
@@ -53,6 +54,8 @@ class Ros2Adapter(object):
             out.append('imu')
         if self.pub_cloud.get_subscription_count() < self.readers[1]:
             out.append('points')
+        # BIEVR-LIO reads the relay's cloud: scans sent before it subscribes are lost to it
+        out += [t for t in self.relayed if not self.node.count_subscribers(t)]
         return out + [s.topic_name for s in self.subs if not self.node.count_publishers(s.topic_name)]
 
     def clock(self, t):

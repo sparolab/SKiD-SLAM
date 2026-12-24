@@ -69,10 +69,20 @@ What the missed limits are (a diagnosis; the limits stay): both ROS 1 nodes were
 coordinate moved by at most one float32 step. Against its own unchanged run, ROS 1 FAST-LIO then differs by up to 0.141 m /
 0.18 deg and 0.211 m / 1.11 deg (two seeds), ROS 1 BIEVR-LIO by up to 0.039 m / 0.490 deg and 0.051 m / 0.233 deg; the
 0.49 deg is at the same scan as the ROS 2 peak. So differences of this size come from rounding alone, and the ROS 2 build has
-another compiler, Eigen, PCL and TBB. BIEVR-LIO also differs by 2.7 mm at its second pose, where the rounding test gives only
-0.03 mm. Most of that is the order of equal elements in its `tbb::parallel_sort` calls, which depends on the TBB version (it
-ranks voxels by a score that is 0 for all of them at the start): with a stable sort in a test build of the library on both
-sides, the second pose differs by 0.48 mm. ROS 1 with the stable sort differs from ROS 1 without it by up to 0.023 m / 0.498 deg.
+another compiler, Eigen, PCL and TBB. BIEVR-LIO also differs by 2.7 mm at its second pose, where the rounding test gives only 0.03 mm. That is not a port error
+either. With both libraries instrumented (temporary builds), everything up to the first registration is bit-identical over
+the first scans: IMU samples (20, 22, 22 per scan, stamps and values), scan stamps, per-point times, points after the range
+filter, start biases, scale and rotation, predicted state, undistorted points, downsampled points, and the two sets the
+registration uses. The first quantity that differs is the map built from the first scan, in 4 of its 321 voxels, and then the
+first registration (0.01 mm). Two operations cause it:
+1. `BIEVRMap::updateNormal` takes a voxel's normal from Eigen's `SelfAdjointEigenSolver`. The sign of an eigenvector is
+   arbitrary, and it came out opposite in those 4 voxels (Eigen 3.3.7 with GCC 9, 3.4.0 with GCC 13). The sign fixes the axes
+   of the voxel's image, so its pixels fall differently.
+2. The order of equal elements in `tbb::parallel_sort` (TBB 2020.1, 2021.11), from the second registration on: voxels are
+   ranked by a score that is often 0.
+With a stable sort and a fixed sign convention in both test builds, ROS 1 and ROS 2 agree within 1e-10 m for the first 189
+scans; over the whole recording rounding then separates them by at most 0.039 m and 0.121 deg. The library itself is not
+changed: these builds only show the cause, and the missed rotation limit above stays the result.
 
 **At normal speed** (rate 1.0, nothing waits, first 120 s = 1200 scans; one backend at a time, `nice 19`, at most 3 to 3.6
 cores, 1-minute host load 3 to 7 on 20 threads): scans without a pose after the first pose, and the time from publishing a
@@ -88,6 +98,22 @@ FAST-LIO's and BIEVR-LIO's poses are identical to the lockstep ones (KISS-IMU: w
 either. KISS-IMU has little room at 10 Hz (p95 above the 100 ms scan period) in both. With `use_sim_time` and a 500 Hz
 `/clock` its ROS 2 node did not keep up: 643 of 1190 poses after 120 s, more than 70 s behind; hence the launch file does not
 set it.
+
+KISS-IMU over 300 s (3000 scans, rate 1.0, one side at a time, at most 3 cores, `nice 19`; i9-10900X, 20 threads, 1-minute
+host load 12 (at most 16) for ROS 1 and 11 (at most 14) for ROS 2):
+
+| | ROS 1 | ROS 2 |
+| --- | --- | --- |
+| scan to pose, mean / p95 / max | 82 / 113 / 192 ms | 75 / 115 / 238 ms |
+| CPU per scan | 158 ms | 139 ms |
+| largest backlog: scans waiting, age of the oldest | 1, 0.10 s | 2, 0.20 s |
+| delay per 30 s, first to last | 81 ... 85 ms (76 to 87) | 66 ... 80 ms (66 to 86) |
+| growth of the delay over the run (line fit) | 0.03 ms per minute | 0.8 ms per minute |
+| scans without a pose | 0 | 0 |
+
+The backlog is measured by the replay itself, from the times at which it published each scan and received its pose
+(`lio_replay.py`, `backlog`): at each publication, the earlier scans that have no pose yet, and the age of the oldest. It
+includes the transport both ways. The delay does not build up in either.
 
 Not covered: robot1 (os1) and robot3 (mid360) have no recorded input; all backends together, or beside the simulator and
 planners; warm-start learning; the re-level on recorded data.

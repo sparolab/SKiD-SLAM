@@ -9,6 +9,7 @@ import os
 import sys
 
 import numpy as np
+import rosgraph
 import rospy
 from nav_msgs.msg import Odometry
 from rosgraph_msgs.msg import Clock
@@ -34,6 +35,7 @@ class Ros1Adapter(object):
         self.pub_imu = rospy.Publisher('/%s/fastlio/imu' % robot, Imu, queue_size=20000, tcp_nodelay=True)
         self.pub_cloud = rospy.Publisher('/%s/fastlio/points' % robot, PointCloud2, queue_size=200, tcp_nodelay=True)
         self.readers = {'fastlio': (2, 2), 'bievr': (3, 2), 'kissimu': (2, 2)}[backend]   # nodes on the IMU, the cloud
+        self.relayed = ['/%s/lio_core/points_timed' % robot] if backend == 'bievr' else []
         self.subs = [rospy.Subscriber('/%s/%s' % (robot, t), Odometry,
                                       lambda m, f=f: f(m.header.stamp.to_nsec(), m.pose.pose.position,
                                                        m.pose.pose.orientation), queue_size=1000, tcp_nodelay=True)
@@ -48,6 +50,9 @@ class Ros1Adapter(object):
             out.append('imu')
         if self.pub_cloud.get_num_connections() < self.readers[1]:
             out.append('points')
+        if self.relayed:   # BIEVR-LIO reads the relay's cloud: scans sent before it subscribes are lost to it
+            subscribers = dict(rosgraph.Master('/lio_replay_driver').getSystemState()[1])
+            out += [t for t in self.relayed if not subscribers.get(t)]
         return out + [s.name for s in self.subs if not s.get_num_connections()]
 
     def clock(self, t):

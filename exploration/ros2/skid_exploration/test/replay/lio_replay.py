@@ -134,6 +134,7 @@ def run(adapter, rec, backend, robot, sensor, in_dir, out_dir, realtime=False, s
     for name, rows in (('core', rec.core_out), ('final', rec.final_out)):
         np.save(os.path.join(out_dir, name + '_t.npy'), np.array([r[0] for r in rows], dtype=np.int64))
         np.save(os.path.join(out_dir, name + '.npy'), np.array([r[1:] for r in rows]).reshape(len(rows), 8))
+    np.save(os.path.join(out_dir, 'sent.npy'), np.array([[t, w] for t, w in sent.items() if t != 'late_ms'], dtype=np.float64))
     with open(os.path.join(out_dir, 'summary.json'), 'w') as f:
         json.dump(result, f, indent=1)
     return result
@@ -207,6 +208,24 @@ def play(adapter, imu_t, imu, scans, points, sent, load, proc):
     sent['late_ms'] = 1e3 * (time.time() - (wall0 + (events[-1][0] - t0) * 1e-9))
 
 
+def backlog(stamps, sent, received, out, k, first):
+    """From this process's own wall times of publishing a scan and receiving its pose, from the first pose on. Waiting =
+    scans published and without a pose yet, counted at each publication (the scan just published not counted); delay =
+    age of the oldest of them. A scan that never gets a pose counts until the end."""
+    pub = np.array([sent[int(t)] for t in stamps])
+    got = np.full(len(stamps), np.inf)
+    ok = np.abs(stamps[k] - out) <= MS
+    got[k[ok]] = received[ok]
+    pub, got = pub[first:], got[first:]
+    waiting = np.array([np.count_nonzero(got[:i] > t) for i, t in enumerate(pub)])
+    age = np.array([t - pub[:i][got[:i] > t][0] if n else 0.0 for i, (t, n) in enumerate(zip(pub, waiting))])
+    have = np.isfinite(got)
+    x, y = pub[have] - pub[0], 1e3 * (got - pub)[have]
+    window = [float(y[(x >= a) & (x < a + 30)].mean()) for a in range(0, int(x[-1]) + 1, 30) if np.any((x >= a) & (x < a + 30))]
+    return {'waiting_max': int(waiting.max()), 'delay_max_s': float(age.max()), 'waiting_at_end': int(waiting[-1]),
+            'ms_per_30s': window, 'slope_ms_per_min': float(60 * np.polyfit(x, y, 1)[0])}
+
+
 def summary(result, rec, scans, sent, load, realtime):
     stamps = scans[:, 0]
     result['load_1min'] = {'mean': float(np.mean(load)), 'max': float(np.max(load))}
@@ -228,5 +247,7 @@ def summary(result, rec, scans, sent, load, realtime):
                            if abs(stamps[j] - o) <= MS])
             result[name]['scan_to_pose_ms'] = {'mean': float(ms.mean()), 'p95': float(np.percentile(ms, 95)),
                                                'max': float(ms.max())}
+            if name == 'core':
+                result[name]['backlog'] = backlog(stamps, sent, np.array([wall[int(o)] for o in out]), out, k, first)
     if realtime:
         result['player_late_at_end_ms'] = sent.get('late_ms')
