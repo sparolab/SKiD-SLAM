@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>skid_hardware</name>
+  <version>0.1.0</version>
+  <description>Per-platform settings (Scout, Husky, ANYmal C, Go1, drone) for ROS 2: the ROS 1 package's config/ only. Robot models and the Gazebo plugin are not ported (see README.md).</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
