@@ -21,6 +21,9 @@ ros2 launch skid_exploration lio_backend.launch.py robot:=robot2 sensor:=avia ba
 The other refusals are those of `run_scene.sh` and `load_scene_profile.py`: `bievr` on another platform or fleet-wide,
 `fastlio_hf`, an unknown value, a missing build, config or python package.
 
+The planner (GBPlanner 3 / CUTE) is set up by `exploration/scripts/setup_planner_ros2.sh`; its replay against ROS 1 is in
+`test/planner_replay/`. Its launch files, the terrain nodes and `gbplanner_elevation_map.py` are not ported yet.
+
 ## Differences from ROS 1
 
 | ROS 1 | ROS 2 | Why |

@@ -49,7 +49,7 @@ Between CUTE-Planner's ROS 1 and ROS 2 trees at these commits, before our patche
 | `ros1_compat`, voxblox | every subscription best effort (`SensorDataQoS`, ROS 1 depth), latched publishers transient_local | a cloud or a command can be dropped under load; a latched input of upstream's own is missed by a late subscriber |
 | `ros1_compat` | `spinOnce()` inside a callback does nothing | ROS 1 would run queued callbacks there |
 | `gbplanner.cpp` | the state of a pose callback starts at zero; ROS 1 leaves the pitch uninitialised | same unless the pitch is read |
-| `random_sampler.cpp` | `GBPLANNER_SEED` fixes the sampler's seed (default: random, as ROS 1) | needed for repeatable comparisons |
+| `random_sampler.cpp` | `GBPLANNER_SEED` fixes the sampler's seed (default: random, as ROS 1) | for tests only: x, y, z and heading get the same seed, all samples lie on one line and the graph hardly grows |
 | `gbplanner_ros_node.cpp` | gflags are not parsed | none used |
 | `graph_manager.cpp` | graphs are saved in the ROS 2 serialisation | files of the two versions are not interchangeable |
 | voxblox `transformer` | static transforms from parameters (`T_B_D`, `T_B_C`) not supported | TF or the transform topic only; ours uses TF |
