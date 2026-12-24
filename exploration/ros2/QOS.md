@@ -127,6 +127,30 @@ QoS pair test does not start the logger (it needs rerun-sdk).
 | `/<r>/fastlio/odometry`, `/<r>/fastlio/gravity` | Odometry, Vector3Stamped | lio_odom_adapter | (gravity adapter, not ported) | R | V | 20 | Q |
 | `/<r>/internal_tf/fastlio`, `/<r>/internal_tf/bievr` | TFMessage | FAST-LIO, BIEVR-LIO | nobody | R | V | tf2's | the backend's own `camera_init` TF stays off `/tf`, as in ROS 1 |
 
+### GBPlanner 3 / CUTE (our patches, `patches/after_cute_ros2/`)
+
+The planner's ROS 2 tree subscribes everything best effort and volatile (its `ros1_compat` layer: "best effort accepts both
+reliable and best-effort publishers"). For the inputs our patches add, that would differ from ROS 1 in two ways: a
+`team_known` increment lost under load is never sent again, so the teammates' map would keep a hole; and a latched message
+sent before the planner subscribed (a target, the agreement's switch, the hold) would be missed. So these use rclcpp directly
+(`gbplanner/reliable_subscribe.h`), with rules Q and L. Upstream's own inputs are unchanged.
+
+| Topic | Type | Pub | Sub | Rel | Dur | Depth (sub) | Rule |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `/<r>/gbplanner/coop/mate_frame` | TransformStamped | coop_view | planner | R | V | 20 | Q |
+| `/<r>/gbplanner/coop/team_known` | PointCloud2 | coop_view | planner | R | V | 200 | Q |
+| `/<r>/gbplanner/coop/mate` | Odometry | coop_view | planner | R | V | 20 | Q |
+| `/<r>/rf_arrival_hold` | Bool | inlet | planner | R | TL | 2 | L |
+| `/<r>/gbplanner/coop_target`, `/<r>/gbplanner/coop_assign` | PointStamped, PointCloud2 | coop_node | planner | R | TL | 2 | L |
+| `/<r>/gbplanner/coop/cbba_enabled` | Bool | coop_node | planner | R | TL | 2 | L |
+| `/<r>/coop/assigned` | String | coop_node | planner | R | TL | 5 | L |
+| the RSSI cue (`rssi_cue_topic`; `/<r>/gbplanner/rssi_cue`) | Vector3Stamped | inlet | planner | R | TL | 1 | L |
+| the RSSI target (`rssi_target_topic`; `/<r>/gbplanner/rssi_target`) | PointStamped | inlet | planner | R | V | 1 | Q |
+| `/<r>/rssi_post_join_guidance` (`rssi_whole_team_topic`) | Bool | inlet | planner | R | TL | 2 | L |
+| `/<r>/gbplanner/coop/known`, `self`, `status`; the RSSI status; `/<r>/gbplanner/rssi_release_abort` | PointCloud2, Odometry, String | planner | coop_view, coop_node, inlet | R | V | 50, 5, 20; 20; 2 (pub) | Q |
+
+A TL subscription does not connect to a volatile publisher: a tool that publishes one of the TL topics must publish TL.
+
 ## Python nodes and a fast `/clock`
 
 rclpy handles every `/clock` message in python, so `use_sim_time` costs a python node CPU at the clock's rate. The rates

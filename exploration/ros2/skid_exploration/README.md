@@ -15,7 +15,7 @@ ros2 launch skid_exploration lio_backend.launch.py robot:=robot2 sensor:=avia ba
 | `fastlio` | FAST-LIO, branch ROS2 `cc3c9e8` + `patches/fast_lio_ros2.patch` |
 | `kissimu` | KISS-IMU `ros-wrappers` `d76083b`, its `kiss_imu_ros2`, unmodified |
 | `bievr` (ANYmal C only) | BIEVR-LIO `c604b70` through `bievr_lio_ros2`, and `bievr_odom_relay.py` |
-| `kissicp` | **not ported**, refused with a message (ROS 1: `kiss_odom.py`) |
+| `kissicp` | **KISS-ICP is not ported to ROS 2** and is left out; the launch file refuses it with a message (ROS 1: `kiss_odom.py`) |
 | `gt` (the default) | **not ported**, refused with a message: its bridges read Gazebo Classic's model states |
 
 The other refusals are those of `run_scene.sh` and `load_scene_profile.py`: `bievr` on another platform or fleet-wide,
@@ -65,11 +65,25 @@ S is 0 (KISS-IMU: 2e-9 m), so the limits are 0.05 m and 0.20 deg.
 The two errors of FAST-LIO in ROS 1 are of two runs with the same trajectory, whose first published pose differs by one scan
 (the error is aligned at the first pose). ROS 2 repeats itself exactly as well.
 
-What the missed limits are (a diagnosis; the limits stay): both ROS 1 nodes were run again for 200 s with every input
-coordinate moved by at most one float32 step. Against its own unchanged run, ROS 1 FAST-LIO then differs by up to 0.141 m /
-0.18 deg and 0.211 m / 1.11 deg (two seeds), ROS 1 BIEVR-LIO by up to 0.039 m / 0.490 deg and 0.051 m / 0.233 deg; the
-0.49 deg is at the same scan as the ROS 2 peak. So differences of this size come from rounding alone, and the ROS 2 build has
-another compiler, Eigen, PCL and TBB. BIEVR-LIO also differs by 2.7 mm at its second pose, where the rounding test gives only 0.03 mm. That is not a port error
+What the missed limits are (a diagnosis; the limits stay): the spread of ROS 1 against itself from rounding alone. Five more
+replays of each ROS 1 node over the full length, every x, y and z of every point moved by -1, 0 or +1 float32 step (at most
+0.015 mm), seeds 11 to 15, each compared with the unmoved ROS 1 run. The reading was written down before the runs: ROS 2
+inside the range = no evidence of a port error, outside = look for one.
+
+| | largest position difference | largest rotation difference | rmse against the simulator, same scans |
+| --- | --- | --- | --- |
+| FAST-LIO, seeds 11 to 15 | 0.313, 0.108, 0.313, 0.312, 0.316 m | 0.975, 0.328, 1.027, 0.891, 0.977 deg | 0.437, 0.333, 0.438, 0.437, 0.439 m |
+| range | 0.108 to 0.316 m | 0.328 to 1.027 deg | 0.333 to 0.439 m (unmoved: 0.333) |
+| ROS 2 | 0.165 m | 0.238 deg | 0.333 m |
+| BIEVR-LIO, seeds 11 to 15 | 0.042, 0.043, 0.032, 0.037, 0.042 m | 0.485, 0.491, 0.490, 0.485, 0.387 deg | 0.121, 0.121, 0.124, 0.117, 0.122 m |
+| range | 0.032 to 0.043 m | 0.387 to 0.491 deg | 0.117 to 0.124 m (unmoved: 0.117) |
+| ROS 2 | 0.034 m | 0.479 deg | 0.124 m |
+
+ROS 2 is inside the range in every number but one: FAST-LIO's rotation difference is below it, so ROS 2 is closer to ROS 1
+there than any of the moved ROS 1 runs. No evidence of a port error. FAST-LIO's result on this recording is itself unstable:
+four of the five moved runs end up on another solution, with a third more error.
+
+BIEVR-LIO also differs by 2.7 mm at its second pose, where moved points give only 0.03 mm. That is not a port error
 either. With both libraries instrumented (temporary builds), everything up to the first registration is bit-identical over
 the first scans: IMU samples (20, 22, 22 per scan, stamps and values), scan stamps, per-point times, points after the range
 filter, start biases, scale and rotation, predicted state, undistorted points, downsampled points, and the two sets the
