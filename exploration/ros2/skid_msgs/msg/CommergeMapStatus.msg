@@ -1,0 +1,12 @@
+std_msgs/Header header
+string[] robot_ids
+uint64[] origin_epochs
+uint64[] last_update_ids
+uint64[] received_update_counts
+uint64[] received_payload_bytes
+uint64[] accumulated_voxel_counts
+uint64 rejected_updates
+uint64 stale_updates
+uint64 identity_resets
+uint64 merged_publish_count
+uint64 last_merged_point_count

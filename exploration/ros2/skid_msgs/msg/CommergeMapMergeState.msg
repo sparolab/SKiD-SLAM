@@ -1,0 +1,12 @@
+std_msgs/Header header
+string anchor_robot
+string[] aligned_robots
+string[] pose_reference_modes
+uint64[] origin_epochs
+builtin_interfaces/Time[] origin_source_stamps
+string[] local_map_frames
+geometry_msgs/Transform[] transforms_common_from_local
+uint64 accepted_alignment_count
+uint64 rejected_alignment_count
+bool all_configured_robots_aligned
+string implementation_source

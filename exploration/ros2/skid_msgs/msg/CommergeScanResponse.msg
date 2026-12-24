@@ -1,0 +1,16 @@
+std_msgs/Header header
+uint64 request_id
+string robot_id
+string pose_reference_mode
+uint64 origin_epoch
+builtin_interfaces/Time origin_source_stamp
+uint64 keyframe_id
+builtin_interfaces/Time source_stamp
+string local_map_frame
+string sensor_frame
+geometry_msgs/Pose local_sensor_pose
+uint32 point_count
+uint64 serialized_bytes
+bool available
+string failure_reason
+sensor_msgs/PointCloud2 cloud
