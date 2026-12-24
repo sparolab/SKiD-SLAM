@@ -1,0 +1,560 @@
+diff --git a/gbplanner/CMakeLists.txt b/gbplanner/CMakeLists.txt
+index 1de7bf6..e5e8698 100644
+--- a/gbplanner/CMakeLists.txt
++++ b/gbplanner/CMakeLists.txt
+@@ -60,5 +60,7 @@ if(BUILD_TESTING)
+   target_include_directories(test_turn_cost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+   ament_add_gtest(test_rssi_guidance_aerial test/test_rssi_guidance_aerial.cpp)
+   target_include_directories(test_rssi_guidance_aerial PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
++  ament_add_gtest(test_local_nav test/test_local_nav.cpp)
++  target_include_directories(test_local_nav PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+ endif()
+ ament_package()
+diff --git a/gbplanner/include/gbplanner/local_nav.h b/gbplanner/include/gbplanner/local_nav.h
+new file mode 100644
+index 0000000..879c1d5
+--- /dev/null
++++ b/gbplanner/include/gbplanner/local_nav.h
+@@ -0,0 +1,129 @@
++// The goal of the local navigation (Rrg::evaluateLocalNavigationPath): why it was set and the log lines about it.
++// ROS-free. The lines go to gbplanner/coop/status (coop_status_<robot>.jsonl), with the cooperative stage on:
++//   local_nav      one per local-navigation iteration, also one without a goal ("status":"no_goal")
++//   local_nav_end  when a goal ends: reached, stuck, replaced, cbba_enabled
++// Distances are the planner's own (3D, m); null = not known in this iteration.
++#ifndef GBPLANNER_LOCAL_NAV_H_
++#define GBPLANNER_LOCAL_NAV_H_
++
++#include <cmath>
++#include <cstdio>
++#include <limits>
++#include <string>
++
++namespace local_nav {
++
++constexpr double kUnknown = std::numeric_limits<double>::quiet_NaN();
++
++// Who set the goal.
++enum class Why {
++  kPlanner,       // the planner's own global step (its best frontier)
++  kCoopTarget,    // the global step forced toward the coop target
++  kGateFallback,  // the gate refused the coop target: the frontier nearest it (coop_gate_fallback)
++  kRssi,          // the global step forced by the RSSI stage
++  kHoming,
++  kExternal       // topic local_navigation_goal
++};
++inline const char* Name(Why w) {
++  switch (w) {
++    case Why::kPlanner: return "planner";
++    case Why::kCoopTarget: return "coop_target";
++    case Why::kGateFallback: return "gate_fallback";
++    case Why::kRssi: return "rssi";
++    case Why::kHoming: return "homing";
++    case Why::kExternal: return "external";
++  }
++  return "unknown";
++}
++// The goal was chosen for the coop target.
++inline bool FromTarget(Why w) { return w == Why::kCoopTarget || w == Why::kGateFallback; }
++
++struct Point {
++  double x = kUnknown, y = kUnknown, z = kUnknown;
++  Point() {}
++  Point(double px, double py, double pz) : x(px), y(py), z(pz) {}
++};
++inline double Dist(const Point& a, const Point& b) {
++  return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
++}
++
++struct Goal {
++  Point at;
++  Why why = Why::kExternal;
++  double set_s = kUnknown;                          // when it was set
++  double target_x = kUnknown, target_y = kUnknown;  // the coop target it was chosen for (FromTarget only)
++  std::string key;                                  // the last region key heard when it was set ("" = none)
++};
++
++struct Round {
++  double stamp_s = kUnknown;
++  Point robot;
++  // what the intermediate target came from: "graph" = the global-graph path to the vertex nearest the goal,
++  // "frontier" = no vertex near the goal, the path to a stored frontier, "direct" = the goal itself
++  const char* branch = "direct";
++  int start_id = -1, end_id = -1;  // the vertex nearest the robot; the vertex the graph path leads to
++  Point start, end;
++  int path_vertices = 0;           // 0: no graph path (start and end not connected, or not asked for)
++  double path_m = kUnknown;        // its length from start to end
++  Point mid;                       // the intermediate target
++  double mid_along_m = kUnknown;   // how far along that path it lies
++  Point chosen;                    // end of the local path taken toward it
++  int fails = 0;                   // iterations without progress so far
++  const char* status = "ok";       // ok, reached, stuck, no_path, graph_failed
++};
++
++inline std::string Num(double v, int digits = 2) {
++  if (!std::isfinite(v) || std::fabs(v) > 1e12) return "null";
++  char b[40];
++  std::snprintf(b, sizeof(b), "%.*f", digits, v);
++  return b;
++}
++inline std::string Xyz(const Point& p) {
++  if (!std::isfinite(p.x + p.y + p.z)) return "null";
++  return "[" + Num(p.x) + "," + Num(p.y) + "," + Num(p.z) + "]";
++}
++// A key as a JSON string: anything that would need an escape is left out.
++inline std::string Quoted(const std::string& s) {
++  std::string out = "\"";
++  for (char c : s)
++    if (static_cast<unsigned char>(c) >= 0x20 && c != '"' && c != '\\' && out.size() < 64) out += c;
++  return out + "\"";
++}
++inline std::string GoalFields(const Goal& g, double now) {
++  std::string s = "\"goal\":" + Xyz(g.at) + ",\"why\":\"" + Name(g.why) + "\",\"set_s\":" + Num(g.set_s) +
++                  ",\"age_s\":" + Num(now - g.set_s, 1);
++  if (FromTarget(g.why))
++    s += ",\"from_target\":" +
++         (std::isfinite(g.target_x + g.target_y) ? "[" + Num(g.target_x) + "," + Num(g.target_y) + "]"
++                                                 : std::string("null")) +
++         ",\"key\":" + Quoted(g.key);
++  return s;
++}
++
++inline std::string RoundLine(const Goal* goal, const Round& r) {
++  std::string s = "{\"event\":\"local_nav\",\"stamp_s\":" + Num(r.stamp_s) + ",\"robot\":" + Xyz(r.robot);
++  if (!goal) return s + ",\"goal\":null,\"status\":\"no_goal\"}";
++  s += "," + GoalFields(*goal, r.stamp_s) + ",\"straight_m\":" + Num(Dist(r.robot, goal->at)) +
++       ",\"fails\":" + std::to_string(r.fails) + ",\"status\":\"" + r.status + "\"";
++  if (!std::isfinite(r.mid.x)) return s + "}";   // no intermediate target was chosen (graph_failed)
++  const double own = Dist(r.robot, goal->at), mid = Dist(r.mid, goal->at);
++  s += std::string(",\"branch\":\"") + r.branch + "\",\"start\":" + std::to_string(r.start_id) +
++       ",\"start_xyz\":" + Xyz(r.start) + ",\"start_off_m\":" + Num(Dist(r.robot, r.start)) +
++       ",\"end\":" + std::to_string(r.end_id) + ",\"end_xyz\":" + Xyz(r.end) +
++       ",\"end_off_m\":" + Num(Dist(r.end, goal->at)) + ",\"path_m\":" + Num(r.path_m) +
++       ",\"path_vertices\":" + std::to_string(r.path_vertices) + ",\"mid\":" + Xyz(r.mid) +
++       ",\"mid_along_m\":" + Num(r.mid_along_m) + ",\"mid_goal_m\":" + Num(mid) +
++       ",\"away\":" + (mid > own ? "true" : "false") + ",\"chosen\":" + Xyz(r.chosen) +
++       ",\"chosen_goal_m\":" + Num(Dist(r.chosen, goal->at));
++  return s + "}";
++}
++
++inline std::string EndLine(const Goal& g, const char* reason, double now, const Point& robot) {
++  return "{\"event\":\"local_nav_end\",\"stamp_s\":" + Num(now) + ",\"reason\":\"" + reason +
++         "\",\"robot\":" + Xyz(robot) + "," + GoalFields(g, now) +
++         ",\"straight_m\":" + Num(Dist(robot, g.at)) + "}";
++}
++
++}  // namespace local_nav
++
++#endif  // GBPLANNER_LOCAL_NAV_H_
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 21cd37d..209e394 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -44,6 +44,7 @@
+ #include "gbplanner/gbplanner_rviz.h"
+ #include "gbplanner/rssi_guidance.h"
+ #include "gbplanner/coop_team.h"
++#include "gbplanner/local_nav.h"
+ #include "gbplanner/turn_cost.h"
+ #include "planner_common/geofence_manager.h"
+ #include "planner_common/graph.h"
+@@ -321,13 +322,18 @@ class Rrg {
+                        const BoundedSpaceParams& global_space_params,
+                        const BoundedSpaceParams& local_space_params);
+ 
+-  void setLocalNavGoal(Eigen::Vector3d goal) {
++  void setLocalNavGoal(Eigen::Vector3d goal, local_nav::Why why = local_nav::Why::kExternal) {
++    localNavGoalNote(goal, why);   // log only
+     local_navigation_goal_ = goal;
+     local_navigation_goal_set_ = true;
+     local_goal_distance_reached_ = std::numeric_limits<double>::max();
+     local_goal_progress_fail_iters_ = 0;
+   }
+ 
++  // Log only: who chose the goal of the last calculateGlobalPath(), and an iteration whose local graph failed.
++  local_nav::Why globalGoalWhy() const;
++  void localNavGraphFailed();
++
+   std::vector<geometry_msgs::msg::Pose> getInspectionPath();
+   std::vector<geometry_msgs::msg::Pose> getInspectionPathBasic();
+ 
+@@ -547,6 +553,7 @@ class Rrg {
+   void coopTargetCallback(const geometry_msgs::msg::PointStamped& msg);
+   void coopAssignCallback(const sensor_msgs::msg::PointCloud2& msg);
+   void coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg);
++  void coopAssignedCallback(const std_msgs::msg::String& msg);
+   bool coopTargetPending();
+   void coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+   void coopGateFallback(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+@@ -572,7 +579,8 @@ class Rrg {
+   int coop_fallback_vertex_ = -1;
+   coop_team::CoopTarget coop_target_;
+   std::vector<coop_team::AssignedRegion> coop_assign_;
+-  ros::Subscriber coop_target_sub_, coop_assign_sub_, coop_cbba_enabled_sub_;
++  ros::Subscriber coop_target_sub_, coop_assign_sub_, coop_cbba_enabled_sub_, coop_assigned_sub_;
++  std::string coop_assigned_key_;   // key of the last assignment (coop/assigned, SKID_COOP_AGREED_REGION)
+   // Global step: which of the reachable stored frontiers are this robot's; none = this robot helps.
+   void coopBeginGlobal(const std::vector<Vertex*>& frontiers);
+   bool coop_enable_ = false;
+@@ -711,6 +719,14 @@ class Rrg {
+   bool local_navigation_goal_set_ = false;
+   double local_goal_distance_reached_ = std::numeric_limits<double>::max();
+   int local_goal_progress_fail_iters_ = 0;
++  // Log only (local_nav.h): where the goal came from; a new goal, the end of a goal, one line on coop/status.
++  local_nav::Goal local_nav_goal_;
++  void localNavGoalNote(const Eigen::Vector3d& goal, local_nav::Why why);
++  void localNavEnd(const char* reason);
++  void localNavLine(const std::string& line);
++  local_nav::Point localNavRobot() const {
++    return local_nav::Point(current_state_[0], current_state_[1], current_state_[2]);
++  }
+ 
+   // Add a collision-free path to the graph.
+   bool addRefPathToGraph(const std::shared_ptr<GraphManager> graph_manager,
+diff --git a/gbplanner/src/gbplanner.cpp b/gbplanner/src/gbplanner.cpp
+index b767e11..35f115c 100644
+--- a/gbplanner/src/gbplanner.cpp
++++ b/gbplanner/src/gbplanner.cpp
+@@ -408,7 +408,7 @@ bool Gbplanner::calculateGlobalPath()
+ 
+   rrg_->setLocalNavGoal(Eigen::Vector3d(active_global_path_.back().position.x,
+                               active_global_path_.back().position.y,
+-                              active_global_path_.back().position.z));
++                              active_global_path_.back().position.z), rrg_->globalGoalWhy());
+ 
+   // out_srv_res_.status = planner_msgs::srv::PlannerSrv::Response::K_HOMING;
+   return true;
+@@ -460,7 +460,7 @@ bool Gbplanner::updateGlobalGoal()
+   }
+   else
+   {
+-    rrg_->setLocalNavGoal(global_goal);
++    rrg_->setLocalNavGoal(global_goal, rrg_->globalGoalWhy());
+     // visualize global goal
+     geometry_msgs::msg::PoseStamped global_goal_msg;
+     global_goal_msg.header.frame_id = planning_params_.global_frame_id;
+@@ -543,6 +543,7 @@ Rrg::LocalPlannerStatus Gbplanner::getLocalNavigationPath()
+ 
+   if(status != Rrg::GraphStatus::OK) 
+   {
++    rrg_->localNavGraphFailed();   // log only
+     out_srv_res_.status = planner_msgs::srv::PlannerSrv::Response::K_FORWARD;
+     return ret_status;
+   }
+@@ -1076,7 +1077,7 @@ bool Gbplanner::calculateHomingPath()
+ 
+   rrg_->setLocalNavGoal(Eigen::Vector3d(active_homing_path_.back().position.x,
+                               active_homing_path_.back().position.y,
+-                              active_homing_path_.back().position.z));
++                              active_homing_path_.back().position.z), local_nav::Why::kHoming);
+ 
+   // out_srv_res_.status = planner_msgs::srv::PlannerSrv::Response::K_HOMING;
+   return true;
+@@ -1128,7 +1129,7 @@ bool Gbplanner::updateHomingGoal()
+   }
+   else
+   {
+-    rrg_->setLocalNavGoal(homing_goal);
++    rrg_->setLocalNavGoal(homing_goal, local_nav::Why::kHoming);
+     // visualize homing goal
+     geometry_msgs::msg::PoseStamped homing_goal_msg;
+     homing_goal_msg.header.frame_id = planning_params_.global_frame_id;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 25c94b6..f16b423 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -2982,6 +2982,27 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+   double path_len_time = 0.0, path_dir_time = 0.0;
+   int num_directional_paths = 0;
+ 
++  // Log only (local_nav.h): what this iteration does, one line on gbplanner/coop/status when it ends.
++  local_nav::Round nav;
++  nav.stamp_s = ros::Time::now().toSec();
++  nav.robot = localNavRobot();
++  auto nav_point = [](const StateVec& v) { return local_nav::Point(v[0], v[1], v[2]); };
++  auto nav_path = [&](const char* branch, const Vertex* from, const Vertex* to, const std::vector<StateVec>& path) {
++    nav.branch = branch;
++    nav.start_id = from->id;
++    nav.start = nav_point(from->state);
++    nav.end_id = to->id;
++    nav.end = nav_point(to->state);
++    nav.path_vertices = path.size();
++    if (path.empty()) return;   // not connected
++    nav.path_m = 0;
++    for (size_t i = 1; i < path.size(); ++i) nav.path_m += (path[i].head(3) - path[i - 1].head(3)).norm();
++  };
++  auto nav_line = [&](const char* status) {
++    nav.status = status;
++    localNavLine(local_nav::RoundLine(&local_nav_goal_, nav));
++  };
++
+   if(local_navigation_goal_set_)
+   {
+     Eigen::Vector3d local_target = local_navigation_goal_;
+@@ -3006,6 +3027,7 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+         global_graph_->findShortestPaths(current_vertex->id, global_graph_rep);
+         std::vector<StateVec> path_along_global_graph;
+         global_graph_->getShortestPath(nearest_vertex->id, global_graph_rep, true, path_along_global_graph);
++        nav_path("graph", current_vertex, nearest_vertex, path_along_global_graph);
+ 
+         if(!path_along_global_graph.empty())
+         {
+@@ -3024,6 +3046,7 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+               break;
+             }
+           }
++          nav.mid_along_m = dist_along_path;
+         }
+       }
+     }
+@@ -3067,6 +3090,8 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+             {
+               std::vector<StateVec> path_along_global_graph;
+               global_graph_->getShortestPath(best_frontier_id, global_graph_rep, true, path_along_global_graph);
++              if (best_frontier_id >= 0)
++                nav_path("frontier", current_vertex, global_graph_->getVertex(best_frontier_id), path_along_global_graph);
+ 
+               if(!path_along_global_graph.empty())
+               {
+@@ -3085,6 +3110,7 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+                     break;
+                   }
+                 }
++                nav.mid_along_m = dist_along_path;
+               }
+             }
+           }
+@@ -3100,10 +3126,14 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+     local_target_msg.point.y = local_target.y();
+     local_target_msg.point.z = local_target.z();
+     local_target_pub_.publish(local_target_msg);
++    nav.mid = local_nav::Point(local_target.x(), local_target.y(), local_target.z());
++    nav.fails = local_goal_progress_fail_iters_;
+ 
+     double g_2_c = (local_navigation_goal_ - current_state_.head(3)).norm();
+     if(g_2_c <= planning_params_.local_navigation_reaching_radius)
+     {
++      nav_line("reached");
++      localNavEnd("reached");
+       local_goal_distance_reached_ = std::numeric_limits<double>::max();
+       local_navigation_goal_set_ = false;
+       local_goal_progress_fail_iters_ = 0;
+@@ -3112,6 +3142,8 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+ 
+     if(local_goal_progress_fail_iters_ >= planning_params_.local_navigation_max_fail_iters)
+     {
++      nav_line("stuck");
++      localNavEnd("stuck");
+       local_goal_distance_reached_ = std::numeric_limits<double>::max();
+       local_navigation_goal_set_ = false;
+       local_goal_progress_fail_iters_ = 0;
+@@ -3136,6 +3168,7 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+     {
+       local_goal_progress_fail_iters_++;
+     }
++    nav.fails = local_goal_progress_fail_iters_;
+ 
+     for(int i=0; i< local_graph_->getNumVertices(); ++i)
+     {
+@@ -3165,6 +3198,8 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+             local_graph_->getVertex(path[i + 1]);
+       }
+       best_vertex_ = local_graph_->getVertex(path[0]);
++      nav.chosen = nav_point(best_vertex_->state);
++      nav_line("ok");
+       //
+       visualization_->visualizeBestPaths(local_graph_, local_graph_rep_, 10,
+                                           best_path_id);
+@@ -3181,16 +3216,59 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+       t2 = std::chrono::high_resolution_clock::now();
+       stat_chrono_->evaluate_graph_time =
+           std::chrono::duration<double, std::milli>(t2 - t1).count();
++      nav_line("no_path");
+       return Rrg::LocalPlannerStatus::L_ERR;
+     }
+   }
+   else
+   {
+     std::cout << "[Local Navigation] No local navigation goal set." << std::endl;
++    localNavLine(local_nav::RoundLine(NULL, nav));
+     return Rrg::LocalPlannerStatus::L_EXHAUSTED;
+   }
+ }
+ 
++void Rrg::localNavLine(const std::string& line) {
++  if (!coop_enable_ || coop_status_pub_.getTopic().empty()) return;   // the status stream is the cooperative stage's
++  std_msgs::msg::String out;
++  out.data = line;
++  coop_status_pub_.publish(out);
++}
++
++void Rrg::localNavEnd(const char* reason) {
++  if (!local_navigation_goal_set_) return;
++  localNavLine(local_nav::EndLine(local_nav_goal_, reason, ros::Time::now().toSec(), localNavRobot()));
++}
++
++void Rrg::localNavGoalNote(const Eigen::Vector3d& goal, local_nav::Why why) {
++  localNavEnd("replaced");
++  local_nav_goal_ = local_nav::Goal();
++  local_nav_goal_.at = local_nav::Point(goal.x(), goal.y(), goal.z());
++  local_nav_goal_.why = why;
++  local_nav_goal_.set_s = ros::Time::now().toSec();
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  local_nav_goal_.key = coop_assigned_key_;
++  if (!local_nav::FromTarget(why)) return;
++  local_nav_goal_.target_x = coop_target_.x;
++  local_nav_goal_.target_y = coop_target_.y;
++}
++
++local_nav::Why Rrg::globalGoalWhy() const {
++  if (rssi_enable_ && rssi_forced_now_) return local_nav::Why::kRssi;
++  if (coop_cbba_ && coop_forced_now_) return local_nav::Why::kCoopTarget;   // the order of calculateGlobalPath()
++  if (coop_fallback_vertex_ >= 0) return local_nav::Why::kGateFallback;
++  return local_nav::Why::kPlanner;
++}
++
++void Rrg::localNavGraphFailed() {
++  local_nav::Round nav;
++  nav.stamp_s = ros::Time::now().toSec();
++  nav.robot = localNavRobot();
++  nav.fails = local_goal_progress_fail_iters_;
++  nav.status = "graph_failed";
++  localNavLine(local_nav::RoundLine(local_navigation_goal_set_ ? &local_nav_goal_ : NULL, nav));
++}
++
+ bool Rrg::modifyPath(pcl::PointCloud<pcl::PointXYZ>* obstacle_pcl,
+                      Eigen::Vector3d& p0, Eigen::Vector3d& p1,
+                      Eigen::Vector3d& p1_mod) {
+@@ -4251,6 +4329,7 @@ bool Rrg::loadParams(bool shared_params) {
+     coop_assign_sub_ = reliable::SubscribeLatched("gbplanner/coop_assign", 2, &Rrg::coopAssignCallback, this);
+     coop_cbba_enabled_sub_ = reliable::SubscribeLatched("gbplanner/coop/cbba_enabled", 2,
+                                            &Rrg::coopCbbaEnabledCallback, this);
++    coop_assigned_sub_ = reliable::SubscribeLatched("coop/assigned", 5, &Rrg::coopAssignedCallback, this);
+     ROS_INFO("[Rrg] region agreement deferred=%s; activation: gbplanner/coop/cbba_enabled",
+              coop_cbba_defer ? "true" : "false");
+     coop_timer_ = nh_.createTimer(ros::Duration(coop_period_s_), &Rrg::coopTimerCallback, this);
+@@ -10226,6 +10305,7 @@ void Rrg::coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg) {
+     // Drop the pre-fusion meeting goal before the first post-fusion CBBA
+     // planning request; otherwise a stale local path could keep steering to
+     // the RF anchor after the assignment layer has been released.
++    localNavEnd("cbba_enabled");
+     local_navigation_goal_set_ = false;
+     best_vertex_ = NULL;
+   }
+@@ -10234,6 +10314,13 @@ void Rrg::coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg) {
+   ROS_INFO("[Rrg] region agreement %s after fusion gate", msg.data ? "activated" : "disabled");
+ }
+ 
++// The key of a new assignment (skid_coop coop_node, latched, once per "assigned" / "changed"; the planner bridges
++// restart the planner on it). The same region under a new round's key ("continued") is not announced.
++void Rrg::coopAssignedCallback(const std_msgs::msg::String& msg) {
++  std::lock_guard<std::mutex> lock(coop_mutex_);
++  coop_assigned_key_ = msg.data;
++}
++
+ void Rrg::coopAssignCallback(const sensor_msgs::msg::PointCloud2& msg) {
+   pcl::PointCloud<pcl::PointXYZI> cloud;
+   pcl::fromROSMsg(msg, cloud);
+diff --git a/gbplanner/test/test_local_nav.cpp b/gbplanner/test/test_local_nav.cpp
+new file mode 100644
+index 0000000..a8554af
+--- /dev/null
++++ b/gbplanner/test/test_local_nav.cpp
+@@ -0,0 +1,98 @@
++// The local navigation goal and its log lines (local_nav.h). ROS-free.
++#include <gtest/gtest.h>
++
++#include "gbplanner/local_nav.h"
++
++namespace {
++local_nav::Goal CoopGoal() {
++  local_nav::Goal g;
++  g.at = local_nav::Point(10, 0, 0);
++  g.why = local_nav::Why::kCoopTarget;
++  g.set_s = 100;
++  g.target_x = 12;
++  g.target_y = 1;
++  g.key = "robot2:3:0";
++  return g;
++}
++local_nav::Round Round() {
++  local_nav::Round r;
++  r.stamp_s = 130;
++  r.robot = local_nav::Point(4, 0, 0);
++  r.branch = "graph";
++  r.start_id = 7;
++  r.start = local_nav::Point(3, 0, 0);
++  r.end_id = 9;
++  r.end = local_nav::Point(10, 1, 0);
++  r.path_vertices = 12;
++  r.path_m = 31.5;
++  r.mid_along_m = 10.4;
++  r.fails = 2;
++  return r;
++}
++bool Has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
++}  // namespace
++
++TEST(LocalNav, LineSaysWhetherTheIntermediateTargetIsFartherFromTheGoal) {
++  const local_nav::Goal g = CoopGoal();
++  local_nav::Round r = Round();
++  r.mid = local_nav::Point(-5, 0, 0);
++  std::string s = local_nav::RoundLine(&g, r);
++  EXPECT_TRUE(Has(s, "\"straight_m\":6.00")) << s;
++  EXPECT_TRUE(Has(s, "\"mid_goal_m\":15.00")) << s;
++  EXPECT_TRUE(Has(s, "\"away\":true")) << s;
++  r.mid = local_nav::Point(7, 0, 0);
++  s = local_nav::RoundLine(&g, r);
++  EXPECT_TRUE(Has(s, "\"away\":false")) << s;
++}
++
++TEST(LocalNav, LineCarriesTheGoalsOriginAndTheGraphPath) {
++  const local_nav::Goal g = CoopGoal();
++  local_nav::Round r = Round();
++  r.mid = local_nav::Point(-5, 0, 0);
++  const std::string s = local_nav::RoundLine(&g, r);
++  for (const char* part : {"\"why\":\"coop_target\"", "\"set_s\":100.00", "\"age_s\":30.0",
++                           "\"from_target\":[12.00,1.00]", "\"key\":\"robot2:3:0\"", "\"start\":7", "\"end\":9",
++                           "\"start_off_m\":1.00", "\"end_off_m\":1.00", "\"path_m\":31.50", "\"mid_along_m\":10.40",
++                           "\"fails\":2", "\"status\":\"ok\""})
++    EXPECT_TRUE(Has(s, part)) << part << " in " << s;
++  EXPECT_LT(s.size(), 900u);
++}
++
++TEST(LocalNav, UnknownValuesAreNullNeverNan) {
++  local_nav::Goal g = CoopGoal();
++  g.target_x = local_nav::kUnknown;
++  local_nav::Round r = Round();
++  r.path_m = std::numeric_limits<double>::infinity();
++  r.mid = local_nav::Point(7, 0, 0);
++  const std::string s = local_nav::RoundLine(&g, r);
++  EXPECT_FALSE(Has(s, "nan")) << s;
++  EXPECT_FALSE(Has(s, "inf")) << s;
++  EXPECT_TRUE(Has(s, "\"path_m\":null")) << s;
++  EXPECT_TRUE(Has(s, "\"chosen\":null")) << s;
++  EXPECT_TRUE(Has(s, "\"from_target\":null")) << s;
++}
++
++TEST(LocalNav, RoundWithoutAGoalAndWithoutAGraph) {
++  local_nav::Round r = Round();
++  EXPECT_TRUE(Has(local_nav::RoundLine(NULL, r), "\"goal\":null,\"status\":\"no_goal\"}"));
++  const local_nav::Goal g = CoopGoal();
++  r.status = "graph_failed";
++  const std::string s = local_nav::RoundLine(&g, r);
++  EXPECT_TRUE(Has(s, "\"status\":\"graph_failed\"}")) << s;
++  EXPECT_FALSE(Has(s, "\"away\"")) << s;
++}
++
++TEST(LocalNav, EndLineHasTheReasonAndTheKeyCannotBreakIt) {
++  local_nav::Goal g = CoopGoal();
++  g.key = "a\"b\\c\n";
++  const std::string s = local_nav::EndLine(g, "stuck", 150, local_nav::Point(4, 0, 0));
++  EXPECT_TRUE(Has(s, "\"reason\":\"stuck\"")) << s;
++  EXPECT_TRUE(Has(s, "\"key\":\"abc\"")) << s;
++  g.why = local_nav::Why::kPlanner;   // not chosen for a coop target: none is named
++  EXPECT_FALSE(Has(local_nav::EndLine(g, "reached", 150, local_nav::Point(4, 0, 0)), "\"key\""));
++}
++
++int main(int argc, char** argv) {
++  testing::InitGoogleTest(&argc, argv);
++  return RUN_ALL_TESTS();
++}
