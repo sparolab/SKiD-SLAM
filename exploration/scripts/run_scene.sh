@@ -774,13 +774,13 @@ case "${SKID_INTRA_ODOM_CONSISTENCY:=off}" in
   on|off) export SKID_INTRA_ODOM_CONSISTENCY ;;
   *) echo 'SKID_INTRA_ODOM_CONSISTENCY must be on or off.' >&2; exit 2 ;;
 esac
-# SKID_INTRA_4DOF=on|off (default off = as before: the intra-robot pose graph moves all six degrees of freedom): with
-# SKID_INTRA_LOOP, every robot's accepted loops correct x, y, z and yaw only; roll and pitch stay the raw odometry's.
+# SKID_INTRA_4DOF=off|on|<robots> (default off = as before: the intra-robot pose graph moves all six degrees of freedom):
+# with SKID_INTRA_LOOP, the accepted loops of the named robots (comma list, e.g. robot2; on = every robot) correct x, y,
+# z and yaw only; roll and pitch stay the raw odometry's. The other robots keep six degrees of freedom.
 # Relies on odometry that is level (gravity-aligned): a tilt of the odometry itself is kept.
-case "${SKID_INTRA_4DOF:=off}" in
-  on|off) export SKID_INTRA_4DOF ;;
-  *) echo 'SKID_INTRA_4DOF must be on or off.' >&2; exit 2 ;;
-esac
+[[ "${SKID_INTRA_4DOF:=off}" =~ ^(on|off|robot[0-9]+(,robot[0-9]+)*)$ ]] ||
+  { echo 'SKID_INTRA_4DOF must be off, on or a comma list of robots (robot2,robot3).' >&2; exit 2; }
+export SKID_INTRA_4DOF
 # SKID_R2_RELEVEL=on|off (default off = as before: the backend's pose passes unchanged) robot2 with an estimated
 # odometry backend (not gt): lio_odom_adapter.py re-levels the pose. FAST-LIO's world frame is not exactly the IMU
 # frame of the standstill the gravity vector comes from (its first poses are already rotated 0.2-0.6 deg, and its world

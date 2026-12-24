@@ -84,8 +84,8 @@
     <param name="odom_consistency" value="$(eval optenv('SKID_INTRA_ODOM_CONSISTENCY', 'off') == 'on')"/>
     <param name="odom_max_yaw_diff_deg" value="30.0"/>
     <param name="odom_max_trans_diff_m" value="2.0"/>
-    <!-- SKID_INTRA_4DOF=on|off (default off: the parameter is not set): an accepted loop corrects x, y, z and yaw; roll
+    <!-- SKID_INTRA_4DOF=off|on|robot list, e.g. robot2 (default off: the parameter is not set): an accepted loop corrects x, y, z and yaw; roll
          and pitch stay the raw odometry's, which must be level (gravity-aligned). -->
-    <param name="four_dof" value="true" if="$(eval optenv('SKID_INTRA_4DOF', 'off') == 'on')"/>
+    <param name="four_dof" value="true" if="$(eval optenv('SKID_INTRA_4DOF', 'off') == 'on' or arg('robot') in optenv('SKID_INTRA_4DOF', 'off').split(','))"/>
   </node>
 </launch>
