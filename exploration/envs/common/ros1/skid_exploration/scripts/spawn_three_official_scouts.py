@@ -151,18 +151,20 @@ class SequentialScoutSpawner:
             raise RuntimeError(
                 "all Scout spawn/readiness timeouts and tolerances must be "
                 "finite and positive")
-        self._robots = rospy.get_param("~robots")
+        # ~more_robots: the fourth robot of a team of four (campus_three.launch), listed after the three of ~robots
+        listed = rospy.get_param("~robots") + rospy.get_param("~more_robots", [])
+        self._robots = listed
         # The explicit launch roster remains authoritative. Never wait for or
         # insert Robot3 in the opt-in two-robot experiment.
         enabled_count = int(rospy.get_param(
             "~enabled_robot_count", len(self._robots)))
-        if enabled_count not in (1, 2, 3) or len(self._robots) < enabled_count:
-            raise RuntimeError("enabled_robot_count must select one to three listed robots")
+        if not 1 <= enabled_count <= len(self._robots):
+            raise RuntimeError("enabled_robot_count must select one to %d listed robots" % len(self._robots))
         self._robots = self._robots[:enabled_count]
         # SKID_SOLO (campus_three.launch): only that robot, with its listed pose.
         only = str(rospy.get_param("~only_robot", "") or "")
         if only:
-            self._robots = [r for r in rospy.get_param("~robots") if r.get("name") == only]
+            self._robots = [r for r in listed if r.get("name") == only]
             if not self._robots:
                 raise RuntimeError("only_robot %s is not in the listed robots" % only)
 
@@ -347,9 +349,9 @@ class SequentialScoutSpawner:
     def run(self):
         if (
             not isinstance(self._robots, list)
-            or not 1 <= len(self._robots) <= 3
+            or not self._robots
         ):
-            raise RuntimeError("~robots must contain one to three Scout entries")
+            raise RuntimeError("~robots must contain at least one robot entry")
         names = [str(robot.get("name", "")).strip("/") for robot in self._robots]
         if len(set(names)) != len(names) or any(not name for name in names):
             raise RuntimeError("~robots must contain unique non-empty names")

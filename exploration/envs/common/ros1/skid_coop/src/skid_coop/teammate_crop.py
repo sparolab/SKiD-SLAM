@@ -35,6 +35,25 @@ OWN_BOX = {
     'husky':    dict(size=(1.19, 1.19, 0.40), dz=0.62 - 0.6),
     'drone':    dict(size=(1.30, 1.30, 0.74), dz=0.0),
 }
+
+
+def check_platform(platform):
+    """The platform itself; ValueError when its body is not listed (another robot's size is never used instead)."""
+    if platform not in BODIES or platform not in OWN_BOX:
+        raise ValueError('teammate crop: no body dimensions for platform %r (known: %s)' % (platform, ', '.join(sorted(BODIES))))
+    return platform
+
+
+def platform_of(robot, environ):
+    """A robot's platform from SKID_R<n>_PLATFORM. Unset: robots 1-3 are Scouts, as the launch files take it; for any
+    other robot it is an error."""
+    number = robot.replace('robot', '')
+    platform = environ.get('SKID_R%s_PLATFORM' % number) or ('scout' if number in ('1', '2', '3') else None)
+    if platform is None:
+        raise ValueError('teammate crop: SKID_R%s_PLATFORM is not set (%s)' % (number, robot))
+    return check_platform(platform)
+
+
 MARGIN_M = 0.3            # one 0.2 m voxblox voxel + ~0.1 m pose / merge error
 FLOOR_CLEARANCE_M = 0.1   # points this close to a ground teammate's floor are kept (its floor stays known)
 # The teammate pose comes every 2 s (gbplanner coop_period_s, /<mate>/gbplanner/coop/self over the link): one period
@@ -54,7 +73,7 @@ class Mate:
 
 def volume(platform, xyz, speed, age):
     """(cx, cy, radius, z_low, z_high) of a teammate's body volume."""
-    b = BODIES.get(platform, BODIES['scout'])
+    b = BODIES[check_platform(platform)]
     grow = MARGIN_M + max(0.0, speed) * abs(age)
     if 'radius' in b:
         r = b['radius'] + grow
@@ -72,7 +91,7 @@ def inside(points, vol):
 
 
 def in_own_box(points, platform, own_xyz):
-    o = OWN_BOX.get(platform, OWN_BOX['scout'])
+    o = OWN_BOX[check_platform(platform)]
     sx, sy, sz = o['size']
     c = (own_xyz[0], own_xyz[1], own_xyz[2] - o['dz'])
     return ((np.abs(points[:, 0] - c[0]) <= sx / 2) & (np.abs(points[:, 1] - c[1]) <= sy / 2) &

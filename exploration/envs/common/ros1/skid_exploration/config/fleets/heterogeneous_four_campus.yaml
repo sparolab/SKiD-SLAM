@@ -1,0 +1,10 @@
+# Start of robot4 (second Scout) on Campus. It goes to the spawner only; no robot is told its own or another's start.
+# Paved ground north-east of the anchor (4, -12): ground z 0.82 m, slope 0.5 deg, nothing higher than 0.2 m within
+# 7 m; Scouts of recorded runs drove over it. 46 m from the anchor, about 49 m of way: at the first Scout's recorded
+# progress toward the anchor about 160 s, between the drone's (72 s) and the first Scout's (233 s) and like the
+# ANYmal's (154 s). 63-74 m from the other starts; it comes to the anchor from the east, the others from the west.
+# z: ground + 0.71 m, as robot1's. The yaw points neither at the anchor nor along another robot's.
+SKID_R4_X: 48.0
+SKID_R4_Y: 1.0
+SKID_R4_Z: 1.53
+SKID_R4_YAW: 1.57

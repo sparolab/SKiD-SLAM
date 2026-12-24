@@ -12,7 +12,9 @@ from sensor_msgs.msg import PointField
 out = open(sys.argv[1], 'w')
 gt, lio, commands = {}, {}, {}
 plans, observations = {}, {}
-observed = {r: set() for r in ('robot1', 'robot2', 'robot3')}
+# the team of the run (run_scene.sh exports the fleet's size); robots 1-3 always, as a reduced roster keeps its lines
+ROBOTS = ['robot%d' % n for n in range(1, max(3, int(os.environ.get('SKID_ROBOT_COUNT', '3'))) + 1)]
+observed = {r: set() for r in ROBOTS}
 observation_revision, observation_stamp = {}, {}
 cell_status, cell_revision, covered_changes = {}, None, []
 lock = threading.Lock()
@@ -105,7 +107,7 @@ rospy.init_node('gt_diag_logger', anonymous=True)
 rospy.Subscriber('/gazebo/model_states', ModelStates, on_gt, queue_size=1)
 if os.environ.get('SKID_MTARE_COOPERATIVE') == 'true':
     rospy.Subscriber('/robot1/exploration_info', ExplorationInfo, coordinator_callback, queue_size=1)
-for r in ('robot1', 'robot2', 'robot3'):
+for r in ROBOTS:
     rospy.Subscriber('/%s/state_estimation' % r, Odometry, mk(r), queue_size=1)
     rospy.Subscriber('/%s/cmd_vel' % r, Twist, command_callback(r), queue_size=1)
     if os.environ.get('SKID_MTARE_COOPERATIVE') == 'true':

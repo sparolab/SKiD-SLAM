@@ -1,0 +1,9 @@
+# robot4's radio, loaded over a scene's three-robot configuration by observation.launch for a team of four.
+# The same device as robots 1-3 have there (campus_fixed_anchor_three.yaml; test_ipc_contract.py compares them).
+radios:
+  robot4:
+    source_type: moving_peer
+    model_name: robot4
+    base_to_antenna_xyz: [0.0, 0.0, 0.8]
+    base_to_antenna_rpy: [0.0, 0.0, 0.0]
+    tx_power_dbm: 12.0

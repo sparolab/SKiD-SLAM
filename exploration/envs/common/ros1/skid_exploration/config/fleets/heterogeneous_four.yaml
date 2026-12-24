@@ -1,0 +1,19 @@
+# Four robots of the existing types: the roster of heterogeneous.yaml plus a second Scout. SKID_FLEET=heterogeneous_four.
+# The team size is the number of SKID_R<n>_PLATFORM here (load_scene_profile.py). Its start pose on a scene is in
+# heterogeneous_four_<scene>.yaml. robot4 has no defaults anywhere else: what is missing here stops the run.
+SKID_R1_PLATFORM: scout
+SKID_R1_LIDAR: os1
+SKID_R1_LASERS: 64
+SKID_R1_VFOV: 22.5
+SKID_R2_PLATFORM: anymal_c
+SKID_R2_LIDAR: avia
+SKID_R3_PLATFORM: drone
+SKID_R3_LIDAR: mid360
+SKID_R4_PLATFORM: scout
+SKID_R4_LIDAR: os1
+SKID_R4_LASERS: 64
+SKID_R4_VFOV: 22.5
+# The run profiles name the planner and the odometry of robots 1-3 only: robot4 runs what the first Scout runs there.
+SKID_R4_PLANNER: cute
+SKID_R4_LIO_BACKEND: fastlio
+SKID_DRONE_ALT: 2.0

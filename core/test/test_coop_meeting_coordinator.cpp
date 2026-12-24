@@ -1076,3 +1076,125 @@ TEST(MeetingCoordinatorRegisterAt, RssiNeverAtTheLevelAsksWhenThePairPartsAndIgn
 }
 
 }  // namespace
+// ---- four robots --------------------------------------------------------------------------------------------------
+
+const std::vector<std::string> kFour{"robot1", "robot2", "robot3", "robot4"};
+
+// `self` joined with the three others at the origin at t = 100, register on
+MeetingCoordinator joinedFour(const std::string& self)
+{
+    MeetingCoordinator c(self);
+    c.setMateProximity(30);
+    c.setMateRegister(true, 120.0);
+    c.mapState(3, kFour, "t0", V(0, 0, 0), 100);
+    EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 1);
+    return c;
+}
+
+TEST(MeetingCoordinatorFour, AllInRangeAreOneMeetingWithThreeRequests)
+{
+    MeetingCoordinator c = joinedFour("robot1");
+    Events all;
+    const auto step = [&](double t, const V& self) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        mate(c, "robot3", V(60, -5, 0), t);
+        mate(c, "robot4", V(60, 8, 0), t);
+        c.tick(self, t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+    };
+    // the three come into range at the same tick (x = 31.5)
+    step(101, V(0, 0, 0));
+    for (double t = 132; t <= 166; t += 1) step(t, V(t - 100, 0, 0));
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_open")->mates, "robot2,robot3,robot4");
+    EXPECT_EQ(count(all, "mate_register_request"), 3);
+    c.registered("robot2", 1, answer(1), 167);
+    c.registered("robot3", 1, answer(0), 167);
+    step(168, V(68, 0, 0));
+    EXPECT_EQ(count(all, "fusion_complete"), 0) << "the auction waits for the last answer (or the timeout)";
+    c.registered("robot4", 1, answer(1), 168.5);
+    step(169, V(69, 0, 0));
+    EXPECT_EQ(count(all, "fusion_complete"), 1);
+}
+
+TEST(MeetingCoordinatorFour, ATeammateThatEntersDuringAnOpenMeetingIsLeftOutAndDisarmed)
+{
+    // PRESENT BEHAVIOUR, not a requirement: robot1's meeting with robot2 is open when robot4 comes into range. robot4
+    // is not added (no request, not in the record), and the meeting's fusion uses up its episode too: they meet only
+    // after robot4 has left (> 35 m) and come back.
+    MeetingCoordinator c = joinedFour("robot1");
+    Events all;
+    const auto step = [&](double t, const V& self, const V& four) {
+        mate(c, "robot2", V(60, 5, 0), t);
+        mate(c, "robot3", V(60, 300, 0), t);
+        mate(c, "robot4", four, t);
+        c.tick(self, t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+        return ev;
+    };
+    const V far(300, 0, 0), near(60, -10, 0);
+    for (double t = 101; t < 140; t += 1) step(t, V(t - 100, 0, 0), far);
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    ASSERT_TRUE(c.meetingOpen());
+    const Events enter = step(140, V(40, 0, 0), near);
+    ASSERT_EQ(count(enter, "mate_proximity_enter"), 1);
+    EXPECT_EQ(find(enter, "mate_proximity_enter")->mate, "robot4");
+    EXPECT_TRUE(find(enter, "mate_proximity_enter")->armed);
+    for (double t = 141; t <= 164; t += 1) step(t, V(t - 100, 0, 0), near);
+    ASSERT_EQ(count(all, "mate_register_request"), 1);
+    EXPECT_EQ(find(all, "mate_register_request")->mate, "robot2") << "none for robot4";
+    c.registered("robot2", 1, answer(1), 165);
+    step(166, V(66, 0, 0), near);
+    ASSERT_EQ(count(all, "fusion_complete"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_closed")->mates, "robot2");
+    EXPECT_EQ(find(all, "fusion_complete")->mates, "robot2");
+    all.clear();
+    // robot4 stays about 11 m away and drives around there, robot1 too: no meeting with it, and no event says so
+    for (double t = 167; t <= 600; t += 1)
+        step(t, V(66 + 10 * std::sin(t / 20), 0, 0), near + V(0, 9 * std::sin(t / 30), 0));
+    EXPECT_TRUE(all.empty()) << all.size() << " events, first " << all.front().name;
+    // it leaves and comes back: now they meet
+    step(601, V(66, 0, 0), far);
+    step(602, V(66, 0, 0), V(60, -19, 0));
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_open")->mates, "robot4");
+}
+
+TEST(MeetingCoordinatorFour, TheNewcomerOpensItsOwnMeetingWithRobotsThatLeaveItOut)
+{
+    // PRESENT BEHAVIOUR: the same moment seen by robot4. For it robot1 and robot2 are new in range, so it opens a
+    // meeting with both, while robot1's open one (test above) does not contain robot4.
+    MeetingCoordinator c = joinedFour("robot4");
+    Events all;
+    for (double t = 101; t <= 141; t += 1) {
+        mate(c, "robot1", V(t - 100, 0, 0), t);
+        mate(c, "robot2", V(60, 5, 0), t);
+        mate(c, "robot3", V(60, 300, 0), t);
+        c.tick(t < 140 ? V(300, 0, 0) : V(60, -10, 0), t);
+        const Events ev = c.takeEvents();
+        all.insert(all.end(), ev.begin(), ev.end());
+    }
+    ASSERT_EQ(count(all, "mate_meeting_open"), 1);
+    EXPECT_EQ(find(all, "mate_meeting_open")->mates, "robot1,robot2");
+}
+
+TEST(MeetingCoordinatorFour, TheOtherPairIsOneNewFusionAndARefinedFrameIsNone)
+{
+    // the merge state names the other pair once registrations tie it to this robot (test_merge_connected.cpp)
+    MeetingCoordinator c("robot1");
+    c.setMateProximity(30);
+    c.setMateRegister(true);
+    c.mapState(1, {"robot1", "robot2"}, "a", V(0, 0, 0), 195);
+    EXPECT_EQ(count(c.takeEvents(), "fusion_complete"), 1);
+    c.mapState(1, {"robot1", "robot2"}, "b", V(0, 0, 0), 200);  // the other pair joined: nothing new here
+    EXPECT_TRUE(c.takeEvents().empty());
+    c.mapState(3, kFour, "tied", V(0, 0, 0), 240);
+    const Events ev = c.takeEvents();
+    ASSERT_EQ(count(ev, "fusion_complete"), 1);
+    EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot3");
+    c.mapState(3, kFour, "refined", V(20, 0, 0), 250);
+    EXPECT_TRUE(c.takeEvents().empty());
+}
+

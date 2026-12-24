@@ -10,7 +10,37 @@ import yaml
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
 SCENES = ("campus", "tunnel", "indoor", "large_mine", "military_fortress", "travel_hill", "small_maze", "forest", "urban_street")
-FLEETS = ("heterogeneous", "scouts")
+FLEETS = ("heterogeneous", "scouts", "heterogeneous_four")
+HARDWARE = Path(__file__).resolve().parents[2] / "skid_hardware" / "config"
+
+
+def roster(profile):
+    """The robot numbers of a fleet file, 1..N: one SKID_R<n>_PLATFORM per robot."""
+    numbers = sorted(int(m.group(1)) for m in (re.fullmatch(r"SKID_R(\d+)_PLATFORM", key) for key in profile) if m)
+    # the merge's robot-frame graph names a robot by the last digit of its name: at most robot9
+    if not numbers or numbers != list(range(1, len(numbers) + 1)) or len(numbers) > 9:
+        raise ValueError("A fleet file needs SKID_R1_PLATFORM .. SKID_R<N>_PLATFORM without a gap (N <= 9), not %s"
+                         % numbers)
+    return numbers
+
+
+def check_complete(value_of, index, platform, planner):
+    """A robot beyond the three the launch files have defaults for: every setting must be given and every
+    configuration of its platform must exist. Nothing is taken over from another platform."""
+    missing = ["SKID_R%d_%s" % (index, suffix) for suffix in ("X", "Y", "Z", "YAW", "LIDAR", "LIO_BACKEND", "PLANNER")
+               if value_of("SKID_R%d_%s" % (index, suffix)) in (None, "")]
+    if value_of("SKID_R%d_LIDAR" % index) == "os1":
+        missing += ["SKID_R%d_%s" % (index, suffix) for suffix in ("LASERS", "VFOV")
+                    if value_of("SKID_R%d_%s" % (index, suffix)) in (None, "")]
+    if missing:
+        raise ValueError("robot%d (%s): not set: %s (fleet file config/fleets/<fleet>.yaml, start pose in "
+                         "config/fleets/<fleet>_<scene>.yaml)" % (index, platform, ", ".join(missing)))
+    variant = "gbplanner3" if planner == "gbplanner" else planner
+    needed = [HARDWARE / "navigation" / (platform + ".yaml"), HARDWARE / "coop" / (platform + ".yaml"),
+              HARDWARE / "gbplanner" / platform / variant / "gbplanner_config.yaml"]
+    for path in needed:
+        if not path.is_file():
+            raise ValueError("robot%d (%s): no configuration %s" % (index, platform, path))
 
 
 def load_profile(scene, environment=None):
@@ -28,6 +58,10 @@ def load_profile(scene, environment=None):
     fleet_path = CONFIG / "fleets" / (fleet + ".yaml")
     with fleet_path.open() as stream:
         profile = yaml.safe_load(stream) or {}
+    robots = roster(profile)
+    stray = sorted(key for key in environment if re.match(r"SKID_R[1-9]_", key) and int(key[6]) > len(robots))
+    if stray:
+        raise ValueError("%s: fleet %s has %d robots" % (", ".join(stray), fleet, len(robots)))
     with reference_path.open() as stream:
         profile.update(yaml.safe_load(stream) or {})
     scene_fleet_path = CONFIG / "fleets" / (fleet + "_" + reference + ".yaml")
@@ -35,7 +69,7 @@ def load_profile(scene, environment=None):
         with scene_fleet_path.open() as stream:
             profile.update(yaml.safe_load(stream) or {})
     if reference != scene:
-        spawn = re.compile(r"SKID_R[123]_(X|Y|Z|ROLL|PITCH|YAW)$")
+        spawn = re.compile(r"SKID_R[1-9]_(X|Y|Z|ROLL|PITCH|YAW)$")
         profile = {key: value for key, value in profile.items() if not spawn.fullmatch(key)}
         with scene_path.open() as stream:
             scene_settings = yaml.safe_load(stream) or {}
@@ -47,9 +81,10 @@ def load_profile(scene, environment=None):
     with (CONFIG / "rssi_common.yaml").open() as stream:
         profile.update(yaml.safe_load(stream) or {})
     independent = str(environment.get("SKID_INDEPENDENT_RSSI", profile.get("SKID_INDEPENDENT_RSSI", False))).lower() == "true"
-    count = int(environment.get("SKID_ROBOT_COUNT", profile.get("SKID_ROBOT_COUNT", 3) if independent else 3))
-    if count not in ((1, 2, 3) if independent else (3,)):
-        raise ValueError("A reduced robot roster requires independent exploration")
+    count = int(environment.get("SKID_ROBOT_COUNT", profile.get("SKID_ROBOT_COUNT", 3) if independent else len(robots)))
+    if count not in (robots if independent else (len(robots),)):
+        raise ValueError("A reduced robot roster requires independent exploration (fleet %s: %d robots, asked %d)"
+                         % (fleet, len(robots), count))
     profile["SKID_ROBOT_COUNT"] = count
     if independent:
         for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS"):
@@ -66,25 +101,26 @@ def load_profile(scene, environment=None):
     backends = ("gt", "fastlio", "kissicp", "kissimu")
     odometry_backend = environment.get("SKID_LIO_BACKEND", profile.get("SKID_LIO_BACKEND", "gt"))
     # Removed 2026-12-22: fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal), also when a profile still names it.
-    for key in ("SKID_LIO_BACKEND", "SKID_R1_LIO_BACKEND", "SKID_R2_LIO_BACKEND", "SKID_R3_LIO_BACKEND"):
+    for key in ["SKID_LIO_BACKEND"] + ["SKID_R%d_LIO_BACKEND" % n for n in robots]:
         if environment.get(key, profile.get(key)) == "fastlio_hf":
             raise ValueError("%s=fastlio_hf: removed 2026-12-22 (Holistic Fusion); use fastlio" % key)
     if odometry_backend not in backends:
         raise ValueError("SKID_LIO_BACKEND=%s; expected one of %s" % (odometry_backend, backends))
     profile["SKID_LIO_BACKEND"] = odometry_backend
-    for index in (1, 2, 3):
+    for index in robots:
         key = "SKID_R%d_LIO_BACKEND" % index
         value = environment.get(key, profile.get(key, odometry_backend))
-        # bievr (BIEVR-LIO, LiDAR + IMU; optional, needs its own build) is the ANYmal's (robot2) only, never fleet-wide
-        if value not in backends and not (index == 2 and value == "bievr"):
-            raise ValueError("%s=%s; expected one of %s%s" % (key, value, backends, " or bievr" if index == 2 else ""))
+        # bievr (BIEVR-LIO, LiDAR + IMU; optional, needs its own build) is the ANYmal C's only, never fleet-wide
+        anymal = environment.get("SKID_R%d_PLATFORM" % index, profile["SKID_R%d_PLATFORM" % index]) == "anymal_c"
+        if value not in backends and not (anymal and value == "bievr"):
+            raise ValueError("%s=%s; expected one of %s%s" % (key, value, backends, " or bievr" if anymal else ""))
     # Only the spinning OS1 has a drop-in GPU plugin. Livox keeps its CSV rays.
     profile.setdefault("SKID_OS1_GPU", True)
     rf_model = environment.get("SKID_RF_MODEL", profile["SKID_RF_MODEL"])
     if rf_model != "distance_only":
         raise ValueError("SKID_RF_MODEL=%s conflicts with distance-only scene RF. "
                          "Unset SKID_RF_MODEL or set distance_only." % rf_model)
-    for index in (1, 2, 3):
+    for index in robots:
         for suffix, allowed in (("PLATFORM", ("scout", "husky", "go1", "anymal_c", "drone")),
                                 ("LIDAR", ("os1", "avia", "mid360"))):
             key = "SKID_R%d_%s" % (index, suffix)
@@ -96,7 +132,7 @@ def load_profile(scene, environment=None):
                 environment.get("SKID_R%d_LIDAR" % index, profile["SKID_R%d_LIDAR" % index]) != "mid360"):
             raise ValueError("Aerial drone requires exactly one MID360: set SKID_R%d_LIDAR=mid360" % index)
     platforms = [environment.get("SKID_R%d_PLATFORM" % i, profile["SKID_R%d_PLATFORM" % i])
-                 for i in (1, 2, 3)]
+                 for i in robots]
     # Exploration planner of each ground robot: tare, or GBPlanner 3 without / with CUTE.
     # A robot with gbplanner/cute explores on its own, so the TARE-only team modes cannot include it.
     planners = ("tare", "gbplanner", "cute")
@@ -107,13 +143,13 @@ def load_profile(scene, environment=None):
                    if environment.get("SKID_TEAM_PLANNER", "mtare") == "heha" else [])
     for index, platform in enumerate(platforms, 1):
         key = "SKID_R%d_PLANNER" % index
-        planner = environment.get(key, fleet_planner)
+        planner = environment.get(key, profile.get(key, fleet_planner))
         if planner not in planners:
             raise ValueError("%s=%s; expected one of %s" % (key, planner, planners))
         if planner != "tare" and platform == "drone":
             # SKID_PLANNER means every ground robot: the drone stays on TARE. Its own SKID_R<n>_PLANNER=gbplanner
             # selects GBPlanner 3 in its aerial mode, which needs the flying drone (SKID_DRONE_MODE=aerial).
-            if key not in environment:
+            if key not in environment and key not in profile:
                 planner = "tare"
             elif planner != "gbplanner" or environment.get("SKID_DRONE_MODE", "planar") != "aerial":
                 raise ValueError("%s=%s: robot%d is a drone. A drone runs gbplanner (GBPlanner 3 in its "
@@ -146,6 +182,9 @@ def load_profile(scene, environment=None):
                                  "TARE planner)" % (index, key))
             raise ValueError("robot%d (%s) has no exploration planner: set %s or SKID_PLANNER to gbplanner or cute "
                              "(unset means tare, and this tree has no TARE planner)" % (index, platform, key))
+        if index > 3:
+            check_complete(lambda name: environment.get(name, planner if name == key else profile.get(name)),
+                           index, platform, planner)
         profile[key] = planner
     profile["SKID_PLANNER"] = fleet_planner
     # Navigation layer of each ground robot: the AEDE local planner (default) or ART Planner (art). Separate
@@ -156,7 +195,7 @@ def load_profile(scene, environment=None):
         raise ValueError("SKID_NAV=%s; expected one of %s" % (fleet_nav, navs))
     for index, platform in enumerate(platforms, 1):
         key = "SKID_R%d_NAV" % index
-        nav = environment.get(key, fleet_nav)
+        nav = environment.get(key, profile.get(key, fleet_nav))
         if nav not in navs:
             raise ValueError("%s=%s; expected one of %s" % (key, nav, navs))
         if nav == "art" and platform == "drone":

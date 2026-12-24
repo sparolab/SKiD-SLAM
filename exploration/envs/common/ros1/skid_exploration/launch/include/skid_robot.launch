@@ -13,7 +13,7 @@
     dump under <log_dir>/keyframes with SKID_KEYFRAME_DUMP=on.
   -->
   <arg name="robot"/>
-  <!-- the robot's index (1, 2, 3): selects SKID_R<i>_* -->
+  <!-- the robot's index (1, 2, ...): selects SKID_R<i>_* -->
   <arg name="index"/>
   <arg name="mates"/>
   <arg name="log_dir"/>
@@ -132,6 +132,10 @@
     <param name="free_local" value="$(eval optenv('SKID_COOP_FREE_LOCAL', 'off') == 'on')"/>
     <param name="idle_gap" value="$(eval optenv('SKID_COOP_IDLE_GAP', 'off') == 'on')"/>
     <param name="auction_min_gap_s" value="$(eval float(optenv('SKID_COOP_AUCTION_MIN_GAP_S', '0')))"/>
+    <!-- SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on|off (default off; the parameter exists only when on): no auction before this
+         robot's own merge holds every teammate; a join of part of the team at the gathering starts none
+         (skid_coop/first_auction.hpp) -->
+    <param if="$(eval optenv('SKID_COOP_FIRST_AUCTION_WHOLE_TEAM', 'off') == 'on')" name="first_auction_whole_team" value="true"/>
     <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
     <!-- SKID_MEET_MATE_PROXIMITY_M=<m> (default 0 = off): after the join, a joined teammate coming within <m> m
          (horizontal; its own pose received over the link, in this robot's frame) after the pair was farther apart

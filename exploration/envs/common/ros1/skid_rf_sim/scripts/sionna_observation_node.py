@@ -187,6 +187,7 @@ class ObservationNode(object):
             "robot1": (0.0, 0.8, 1.0),
             "robot2": (1.0, 0.35, 0.05),
             "robot3": (0.55, 0.25, 1.0),
+            "robot4": (0.95, 0.2, 0.55),
         }
         for index, radio_id in enumerate(self.radio_ids):
             radio = by_id[radio_id]

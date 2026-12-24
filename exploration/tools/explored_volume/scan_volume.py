@@ -40,11 +40,27 @@ ROBOTS = ('robot1', 'robot2', 'robot3')
 # (livox_sim.urdf.xacro:9); robot3 drone 2 x Mid-360, max_range 200 m (drone.urdf.xacro:99, 108). Same platforms in
 # the baseline runs; another platform or LiDAR needs its own entry (--range-m robotN=M).
 RANGE = {'robot1': 130.0, 'robot2': 200.0, 'robot3': 200.0}
+LIDAR_RANGE = {'os1': 130.0, 'avia': 200.0, 'mid360': 200.0}   # the same URDF values by LiDAR
 
 
-def cap_for(robot, rng):
-    if rng is None: return RANGE[robot]
-    if isinstance(rng, dict): return rng.get(robot, RANGE[robot])
+def team(run):
+    """(robots, their default range caps) of a run. A team larger than three is read from the run's
+    scene_profile_env.txt: SKID_ROBOT_COUNT and, for the robots after robot3, SKID_R<n>_LIDAR."""
+    env, path = {}, os.path.join(run, 'scene_profile_env.txt')
+    if os.path.exists(path):
+        env = dict(l.rstrip('\n').split('=', 1) for l in open(path) if '=' in l)
+    robots, caps = list(ROBOTS), dict(RANGE)
+    for n in range(4, int(env.get('SKID_ROBOT_COUNT', 3)) + 1):
+        lidar = env.get('SKID_R%d_LIDAR' % n)
+        if lidar not in LIDAR_RANGE:
+            raise ValueError('%s: SKID_R%d_LIDAR=%s, no range known for it' % (path, n, lidar))
+        robots.append('robot%d' % n); caps['robot%d' % n] = LIDAR_RANGE[lidar]
+    return robots, caps
+
+
+def cap_for(robot, rng, caps=RANGE):
+    if rng is None: return caps[robot]
+    if isinstance(rng, dict): return rng[robot] if robot in rng else caps[robot]
     return float(rng)
 
 
@@ -145,8 +161,8 @@ def cast(origin, W, rng):
 
 def evaluate(run, times, mode='sensor', rng=None):
     """rng: one range cap (m) for every robot, a dict robot -> cap, or None = each sensor's own max range (RANGE)."""
-    tracks = gt_tracks(run); out = {}; fits = {}
-    for rb in ROBOTS:
+    tracks = gt_tracks(run); out = {}; fits = {}; robots, caps = team(run)
+    for rb in robots:
         path = os.path.join(run, 'keyframes', rb + '.kfdump')
         if rb not in tracks or not os.path.exists(path): continue
         ks = sorted(kf_records(path), key=lambda k: k['stamp'])
@@ -163,7 +179,7 @@ def evaluate(run, times, mode='sensor', rng=None):
                 if k is None or not todo: break
             Tw = R @ k['T'][:3, :3]; tw = R @ k['T'][:3, 3] + t
             W = k['P'].astype(np.float64) @ Tw.T + tw
-            s, kn = cast(tw, W, cap_for(rb, rng))
+            s, kn = cast(tw, W, cap_for(rb, rng, caps))
             pend_s.append(s); pend_k.append(kn)
             if len(pend_k) >= 20:
                 surf = np.union1d(surf, np.concatenate(pend_s)); known = np.union1d(known, np.concatenate(pend_k))
@@ -175,8 +191,8 @@ def evaluate(run, times, mode='sensor', rng=None):
 # ---------------------------------------------------------------- C (the baseline framework's metrics.py), re-implemented
 def explored_c(run, times):
     """metrics.py explored(): body fit, 0.5 m keys of the returns, no range cap, no box; counts at times."""
-    tracks = gt_tracks(run); res = {}; team = {T: [] for T in times}; fits = {}
-    for rb in ROBOTS:
+    tracks = gt_tracks(run); res = {}; union = {T: [] for T in times}; fits = {}
+    for rb in team(run)[0]:
         path = os.path.join(run, 'keyframes', rb + '.kfdump')
         if rb not in tracks or not os.path.exists(path): continue
         ks = list(kf_records(path))
@@ -190,9 +206,9 @@ def explored_c(run, times):
                 if k['stamp'] <= T: per[T].append(kk)
         for T in times:
             u = np.unique(np.concatenate(per[T])) if per[T] else np.zeros(0, np.int64)
-            res.setdefault(rb, {})[T] = len(u); team[T].append(u)
+            res.setdefault(rb, {})[T] = len(u); union[T].append(u)
     for T in times:
-        res.setdefault('team', {})[T] = len(np.unique(np.concatenate(team[T]))) if team[T] else 0
+        res.setdefault('team', {})[T] = len(np.unique(np.concatenate(union[T]))) if union[T] else 0
     return res, fits
 
 
@@ -226,7 +242,7 @@ def main():
         mine, fits = explored_c(a.run, times)
         for T in times:
             i = grid.index(T)
-            for k in ('robot1', 'robot2', 'robot3', 'team'):
+            for k in team(a.run)[0] + ['team']:
                 if k in ex:
                     print(json.dumps({'t': T, 'who': k, 'metrics_py': ex[k][i], 'here': mine.get(k, {}).get(T)}))
         print(json.dumps({'fit_metrics_py': ex['lio_to_gt_fit'], 'fit_here': fits}))
@@ -243,7 +259,7 @@ def main():
             n = team_counts(res, T) if who == 'team' else [len(res[who][T][0]), len(res[who][T][1])]
             row = dict(run=a.label or os.path.basename(a.run), who=who, t_s=T, E_surf_m3=n[0] * VOX ** 3,
                        E_known_m3=n[1] * VOX ** 3, fit=a.fit,
-                       range_m=('team' if who == 'team' else cap_for(who, rng)),
+                       range_m=('team' if who == 'team' else cap_for(who, rng, team(a.run)[1])),
                        fit_residual=json.dumps(fits.get(who, {})))
             rows.append(row); print(json.dumps(row))
     if a.out:

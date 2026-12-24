@@ -1,4 +1,4 @@
-// Synthetic robots and regions for the CBBA tests and the 3-robot harness: straight-line ways, gain * exp(-t / tau)
+// Synthetic robots and regions for the CBBA tests and the 3- / 4-robot harness: straight-line ways, gain * exp(-t / tau)
 // with mapping time, optional first-region limit, and per-robot perturbed region lists.
 #pragma once
 
@@ -39,13 +39,15 @@ struct World
 
 inline std::string name(int r) { return "robot" + std::to_string(r + 1); }
 
-// n regions spread over 120 x 120 m (at least 20 m apart), three robots (Scout-, ANYmal-, drone-like speeds)
-inline World grid(int n, unsigned seed)
+// n regions spread over 120 x 120 m (at least 20 m apart), three robots (Scout-, ANYmal-, drone-like speeds); with
+// robots = 4 a second Scout-like one is added, the regions and the first three robots stay the same
+inline World grid(int n, unsigned seed, int robots = 3)
 {
     std::mt19937 g(seed);
     std::uniform_real_distribution<double> u(-60, 60), gg(400, 4000);
     World W;
     W.robots = {{{-5, 0}, 0.45, false}, {{0, 5}, 0.24, true}, {{5, 0}, 0.5, false}};
+    if (robots > 3) W.robots.push_back({{0, -5}, 0.45, false});
     int guard = 0;
     while (int(W.regions.size()) < n && guard++ < 10000) {
         Eigen::Vector2d c(u(g), u(g));

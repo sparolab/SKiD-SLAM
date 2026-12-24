@@ -21,8 +21,9 @@ inline constexpr const char* kBackend = "solid_official_v2";
 // SOLiD is still computed (logged, used when affinity:=solid); tokens are added.
 inline constexpr const char* kInlierBackend = "solid_official_v2+inlier_515759c";
 inline constexpr const char* kCommit = "9a9e35489cc019864b26ddd7505b06beb703f72e";
+// robot1 .. robot9 (the merge's robot-frame graph names a robot by the last digit of its name)
 inline bool supportedRobot(const std::string& id) {
-  return id=="robot1" || id=="robot2" || id=="robot3";
+  return id.size()==6 && id.compare(0,5,"robot")==0 && id[5]>='1' && id[5]<='9';
 }
 inline commerge::Pose matrix(const geometry_msgs::Pose& p) {
   Eigen::Quaterniond q(p.orientation.w,p.orientation.x,p.orientation.y,p.orientation.z);

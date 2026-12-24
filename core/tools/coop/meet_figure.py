@@ -23,8 +23,8 @@ for f in ("Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", "Noto Sans CJK", "U
         break
 plt.rcParams["axes.unicode_minus"] = False
 
-COL = {"robot1": "#2f6fd6", "robot2": "#e8622c", "robot3": "#1aa673"}
-NAME = {"robot1": "Scout", "robot2": "ANYmal", "robot3": "드론"}
+COL = {"robot1": "#2f6fd6", "robot2": "#e8622c", "robot3": "#1aa673", "robot4": "#c79a00"}
+PLATFORM_NAME = {"scout": "Scout", "anymal_c": "ANYmal", "drone": "드론"}
 MODE = {"region": ("#9ec5ff", "구역으로"), "mapping": ("#3b7be0", "구역 탐사"), "to_P": ("#f2a33a", "P로"), "to_P_back": ("#b5651d", "P로 (되돌아가기)"),
         "at_P": ("#c0392b", "P에서 대기"), "idle": ("#dddddd", "할 일 없음")}
 
@@ -37,6 +37,9 @@ def main(path, out, title=""):
     events = [r for r in rows if r["type"] == "event"]
     links = [r for r in rows if r["type"] == "link"]
     robots = [r["name"] for r in setup["robots"]]
+    kinds = [r["platform"] for r in setup["robots"]]
+    # by platform; two robots of one platform also by their names
+    NAME = {r: PLATFORM_NAME.get(k, k) + ("" if kinds.count(k) == 1 else " (%s)" % r) for r, k in zip(robots, kinds)}
 
     fig = plt.figure(figsize=(17, 7.5))
     ax = fig.add_axes([0.03, 0.08, 0.42, 0.82])

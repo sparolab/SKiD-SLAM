@@ -27,7 +27,7 @@
     <param name="enabled" value="true"/>
     <param name="robot_id" value="$(arg robot)"/>
     <param name="merge_state_topic" value="$(arg merge_state_topic)"/>
-    <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
+    <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3', 'robot4'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
     <param name="independent_rssi" value="$(arg independent_rssi)"/>
     <param name="rssi_cue_mix_premerge" value="$(eval optenv('SKID_RSSI_CUE_MIX', 'false') == 'true' and not arg('independent_rssi'))"/>
     <param name="gradient_history_window_s" type="double" value="$(optenv SKID_GRAD_WINDOW_S 30.0)"/>

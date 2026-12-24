@@ -21,6 +21,8 @@ FENCE = yaml.safe_load(open(os.path.join(SCENE, 'config', 'scene_fence.yaml')))
 KEEP_IN = [tuple(p) for p in FENCE['keep_in']]
 # the spawn poses campus_three.launch gives its robots (x, y, yaw)
 SPAWNS = {'robot1': (-20.0, -27.0, 0.0), 'robot2': (-45.975974, -1.004346, 3.052871), 'robot3': (5.756645, -1.666221, -2.825170)}
+FOUR = yaml.safe_load(open(os.path.join(PKG, 'config', 'fleets', 'heterogeneous_four_campus.yaml')))
+SPAWNS['robot4'] = tuple(float(FOUR['SKID_R4_' + k]) for k in ('X', 'Y', 'YAW'))   # no default in the launch file
 
 
 def launch_text(name):
@@ -106,7 +108,7 @@ def test_node_reads_no_topic_and_publishes_only_the_planner_input():
 def test_launch_wiring_is_behind_the_switch():
     root = ET.parse(os.path.join(SCENE, 'launch', 'campus_three.launch')).getroot()
     nodes = [n for n in root.iter('node') if n.get('type') == 'scene_fence.py']
-    assert sorted(n.get('ns') for n in nodes) == ['robot1', 'robot2', 'robot3']
+    assert sorted(n.get('ns') for n in nodes) == ['robot1', 'robot2', 'robot3', 'robot4']
     groups = [g for g in root.iter('group') if any(n in list(g) for n in nodes)]
     assert len(groups) == 1 and groups[0].get('if') == '$(arg scene_fence)'
     arg = [a for a in root.iter('arg') if a.get('name') == 'scene_fence'][0]
@@ -114,6 +116,11 @@ def test_launch_wiring_is_behind_the_switch():
     for node in nodes:
         n = node.get('ns')[-1]
         params = {p.get('name'): p.get('value') for p in node.iter('param')}
+        if n == '4':
+            assert node.get('if') == '$(arg run4)'
+            assert params == {'spawn_x': '$(env SKID_R4_X)', 'spawn_y': '$(env SKID_R4_Y)',
+                              'spawn_yaw': '$(env SKID_R4_YAW)', 'frame': 'robot4/map'}
+            continue
         assert params == {'spawn_x': '$(arg robot%s_x)' % n, 'spawn_y': '$(arg robot%s_y)' % n,
                           'spawn_yaw': '$(arg robot%s_yaw)' % n, 'frame': 'robot%s/map' % n}
     # the planners: the geofence check is switched on only by the same variable (or, as before, by SKID_NAV=art)
@@ -126,7 +133,7 @@ def test_launch_wiring_is_behind_the_switch():
 def test_nothing_else_uses_the_fence():
     """Simulator knowledge stays with the planners: no other package names the fence or its option."""
     allowed = {os.path.normpath(os.path.join(PKG, p)) for p in (
-        'scripts/scene_fence.py', 'test/test_scene_fence.py', 'launch/include/gbplanner.launch',
+        'scripts/scene_fence.py', 'test/test_scene_fence.py', 'test/test_fleet_four.py', 'launch/include/gbplanner.launch',
         'launch/include/gbplanner_aerial.launch', 'CMakeLists.txt')}
     allowed |= {os.path.normpath(os.path.join(SCENE, p)) for p in ('launch/campus_three.launch', 'config/scene_fence.yaml', 'CMakeLists.txt')}
     repo = os.path.normpath(os.path.join(ENVS, '..', '..'))
@@ -145,3 +152,11 @@ def test_nothing_else_uses_the_fence():
                 if 'scene_fence' in text or 'SKID_SCENE_FENCE' in text:
                     hits.append(os.path.relpath(path, repo))
     assert hits == []
+
+
+def test_robot4s_way_to_the_anchor_is_far_from_the_fence():
+    """The added robot's start, the anchor and the straight line between them: more than 60 m inside every edge."""
+    x, y, _ = SPAWNS['robot4']
+    for k in range(11):
+        p = (x + k / 10.0 * (4.0 - x), y + k / 10.0 * (-12.0 - y))
+        assert scene_fence.inside(KEEP_IN, p, tol=60.0), p

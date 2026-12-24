@@ -92,3 +92,22 @@ def test_campus_box_and_cumulative_times_and_team_union(tmp_path):
 def test_range_caps_per_sensor():
     assert S.cap_for('robot1', None) == 130.0 and S.cap_for('robot2', None) == 200.0
     assert S.cap_for('robot3', {'robot3': 60.0}) == 60.0 and S.cap_for('robot2', 30) == 30.0
+
+
+def test_a_fourth_robot_is_read_from_the_run(tmp_path):
+    d = str(tmp_path)
+    assert S.team(d) == (['robot1', 'robot2', 'robot3'], S.RANGE)          # no profile file: the three robots
+    profile = tmp_path / 'scene_profile_env.txt'
+    profile.write_text('SKID_ROBOT_COUNT=4\nSKID_R4_LIDAR=os1\n')
+    robots, caps = S.team(d)
+    assert robots == ['robot1', 'robot2', 'robot3', 'robot4'] and caps['robot4'] == 130.0
+    for r in ('robot1', 'robot4'):
+        write_run(d, r, [f + ([[5.0, 0, 0]],) for f in SQUARE])
+    out, _ = S.evaluate(d, [10.0], 'body')
+    assert sorted(out) == ['robot1', 'robot4']
+    profile.write_text('SKID_ROBOT_COUNT=4\n')                            # its LiDAR unknown: no guess
+    try:
+        S.team(d)
+        assert False
+    except ValueError as error:
+        assert 'SKID_R4_LIDAR' in str(error)

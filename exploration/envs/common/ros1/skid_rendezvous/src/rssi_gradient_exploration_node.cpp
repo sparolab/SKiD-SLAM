@@ -102,6 +102,10 @@ struct Robot {
 
 class GradientExplorationNode {
  public:
+  // robot1 .. robot9
+  static bool robotName(const std::string& id) {
+    return id.size()==6 && id.compare(0,5,"robot")==0 && id[5]>='1' && id[5]<='9';
+  }
   GradientExplorationNode(): p_("~") {
     bool enabled=false; p_.param("enabled",enabled,false);
     if (!enabled) throw std::invalid_argument("C++ gradient mode requires explicit enabled:=true");
@@ -168,8 +172,8 @@ class GradientExplorationNode {
     p_.param("moving_peer_cue_enabled",moving_peer_cue_enabled_,false);
     p_.getParam("robot_ids",robot_ids_);
     if(!per_robot_id_.empty()) {
-      if(per_robot_id_!="robot1" && per_robot_id_!="robot2" && per_robot_id_!="robot3")
-        throw std::invalid_argument("robot_id must be robot1, robot2 or robot3");
+      if(!robotName(per_robot_id_))
+        throw std::invalid_argument("robot_id must be robot1 .. robot9");
       if(independent_rssi_) throw std::invalid_argument("per-robot mode is the merge mode, not independent RSSI");
       robot_ids_={per_robot_id_};
     } else if(!(independent_rssi_ && robot_ids_==std::vector<std::string>{"robot1"}) &&
@@ -187,7 +191,7 @@ class GradientExplorationNode {
     p_.param("gradient_minimum_directional_resultant",gradient_config_.minimum_directional_resultant,gradient_config_.minimum_directional_resultant);
     if ((gradient_config_.rf_source_mode!="moving_peer" && !fixedAnchor()) ||
         (fixedAnchor() && (gradient_config_.rf_source_id.empty() ||
-          gradient_config_.rf_source_id=="robot1" || gradient_config_.rf_source_id=="robot2" || gradient_config_.rf_source_id=="robot3")) ||
+          robotName(gradient_config_.rf_source_id))) ||
         (!fixedAnchor() && !gradient_config_.rf_source_id.empty()) ||
         (fixedAnchor() && moving_peer_cue_enabled_))
       throw std::invalid_argument("invalid explicit RF source contract: fixed_anchor requires an anchor ID and no moving-peer cue");

@@ -108,6 +108,7 @@ bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence
 bash exploration/scripts/test_intra_4dof.sh                # 4-DoF intra-loop option
 bash exploration/scripts/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
 bash exploration/scripts/test_gbplanner_patches.sh         # GBPlanner's patches apply in setup.sh's order
+bash exploration/scripts/test_run_scene_first_auction.sh   # first auction with the whole team only
 ```
 
 Core library (gtest) and the cooperative logic (pytest):
