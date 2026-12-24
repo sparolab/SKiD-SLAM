@@ -108,7 +108,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_CROSS_LEVEL_GATE` | `on` | profile | drop a registration whose transform tilts more than 1 deg |
 | `SKID_INTRA_LOOP` | `on` | profile | intra-robot loop closing |
 | `SKID_INTRA_ODOM_CONSISTENCY` | `off` | env | intra-robot loops must agree with the odometry's relative pose |
-| `SKID_INTRA_4DOF` | `off` | env | intra-robot loops correct x, y, z and yaw only; roll and pitch stay the odometry's (all robots); see [4-DoF intra-robot loops](#4-dof-intra-robot-loops) |
+| `SKID_INTRA_4DOF` | `robot2` | profile | robots (`off`, `on` = all, or a comma list) whose intra-robot loops correct x, y, z and yaw only; roll and pitch stay the odometry's; see [4-DoF intra-robot loops](#4-dof-intra-robot-loops) |
 | `SKID_GB_COOP`, `SKID_COOP_CBBA` | `on`, `on` | profile | cooperative stage after the fusion, with CBBA auctions |
 | `SKID_COOP_RELEASE_ON_ARRIVAL` | `off` | env | drop the assigned region on arrival and explore freely |
 | `SKID_COOP_FREE_EXPLORE_S` | `0` | env | with release on arrival: auction after this long in free exploration, s (0 = no timer) |
@@ -130,7 +130,9 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 
 ### 4-DoF intra-robot loops
 
-With `SKID_INTRA_4DOF=on` a slightly tilted loop cannot tilt a robot's map. What it relies on and what it costs:
+For the robots named in `SKID_INTRA_4DOF` (in the campus profiles the ANYmal, `robot2`) a slightly tilted loop cannot
+tilt the robot's map. In recorded runs this lowered the ANYmal's height error in all six and raised that of most Scout
+and drone maps, so those keep six degrees of freedom. What it relies on and what it costs:
 
 - It relies on gravity-levelled odometry. An odometry that is itself tilted is not repaired (seen once, about 1 deg on
   the ANYmal).
