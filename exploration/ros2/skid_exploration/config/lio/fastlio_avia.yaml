@@ -1,0 +1,46 @@
+# FAST-LIO (hku-mars/FAST_LIO branch ROS2 cc3c9e8 + patches/fast_lio_ros2.patch) for the Gazebo avia model:
+# the ROS 2 parameter file of envs/common/ros1/skid_exploration/config/lio/fastlio_avia.yaml, same values
+# (test/test_lio_config_parity.py). What differs:
+#   preprocess.lidar_type 104 = the MARSIM handler; the ROS 1 branch calls it 4, which is MID360 in the ROS 2 branch
+#   common.lid_queue_size / imu_queue_size: reliable queues of this depth, as the ROS 1 node, which keeps 200000
+#   (0 = the ROS 2 branch's own 5 scans, best effort, and 10 IMU samples = 50 ms at 200 Hz)
+#   whole numbers of double parameters are written with a decimal point (ROS 2 parameters are typed)
+# The sensor frames and the reason for the snapshot handler are in the ROS 1 file.
+/**:
+  ros__parameters:
+    common:
+      lid_topic: "/points"
+      imu_topic: "/imu"
+      time_sync_en: false
+      time_offset_lidar_to_imu: 0.0
+      lid_queue_size: 200
+      imu_queue_size: 2000
+    preprocess:
+      lidar_type: 104
+      scan_line: 64
+      blind: 0.5
+    mapping:
+      acc_cov: 0.1
+      gyr_cov: 0.1
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      fov_degree: 80.0
+      det_range: 100.0
+      extrinsic_est_en: false
+      extrinsic_T: [0.0, 0.0, 0.0]
+      extrinsic_R: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    publish:
+      path_en: false
+      scan_publish_en: false
+      dense_publish_en: false
+      scan_bodyframe_pub_en: false
+    pcd_save:
+      pcd_save_en: false
+      interval: -1
+    feature_extract_enable: false
+    point_filter_num: 2
+    max_iteration: 3
+    filter_size_surf: 0.5
+    filter_size_map: 0.5
+    cube_side_length: 1000.0
+    runtime_pos_log_enable: false

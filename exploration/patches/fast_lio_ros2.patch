@@ -1,0 +1,165 @@
+diff --git a/src/IMU_Processing.hpp b/src/IMU_Processing.hpp
+index f35378f..b61dc23 100644
+--- a/src/IMU_Processing.hpp
++++ b/src/IMU_Processing.hpp
+@@ -57,6 +57,7 @@ class ImuProcess
+   V3D cov_bias_gyr;
+   V3D cov_bias_acc;
+   double first_lidar_time;
++  bool snapshot_scans = false;  // lidar_type MARSIM: every point at the scan stamp, nothing to undistort
+ 
+  private:
+   void IMU_init(const MeasureGroup &meas, esekfom::esekf<state_ikfom, 12, input_ikfom> &kf_state, int &N);
+@@ -75,7 +76,7 @@ class ImuProcess
+   V3D angvel_last;
+   V3D acc_s_last;
+   double start_timestamp_;
+-  double last_lidar_end_time_;
++  double last_lidar_end_time_ = 0.0;  // read at the first scan before it is set
+   int    init_iter_num = 1;
+   bool   b_first_frame_ = true;
+   bool   imu_need_init_ = true;
+@@ -217,8 +218,12 @@ void ImuProcess::UndistortPcl(const MeasureGroup &meas, esekfom::esekf<state_ikf
+   v_imu.push_front(last_imu_);
+   const double &imu_beg_time = rclcpp::Time(v_imu.front()->header.stamp).seconds();
+   const double &imu_end_time = rclcpp::Time(v_imu.back()->header.stamp).seconds();
+-  const double &pcl_beg_time = meas.lidar_beg_time;
+-  const double &pcl_end_time = meas.lidar_end_time;
++  double pcl_beg_time = meas.lidar_beg_time;
++  double pcl_end_time = meas.lidar_end_time;
++  if (snapshot_scans) {
++    pcl_beg_time = last_lidar_end_time_;
++    pcl_end_time = meas.lidar_beg_time;
++  }
+   
+   /*** sort point clouds by offset time ***/
+   pcl_out = *(meas.lidar);
+@@ -298,6 +303,8 @@ void ImuProcess::UndistortPcl(const MeasureGroup &meas, esekfom::esekf<state_ikf
+   last_imu_ = meas.imu.back();
+   last_lidar_end_time_ = pcl_end_time;
+ 
++  if (snapshot_scans) return;
++
+   /*** undistort each lidar point (backward propagation) ***/
+   if (pcl_out.points.begin() == pcl_out.points.end()) return;
+   auto it_pcl = pcl_out.points.end() - 1;
+diff --git a/src/laserMapping.cpp b/src/laserMapping.cpp
+index e5d9950..4ff04e0 100644
+--- a/src/laserMapping.cpp
++++ b/src/laserMapping.cpp
+@@ -407,6 +407,9 @@ bool sync_packages(MeasureGroup &meas)
+             lidar_mean_scantime += (meas.lidar->points.back().curvature / double(1000) - lidar_mean_scantime) / scan_num;
+         }
+ 
++        if (p_pre->lidar_type == MARSIM)
++            lidar_end_time = meas.lidar_beg_time;
++
+         meas.lidar_end_time = lidar_end_time;
+ 
+         lidar_pushed = true;
+@@ -810,6 +813,8 @@ public:
+         this->declare_parameter<string>("common.imu_topic", "/livox/imu");
+         this->declare_parameter<bool>("common.time_sync_en", false);
+         this->declare_parameter<double>("common.time_offset_lidar_to_imu", 0.0);
++        this->declare_parameter<int>("common.lid_queue_size", 0);
++        this->declare_parameter<int>("common.imu_queue_size", 0);
+         this->declare_parameter<double>("filter_size_corner", 0.5);
+         this->declare_parameter<double>("filter_size_surf", 0.5);
+         this->declare_parameter<double>("filter_size_map", 0.5);
+@@ -871,6 +876,13 @@ public:
+         this->get_parameter_or<vector<double>>("mapping.extrinsic_R", extrinR, vector<double>());
+ 
+         RCLCPP_INFO(this->get_logger(), "p_pre->lidar_type %d", p_pre->lidar_type);
++        p_imu->snapshot_scans = p_pre->lidar_type == MARSIM;
++        // 0 (default): the QoS below. > 0: reliable, keep last N, as the ROS 1 node, whose queues of 200000 lose nothing
++        // while a scan is processed (the defaults hold 5 scans and 10 IMU samples)
++        const int lid_queue = this->get_parameter("common.lid_queue_size").as_int();
++        const int imu_queue = this->get_parameter("common.imu_queue_size").as_int();
++        const rclcpp::QoS lid_qos = lid_queue > 0 ? rclcpp::QoS(lid_queue) : rclcpp::QoS(rclcpp::SensorDataQoS());
++        const rclcpp::QoS imu_qos(imu_queue > 0 ? imu_queue : 10);
+ 
+         path.header.stamp = this->get_clock()->now();
+         path.header.frame_id ="camera_init";
+@@ -924,9 +936,9 @@ public:
+         }
+         else
+         {
+-            sub_pcl_pc_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(lid_topic, rclcpp::SensorDataQoS(), standard_pcl_cbk);
++            sub_pcl_pc_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(lid_topic, lid_qos, standard_pcl_cbk);
+         }
+-        sub_imu_ = this->create_subscription<sensor_msgs::msg::Imu>(imu_topic, 10, imu_cbk);
++        sub_imu_ = this->create_subscription<sensor_msgs::msg::Imu>(imu_topic, imu_qos, imu_cbk);
+         pubLaserCloudFull_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_registered", 20);
+         pubLaserCloudFull_body_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_registered_body", 20);
+         pubLaserCloudEffect_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_effected", 20);
+diff --git a/src/preprocess.cpp b/src/preprocess.cpp
+index 5f171a3..0888db6 100644
+--- a/src/preprocess.cpp
++++ b/src/preprocess.cpp
+@@ -87,6 +87,10 @@ void Preprocess::process(const sensor_msgs::msg::PointCloud2::UniquePtr &msg, Po
+       mid360_handler(msg);
+       break;
+ 
++    case MARSIM:
++      sim_handler(msg);
++      break;
++
+     default:
+       default_handler(msg);
+       break;
+@@ -598,6 +602,33 @@ void Preprocess::default_handler(const sensor_msgs::msg::PointCloud2::UniquePtr
+   }
+ }
+ 
++// MARSIM handler of the ROS 1 branch (main, 7cc4175): PointXYZI, every point at the scan stamp, no point_filter_num
++void Preprocess::sim_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg)
++{
++  pl_surf.clear();
++  pl_full.clear();
++  pcl::PointCloud<pcl::PointXYZI> pl_orig;
++  pcl::fromROSMsg(*msg, pl_orig);
++  int plsize = pl_orig.size();
++  pl_surf.reserve(plsize);
++  for (int i = 0; i < pl_orig.points.size(); i++)
++  {
++    double range = pl_orig.points[i].x * pl_orig.points[i].x + pl_orig.points[i].y * pl_orig.points[i].y +
++                   pl_orig.points[i].z * pl_orig.points[i].z;
++    if (range < blind * blind) continue;
++    PointType added_pt;
++    added_pt.x = pl_orig.points[i].x;
++    added_pt.y = pl_orig.points[i].y;
++    added_pt.z = pl_orig.points[i].z;
++    added_pt.intensity = pl_orig.points[i].intensity;
++    added_pt.normal_x = 0;
++    added_pt.normal_y = 0;
++    added_pt.normal_z = 0;
++    added_pt.curvature = 0.0;
++    pl_surf.points.push_back(added_pt);
++  }
++}
++
+ void Preprocess::give_feature(pcl::PointCloud<PointType>& pl, vector<orgtype>& types)
+ {
+   int plsize = pl.size();
+diff --git a/src/preprocess.h b/src/preprocess.h
+index d4d6ddc..37aaeb3 100644
+--- a/src/preprocess.h
++++ b/src/preprocess.h
+@@ -16,7 +16,8 @@ enum LID_TYPE
+   AVIA = 1,
+   VELO16,
+   OUST64,
+-  MID360
++  MID360,
++  MARSIM = 104  // snapshot scans (every point at the scan stamp); 4 in the ROS 1 branch, where 4 = MID360 here
+ };  //{1, 2, 3}
+ enum TIME_UNIT
+ {
+@@ -160,6 +161,7 @@ private:
+   void velodyne_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);
+   void mid360_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);
+   void default_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);
++  void sim_handler(const sensor_msgs::msg::PointCloud2::UniquePtr &msg);
+   void give_feature(PointCloudXYZI &pl, vector<orgtype> &types);
+   void pub_func(PointCloudXYZI &pl, const rclcpp::Time &ct);
+   int  plane_judge(const PointCloudXYZI &pl, vector<orgtype> &types, uint i, uint &i_nex, Eigen::Vector3d &curr_direct);
