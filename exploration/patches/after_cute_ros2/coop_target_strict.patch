@@ -1,0 +1,111 @@
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 28623a9..9dae8be 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -551,6 +551,8 @@ class Rrg {
+   void coopGateFallback(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+   bool coop_cbba_ = false;
+   bool coop_forced_now_ = false;       // this global step goes to the coop target's vertex
++  bool coop_strict_relaxed_ = false;  // strict: this forced step was allowed by distance after the route gate refused
++  bool coop_target_strict_ = false;   // PlanningParams/coop_target_strict (SKID_COOP_TARGET_STRICT): see coopTargetPending
+   bool coop_route_gate_ = false;       // PlanningParams/coop_route_gate: route length instead of straight line
+   double coop_route_detour_ = 2.0;     // route + remainder at most this x the robot's straight distance
+   double coop_skip_logged_ = -1e9;     // last "coop_target_skip" line (sim s)
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index cc8f2ad..0cd83c5 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -2797,8 +2797,34 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+   }
+   // The region agreement: while its target is set, the step goes to the graph vertex nearest it (never in the same
+   // step as the RSSI stage's; the node keeps the target off while the rendezvous owns the robot).
+-  if (coop_cbba_ && !(rssi_enable_ && rssi_forced_now_) && planning_params_.auto_global_planner_enable &&
+-      coopTargetPending()) {
++  if (coop_cbba_) {   // diagnostics (run 13 row 21): the coop target as this evaluation sees it, every iteration
++    coop_team::CoopTarget lt;
++    {
++      std::lock_guard<std::mutex> lock(coop_mutex_);
++      lt = coop_target_;
++    }
++    const double lnow = ros::Time::now().toSec();
++    const bool lpend = !(rssi_enable_ && rssi_forced_now_) && planning_params_.auto_global_planner_enable &&
++                       coopTargetPending();
++    char ltext[400];
++    std::snprintf(ltext, sizeof(ltext),
++                  "{\"event\":\"coop_target_eval\",\"stamp_s\":%.2f,\"set\":%d,\"age_s\":%.2f,\"x\":%.2f,"
++                  "\"y\":%.2f,\"fresh\":%d,\"rssi_forced\":%d,\"auto_global\":%d,\"graph\":%d,\"pending\":%d,"
++                  "\"gate_refused\":%d}",
++                  lnow, lt.set ? 1 : 0, lt.stamp < 0 ? -1.0 : lnow - lt.stamp, lt.x, lt.y, lt.Fresh(lnow) ? 1 : 0,
++                  (rssi_enable_ && rssi_forced_now_) ? 1 : 0, planning_params_.auto_global_planner_enable ? 1 : 0,
++                  global_graph_ ? 1 : 0, lpend ? 1 : 0, coop_gate_refused_ ? 1 : 0);
++    std_msgs::msg::String lout;
++    lout.data = ltext;
++    coop_status_pub_.publish(lout);
++    if (lpend) {
++      coop_forced_now_ = true;
++      num_low_gain_iters_ = 0;
++      auto_global_planner_trig_ = true;
++      return Rrg::GraphStatus::CONSEC_LOW_GAIN;
++    }
++  }
++  if (false) {
+     coop_forced_now_ = true;
+     num_low_gain_iters_ = 0;
+     auto_global_planner_trig_ = true;
+@@ -4138,6 +4164,8 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_route_gate", coop_route_gate_)) coop_route_gate_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
+   if (!ros::param::get(rssi_ns + "/coop_gate_fallback", coop_gate_fallback_)) coop_gate_fallback_ = false;
++  if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
++  if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
+   if (!ros::param::get(rssi_ns + "/coop_cell_m", coop_cell_)) coop_cell_ = -1.0;
+   if (!ros::param::get(rssi_ns + "/coop_period_s", coop_period_s_)) coop_period_s_ = 2.0;
+@@ -10148,7 +10176,17 @@ bool Rrg::coopTargetPending() {
+     std::lock_guard<std::mutex> lock(coop_mutex_);
+     t = coop_target_;
+   }
+-  if (!t.Fresh(ros::Time::now().toSec()) || !global_graph_) return false;
++  if (!t.Fresh(ros::Time::now().toSec()) || !global_graph_) {
++    if (coop_target_strict_ && t.set) {   // a set target that is not usable: never silently
++      char text[200];
++      std::snprintf(text, sizeof(text), "{\"event\":\"coop_target_skip\",\"stamp_s\":%.2f,\"gate\":\"%s\",\"age_s\":%.2f}",
++                    ros::Time::now().toSec(), global_graph_ ? "stale" : "no_graph", ros::Time::now().toSec() - t.stamp);
++      std_msgs::msg::String out;
++      out.data = text;
++      coop_status_pub_.publish(out);
++    }
++    return false;
++  }
+   const double step = planning_params_.traverse_length_max;
+   const double now = ros::Time::now().toSec();
+   bool fire = false;
+@@ -10187,10 +10225,18 @@ bool Rrg::coopTargetPending() {
+   const coop_team::RouteChoice ch =
+       coop_team::ChooseByRoute(current_state_[0], current_state_[1], t.x, t.y, places, step, coop_route_detour_);
+   if (coop_route_gate_) fire = ch.fire;
++  coop_strict_relaxed_ = false;
++  if (coop_target_strict_ && !fire) {   // strict: the route gate refused; any connected place clearly closer still fires
++    std::vector<std::pair<double, double>> xy;
++    for (const auto& p : places)
++      if (std::isfinite(p.route_m)) xy.emplace_back(p.x, p.y);
++    fire = t.CloserPlace(current_state_[0], current_state_[1], xy, step);
++    coop_strict_relaxed_ = fire && coop_route_gate_;   // this step picks its vertex by distance (coopAddTargetVertex)
++  }
+   coop_gate_refused_ = !fire;   // the coop target is fresh and the gate refused it (coop_gate_fallback)
+   const double route_ms = route_timer.endTimer();
+   // logging only: why the step did not fire (every 5 s at most), with either gate
+-  if (!fire && now - coop_skip_logged_ >= 5.0) {
++  if (!fire && (coop_target_strict_ || now - coop_skip_logged_ >= 5.0)) {
+     coop_skip_logged_ = now;
+     char text[480];
+     std::snprintf(text, sizeof(text),
+@@ -10264,7 +10310,7 @@ void Rrg::coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPa
+   const double own = std::hypot(t.x - current_state_[0], t.y - current_state_[1]);
+   Vertex* best = NULL;
+   double best_remaining = own - planning_params_.traverse_length_max;   // worth a move only if clearly closer
+-  if (coop_route_gate_ && from_robot.status) {   // route + remainder (coop_team::ChooseByRoute)
++  if (coop_route_gate_ && !coop_strict_relaxed_ && from_robot.status) {   // route + remainder (coop_team::ChooseByRoute)
+     std::vector<coop_team::RoutePlace> places;
+     for (const auto& item : global_graph_->vertices_map_) {
+       Vertex* v = item.second;
