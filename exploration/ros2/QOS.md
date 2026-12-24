@@ -127,6 +127,27 @@ QoS pair test does not start the logger (it needs rerun-sdk).
 | `/<r>/fastlio/odometry`, `/<r>/fastlio/gravity` | Odometry, Vector3Stamped | lio_odom_adapter | (gravity adapter, not ported) | R | V | 20 | Q |
 | `/<r>/internal_tf/fastlio`, `/<r>/internal_tf/bievr` | TFMessage | FAST-LIO, BIEVR-LIO | nobody | R | V | tf2's | the backend's own `camera_init` TF stays off `/tf`, as in ROS 1 |
 
+## Python nodes and a fast `/clock`
+
+rclpy handles every `/clock` message in python, so `use_sim_time` costs a python node CPU at the clock's rate. The rates
+our simulators give, from their sources: HERCULES 200 Hz (its 5 ms lockstep step), MARE at most 200 Hz
+(`simclock.MaxRateHz` 200 in its UnrealSimClock plugin, one message per world tick), MarsLab 60 Hz (one per 1/60 s step).
+Gazebo Classic (ROS 1) gives 1000 Hz.
+
+Measured 2026-12-25 at 200 Hz in real time, 20 s each, synthetic input at the node's usual rates, `nice 19`, host load 7 to 9
+on 20 threads. Lag: answer time of the node's own parameter service, asked at 20 Hz, which its callback thread serves.
+
+| Node | Reads the clock for | CPU | Lag p95 / max |
+| --- | --- | --- | --- |
+| `coop_view` | its 0.5 s timer, log stamps | 37 % | 2.8 / 5.1 ms (at 1000 Hz: 86 %, 3.0 / 24 ms) |
+| `teammate_crop` | log stamps | 26 % | 7.9 / 10.4 ms; cloud in to cloud out at most 9.4 ms |
+| `map_dump` | its 1 s timer | 24 % | 4.0 / 6.6 ms |
+| `sionna_observation` | the observations' stamps | 23 % | 2.4 / 3.4 ms |
+| `skid_rerun_logger` | the time axis of the recording | 67 % | 5.7 / 8.6 ms |
+| `lio_odom_adapter`, `bievr_odom_relay`, KISS-IMU | nothing | | `use_sim_time` not set (`lio_backend.launch.py`) |
+
+No node falls behind at 200 Hz, so nothing was changed.
+
 ## Exceptions
 
 - **The relay's delivered topics (`/<b>/skid/link/<a>/<name>`) are TL, their subscriptions V.** In ROS 1 the relay
