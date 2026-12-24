@@ -30,12 +30,23 @@ when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=tr
 | `~mates` as a string | A string array or a comma-separated string | ROS 2 parameters are typed |
 | coop_view: `rospy.Timer(0.5)`, `rospy.get_time()`, `Time.from_sec` / `to_sec` | `create_timer(0.5)` on the node clock; the same second arithmetic as rospy | Same stamps in the logs and messages |
 | `ROS_WARN_THROTTLE(5, ...)` | `RCLCPP_WARN_THROTTLE(..., 5000, ...)` on the node clock | ROS 2 logging |
+| `coop_cbba_<robot>.jsonl` written and flushed in the callback, under the node's mutex | The callback queues the line; a thread of the node's own writes the lines in order and flushes when its queue runs empty | A write to a slow disk (an append to an ext4 file on a busy hard disk can block for tens of milliseconds or longer) held the mutex, so the other executor thread and the timer waited too. Same file, same lines, same order |
 
 The node has one TEST ONLY parameter, `test_replace_mate_map` (default false, set by no launch file or profile, a
 warning at start when set, not in the start line): each team_known message replaces the teammate's cells, as the ROS 1
 node of 6b88be5..388f144 did. It exists only for the A/B replay against that node (`drive_ros2.py --replace`).
 
 Everything else (parameters, topics, the JSON events and `coop_cbba_<robot>.jsonl`) is the same.
+
+## Debugging: per-callback timing
+
+`SKID_COOP_CALLBACK_TRACE=<dir>` (an environment variable, for debugging only; not a run option) makes the node write
+`<dir>/cb_trace_<robot>.csv`: one line per callback with `name` (topic, `tick` or `clock`), `group`, `tid` (thread
+id), `wall_start_ns`/`wall_end_ns` (steady clock), `sim_start_s`/`sim_end_s` (node clock) and `note`. The note gives
+for a subscription the transport delay (`pub_to_rcv_ms`, source to received timestamp) and the wait in the executor
+(`rcv_to_cb_ms`); for a tick why it returned early (`no_pose`, `no_team`); for a `clock` line (written from the clock's
+jump callback on the time source's thread) `until_ns`, the time left until the tick timer is due. Put the directory on
+a fast disk: it is written through the same queued writer as the log.
 
 ## Checks
 
@@ -50,6 +61,10 @@ Everything else (parameters, topics, the JSON events and `coop_cbba_<robot>.json
   `test_teammate_crop`, `test_coop_recorded`) run in place; the recorded-run tests skip without their recordings.
 - `test/test_qos_pairs_launch.py`: the ported nodes of all packages started together as two robots; publisher and
   subscription of every shared topic must have the same reliability and durability (`exploration/ros2/QOS.md`).
+- `test/test_slow_log_launch.py`: the log file is a named pipe that is not read until the end, so that its writes block
+  as on a stalled disk. The node must still answer a parameter service call (the same two executor threads), and
+  every state line must be in the file, in order, once per simulated second. It fails with the log written in the
+  callback.
 - `test/test_crop_dump_launch.py`: teammate_crop cuts a teammate's body out of a cloud and passes the rest;
   map_dump opens its file at the release and writes the scans within `radius_m`.
 - `test/replay/`: A/B replay of a stored run against the ROS 1 node, without a simulator. `coop_timeline.py`
@@ -57,8 +72,15 @@ Everything else (parameters, topics, the JSON events and `coop_cbba_<robot>.json
   logs and `scene_profile_env.txt`. The teammates' team_known messages come from the ROS 1 package's `coop_logic.py`
   (CoopView). `drive_ros1.py` (rospy, ROS 1 `coop_node`) and `drive_ros2.py` (rclpy, this node) start three nodes
   and step `/clock` in 0.2 s slots: the timers fire, then the inputs and the link messages arrive. They wait until
-  the nodes are idle after every step, so the result does not depend on the machine's speed. `compare.py` compares
+  the nodes are idle after every step (no CPU time used over three polls and no thread waiting on the disk), so the
+  result does not depend on the machine's speed. `compare.py` compares
   the two `coop_cbba_<robot>.jsonl` outputs (`plan_ms` and the start line's stamp are not compared).
+
+  Open: in one earlier replace-mode replay (of 4), robot3 applied the teammates' frames of the 422.5 s join only at
+  the 2 s resend (team at 424.61 s instead of 422.61 s) while its ticks ran. It did not come back in 20 traced
+  replays of 400-560 s, 14 of 415-430 s and 6 after the change above (all equal to ROS 1); the traces showed no
+  delivery slower than 13 ms. A delivery that the middleware repairs late would match it, and the idle test cannot
+  see a message in flight; this is not shown.
 
 ```bash
 # ROS 1 (Noetic, roscore with /use_sim_time true), the ROS 1 coop_node built from the ROS 1 package

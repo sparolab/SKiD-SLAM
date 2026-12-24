@@ -9,7 +9,7 @@ A driver (drive_ros1.py, drive_ros2.py) gives an adapter with:
   give_link(dst, src, name, payload)               publish on /<dst>/skid/link/<src>/<name>
   spin(seconds)                                    process callbacks for this long (wall)
 The nodes are judged idle when their CPU time (utime + stime of /proc/<pid>/stat, all threads) has not grown over
-`quiet` consecutive polls; the timeline only moves on then, so every input slot is processed before the next one and
+`quiet` consecutive polls and none of their threads waits on the disk (state D); the timeline only moves on then, so every input slot is processed before the next one and
 the result does not depend on the machine's speed.
 """
 import json
@@ -49,13 +49,32 @@ def cpu_ticks(pid):
         return None
 
 
+def in_disk_wait(pid):
+    """True when a thread of the process is in uninterruptible sleep (state D: a write to a slow disk, for one). Such a
+    thread uses no CPU time, so the CPU-time test alone would take the node for idle while it is still in a callback."""
+    try:
+        tasks = os.listdir('/proc/%d/task' % pid)
+    except OSError:
+        return False
+    for t in tasks:
+        try:
+            with open('/proc/%d/task/%s/stat' % (pid, t)) as f:
+                if f.read().rsplit(')', 1)[1].split()[0] == 'D':
+                    return True
+        except (OSError, IndexError):
+            pass
+    return False
+
+
 def wait_idle(adapter, pids, poll=0.02, quiet=3, timeout=30.0):
     end = time.time() + timeout
     last, same = None, 0
     while time.time() < end:
         adapter.spin(poll)
         now = [cpu_ticks(p) for p in pids]
-        if now == last:
+        if any(in_disk_wait(p) for p in pids):
+            now = None  # not idle while a thread waits on the disk
+        if now is not None and now == last:
             same += 1
             if same >= quiet:
                 return True

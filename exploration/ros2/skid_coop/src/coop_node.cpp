@@ -54,6 +54,10 @@
 //      skid_rendezvous's WaitExcursion around P. Log: meet_* events (gather, propose, cost, commit, commit_in, part,
 //      arrive, missed, gather_timeout), meet_plan per plan apart (time left, way to P, return time of the bundle),
 //      meet_wait (the wait's events), and the meeting fields of the state line.
+// Debug (off unless set): SKID_COOP_CALLBACK_TRACE=<dir> writes <dir>/cb_trace_<robot>.csv, one line per callback
+//      (subscriptions, the tick) and per /clock update: name, callback group, thread id, wall start/end (steady ns),
+//      simulated start/end, and a note (why a tick returned early, the frame of a mate_frame). For timing studies only;
+//      the node's decisions do not read it.
 #include <rclcpp/rclcpp.hpp>
 
 #include <geometry_msgs/msg/point_stamped.hpp>
@@ -69,7 +73,16 @@
 
 #include <Eigen/Geometry>
 
+#include <sys/syscall.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <thread>
+#include <chrono>
+#include <cstdlib>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -77,6 +90,7 @@
 #include <limits>
 #include <optional>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -159,6 +173,73 @@ double toSec(std::int64_t ns)
 }
 double secondsOf(const builtin_interfaces::msg::Time& t) { return double(t.sec) + 1e-9 * double(t.nanosec); }
 
+// The node's files (coop_cbba_<robot>.jsonl, the callback trace) are written by a thread of their own, line by line and
+// flushed when the queue runs empty, in the order the callbacks wrote them. A callback only queues the line: a slow
+// disk (an append to an ext4 file on a busy hard disk can block for tens of milliseconds to seconds) then never holds
+// up a callback, the tick or mu_. The file's content and order are those of the ROS 1 node, which wrote in the callback.
+class LineWriter
+{
+public:
+    ~LineWriter() { close(); }
+    bool open(const std::string& path, std::ios::openmode mode)
+    {
+        out_.open(path, mode);
+        if (!out_) return false;
+        thread_ = std::thread([this] { run(); });
+        return true;
+    }
+    bool is_open() const { return out_.is_open(); }
+    void write(std::string line)
+    {
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            q_.push_back(std::move(line));
+        }
+        cv_.notify_one();
+    }
+    void close()
+    {
+        if (!thread_.joinable()) return;
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            stop_ = true;
+        }
+        cv_.notify_one();
+        thread_.join();  // writes what is queued, then ends
+        out_.close();
+    }
+
+private:
+    void run()
+    {
+        std::unique_lock<std::mutex> lock(m_);
+        for (;;) {
+            cv_.wait(lock, [this] { return stop_ || !q_.empty(); });
+            if (q_.empty()) return;  // stop_ and nothing left
+            std::deque<std::string> batch;
+            batch.swap(q_);
+            lock.unlock();
+            for (const auto& l : batch) out_ << l;
+            out_ << std::flush;  // complete lines in the file while the run goes on, as before
+            lock.lock();
+        }
+    }
+    std::ofstream out_;
+    std::thread thread_;
+    std::mutex m_;
+    std::condition_variable cv_;
+    std::deque<std::string> q_;
+    bool stop_ = false;
+};
+
+// SKID_COOP_CALLBACK_TRACE: the per-callback timing log (see the head). A note set inside a callback goes into its line.
+thread_local std::string trace_note;
+void traceNote(const std::string& n) { trace_note = n; }
+std::int64_t steadyNs()
+{
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 }  // namespace
 
 class CoopNode : public rclcpp::Node
@@ -171,6 +252,23 @@ public:
         robot_ = param<std::string>("robot", get_namespace());
         while (!robot_.empty() && robot_[0] == '/') robot_ = robot_.substr(1);
         coordinator_ = skid_coop::MeetingCoordinator(robot_);
+        if (const char* dir = std::getenv("SKID_COOP_CALLBACK_TRACE"); dir && *dir) {
+            if (!trace_.open(std::string(dir) + "/cb_trace_" + robot_ + ".csv", std::ios::out | std::ios::trunc)) throw std::runtime_error(std::string("coop_node: cannot open the callback trace in ") + dir);
+            trace_.write("name,group,tid,wall_start_ns,wall_end_ns,sim_start_s,sim_end_s,note\n");
+            // every /clock update (rclcpp's clock thread): a forward jump of at least 1 ns calls this
+            rcl_jump_threshold_t th;
+            th.on_clock_change = true;
+            th.min_forward.nanoseconds = 1;
+            th.min_backward.nanoseconds = -1;
+            clock_jump_ = get_clock()->create_jump_callback(nullptr, [this](const rcl_time_jump_t&) {
+                const std::int64_t w = steadyNs();
+                const double t = nowS();
+                // the note: how long the tick timer still has to wait at this time, in ns (<= 0: due)
+                const auto timer = std::atomic_load(&trace_timer_);
+                traceLine("clock", "clock_thread", w, w, t, t,
+                          timer ? "until_ns=" + std::to_string(timer->time_until_trigger().count()) : std::string());
+            }, th);
+        }
         rcl_interfaces::msg::ParameterDescriptor any;
         any.dynamic_typing = true;
         for (const auto& m : namesOf(declare_parameter("mates", rclcpp::ParameterValue(), any)))
@@ -388,7 +486,15 @@ public:
         cbba_enabled_pub_->publish(cbba_disabled);
         status_pub_ = create_publisher<std_msgs::msg::String>(r + "coop/cbba_status", rclcpp::QoS(50));
         assigned_pub_ = create_publisher<std_msgs::msg::String>(r + "coop/assigned", rclcpp::QoS(2).transient_local());
-        timer_ = rclcpp::create_timer(this, get_clock(), rclcpp::Duration::from_seconds(tick), [this] { onTick(); }, cbg_);
+        timer_ = rclcpp::create_timer(this, get_clock(), rclcpp::Duration::from_seconds(tick), [this] {
+            if (!trace_.is_open()) return onTick();
+            const std::int64_t w0 = steadyNs();
+            const double s0 = nowS();
+            trace_note.clear();
+            onTick();
+            traceLine("tick", "reentrant", w0, steadyNs(), s0, nowS(), trace_note);
+        }, cbg_);
+        if (trace_.is_open()) std::atomic_store(&trace_timer_, timer_);
         event("start", "{\"platform\":\"" + cfg_.platform + "\",\"enabled\":" + (enabled_ ? "true" : "false") +
                          ",\"keep_while_progressing\":" + (P_.keep_while_progressing ? "true" : "false") +
                          ",\"no_exhausted_pin\":" + (P_.no_exhausted_pin ? "true" : "false") +
@@ -475,6 +581,7 @@ private:
     void onTeamKnown(const sensor_msgs::msg::PointCloud2::ConstSharedPtr m)
     {
         std::lock_guard<std::mutex> lock(mu_);
+        traceNote(m->header.frame_id + "@" + std::to_string(secondsOf(m->header.stamp)) + "#" + std::to_string(m->width));
         std::vector<KnownCell> fresh;
         cellsOf(*m, fresh);
         if (fresh.empty()) return;
@@ -531,6 +638,7 @@ private:
         std::lock_guard<std::mutex> lock(mu_);
         // T = mate's frame <- own frame
         T_own_mate_[robotOfFrame(m->header.frame_id)] = matrixOf(m->transform).inverse();
+        traceNote(m->header.frame_id + "@" + std::to_string(secondsOf(m->header.stamp)));
     }
     void onMergeState(const skid_msgs::msg::CommergeMapMergeState::ConstSharedPtr m)
     {
@@ -889,7 +997,7 @@ private:
     {
         std::lock_guard<std::mutex> lock(mu_);
         const double now = nowS();
-        if (!enabled_ || !have_pose_) return;
+        if (!enabled_ || !have_pose_) return traceNote("no_pose");
         // team: the teammates with a frame
         std::set<std::string> team;
         for (const auto& kv : T_own_mate_) team.insert(kv.first);
@@ -1079,7 +1187,7 @@ private:
         // Once it has been disabled after the first release, an empty team means
         // there is no natural registration to process yet; keep the node alive
         // but do not run CBBA against an empty team.
-        if (team_.empty() && !meet_) return;
+        if (team_.empty() && !meet_) return traceNote("no_team");
         // who steers
         SteerInput in;
         in.now = now;
@@ -1383,9 +1491,40 @@ private:
     template <class M, class F>
     void sub(const std::string& topic, int depth, F&& f, bool latched = false)
     {
+        std::function<void(typename M::ConstSharedPtr)> cb(std::forward<F>(f));
         rclcpp::QoS qos(depth);
         if (latched) qos.transient_local();
-        subs_.push_back(create_subscription<M>(topic, qos, std::forward<F>(f), sub_opts_));
+        if (!trace_.is_open()) {
+            subs_.push_back(create_subscription<M>(topic, qos, cb, sub_opts_));
+            return;
+        }
+        // SKID_COOP_CALLBACK_TRACE: the same callback, timed, with the message's transport times (system clock):
+        // publish -> receive (the middleware's delivery) and receive -> callback start (the executor's delay)
+        std::function<void(typename M::ConstSharedPtr, const rclcpp::MessageInfo&)> traced =
+            [this, topic, inner = std::move(cb)](typename M::ConstSharedPtr m, const rclcpp::MessageInfo& info) {
+                const std::int64_t w0 = steadyNs();
+                const std::int64_t sys0 = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count();
+                const double s0 = nowS();
+                trace_note.clear();
+                inner(m);
+                const auto& mi = info.get_rmw_message_info();
+                char d[96];
+                std::snprintf(d, sizeof(d), "pub_to_rcv_ms=%.3f;rcv_to_cb_ms=%.3f",
+                              1e-6 * double(mi.received_timestamp - mi.source_timestamp),
+                              1e-6 * double(sys0 - mi.received_timestamp));
+                traceLine(topic, "reentrant", w0, steadyNs(), s0, nowS(),
+                          trace_note.empty() ? std::string(d) : trace_note + ";" + d);
+            };
+        subs_.push_back(create_subscription<M>(topic, qos, traced, sub_opts_));
+    }
+    void traceLine(const std::string& name, const char* group, std::int64_t w0, std::int64_t w1, double s0, double s1,
+                   const std::string& note)
+    {
+        char b[160];
+        std::snprintf(b, sizeof(b), ",%s,%ld,%lld,%lld,%.9f,%.9f,", group, long(syscall(SYS_gettid)), (long long)w0,
+                      (long long)w1, s0, s1);
+        trace_.write(name + b + note + "\n");  // LineWriter keeps the lines whole and in order across threads
     }
 
     void event(const std::string& name, const std::string& body, bool publish = true)
@@ -1393,7 +1532,7 @@ private:
         std::ostringstream s;
         s << "{\"event\":\"" << name << "\",\"robot\":\"" << robot_ << "\",\"stamp_s\":" << num(nowS())
           << ",\"data\":" << body << "}";
-        if (log_.is_open()) log_ << s.str() << "\n" << std::flush;
+        if (log_.is_open()) log_.write(s.str() + "\n");  // queued: written by log_'s own thread (LineWriter)
         if (publish) {
             std_msgs::msg::String m;
             m.data = s.str();
@@ -1414,6 +1553,9 @@ private:
     bool meet_state_sent_ = false;
     rclcpp::TimerBase::SharedPtr timer_;
     std::mutex mu_;
+    LineWriter trace_;  // SKID_COOP_CALLBACK_TRACE (debug)
+    rclcpp::JumpHandler::SharedPtr clock_jump_;
+    rclcpp::TimerBase::SharedPtr trace_timer_;  // timer_ for the clock lines of the trace (set once it exists)
     std::string robot_;
     std::vector<std::string> mates_;
     bool enabled_ = true;
@@ -1429,7 +1571,7 @@ private:
     IdleRound idle_{P_};
     NavFeed nav_feed_;          // SKID_COOP_UNREACHABLE_GIVEBACK: the ART refusals and the planner no-path time
     std::string last_bids_;
-    std::ofstream log_;
+    LineWriter log_;  // coop_cbba_<robot>.jsonl
     // own state
     Eigen::Vector3d pos_ = Eigen::Vector3d::Zero(), last_pos_ = Eigen::Vector3d::Zero();
     bool have_pose_ = false;
