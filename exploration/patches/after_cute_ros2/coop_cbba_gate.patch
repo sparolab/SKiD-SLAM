@@ -1,0 +1,96 @@
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index d1577c9..21cd37d 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -546,6 +546,7 @@ class Rrg {
+   // Region agreement (PlanningParams/coop_cbba; off: none of this runs). See coop_team.h, CoopTarget.
+   void coopTargetCallback(const geometry_msgs::msg::PointStamped& msg);
+   void coopAssignCallback(const sensor_msgs::msg::PointCloud2& msg);
++  void coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg);
+   bool coopTargetPending();
+   void coopAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+   void coopGateFallback(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
+@@ -571,7 +572,7 @@ class Rrg {
+   int coop_fallback_vertex_ = -1;
+   coop_team::CoopTarget coop_target_;
+   std::vector<coop_team::AssignedRegion> coop_assign_;
+-  ros::Subscriber coop_target_sub_, coop_assign_sub_;
++  ros::Subscriber coop_target_sub_, coop_assign_sub_, coop_cbba_enabled_sub_;
+   // Global step: which of the reachable stored frontiers are this robot's; none = this robot helps.
+   void coopBeginGlobal(const std::vector<Vertex*>& frontiers);
+   bool coop_enable_ = false;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 4c2abd5..25c94b6 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -4210,6 +4210,9 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_enable", coop_enable_)) coop_enable_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_cbba", coop_cbba_)) coop_cbba_ = false;
+   coop_cbba_ = coop_cbba_ && coop_enable_;   // the region agreement works inside the cooperative stage only
++  bool coop_cbba_defer = false;
++  ros::param::get(rssi_ns + "/coop_cbba_defer", coop_cbba_defer);
++  if (coop_cbba_defer) coop_cbba_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_route_gate", coop_route_gate_)) coop_route_gate_ = false;
+   if (!ros::param::get(rssi_ns + "/coop_route_detour", coop_route_detour_)) coop_route_detour_ = 2.0;
+   if (!ros::param::get(rssi_ns + "/coop_gate_fallback", coop_gate_fallback_)) coop_gate_fallback_ = false;
+@@ -4244,11 +4247,12 @@ bool Rrg::loadParams(bool shared_params) {
+     coop_known_sub_ = reliable::Subscribe("gbplanner/coop/team_known", 200, &Rrg::coopKnownCallback, this);
+     coop_mate_sub_ = reliable::Subscribe("gbplanner/coop/mate", 20, &Rrg::coopMateCallback, this);
+     coop_hold_sub_ = reliable::SubscribeLatched("rf_arrival_hold", 2, &Rrg::coopHoldCallback, this);
+-    if (coop_cbba_) {
+-      coop_target_sub_ = reliable::SubscribeLatched("gbplanner/coop_target", 2, &Rrg::coopTargetCallback, this);
+-      coop_assign_sub_ = reliable::SubscribeLatched("gbplanner/coop_assign", 2, &Rrg::coopAssignCallback, this);
+-      ROS_INFO("[Rrg] region agreement on: gbplanner/coop_target, gbplanner/coop_assign");
+-    }
++    coop_target_sub_ = reliable::SubscribeLatched("gbplanner/coop_target", 2, &Rrg::coopTargetCallback, this);
++    coop_assign_sub_ = reliable::SubscribeLatched("gbplanner/coop_assign", 2, &Rrg::coopAssignCallback, this);
++    coop_cbba_enabled_sub_ = reliable::SubscribeLatched("gbplanner/coop/cbba_enabled", 2,
++                                           &Rrg::coopCbbaEnabledCallback, this);
++    ROS_INFO("[Rrg] region agreement deferred=%s; activation: gbplanner/coop/cbba_enabled",
++             coop_cbba_defer ? "true" : "false");
+     coop_timer_ = nh_.createTimer(ros::Duration(coop_period_s_), &Rrg::coopTimerCallback, this);
+     ROS_INFO("[Rrg] cooperative stage: cell %.2f m, announcements every %.1f s, sensor range %.1f m, speed %s "
+              "(configured %.2f m/s, horizon %.1f m)", coop_cell_, coop_period_s_, coop_range_,
+@@ -10206,6 +10210,28 @@ void Rrg::coopTargetCallback(const geometry_msgs::msg::PointStamped& msg) {
+   coop_target_.x = msg.point.x;
+   coop_target_.y = msg.point.y;
+   coop_target_.stamp = ros::Time::now().toSec();
++  if (!coop_target_.set && !coop_cbba_) {
++    // A withdrawn target must not leave a previous fixed-meeting global step
++    // latched.  RSSI is only the RF/arrival signal before fusion; it does not
++    // get to replace the initial meeting navigation owner.
++    coop_forced_now_ = false;
++    coop_target_vertex_ = -1;
++  }
++}
++
++void Rrg::coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg) {
++  if (!coop_enable_) return;
++  coop_cbba_ = msg.data;
++  if (msg.data) {
++    // Drop the pre-fusion meeting goal before the first post-fusion CBBA
++    // planning request; otherwise a stale local path could keep steering to
++    // the RF anchor after the assignment layer has been released.
++    local_navigation_goal_set_ = false;
++    best_vertex_ = NULL;
++  }
++  coop_forced_now_ = false;
++  coop_gate_refused_ = false;
++  ROS_INFO("[Rrg] region agreement %s after fusion gate", msg.data ? "activated" : "disabled");
+ }
+ 
+ void Rrg::coopAssignCallback(const sensor_msgs::msg::PointCloud2& msg) {
+diff --git a/planner_common/test/test_geofence_root_exit.cpp b/planner_common/test/test_geofence_root_exit.cpp
+index 0ed0d92..b3457d6 100644
+--- a/planner_common/test/test_geofence_root_exit.cpp
++++ b/planner_common/test/test_geofence_root_exit.cpp
+@@ -79,9 +79,3 @@ TEST(GeofenceRootExit, OnlyAreasTouchingTheStartBoxAreExempt) {
+   const Eigen::Vector2d south = kRoot482 + Eigen::Vector2d(0.0, -4.0);
+   EXPECT_EQ(gm.getEdgeStatus(kRoot482, south, kBox, &kRoot482, true), GeofenceManager::CoordinateStatus::kViolated);
+ }
+-
+-// catkin_add_gtest links gtest only, not gtest_main
+-int main(int argc, char** argv) {
+-  testing::InitGoogleTest(&argc, argv);
+-  return RUN_ALL_TESTS();
+-}
