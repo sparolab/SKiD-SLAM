@@ -15,7 +15,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 patches="$repo/exploration/patches/after_cute_ros2"
 # the order of scripts/setup.sh (ROS 1)
-order=(gbplanner_ros gbplanner_ros_aerial)
+order=(gbplanner_ros gbplanner_ros_aerial adaptive_obb_min_points)
 cute="" until=""
 usage() { sed -n '2,3p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 [[ $# -ge 1 && "$1" != -* ]] || usage

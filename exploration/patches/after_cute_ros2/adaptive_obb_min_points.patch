@@ -1,0 +1,298 @@
+diff --git a/adaptive_obb_ros/adaptive_obb/CMakeLists.txt b/adaptive_obb_ros/adaptive_obb/CMakeLists.txt
+index 87bf8a1..76a2045 100644
+--- a/adaptive_obb_ros/adaptive_obb/CMakeLists.txt
++++ b/adaptive_obb_ros/adaptive_obb/CMakeLists.txt
+@@ -25,4 +25,10 @@ ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
+ install(DIRECTORY include/ DESTINATION include OPTIONAL)
+ ament_export_include_directories(include)
+ ament_export_dependencies(rclcpp ros1_compat planner_common map_manager pcl_conversions)
++if(BUILD_TESTING)
++  find_package(ament_cmake_gtest REQUIRED)
++  ament_add_gtest(test_adaptive_obb test/test_adaptive_obb.cpp)
++  target_link_libraries(test_adaptive_obb ${PROJECT_NAME})
++  ament_target_dependencies(test_adaptive_obb rclcpp ros1_compat)
++endif()
+ ament_package()
+diff --git a/adaptive_obb_ros/adaptive_obb/include/adaptive_obb/adaptive_obb.h b/adaptive_obb_ros/adaptive_obb/include/adaptive_obb/adaptive_obb.h
+index fe54ff1..76a2d39 100644
+--- a/adaptive_obb_ros/adaptive_obb/include/adaptive_obb/adaptive_obb.h
++++ b/adaptive_obb_ros/adaptive_obb/include/adaptive_obb/adaptive_obb.h
+@@ -37,6 +37,31 @@ class AdaptiveObb {
+                                   Eigen::Vector3d& mean_val,
+                                   Eigen::Vector3d& std_val);
+ 
++  // The box from an already fetched local cloud (local_cloud_ptr: raw, for MVBB's convex hull; local_filtered_ptr:
++  // voxel-filtered). With fewer than kMinPcaPoints filtered points it keeps the caller's min_val / max_val, zero
++  // rotations, instead of letting pcl::PCA throw.
++  void constructBoundingBoxFromCloud(const Eigen::Vector3d& pos,
++                                     const pcl::PointCloud<pcl::PointXYZI>::Ptr local_cloud_ptr,
++                                     const pcl::PointCloud<pcl::PointXYZI>::Ptr local_filtered_ptr,
++                                     Eigen::Vector3d& min_val,
++                                     Eigen::Vector3d& max_val,
++                                     Eigen::Vector3d& rotations,
++                                     Eigen::Vector3d& mean_val,
++                                     Eigen::Vector3d& std_val);
++
++  // PCA frame of a cloud (rot_w2b rows = principal axes, variance along them). pcl::PCA throws for fewer than
++  // kMinPcaPoints points; this returns false instead and leaves rot_w2b / variance untouched.
++  static constexpr std::size_t kMinPcaPoints = 3;
++  static bool computePcaFrame(const pcl::PointCloud<pcl::PointXYZI>::Ptr pointcloud, Eigen::Matrix3d& rot_w2b,
++                              Eigen::Vector3d& variance);
++
++  // For tests without a parameter server (loadParams sets these on the node).
++  void setParamsForTest(AdaptiveObbType type, double bounding_box_size_max, double distribution_scaling_max) {
++    type_ = type;
++    bounding_box_size_max_ = bounding_box_size_max;
++    distribution_scaling_max_ = distribution_scaling_max;
++  }
++
+   bool loadParams(std::string ns);
+   pcl::PointCloud<pcl::PointXYZI>::Ptr getLocalPCL() { return current_local_pcl_; }
+ 
+diff --git a/adaptive_obb_ros/adaptive_obb/package.xml b/adaptive_obb_ros/adaptive_obb/package.xml
+index 8151f06..cd25b30 100644
+--- a/adaptive_obb_ros/adaptive_obb/package.xml
++++ b/adaptive_obb_ros/adaptive_obb/package.xml
+@@ -11,5 +11,6 @@
+   <depend>planner_common</depend>
+   <depend>map_manager</depend>
+   <depend>pcl_conversions</depend>
++  <test_depend>ament_cmake_gtest</test_depend>
+   <export><build_type>ament_cmake</build_type></export>
+ </package>
+diff --git a/adaptive_obb_ros/adaptive_obb/src/adaptive_obb.cpp b/adaptive_obb_ros/adaptive_obb/src/adaptive_obb.cpp
+index 438961b..f90eb53 100644
+--- a/adaptive_obb_ros/adaptive_obb/src/adaptive_obb.cpp
++++ b/adaptive_obb_ros/adaptive_obb/src/adaptive_obb.cpp
+@@ -84,6 +84,22 @@ void AdaptiveObb::computeVarianceInReferenceFrame(Eigen::Vector3d& variance, con
+     variance = variance / (pointcloud->size() - 1.0);
+ }
+ 
++bool AdaptiveObb::computePcaFrame(const pcl::PointCloud<pcl::PointXYZI>::Ptr pointcloud, Eigen::Matrix3d& rot_w2b,
++                                  Eigen::Vector3d& variance)
++{
++  if (!pointcloud || pointcloud->size() < kMinPcaPoints) return false;
++  pcl::PCA<pcl::PointXYZI> pca;
++  pca.setInputCloud(pointcloud);
++  rot_w2b = pca.getEigenVectors().cast<double>();
++  rot_w2b = rot_w2b / rot_w2b.determinant();  // Ensure right-handedness
++  rot_w2b.transposeInPlace(); // For the matrix to be body to world, the vector is tranposed
++
++  double cloud_size = pointcloud->size();
++  variance = pca.getEigenValues().cast<double>()/(cloud_size - 1);
++  variance.cwiseAbs();
++  return true;
++}
++
+ void AdaptiveObb::constructBoundingBox(const Eigen::Vector3d& pos,
+                                         Eigen::Vector3d& min_val,
+                                         Eigen::Vector3d& max_val,
+@@ -118,6 +134,33 @@ void AdaptiveObb::constructBoundingBox(const Eigen::Vector3d& pos,
+ 
+   current_local_pcl_ = local_filtered_ptr;
+ 
++  constructBoundingBoxFromCloud(pos, local_cloud_ptr, local_filtered_ptr, min_val, max_val, rotations, mean_val,
++                                std_val);
++}
++
++void AdaptiveObb::constructBoundingBoxFromCloud(const Eigen::Vector3d& pos,
++                                                const pcl::PointCloud<pcl::PointXYZI>::Ptr local_cloud_ptr,
++                                                const pcl::PointCloud<pcl::PointXYZI>::Ptr local_filtered_ptr,
++                                                Eigen::Vector3d& min_val,
++                                                Eigen::Vector3d& max_val,
++                                                Eigen::Vector3d& rotations,
++                                                Eigen::Vector3d& mean_val,
++                                                Eigen::Vector3d& std_val)
++{
++  // Too few surface points for a frame. Seen when the robot centre sits in an occupied voxel (start position not
++  // clear): every ray of getLocalPointcloud stops in that voxel, so the voxel filter leaves 1-2 points, pcl::PCA
++  // throws and the exception aborts the whole planning service call (AABB / MVBB would divide by n - 1 <= 1 or fail
++  // in the convex hull). Keep the box the caller passed in (the configured local bound), unrotated.
++  if (!local_filtered_ptr || local_filtered_ptr->size() < kMinPcaPoints) {
++    ROS_WARN("[AdaptiveObb] %zu surface point(s) after the voxel filter (< %zu): keeping the configured bounding box.",
++             local_filtered_ptr ? local_filtered_ptr->size() : std::size_t{0}, kMinPcaPoints);
++    rotations = Eigen::Vector3d::Zero();
++    mean_val = Eigen::Vector3d::Zero();
++    std_val = Eigen::Vector3d::Ones() * distribution_scaling_max_;
++    return;
++  }
++  pcl::PointCloud<pcl::PointXYZI>* local_filtered = local_filtered_ptr.get();
++
+   // Compute rotation matrix depending on selected method
+   Eigen::Matrix3d rot_w2b;
+   Eigen::Vector3d variance;
+@@ -126,15 +169,7 @@ void AdaptiveObb::constructBoundingBox(const Eigen::Vector3d& pos,
+   if (type_ == AdaptiveObbType::kPca) {
+     // Matrix constructed from the vectors of the principal component analysis
+     // Works bad in self-similar environments
+-    pcl::PCA<pcl::PointXYZI> pca;
+-    pca.setInputCloud(local_filtered_ptr);
+-    rot_w2b = pca.getEigenVectors().cast<double>();
+-    rot_w2b = rot_w2b / rot_w2b.determinant();  // Ensure right-handedness
+-    rot_w2b.transposeInPlace(); // For the matrix to be body to world, the vector is tranposed 
+-    
+-    double cloud_size = local_filtered->size();
+-    variance = pca.getEigenValues().cast<double>()/(cloud_size - 1);
+-    variance.cwiseAbs();
++    computePcaFrame(local_filtered_ptr, rot_w2b, variance);
+   }
+   else if (type_ == AdaptiveObbType::kMvbb) {
+     // Minimum volume bounding box, any orientation
+diff --git a/adaptive_obb_ros/adaptive_obb/test/test_adaptive_obb.cpp b/adaptive_obb_ros/adaptive_obb/test/test_adaptive_obb.cpp
+new file mode 100644
+index 0000000..e1b2aa4
+--- /dev/null
++++ b/adaptive_obb_ros/adaptive_obb/test/test_adaptive_obb.cpp
+@@ -0,0 +1,152 @@
++// The adaptive bounding box with too few local surface points. pcl::PCA throws for fewer than 3 points; before the
++// guard this exception left constructBoundingBox and failed the whole gbplanner_ros service call (seen when the robot
++// centre sits in an occupied voxel: every ray of getLocalPointcloud stops in it, the voxel filter leaves 1-2 points).
++#include "adaptive_obb/adaptive_obb.h"
++
++#include <gtest/gtest.h>
++#include <pcl/common/centroid.h>
++#include <pcl/common/pca.h>
++#include <pcl/exceptions.h>
++#include <pcl/filters/voxel_grid.h>
++
++namespace {
++
++using Cloud = pcl::PointCloud<pcl::PointXYZI>;
++
++Cloud::Ptr makeCloud(const std::vector<Eigen::Vector3f>& pts) {
++  Cloud::Ptr c(new Cloud());
++  for (const auto& p : pts) {
++    pcl::PointXYZI q;
++    q.x = p.x(); q.y = p.y(); q.z = p.z(); q.intensity = 250;
++    c->push_back(q);
++  }
++  return c;
++}
++
++Cloud::Ptr voxelFilter(const Cloud::Ptr& in, float leaf) {
++  Cloud::Ptr out(new Cloud());
++  pcl::VoxelGrid<pcl::PointXYZI> f;
++  f.setInputCloud(in);
++  f.setLeafSize(leaf, leaf, leaf);
++  f.filter(*out);
++  return out;
++}
++
++// ~AdaptiveObb is declared but not defined upstream: keep the object on the heap (never deleted in a test).
++AdaptiveObb* makeObb(AdaptiveObbType type) {
++  auto* obb = new AdaptiveObb(nullptr);
++  obb->setParamsForTest(type, 35.0, 10.0);
++  return obb;
++}
++
++bool allFinite(const Eigen::Vector3d& v) { return v.allFinite(); }
++
++}  // namespace
++
++// Reproduction of the original failure: pcl::PCA itself throws below 3 points.
++TEST(AdaptiveObb, PclPcaThrowsBelowThreePoints) {
++  for (int n = 0; n < 3; ++n) {
++    std::vector<Eigen::Vector3f> pts;
++    for (int i = 0; i < n; ++i) pts.emplace_back(float(i), 0.f, 0.f);
++    pcl::PCA<pcl::PointXYZI> pca;
++    pca.setInputCloud(makeCloud(pts));
++    EXPECT_THROW(pca.getEigenVectors(), pcl::InitFailedException) << n << " point(s)";
++  }
++}
++
++TEST(AdaptiveObb, ComputePcaFrameRejectsBelowThreePoints) {
++  for (int n = 0; n < 3; ++n) {
++    std::vector<Eigen::Vector3f> pts;
++    for (int i = 0; i < n; ++i) pts.emplace_back(float(i), 0.5f * i, 0.f);
++    Eigen::Matrix3d rot = Eigen::Matrix3d::Constant(7.0);
++    Eigen::Vector3d var = Eigen::Vector3d::Constant(7.0);
++    bool ok = true;
++    EXPECT_NO_THROW(ok = AdaptiveObb::computePcaFrame(makeCloud(pts), rot, var)) << n << " point(s)";
++    EXPECT_FALSE(ok);
++    EXPECT_TRUE(rot.isApprox(Eigen::Matrix3d::Constant(7.0)));  // untouched
++    EXPECT_TRUE(var.isApprox(Eigen::Vector3d::Constant(7.0)));
++  }
++  Eigen::Matrix3d rot;
++  Eigen::Vector3d var;
++  EXPECT_FALSE(AdaptiveObb::computePcaFrame(Cloud::Ptr(), rot, var));  // null cloud
++}
++
++// With 0, 1 or 2 points (also: thousands of rays all ending in the same voxel), every box type keeps the caller's
++// box, unrotated, with finite sampler parameters, and does not throw.
++TEST(AdaptiveObb, FewPointsKeepTheConfiguredBox) {
++  const Eigen::Vector3d pos(1.5, 33.4, 0.07);
++  const Eigen::Vector3d box_min(-10.0, -10.0, -1.0), box_max(10.0, 10.0, 2.0);
++  std::vector<std::vector<Eigen::Vector3f>> cases = {
++      {}, {{1.5f, 33.4f, 0.f}}, {{1.5f, 33.4f, 0.f}, {2.6f, 33.4f, 0.f}}};
++  // 72 x 36 rays of getLocalPointcloud, all stopping in the robot's own (occupied) voxel
++  cases.push_back(std::vector<Eigen::Vector3f>(72 * 36, Eigen::Vector3f(1.5f, 33.4f, 0.1f)));
++  for (AdaptiveObbType type : {kPca, kAabb, kMvbb}) {
++    AdaptiveObb* obb = makeObb(type);
++    for (const auto& pts : cases) {
++      Cloud::Ptr raw = makeCloud(pts);
++      Cloud::Ptr filtered = voxelFilter(raw, 1.0f);
++      ASSERT_LT(filtered->size(), 3u);
++      Eigen::Vector3d min_val = box_min, max_val = box_max, rotations, mean_val, std_val;
++      rotations.setConstant(9.0);
++      EXPECT_NO_THROW(obb->constructBoundingBoxFromCloud(pos, raw, filtered, min_val, max_val, rotations, mean_val,
++                                                          std_val))
++          << "type " << type << ", " << pts.size() << " raw point(s)";
++      EXPECT_TRUE(min_val.isApprox(box_min));
++      EXPECT_TRUE(max_val.isApprox(box_max));
++      EXPECT_TRUE(rotations.isZero());
++      EXPECT_TRUE(mean_val.isZero());
++      EXPECT_TRUE(allFinite(std_val));
++      EXPECT_TRUE((std_val.array() > 0.0).all());
++    }
++  }
++}
++
++// With >= 3 points the PCA box is the one of the unguarded code (same frame, variance and bounds).
++TEST(AdaptiveObb, ThreeOrMorePointsUnchanged) {
++  const Eigen::Vector3d pos(0.0, 0.0, 0.0);
++  std::vector<Eigen::Vector3f> pts;
++  for (int i = 0; i < 20; ++i)
++    for (int j = 0; j < 6; ++j) pts.emplace_back(0.5f * i + 0.1f * j, 0.3f * j, 0.05f * (i % 3));
++  for (std::size_t n : {std::size_t{3}, pts.size()}) {
++    Cloud::Ptr cloud = makeCloud(std::vector<Eigen::Vector3f>(pts.begin(), pts.begin() + n));
++    if (n == 3) cloud = makeCloud({{0.f, 0.f, 0.f}, {2.f, 0.f, 0.f}, {0.f, 1.f, 0.3f}});
++
++    // the unguarded upstream code, inline
++    pcl::PCA<pcl::PointXYZI> pca;
++    pca.setInputCloud(cloud);
++    Eigen::Matrix3d rot_ref = pca.getEigenVectors().cast<double>();
++    rot_ref = rot_ref / rot_ref.determinant();
++    rot_ref.transposeInPlace();
++    Eigen::Vector3d var_ref = pca.getEigenValues().cast<double>() / (double(cloud->size()) - 1);
++    if (std::abs(rot_ref(2, 0)) > 0.8) {
++      Eigen::Matrix3d swap;
++      swap << 0, 1, 0, 0, 0, 1, 1, 0, 0;
++      rot_ref = swap * rot_ref;
++      var_ref = swap * var_ref;
++    }
++    Eigen::Vector4f c4;
++    pcl::compute3DCentroid(*cloud, c4);
++    const Eigen::Vector3d offset = rot_ref * (c4.head(3).cast<double>() - pos);
++    const Eigen::Vector3d sigma = var_ref.cwiseSqrt();
++    const Eigen::Vector3d min_ref = offset - sigma / sigma.maxCoeff() * 35.0 / 2;
++    const Eigen::Vector3d max_ref = offset + sigma / sigma.maxCoeff() * 35.0 / 2;
++    const Eigen::Vector3d rot_angles_ref = rot_ref.eulerAngles(2, 1, 0);
++
++    Eigen::Matrix3d rot;
++    Eigen::Vector3d var;
++    ASSERT_TRUE(AdaptiveObb::computePcaFrame(cloud, rot, var));
++
++    AdaptiveObb* obb = makeObb(kPca);
++    Eigen::Vector3d min_val = Eigen::Vector3d::Constant(-1), max_val = Eigen::Vector3d::Constant(1), rotations,
++                    mean_val, std_val;
++    obb->constructBoundingBoxFromCloud(pos, cloud, cloud, min_val, max_val, rotations, mean_val, std_val);
++    EXPECT_TRUE(min_val.isApprox(min_ref, 1e-9)) << n << ": " << min_val.transpose() << " vs " << min_ref.transpose();
++    EXPECT_TRUE(max_val.isApprox(max_ref, 1e-9)) << n;
++    EXPECT_TRUE(rotations.isApprox(rot_angles_ref, 1e-9)) << n;
++  }
++}
++
++int main(int argc, char** argv) {
++  testing::InitGoogleTest(&argc, argv);
++  return RUN_ALL_TESTS();
++}
