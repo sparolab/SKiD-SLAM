@@ -7,8 +7,10 @@
 //   - payloads are rclcpp::SerializedMessage (generic subscription/publisher) instead of topic_tools::ShapeShifter.
 //     A ROS 2 subscription needs the message type, so an outbox topic is subscribed once a publisher of it shows up
 //     in the graph (checked every discovery_period_s); the type is the publisher's.
-//   - bytes in link_log.csv are the CDR size of the message as received (the serialized buffer, padded to 4 bytes;
-//     ROS 1: the ROS 1 wire size).
+//   - bytes in link_log.csv (and link_drops.csv) are the ROS 2 serialized (CDR) size of the message as received (the
+//     serialized buffer, padded to 4 bytes); ROS 1 logs its own wire size. The two are NOT comparable between a ROS 1
+//     and a ROS 2 run, so both files start with one comment line that says so (kBytesNote; '#', before the CSV
+//     header). Read them with csv.DictReader(l for l in f if not l.startswith('#')) or pandas comment='#'.
 //   - latch = transient_local durability with depth queue_size (ROS 1 latching keeps only the last message).
 //   - rssi positions: a tf2_msgs/TFMessage of model poses (child_frame_id = model name, transform = pose in world)
 //     on model_poses_topic, instead of /gazebo/model_states (Gazebo Classic does not exist on Jazzy). The RF sim
@@ -52,6 +54,11 @@ namespace {
 
 using rclcpp::SerializedMessage;
 
+// The first line of link_log.csv and link_drops.csv (ROS 2 only): what the bytes column measures
+constexpr const char* kBytesNote =
+    "# skid_link_relay (ROS 2): bytes = ROS 2 serialized (CDR) size of each message as received; "
+    "not comparable with the bytes of a ROS 1 run (ROS 1 wire size)\n";
+
 std::string siblingPath(const std::string& path, const std::string& name)
 {
     const auto slash = path.rfind('/');
@@ -79,6 +86,7 @@ public:
         csv_.open(path, std::ios::out | std::ios::trunc);
         if (!csv_)
             throw std::runtime_error("cannot open link_log " + path);
+        csv_ << kBytesNote;  // before Relay's CSV header
         skid_slam::link::LinkConfig cfg;
         cfg.mode = mode;
         skid_slam::link::PositionFn position;
@@ -94,6 +102,7 @@ public:
             state_.open(state_path, std::ios::out | std::ios::trunc);
             if (!drops_ || !state_)
                 throw std::runtime_error("cannot open " + drops_path + " or " + state_path);
+            drops_ << kBytesNote;  // before Relay's CSV header (setDropLog below)
             poses_topic = declare_parameter<std::string>("model_poses_topic", "/skid/model_poses");
             poses_sub_ = create_subscription<tf2_msgs::msg::TFMessage>(
                 poses_topic, rclcpp::QoS(1), [this](tf2_msgs::msg::TFMessage::ConstSharedPtr m) { onPoses(*m); });

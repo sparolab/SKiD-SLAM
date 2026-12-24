@@ -1,7 +1,8 @@
 """Three fake robots publish keyframes (broadcast) and scan requests to r2 (directed) through the relay node.
 
 ROS 2 twin of the ROS 1 rostest test/relay.test + test_relay.py: the fan-out, that no other topic is forwarded, and
-link_log.csv. Bytes are the received CDR size of std_msgs/String here (padded to 4 bytes) (ROS 1: 4-byte length + characters).
+link_log.csv. Bytes are the received CDR size of std_msgs/String here (padded to 4 bytes) (ROS 1: 4-byte length + characters);
+the file's first line is a comment that says so.
 """
 import csv
 import itertools
@@ -104,7 +105,12 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(link_topics, set(expected))
 
         with open(LINK_LOG) as f:
-            rows = list(csv.DictReader(f))
+            lines = f.read().splitlines(True)
+        # the first line says what the bytes are (ROS 2 serialized size, not comparable with ROS 1), then the CSV
+        self.assertTrue(lines[0].startswith('# skid_link_relay (ROS 2): bytes = ROS 2 serialized (CDR) size'), lines[0])
+        self.assertIn('not comparable with the bytes of a ROS 1 run', lines[0])
+        self.assertEqual(sum(1 for line in lines if line.startswith('#')), 1)
+        rows = list(csv.DictReader(line for line in lines if not line.startswith('#')))
         self.assertEqual(len(rows), 3 * 2 * N + 2 * N)
         self.assertEqual(list(rows[0].keys()), ['t', 'src', 'dst', 'name', 'bytes', 'delivered'])
         self.assertTrue(all(r['delivered'] == '1' for r in rows))
