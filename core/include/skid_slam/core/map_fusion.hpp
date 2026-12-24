@@ -129,6 +129,10 @@ struct MapFusionConfig
     bool use_pcm = true;
     int pcm_start_threshold = 2;
     float pcm_threshold = 5.0;
+    // > 0: two loops are consistent only if, besides pcm_threshold, the rotation of their residual is below this
+    // (degrees). pcm_threshold mixes rad and m in one norm, so 5.0 bounds the metres but hardly the rotation (1 rad
+    // counts as 1 m). 0 = off, the residual norm alone.
+    double pcm_max_rotation_deg = 0.0;
 };
 
 enum class MatchingPolicy

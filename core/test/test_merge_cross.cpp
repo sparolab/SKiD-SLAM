@@ -16,13 +16,14 @@ protected:
     std::unique_ptr<RobotMerge> robot;
     std::uint64_t next = 0;
 
-    void SetUp() override
+    void SetUp() override { start(MergeOptions()); }
+    void start(MergeOptions o)
     {
+        TearDown();
         char path[] = "/tmp/skid-merge-cross-XXXXXX";
         const auto p = mkdtemp(path);
         ASSERT_NE(p, nullptr);
         dir = p;
-        MergeOptions o;
         o.out_dir = dir;
         o.full = true;
         o.meet_register = true;
@@ -39,11 +40,13 @@ protected:
     {
         robot.reset();
         if (!dir.empty()) std::filesystem::remove_all(dir);  // only this fixture's mkdtemp directory
+        dir.clear();
     }
     static std::string cross(int id, const std::string& stage, const std::string& source = "region",
-                             const std::string& target_robot = "robot1", double x = 0)
+                             const std::string& target_robot = "robot1", double x = 0, double yaw_deg = 0)
     {
         Eigen::Matrix4d T = Eigen::Matrix4d::Identity(), X = T;
+        T.topLeftCorner<3, 3>() = Eigen::AngleAxisd(yaw_deg * M_PI / 180, Eigen::Vector3d::UnitZ()).matrix();
         T(0, 3) = x;
         X(0, 3) = 10.0 * id;
         Json::Value e;
@@ -166,5 +169,32 @@ TEST_F(MergeCross, ProximityMeetingCountsOnlyUsedCrosses)
            + cross(1, "after_join", "meet_proximity") + verdict(1, true) + json(done) + "\n");
     ASSERT_TRUE(report.isMember("crosses"));
     EXPECT_EQ(report["crosses"].asInt(), 1);
+}
+
+// Two registrations at the same keyframe position whose rotations differ: 10 deg = 0.17 rad, far inside the mixed limit
+// of 5.0, so only the rotation limit tells them apart.
+TEST_F(MergeCross, RotationLimitSplitsAPairTheMixedLimitAccepts)
+{
+    for (const double limit : {0.0, 3.3}) {
+        MergeOptions o;
+        o.pcm_max_rotation_deg = limit;
+        start(o);
+        next = 0;
+        answer(cross(0, "before_join"));
+        answer(cross(0, "before_join", "region", "robot1", 0, 10));
+        const auto log = events("pcm");
+        ASSERT_EQ(log.size(), 2u) << "limit " << limit;
+        EXPECT_EQ(log[1]["accepted"].size(), limit > 0 ? 1u : 2u) << "limit " << limit;
+    }
+}
+
+TEST_F(MergeCross, RotationLimitKeepsAPairWithinIt)
+{
+    EXPECT_DOUBLE_EQ(MergeOptions().pcm_max_rotation_deg, 3.3);
+    answer(cross(0, "before_join"));
+    answer(cross(0, "before_join", "region", "robot1", 0, 3.2));
+    const auto log = events("pcm");
+    ASSERT_EQ(log.size(), 2u);
+    EXPECT_EQ(log[1]["accepted"].size(), 2u);
 }
 }  // namespace

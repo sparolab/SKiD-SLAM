@@ -105,6 +105,7 @@ struct MapFusion::Impl
     bool _use_pcm;
     int _pcm_start_threshold;
     float _pcm_thres;
+    double _pcm_max_rotation_rad;  // 0 = off
     std::string _pcm_matrix_dir;
     std::string _pcm_matrix_file;
 
@@ -174,6 +175,7 @@ struct MapFusion::Impl
         _use_pcm = cfg.use_pcm;
         _pcm_start_threshold = cfg.pcm_start_threshold;
         _pcm_thres = cfg.pcm_threshold;
+        _pcm_max_rotation_rad = cfg.pcm_max_rotation_deg * M_PI / 180.0;
         _pcm_matrix_dir = cfg.pcm_matrix_dir;
         // one file per MapFusion instance (process id + instance number): two instances with the same robot id,
         // in one process or in several sharing pcm_matrix_dir, must not overwrite each other's graph. Removed in
@@ -760,18 +762,20 @@ struct MapFusion::Impl
                 std::tie(id_0, id_1, z_ai_bl) = loop_queue_this[j];
                 gtsam::Pose3 t_ai = toPose3(_bin_with_id.at(id_0).pose);
                 gtsam::Pose3 t_bl = toPose3(_bin_with_id.at(id_1).pose);
-                float resi = residualPCM(z_aj_bk, z_ai_bl, t_ai.between(t_aj), t_bk.between(t_bl), 1);
-                PCMMat(i, j) = resi < _pcm_thres ? 1 : 0;
+                double rotation = 0;
+                float resi = residualPCM(z_aj_bk, z_ai_bl, t_ai.between(t_aj), t_bk.between(t_bl), 1, rotation);
+                PCMMat(i, j) = resi < _pcm_thres && (_pcm_max_rotation_rad <= 0 || rotation < _pcm_max_rotation_rad);
             }
         }
         return PCMMat;
     }
 
     float residualPCM(const gtsam::Pose3& inter_jk, const gtsam::Pose3& inter_il,
-                      const gtsam::Pose3& inner_ij, const gtsam::Pose3& inner_kl, float intensity)
+                      const gtsam::Pose3& inner_ij, const gtsam::Pose3& inner_kl, float intensity, double& rotation)
     {
         gtsam::Pose3 res_pose = inner_ij * inter_jk * inner_kl * inter_il.inverse();
         gtsam::Vector6 res_vec = gtsam::Pose3::Logmap(res_pose);
+        rotation = res_vec.head<3>().norm();  // angle, rad
 
         Eigen::Matrix<double, 6, 1> v;
         v.setConstant(intensity);

@@ -22,6 +22,10 @@
   two of them that agreed with each other could move a robot's frame by tens of metres. In six logged
   runs the check rejected 7 such registrations, all wrong by 215-223 m at the keyframe, and no correct one. A
   registration made before the join has no verdict when it is used; there PCM alone decides, as before.
+- Before two robots are joined, two wrong registrations that agree with each other pass PCM and give a wrong first
+  frame. The rotation limit of PCM (3.3 deg, `pcm_max_rotation_deg` in `skid_merge.launch`) splits a right and a wrong
+  registration that differ in rotation; it does not stop wrong ones that agree. Waiting for Commerge++'s join verdict
+  would stop them, but in one of 15 recorded runs the whole team would then not have joined, so it is not done.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
 - One ANYmal C per run (tbai), and `campus` is the only scene.
 - Exploration is ROS 1 only.
