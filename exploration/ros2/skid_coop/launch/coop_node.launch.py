@@ -1,8 +1,7 @@
 """coop_node for one robot (ROS 2): the coop_node block of skid_exploration's skid_robot.launch (ROS 1).
 
 The parameters come from the same SKID_* variables with the same defaults, so a profile (configs/*.env) gives the
-same node in ROS 1 and ROS 2. One exception: SKID_COOP_KEEP_MATE_MAP is on unless set to off (the node adds up the
-teammates' team_known messages; off = the ROS 1 node of 6b88be5..388f144, for replays of runs recorded with it).
+same node in ROS 1 and ROS 2. The teammates' team_known messages always add up, as in ROS 1 (no variable).
 Started only when SKID_COOP_CBBA=on and SKID_GB_COOP=on, as in ROS 1 (start=true overrides).
 """
 import os
@@ -53,7 +52,6 @@ def coop_params(robot, index, mates, platform, log_dir, config_dir):
         'meet_mate_proximity_m': float(_env('SKID_MEET_MATE_PROXIMITY_M', '0')),
         'free_explore_s': float(_env('SKID_COOP_FREE_EXPLORE_S', '0')),
         'meet_near': _on('SKID_MEET_NEAR'),
-        'keep_mate_map': _env('SKID_COOP_KEEP_MATE_MAP', 'on') != 'off',
     }
     # set only when on, as in ROS 1 (the node's default otherwise)
     for env, name in (('SKID_COOP_FIRST_AUCTION_WHOLE_TEAM', 'first_auction_whole_team'),

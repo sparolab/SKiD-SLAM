@@ -86,8 +86,8 @@ class Ros1Adapter(object):
         argv = [self.exe, '__name:=coop_node', '__ns:=/' + robot, '_config_dir:=' + self.config_dir,
                 '_log_dir:=' + log_dir]
         for k, v in params.items():
-            if k == 'keep_mate_map':
-                continue  # not a parameter of the ROS 1 node of 388f144
+            if k == 'test_replace_mate_map':
+                continue  # the ROS 2 node's test-only switch: the ROS 1 node of 388f144 always replaces
             if isinstance(v, bool):
                 v = 'true' if v else 'false'
             argv.append('_%s:=%s' % (k, v))

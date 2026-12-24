@@ -22,7 +22,7 @@ when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=tr
 
 | ROS 1 | ROS 2 | Why |
 | --- | --- | --- |
-| `gbplanner/coop/team_known`: each message replaced the teammate's cells (6b88be5..388f144) | The messages add up (`keep_mate_map`, default true; `SKID_COOP_KEEP_MATE_MAP=off` gives the old behaviour) | The sender (`coop_view.py`) sends the backlog at the join, then only the cells that became known since; replacing kept only the last increment. `keep_mate_map:=false` exists to replay runs recorded with the old node. |
+| `gbplanner/coop/team_known`: each message replaced the teammate's cells (6b88be5..388f144); since "Region agreement: always keep the teammates' whole announced map, no switch" the messages add up, no switch | The messages always add up; no parameter, launch argument or `SKID_*` variable | Same as ROS 1 now. The sender (`coop_view.py`) sends the backlog at the join, then only the cells that became known since; replacing kept only the last increment. |
 | Latched topics | `transient_local`, depth as the ROS 1 queue size | ROS 2 equivalent of latching |
 | `ros::Timer` on ROS time | `rclcpp::create_timer` on the node clock | Same simulated-time behaviour with `use_sim_time` |
 | `AsyncSpinner(2)` | `MultiThreadedExecutor` with two threads and one reentrant callback group | Same concurrency; the node's mutex guards the state as before |
@@ -31,13 +31,17 @@ when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=tr
 | coop_view: `rospy.Timer(0.5)`, `rospy.get_time()`, `Time.from_sec` / `to_sec` | `create_timer(0.5)` on the node clock; the same second arithmetic as rospy | Same stamps in the logs and messages |
 | `ROS_WARN_THROTTLE(5, ...)` | `RCLCPP_WARN_THROTTLE(..., 5000, ...)` on the node clock | ROS 2 logging |
 
+The node has one TEST ONLY parameter, `test_replace_mate_map` (default false, set by no launch file or profile, a
+warning at start when set, not in the start line): each team_known message replaces the teammate's cells, as the ROS 1
+node of 6b88be5..388f144 did. It exists only for the A/B replay against that node (`drive_ros2.py --replace`).
+
 Everything else (parameters, topics, the JSON events and `coop_cbba_<robot>.jsonl`) is the same.
 
 ## Checks
 
 - `colcon test --packages-select skid_coop` runs SKiD core's coop gtests (`skid_coop_tests`, built with
-  `-DSKID_COOP_BUILD_TESTS=ON`) and `test/test_coop_node_launch.py`. The launch test starts two nodes, one with the
-  default and one with `keep_mate_map:=false`, and gives each a join, then two team_known messages of 100 and 50
+  `-DSKID_COOP_BUILD_TESTS=ON`) and `test/test_coop_node_launch.py`. The launch test starts two nodes, one as in a run
+  and one with the test-only `test_replace_mate_map:=true`, and gives each a join, then two team_known messages of 100 and 50
   cells. The node holds 100 then 150 cells with the default, and 100 then 50 with `false`. Both start the meeting's
   auction after `fusion_wait_s`, and the state line comes once a second of simulated time.
 - `test/test_coop_view_launch.py`: coop_view on a scripted merge and link. It checks the latched join flags, the
@@ -57,7 +61,7 @@ Everything else (parameters, topics, the JSON events and `coop_cbba_<robot>.json
 ```bash
 # ROS 1 (Noetic, roscore with /use_sim_time true), the ROS 1 coop_node built from the ROS 1 package
 python3 drive_ros1.py <run folder> 400 560 out_ros1 --coop-node <devel>/lib/skid_coop/coop_node
-# ROS 2: --replace = keep_mate_map:=false (the ROS 1 behaviour); without it, the messages add up
+# ROS 2: --replace = the test-only test_replace_mate_map:=true (the ROS 1 node of 388f144); without it, the messages add up
 python3 drive_ros2.py <run folder> 400 560 out_ros2_replace --replace
 python3 drive_ros2.py <run folder> 400 560 out_ros2_add
 python3 compare.py out_ros1 out_ros2_replace

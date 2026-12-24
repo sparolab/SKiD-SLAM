@@ -1,7 +1,8 @@
-"""coop_node (ROS 2) on a scripted input: a teammate's team_known messages add up (keep_mate_map, the default) or each
-replaces the ones before (keep_mate_map:=false, the ROS 1 node of 388f144).
+"""coop_node (ROS 2) on a scripted input: a teammate's team_known messages add up (the node's only run behaviour) or,
+with the TEST ONLY test_replace_mate_map:=true, each replaces the ones before (the ROS 1 node of 388f144).
 
-Two nodes, /robot1 (default) and /robot3 (keep_mate_map:=false), each with the teammate robot2, on simulated time.
+Two nodes, /robot1 (as in a run) and /robot3 (test_replace_mate_map:=true), each with the teammate robot2, on
+simulated time. The launch file has no switch for it (checked below).
 The merge reports the join (fusion_complete), so with release_on_arrival the meeting's auction waits for a moved pose
 graph or fusion_wait_s (30 s); meanwhile every team_known message is logged (fusion_team_known, with the cells the node
 holds of the teammate). Then the 30 s pass and the auction starts (fusion_wait_timeout, a round).
@@ -44,7 +45,7 @@ def node(robot, extra):
 def generate_test_description():
     return launch.LaunchDescription([
         node('robot1', {}),
-        node('robot3', {'keep_mate_map': False}),
+        node('robot3', {'test_replace_mate_map': True}),
         launch_testing.actions.ReadyToTest()]), {}
 
 
@@ -155,11 +156,13 @@ class CoopNodeTest(unittest.TestCase):
         step(1.0, known(50, 200.0))  # the next 2 s of the teammate's map
         step(35.0)                   # past fusion_wait_s: the meeting's auction
 
-        for r, want, keep in (('robot1', [100, 150], True), ('robot3', [100, 50], False)):
+        for r, want in (('robot1', [100, 150]), ('robot3', [100, 50])):
             ev = events(r)
             start = [e for e in ev if e['event'] == 'start']
             self.assertEqual(len(start), 1, r)
-            self.assertEqual(start[0]['data'].get('keep_mate_map', False), keep, r)
+            # no switch in the start line (as the ROS 1 node), whatever the test-only parameter
+            self.assertNotIn('keep_mate_map', start[0]['data'], r)
+            self.assertNotIn('test_replace_mate_map', start[0]['data'], r)
             self.assertEqual(start[0]['data']['release_on_arrival'], True, r)
             got = [e['data']['cells'] for e in ev if e['event'] == 'fusion_team_known']
             self.assertEqual(got, want, (r, [e['event'] for e in ev if e['event'] != 'state']))
@@ -176,6 +179,30 @@ class CoopNodeTest(unittest.TestCase):
             gaps = sorted(round(b - a, 3) for a, b in zip(states, states[1:]))
             self.assertEqual(gaps[len(gaps) // 2], 1.0, (r, gaps))
             self.assertTrue(all(0.8 <= g <= 2.0 for g in gaps), (r, gaps))
+
+
+class LaunchHasNoSwitch(unittest.TestCase):
+    def test_no_mate_map_switch(self):
+        """coop_node.launch.py sets neither the test-only parameter nor the old switch, whatever the environment."""
+        import importlib.util
+        from ament_index_python.packages import get_package_share_directory
+        path = os.path.join(get_package_share_directory('skid_coop'), 'launch', 'coop_node.launch.py')
+        spec = importlib.util.spec_from_file_location('coop_node_launch', path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        old = os.environ.get('SKID_COOP_KEEP_MATE_MAP')
+        try:
+            for value in (None, 'off', 'on'):
+                if value is None:
+                    os.environ.pop('SKID_COOP_KEEP_MATE_MAP', None)
+                else:
+                    os.environ['SKID_COOP_KEEP_MATE_MAP'] = value
+                p = mod.coop_params('robot1', '1', 'robot2', 'scout', '', CONFIG)
+                self.assertNotIn('keep_mate_map', p, value)
+                self.assertNotIn('test_replace_mate_map', p, value)
+        finally:
+            if old is not None:
+                os.environ['SKID_COOP_KEEP_MATE_MAP'] = old
 
 
 @launch_testing.post_shutdown_test()

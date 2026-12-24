@@ -1,11 +1,14 @@
 // Region agreement after the merge, one robot (SKID_COOP_CBBA=on; part C of the cooperative exploration, DESIGN.md).
-// ROS 2 twin of exploration/envs/common/ros1/skid_coop/src/coop_node.cpp: the same parameters, topics, events and log,
-// and one change of behaviour, ~keep_mate_map (below). What else differs from ROS 1 is ROS itself: latched topics are
-// transient_local, the queue sizes are QoS depths, the timer runs on the node clock (use_sim_time), and two threads
-// serve the callbacks as the ROS 1 AsyncSpinner(2) did (one reentrant callback group; mu_ guards the state as before).
-// ~keep_mate_map (SKID_COOP_KEEP_MATE_MAP; default TRUE here): gbplanner/coop/team_known carries the cells that became
-// known since the teammate's last message, and the node adds them up. false = the ROS 1 node of 6b88be5..388f144, which
-// replaced a teammate's cells with each message; kept only to replay runs recorded with that node.
+// ROS 2 twin of exploration/envs/common/ros1/skid_coop/src/coop_node.cpp: the same parameters, topics, events and log.
+// What differs from ROS 1 is ROS itself: latched topics are transient_local, the queue sizes are QoS depths, the timer
+// runs on the node clock (use_sim_time), and two threads serve the callbacks as the ROS 1 AsyncSpinner(2) did (one
+// reentrant callback group; mu_ guards the state as before).
+// gbplanner/coop/team_known carries the cells that became known since the teammate's last message, and the node always
+// adds them up, as the ROS 1 node does since "Region agreement: always keep the teammates' whole announced map, no
+// switch" (no SKID_* variable, no launch argument).
+// TEST ONLY: ~test_replace_mate_map (default false; not set by any launch file or profile) makes each message replace
+// the teammate's cells, as the ROS 1 node of 6b88be5..388f144 did. It exists only so that the A/B replay
+// (test/replay/drive_ros2.py --replace) can be compared line for line with that ROS 1 node; never use it in a run.
 //
 // A thin wrapper of SKiD core's coop library (core/include/skid_slam/coop): the terrain layer (terrain.hpp),
 // the regions and bids (regions.hpp), the agreement (cbba.hpp) and who steers (steer.hpp). The planner only obeys
@@ -215,7 +218,8 @@ public:
         P_.target_spacing = param("target_spacing", false);  // SKID_COOP_TARGET_SPACING
         P_.heard_only = param("heard_only", false);          // SKID_COOP_HEARD_ONLY
         P_.consumed_seen = param("consumed_seen", false);    // SKID_COOP_CONSUMED_SEEN
-        keep_mate_map_ = param("keep_mate_map", true);       // SKID_COOP_KEEP_MATE_MAP (onTeamKnown; see the head)
+        // TEST ONLY (see the head): the ROS 1 node of 6b88be5..388f144's team_known, for the A/B replay
+        test_replace_mate_map_ = testOnlyFlag("test_replace_mate_map");
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
         P_.unreachable_giveback = param("unreachable_giveback", false);
@@ -403,7 +407,6 @@ public:
                          (P_.target_spacing ? ",\"target_spacing\":true" : "") +
                          (P_.heard_only ? ",\"heard_only\":true" : "") +
                          (P_.consumed_seen ? ",\"consumed_seen\":true" : "") +
-                         (keep_mate_map_ ? ",\"keep_mate_map\":true" : "") +
                          ",\"unreachable_giveback\":" + (P_.unreachable_giveback ? "true" : "false") +
                          ",\"unreachable_k\":" + std::to_string(P_.unreachable_k) + ",\"unreachable_no_path_s\":" +
                          num(P_.unreachable_no_path_s) + ",\"unreachable_margin_m\":" + num(P_.unreachable_margin_m) +
@@ -476,12 +479,10 @@ private:
         cellsOf(*m, fresh);
         if (fresh.empty()) return;
         // team_known carries the cells that became known since the teammate's last message (Rrg::coopKnownCallback adds
-        // them up). SKID_COOP_KEEP_MATE_MAP (default on here): so does this node. Off: each message replaces the ones
-        // before (the ROS 1 node of 6b88be5..388f144), and the regions, ways and seen volumes are computed with only the
-        // last 2 s of the teammate's map.
+        // them up), so this node adds them up too: the regions, the ways and the seen volumes need the whole map.
         auto& cells = mate_cells_[robotOfFrame(m->header.frame_id)];
-        if (keep_mate_map_) cells.insert(cells.end(), fresh.begin(), fresh.end());
-        else cells = std::move(fresh);
+        if (test_replace_mate_map_) cells = std::move(fresh);  // TEST ONLY: the ROS 1 node of 6b88be5..388f144
+        else cells.insert(cells.end(), fresh.begin(), fresh.end());
         ++team_known_serial_;
         if (fusion_round_pending_) {
             std::ostringstream z;
@@ -1367,6 +1368,16 @@ private:
         }
     }
     std::string param(const std::string& name, const char* def) { return param<std::string>(name, std::string(def)); }
+    // A test-only switch: described as such in the parameter list, warned about when set, never in the start line
+    // (the start line stays equal to the ROS 1 node's)
+    bool testOnlyFlag(const std::string& name)
+    {
+        rcl_interfaces::msg::ParameterDescriptor d;
+        d.description = "TEST ONLY (A/B replay against an old ROS 1 node); not a run option";
+        const bool on = declare_parameter<bool>(name, false, d);
+        if (on) RCLCPP_WARN(get_logger(), "coop_node: TEST ONLY parameter %s is set; not for runs", name.c_str());
+        return on;
+    }
     template <class M, class F>
     void sub(const std::string& topic, int depth, F&& f)
     {
@@ -1424,7 +1435,7 @@ private:
     // teammates
     std::map<std::string, Eigen::Matrix4d> T_own_mate_;
     std::map<std::string, std::vector<KnownCell>> mate_cells_;
-    bool keep_mate_map_ = true;  // SKID_COOP_KEEP_MATE_MAP
+    bool test_replace_mate_map_ = false;  // TEST ONLY (A/B replay against the ROS 1 node of 6b88be5..388f144)
     std::map<std::string, TerrainCells> mate_layer_;
     std::map<std::string, Body> mate_body_;
     std::map<std::string, Eigen::Vector3d> mate_pos_;

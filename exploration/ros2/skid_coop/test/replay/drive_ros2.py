@@ -2,8 +2,9 @@
 """coop_node A/B replay, ROS 2 side: the three ROS 2 coop_nodes on a stored run's timeline (replay_core.py).
 
   drive_ros2.py <run dir> <t0> <t1> <out dir> [--replace] [--config-dir DIR]
---replace: keep_mate_map:=false, the ROS 1 node's team_known (each message replaces the teammate's cells); without it
-the ROS 2 default (the messages add up). Writes <out dir>/coop_cbba_<robot>.jsonl and summary.json.
+--replace: the node's TEST ONLY test_replace_mate_map:=true, the team_known of the ROS 1 node of 6b88be5..388f144
+(each message replaces the teammate's cells), for a line-for-line comparison with it; without it the node's only run
+behaviour (the messages add up). Writes <out dir>/coop_cbba_<robot>.jsonl and summary.json.
 """
 import argparse
 import json
@@ -177,7 +178,7 @@ def main():
     a = ap.parse_args()
     adapter = Ros2Adapter(a.config_dir)
     try:
-        res = replay_core.run(adapter, a.run, a.t0, a.t1, a.out, {'keep_mate_map': not a.replace})
+        res = replay_core.run(adapter, a.run, a.t0, a.t1, a.out, {'test_replace_mate_map': True} if a.replace else {})
     finally:
         adapter.close()
     res.update(ros='ros2', replace=a.replace, run=os.path.basename(os.path.normpath(a.run)), t0=a.t0, t1=a.t1)

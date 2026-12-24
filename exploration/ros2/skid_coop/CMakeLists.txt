@@ -45,7 +45,8 @@ install(PROGRAMS scripts/coop_view.py scripts/teammate_crop.py scripts/map_dump.
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
-  # The node on a scripted input timeline: team_known adds up (keep_mate_map) or replaces (false), the start line,
+  # The node on a scripted input timeline: team_known adds up (or replaces, with the test-only
+  # test_replace_mate_map), the start line,
   # the fusion gate and the round it opens
   add_launch_test(test/test_coop_node_launch.py TIMEOUT 180)
   # coop_view on a scripted merge and link: join, backlog, increments, the teammate's pose, the outbox, the logs
