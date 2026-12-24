@@ -326,7 +326,7 @@ class GradientExplorationNode : public rclcpp::Node {
         if(!s.receiver_log) throw std::runtime_error("cannot open receiver log: "+path.string());
         subscribe<std_msgs::msg::Bool>("/"+id+"/rf_arrival_hold",1,[this,id](const std_msgs::msg::Bool::ConstSharedPtr& m) {
           if(touch_stage_enabled_ && m->data && robots_.at(id).origin_valid) endIndependent(robots_.at(id),"rf_hold",now());
-        });
+        },true);  // latched (the inlet's rf_arrival_hold)
       }
       param(id+".aerial_mode",s.aerial_mode,false);
       param(id+".pathFollower.sensorOffsetX",s.navigation_sensor_offset_x,0.0);
@@ -555,8 +555,12 @@ class GradientExplorationNode : public rclcpp::Node {
     emit("controller_started",contract);
   }
  private:
-  template<typename M,typename F> void subscribe(const std::string& topic,int queue,F f) {
-    subscriptions_.push_back(create_subscription<M>(topic,rclcpp::QoS(queue),
+  // latched: the topic's publisher is latched (transient_local); the subscription is too, so that it gets the last
+  // message when it starts after it, as a ROS 1 subscriber of a latched topic does (docs: exploration/ros2/QOS.md)
+  template<typename M,typename F> void subscribe(const std::string& topic,int queue,F f,bool latched=false) {
+    rclcpp::QoS qos(queue);
+    if(latched) qos.transient_local();
+    subscriptions_.push_back(create_subscription<M>(topic,qos,
       std::function<void(const typename M::ConstSharedPtr&)>(f)));
   }
   // ROS 1's ros::Time::now().toSec() (sec + 1e-9 nsec) on the node clock (sim time with use_sim_time).

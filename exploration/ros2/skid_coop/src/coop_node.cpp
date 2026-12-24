@@ -333,7 +333,7 @@ public:
             hold_seen_ = hold_seen_ || m->data;
             hold_ = m->data;
             coordinator_.proximity(m->data, "rssi_arrival");
-        });
+        }, true);  // latched (the inlet)
         // Natural meetings do not use a second planned meeting point. A new accepted
         // map relation below is the only trigger for the post-registration CBBA round.
         sub<skid_msgs::msg::CommergeMapMergeState>(r + "skid/map_merge/state", 5, [this](skid_msgs::msg::CommergeMapMergeState::ConstSharedPtr m) { onMergeState(m); });
@@ -344,11 +344,11 @@ public:
             post_join_guidance_seen_ = post_join_guidance_seen_ || m->data;
             post_join_guidance_ = m->data;
             coordinator_.proximity(m->data, "post_join_guidance");
-        });
+        }, true);  // latched (the inlet)
         sub<std_msgs::msg::Bool>(r + "rssi_guidance_active", 2, [this](const std_msgs::msg::Bool::ConstSharedPtr m) {
             std::lock_guard<std::mutex> lock(mu_);
             guidance_active_ = m->data;
-        });
+        }, true);  // latched (the inlet)
         sub<std_msgs::msg::String>(r + "rendezvous/wait_phase", 5, [this](const std_msgs::msg::String::ConstSharedPtr m) { wait_ = waitPhaseOf(m->data); });
         if (P_.unreachable_giveback) {
             sub<std_msgs::msg::String>(r + "planner_adapter/status", 20, [this](const std_msgs::msg::String::ConstSharedPtr m) {
@@ -1378,10 +1378,14 @@ private:
         if (on) RCLCPP_WARN(get_logger(), "coop_node: TEST ONLY parameter %s is set; not for runs", name.c_str());
         return on;
     }
+    // latched: the topic's publisher is latched (transient_local); so is the subscription, so that it gets the last
+    // message when it starts after it, as a ROS 1 subscriber of a latched topic does (exploration/ros2/QOS.md)
     template <class M, class F>
-    void sub(const std::string& topic, int depth, F&& f)
+    void sub(const std::string& topic, int depth, F&& f, bool latched = false)
     {
-        subs_.push_back(create_subscription<M>(topic, rclcpp::QoS(depth), std::forward<F>(f), sub_opts_));
+        rclcpp::QoS qos(depth);
+        if (latched) qos.transient_local();
+        subs_.push_back(create_subscription<M>(topic, qos, std::forward<F>(f), sub_opts_));
     }
 
     void event(const std::string& name, const std::string& body, bool publish = true)

@@ -23,7 +23,7 @@ when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=tr
 | ROS 1 | ROS 2 | Why |
 | --- | --- | --- |
 | `gbplanner/coop/team_known`: each message replaced the teammate's cells (6b88be5..388f144); since "Region agreement: always keep the teammates' whole announced map, no switch" the messages add up, no switch | The messages always add up; no parameter, launch argument or `SKID_*` variable | Same as ROS 1 now. The sender (`coop_view.py`) sends the backlog at the join, then only the cells that became known since; replacing kept only the last increment. |
-| Latched topics | `transient_local`, depth as the ROS 1 queue size | ROS 2 equivalent of latching |
+| Latched topics | `transient_local`, depth as the ROS 1 queue size; the subscriptions of latched topics (`rf_arrival_hold`, `rssi_post_join_guidance`, `rssi_guidance_active`) are `transient_local` too | ROS 2 equivalent of latching: only a `transient_local` subscription gets the last message when it starts later. All topics and their QoS: `exploration/ros2/QOS.md` |
 | `ros::Timer` on ROS time | `rclcpp::create_timer` on the node clock | Same simulated-time behaviour with `use_sim_time` |
 | `AsyncSpinner(2)` | `MultiThreadedExecutor` with two threads and one reentrant callback group | Same concurrency; the node's mutex guards the state as before |
 | `ros::Time::toSec()` | `sec + 1e-9 * nsec` of the same stamp | Keeps ROS 1's floating-point time, so time comparisons fall as in ROS 1 |
@@ -48,6 +48,8 @@ Everything else (parameters, topics, the JSON events and `coop_cbba_<robot>.json
   backlog sent at the join, the increments after it, the teammate's frame and pose in this robot's frame, the
   outbox, and the logs. The ROS 1 package's python tests (`test_coop_logic`, `test_release_trigger`,
   `test_teammate_crop`, `test_coop_recorded`) run in place; the recorded-run tests skip without their recordings.
+- `test/test_qos_pairs_launch.py`: the ported nodes of all packages started together as two robots; publisher and
+  subscription of every shared topic must have the same reliability and durability (`exploration/ros2/QOS.md`).
 - `test/test_crop_dump_launch.py`: teammate_crop cuts a teammate's body out of a cloud and passes the rest;
   map_dump opens its file at the release and writes the scans within `radius_m`.
 - `test/replay/`: A/B replay of a stored run against the ROS 1 node, without a simulator. `coop_timeline.py`

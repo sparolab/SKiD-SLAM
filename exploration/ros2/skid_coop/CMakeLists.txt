@@ -53,6 +53,8 @@ if(BUILD_TESTING)
   add_launch_test(test/test_coop_view_launch.py TIMEOUT 120)
   # teammate_crop (a teammate body is cut from the cloud, the rest passes) and map_dump (the release opens the dump)
   add_launch_test(test/test_crop_dump_launch.py TIMEOUT 120)
+  # QoS of every publisher-subscription pair of the ported nodes, started together (exploration/ros2/QOS.md)
+  add_launch_test(test/test_qos_pairs_launch.py TIMEOUT 240)
   # the ROS 1 package's ROS-free python tests, in place (no bytecode in the ROS 1 tree); the recorded-run tests
   # skip without their recordings, as in ROS 1
   find_package(ament_cmake_pytest REQUIRED)

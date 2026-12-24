@@ -81,7 +81,9 @@ class Ros2Adapter(object):
     def prepare(self, table):
         classes = {'cloud': PointCloud2, 'odom': Odometry, 'tf': TransformStamped, 'merge': CommergeMapMergeState, 'bool': Bool, 'bytes': UInt8MultiArray}
         for topic, kind, depth in table:
-            self.pub(classes[kind], topic, depth)
+            # the Bools come from the rendezvous inlet, a latched (transient_local) publisher, and coop_node's
+            # subscriptions of them are transient_local too (a volatile publisher would not connect)
+            self.pub(classes[kind], topic, depth, latched=kind == 'bool')
 
     def matched(self, topic):
         return self.pubs[topic].get_subscription_count()

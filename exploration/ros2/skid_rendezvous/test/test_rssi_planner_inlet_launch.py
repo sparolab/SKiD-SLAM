@@ -76,11 +76,12 @@ class PlannerInletTest(unittest.TestCase):
             node.create_subscription(Bool, '/%s/rf_arrival_hold' % ROBOT, lambda m: holds.append(m.data), latched),
             node.create_subscription(Bool, '/%s/rssi_guidance_active' % ROBOT, lambda m: active.append(m.data),
                                      latched)]
-        cue_pub = node.create_publisher(String, '/%s/rssi_viewpoint_cue' % ROBOT, 5)
+        cue_pub = node.create_publisher(String, '/%s/rssi_viewpoint_cue' % ROBOT,  # latched, as the gradient node's
+                                        QoSProfile(depth=5, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         sample_pub = node.create_publisher(String, '/%s/rf_arrival_sample' % ROBOT, 64)
         odom_pub = node.create_publisher(Odometry, '/%s/state_estimation' % ROBOT, 5)
         premerge_pub = node.create_publisher(Bool, '/%s/gradient_only_premerge_active' % ROBOT,
-                                             QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+                                             QoSProfile(depth=5, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         deadline = time.time() + 20
         while time.time() < deadline and not all(
                 p.get_subscription_count() > 0 for p in (cue_pub, sample_pub, odom_pub, premerge_pub)):

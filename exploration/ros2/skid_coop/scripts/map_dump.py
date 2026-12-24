@@ -31,10 +31,15 @@ import numpy as np
 import rclpy
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool
 
 from skid_coop.release_trigger import ReleaseTrigger
+
+# the inlet's rf_arrival_hold and rssi_post_join_guidance are latched (transient_local): so are these subscriptions,
+# so that a map_dump started after the last change still gets it, as in ROS 1 (exploration/ros2/QOS.md)
+LATCHED_IN = QoSProfile(depth=2, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
 
 def to_sec(stamp):
@@ -60,9 +65,9 @@ class MapDump(Node):
         self.records = 0
         self.lock = threading.Lock()
         self.create_subscription(Odometry, r + 'gbplanner/odometry', self.on_odom, 5)
-        self.create_subscription(Bool, r + 'rf_arrival_hold', lambda m: self.on_signal('hold', m), 2)
+        self.create_subscription(Bool, r + 'rf_arrival_hold', lambda m: self.on_signal('hold', m), LATCHED_IN)
         self.create_subscription(Bool, r + 'rssi_post_join_guidance',
-                                 lambda m: self.on_signal('post_join_guidance', m), 2)
+                                 lambda m: self.on_signal('post_join_guidance', m), LATCHED_IN)
         self.create_timer(1.0, self.on_timer)
         self.get_logger().info('[map_dump] %s: waiting for the release (window %.0f s, radius %.1f m)'
                                % (self.robot, self.window, self.radius2 ** 0.5))

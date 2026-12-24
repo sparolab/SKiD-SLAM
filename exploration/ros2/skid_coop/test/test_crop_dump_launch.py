@@ -20,6 +20,7 @@ import launch_testing.actions
 import numpy as np
 import pytest
 import rclpy
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from geometry_msgs.msg import TransformStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2, PointField
@@ -118,7 +119,8 @@ class CropDumpTest(unittest.TestCase):
 
     def test_map_dump(self):
         n = self.node
-        hold = n.create_publisher(Bool, '/robot2/rf_arrival_hold', 2)
+        hold = n.create_publisher(Bool, '/robot2/rf_arrival_hold',  # latched, as the inlet's
+                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         odom = n.create_publisher(Odometry, '/robot2/gbplanner/odometry', 5)
         self.connect([hold, odom])
         o = Odometry()

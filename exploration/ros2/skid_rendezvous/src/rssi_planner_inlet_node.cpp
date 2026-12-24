@@ -200,21 +200,21 @@ class RssiPlannerInlet : public rclcpp::Node {
     retreat_pub_ = create_publisher<geometry_msgs::msg::PointStamped>(ns + "/rf_arrival_retreat", rclcpp::QoS(1));
     if (target_enabled_) {
       target_pub_ = create_publisher<geometry_msgs::msg::PointStamped>(ns + "/gbplanner/rssi_target", rclcpp::QoS(1));
-      Subscribe(ns + "/rssi_anchor_estimate", 2, &RssiPlannerInlet::OnAnchorEstimate);
+      Subscribe(ns + "/rssi_anchor_estimate", 2, &RssiPlannerInlet::OnAnchorEstimate, true);  // latched
     }
-    Subscribe(ns + "/rssi_viewpoint_cue", 5, &RssiPlannerInlet::OnCue);
+    Subscribe(ns + "/rssi_viewpoint_cue", 5, &RssiPlannerInlet::OnCue, true);  // latched
     Subscribe(ns + "/rf_arrival_sample", 512, &RssiPlannerInlet::OnSample);
     Subscribe(ns + "/state_estimation", 5, &RssiPlannerInlet::OnOdometry);   // ROS 1: tcpNoDelay
     Subscribe(ns + "/gbplanner/rssi_status", 50, &RssiPlannerInlet::OnPlannerStatus);
     if (!independent_)
-      Subscribe(ns + "/gradient_only_premerge_active", 1, &RssiPlannerInlet::OnPremerge);
+      Subscribe(ns + "/gradient_only_premerge_active", 1, &RssiPlannerInlet::OnPremerge, true);  // latched
     // Cooperative stage of the GBPlanner family (SKID_GB_COOP): the team node says when this robot's frame is
     // joined to the team's; that ends its pre-merge phase like the verified joint map does.
-    if (!independent_) Subscribe(ns + "/coop/joined", 1, &RssiPlannerInlet::OnJoined);
+    if (!independent_) Subscribe(ns + "/coop/joined", 1, &RssiPlannerInlet::OnJoined, true);  // latched (coop_view)
     if (!independent_ && (guide_until_team_joined_ || whole_team_))
       for (const auto& mate : team_joined_)
         if (mate.first != robot_)
-          subs_.push_back(create_subscription<std_msgs::msg::Bool>("/" + mate.first + "/coop/joined", rclcpp::QoS(1),
+          subs_.push_back(create_subscription<std_msgs::msg::Bool>("/" + mate.first + "/coop/joined", rclcpp::QoS(1).transient_local(),
               [this, name = mate.first](const std_msgs::msg::Bool::ConstSharedPtr& m) { if (m->data) team_joined_[name] = true; }));
 
     // The joined teammates' poses in this robot's frame (coop_view, from what they share over the link): the
@@ -832,8 +832,13 @@ class RssiPlannerInlet : public rclcpp::Node {
     }
   }
   template <typename M>
-  void Subscribe(const std::string& topic, int depth, void (RssiPlannerInlet::*callback)(const std::shared_ptr<const M>&)) {
-    subs_.push_back(create_subscription<M>(topic, rclcpp::QoS(depth),
+  // latched: the topic's publisher is latched (transient_local); so is the subscription, so that it gets the last
+  // message when it starts after it, as a ROS 1 subscriber of a latched topic does (docs: exploration/ros2/QOS.md)
+  void Subscribe(const std::string& topic, int depth, void (RssiPlannerInlet::*callback)(const std::shared_ptr<const M>&),
+                 bool latched = false) {
+    rclcpp::QoS qos(depth);
+    if (latched) qos.transient_local();
+    subs_.push_back(create_subscription<M>(topic, qos,
         [this, callback](const std::shared_ptr<const M>& message) { (this->*callback)(message); }));
   }
 };

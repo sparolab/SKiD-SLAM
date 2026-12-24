@@ -105,7 +105,11 @@ public:
             drops_ << kBytesNote;  // before Relay's CSV header (setDropLog below)
             poses_topic = declare_parameter<std::string>("model_poses_topic", "/skid/model_poses");
             poses_sub_ = create_subscription<tf2_msgs::msg::TFMessage>(
-                poses_topic, rclcpp::QoS(1), [this](tf2_msgs::msg::TFMessage::ConstSharedPtr m) { onPoses(*m); });
+                // best effort, as the RF sim's and the Rerun logger's subscriptions of the same topic: it connects to a
+                // reliable or a best-effort pose publisher (a reliable subscription would miss a best-effort one); the
+                // latest pose is enough (ROS 1: queue 1)
+                poses_topic, rclcpp::QoS(1).best_effort(),
+                [this](tf2_msgs::msg::TFMessage::ConstSharedPtr m) { onPoses(*m); });
         }
         relay_ = std::make_unique<skid_link_relay::Relay>(cfg, position, &csv_);
         if (mode == "rssi") {
