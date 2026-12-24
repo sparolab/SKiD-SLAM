@@ -31,9 +31,10 @@ parts marked "written here" were written in this repository.
 
 ## ROS 2 (written here)
 
-Applied by `../scripts/setup_odometry_ros2.sh` (FAST-LIO), to
+Applied by `../scripts/setup_odometry_ros2.sh` (FAST-LIO) and by `../ros2/bievr_lio_ros2` at configure time (BIEVR-LIO), to
 copies in the workspace; `setup.sh` does not use them.
 
 | Patch | Applied to | What it changes |
 |---|---|---|
 | `fast_lio_ros2.patch` | hku-mars/FAST_LIO branch ROS2 `cc3c9e8` | the MARSIM snapshot handler of the ROS 1 branch (`7cc4175`) as **`lidar_type: 104`**: the handler, the scan end = scan stamp in `sync_packages`, and in `UndistortPcl` the propagation from the last scan's end without undistortion. 4 stays MID360, and every other value does what it did. New parameters `common.lid_queue_size` / `common.imu_queue_size` (default 0 = the branch's own QoS; > 0 = reliable queues of that depth). `last_lidar_end_time_` starts at 0: upstream (both branches) reads it at the first scan before setting it |
+| `bievr_lio_ros2.patch` | ethz-asl/BIEVR-LIO `c604b70`, `interfaces/ros2` | the node finds its cloud topic also when it is remapped (it looked the unremapped name up in the graph and waited forever); parameters `lid_queue_size` / `imu_queue_size` as above; publishers keep 10 messages as the ROS 1 node (1 before). The library is unmodified |

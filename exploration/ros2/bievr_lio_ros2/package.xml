@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>bievr_lio_ros2</name>
+  <version>0.1.0</version>
+  <description>
+    Optional odometry backend of SKiD-SLAM++ (SKID_R2_LIO_BACKEND=bievr), ROS 2: build recipe and configuration of the
+    ROS 2 node of BIEVR-LIO (ethz-asl/BIEVR-LIO, BSD-3-Clause) for the simulated ANYmal. The library and the node's
+    source are not in this repository; without them the package is skipped at build time.
+  </description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <!-- bievr_lio and bievr_ros_common come from setup_odometry_ros2.sh; optional, so only colcon orders by them -->
+  <build_depend>bievr_lio</build_depend>
+  <build_depend>bievr_ros_common</build_depend>
+  <exec_depend>bievr_lio</exec_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>yaml-cpp</depend>
+  <depend>tbb</depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

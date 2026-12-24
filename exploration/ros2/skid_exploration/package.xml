@@ -21,6 +21,7 @@
   <!-- the backends (exploration/scripts/setup_odometry_ros2.sh); the launch file says which one is missing -->
   <exec_depend>fast_lio</exec_depend>
   <exec_depend>kiss_imu_ros2</exec_depend>
+  <exec_depend>bievr_lio_ros2</exec_depend>
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
   <test_depend>launch_testing_ros</test_depend>

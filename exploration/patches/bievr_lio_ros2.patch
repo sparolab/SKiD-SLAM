@@ -1,0 +1,57 @@
+diff --git a/interfaces/ros2/include/bievr_lio_ros2/publisher.h b/interfaces/ros2/include/bievr_lio_ros2/publisher.h
+index 29225e4..f92f632 100644
+--- a/interfaces/ros2/include/bievr_lio_ros2/publisher.h
++++ b/interfaces/ros2/include/bievr_lio_ros2/publisher.h
+@@ -32,8 +32,9 @@ class TypedPublisher {
+     // first message would otherwise be sent before any subscriber has finished
+     // the discovery handshake and would be dropped. transient_local makes the
+     // publisher retain the last message and deliver it to subscribers as soon
+-    // as they connect, so the first message is never lost.
+-    pub_ = node->create_publisher<T>(topic, rclcpp::QoS(rclcpp::KeepLast(1)).transient_local());
++    // as they connect, so the first message is never lost. Depth 10 as in the
++    // ROS 1 node (with 1, a pose not yet delivered is replaced by the next).
++    pub_ = node->create_publisher<T>(topic, rclcpp::QoS(rclcpp::KeepLast(10)).transient_local());
+     type_ = std::type_index(typeid(T));
+   }
+ 
+diff --git a/interfaces/ros2/src/process_topics.cpp b/interfaces/ros2/src/process_topics.cpp
+index 5f2a85a..bff3d9c 100644
+--- a/interfaces/ros2/src/process_topics.cpp
++++ b/interfaces/ros2/src/process_topics.cpp
+@@ -49,7 +49,9 @@ int main(int argc, char** argv) {
+   // ROS2 has no ShapeShifter: discover the pointcloud topic's type from the
+   // graph, then use a generic (serialized) subscription to handle whichever of
+   // the supported message types is being published on that single topic.
+-  const std::string& pc_topic = config.topic_config.pointcloud_topic;
++  // The graph shows remapped names, so the configured name is resolved first (else a remapped topic is never found).
++  const std::string pc_topic =
++      node->get_node_topics_interface()->resolve_topic_name(config.topic_config.pointcloud_topic);
+   std::string pc_type;
+   LOG(I, "Waiting to discover type of pointcloud topic '" << pc_topic << "'...");
+   while (rclcpp::ok() && pc_type.empty()) {
+@@ -72,9 +74,15 @@ int main(int argc, char** argv) {
+   // matches most LiDAR drivers (e.g. Ouster); some drivers (e.g. Livox) publish
+   // reliable — adjust here if you see no messages arriving.
+   const rclcpp::QoS sensor_qos = rclcpp::SensorDataQoS();
++  // lid_queue_size / imu_queue_size (parameters): 0 (default) = the QoS above; > 0 = reliable, keep last N, as the
++  // ROS 1 node, whose queues of 100000 lose nothing while a scan is processed (SensorDataQoS keeps 5 messages).
++  const int64_t lid_queue = node->declare_parameter<int64_t>("lid_queue_size", 0);
++  const int64_t imu_queue = node->declare_parameter<int64_t>("imu_queue_size", 0);
++  const rclcpp::QoS lid_qos = lid_queue > 0 ? rclcpp::QoS(lid_queue) : sensor_qos;
++  const rclcpp::QoS imu_qos = imu_queue > 0 ? rclcpp::QoS(imu_queue) : sensor_qos;
+ 
+   auto pc_sub = node->create_generic_subscription(
+-      pc_topic, pc_type, sensor_qos,
++      pc_topic, pc_type, lid_qos,
+       [&, pc_type](std::shared_ptr<rclcpp::SerializedMessage> serialized) {
+         if (pc_type == "sensor_msgs/msg/PointCloud2") {
+           sensor_msgs::msg::PointCloud2 msg;
+@@ -102,7 +110,7 @@ int main(int argc, char** argv) {
+       });
+ 
+   auto imu_sub = node->create_subscription<sensor_msgs::msg::Imu>(
+-      config.topic_config.imu_topic, sensor_qos, [&](const sensor_msgs::msg::Imu::SharedPtr msg) {
++      config.topic_config.imu_topic, imu_qos, [&](const sensor_msgs::msg::Imu::SharedPtr msg) {
+         bievr::ImuMeasurement imu;
+         if (!bievr::msgToImuMeasurement(*msg, imu)) {
+           return;
