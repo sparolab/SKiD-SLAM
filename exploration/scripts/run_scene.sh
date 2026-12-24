@@ -328,6 +328,10 @@
 # SKID_COOP_FREE_LOCAL=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot exploring freely that follows a
 #   round it did not start bids only on regions within 10 m of itself (pinned, so no teammate drives into them) and does
 #   not travel; farther regions are left to the robots that will travel. A round it starts itself is bid on as before.
+# SKID_MEET_APPROACH=on|off  (default off) with SKID_MEET_MATE_REGISTER_AT=distance|rssi: when a proximity meeting opens,
+#   the two robots agree on a point both can reach and drive there, 2 m short of it each, then register. Refused when the
+#   later arrival is more than 60 s away; given up after that time + 60 s, without a way for 10 s, or without the
+#   teammate's position for 6 s; the same pair again after 300 s (core/include/skid_slam/coop/approach.hpp).
 # Corrections of the region agreement found in recorded runs, each on|off (default off), with
 # SKID_COOP_RELEASE_ON_ARRIVAL=on:
 # SKID_COOP_GIVEBACK_ZONE   a region the robot did not reach in time (past_predicted_arrival, no_progress) is left out of
@@ -766,6 +770,13 @@ fi
 case "${SKID_MEET_MATE_REGISTER_AT:=closest}" in
   closest|distance|rssi) export SKID_MEET_MATE_REGISTER_AT ;;
   *) echo 'SKID_MEET_MATE_REGISTER_AT must be closest, distance or rssi.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET_APPROACH:-off}" in
+  off) export SKID_MEET_APPROACH=off ;;
+  on) [ "$SKID_MEET" = periodic ] && [ "${SKID_MEET_MATE_REGISTER:-off}" = on ] && [ "$SKID_MEET_MATE_REGISTER_AT" != closest ] ||
+        { echo 'SKID_MEET_APPROACH=on needs SKID_MEET=periodic, SKID_MEET_MATE_REGISTER=on and SKID_MEET_MATE_REGISTER_AT=distance or rssi.' >&2; exit 2; }
+      export SKID_MEET_APPROACH=on ;;
+  *) echo 'SKID_MEET_APPROACH must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_MEET_MATE_REGISTER_M:=5}" in
   ''|*[!0-9.]*|*.*.*|.*) echo 'SKID_MEET_MATE_REGISTER_M must be a number of metres above 0.' >&2; exit 2 ;;

@@ -136,6 +136,9 @@
          robot's own merge holds every teammate; a join of part of the team at the gathering starts none
          (skid_coop/first_auction.hpp) -->
     <param if="$(eval optenv('SKID_COOP_FIRST_AUCTION_WHOLE_TEAM', 'off') == 'on')" name="first_auction_whole_team" value="true"/>
+    <!-- SKID_MEET_APPROACH=on|off (default off: the parameter is not set): the two robots of an opened proximity meeting
+         drive to one meeting point before the registration (coop/approach.hpp) -->
+    <param name="meet_approach" value="true" if="$(eval optenv('SKID_MEET_APPROACH', 'off') == 'on')"/>
     <!-- Corrections of the region agreement (each on|off, default off: the parameter is not set; coop/params.hpp) -->
     <param name="giveback_zone" value="true" if="$(eval optenv('SKID_COOP_GIVEBACK_ZONE', 'off') == 'on')"/>
     <param name="meeting_join" value="true" if="$(eval optenv('SKID_COOP_MEETING_JOIN', 'off') == 'on')"/>

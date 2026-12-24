@@ -106,6 +106,9 @@ struct SteerInput
     // unreachable_giveback (option): the navigation's refusals, as the node counts them (UnreachableFeed)
     std::uint32_t nav_unreachable = 0;  // ART goals that became UNREACHABLE so far (a running count)
     double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
+    // SKID_MEET_APPROACH: on the way to a teammate's meeting point; the region held is interrupted and its clocks stop
+    bool approach = false;
+    Eigen::Vector2d approach_xy = Eigen::Vector2d::Zero();
     // release_on_arrival (option)
     bool fusion = false;            // this tick: an accepted fusion's fresh teammate map started a round (the node's)
     double since_round_s = 1e18;    // time since the team's last round (auction_min_gap_s)
@@ -151,6 +154,7 @@ public:
     static const char* phaseName(Phase p);
 
 private:
+    double t_approach_ = -1;           // approach: since when
     double t_pending_ = -1;            // giveback_zone: since when the phase is auction_pending
     double unseen_logged_t_ = -std::numeric_limits<double>::infinity();  // consumed_seen: the plan logged last
     Params P_;

@@ -141,6 +141,20 @@ public:
     }
     RegisterAt mateRegisterAt() const { return mateRegister() ? at_ : RegisterAt::kClosest; }
     bool meetingOpen() const { return meeting_.open; }
+    // SKID_MEET_APPROACH: the pair is driving to a meeting point; a way around something may part it for a while, which
+    // is then not the end of the approach ("parting" does not ask; the range's end and max_wait still do)
+    void approaching(const std::string& mate) { approaching_ = mate; }
+    double mateStamp(const std::string& mate) const  // of its last position; -inf: none
+    {
+        const auto it = mates_.find(mate);
+        return it != mates_.end() && it->second.have ? it->second.stamp : -std::numeric_limits<double>::infinity();
+    }
+    // the open meeting with this teammate has not asked for its registration yet
+    bool waitsToRegister(const std::string& mate) const
+    {
+        const auto it = meeting_.mates.find(mate);
+        return meeting_.open && it != meeting_.mates.end() && !it->second.asked;
+    }
     // the number of the open meeting this teammate takes part in, 0 = none (SKID_COOP_MEETING_JOIN)
     std::uint64_t openMeetingWith(const std::string& mate) const
     {
@@ -497,7 +511,7 @@ private:
                 const char* why = at_ == RegisterAt::kDistance && fresh && m.dist <= register_m_ ? "within_distance"
                                   : level && dbm >= register_dbm_ ? "within_rssi"
                                   : fresh && !m.near ? "episode_end"
-                                  : fresh && m.dist >= mm.dmin + leave_margin_m_ ? "parting"
+                                  : fresh && kv.first != approaching_ && m.dist >= mm.dmin + leave_margin_m_ ? "parting"
                                   : now - meeting_.t_open >= max_wait_s_ ? "max_wait" : nullptr;
                 if (why) {
                     mm.asked = true;
@@ -653,6 +667,7 @@ private:
     // link observations' 5 Hz), of which at least kRssiMin are newer than kRssiFreshS
     static constexpr std::size_t kRssiSamples = 5, kRssiMin = 3;
     static constexpr double kRssiFreshS = 2.0;
+    std::string approaching_;
     bool register_ = false;
     double timeout_s_ = 60.0;
     RegisterAt at_ = RegisterAt::kClosest;

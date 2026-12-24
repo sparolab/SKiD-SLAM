@@ -48,7 +48,8 @@ namespace coop {
 
 struct MeetMsg
 {
-    enum Kind : std::uint8_t { kPropose = 1, kCost = 2, kCommit = 3, kAck = 4 };
+    enum Kind : std::uint8_t { kPropose = 1, kCost = 2, kCommit = 3, kAck = 4,
+                              kApproachPropose = 5, kApproachAnswer = 6 };  // approach.hpp; frame = the addressee
     std::string sender;
     std::uint32_t epoch = 0;            // the meeting being agreed (1, 2, ...)
     std::uint8_t kind = 0;

@@ -79,6 +79,7 @@
 #include "skid_coop/first_auction.hpp"
 #include "skid_coop/meeting_coordinator.hpp"
 #include "skid_slam/coop/cbba.hpp"
+#include "skid_slam/coop/approach.hpp"
 #include "skid_slam/coop/meet.hpp"
 #include "skid_slam/coop/regions.hpp"
 #include "skid_slam/coop/steer.hpp"
@@ -188,6 +189,7 @@ public:
             throw std::runtime_error("coop_node: ~meet_mode must be off, periodic, or opportunistic, not " + P_.meet_mode);
         P_.idle_round = pn_.param("idle_round", false);  // SKID_COOP_IDLE_ROUND (default off)
         P_.idle_gap = pn_.param("idle_gap", false);      // SKID_COOP_IDLE_GAP (default off)
+        approach_on_ = pn_.param("meet_approach", false);        // SKID_MEET_APPROACH (coop/approach.hpp)
         P_.giveback_zone = pn_.param("giveback_zone", false);    // SKID_COOP_GIVEBACK_ZONE
         P_.meeting_join = pn_.param("meeting_join", false);      // SKID_COOP_MEETING_JOIN
         P_.target_spacing = pn_.param("target_spacing", false);  // SKID_COOP_TARGET_SPACING
@@ -344,6 +346,11 @@ public:
         }
         auction_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_auction", 50);
         terrain_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_terrain", 50);
+        if (approach_on_) {  // the planned meetings' channel: subscribed above with SKID_MEET=periodic
+            if (!meet_) throw std::runtime_error("coop_node: ~meet_approach needs ~meet_mode periodic");
+            approach_ = Approach(robot_);
+            approach_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_epoch", 50);
+        }
         if (meet_) meet_pub_ = nh_.advertise<std_msgs::UInt8MultiArray>(r + "skid/out/coop_epoch", 50);
         // the meeting phase for skid_merge (SKID_INTRA_LOOP: pose batches only at meetings), latched, on change
         intra_natural_ = pn_.param("intra_natural", false);  // SKID_INTRA_NATURAL: pose batches at natural meetings
@@ -369,6 +376,7 @@ public:
                          ",\"agreed_region\":" + (P_.agreed_region ? "true" : "false") +
                          ",\"idle_round\":" + (P_.idle_round ? "true" : "false") +
                          ",\"idle_gap\":" + (P_.idle_gap ? "true" : "false") +
+                         (approach_on_ ? ",\"meet_approach\":true" : "") +
                          (P_.giveback_zone ? ",\"giveback_zone\":true" : "") +
                          (P_.meeting_join ? ",\"meeting_join\":true" : "") +
                          (P_.target_spacing ? ",\"target_spacing\":true" : "") +
@@ -575,6 +583,11 @@ private:
         std::lock_guard<std::mutex> lock(mu_);
         try {
             MeetMsg m = decodeMeet(msg.data);
+            if (m.kind == MeetMsg::kApproachPropose || m.kind == MeetMsg::kApproachAnswer) {  // SKID_MEET_APPROACH
+                const auto T = T_own_mate_.find(m.sender);
+                if (enabled_ && approach_on_ && T != T_own_mate_.end()) approach_.receive(m, T->second, ros::Time::now().toSec());
+                return;
+            }
             if (enabled_ && meet_) meet_->receive(m, ros::Time::now().toSec());
         } catch (const std::exception& e) {
             ROS_WARN_THROTTLE(5, "[coop] bad meeting message: %s", e.what());
@@ -737,6 +750,57 @@ private:
         for (const auto& p : pts) s.places.push_back(p.head<2>());
         return pl.plan(s).place_way_m;
     }
+    // SKID_MEET_APPROACH: open it with the meeting, plan what it asks for, send its messages; in: the steering target
+    void approachTick(double now, SteerInput& in)
+    {
+        const std::string mate = approach_.mate();
+        const auto mp = mate_pos_.find(mate);
+        if (!mate.empty() && mp != mate_pos_.end()) {
+            if (approach_.needsCandidates()) {
+                // the ways to points on this robot's way to the teammate; its own position when it has no such way
+                RegionPlanner pl(P_, cfg_);
+                Snapshot s = snapshot();
+                s.places = {mp->second.head<2>()};
+                const auto r = pl.plan(s);
+                std::vector<Eigen::Vector2d> xy{pos_.head<2>()};
+                std::vector<double> way{0.0};
+                if (!r.place_way_m.empty() && std::isfinite(r.place_way_m[0])) Approach::alongWay(pl.wayToPlace(0), xy, way);
+                std::vector<Eigen::Vector3d> pts;
+                for (const auto& p : xy) pts.emplace_back(p.x(), p.y(), pos_.z());
+                approach_.candidates(pts, way, speed_, now);
+            }
+            if (approach_.needsWays()) approach_.ways(meetWays(approach_.points()), speed_, now);
+        }
+        std::vector<Eigen::Vector2d> way;
+        double way_m = std::numeric_limits<double>::infinity();
+        if (approach_.going()) {
+            if (approach_plan_t_ < 0 || now - approach_plan_t_ >= plan_period_) {  // also while no auction plans
+                approach_plan_t_ = now;
+                approach_pl_ = std::make_unique<RegionPlanner>(P_, cfg_);
+                Snapshot s = snapshot();
+                s.places = {approach_.point()};
+                const auto r = approach_pl_->plan(s);
+                approach_way_m_ = r.place_way_m.empty() ? std::numeric_limits<double>::infinity() : r.place_way_m[0];
+                approach_way_ = std::isfinite(approach_way_m_) ? approach_pl_->wayToPlace(0) : std::vector<Eigen::Vector2d>{};
+            }
+            way = approach_way_;
+            way_m = approach_way_m_;
+        }
+        const double age = mate.empty() ? 0.0 : now - coordinator_.mateStamp(mate);
+        approach_.tick(now, age, !mate.empty() && !coordinator_.waitsToRegister(mate), way_m);
+        if (!approach_.going()) approach_plan_t_ = -1;
+        coordinator_.approaching(approach_.going() ? approach_.mate() : std::string());
+        for (const auto& m : approach_.takeMessages()) {
+            std_msgs::UInt8MultiArray out;
+            out.data = encodeMeet(m);
+            approach_pub_.publish(out);
+        }
+        for (const auto& e : approach_.takeEvents()) event("meet_" + e.name, "{" + e.detail + "}");
+        if (approach_.going() && !way.empty()) {
+            in.approach = true;
+            in.approach_xy = Approach::aim(way, approach_.point(), P_.target_ahead_m);
+        }
+    }
     // the way to P of the latest plan (straight x sqrt 2 when the plan has none: the street bound of skidpp.env), and
     // the point target_ahead_m along it
     double wayToP(Eigen::Vector2d* ahead) const
@@ -858,6 +922,11 @@ private:
                     meet_register_pub_.publish(ask);
                 }
                 event(e.name == "fusion_complete" ? "meeting_fusion_complete" : e.name, z.str());
+                if (e.name == "mate_meeting_open" && approach_on_) {
+                    const auto b = mate_body_.find(e.mate);
+                    if (b != mate_body_.end())
+                        approach_.open(e.mate, Approach::isHost(robot_, cfg_.body.air, e.mate, b->second.air), std::uint32_t(e.meeting), now);
+                }
             } else if (!e.why.empty()) {  // held on old positions only
                 event(e.name, "{\"mate\":\"" + e.mate + "\",\"why\":\"" + e.why + "\",\"mates\":\"" + e.mates + "\"}");
             } else
@@ -1049,6 +1118,7 @@ private:
         fusion_tick_ = false;
         in.map_cells = own_cells_.size();
         in.since_round_s = now - agent_->roundStart();
+        if (approach_on_) approachTick(now, in);
         const std::string before = steer_.key();
         SteerOutput o = steer_.step(in);
         logSteer(now, in, o, before, t);
@@ -1327,6 +1397,12 @@ private:
     std::uint64_t terrain_out_bytes_ = 0, terrain_in_bytes_ = 0;
     std::uint64_t team_known_serial_ = 0, fusion_wait_serial_ = 0;
     bool fusion_round_pending_ = false;
+    bool approach_on_ = false;  // SKID_MEET_APPROACH
+    Approach approach_;
+    ros::Publisher approach_pub_;
+    std::unique_ptr<RegionPlanner> approach_pl_;
+    std::vector<Eigen::Vector2d> approach_way_;
+    double approach_plan_t_ = -1, approach_way_m_ = std::numeric_limits<double>::infinity();
     std::uint64_t joined_meeting_ = 0;  // SKID_COOP_MEETING_JOIN: the open meeting whose auction was the partner's round
     std::string fusion_mate_;  // the robot of the pending fusion round's meeting
     bool fusion_tick_ = false;

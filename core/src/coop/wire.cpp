@@ -145,7 +145,7 @@ MeetMsg decodeMeet(const std::vector<std::uint8_t>& b)
     m.sender = r.str();
     m.epoch = r.get<std::uint32_t>();
     m.kind = r.get<std::uint8_t>();
-    if (m.kind < MeetMsg::kPropose || m.kind > MeetMsg::kAck) throw std::runtime_error("coop meet: bad kind");
+    if (m.kind < MeetMsg::kPropose || m.kind > MeetMsg::kApproachAnswer) throw std::runtime_error("coop meet: bad kind");
     m.stamp = r.get<double>();
     m.frame = r.str();
     for (int n = r.get<std::uint8_t>(); n > 0; --n) {

@@ -149,6 +149,25 @@ SteerOutput Steer::step(const SteerInput& in)
         }
         return o;  // no target, rule 2; the agreement goes on in the node
     }
+    if (in.approach && in.joined) {
+        o.owner = SteerOutput::Owner::kMeet;
+        o.target = true;
+        o.target_xy = in.approach_xy;
+        if (t_approach_ < 0) t_approach_ = in.now;
+        if (had && !interrupted_) {
+            interrupted_ = true;
+            t_interrupt_ = in.now;
+            o.events.push_back("interrupted");
+        }
+        return o;
+    }
+    if (t_approach_ >= 0) {  // over: neither the region held nor the free exploration was stuck meanwhile
+        const double pause = in.now - t_approach_;
+        t_approach_ = -1;
+        t_prog_ += pause;
+        t_free_grow_ += pause;
+        if (t_pending_ >= 0) t_pending_ += pause;
+    }
     if (P_.release_on_arrival && in.joined && phase_ == Phase::kFreeExplore) {
         // free exploration: no target, no assigned rule; one auction per event
         ignored_key_ = in.assigned ? in.key : std::string();
