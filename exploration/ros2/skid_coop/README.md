@@ -1,0 +1,64 @@
+# skid_coop (ROS 2)
+
+ROS 2 Jazzy port of `exploration/envs/common/ros1/skid_coop`: `coop_node`, the region agreement (CBBA) after
+the merge, one node per robot, and `coop_view.py`, one robot's view of the cooperative stage (join, teammate
+frames, the teammates' cells and poses). `coop_view.py` is an rclpy wrapper of the ROS 1 package's ROS-free
+`coop_logic.py`, which is installed from that directory. `teammate_crop.py` and `map_dump.py` are rclpy twins of
+the ROS 1 scripts on the same installed modules (`teammate_crop`, `release_trigger`).
+
+`coop_node` is a thin wrapper of SKiD core's coop library (`core/src/coop`), which is
+built here from the same sources as for ROS 1. The ROS-free headers of the ROS 1 package (`meeting_coordinator.hpp`,
+`first_auction.hpp`) and of `skid_rendezvous` (`wait_excursion.hpp`) are read from the ROS 1 directories.
+
+```bash
+ros2 launch skid_coop coop_node.launch.py robot:=robot1 index:=1 mates:=robot2,robot3 log_dir:=/tmp/run start:=true
+```
+
+`coop_node.launch.py` is the `coop_node` block of `skid_exploration`'s `skid_robot.launch`: the same `SKID_*`
+variables with the same defaults, so one profile gives the same node in ROS 1 and ROS 2. It starts the node only
+when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=true`.
+
+## Differences from ROS 1
+
+| ROS 1 | ROS 2 | Why |
+| --- | --- | --- |
+| `gbplanner/coop/team_known`: each message replaced the teammate's cells (6b88be5..388f144) | The messages add up (`keep_mate_map`, default true; `SKID_COOP_KEEP_MATE_MAP=off` gives the old behaviour) | The sender (`coop_view.py`) sends the backlog at the join, then only the cells that became known since; replacing kept only the last increment. `keep_mate_map:=false` exists to replay runs recorded with the old node. |
+| Latched topics | `transient_local`, depth as the ROS 1 queue size | ROS 2 equivalent of latching |
+| `ros::Timer` on ROS time | `rclcpp::create_timer` on the node clock | Same simulated-time behaviour with `use_sim_time` |
+| `AsyncSpinner(2)` | `MultiThreadedExecutor` with two threads and one reentrant callback group | Same concurrency; the node's mutex guards the state as before |
+| `ros::Time::toSec()` | `sec + 1e-9 * nsec` of the same stamp | Keeps ROS 1's floating-point time, so time comparisons fall as in ROS 1 |
+| `~mates` as a string | A string array or a comma-separated string | ROS 2 parameters are typed |
+| coop_view: `rospy.Timer(0.5)`, `rospy.get_time()`, `Time.from_sec` / `to_sec` | `create_timer(0.5)` on the node clock; the same second arithmetic as rospy | Same stamps in the logs and messages |
+| `ROS_WARN_THROTTLE(5, ...)` | `RCLCPP_WARN_THROTTLE(..., 5000, ...)` on the node clock | ROS 2 logging |
+
+Everything else (parameters, topics, the JSON events and `coop_cbba_<robot>.jsonl`) is the same.
+
+## Checks
+
+- `colcon test --packages-select skid_coop` runs SKiD core's coop gtests (`skid_coop_tests`, built with
+  `-DSKID_COOP_BUILD_TESTS=ON`) and `test/test_coop_node_launch.py`. The launch test starts two nodes, one with the
+  default and one with `keep_mate_map:=false`, and gives each a join, then two team_known messages of 100 and 50
+  cells. The node holds 100 then 150 cells with the default, and 100 then 50 with `false`. Both start the meeting's
+  auction after `fusion_wait_s`, and the state line comes once a second of simulated time.
+- `test/test_coop_view_launch.py`: coop_view on a scripted merge and link. It checks the latched join flags, the
+  backlog sent at the join, the increments after it, the teammate's frame and pose in this robot's frame, the
+  outbox, and the logs. The ROS 1 package's python tests (`test_coop_logic`, `test_release_trigger`,
+  `test_teammate_crop`, `test_coop_recorded`) run in place; the recorded-run tests skip without their recordings.
+- `test/test_crop_dump_launch.py`: teammate_crop cuts a teammate's body out of a cloud and passes the rest;
+  map_dump opens its file at the release and writes the scans within `radius_m`.
+- `test/replay/`: A/B replay of a stored run against the ROS 1 node, without a simulator. `coop_timeline.py`
+  rebuilds each robot's inputs from a run folder: `coop_known_<robot>.bin`, the `coop_cbba`/`coop_view`/`coop_status`
+  logs and `scene_profile_env.txt`. The teammates' team_known messages come from the ROS 1 package's `coop_logic.py`
+  (CoopView). `drive_ros1.py` (rospy, ROS 1 `coop_node`) and `drive_ros2.py` (rclpy, this node) start three nodes
+  and step `/clock` in 0.2 s slots: the timers fire, then the inputs and the link messages arrive. They wait until
+  the nodes are idle after every step, so the result does not depend on the machine's speed. `compare.py` compares
+  the two `coop_cbba_<robot>.jsonl` outputs (`plan_ms` and the start line's stamp are not compared).
+
+```bash
+# ROS 1 (Noetic, roscore with /use_sim_time true), the ROS 1 coop_node built from the ROS 1 package
+python3 drive_ros1.py <run folder> 400 560 out_ros1 --coop-node <devel>/lib/skid_coop/coop_node
+# ROS 2: --replace = keep_mate_map:=false (the ROS 1 behaviour); without it, the messages add up
+python3 drive_ros2.py <run folder> 400 560 out_ros2_replace --replace
+python3 drive_ros2.py <run folder> 400 560 out_ros2_add
+python3 compare.py out_ros1 out_ros2_replace
+```
