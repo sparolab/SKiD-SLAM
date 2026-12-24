@@ -1,0 +1,205 @@
+diff --git a/gbplanner/include/gbplanner/local_nav.h b/gbplanner/include/gbplanner/local_nav.h
+index 879c1d5..d210202 100644
+--- a/gbplanner/include/gbplanner/local_nav.h
++++ b/gbplanner/include/gbplanner/local_nav.h
+@@ -1,7 +1,8 @@
+ // The goal of the local navigation (Rrg::evaluateLocalNavigationPath): why it was set and the log lines about it.
+ // ROS-free. The lines go to gbplanner/coop/status (coop_status_<robot>.jsonl), with the cooperative stage on:
+ //   local_nav      one per local-navigation iteration, also one without a goal ("status":"no_goal")
+-//   local_nav_end  when a goal ends: reached, stuck, replaced, cbba_enabled
++//   local_nav_end  when a goal ends: reached, stuck, replaced, cbba_enabled; with coop_reassign_clear also
++//                  new_assignment, target_withdrawn
+ // Distances are the planner's own (3D, m); null = not known in this iteration.
+ #ifndef GBPLANNER_LOCAL_NAV_H_
+ #define GBPLANNER_LOCAL_NAV_H_
+@@ -53,6 +54,7 @@ struct Goal {
+   double set_s = kUnknown;                          // when it was set
+   double target_x = kUnknown, target_y = kUnknown;  // the coop target it was chosen for (FromTarget only)
+   std::string key;                                  // the last region key heard when it was set ("" = none)
++  bool with_target = false;                         // a coop target was set then
+ };
+ 
+ struct Round {
+@@ -124,6 +126,43 @@ inline std::string EndLine(const Goal& g, const char* reason, double now, const
+          ",\"straight_m\":" + Num(Dist(robot, g.at)) + "}";
+ }
+ 
++// PlanningParams/coop_reassign_clear (SKID_COOP_REASSIGN_CLEAR; default false = a goal is held until reached or
++// stuck, also after the assignment it was chosen for has gone): the coop side's messages that end a goal.
++//   a new assignment: a region key (coop/assigned) other than the last one, the planner bridges' definition for their
++//     restart. The same region under a new round's key is not announced there, and a target that moves without a new
++//     key (its look-ahead point, the jitter of the region's centre) is the same assignment.
++//   a withdrawn target: coop_target without a point (give-back, arrival, hold). A target that only went stale is not.
++enum class Change { kNone, kNewAssignment, kWithdrawn };
++
++class AssignmentWatch {
++ public:
++  void Assigned(const std::string& key) {
++    if (!key.empty() && key != key_) pending_ = true;
++    key_ = key;
++  }
++  // One coop_target message. A new assignment counts from the first target heard after its key, so the next global
++  // step cannot take the old target again; with no target (yet) it stays pending.
++  Change Target(bool set) {
++    if (!set) return Change::kWithdrawn;
++    if (!pending_) return Change::kNone;
++    pending_ = false;
++    return Change::kNewAssignment;
++  }
++
++ private:
++  std::string key_;
++  bool pending_ = false;
++};
++
++// Which goals a change ends: a new assignment those of the exploration, the planner's own included (it would delay the
++// new target as long); a withdrawal only those chosen for the target. RSSI, homing and external goals stay. So does a
++// goal already chosen under the new key (`key`) with a target set: key and target come on two topics, in any order.
++inline bool Ends(Change c, const Goal& g, const std::string& key) {
++  if (c == Change::kNewAssignment)
++    return (FromTarget(g.why) || g.why == Why::kPlanner) && !(g.with_target && g.key == key);
++  return c == Change::kWithdrawn && FromTarget(g.why);
++}
++
+ }  // namespace local_nav
+ 
+ #endif  // GBPLANNER_LOCAL_NAV_H_
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 209e394..65e2b96 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -581,6 +581,10 @@ class Rrg {
+   std::vector<coop_team::AssignedRegion> coop_assign_;
+   ros::Subscriber coop_target_sub_, coop_assign_sub_, coop_cbba_enabled_sub_, coop_assigned_sub_;
+   std::string coop_assigned_key_;   // key of the last assignment (coop/assigned, SKID_COOP_AGREED_REGION)
++  // PlanningParams/coop_reassign_clear (SKID_COOP_REASSIGN_CLEAR, default false): a new assignment or a withdrawn
++  // target ends the local navigation goal chosen before it (local_nav::AssignmentWatch, local_nav::Ends).
++  bool coop_reassign_clear_ = false;
++  local_nav::AssignmentWatch coop_assignment_watch_;
+   // Global step: which of the reachable stored frontiers are this robot's; none = this robot helps.
+   void coopBeginGlobal(const std::vector<Vertex*>& frontiers);
+   bool coop_enable_ = false;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index f16b423..4aaed3d 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -3248,6 +3248,7 @@ void Rrg::localNavGoalNote(const Eigen::Vector3d& goal, local_nav::Why why) {
+   local_nav_goal_.set_s = ros::Time::now().toSec();
+   std::lock_guard<std::mutex> lock(coop_mutex_);
+   local_nav_goal_.key = coop_assigned_key_;
++  local_nav_goal_.with_target = coop_target_.set;
+   if (!local_nav::FromTarget(why)) return;
+   local_nav_goal_.target_x = coop_target_.x;
+   local_nav_goal_.target_y = coop_target_.y;
+@@ -4299,6 +4300,8 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_target_local_min_m", coop_target_local_min_m_)) coop_target_local_min_m_ = 1.0;
+   coop_target_local_ = coop_target_local_ && coop_cbba_;
+   if (coop_target_local_) ROS_INFO("[Rrg] coop target local: the local step goes toward a set coop target (least progress %.1f m)", coop_target_local_min_m_);
++  if (!ros::param::get(rssi_ns + "/coop_reassign_clear", coop_reassign_clear_)) coop_reassign_clear_ = false;
++  if (coop_reassign_clear_) ROS_INFO("[Rrg] coop reassign clear: a new assignment or a withdrawn target ends the local navigation goal");
+   if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
+@@ -10283,7 +10286,7 @@ void Rrg::coopHoldCallback(const std_msgs::msg::Bool& msg) {
+ }
+ 
+ void Rrg::coopTargetCallback(const geometry_msgs::msg::PointStamped& msg) {
+-  std::lock_guard<std::mutex> lock(coop_mutex_);
++  std::unique_lock<std::mutex> lock(coop_mutex_);
+   coop_target_.set = std::isfinite(msg.point.x) && std::isfinite(msg.point.y) &&
+                      (msg.header.frame_id.empty() || msg.header.frame_id == planning_params_.global_frame_id);
+   coop_target_.x = msg.point.x;
+@@ -10296,6 +10299,16 @@ void Rrg::coopTargetCallback(const geometry_msgs::msg::PointStamped& msg) {
+     coop_forced_now_ = false;
+     coop_target_vertex_ = -1;
+   }
++  const local_nav::Change change = coop_assignment_watch_.Target(coop_target_.set);
++  const bool ends = local_nav::Ends(change, local_nav_goal_, coop_assigned_key_);
++  lock.unlock();
++  // The goal belongs to the planner's thread, as this callback (ros::spin): never in the middle of an iteration. The
++  // next iteration ends as after an arrival and the one after it chooses anew.
++  if (!coop_reassign_clear_ || !local_navigation_goal_set_ || !ends) return;
++  localNavEnd(change == local_nav::Change::kWithdrawn ? "target_withdrawn" : "new_assignment");
++  local_navigation_goal_set_ = false;
++  local_goal_distance_reached_ = std::numeric_limits<double>::max();
++  local_goal_progress_fail_iters_ = 0;
+ }
+ 
+ void Rrg::coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg) {
+@@ -10319,6 +10332,7 @@ void Rrg::coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg) {
+ void Rrg::coopAssignedCallback(const std_msgs::msg::String& msg) {
+   std::lock_guard<std::mutex> lock(coop_mutex_);
+   coop_assigned_key_ = msg.data;
++  coop_assignment_watch_.Assigned(msg.data);
+ }
+ 
+ void Rrg::coopAssignCallback(const sensor_msgs::msg::PointCloud2& msg) {
+diff --git a/gbplanner/test/test_local_nav.cpp b/gbplanner/test/test_local_nav.cpp
+index a8554af..d367418 100644
+--- a/gbplanner/test/test_local_nav.cpp
++++ b/gbplanner/test/test_local_nav.cpp
+@@ -92,6 +92,64 @@ TEST(LocalNav, EndLineHasTheReasonAndTheKeyCannotBreakIt) {
+   EXPECT_FALSE(Has(local_nav::EndLine(g, "reached", 150, local_nav::Point(4, 0, 0)), "\"key\""));
+ }
+ 
++// ---- coop_reassign_clear -------------------------------------------------------------------------------------------
++using local_nav::AssignmentWatch;
++using local_nav::Change;
++using local_nav::Why;
++
++TEST(LocalNavReassign, ANewKeyCountsOnceFromTheNextTarget) {
++  AssignmentWatch w;
++  EXPECT_EQ(w.Target(true), Change::kNone) << "no key heard";
++  w.Assigned("robot2:3:4");
++  EXPECT_EQ(w.Target(true), Change::kNewAssignment);
++  EXPECT_EQ(w.Target(true), Change::kNone) << "the target moves and is resent under the same assignment";
++  w.Assigned("robot2:3:4");   // latched message again
++  EXPECT_EQ(w.Target(true), Change::kNone);
++  w.Assigned("robot2:4:2");
++  EXPECT_EQ(w.Target(true), Change::kNewAssignment);
++}
++
++TEST(LocalNavReassign, AWithdrawalKeepsANewKeyPending) {
++  AssignmentWatch w;
++  w.Assigned("a");
++  EXPECT_EQ(w.Target(false), Change::kWithdrawn);
++  EXPECT_EQ(w.Target(false), Change::kWithdrawn);
++  EXPECT_EQ(w.Target(true), Change::kNewAssignment);
++  EXPECT_EQ(w.Target(true), Change::kNone);
++}
++
++namespace {
++bool EndsFor(Change c, Why why, const std::string& goal_key = "a", bool with_target = true) {
++  local_nav::Goal g;
++  g.why = why;
++  g.key = goal_key;
++  g.with_target = with_target;
++  return local_nav::Ends(c, g, "b");   // the assignment now is "b"
++}
++}  // namespace
++
++TEST(LocalNavReassign, OnlyGoalsOfTheExplorationEnd) {
++  for (Why why : {Why::kCoopTarget, Why::kGateFallback}) {
++    EXPECT_TRUE(EndsFor(Change::kNewAssignment, why));
++    EXPECT_TRUE(EndsFor(Change::kWithdrawn, why));
++    EXPECT_FALSE(EndsFor(Change::kNone, why));
++  }
++  EXPECT_TRUE(EndsFor(Change::kNewAssignment, Why::kPlanner));
++  EXPECT_FALSE(EndsFor(Change::kWithdrawn, Why::kPlanner)) << "its own frontier, not the target's";
++  for (Why why : {Why::kRssi, Why::kHoming, Why::kExternal}) {
++    EXPECT_FALSE(EndsFor(Change::kNewAssignment, why));
++    EXPECT_FALSE(EndsFor(Change::kWithdrawn, why));
++  }
++}
++
++TEST(LocalNavReassign, AGoalChosenUnderTheNewKeyStays) {
++  // the target arrived before its key, then a goal was chosen for it, then the target is resent
++  EXPECT_FALSE(EndsFor(Change::kNewAssignment, Why::kCoopTarget, "b"));
++  EXPECT_FALSE(EndsFor(Change::kNewAssignment, Why::kPlanner, "b"));
++  EXPECT_TRUE(EndsFor(Change::kNewAssignment, Why::kPlanner, "b", false)) << "chosen before any target of the new key";
++  EXPECT_TRUE(EndsFor(Change::kWithdrawn, Why::kCoopTarget, "b"));
++}
++
+ int main(int argc, char** argv) {
+   testing::InitGoogleTest(&argc, argv);
+   return RUN_ALL_TESTS();
