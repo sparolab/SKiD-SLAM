@@ -1,0 +1,47 @@
+# Unitree H1 humanoid with the rovers' lidar pattern (h1_mid360.yaml: a Livox Mid-360). It walks on MuJoCo (Earth
+# gravity, 9.81 m/s^2) in Leo_Raph's level with NVIDIA's Isaac Lab rough-terrain policy (unreal/MAREHumanoid).
+# base_link = torso_link, whose origin is at the pelvis, 0.98 m above the ground; the torso yaws against the legs.
+# Lidar on the head, (0.05, 0, 0.75) in torso_link, 20 deg nose-down as on the rovers; IMU at the model's imu site.
+# Limits, provisional: slope 12 deg, step 0.10 m, 0.4 m/s, 0.5 rad/s.
+description: Unitree H1 humanoid, 360 x 60 deg lidar on the head
+model:
+  humanoid: true                         # spawned by unreal/spawn_humanoids.py, no GNC nodes
+  level: /Game/Lunar_Terrain_Raph
+  gnc_rover: leo_raph                    # the rover type it can share a level with
+  lidar: {hfov: 360.0, vfov: 60.0, columns: 1024, channels: 128, rate_hz: 10.0, max_range: 100.0,
+          xyz: [0.05, 0.0, 0.75], rpy_deg: [0.0, 20.0, 0.0]}
+nodes:
+  h1_link: {acc_noise: 0.05, gyro_noise: 0.005}   # white noise per 250 Hz sample [m/s^2, rad/s]
+  unreal_lidar: {}
+  planner_adapter:
+    lidar_xyz: [0.05, 0.0, 0.75]
+    lidar_quat: [0.0, 0.17364818, 0.0, 0.98480775]
+    est_base_xyz: [0.04452, 0.01891, -0.27756]    # base_link in the IMU frame (FAST-LIO's body)
+  elevation_map: {res: 0.2, half_size: 20.0, footprint_radius: 0.5, base_height: 0.98}
+  travel_fill: {radius: 0.8}
+  follower: {discrete_steer: false, v: 0.4, w: 0.5, lookahead: 1.0, turn_in_place_rad: 0.8}
+  cmd_limit: {acc_v: 0.3, acc_w: 0.5}
+eval:
+  gt_topic: odom                         # torso_link in MuJoCo (nodes/h1_link.py)
+  lever: [-0.04452, -0.01891, 0.27756]   # the IMU in torso_link
+config:
+  fastlio/fast_lio_mare.yaml:
+    mapping: {extrinsic_T: [0.09452, 0.01891, 0.47244]}
+  fastlio/solid_mare.yaml:
+    input: {extrinsic: {t: [0.09452, 0.01891, 0.47244]}}
+  skid/mare.yaml:
+    fastlio: {lidar_offset: [0.09452, 0.01891, 0.47244]}
+  cute_ros2/gbplanner_config.yaml:
+    RobotParams: {size: [0.7, 0.7, 0.2]}
+    SensorParams: {OS064: {center_offset: [0.05, 0.0, 0.75]}}
+    PlanningParams: {v_max: 0.4, v_homing_max: 0.4, yaw_rate_max: 0.5, max_inclination: 0.20943951023931953,
+                     max_ground_height: 0.6, robot_height: 0.98, cute_footprint_length: 0.6, cute_footprint_width: 0.7}
+  cute_ros2/pci_config.yaml:
+    path_end_dist_thr: 1.0               # the H1 shifts up to 0.6 m while it turns to a path's final heading; with 0.5 m the
+    path_progression_dist_thr: 1.5       # PCI then waited for the path's end forever, while the follower was done
+    path_progression_dist_thr_min: 1.5
+    RobotDynamics: {v_max: 0.4, v_homing_max: 0.4, yaw_rate_max: 0.5}
+    init_motion_enable: true             # the lidar sees no ground within 1.5 m of the feet: walk 2 m first
+    init_motion: {x_forward: 2.0}
+  cute_ros2/heuristic_travel.yaml:
+    step_crit: 0.1

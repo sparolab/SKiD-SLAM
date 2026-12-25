@@ -55,14 +55,19 @@ FLEET=3 ROBOT=yutu scripts/run.sh               # environment variables win over
 | Option | Values (default first) | |
 |---|---|---|
 | `scene` | `lunar_terrain` | MARE's lunar terrain (one; the robot picks the Unreal level) |
-| `robot` | `leo_raph`, `yutu` | `config/robots/<robot>.yaml` (see Robots) |
+| `robot` | `leo_raph`, `yutu`, `h1`, `h1_mid360`, `h1_mid360_inv` | `config/robots/<robot>.yaml` (see Robots) |
 | `fleet`, `fleet_spacing` | `1`, `10` | rovers (rover 1 is the level's, no namespace; rover k is `/rover<k>`) and their spacing [m] |
+| `fleet_robots` | | one robot per member, robot 1 first, e.g. `leo_raph,h1,h1` (see Humanoid); sets `fleet` and `robot` |
+| `rover_start` | `0 0 0` | moves the level's rover (and the row with it): x, y [m, Unreal's axes], turn [deg, clockwise from above] |
+| `humanoid_start` | `0 0 0` | moves the humanoids from their place in the row: x, y [m, Unreal's axes], turn [deg, clockwise from above] |
 | `planner` | `cute`, `gbplanner` | CUTE-Planner, or the same planner with CUTE off (plain GBPlanner3, for comparisons) |
 | `odometry` | `fastlio`, `solid`, `gt` | FAST-LIO; FAST-LIO with SOLiD's loop correction; ground truth |
 | `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` > 1) |
 | `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
+| `gpu` | | GPU Unreal renders on (Vulkan adapter number); empty: Unreal's choice |
 | `gui` | `0` | `1`: the Unreal editor on your X display instead of headless (press Play) |
 | `lidar` | `360 60 1024 128 10 100 keep` | HFOV, VFOV [deg], columns, channels, Hz, range [m], camera follow; `stock`: the Blueprint's 320 x 240 at 1 Hz |
+| `lidar_pixel_centres` | `1`, `0` | `1`: undo the pixel error of MARE's lidar plugin and stagger the cloud's rows, for every robot (see Humanoid) |
 | `gnc_extra` | | more GNC services, e.g. `mission_control_dashboard` (web UI on http://127.0.0.1:5000) |
 | `jazzy_ct` | `mare-jazzy` | SKiD-SLAM# container (rmw_zenoh, ROS domain 0) |
 
@@ -193,7 +198,7 @@ scripts/stop.sh                                         # 3. stop the simulator
 ```
 
 `SKID=1` (with `FLEET` > 1) starts `../../common/launch/skid_fleet.launch.py` next to the stacks: one SKiD-SLAM
-instance per rover reads that rover's FAST-LIO + SOLiD (`/<rover>/solid/odometry`, `cloud_registered_body`); rover 1 is
+instance per rover reads the odometry the rovers drive on (`fastlio/odometry`; `solid/odometry` with `ODOMETRY=solid`) and `cloud_registered_body`; rover 1 is
 `robot0` and anchors the fused map. Settings: `config/skid/mare.yaml`. It also records every rover's ground truth
 (GNC `/odom`, `/rover<k>/odom`: Unreal's physics pose) with `../../common/tools/gt_record.py`. When the time is up the stacks stop, SKiD-SLAM writes its keyframes and
 `explore.sh` prints, per robot, the fused keyframes against ground truth (`../../common/tools/eval_fused.py`):
@@ -215,6 +220,10 @@ Robots merge once they have seen the same place: loops need SOLiD candidates tha
 least `min_kiss_inliers` inliers and that PCM finds mutually consistent (`start_threshold` loops). Rovers that never
 come within a few metres of each other stay unmerged.
 
+With `ODOMETRY=fastlio` a fleet runs without `solid_node`, so SOLiD's loop closing within a robot is off: the node publishes no pose while it
+verifies a loop, 2-37 s each on H1s, which left SKiD-SLAM without keyframes (open item: it should keep publishing). All stacks share
+one machine: maps and planners run at nice 10, SKiD-SLAM at nice 15, so FAST-LIO and the followers come first.
+
 ### 9. Robots
 
 | Robot | Level | GNC rover | Lidar | Size-dependent settings |
@@ -227,7 +236,75 @@ A robot file has four parts: `model` (Unreal level, GNC rover type, Blueprint cl
 component settings, keyed by their path under `config/`, e.g. `fastlio/fast_lio_mare.yaml`). MARE has one rover per
 level, so the robot picks the level; GNC's rover node drives both types (`GNC_ROVER` selects its parameters and URDF).
 
-### 10. What runs
+### 10. Humanoid (Unitree H1)
+
+```bash
+scripts/setup_h1.sh                                       # once; setup.sh runs it too (H1=0 scripts/setup.sh skips it)
+ROBOT=h1 scripts/run.sh                                   # the H1 in place of the level's rover; h1_mid360: the other lidar
+docker exec $JAZZY_CT bash -c "$ROS2_ENV; python3 /ws/exploration/envs/unreal/mare/tools/humanoid_check.py"   # walk 75 s, rates
+FLEET_ROBOTS=leo_raph,h1,h1 scripts/run.sh                # a rover and two H1s in one level (humanoid_check.py rover2)
+```
+
+`odometry.sh` and `explore.sh` take the same `ROBOT` / `FLEET_ROBOTS`. An H1 has the topics of a rover: `cmd_vel` (vx 0..1 m/s,
+forward only, and wz), `odom` (ground truth of `torso_link`), `lidar/points`, `imu/data`, TF, and `fallen`.
+
+| Robot | Lidar on the head |
+|---|---|
+| `h1` | the rovers' pattern: 360 x 60 deg, 1024 x 128, 10 Hz, 100 m, 20 deg down |
+| `h1_mid360` | 360 x 59 deg (-7..+52), 360 x 60, 10 Hz, 40 m, level: it sees no flat ground nearer than about 14 m |
+| `h1_mid360_inv` | the same, upside down (-52..+7) |
+
+Walking, 2026-12-25: `humanoid_check.py` (75 sim s) from three starts, level, 8 deg downhill and 7 deg side slope: no fall in 7 runs, 0.39-0.40 m/s
+at 0.4 commanded. `explore.sh`, 150 sim s: no fall in 4 runs (3 on ground truth, 1 on FAST-LIO), 57-60 m travelled, 27-39 m from the start.
+Two falls in 39 later live drives (`odometry.sh`, `explore.sh`): once it walked onto a 0.5 m rock beside the planned route, once it leaned over
+slowly while standing at zero command (7 to 13 deg in 8 s, then it toppled). Standing for 60 s it fell from two of four starts, on side
+slopes of 6 and 9 deg after 11 and 16 s: do not let it wait on a slope.
+Runs with the same start and the same commands repeat to the centimetre (fixed time step): vary the start, repeats are not new samples.
+Exploration passes our limits only sometimes with this policy: it can fall before the first command.
+The real-time factor with one H1 is 1.0.
+
+FAST-LIO on the H1 (`odometry.sh`, 35 m, three starts, position RMSE, 2026-12-25): `h1` 0.19 / 0.36 / 0.08 m, `h1_mid360` 0.29 /
+1.25 / 1.32 m, `h1_mid360_inv` 0.44 / 0.33 / 1.24 m, measured with the lidar as MARE publishes it. UnrealLidarCam reads a beam's range
+from the nearest pixel of its depth image but places the point on the beam, which is up to 0.47 deg (Mid-360 pattern) or 0.16 deg (the
+rovers') away from that pixel's ray. That puts ground points 2-6 cm (0.4-2 cm) too high or low, in a pattern that moves with the sensor.
+`lidar_pixel_centres: 1` places them on the pixel's ray (`nodes/unreal_lidar.py`). On one recorded `h1_mid360` drive that brought FAST-LIO from
+0.50-0.76 m to 0.04 m in four replays, and live (same three starts, IMU queue 2000): `h1_mid360` 0.028 / 0.023 / 0.035 m, `h1` 0.061 /
+0.525 / 0.071 m. The second start of `h1` failed the 0.30 m limit until `unreal_lidar.py` also staggered the rows of the cloud: FAST-LIO
+keeps every 4th point, in a cloud of 1024 columns always the same 256 of them. Then `h1` 0.046 / 0.032 / 0.022 m, `h1_mid360` 0.029 / 0.025 /
+0.035 m (2026-12-26), Leo_Raph 0.055-0.059 m in four drives. The staggering was chosen for that pattern; our test rule for the cause was
+not met (one recording failed without it, two were needed), and with every 4th point replays and live drives of the same start differed.
+Use `h1_mid360` for odometry only: level on the head it sees no ground nearer than about 14 m, so the planner has no terrain to plan on.
+FAST-LIO takes the mean of its first 11-36 IMU samples as the gyro bias. An H1 sways while it stands, so a start can go wrong: 94, 35 and 26 deg/s
+were taken in three starts, which diverged at once (1 of 20 starts of a standing H1; none of 20 with more than 500 samples, at most
+6 deg/s). `build_fastlio.sh` still builds the original start: compare `fastlio/odometry` while the robot stands, and restart if it runs away.
+
+Leo_Raph + 2 H1s with map fusion (`FLEET_ROBOTS=leo_raph,h1,h1 SKID=1 scripts/explore.sh`, 150 sim s, three runs in a row, 2026-12-26): Leo_Raph
+31-35 m travelled, the H1s 47-62 m, odometry 0.03-0.17 m RMSE, all three robots in one map within 0.04-0.25 m RMSE of the ground truth. This was with
+a candidate walking policy that is not part of this repository, FAST-LIO averaging 500 start samples on the H1s, Unreal pinned to 3 of 10
+CPU cores (all stacks at equal priority starve FAST-LIO) and a real-time factor of 0.60; with the published policy and the
+scripts as they are here there is one run of 40 sim s (all fused within 0.11 m, no fall). After one
+of the runs an H1 fell while it stood without commands on a slope.
+
+- **Physics and clock.** The rovers stay on Unreal's physics; the H1s walk on MuJoCo (Unreal Robotics Lab), stepped by the plugin
+  `unreal/MAREHumanoid` up to each frame's simulation time, so all share `/clock`. Both use 9.81 m/s^2. Each H1 has its own 40 m
+  heightfield that follows it over the level's terrain. The two engines do not collide with each other: a rover and an H1 see each
+  other in the lidar but pass through each other; H1s do collide with H1s.
+- **Walking.** NVIDIA's Isaac Lab policy `Isaac-Velocity-Rough-H1-v0` at 50 Hz, on the simulator's base velocity and terrain
+  heights, not on sensors. The plugin ramps the commands (0.3 m/s^2, 0.5 rad/s^2) and corrects the policy's own speed and heading
+  bias. At zero command it stands nearly without stepping, and on a side slope it can lean over slowly until it falls. It falls over rocks it walks into, and turning on the spot
+  on slopes is its weak point: in plain MuJoCo about 1 in 10 trials fell during 24 s of it on 7-12 deg slopes.
+- **Cost.** Unreal's overlap events of the H1s' parts are switched off after Play starts (`unreal/humanoid_play.py`): nothing used them and
+  they took 10 ms per robot and frame.
+- **IMU.** The MuJoCo model's accelerometer and gyro in `torso_link`, 250 Hz (means of two 2 ms steps), plus white noise
+  (`nodes: h1_link`). The lidar does not see the H1's own body.
+  FAST-LIO's queue of 10 samples lost 16.7 % of them in a counted 132 s drive; `../../common/build_fastlio.sh` builds it with
+  2000 (none lost in the same drive repeated).
+- **Files.** The model is MuJoCo Menagerie's (BSD 3-Clause, `unreal/h1/LICENSE`); `setup_h1.sh` fetches its meshes and
+  the policy, which is not part of this repository (NVIDIA's terms apply to it).
+  The first run imports the model into `Content/MuJoCoImports` (a few minutes); run `setup_h1.sh` again after changing
+  `unreal/h1/h1.xml`.
+
+### 11. What runs
 
 ```
 Unreal (MARE, container mare-unreal)                 GNC-Moon-Simulator (one container per node, rmw_zenoh)
@@ -244,8 +321,10 @@ only one MARE simulation runs per machine. ROS 2 nodes that join must use `RMW_I
 (ROS domain 0).
 
 Check on 4x RTX 3090, `Lunar_Terrain_Raph`, headless, default `LIDAR`: all four links connected;
-`/lidar/points` 10.0 Hz, 64 x 1024 (360 x 60 deg; 128 channels since); `/odom` 25 Hz; `/imu/data` 30 Hz; real-time factor 0.99;
-20 s of `/cmd_vel` 0.3 m/s moved the rover 0.9-6.7 m (it starts slowly from a standstill).
+`/lidar/points` 10.0 Hz, 64 x 1024 (360 x 60 deg; 128 channels since); `/odom` 25 Hz; `/imu/data` 30 Hz; real-time factor 0.99.
+Send the rover at most about 20 commands per simulated second. Unreal works through a backlog of them one after the other: at 80/s
+(`odom_check.py` without `--cmd-hz`) it first moved 50 s late, replayed old commands and overturned in 3 of 6 drives. `odometry.sh` now
+sends 15/s and `cmd_limit.py` 20/s, both followed within 0.1 s; four such drives took the same route (33.3-33.4 m).
 
 ## Integration notes (SKiD-SLAM# on MARE)
 
@@ -278,7 +357,9 @@ Check on 4x RTX 3090, `Lunar_Terrain_Raph`, headless, default `LIDAR`: all four 
 | `config/fastlio/`, `config/cute_ros2/`, `config/skid/`, `launch/` | FAST-LIO, SOLiD, CUTE-Planner and SKiD-SLAM settings; `odometry_mare`, `cute_mare` and `gnc_rover` launch files |
 | `../../common/` | shared: `config.py`, `nodes/` (`planner_adapter.py`, `cmd_limit.py`, elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (`explore_check.py`, `odom_check.py`, `gt_record.py`, `eval_fused.py`) |
 | `unreal/` | Python run inside the Unreal editor: `remote_setup.py` (over Remote Execution), `spawn_rovers.py`, `lidar_config.py` (copied to MARE's `Saved/skidsharp/` by `run.sh`) |
-| `tools/` | `drive_check.py` (`check.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers) |
+| `nodes/`, `launch/robot.launch.py` | `h1_link.py` (an H1's cmd_vel, odom, IMU), `unreal_lidar.py` (lidar of the H1s, optionally of the rovers) |
+| `unreal/MAREHumanoid/`, `unreal/h1/` | the H1's Unreal plugin; its MuJoCo model and the policy converter |
+| `tools/` | `humanoid_check.py`, `drive_check.py` (`check.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers) |
 | `thirdparty/MARE-Lunar-Simulator` | Unreal project (levels, rovers, sensor plugins) and its Docker scripts (`docker/linux/`) |
 | `thirdparty/GNC-Moon-Simulator` | ROS 2 GNC stack (rover base, sensors, planner, mission control) |
 | `thirdparty/Unreal-Moon-Terrain-Generation` | Terrain Studio: terrain, craters, rocks, ground-truth masks |

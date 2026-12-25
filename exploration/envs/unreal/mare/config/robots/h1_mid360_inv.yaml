@@ -1,0 +1,14 @@
+# h1_mid360.yaml with the lidar mounted upside down (roll 180 deg): it sees -52..+7 deg, the ground from about 1.4 m on.
+base: h1_mid360
+description: Unitree H1 humanoid, inverted Livox Mid-360 pattern on the head
+model:
+  lidar: {rpy_deg: [180.0, 0.0, 0.0]}
+nodes:
+  planner_adapter: {lidar_quat: [1.0, 0.0, 0.0, 0.0]}
+config:
+  fastlio/fast_lio_mare.yaml:
+    mapping: {extrinsic_R: [1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0]}
+  fastlio/solid_mare.yaml:
+    input: {extrinsic: {R: [1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0]}}
+  cute_ros2/gbplanner_config.yaml:
+    SensorParams: {OS064: {rotations: [0.0, 0.3926990816987242, 0.0]}}

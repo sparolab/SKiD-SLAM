@@ -1,0 +1,19 @@
+# h1.yaml with a Livox Mid-360 pattern: 360 x 59 deg (-7..+52 deg), 40 m, 10 Hz, 60 x 360 points per scan (the real one
+# measures 200 000 points/s in a non-repeating pattern), level on the head: it sees no ground nearer than about 14 m,
+# so the planner has no terrain around the robot (tried: it did not leave the start). For odometry; explore with h1.
+base: h1
+description: Unitree H1 humanoid, Livox Mid-360 pattern on the head
+model:
+  lidar: {hfov: 360.0, vfov: 104.0, columns: 360, channels: 105, max_range: 40.0, rpy_deg: [0.0, 0.0, 0.0]}   # +-52 deg
+nodes:
+  unreal_lidar: {el_min: -7.0, el_max: 52.0}          # what is kept of it
+  planner_adapter: {lidar_quat: [0.0, 0.0, 0.0, 1.0]}
+config:
+  fastlio/fast_lio_mare.yaml:
+    point_filter_num: 1
+    preprocess: {scan_line: 60}
+    mapping: {det_range: 40.0, extrinsic_R: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}
+  fastlio/solid_mare.yaml:
+    input: {extrinsic: {R: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}}
+  cute_ros2/gbplanner_config.yaml:
+    SensorParams: {OS064: {rotations: [0.0, -0.3926990816987242, 0.0], fov: [6.283185307179586, 1.0297442586766545]}}

@@ -52,4 +52,5 @@ mkdir -p /ws/exploration/envs/unreal/mare/skid_ws && cd /ws/exploration/envs/unr
 # cute_ws: CUTE-Planner (thirdparty/CUTE-Planner, ROS 2 tree ros2/) for scripts/explore.sh.
 mkdir -p /ws/exploration/envs/unreal/mare/cute_ws && ln -sfn ../../../../thirdparty/CUTE-Planner/ros2 /ws/exploration/envs/unreal/mare/cute_ws/src
 cd /ws/exploration/envs/unreal/mare/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release'
+[ "${H1:-1}" = 1 ] && "$ENV_DIR/scripts/setup_h1.sh"   # the H1 humanoid (H1=0 skips it)
 echo "Setup done: scripts/run.sh"

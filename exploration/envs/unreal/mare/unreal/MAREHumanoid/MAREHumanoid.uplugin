@@ -1,0 +1,20 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "MARE Humanoid (SKiD-SLAM#)",
+	"Description": "Unitree H1 in MARE on MuJoCo (Unreal Robotics Lab), stepped with the game clock: walking policy, lidar, IMU of the MuJoCo substeps and ground truth over TCP.",
+	"Category": "Simulation",
+	"CanContainContent": false,
+	"Installed": false,
+	"EnabledByDefault": true,
+	"Modules": [
+		{ "Name": "MAREHumanoid", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "UnrealRoboticsLab", "Enabled": true },
+		{ "Name": "MAREMuJoCoBridge", "Enabled": true },
+		{ "Name": "UnrealLidarCam", "Enabled": true },
+		{ "Name": "UnrealSimClock", "Enabled": true }
+	]
+}

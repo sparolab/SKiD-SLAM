@@ -38,21 +38,23 @@ def stack(context):
     src, corr = SOURCES[LaunchConfiguration('odometry').perform(context)]
     src = src if src == 'gt' else gnc + '/' + src
     corr = gnc + '/' + corr if corr else ''
-    py = lambda d, name, extra=None, remaps=None: Node(
-        executable='python3', arguments=[os.path.join(d, name)], name=name[:-3], output='screen',
+    n = LaunchConfiguration('mapping_nice').perform(context)
+    low = 'nice -n ' + n if n != '0' else ''       # maps and planner: they may lag, FAST-LIO and the follower not
+    py = lambda d, name, extra=None, remaps=None, prefix='': Node(
+        executable='python3', arguments=[os.path.join(d, name)], name=name[:-3], output='screen', prefix=prefix,
         parameters=[sim] + ([extra] if extra else []), remappings=remaps or [])
     nodes = [
         py(SHARED, 'planner_adapter.py', R.node('planner_adapter', {'odom_source': src, 'correction_source': corr,
                                          'gt_topic': gnc + '/odom', 'cloud_topic': gnc + '/lidar/points'})),
-        py(SHARED, 'elevation_map.py', R.node('elevation_map')),
-        Node(package='height_mapping', executable='height_mapping_node', name='height_mapping_local', output='screen',
+        py(SHARED, 'elevation_map.py', R.node('elevation_map'), prefix=low),
+        Node(package='height_mapping', executable='height_mapping_node', name='height_mapping_local', output='screen', prefix=low,
              parameters=[R.file('cute_ros2/height_mapping.yaml'), sim], remappings=REMAPS),
-        Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen',
+        Node(package='terrain_travel', executable='heuristic_travel', name='heuristic_travel', output='screen', prefix=low,
              parameters=[sim, R.file('cute_ros2/heuristic_travel.yaml')],
              remappings=REMAPS + [('/travel_map', 'travel_map_raw'), ('travel_map', 'travel_map_raw')]),
-        py(SHARED, 'travel_fill.py', R.node('travel_fill')),
+        py(SHARED, 'travel_fill.py', R.node('travel_fill'), prefix=low),
         Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
-             prefix=LaunchConfiguration('gbplanner_prefix'),
+             prefix=[low + ' ', LaunchConfiguration('gbplanner_prefix')],
              parameters=[sim, R.file('cute_ros2/gbplanner_config.yaml'), R.file('cute_ros2/voxblox_config.yaml'),
                          {'behavior_tree_path': os.path.join(CFG, 'main_tree.xml')},
                          # planner:=gbplanner runs the same planner with CUTE off (plain GBPlanner3, for comparisons)
@@ -75,6 +77,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('gbplanner_prefix', default_value='',
                               description='e.g. "gdb -batch -ex run -ex bt --args" to debug the planner'),
+        DeclareLaunchArgument('mapping_nice', default_value='0', description='nice level of the maps and the planner (fleets on one machine)'),
         DeclareLaunchArgument('robot', default_value=str(run_options(ENV)['robot']), description='config/robots/<robot>.yaml'),
         DeclareLaunchArgument('planner', default_value='cute', description='cute | gbplanner (CUTE off)'),
         DeclareLaunchArgument("odometry", default_value="fastlio", description="fastlio | solid | gt"),

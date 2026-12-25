@@ -1,7 +1,9 @@
-"""Prepares a running MARE editor before Play over Python Remote Execution: stops Play, spawns rovers 2..FLEET
-(spawn_rovers.py), sets every rover's lidar pattern (lidar_config.py, skipped for LIDAR=stock), starts Play again.
+"""Prepares a running MARE editor before Play over Python Remote Execution: stops Play, moves the level's rover
+by $ROVER_START and spawns robots 2..FLEET (spawn_rovers.py), sets every rover's lidar pattern (lidar_config.py, skipped
+for LIDAR=stock), starts Play again.
 Run with the engine's Python in the mare/unreal image (scripts/run.sh does):
-  python3 -I remote_setup.py FLEET SPACING_M [HFOV VFOV HSAMPLES CHANNELS RATE MAX_RANGE FOLLOW | stock]"""
+MEMBERS: one letter per robot, r (rover) or h (humanoid, spawn_humanoids.py), e.g. rhh.
+  python3 -I remote_setup.py MEMBERS SPACING_M [HFOV VFOV HSAMPLES CHANNELS RATE MAX_RANGE FOLLOW | stock]"""
 import os
 import sys
 import time
@@ -51,11 +53,17 @@ def set_play(on):
         sys.exit("Play did not %s" % ("start" if on else "stop"))
 
 
-fleet, spacing, lidar = int(sys.argv[1]), sys.argv[2], sys.argv[3:]
+members, spacing, lidar = sys.argv[1], sys.argv[2], sys.argv[3:]
 set_play(False)
-if fleet > 1:
-    run_file("spawn_rovers.py", [str(fleet), spacing])
+start = os.environ.get("ROVER_START", "0 0 0")
+if "r" in members[1:] or (members[0] == "r" and start != "0 0 0"):
+    run_file("spawn_rovers.py", [members, spacing, start])
+if "h" in members:
+    run_file("spawn_humanoids.py", [])
 if lidar and lidar[0] != "stock":
     run_file("lidar_config.py", lidar)
 set_play(True)
+if "h" in members:
+    time.sleep(3)          # the humanoids' parts are created when Play starts
+    run_file("humanoid_play.py", [])
 print("MARE_SETUP Play restarted")

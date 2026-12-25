@@ -12,15 +12,20 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 TAG=${1:-$(date +%m%d_%H%M)}; SIM_S=${2:-$SIM_S}
 python3 "$ENV_DIR/../../common/config.py" dump "$ENV_DIR" "$ENV_DIR/runs/explore_${TAG}_config.yaml"   # the options used
-stop_stack() { docker exec "$JAZZY_CT" bash -c "pkill -INT -f '[s]kid_fleet.launch|[c]ute_mare.launch|[f]astlio_mapping|[s]olid_node|[g]bplanner_node|[p]ci_general_ros|[h]eight_mapping_node|[h]euristic_travel|unreal/m[a]re/nodes|common/nodes/[e]levation_map|common/nodes/[f]ollower|common/nodes/[t]ravel_fill' || true"; }
+stop_stack() { docker exec "$JAZZY_CT" bash -c "pkill -INT -f '[g]t_record.py|[s]kid_fleet.launch|[c]ute_mare.launch|[f]astlio_mapping|[s]olid_node|[g]bplanner_node|[p]ci_general_ros|[h]eight_mapping_node|[h]euristic_travel|common/nodes/[e]levation_map|common/nodes/[f]ollower|common/nodes/[t]ravel_fill' || true"; }
 call() { docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; source /ws/exploration/envs/unreal/mare/cute_ws/install/setup.bash; timeout -s INT -k 3 ${3:-20} ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
 ROVERS=("")                              # rover 1 (the level's rover); rovers 2..FLEET: rover<k>
 for k in $(seq 2 "$FLEET"); do ROVERS+=("rover$k"); done
 ns_of() { [ -n "$1" ] && echo "$1_explore" || echo explore; }
 log_of() { echo "explore_$TAG${1:+_$1}"; }
+robot_of() { local k=${1#rover}; echo "${MEMBERS[${k:-1}-1]}"; }   # rover -> its robot file
+# The fusion takes the odometry the robots drive on. solid_node's own stops for the time of a loop check (2-37 s): with
+# fastlio it would only cost CPU in a fleet, so it is not started; SKiD-SLAM closes the loops between the robots.
+SKID_ODOM=solid/odometry; SOLID=""; [ "$ODOMETRY" = fastlio ] && [ "$FLEET" -gt 1 ] && { SKID_ODOM=fastlio/odometry; SOLID="solid:=false"; }
+LOW=0; [ "$FLEET" -gt 1 ] && LOW=10        # one machine for all stacks: FAST-LIO and the followers first, then maps and planners
 launch_stack() {   # rover
   docker exec -d "$JAZZY_CT" bash -c "{ $ROS2_ENV; source /ws/exploration/envs/unreal/mare/cute_ws/install/setup.bash; ros2 launch /ws/exploration/envs/unreal/mare/launch/cute_mare.launch.py \\
-    robot:=$ROBOT odometry:=$ODOMETRY planner:=$PLANNER ${1:+rover:=$1} ${GBPLANNER_PREFIX:+gbplanner_prefix:=\\"$GBPLANNER_PREFIX\\"}; } >> /ws/exploration/envs/unreal/mare/runs/$(log_of "$1").log 2>&1"
+    robot:=$(robot_of "$1") odometry:=$ODOMETRY planner:=$PLANNER $SOLID mapping_nice:=$LOW ${1:+rover:=$1} ${GBPLANNER_PREFIX:+gbplanner_prefix:=\\"$GBPLANNER_PREFIX\\"}; } >> /ws/exploration/envs/unreal/mare/runs/$(log_of "$1").log 2>&1"
 }
 stop_ns() { docker exec "$JAZZY_CT" bash -c "pkill -INT -f \"[c]ute_mare.launch.py.*rover:=$1( |\\$)\" || true"; }
 map_ok() { docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; timeout -s INT -k 3 25 ros2 topic echo --once /$(ns_of "$1")/elevation_map --field info.resolution" 2>/dev/null | grep -q "[0-9]"; }
@@ -38,10 +43,12 @@ for r in "${ROVERS[@]}"; do
   sleep 5; launch_stack "$r"
   wait_map "$r" || { echo "$(ns_of "$r"): still no elevation map: $ENV_DIR/runs/$(log_of "$r").log"; stop_stack; exit 1; }
 done
-if [ "${SKID:-0}" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (rover 1) anchors the fused map
+if [ "${SKID:-0}" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (rover 1) anchors the fused map; nice: matching takes 2 cores per robot and may lag, the simulator and FAST-LIO not
   odom_ns=$(for r in "${ROVERS[@]}"; do p=${r:+/$r}; echo -n "${p:-.},"; done)
-  docker exec -d "$JAZZY_CT" bash -c "{ $ROS2_ENV; source /ws/exploration/envs/unreal/mare/skid_ws/install/setup.bash; ros2 launch /ws/exploration/envs/common/launch/skid_fleet.launch.py \\
-    odom_ns:=${odom_ns%,} params:=\$(python3 /ws/exploration/envs/common/config.py file /ws/exploration/envs/unreal/mare $ROBOT skid/mare.yaml) save_dir:=/ws/exploration/envs/unreal/mare/runs/skid_$TAG; } > /ws/exploration/envs/unreal/mare/runs/explore_${TAG}_skid.log 2>&1"
+  params=$(for r in "${ROVERS[@]}"; do docker exec "$JAZZY_CT" python3 /ws/exploration/envs/common/config.py file \
+    /ws/exploration/envs/unreal/mare "$(robot_of "$r")" skid/mare.yaml; done | paste -sd,)   # one file per robot
+  docker exec -d "$JAZZY_CT" bash -c "{ $ROS2_ENV; source /ws/exploration/envs/unreal/mare/skid_ws/install/setup.bash; nice -n 15 ros2 launch /ws/exploration/envs/common/launch/skid_fleet.launch.py \\
+    odom_ns:=${odom_ns%,} odom:=$SKID_ODOM params:=$params save_dir:=/ws/exploration/envs/unreal/mare/runs/skid_$TAG; } > /ws/exploration/envs/unreal/mare/runs/explore_${TAG}_skid.log 2>&1"
   gt_topics=$(for r in "${ROVERS[@]}"; do echo -n "${r:+/$r}/$ROBOT_EVAL_GT_TOPIC "; done)   # ground truth for the evaluation at the end
   docker exec -d "$JAZZY_CT" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/gt_record.py /ws/exploration/envs/unreal/mare/runs/skid_$TAG $gt_topics > /dev/null 2>&1"
 fi
@@ -63,7 +70,7 @@ for r in "${ROVERS[@]}"; do
   docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/explore_check.py $SIM_S /ws/exploration/envs/unreal/mare/runs/$(log_of "$r").csv $(ns_of "$r")" &
   pids+=($!)
 done
-wait "${pids[@]}"
+wait "${pids[@]}" || echo "a checker ended with an error" >&2     # the stacks still have to stop, and the fusion to be scored
 for r in "${ROVERS[@]}"; do   # before the stop (SIGINT ends every node)
   log="$ENV_DIR/runs/$(log_of "$r").log"
   echo "$(ns_of "$r"): 'not clear' $(grep -c 'not clear' "$log" || true), nodes died during the run: $(grep -c 'process has died' "$log" || true)"
@@ -74,5 +81,5 @@ if [ "${SKID:-0}" = 1 ] && [ "$FLEET" -gt 1 ]; then   # keyframes are written on
   echo "SKiD-SLAM: $ENV_DIR/runs/skid_$TAG ($(grep -c 'frame transform' "$ENV_DIR/runs/explore_${TAG}_skid.log" || true) fused transforms)"
   # lever: the estimator body in the ground-truth body (config/robots/$ROBOT.yaml, eval)
   docker exec "$JAZZY_CT" bash -c "python3 /ws/exploration/envs/common/tools/eval_fused.py /ws/exploration/envs/unreal/mare/runs/skid_$TAG \
-    $(for k in $(seq 0 $((FLEET - 1))); do echo -n "/ws/exploration/envs/unreal/mare/runs/skid_$TAG/gt_$k.txt "; done) --lever ${ROBOT_EVAL_LEVER// /,}" || true
+    $(for k in $(seq 0 $((FLEET - 1))); do echo -n "/ws/exploration/envs/unreal/mare/runs/skid_$TAG/gt_$k.txt "; done) --lever=${ROBOT_EVAL_LEVER// /,}" || true
 fi
