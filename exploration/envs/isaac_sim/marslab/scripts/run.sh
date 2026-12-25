@@ -22,7 +22,7 @@ docker start "$ISAAC_CT" "$JAZZY_CT" >/dev/null
 if docker exec "$ISAAC_CT" pgrep -f "$SIM_PROCESS" >/dev/null; then
     fail "MarsLab is already running. Use scripts/stop.sh before restarting."
 fi
-[[ ! $FLEET_ROBOTS =~ h1 || -f policies/h1_rough.pt ]] || fail "No walking policy (policies/h1_rough.pt): run scripts/setup.sh"
+[[ ! $FLEET_ROBOTS =~ h1 || -f ../../../sharp/humanoid/policies/h1_rough.pt ]] || fail "No walking policy: run exploration/sharp/humanoid/h1_policy.sh"
 # MarsLab's config for this run and the program that runs it (MarsLab's main.py, or isaac/fleet_main.py with humanoids).
 program=$(python3 scripts/make_run_config.py "$SCENE" "$FLEET_ROBOTS") || fail "could not write the MarsLab config"
 # Clean up orphaned nodes that survived a previous launch.

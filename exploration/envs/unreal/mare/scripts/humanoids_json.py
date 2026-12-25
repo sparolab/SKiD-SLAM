@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', '..', 'common'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', '..', '..', 'sharp', 'fleet'))
 from config import Robot  # noqa: E402
 
 env, names, spacing, start = sys.argv[1], sys.argv[2].split(','), float(sys.argv[3]), [float(v) for v in sys.argv[4].split()]

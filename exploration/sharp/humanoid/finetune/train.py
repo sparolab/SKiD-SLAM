@@ -3,7 +3,7 @@
   python train.py --out DIR --resume policies/h1_rough.pt [--seed 101] [--iterations 1500] [--num_envs 4096]
   python train.py --variant 2 ...        the backup variant (H1FinetuneEnvCfg2)
   python train.py --check                free-fall check of the per-robot gravity, then ends (run it first)
-Runs with Isaac Sim's Python; needs Isaac Lab v2.3.2 and rsl-rl-lib 3.1.2 (scripts/h1_finetune.sh)."""
+Runs with Isaac Sim's Python; needs Isaac Lab v2.3.2 and rsl-rl-lib 3.1.2 (../h1_finetune.sh)."""
 import argparse
 import os
 import sys

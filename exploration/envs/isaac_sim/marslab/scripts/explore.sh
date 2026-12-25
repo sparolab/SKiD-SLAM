@@ -2,19 +2,19 @@
 # Autonomous exploration on a running MarsLab simulation (scripts/run.sh first, with the same fleet): one planner
 # stack per rover (launch/cute_marslab.launch.py; rover in no namespace with fleet 1,
 # else <rover>_explore), PCI's initialization motion (CUTE), then automatic planning for all;
-# ../../common/tools/explore_check.py records SIM_S sim seconds per rover (travel, farthest from start, odometry
+# ../../../sharp/fleet/tools/explore_check.py records SIM_S sim seconds per rover (travel, farthest from start, odometry
 # error, tilt) and the stacks are stopped (MarsLab keeps running; scripts/stop.sh stops it).
 #   scripts/explore.sh [TAG] [SIM_S]   options from config/run.yaml (CONFIG=<file>, or FLEET=3 PLANNER=... ODOMETRY=...):
 #   robot, fleet, fleet_robots, planner (cute), travel (heuristic | gsat), odometry
 #   (fastlio | solid | gt), sim_s; skid=1 (fleet > 1): SKiD-SLAM map fusion over the rovers
-#   (../../common/launch/skid_fleet.launch.py, reads each rover's FAST-LIO + SOLiD) -> runs/explore_TAG_skid.log,
+#   (../../../sharp/fleet/launch/skid_fleet.launch.py, reads each rover's FAST-LIO + SOLiD) -> runs/explore_TAG_skid.log,
 #   keyframes and ground truth in runs/skid_TAG/, fused keyframes vs ground truth printed at the end
 #   -> runs/explore_TAG_<rover>.log (stack), .csv, runs/explore_TAG_config.yaml (options used), summary on stdout
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 cd "$WS"
 TAG=${1:-$(date +%m%d_%H%M)}; SIM_S=${2:-$SIM_S}
-python3 "$ENV_DIR/../../common/config.py" dump "$ENV_DIR" "$ENV_DIR/runs/explore_${TAG}_config.yaml"   # the options used
+python3 "$ENV_DIR/../../../sharp/fleet/config.py" dump "$ENV_DIR" "$ENV_DIR/runs/explore_${TAG}_config.yaml"   # the options used
 M=/ws/exploration/envs/isaac_sim/marslab
 case "$TRAVEL" in heuristic|gsat) ;; *) echo "travel must be heuristic or gsat" >&2; exit 2 ;; esac
 [[ $TRAVEL == heuristic || $PLANNER == cute ]] || { echo "travel=$TRAVEL needs planner=cute" >&2; exit 2; }
@@ -49,12 +49,12 @@ done
 sleep 20
 if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (the first rover) anchors the fused map
   odom_ns=$(for r in "${ROVERS[@]}"; do echo -n "/$(ns_of "$r"),"; done)
-  params=$("${J[@]}" bash -c "for b in ${ROBOTS[*]}; do python3 /ws/exploration/envs/common/config.py file $M \$b skid/marslab.yaml; done" | paste -sd,)
-  "${JD[@]}" bash -c "{ $ROS2_ENV; ros2 launch /ws/exploration/envs/common/launch/skid_fleet.launch.py odom_ns:=${odom_ns%,} \
+  params=$("${J[@]}" bash -c "for b in ${ROBOTS[*]}; do python3 /ws/exploration/sharp/fleet/config.py file $M \$b skid/marslab.yaml; done" | paste -sd,)
+  "${JD[@]}" bash -c "{ $ROS2_ENV; ros2 launch /ws/exploration/sharp/fleet/launch/skid_fleet.launch.py odom_ns:=${odom_ns%,} \
     params:=$params odom:=$SKID_ODOM save_dir:=$M/runs/skid_$TAG; } \
     > $M/runs/explore_${TAG}_skid.log 2>&1"
   gt_topics=$(for r in "${ROVERS[@]}"; do echo -n "/$r/$ROBOT_EVAL_GT_TOPIC "; done)   # ground truth for the evaluation at the end
-  "${JD[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/gt_record.py $M/runs/skid_$TAG $gt_topics > /dev/null 2>&1"
+  "${JD[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/sharp/fleet/tools/gt_record.py $M/runs/skid_$TAG $gt_topics > /dev/null 2>&1"
 fi
 # kReal does not run PCI's init_motion automatically; CUTE needs it to observe the ground in the lidar's blind spot.
 # The call returns when the motion is done (tens of seconds on a slope, minutes with a slow robot or simulation).
@@ -81,7 +81,7 @@ done
 pids=()
 for r in "${ROVERS[@]}"; do
   ns=$(ns_of "$r")
-  "${J[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/explore_check.py $SIM_S $M/runs/$(log_of "$r").csv ${ns:-.}" \
+  "${J[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/sharp/fleet/tools/explore_check.py $SIM_S $M/runs/$(log_of "$r").csv ${ns:-.}" \
     | sed -u "s/^rover /$r /" &
   pids+=($!)
 done
@@ -96,6 +96,6 @@ if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # keyframes are written on shut
   docker exec "$JAZZY_CT" bash -c "pkill -INT -f [g]t_record.py" || true; sleep 10
   echo "SKiD-SLAM: $ENV_DIR/runs/skid_$TAG ($(grep -c 'frame transform' "runs/explore_${TAG}_skid.log" || true) fused transforms)"
   # lever: the estimator body in the ground-truth body (config/robots/$ROBOT.yaml, eval)
-  "${J[@]}" bash -c "python3 /ws/exploration/envs/common/tools/eval_fused.py $M/runs/skid_$TAG \
+  "${J[@]}" bash -c "python3 /ws/exploration/sharp/fleet/tools/eval_fused.py $M/runs/skid_$TAG \
     $(for k in $(seq 0 $((FLEET - 1))); do echo -n "$M/runs/skid_$TAG/gt_$k.txt "; done) --lever ${ROBOT_EVAL_LEVER// /,}" || true
 fi

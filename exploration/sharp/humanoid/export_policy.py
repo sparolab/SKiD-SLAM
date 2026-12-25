@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isaac Lab checkpoint (rsl_rl .pt) -> the actor's weights for the MAREHumanoid plugin (scripts/setup.sh):
+"""Isaac Lab checkpoint (rsl_rl .pt) -> the actor's weights for the MAREHumanoid plugin (MARE: scripts/setup_h1.sh):
   python3 export_policy.py CHECKPOINT.pt OUT.bin
 Reads the .pt without PyTorch (a zip of a pickle and raw tensors). OUT.bin: 'H1PI', number of layers, then per layer
 out, in (uint32), W (float32, row-major), b."""

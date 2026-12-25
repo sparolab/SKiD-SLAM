@@ -16,8 +16,8 @@ from config import Robot  # noqa: E402
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'cute_ros2'))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
-# Environment-independent nodes shared with the other environments (envs/common/nodes).
-COMMON = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'common', 'nodes'))
+# Environment-independent nodes shared with the other environments (sharp/fleet/nodes).
+COMMON = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'sharp', 'fleet', 'nodes'))
 COMMON_NODES = ('elevation_map.py', 'follower.py', 'travel_fill.py')
 
 

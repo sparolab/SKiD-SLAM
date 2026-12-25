@@ -12,7 +12,7 @@ from launch_ros.actions import Node, PushRosNamespace, SetRemap
 
 CFG = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'config', 'fastlio'))
 ENV = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
-sys.path.insert(0, os.path.normpath(os.path.join(ENV, '..', '..', 'common')))
+sys.path.insert(0, os.path.normpath(os.path.join(ENV, '..', '..', '..', 'sharp', 'fleet')))
 from config import Robot, run_options  # noqa: E402
 
 

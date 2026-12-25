@@ -46,7 +46,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
 	TArray<int32> LidarPorts;
 
-	/** Actor weights written by unreal/h1/export_policy.py. */
+	/** Actor weights written by exploration/sharp/humanoid/export_policy.py. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
 	FString PolicyFile;
 

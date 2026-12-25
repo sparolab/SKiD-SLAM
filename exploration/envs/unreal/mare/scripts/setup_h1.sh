@@ -7,15 +7,10 @@ source "$(dirname "$0")/env.sh"
 H1="$MARE/Saved/skidsharp/h1"; mkdir -p "$H1/assets"
 # A changed model is imported again on the next run.
 cmp -s "$ENV_DIR/unreal/h1/h1.xml" "$H1/h1.xml" || rm -rf "$MARE"/Content/MuJoCoImports/{h1.uasset,h1_Assets}
-cp "$ENV_DIR"/unreal/h1/{h1.xml,LICENSE,export_policy.py} "$H1/"
+cp "$ENV_DIR"/unreal/h1/{h1.xml,LICENSE} "$ENV_DIR/../../../sharp/humanoid/export_policy.py" "$H1/"
 
-URL=https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/IsaacLab/PretrainedCheckpoints/rsl_rl/Isaac-Velocity-Rough-H1-v0/checkpoint.pt
-SHA=15710657f43b714ddfe249d1a56db1d27682fb7801101f88dbe5a6bf17898a88
-if ! echo "$SHA  $H1/policy.pt" | sha256sum -c --status 2>/dev/null; then
-  curl -fsSL -o "$H1/policy.pt.part" "$URL" || { echo "Could not download the H1 policy from $URL; put the file at $H1/policy.pt and run this again" >&2; exit 1; }
-  echo "$SHA  $H1/policy.pt.part" | sha256sum -c --status || { rm -f "$H1/policy.pt.part"; echo "$URL is not the tested policy (sha256 $SHA)" >&2; exit 1; }
-  mv "$H1/policy.pt.part" "$H1/policy.pt"
-fi
+HUMANOID="$ENV_DIR/../../../sharp/humanoid"; "$HUMANOID/h1_policy.sh"
+cp "$HUMANOID/policies/h1_rough.pt" "$H1/policy.pt"
 
 MESHES=https://raw.githubusercontent.com/google-deepmind/mujoco_menagerie/0b8773ab17a2472e819ac366cd9f73d4df352435/unitree_h1/assets
 for f in $(grep -o 'file="[^"]*\.stl"' "$H1/h1.xml" | cut -d'"' -f2); do

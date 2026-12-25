@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Fine-tune H1's walking policy (isaac/finetune/) in its own container, on one GPU:
-#   GPU=2 ISAACLAB=<Isaac Lab v2.3.2 checkout> scripts/h1_finetune.sh setup      container, Python packages (0.4 GB download)
-#   scripts/h1_finetune.sh check                              per-robot gravity (free fall), joint order, observations
-#   scripts/h1_finetune.sh train SEED [ITERATIONS] [ROBOTS]   -> runs/finetune/seed<SEED>/model_*.pt, train.log
-#   scripts/h1_finetune.sh stop
-# Needs policies/h1_rough.pt (setup.sh). ACCEPT_EULA=Y after reading the Isaac Sim licence.
+# Fine-tune H1's walking policy (finetune/) in its own container, on one GPU:
+#   GPU=2 ISAACLAB=<Isaac Lab v2.3.2 checkout> ./h1_finetune.sh setup      container, Python packages (0.4 GB download)
+#   ./h1_finetune.sh check                              per-robot gravity (free fall), joint order, observations
+#   ./h1_finetune.sh train SEED [ITERATIONS] [ROBOTS]   -> runs/finetune/seed<SEED>/model_*.pt, train.log
+#   ./h1_finetune.sh stop
+# Needs policies/h1_rough.pt (./h1_policy.sh), and MarsLab's setup for the image and the containers' names. ACCEPT_EULA=Y after reading the Isaac Sim licence.
 set -euo pipefail
-source "$(dirname "$0")/env.sh"; cd "$WS"
-CT=${TRAIN_CT:-skidsharp-h1train}; D=/ws/exploration/envs/isaac_sim/marslab
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; source "$HERE/../../envs/isaac_sim/marslab/scripts/env.sh"; cd "$HERE"
+CT=${TRAIN_CT:-skidsharp-h1train}; D=/ws/exploration/sharp/humanoid
 run() { docker exec -e GIT_PYTHON_REFRESH=quiet -e PIP_CONSTRAINT=${PIP_CONSTRAINT:-} -e OMP_NUM_THREADS=4 -e PYTHONDONTWRITEBYTECODE=1 -w $D "$CT" bash -c '
   L=/lab/source; export PYTHONPATH=$L/isaaclab:$L/isaaclab_assets:$L/isaaclab_tasks:$L/isaaclab_rl; exec /isaac-sim/python.sh "$@"' bash "$@"; }
 # Isaac Sim's bundled packages share files by links: put back the files that pip removed with an old version.
@@ -35,12 +35,12 @@ setup)
   if grep "Would install" <<< "$plan" | grep -E " (torch|nvidia-cublas.*)-[0-9]"; then echo "pip would replace PyTorch: not installed" >&2; exit 1; fi
   run -m pip install -q "${P[@]}"
   restore ;;
-check) docker start "$CT" >/dev/null; run isaac/finetune/train.py --check 2>&1 | grep -E "CHECK|Error|error:|Traceback" ;;
+check) docker start "$CT" >/dev/null; run finetune/train.py --check 2>&1 | grep -E "CHECK|Error|error:|Traceback" ;;
 train)
   docker start "$CT" >/dev/null
   o=runs/finetune/seed${2:?seed}; [ ! -e "$o" ] || { echo "$o exists" >&2; exit 1; }
   mkdir -p "$o"; s=0
-  run isaac/finetune/train.py --out $D/$o --resume $D/policies/h1_rough.pt --seed "$2" --iterations "${3:-1500}" --num_envs "${4:-4096}" > "$o/train.log" 2>&1 || s=$?
+  run finetune/train.py --out $D/$o --resume $D/policies/h1_rough.pt --seed "$2" --iterations "${3:-1500}" --num_envs "${4:-4096}" > "$o/train.log" 2>&1 || s=$?
   docker exec "$CT" chown -R "$(id -u):$(id -g)" $D/runs/finetune
   tail -30 "$o/train.log"; exit $s ;;
 stop) docker stop -t 5 "$CT" ;;

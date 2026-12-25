@@ -39,7 +39,7 @@ from marslab.sim.boot import boot_simulation_app  # noqa: E402
 from marslab.sim.world_setup import create_world  # noqa: E402
 
 LOG = logging.getLogger('marslab.fleet')
-POLICIES = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'policies')
+POLICIES = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', '..', '..', 'sharp', 'humanoid', 'policies')
 
 
 def policy_path(model):

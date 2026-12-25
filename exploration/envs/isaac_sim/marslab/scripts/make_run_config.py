@@ -12,7 +12,7 @@ import sys
 import yaml
 
 ENV = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
-sys.path.insert(0, os.path.join(ENV, '..', '..', 'common'))
+sys.path.insert(0, os.path.join(ENV, '..', '..', '..', 'sharp', 'fleet'))
 from config import Robot, deep_merge  # noqa: E402
 
 CONFIGS = os.path.join(ENV, 'thirdparty', 'MarsLab', 'configs')

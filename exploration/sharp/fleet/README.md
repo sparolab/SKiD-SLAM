@@ -1,7 +1,7 @@
-# Shared parts of the environments
+# Shared parts of the fleet environments
 
-Everything that does not depend on a simulator, used by every environment (`../isaac_sim/marslab`, `../unreal/mare`). Robot- and simulator-specific values come from each environment's `config/`
-(overview: [`../../README.md`](../../README.md)).
+Everything that does not depend on a simulator, used by every environment (`../../envs/isaac_sim/marslab`, `../../envs/unreal/mare`). Robot- and simulator-specific values come from each environment's `config/`
+(overview: [`../README.md`](../README.md)).
 
 | Path | What |
 |---|---|
@@ -16,3 +16,4 @@ Everything that does not depend on a simulator, used by every environment (`../i
 | `tools/odom_check.py` | A fixed drive comparing odometry estimates with ground truth (`odometry.sh`) |
 | `tools/gt_record.py` | Ground truth of every rover (TUM), for `eval_fused.py` |
 | `tools/eval_fused.py` | SKiD-SLAM fused keyframes vs ground truth per robot |
+| `build_fastlio.sh`, `fast_lio_*.patch` | SOLiD's FAST-LIO for the environment's gravity, with an IMU queue that does not lose samples |

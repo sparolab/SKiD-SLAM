@@ -13,7 +13,7 @@ the repository root at `/ws`; this folder is `/ws/exploration/envs/isaac_sim/mar
 
 - Linux with an RTX GPU, Docker and the NVIDIA container runtime (tested on 4x RTX 3090 and an RTX A6000).
 - The `nvcr.io/nvidia/isaac-sim:5.1.0` image.
-- Python 3 with PyYAML on the host (`common/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
+- Python 3 with PyYAML on the host (`sharp/fleet/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
 - GitHub access to the private sparolab/CUTE-Planner repository (`setup.sh` fetches it).
 - 0.7-1.9 GB per MarsLab scene (downloaded by `setup.sh`).
 - For the GUI only: ROS 2 Jazzy RViz with `ros-jazzy-grid-map-rviz-plugin` on the host, or an X server for RViz in
@@ -84,7 +84,7 @@ scripts/stop.sh           # stop everything (MarsLab and any stack)
 scripts/odometry.sh my_tag mixed     # FAST-LIO + SOLiD on rover (ROVER=rover2 ...) and a fixed drive vs ground truth
 ```
 
-The fixed drive (`../../common/tools/odom_check.py`, `mixed`: straight, arcs, a turn; `outback`: out and back) prints
+The fixed drive (`../../../sharp/fleet/tools/odom_check.py`, `mixed`: straight, arcs, a turn; `outback`: out and back) prints
 the position RMSE, end error and yaw error of `fastlio/odometry` and `solid/odometry`; CSV in `runs/odom_<tag>_*.csv`.
 
 ### 6. Exploration
@@ -97,7 +97,7 @@ scripts/rviz.sh                      # RViz of the stack (fleet 1)
 
 `explore.sh` starts one planner stack per rover (`launch/cute_marslab.launch.py`;
 no namespace with fleet 1, else `<rover>_explore`), triggers the initialization and automatic planning, records every
-rover for `sim_s` (`../../common/tools/explore_check.py`) and stops the stacks; MarsLab keeps running. It prints per
+rover for `sim_s` (`../../../sharp/fleet/tools/explore_check.py`) and stops the stacks; MarsLab keeps running. It prints per
 rover:
 
 ```
@@ -114,7 +114,7 @@ FLEET=3 scripts/run.sh
 FLEET=3 SKID=1 scripts/explore.sh my_tag 600
 ```
 
-`skid: 1` starts `../../common/launch/skid_fleet.launch.py` next to the stacks (one SKiD-SLAM instance per rover on its
+`skid: 1` starts `../../../sharp/fleet/launch/skid_fleet.launch.py` next to the stacks (one SKiD-SLAM instance per rover on its
 FAST-LIO + SOLiD; `rover` is `robot0` and anchors the fused map; settings `config/skid/marslab.yaml`) and records every
 rover's ground truth (`/<rover>/GT_Trajectory`). At the end `explore.sh` prints the fused keyframes against ground
 truth per robot ("not fused" for a robot that never shared a place with the others). Loops and robot-to-robot
@@ -153,7 +153,7 @@ FLEET_ROBOTS=perseverance,h1,h1 SKID=1 scripts/explore.sh my_tag 300
 and how well `cmd_vel` is followed.
 
 - H1 walks with NVIDIA's pretrained Isaac Lab policy `Isaac-Velocity-Rough-H1-v0`. `setup.sh` downloads it to
-  `policies/h1_rough.pt` and checks its SHA-256; without it `run.sh` stops with a message. The robot model comes from
+  `../../../sharp/humanoid/policies/h1_rough.pt` and checks its SHA-256; without it `run.sh` stops with a message. The robot model comes from
   Isaac Sim's asset server at the first start (network needed).
 - The policy reads its base velocity and the ground height around the feet from the simulator, not from the sensors.
   FAST-LIO, the maps and the planner use only the lidar and the IMU.
@@ -162,9 +162,9 @@ and how well `cmd_vel` is followed.
   FAST-LIO are the IMU on `torso_link`. The lidar cloud has a per-point `time`.
 - With a humanoid in the fleet `run.sh` starts `isaac/fleet_main.py` instead of MarsLab's `main.py`: physics at 200 Hz (the
   policy's rate), everything else at 50 Hz (MarsLab alone: all at 60 Hz). The rovers' IMU then runs at 100 Hz.
-- `isaac/finetune/` trains the policy further (`scripts/h1_finetune.sh`: Isaac Lab v2.3.2, own container) and compares two
+- `../../../sharp/humanoid/finetune/` trains the policy further (`../../../sharp/humanoid/h1_finetune.sh`: Isaac Lab v2.3.2, own container) and compares two
   policies' falls on the same starts in Isaac Sim (`eval_falls.py`) and in MuJoCo with MARE's settings (`mj_falls.py`).
-- `isaac/finetune/mj_stand.py` counts falls of a robot that stands on a slope after a short walk (MuJoCo).
+- `../../../sharp/humanoid/finetune/mj_stand.py` counts falls of a robot that stands on a slope after a short walk (MuJoCo).
 - FAST-LIO takes the mean of its first 0.1 s of gyro samples as bias. Start it while the robot stands still: the first
   steps turn the body at more than 50 deg/s.
 - There is no energy model, and stepping over kerbs or rocks is not tested.
@@ -198,10 +198,10 @@ and how well `cmd_vel` is followed.
 
 | Path | What |
 |---|---|
-| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `rviz.sh`, `env.sh` (reads the config), `make_marslab_configs.py`, `make_run_config.py`, `h1_finetune.sh`, `gsat_drop_start_lag.py` |
+| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `rviz.sh`, `env.sh` (reads the config), `make_marslab_configs.py`, `make_run_config.py`, `gsat_drop_start_lag.py` |
 | `nodes/` | MarsLab adapter, GSAT travel map, route driver (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
-| `../../common/` | shared with MARE: `config.py` (run and robot config), `nodes/` (elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (explore_check, odom_check, gt_record, eval_fused) |
-| `isaac/` | the humanoid (`humanoid.py`), its policy training (`finetune/`), lidar from the raw output (`raw_lidar.py`), and the simulator programs (`fleet_main.py` with a humanoid, `rover_main.py` for `lidar_source` raw or both), run by Isaac Sim's Python |
+| `../../../sharp/fleet/` | shared with MARE: `config.py` (run and robot config), `nodes/` (elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (explore_check, odom_check, gt_record, eval_fused) |
+| `isaac/` | the humanoid (`humanoid.py`), lidar from the raw output (`raw_lidar.py`), and the simulator programs (`fleet_main.py` with a humanoid, `rover_main.py` for `lidar_source` raw or both), run by Isaac Sim's Python |
 | `launch/` | `cute_marslab`, `gsat_collect`, `odom_marslab` launch files; `scene.py` (per-scene settings), `marslab_odometry.py` |
 | `config/` | `run.yaml` (run options), `robots/<robot>.yaml`, `scenes/<scene>/`; per component: `cute_ros2/`, `fastlio/`, `skid/`, `gsat/`, `rviz/`; `marslab/*.patch` (MarsLab changes) |
 | `thirdparty/` | MarsLab (pinned submodule) |
@@ -213,9 +213,9 @@ and how well `cmd_vel` is followed.
 MarsLab (Isaac Sim, ROS 2)            ROS 2 Jazzy container
  /rover/GT_Trajectory  ──► nodes/marslab_adapter.py ─► /gt_odom, TF world→Body_Chassis(→lidar_link)
  /rover/lidar/points   ──►                          ─► /input_pointcloud (rover body removed)
-                             ../../common/nodes/elevation_map.py ─► /elevation_map ─┐
+                             ../../../sharp/fleet/nodes/elevation_map.py ─► /elevation_map ─┐
                              gbplanner_node + pci_general_ros_node ◄───┘ ─► /gbp/trajectory
- /rover/cmd_vel        ◄── ../../common/nodes/follower.py ◄──────────────────────────────┘
+ /rover/cmd_vel        ◄── ../../../sharp/fleet/nodes/follower.py ◄──────────────────────────────┘
 ```
 
 
@@ -260,10 +260,10 @@ current desktop user's Xauthority cookie. The container needs host networking, `
 
 1. **LiDAR vertical FOV.** The stock 3D LiDAR sits 2.2 m up with ±22.5 deg, so ground is first seen 5.3 m from the rover. The patch widens this to ±45 deg, so ground is seen from 2.2 m.
 2. **World origin.** `nodes/marslab_adapter.py` moves the world origin to the rover's start pose. Jezero ground is at z ≈ 17 m, but the GBPlanner configs assume ground near z = 0.
-3. **Ground mode needs `/elevation_map`.** `../../common/nodes/elevation_map.py` keeps the mean LiDAR z per 0.5 m cell (the minimum underestimates ground on slopes and puts the collision box into the terrain).
+3. **Ground mode needs `/elevation_map`.** `../../../sharp/fleet/nodes/elevation_map.py` keeps the mean LiDAR z per 0.5 m cell (the minimum underestimates ground on slopes and puts the collision box into the terrain).
    - Cells under the rover are filled with the rover's own ground height, since the LiDAR never sees them.
    - Gaps between LiDAR rings are filled from at least 2 measured neighbours.
-4. **Final heading.** With the stock 220 deg LiDAR (rear 140 deg blind) GBPlanner often picked a nearby viewpoint with a new heading; the patch now makes the LiDAR 360 deg. `../../common/nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
+4. **Final heading.** With the stock 220 deg LiDAR (rear 140 deg blind) GBPlanner often picked a nearby viewpoint with a new heading; the patch now makes the LiDAR 360 deg. `../../../sharp/fleet/nodes/follower.py` turns in place to the path's final yaw; otherwise the rover keeps re-planning the same short path.
 5. **Unknown voxels in the collision box.** Ground mode checks a 3.0 x 2.8 x 0.6 m box 0.4-1.0 m above the
    ground along every edge, and upstream rejects the edge if any of its ~180 voxels is unobserved. From 2.2 m
    up, the LiDAR leaves that band only about half observed even in view, so almost every edge was rejected
@@ -281,7 +281,7 @@ Three bugs made the early closed-loop runs (ROS 1 and ROS 2 alike) range from 0.
 - `stop.sh` matched `/ws/exploration/envs/isaac_sim/marslab/nodes/`, but launch starts the nodes as `/ws/exploration/envs/isaac_sim/marslab/launch/../nodes/...`, so every run left
   its follower alive. Up to 11 followers published `/rover/cmd_vel` at once. The patterns now name the node
   files, the launch file normalises the path, and `run.sh` cleans up orphaned nodes before starting the stack.
-- `../../common/nodes/elevation_map.py` waited for each cloud's transform inside the callback. On the single-threaded
+- `../../../sharp/fleet/nodes/elevation_map.py` waited for each cloud's transform inside the callback. On the single-threaded
   executor that starved the TF listener, so in some runs every cloud was dropped and the elevation map stayed
   empty (97 % of samples failed ground projection). The listener now has its own thread and clouds wait in a queue.
 - The unknown-voxel rejection above.
@@ -304,7 +304,7 @@ rover stayed within 3.8 m and the elevation node lost transforms. Not diagnosed 
 
 MarsLab brakes, re-aligns the wheels and only then drives whenever the requested steering geometry (the w/v ratio)
 changes (`main_loop._coordinate_steering`). The original pure-pursuit law (`w = 1.2 e`, `v = V cos e`) changes it
-every 0.1 s, so the rover kept stopping and starting. `../../common/nodes/follower.py` now steers with three arcs only
+every 0.1 s, so the rover kept stopping and starting. `../../../sharp/fleet/nodes/follower.py` now steers with three arcs only
 (straight or `+-w_arc` at constant `v`, switched with hysteresis, turn in place above `turn_in_place_rad`;
 `discrete_steer:=false` restores the old law). The arcs cut path bends by more than PCI's 1.75-2 m waypoint
 progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs stopped at ~22 m), so
@@ -360,7 +360,7 @@ First MarsLab trials (GT odometry, fresh start, 250 sim s): farthest from start 
 (GBPlanner over five runs: 32-49 m). Not equivalence-tested against the ROS 1 CUTE original: the base moved
 from gbplanner2 to gbplanner3, so only the CUTE functions themselves can be compared.
 
-Several rovers: `rover:=` / `ns:=` as for GBPlanner (`FLEET=2|3 PLANNER=cute`). `../../common/nodes/travel_fill.py` marks the
+Several rovers: `rover:=` / `ns:=` as for GBPlanner (`FLEET=2|3 PLANNER=cute`). `../../../sharp/fleet/nodes/travel_fill.py` marks the
 never-seen cells under the rover traversable; without it a rover that had not moved yet found no feasible path.
 
 GSAT as the travel map (`travel:=gsat`): `nodes/gsat_travel.py` runs GSAT's model on every scan (CPU, `GSAT=1
@@ -422,7 +422,7 @@ FAST-LIO now tracks the rover; the 60 Hz IMU cuts its error about 5x, but at 30 
 `solid_node`, which closes the rover's own loops (SOLiD + GICP + iSAM2). The rover drives on `solid_node`'s
 loop-closed pose (`solid/odometry`). sparo-fast-lio is no longer used. Upstream FAST-LIO needs three things on
 MarsLab, all applied by `setup.sh` or the launch file:
-- gravity 3.72 m/s^2 (code and gravity manifold), as above: `setup.sh` builds it with `GRAVITY=3.72` (`../../common/build_fastlio.sh` applies `../../common/fast_lio_gravity.patch`);
+- gravity 3.72 m/s^2 (code and gravity manifold), as above: `setup.sh` builds it with `GRAVITY=3.72` (`../../../sharp/fleet/build_fastlio.sh` applies `../../../sharp/fleet/fast_lio_gravity.patch`);
 - C++17 for Jazzy (FAST-LIO builds as C++14): SKiD-SLAM's `scripts/build_fastlio.sh`, which `setup.sh` runs;
 - `nodes/imu_reliable.py`: FAST-LIO subscribes to the IMU as reliable and MarsLab publishes it best effort, so no
   IMU message arrived until this relay republishes it.
@@ -527,10 +527,10 @@ FAST-LIO runs once per rover.
 
 ```bash
 FLEET=2 scripts/run.sh
-FLEET=2 SKID=1 scripts/explore.sh my_tag 600   # two rovers exploring + SKiD-SLAM (../../common/launch/skid_fleet.launch.py)
+FLEET=2 SKID=1 scripts/explore.sh my_tag 600   # two rovers exploring + SKiD-SLAM (../../../sharp/fleet/launch/skid_fleet.launch.py)
 ```
 
-`../../common/launch/skid_fleet.launch.py` starts SKiD-SLAM alone next to running stacks (as `tools/skid/route_run.sh` does).
+`../../../sharp/fleet/launch/skid_fleet.launch.py` starts SKiD-SLAM alone next to running stacks (as `tools/skid/route_run.sh` does).
 
 Robot names: `rover`, `rover2`, ... are `robot0`, `robot1`, ... in SKiD-SLAM; map fusion anchors the global map on
 robot number 0 (with `rover1`/`rover2` it never published a transform). Settings: `config/skid/marslab.yaml`. Keyframe poses (FAST-LIO, optimized, and in the global map

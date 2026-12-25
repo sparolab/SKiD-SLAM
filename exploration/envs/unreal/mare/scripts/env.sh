@@ -7,9 +7,9 @@ MARE="$TP/MARE-Lunar-Simulator"
 GNC="$TP/GNC-Moon-Simulator"
 MARE_SH="$MARE/docker/linux/mare.sh"
 export MARE_SUITE="$TP"   # what mare.sh sets; its compose file needs it
-# Run options: config/run.yaml < the file in $CONFIG < environment variables (../../common/config.py), and the
+# Run options: config/run.yaml < the file in $CONFIG < environment variables (../../../sharp/fleet/config.py), and the
 # robot's model / eval entries (config/robots/$ROBOT.yaml) as ROBOT_MODEL_* / ROBOT_EVAL_*.
-_cfg="$(python3 "$ENV_DIR/../../common/config.py" shell "$ENV_DIR")" || exit 1
+_cfg="$(python3 "$ENV_DIR/../../../sharp/fleet/config.py" shell "$ENV_DIR")" || exit 1
 eval "$_cfg"
 # The robot picks the Unreal level (one rover per level) and GNC's rover type (rover params, URDF/TF); LEVEL still
 # overrides the level (e.g. /Game/Lunar_Terrain_Raph_MuJoCo).
@@ -20,7 +20,7 @@ export GNC_ROVER="$ROBOT_MODEL_GNC_ROVER"
 IFS=, read -ra MEMBERS <<< "$FLEET_ROBOTS"
 MEMBER_TYPES="$(python3 -c "import sys; sys.path.insert(0, sys.argv[1]); from config import Robot
 print(''.join('h' if Robot(sys.argv[2], r).get('model', {}).get('humanoid') else 'r' for r in sys.argv[3:]))" \
-  "$ENV_DIR/../../common" "$ENV_DIR" "${MEMBERS[@]}")"   # one letter per robot: r (rover) or h (humanoid)
+  "$ENV_DIR/../../../sharp/fleet" "$ENV_DIR" "${MEMBERS[@]}")"   # one letter per robot: r (rover) or h (humanoid)
 # The GNC-Moon-Simulator services needed by SKiD-SLAM#: rover base (/cmd_vel in, /odom + TF out; it drives every
 # rover type), sim clock, lidar, IMU, static TF. gnc_extra adds more (e.g. "mission_control_dashboard").
 GNC_SERVICES="zenoh_router component_sim_clock $GNC_EXTRA"

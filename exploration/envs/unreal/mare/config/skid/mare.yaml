@@ -1,4 +1,4 @@
-# SKiD-SLAM on MARE, FAST-LIO front end (envs/common/launch/skid_fleet.launch.py). MarsLab's settings
+# SKiD-SLAM on MARE, FAST-LIO front end (sharp/fleet/launch/skid_fleet.launch.py). MarsLab's settings
 # (../../../../isaac_sim/marslab/config/skid/marslab.yaml) with MARE's lidar (base_link + [0.185, 0, 0.465], 50 m) and paths.
 # The LIO-SAM settings are unused here. ROS 2: every node reads both sections (skid_slam.* and mapfusion.*).
 /**:
@@ -95,7 +95,7 @@
       globalMapVisualizationRawRange: 40.0          # meters, raw points kept per keyframe in the visualized map (0: all)
 
     fastlio:                              # skid_slam_fastlioKeyframes (FAST-LIO front end)
-      odom_topic: "fastlio/odometry"       # set per robot by envs/common/launch/skid_fleet.launch.py
+      odom_topic: "fastlio/odometry"       # set per robot by sharp/fleet/launch/skid_fleet.launch.py
       cloud_topic: "cloud_registered_body"
       keyframe_dist: 2.0                  # new keyframe after this much motion [m] ...
       keyframe_angle: 0.3                 # ... or rotation [rad]

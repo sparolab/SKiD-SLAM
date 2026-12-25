@@ -14,7 +14,8 @@ from multiprocessing import Pool
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np  # noqa: E402
 
-MARE = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '../../../../unreal/mare/unreal/h1'))
+HERE = os.path.dirname(os.path.realpath(__file__))
+MARE = os.path.normpath(os.path.join(HERE, '../../../envs/unreal/mare/unreal/h1'))
 GRID = np.stack(np.meshgrid(np.linspace(-0.8, 0.8, 17), np.linspace(-0.5, 0.5, 11), indexing='xy'), -1).reshape(-1, 2)
 JOINTS = ('left_hip_yaw right_hip_yaw torso left_hip_roll right_hip_roll left_shoulder_pitch right_shoulder_pitch left_hip_pitch '
           'right_hip_pitch left_shoulder_roll right_shoulder_roll left_knee right_knee left_shoulder_yaw right_shoulder_yaw '
@@ -86,7 +87,7 @@ def model(g):
 
 
 def policy(path):
-    sys.path.insert(0, MARE)
+    sys.path.insert(0, os.path.join(HERE, '..'))
     from export_policy import load
     sd = load(path)['model_state_dict']
     layers = [(sd[f'actor.{k}.weight'].astype(float), sd[f'actor.{k}.bias'].astype(float)) for k in (0, 2, 4, 6)]

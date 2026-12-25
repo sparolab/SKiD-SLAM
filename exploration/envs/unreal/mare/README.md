@@ -10,7 +10,7 @@ One to three rovers explore together (FLEET, see Several rovers; three rovers, 1
 fusion runs with `SKID=1` (settings `config/skid/mare.yaml`, not tuned yet); GSAT is next.
 
 This folder holds only what is specific to MARE. The three MARE repositories are submodules in `thirdparty/`;
-SKiD-SLAM comes from the repository root, CUTE-Planner from `exploration/thirdparty/`, the shared nodes from `../../common` (overview: [`exploration/README.md`](../../../README.md)), as for
+SKiD-SLAM comes from the repository root, CUTE-Planner from `exploration/thirdparty/`, the shared nodes from `../../../sharp/fleet` (overview: [`exploration/README.md`](../../../README.md)), as for
 [`../../isaac_sim/marslab`](../../isaac_sim/marslab/README.md).
 
 ## Quick start
@@ -24,7 +24,7 @@ SKiD-SLAM comes from the repository root, CUTE-Planner from `exploration/thirdpa
 - About 90 GB of disk: the Unreal image `ghcr.io/epicgames/unreal-engine:dev-slim-5.7.4` is 73.5 GB, the
   repositories 1.2 GB with LFS, the GNC images about 3 GB (shared layers), plus the shader cache volume.
 - 32 GB of RAM or more.
-- Python 3 with PyYAML on the host (`common/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
+- Python 3 with PyYAML on the host (`sharp/fleet/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
 - GitHub access to the private sparolab/CUTE-Planner repository (`setup.sh` fetches it).
 
 ### 2. Set up (once)
@@ -95,7 +95,7 @@ scripts/odometry.sh my_tag [mixed|outback]   # FAST-LIO + SOLiD in $JAZZY_CT (RO
 
 `odometry.sh` launches `launch/odometry_mare.launch.py` (FAST-LIO, `config/fastlio/fast_lio_mare.yaml`, and SOLiD's
 `solid_node` for the rover's own loop closures, `config/fastlio/solid_mare.yaml`) in the
-SKiD-SLAM# container on rmw_zenoh and runs `../../common/tools/odom_check.py`: a fixed `/cmd_vel` plan (straight, left and
+SKiD-SLAM# container on rmw_zenoh and runs `../../../sharp/fleet/tools/odom_check.py`: a fixed `/cmd_vel` plan (straight, left and
 right arcs, turn in place; about 125 sim s, 30-35 m) against GNC's `/odom` (Unreal's physics pose), with the
 estimate placed in the ground-truth frame at its first pose. `outback` drives 12 m out and back to the start, so
 SOLiD can close loops. Output: `runs/odom_<tag>_{fastlio,solid}.csv`, `runs/odometry_<tag>.log`.
@@ -124,10 +124,10 @@ PLANNER=gbplanner scripts/explore.sh my_tag 300   # the same planner with CUTE o
 
 `launch/cute_mare.launch.py` runs, in the namespace `explore` with its own TF tree (`explore/tf`: world ->
 rover_base -> rover_lidar, so nothing clashes with GNC's `/odom` and `odom -> base_link`): FAST-LIO (+ SOLiD),
-`envs/common/nodes/planner_adapter.py` (robot odometry in a world frame at the start, the cloud as xyz), the elevation map, CUTE's
+`sharp/fleet/nodes/planner_adapter.py` (robot odometry in a world frame at the start, the cloud as xyz), the elevation map, CUTE's
 height mapping and heuristic travel map, GBPlanner with `cute_enable`, PCI, the pure-pursuit follower and
-`envs/common/nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are the shared nodes in `envs/common/nodes`.
-`../../common/tools/explore_check.py` reports travel, farthest distance from the start, odometry error and tilt; logs and CSV go
+`sharp/fleet/nodes/cmd_limit.py` (0.1 m/s^2, 0.2 rad/s^2). Elevation map, travel_fill and follower are the shared nodes in `sharp/fleet/nodes`.
+`../../../sharp/fleet/tools/explore_check.py` reports travel, farthest distance from the start, odometry error and tilt; logs and CSV go
 to `runs/explore_<tag>.*`.
 
 | Run (Lunar_Terrain_Raph, 300 sim s, fresh spawn, 2026-11-30) | Travel | Farthest | Odometry error RMSE / max | Max tilt |
@@ -156,7 +156,7 @@ ground, 0.3 m/s). What it took:
   CUTE's travel cost (slope weight 0.25) alone never blocks a slope.
 - **SOLiD's odometry rate.** solid_node verifies each loop (GICP) inside its callback for 2-4 s, so `solid/odometry`
   came at 1.5-2 Hz instead of FAST-LIO's 10 Hz and the planner and follower drove on poses up to 2 m old (the
-  "2 m error" of the first SOLiD runs was this lag). With `ODOMETRY=solid`, `envs/common/nodes/planner_adapter.py` applies SOLiD's
+  "2 m error" of the first SOLiD runs was this lag). With `ODOMETRY=solid`, `sharp/fleet/nodes/planner_adapter.py` applies SOLiD's
   latest correction (solid pose x FAST-LIO pose^-1 at the same stamp) to every FAST-LIO pose instead.
 - **Planner crash fix** (`thirdparty/CUTE-Planner`, `rrg.cpp`): CUTE keeps a vertex whose travel-map confidence fails
   in the graph without counting it towards `num_vertices_max`, so vertex ids passed the size of `edge_inclinations_`
@@ -197,11 +197,11 @@ FLEET=3 SKID=1 PLANNER=gbplanner scripts/explore.sh my_tag 300   # the same with
 scripts/stop.sh                                         # 3. stop the simulator
 ```
 
-`SKID=1` (with `FLEET` > 1) starts `../../common/launch/skid_fleet.launch.py` next to the stacks: one SKiD-SLAM
+`SKID=1` (with `FLEET` > 1) starts `../../../sharp/fleet/launch/skid_fleet.launch.py` next to the stacks: one SKiD-SLAM
 instance per rover reads the odometry the rovers drive on (`fastlio/odometry`; `solid/odometry` with `ODOMETRY=solid`) and `cloud_registered_body`; rover 1 is
 `robot0` and anchors the fused map. Settings: `config/skid/mare.yaml`. It also records every rover's ground truth
-(GNC `/odom`, `/rover<k>/odom`: Unreal's physics pose) with `../../common/tools/gt_record.py`. When the time is up the stacks stop, SKiD-SLAM writes its keyframes and
-`explore.sh` prints, per robot, the fused keyframes against ground truth (`../../common/tools/eval_fused.py`):
+(GNC `/odom`, `/rover<k>/odom`: Unreal's physics pose) with `../../../sharp/fleet/tools/gt_record.py`. When the time is up the stacks stop, SKiD-SLAM writes its keyframes and
+`explore.sh` prints, per robot, the fused keyframes against ground truth (`../../../sharp/fleet/tools/eval_fused.py`):
 
 ```
 SKiD-SLAM: runs/skid_my_tag (N fused transforms)
@@ -297,7 +297,7 @@ of the runs an H1 fell while it stood without commands on a slope.
   they took 10 ms per robot and frame.
 - **IMU.** The MuJoCo model's accelerometer and gyro in `torso_link`, 250 Hz (means of two 2 ms steps), plus white noise
   (`nodes: h1_link`). The lidar does not see the H1's own body.
-  FAST-LIO's queue of 10 samples lost 16.7 % of them in a counted 132 s drive; `../../common/build_fastlio.sh` builds it with
+  FAST-LIO's queue of 10 samples lost 16.7 % of them in a counted 132 s drive; `../../../sharp/fleet/build_fastlio.sh` builds it with
   2000 (none lost in the same drive repeated).
 - **Files.** The model is MuJoCo Menagerie's (BSD 3-Clause, `unreal/h1/LICENSE`); `setup_h1.sh` fetches its meshes and
   the policy, which is not part of this repository (NVIDIA's terms apply to it).
@@ -338,7 +338,7 @@ sends 15/s and `cmd_limit.py` 20/s, both followed within 0.1 s; four such drives
   column (no per-point time), frame `lidar`. With `GUI=1` the pattern is not changed.
 - **IMU.** `component_imu` differentiates the odometry twist and adds 9.81 m/s^2 gravity (not the Moon's 1.62);
   it is not an independent inertial sensor (no noise or bias). FAST-LIO is therefore built with its default
-  gravity; with a lunar IMU, build it with `GRAVITY=1.62` (`../../common/build_fastlio.sh`).
+  gravity; with a lunar IMU, build it with `GRAVITY=1.62` (`../../../sharp/fleet/build_fastlio.sh`).
 - **Point times.** A scan is rendered in one frame, so all points share the message time; FAST-LIO reads the cloud
   as Ouster fields (`lidar_type: 3`) with t = 0. Its Velodyne handler would invent per-point times from the azimuth.
 - **One rover per level.** The rover links use fixed ports, so several rovers need one Blueprint and one set
@@ -346,7 +346,7 @@ sends 15/s and `cmd_limit.py` 20/s, both followed within 0.1 s; four such drives
 - **Middleware.** GNC runs on rmw_zenoh; the SKiD-SLAM# container (`$JAZZY_CT`, default `mare-jazzy`) runs on
   rmw_zenoh too (`ROS2_ENV` in `scripts/env.sh`).
 - **Tipping.** Step changes of `/cmd_vel` tip the rover over in lunar gravity (see FAST-LIO); exploration drives
-  through `envs/common/nodes/cmd_limit.py`.
+  through `sharp/fleet/nodes/cmd_limit.py`.
 
 ## Layout
 
@@ -355,7 +355,7 @@ sends 15/s and `cmd_limit.py` 20/s, both followed within 0.1 s; four such drives
 | `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `check.sh`, `env.sh` (reads the config), `capture.sh`, `rviz_capture.sh` |
 | `config/run.yaml`, `config/robots/` | run options; one file per robot |
 | `config/fastlio/`, `config/cute_ros2/`, `config/skid/`, `launch/` | FAST-LIO, SOLiD, CUTE-Planner and SKiD-SLAM settings; `odometry_mare`, `cute_mare` and `gnc_rover` launch files |
-| `../../common/` | shared: `config.py`, `nodes/` (`planner_adapter.py`, `cmd_limit.py`, elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (`explore_check.py`, `odom_check.py`, `gt_record.py`, `eval_fused.py`) |
+| `../../../sharp/fleet/` | shared: `config.py`, `nodes/` (`planner_adapter.py`, `cmd_limit.py`, elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (`explore_check.py`, `odom_check.py`, `gt_record.py`, `eval_fused.py`) |
 | `unreal/` | Python run inside the Unreal editor: `remote_setup.py` (over Remote Execution), `spawn_rovers.py`, `lidar_config.py` (copied to MARE's `Saved/skidsharp/` by `run.sh`) |
 | `nodes/`, `launch/robot.launch.py` | `h1_link.py` (an H1's cmd_vel, odom, IMU), `unreal_lidar.py` (lidar of the H1s, optionally of the rovers) |
 | `unreal/MAREHumanoid/`, `unreal/h1/` | the H1's Unreal plugin; its MuJoCo model and the policy converter |

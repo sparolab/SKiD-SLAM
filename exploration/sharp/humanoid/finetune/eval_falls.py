@@ -13,8 +13,8 @@ import time
 
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 HERE = os.path.dirname(os.path.realpath(__file__))
-ENV = os.path.normpath(os.path.join(HERE, '..', '..'))
-sys.path.insert(0, os.path.join(HERE, '..'))
+ENV = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'envs', 'isaac_sim', 'marslab'))
+sys.path.insert(0, os.path.join(ENV, 'isaac'))
 OUT, STARTS, TERRAIN, BATCHES = sys.argv[1:5]
 POLICIES = [a.split('=', 1) for a in sys.argv[5:]]
 sys.argv = sys.argv[:1]

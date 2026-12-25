@@ -10,7 +10,7 @@ import numpy as np
 import yaml
 
 ENV = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
-sys.path.insert(0, os.path.join(ENV, '..', '..', 'common'))
+sys.path.insert(0, os.path.join(ENV, '..', '..', '..', 'sharp', 'fleet'))
 from config import Robot  # noqa: E402
 
 d = np.load(sys.argv[1])

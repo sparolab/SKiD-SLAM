@@ -6,7 +6,7 @@ index 69365e3..eebd643 100644
  #define USE_IKFOM
  
  #define PI_M (3.14159265358)
-+#ifdef FASTLIO_GRAVITY_E4     // gravity x 1e4 in m/s^2, set at build time (envs/common/build_fastlio.sh, GRAVITY=)
++#ifdef FASTLIO_GRAVITY_E4     // gravity x 1e4 in m/s^2, set at build time (sharp/fleet/build_fastlio.sh, GRAVITY=)
 +#define G_m_s2 (FASTLIO_GRAVITY_E4 / 10000.0)
 +#else
  #define G_m_s2 (9.81)         // Gravaty const in GuangDong/China

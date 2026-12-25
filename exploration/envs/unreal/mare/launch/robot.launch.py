@@ -10,7 +10,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 ENV = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
-sys.path.insert(0, os.path.normpath(os.path.join(ENV, '..', '..', 'common')))
+sys.path.insert(0, os.path.normpath(os.path.join(ENV, '..', '..', '..', 'sharp', 'fleet')))
 from config import Robot  # noqa: E402
 
 

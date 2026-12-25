@@ -111,7 +111,7 @@ def starts(seed, n, terrain):
 def trial(job):
     import mujoco
     k, (x, y, yaw, group), name, case = job
-    while subprocess.run(['pgrep', '-f', '^python3 isaac/finetune/mj_falls.py run'], stdout=subprocess.DEVNULL).returncode == 0:
+    while subprocess.run(['pgrep', '-f', '^python3 .*finetune/mj_falls.py run'], stdout=subprocess.DEVNULL).returncode == 0:
         time.sleep(10)                       # a scored MuJoCo part runs: wait
     m, g, act = W['m'], W['g'], W['act'][name]
     m.opt.gravity[2] = -GRAVITY[case]

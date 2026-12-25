@@ -1,4 +1,4 @@
-# Perseverance with the follower's two safety options (../../common/nodes/follower.py): it turns in place when it is
+# Perseverance with the follower's two safety options (../../../sharp/fleet/nodes/follower.py): it turns in place when it is
 # 0.6 m beside the path, and backs up when it makes no progress for 8 s (a wheel against a rock).
 base: perseverance
 description: Perseverance, follower with path check and backing up

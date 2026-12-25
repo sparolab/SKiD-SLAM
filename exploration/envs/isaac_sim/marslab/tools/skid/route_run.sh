@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SKiD-SLAM check on MarsLab: three rovers drive fixed, overlapping routes on Main Crater (nodes/route_drive.py
 # on ground truth), each runs SOLiD's FAST-LIO SLAM (launch/odom_marslab.launch.py), SKiD-SLAM fuses them
-# (../../common/launch/skid_fleet.launch.py). tools/skid/kf_recorder.py stores keyframes + GT for offline studies, and the
+# (../../../sharp/fleet/launch/skid_fleet.launch.py). tools/skid/kf_recorder.py stores keyframes + GT for offline studies, and the
 # fused poses are compared with GT every 3 min (stops after two checks over 15 m).
 #   tools/skid/route_run.sh TAG        -> runs/skid_TAG/ (SKiD keyframes), runs/kf_TAG.npz, runs/TAG_*.log
 # Main Crater only (routes below). Needs scripts/setup.sh and the skid_ws build. About 1.5 h (0.19x real time).
@@ -26,7 +26,7 @@ sleep 20
 for r in rover rover2 rover3; do
   docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/exploration/envs/isaac_sim/marslab/launch/odom_marslab.launch.py rover:=$r ns:=${r}_explore scene:=main_crater 2>&1 | head -c 50000000 > /ws/exploration/envs/isaac_sim/marslab/runs/${TAG}_odom_$r.log"
 done
-docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/exploration/envs/common/launch/skid_fleet.launch.py odom_ns:=/rover_explore,/rover2_explore,/rover3_explore params:=/ws/exploration/envs/isaac_sim/marslab/config/skid/marslab.yaml save_dir:=/ws/exploration/envs/isaac_sim/marslab/runs/skid_$TAG 2>&1 | head -c 50000000 > /ws/exploration/envs/isaac_sim/marslab/runs/${TAG}_skid.log"
+docker exec -d "$JAZZY_CT" bash -lc "$E; ros2 launch /ws/exploration/sharp/fleet/launch/skid_fleet.launch.py odom_ns:=/rover_explore,/rover2_explore,/rover3_explore params:=/ws/exploration/envs/isaac_sim/marslab/config/skid/marslab.yaml save_dir:=/ws/exploration/envs/isaac_sim/marslab/runs/skid_$TAG 2>&1 | head -c 50000000 > /ws/exploration/envs/isaac_sim/marslab/runs/${TAG}_skid.log"
 docker exec -d "$JAZZY_CT" bash -lc "$E; python3 /ws/exploration/envs/isaac_sim/marslab/tools/skid/kf_recorder.py /ws/exploration/envs/isaac_sim/marslab/runs/kf_$TAG.npz rover rover2 rover3 2.0 --ros-args -p use_sim_time:=true > /ws/exploration/envs/isaac_sim/marslab/runs/kf_$TAG.log 2>&1"
 sleep 40
 

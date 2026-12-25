@@ -9,10 +9,10 @@ Every environment folder has
 Run options, last one wins: config/run.yaml < the file in $CONFIG < environment variables (upper case: FLEET=3).
 Component settings: the file under config/ < scene overrides (MarsLab) < the robot's `config:` entry for that file.
 
-Shell (the scripts):  eval "$(python3 common/config.py shell <env dir>)"   -> export SCENE=... ROBOT=... FLEET=...
+Shell (the scripts):  eval "$(python3 sharp/fleet/config.py shell <env dir>)"   -> export SCENE=... ROBOT=... FLEET=...
                         and the robot's `model:` / `eval:` entries as ROBOT_MODEL_<KEY>, ROBOT_EVAL_<KEY>
-                      python3 common/config.py dump <env dir> OUT.yaml      -> the run options + the robot file, as used
-                      python3 common/config.py file <env dir> <robot> <rel> -> path of config/<rel> with the robot's
+                      python3 sharp/fleet/config.py dump <env dir> OUT.yaml      -> the run options + the robot file, as used
+                      python3 sharp/fleet/config.py file <env dir> <robot> <rel> -> path of config/<rel> with the robot's
                         overrides (for settings passed to a launch file as a path, e.g. SKiD-SLAM's)
 Launch files:         from config import Robot; R = Robot(env_dir, name)
                       R.node('follower', {'cmd_topic': ...})   shared-node parameters: robot's nodes.follower + extras
@@ -95,7 +95,7 @@ class Robot:
         return self.data.get(key, default)
 
     def node(self, name, extra=None):
-        """Parameters of a shared node (envs/common/nodes/<name>.py) for this robot, plus `extra` (topics etc.)."""
+        """Parameters of a shared node (sharp/fleet/nodes/<name>.py) for this robot, plus `extra` (topics etc.)."""
         p = dict(self.data.get('nodes', {}).get(name, {}) or {})
         p.update(extra or {})
         return p

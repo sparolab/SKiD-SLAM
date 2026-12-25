@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"; cd "$WS"
 # Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
 # sparolab/CUTE-Planner) and this environment's (MarsLab, GSAT).
-# SOLiD's FAST-LIO is fetched by ../../common/build_fastlio.sh.
+# SOLiD's FAST-LIO is fetched by ../../../sharp/fleet/build_fastlio.sh.
 git -C "$ROOT" submodule update --init --checkout thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
   exploration/thirdparty/CUTE-Planner exploration/thirdparty/GSAT_Traversability \
   exploration/envs/isaac_sim/marslab/thirdparty/MarsLab
@@ -15,7 +15,7 @@ ln -sfn ../../../../thirdparty/CUTE-Planner/ros2 cute_ws/src
 # The GSAT data collector in its own workspace.
 ln -sfn ../../../../thirdparty/GSAT_Traversability gsat_ws/src
 # skid_ws: SKiD-SLAM (map fusion, the repository root) and, from ../../../thirdparty/SOLiD, SOLiD's FAST-LIO SLAM (odometry:=fastlio),
-# built by ../../common/build_fastlio.sh with Mars gravity (GRAVITY=3.72, below).
+# built by ../../../sharp/fleet/build_fastlio.sh with Mars gravity (GRAVITY=3.72, below).
 
 # MarsLab: LiDAR 1.0 m min range, 90 deg vertical FOV (the stock 45 deg leaves 5 m around the rover unseen) and
 # 360 deg horizontal FOV (the stock 220 deg leaves the rear blind). IMU at 60 Hz (the physics rate; the stock
@@ -40,16 +40,7 @@ for S in ${SCENES:-jezero_plain main_crater}; do
   F=thirdparty/MarsLab/assets/scene/$S/$S.usdz
   [ -f "$F" ] || { mkdir -p "$(dirname "$F")"; curl -L -o "$F" "https://drive.usercontent.google.com/download?id=${SCENE_ID[$S]}&export=download&confirm=t"; }
 done
-# H1's walking policy (config/robots/h1.yaml): NVIDIA's pretrained Isaac Lab checkpoint, not kept in this repository.
-H1_URL=https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/IsaacLab/PretrainedCheckpoints/rsl_rl/Isaac-Velocity-Rough-H1-v0/checkpoint.pt
-H1_SHA=15710657f43b714ddfe249d1a56db1d27682fb7801101f88dbe5a6bf17898a88
-H1_FILE=policies/h1_rough.pt
-if ! echo "$H1_SHA  $H1_FILE" | sha256sum -c --status 2>/dev/null; then
-  mkdir -p policies
-  curl -fL -o "$H1_FILE.part" "$H1_URL" || { echo "Could not download the H1 policy from $H1_URL: robot h1 will not run; put the file at $PWD/$H1_FILE and run setup.sh again" >&2; exit 1; }
-  echo "$H1_SHA  $H1_FILE.part" | sha256sum -c --status || { rm -f "$H1_FILE.part"; echo "The H1 policy at $H1_URL is not the tested file (sha256 $H1_SHA)" >&2; exit 1; }
-  mv "$H1_FILE.part" "$H1_FILE"
-fi
+../../../sharp/humanoid/h1_policy.sh   # H1's walking policy (config/robots/h1.yaml)
 
 # ISAAC_GPUS='"device=0"' gives the container one GPU (default all).
 docker ps -a --format '{{.Names}}' | grep -qx "$ISAAC_CT" || docker run -d --init --name "$ISAAC_CT" --gpus "${ISAAC_GPUS:-all}" --network host --ipc host --user 0:0 \
@@ -68,7 +59,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-exte
 source /opt/ros/jazzy/setup.bash
 cd /ws/exploration/envs/isaac_sim/marslab/cute_ws && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
 cd /ws/exploration/envs/isaac_sim/marslab/gsat_ws && colcon build --packages-select gsat_ros --cmake-args -DCMAKE_BUILD_TYPE=Release
-cd /ws/exploration/envs/isaac_sim/marslab/skid_ws && GRAVITY=3.72 /ws/exploration/envs/common/build_fastlio.sh'
+cd /ws/exploration/envs/isaac_sim/marslab/skid_ws && GRAVITY=3.72 /ws/exploration/sharp/fleet/build_fastlio.sh'
 # GSAT=1: PyTorch (CPU) venv for nodes/gsat_travel.py (CUTE travel:=gsat); sees the ROS 2 Python packages.
 [ "${GSAT:-0}" = 1 ] && docker exec "$JAZZY_CT" bash -c 'python3 -m venv --system-site-packages /ws/exploration/envs/isaac_sim/marslab/gsat_venv &&
   /ws/exploration/envs/isaac_sim/marslab/gsat_venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.4.1 &&

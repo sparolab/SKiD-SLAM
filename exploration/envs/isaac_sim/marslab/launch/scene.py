@@ -21,7 +21,7 @@ import yaml
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
 SCENES = os.path.join(ROOT, 'config', 'scenes')
-sys.path.insert(0, os.path.normpath(os.path.join(ROOT, '..', '..', 'common')))
+sys.path.insert(0, os.path.normpath(os.path.join(ROOT, '..', '..', '..', 'sharp', 'fleet')))
 from config import Robot, run_options  # noqa: E402
 DEFAULT = str(run_options(ROOT)['scene'])
 DEFAULT_ROBOT = str(run_options(ROOT)['robot'])

@@ -1,10 +1,10 @@
 """CUTE-Planner on MARE (one rover, run in $JAZZY_CT on rmw_zenoh, scripts/explore.sh): SOLiD's FAST-LIO SLAM
-(odometry_mare.launch.py), envs/common/nodes/planner_adapter.py, the elevation map, CUTE height mapping and heuristic travel map,
+(odometry_mare.launch.py), sharp/fleet/nodes/planner_adapter.py, the elevation map, CUTE height mapping and heuristic travel map,
 GBPlanner (cute_enable) and PCI from envs/unreal/mare/config/cute_ros2 (scaled to Leo_Raph), the pure-pursuit follower and
 cmd_limit.py, all in the namespace explore with its own TF tree (explore/tf: world -> rover_base -> rover_lidar),
 so nothing clashes with GNC (/odom, /tf odom -> base_link). rover:=rover2 (FLEET > 1) runs the same stack for that
 rover in rover2_explore, on its GNC topics (/rover2/...) and its odometry (/rover2/fastlio/odometry). The elevation map, travel_fill and follower are the environment-independent nodes in
-envs/common/nodes. odometry:=solid (default) | fastlio | gt."""
+sharp/fleet/nodes. odometry:=solid (default) | fastlio | gt."""
 import os
 import sys
 from launch import LaunchDescription
@@ -18,14 +18,14 @@ from launch.actions import GroupAction
 HERE = os.path.dirname(os.path.realpath(__file__))
 CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'cute_ros2'))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
-SHARED = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'common', 'nodes'))
+SHARED = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'sharp', 'fleet', 'nodes'))
 ENV = os.path.normpath(os.path.join(HERE, '..'))
-sys.path.insert(0, os.path.normpath(os.path.join(ENV, '..', '..', 'common')))
+sys.path.insert(0, os.path.normpath(os.path.join(ENV, '..', '..', '..', 'sharp', 'fleet')))
 from config import Robot, run_options  # noqa: E402
 REMAPS = [('/robot_status', 'robot_status'), ('/gbplanner_path', 'gbplanner_path'),
           ('/pci_general/path_following', 'pci_general/path_following'),
           ('/height_mapping/local/map', 'height_mapping/local/map')]
-# odometry -> (odom_source, correction_source) of common/nodes/planner_adapter.py. solid: FAST-LIO at its 10 Hz with SOLiD's latest
+# odometry -> (odom_source, correction_source) of sharp/fleet/nodes/planner_adapter.py. solid: FAST-LIO at its 10 Hz with SOLiD's latest
 # loop-closing correction (solid_node's own odometry stalls during loop checks).
 SOURCES = {'solid': ('fastlio/odometry', 'solid/odometry'), 'fastlio': ('fastlio/odometry', ''), 'gt': ('gt', '')}
 
