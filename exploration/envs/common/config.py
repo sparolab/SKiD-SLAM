@@ -88,6 +88,8 @@ class Robot:
         if not os.path.exists(self.path):
             raise RuntimeError(f'unknown robot {name!r}: no {self.path}')
         self.data = _load(self.path)
+        if 'base' in self.data:   # a variant: `base: <robot>` + what differs
+            self.data = deep_merge(Robot(env_dir, self.data.pop('base')).data, self.data)
 
     def get(self, key, default=None):
         return self.data.get(key, default)
