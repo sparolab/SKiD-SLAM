@@ -1,0 +1,60 @@
+--- a/marslab/main.py	2026-11-29 22:37:17.998826005 +0900
++++ b/marslab/main.py	2026-11-24 22:12:17.478956624 +0900
+@@ -6,6 +6,7 @@
+ from __future__ import annotations
+ 
+ import argparse
++import os
+ import logging
+ 
+ from marslab.config import ROBOT_NAMES
+@@ -20,6 +21,37 @@
+ from marslab.sim.world_setup import create_world
+ 
+ 
++def _top_camera(spec: str) -> None:
++    """Optional world-fixed overhead camera for videos: MARSLAB_TOPCAM="cx,cy,z,hfov_deg,width,height" publishes
++    /topcam/image_raw looking straight down (image right = world +x, top = +y)."""
++    import math
++    import numpy as np
++    import omni.graph.core as og
++    from isaacsim.sensors.camera import Camera
++
++    cx, cy, z, fov, w, h = (float(v) for v in spec.split(","))
++    cam = Camera(prim_path="/World/TopCam", name="topcam", resolution=(int(w), int(h)),
++                 position=np.array([cx, cy, z]), orientation=np.array([0.5, -0.5, 0.5, 0.5]))
++    cam.initialize()
++    ap = cam.get_horizontal_aperture()
++    cam.set_vertical_aperture(ap * h / w, maintain_square_pixels=False)
++    cam.set_focal_length(ap / (2.0 * math.tan(math.radians(fov) / 2.0)))
++    cam.set_clipping_range(1.0, 2000.0)
++    keys = og.Controller.Keys
++    og.Controller.edit(
++        {"graph_path": "/World/TopCamGraph", "evaluator_name": "execution"},
++        {
++            keys.CREATE_NODES: [("OnTick", "omni.graph.action.OnPlaybackTick"),
++                                ("RGB", "isaacsim.ros2.bridge.ROS2CameraHelper")],
++            keys.CONNECT: [("OnTick.outputs:tick", "RGB.inputs:execIn")],
++            keys.SET_VALUES: [("RGB.inputs:type", "rgb"), ("RGB.inputs:topicName", "topcam/image_raw"),
++                              ("RGB.inputs:frameId", "topcam"),
++                              ("RGB.inputs:renderProductPath", cam.get_render_product_path())],
++        },
++    )
++    logging.getLogger("marslab.main").info("Top camera at (%.1f, %.1f, %.1f), hfov %.0f deg, %dx%d", cx, cy, z, fov, w, h)
++
++
+ def main() -> int:
+     parser = argparse.ArgumentParser(
+         description="MarsLab: Isaac Sim Mars rover simulation.",
+@@ -75,6 +107,11 @@
+                 cleanup_resources=resources,
+                 extra_rovers=extra_rovers,
+             )
++            if os.environ.get("MARSLAB_TOPCAM"):
++                try:
++                    _top_camera(os.environ["MARSLAB_TOPCAM"])
++                except Exception:
++                    logging.getLogger("marslab.main").exception("Top camera setup failed (continuing).")
+             context = build_loop_context(
+                 simulation_app=simulation_app,
+                 world=world,

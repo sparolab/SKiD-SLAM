@@ -1,0 +1,859 @@
+diff --git a/marslab/config/schema/root.py b/marslab/config/schema/root.py
+index 92eb352..c83f455 100644
+--- a/marslab/config/schema/root.py
++++ b/marslab/config/schema/root.py
+@@ -6,7 +6,7 @@ from pathlib import Path
+ 
+ from pydantic import model_validator
+ 
+-from marslab.config.schema.common import StrictConfigModel
++from marslab.config.schema.common import FiniteFloat, NonEmptyString, StrictConfigModel, Vec2
+ from marslab.config.schema.rover import RoverConfig
+ from marslab.config.schema.runtime import RuntimeConfig, WheelOdomConfig
+ from marslab.config.schema.scenario import MarsEnvConfig, RenderingConfig
+@@ -16,6 +16,17 @@ class SceneConfig(StrictConfigModel):
+     usdz_path: Path
+ 
+ 
++class ExtraRoverConfig(StrictConfigModel):
++    """Another copy of the selected rover in the same world.
++
++    ``xy`` is the spawn offset (m) from the primary rover's spawn point and ``yaw_deg`` its
++    heading. Topics live under ``/<namespace>/``; the primary keeps ``rover.ros2.namespace``."""
++
++    namespace: NonEmptyString
++    xy: Vec2
++    yaw_deg: FiniteFloat = 0.0
++
++
+ class MarsLabConfig(StrictConfigModel):
+     scene: SceneConfig
+     runtime: RuntimeConfig
+@@ -23,6 +34,17 @@ class MarsLabConfig(StrictConfigModel):
+     rendering: RenderingConfig
+     rover: RoverConfig
+     wheel_odom: WheelOdomConfig
++    extra_rovers: tuple[ExtraRoverConfig, ...] = ()
++
++    @model_validator(mode="after")
++    def check_extra_rover_namespaces(self) -> "MarsLabConfig":
++        from marslab.config.schema.rover_ros2 import normalize_ros_namespace
++
++        names = [self.rover.ros2.namespace]
++        names += [normalize_ros_namespace(extra.namespace) for extra in self.extra_rovers]
++        if len(set(names)) != len(names):
++            raise ValueError("extra_rovers namespaces must be distinct from each other and the primary")
++        return self
+ 
+     @model_validator(mode="after")
+     def check_wheel_tf_owner(self) -> "MarsLabConfig":
+@@ -35,4 +57,4 @@ class MarsLabConfig(StrictConfigModel):
+         return self
+ 
+ 
+-__all__ = ["MarsLabConfig", "SceneConfig"]
++__all__ = ["ExtraRoverConfig", "MarsLabConfig", "SceneConfig"]
+diff --git a/marslab/main.py b/marslab/main.py
+index d73c8ea..8956de3 100644
+--- a/marslab/main.py
++++ b/marslab/main.py
+@@ -11,6 +11,7 @@ import logging
+ from marslab.config import ROBOT_NAMES
+ from marslab.runtime.assembly import assemble_pre_reset
+ from marslab.runtime.atmosphere_boot import prepare_atmosphere
++from marslab.runtime.fleet import extra_rover_configs
+ from marslab.runtime.lifecycle import CleanupResources, cleanup_phase, run_with_cleanup
+ from marslab.runtime.loop_context import build_loop_context
+ from marslab.runtime.post_reset import assemble_post_reset
+@@ -38,6 +39,12 @@ def main() -> int:
+         "Selected rover: %s (USD: %s)", config.rover.name, config.rover.usd_path
+     )
+     mars = config.mars_env
++    extra_rovers = extra_rover_configs(config)
++    for extra in extra_rovers:
++        logging.getLogger("marslab.main").info(
++            "Extra rover: %s (namespace /%s, spawn %s %s)",
++            extra.prim_path, extra.ros2.namespace, extra.spawn.mode, extra.spawn.xy,
++        )
+     atmosphere = prepare_atmosphere(config)
+     simulation_app = boot_simulation_app(config.runtime)
+     resources = CleanupResources(simulation_app=simulation_app)
+@@ -53,6 +60,7 @@ def main() -> int:
+                 atmosphere_init=atmosphere,
+                 atmosphere_enabled=config.runtime.atmosphere_enabled,
+                 ros2_enabled=config.runtime.ros2_enabled,
++                extra_rovers=extra_rovers,
+             )
+             post_reset = assemble_post_reset(
+                 world=world,
+@@ -65,6 +73,7 @@ def main() -> int:
+                 ros2_enabled=config.runtime.ros2_enabled,
+                 wheel_odom_publish_tf=config.wheel_odom.publish_tf,
+                 cleanup_resources=resources,
++                extra_rovers=extra_rovers,
+             )
+             context = build_loop_context(
+                 simulation_app=simulation_app,
+@@ -74,6 +83,7 @@ def main() -> int:
+                 atmosphere_init=atmosphere,
+                 pre_reset=pre_reset,
+                 post_reset=post_reset,
++                extra_rovers=extra_rovers,
+             )
+         except Exception:
+             logging.getLogger("marslab.main").exception("Simulation setup failed.")
+diff --git a/marslab/runtime/assembly.py b/marslab/runtime/assembly.py
+index 02d8f4d..6982d6b 100644
+--- a/marslab/runtime/assembly.py
++++ b/marslab/runtime/assembly.py
+@@ -5,7 +5,7 @@ Runtime imports remain deferred until the simulator boundary."""
+ from __future__ import annotations
+ 
+ import logging
+-from collections.abc import Iterable
++from collections.abc import Iterable, Sequence
+ from dataclasses import dataclass
+ from importlib import import_module
+ from typing import Final, Protocol
+@@ -77,6 +77,8 @@ class PreResetAssembly:
+     sensors: SensorHandles
+     sensor_graph: SensorGraphHandle | None
+     articulation: ArticulationHandle
++    # Additional rovers in the same world (config ``extra_rovers``), each fully assembled.
++    extras: tuple["PreResetAssembly", ...] = ()
+ 
+ 
+ def _find_terrain_meshes(
+@@ -268,29 +270,18 @@ def assemble_pre_reset(
+     atmosphere_init: AtmosphereInit,
+     atmosphere_enabled: bool,
+     ros2_enabled: bool,
++    extra_rovers: Sequence[RoverConfig] = (),
+ ) -> PreResetAssembly:
+-    """Perform the exact scene-to-reset sequence retained from ``main.py``."""
++    """Perform the exact scene-to-reset sequence retained from ``main.py``.
++
++    ``extra_rovers`` are spawned into the same world before the single reset."""
+     from marslab.rendering.atmosphere_fog import configure_atmosphere_fog  # noqa: PLC0415
+     from marslab.rendering.render_settings import set_render_mode  # noqa: PLC0415
+     from marslab.rendering.sky_renderer import configure_sky_dome  # noqa: PLC0415
+     from marslab.rendering.sun_renderer import configure_sun_light  # noqa: PLC0415
+-    from marslab.robots.differential import configure_rocker_differential  # noqa: PLC0415
+-    from marslab.robots.drive_api_setup import configure_drives  # noqa: PLC0415
+-    from marslab.robots.rover import apply_spawn_pose, spawn_rover  # noqa: PLC0415
+-    from marslab.ros2_bridge.sensor_graph import build_sensor_graph  # noqa: PLC0415
+-    from marslab.sensors.sensor_spawner import spawn_sensors  # noqa: PLC0415
+-    from marslab.sim.physics_scene import (  # noqa: PLC0415
+-        normalize_reference_physics,
+-        validate_world_physics,
+-    )
++    from marslab.sim.physics_scene import normalize_reference_physics  # noqa: PLC0415
+     from marslab.sim.point_instancer import normalize_external_prototypes  # noqa: PLC0415
+-    from marslab.sim.spawn_clearance import resolve_spawn_clearance  # noqa: PLC0415
+ 
+-    articulation_factory = import_module(
+-        "marslab.runtime.articulation_setup"
+-    ).create_rover_articulation
+-    sensors_config = rover.sensors
+-    ros2_config = rover.ros2.model_dump(mode="python")
+     world_scene_path = world.get_physics_context().prim_path
+ 
+     _reference_user_usda(stage, scene_path)
+@@ -317,6 +308,60 @@ def assemble_pre_reset(
+     else:
+         _add_fallback_light_if_missing(stage)
+ 
++    primary = _assemble_rover(
++        stage=stage,
++        rover=rover,
++        world_scene_path=world_scene_path,
++        atmosphere_init=atmosphere_init,
++        ros2_enabled=ros2_enabled,
++        publish_clock=True,
++    )
++    extras = tuple(
++        _assemble_rover(
++            stage=stage,
++            rover=extra,
++            world_scene_path=world_scene_path,
++            atmosphere_init=atmosphere_init,
++            ros2_enabled=ros2_enabled,
++            publish_clock=False,
++        )
++        for extra in extra_rovers
++    )
++    world.reset()
++    return PreResetAssembly(
++        spawn_xyz=primary.spawn_xyz,
++        spawn_rpy=primary.spawn_rpy,
++        rover=primary.rover,
++        sensors=primary.sensors,
++        sensor_graph=primary.sensor_graph,
++        articulation=primary.articulation,
++        extras=extras,
++    )
++
++
++def _assemble_rover(
++    *,
++    stage: StageHandle,
++    rover: RoverConfig,
++    world_scene_path: str,
++    atmosphere_init: AtmosphereInit,
++    ros2_enabled: bool,
++    publish_clock: bool,
++) -> PreResetAssembly:
++    """Spawn one rover with its sensors, ROS graph, drives, and articulation (before reset)."""
++    from marslab.robots.differential import configure_rocker_differential  # noqa: PLC0415
++    from marslab.robots.drive_api_setup import configure_drives  # noqa: PLC0415
++    from marslab.robots.rover import apply_spawn_pose, spawn_rover  # noqa: PLC0415
++    from marslab.ros2_bridge.sensor_graph import build_sensor_graph  # noqa: PLC0415
++    from marslab.sensors.sensor_spawner import spawn_sensors  # noqa: PLC0415
++    from marslab.sim.physics_scene import validate_world_physics  # noqa: PLC0415
++    from marslab.sim.spawn_clearance import resolve_spawn_clearance  # noqa: PLC0415
++
++    articulation_factory = import_module(
++        "marslab.runtime.articulation_setup"
++    ).create_rover_articulation
++    sensors_config = rover.sensors
++    ros2_config = rover.ros2.model_dump(mode="python")
+     spawn_xyz, spawn_rpy = _resolve_spawn_position(
+         stage=stage,
+         terrain_prim_path=_TERRAIN_PRIM_PATH,
+@@ -365,7 +410,15 @@ def assemble_pre_reset(
+     )
+     articulation = articulation_factory(prim_path=spawned_rover.prim_path)
+     validate_world_physics(stage, world_scene_path, atmosphere_init.gravity)
+-    world.reset()
++    if sensor_graph is not None and not publish_clock:
++        # One /clock publisher per world: extra rovers publish theirs under their namespace.
++        og = import_module("omni.graph.core")
++        og.Controller.set(
++            og.Controller.attribute(f"{sensor_graph.graph_path}/PubClock.inputs:topicName"),
++            f"/{rover.ros2.namespace}/clock",
++        )
++    _LOG.info("Rover %s assembled at %s (namespace /%s)", rover.prim_path, spawn_xyz,
++              rover.ros2.namespace)
+     return PreResetAssembly(
+         spawn_xyz=spawn_xyz,
+         spawn_rpy=spawn_rpy,
+diff --git a/marslab/runtime/fleet.py b/marslab/runtime/fleet.py
+new file mode 100644
+index 0000000..d5dad04
+--- /dev/null
++++ b/marslab/runtime/fleet.py
+@@ -0,0 +1,50 @@
++"""Derive the rover configurations of a multi-rover world.
++Extra rovers copy the selected profile with their own prim, namespace, graph, and spawn.
++Pure configuration code; importable without Isaac."""
++
++from __future__ import annotations
++
++import math
++
++from marslab.config import MarsLabConfig
++from marslab.config.schema.rover import RoverConfig
++from marslab.config.schema.rover_ros2 import normalize_ros_namespace
++
++
++def extra_rover_configs(config: MarsLabConfig) -> list[RoverConfig]:
++    """One RoverConfig per ``extra_rovers`` entry, in order."""
++    base = config.rover
++    spawn = base.spawn
++    rovers = []
++    for index, extra in enumerate(config.extra_rovers, start=1):
++        ns = normalize_ros_namespace(extra.namespace)
++        tag = ns.replace("/", "_")
++        if spawn.mode == "absolute":
++            mode, origin = "absolute", spawn.xy
++        else:  # dem_center spawns at the DEM centre, i.e. dem_relative (0, 0)
++            mode = "dem_relative"
++            origin = spawn.xy if spawn.mode == "dem_relative" else (0.0, 0.0)
++        xy = (origin[0] + extra.xy[0], origin[1] + extra.xy[1])
++        rpy = (spawn.orientation_rpy[0], spawn.orientation_rpy[1], math.radians(extra.yaw_deg))
++        seed = base.sensors.seed
++        rovers.append(
++            base.model_copy(
++                deep=True,
++                update={
++                    "prim_path": f"{base.prim_path}_{tag}",
++                    "spawn": spawn.model_copy(
++                        update={"mode": mode, "xy": xy, "orientation_rpy": rpy}
++                    ),
++                    "ros2": base.ros2.model_copy(
++                        update={"namespace": ns, "graph_path": f"{base.ros2.graph_path}_{tag}"}
++                    ),
++                    "sensors": base.sensors.model_copy(
++                        update={"seed": None if seed is None else seed + index}
++                    ),
++                },
++            )
++        )
++    return rovers
++
++
++__all__ = ["extra_rover_configs"]
+diff --git a/marslab/runtime/loop_context.py b/marslab/runtime/loop_context.py
+index d389d00..1fc7a3f 100644
+--- a/marslab/runtime/loop_context.py
++++ b/marslab/runtime/loop_context.py
+@@ -10,6 +10,7 @@ from typing import Any, Callable
+ import numpy as np
+ 
+ from marslab.config import MarsLabConfig
++from marslab.config.schema.rover import RoverConfig
+ from marslab.runtime.assembly import PreResetAssembly
+ from marslab.runtime.atmosphere_boot import AtmosphereInit
+ from marslab.runtime.main_loop import ControlState, LoopContext
+@@ -25,15 +26,25 @@ def build_loop_context(
+     atmosphere_init: AtmosphereInit,
+     pre_reset: PreResetAssembly,
+     post_reset: PostResetAssembly,
++    extra_rovers: list[RoverConfig] | None = None,
++    rover: RoverConfig | None = None,
+ ) -> LoopContext:
+-    control_config = config.rover.control
++    """Loop context of the primary rover; ``extra_rovers`` become ``ctx.fleet``.
++
++    ``rover`` overrides ``config.rover`` (used for the fleet members)."""
++    rover = rover if rover is not None else config.rover
++    control_config = rover.control
+     bridge = post_reset.bridge
+     spin_once: Callable[[], None] | None = None
+     if bridge is not None:
+-        rclpy = import_module("rclpy")
++        executors = import_module("rclpy.executors")
++        # One executor per rover node: alternating rclpy.spin_once(node) calls on the shared
++        # global executor starve one node's callbacks once several rover nodes exist.
++        executor = executors.SingleThreadedExecutor()
++        executor.add_node(bridge.node)
+ 
+         def spin_bridge() -> None:
+-            rclpy.spin_once(bridge.node, timeout_sec=0.0)
++            executor.spin_once(timeout_sec=0.0)
+ 
+         spin_once = spin_bridge
+ 
+@@ -52,8 +63,8 @@ def build_loop_context(
+         )
+         import_module("marslab.robots.drive_api_setup").reinforce_pd_gains(
+             articulation,
+-            config.rover.control,
+-            config.rover.suspension,
++            rover.control,
++            rover.suspension,
+             list(articulation.dof_names),
+         )
+         if pre_reset.sensor_graph is not None:
+@@ -80,7 +91,7 @@ def build_loop_context(
+         ).compute_diffuse_fraction_1d_approx
+         compute_sky_dome_fn = import_module("marslab.environment.sky_dome").compute_sky_dome_params
+ 
+-    return LoopContext(
++    context = LoopContext(
+         simulation_app=simulation_app,
+         world=world,
+         stage=stage,
+@@ -140,6 +151,22 @@ def build_loop_context(
+             else None
+         ),
+     )
++    for extra_rover, extra_pre, extra_post in zip(
++        extra_rovers or [], pre_reset.extras, post_reset.extras, strict=True
++    ):
++        member = build_loop_context(
++            simulation_app=simulation_app,
++            world=world,
++            stage=stage,
++            config=config,
++            atmosphere_init=atmosphere_init,
++            pre_reset=extra_pre,
++            post_reset=extra_post,
++            rover=extra_rover,
++        )
++        member.atmo_panel_update = None
++        context.fleet.append(member)
++    return context
+ 
+ 
+ __all__ = ["build_loop_context"]
+diff --git a/marslab/runtime/main_loop.py b/marslab/runtime/main_loop.py
+index 8a3f0d3..2fa9cc0 100644
+--- a/marslab/runtime/main_loop.py
++++ b/marslab/runtime/main_loop.py
+@@ -44,6 +44,8 @@ class ControlState:
+     drive_twist_basis: tuple[float, float] = (0.0, 0.0)
+     settled_steps: int = 0
+     brake_motion_samples: list[tuple[float, np.ndarray]] = field(default_factory=list)
++    # Targets applied before the current world step; committed once the step completes.
++    pending: tuple[np.ndarray, np.ndarray, float, float, np.ndarray] | None = None
+ 
+ 
+ @dataclass
+@@ -133,6 +135,9 @@ class LoopContext:
+     read_imu_sample: Optional[Callable[[], "IMUSample | None"]] = None
+     publish_raw_imu: Optional[Callable[..., None]] = None
+     episode: EpisodeState = field(default_factory=EpisodeState)
++    # Additional rovers in the same world (config ``extra_rovers``); each has its own control,
++    # bridge, and IMU stamps, and shares the world step and the atmosphere of the primary.
++    fleet: List["LoopContext"] = field(default_factory=list)
+ 
+ 
+ def _apply_ramp(
+@@ -322,9 +327,6 @@ def build_atmosphere_loop_state(
+ def _reset_episode_state(
+     ctx: LoopContext, initial_atmosphere: dict[str, Any], initial_elapsed: float
+ ) -> None:
+-    from marslab.ros2_bridge.imu_noise_publisher import reset_imu_noise
+-    from marslab.ros2_bridge.wheel_odometry_publisher import reset_wheel_odometry
+-
+     state = ctx.episode
+     state.index += 1
+     state.stop_pending = False
+@@ -332,6 +334,26 @@ def _reset_episode_state(
+     state.last_stamp_ns = None
+     state.last_imu_stamp_ns = None
+     state.stale_imu_reported = False
++    _reset_rover_control(ctx)
++    atmo = ctx.atmosphere
++    atmo.atmosphere_dict.clear()
++    atmo.atmosphere_dict.update(deepcopy(initial_atmosphere))
++    atmo.elapsed = initial_elapsed
++    atmo.auto_peak_el = 0.0
++    atmo.last_auto_angles = None
++    atmo.pending_physics_seconds = 0.0
++    _update_atmosphere(ctx, advance_seconds=0.0)
++    logger.info("Simulation episode %d reset after Stop", state.index)
++
++
++def _reset_rover_control(ctx: LoopContext) -> None:
++    """Clear one rover's control, odometry, and sensor state for a new episode."""
++    from marslab.ros2_bridge.imu_noise_publisher import reset_imu_noise
++    from marslab.ros2_bridge.wheel_odometry_publisher import reset_wheel_odometry
++
++    ctx.episode.last_imu_stamp_ns = None
++    ctx.episode.stale_imu_reported = False
++    ctx.control.pending = None
+     ctx.control.step_count = 0
+     ctx.control.current_drive_targets.fill(0.0)
+     ctx.control.current_steer_targets.fill(0.0)
+@@ -356,15 +378,78 @@ def _reset_episode_state(
+         ctx.depth_publisher.reset()
+     if ctx.lidar_scan_publisher is not None:
+         ctx.lidar_scan_publisher.reset()
+-    atmo = ctx.atmosphere
+-    atmo.atmosphere_dict.clear()
+-    atmo.atmosphere_dict.update(deepcopy(initial_atmosphere))
+-    atmo.elapsed = initial_elapsed
+-    atmo.auto_peak_el = 0.0
+-    atmo.last_auto_angles = None
+-    atmo.pending_physics_seconds = 0.0
+-    _update_atmosphere(ctx, advance_seconds=0.0)
+-    logger.info("Simulation episode %d reset after Stop", state.index)
++
++
++def _apply_rover_command(ctx: LoopContext, before_time: float) -> None:
++    """Turn the latest cmd_vel into steer and drive targets for the coming world step."""
++    ctl = ctx.control
++    drive_idx_arr = np.asarray(ctx.drive_indices, dtype=np.int32)
++    steer_idx_arr = np.asarray(ctx.steer_indices, dtype=np.int32)
++    per_step_limit = ctx.max_wheel_accel_rate * ctx.physics_dt
++    steer_per_step_limit = ctx.steer_ramp_rate * ctx.physics_dt
++    sequence = ctl.latest_twist.get("sequence", 0)
++    if sequence != ctl.last_command_sequence:
++        ctl.last_command_sequence = sequence
++        ctl.last_command_time = before_time
++        ctl.command_timed_out = False
++    v = ctl.latest_twist["v"]
++    w = ctl.latest_twist["w"]
++    if not math.isfinite(v) or not math.isfinite(w):
++        logger.error("Non-finite control state; requesting a controlled stop")
++        ctl.latest_twist.update(v=0.0, w=0.0)
++        v = w = 0.0
++    if ctl.last_command_time is None:
++        v = w = 0.0
++    elif before_time - ctl.last_command_time >= ctx.command_timeout:
++        if not ctl.command_timed_out and (v != 0.0 or w != 0.0):
++            logger.warning(
++                "cmd_vel timed out after %.3f simulation seconds", ctx.command_timeout
++            )
++        ctl.command_timed_out = True
++        v = w = 0.0
++    v = float(np.clip(v, -ctx.v_max, ctx.v_max))
++    w = float(np.clip(w, -ctx.w_max, ctx.w_max))
++    v, w = constrain_ackermann_twist(
++        v, w, ctx.wheelbase, ctx.track_steer, ctx.max_steer_angle,
++        ctx.steering_axle_offset,
++    )
++    steer_angles, wheel_vels = ctx.ackermann_fn(
++        v, w, ctx.wheelbase, ctx.track_steer, ctx.track_middle, ctx.wheel_radius,
++        ctx.steering_axle_offset,
++    )
++    if ctx.negate_steer:
++        steer_angles = -steer_angles
++    ramped_steer, wheel_vels = _coordinate_steering(
++        ctx, steer_angles, wheel_vels, v, w, steer_per_step_limit, before_time
++    )
++    ramped_vels = _apply_ramp(
++        wheel_vels,
++        ctl.current_drive_targets.copy(),
++        per_step_limit,
++        ctx.decel_multiplier,
++        ctx.max_wheel_accel_rate > 0,
++    )
++    ctx.articulation.set_joint_position_targets(ramped_steer, joint_indices=steer_idx_arr)
++    _apply_wheel_drive_targets(ctx, ramped_vels, drive_idx_arr)
++    ctl.pending = (ramped_steer, ramped_vels, v, w, steer_angles)
++
++
++def _publish_rover_step(ctx: LoopContext, stamp_ns: int, steps: int) -> None:
++    """Commit one rover's targets after a completed step and publish its state."""
++    ctl = ctx.control
++    if ctl.pending is not None:
++        ramped_steer, ramped_vels = ctl.pending[0], ctl.pending[1]
++        ctl.current_steer_targets[:] = ramped_steer
++        ctl.current_drive_targets[:] = ramped_vels
++    ctl.step_count += steps
++    _publish_ground_truth_pose(ctx, stamp_ns)
++    _publish_wheel_odometry(ctx, stamp_ns)
++    if ctx.publish_raw_imu is not None:
++        _publish_imu_sample(ctx, stamp_ns)
++    if ctx.depth_publisher is not None:
++        ctx.depth_publisher.publish_latest()
++    if ctx.lidar_scan_publisher is not None:
++        ctx.lidar_scan_publisher.publish_latest()
+ 
+ 
+ def run_main_loop(ctx: LoopContext) -> int:
+@@ -379,8 +464,6 @@ def run_main_loop(ctx: LoopContext) -> int:
+     initial_elapsed = atmo.elapsed
+     drive_idx_arr = np.asarray(ctx.drive_indices, dtype=np.int32)
+     steer_idx_arr = np.asarray(ctx.steer_indices, dtype=np.int32)
+-    per_step_limit = ctx.max_wheel_accel_rate * ctx.physics_dt
+-    steer_per_step_limit = ctx.steer_ramp_rate * ctx.physics_dt
+     timeline = omni.timeline.get_timeline_interface()
+     callback_name = "marslab_runtime_episode"
+ 
+@@ -397,9 +480,12 @@ def run_main_loop(ctx: LoopContext) -> int:
+     try:
+         while ctx.simulation_app.is_running():
+             iterations += 1
+-            if ctx.spin_once is not None:
+-                ctx.spin_once()
++            for rover_ctx in (ctx, *ctx.fleet):
++                if rover_ctx.spin_once is not None:
++                    rover_ctx.spin_once()
+             if episode.stop_pending:
++                for rover_ctx in ctx.fleet:
++                    _reset_rover_control(rover_ctx)
+                 _reset_episode_state(ctx, initial_atmosphere, initial_elapsed)
+             if not timeline.is_playing():
+                 ctx.simulation_app.update()
+@@ -410,6 +496,9 @@ def run_main_loop(ctx: LoopContext) -> int:
+                 episode.reinitializing = True
+                 try:
+                     ctx.reset_articulation()
++                    for rover_ctx in ctx.fleet:
++                        if rover_ctx.reset_articulation is not None:
++                            rover_ctx.reset_articulation()
+                 finally:
+                     episode.reinitializing = False
+                 episode.restart_pending = False
+@@ -418,50 +507,8 @@ def run_main_loop(ctx: LoopContext) -> int:
+ 
+             before_step = SimulationManager.get_num_physics_steps()
+             before_time = SimulationManager.get_simulation_time()
+-            sequence = ctl.latest_twist.get("sequence", 0)
+-            if sequence != ctl.last_command_sequence:
+-                ctl.last_command_sequence = sequence
+-                ctl.last_command_time = before_time
+-                ctl.command_timed_out = False
+-            v = ctl.latest_twist["v"]
+-            w = ctl.latest_twist["w"]
+-            if not math.isfinite(v) or not math.isfinite(w):
+-                logger.error("Non-finite control state; requesting a controlled stop")
+-                ctl.latest_twist.update(v=0.0, w=0.0)
+-                v = w = 0.0
+-            if ctl.last_command_time is None:
+-                v = w = 0.0
+-            elif before_time - ctl.last_command_time >= ctx.command_timeout:
+-                if not ctl.command_timed_out and (v != 0.0 or w != 0.0):
+-                    logger.warning(
+-                        "cmd_vel timed out after %.3f simulation seconds", ctx.command_timeout
+-                    )
+-                ctl.command_timed_out = True
+-                v = w = 0.0
+-            v = float(np.clip(v, -ctx.v_max, ctx.v_max))
+-            w = float(np.clip(w, -ctx.w_max, ctx.w_max))
+-            v, w = constrain_ackermann_twist(
+-                v, w, ctx.wheelbase, ctx.track_steer, ctx.max_steer_angle,
+-                ctx.steering_axle_offset,
+-            )
+-            steer_angles, wheel_vels = ctx.ackermann_fn(
+-                v, w, ctx.wheelbase, ctx.track_steer, ctx.track_middle, ctx.wheel_radius,
+-                ctx.steering_axle_offset,
+-            )
+-            if ctx.negate_steer:
+-                steer_angles = -steer_angles
+-            ramped_steer, wheel_vels = _coordinate_steering(
+-                ctx, steer_angles, wheel_vels, v, w, steer_per_step_limit, before_time
+-            )
+-            ramped_vels = _apply_ramp(
+-                wheel_vels,
+-                ctl.current_drive_targets.copy(),
+-                per_step_limit,
+-                ctx.decel_multiplier,
+-                ctx.max_wheel_accel_rate > 0,
+-            )
+-            ctx.articulation.set_joint_position_targets(ramped_steer, joint_indices=steer_idx_arr)
+-            _apply_wheel_drive_targets(ctx, ramped_vels, drive_idx_arr)
++            for rover_ctx in (ctx, *ctx.fleet):
++                _apply_rover_command(rover_ctx, before_time)
+             ctx.world.step(render=True)
+             after_step = SimulationManager.get_num_physics_steps()
+             if episode.stop_pending or after_step <= before_step:
+@@ -472,23 +519,15 @@ def run_main_loop(ctx: LoopContext) -> int:
+                 raise RuntimeError("Physics time failed to advance within the current episode")
+             episode.last_physics_step = after_step
+             episode.last_stamp_ns = stamp_ns
+-            ctl.current_steer_targets[:] = ramped_steer
+-            ctl.current_drive_targets[:] = ramped_vels
+             previous_step_count = ctl.step_count
+-            ctl.step_count += after_step - before_step
+-            _publish_ground_truth_pose(ctx, stamp_ns)
+-            _publish_wheel_odometry(ctx, stamp_ns)
+-            if ctx.publish_raw_imu is not None:
+-                _publish_imu_sample(ctx, stamp_ns)
+-            if ctx.depth_publisher is not None:
+-                ctx.depth_publisher.publish_latest()
+-            if ctx.lidar_scan_publisher is not None:
+-                ctx.lidar_scan_publisher.publish_latest()
++            for rover_ctx in (ctx, *ctx.fleet):
++                _publish_rover_step(rover_ctx, stamp_ns, after_step - before_step)
+             atmo.pending_physics_seconds += completed_time - before_time
+             if ctl.step_count // atmo.update_interval > previous_step_count // atmo.update_interval:
+                 _update_atmosphere(ctx, advance_seconds=atmo.pending_physics_seconds)
+                 atmo.pending_physics_seconds = 0.0
+-            if ctx.debug_logging and ctl.step_count % 60 == 0:
++            if ctx.debug_logging and ctl.step_count % 60 == 0 and ctl.pending is not None:
++                _ramped_steer, ramped_vels, v, w, steer_angles = ctl.pending
+                 _debug_log_step(ctx, steer_idx_arr, drive_idx_arr, v, w, steer_angles, ramped_vels)
+     except KeyboardInterrupt:
+         logger.info("KeyboardInterrupt -- shutting down.")
+diff --git a/marslab/runtime/post_reset.py b/marslab/runtime/post_reset.py
+index b078baf..95c7265 100644
+--- a/marslab/runtime/post_reset.py
++++ b/marslab/runtime/post_reset.py
+@@ -5,6 +5,7 @@ Runtime imports stay deferred until reset has completed."""
+ from __future__ import annotations
+ 
+ import logging
++from collections.abc import Sequence
+ from dataclasses import dataclass
+ from importlib import import_module
+ from typing import TYPE_CHECKING, NotRequired, Protocol, TypedDict
+@@ -79,6 +80,8 @@ class PostResetAssembly:
+     atmosphere: AtmosphereLoopState
+     atmosphere_panel: AtmospherePanelHandle | None
+     bridge: BridgeContext | None
++    # Additional rovers (config ``extra_rovers``); they share the primary's atmosphere.
++    extras: tuple["PostResetAssembly", ...] = ()
+ 
+ 
+ def _build_wheel_odom_params(
+@@ -130,27 +133,14 @@ def assemble_post_reset(
+     ros2_enabled: bool,
+     wheel_odom_publish_tf: bool,
+     cleanup_resources: CleanupResources,
++    extra_rovers: Sequence[RoverConfig] = (),
+ ) -> PostResetAssembly:
+     articulation = pre_reset.articulation
+-    articulation.initialize()
+-    articulation_setup = import_module("marslab.runtime.articulation_setup")
+-    rover_module = import_module("marslab.robots.rover")
+-    drive_setup = import_module("marslab.robots.drive_api_setup")
+-    dof_names = list(getattr(articulation, _DOF_NAMES))
+-    drive_indices = rover_module.resolve_joint_indices(
+-        dof_names, list(rover.control.drive_joint_names)
+-    )
+-    steer_indices = rover_module.resolve_joint_indices(
+-        dof_names, list(rover.control.steer_joint_names)
+-    )
+-    articulation_setup.zero_steer_joints(articulation, steer_indices)
+-
+-    drive_setup.reinforce_pd_gains(
+-        articulation,
+-        rover.control,
+-        rover.suspension,
+-        dof_names,
+-    )
++    dof_names, drive_indices, steer_indices = _setup_articulation(articulation, rover)
++    extra_joints = [
++        _setup_articulation(extra_pre.articulation, extra_rover)
++        for extra_pre, extra_rover in zip(pre_reset.extras, extra_rovers, strict=True)
++    ]
+ 
+     _LOG.info("Warming up physics handle ...")
+     for _ in range(10):
+@@ -161,8 +151,9 @@ def assemble_post_reset(
+         timeline.play()
+         for _ in range(5):
+             world.step(render=True)
+-    if pre_reset.sensor_graph is not None:
+-        pre_reset.sensor_graph.initialize_raw_imu()
++    for graph_owner in (pre_reset, *pre_reset.extras):
++        if graph_owner.sensor_graph is not None:
++            graph_owner.sensor_graph.initialize_raw_imu()
+     _LOG.info("%s", format_physics_override_summary(rover))
+ 
+     main_loop = import_module("marslab.runtime.main_loop")
+@@ -178,48 +169,27 @@ def assemble_post_reset(
+ 
+     bridge = None
+     if ros2_enabled:
+-        sensor_frames_module = import_module("marslab.runtime.sensor_frames")
+-        sensor_frames = sensor_frames_module.build_sensor_frames(rover.sensors)
+-        master_seed = rover.sensors.seed
+-        if master_seed is not None:
+-            child_seeds = np.random.SeedSequence(int(master_seed)).spawn(3)
+-            odom_seed = int(child_seeds[0].generate_state(1)[0])
+-            imu_seed = int(child_seeds[1].generate_state(1)[0])
+-        else:
+-            odom_seed = None
+-            imu_seed = None
+-        wheel_odom_params = _build_wheel_odom_params(rover, dof_names)
+-        if wheel_odom_params is not None:
+-            wheel_odom_params["seed"] = odom_seed
+-        imu = rover.sensors.imu
+-        imu_noise_params: ImuNoiseParams | None = None
+-        if imu.sigma_lin_acc > 0.0 or imu.sigma_ang_vel > 0.0:
+-            imu_noise_params = {
+-                "imu_prim_path": pre_reset.sensors.imu_prim_path,
+-                "sigma_lin_acc": float(imu.sigma_lin_acc),
+-                "sigma_ang_vel": float(imu.sigma_ang_vel),
+-                "seed": imu_seed,
+-            }
+-        rclpy_integration = import_module("marslab.ros2_bridge.rclpy_integration")
+-        bridge = rclpy_integration.init_rclpy_side(
+-            ros2_cfg=rover.ros2.model_dump(mode="python"),
+-            sensor_frames=sensor_frames,
+-            node_name="marslab_main_rover",
+-            wheel_odom_params=wheel_odom_params,
+-            imu_noise_params=imu_noise_params,
+-            wheel_odom_publish_tf=wheel_odom_publish_tf,
+-        )
++        bridge = _build_bridge(rover, pre_reset, dof_names, wheel_odom_publish_tf)
+         cleanup_resources.bridge = bridge
+         cleanup_resources.rclpy_shutdown = bridge.shutdown
+-        depth_module = import_module("marslab.ros2_bridge.depth_publisher")
+-        bridge.depth_publisher = depth_module.create_depth_publisher(
+-            bridge.node, pre_reset.sensors.camera_acquisition, rover.ros2
++    extras = []
++    for extra_pre, extra_rover, (extra_dofs, extra_drive, extra_steer) in zip(
++        pre_reset.extras, extra_rovers, extra_joints, strict=True
++    ):
++        # Wheel-odometry TF frames are not namespaced, so only the primary rover broadcasts them.
++        extra_bridge = (
++            _build_bridge(extra_rover, extra_pre, extra_dofs, False) if ros2_enabled else None
+         )
+-        if pre_reset.sensors.lidar_2d_acquisition is not None:
+-            lidar_scan_module = import_module("marslab.ros2_bridge.lidar_scan_publisher")
+-            bridge.lidar_scan_publisher = lidar_scan_module.create_lidar_scan_publisher(
+-                bridge.node, pre_reset.sensors.lidar_2d_acquisition, rover.ros2
++        extras.append(
++            PostResetAssembly(
++                articulation=extra_pre.articulation,
++                drive_indices=extra_drive,
++                steer_indices=extra_steer,
++                atmosphere=atmosphere,
++                atmosphere_panel=None,
++                bridge=extra_bridge,
+             )
++        )
+     return PostResetAssembly(
+         articulation=articulation,
+         drive_indices=drive_indices,
+@@ -227,7 +197,83 @@ def assemble_post_reset(
+         atmosphere=atmosphere,
+         atmosphere_panel=atmosphere_panel,
+         bridge=bridge,
++        extras=tuple(extras),
++    )
++
++
++def _setup_articulation(
++    articulation: ArticulationHandle, rover: RoverConfig
++) -> tuple[list[str], list[int], list[int]]:
++    """Initialise one rover articulation: joint indices, zero steering, PD gains."""
++    articulation.initialize()
++    articulation_setup = import_module("marslab.runtime.articulation_setup")
++    rover_module = import_module("marslab.robots.rover")
++    drive_setup = import_module("marslab.robots.drive_api_setup")
++    dof_names = list(getattr(articulation, _DOF_NAMES))
++    drive_indices = rover_module.resolve_joint_indices(
++        dof_names, list(rover.control.drive_joint_names)
+     )
++    steer_indices = rover_module.resolve_joint_indices(
++        dof_names, list(rover.control.steer_joint_names)
++    )
++    articulation_setup.zero_steer_joints(articulation, steer_indices)
++    drive_setup.reinforce_pd_gains(
++        articulation,
++        rover.control,
++        rover.suspension,
++        dof_names,
++    )
++    return dof_names, drive_indices, steer_indices
++
++
++def _build_bridge(
++    rover: RoverConfig,
++    pre_reset: PreResetAssembly,
++    dof_names: list[str],
++    wheel_odom_publish_tf: bool,
++) -> BridgeContext:
++    """rclpy side of one rover: cmd_vel, GT pose, wheel odometry, noisy IMU, depth, scan."""
++    sensor_frames_module = import_module("marslab.runtime.sensor_frames")
++    sensor_frames = sensor_frames_module.build_sensor_frames(rover.sensors)
++    master_seed = rover.sensors.seed
++    if master_seed is not None:
++        child_seeds = np.random.SeedSequence(int(master_seed)).spawn(3)
++        odom_seed = int(child_seeds[0].generate_state(1)[0])
++        imu_seed = int(child_seeds[1].generate_state(1)[0])
++    else:
++        odom_seed = None
++        imu_seed = None
++    wheel_odom_params = _build_wheel_odom_params(rover, dof_names)
++    if wheel_odom_params is not None:
++        wheel_odom_params["seed"] = odom_seed
++    imu = rover.sensors.imu
++    imu_noise_params: ImuNoiseParams | None = None
++    if imu.sigma_lin_acc > 0.0 or imu.sigma_ang_vel > 0.0:
++        imu_noise_params = {
++            "imu_prim_path": pre_reset.sensors.imu_prim_path,
++            "sigma_lin_acc": float(imu.sigma_lin_acc),
++            "sigma_ang_vel": float(imu.sigma_ang_vel),
++            "seed": imu_seed,
++        }
++    rclpy_integration = import_module("marslab.ros2_bridge.rclpy_integration")
++    bridge = rclpy_integration.init_rclpy_side(
++        ros2_cfg=rover.ros2.model_dump(mode="python"),
++        sensor_frames=sensor_frames,
++        node_name="marslab_main_rover",
++        wheel_odom_params=wheel_odom_params,
++        imu_noise_params=imu_noise_params,
++        wheel_odom_publish_tf=wheel_odom_publish_tf,
++    )
++    depth_module = import_module("marslab.ros2_bridge.depth_publisher")
++    bridge.depth_publisher = depth_module.create_depth_publisher(
++        bridge.node, pre_reset.sensors.camera_acquisition, rover.ros2
++    )
++    if pre_reset.sensors.lidar_2d_acquisition is not None:
++        lidar_scan_module = import_module("marslab.ros2_bridge.lidar_scan_publisher")
++        bridge.lidar_scan_publisher = lidar_scan_module.create_lidar_scan_publisher(
++            bridge.node, pre_reset.sensors.lidar_2d_acquisition, rover.ros2
++        )
++    return bridge
+ 
+ 
+ __all__ = ["PostResetAssembly", "assemble_post_reset"]

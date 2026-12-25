@@ -67,3 +67,24 @@
 	path = exploration/thirdparty/BIEVR-LIO
 	url = https://github.com/ethz-asl/BIEVR-LIO.git
 	update = none
+[submodule "marslab/thirdparty/MarsLab"]
+	path = exploration/envs/isaac_sim/marslab/thirdparty/MarsLab
+	url = https://github.com/kimhoyun-robotair/MarsLab.git
+	update = none
+[submodule "thirdparty/GSAT_Traversability"]
+	path = exploration/thirdparty/GSAT_Traversability
+	url = https://github.com/sparolab/GSAT_Traversability.git
+	branch = ros2
+	update = none
+[submodule "mare/thirdparty/MARE-Lunar-Simulator"]
+	path = exploration/envs/unreal/mare/thirdparty/MARE-Lunar-Simulator
+	url = https://github.com/raulcastar/MARE-Lunar-Simulator.git
+	update = none
+[submodule "mare/thirdparty/GNC-Moon-Simulator"]
+	path = exploration/envs/unreal/mare/thirdparty/GNC-Moon-Simulator
+	url = https://github.com/raulcastar/GNC-Moon-Simulator.git
+	update = none
+[submodule "mare/thirdparty/Unreal-Moon-Terrain-Generation"]
+	path = exploration/envs/unreal/mare/thirdparty/Unreal-Moon-Terrain-Generation
+	url = https://github.com/raulcastar/Unreal-Moon-Terrain-Generation.git
+	update = none

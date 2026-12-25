@@ -1,0 +1,11 @@
+## Route waypoints for GSAT collection in main_crater (world x,y; spawn at 0,0). See README "GSAT".
+## Planned with A* on a 1 m grid around the scene's rock instances (/World/Rocks/Instancer, 3 m margin) and the
+## terrain slope (<22 deg), then simplified to straight segments.
+## floor: crater floor, small ridges, slope 5-12 deg, 157 m per loop.
+## sw_rim: up the south-west inner rim to 12.7 m and back, slope up to ~18 deg, 257 m.
+floor:
+  route_drive:
+    ros__parameters: {waypoints: [7.0, -6.0, 40.0, -10.0, 54.0, -28.0, 55.0, -30.0, 30.0, -45.0, 23.0, -38.0, 5.0, -30.0, 0.0, 0.0], loops: 2}
+sw_rim:
+  route_drive:
+    ros__parameters: {waypoints: [-22.0, -26.0, -30.0, -33.0, -37.0, -33.0, -40.0, -35.0, -41.0, -36.0, -45.0, -45.0, -67.0, -52.0, -70.0, -55.0, -71.0, -59.0, -70.0, -60.0, -83.0, -71.0, -84.0, -74.0, -85.0, -80.0, -75.0, -90.0, -50.0, -65.0, -5.0, -10.0, 0.0, 0.0], loops: 1}

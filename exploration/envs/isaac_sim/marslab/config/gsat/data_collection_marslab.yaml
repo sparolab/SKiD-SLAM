@@ -1,0 +1,20 @@
+## GSAT data collection on MarsLab (gsat_ros data_collection node, ROS 2).
+## Cloud: nodes/gsat_cloud.py (Body_Chassis frame); pose: /gt_odom (world <- Body_Chassis, 60 Hz);
+## command: nodes/cmd_ramp.py (the speed the rover can reach under its acceleration limit).
+## dataset_name and <dataset>.output_dir are set per scene by launch/gsat_collect.launch.py.
+data_collection_node:
+  ros__parameters:
+    dataset_name: "marslab"
+    marslab:
+      output_dir: "/ws/exploration/envs/isaac_sim/marslab/runs/gsat_data/marslab/original"
+      lidar_topic: "/gsat/points"
+      odom_topic: "/gt_odom"
+      cmd_vel_topic: "/gsat/cmd_expected"   # nodes/cmd_ramp.py: cmd_vel through the wheel accel limit
+      sampling_time: 0.3
+      queue_size: 10
+      max_interval_sec: 0.02
+      use_pseudo_label: true
+      # The rover drives at ~0.6 m/s, so the default (eta 20, v_th 0.2, made for ~1-2 m/s robots) would call a
+      # full stop traversable. v_th 0.02 = 0.2 m/s speed error; at eta 300 the label is ~1 for <0.1 m/s error, ~0 at 0.3 m/s.
+      eta: 300.0
+      v_th: 0.02

@@ -1,0 +1,3 @@
+# MarsLab settings for this scene, merged over configs/config.yaml by scripts/make_marslab_configs.py.
+scene:
+  usdz_path: ../assets/scene/main_crater/main_crater.usdz

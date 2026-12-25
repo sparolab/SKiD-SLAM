@@ -1,0 +1,45 @@
+# FAST-LIO (ROS 2 branch of hku-mars/FAST_LIO, via ../../../thirdparty/SOLiD) on MARE's Leo_Raph rover.
+# Lidar: UnrealLidarCam set to 360 x 60 deg, 1024 x 64, 10 Hz by scripts/run.sh (LIDAR). It renders a whole scan in
+# one frame (four GPU depth captures), so every point has the same time: lidar_type 3 (Ouster fields) with t = 0
+# keeps FAST-LIO from inventing a spin time from the azimuth, as its Velodyne handler does without a time field.
+# IMU: GNC's component_imu at base_link, 30 Hz, derived from Unreal's odometry with 9.81 m/s^2 gravity added
+# (FAST-LIO's default gravity, see envs/unreal/mare/README.md).
+/**:
+    ros__parameters:
+        feature_extract_enable: false
+        point_filter_num: 4
+        max_iteration: 3
+        filter_size_surf: 0.3
+        filter_size_map: 0.3
+        cube_side_length: 1000.0
+        runtime_pos_log_enable: false
+        common:
+            lid_topic: "/lidar/points"
+            imu_topic: "/imu/data"
+            time_sync_en: false
+            time_offset_lidar_to_imu: 0.0
+        preprocess:
+            lidar_type: 3           # Ouster field layout; MARE's cloud has x y z intensity ring column, t is read as 0
+            scan_line: 128
+            scan_rate: 10
+            timestamp_unit: 3       # ns (unused: t = 0)
+            blind: 0.5
+        mapping:
+            acc_cov: 0.1
+            gyr_cov: 0.1
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            fov_degree: 360.0
+            det_range: 100.0
+            extrinsic_est_en: false
+            # lidar in base_link (= IMU), from GNC's /tf_static: the lidar follows Navcam_Center, 20 deg nose-down.
+            extrinsic_T: [0.185, 0.0, 0.465]
+            extrinsic_R: [0.9396926, 0.0, 0.3420201, 0.0, 1.0, 0.0, -0.3420201, 0.0, 0.9396926]
+        publish:
+            path_en: false
+            scan_publish_en: true
+            dense_publish_en: false
+            scan_bodyframe_pub_en: true
+        pcd_save:
+            pcd_save_en: false
+            interval: -1

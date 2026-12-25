@@ -1,0 +1,6 @@
+# FLEET=2 on Main Crater, merged over marslab.yaml by scripts/make_marslab_configs.py (needs multi_rover.patch).
+# Each extra rover is another copy of the selected profile: xy is the offset (m) from the primary's spawn point,
+# yaw_deg its heading; topics under /<namespace>/.
+# 30 m apart and facing away, so neither rover drives through the other's LiDAR view at the start.
+extra_rovers:
+  - {namespace: rover2, xy: [5.0, -30.0], yaw_deg: 180.0}
