@@ -13,7 +13,8 @@ import sys
 from launch_ros.actions import Node
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from scene import DEFAULT as DEFAULT_SCENE, merged  # noqa: E402
+from scene import DEFAULT as DEFAULT_SCENE, DEFAULT_ROBOT, ROOT, merged  # noqa: E402
+from config import Robot  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
@@ -33,7 +34,7 @@ def odometry_nodes(src, rover, sim, scene=DEFAULT_SCENE, robot=None):
     lidar = f'/{rover}/lidar/points_rt'   # self-filtered scan with per-point time and ring (nodes/lidar_rt.py)
     imu = f'/{rover}/imu_reliable'        # FAST-LIO subscribes to the IMU as reliable, MarsLab publishes best effort
     return SOURCE[src], [
-        py('lidar_rt.py', {'output': lidar}),
+        py('lidar_rt.py', Robot(ROOT, robot or DEFAULT_ROBOT).node('lidar_rt', {'output': lidar})),
         py('imu_reliable.py', {'input': f'/{rover}/imu', 'output': imu}),
         # IMU at the Body_Chassis origin, so FAST-LIO's IMU pose is the body pose relative to its start.
         Node(package='fast_lio', executable='fastlio_mapping', name='fastlio', output='screen',

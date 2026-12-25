@@ -1,0 +1,55 @@
+# Unitree H1 humanoid walking on cmd_vel (isaac/humanoid.py: NVIDIA's Isaac Lab policy Isaac-Velocity-Rough-H1-v0).
+# Body frame = the IMU on torso_link, about 1.3 m above the ground; ground truth, FAST-LIO and the planner use it.
+# Limits in Mars gravity (provisional): slope 15 deg, step 0.10 m, 0.3 m/s, 0.5 rad/s. In our Main Crater tests the
+# policy held a 22 deg slope and fell at 27 deg; steps and cross slopes are not tested.
+# LiDAR: the rovers' OS1-128 pattern, above the head. h1_mid360 is the same robot with a Livox Mid-360 pattern.
+description: Unitree H1 humanoid, OS1-128 lidar pattern above the head
+model:
+  kind: humanoid                         # run by isaac/fleet_main.py instead of MarsLab's own main.py
+  usd: /Isaac/IsaacLab/Robots/Unitree/H1/h1_minimal.usd   # under Isaac Sim's asset root (downloaded at the first start)
+  body_link: torso_link
+  spawn_height: 1.05                     # pelvis above the ground [m]
+  command: {v_max: 0.5, w_max: 0.5}      # limits on cmd_vel (forward only)
+  lidar:                                 # in torso_link (origin at the pelvis, head top at 0.74 m)
+    local_translation: [0.05, 0.0, 0.75]
+    profile_name: OS1
+    variant: OS1_REV6_128ch10hz1024res
+    elevation_deg: [-45.0, 45.0]
+    horizontal_fov_deg: 360.0
+    rotation_rate_hz: 30.0
+    range_min: 1.0                       # rays start here (as on the rovers), so the robot never sees itself
+    range_max: 200.0
+  imu: {sampling_frequency_hz: 200, local_translation: [-0.0445, -0.0189, 0.2776], sigma_lin_acc: 0.05, sigma_ang_vel: 0.005}
+nodes:
+  marslab_adapter:
+    lidar_xyz: [0.0945, 0.0189, 0.4724]  # lidar in the body (IMU) frame
+    self_box_lo: [-0.6, -0.6, -1.9]
+    self_box_hi: [0.6, 0.6, 0.1]
+  lidar_rt: {rings: 128, vertical_fov_deg: 90.0, vertical_centre_deg: 0.0}
+  elevation_map: {footprint_radius: 1.8, base_height: 1.28}
+  travel_fill: {radius: 1.6}
+  follower: {v: 0.3, w: 0.5, lookahead: 1.0, discrete_steer: false, turn_in_place_rad: 0.8}
+eval:
+  gt_topic: GT_Trajectory                # the IMU frame, as FAST-LIO
+  lever: [0.0, 0.0, 0.0]
+config:
+  fastlio/fast_lio_marslab.yaml:
+    mapping: {extrinsic_T: [0.0945, 0.0189, 0.4724]}
+  fastlio/solid_marslab.yaml:
+    input: {extrinsic: {t: [0.0945, 0.0189, 0.4724]}}
+  skid/marslab.yaml:
+    fastlio: {lidar_offset: [0.0945, 0.0189, 0.4724]}
+  cute_ros2/height_mapping.yaml:
+    height_mapper: {min_height_threshold: -4.3, max_height_threshold: -0.3}   # -3 .. +1 m from the ground, body frame
+  cute_ros2/heuristic_travel.yaml: {slope_crit_deg: 15.0, roughness_crit: 0.15, step_crit: 0.10}
+  cute_ros2/pci_config.yaml:
+    path_end_dist_thr: 1.0
+    path_progression_dist_thr: 1.5
+    path_progression_dist_thr_min: 1.5
+    init_motion: {x_forward: 2.0}
+    RobotDynamics: {v_max: 0.3, v_init_max: 0.3, v_homing_max: 0.3, yaw_rate_max: 0.5}
+  cute_ros2/gbplanner_config.yaml:
+    RobotParams: {size: [0.7, 0.7, 1.0], safety_extension: [0.25, 0.5, 0.05]}   # box 0.55-1.55 m above the ground
+    SensorParams: {OS064: {center_offset: [0.0945, 0.0189, 0.4724]}}
+    PlanningParams: {v_max: 0.3, v_homing_max: 0.3, yaw_rate_max: 0.5, max_ground_height: 1.05, robot_height: 1.28,
+                     max_inclination: 0.2618, cute_footprint_length: 0.7, cute_footprint_width: 0.7}

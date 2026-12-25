@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Fast DDS: a shared-memory segment that holds a whole lidar cloud (0.4-1 MB; the default segment has 0.5 MB, clouds that do not fit lose pieces). Run option dds_large_shm. -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor><transport_id>shm</transport_id><type>SHM</type><segment_size>16777216</segment_size></transport_descriptor>
+    <transport_descriptor><transport_id>udp</transport_id><type>UDPv4</type></transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="default" is_default_profile="true">
+    <rtps><userTransports><transport_id>shm</transport_id><transport_id>udp</transport_id></userTransports><useBuiltinTransports>false</useBuiltinTransports></rtps>
+  </participant>
+</profiles>

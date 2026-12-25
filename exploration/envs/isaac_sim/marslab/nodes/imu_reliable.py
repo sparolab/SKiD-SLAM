@@ -3,7 +3,7 @@
 (QoS mismatch: no IMU message would reach it). Parameters: input (/rover/imu), output (/rover/imu_reliable)."""
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu
 
 
@@ -12,7 +12,7 @@ class Relay(Node):
         super().__init__('imu_reliable')
         self.pub = self.create_publisher(Imu, self.declare_parameter('output', '/rover/imu_reliable').value, 200)
         self.create_subscription(Imu, self.declare_parameter('input', '/rover/imu').value, self.pub.publish,
-                                 qos_profile_sensor_data)
+                                 QoSProfile(depth=400, reliability=ReliabilityPolicy.BEST_EFFORT))   # 200 Hz in bursts of 4
 
 
 rclpy.init(); rclpy.spin(Relay())

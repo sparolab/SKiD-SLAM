@@ -1,0 +1,18 @@
+# H1 with a Livox Mid-360 pattern: 360 x 59 deg (-7..+52), 10 Hz, 40 m, about 16000 points per scan (Mid-360: 20000).
+# The points lie on a regular grid; the real lidar's pattern is non-repetitive. From 1.75 m it sees level ground only
+# beyond 14 m, so CUTE has no terrain around the robot to plan on: use it for odometry, h1 for exploration.
+base: h1
+description: Unitree H1 humanoid, Livox Mid-360 lidar pattern above the head
+model:
+  lidar: {variant: OS1_REV6_32ch10hz512res, elevation_deg: [-7.0, 52.0], rotation_rate_hz: 10.0, range_min: 0.5, range_max: 40.0}
+nodes:
+  lidar_rt: {rings: 32, vertical_fov_deg: 59.0, vertical_centre_deg: 22.5}
+config:
+  fastlio/fast_lio_marslab.yaml:
+    point_filter_num: 1
+    preprocess: {scan_line: 32, scan_rate: 10, blind: 0.5}
+    mapping: {det_range: 40.0}
+  fastlio/solid_marslab.yaml:
+    solid: {fov_up: 52.0, fov_down: -7.0, num_height: 32, min_range: 0.5, max_range: 40.0}
+  cute_ros2/gbplanner_config.yaml:
+    SensorParams: {OS064: {max_range: 30, rotations: [0.0, 0.0, 0.0], fov: [6.283185307179586, 0.2443]}}

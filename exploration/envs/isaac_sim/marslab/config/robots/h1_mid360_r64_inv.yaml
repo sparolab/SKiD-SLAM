@@ -1,0 +1,15 @@
+# h1_mid360_r64 with the lidar upside down on the head (roll 180 deg): it sees -52..+7 deg, level ground from 1.4 m on, so
+# CUTE has terrain around the robot. The simulated lidar covers these angles in an upright frame, i.e. the cloud is
+# published with the mount's roll already undone, and no extrinsic rotation is needed. Not modelled: the reversed direction
+# of rotation (every point carries its own time) and the head and shoulders hiding part of the view within 0.5 m.
+base: h1_mid360_r64
+description: Unitree H1 humanoid, inverted Livox Mid-360 field of view with 64 rings
+model:
+  lidar: {elevation_deg: [-52.0, 7.0]}
+nodes:
+  lidar_rt: {vertical_centre_deg: -22.5}
+config:
+  fastlio/solid_marslab.yaml:
+    solid: {fov_up: 7.0, fov_down: -52.0}
+  cute_ros2/gbplanner_config.yaml:
+    SensorParams: {OS064: {rotations: [0.0, 0.3926990816987242, 0.0], fov: [6.283185307179586, 1.0297442586766545]}}

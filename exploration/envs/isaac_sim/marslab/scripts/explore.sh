@@ -5,7 +5,7 @@
 # ../../common/tools/explore_check.py records SIM_S sim seconds per rover (travel, farthest from start, odometry
 # error, tilt) and the stacks are stopped (MarsLab keeps running; scripts/stop.sh stops it).
 #   scripts/explore.sh [TAG] [SIM_S]   options from config/run.yaml (CONFIG=<file>, or FLEET=3 PLANNER=... ODOMETRY=...):
-#   robot, fleet, planner (cute), travel (heuristic | gsat), odometry
+#   robot, fleet, fleet_robots, planner (cute), travel (heuristic | gsat), odometry
 #   (fastlio | solid | gt), sim_s; skid=1 (fleet > 1): SKiD-SLAM map fusion over the rovers
 #   (../../common/launch/skid_fleet.launch.py, reads each rover's FAST-LIO + SOLiD) -> runs/explore_TAG_skid.log,
 #   keyframes and ground truth in runs/skid_TAG/, fused keyframes vs ground truth printed at the end
@@ -20,7 +20,7 @@ case "$TRAVEL" in heuristic|gsat) ;; *) echo "travel must be heuristic or gsat" 
 [[ $TRAVEL == heuristic || $PLANNER == cute ]] || { echo "travel=$TRAVEL needs planner=cute" >&2; exit 2; }
 docker exec "$JAZZY_CT" test -r "$PLANNER_WS/install/setup.bash" ||
     { echo "The $PLANNER workspace has not been built: ACCEPT_EULA=Y scripts/setup.sh" >&2; exit 1; }
-docker exec "$ISAAC_CT" pgrep -f 'marslab/main[.]py' >/dev/null || { echo "MarsLab is not running: scripts/run.sh" >&2; exit 1; }
+docker exec "$ISAAC_CT" pgrep -f "$SIM_PROCESS" >/dev/null || { echo "MarsLab is not running: scripts/run.sh" >&2; exit 1; }
 case "$FLEET" in 1) ROVERS=(rover) ;; 2) ROVERS=(rover rover2) ;; 3) ROVERS=(rover rover2 rover3) ;; *) exit 2 ;; esac
 J=(docker exec --user "$(id -u):$(id -g)" --env "HOME=$M/runs/home-$(id -u)/jazzy" "$JAZZY_CT")
 JD=(docker exec -d --user "$(id -u):$(id -g)" --env "HOME=$M/runs/home-$(id -u)/jazzy" "$JAZZY_CT")   # detached
@@ -32,38 +32,41 @@ if pgrep -f "skid_slam_[m]apFusion" >/dev/null; then
     pkill -INT -f "skid_slam_[f]astlioKeyframes"; pkill -INT -f "skid_slam_[m]apFusion"
     for i in $(seq 1 20); do pgrep -f "skid_slam_[m]apFusion" >/dev/null || break; sleep 1; done
 fi
-P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/gsat_travel.py nodes/travel_fill.py"
+P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/gsat_travel.py nodes/travel_fill.py tools/stall_record.py"
 for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
 IN
 }
 call() { "${J[@]}" bash -c "$ROS2_ENV && timeout -s INT -k 3 ${3:-20} ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
 stop_stack >/dev/null 2>&1 || true
-for r in "${ROVERS[@]}"; do
-  ns=$(ns_of "$r"); rm -f "runs/$(log_of "$r").log"
+for k in "${!ROVERS[@]}"; do
+  r=${ROVERS[$k]}; ns=$(ns_of "$r"); rm -f "runs/$(log_of "$r").log"
   extra=''; [[ $PLANNER != cute ]] || extra="travel:=$TRAVEL"
-  "${JD[@]}" bash -c "{ $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' robot:=$ROBOT odometry:=$ODOMETRY rover:=$r ${ns:+ns:=$ns} \
+  "${JD[@]}" bash -c "{ $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' robot:=${ROBOTS[$k]} odometry:=$ODOMETRY rover:=$r ${ns:+ns:=$ns} \
     scene:=$SCENE $extra; } 2>&1 | head -c 200000000 > $M/runs/$(log_of "$r").log"
+  # saves the planner's maps if the rover gets stuck: runs/explore_TAG_<rover>_stall<k>.npz (tools/stall_show.py)
+  "${JD[@]}" bash -c "$ROS2_ENV; python3 $M/tools/stall_record.py $M/runs/$(log_of "$r") ${ns:-.} > $M/runs/$(log_of "$r")_stall.log 2>&1"
 done
 sleep 20
 if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (the first rover) anchors the fused map
   odom_ns=$(for r in "${ROVERS[@]}"; do echo -n "/$(ns_of "$r"),"; done)
+  params=$("${J[@]}" bash -c "for b in ${ROBOTS[*]}; do python3 /ws/exploration/envs/common/config.py file $M \$b skid/marslab.yaml; done" | paste -sd,)
   "${JD[@]}" bash -c "{ $ROS2_ENV; ros2 launch /ws/exploration/envs/common/launch/skid_fleet.launch.py odom_ns:=${odom_ns%,} \
-    params:=\$(python3 /ws/exploration/envs/common/config.py file $M $ROBOT skid/marslab.yaml) save_dir:=$M/runs/skid_$TAG; } \
+    params:=$params odom:=$SKID_ODOM save_dir:=$M/runs/skid_$TAG; } \
     > $M/runs/explore_${TAG}_skid.log 2>&1"
   gt_topics=$(for r in "${ROVERS[@]}"; do echo -n "/$r/$ROBOT_EVAL_GT_TOPIC "; done)   # ground truth for the evaluation at the end
   "${JD[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/envs/common/tools/gt_record.py $M/runs/skid_$TAG $gt_topics > /dev/null 2>&1"
 fi
 # kReal does not run PCI's init_motion automatically; CUTE needs it to observe the ground in the lidar's blind spot.
-# The call returns when the motion is done (tens of seconds on a slope): 120 s timeout.
+# The call returns when the motion is done (tens of seconds on a slope, minutes with a slow robot or simulation).
 if [[ $PLANNER == cute ]]; then
   for r in "${ROVERS[@]}"; do
     ns=$(ns_of "$r"); log="runs/$(log_of "$r").log"
-    for i in $(seq 12); do call "${ns:+/$ns}/pci_initialization_trigger" planner_msgs/srv/PciInitialization 120 && break
+    for i in $(seq 12); do call "${ns:+/$ns}/pci_initialization_trigger" planner_msgs/srv/PciInitialization 400 && break
       [ "$i" != 12 ] || { echo "$r: init trigger failed: $log"; stop_stack; exit 1; }; sleep 5; done
   done
   for r in "${ROVERS[@]}"; do
     log="runs/$(log_of "$r").log"
-    for i in $(seq 90); do grep -Fq 'initMotion() - Done' "$log" && break; [ "$i" != 90 ] || { echo "init motion timed out: $log"; stop_stack; exit 1; }; sleep 2; done
+    for i in $(seq 200); do grep -Fq 'initMotion() - Done' "$log" && break; [ "$i" != 200 ] || { echo "init motion timed out: $log"; stop_stack; exit 1; }; sleep 2; done
   done
 fi
 echo "initialized ${#ROVERS[@]} rover(s); starting automatic exploration for $SIM_S sim s"
@@ -85,6 +88,7 @@ done
 wait "${pids[@]}"
 for r in "${ROVERS[@]}"; do   # before the stop (SIGINT ends every node)
   log="runs/$(log_of "$r").log"
+  stalls=$(ls runs/$(log_of "$r")_stall*.npz 2>/dev/null | tr '\n' ' ') && [ -n "$stalls" ] && echo "$r: planner stalled, maps saved: $stalls"
   echo "$r: 'not clear' $(grep -c 'not clear' "$log" || true), nodes died during the run: $(grep -c 'process has died' "$log" || true)"
 done
 stop_stack >/dev/null 2>&1 || true

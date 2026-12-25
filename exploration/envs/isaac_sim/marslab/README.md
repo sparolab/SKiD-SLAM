@@ -50,12 +50,17 @@ FLEET=3 ROBOT=curiosity scripts/run.sh          # environment variables win over
 | Option | Values (default first) | |
 |---|---|---|
 | `scene` | `main_crater`, `jezero_plain`, `grand_canyon`, `mars_base` | MarsLab scene and its settings (`config/scenes/<scene>/`) |
-| `robot` | `perseverance`, `curiosity`, `spirit`, `opportunity` | `config/robots/<robot>.yaml` (see Robots) |
+| `robot` | `perseverance`, `curiosity`, `spirit`, `opportunity`, `h1`, `h1_mid360`, ... | `config/robots/<robot>.yaml` (see Robots; `h1`: a walking humanoid) |
 | `fleet` | `1`, `2`, `3` | rovers `rover`, `rover2`, `rover3`; placement per scene in `config/scenes/<scene>/fleet_<n>.yaml` |
+| `fleet_robots` | empty; e.g. `perseverance,h1,h1` | a robot per member, `rover` first; sets `fleet` and `robot` |
 | `planner` | `cute` | CUTE-Planner |
 | `travel` | `heuristic`, `gsat` | CUTE's traversability map (GSAT: `config/gsat/marslab_<scene>.pth`) |
 | `odometry` | `fastlio`, `solid`, `gt` | FAST-LIO; FAST-LIO with SOLiD's loop closures; ground truth |
 | `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` 2-3) |
+| `lidar_source` | `buffer`, `raw`, `both` | the rovers' scans: MarsLab's publisher; the renderer's raw output, with point times (`isaac/raw_lidar.py`); raw plus MarsLab's on `lidar/points_buffer`. H1's scans always come from the raw output |
+| `start` | empty; e.g. `0,0,0;1,-11,30;13,-7,-15` | starts as `x,y,yaw_deg` from the scene's start, one per robot, separated by `;` (robot 1: only a humanoid) |
+| `skid_odom` | `solid/odometry`, `fastlio/odometry` | the pose the map fusion reads. Lidars above about 20 Hz need `fastlio/odometry` for now (see Troubleshooting) |
+| `dds_large_shm` | `0`, `1` | `1`: Fast DDS shared memory that holds a whole lidar cloud (`config/fastdds_large_shm.xml`); use it with `lidar_source: raw` and with humanoids |
 | `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
 | `ros_domain_id`, `isaac_ct`, `jazzy_ct` | `73`, `marslab-isaac`, `marslab-jazzy` | ROS 2 domain and containers (give each user their own) |
 
@@ -121,22 +126,70 @@ have seen the same place (see SKiD-SLAM below).
 | Robot | MarsLab profile | Lidar (added by SKiD-SLAM# where missing) | Size-dependent settings |
 |---|---|---|---|
 | `perseverance` | `perseverance` | OS1-128 on the mast, (0.45, 0.25, 2.2) | the base settings under `config/` |
+| `perseverance_recover` | `perseverance` | as `perseverance` | follower turns in place 0.6 m beside the path and backs up after 8 s without progress |
 | `curiosity` | `curiosity` | OS1-128 added at Perseverance's mast position | Perseverance's (same size); the self-filter box reaches the arm turret, 1.8 m ahead of the lidar |
 | `spirit`, `opportunity` | `spirit`, `opportunity` (MER) | OS1-128 added on the Pancam mast, (0.3, 0, 1.5) | collision box 0.35-0.95 m above the ground, footprint 1.6 x 1.3 m, speeds; the self-filter box covers the solar wings (+-1.13 m) |
+| `h1` | none (`isaac/humanoid.py`) | the rovers' OS1 pattern above the head, 1.75 m up | own limits: slope 15 deg, 0.3 m/s, 0.5 rad/s, 0.7 m footprint |
+| `h1_mid360`, `h1_mid360_r64` | as `h1` | Livox Mid-360 field of view, 360 x 59 deg (-7 to +52), 10 Hz, 40 m, 16000 points on 32 x 512 or 64 x 256 rays (a real one has no fixed rings) | as `h1` |
+| `h1_mid360_r64_inv` | as `h1` | the 64 x 256 one upside down (-52 to +7 deg): sees level ground from 1.4 m on | as `h1` |
 
 A robot file has four parts: `model` (MarsLab profile and `profile_overrides`: lidar and IMU, written with the
-scene into `thirdparty/MarsLab/configs/skidsharp_run.yaml` by `run.sh`), `nodes` (parameters of the adapter and the
+scene into `thirdparty/MarsLab/configs/skidsharp_run*.yaml` by `run.sh`), `nodes` (parameters of the adapter and the
 shared nodes), `eval` (ground-truth topic, lever arm) and `config` (overrides of the component settings, keyed by
-their path under `config/`, e.g. `fastlio/fast_lio_marslab.yaml`). A new robot is a new file. The stock Curiosity
+their path under `config/`, e.g. `fastlio/fast_lio_marslab.yaml`). A new robot is a new file; `base: <robot>` in it starts from another file and overrides only what differs. The stock Curiosity
 and MER profiles have no 3D lidar and an 8 Hz noiseless IMU; their lidar mounts are SKiD-SLAM#'s choice.
 
-### 9. Troubleshooting
+### 9. Humanoid (Unitree H1)
+
+```bash
+ROBOT=h1 scripts/run.sh                                   # H1 instead of the rover, on the same topics
+ROBOT=h1 scripts/odometry.sh my_tag mixed                 # FAST-LIO against ground truth
+ROBOT=h1 scripts/explore.sh my_tag 300
+FLEET_ROBOTS=perseverance,h1,h1 scripts/run.sh            # one rover (rover) and two H1 (rover2, rover3)
+FLEET_ROBOTS=perseverance,h1,h1 SKID=1 scripts/explore.sh my_tag 300
+```
+
+`tools/walk_check.py` (in the jazzy container, as `odometry.sh` starts its tool) drives a fixed plan and reports falls
+and how well `cmd_vel` is followed.
+
+- H1 walks with NVIDIA's pretrained Isaac Lab policy `Isaac-Velocity-Rough-H1-v0`. `setup.sh` downloads it to
+  `policies/h1_rough.pt` and checks its SHA-256; without it `run.sh` stops with a message. The robot model comes from
+  Isaac Sim's asset server at the first start (network needed).
+- The policy reads its base velocity and the ground height around the feet from the simulator, not from the sensors.
+  FAST-LIO, the maps and the planner use only the lidar and the IMU.
+- Topics are a rover's (`cmd_vel`, `lidar/points`, `imu`, `imu_noisy`, `GT_Trajectory`, `joint_states`), without cameras
+  and wheel odometry. `cmd_vel` is forward speed and yaw rate; reverse is ignored. The body frame, ground truth and
+  FAST-LIO are the IMU on `torso_link`. The lidar cloud has a per-point `time`.
+- With a humanoid in the fleet `run.sh` starts `isaac/fleet_main.py` instead of MarsLab's `main.py`: physics at 200 Hz (the
+  policy's rate), everything else at 50 Hz (MarsLab alone: all at 60 Hz). The rovers' IMU then runs at 100 Hz.
+- `isaac/finetune/` trains the policy further (`scripts/h1_finetune.sh`: Isaac Lab v2.3.2, own container) and compares two
+  policies' falls on the same starts in Isaac Sim (`eval_falls.py`) and in MuJoCo with MARE's settings (`mj_falls.py`).
+- `isaac/finetune/mj_stand.py` counts falls of a robot that stands on a slope after a short walk (MuJoCo).
+- FAST-LIO takes the mean of its first 0.1 s of gyro samples as bias. Start it while the robot stands still: the first
+  steps turn the body at more than 50 deg/s.
+- There is no energy model, and stepping over kerbs or rocks is not tested.
+
+### 10. Troubleshooting
 
 - **"Starting position is not clear" repeated, rover never moves**: the CUTE collision box intersects the
   terrain; the box in `config/cute_ros2/gbplanner_config.yaml` (or the robot's override) must be the chassis box
   (Perseverance: `size: [3.3, 1.9, 1.3]`, `max_ground_height: 1.2`).
+- **An exploration stalls**: `explore.sh` saves the planner's maps, path and commands at every stall
+  (`runs/explore_<tag>_<rover>_stall<k>.npz`); `python3 tools/stall_show.py FILE ROBOT` shows what blocks the start box.
+  About 1 in 1300 of MarsLab's scans has half of its points turned by 180 deg, which puts the rover itself into the map;
+  `tools/lidar_flip_test.py` counts such scans.
 - **A rover never moves and its planner waits for odometry**: FAST-LIO did not start (rare);
   `tools/skid/topic_rates.py` shows the per-rover rates; run `explore.sh` again.
+- **Scans get lost, or FAST-LIO drifts from the start with `lidar_source: raw`**: a cloud with point times is larger than
+  Fast DDS's default shared-memory segment (0.5 MB) and goes out in UDP fragments; about a third of the scans was lost.
+  Set `dds_large_shm: 1` (for the simulator and the stack).
+- **Robots pass the same places but are never fused, and `explore_<tag>_skid.log` shows almost no `verified` loop**: the
+  front end pairs a scan with the pose closest in time within 0.05 s. SOLiD publishes its pose after it has received the
+  scan, so at 30 Hz the scan gets the pose of the scan before, which blurs the clouds of a walking robot. Set
+  `skid_odom: fastlio/odometry`.
+- **Nodes start but nothing happens, without a message, after an earlier stack was killed**: a killed process can leave a
+  Fast DDS port in `/dev/shm` locked, and every node that reaches this port hangs. `fastdds shm clean` does not always
+  remove it. Stop all your ROS nodes and delete your own `/dev/shm/*fastrtps_port*` files.
 - **GSAT node fails at import**: `GSAT=1 scripts/setup.sh` builds the venv; the model needs GSAT_Traversability
   on branch `ros2` (with `point_feature`).
 - **Stale nodes from an earlier run**: `scripts/stop.sh`; `run.sh` and `explore.sh` also clean them first.
@@ -145,9 +198,10 @@ and MER profiles have no 3D lidar and an 8 Hz noiseless IMU; their lidar mounts 
 
 | Path | What |
 |---|---|
-| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `rviz.sh`, `env.sh` (reads the config), `make_marslab_configs.py`, `gsat_drop_start_lag.py` |
+| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `rviz.sh`, `env.sh` (reads the config), `make_marslab_configs.py`, `make_run_config.py`, `h1_finetune.sh`, `gsat_drop_start_lag.py` |
 | `nodes/` | MarsLab adapter, GSAT travel map, route driver (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
 | `../../common/` | shared with MARE: `config.py` (run and robot config), `nodes/` (elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (explore_check, odom_check, gt_record, eval_fused) |
+| `isaac/` | the humanoid (`humanoid.py`), its policy training (`finetune/`), lidar from the raw output (`raw_lidar.py`), and the simulator programs (`fleet_main.py` with a humanoid, `rover_main.py` for `lidar_source` raw or both), run by Isaac Sim's Python |
 | `launch/` | `cute_marslab`, `gsat_collect`, `odom_marslab` launch files; `scene.py` (per-scene settings), `marslab_odometry.py` |
 | `config/` | `run.yaml` (run options), `robots/<robot>.yaml`, `scenes/<scene>/`; per component: `cute_ros2/`, `fastlio/`, `skid/`, `gsat/`, `rviz/`; `marslab/*.patch` (MarsLab changes) |
 | `thirdparty/` | MarsLab (pinned submodule) |
@@ -525,7 +579,7 @@ Result (`r5`, about 700 sim s, 88 / 91 / 130 keyframes): fused keyframes vs grou
 
 - Odometry defaults to FAST-LIO (SOLiD's FAST-LIO SLAM, 60 Hz IMU; `odometry: solid` uses solid_node's loop-closed pose). It tracks within 0.2 % on Main Crater (offline), but drifts on the rock-free Jezero Plain (see LiDAR odometry). A rover that drives through another rover's view can derail that rover's FAST-LIO (see SKiD-SLAM).
 - MarsLab renders with ray tracing at about 0.25-0.4× real time on an RTX A6000 (one rover).
-- Only one rover, Perseverance, is tested.
+- Only Perseverance and H1 are tested.
 - CUTE's heuristic travel thresholds are its lunar values; on Main Crater they stop rovers on rough ground (see CUTE-Planner).
 - In one three-rover run one rover's FAST-LIO never started (its planner waited for odometry for 600 s); `tools/skid/topic_rates.py` checks every rover right after the start.
 - Three rovers run at 0.08-0.19x real time (planners and SKiD-SLAM share the CPU with MarsLab).

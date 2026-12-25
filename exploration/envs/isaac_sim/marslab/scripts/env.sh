@@ -15,5 +15,11 @@ eval "$_cfg"
 PLANNER_WS=/ws/exploration/envs/isaac_sim/marslab/cute_ws; PLANNER_LAUNCH=/ws/exploration/envs/isaac_sim/marslab/launch/cute_marslab.launch.py
 ROS2_ENV="export ROS_DOMAIN_ID=$ROS_DOMAIN_ID; source /opt/ros/jazzy/setup.bash; source /ws/exploration/envs/isaac_sim/marslab/skid_ws/install/setup.bash; source /ws/exploration/envs/isaac_sim/marslab/gsat_ws/install/setup.bash; source $PLANNER_WS/install/setup.bash"
 ISAAC_ROS2_ENV="export ROS_DOMAIN_ID=$ROS_DOMAIN_ID RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH=/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/lib"
+# dds_large_shm: 1 gives the simulator and the ROS nodes a larger Fast DDS shared-memory segment.
+DDS_PROFILE=; [ "$DDS_LARGE_SHM" != 1 ] || { DDS_PROFILE=/ws/exploration/envs/isaac_sim/marslab/config/fastdds_large_shm.xml
+  ROS2_ENV="export FASTRTPS_DEFAULT_PROFILES_FILE=$DDS_PROFILE; $ROS2_ENV"; }
+# The simulator's process: MarsLab's main.py, isaac/rover_main.py, or isaac/fleet_main.py with humanoids in the fleet.
+SIM_PROCESS='(marslab/|isaac/(fleet|rover)_)main[.]py'
+IFS=, read -ra ROBOTS <<< "$FLEET_ROBOTS"   # the robot of every fleet member
 # Run a Python file with Isaac Sim's Python and its bundled ROS 2 Jazzy rclpy.
 isaac_py_cmd() { echo "$ISAAC_ROS2_ENV; /isaac-sim/python.sh -c \"import sys; sys.argv=['$1','${2:-}']; sys.path.insert(0,'/isaac-sim/exts/isaacsim.ros2.bridge/jazzy/rclpy'); exec(open('$1').read())\""; }

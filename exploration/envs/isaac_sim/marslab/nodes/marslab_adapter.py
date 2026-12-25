@@ -120,10 +120,10 @@ class Adapter(Node):
         self.publish_viz_clouds()
 
     def on_pc(self, m):
-        if m.point_step == 12 and m.height == 1:
-            a = np.frombuffer(bytes(m.data), np.float32).reshape(-1, 3)
-            a = a[~np.all((a > self.lo) & (a < self.hi), axis=1)]
-            m.width, m.row_step, m.data = len(a), 12 * len(a), a.tobytes()
+        if m.point_step in (12, 16) and m.height == 1:   # xyz, or xyz + time (H1)
+            a = np.frombuffer(bytes(m.data), np.float32).reshape(-1, m.point_step // 4)
+            a = a[~np.all((a[:, :3] > self.lo) & (a[:, :3] < self.hi), axis=1)]
+            m.width, m.row_step, m.data = len(a), m.point_step * len(a), a.tobytes()
         self.pc_pub.publish(m)
         self.pending_viz_clouds.append(m)
         self.publish_viz_clouds()
@@ -141,9 +141,9 @@ class Adapter(Node):
                 return  # keep the cloud until the matching odometry arrives
             self.pending_viz_clouds.popleft()
             # MarsLab publishes unorganised XYZ float32 clouds.
-            if m.point_step != 12 or m.height != 1 or m.is_bigendian:
+            if m.point_step not in (12, 16) or m.height != 1 or m.is_bigendian:
                 continue
-            a = np.frombuffer(bytes(m.data), np.float32).reshape(-1, 3)
+            a = np.frombuffer(bytes(m.data), np.float32).reshape(-1, m.point_step // 4)[:, :3]
             q, t = tr.transform.rotation, tr.transform.translation
             world = (a @ quat_to_mat(q.x, q.y, q.z, q.w).T + [t.x, t.y, t.z]).astype(np.float32)
             fields = [PointField(name=name, offset=4 * i, datatype=PointField.FLOAT32, count=1)

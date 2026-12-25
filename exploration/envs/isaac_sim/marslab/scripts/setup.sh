@@ -40,8 +40,19 @@ for S in ${SCENES:-jezero_plain main_crater}; do
   F=thirdparty/MarsLab/assets/scene/$S/$S.usdz
   [ -f "$F" ] || { mkdir -p "$(dirname "$F")"; curl -L -o "$F" "https://drive.usercontent.google.com/download?id=${SCENE_ID[$S]}&export=download&confirm=t"; }
 done
+# H1's walking policy (config/robots/h1.yaml): NVIDIA's pretrained Isaac Lab checkpoint, not kept in this repository.
+H1_URL=https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/5.1/Isaac/IsaacLab/PretrainedCheckpoints/rsl_rl/Isaac-Velocity-Rough-H1-v0/checkpoint.pt
+H1_SHA=15710657f43b714ddfe249d1a56db1d27682fb7801101f88dbe5a6bf17898a88
+H1_FILE=policies/h1_rough.pt
+if ! echo "$H1_SHA  $H1_FILE" | sha256sum -c --status 2>/dev/null; then
+  mkdir -p policies
+  curl -fL -o "$H1_FILE.part" "$H1_URL" || { echo "Could not download the H1 policy from $H1_URL: robot h1 will not run; put the file at $PWD/$H1_FILE and run setup.sh again" >&2; exit 1; }
+  echo "$H1_SHA  $H1_FILE.part" | sha256sum -c --status || { rm -f "$H1_FILE.part"; echo "The H1 policy at $H1_URL is not the tested file (sha256 $H1_SHA)" >&2; exit 1; }
+  mv "$H1_FILE.part" "$H1_FILE"
+fi
 
-docker ps -a --format '{{.Names}}' | grep -qx "$ISAAC_CT" || docker run -d --init --name "$ISAAC_CT" --gpus all --network host --ipc host --user 0:0 \
+# ISAAC_GPUS='"device=0"' gives the container one GPU (default all).
+docker ps -a --format '{{.Names}}' | grep -qx "$ISAAC_CT" || docker run -d --init --name "$ISAAC_CT" --gpus "${ISAAC_GPUS:-all}" --network host --ipc host --user 0:0 \
   --entrypoint bash -e ACCEPT_EULA="${ACCEPT_EULA:?set ACCEPT_EULA=Y after reading the Isaac Sim licence}" -e PRIVACY_CONSENT=Y \
   -v "$ROOT":/ws "$ISAAC_IMAGE" -lc 'sleep infinity'
 docker ps -a --format '{{.Names}}' | grep -qx "$JAZZY_CT" || docker run -d --init --name "$JAZZY_CT" --network host --ipc host -v "$ROOT":/ws "$JAZZY_IMAGE" sleep infinity

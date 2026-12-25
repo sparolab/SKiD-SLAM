@@ -6,8 +6,12 @@ fleet_robots: ""        # one robot per member, robot 1 first (e.g. perseverance
 planner: cute           # cute
 travel: heuristic       # CUTE travel map: heuristic | gsat (config/gsat/marslab_<scene>.pth)
 odometry: fastlio       # fastlio (FAST-LIO) | solid (FAST-LIO with SOLiD's loop closures) | gt (ground truth)
+lidar_source: buffer    # rovers' lidar: buffer (MarsLab's publisher) | raw (isaac/raw_lidar.py) | both (raw + lidar/points_buffer)
+start: ""               # x,y,yaw_deg from the scene's start, one per robot, separated by ";" (robot 1: humanoid only); empty: the scene's
+skid_odom: solid/odometry   # what the map fusion reads: solid/odometry | fastlio/odometry (without SOLiD's loop closures)
 skid: 0                 # 1: SKiD-SLAM map fusion over the rovers (fleet > 1)
 sim_s: 300              # explore.sh: exploration time [sim s]
+dds_large_shm: 0        # 1: Fast DDS shared memory that holds a whole lidar cloud (config/fastdds_large_shm.xml)
 ros_domain_id: 73
 isaac_ct: marslab-isaac # container: Isaac Sim 5.1 + MarsLab
 jazzy_ct: marslab-jazzy # container: SKiD-SLAM# on ROS 2 Jazzy

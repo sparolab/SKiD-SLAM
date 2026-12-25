@@ -8,9 +8,9 @@ if pgrep -f "skid_slam_[m]apFusion" >/dev/null; then
     pkill -INT -f "skid_slam_[f]astlioKeyframes"; pkill -INT -f "skid_slam_[m]apFusion"
     for i in $(seq 1 20); do pgrep -f "skid_slam_[m]apFusion" >/dev/null || break; sleep 1; done
 fi
-P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/cmd_ramp.py nodes/route_drive.py nodes/gsat_travel.py nodes/travel_fill.py data_collection"
+P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/cmd_ramp.py nodes/route_drive.py nodes/gsat_travel.py nodes/travel_fill.py tools/stall_record.py data_collection"
 for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
 IN
 docker exec -i "$ISAAC_CT" bash -s <<'IN'
-for p in marslab/main.py; do pkill -f "$p"; done; sleep 3; pkill -9 -f marslab/main.py
+P='(marslab/|isaac/(fleet|rover)_)main[.]py'; pkill -f "$P"; sleep 3; pkill -9 -f "$P"
 IN
