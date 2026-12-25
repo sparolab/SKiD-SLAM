@@ -5,7 +5,8 @@ start, TF world -> rover_base (-> rover_lidar), and the lidar cloud as plain xyz
 The simulators publish their own TF (MARE's GNC: odom -> base_link), so the planner stack uses its own frames
 (rover_base, rover_lidar) in its own TF tree. gt_odom is always ground truth (gt_topic, origin moved to the start);
 odom is what the robot uses: ground truth (odom_source gt) or an estimator's base_link pose relative to its start
-(e.g. /fastlio/odometry), placed in the world with the ground-truth start pose (known start). When the estimator
+(e.g. /fastlio/odometry), placed in the world with the ground-truth pose at the stamp of its first message (known
+start; a humanoid turns and sways while it stands, so the start pose has to be of the same time). When the estimator
 tracks another body frame than base_link (FAST-LIO: the IMU), est_base_xyz is base_link's position in that frame.
 lidar_xyz / lidar_quat: the lidar in base_link.
 
@@ -53,6 +54,8 @@ class Adapter(Node):
         self.T_eb = np.eye(4); self.T_eb[:3, 3] = gp('est_base_xyz', [0.0, 0.0, 0.0])   # base_link in the estimator body
         self.T_be = np.linalg.inv(self.T_eb)
         self.origin, self.T0 = None, None
+        self.waiting = None                # stamp (ns) of the first estimate without ground truth
+        self.gt = {}                       # ground-truth stamp (ns) -> 4x4 pose in the world, until the estimator starts
         self.gt_pub = self.create_publisher(Odometry, 'gt_odom', 10)
         self.odom_pub = self.create_publisher(Odometry, 'odom', 10)
         self.pc_pub = self.create_publisher(PointCloud2, 'input_pointcloud', 2)
@@ -78,8 +81,9 @@ class Adapter(Node):
         o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = map(float, np.array([p.x, p.y, p.z]) - self.origin)
         self.gt_pub.publish(o)
         if self.T0 is None:
-            q = o.pose.pose.orientation; pp = o.pose.pose.position
-            self.T0 = (np.array([pp.x, pp.y, pp.z]), quat_to_mat(q.x, q.y, q.z, q.w))
+            self.gt[self.stamp_ns(m)] = self.pose_mat(o)
+            if len(self.gt) > 900:          # 30 s at 30 Hz
+                del self.gt[min(self.gt)]
         if self.source == 'gt':
             self.publish_robot(o)
 
@@ -99,18 +103,27 @@ class Adapter(Node):
             self.C = self.pose_mat(m) @ np.linalg.inv(E)
 
     def on_est(self, m):
+        E, ns = self.pose_mat(m), self.stamp_ns(m)
         if self.T0 is None:
-            return
-        E = self.pose_mat(m)
+            near = min(self.gt, key=lambda k: abs(k - ns), default=None)
+            if near is None or abs(near - ns) > 50_000_000:
+                self.waiting = self.waiting or ns          # not here (yet): start with a later one
+                if ns - self.waiting > 2_000_000_000:
+                    self.waiting = ns
+                    self.get_logger().warn(
+                        'no odom yet: no ground truth within 0.05 s of the estimator (nearest: %s)' % (
+                            'none' if near is None else '%.2f s off' % ((near - ns) * 1e-9)))
+                return
+            self.T0 = self.gt[near] @ np.linalg.inv(self.T_be @ E @ self.T_eb)
+            self.gt = {}
         if self.corr_source:
-            self.recent[self.stamp_ns(m)] = E
+            self.recent[ns] = E
             if len(self.recent) > 600:      # 60 s at 10 Hz
                 for k in sorted(self.recent)[:100]:
                     del self.recent[k]
-        # base_link in the world: GT start (base) -> estimator start frame (its body at t0) -> estimate -> base_link.
-        M = self.T_be @ self.C @ E @ self.T_eb
-        t0, R0 = self.T0
-        R = R0 @ M[:3, :3]; t = t0 + R0 @ M[:3, 3]
+        # base_link in the world: base_link's frame at the estimator's origin -> estimator body -> estimate -> base_link.
+        M = self.T0 @ self.T_be @ self.C @ E @ self.T_eb
+        R, t = M[:3, :3], M[:3, 3]
         o = Odometry(); o.header.stamp, o.header.frame_id, o.child_frame_id = m.header.stamp, self.world, self.body
         o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = map(float, t)
         (o.pose.pose.orientation.x, o.pose.pose.orientation.y, o.pose.pose.orientation.z,

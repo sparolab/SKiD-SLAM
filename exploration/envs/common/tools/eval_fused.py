@@ -6,8 +6,9 @@
 SKID_DIR: SKiD-SLAM's saved poses (robot0_keyframes.txt; robot<i>_keyframes_map.txt = robot i's keyframes in the
 fused frame, i.e. robot0's odometry frame). GT<i>.txt: ground truth of robot i (TUM: t x y z qx qy qz qw, any world
 frame shared by all robots, same clock). --lever: the estimator body (FAST-LIO's IMU) in the GT body frame, so GT
-is moved onto the point the keyframes describe (default 0). GT is expressed in robot0's first GT pose (x, y, yaw):
-the frame robot0's keyframes start in. Also fits each robot's own keyframes to GT (2-D rigid) to separate odometry
+is moved onto the point the keyframes describe (default 0). GT is brought into the frame of robot0's keyframes (x, y,
+yaw) with robot0's first keyframe and the GT at its stamp (known start, no fit): a robot may turn or slip while it
+waits, so GT from another moment would turn all the errors. Also fits each robot's own keyframes to GT (2-D rigid) to separate odometry
 error from the error of the fused transform."""
 import argparse
 import numpy as np
@@ -45,11 +46,15 @@ def gt_points(path):
 
 
 gts = [gt_points(p) for p in a.gt]
-t0, xy0, yaw0 = gts[0][0], gts[0][1][0], gts[0][2][0]
-R0 = np.array([[np.cos(yaw0), np.sin(yaw0)], [-np.sin(yaw0), np.cos(yaw0)]])   # world -> robot0 start
+k0 = np.loadtxt(f'{a.skid}/robot0_keyframes.txt', ndmin=2)
+k0 = k0[(k0[:, 0] >= gts[0][0][0]) & (k0[:, 0] <= gts[0][0][-1])][0]
+t0 = k0[0]
+xy0 = np.array([np.interp(t0, gts[0][0], gts[0][1][:, i]) for i in (0, 1)])
+yaw0 = np.interp(t0, gts[0][0], np.unwrap(gts[0][2])) - yaw_of(k0[None, 4:8])[0]
+R0 = np.array([[np.cos(yaw0), np.sin(yaw0)], [-np.sin(yaw0), np.cos(yaw0)]])   # world -> robot0's keyframe frame
 curves = []
 for i, (t, xy, _) in enumerate(gts):
-    g = (xy - xy0) @ R0.T
+    g = (xy - xy0) @ R0.T + k0[1:3]
     try:
         own = np.loadtxt(f'{a.skid}/robot{i}_keyframes.txt', ndmin=2)
         fused = own if i == 0 else np.loadtxt(f'{a.skid}/robot{i}_keyframes_map.txt', ndmin=2)

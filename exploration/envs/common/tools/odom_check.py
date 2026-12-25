@@ -24,6 +24,7 @@ ap.add_argument('--est', default='fastlio/odometry,solid/odometry')
 ap.add_argument('--lever', default='0,0,0')
 ap.add_argument('--out')
 ap.add_argument('--plan', default='mixed')
+ap.add_argument('--cmd-hz', type=float, default=0.0, help='most commands per simulated second (0: one per received message)')
 args, _ = ap.parse_known_args()
 ESTS = args.est.split(',')
 OUT = args.out
@@ -98,6 +99,15 @@ for e in ESTS:
     n.create_subscription(Odometry, e, lambda m, e=e: on_est(e, m), qos_profile_sensor_data)
 pub = n.create_publisher(Twist, args.cmd, 10)
 clock = lambda: n.get_clock().now().nanoseconds * 1e-9
+sent = {'t': -1e9}
+
+
+def publish(cmd):
+    t = clock()
+    if args.cmd_hz <= 0 or t - sent['t'] >= 1.0 / args.cmd_hz or t < sent['t']:
+        sent['t'] = t
+        pub.publish(cmd)
+
 
 while rclpy.ok() and E[ESTS[0]]['A'] is None:      # wait for the first estimator
     rclpy.spin_once(n, timeout_sec=0.1)
@@ -105,7 +115,7 @@ while rclpy.ok() and E[ESTS[0]]['A'] is None:      # wait for the first estimato
 # its first pose put a 4.4 m offset into the estimate within the first 11 s on a Gazebo lunar world.
 _t = clock()
 while rclpy.ok() and clock() - _t < 5.0:
-    pub.publish(Twist()); rclpy.spin_once(n, timeout_sec=0.05)
+    publish(Twist()); rclpy.spin_once(n, timeout_sec=0.05)
 # Commands are rate-limited: in lunar gravity a step from 0.3 m/s to 0 (or a sudden steering change) tips the
 # rover over (seen twice, at the end of the plan and at an arc-to-straight switch).
 ACC_V, ACC_W = 0.1, 0.2          # m/s^2, rad/s^2
@@ -119,7 +129,7 @@ def drive(v, w, dur):
         for k, target, acc in (('v', v, ACC_V), ('w', w, ACC_W)):
             cur[k] += max(-acc * dt, min(acc * dt, target - cur[k]))
         cmd = Twist(); cmd.linear.x, cmd.angular.z = cur['v'], cur['w']
-        pub.publish(cmd)
+        publish(cmd)
         rclpy.spin_once(n, timeout_sec=0.05)
 
 
