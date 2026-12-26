@@ -278,12 +278,12 @@ FAST-LIO takes the mean of its first 11-36 IMU samples as the gyro bias. An H1 s
 were taken in three starts, which diverged at once (1 of 20 starts of a standing H1; none of 20 with more than 500 samples, at most
 6 deg/s). `build_fastlio.sh` still builds the original start: compare `fastlio/odometry` while the robot stands, and restart if it runs away.
 
-Leo_Raph + 2 H1s with map fusion (`FLEET_ROBOTS=leo_raph,h1,h1 SKID=1 scripts/explore.sh`, 150 sim s, three runs in a row, 2026-12-26): Leo_Raph
-31-35 m travelled, the H1s 47-62 m, odometry 0.03-0.17 m RMSE, all three robots in one map within 0.04-0.25 m RMSE of the ground truth. This was with
-a candidate walking policy that is not part of this repository, FAST-LIO averaging 500 start samples on the H1s, Unreal pinned to 3 of 10
-CPU cores (all stacks at equal priority starve FAST-LIO) and a real-time factor of 0.60; with the published policy and the
-scripts as they are here there is one run of 40 sim s (all fused within 0.11 m, no fall). After one
-of the runs an H1 fell while it stood without commands on a slope.
+Leo_Raph + 2 H1s with map fusion (`FLEET_ROBOTS=leo_raph,h1,h1 SKID=1 scripts/explore.sh`, 150 sim s, 2026-12-26): in three runs in a row all
+three robots explored (Leo_Raph 31-35 m, the H1s 47-62 m, odometry 0.03-0.17 m RMSE) and were in one map within 0.04-0.25 m RMSE of the
+ground truth. That met our limits **conditionally**: the real-time factor was 0.60 where we had asked for 0.7, so the runs were accepted
+because no lidar scan and no IMU sample was lost and no pose came later than 0.3 s. They used a fine-tuned walking policy that is not part of
+this repository, 500 start samples for FAST-LIO on the H1s, one start position, and Unreal pinned to 3 of 10 CPU cores. With the published
+policy there is one run of 40 sim s (all fused within 0.11 m). After one of the three runs an H1 fell while it stood without commands on a slope.
 
 - **Physics and clock.** The rovers stay on Unreal's physics; the H1s walk on MuJoCo (Unreal Robotics Lab), stepped by the plugin
   `unreal/MAREHumanoid` up to each frame's simulation time, so all share `/clock`. Both use 9.81 m/s^2. Each H1 has its own 40 m

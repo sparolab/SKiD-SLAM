@@ -1,10 +1,12 @@
 # SKiD-SLAM#
 
-Wheeled rovers and humanoids explore a planetary surface together and build one map. SKiD-SLAM# runs on ROS 2 Jazzy in
-two simulators and uses the map fusion of this repository (`core/`, `ros2/`). It is built on SKiD-SLAM++ (branch
+Wheeled rovers and humanoids explore a planetary surface together and build one map. SKiD-SLAM# runs on ROS 2 Jazzy only
+(both simulators speak Jazzy; there is no ROS 1 version) and uses the map fusion of this repository (`core/`, `ros2/`). It is built on SKiD-SLAM++ (branch
 `skid-slam-pp`); everything outside this folder, `../envs/isaac_sim` and `../envs/unreal` is SKiD-SLAM++'s.
 
-<!-- photo -->
+![A Leo_Raph rover and two Unitree H1 humanoids on MARE's lunar terrain](assets/mare_leo_two_h1.jpg)
+
+*Leo_Raph and two Unitree H1s in MARE (Unreal Engine), captured from the running simulator; the robots were placed 4 m apart for the picture.*
 
 | Path | What |
 |---|---|
@@ -20,8 +22,8 @@ git clone -b skid-slam-sharp https://github.com/sparolab/SKiD-SLAM.git && cd SKi
 
 # MarsLab (setup: its README)
 cd exploration/envs/isaac_sim/marslab
-FLEET_ROBOTS=perseverance_recover,h1,h1 LIDAR_SOURCE=raw DDS_LARGE_SHM=1 START="0,0,0;1,-11,30;13,-7,-15" scripts/run.sh
-SKID=1 SKID_ODOM=fastlio/odometry FLEET_ROBOTS=perseverance_recover,h1,h1 LIDAR_SOURCE=raw DDS_LARGE_SHM=1 scripts/explore.sh my_run 300
+FLEET_ROBOTS=perseverance,h1,h1 START="0,0,0;1,-11,30;13,-7,-15" scripts/run.sh
+SKID=1 SKID_ODOM=fastlio/odometry FLEET_ROBOTS=perseverance,h1,h1 scripts/explore.sh my_run 300
 
 # MARE (setup: its README)
 cd exploration/envs/unreal/mare
@@ -51,5 +53,7 @@ Known limits:
   published one falls in about 8 % of walk-and-turn trials at 3.72 m/s^2 and can fall while it stands on a side slope.
   Either policy reads its base velocity and the ground height from the simulator, not from the sensors.
 - After one of the MARE runs an H1 fell while it stood on a slope without commands.
+- The setup scripts were run on machines that already had the containers and planner workspaces; a complete installation from
+  nothing is not tested in this folder layout.
 - One terrain per simulator. MarsLab with three robots runs at about 0.12 of real time.
 - In fleets the fusion reads FAST-LIO's pose, without SOLiD's loop closing within a robot.
