@@ -12,8 +12,14 @@ Two options, off by default (0). The wide arcs (v / w_arc = 8 m) can carry the r
   off_path_m   farther than this beside the path, turn in place towards it before driving on
   stuck_s      there is a path but the rover moved less than stuck_m and turned less than 0.3 rad in this time
                (e.g. a wheel against a rock):
-               back up back_m straight (at most back_s), turn towards the path, go on; at most stuck_tries times per 5 m"""
+               back up back_m straight (at most back_s), turn towards the path, go on; at most stuck_tries times per 5 m
+Three more for robots that need seconds to stop turning and to set their wheels, off by default:
+  turn_decel        [rad/s^2] how fast the robot stops turning: a turn in place ends rate^2 / (2 turn_decel) before the target
+  turn_again_rad    off_path_m starts a turn only above this heading error (0: arc_on_rad); smaller ones are left to an arc
+  stuck_per_command stuck_s counts from the last change of the command, and twice as long while turning: braking, setting the
+                    wheels and turning back are not being stuck"""
 import math
+from collections import deque
 import rclpy
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
@@ -34,7 +40,10 @@ class Follower(Node):
         self.ARC_ON, self.ARC_OFF, self.ALIGNED = gp('arc_on_rad', 0.2), gp('arc_off_rad', 0.05), gp('aligned_rad', 0.08)
         self.OFF, self.STUCK_S, self.STUCK_M = gp('off_path_m', 0.0), gp('stuck_s', 0.0), gp('stuck_m', 0.3)
         self.BACK_M, self.BACK_S, self.TRIES = gp('back_m', 1.5), gp('back_s', 4.0), gp('stuck_tries', 3)
+        self.DECEL, self.AGAIN = gp('turn_decel', 0.0), max(self.ARC_ON, gp('turn_again_rad', 0.0))
+        self.PER_CMD = gp('stuck_per_command', False)
         self.line, self.mark, self.back, self.tried = [], None, None, []
+        self.headings, self.coasting, self.sent = deque(), False, None
         self.arc, self.turning = 0, False
         self.path, self.goal_yaw, self.pose = [], None, None
         self.create_subscription(MultiDOFJointTrajectory, 'gbp/trajectory', self.on_traj, 1)
@@ -50,6 +59,19 @@ class Follower(Node):
 
     def on_odom(self, m):
         self.pose = (m.pose.pose.position.x, m.pose.pose.position.y, yaw_of(m.pose.pose.orientation))
+        t = m.header.stamp.sec + 1e-9 * m.header.stamp.nanosec
+        if self.headings and t < self.headings[-1][0]:      # the clock was reset
+            self.headings.clear()
+        self.headings.append((t, self.pose[2]))
+        while t - self.headings[0][0] > 0.35:
+            self.headings.popleft()
+
+    def rate(self):
+        """Yaw rate over the last 0.35 s [rad/s]."""
+        if len(self.headings) < 2 or self.headings[-1][0] - self.headings[0][0] < 0.05:
+            return 0.0
+        (t0, a), (t1, b) = self.headings[0], self.headings[-1]
+        return wrap(b - a) / (t1 - t0)
 
     def beside(self, x, y):
         """Distance from the path."""
@@ -68,10 +90,10 @@ class Follower(Node):
             if math.hypot(x - x0, y - y0) < self.BACK_M and now - t0 < self.BACK_S:
                 c.linear.x = -0.5 * self.V
                 return True
-            self.back, self.mark, self.turning = None, None, True
+            self.back, self.mark, self.turning, self.coasting = None, None, True, False
         if self.mark is None or math.hypot(x - self.mark[1], y - self.mark[2]) > self.STUCK_M or abs(wrap(th - self.mark[3])) > 0.3:
             self.mark = (now, x, y, th)
-        elif now - self.mark[0] > self.STUCK_S:
+        elif now - self.mark[0] > self.STUCK_S * (2 if self.PER_CMD and self.turning else 1):
             self.tried = [p for p in self.tried if math.hypot(x - p[0], y - p[1]) < 5.0]
             self.mark = (now, x, y, th)
             if len(self.tried) < self.TRIES:
@@ -99,7 +121,7 @@ class Follower(Node):
             else:
                 e = wrap(math.atan2(gy - y, gx - x) - th)
                 if self.DISCRETE:
-                    if self.OFF > 0 and abs(e) > self.ARC_ON and self.beside(x, y) > self.OFF:
+                    if self.OFF > 0 and not self.coasting and abs(e) > self.AGAIN and self.beside(x, y) > self.OFF:
                         self.turning = True
                     self.discrete(c, e)
                 else:
@@ -109,9 +131,20 @@ class Follower(Node):
             e = wrap(self.goal_yaw - self.pose[2])
             if abs(e) < 0.15: self.goal_yaw = None
             else: c.angular.z = max(-self.W, min(self.W, 1.5 * e))
+        if self.PER_CMD and (c.linear.x, c.angular.z) != self.sent:
+            self.mark = None
+        self.sent = (c.linear.x, c.angular.z)
         self.pub.publish(c)
 
     def discrete(self, c, e):
+        if self.DECEL > 0:
+            w = self.rate()
+            if self.turning and w * e > 0 and abs(e) <= w * w / (2 * self.DECEL):
+                self.turning, self.coasting = False, True      # it turns the rest by itself
+            if self.coasting and abs(w) > 0.03:
+                self.arc, c.linear.x = 0, self.V               # straight on already: the wheels are set once
+                return
+            self.coasting = False
         if abs(e) > self.TURN:
             self.turning = True
         elif abs(e) < self.ALIGNED:
