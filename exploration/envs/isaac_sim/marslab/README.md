@@ -77,6 +77,10 @@ scripts/stop.sh           # stop everything (MarsLab and any stack)
 
 `LIVESTREAM=1` streams the viewport over WebRTC. Log: `runs/marslab.log`.
 
+`CAPTURE=1 scripts/run.sh` (a fleet with a humanoid) lets `scripts/capture.sh` take path-traced pictures of the whole fleet:
+`VIEW="AZIMUTH DISTANCE HEIGHT [FOV] [WxH]" scripts/capture.sh NAME` -> `runs/NAME.png`. The scene's sun is low; a daytime
+picture needs `sun_elevation_deg` raised in the scene's config.
+
 ### 5. Odometry check
 
 ```bash
@@ -197,7 +201,7 @@ and how well `cmd_vel` is followed.
 
 | Path | What |
 |---|---|
-| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `rviz.sh`, `env.sh` (reads the config), `make_marslab_configs.py`, `make_run_config.py`, `gsat_drop_start_lag.py` |
+| `scripts/` | `setup.sh`, `run.sh`, `odometry.sh`, `explore.sh`, `stop.sh`, `rviz.sh`, `capture.sh`, `env.sh` (reads the config), `make_marslab_configs.py`, `make_run_config.py`, `gsat_drop_start_lag.py` |
 | `nodes/` | MarsLab adapter, GSAT travel map, route driver (rclpy); `lidar_rt.py` and `imu_reliable.py` for FAST-LIO input |
 | `../../../sharp/fleet/` | shared with MARE: `config.py` (run and robot config), `nodes/` (elevation map, follower, travel_fill), `launch/skid_fleet.launch.py`, `tools/` (explore_check, odom_check, gt_record, eval_fused) |
 | `isaac/` | the humanoid (`humanoid.py`), lidar from the raw output (`raw_lidar.py`), and the simulator programs (`fleet_main.py` with a humanoid, `rover_main.py` for `lidar_source` raw or both), run by Isaac Sim's Python |

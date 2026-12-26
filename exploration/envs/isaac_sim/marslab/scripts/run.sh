@@ -54,6 +54,7 @@ docker exec -d "${isaac_user[@]}" ${DDS_PROFILE:+--env "FASTRTPS_DEFAULT_PROFILE
     --env "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" \
     --env "LIDAR_SOURCE=$LIDAR_SOURCE" \
     --env "MARSLAB_TOPCAM=${MARSLAB_TOPCAM:-}" \
+    --env "CAPTURE=${CAPTURE:-}" \
     --env "XDG_CACHE_HOME=$isaac_home/.cache" \
     --env "MARSLAB_LIVESTREAM=${LIVESTREAM:-0}" \
     --env "MARSLAB_LIVESTREAM_IP=${LIVESTREAM_IP:-}" \

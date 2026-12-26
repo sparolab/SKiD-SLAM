@@ -112,7 +112,7 @@ class RoverImu:
             main_loop._publish_imu_sample(self.ctx, stamp_ns)
 
 
-def run(app, world, rovers, humanoids):
+def run(app, world, rovers, humanoids, capture=None):
     import omni.timeline
     from isaacsim.core.simulation_manager import SimulationManager
 
@@ -120,6 +120,8 @@ def run(app, world, rovers, humanoids):
     imus = [RoverImu(r) for r in rovers]
     pending = 0
     while app.is_running():
+        if capture:
+            capture()
         for r in rovers:
             r.spin_once()
         for h in humanoids:
@@ -207,7 +209,11 @@ def main():
             _top_camera(os.environ['MARSLAB_TOPCAM'])
         LOG.info('Fleet ready: %s (physics %d Hz, loop %.0f Hz)', ', '.join(m['namespace'] for m in members),
                  PHYSICS_HZ, 1 / dt)
-        status = run(app, world, rovers, humanoids)
+        capture = None
+        if os.environ.get('CAPTURE') == '1':   # scripts/capture.sh
+            from capture import Capture
+            capture = Capture(app, stage, humanoids)
+        status = run(app, world, rovers, humanoids, capture)
     except KeyboardInterrupt:
         status = 0
     except Exception:
