@@ -204,7 +204,7 @@ and how well `cmd_vel` is followed.
 | `launch/` | `cute_marslab`, `gsat_collect`, `odom_marslab` launch files; `scene.py` (per-scene settings), `marslab_odometry.py` |
 | `config/` | `run.yaml` (run options), `robots/<robot>.yaml`, `scenes/<scene>/`; per component: `cute_ros2/`, `fastlio/`, `skid/`, `gsat/`, `rviz/`; `marslab/*.patch` (MarsLab changes) |
 | `thirdparty/` | MarsLab (pinned submodule) |
-| `../../../thirdparty/` | CUTE-Planner (private), GSAT_Traversability (`ros2`); SOLiD in the repository root's `thirdparty/` |
+| `../../../thirdparty/` | CUTE-Planner, GSAT_Traversability (`ros2`); SOLiD in the repository root's `thirdparty/` |
 | `tools/` | `skid/` (SKiD-SLAM route runs and offline evaluation), `odometry/` (offline odometry replay), `video/` (KROC videos, see its README), `closed_loop_metrics.py` |
 | `runs/` | logs and results (not tracked) |
 
@@ -317,8 +317,7 @@ progression distance, which left PCI waiting on a passed waypoint (2 of 6 runs s
 
 ## CUTE-Planner
 
-`../../../thirdparty/CUTE-Planner` is sparolab/CUTE-Planner (private; cloning needs sparolab
-access): CUTE's changes re-applied on gbplanner3 behind `cute_enable`, plus its height mapping and heuristic
+`../../../thirdparty/CUTE-Planner` is [sparolab/CUTE-Planner](https://github.com/sparolab/CUTE-Planner): CUTE's changes re-applied on gbplanner3 behind `cute_enable`, plus its height mapping and heuristic
 traversability (`/travel_map`) ported to ROS 2. `setup.sh` builds it in
 a separate workspace `cute_ws`. `config/cute_ros2/` is the MarsLab GBPlanner config with `cute_enable: true` and
 the Perseverance footprint. `TRAVEL=heuristic` uses the current MarsLab-tuned thresholds and detrending in

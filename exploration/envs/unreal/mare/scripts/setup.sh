@@ -4,8 +4,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 git lfs version >/dev/null 2>&1 || { echo "Git LFS is required (git lfs version failed)" >&2; exit 1; }
-# Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
-# sparolab/CUTE-Planner) and this environment's. SOLiD's FAST-LIO is fetched by ../../../sharp/fleet/build_fastlio.sh.
+# Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner) and this environment's. SOLiD's FAST-LIO is fetched by ../../../sharp/fleet/build_fastlio.sh.
 git -C "$ROOT" submodule update --init --checkout thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
   exploration/thirdparty/CUTE-Planner exploration/envs/unreal/mare/thirdparty
 BUILD=0 bash "$ROOT/exploration/thirdparty/CUTE-Planner/ros2/setup.sh"   # CUTE-Planner: its submodules and patches (built below in cute_ws)

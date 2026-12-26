@@ -3,8 +3,7 @@
 # containers, and CUTE-Planner (../../../thirdparty/CUTE-Planner)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"; cd "$WS"
-# Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner, private: needs access to
-# sparolab/CUTE-Planner) and this environment's (MarsLab, GSAT).
+# Submodules: the shared ones (SKiD-SLAM: SOLiD, KISS-Matcher, small_gicp; CUTE-Planner) and this environment's (MarsLab, GSAT).
 # SOLiD's FAST-LIO is fetched by ../../../sharp/fleet/build_fastlio.sh.
 git -C "$ROOT" submodule update --init --checkout thirdparty/SOLiD thirdparty/KISS-Matcher thirdparty/small_gicp \
   exploration/thirdparty/CUTE-Planner exploration/thirdparty/GSAT_Traversability \
