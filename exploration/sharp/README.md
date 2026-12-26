@@ -80,7 +80,7 @@ One rover and two H1s explore and fuse their maps. Run the commands from the sim
 
 ```bash
 FLEET_ROBOTS=perseverance,h1,h1 START="0,0,0;1,-11,30;13,-7,-15" scripts/run.sh
-SKID=1 SKID_ODOM=fastlio/odometry FLEET_ROBOTS=perseverance,h1,h1 scripts/explore.sh my_run 300
+SKID=1 FLEET_ROBOTS=perseverance,h1,h1 scripts/explore.sh my_run 300
 scripts/stop.sh
 ```
 
@@ -128,7 +128,9 @@ One rover and two H1s, three runs per simulator (2026-12-26). Position errors ar
 - The setup scripts were run on machines that already had the containers and planner workspaces; a complete installation from
   nothing is not tested in this folder layout.
 - One terrain per simulator. MarsLab with three robots runs at about 0.12 of real time.
-- In fleets the fusion reads FAST-LIO's pose, without SOLiD's loop closing within a robot.
+- The fusion of these runs read FAST-LIO's pose, without SOLiD's loop closing within a robot. On MarsLab it reads SOLiD's now (one run of
+  150 s: all three robots fused within 0.10-0.19 m).
+- All fused runs had the OS1 on the humanoids. Fusing the rover's OS1 with a humanoid's Mid-360 is not shown.
 
 ______________________________________________________________________
 

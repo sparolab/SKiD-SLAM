@@ -56,10 +56,10 @@ FLEET=3 ROBOT=curiosity scripts/run.sh          # environment variables win over
 | `travel` | `heuristic`, `gsat` | CUTE's traversability map (GSAT: `config/gsat/marslab_<scene>.pth`) |
 | `odometry` | `fastlio`, `solid`, `gt` | FAST-LIO; FAST-LIO with SOLiD's loop closures; ground truth |
 | `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` 2-3) |
-| `lidar_source` | `buffer`, `raw`, `both` | the rovers' scans: MarsLab's publisher; the renderer's raw output, with point times (`isaac/raw_lidar.py`); raw plus MarsLab's on `lidar/points_buffer`. H1's scans always come from the raw output |
+| `lidar_source` | `raw`, `buffer`, `both` | the rovers' scans: the renderer's raw output, with point times (`isaac/raw_lidar.py`); MarsLab's publisher; raw plus MarsLab's on `lidar/points_buffer`. H1's scans always come from the raw output |
 | `start` | empty; e.g. `0,0,0;1,-11,30;13,-7,-15` | starts as `x,y,yaw_deg` from the scene's start, one per robot, separated by `;` (robot 1: only a humanoid) |
-| `skid_odom` | `solid/odometry`, `fastlio/odometry` | the pose the map fusion reads. Lidars above about 20 Hz need `fastlio/odometry` for now (see Troubleshooting) |
-| `dds_large_shm` | `0`, `1` | `1`: Fast DDS shared memory that holds a whole lidar cloud (`config/fastdds_large_shm.xml`); use it with `lidar_source: raw` and with humanoids |
+| `skid_odom` | `solid/odometry`, `fastlio/odometry` | the pose the map fusion reads: with SOLiD's loop closures within a robot, or without |
+| `dds_large_shm` | `1`, `0` | `1`: Fast DDS shared memory that holds a whole lidar cloud (`config/fastdds_large_shm.xml`); raw scans need it |
 | `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
 | `ros_domain_id`, `isaac_ct`, `jazzy_ct` | `73`, `marslab-isaac`, `marslab-jazzy` | ROS 2 domain and containers (give each user their own) |
 
@@ -128,13 +128,12 @@ have seen the same place (see SKiD-SLAM below).
 
 | Robot | MarsLab profile | Lidar (added by SKiD-SLAM# where missing) | Size-dependent settings |
 |---|---|---|---|
-| `perseverance` | `perseverance` | OS1-128 on the mast, (0.45, 0.25, 2.2) | the base settings under `config/` |
-| `perseverance_recover` | `perseverance` | as `perseverance` | follower turns in place 0.6 m beside the path and backs up after 8 s without progress |
+| `perseverance` | `perseverance` | OS1-128 on the mast, (0.45, 0.25, 2.2) | the base settings under `config/`; the follower turns in place 0.6 m beside the path and backs up after 8 s without progress |
 | `curiosity` | `curiosity` | OS1-128 added at Perseverance's mast position | Perseverance's (same size); the self-filter box reaches the arm turret, 1.8 m ahead of the lidar |
 | `spirit`, `opportunity` | `spirit`, `opportunity` (MER) | OS1-128 added on the Pancam mast, (0.3, 0, 1.5) | collision box 0.35-0.95 m above the ground, footprint 1.6 x 1.3 m, speeds; the self-filter box covers the solar wings (+-1.13 m) |
 | `h1` | none (`isaac/humanoid.py`) | the rovers' OS1 pattern above the head, 1.75 m up | own limits: slope 15 deg, 0.3 m/s, 0.5 rad/s, 0.7 m footprint |
-| `h1_mid360`, `h1_mid360_r64` | as `h1` | Livox Mid-360 field of view, 360 x 59 deg (-7 to +52), 10 Hz, 40 m, 16000 points on 32 x 512 or 64 x 256 rays (a real one has no fixed rings) | as `h1` |
-| `h1_mid360_r64_inv` | as `h1` | the 64 x 256 one upside down (-52 to +7 deg): sees level ground from 1.4 m on | as `h1` |
+| `h1_mid360` | as `h1` | Livox Mid-360 field of view, 360 x 59 deg (-7 to +52), 10 Hz, 40 m, 16000 points on 64 x 256 rays (a real one has no fixed rings). Sees no level ground nearer than 14 m: for odometry only | as `h1` |
+| `h1_mid360_inv` | as `h1` | the same upside down (-52 to +7 deg): sees level ground from 1.4 m on, for exploring | as `h1` |
 
 A robot file has four parts: `model` (MarsLab profile and `profile_overrides`: lidar and IMU, written with the
 scene into `thirdparty/MarsLab/configs/skidsharp_run*.yaml` by `run.sh`), `nodes` (parameters of the adapter and the
@@ -170,6 +169,9 @@ and how well `cmd_vel` is followed.
 - `../../../sharp/humanoid/finetune/mj_stand.py` counts falls of a robot that stands on a slope after a short walk (MuJoCo).
 - FAST-LIO takes the mean of its first 2 s of gyro samples as bias (`mapping.imu_init_time`). Start it while the robot
   stands: swaying averages out, turning does not.
+- Lidar patterns compared on the same fixed drive (FAST-LIO position RMSE, three starts): OS1 0.055 / 0.047 / 0.137 m;
+  Mid-360 pattern 0.069 / 0.064 / 0.072 m, upside down 0.059 / 0.063 / 0.061 m. With the same field of view on 32 rings x
+  512 columns it was 0.243 / 0.137 / 0.731 m, so that variant was dropped.
 - There is no energy model, and stepping over kerbs or rocks is not tested.
 
 ### 10. Troubleshooting
@@ -183,13 +185,12 @@ and how well `cmd_vel` is followed.
   `tools/lidar_flip_test.py` counts such scans.
 - **A rover never moves and its planner waits for odometry**: FAST-LIO did not start (rare);
   `tools/skid/topic_rates.py` shows the per-rover rates; run `explore.sh` again.
-- **Scans get lost, or FAST-LIO drifts from the start with `lidar_source: raw`**: a cloud with point times is larger than
+- **Scans get lost, or FAST-LIO drifts from the start with `dds_large_shm: 0`**: a cloud with point times is larger than
   Fast DDS's default shared-memory segment (0.5 MB) and goes out in UDP fragments; about a third of the scans was lost.
-  Set `dds_large_shm: 1` (for the simulator and the stack).
-- **Robots pass the same places but are never fused, and `explore_<tag>_skid.log` shows almost no `verified` loop**: the
-  front end pairs a scan with the pose closest in time within 0.05 s. SOLiD publishes its pose after it has received the
-  scan, so at 30 Hz the scan gets the pose of the scan before, which blurs the clouds of a walking robot. Set
-  `skid_odom: fastlio/odometry`.
+  Keep `dds_large_shm: 1`, for the simulator and the stack.
+- **Robots pass the same places but are never fused**: `explore_<tag>_skid.log` should show `verified` loops soon after they
+  meet. The map fusion's front end warns when scans wait for a pose of their own stamp or are dropped for a missing one
+  (`scans without a pose of their own stamp`): then the odometry named by `skid_odom` is missing or late.
 - **Nodes start but nothing happens, without a message, after an earlier stack was killed**: a killed process can leave a
   Fast DDS port in `/dev/shm` locked, and every node that reaches this port hangs. `fastdds shm clean` does not always
   remove it. Stop all your ROS nodes and delete your own `/dev/shm/*fastrtps_port*` files.
