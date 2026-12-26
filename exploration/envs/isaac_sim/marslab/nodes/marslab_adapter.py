@@ -5,7 +5,8 @@ TF world->Body_Chassis(+lidar_link), and the LiDAR cloud with points on the rove
 /gt_odom is always MarsLab ground truth (for evaluation). /odom and the TF are what the robot uses:
 odom_source 'gt' copies ground truth; any other value is an Odometry topic of an estimator giving the
 Body_Chassis pose relative to its start (e.g. KISS-ICP with base_frame Body_Chassis). That pose is put in the
-world frame with the ground-truth start pose (known start), so drift is the estimator's alone.
+world frame with the ground-truth pose at the stamp of its first message (known start; a humanoid turns and sways while
+it stands, so the start pose has to be of the same time), so drift is the estimator's alone.
 
 (The ROS 1 setup did this in bridge/ros1_side.py.)"""
 from collections import deque
@@ -52,7 +53,9 @@ class Adapter(Node):
         # MarsLab namespace of the rover this stack drives (rover, rover2, ...). Outputs are relative
         # names, so they land in the stack's namespace (/odom etc. when launched without one).
         rover = self.declare_parameter('rover', 'rover').value
-        self.T0 = None   # world <- Body_Chassis at the first GT sample (estimator mode)
+        self.T0 = None      # (t, R): world <- the estimator's origin (estimator mode)
+        self.gt = {}        # ground-truth stamp (ns) -> (t, R) in the world, until the estimator starts
+        self.waiting = None # stamp (ns) of the first estimate without ground truth
         self.odom_pub = self.create_publisher(Odometry, 'gt_odom', 10)
         self.robot_odom_pub = self.create_publisher(Odometry, 'odom', 10)
         self.pc_pub = self.create_publisher(PointCloud2, 'input_pointcloud', 2)
@@ -82,17 +85,35 @@ class Adapter(Node):
         o.pose = m.pose; o.twist = m.twist
         o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = p.x - self.origin[0], p.y - self.origin[1], p.z - self.origin[2]
         self.odom_pub.publish(o)
-        if self.T0 is None:
-            q = o.pose.pose.orientation; pp = o.pose.pose.position
-            self.T0 = (np.array([pp.x, pp.y, pp.z]), quat_to_mat(q.x, q.y, q.z, q.w))
+        if self.source != 'gt' and self.T0 is None:
+            self.gt[Time.from_msg(m.header.stamp).nanoseconds] = self.pose(o)
+            if len(self.gt) > 900:          # 30 s at 30 Hz
+                del self.gt[min(self.gt)]
         if self.source == 'gt':
             self.publish_robot(o)
 
+    @staticmethod
+    def pose(m):
+        p, q = m.pose.pose.position, m.pose.pose.orientation
+        return np.array([p.x, p.y, p.z]), quat_to_mat(q.x, q.y, q.z, q.w)
+
     def on_est(self, m):
+        te, Re = self.pose(m)
         if self.T0 is None:
-            return
-        t0, R0 = self.T0; p = m.pose.pose.position; q = m.pose.pose.orientation
-        R = R0 @ quat_to_mat(q.x, q.y, q.z, q.w); t = t0 + R0 @ np.array([p.x, p.y, p.z])
+            ns = Time.from_msg(m.header.stamp).nanoseconds
+            near = min(self.gt, key=lambda k: abs(k - ns), default=None)
+            if near is None or abs(near - ns) > 50_000_000:
+                self.waiting = self.waiting or ns          # not here (yet): start with a later one
+                if ns - self.waiting > 2_000_000_000:
+                    self.waiting = ns
+                    self.get_logger().warn('no odom yet: no ground truth within 0.05 s of the estimator (nearest: %s)' % (
+                        'none' if near is None else '%.2f s off' % ((near - ns) * 1e-9)))
+                return
+            tg, Rg = self.gt[near]
+            R0 = Rg @ Re.T
+            self.T0, self.gt = (tg - R0 @ te, R0), {}
+        t0, R0 = self.T0
+        R = R0 @ Re; t = t0 + R0 @ te
         o = Odometry(); o.header.stamp, o.header.frame_id, o.child_frame_id = m.header.stamp, self.world, self.body
         o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = map(float, t)
         qx, qy, qz, qw = mat_to_quat(R)
