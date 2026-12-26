@@ -16,4 +16,4 @@ Everything that does not depend on a simulator, used by every environment (`../.
 | `tools/odom_check.py` | A fixed drive comparing odometry estimates with ground truth (`odometry.sh`) |
 | `tools/gt_record.py` | Ground truth of every rover (TUM), for `eval_fused.py` |
 | `tools/eval_fused.py` | SKiD-SLAM fused keyframes vs ground truth per robot |
-| `build_fastlio.sh`, `fast_lio_*.patch` | SOLiD's FAST-LIO for the environment's gravity, with an IMU queue that does not lose samples |
+| `build_fastlio.sh`, `fast_lio_*.patch` | SOLiD's FAST-LIO for the environment's gravity, with an IMU queue that does not lose samples and a start that averages 2 s of IMU samples |

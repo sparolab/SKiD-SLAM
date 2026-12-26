@@ -1,0 +1,66 @@
+diff --git a/src/IMU_Processing.hpp b/src/IMU_Processing.hpp
+index f35378f..b30b5eb 100644
+--- a/src/IMU_Processing.hpp
++++ b/src/IMU_Processing.hpp
+@@ -57,6 +57,7 @@ class ImuProcess
+   V3D cov_bias_gyr;
+   V3D cov_bias_acc;
+   double first_lidar_time;
++  double init_time = 2.0;   // [s] of IMU samples averaged for gravity and gyro bias (at least MAX_INI_COUNT samples)
+ 
+  private:
+   void IMU_init(const MeasureGroup &meas, esekfom::esekf<state_ikfom, 12, input_ikfom> &kf_state, int &N);
+@@ -77,6 +78,7 @@ class ImuProcess
+   double start_timestamp_;
+   double last_lidar_end_time_;
+   int    init_iter_num = 1;
++  double init_start_ = 0;   // stamp of the first averaged IMU sample
+   bool   b_first_frame_ = true;
+   bool   imu_need_init_ = true;
+ };
+@@ -170,6 +172,7 @@ void ImuProcess::IMU_init(const MeasureGroup &meas, esekfom::esekf<state_ikfom,
+     mean_acc << imu_acc.x, imu_acc.y, imu_acc.z;
+     mean_gyr << gyr_acc.x, gyr_acc.y, gyr_acc.z;
+     first_lidar_time = meas.lidar_beg_time;
++    init_start_ = rclcpp::Time(meas.imu.front()->header.stamp).seconds();
+   }
+ 
+   for (const auto &imu : meas.imu)
+@@ -354,14 +357,15 @@ void ImuProcess::Process(const MeasureGroup &meas,  esekfom::esekf<state_ikfom,
+     last_imu_   = meas.imu.back();
+ 
+     state_ikfom imu_state = kf_state.get_x();
+-    if (init_iter_num > MAX_INI_COUNT)
++    if (init_iter_num > MAX_INI_COUNT && rclcpp::Time(meas.imu.back()->header.stamp).seconds() - init_start_ >= init_time)
+     {
+       cov_acc *= pow(G_m_s2 / mean_acc.norm(), 2);
+       imu_need_init_ = false;
+ 
+       cov_acc = cov_acc_scale;
+       cov_gyr = cov_gyr_scale;
+-      std::cout << "IMU Initial Done" << std::endl;
++      std::cout << "IMU Initial Done: " << init_iter_num - 1 << " samples, gyro bias " << mean_gyr.transpose()
++                << " rad/s, acceleration " << mean_acc.norm() << std::endl;
+       // ROS_INFO("IMU Initial Done: Gravity: %.4f %.4f %.4f %.4f; state.bias_g: %.4f %.4f %.4f; acc covarience: %.8f %.8f %.8f; gry covarience: %.8f %.8f %.8f",\
+       //          imu_state.grav[0], imu_state.grav[1], imu_state.grav[2], mean_acc.norm(), cov_bias_gyr[0], cov_bias_gyr[1], cov_bias_gyr[2], cov_acc[0], cov_acc[1], cov_acc[2], cov_gyr[0], cov_gyr[1], cov_gyr[2]);
+       fout_imu.open(DEBUG_FILE_DIR("imu.txt"),ios::out);
+diff --git a/src/laserMapping.cpp b/src/laserMapping.cpp
+index f3a927f..1714759 100644
+--- a/src/laserMapping.cpp
++++ b/src/laserMapping.cpp
+@@ -820,6 +820,7 @@ public:
+         this->declare_parameter<double>("mapping.acc_cov", 0.1);
+         this->declare_parameter<double>("mapping.b_gyr_cov", 0.0001);
+         this->declare_parameter<double>("mapping.b_acc_cov", 0.0001);
++        this->declare_parameter<double>("mapping.imu_init_time", 2.0);
+         this->declare_parameter<double>("preprocess.blind", 0.01);
+         this->declare_parameter<int>("preprocess.lidar_type", AVIA);
+         this->declare_parameter<int>("preprocess.scan_line", 16);
+@@ -856,6 +857,7 @@ public:
+         this->get_parameter_or<double>("mapping.acc_cov",acc_cov,0.1);
+         this->get_parameter_or<double>("mapping.b_gyr_cov",b_gyr_cov,0.0001);
+         this->get_parameter_or<double>("mapping.b_acc_cov",b_acc_cov,0.0001);
++        this->get_parameter_or<double>("mapping.imu_init_time", p_imu->init_time, 2.0);
+         this->get_parameter_or<double>("preprocess.blind", p_pre->blind, 0.01);
+         this->get_parameter_or<int>("preprocess.lidar_type", p_pre->lidar_type, AVIA);
+         this->get_parameter_or<int>("preprocess.scan_line", p_pre->N_SCANS, 16);

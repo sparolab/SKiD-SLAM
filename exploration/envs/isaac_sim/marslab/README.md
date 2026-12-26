@@ -168,8 +168,8 @@ and how well `cmd_vel` is followed.
 - `../../../sharp/humanoid/finetune/` trains the policy further (`../../../sharp/humanoid/h1_finetune.sh`: Isaac Lab v2.3.2, own container) and compares two
   policies' falls on the same starts in Isaac Sim (`eval_falls.py`) and in MuJoCo with MARE's settings (`mj_falls.py`).
 - `../../../sharp/humanoid/finetune/mj_stand.py` counts falls of a robot that stands on a slope after a short walk (MuJoCo).
-- FAST-LIO takes the mean of its first 0.1 s of gyro samples as bias. Start it while the robot stands still: the first
-  steps turn the body at more than 50 deg/s.
+- FAST-LIO takes the mean of its first 2 s of gyro samples as bias (`mapping.imu_init_time`). Start it while the robot
+  stands: swaying averages out, turning does not.
 - There is no energy model, and stepping over kerbs or rocks is not tested.
 
 ### 10. Troubleshooting
