@@ -11,9 +11,18 @@
 
 ______________________________________________________________________
 
-![A Leo_Raph rover and two Unitree H1 humanoids on MARE's lunar terrain](assets/mare_leo_two_h1.jpg)
+<table>
+  <tr>
+    <th width="50%">MarsLab (Isaac Sim)</th>
+    <th width="50%">MARE (Unreal Engine)</th>
+  </tr>
+  <tr>
+    <td><img src="assets/marslab_perseverance_two_h1.jpg" alt="The Perseverance rover and two Unitree H1 humanoids in MarsLab's Main Crater" /></td>
+    <td><img src="assets/mare_leo_two_h1.jpg" alt="A Leo_Raph rover and two Unitree H1 humanoids on MARE's lunar terrain" /></td>
+  </tr>
+</table>
 
-*Leo_Raph and two Unitree H1s in MARE, captured from the running simulator (placed 4 m apart for the picture).*
+*One rover and two Unitree H1s, captured from the running simulators. The robots were placed for the pictures; MarsLab's sun was raised to 38 degrees.*
 
 ______________________________________________________________________
 
