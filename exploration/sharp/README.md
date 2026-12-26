@@ -1,4 +1,14 @@
-# SKiD-SLAM#
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/logo_sharp_dark.svg" />
+    <img src="../../assets/logo_sharp_light.svg" alt="SKiD-SLAM#: SKiD-SLAM + Humanoids + Planetary Exploration" width="600" />
+  </picture>
+  <br />
+  <a href="https://github.com/sparolab/SKiD-SLAM"><img src="https://img.shields.io/badge/-C++-blue?logo=cplusplus" /></a>
+  <a href="https://github.com/sparolab/SKiD-SLAM"><img src="https://img.shields.io/badge/ROS2-Jazzy-blue" /></a>
+</div>
+
+______________________________________________________________________
 
 Wheeled rovers and humanoids explore a planetary surface together and build one map. SKiD-SLAM# runs on ROS 2 Jazzy only
 (both simulators speak Jazzy; there is no ROS 1 version) and uses the map fusion of this repository (`core/`, `ros2/`). It is built on SKiD-SLAM++ (branch
