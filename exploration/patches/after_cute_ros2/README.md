@@ -7,7 +7,7 @@ The twelve patches of `../after_cute/` for the ROS 2 Jazzy tree of GBPlanner 3 /
 `../../scripts/setup_planner_ros2.sh <workspace>` applies them on top of CUTE's own ROS 2 patch (`--until <patch>` stops after
 one).
 
-Pinned: CUTE-Planner `16144a6`, whose `ros1/` and `ros2/` both use sparolab/gbplanner_ros `4cd6776`.
+Pinned: CUTE-Planner `90b2b31`, whose `ros1/` and `ros2/` both use sparolab/gbplanner_ros `4cd6776`.
 
 ## What differs from the ROS 1 patches
 

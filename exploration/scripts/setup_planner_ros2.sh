@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Put GBPlanner 3 / CUTE-Planner with our patches into the colcon workspace of the ROS 2 exploration mode (Jazzy).
 #   exploration/scripts/setup_planner_ros2.sh <workspace> [--cute DIR] [--until PATCH]
-# Makes <workspace>/src/skid_planner/ (written anew each time) from CUTE-Planner 16144a6 (the submodule
+# Makes <workspace>/src/skid_planner/ (written anew each time) from CUTE-Planner 90b2b31 (the submodule
 # exploration/thirdparty/CUTE-Planner; DIR = another checkout of that commit with its ros2/thirdparty submodules):
 #   gbplanner_ros   sparolab/gbplanner_ros 4cd6776, ros2/ + CUTE's ros2/patches/gbplanner_ros.patch
 #                   + patches/after_cute_ros2/*.patch, the ROS 2 versions of patches/after_cute/, in the same order
@@ -38,7 +38,7 @@ at() {
   local have; have="$(cat "$1/.skid_commit" 2>/dev/null || git -C "$1" rev-parse HEAD 2>/dev/null || true)"
   [[ "$have" == "$2" ]] || { echo "setup_planner_ros2: $1 is at ${have:-an unknown commit}, not the pinned $2." >&2; exit 2; }
 }
-at "$cute" 16144a618f7f6fb9ed7eb5338f3b80cb878f9665
+at "$cute" 90b2b31384bb16e5dd56d2e4568bb3afdcf58275
 at "$cute/ros2/thirdparty/gbplanner_ros" 4cd6776d2ba69c566ac1f5a3f75341834434442e
 at "$cute/ros2/thirdparty/mav_comm" abc21fbafb6d8c924ceba013a48425bd0292ee9b
 
