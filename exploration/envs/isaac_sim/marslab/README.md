@@ -60,6 +60,7 @@ FLEET=3 ROBOT=curiosity scripts/run.sh          # environment variables win over
 | `start` | empty; e.g. `0,0,0;1,-11,30;13,-7,-15` | starts as `x,y,yaw_deg` from the scene's start, one per robot, separated by `;` (robot 1: only a humanoid) |
 | `skid_odom` | `solid/odometry`, `fastlio/odometry` | the pose the map fusion reads: with SOLiD's loop closures within a robot, or without |
 | `dds_large_shm` | `1`, `0` | `1`: Fast DDS shared memory that holds a whole lidar cloud (`config/fastdds_large_shm.xml`); raw scans need it |
+| `rocks` | `0`, `1` | every rover registers rocks on its map while it explores (`rock_map` topic, `runs/rocks_<tag>_<rover>.json`; see Rocks) |
 | `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
 | `ros_domain_id`, `isaac_ct`, `jazzy_ct` | `73`, `marslab-isaac`, `marslab-jazzy` | ROS 2 domain and containers (give each user their own) |
 
@@ -174,7 +175,36 @@ and how well `cmd_vel` is followed.
   512 columns it was 0.243 / 0.137 / 0.731 m, so that variant was dropped.
 - There is no energy model, and stepping over kerbs or rocks is not tested.
 
-### 10. Troubleshooting
+### 10. Rover explores, humanoids look at the rocks
+
+```bash
+export START="0,0,0;10,-6,0;0,-15,15"                    # the H1s near the rover
+FLEET_ROBOTS=perseverance,h1,h1 scripts/run.sh
+FLEET_ROBOTS=perseverance,h1,h1 MISSION=rocks scripts/explore.sh my_tag 600
+```
+
+With `mission: rocks` robot 1 explores and registers rocks. The others have no exploration planner: once their maps are fused with
+the rover's, they share out view points 3 m outside the rocks that show sides nobody has seen (auction between the robots,
+`../../../sharp/fleet/nodes/rock_alloc.py`) and walk there (`goto.py`). It switches `rocks` and `skid` on. Every bid, claim,
+refusal and the unseen outline over time: `runs/alloc_<tag>_<rover>.jsonl`; all robots' keyframes, optimised together
+(`team_graph.py`): `runs/team_graph_<tag>.jsonl`. It needs map fusion with
+`mapfusion.publish_held_loops` for the team graph, else it uses the fusion's own transforms.
+
+State: two runs of 300 sim s in Main Crater, one each (rover and two `h1`, OS1 pattern), against six conditions set before the first:
+maps fused, a view point reached, its sides seen by the H1's own lidar, no fall, no contact with a rock, no program dead.
+
+| | First run | Second run |
+|---|---|---|
+| Conditions met | 5 of 6: a corner of the rover's 2.8 x 2.4 m outline reached a few centimetres over a rock | 6 of 6; the rover passed one rock with 1 cm to spare |
+| H1s placed on the rover's map | after 78 and 92 s, within 0.11 m | after 93 s, within 0.10 m |
+| Sides seen at the view points reached (of 13) | 11, 12 and 13; at a fourth the H1's lidar found no rock | 11 and 12 |
+| Outline of the rocks unseen by the rover / by all three | 36.6 / 8.3 m of 131 m | 17.5 / 7.3 m of 89 m |
+
+Between them the rover's follower changed (tighter arcs, braking at the end of a path). Both runs used a walking policy and two map
+fusion fixes that are not part of this repository yet, the second one also two fixes in CUTE-Planner's maps. With `h1_mid360_inv` the
+maps were not fused in the one run tried.
+
+### 11. Troubleshooting
 
 - **"Starting position is not clear" repeated, rover never moves**: the CUTE collision box intersects the
   terrain; the box in `config/cute_ros2/gbplanner_config.yaml` (or the robot's override) must be the chassis box
@@ -373,7 +403,7 @@ not seen keep the heuristic's value. Model: GSAT trained on our Main Crater coll
 scans, 23 epochs): traversed cells 99 % traversable, other seen cells 90 %, the rest mostly rocks and bumps.
 
 Ground-tangent input (`config/gsat/gsat_travel.yaml`: `input: tangent_slope`, `slope_limit_deg: 25`): each scan's
-ground is fitted as a plane plus sine / cosine waves (24 and 12 m periods, `nodes/ground_tangent.py`, least squares
+ground is fitted as a plane plus sine / cosine waves (24 and 12 m periods, `../../../sharp/fleet/nodes/ground_tangent.py`, least squares
 on the 10th-percentile height of 1 m cells, rocks down-weighted); points get their height above that surface
 (along its normal) and the surface slope as a 4th channel (GSAT's `point_feature`, 8 pillar inputs), and the model
 is retrained on the same data. GSAT learns rocks but not slope (the rovers drove slopes), so cells steeper than
@@ -439,6 +469,17 @@ Jezero Plain (GBPlanner, 250 sim s, 2 runs) the rover still explored 94 m from t
 rocks, so the scans show only flat ground and cannot correct horizontal position or yaw; a small gravity-direction
 error from initialising while the chassis settles (about 4 deg gives 0.26 m/s^2 on Mars) integrates freely. Not
 tested further. Options: use Main Crater, fuse MarsLab's wheel odometry, or initialise only after the rover settles.
+
+## Rocks
+
+`ROCKS=1 scripts/explore.sh my_tag` runs `../../../sharp/fleet/nodes/rock_map.py` in every stack: it groups lidar points that stand out
+of the ground within 12 m, keeps the steep ones (bumps and crests are smooth), and registers a rock after two views at least 1 m of
+travel apart, with position, height, width and number of views. It reads what the planner reads and changes nothing for it.
+
+Main Crater, one Perseverance, four runs of 150 sim s, against the scene's rocks (0.3 m or higher, within 12 m of the path): 43 of 43
+found, none false or double, position within 0.06-1.25 m, about 4 % of a CPU core. The scans were replayed through the present
+version; two of the four runs were used to set it, the steepness limit was set on all four. A fifth run, new to this version: 12 of 12, none false. The width is rough: 0.6 to
+2.4 times the true one (median 0.8-0.95), because the far side is not seen and ground in front is sometimes counted in. In a fleet, other robots near a rover are registered too: give their odometry in the rover's frame as `mate_topics`.
 
 ## GSAT traversability
 

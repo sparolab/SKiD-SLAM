@@ -9,7 +9,7 @@ around the rover. travel_map is the height map with its `traversability` layer r
     cost = cost_at_radius * distance / radius      (radius: GSAT's traversable radius from the checkpoint)
 so a cell at GSAT's boundary costs cost_at_radius (CUTE's cute_sample_max_cost is 0.4); cells with fewer than
 min_points LiDAR points (unseen, or the sparse far rings, which GSAT reads as anomalies) keep NaN.
-With input tangent / tangent_slope (models trained on nodes/ground_tangent.py's representation), the scan is
+With input tangent / tangent_slope (models trained on sharp/fleet/nodes/ground_tangent.py's representation), the scan is
 first expressed relative to a smooth fitted ground surface: z becomes the offset along the surface normal (and,
 for tangent_slope, the surface slope is a 4th point feature). GSAT learns rocks well but not steep ground (the
 rover drove on slopes in its training data), so slope_limit_deg > 0 additionally costs slope_cost wherever the
@@ -40,7 +40,7 @@ except ImportError:
     sys.modules['ops.voxel_op'] = sys.modules['GSAT_Traversability.gsat.ops.voxel_op']
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'thirdparty', 'GSAT_Traversability', 'gsat')))
 from model import geo_feature, gsat_head  # noqa: E402
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'sharp', 'fleet', 'nodes')))
 from ground_tangent import fit_surface, surface_slope, to_tangent  # noqa: E402
 
 

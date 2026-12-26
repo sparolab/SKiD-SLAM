@@ -17,7 +17,10 @@ Three more for robots that need seconds to stop turning and to set their wheels,
   turn_decel        [rad/s^2] how fast the robot stops turning: a turn in place ends rate^2 / (2 turn_decel) before the target
   turn_again_rad    off_path_m starts a turn only above this heading error (0: arc_on_rad); smaller ones are left to an arc
   stuck_per_command stuck_s counts from the last change of the command, and twice as long while turning: braking, setting the
-                    wheels and turning back are not being stuck"""
+                    wheels and turning back are not being stuck
+And one for robots that need metres to stop, off by default:
+  brake             [m/s^2] slow down so that the robot can stop with this deceleration at the end of the path and at corners sharper
+                    than corner_rad: the next path may start with a turn, and what it rolls on then is outside every path"""
 import math
 from collections import deque
 import rclpy
@@ -42,7 +45,8 @@ class Follower(Node):
         self.BACK_M, self.BACK_S, self.TRIES = gp('back_m', 1.5), gp('back_s', 4.0), gp('stuck_tries', 3)
         self.DECEL, self.AGAIN = gp('turn_decel', 0.0), max(self.ARC_ON, gp('turn_again_rad', 0.0))
         self.PER_CMD = gp('stuck_per_command', False)
-        self.line, self.mark, self.back, self.tried = [], None, None, []
+        self.BRAKE, self.CORNER = gp('brake', 0.0), gp('corner_rad', 0.7)
+        self.line, self.mark, self.back, self.tried, self.stops = [], None, None, [], []
         self.headings, self.coasting, self.sent = deque(), False, None
         self.arc, self.turning = 0, False
         self.path, self.goal_yaw, self.pose = [], None, None
@@ -56,6 +60,7 @@ class Follower(Node):
         self.path = [(t.translation.x, t.translation.y) for t in pts]
         self.goal_yaw = yaw_of(pts[-1].rotation) if pts else None
         self.line = list(self.path)
+        self.stops = self.corners() if self.BRAKE > 0 else []
 
     def on_odom(self, m):
         self.pose = (m.pose.pose.position.x, m.pose.pose.position.y, yaw_of(m.pose.pose.orientation))
@@ -72,6 +77,26 @@ class Follower(Node):
             return 0.0
         (t0, a), (t1, b) = self.headings[0], self.headings[-1]
         return wrap(b - a) / (t1 - t0)
+
+    def corners(self):
+        """Indices of the line at sharp corners (direction 1 m before against 1 m after), and its end."""
+        p, out = self.line, []
+        for i in range(1, len(p) - 1):
+            a = next((q for q in reversed(p[:i]) if math.dist(q, p[i]) >= 1.0), None)
+            b = next((q for q in p[i + 1:] if math.dist(q, p[i]) >= 1.0), None)
+            if a and b and abs(wrap(math.atan2(b[1] - p[i][1], b[0] - p[i][0]) - math.atan2(p[i][1] - a[1], p[i][0] - a[0]))) > self.CORNER:
+                out.append(i)
+        return out + [len(p) - 1]
+
+    def speed(self, x, y):
+        """Share of the full speed from which the robot can still stop at the next corner or the end (at least a quarter)."""
+        if self.BRAKE <= 0 or not self.line:
+            return 1.0
+        k = min(range(len(self.line)), key=lambda i: math.hypot(self.line[i][0] - x, self.line[i][1] - y))
+        stop = next((i for i in self.stops if i > k), self.stops[-1])
+        way = math.hypot(self.line[k][0] - x, self.line[k][1] - y) if k == stop else 0.0
+        way += sum(math.dist(a, b) for a, b in zip(self.line[k:stop], self.line[k + 1:stop + 1]))
+        return max(0.25, min(1.0, math.sqrt(2 * self.BRAKE * way) / self.V))
 
     def beside(self, x, y):
         """Distance from the path."""
@@ -124,6 +149,8 @@ class Follower(Node):
                     if self.OFF > 0 and not self.coasting and abs(e) > self.AGAIN and self.beside(x, y) > self.OFF:
                         self.turning = True
                     self.discrete(c, e)
+                    f = self.speed(x, y) if c.linear.x > 0 else 1.0
+                    c.linear.x, c.angular.z = f * c.linear.x, f * c.angular.z     # the same arc
                 else:
                     c.angular.z = max(-self.W, min(self.W, 1.2 * e))
                     c.linear.x = 0.0 if abs(e) > self.TURN else self.V * max(0.3, math.cos(e))
@@ -131,9 +158,10 @@ class Follower(Node):
             e = wrap(self.goal_yaw - self.pose[2])
             if abs(e) < 0.15: self.goal_yaw = None
             else: c.angular.z = max(-self.W, min(self.W, 1.5 * e))
-        if self.PER_CMD and (c.linear.x, c.angular.z) != self.sent:
+        kind = (c.linear.x > 0, (c.angular.z > 0) - (c.angular.z < 0))
+        if self.PER_CMD and kind != self.sent:
             self.mark = None
-        self.sent = (c.linear.x, c.angular.z)
+        self.sent = kind
         self.pub.publish(c)
 
     def discrete(self, c, e):

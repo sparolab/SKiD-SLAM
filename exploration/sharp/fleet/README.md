@@ -11,6 +11,11 @@ Everything that does not depend on a simulator, used by every environment (`../.
 | `nodes/travel_fill.py` | CUTE travel map: never-seen cells under the rover get a fixed cost |
 | `nodes/follower.py` | Pure-pursuit path follower (PCI trajectory -> cmd_vel); discrete arcs (rocker-bogie) or a continuous law (skid-steer) |
 | `nodes/cmd_limit.py` | Acceleration limits between the follower and the rover (step commands tip small rovers over) |
+| `nodes/rock_map.py`, `nodes/rocks.py` | Rocks from the lidar, registered on the robot's map while it explores (`rocks: 1` on MarsLab) |
+| `nodes/rock_alloc.py`, `nodes/allocate.py` | Shares out the unseen sides of the rover's rocks among the robots that do not explore: an auction without a server over the fused maps (`mission: rocks`) |
+| `nodes/goto.py`, `nodes/route.py` | Walks a robot without its own planner to a given point over the ground it knows and along the rover's track |
+| `nodes/team_graph.py`, `nodes/pose_graph.py` | One pose graph over the keyframes of all robots and the loops map fusion holds; gives a correction per keyframe (`mission: rocks`) |
+| `nodes/ground_tangent.py` | Smooth ground surface under a scan (GSAT's input, rocks) |
 | `launch/skid_fleet.launch.py` | SKiD-SLAM map fusion over a fleet whose rovers run FAST-LIO + SOLiD (`explore.sh` with `skid: 1`) |
 | `tools/explore_check.py` | Exploration metrics per rover: travel, farthest from the start, odometry error, tilt (`explore.sh`) |
 | `tools/odom_check.py` | A fixed drive comparing odometry estimates with ground truth (`odometry.sh`) |

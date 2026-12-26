@@ -18,12 +18,17 @@ nodes:
     self_box_hi: [1.4, 1.3, 0.6]
   elevation_map: {}                      # defaults: 0.5 m cells, footprint radius 2.5 m, base_height 0.05
   travel_fill: {}                        # defaults: radius 2.0
-  follower:                              # defaults: discrete arcs (rocker-bogie steering), v 1.2, w 0.5, lookahead 2.5
-    off_path_m: 0.6                      # turn in place when this far beside the path (the 8 m arcs led a wheel onto a rock)
+  follower:                              # discrete arcs (rocker-bogie steering), v 1.2, w 0.5; it keeps within about 0.5 m of the path
+    w_arc: 0.3                           # arcs of 4 m radius (default 8 m: up to 0.8 m beside a path that bends, a corner over a rock's edge)
+    lookahead: 1.8                       # m
+    turn_in_place_rad: 0.5               # larger heading errors are turned on the spot
+    off_path_m: 0.35                     # ... and so are those from turn_again_rad on when this far beside the path
+    turn_again_rad: 0.3
+    turn_decel: 0.11                     # rad/s^2: it coasts up to 22 deg after a turn, so end the turn that much earlier
+    brake: 0.2                           # m/s^2: slow down before the end of a path and sharp corners (it stops with 0.28; at full speed
+                                         # it rolled 1.8 m on, towards a rock, when the next path began with a turn)
     stuck_s: 8.0                         # back up when it makes no progress for this long
     stuck_per_command: true              # ... counted anew at every change of command, twice as long while turning
-    turn_decel: 0.11                     # rad/s^2: it coasts up to 22 deg after a turn, so end the turn that much earlier
-    turn_again_rad: 0.35                 # smaller heading errors beside the path are left to an arc
 eval:
   gt_topic: GT_Trajectory                # /<rover>/GT_Trajectory (MarsLab, Body_Chassis)
   lever: [0.0, 0.0, 0.0]                 # FAST-LIO tracks Body_Chassis (IMU at its origin)

@@ -62,6 +62,8 @@ FLEET=3 ROBOT=yutu scripts/run.sh               # environment variables win over
 | `planner` | `cute`, `gbplanner` | CUTE-Planner, or the same planner with CUTE off (plain GBPlanner3, for comparisons) |
 | `odometry` | `fastlio`, `solid`, `gt` | FAST-LIO; FAST-LIO with SOLiD's loop correction; ground truth |
 | `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` > 1) |
+| `mission` | `explore`, `rocks` | `rocks` (`fleet` > 1): robot 1 explores and registers rocks, the others walk to view points beside them (`goto.py`, `rock_alloc.py`); see section 12 |
+| `rocks` | `0`, `1` | exploring robots register rocks (`rock_map.py`); score against `tools/rocks_truth.py` |
 | `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
 | `gpu` | | GPU Unreal renders on (Vulkan adapter number); empty: Unreal's choice |
 | `gui` | `0` | `1`: the Unreal editor on your X display instead of headless (press Play) |
@@ -150,6 +152,9 @@ ground, 0.3 m/s). What it took:
   MarsLab's unrotated lidar this was nearly harmless; with MARE's 20 deg pitched lidar the origin went below the
   ground in proportion to the distance from the start (1.3 m at 4.6 m), ray casting carved the height map down by
   ~1 m around the rover and the travel map saturated: exploration stopped after the first plans.
+- **CUTE maps under a swaying humanoid** (in CUTE-Planner since `90b2b31`): a scan was placed with the latest pose, the one of the
+  scan before (0.1 s, 1.7 deg for the walking H1: 14 cm at 5 m, 29 cm at 9 m), and `heuristic_travel` read neighbours past the edge
+  of its ring buffer, which closed open ground along x, y = +-10, +-30 m from the start. Both sent the H1 long ways round.
 
 - **Slopes.** `max_inclination` 20 deg: with 30 deg the rover climbed a crater wall to about 35 deg and rolled back;
   CUTE's travel cost (slope weight 0.25) alone never blocks a slope.
@@ -327,6 +332,15 @@ Send the rover at most about 20 commands per simulated second. Unreal works thro
 (`odom_check.py` without `--cmd-hz`) it first moved 50 s late, replayed old commands and overturned in 3 of 6 drives. `odometry.sh` now
 sends 15/s and `cmd_limit.py` 20/s, both followed within 0.1 s; four such drives took the same route (33.3-33.4 m).
 
+### 12. Mission rocks
+
+`MISSION=rocks` with `FLEET_ROBOTS=leo_raph,h1,h1`: Leo_Raph explores and registers rocks, the H1s share out the view points that show
+sides nobody has seen. First run (2026-12-26, 300 sim s, real-time factor 0.50-0.56), against six conditions set before it: all met.
+Both H1s were on the rover's map after 89 and 100 s, within 0.06 m; they reached five view points, walked 98 and 99 m, did not fall and
+stayed at least 0.45 m from true rocks of 0.25 m or more; 17 true rocks were registered. Two visits to rocks of 0.25 m showed nothing in the
+H1's own lidar and are still counted as seen. `goto.py` alone reached 10 of 10 points on its fifth version; four before failed, mostly
+because of the two faults in CUTE's maps (see 6). The run used a walking policy and two map fusion fixes that are not in this repository.
+
 ## Integration notes (SKiD-SLAM# on MARE)
 
 - **LiDAR.** The rover Blueprint's UnrealLidarCam scans a camera-like 320 x 240 window (90 x 74 deg) once per
@@ -360,7 +374,7 @@ sends 15/s and `cmd_limit.py` 20/s, both followed within 0.1 s; four such drives
 | `unreal/` | Python run inside the Unreal editor: `remote_setup.py` (over Remote Execution), `spawn_rovers.py`, `lidar_config.py` (copied to MARE's `Saved/skidsharp/` by `run.sh`) |
 | `nodes/`, `launch/robot.launch.py` | `h1_link.py` (an H1's cmd_vel, odom, IMU), `unreal_lidar.py` (lidar of the H1s, optionally of the rovers) |
 | `unreal/MAREHumanoid/`, `unreal/h1/` | the H1's Unreal plugin; its MuJoCo model and the policy converter |
-| `tools/` | `humanoid_check.py`, `drive_check.py` (`check.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers) |
+| `tools/` | `humanoid_check.py`, `drive_check.py` (`check.sh`), `solid_record.py` + `solid_analyze.py` (SOLiD loops vs ground truth), `fleet_check.py` (several rovers), `rocks_truth.py` (the level's true rocks), `goto_check.py` (`goto.py` to given points against ground truth) |
 | `thirdparty/MARE-Lunar-Simulator` | Unreal project (levels, rovers, sensor plugins) and its Docker scripts (`docker/linux/`) |
 | `thirdparty/GNC-Moon-Simulator` | ROS 2 GNC stack (rover base, sensors, planner, mission control) |
 | `thirdparty/Unreal-Moon-Terrain-Generation` | Terrain Studio: terrain, craters, rocks, ground-truth masks |

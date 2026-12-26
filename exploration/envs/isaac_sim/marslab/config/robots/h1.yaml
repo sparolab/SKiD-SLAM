@@ -29,6 +29,8 @@ nodes:
   elevation_map: {footprint_radius: 1.8, base_height: 1.28}
   travel_fill: {radius: 1.6}
   follower: {v: 0.3, w: 0.5, lookahead: 1.0, discrete_steer: false, turn_in_place_rad: 0.8}
+  goto: {start_radius: 3.5, track_half_width: 0.5}          # half of Perseverance (1.2 m) - own radius (0.5 m) - error between the two maps
+  rock_alloc: {first_walk: 3.0}          # the map fusion needs a second keyframe (2 m on) to place a robot that stood still
 eval:
   gt_topic: GT_Trajectory                # the IMU frame, as FAST-LIO
   lever: [0.0, 0.0, 0.0]

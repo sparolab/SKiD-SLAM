@@ -41,7 +41,7 @@ docker ps -a --format '{{.Names}}' | grep -qx "$JAZZY_CT" ||
 [ -n "${APT_MIRROR:-}" ] && docker exec "$JAZZY_CT" sed -i "s#http://\(archive\|security\).ubuntu.com#http://$APT_MIRROR#" /etc/apt/sources.list.d/ubuntu.sources
 docker exec "$JAZZY_CT" bash -lc '
 set -e; apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-extensions python3-numpy git cmake build-essential \
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-colcon-common-extensions python3-numpy python3-scipy git cmake build-essential \
   libgoogle-glog-dev libgflags-dev libeigen3-dev libpcl-dev libflann-dev liblz4-dev libtbb-dev \
   libprotobuf-dev protobuf-compiler libzmq3-dev libopencv-dev ros-jazzy-cv-bridge ros-jazzy-interactive-markers \
   ros-jazzy-rmw-zenoh-cpp ros-jazzy-pcl-ros ros-jazzy-tf2-geometry-msgs ros-jazzy-tf2-eigen ros-jazzy-gtsam \

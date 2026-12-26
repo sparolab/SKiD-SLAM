@@ -9,6 +9,8 @@ humanoid_start: 0 0 0   # moves the humanoids from their place in the row: x y [
 planner: cute           # cute | gbplanner (the same planner with CUTE off: plain GBPlanner3)
 odometry: fastlio       # fastlio (FAST-LIO) | solid (FAST-LIO with SOLiD's loop correction) | gt (ground truth)
 skid: 0                 # 1: SKiD-SLAM map fusion over the rovers (fleet > 1)
+mission: explore        # explore | rocks (fleet > 1; sets rocks and skid): robot 1 explores and registers rocks, the others walk to view points beside them
+rocks: 0                # 1: every exploring robot registers rocks (sharp/fleet/nodes/rock_map.py) -> runs/rocks_TAG[_rover<k>].json
 sim_s: 300              # explore.sh: exploration time [sim s]
 gpu: ""                 # GPU Unreal renders on (Vulkan adapter number); empty: Unreal's choice
 gui: 0                  # 1: Unreal editor window instead of headless (press Play)

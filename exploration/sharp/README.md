@@ -34,7 +34,9 @@ A wheeled rover and humanoids explore a planetary surface together, recognize pl
 - :jigsaw: **Registration**: [KISS-Matcher](https://github.com/MIT-SPARK/KISS-Matcher) aligns submaps of 11 keyframes without an initial guess; [small_gicp](https://github.com/koide3/small_gicp) refines the result.
 - :shield: **Outlier rejection**: pairwise consistency maximization (PCM) keeps only mutually consistent registrations.
 - :world_map: **Map fusion**: [SKiD-SLAM](../../README.md) (`core/`, `ros2/`) estimates the transforms between the robots' frames.
-- :footprints: **Exploration**: each robot explores with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner). The robots do not divide the terrain among themselves yet.
+- :footprints: **Exploration**: the rover explores with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner) and registers rocks on its map; every robot can explore as well.
+- :dart: **Task allocation**: the humanoids share out view points that show the unseen sides of the rover's rocks, in an auction without a server, and walk there along the rover's track.
+- :chains: **Team pose graph**: once fused, the keyframes of all robots and the loops between them are optimised together.
 
 SKiD-SLAM# builds on [SKiD-SLAM++](../README.md) and runs on ROS 2 Jazzy only, in two simulators:
 
@@ -105,6 +107,8 @@ Every script reads `config/run.yaml` of its simulator; environment variables in 
 | [`../envs/isaac_sim/marslab`](../envs/isaac_sim/marslab/README.md) | MarsLab: options, robots, troubleshooting |
 | [`../envs/unreal/mare`](../envs/unreal/mare/README.md) | MARE: options, robots, troubleshooting |
 
+`MISSION=rocks scripts/explore.sh ...` lets the rover explore and the humanoids look at its rocks (default: every robot explores).
+
 An H1 can carry an OS1 or a Livox Mid-360. A level Mid-360 on its head sees no ground nearer than 14 m, so it has to be mounted upside down to explore.
 
 ______________________________________________________________________
@@ -120,12 +124,24 @@ The fused errors were scored again on 2026-12-26: before, the tilt of the first 
 | Travelled, rover / H1s | 95-99 m / 94-95 m | 31-35 m / 47-62 m |
 | Fused position error (RMSE) | 0.01-0.23 m | 0.01-0.09 m |
 
+Rover explores, humanoids look at the unseen sides of its rocks (`MISSION=rocks`, 300 s, six conditions set before: fused, view point reached,
+sides seen, no fall, no contact, nothing died):
+
+| | MarsLab, run 1 | MarsLab, run 2 | MARE, run 1 |
+|---|---|---|---|
+| Conditions met | 5 of 6 (the rover touched the outline of a rock) | 6 of 6 | 6 of 6 |
+| Fused position error (RMSE) | 0.01-0.02 m | 0.03-0.05 m | 0.01-0.02 m |
+| Rock outline left unseen, rover alone / with the humanoids | 36.6 / 8.3 m | 17.5 / 7.3 m | - / 3.4 m |
+
 ### Known limits
 
 - **Walking policy.** These runs used a policy fine-tuned with `humanoid/`, which is not part of this repository. The
   published one falls in about 8 % of walk-and-turn trials at 3.72 m/s^2 and can fall while it stands on a side slope.
   Either policy reads its base velocity and the ground height from the simulator, not from the sensors.
 - After one of the MARE runs an H1 fell while it stood on a slope without commands.
+- **Mission rocks**: single runs, not a comparison of methods. "Unseen" is computed from where the robots stood; on rocks of 0.25 m the lidar
+  did not always see what was counted. In MarsLab's run 2 the rover passed a rock with 1 cm to spare. These runs used two map fusion fixes
+  that are not in this repository yet. The team pose graph changed little, because FAST-LIO was already accurate to centimetres.
 - The setup scripts were run on machines that already had the containers and planner workspaces; a complete installation from
   nothing is not tested in this folder layout.
 - One terrain per simulator. MarsLab with three robots runs at about 0.12 of real time.

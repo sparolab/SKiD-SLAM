@@ -18,7 +18,7 @@ CFG = os.path.normpath(os.path.join(HERE, '..', 'config', 'cute_ros2'))
 NODES = os.path.normpath(os.path.join(HERE, '..', 'nodes'))
 # Environment-independent nodes shared with the other environments (sharp/fleet/nodes).
 COMMON = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'sharp', 'fleet', 'nodes'))
-COMMON_NODES = ('elevation_map.py', 'follower.py', 'travel_fill.py')
+COMMON_NODES = ('elevation_map.py', 'follower.py', 'goto.py', 'rock_alloc.py', 'rock_map.py', 'travel_fill.py')
 
 
 
@@ -87,12 +87,19 @@ def stack(context):
     py = lambda name, extra=None: Node(executable='python3', arguments=[os.path.join(COMMON if name in COMMON_NODES else NODES, name)], name=name[:-3],
                                        parameters=[sim] + ([extra] if extra else []), output='screen')
     source, odom_nodes = odometry_nodes(src, rover, sim, scene, robot)
+    get = lambda n: LaunchConfiguration(n).perform(context)
+    inspect = get('role') == 'inspect'          # walks to the rocks it is given (mission: rocks), no planner of its own
     nodes = [py('marslab_adapter.py', R.node('marslab_adapter', {'rover': rover, 'odom_source': source}))] + odom_nodes + [
-        py('elevation_map.py', R.node('elevation_map')),
         Node(package='height_mapping', executable='height_mapping_node', name='height_mapping_local', output='screen',
              parameters=[merged(os.path.join(CFG, 'height_mapping.yaml'), scene, 'height_mapping.yaml', robot), sim],
              remappings=PLANNER_REMAPS),
-    ] + travel_nodes(context, sim, scene, robot) + [
+    ] + travel_nodes(context, sim, scene, robot) + [py('follower.py', R.node('follower', {'cmd_topic': f'/{rover}/cmd_vel'}))]
+    nodes += [
+        py('goto.py', R.node('goto')),
+        py('rock_alloc.py', R.node('rock_alloc', {'rover': get('leader'), 'mates': get('mates'), 'fusion': get('fusion'),
+                                                  'skid_odom': get('skid_odom'), 'log': get('alloc_log')})),
+    ] if inspect else [
+        py('elevation_map.py', R.node('elevation_map')),
         Node(package='gbplanner', executable='gbplanner_node', name='gbplanner_node', output='screen',
              parameters=[sim, merged(os.path.join(CFG, 'gbplanner_config.yaml'), scene, 'cute.yaml', robot),
                          os.path.join(CFG, 'voxblox_config.yaml'),
@@ -103,8 +110,11 @@ def stack(context):
              parameters=[sim, merged(os.path.join(CFG, 'pci_config.yaml'), scene, 'pci.yaml', robot)],
              remappings=[('command/trajectory', 'gbp/trajectory'), ('planner_server', 'gbplanner_ros'),
                          ('planner_homing_server', 'gbplanner/homing'), ('odometry', 'odom')] + PLANNER_REMAPS),
-        py('follower.py', R.node('follower', {'cmd_topic': f'/{rover}/cmd_vel'})),
     ]
+    rocks = get('rocks')
+    if rocks:
+        lidar = R.node('marslab_adapter').get('lidar_xyz', [0.45, 0.25, 2.2])
+        nodes.append(py('rock_map.py', R.node('rock_map', {'save': rocks, 'lidar_xyz': lidar})))
     if not ns:
         return nodes
     return [GroupAction([PushRosNamespace(ns), SetRemap('/tf', 'tf'), SetRemap('/tf_static', 'tf_static')] + nodes)]
@@ -118,6 +128,14 @@ def generate_launch_description():
         DeclareLaunchArgument('ns', default_value='', description='namespace of this stack (empty: single robot)'),
         DeclareLaunchArgument('scene', default_value=DEFAULT_SCENE, description='settings from config/scenes/<scene>/'),
         DeclareLaunchArgument('travel', default_value='heuristic', description='travel map: heuristic | gsat'),
+        DeclareLaunchArgument('rocks', default_value='', description='file for the map of rocks (nodes/rock_map.py); empty: off'),
+        DeclareLaunchArgument('role', default_value='explore', choices=['explore', 'inspect'],
+                              description='inspect: go to the unseen sides of the rocks of `leader` (sharp/fleet/nodes/rock_alloc.py)'),
+        DeclareLaunchArgument('leader', default_value='/rover_explore', description='inspect: namespace of the robot that explores'),
+        DeclareLaunchArgument('mates', default_value='', description='inspect: namespaces of the other inspecting robots, comma-separated'),
+        DeclareLaunchArgument('fusion', default_value='robot1', description='inspect: name of this robot in the map fusion'),
+        DeclareLaunchArgument('skid_odom', default_value='solid/odometry', description='inspect: odometry the map fusion reads'),
+        DeclareLaunchArgument('alloc_log', default_value='', description='inspect: JSON lines of bids, claims and unseen outline'),
         DeclareLaunchArgument('gsat_checkpoint', default_value='',
                               description='GSAT model; default runs/gsat/ or config/gsat/marslab_<scene>.pth, else main_crater'),
         DeclareLaunchArgument('gsat_python', default_value='/ws/exploration/envs/isaac_sim/marslab/gsat_venv/bin/python3'),

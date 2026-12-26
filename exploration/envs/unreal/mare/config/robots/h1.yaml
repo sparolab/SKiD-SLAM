@@ -21,6 +21,10 @@ nodes:
   travel_fill: {radius: 0.8}
   follower: {discrete_steer: false, v: 0.4, w: 0.5, lookahead: 1.0, turn_in_place_rad: 0.8}
   cmd_limit: {acc_v: 0.3, acc_w: 0.5}
+  goto: {radius: 0.5, max_slope_deg: 12.0, max_cost: 0.4, track_half_width: 0.2,   # Leo_Raph's track is narrower than the H1
+         start_radius: 3.5,                   # its first walk crosses ground the lidar cannot see
+         trust: 9.0}                          # map error there 1 cm, 0.1 % of open cells read as closed (scans placed with their own pose)
+  rock_alloc: {first_walk: 3.0}          # the map fusion needs a second keyframe (2 m) before it places the H1 on the rover's map
 eval:
   gt_topic: odom                         # torso_link in MuJoCo (nodes/h1_link.py)
   lever: [-0.04452, -0.01891, 0.27756]   # the IMU in torso_link

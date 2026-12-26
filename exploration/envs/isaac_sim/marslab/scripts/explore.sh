@@ -9,11 +9,22 @@
 #   (fastlio | solid | gt), sim_s; skid=1 (fleet > 1): SKiD-SLAM map fusion over the rovers
 #   (../../../sharp/fleet/launch/skid_fleet.launch.py, reads each rover's FAST-LIO + SOLiD) -> runs/explore_TAG_skid.log,
 #   keyframes and ground truth in runs/skid_TAG/, fused keyframes vs ground truth printed at the end
+#   mission=rocks (fleet > 1): the first robot explores, the others look at the unseen sides of its rocks
+#   (../../../sharp/fleet/nodes/rock_alloc.py) -> runs/alloc_TAG_<rover>.jsonl; sets rocks=1 and skid=1 and optimises all robots'
+#   keyframes in one graph (nodes/team_graph.py) -> runs/team_graph_TAG.jsonl
+#   rocks=1: runs/rocks_TAG_<rover>.json (../../../sharp/fleet/nodes/rock_map.py)
 #   -> runs/explore_TAG_<rover>.log (stack), .csv, runs/explore_TAG_config.yaml (options used), summary on stdout
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 cd "$WS"
 TAG=${1:-$(date +%m%d_%H%M)}; SIM_S=${2:-$SIM_S}
+case "$MISSION" in
+  explore) ;;
+  rocks) [ "$FLEET" -gt 1 ] || { echo "mission=rocks needs a fleet: one robot explores, the others look at its rocks" >&2; exit 2; }
+         [ "$ODOMETRY" != gt ] || { echo "mission=rocks needs the map fusion, so not odometry=gt" >&2; exit 2; }
+         export ROCKS=1 SKID=1 ;;
+  *) echo "mission must be explore or rocks" >&2; exit 2 ;;
+esac
 python3 "$ENV_DIR/../../../sharp/fleet/config.py" dump "$ENV_DIR" "$ENV_DIR/runs/explore_${TAG}_config.yaml"   # the options used
 M=/ws/exploration/envs/isaac_sim/marslab
 case "$TRAVEL" in heuristic|gsat) ;; *) echo "travel must be heuristic or gsat" >&2; exit 2 ;; esac
@@ -32,26 +43,34 @@ if pgrep -f "skid_slam_[m]apFusion" >/dev/null; then
     pkill -INT -f "skid_slam_[f]astlioKeyframes"; pkill -INT -f "skid_slam_[m]apFusion"
     for i in $(seq 1 20); do pgrep -f "skid_slam_[m]apFusion" >/dev/null || break; sleep 1; done
 fi
-P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/gsat_travel.py nodes/travel_fill.py tools/stall_record.py"
+P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/gsat_travel.py nodes/travel_fill.py nodes/rock_map.py nodes/rock_alloc.py nodes/goto.py nodes/team_graph.py tools/stall_record.py"
 for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
 IN
 }
 call() { "${J[@]}" bash -c "$ROS2_ENV && timeout -s INT -k 3 ${3:-20} ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
+EXPLORERS=("${ROVERS[@]}"); [ "$MISSION" != rocks ] || EXPLORERS=("${ROVERS[0]}")   # who has a planner
 stop_stack >/dev/null 2>&1 || true
 for k in "${!ROVERS[@]}"; do
-  r=${ROVERS[$k]}; ns=$(ns_of "$r"); rm -f "runs/$(log_of "$r").log"
+  r=${ROVERS[$k]}; ns=$(ns_of "$r"); rm -f "runs/$(log_of "$r").log" "runs/rocks_${TAG}_$r.json" "runs/alloc_${TAG}_$r.jsonl"
   extra=''; [[ $PLANNER != cute ]] || extra="travel:=$TRAVEL"
+  [ "$ROCKS" != 1 ] || extra+=" rocks:=$M/runs/rocks_${TAG}_$r.json"   # rocks found while exploring
+  if [ "$MISSION" = rocks ] && [ "$k" -gt 0 ]; then
+    mates=$(for m in "${!ROVERS[@]}"; do [ "$m" = 0 ] || [ "$m" = "$k" ] || echo -n "/$(ns_of "${ROVERS[$m]}"),"; done)
+    extra+=" role:=inspect leader:=/$(ns_of "${ROVERS[0]}") fusion:=robot$k skid_odom:=$SKID_ODOM alloc_log:=$M/runs/alloc_${TAG}_$r.jsonl"
+    [ -z "$mates" ] || extra+=" mates:=${mates%,}"
+  fi
   "${JD[@]}" bash -c "{ $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' robot:=${ROBOTS[$k]} odometry:=$ODOMETRY rover:=$r ${ns:+ns:=$ns} \
     scene:=$SCENE $extra; } 2>&1 | head -c 200000000 > $M/runs/$(log_of "$r").log"
   # saves the planner's maps if the rover gets stuck: runs/explore_TAG_<rover>_stall<k>.npz (tools/stall_show.py)
-  "${JD[@]}" bash -c "$ROS2_ENV; python3 $M/tools/stall_record.py $M/runs/$(log_of "$r") ${ns:-.} > $M/runs/$(log_of "$r")_stall.log 2>&1"
+  [[ $extra == *role:=inspect* ]] || "${JD[@]}" bash -c "$ROS2_ENV; python3 $M/tools/stall_record.py $M/runs/$(log_of "$r") ${ns:-.} > $M/runs/$(log_of "$r")_stall.log 2>&1"
 done
 sleep 20
 if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (the first rover) anchors the fused map
+  graph=; rm -f "runs/team_graph_$TAG.jsonl"; [ "$MISSION" != rocks ] || graph="team_graph:=$M/runs/team_graph_$TAG.jsonl"
   odom_ns=$(for r in "${ROVERS[@]}"; do echo -n "/$(ns_of "$r"),"; done)
   params=$("${J[@]}" bash -c "for b in ${ROBOTS[*]}; do python3 /ws/exploration/sharp/fleet/config.py file $M \$b skid/marslab.yaml; done" | paste -sd,)
   "${JD[@]}" bash -c "{ $ROS2_ENV; ros2 launch /ws/exploration/sharp/fleet/launch/skid_fleet.launch.py odom_ns:=${odom_ns%,} \
-    params:=$params odom:=$SKID_ODOM save_dir:=$M/runs/skid_$TAG; } \
+    params:=$params odom:=$SKID_ODOM save_dir:=$M/runs/skid_$TAG $graph; } \
     > $M/runs/explore_${TAG}_skid.log 2>&1"
   gt_topics=$(for r in "${ROVERS[@]}"; do echo -n "/$r/$ROBOT_EVAL_GT_TOPIC "; done)   # ground truth for the evaluation at the end
   "${JD[@]}" bash -c "$ROS2_ENV; python3 /ws/exploration/sharp/fleet/tools/gt_record.py $M/runs/skid_$TAG $gt_topics > /dev/null 2>&1"
@@ -59,18 +78,18 @@ fi
 # kReal does not run PCI's init_motion automatically; CUTE needs it to observe the ground in the lidar's blind spot.
 # The call returns when the motion is done (tens of seconds on a slope, minutes with a slow robot or simulation).
 if [[ $PLANNER == cute ]]; then
-  for r in "${ROVERS[@]}"; do
+  for r in "${EXPLORERS[@]}"; do
     ns=$(ns_of "$r"); log="runs/$(log_of "$r").log"
     for i in $(seq 12); do call "${ns:+/$ns}/pci_initialization_trigger" planner_msgs/srv/PciInitialization 400 && break
       [ "$i" != 12 ] || { echo "$r: init trigger failed: $log"; stop_stack; exit 1; }; sleep 5; done
   done
-  for r in "${ROVERS[@]}"; do
+  for r in "${EXPLORERS[@]}"; do
     log="runs/$(log_of "$r").log"
     for i in $(seq 200); do grep -Fq 'initMotion() - Done' "$log" && break; [ "$i" != 200 ] || { echo "init motion timed out: $log"; stop_stack; exit 1; }; sleep 2; done
   done
 fi
-echo "initialized ${#ROVERS[@]} rover(s); starting automatic exploration for $SIM_S sim s"
-for r in "${ROVERS[@]}"; do
+echo "initialized ${#EXPLORERS[@]} rover(s); starting automatic exploration for $SIM_S sim s"
+for r in "${EXPLORERS[@]}"; do
   ns=$(ns_of "$r")
   # the reply can time out under load although PCI switched to auto mode: its log decides then
   for i in $(seq 12); do { call "${ns:+/$ns}/planner_control_interface/std_srvs/automatic_planning" std_srvs/srv/Trigger ||

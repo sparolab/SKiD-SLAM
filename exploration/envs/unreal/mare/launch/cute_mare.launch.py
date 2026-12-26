@@ -70,6 +70,25 @@ def stack(context):
         py(SHARED, 'cmd_limit.py', R.node('cmd_limit', {'cmd_topic': gnc + '/cmd_vel'})),
     ]
     ns = rover + '_explore' if rover else 'explore'
+    get = lambda name: LaunchConfiguration(name).perform(context)
+    role, rocks = get('role'), get('rocks')
+    if role not in ('explore', 'inspect'):
+        raise RuntimeError('role must be explore or inspect, not %r' % role)
+    if role == 'inspect':      # walks to view points: goto.py sends the paths, not GBPlanner and PCI
+        nodes = [n for n in nodes if n.node_package not in ('gbplanner', 'pci_general')]
+        nodes.append(py(SHARED, 'goto.py', R.node('goto')))
+    if role == 'inspect' and rover:      # robot 1 as inspector gets its goals from outside (tools/goto_check.py)
+        odom, est = get('skid_odom'), 'est_base_xyz'
+        nodes.append(py(SHARED, 'rock_alloc.py', R.node('rock_alloc', {
+            'rover': '/explore', 'mates': get('mates'), 'fusion': 'robot%d' % (int(rover[5:]) - 1), 'rover_fusion': 'robot0',
+            'skid_odom': odom, 'log': get('alloc_log'),
+            'base_in_est': R.node('planner_adapter').get(est, [0.0, 0.0, 0.0]),
+            'rover_base_in_est': Robot(ENV, get('lead')).node('planner_adapter').get(est, [0.0, 0.0, 0.0])}),
+            remaps=[(odom, gnc + '/' + odom), ('/explore/' + odom, '/' + odom)]))      # the odometry runs outside the stack's namespace
+    if rocks:
+        lidar = {k: v for k, v in R.node('planner_adapter').items() if k in ('lidar_xyz', 'lidar_quat')}
+        nodes.append(py(SHARED, 'rock_map.py', R.node('rock_map', {
+            **lidar, 'save': rocks, 'team': get('team'), 'fusion': 'robot%d' % (int(rover[5:]) - 1 if rover else 0)}), prefix=low))
     return [GroupAction([PushRosNamespace(ns), SetRemap('/tf', 'tf'), SetRemap('/tf_static', 'tf_static')] + nodes)]
 
 
@@ -82,6 +101,13 @@ def generate_launch_description():
         DeclareLaunchArgument('planner', default_value='cute', description='cute | gbplanner (CUTE off)'),
         DeclareLaunchArgument("odometry", default_value="fastlio", description="fastlio | solid | gt"),
         DeclareLaunchArgument('rover', default_value='', description='empty: the level rover; rover2, ...: FLEET'),
+        DeclareLaunchArgument('role', default_value='explore', description='explore | inspect: goto.py and rock_alloc.py instead of GBPlanner and PCI'),
+        DeclareLaunchArgument('rocks', default_value='', description='file for the map of rocks (rock_map.py); empty: off'),
+        DeclareLaunchArgument('team', default_value='', description='robot=odometry topic of every robot in the map fusion: they are no rocks (rock_map.py)'),
+        DeclareLaunchArgument('lead', default_value='leo_raph', description='role inspect: the robot file of robot 1, which explores'),
+        DeclareLaunchArgument('mates', default_value='', description='role inspect: the namespaces of the others, comma-separated'),
+        DeclareLaunchArgument('skid_odom', default_value='solid/odometry', description='role inspect: the odometry the map fusion reads'),
+        DeclareLaunchArgument('alloc_log', default_value='', description='role inspect: JSON lines of the allocation'),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(HERE, 'odometry_mare.launch.py')),
                                  launch_arguments={'rover': LaunchConfiguration('rover'), 'robot': LaunchConfiguration('robot')}.items(),
                                  condition=UnlessCondition(PythonExpression(["'", LaunchConfiguration('odometry'), "' == 'gt'"]))),
