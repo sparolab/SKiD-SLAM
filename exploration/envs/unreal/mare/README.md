@@ -25,7 +25,6 @@ SKiD-SLAM comes from the repository root, CUTE-Planner from `exploration/thirdpa
   repositories 1.2 GB with LFS, the GNC images about 3 GB (shared layers), plus the shader cache volume.
 - 32 GB of RAM or more.
 - Python 3 with PyYAML on the host (`sharp/fleet/config.py` reads the run and robot configs: `sudo apt install python3-yaml`).
-- GitHub access to the private sparolab/CUTE-Planner repository (`setup.sh` fetches it).
 
 ### 2. Set up (once)
 
