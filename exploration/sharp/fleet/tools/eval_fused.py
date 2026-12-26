@@ -6,10 +6,11 @@
 SKID_DIR: SKiD-SLAM's saved poses (robot0_keyframes.txt; robot<i>_keyframes_map.txt = robot i's keyframes in the
 fused frame, i.e. robot0's odometry frame). GT<i>.txt: ground truth of robot i (TUM: t x y z qx qy qz qw, any world
 frame shared by all robots, same clock). --lever: the estimator body (FAST-LIO's IMU) in the GT body frame, so GT
-is moved onto the point the keyframes describe (default 0). GT is brought into the frame of robot0's keyframes (x, y,
-yaw) with robot0's first keyframe and the GT at its stamp (known start, no fit): a robot may turn or slip while it
-waits, so GT from another moment would turn all the errors. Also fits each robot's own keyframes to GT (2-D rigid) to separate odometry
-error from the error of the fused transform."""
+is moved onto the point the keyframes describe (default 0). GT is brought into the frame of robot0's keyframes with the full
+pose (3-D) of robot0's first keyframe and the GT at its stamp (known start, no fit): a robot may turn or slip while it
+waits, so GT from another moment would turn all the errors. Until 2026-12-26 only x, y and yaw were aligned; the odometry frame is
+tilted like the robot at the start, and 7 deg on a crater slope gave 0.2-0.35 m of error that was not there. Errors are horizontal
+distances. Also fits each robot's own keyframes to GT (3-D rigid) to separate odometry error from the error of the fused transform."""
 import argparse
 import numpy as np
 
@@ -22,39 +23,35 @@ a = ap.parse_args()
 lever = np.array([float(v) for v in a.lever.split(',')])
 
 
-def yaw_of(q):
-    qx, qy, qz, qw = q.T
-    return np.arctan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz))
+def rot(q):
+    x, y, z, w = np.asarray(q) / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
 def fit(A, B):
     ca, cb = A.mean(0), B.mean(0)
     U, _, Vt = np.linalg.svd((A - ca).T @ (B - cb))
-    R = Vt.T @ U.T
-    if np.linalg.det(R) < 0:
-        Vt[1] *= -1
-        R = Vt.T @ U.T
+    R = Vt.T @ np.diag([1, 1, np.linalg.det(Vt.T @ U.T)]) @ U.T
     return R, cb - R @ ca
 
 
 def gt_points(path):
     g = np.loadtxt(path, ndmin=2)
-    yaw = yaw_of(g[:, 4:8])
-    c, s = np.cos(yaw), np.sin(yaw)
-    xy = g[:, 1:3] + np.c_[c * lever[0] - s * lever[1], s * lever[0] + c * lever[1]]
-    return g[:, 0], xy, yaw
+    return g[:, 0], g[:, 1:4] + np.array([rot(q) @ lever for q in g[:, 4:8]]), g[:, 4:8]
 
 
 gts = [gt_points(p) for p in a.gt]
 k0 = np.loadtxt(f'{a.skid}/robot0_keyframes.txt', ndmin=2)
 k0 = k0[(k0[:, 0] >= gts[0][0][0]) & (k0[:, 0] <= gts[0][0][-1])][0]
 t0 = k0[0]
-xy0 = np.array([np.interp(t0, gts[0][0], gts[0][1][:, i]) for i in (0, 1)])
-yaw0 = np.interp(t0, gts[0][0], np.unwrap(gts[0][2])) - yaw_of(k0[None, 4:8])[0]
-R0 = np.array([[np.cos(yaw0), np.sin(yaw0)], [-np.sin(yaw0), np.cos(yaw0)]])   # world -> robot0's keyframe frame
+at = lambda t, p, s: np.array([np.interp(s, t, p[:, i]) for i in range(3)]).T
+R0 = rot(k0[4:8]) @ rot(gts[0][2][np.argmin(abs(gts[0][0] - t0))]).T   # world -> robot0's keyframe frame
+p0 = at(gts[0][0], gts[0][1], t0)
 curves = []
-for i, (t, xy, _) in enumerate(gts):
-    g = (xy - xy0) @ R0.T + k0[1:3]
+for i, (t, xyz, _) in enumerate(gts):
+    g = (xyz - p0) @ R0.T + k0[1:4]
     try:
         own = np.loadtxt(f'{a.skid}/robot{i}_keyframes.txt', ndmin=2)
         fused = own if i == 0 else np.loadtxt(f'{a.skid}/robot{i}_keyframes_map.txt', ndmin=2)
@@ -65,14 +62,15 @@ for i, (t, xy, _) in enumerate(gts):
     if not m.any():
         print(f'robot{i}: no keyframes within the ground truth time range')
         continue
-    gi = np.c_[np.interp(fused[m, 0], t, g[:, 0]), np.interp(fused[m, 0], t, g[:, 1])]
-    e = np.linalg.norm(fused[m, 1:3] - gi, axis=1)
+    up = R0 @ [0, 0, 1]   # horizontal distance: the frame itself may be tilted
+    flat = lambda d: np.linalg.norm(d - np.outer(d @ up, up), axis=1)
+    e = flat(fused[m, 1:4] - at(t, g, fused[m, 0]))
     mo = (own[:, 0] >= t[0]) & (own[:, 0] <= t[-1])
-    go = np.c_[np.interp(own[mo, 0], t, g[:, 0]), np.interp(own[mo, 0], t, g[:, 1])]
-    R, tt = fit(own[mo, 1:3], go)
-    eo = np.linalg.norm(own[mo, 1:3] @ R.T + tt - go, axis=1)
+    go = at(t, g, own[mo, 0])
+    R, tt = fit(own[mo, 1:4], go)
+    eo = flat(own[mo, 1:4] @ R.T + tt - go)
     print(f'robot{i}: {m.sum()} keyframes | fused vs GT RMSE {np.sqrt((e ** 2).mean()):.2f} m, max {e.max():.2f} m'
-          f' | own odometry after a best 2-D fit RMSE {np.sqrt((eo ** 2).mean()):.2f} m')
+          f' | own odometry after a best 3-D fit RMSE {np.sqrt((eo ** 2).mean()):.2f} m')
     curves.append((i, g, fused, m, e))
 
 if a.png and curves:

@@ -112,12 +112,13 @@ ______________________________________________________________________
 ## :bar_chart: Results
 
 One rover and two H1s, three runs per simulator (2026-12-26). Position errors are against the simulator's ground truth, which the map fusion does not use.
+The fused errors were scored again on 2026-12-26: before, the tilt of the first robot at its start was ignored, which made them too large.
 
 | | MarsLab, 300 s | MARE, 150 s |
 |---|---|---|
 | Runs that met our limits | 2 of 3 (the first failed before the starts and the pose input were changed) | 3 of 3, conditional: real-time factor 0.60, our limit was 0.7; the runs were checked for lost sensor data instead |
 | Travelled, rover / H1s | 95-99 m / 94-95 m | 31-35 m / 47-62 m |
-| Fused position error (RMSE) | 0.05-0.38 m | 0.04-0.25 m |
+| Fused position error (RMSE) | 0.01-0.23 m | 0.01-0.09 m |
 
 ### Known limits
 
@@ -129,7 +130,7 @@ One rover and two H1s, three runs per simulator (2026-12-26). Position errors ar
   nothing is not tested in this folder layout.
 - One terrain per simulator. MarsLab with three robots runs at about 0.12 of real time.
 - The fusion of these runs read FAST-LIO's pose, without SOLiD's loop closing within a robot. On MarsLab it reads SOLiD's now (one run of
-  150 s: all three robots fused within 0.10-0.19 m).
+  150 s: all three robots fused within 0.03-0.05 m).
 - All fused runs had the OS1 on the humanoids. Fusing the rover's OS1 with a humanoid's Mid-360 is not shown.
 
 ______________________________________________________________________
