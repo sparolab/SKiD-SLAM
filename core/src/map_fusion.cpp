@@ -438,6 +438,26 @@ struct MapFusion::Impl
 
         gtsamExpressionGraph();
         sendOdomOutputMessage();
+        if (callbacks.held_loops)
+            callbacks.held_loops(_robot_this, heldLoops());
+    }
+
+    std::vector<HeldLoop> heldLoops() const
+    {
+        std::vector<HeldLoop> out;
+        const auto& loops = _loop_queue.at(_robot_this_th);
+        for (int k : _loop_accept_queue.at(_robot_this_th)) {
+            const auto& [id0, id1, rel] = loops[k];   // rel: the other robot's keyframe seen from this robot's, in both orders of the ids
+            const Keyframe &a = _bin_with_id.at(id0), &b = _bin_with_id.at(id1);
+            const bool own_first = a.robotname == _robot_id;
+            HeldLoop l;
+            l.own = (int)(own_first ? a : b).pose.intensity;
+            l.other = (int)(own_first ? b : a).pose.intensity;
+            l.relative.x = rel.translation().x(); l.relative.y = rel.translation().y(); l.relative.z = rel.translation().z();
+            l.relative.roll = rel.rotation().roll(); l.relative.pitch = rel.rotation().pitch(); l.relative.yaw = rel.rotation().yaw();
+            out.push_back(l);
+        }
+        return out;
     }
 
     // Stores the keyframe and inserts its descriptor into the retrieval database.

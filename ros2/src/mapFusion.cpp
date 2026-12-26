@@ -13,6 +13,7 @@
 #include <nav_msgs/msg/odometry.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <pcl_conversions/pcl_conversions.h>
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
@@ -22,6 +23,7 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <thread>
 
 using skid_slam::Keyframe;
@@ -72,6 +74,7 @@ private:
     std_msgs::msg::Header _cloud_header;
     std::mutex _header_mtx;
     std::unique_ptr<skid_slam::MapFusion> _fusion;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr _pub_held_loops;
 
     template <typename T>
     T param(const std::string& name, const T& default_value)
@@ -102,6 +105,24 @@ public:
         callbacks.robot_transform = [this](const std::string& robot, const Pose6D& t) { publishRobotTransform(robot, t); };
         callbacks.local_loop = [this](const skid_slam::LoopConstraint& c) { _pub_loop_info->publish(toMsg(c)); };
         callbacks.global_loop = [this](const skid_slam::LoopConstraint& c) { _pub_loop_info_global->publish(toMsg(c)); };
+        if (param<bool>("mapfusion.publish_held_loops", false)) {   // for a pose graph over all robots' keyframes (JSON)
+            _pub_held_loops = create_publisher<std_msgs::msg::String>(_robot_id + "/" + _topic + "/held_loops",
+                                                                      rclcpp::QoS(10).transient_local());
+            callbacks.held_loops = [this](const std::string& robot, const std::vector<skid_slam::HeldLoop>& loops) {
+                std::ostringstream o;
+                o.precision(9);
+                o << "{\"robot\": \"" << _robot_id << "\", \"other\": \"" << robot << "\", \"loops\": [";   // own, other, x y z roll pitch yaw
+                for (size_t k = 0; k < loops.size(); ++k) {
+                    const auto& r = loops[k].relative;
+                    o << (k ? ", [" : "[") << loops[k].own << ", " << loops[k].other << ", " << r.x << ", " << r.y << ", " << r.z << ", "
+                      << r.roll << ", " << r.pitch << ", " << r.yaw << "]";
+                }
+                o << "]}";
+                std_msgs::msg::String m;
+                m.data = o.str();
+                _pub_held_loops->publish(m);
+            };
+        }
         callbacks.log = [this](bool debug, const std::string& text) {
             if (debug) RCLCPP_DEBUG(get_logger(), "%s", text.c_str());
             else RCLCPP_INFO(get_logger(), "%s", text.c_str());

@@ -46,6 +46,14 @@ struct Keyframe
 };
 
 // Relative pose between two keyframes of one robot, derived from inter-robot loops.
+// A loop between two robots that map fusion holds as right (PCM's present set).
+struct HeldLoop
+{
+    int own = 0;      // keyframe index of this robot
+    int other = 0;    // keyframe index of the other robot
+    Pose6D relative;  // the other robot's keyframe in the frame of this robot's keyframe
+};
+
 struct LoopConstraint
 {
     std::string robot;
@@ -174,6 +182,8 @@ public:
         std::function<void(const LoopConstraint&)> local_loop;                   // constraint for this robot's back-end
         std::function<void(const LoopConstraint&)> global_loop;                  // constraint for another robot's back-end
         std::function<void(bool debug, const std::string&)> log;
+        // optional (default unset): all loops with `robot` that are held now, after every update of that robot's transform
+        std::function<void(const std::string& robot, const std::vector<HeldLoop>&)> held_loops;
         std::function<void(const FrameGraph&)> frame_graph;                      // optional (default unset: not built)
     };
 
