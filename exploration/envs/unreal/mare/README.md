@@ -258,6 +258,8 @@ at 0.4 commanded. `explore.sh`, 150 sim s: no fall in 4 runs (3 on ground truth,
 Two falls in 39 later live drives (`odometry.sh`, `explore.sh`): once it walked onto a 0.5 m rock beside the planned route, once it leaned over
 slowly while standing at zero command (7 to 13 deg in 8 s, then it toppled). Standing for 60 s it fell from two of four starts, on side
 slopes of 6 and 9 deg after 11 and 16 s: do not let it wait on a slope.
+Two other ways to stand were tried in the plugin and dropped (2026-12-26). Without the forward offset it keeps while standing, the H1 wanders off,
+1.7-8.3 m in a minute. Holding its place along its heading keeps it within 0.6 m, but it fell in 2 of 8 stands, as often as before.
 Runs with the same start and the same commands repeat to the centimetre (fixed time step): vary the start, repeats are not new samples.
 Exploration passes our limits only sometimes with this policy: it can fall before the first command.
 The real-time factor with one H1 is 1.0.
