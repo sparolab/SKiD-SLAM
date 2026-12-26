@@ -22,6 +22,7 @@
 //
 
 #include "skid_slam/utility.hpp"
+#include "skid_slam/core/stamp_pairer.hpp"
 #include "skid_slam/msg/cloud_info.hpp"
 #include "skid_slam/msg/context_info.hpp"
 
@@ -281,7 +282,7 @@ class FastlioKeyframes : public ParamServer
     double descRange;                            // < 0: keep the ground in the descriptor scan
 
     std::mutex mtx;
-    std::deque<nav_msgs::msg::Odometry::SharedPtr> odomQueue;
+    skid_slam::StampPairer<sensor_msgs::msg::PointCloud2::SharedPtr, nav_msgs::msg::Odometry::SharedPtr> pairer;
     std::deque<Scan> recentScans;                 // scans of the last submapDist m
     double pathLength = 0.0;
     bool havePrevOdom = false;
@@ -338,8 +339,8 @@ public:
         subOdom = create_subscription<nav_msgs::msg::Odometry>(odomTopicIn, rclcpp::QoS(200),
             [this](nav_msgs::msg::Odometry::SharedPtr m) {
                 std::lock_guard<std::mutex> lock(mtx);
-                odomQueue.push_back(m);
-                while (odomQueue.size() > 400) odomQueue.pop_front();
+                for (const auto& [scan, odom] : pairer.addPose(stamp2Sec(m->header.stamp), m))
+                    addScan(scan, odom);
             });
         subCloud = create_subscription<sensor_msgs::msg::PointCloud2>(cloudTopicIn, rclcpp::QoS(20),
             std::bind(&FastlioKeyframes::cloudHandler, this, std::placeholders::_1));
@@ -365,18 +366,19 @@ public:
 
     void cloudHandler(const sensor_msgs::msg::PointCloud2::SharedPtr msg)
     {
-        const double stamp = stamp2Sec(msg->header.stamp);
         std::lock_guard<std::mutex> lock(mtx);
+        for (const auto& [scan, odom] : pairer.addScan(stamp2Sec(msg->header.stamp), msg))
+            addScan(scan, odom);
+        if (pairer.dropped() > 0 || pairer.waiting() > 30)
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000, "%zu scans without a pose of their own stamp dropped, %zu waiting (%s)",
+                                 pairer.dropped(), pairer.waiting(), subOdom->get_topic_name());
+    }
 
-        // FAST-LIO stamps the scan and its odometry identically; take the closest one.
-        nav_msgs::msg::Odometry::SharedPtr odom;
-        double best = 0.05;
-        for (const auto& o : odomQueue) {
-            double d = std::fabs(stamp2Sec(o->header.stamp) - stamp);
-            if (d < best) { best = d; odom = o; }
-        }
-        if (!odom)
-            return;
+private:
+    // One scan with the pose of the same stamp (FAST-LIO stamps both with the end of the scan). mtx is held.
+    void addScan(const sensor_msgs::msg::PointCloud2::SharedPtr& msg, const nav_msgs::msg::Odometry::SharedPtr& odom)
+    {
+        const double stamp = stamp2Sec(msg->header.stamp);
         const Pose3 T = toPose3(odom->pose.pose);
 
         pcl::PointCloud<PointType> raw;
@@ -405,7 +407,6 @@ public:
         publishOdometry(odom, T);
     }
 
-private:
     bool isKeyframe(const Pose3& T) const
     {
         if (kfPose.empty())

@@ -80,6 +80,7 @@ target_link_libraries(${PROJECT_NAME}_mapOptmization skid_slam_common gtsam Open
 add_executable(${PROJECT_NAME}_fastlioKeyframes src/fastlioKeyframes.cpp)
 ament_target_dependencies(${PROJECT_NAME}_fastlioKeyframes ${ros_deps})
 target_link_libraries(${PROJECT_NAME}_fastlioKeyframes skid_slam_common gtsam)
+target_include_directories(${PROJECT_NAME}_fastlioKeyframes PRIVATE ../core/include)   # stamp_pairer.hpp
 
 # Inter-robot map fusion (ROS wrapper around the ROS-independent core in ../core)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../core ${CMAKE_CURRENT_BINARY_DIR}/skid_core)
