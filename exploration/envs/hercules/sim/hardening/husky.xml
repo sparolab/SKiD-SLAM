@@ -1,0 +1,23 @@
+<!-- Clearpath Husky (values of husky_description, github.com/husky/husky 41e15d2, BSD, Copyright (c) 2015 Clearpath Robotics, Inc.; see LICENSES.md):
+     46.034 kg chassis, 4 x 2.637 kg wheels r 0.1651 w 0.1143, wheelbase 0.512, track 0.555, IMU at (0.19, 0, 0.149).
+     Wheel velocity servos kv 200 N m s/rad, +-20 N m. Included by mj_world.py. -->
+<mujoco model="husky">
+  <compiler angle="radian"/>
+  <worldbody>
+    <body name="base" pos="0 0 0.137">
+      <freejoint/>
+      <inertial pos="-0.00065 -0.085 0.062" mass="46.034" fullinertia="0.6022 1.7386 2.0296 -0.02364 -0.1197 -0.001544"/>
+      <geom type="box" pos="0 0 0.061875" size="0.4937 0.28545 0.061875"/>
+      <geom type="box" pos="0 0 0.175625" size="0.39496 0.28545 0.051875"/>
+      <site name="imu" pos="0.19 0 0.149"/>
+      <body name="fl" pos="0.256 0.2775 0.03282"><inertial pos="0 0 0" mass="2.637" diaginertia="0.02467 0.04411 0.02467"/><joint name="fl" type="hinge" axis="0 1 0"/><geom type="cylinder" size="0.1651 0.05715" quat="0.7071068 0.7071068 0 0"/></body>
+      <body name="fr" pos="0.256 -0.2775 0.03282"><inertial pos="0 0 0" mass="2.637" diaginertia="0.02467 0.04411 0.02467"/><joint name="fr" type="hinge" axis="0 1 0"/><geom type="cylinder" size="0.1651 0.05715" quat="0.7071068 0.7071068 0 0"/></body>
+      <body name="rl" pos="-0.256 0.2775 0.03282"><inertial pos="0 0 0" mass="2.637" diaginertia="0.02467 0.04411 0.02467"/><joint name="rl" type="hinge" axis="0 1 0"/><geom type="cylinder" size="0.1651 0.05715" quat="0.7071068 0.7071068 0 0"/></body>
+      <body name="rr" pos="-0.256 -0.2775 0.03282"><inertial pos="0 0 0" mass="2.637" diaginertia="0.02467 0.04411 0.02467"/><joint name="rr" type="hinge" axis="0 1 0"/><geom type="cylinder" size="0.1651 0.05715" quat="0.7071068 0.7071068 0 0"/></body>
+    </body>
+  </worldbody>
+  <actuator>
+    <velocity name="fl" joint="fl" kv="200" forcerange="-20 20"/><velocity name="fr" joint="fr" kv="200" forcerange="-20 20"/>
+    <velocity name="rl" joint="rl" kv="200" forcerange="-20 20"/><velocity name="rr" joint="rr" kv="200" forcerange="-20 20"/>
+  </actuator>
+</mujoco>

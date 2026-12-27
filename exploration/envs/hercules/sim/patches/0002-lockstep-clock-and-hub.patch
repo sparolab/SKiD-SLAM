@@ -1,0 +1,1705 @@
+diff --git a/AirLib/include/common/AirSimSettings.hpp b/AirLib/include/common/AirSimSettings.hpp
+index 8b765c8e..77f51294 100644
+--- a/AirLib/include/common/AirSimSettings.hpp
++++ b/AirLib/include/common/AirSimSettings.hpp
+@@ -547,6 +547,11 @@ namespace airlib
+ 
+         std::string clock_type = "";
+         float clock_speed = 1.0f;
++        // HERCULES local (2026-12-24, off by default): advance the AirSim clock and physics from the Unreal game
++        // thread by the Unreal frame time (one clock for MuJoCo pawns, sensors and multirotors) instead of the
++        // wall-paced physics thread. Step = physics period (ms); run Unreal with -benchmark -fps=<1000/step>.
++        bool hercules_lockstep_clock = false;
++        float hercules_lockstep_step_ms = 5.0f;
+         bool engine_sound = false;
+         bool move_world_origin = false;
+         bool initial_instance_segmentation = true;
+@@ -1653,6 +1658,8 @@ namespace airlib
+             }
+ 
+             clock_speed = settings_json.getFloat("ClockSpeed", 1.0f);
++            hercules_lockstep_clock = settings_json.getBool("HerculesLockstepClock", false);
++            hercules_lockstep_step_ms = settings_json.getFloat("HerculesLockstepStepMs", 5.0f);
+         }
+ 
+         static std::shared_ptr<SensorSetting> createSensorSetting(
+diff --git a/AirLib/include/common/SteppableClock.hpp b/AirLib/include/common/SteppableClock.hpp
+index 2a18dce3..c1c95cb8 100644
+--- a/AirLib/include/common/SteppableClock.hpp
++++ b/AirLib/include/common/SteppableClock.hpp
+@@ -40,7 +40,8 @@ namespace airlib
+         {
+             ClockBase::step();
+ 
+-            current_ = addTo(current_, step_);
++            // HERCULES: integer step. addTo() rounds an epoch-sized double (+-128 ns per step), the 11-14 ms / 10 min drift
++            current_ = current_ + static_cast<TTimePoint>(step_ * 1.0E9 + 0.5);
+             return current_;
+         }
+ 
+diff --git a/AirLib/include/physics/PhysicsWorld.hpp b/AirLib/include/physics/PhysicsWorld.hpp
+index 335da735..25052212 100644
+--- a/AirLib/include/physics/PhysicsWorld.hpp
++++ b/AirLib/include/physics/PhysicsWorld.hpp
+@@ -68,6 +68,14 @@ namespace airlib
+             world_.stopAsyncUpdator();
+         }
+ 
++        // HERCULES lockstep clock: one synchronous physics/sensor step (clock advances by one period) from the caller thread
++        void stepSync()
++        {
++            lock();
++            world_.update(static_cast<float>(update_period_nanos_ * 1E-9));
++            unlock();
++        }
++
+         void enableStateReport(bool is_enabled)
+         {
+             reporter_.setEnable(is_enabled);
+@@ -126,6 +134,8 @@ namespace airlib
+ 
+             if (start_async_updator)
+                 world_.startAsyncUpdator(update_period_nanos_);
++            else
++                world_.pause(false); // HERCULES lockstep: executor never started, its paused_ flag is otherwise uninitialized
+         }
+ 
+     private:
+diff --git a/AirLib/include/vehicles/multirotor/api/MultirotorApiBase.hpp b/AirLib/include/vehicles/multirotor/api/MultirotorApiBase.hpp
+index e8b276b2..836ff25c 100644
+--- a/AirLib/include/vehicles/multirotor/api/MultirotorApiBase.hpp
++++ b/AirLib/include/vehicles/multirotor/api/MultirotorApiBase.hpp
+@@ -83,6 +83,10 @@ namespace airlib
+     public: //these APIs uses above low level APIs
+         virtual ~MultirotorApiBase() = default;
+ 
++        // HERCULES hub: set the goal once per physics step from the simulation thread (local NED, yaw rate deg/s)
++        void herculesVelocity(float vx, float vy, float vz, float yaw_rate_deg) { commandVelocity(vx, vy, vz, YawMode(true, yaw_rate_deg)); }
++        void herculesPosition(float x, float y, float z) { commandPosition(x, y, z, YawMode(true, 0)); }
++
+         /************************* high level move APIs *********************************/
+         //return value of these function is true if command was completed without interruption or timeouts
+         virtual bool takeoff(float timeout_sec);
+diff --git a/AirLib/src/api/RpcLibServerBase.cpp b/AirLib/src/api/RpcLibServerBase.cpp
+index 84c5339c..eda1c4b3 100755
+--- a/AirLib/src/api/RpcLibServerBase.cpp
++++ b/AirLib/src/api/RpcLibServerBase.cpp
+@@ -29,6 +29,7 @@ STRICT_MODE_OFF
+ #include "common/common_utils/WindowsApisCommonPost.hpp"
+ 
+ #include "api/RpcLibAdaptorsBase.hpp"
++#include "api/HerculesHubApi.hpp"
+ #include <functional>
+ #include <thread>
+ 
+@@ -39,6 +40,42 @@ namespace msr
+ namespace airlib
+ {
+ 
++    // HERCULES hardening: msgpack forms of the buffered replies (HerculesHubApi.hpp)
++    struct RpcHerculesSamples
++    {
++        uint64_t now = 0, count = 0, dropped = 0, first_seq = 0;
++        std::vector<char> t, data;
++        MSGPACK_DEFINE_MAP(now, count, dropped, first_seq, t, data);
++        RpcHerculesSamples() {}
++        explicit RpcHerculesSamples(HerculesSamples&& s)
++            : now(s.now), count(s.count), dropped(s.dropped), first_seq(s.first_seq), t(std::move(s.t)), data(std::move(s.data)) {}
++    };
++    struct RpcHerculesScan
++    {
++        uint64_t seq = 0, t = 0, n = 0;
++        std::vector<double> pose;
++        std::vector<char> xyz, channel, column;
++        MSGPACK_DEFINE_MAP(seq, t, n, pose, xyz, channel, column);
++    };
++    struct RpcHerculesScans
++    {
++        uint64_t now = 0, count = 0, dropped = 0, first_seq = 0;
++        std::vector<RpcHerculesScan> scans;
++        MSGPACK_DEFINE_MAP(now, count, dropped, first_seq, scans);
++        RpcHerculesScans() {}
++        explicit RpcHerculesScans(HerculesScans&& s)
++            : now(s.now), count(s.count), dropped(s.dropped), first_seq(s.first_seq)
++        {
++            scans.resize(s.scans.size());
++            for (size_t i = 0; i < s.scans.size(); ++i) {
++                auto& a = s.scans[i];
++                auto& b = scans[i];
++                b.seq = a.seq; b.t = a.t; b.n = a.n; b.pose = std::move(a.pose);
++                b.xyz = std::move(a.xyz); b.channel = std::move(a.channel); b.column = std::move(a.column);
++            }
++        }
++    };
++
+     struct RpcLibServerBase::impl
+     {
+         impl(string server_address, uint16_t port)
+@@ -609,6 +646,35 @@ namespace airlib
+             return getWorldSimApi()->getSettingsString();
+         });
+ 
++        //---------------- HERCULES hardening: buffered lockstep API (works on every port, any vehicle) ----------------//
++        auto hub = []() -> msr::airlib::HerculesHubApi& {
++            auto* h = msr::airlib::HerculesHubApi::instance().load();
++            if (h == nullptr)
++                throw std::runtime_error("HerculesHub is not active (start Unreal with -HerculesHub=<config.json>)");
++            return *h;
++        };
++        pimpl_->server.bind("getLockstepTime", [hub]() -> uint64_t { return hub().nowNs(); });
++        pimpl_->server.bind("getImuSince", [hub](const std::string& vehicle, uint64_t t_ns) -> RpcHerculesSamples {
++            return RpcHerculesSamples(hub().getImuSince(vehicle, t_ns));
++        });
++        pimpl_->server.bind("getPoseSince", [hub](const std::string& vehicle, uint64_t t_ns) -> RpcHerculesSamples {
++            return RpcHerculesSamples(hub().getPoseSince(vehicle, t_ns));
++        });
++        pimpl_->server.bind("getLidarSince", [hub](const std::string& vehicle, uint64_t t_ns) -> RpcHerculesScans {
++            return RpcHerculesScans(hub().getLidarSince(vehicle, t_ns));
++        });
++        pimpl_->server.bind("setCommand", [hub](const std::string& vehicle, double vx, double vy, double vz, double yaw_rate, bool world_frame) -> uint64_t {
++            return hub().setCommand(vehicle, vx, vy, vz, yaw_rate, world_frame);
++        });
++        pimpl_->server.bind("getHerculesInfo", [hub]() -> std::string { return hub().getInfo(); });
++        pimpl_->server.bind("getHerculesStatus", [hub]() -> std::string { return hub().getStatus(); });
++        pimpl_->server.bind("getRobotDistances", [hub]() -> std::string { return hub().getRobotDistances(); });
++        pimpl_->server.bind("herculesFinish", [hub]() -> std::string { return hub().finishRun(); });
++        pimpl_->server.bind("getHerculesMapObjects", [hub]() -> std::string { return hub().getMapObjects(); });
++        pimpl_->server.bind("herculesTraceRays", [hub](const std::vector<char>& rays, double range, bool complex) -> std::vector<char> {
++            return hub().traceRays(rays, range, complex);
++        });
++
+         //if we don't suppress then server will bomb out for exceptions raised by any method
+         pimpl_->server.suppress_exceptions(true);
+     }
+diff --git a/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.cpp b/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.cpp
+index f86fe850..df18b617 100644
+--- a/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.cpp
++++ b/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.cpp
+@@ -20,7 +20,10 @@ void ASimModeWorldBase::initializeForPlay()
+     physics_engine_ = physics_engine.get();
+     physics_world_.reset(new msr::airlib::PhysicsWorld(std::move(physics_engine),
+                                                        vehicles,
+-                                                       getPhysicsLoopPeriod()));
++                                                       getPhysicsLoopPeriod(), false,
++                                                       !getSettings().hercules_lockstep_clock)); // HERCULES lockstep: no async physics thread
++    if (HerculesHub::requested() && getSettings().hercules_lockstep_clock)
++        hercules_hub_ = HerculesHub::create(GetWorld(), getApiProvider(), getPhysicsLoopPeriod() * 1E-9);
+ }
+ 
+ void ASimModeWorldBase::registerPhysicsBody(msr::airlib::VehicleSimApiBase* physicsBody)
+@@ -34,6 +37,7 @@ void ASimModeWorldBase::registerPhysicsBody(msr::airlib::VehicleSimApiBase* phys
+ void ASimModeWorldBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+ {
+     //remove everything that we created in BeginPlay
++    hercules_hub_.reset();
+     physics_world_.reset();
+ 
+     Super::EndPlay(EndPlayReason);
+@@ -150,6 +154,10 @@ void ASimModeWorldBase::updateDebugReport(msr::airlib::StateReporterWrapper& deb
+ 
+ void ASimModeWorldBase::Tick(float DeltaSeconds)
+ {
++    const bool hub_step = hercules_hub_ && !physics_world_->isPaused();
++    if (hub_step)
++        hercules_hub_->preStep(); // MuJoCo states and commands for the step below
++
+     { //keep this lock as short as possible
+         physics_world_->lock();
+ 
+@@ -161,6 +169,22 @@ void ASimModeWorldBase::Tick(float DeltaSeconds)
+ 
+         physics_world_->unlock();
+     }
++    // HERCULES lockstep clock (off by default), after the kinematics update above: physics + sensors stepped here by the Unreal frame time, so the AirSim
++    // clock, the MuJoCo pawns (which follow Unreal time) and the multirotor physics share one time base.
++    if (hub_step) { // exactly one step per frame
++        physics_world_->stepSync();
++        hercules_hub_->postStep();
++    }
++    else if (!hercules_hub_ && getSettings().hercules_lockstep_clock && physics_world_ && !physics_world_->isPaused()) {
++        const double period = getPhysicsLoopPeriod() * 1E-9;
++        lockstep_acc_ += DeltaSeconds;
++        int steps = 0;
++        while (lockstep_acc_ >= period * 0.999 && steps < 200) {
++            physics_world_->stepSync();
++            lockstep_acc_ -= period;
++            ++steps;
++        }
++    }
+ 
+     //perform any expensive rendering update outside of lock region
+     for (auto& api : getApiProvider()->getVehicleSimApis())
+diff --git a/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.h b/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.h
+index c9e21ada..2a625eec 100644
+--- a/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.h
++++ b/Unreal/Plugins/AirSim/Source/SimMode/SimModeWorldBase.h
+@@ -12,6 +12,7 @@
+ #include "common/StateReporterWrapper.hpp"
+ #include "api/ApiServerBase.hpp"
+ #include "SimModeBase.h"
++#include "Hercules/HerculesHub.h"
+ #include "SimModeWorldBase.generated.h"
+ 
+ extern CORE_API uint32 GFrameNumber;
+@@ -73,4 +74,6 @@ private:
+     To increase freq with limited CPU power, switch Barometer to constant ref mode.
+     */
+     long long physics_loop_period_ = 3000000LL; //3ms
++    std::unique_ptr<HerculesHub> hercules_hub_; // buffered lockstep sensors + MuJoCo link (only with -HerculesHub=)
++    double lockstep_acc_ = 0; // HERCULES lockstep clock: Unreal time not yet stepped (s)
+ };
+diff --git a/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.cpp b/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.cpp
+index bd1b629a..fdb0f3e4 100644
+--- a/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.cpp
++++ b/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.cpp
+@@ -40,6 +40,17 @@ std::string ComputerVisionPawnSimApi::getRecordFileLine(bool is_header_line) con
+     return ss.str();
+ }
+ 
++// HERCULES lockstep clock (off by default): AComputerVisionPawn::Tick -> pawnTick runs update() (sensors) and
++// updateRenderedState() (kinematics from the pawn pose) a second time in the same frame as ASimModeWorldBase::Tick,
++// so one of the two kinematics updates sees an unchanged pose and writes angular velocity 0 (and linear acc 0),
++// which the IMU then samples. With the lockstep clock the sim mode does both exactly once per frame.
++void ComputerVisionPawnSimApi::pawnTick(float dt)
++{
++    if (msr::airlib::AirSimSettings::singleton().hercules_lockstep_clock)
++        return;
++    PawnSimApi::pawnTick(dt);
++}
++
+ //these are called on render ticks
+ void ComputerVisionPawnSimApi::updateRenderedState(float dt)
+ {
+diff --git a/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.h b/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.h
+index bf44f5da..7ba43eeb 100644
+--- a/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.h
++++ b/Unreal/Plugins/AirSim/Source/Vehicles/ComputerVision/ComputerVisionPawnSimApi.h
+@@ -33,6 +33,7 @@ public:
+     virtual std::string getRecordFileLine(bool is_header_line) const override;
+ 
+     virtual void updateRenderedState(float dt) override;
++    virtual void pawnTick(float dt) override; // HERCULES lockstep: skip the duplicate per-frame update
+     virtual void updateRendering(float dt) override;
+ 
+     msr::airlib::ComputerVisionApiBase* getVehicleApi() const
+diff --git a/Unreal/Plugins/AirSim/Source/Vehicles/Multirotor/SimModeWorldHero.cpp b/Unreal/Plugins/AirSim/Source/Vehicles/Multirotor/SimModeWorldHero.cpp
+index 781d462f..a1b149e1 100644
+--- a/Unreal/Plugins/AirSim/Source/Vehicles/Multirotor/SimModeWorldHero.cpp
++++ b/Unreal/Plugins/AirSim/Source/Vehicles/Multirotor/SimModeWorldHero.cpp
+@@ -44,6 +44,10 @@ void ASimModeWorldHero::setupClockSpeed()
+ 
+     float clock_speed = getSettings().clock_speed;
+ 
++    // HERCULES lockstep clock: physics period = lockstep step (before the SteppableClock is created from it)
++    if (getSettings().hercules_lockstep_clock)
++        setPhysicsLoopPeriod(static_cast<long long>(getSettings().hercules_lockstep_step_ms * 1E6));
++
+      // SCALE PHYSX/UNREAL WORLD CLOCK FOR CARS
+     UAirBlueprintLib::setUnrealClockSpeed(this, clock_speed);
+ 
+@@ -72,7 +76,8 @@ void ASimModeWorldHero::setupClockSpeed()
+         if (clock_speed >= 1)
+         {
+             ClockFactory::get(std::make_shared<msr::airlib::SteppableClock>(
+-                static_cast<msr::airlib::TTimeDelta>(getPhysicsLoopPeriod() * 1E-9))); // no clock_speed multiplier
++                static_cast<msr::airlib::TTimeDelta>(getPhysicsLoopPeriod() * 1E-9), // no clock_speed multiplier
++                HerculesHub::requested() ? 1000000000ULL : 0)); // hub: the clock starts at exactly 1 s
+ 
+             setPhysicsLoopPeriod(getPhysicsLoopPeriod() / static_cast<long long>(clock_speed));
+         }
+diff --git a/AirLib/include/api/HerculesHubApi.hpp b/AirLib/include/api/HerculesHubApi.hpp
+new file mode 100644
+index 00000000..5d715c72
+--- /dev/null
++++ b/AirLib/include/api/HerculesHubApi.hpp
+@@ -0,0 +1,65 @@
++// HERCULES hardening (2026-12-25): buffered, lockstep-stamped sensor access for the RPC server.
++// The Unreal plugin implements this interface (Source/Hercules/HerculesHub.cpp) and registers itself; when nothing is
++// registered (no -HerculesHub=<config.json> argument) the RPC calls answer with an error and stock behaviour is unchanged.
++#ifndef air_HerculesHubApi_hpp
++#define air_HerculesHubApi_hpp
++
++#include <atomic>
++#include <cstdint>
++#include <string>
++#include <vector>
++
++namespace msr
++{
++namespace airlib
++{
++    // Samples are packed little-endian (msgpack bin). dropped = samples newer than t_ns that were already overwritten.
++    struct HerculesSamples
++    {
++        uint64_t now = 0;       // lockstep clock at the time of the call (ns)
++        uint64_t count = 0;     // samples in this reply
++        uint64_t dropped = 0;   // samples with stamp > t_ns that the ring buffer no longer held
++        uint64_t first_seq = 0; // sequence number of the first sample in this reply (consecutive after it)
++        std::vector<char> t;    // uint64[count], ns
++        std::vector<char> data; // float64[count * columns]
++    };
++    struct HerculesScan
++    {
++        uint64_t seq = 0, t = 0, n = 0;
++        std::vector<double> pose;  // body pose used for the cast: x y z qw qx qy qz, world NED
++        std::vector<char> xyz;     // float32[n * 3], sensor frame (x forward, y right, z down), misses left out
++        std::vector<char> channel; // uint16[n], 0 = lowest elevation
++        std::vector<char> column;  // uint16[n], azimuth column
++    };
++    struct HerculesScans
++    {
++        uint64_t now = 0, count = 0, dropped = 0, first_seq = 0;
++        std::vector<HerculesScan> scans;
++    };
++
++    class HerculesHubApi
++    {
++    public:
++        virtual ~HerculesHubApi() = default;
++        virtual uint64_t nowNs() const = 0;
++        virtual HerculesSamples getImuSince(const std::string& vehicle, uint64_t t_ns) = 0;
++        virtual HerculesSamples getPoseSince(const std::string& vehicle, uint64_t t_ns) = 0;
++        virtual HerculesScans getLidarSince(const std::string& vehicle, uint64_t t_ns) = 0;
++        virtual uint64_t setCommand(const std::string& vehicle, double vx, double vy, double vz, double yaw_rate, bool world_frame) = 0;
++        virtual std::string getInfo() = 0;       // static description (JSON)
++        virtual std::string getStatus() = 0;     // live counters (JSON)
++        virtual std::string getRobotDistances() = 0; // pairwise centre distance and gap: now, minimum, overlap time (JSON)
++        virtual std::string finishRun() = 0;         // ends the run at the next step, writes the last files (JSON as above)
++        virtual std::string getMapObjects() = 0; // render + collision geometry of every spawned object (JSON)
++        // rays: float64[n * 6] origin + unit direction, map frame (z up). Reply float32[n * 2]: range (<0 = miss), object index (-1 other)
++        virtual std::vector<char> traceRays(const std::vector<char>& rays, double range, bool complex) = 0;
++
++        static std::atomic<HerculesHubApi*>& instance()
++        {
++            static std::atomic<HerculesHubApi*> hub{ nullptr };
++            return hub;
++        }
++    };
++}
++} //namespace
++#endif
+diff --git a/Unreal/Plugins/AirSim/Source/Hercules/HerculesBodies.h b/Unreal/Plugins/AirSim/Source/Hercules/HerculesBodies.h
+new file mode 100644
+index 00000000..49aee802
+--- /dev/null
++++ b/Unreal/Plugins/AirSim/Source/Hercules/HerculesBodies.h
+@@ -0,0 +1,125 @@
++// HERCULES hardening: simple robot bodies (box or cylinder). Exact ray hits for the LiDAR and the gap between two bodies.
++// Plain C++ (no Unreal), shared with the offline test bodies_offline.cpp. Right-handed, z up, metres.
++#pragma once
++#include <algorithm>
++#include <cmath>
++
++namespace hercules_bodies
++{
++    struct V3 { double x = 0, y = 0, z = 0; };
++    inline V3 operator+(V3 a, V3 b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
++    inline V3 operator-(V3 a, V3 b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
++    inline V3 operator*(V3 a, double s) { return { a.x * s, a.y * s, a.z * s }; }
++    inline double dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
++    inline double norm(V3 a) { return std::sqrt(dot(a, a)); }
++
++    struct Body
++    {
++        bool cylinder = false;
++        V3 half;      // box: half sizes; cylinder: radius, radius, half height (axis = local z)
++        V3 c;         // centre in the world
++        V3 ax, ay, az; // local axes in the world
++        V3 toLocal(V3 d) const { return { dot(d, ax), dot(d, ay), dot(d, az) }; }
++        V3 toWorld(V3 d) const { return ax * d.x + ay * d.y + az * d.z; }
++        void pose(V3 p, double w, double x, double y, double z) // unit quaternion body -> world
++        {
++            c = p;
++            ax = { 1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y) };
++            ay = { 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x) };
++            az = { 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y) };
++        }
++        V3 support(V3 dw) const // farthest point in direction dw
++        {
++            const V3 d = toLocal(dw);
++            V3 s;
++            if (cylinder) {
++                const double n = std::hypot(d.x, d.y);
++                s = n > 1e-300 ? V3{ half.x * d.x / n, half.x * d.y / n, 0 } : V3{ half.x, 0, 0 };
++            }
++            else s = { d.x >= 0 ? half.x : -half.x, d.y >= 0 ? half.y : -half.y, 0 };
++            s.z = d.z >= 0 ? half.z : -half.z;
++            return c + toWorld(s);
++        }
++        double radius() const { return cylinder ? std::hypot(half.x, half.z) : norm(half); }
++    };
++
++    // Range along the unit direction d from o to the body, -1 = no hit in front of o or o inside.
++    inline double rayHit(const Body& b, V3 o, V3 d)
++    {
++        const V3 p = b.toLocal(o - b.c), v = b.toLocal(d);
++        double lo = -1e30, hi = 1e30;
++        const auto slab = [&](double q, double w, double h) {
++            if (std::abs(w) < 1e-15) return std::abs(q) <= h;
++            const double t1 = (-h - q) / w, t2 = (h - q) / w;
++            lo = std::max(lo, std::min(t1, t2)); hi = std::min(hi, std::max(t1, t2));
++            return true;
++        };
++        if (!slab(p.z, v.z, b.half.z)) return -1;
++        if (b.cylinder) {
++            const double a = v.x * v.x + v.y * v.y, k = p.x * v.x + p.y * v.y, c = p.x * p.x + p.y * p.y - b.half.x * b.half.x;
++            if (a > 1e-18) {
++                const double q = k * k - a * c;
++                if (q < 0) return -1;
++                lo = std::max(lo, (-k - std::sqrt(q)) / a); hi = std::min(hi, (-k + std::sqrt(q)) / a);
++            }
++            else if (c > 0) return -1;
++        }
++        else if (!slab(p.x, v.x, b.half.x) || !slab(p.y, v.y, b.half.y)) return -1;
++        return lo <= hi && lo > 0 ? lo : -1;
++    }
++
++    // Closest point to the origin of the convex hull of n <= 4 points: tries every subset (15 small systems), keeps the nearest valid one.
++    inline V3 closestOnSimplex(V3* w, int& n)
++    {
++        double best = 1e300;
++        V3 bv;
++        int bm = 1;
++        for (int m = 1; m < (1 << n); ++m) {
++            int id[4], k = 0;
++            for (int i = 0; i < n; ++i) if (m >> i & 1) id[k++] = i;
++            // minimise |w0 + sum l_j (w_j - w0)|^2, l_j > 0, sum < 1
++            double A[3][4], l[3] = { 0, 0, 0 };
++            V3 e[3];
++            for (int i = 1; i < k; ++i) e[i - 1] = w[id[i]] - w[id[0]];
++            const int s = k - 1;
++            for (int i = 0; i < s; ++i) { for (int j = 0; j < s; ++j) A[i][j] = dot(e[i], e[j]); A[i][s] = -dot(e[i], w[id[0]]); }
++            bool ok = true;
++            for (int i = 0; i < s && ok; ++i) {
++                int p = i;
++                for (int r = i + 1; r < s; ++r) if (std::abs(A[r][i]) > std::abs(A[p][i])) p = r;
++                if (std::abs(A[p][i]) < 1e-18) { ok = false; break; }
++                for (int j = 0; j <= s; ++j) std::swap(A[i][j], A[p][j]);
++                for (int r = 0; r < s; ++r) if (r != i) { const double f = A[r][i] / A[i][i]; for (int j = i; j <= s; ++j) A[r][j] -= f * A[i][j]; }
++            }
++            if (!ok) continue;
++            double sum = 0;
++            V3 v = w[id[0]];
++            for (int i = 0; i < s; ++i) { l[i] = A[i][s] / A[i][i]; ok = ok && l[i] >= 0; sum += l[i]; v = v + e[i] * l[i]; }
++            if (!ok || sum > 1) continue;
++            const double d = dot(v, v);
++            if (d < best) { best = d; bv = v; bm = m; }
++        }
++        int k = 0;
++        for (int i = 0; i < n; ++i) if (bm >> i & 1) w[k++] = w[i];
++        n = k;
++        return bv;
++    }
++
++    // Gap between two bodies (GJK): distance of the closest surface points, 0 = they touch or overlap.
++    inline double gap(const Body& a, const Body& b)
++    {
++        V3 s[4], v = a.c - b.c;
++        int n = 0;
++        if (norm(v) < 1e-12) return 0;
++        for (int it = 0; it < 200; ++it) {
++            const V3 w = a.support(v * -1.0) - b.support(v);
++            const double vv = dot(v, v);
++            if (it > 0 && vv - dot(v, w) <= 1e-7 * std::sqrt(vv)) return std::sqrt(vv); // lower bound within 0.1 micrometre
++            for (int i = 0; i < n; ++i) if (norm(w - s[i]) < 1e-12) return std::sqrt(vv);
++            s[n++] = w;
++            v = closestOnSimplex(s, n);
++            if (n == 4 || dot(v, v) < 1e-16) return 0; // the origin is inside: overlap
++        }
++        return norm(v);
++    }
++}
+diff --git a/Unreal/Plugins/AirSim/Source/Hercules/HerculesHub.h b/Unreal/Plugins/AirSim/Source/Hercules/HerculesHub.h
+new file mode 100644
+index 00000000..0154e6cf
+--- /dev/null
++++ b/Unreal/Plugins/AirSim/Source/Hercules/HerculesHub.h
+@@ -0,0 +1,50 @@
++// HERCULES hardening (2026-12-25): one lockstep hub for sensors, MuJoCo states, commands and the JSON object map.
++// Active only when Unreal is started with -HerculesHub=<config.json>; written by the launcher (hardening/scripts/launch_sim.py).
++//
++// Order inside one 5 ms frame (ASimModeWorldBase::Tick, game thread), step k, time t_k = t_0 + k * 5 ms:
++//   preStep(k)   take the MuJoCo state of every ground robot for t_k (blocks until it is there), pose the pawns, apply commands
++//   stepSync()   AirSim clock -> t_k, drone controller + physics -> state at t_k
++//   postStep(k)  record IMU and pose of all robots at t_k; every 100 ms cast the LiDARs at the poses of t_k; pace to max_rtf
++// So every sample carries the exact lockstep time of the state it was taken from. Internal frame: map frame, z up, metres,
++// body x forward / y left / z up. The RPC output is converted once to NED / forward-right-down.
++#pragma once
++
++#include "CoreMinimal.h"
++#include "api/ApiProvider.hpp"
++#include "api/HerculesHubApi.hpp"
++#include <array>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <random>
++#include <string>
++#include <vector>
++
++class HerculesHub : public msr::airlib::HerculesHubApi
++{
++public:
++    static bool requested();                                                                     // -HerculesHub= given
++    static std::unique_ptr<HerculesHub> create(UWorld* world, msr::airlib::ApiProvider* provider, double period_s); // game thread
++    virtual ~HerculesHub() override;
++
++    void preStep();
++    void postStep();
++
++    //HerculesHubApi (any thread)
++    virtual uint64_t nowNs() const override;
++    virtual msr::airlib::HerculesSamples getImuSince(const std::string& vehicle, uint64_t t_ns) override;
++    virtual msr::airlib::HerculesSamples getPoseSince(const std::string& vehicle, uint64_t t_ns) override;
++    virtual msr::airlib::HerculesScans getLidarSince(const std::string& vehicle, uint64_t t_ns) override;
++    virtual uint64_t setCommand(const std::string& vehicle, double vx, double vy, double vz, double yaw_rate, bool world_frame) override;
++    virtual std::string getInfo() override;
++    virtual std::string getStatus() override;
++    virtual std::string getMapObjects() override;
++    virtual std::string getRobotDistances() override;
++    virtual std::string finishRun() override;
++    virtual std::vector<char> traceRays(const std::vector<char>& rays, double range, bool complex) override;
++
++private:
++    struct Impl;
++    HerculesHub();
++    std::unique_ptr<Impl> d_;
++};
+diff --git a/Unreal/Plugins/AirSim/Source/Hercules/HerculesNoise.h b/Unreal/Plugins/AirSim/Source/Hercules/HerculesNoise.h
+new file mode 100644
+index 00000000..bf0cdac0
+--- /dev/null
++++ b/Unreal/Plugins/AirSim/Source/Hercules/HerculesNoise.h
+@@ -0,0 +1,80 @@
++// HERCULES hardening: IMU and LiDAR noise. Plain C++ (no Unreal), so the offline test (noise_offline.cpp) runs the same code as the simulator.
++// Every robot and every use has its own generator: switching one noise on or off, or changing it, never changes another sequence.
++#pragma once
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <random>
++
++namespace hercules_noise
++{
++    enum Stream { kGyroWhite = 1, kAccWhite, kGyroWalk, kAccWalk, kStartBias, kLidarRange };
++
++    class Gauss // standard normal numbers of one (seed, robot, stream)
++    {
++    public:
++        void seed(uint64_t seed, uint32_t robot, uint32_t stream)
++        {
++            std::seed_seq s{ uint32_t(seed), uint32_t(seed >> 32), robot, stream, 0x48554e53u };
++            rng_.seed(s);
++            have_ = false;
++        }
++        double operator()() // Marsaglia polar method; std::normal_distribution gives other numbers in every standard library
++        {
++            if (have_) { have_ = false; return next_; }
++            double u, v, s;
++            do { u = uniform(); v = uniform(); s = u * u + v * v; } while (s >= 1.0 || s == 0.0);
++            const double k = std::sqrt(-2.0 * std::log(s) / s);
++            next_ = v * k; have_ = true;
++            return u * k;
++        }
++
++    private:
++        std::mt19937_64 rng_;
++        bool have_ = false;
++        double next_ = 0;
++        double uniform() { return double(rng_() >> 11) * (1.0 / 4503599627370496.0) - 1.0; } // [-1, 1)
++    };
++
++    struct ImuParams // axes as in the IMU replies: x forward, y right, z down
++    {
++        bool enabled = false;
++        double gyro_density = 0, acc_density = 0;        // rad/s/sqrt(Hz), m/s2/sqrt(Hz)
++        double gyro_bias_walk = 0, acc_bias_walk = 0;    // rad/s/sqrt(s), m/s2/sqrt(s): std of the bias change after 1 s
++        std::array<double, 3> gyro_bias{ { 0, 0, 0 } }, acc_bias{ { 0, 0, 0 } }; // constant start bias
++        double gyro_bias_std = 0, acc_bias_std = 0;      // start bias drawn once per axis from the seed, added to the constant one
++    };
++
++    class ImuNoise
++    {
++    public:
++        void init(const ImuParams& p, uint64_t seed, uint32_t robot)
++        {
++            p_ = p;
++            gw_.seed(seed, robot, kGyroWhite); aw_.seed(seed, robot, kAccWhite);
++            gr_.seed(seed, robot, kGyroWalk); ar_.seed(seed, robot, kAccWalk);
++            Gauss s;
++            s.seed(seed, robot, kStartBias);
++            for (int i = 0; i < 6; ++i) { // all six are always drawn, so one std does not change the other sensor's draw
++                const double n = s();
++                bias_[i] = p.enabled ? (i < 3 ? p.gyro_bias[i] + n * p.gyro_bias_std : p.acc_bias[i - 3] + n * p.acc_bias_std) : 0.0;
++            }
++        }
++        const std::array<double, 6>& bias() const { return bias_; } // bias inside the next sample (gyro xyz, acc xyz)
++        // v: gyro xyz, specific force xyz. Adds white noise + the current bias, then lets the bias walk by one step.
++        void apply(std::array<double, 6>& v, double dt)
++        {
++            if (!p_.enabled) return;
++            const double r = 1.0 / std::sqrt(dt), q = std::sqrt(dt);
++            for (int i = 0; i < 6; ++i) {
++                v[i] += (i < 3 ? p_.gyro_density * gw_() : p_.acc_density * aw_()) * r + bias_[i];
++                bias_[i] += (i < 3 ? p_.gyro_bias_walk * gr_() : p_.acc_bias_walk * ar_()) * q;
++            }
++        }
++
++    private:
++        ImuParams p_;
++        Gauss gw_, aw_, gr_, ar_;
++        std::array<double, 6> bias_{ { 0, 0, 0, 0, 0, 0 } };
++    };
++}
+diff --git a/Unreal/Plugins/AirSim/Source/Hercules/HerculesHub.cpp b/Unreal/Plugins/AirSim/Source/Hercules/HerculesHub.cpp
+new file mode 100644
+index 00000000..0dc5ba29
+--- /dev/null
++++ b/Unreal/Plugins/AirSim/Source/Hercules/HerculesHub.cpp
+@@ -0,0 +1,1046 @@
++// HERCULES hardening (2026-12-25) -- see HerculesHub.h for the frame order and conventions.
++#include "HerculesHub.h"
++#include "HerculesBodies.h"
++#include "HerculesNoise.h"
++
++#include "AirBlueprintLib.h"
++#include "Async/ParallelFor.h"
++#include "Components/StaticMeshComponent.h"
++#include "Engine/StaticMesh.h"
++#include "Engine/StaticMeshActor.h"
++#include "Engine/World.h"
++#include "EngineUtils.h"
++#include "Misc/CommandLine.h"
++#include "Misc/FileHelper.h"
++#include "Misc/Parse.h"
++#include "PawnSimApi.h"
++#include "PhysicsEngine/BodySetup.h"
++#include "StaticMeshResources.h"
++#include "common/ClockFactory.hpp"
++#include "common/common_utils/json.hpp"
++#include "vehicles/multirotor/api/MultirotorApiBase.hpp"
++
++#include <arpa/inet.h>
++#include <cmath>
++#include <cstring>
++#include <functional>
++#include <map>
++#include <condition_variable>
++#include <netinet/in.h>
++#include <netinet/tcp.h>
++#include <poll.h>
++#include <sys/socket.h>
++#include <unistd.h>
++
++DEFINE_LOG_CATEGORY_STATIC(LogHerculesHub, Log, All);
++
++namespace
++{
++    using json = nlohmann::json;
++    using msr::airlib::HerculesSamples;
++    using msr::airlib::HerculesScan;
++    using msr::airlib::HerculesScans;
++
++    constexpr uint32 kHello = 0x48554231, kRequest = 0x48554232, kStates = 0x48554233;
++    constexpr int kStateDoubles = 31; // pos3 quat4 v_world3 w_body3 gyro3 acc3 joints12
++
++#pragma pack(push, 1)
++    struct HelloMsg { uint32 magic; uint32 batch; char vehicle[32]; double pose[7]; };
++    struct RequestMsg { uint32 magic; uint32 stop; uint64 batch; double cmd[3]; };
++    struct StatesHeader { uint32 magic; uint32 n; uint64 first_step; uint32 flags; uint32 recoveries; };
++#pragma pack(pop)
++
++    std::function<void()> g_before_exit; // last files of the run (robot distances, bias records)
++
++    [[noreturn]] void die(int code, const FString& why)
++    {
++        if (g_before_exit) { auto f = std::move(g_before_exit); g_before_exit = nullptr; f(); }
++        UE_LOG(LogHerculesHub, Error, TEXT("HERCULES HUB FATAL (exit %d): %s"), code, *why);
++        GLog->Flush();
++        fprintf(stderr, "HERCULES HUB FATAL (exit %d): %s\n", code, TCHAR_TO_UTF8(*why));
++        fflush(stderr);
++        _exit(code);
++    }
++
++    struct Pose
++    {
++        FVector p = FVector::ZeroVector; // map frame, m
++        FQuat q = FQuat::Identity;       // body (FLU) -> map, plain right-handed quaternion stored in FQuat
++    };
++    // FQuat's algebra is handedness-free, so right-handed z-up quantities can use FQuat::RotateVector directly.
++
++    FQuat yprDeg(double yaw, double pitch, double roll) // intrinsic yaw(z) * pitch(y) * roll(x)
++    {
++        const double d = PI / 180.0;
++        return FQuat(FVector::UpVector, yaw * d) * FQuat(FVector::RightVector, pitch * d) * FQuat(FVector::ForwardVector, roll * d);
++    }
++
++    template <typename T>
++    void put(std::vector<char>& out, const T* v, size_t n)
++    {
++        const size_t o = out.size();
++        out.resize(o + n * sizeof(T));
++        std::memcpy(out.data() + o, v, n * sizeof(T));
++    }
++
++    template <int N>
++    struct Ring
++    {
++        struct Item { uint64_t t; std::array<double, N> v; };
++        std::deque<Item> q;
++        size_t cap = 12000;
++        uint64_t next_seq = 0, evicted = 0, period = 5000000;
++        void push(uint64_t t, const std::array<double, N>& v)
++        {
++            q.push_back({ t, v });
++            ++next_seq;
++            while (q.size() > cap) { q.pop_front(); ++evicted; }
++        }
++        HerculesSamples since(uint64_t t_ns) const
++        {
++            HerculesSamples s;
++            if (q.empty()) return s;
++            size_t i = 0;
++            if (t_ns >= q.front().t) i = std::min(q.size(), size_t((t_ns - q.front().t) / period) + 1);
++            else s.dropped = droppedBefore(q.front().t, t_ns, period, evicted);
++            s.count = q.size() - i;
++            s.first_seq = next_seq - s.count;
++            s.t.reserve(s.count * 8);
++            s.data.reserve(s.count * 8 * N);
++            for (; i < q.size(); ++i) { put(s.t, &q[i].t, 1); put(s.data, q[i].v.data(), N); }
++            return s;
++        }
++        static uint64_t droppedBefore(uint64_t oldest, uint64_t t_ns, uint64_t period, uint64_t evicted)
++        {
++            const uint64_t newer = (oldest - t_ns + period - 1) / period - 1; // samples in (t_ns, oldest)
++            return std::min(newer, evicted);
++        }
++    };
++
++    struct ScanRec
++    {
++        uint64_t seq, t;
++        Pose body;
++        std::vector<float> xyz;        // FLU sensor frame
++        std::vector<uint16_t> ch, col;
++    };
++
++    struct MapObject
++    {
++        std::string name, kind, shape;
++        FVector center, size;
++        FQuat q;
++        AStaticMeshActor* actor = nullptr;
++    };
++
++    struct Vehicle
++    {
++        std::string name, alias; // alias: robot1, robot2, robot3
++        bool drone = false;
++        APawn* pawn = nullptr;
++        PawnSimApi* sim = nullptr;
++        msr::airlib::MultirotorApiBase* mr = nullptr;
++        Pose start, body;
++        FVector v_world = FVector::ZeroVector, w_body = FVector::ZeroVector, gyro = FVector::ZeroVector, acc = FVector::ZeroVector;
++        FVector imu_p = FVector::ZeroVector;
++
++        // MuJoCo link
++        int fd = -1;
++        int batch = 4;
++        std::vector<double> states; // batch * kStateDoubles
++        uint64_t states_first = 0;  // step of states[0]; 0 = none yet
++        uint32 flags = 0, recoveries = 0;
++        double wait_s = 0; // wall time the game thread waited for this bridge
++
++        // LiDAR
++        bool lidar = false;
++        FVector lidar_p = FVector::ZeroVector;
++        FQuat lidar_q = FQuat::Identity;
++        double range = 60, min_range = 0;
++        double range_noise = 0;
++        int channels = 0, columns = 0, scan_steps = 20;
++        std::vector<FVector> dirs; // column-major: column * channels + channel, FLU sensor frame
++        json lidar_cfg;
++
++        // buffers
++        std::mutex m;
++        Ring<6> imu;
++        Ring<13> pose;
++        std::deque<std::shared_ptr<const ScanRec>> scans;
++        size_t scan_cap = 50;
++        uint64_t scan_seq = 0, scan_evicted = 0;
++        double last_returns = 0;
++
++        // command (forward-left-up / map axes)
++        double cmd[4] = { 0, 0, 0, 0 };
++        bool cmd_world = false, cmd_ever = false, stopped = true, api_on = false, holding = false;
++        FVector hold_p = FVector::ZeroVector;
++        uint64_t cmd_t = 0, cmd_count = 0, timeouts = 0, stop_t = 0, zero_since = 0;
++
++        // noise: every robot and every use has its own generator (HerculesNoise.h)
++        uint32 id = 0; // 1 Husky, 2 Go2, 3 drone
++        hercules_noise::ImuParams imu_noise;
++        hercules_noise::ImuNoise imu_noise_state;
++        hercules_noise::Gauss lidar_gauss;
++        // simple body: other robots' LiDAR (option) and robot distances (always)
++        hercules_bodies::Body shape;
++        FVector shape_c = FVector::ZeroVector; // centre in the body frame, forward-left-up
++        json shape_cfg;
++        std::map<std::string, int> on_robots; // returns of the last scan on each other robot
++        void moveShape() { const FVector p = body.p + body.q.RotateVector(shape_c); shape.pose({ p.X, p.Y, p.Z }, body.q.W, body.q.X, body.q.Y, body.q.Z); }
++        FILE* bias_file = nullptr; // true bias over time, only when the IMU noise of this robot is on
++    };
++}
++
++struct HerculesHub::Impl
++{
++    UWorld* world = nullptr;
++    msr::airlib::ApiProvider* provider = nullptr;
++    json cfg;
++    double period = 0.005;
++    uint64_t period_ns = 5000000, t0 = 0;
++    std::atomic<uint64_t> now{ 0 };
++    uint64_t step = 0;
++    std::vector<std::unique_ptr<Vehicle>> vehicles;
++    FVector origin_cm = FVector::ZeroVector; // Unreal position of the map origin
++    std::vector<MapObject> objects;
++    TMap<const AActor*, int32> object_of;
++    bool has_cylinders = false;
++    AStaticMeshActor* ground = nullptr;
++    double ground_z = 0;
++    int listen_fd = -1;
++    double hold_speed = 0.1, hold_lead = 0.2, stop_gain = 1.0, hold_gain = 0.8; // drone stop: m/s, s, -, 1/s
++    double timeout_s = 0.5, bridge_wait_s = 60, max_rtf = 0;
++    // robot distances, every step
++    struct Pair
++    {
++        Vehicle *a, *b;
++        double centre = 0, gap = 0, min_gap = 1e300, min_centre = 1e300;
++        uint64_t min_gap_t = 0, min_centre_t = 0, overlap_steps = 0, episodes = 0, first_overlap_t = 0, last_overlap_t = 0;
++        bool over = false;
++    };
++    bool bodies = false; // bodies visible to the other robots' LiDARs
++    std::vector<Pair> pairs;
++    uint64_t pairs_t = 0, pairs_t0 = 0;
++    std::mutex pair_m;
++    FILE* dist_file = nullptr;
++    std::atomic<bool> finish{ false }, finished{ false };
++
++    std::string run_dir;
++    // "command_script": [[t_s, vehicle, vx, vy, vz, yaw_rate, world_frame], ...] in setCommand units, t in lockstep seconds. Each line is held (re-sent every
++    // step) until the next line of the same robot; vehicle "" lines end the holding, so the timeout acts. For exactly repeatable runs.
++    struct Scripted { uint64_t t; Vehicle* v; double c[4]; bool world; };
++    std::vector<Scripted> script;
++    std::mutex file_m; // bias files: game thread and flush() from an RPC thread
++    double wall0 = 0, wall_origin = 0;
++    std::atomic<bool> ready{ false };
++    std::atomic<double> rtf{ 0 };
++    double rtf_wall = 0;
++    uint64_t rtf_step = 0;
++    std::atomic<double> unreal_time{ 0 }; // UWorld time at the end of the last step (s)
++    double lidar_s = 0;
++
++    double flush_wall = 0;
++    void updatePairs(uint64_t t)
++    {
++        for (auto& v : vehicles) v->moveShape();
++        std::lock_guard<std::mutex> lk(pair_m);
++        if (pairs_t == 0) pairs_t0 = t;
++        pairs_t = t;
++        for (auto& p : pairs) {
++            p.centre = hercules_bodies::norm(p.a->shape.c - p.b->shape.c);
++            p.gap = p.centre > p.a->shape.radius() + p.b->shape.radius() + 20.0 ? p.centre - p.a->shape.radius() - p.b->shape.radius() : hercules_bodies::gap(p.a->shape, p.b->shape);
++            if (p.gap < p.min_gap) { p.min_gap = p.gap; p.min_gap_t = t; }
++            if (p.centre < p.min_centre) { p.min_centre = p.centre; p.min_centre_t = t; }
++            const bool over = p.gap <= 0;
++            if (over) {
++                if (!p.over) { ++p.episodes; if (p.first_overlap_t == 0) p.first_overlap_t = t; }
++                ++p.overlap_steps; p.last_overlap_t = t;
++            }
++            p.over = over;
++        }
++        if (dist_file && (step - 1) % 20 == 0) {
++            std::lock_guard<std::mutex> lf(file_m);
++            fprintf(dist_file, "%llu", (unsigned long long)t);
++            for (const auto& p : pairs) fprintf(dist_file, ",%.6f,%.6f", p.centre, p.gap);
++            fprintf(dist_file, "\n");
++        }
++    }
++    json distances(bool final_)
++    {
++        std::lock_guard<std::mutex> lk(pair_m);
++        json j;
++        j["t_ns"] = pairs_t; j["from_t_ns"] = pairs_t0; j["final"] = final_; j["bodies_in_lidar"] = bodies;
++        j["units"] = "m, s; gap = distance of the closest surface points of the two body shapes, 0 = touching or overlapping; computed every 5 ms step";
++        for (const auto& p : pairs) {
++            json o = { { "a", p.a->name }, { "b", p.b->name }, { "centre_distance_m", p.centre }, { "gap_m", p.gap }, { "overlapping", p.over }, { "min_gap_m", p.min_gap }, { "min_gap_t_ns", p.min_gap_t },
++                       { "min_centre_distance_m", p.min_centre }, { "min_centre_distance_t_ns", p.min_centre_t }, { "overlap_time_s", double(p.overlap_steps) * period }, { "overlap_steps", p.overlap_steps },
++                       { "overlap_episodes", p.episodes }, { "first_overlap_t_ns", p.first_overlap_t }, { "last_overlap_t_ns", p.last_overlap_t } };
++            j["pairs"].push_back(o);
++        }
++        return j;
++    }
++    void writeDistances(bool final_)
++    {
++        if (run_dir.empty() || pairs_t == 0) return;
++        const std::string f = run_dir + "/robot_distances.json", tmp = f + ".tmp", s = distances(final_).dump(1);
++        if (FILE* o = fopen(tmp.c_str(), "w")) { fwrite(s.data(), 1, s.size(), o); fclose(o); rename(tmp.c_str(), f.c_str()); }
++    }
++
++    void flush(bool final_ = false)
++    {
++        writeDistances(final_);
++        std::lock_guard<std::mutex> lk(file_m);
++        if (dist_file) fflush(dist_file);
++        for (auto& v : vehicles) if (v->bias_file) fflush(v->bias_file);
++        flush_wall = FPlatformTime::Seconds();
++    }
++
++    void runScript(uint64_t t)
++    {
++        for (auto& v : vehicles) {
++            const Scripted* cur = nullptr;
++            for (const auto& s : script) if (s.t <= t && (s.v == v.get() || !s.v)) cur = &s;
++            if (!cur || !cur->v) continue;
++            std::lock_guard<std::mutex> lk(v->m);
++            for (int i = 0; i < 4; ++i) v->cmd[i] = i == 0 ? cur->c[0] : -cur->c[i];
++            v->cmd_world = cur->world; v->cmd_ever = true; v->cmd_t = t; ++v->cmd_count;
++        }
++    }
++
++    // ---- frames: map (right-handed z up, m) <-> Unreal (left-handed, cm)
++    FVector toUe(const FVector& p) const { return origin_cm + FVector(100 * p.X, -100 * p.Y, 100 * p.Z); }
++    FVector fromUe(const FVector& u) const { const FVector d = u - origin_cm; return FVector(d.X / 100, -d.Y / 100, d.Z / 100); }
++    static FQuat mirror(const FQuat& q) { return FQuat(-q.X, q.Y, -q.Z, q.W); } // its own inverse
++
++    Vehicle& get(const std::string& name)
++    {
++        for (auto& v : vehicles)
++            if (v->name == name || v->alias == name) return *v;
++        throw std::invalid_argument("unknown vehicle '" + name + "'");
++    }
++
++    // ---------------------------------------------------------------------------------------------- map
++    AStaticMeshActor* spawn(const std::string& shape, const FVector& c, const FVector& size, const FQuat& q)
++    {
++        UStaticMesh* mesh = LoadObject<UStaticMesh>(nullptr, shape == "cylinder" ? TEXT("/Engine/BasicShapes/Cylinder.Cylinder") : TEXT("/Engine/BasicShapes/Cube.Cube"));
++        if (!mesh) die(5, TEXT("cannot load /Engine/BasicShapes meshes"));
++        // Both meshes are 100 cm in every axis. The cylinder mesh is a 32-sided prism inside the true cylinder; it is widened until it encloses the
++        // true cylinder (radius +0.48 %), and castRay() replaces a hit on it by the exact cylinder surface.
++        const double wide = shape == "cylinder" ? 1.0 / std::cos(PI / 32) + 1e-6 : 1.0;
++        const FTransform tf(mirror(q), toUe(c), size * FVector(wide, wide, 1));
++        FActorSpawnParameters sp;
++        sp.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
++        AStaticMeshActor* a = world->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), tf, sp);
++        if (!a) die(5, TEXT("SpawnActor failed for a map object"));
++        a->SetMobility(EComponentMobility::Movable);
++        UStaticMeshComponent* smc = a->GetStaticMeshComponent();
++        smc->SetStaticMesh(mesh);
++        smc->SetCollisionProfileName(TEXT("BlockAll"));
++        smc->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
++        smc->SetSimulatePhysics(false);
++        a->SetActorTransform(tf, false, nullptr, ETeleportType::TeleportPhysics);
++        smc->RecreatePhysicsState();
++        return a;
++    }
++
++    void loadMap()
++    {
++        const json& m = cfg["map"];
++        if (cfg.value("keep_level", false)) {
++            const auto o = cfg["origin_ue_cm"];
++            origin_cm = FVector(o[0].get<double>(), o[1].get<double>(), o[2].get<double>());
++            UE_LOG(LogHerculesHub, Log, TEXT("keep_level: level geometry kept, map origin at Unreal %s"), *origin_cm.ToString());
++            return;
++        }
++        int removed = 0;
++        for (TActorIterator<AStaticMeshActor> it(world); it; ++it) {
++            it->SetActorEnableCollision(false);
++            it->Destroy();
++            ++removed;
++        }
++        double lo[2] = { -100, -100 }, hi[2] = { 100, 100 };
++        if (m.contains("bounds")) {
++            for (int i = 0; i < 2; ++i) { lo[i] = m["bounds"][i].get<double>(); hi[i] = m["bounds"][i + 2].get<double>(); }
++        }
++        if (m.contains("ground")) ground_z = m["ground"].value("z", 0.0);
++        const double margin = cfg.value("ground_margin_m", 100.0), thick = 10;
++        ground = spawn("box", FVector((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, ground_z - thick / 2),
++                       FVector(hi[0] - lo[0] + 2 * margin, hi[1] - lo[1] + 2 * margin, thick), FQuat::Identity);
++        object_of.Add(ground, -2);
++        if (m.contains("boxes")) {
++            for (const auto& b : m["boxes"]) {
++                MapObject o;
++                o.name = b.value("name", std::string("object") + std::to_string(objects.size()));
++                o.kind = b.value("kind", std::string());
++                o.shape = b.value("shape", std::string("box"));
++                if (o.shape != "box" && o.shape != "cylinder") die(5, FString::Printf(TEXT("map object %s: unknown shape"), UTF8_TO_TCHAR(o.name.c_str())));
++                for (int i = 0; i < 3; ++i) { o.center[i] = b["center"][i].get<double>(); o.size[i] = b["size"][i].get<double>(); }
++                if (o.size.GetMin() <= 0 || (o.shape == "cylinder" && std::abs(o.size.X - o.size.Y) > 1e-9)) die(5, FString::Printf(TEXT("map object %s: bad size"), UTF8_TO_TCHAR(o.name.c_str())));
++                o.q = yprDeg(b.value("yaw_deg", 0.0), b.value("pitch_deg", 0.0), b.value("roll_deg", 0.0));
++                o.actor = spawn(o.shape, o.center, o.size, o.q);
++                has_cylinders |= o.shape == "cylinder";
++                object_of.Add(o.actor, objects.size());
++                objects.push_back(o);
++            }
++        }
++        UE_LOG(LogHerculesHub, Log, TEXT("map: %d level meshes removed, ground at z=%.3f, %d objects spawned, map origin = Unreal origin"), removed, ground_z, (int)objects.size());
++    }
++
++    // Range (m) along a unit direction from o, -1 = miss; object index as in object_of (-1 = other)
++    float castRay(const FVector& o, const FVector& dir, double range, const FCollisionQueryParams& qp, int32* index = nullptr) const
++    {
++        const FVector o_ue = toUe(o), e = o_ue + FVector(dir.X, -dir.Y, dir.Z) * (range * 100);
++        FHitResult hit;
++        double best = -1;
++        int32 best_i = -1;
++        bool h = world->LineTraceSingleByChannel(hit, o_ue, e, ECC_Visibility, qp);
++        if (h && !has_cylinders) {
++            best = hit.Distance / 100;
++            if (index) { const int32* k = object_of.Find(hit.GetActor()); best_i = k ? *k : -1; }
++        }
++        else if (h) {
++            FCollisionQueryParams q2(qp);
++            for (int guard = 0; h && guard < 64; ++guard) {
++                const int32* k = object_of.Find(hit.GetActor());
++                const double d = hit.Distance / 100;
++                if (best >= 0 && d >= best) break;
++                if (!k || *k < 0 || objects[*k].shape != "cylinder") { best = d; best_i = k ? *k : -1; break; }
++                const double x = exactCylinder(objects[*k], o, dir);
++                if (x >= 0 && x <= range && (best < 0 || x < best)) { best = x; best_i = *k; }
++                q2.AddIgnoredActor(hit.GetActor()); // look behind the enclosing prism
++                h = world->LineTraceSingleByChannel(hit, o_ue, e, ECC_Visibility, q2);
++            }
++        }
++        if (index) *index = best_i;
++        return float(best);
++    }
++    static double exactCylinder(const MapObject& c, const FVector& o, const FVector& dir)
++    {
++        const FVector p = c.q.UnrotateVector(o - c.center), d = c.q.UnrotateVector(dir);
++        const double r = c.size.X / 2, h = c.size.Z / 2, a = d.X * d.X + d.Y * d.Y, b = p.X * d.X + p.Y * d.Y, cc = p.X * p.X + p.Y * p.Y - r * r;
++        double lo = -1e30, hi = 1e30;
++        if (a > 1e-18) {
++            const double q = b * b - a * cc;
++            if (q < 0) return -1;
++            lo = (-b - std::sqrt(q)) / a; hi = (-b + std::sqrt(q)) / a;
++        }
++        else if (cc > 0) return -1;
++        if (std::abs(d.Z) > 1e-12) {
++            const double z1 = (-h - p.Z) / d.Z, z2 = (h - p.Z) / d.Z;
++            lo = std::max(lo, std::min(z1, z2)); hi = std::min(hi, std::max(z1, z2));
++        }
++        else if (std::abs(p.Z) > h) return -1;
++        return lo <= hi && lo >= 0 ? lo : -1;
++    }
++
++    // ---------------------------------------------------------------------------------------------- sockets
++    static void sendAll(int fd, const void* p, size_t n, const std::string& who)
++    {
++        const char* c = static_cast<const char*>(p);
++        while (n > 0) {
++            const ssize_t k = ::send(fd, c, n, MSG_NOSIGNAL);
++            if (k <= 0) die(3, FString::Printf(TEXT("MuJoCo bridge of %s is gone (send)"), UTF8_TO_TCHAR(who.c_str())));
++            c += k; n -= k;
++        }
++    }
++    void recvAll(int fd, void* p, size_t n, const std::string& who)
++    {
++        char* c = static_cast<char*>(p);
++        const double t_start = FPlatformTime::Seconds();
++        while (n > 0) {
++            pollfd pf{ fd, POLLIN, 0 };
++            const int r = ::poll(&pf, 1, 1000);
++            if (r == 0) {
++                if (FPlatformTime::Seconds() - t_start > bridge_wait_s)
++                    die(3, FString::Printf(TEXT("MuJoCo bridge of %s sent nothing for %.0f s"), UTF8_TO_TCHAR(who.c_str()), bridge_wait_s));
++                continue;
++            }
++            const ssize_t k = ::recv(fd, c, n, 0);
++            if (k <= 0) die(3, FString::Printf(TEXT("MuJoCo bridge of %s is gone (recv)"), UTF8_TO_TCHAR(who.c_str())));
++            c += k; n -= k;
++        }
++    }
++    void openListener()
++    {
++        const int port = cfg.value("bridge_port", 12400);
++        listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
++        int one = 1;
++        ::setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
++        sockaddr_in a{};
++        a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++        if (::bind(listen_fd, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || ::listen(listen_fd, 4) != 0)
++            die(4, FString::Printf(TEXT("cannot listen on 127.0.0.1:%d"), port));
++        UE_LOG(LogHerculesHub, Log, TEXT("waiting for the MuJoCo bridges on 127.0.0.1:%d"), port);
++    }
++    void acceptBridges()
++    {
++        int need = 0;
++        for (auto& v : vehicles) need += (!v->drone && v->fd < 0);
++        const double t_start = FPlatformTime::Seconds();
++        while (need > 0) {
++            pollfd pf{ listen_fd, POLLIN, 0 };
++            if (::poll(&pf, 1, 1000) == 0) {
++                if (FPlatformTime::Seconds() - t_start > bridge_wait_s) die(4, TEXT("a MuJoCo bridge did not connect in time"));
++                continue;
++            }
++            const int fd = ::accept(listen_fd, nullptr, nullptr);
++            int one = 1;
++            ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
++            HelloMsg h{};
++            recvAll(fd, &h, sizeof h, "?");
++            h.vehicle[31] = 0;
++            Vehicle* v = nullptr;
++            for (auto& x : vehicles) if (!x->drone && x->fd < 0 && x->name == h.vehicle) v = x.get();
++            if (h.magic != kHello || !v || h.batch < 1 || h.batch > 100) die(4, TEXT("bad HELLO from a MuJoCo bridge"));
++            v->fd = fd;
++            v->batch = h.batch;
++            v->states.assign(v->batch * kStateDoubles, 0.0);
++            v->body.p = FVector(h.pose[0], h.pose[1], h.pose[2]);
++            v->body.q = FQuat(h.pose[4], h.pose[5], h.pose[6], h.pose[3]);
++            request(*v, 0);
++            --need;
++            UE_LOG(LogHerculesHub, Log, TEXT("MuJoCo bridge of %s connected (batch %d)"), UTF8_TO_TCHAR(h.vehicle), v->batch);
++        }
++    }
++    // Command for batch b, i.e. steps b*batch+1 .. (b+1)*batch. Sent one batch ahead so Unreal does not wait for MuJoCo.
++    void request(Vehicle& v, uint64_t b)
++    {
++        RequestMsg r{};
++        r.magic = kRequest; r.batch = b;
++        const uint64_t t_start = t0 + b * v.batch * period_ns; // state before the first step of the batch
++        {
++            std::lock_guard<std::mutex> lk(v.m);
++            r.stop = commandExpired(v, t_start);
++            if (!r.stop) { r.cmd[0] = v.cmd[0]; r.cmd[1] = v.cmd[1]; r.cmd[2] = v.cmd[3]; }
++        }
++        sendAll(v.fd, &r, sizeof r, v.name);
++    }
++    // caller holds v.m. True = no valid command at time t
++    bool commandExpired(Vehicle& v, uint64_t t)
++    {
++        const bool expired = !v.cmd_ever || (t > v.cmd_t && double(t - v.cmd_t) * 1e-9 >= timeout_s);
++        if (expired && !v.stopped) { ++v.timeouts; v.stop_t = t; }
++        v.stopped = expired;
++        return expired;
++    }
++
++    void receive(Vehicle& v)
++    {
++        const double w = FPlatformTime::Seconds();
++        StatesHeader h{};
++        recvAll(v.fd, &h, sizeof h, v.name);
++        if (h.magic != kStates || int(h.n) != v.batch || h.first_step != step)
++            die(3, FString::Printf(TEXT("bridge of %s: states for step %llu, expected %llu"), UTF8_TO_TCHAR(v.name.c_str()), (unsigned long long)h.first_step, (unsigned long long)step));
++        recvAll(v.fd, v.states.data(), v.states.size() * sizeof(double), v.name);
++        v.states_first = h.first_step;
++        {
++            std::lock_guard<std::mutex> lk(v.m);
++            v.flags = h.flags; v.recoveries = h.recoveries;
++        }
++        v.wait_s += FPlatformTime::Seconds() - w;
++        request(v, h.first_step / v.batch + 1);
++    }
++
++    // ---------------------------------------------------------------------------------------------- per step
++    void applyMujoco(Vehicle& v)
++    {
++        if (v.states_first == 0 || step >= v.states_first + v.batch) receive(v);
++        const double* s = v.states.data() + (step - v.states_first) * kStateDoubles;
++        v.body.p = FVector(s[0], s[1], s[2]);
++        v.body.q = FQuat(s[4], s[5], s[6], s[3]);
++        v.v_world = FVector(s[7], s[8], s[9]);
++        v.w_body = FVector(s[10], s[11], s[12]);
++        v.gyro = FVector(s[13], s[14], s[15]);
++        v.acc = FVector(s[16], s[17], s[18]);
++        v.pawn->SetActorLocationAndRotation(toUe(v.body.p), mirror(v.body.q), false, nullptr, ETeleportType::TeleportPhysics);
++    }
++
++    void driveDrone(Vehicle& v)
++    {
++        double c[4];
++        bool world_frame, expired;
++        {
++            std::lock_guard<std::mutex> lk(v.m);
++            if (!v.cmd_ever) return;
++            expired = commandExpired(v, now.load());
++            for (int i = 0; i < 4; ++i) c[i] = expired ? 0.0 : v.cmd[i];
++            world_frame = v.cmd_world;
++        }
++        if (!v.api_on) { v.mr->enableApiControl(true); v.mr->armDisarm(true); v.api_on = true; }
++        const bool zero = c[0] == 0 && c[1] == 0 && c[2] == 0 && c[3] == 0;
++        if (!zero) { v.zero_since = 0; v.holding = false; }
++        else if (v.zero_since == 0) v.zero_since = now.load();
++        // Stop: simple_flight's velocity loop alone lets the last dm/s decay over ~3 s and its position mode rings, so the hub closes a loop
++        // around the velocity setpoint: oppose the remaining speed, and hold the place where the drone got slow.
++        if (zero) {
++            const FVector& vel = v.v_world;
++            if (!v.holding && (vel.Size() < hold_speed || double(now.load() - v.zero_since) * 1e-9 >= 1.5)) { v.holding = true; v.hold_p = v.body.p + vel * hold_lead; }
++            FVector u = vel * -stop_gain;
++            if (v.holding) u += (v.hold_p - v.body.p) * hold_gain;
++            v.mr->herculesVelocity(u.X, -u.Y, -u.Z, 0);
++            return;
++        }
++        double vx = c[0], vy = c[1];
++        if (!world_frame) {
++            const FVector f = v.body.q.RotateVector(FVector::ForwardVector);
++            const double yaw = std::atan2(f.Y, f.X);
++            vx = c[0] * std::cos(yaw) - c[1] * std::sin(yaw);
++            vy = c[0] * std::sin(yaw) + c[1] * std::cos(yaw);
++        }
++        v.mr->herculesVelocity(vx, -vy, -c[2], -c[3] * 180.0 / PI);
++    }
++
++    void readDrone(Vehicle& v)
++    {
++        const auto& k = *v.sim->getGroundTruthKinematics();
++        const FTransform tf = v.sim->getNedTransform().fromLocalNed(k.pose);
++        const FQuat q0 = v.body.q;
++        const FVector v0 = v.v_world;
++        v.body.p = fromUe(tf.GetLocation());
++        v.body.q = mirror(tf.GetRotation());
++        v.body.q.Normalize();
++        v.v_world = FVector(k.twist.linear.x(), -k.twist.linear.y(), -k.twist.linear.z());
++        v.w_body = FVector(k.twist.angular.x(), -k.twist.angular.y(), -k.twist.angular.z());
++        // IMU = mean over the 5 ms step that ends at the stamp, from the motion the physics step really made (same definition as Husky/Go2)
++        const auto g = v.sim->getGroundTruthEnvironment()->getState().gravity;
++        const FVector gw(g.x(), -g.y(), -g.z());
++        FQuat dq = q0.Inverse() * v.body.q, qm = v.body.q;
++        FVector a = v.v_world;
++        if (step > 1) {
++            if (dq.W < 0) dq = dq * -1.0;
++            const double n = std::sqrt(dq.X * dq.X + dq.Y * dq.Y + dq.Z * dq.Z);
++            v.gyro = FVector(dq.X, dq.Y, dq.Z) * ((n > 1e-12 ? 2 * std::atan2(n, dq.W) / n : 2.0) / period);
++            qm = FQuat::Slerp(q0, v.body.q, 0.5);
++            a = (v.v_world - v0) / period;
++        }
++        else { v.gyro = v.w_body; a = FVector::ZeroVector; }
++        v.acc = qm.UnrotateVector(a - gw);
++    }
++
++    void record(Vehicle& v, uint64_t t)
++    {
++        std::array<double, 6> x{ { v.gyro.X, -v.gyro.Y, -v.gyro.Z, v.acc.X, -v.acc.Y, -v.acc.Z } }; // forward-right-down
++        if (v.imu_noise.enabled) {
++            if (v.bias_file && (step - 1) % 20 == 0) { // the bias inside the sample of this stamp, 10 Hz
++                std::lock_guard<std::mutex> lk(file_m);
++                const auto& c = v.imu_noise_state.bias();
++                fprintf(v.bias_file, "%llu,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n", (unsigned long long)t, c[0], c[1], c[2], c[3], c[4], c[5]);
++            }
++            v.imu_noise_state.apply(x, period);
++        }
++        const FQuat& q = v.body.q;
++        std::lock_guard<std::mutex> lk(v.m);
++        v.imu.push(t, x);
++        v.pose.push(t, { v.body.p.X, -v.body.p.Y, -v.body.p.Z, q.W, q.X, -q.Y, -q.Z, v.v_world.X, -v.v_world.Y, -v.v_world.Z, v.w_body.X, -v.w_body.Y, -v.w_body.Z });
++    }
++
++    void scan(Vehicle& v, uint64_t t)
++    {
++        const double w0 = FPlatformTime::Seconds();
++        const FQuat q = v.body.q * v.lidar_q;
++        const FVector o = v.body.p + v.body.q.RotateVector(v.lidar_p);
++        FCollisionQueryParams qp(SCENE_QUERY_STAT(HerculesLidar), true); // complex = the render triangles
++        qp.AddIgnoredActor(v.pawn);                                      // no self-hits
++        TArray<AActor*> attached;
++        v.pawn->GetAttachedActors(attached, true, true);
++        qp.AddIgnoredActors(attached);
++        std::vector<const Vehicle*> others;
++        std::vector<std::atomic<int>> hits(vehicles.size());
++        if (bodies)
++            for (auto& u : vehicles) {
++                if (u.get() == &v) continue;
++                others.push_back(u.get());
++                if (!u->drone) continue;
++                qp.AddIgnoredActor(u->pawn); // the drone's mesh is replaced by its body shape
++                TArray<AActor*> more;
++                u->pawn->GetAttachedActors(more, true, true);
++                qp.AddIgnoredActors(more);
++            }
++        const int n = v.dirs.size(), chunk = 256;
++        std::vector<float> r(n);
++        ParallelFor((n + chunk - 1) / chunk, [&](int32 c) {
++            for (int i = c * chunk; i < std::min(n, (c + 1) * chunk); ++i) {
++                const FVector d = q.RotateVector(v.dirs[i]);
++                r[i] = castRay(o, d, v.range, qp);
++                int who = -1;
++                for (size_t k = 0; k < others.size(); ++k) {
++                    const double x = hercules_bodies::rayHit(others[k]->shape, { o.X, o.Y, o.Z }, { d.X, d.Y, d.Z });
++                    if (x > 0 && x <= v.range && (r[i] < 0 || x < r[i])) { r[i] = float(x); who = int(k); }
++                }
++                if (who >= 0) ++hits[who];
++            }
++        });
++        auto s = std::make_shared<ScanRec>();
++        s->t = t; s->body = v.body;
++        s->xyz.reserve(3 * n); s->ch.reserve(n); s->col.reserve(n);
++        for (int i = 0; i < n; ++i) {
++            double d = r[i];
++            if (d < 0 || d < v.min_range) continue;
++            if (v.range_noise > 0) d += v.range_noise * v.lidar_gauss();
++            const FVector p = v.dirs[i] * d;
++            s->xyz.push_back(p.X); s->xyz.push_back(-p.Y); s->xyz.push_back(-p.Z); // sensor frame, forward-right-down
++            s->ch.push_back(i % v.channels); s->col.push_back(i / v.channels);
++        }
++        lidar_s += FPlatformTime::Seconds() - w0;
++        std::lock_guard<std::mutex> lk(v.m);
++        s->seq = v.scan_seq++;
++        for (size_t k = 0; k < others.size(); ++k) v.on_robots[others[k]->name] = hits[k];
++        v.last_returns = double(s->ch.size());
++        v.scans.push_back(s);
++        while (v.scans.size() > v.scan_cap) { v.scans.pop_front(); ++v.scan_evicted; }
++    }
++};
++
++// -------------------------------------------------------------------------------------------------- construction
++HerculesHub::HerculesHub() : d_(new Impl) {}
++
++bool HerculesHub::requested()
++{
++    FString path;
++    return FParse::Value(FCommandLine::Get(), TEXT("HerculesHub="), path);
++}
++
++std::unique_ptr<HerculesHub> HerculesHub::create(UWorld* world, msr::airlib::ApiProvider* provider, double period_s)
++{
++    FString path, text;
++    FParse::Value(FCommandLine::Get(), TEXT("HerculesHub="), path);
++    if (!FFileHelper::LoadFileToString(text, *path)) die(5, TEXT("cannot read the hub config ") + path);
++    std::unique_ptr<HerculesHub> hub(new HerculesHub);
++    Impl& d = *hub->d_;
++    try {
++        d.cfg = json::parse(TCHAR_TO_UTF8(*text));
++        d.world = world; d.provider = provider;
++        d.period = period_s; d.period_ns = std::llround(period_s * 1e9);
++        d.t0 = msr::airlib::ClockFactory::get()->nowNanos();
++        d.now = d.t0;
++        d.timeout_s = d.cfg.value("command_timeout_s", 0.5);
++        d.bridge_wait_s = d.cfg.value("bridge_timeout_s", 60.0);
++        d.max_rtf = d.cfg.value("max_rtf", 0.0);
++        d.hold_speed = d.cfg.value("drone_hold_speed", d.hold_speed); d.hold_lead = d.cfg.value("drone_hold_lead_s", d.hold_lead);
++        d.stop_gain = d.cfg.value("drone_stop_gain", d.stop_gain); d.hold_gain = d.cfg.value("drone_hold_gain", d.hold_gain);
++        d.run_dir = d.cfg.value("run_dir", std::string());
++        d.loadMap();
++        const uint64_t seed = d.cfg.value("seed", 0);
++        const double sample_buffer_s = d.cfg.value("sample_buffer_s", 60.0), scan_buffer_s = d.cfg.value("scan_buffer_s", 5.0);
++        for (const auto& c : d.cfg["vehicles"]) {
++            auto v = std::make_unique<Vehicle>();
++            v->name = c["name"].get<std::string>();
++            v->alias = c.value("alias", std::string());
++            v->drone = c["kind"] == "drone";
++            v->sim = static_cast<PawnSimApi*>(provider->getVehicleSimApi(v->name));
++            if (!v->sim) die(5, FString::Printf(TEXT("vehicle %s is not in settings.json"), UTF8_TO_TCHAR(v->name.c_str())));
++            v->pawn = v->sim->getPawn();
++            const auto s = c["start"]; // x y z yaw_deg
++            v->start.p = FVector(s[0].get<double>(), s[1].get<double>(), s[2].get<double>());
++            v->start.q = yprDeg(s[3].get<double>(), 0, 0);
++            v->body = v->start;
++            const auto ip = c["imu_offset"];
++            v->imu_p = FVector(ip[0].get<double>(), ip[1].get<double>(), ip[2].get<double>());
++            {
++                const auto& b = c["body"];
++                v->shape_cfg = b;
++                v->shape.cylinder = b["shape"] == "cylinder";
++                v->shape.half = { b["size"][0].get<double>() / 2, b["size"][1].get<double>() / 2, b["size"][2].get<double>() / 2 };
++                v->shape_c = FVector(b["centre"][0].get<double>(), b["centre"][1].get<double>(), b["centre"][2].get<double>());
++            }
++            v->id = c["kind"] == "husky" ? 1 : c["kind"] == "go2" ? 2 : 3;
++            if (c.contains("imu_noise")) {
++                const auto& n = c["imu_noise"];
++                auto& p = v->imu_noise;
++                p.enabled = n.value("enabled", false);
++                p.gyro_density = n.value("gyro_density", 0.0); p.acc_density = n.value("acc_density", 0.0);
++                p.gyro_bias_walk = n.value("gyro_bias_walk", 0.0); p.acc_bias_walk = n.value("acc_bias_walk", 0.0);
++                p.gyro_bias_std = n.value("gyro_bias_std", 0.0); p.acc_bias_std = n.value("acc_bias_std", 0.0);
++                if (n.contains("gyro_bias")) for (int i = 0; i < 3; ++i) p.gyro_bias[i] = n["gyro_bias"][i].get<double>();
++                if (n.contains("acc_bias")) for (int i = 0; i < 3; ++i) p.acc_bias[i] = n["acc_bias"][i].get<double>();
++            }
++            v->imu_noise_state.init(v->imu_noise, seed, v->id);
++            v->lidar_gauss.seed(seed, v->id, hercules_noise::kLidarRange);
++            if (v->imu_noise.enabled && !d.run_dir.empty()) {
++                const std::string f = d.run_dir + "/imu_true_bias_" + v->name + ".csv";
++                v->bias_file = fopen(f.c_str(), "w");
++                if (!v->bias_file) die(5, FString::Printf(TEXT("cannot write %s"), UTF8_TO_TCHAR(f.c_str())));
++                fprintf(v->bias_file, "t_ns,gyro_x,gyro_y,gyro_z,acc_x,acc_y,acc_z\n");
++            }
++            v->imu.period = v->pose.period = d.period_ns;
++            v->imu.cap = v->pose.cap = size_t(std::lround(sample_buffer_s / d.period));
++            if (v->drone) {
++                v->mr = static_cast<msr::airlib::MultirotorApiBase*>(provider->getVehicleApi(v->name));
++                v->sim->setPose(v->sim->getNedTransform().toLocalNed(FTransform(Impl::mirror(v->start.q), d.toUe(v->start.p))), true);
++            }
++            if (c.contains("lidar") && c["lidar"].value("enabled", true)) {
++                const auto& l = c["lidar"];
++                v->lidar = true; v->lidar_cfg = l;
++                v->channels = l["channels"].get<int>(); v->columns = l["columns"].get<int>();
++                v->range = l["range_m"].get<double>(); v->min_range = l.value("min_range_m", 0.0);
++                v->range_noise = l.value("range_noise_m", 0.0);
++                v->scan_steps = int(std::lround(1.0 / (l["rate_hz"].get<double>() * d.period)));
++                const auto mt = l["mount"]; // x y z roll pitch yaw (m, deg), body forward-left-up
++                v->lidar_p = FVector(mt[0].get<double>(), mt[1].get<double>(), mt[2].get<double>());
++                v->lidar_q = yprDeg(mt[5].get<double>(), mt[4].get<double>(), mt[3].get<double>());
++                v->scan_cap = size_t(std::max(1L, std::lround(scan_buffer_s / (v->scan_steps * d.period))));
++                const double lo = l["elev_min_deg"].get<double>(), hi = l["elev_max_deg"].get<double>();
++                v->dirs.reserve(size_t(v->channels) * v->columns);
++                for (int i = 0; i < v->columns; ++i)
++                    for (int j = 0; j < v->channels; ++j) {
++                        const double az = 2 * PI * i / v->columns - PI;
++                        const double el = (v->channels > 1 ? lo + (hi - lo) * j / (v->channels - 1) : lo) * PI / 180;
++                        v->dirs.emplace_back(std::cos(el) * std::cos(az), std::cos(el) * std::sin(az), std::sin(el));
++                    }
++            }
++            d.vehicles.push_back(std::move(v));
++        }
++        d.bodies = d.cfg.value("robot_bodies_in_lidar", false);
++        std::vector<Vehicle*> by_id;
++        for (auto& v : d.vehicles) by_id.push_back(v.get());
++        std::sort(by_id.begin(), by_id.end(), [](Vehicle* a, Vehicle* b) { return a->id < b->id; });
++        for (size_t i = 0; i < by_id.size(); ++i) for (size_t k = i + 1; k < by_id.size(); ++k) { d.pairs.emplace_back(); d.pairs.back().a = by_id[i]; d.pairs.back().b = by_id[k]; }
++        if (!d.run_dir.empty()) {
++            d.dist_file = fopen((d.run_dir + "/robot_distances.csv").c_str(), "w");
++            if (!d.dist_file) die(5, TEXT("cannot write robot_distances.csv"));
++            fprintf(d.dist_file, "t_ns");
++            for (const auto& p : d.pairs) fprintf(d.dist_file, ",%s_%s_centre_m,%s_%s_gap_m", p.a->name.c_str(), p.b->name.c_str(), p.a->name.c_str(), p.b->name.c_str());
++            fprintf(d.dist_file, "\n");
++        }
++        Impl* dp = &d;
++        g_before_exit = [dp]() { dp->flush(true); };
++        if (d.cfg.contains("command_script"))
++            for (const auto& c : d.cfg["command_script"]) {
++                Impl::Scripted s{};
++                s.t = uint64_t(std::llround(c[0].get<double>() * 1e9));
++                const std::string n = c[1].get<std::string>();
++                if (!n.empty()) { s.v = &d.get(n); for (int i = 0; i < 4; ++i) s.c[i] = c[2 + i].get<double>(); s.world = c[6].get<bool>(); }
++                d.script.push_back(s);
++            }
++        d.openListener();
++    }
++    catch (const std::exception& e) {
++        die(5, FString::Printf(TEXT("hub config error: %s"), UTF8_TO_TCHAR(e.what())));
++    }
++    msr::airlib::HerculesHubApi::instance() = hub.get();
++    return hub;
++}
++
++HerculesHub::~HerculesHub()
++{
++    msr::airlib::HerculesHubApi::instance() = nullptr;
++    g_before_exit = nullptr;
++    if (d_->dist_file) fclose(d_->dist_file);
++    for (auto& v : d_->vehicles) { if (v->fd >= 0) ::close(v->fd); if (v->bias_file) fclose(v->bias_file); }
++    if (d_->listen_fd >= 0) ::close(d_->listen_fd);
++}
++
++// -------------------------------------------------------------------------------------------------- game thread
++void HerculesHub::preStep()
++{
++    Impl& d = *d_;
++    if (d.step == 0) d.acceptBridges();
++    if (!d.script.empty()) d.runScript(d.now);
++    ++d.step;
++    for (auto& v : d.vehicles) {
++        if (v->drone) d.driveDrone(*v);
++        else d.applyMujoco(*v);
++    }
++}
++
++void HerculesHub::postStep()
++{
++    Impl& d = *d_;
++    const uint64_t t = msr::airlib::ClockFactory::get()->nowNanos();
++    if (t != d.t0 + d.step * d.period_ns)
++        die(6, FString::Printf(TEXT("clock is not in lockstep: %llu ns at step %llu"), (unsigned long long)t, (unsigned long long)d.step));
++    for (auto& v : d.vehicles) if (v->drone) d.readDrone(*v);
++    for (auto& v : d.vehicles) d.record(*v, t);
++    d.updatePairs(t); // before the scans: they use the same body poses
++    for (auto& v : d.vehicles) if (v->lidar && d.step % v->scan_steps == 0) d.scan(*v, t);
++    d.unreal_time = d.world->GetTimeSeconds();
++    if (d.step == 1 || FPlatformTime::Seconds() - d.flush_wall > 0.5) d.flush(); // so that a kill loses at most this
++    if (d.finish) { // herculesFinish(): the run ends with this step; data can still be read until the process is stopped
++        d.now = t; d.flush(true); d.finished = true;
++        UE_LOG(LogHerculesHub, Log, TEXT("finished at %llu ns"), (unsigned long long)t);
++        while (true) FPlatformProcess::Sleep(0.05f);
++    }
++    d.now = t; // published last: every sample stamped <= now is already in the buffers
++    const double w = FPlatformTime::Seconds();
++    if (!d.ready) { d.ready = true; d.wall0 = w; d.wall_origin = w; d.rtf_wall = w; d.rtf_step = d.step; }
++    if (w - d.rtf_wall >= 2.0) {
++        d.rtf = double(d.step - d.rtf_step) * d.period / (w - d.rtf_wall);
++        d.rtf_wall = w; d.rtf_step = d.step;
++    }
++    if (d.max_rtf > 0) {
++        d.wall0 += d.period / d.max_rtf; // wall time at which this step may end
++        const double ahead = d.wall0 - w;
++        if (ahead > 0.0005) FPlatformProcess::Sleep(ahead);
++        else if (ahead < -0.1) d.wall0 = w - 0.1; // too slow: forget the debt, never run faster than max_rtf for long
++    }
++}
++
++// -------------------------------------------------------------------------------------------------- RPC threads
++uint64_t HerculesHub::nowNs() const { return d_->now.load(); }
++
++HerculesSamples HerculesHub::getImuSince(const std::string& vehicle, uint64_t t_ns)
++{
++    Vehicle& v = d_->get(vehicle);
++    std::lock_guard<std::mutex> lk(v.m);
++    HerculesSamples s = v.imu.since(t_ns);
++    s.now = d_->now;
++    return s;
++}
++HerculesSamples HerculesHub::getPoseSince(const std::string& vehicle, uint64_t t_ns)
++{
++    Vehicle& v = d_->get(vehicle);
++    std::lock_guard<std::mutex> lk(v.m);
++    HerculesSamples s = v.pose.since(t_ns);
++    s.now = d_->now;
++    return s;
++}
++HerculesScans HerculesHub::getLidarSince(const std::string& vehicle, uint64_t t_ns)
++{
++    Vehicle& v = d_->get(vehicle);
++    HerculesScans out;
++    std::vector<std::shared_ptr<const ScanRec>> take;
++    {
++        std::lock_guard<std::mutex> lk(v.m);
++        out.now = d_->now;
++        if (!v.scans.empty() && v.scans.front()->t > t_ns)
++            out.dropped = Ring<1>::droppedBefore(v.scans.front()->t, t_ns, uint64_t(v.scan_steps) * d_->period_ns, v.scan_evicted);
++        for (const auto& s : v.scans) if (s->t > t_ns) take.push_back(s);
++    }
++    out.count = take.size();
++    if (!take.empty()) out.first_seq = take.front()->seq;
++    for (const auto& s : take) {
++        HerculesScan r;
++        r.seq = s->seq; r.t = s->t; r.n = s->ch.size();
++        const FVector& p = s->body.p;
++        const FQuat& q = s->body.q;
++        r.pose = { p.X, -p.Y, -p.Z, q.W, q.X, -q.Y, -q.Z };
++        put(r.xyz, s->xyz.data(), s->xyz.size());
++        put(r.channel, s->ch.data(), s->ch.size());
++        put(r.column, s->col.data(), s->col.size());
++        out.scans.push_back(std::move(r));
++    }
++    return out;
++}
++
++uint64_t HerculesHub::setCommand(const std::string& vehicle, double vx, double vy, double vz, double yaw_rate, bool world_frame)
++{
++    if (!std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(vz) || !std::isfinite(yaw_rate))
++        throw std::invalid_argument("setCommand: non-finite value");
++    Vehicle& v = d_->get(vehicle);
++    if (world_frame && !v.drone) throw std::invalid_argument("setCommand: world_frame is only for the drone");
++    std::lock_guard<std::mutex> lk(v.m);
++    v.cmd[0] = vx; v.cmd[1] = -vy; v.cmd[2] = -vz; v.cmd[3] = -yaw_rate; // NED / forward-right-down -> z up
++    v.cmd_world = world_frame; v.cmd_ever = true;
++    v.cmd_t = d_->now; ++v.cmd_count;
++    return v.cmd_t;
++}
++
++std::string HerculesHub::getInfo()
++{
++    Impl& d = *d_;
++    json j;
++    j["interface_version"] = 1;
++    j["clock"] = { { "step_ns", d.period_ns }, { "start_ns", d.t0 }, { "max_rtf", d.max_rtf } };
++    j["frames"] = "replies: world NED with map axes: x = map x (east), y = -map y, z = -map z, origin = map origin; body and sensor frames forward-right-down";
++    j["command_timeout_s"] = d.timeout_s; j["robot_bodies_in_lidar"] = d.bodies;
++    j["map"] = { { "file", d.cfg.value("map_file", std::string()) }, { "objects", d.objects.size() }, { "ground_z", d.ground_z }, { "keep_level", d.cfg.value("keep_level", false) }, { "map_origin_in_unreal_cm", { d.origin_cm.X, d.origin_cm.Y, d.origin_cm.Z } } };
++    for (auto& v : d.vehicles) {
++        json o;
++        o["imu_noise"] = { { "enabled", v->imu_noise.enabled }, { "gyro_density", v->imu_noise.gyro_density }, { "acc_density", v->imu_noise.acc_density }, { "gyro_bias_walk", v->imu_noise.gyro_bias_walk },
++                           { "acc_bias_walk", v->imu_noise.acc_bias_walk }, { "gyro_bias", v->imu_noise.gyro_bias }, { "acc_bias", v->imu_noise.acc_bias }, { "gyro_bias_std", v->imu_noise.gyro_bias_std }, { "acc_bias_std", v->imu_noise.acc_bias_std } };
++        o["body_shape"] = v->shape_cfg;
++        o["imu_position_flu_m"] = { v->imu_p.X, v->imu_p.Y, v->imu_p.Z };
++        o["imu_position_frd_m"] = { v->imu_p.X, -v->imu_p.Y, -v->imu_p.Z };
++        o["imu_buffer_samples"] = v->imu.cap; o["imu_buffer_s"] = v->imu.cap * d.period;
++        o["pose_buffer_samples"] = v->pose.cap; o["pose_buffer_s"] = v->pose.cap * d.period;
++        if (v->lidar) {
++            o["lidar"] = v->lidar_cfg;
++            o["lidar_position_frd_m"] = { v->lidar_p.X, -v->lidar_p.Y, -v->lidar_p.Z };
++            o["lidar_buffer_scans"] = v->scan_cap; o["lidar_buffer_s"] = v->scan_cap * v->scan_steps * d.period;
++        }
++        j["vehicles"][v->name] = o;
++    }
++    return j.dump();
++}
++
++std::string HerculesHub::getStatus()
++{
++    Impl& d = *d_;
++    json j;
++    j["ready"] = d.ready.load(); j["now_ns"] = d.now.load(); j["unreal_time_s"] = d.unreal_time.load(); j["rtf"] = d.rtf.load(); j["lidar_wall_s"] = d.lidar_s;
++    for (auto& v : d.vehicles) {
++        std::lock_guard<std::mutex> lk(v->m);
++        json o = { { "imu_seq", v->imu.next_seq }, { "scan_seq", v->scan_seq }, { "last_scan_points", v->last_returns }, { "command_t_ns", v->cmd_t }, { "command_count", v->cmd_count },
++                   { "command_active", !v->stopped }, { "command_timeouts", v->timeouts }, { "last_timeout_stop_ns", v->stop_t } };
++        if (d.bodies) o["last_scan_points_on_robots"] = v->on_robots;
++        if (!v->drone) { o["fallen"] = bool(v->flags & 1); o["standing"] = bool(v->flags & 2); o["falls"] = v->recoveries; o["bridge_wait_wall_s"] = v->wait_s; }
++        j["vehicles"][v->name] = o;
++    }
++    return j.dump();
++}
++
++std::string HerculesHub::getRobotDistances() { return d_->distances(d_->finished).dump(); }
++
++std::string HerculesHub::finishRun()
++{
++    d_->finish = true;
++    for (int i = 0; i < 300 && !d_->finished; ++i) FPlatformProcess::Sleep(0.01f); // at most 3 s
++    return d_->distances(d_->finished).dump();
++}
++
++std::string HerculesHub::getMapObjects()
++{
++    std::string out;
++    UAirBlueprintLib::RunCommandOnGameThread([&]() {
++        json all = json::array();
++        for (const auto& o : d_->objects) {
++            json j;
++            j["name"] = o.name; j["shape"] = o.shape; j["kind"] = o.kind;
++            UStaticMeshComponent* c = o.actor->GetStaticMeshComponent();
++            const FTransform tf = c->GetComponentTransform();
++            auto local = [&](const FVector& mesh_cm) { // mesh vertex -> object frame of the JSON (m)
++                const FVector p = o.q.UnrotateVector(d_->fromUe(tf.TransformPosition(mesh_cm)) - o.center);
++                return json::array({ p.X, p.Y, p.Z });
++            };
++            json render = json::array(), simple = json::array();
++            const auto& lod = c->GetStaticMesh()->GetRenderData()->LODResources[0];
++            const auto& vb = lod.VertexBuffers.PositionVertexBuffer;
++            for (uint32 i = 0; i < vb.GetNumVertices(); ++i) render.push_back(local(FVector(vb.VertexPosition(i))));
++            const FKAggregateGeom& g = c->GetStaticMesh()->GetBodySetup()->AggGeom;
++            for (const auto& b : g.BoxElems)
++                for (int i = 0; i < 8; ++i)
++                    simple.push_back(local(b.GetTransform().TransformPosition(FVector((i & 1 ? .5 : -.5) * b.X, (i & 2 ? .5 : -.5) * b.Y, (i & 4 ? .5 : -.5) * b.Z))));
++            for (const auto& x : g.ConvexElems)
++                for (const FVector& p : x.VertexData) simple.push_back(local(x.GetTransform().TransformPosition(p)));
++            j["render_vertices"] = render; j["simple_collision_vertices"] = simple;
++            j["simple_other_elements"] = g.SphereElems.Num() + g.SphylElems.Num() + g.TaperedCapsuleElems.Num();
++            j["collision_enabled"] = c->GetCollisionEnabled() != ECollisionEnabled::NoCollision;
++            all.push_back(j);
++        }
++        out = all.dump();
++    }, true);
++    return out;
++}
++
++std::vector<char> HerculesHub::traceRays(const std::vector<char>& rays, double range, bool complex)
++{
++    if (rays.size() % 48 != 0) throw std::invalid_argument("rays: float64[n*6] expected");
++    const int n = rays.size() / 48;
++    std::vector<double> in(size_t(n) * 6);
++    std::memcpy(in.data(), rays.data(), rays.size());
++    std::vector<float> res(size_t(n) * 2);
++    UAirBlueprintLib::RunCommandOnGameThread([&]() {
++        FCollisionQueryParams qp(SCENE_QUERY_STAT(HerculesTrace), complex);
++        for (auto& v : d_->vehicles) qp.AddIgnoredActor(v->pawn);
++        ParallelFor(n, [&](int32 i) {
++            const double* r = &in[size_t(i) * 6];
++            int32 k = -1;
++            res[2 * i] = d_->castRay(FVector(r[0], r[1], r[2]), FVector(r[3], r[4], r[5]), range, qp, &k);
++            res[2 * i + 1] = k;
++        });
++    }, true);
++    std::vector<char> out;
++    put(out, res.data(), res.size());
++    return out;
++}

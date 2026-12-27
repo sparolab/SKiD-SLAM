@@ -1,0 +1,169 @@
+diff --git a/AirLib/include/sensors/lidar/GPULidarSimpleParams.hpp b/AirLib/include/sensors/lidar/GPULidarSimpleParams.hpp
+index 29b2b6d5..b757f1aa 100755
+--- a/AirLib/include/sensors/lidar/GPULidarSimpleParams.hpp
++++ b/AirLib/include/sensors/lidar/GPULidarSimpleParams.hpp
+@@ -49,6 +49,11 @@ namespace msr {
+ 			bool draw_sensor = false;						     // Draw the physical sensor in the world on the vehicle with a 3d colored axis
+ 
+ 			real_T update_frequency = 10;                // Frequency to update the sensor at in Hz
++			// HERCULES local (2026-12-25, off by default): render a new wedge only once the sensor has turned this many degrees
++			// (0 = stock: every update), and skip the segmentation/intensity captures when GroundTruth/GenerateIntensity are off.
++			real_T hercules_capture_min_deg = 0;
++			bool hercules_skip_unused_captures = false;
++			bool hercules_async_readback = false;     // HERCULES local: read the depth render back asynchronously (no render flush per capture)
+ 			real_T startup_delay = 1;                    // Delay until sensor is enabled in seconds
+ 
+             float pitch = 0;                            // Pitch of the sensor in degrees
+@@ -85,6 +90,9 @@ namespace msr {
+ 				rain_constant_b = settings_json.getFloat("rainConstantB", rain_constant_b);
+ 				generate_intensity = settings_json.getBool("GenerateIntensity", generate_intensity);
+ 				draw_mode = settings_json.getInt("DrawMode", draw_mode);
++				hercules_capture_min_deg = settings_json.getFloat("HerculesCaptureMinDeg", hercules_capture_min_deg);
++				hercules_skip_unused_captures = settings_json.getBool("HerculesSkipUnusedCaptures", hercules_skip_unused_captures);
++				hercules_async_readback = settings_json.getBool("HerculesAsyncReadback", hercules_async_readback);
+ 
+                 if (FILE* file = fopen(msr::airlib::Settings::getExecutableFullPath("materials.csv").c_str(), "r")) {
+                     fclose(file);
+diff --git a/Unreal/Plugins/AirSim/Source/LidarCamera.cpp b/Unreal/Plugins/AirSim/Source/LidarCamera.cpp
+index 0f0bf527..d14306e2 100755
+--- a/Unreal/Plugins/AirSim/Source/LidarCamera.cpp
++++ b/Unreal/Plugins/AirSim/Source/LidarCamera.cpp
+@@ -171,6 +171,9 @@ void ALidarCamera::InitializeSettingsFromAirSim(const msr::airlib::GPULidarSimpl
+ 	rain_constant_a_ = settings.rain_constant_a;
+ 	rain_constant_b_ = settings.rain_constant_b;
+ 	generate_distance_noise_ = settings.generate_noise;
++	hercules_capture_min_deg_ = settings.hercules_capture_min_deg;
++	hercules_skip_unused_captures_ = settings.hercules_skip_unused_captures;
++	hercules_async_readback_ = settings.hercules_async_readback;
+ 
+ 	// Load materials.csv file holding the lambertian reflectance coefficients for certain material types and save tem into a map
+ 	std::string material_List_content;
+@@ -290,12 +293,16 @@ bool ALidarCamera::Update(float delta_time, msr::airlib::vector<msr::airlib::rea
+ 	// Toggle to indicate to AirSim that the sensor has done a full measurement and that the point_cloud_final holds a new full measurement that can be given to the API
+ 	bool refresh_pointcloud = false;
+ 
++	// HERCULES local async readback: turn depth images that have arrived from the GPU into points (in capture order)
++	if (hercules_async_readback_ && used_by_airsim_) refresh_pointcloud = HerculesProcessReadbacks(point_cloud, point_cloud_final);
++
+ 	// Calculate the added rotation of the sensor by this update based on the time that has pased and the rotational speed of the sensor
+ 	float sensor_rotation_angle_ = hfov_ * delta_time * sensor_rotation_frequency_;
+ 	sensor_sum_rotation_angle_ += sensor_rotation_angle_;
+ 
+ 	// If the rotation in this frame is larger than the minimum horizontal FOV delta, a new calculation of points needs to be made
+-	if (sensor_sum_rotation_angle_ > h_delta_angle_) {
++	// HERCULES local: optionally wait until the sensor has turned hercules_capture_min_deg_ (fewer scene captures and GPU readbacks)
++	if (sensor_sum_rotation_angle_ > h_delta_angle_ && sensor_sum_rotation_angle_ >= hercules_capture_min_deg_) {
+ 
+ 		// If the full horizontal fov was completed last frame, reset the starting angle again
+ 		if (reset_hfov_) {
+@@ -336,8 +343,26 @@ bool ALidarCamera::Update(float delta_time, msr::airlib::vector<msr::airlib::rea
+ 		else {
+ 
+ 			capture_2D_depth_->CaptureScene();
+-			capture_2D_segmentation_->CaptureScene();
+-			capture_2D_intensity_->CaptureScene();
++			if (!hercules_skip_unused_captures_ || generate_groundtruth_) capture_2D_segmentation_->CaptureScene();
++			if (!hercules_skip_unused_captures_ || generate_intensity_) capture_2D_intensity_->CaptureScene();
++			if (hercules_async_readback_ && used_by_airsim_ && !generate_groundtruth_ && !generate_intensity_) {
++				// HERCULES local: queue a GPU copy of the depth render instead of ReadPixels (which flushes the render thread)
++				FHerculesPendingCapture p;
++				p.readback = MakeShared<FRHIGPUTextureReadback, ESPMode::ThreadSafe>(TEXT("HerculesLidarDepthReadback"));
++				p.pixels = MakeShared<TArray<FColor>, ESPMode::ThreadSafe>();
++				p.done = MakeShared<std::atomic<bool>, ESPMode::ThreadSafe>(false);
++				p.cur_angle = sensor_cur_angle_; p.rotation = sensor_sum_rotation_angle_; p.fov = cur_fov;
++				FTextureRenderTargetResource* rt = capture_2D_depth_->TextureTarget->GameThread_GetRenderTargetResource();
++				auto rb = p.readback;
++				ENQUEUE_RENDER_COMMAND(HerculesLidarCopy)([rb, rt](FRHICommandListImmediate& RHICmdList) {
++					FRHITexture* tex = rt->GetRenderTargetTexture();
++					RHICmdList.Transition(FRHITransitionInfo(tex, ERHIAccess::Unknown, ERHIAccess::CopySrc));
++					rb->EnqueueCopy(RHICmdList, tex);
++					RHICmdList.Transition(FRHITransitionInfo(tex, ERHIAccess::CopySrc, ERHIAccess::SRVMask));
++				});
++				hercules_pending_.Add(p);
++			}
++			else
+ 			refresh_pointcloud = SampleRenders(sensor_sum_rotation_angle_, cur_fov, point_cloud, point_cloud_final);
+ 		}
+ 
+@@ -350,6 +375,39 @@ bool ALidarCamera::Update(float delta_time, msr::airlib::vector<msr::airlib::rea
+ 	return refresh_pointcloud;
+ }
+ 
++// HERCULES local async readback: poll the queued GPU copies on the render thread, then sample the finished ones here in order
++bool ALidarCamera::HerculesProcessReadbacks(msr::airlib::vector<msr::airlib::real_T>& point_cloud, msr::airlib::vector<msr::airlib::real_T>& point_cloud_final)
++{
++	bool refresh = false;
++	while (hercules_pending_.Num() > 0 && hercules_pending_[0].done->load()) {
++		FHerculesPendingCapture p = hercules_pending_[0];
++		hercules_pending_.RemoveAt(0);
++		if (p.pixels->Num() != resolution_ * resolution_) continue; // readback failed: drop this wedge
++		const float saved_angle = sensor_cur_angle_;
++		sensor_cur_angle_ = p.cur_angle; hercules_depth_override_ = p.pixels.Get();
++		refresh = SampleRenders(p.rotation, (float)p.fov, point_cloud, point_cloud_final) || refresh;
++		hercules_depth_override_ = nullptr; sensor_cur_angle_ = saved_angle;
++	}
++	if (hercules_pending_.Num() > 0) {
++		TArray<FHerculesPendingCapture> items = hercules_pending_;
++		const int32 res = resolution_;
++		ENQUEUE_RENDER_COMMAND(HerculesLidarPoll)([items, res](FRHICommandListImmediate& RHICmdList) {
++			for (const FHerculesPendingCapture& it : items) {
++				if (it.done->load() || !it.readback->IsReady()) continue;
++				int32 pitch = 0;
++				const FColor* src = static_cast<const FColor*>(it.readback->Lock(pitch));
++				if (src) {
++					it.pixels->SetNumUninitialized(res * res);
++					for (int32 y = 0; y < res; ++y) FMemory::Memcpy(it.pixels->GetData() + y * res, src + y * pitch, res * sizeof(FColor));
++				}
++				it.readback->Unlock();
++				it.done->store(true);
++			}
++		});
++	}
++	return refresh;
++}
++
+ void ALidarCamera::updateInstanceSegmentationAnnotation(TArray<TWeakObjectPtr<UPrimitiveComponent> >& ComponentList) {
+ 	capture_2D_segmentation_->ShowOnlyComponents = ComponentList;
+ }
+@@ -451,7 +509,8 @@ bool ALidarCamera::SampleRenders(float sensor_rotation_angle, float fov, msr::ai
+ 
+ 	// Read the RGB data from the cameras and transfer them to the buffers
+ 	FTextureRenderTarget2DResource* render_target_2D_depth = (FTextureRenderTarget2DResource*)capture_2D_depth_->TextureTarget->GetResource();
+-	render_target_2D_depth->ReadPixels(buffer_2D_depth_);
++	if (hercules_depth_override_) buffer_2D_depth_ = *hercules_depth_override_; // HERCULES local async readback
++	else render_target_2D_depth->ReadPixels(buffer_2D_depth_);
+ 	if (generate_groundtruth_) {
+ 		FTextureRenderTarget2DResource* render_target_2D_segmentation;
+ 		render_target_2D_segmentation = (FTextureRenderTarget2DResource*)capture_2D_segmentation_->TextureTarget->GetResource();
+diff --git a/Unreal/Plugins/AirSim/Source/LidarCamera.h b/Unreal/Plugins/AirSim/Source/LidarCamera.h
+index 05cfac35..50e911e2 100644
+--- a/Unreal/Plugins/AirSim/Source/LidarCamera.h
++++ b/Unreal/Plugins/AirSim/Source/LidarCamera.h
+@@ -22,6 +22,7 @@
+ #include "sensors/lidar/GPULidarSimple.hpp"
+ #include "common/Common.hpp"
+ #include <random>
++#include <atomic>
+ 
+ #include "LidarCamera.generated.h"
+ 
+@@ -178,6 +179,19 @@ private:
+ 	float hfov_ = 0;
+ 	float completed_hfov_ = 0;
+ 	bool reset_hfov_ = false;
++	float hercules_capture_min_deg_ = 0; // HERCULES local: see GPULidarSimpleParams
++	bool hercules_skip_unused_captures_ = false;
++	// HERCULES local async readback: one entry per depth capture still on its way back from the GPU, processed in capture order
++	struct FHerculesPendingCapture {
++		TSharedPtr<FRHIGPUTextureReadback, ESPMode::ThreadSafe> readback;
++		TSharedPtr<TArray<FColor>, ESPMode::ThreadSafe> pixels;
++		TSharedPtr<std::atomic<bool>, ESPMode::ThreadSafe> done;
++		float cur_angle = 0; float rotation = 0; int32 fov = 90;
++	};
++	TArray<FHerculesPendingCapture> hercules_pending_;
++	bool hercules_async_readback_ = false;
++	const TArray<FColor>* hercules_depth_override_ = nullptr;
++	bool HerculesProcessReadbacks(msr::airlib::vector<msr::airlib::real_T>& point_cloud, msr::airlib::vector<msr::airlib::real_T>& point_cloud_final);
+ 
+ 	//bool saved_DisableWorldRendering_ = false;
+ 	//UGameViewportClient* game_viewport_;
