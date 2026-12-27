@@ -38,6 +38,7 @@
   <arg name="slope_along_deg" default="$(optenv SKID_ART_SLOPE_ALONG_DEG)"/>
   <arg name="slope_fit_radius_m" default="$(optenv SKID_ART_SLOPE_FIT_RADIUS_M)"/>
   <arg name="slope_start_free_max_deg" default="$(optenv SKID_ART_SLOPE_START_FREE_MAX_DEG)"/>
+  <arg name="slope_fit" default="$(eval optenv('SKID_R' + arg('robot')[-1] + '_ART_SLOPE_FIT', optenv('SKID_ART_SLOPE_FIT', 'all')) or 'all')"/>
   <!-- The robot's geometry where it depends on the walking controller: the LiDAR above the ground (the adapter's
        sensor_height_m) and the feet below the body origin (ART's robot/feet/offset/z), m. Empty: the platform's
        files (config/art/<platform>/, the ANYmal C's measured under CHAMP). robot.launch passes the values of the
@@ -89,11 +90,18 @@
     <param unless="$(eval str(arg('slope_fit_radius_m')) == '')" name="planner/slope/fit_radius_m" type="double" value="$(arg slope_fit_radius_m)"/>
     <param unless="$(eval str(arg('slope_start_free_max_deg')) == '')" name="planner/slope/start_free_max_deg" type="double" value="$(arg slope_start_free_max_deg)"/>
     <param unless="$(eval str(arg('feet_z_m')) == '')" name="robot/feet/offset/z" type="double" value="$(arg feet_z_m)"/>
+    <!-- SKID_R<n>_ART_SLOPE_FIT, else SKID_ART_SLOPE_FIT = all|footprint (default all = the behaviour before): how the
+         terrain plane is fitted beside a wall (art_planner/slope_fit.h); the limits and the fit radius stay -->
+    <param name="planner/slope/fit_method" value="$(arg slope_fit)"/>
     <param name="robot/base_frame" value="$(arg robot)/base"/>
     <param name="plan_service_report_status" value="true"/>
     <!-- logging only: one "art_goal_check {json}" line per INVALID_GOAL (which test refused it; art_planner.patch
          goal_check.h); false = the behaviour before -->
     <param name="log_goal_check" value="$(optenv SKID_ART_LOG_GOAL_CHECK true)"/>
+    <!-- logging only: SKID_ART_FAILURE_DUMP_S (default 0 = none): the roadmap of a call without a way, into
+         <log_dir>/art_failures/graph_<sim s>.bin; the adapter writes the maps beside it (scripts/art_failure_view.py) -->
+    <param name="failure_graph_period_s" type="double" value="$(optenv SKID_ART_FAILURE_DUMP_S 0)"/>
+    <param name="failure_graph_dir" value="$(arg log_dir)/art_failures"/>
   </node>
 
   <!-- ================= Adapter to the AEDE path follower ================= -->
@@ -103,6 +111,8 @@
     <!-- logging only: the map round each refused target, at most one per this many sim s, into
          <log_dir>/art_refusals/ (0 = none, the behaviour before) -->
     <param name="refusal_dump_period_s" value="$(optenv SKID_ART_REFUSAL_DUMP_S 10.0)"/>
+    <!-- logging only: the whole map at each call without a way, at most one per this many sim s (0 = none, default) -->
+    <param name="failure_dump_period_s" type="double" value="$(optenv SKID_ART_FAILURE_DUMP_S 0)"/>
     <!-- SKID_ART_GOAL_FIX=on|off (default off = the behaviour before): before each plan, ART's own goal test
          (~valid_goal) on the target; the nearest valid pose within valid_goal_radius_m is planned to, none is
          reported at once (art_nav_core.NO_VALID_GOAL) -->

@@ -271,6 +271,10 @@
 #                            turn to the goal ends at dirDiffThre (default off = the behaviour before)
 # SKID_ART_SLOPE_FIT_RADIUS_M ART: radius (m) of the terrain plane the two limits are judged on (default: the
 #                            platform's file; ANYmal C 1.3, the radius that goes with limits of 4 degrees)
+# SKID_ART_SLOPE_FIT=all|footprint  ART: how the terrain plane is fitted beside a wall (default all = one plane over all
+#                            cells in the radius, the behaviour before; footprint = grown from the cells under the robot,
+#                            so that wall cells do not tilt a flat floor). The limits and the radius stay
+# SKID_R<n>_ART_SLOPE_FIT     the same for robot n only (overrides SKID_ART_SLOPE_FIT)
 # SKID_ANYMAL_WAYPOINT_OBSERVATION=false|true  ANYmal C + Avia, path follower: turn to every waypoint that moved 0.3 m
 #                            and stand until a scan, a terrain map and a path after it arrived (default false;
 #                            true = the behaviour up to commit 70f0702; never with SKID_NAV=art)
@@ -1228,6 +1232,9 @@ if [ "$SKID_SIM_RTF_MAX" != 0 ]; then
   python3 "$HERE/set_sim_rtf.py" "$SKID_SIM_RTF_MAX" 9>&- > "$RUN/sim_rtf.log" 2>&1 &
 fi
 python3 "$HERE/gt_logger.py" "$RUN/gt_lio_diag.jsonl" 9>&- > "$RUN/gt_logger.log" 2>&1 &
+if [ "${SKID_PROCESS_MEMORY_S:-0}" != 0 ]; then   # logging only, default off: memory of every process of the run, anonymous and file-backed apart
+  python3 "$HERE/process_memory.py" "$RUN" "$SKID_PROCESS_MEMORY_S" 9>&- > "$RUN/process_memory.log" 2>&1 &
+fi
 if [ "${BAG:-0}" = 1 ]; then
   R=${BAG_ROBOT:-robot2}
   rosbag record -O "$RUN/$R.bag" /$R/fastlio/points /$R/fastlio/imu /$R/imu/data /$R/fastlio/odometry \

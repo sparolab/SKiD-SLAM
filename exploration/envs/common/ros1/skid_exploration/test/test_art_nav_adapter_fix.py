@@ -60,6 +60,7 @@ def _adapter(nav_fix):
     a.lock, a.nav = threading.RLock(), core.Navigator(core.Config())
     a.nav_fix, a.goal_fix, a.turned, a.following = nav_fix, False, None, None
     a.path_cut, a.path_step, a.normal_radius, a.keep_corridor, a.keep_max, a.keep_ahead = 4.0, 0.1, 0.5, 0.15, 10.0, 2.0
+    a.failure_dir = ''
     a.refusal_dir, a.map_frame, a.map_counts, a.last_look, a.last_stop_path = '', 'robot2/map', {}, None, None
     a.plan_srv, a.target_pub, a.path_pub, a.map_path_pub = _Plan(), _Pub(), _Pub(), _Pub()
     a.events = []

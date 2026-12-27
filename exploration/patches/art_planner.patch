@@ -36,10 +36,10 @@ index c8d3638..144d09e 100644
 +  target_include_directories(test_goal_check PRIVATE include)
 +endif()
 diff --git a/art_planner/include/art_planner/params.h b/art_planner/include/art_planner/params.h
-index 24c7d9c..91ab8d8 100644
+index 24c7d9c..665c697 100644
 --- a/art_planner/include/art_planner/params.h
 +++ b/art_planner/include/art_planner/params.h
-@@ -25,6 +25,16 @@ struct Params {
+@@ -25,6 +25,17 @@ struct Params {
      bool           snap_goal_to_map{true};
      bool           unknown_space_untraversable{true};
  
@@ -51,6 +51,7 @@ index 24c7d9c..91ab8d8 100644
 +      double       start_free_max_deg{0.0}; // ... except against this one limit, across and along; 0: none
 +      double       fit_radius_m{0.0};    // the terrain plane is fitted over this radius; 0: (torso length + width) / 4
 +      double       fit_object_m{0.10};   // cells this far off the plane are left out of it; 0: none
++      std::string  fit_method{"all"};    // "footprint": slope_fit.h, the plane beside a wall
 +    } slope;
 +
      struct {
@@ -100,10 +101,17 @@ index 603f8c7..815c9de 100644
  
  
 diff --git a/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h b/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
-index 7560033..fd86d1b 100644
+index 7560033..6f4e73c 100644
 --- a/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
 +++ b/art_planner/include/art_planner/planners/lazy_prm_star_min_update.h
-@@ -56,6 +56,13 @@ public:
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <ostream>  // skid: writeGraph
+ #include <atomic>
+ #include <mutex>
+ #include <thread>
+@@ -56,6 +57,13 @@ public:
  
    void setMaintainer(std::unique_ptr<LazyPRMStarMinUpdateMaintainer>&& maintainer);
  
@@ -117,7 +125,19 @@ index 7560033..fd86d1b 100644
    virtual void clear() override;
  
    virtual void setup() override;
-@@ -82,6 +89,7 @@ class LazyPRMStarMinUpdateMaintainer {
+@@ -63,6 +71,11 @@ public:
+   // Contrary to the default version, this only returns validated edges.
+   virtual void getPlannerData(ob::PlannerData &data) const override;
+ 
++  // skid (logging only): the whole roadmap as it is after a query, checked or not. Little endian: "ARTGRAPH1", int32
++  // vertices, edges, starts, goals; per vertex float32 x y z qx qy qz qw, int32 component, uint8 checked valid; per
++  // edge int32 a b, uint8 checked valid; int32 vertex numbers of the starts, then of the goals.
++  void writeGraph(std::ostream& out) const;
++
+   virtual ob::PlannerStatus solve(const ob::PlannerTerminationCondition &ptc) override;
+ 
+   ob::PlannerStatus baseSolve(const ob::PlannerTerminationCondition &ptc);
+@@ -82,6 +95,7 @@ class LazyPRMStarMinUpdateMaintainer {
    ParamsConstPtr params_;
  
    std::atomic<bool> can_clean_{false};
@@ -125,7 +145,7 @@ index 7560033..fd86d1b 100644
    std::atomic<bool> shutdown_requested_{false};
    std::thread connection_checker_thread_;
  
-@@ -122,8 +130,20 @@ public:
+@@ -122,8 +136,20 @@ public:
      can_clean_ = false;
    }
  
@@ -147,11 +167,91 @@ index 7560033..fd86d1b 100644
    }
  
  };
+diff --git a/art_planner/include/art_planner/slope_fit.h b/art_planner/include/art_planner/slope_fit.h
+new file mode 100644
+index 0000000..cea9205
+--- /dev/null
++++ b/art_planner/include/art_planner/slope_fit.h
+@@ -0,0 +1,74 @@
++#pragma once
++
++// skid (planner/slope/fit_method: footprint; default "all" = estimateSlope alone): the terrain plane next to a wall.
++//
++// estimateSlope fits one plane to all observed cells within fit_radius_m. Beside a wall the disc holds cells whose height is a
++// mean of floor and wall; the plane tilts, and cells of a tilted plane are not "off the plane": flat floor within about 0.4 m
++// of a wall read 24 to 28 degrees, and a robot that stood there could not leave (HERCULES town, 2026-12-26, Go2).
++// Here a cell's plane starts from the inner cells, the footprint, and takes in what lies within off_plane of it, step by step.
++// It replaces the old plane only where it is flatter, and then the steeper of the inner and the grown plane counts: ground is
++// freed only where the footprint itself is flat. Where the inner cells are no plane, or too few cells join, the old one stays.
++// The limits and the radius are unchanged.
++
++#include <Eigen/Dense>
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <vector>
++
++namespace art_planner {
++namespace slope_fit {
++
++struct Cell { double x, y, z; };   // relative to the cell the plane is for
++
++// Least squares z = plane.x * x + plane.y * y + plane.z; false for cells on one line.
++inline bool leastSquares(const std::vector<Cell>& cells, Eigen::Vector3d* plane) {
++  Eigen::Matrix3d a = Eigen::Matrix3d::Zero();
++  Eigen::Vector3d b = Eigen::Vector3d::Zero();
++  for (const auto& c : cells) {
++    const Eigen::Vector3d v(c.x, c.y, 1.0);
++    a += v * v.transpose();
++    b += v * c.z;
++  }
++  if (cells.size() < 3 || std::abs(a.determinant()) < 1e-6 * a(0, 0) * a(1, 1) * a(2, 2)) return false;
++  *plane = a.ldlt().solve(b);
++  return true;
++}
++
++inline double distance(const Eigen::Vector3d& plane, const Cell& c) {
++  return std::abs(plane.x() * c.x + plane.y() * c.y + plane.z() - c.z);
++}
++
++// cells: the observed ones within the fit radius. in_footprint: how many cells the footprint disc of min_radius has.
++// slope: in, the old plane's gradient; out, the new one, if true is returned.
++inline bool fromFootprint(const std::vector<Cell>& cells, const double min_radius, const std::size_t in_footprint,
++                          const std::size_t n_min, const double off_plane, Eigen::Vector2d* slope) {
++  if (off_plane <= 0.0) return false;
++  std::vector<Cell> in;
++  for (const auto& c : cells) {
++    if (c.x * c.x + c.y * c.y <= min_radius * min_radius + 1e-9) in.push_back(c);
++  }
++  Eigen::Vector3d inner;
++  if (in.size() < std::max<std::size_t>(4, (in_footprint + 1) / 2) || !leastSquares(in, &inner)) return false;
++  for (const auto& c : in) {
++    if (distance(inner, c) > 0.5 * off_plane) return false;
++  }
++  Eigen::Vector3d grown = inner;
++  std::size_t before = 0;
++  for (int round = 0; round < 6; ++round) {
++    in.clear();
++    for (const auto& c : cells) {
++      if (distance(grown, c) <= off_plane) in.push_back(c);
++    }
++    if (in.size() < n_min || !leastSquares(in, &grown)) return false;
++    if (in.size() == before) break;
++    before = in.size();
++  }
++  const Eigen::Vector2d steeper = inner.head<2>().norm() > grown.head<2>().norm() ? inner.head<2>() : grown.head<2>();
++  if (steeper.norm() >= slope->norm()) return false;
++  *slope = steeper;
++  return true;
++}
++
++}  // namespace slope_fit
++}  // namespace art_planner
 diff --git a/art_planner/include/art_planner/utils.h b/art_planner/include/art_planner/utils.h
-index f491564..8e48c61 100644
+index f491564..514f599 100644
 --- a/art_planner/include/art_planner/utils.h
 +++ b/art_planner/include/art_planner/utils.h
-@@ -144,6 +144,20 @@ grid_map::Matrix dilateMatrix(const grid_map::Matrix& mat, int size);
+@@ -144,6 +144,29 @@ grid_map::Matrix dilateMatrix(const grid_map::Matrix& mat, int size);
  
  
  
@@ -166,6 +266,15 @@ index f491564..8e48c61 100644
 +                   double min_radius,
 +                   const std::string& input_layer,
 +                   const std::string& observed_layer = "observed");
++
++// skid (planner/slope/fit_method: footprint): the layers of estimateSlope, flatter where slope_fit.h finds the
++// footprint flat beside something that is not floor. Same arguments; call it after estimateSlope.
++void refineSlope(grid_map::GridMap& map,
++                 double radius,
++                 double off_plane,
++                 double min_radius,
++                 const std::string& input_layer,
++                 const std::string& observed_layer = "observed");
 +
 +
 +
@@ -442,10 +551,10 @@ index 498a28d..6af9e0a 100644
  
    void updateHeightField();
 diff --git a/art_planner/src/map/processors/basic.cpp b/art_planner/src/map/processors/basic.cpp
-index ba34bef..497d779 100644
+index ba34bef..ee9db97 100644
 --- a/art_planner/src/map/processors/basic.cpp
 +++ b/art_planner/src/map/processors/basic.cpp
-@@ -46,6 +46,16 @@ void Basic::setMaskedElevationAndTraversability(const GridMapPtr& map) {
+@@ -46,6 +46,20 @@ void Basic::setMaskedElevationAndTraversability(const GridMapPtr& map) {
  
    estimateNormals(*map, (params_->robot.torso.length + params_->robot.torso.width)*0.25, params_->planner.elevation_layer);
  
@@ -457,6 +566,10 @@ index ba34bef..497d779 100644
 +                                                                         : footprint_radius;
 +    estimateSlope(*map, fit_radius, params_->planner.slope.fit_object_m, footprint_radius,
 +                  params_->planner.elevation_layer);
++    if (params_->planner.slope.fit_method == "footprint") {  // skid: slope_fit.h; default: not called
++      refineSlope(*map, fit_radius, params_->planner.slope.fit_object_m, footprint_radius,
++                  params_->planner.elevation_layer);
++    }
 +  }
 +
    if (params_->planner.unknown_space_untraversable) {
@@ -613,18 +726,20 @@ index 6c780b1..347f632 100644
 +  return false;
 +}
 diff --git a/art_planner/src/planners/lazy_prm_star_min_update.cpp b/art_planner/src/planners/lazy_prm_star_min_update.cpp
-index d6f816f..5fd64fb 100644
+index d6f816f..e901bd1 100644
 --- a/art_planner/src/planners/lazy_prm_star_min_update.cpp
 +++ b/art_planner/src/planners/lazy_prm_star_min_update.cpp
-@@ -2,6 +2,7 @@
+@@ -2,6 +2,9 @@
  
  #include <algorithm>
  #include <chrono>
++#include <cstdint>  // skid: writeGraph
++#include <map>
 +#include <pthread.h>  // skid: thread names (/proc/<pid>/task/*/comm), logging only
  
  #include <boost/foreach.hpp>
  #include <boost/graph/lookup_edge.hpp>
-@@ -137,6 +138,7 @@ void LazyPRMStarMinUpdateMaintainer::update() {
+@@ -137,6 +140,7 @@ void LazyPRMStarMinUpdateMaintainer::update() {
  
  
  void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
@@ -632,7 +747,7 @@ index d6f816f..5fd64fb 100644
    std::random_device rd;  // Will be used to obtain a seed for the random number engine.
    std::mt19937 gen(rd()); // Standard mersenne_twister_engine seeded with rd().
  
-@@ -159,9 +161,14 @@ void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
+@@ -159,9 +163,14 @@ void LazyPRMStarMinUpdateMaintainer::connectionCheckerThread() {
  
        while (can_clean_) {
          // Sample new vertex.
@@ -648,7 +763,7 @@ index d6f816f..5fd64fb 100644
          const auto vert1 = p_->addValidMilestone(p_->si_->cloneState(work_state.get()));
          ++n_samples;
  
-@@ -304,6 +311,23 @@ void LazyPRMStarMinUpdate::updateVertices() {
+@@ -304,6 +313,23 @@ void LazyPRMStarMinUpdate::updateVertices() {
  
  
  
@@ -672,7 +787,56 @@ index d6f816f..5fd64fb 100644
  
  bool LazyPRMStarMinUpdate::checkIfValid(const Vertex& v) {
    const ob::State *st = stateProperty_[v];
-@@ -577,7 +601,7 @@ ob::PlannerStatus LazyPRMStarMinUpdate::baseSolve(const ob::PlannerTerminationCo
+@@ -386,6 +412,48 @@ void LazyPRMStarMinUpdate::getPlannerData(ob::PlannerData &data) const {
+ 
+ 
+ 
++// skid (logging only): see the header.
++void LazyPRMStarMinUpdate::writeGraph(std::ostream& out) const {
++  if (maintainer_) {
++    maintainer_->requestPauseCleaning();
++  }
++  {
++    std::lock_guard<std::mutex> lock(mutex_);
++    const auto put_int = [&out](const std::size_t v) {
++      const std::int32_t i = static_cast<std::int32_t>(v);
++      out.write(reinterpret_cast<const char*>(&i), sizeof(i));
++    };
++    out.write("ARTGRAPH1", 9);
++    put_int(boost::num_vertices(g_));
++    put_int(boost::num_edges(g_));
++    put_int(startM_.size());
++    put_int(goalM_.size());
++    std::map<Vertex, std::size_t> number;
++    BOOST_FOREACH (const Vertex v, boost::vertices(g_)) {
++      number.emplace(v, number.size());
++      const auto* s = stateProperty_[v]->as<ob::SE3StateSpace::StateType>();
++      const float pose[7] = {static_cast<float>(s->getX()), static_cast<float>(s->getY()), static_cast<float>(s->getZ()),
++                             static_cast<float>(s->rotation().x), static_cast<float>(s->rotation().y),
++                             static_cast<float>(s->rotation().z), static_cast<float>(s->rotation().w)};
++      out.write(reinterpret_cast<const char*>(pose), sizeof(pose));
++      put_int(vertexComponentProperty_[v]);
++      out.put((vertexValidityProperty_[v] & VALIDITY_TRUE) ? 1 : 0);
++    }
++    BOOST_FOREACH (const Edge e, boost::edges(g_)) {
++      put_int(number.at(boost::source(e, g_)));
++      put_int(number.at(boost::target(e, g_)));
++      out.put((edgeValidityProperty_[e] & VALIDITY_TRUE) ? 1 : 0);
++    }
++    for (const auto& v : startM_) put_int(number.count(v) ? number.at(v) : -1);
++    for (const auto& v : goalM_) put_int(number.count(v) ? number.at(v) : -1);
++  }
++  if (maintainer_) {
++    maintainer_->continueCleaning();
++  }
++}
++
++
++
+ ob::PlannerStatus LazyPRMStarMinUpdate::solve(const ob::PlannerTerminationCondition &ptc) {
+   if (maintainer_) {
+     maintainer_->requestPauseCleaning();
+@@ -577,7 +645,7 @@ ob::PlannerStatus LazyPRMStarMinUpdate::baseSolve(const ob::PlannerTerminationCo
              do
              {
                  solution = constructSolution(startV, goalV);
@@ -682,20 +846,22 @@ index d6f816f..5fd64fb 100644
              {
                  someSolutionFound = true;
 diff --git a/art_planner/src/utils.cpp b/art_planner/src/utils.cpp
-index 08f0d9e..a47893d 100644
+index 08f0d9e..b34d45a 100644
 --- a/art_planner/src/utils.cpp
 +++ b/art_planner/src/utils.cpp
-@@ -1,5 +1,9 @@
+@@ -1,4 +1,11 @@
  #include "art_planner/utils.h"
- 
++#include "art_planner/slope_fit.h"  // skid
++
++#include <algorithm>
 +#include <cmath>
 +#include <limits>
 +#include <utility>
-+
++#include <vector>
+ 
  #include <grid_map_core/iterators/CircleIterator.hpp>
  #include <grid_map_core/iterators/GridMapIterator.hpp>
- #include <opencv2/photo/photo.hpp>
-@@ -324,3 +328,123 @@ void art_planner::estimateNormals(grid_map::GridMap& map,
+@@ -324,3 +331,185 @@ void art_planner::estimateNormals(grid_map::GridMap& map,
    }
  
  }
@@ -815,6 +981,68 @@ index 08f0d9e..a47893d 100644
 +      if (solved) {
 +        slope_x(i, j) = plane.x();
 +        slope_y(i, j) = plane.y();
++      }
++    }
++  }
++}
++
++
++
++// skid: see utils.h and slope_fit.h.
++void art_planner::refineSlope(grid_map::GridMap& map,
++                              double radius,
++                              double off_plane,
++                              double min_radius,
++                              const std::string& input_layer,
++                              const std::string& observed_layer) {
++  const grid_map::Matrix& z = map.get(input_layer);
++  const grid_map::Matrix* observed = map.exists(observed_layer) ? &map.get(observed_layer) : nullptr;
++  grid_map::Matrix& slope_x = map.get("slope_x");
++  grid_map::Matrix& slope_y = map.get("slope_y");
++  const double res = map.getResolution();
++  const Eigen::Index rows = z.rows();
++  const Eigen::Index cols = z.cols();
++  if (rows < 2 || cols < 2 || res <= 0.0) return;
++
++  grid_map::Position p00, p10, p01;
++  map.getPosition(grid_map::Index(0, 0), p00);
++  map.getPosition(grid_map::Index(1, 0), p10);
++  map.getPosition(grid_map::Index(0, 1), p01);
++  const double xi = p10.x() - p00.x(), yi = p10.y() - p00.y();
++  const double xj = p01.x() - p00.x(), yj = p01.y() - p00.y();
++
++  const auto disc = [res](const double r) {
++    std::vector<std::pair<int, int> > cells;
++    const int k = static_cast<int>(r / res + 1e-9);
++    for (int a = -k; a <= k; ++a) {
++      for (int b = -k; b <= k; ++b) {
++        if ((a * a + b * b) * res * res <= r * r + 1e-9) cells.emplace_back(a, b);
++      }
++    }
++    return cells;
++  };
++  const auto offsets = disc(std::max(radius, res));
++  const std::size_t in_footprint = disc(min_radius).size();
++  const std::size_t n_min = std::max<std::size_t>(4, std::min(in_footprint, (offsets.size() + 1) / 2));
++
++  std::vector<slope_fit::Cell> cells;
++  cells.reserve(offsets.size());
++  for (Eigen::Index i = 0; i < rows; ++i) {
++    for (Eigen::Index j = 0; j < cols; ++j) {
++      if (!std::isfinite(z(i, j)) || !std::isfinite(slope_x(i, j)) || !std::isfinite(slope_y(i, j))) continue;
++      cells.clear();
++      for (const auto& o : offsets) {
++        const Eigen::Index ii = i + o.first;
++        const Eigen::Index jj = j + o.second;
++        if (ii < 0 || jj < 0 || ii >= rows || jj >= cols) continue;
++        const double h = z(ii, jj);
++        if (!std::isfinite(h) || (observed && !((*observed)(ii, jj) > 0.5f))) continue;
++        cells.push_back({o.first * xi + o.second * xj, o.first * yi + o.second * yj, h - z(i, j)});
++      }
++      Eigen::Vector2d slope(slope_x(i, j), slope_y(i, j));
++      if (slope_fit::fromFootprint(cells, min_radius, in_footprint, n_min, off_plane, &slope)) {
++        slope_x(i, j) = slope.x();
++        slope_y(i, j) = slope.y();
 +      }
 +    }
 +  }
@@ -995,7 +1223,7 @@ index 9b60f2f..f731bca 100644
      geometry_msgs
      grid_map_msgs
 diff --git a/art_planner_ros/include/art_planner_ros/planner_ros.h b/art_planner_ros/include/art_planner_ros/planner_ros.h
-index 93ce6d9..ba20729 100644
+index 93ce6d9..34f6ad5 100644
 --- a/art_planner_ros/include/art_planner_ros/planner_ros.h
 +++ b/art_planner_ros/include/art_planner_ros/planner_ros.h
 @@ -34,6 +34,7 @@ class PlannerRos : protected Planner {
@@ -1019,6 +1247,17 @@ index 93ce6d9..ba20729 100644
    bool planPath(const ob::ScopedState<>& start,
                  const ob::ScopedState<>& goal,
                  nav_msgs::Path &path_out);
+@@ -106,6 +113,10 @@ class PlannerRos : protected Planner {
+ 
+   void publishTiming(const double& timing) const;
+ 
++  // skid (logging only): the roadmap of a plan service call without a way, as <failure_graph_dir>/graph_<sim s>.bin, at
++  // most one per failure_graph_period_s and failure_graph_max in all. Period 0 (default): never.
++  void dumpFailedGraph() const;
++
+   PlannerStatus updateMapAndPlan(const ob::ScopedState<>& start,
+                                  const ob::ScopedState<>& goal);
+ 
 diff --git a/art_planner_ros/package.xml b/art_planner_ros/package.xml
 index 072a4f7..c052b59 100644
 --- a/art_planner_ros/package.xml
@@ -1033,15 +1272,19 @@ index 072a4f7..c052b59 100644
    <depend>geometry_msgs</depend>
    <depend>grid_map_msgs</depend>
 diff --git a/art_planner_ros/src/planner_ros.cpp b/art_planner_ros/src/planner_ros.cpp
-index c724e0f..47a1eb2 100644
+index c724e0f..8879dba 100644
 --- a/art_planner_ros/src/planner_ros.cpp
 +++ b/art_planner_ros/src/planner_ros.cpp
-@@ -1,10 +1,13 @@
+@@ -1,10 +1,17 @@
  #include "art_planner_ros/planner_ros.h"
  
++#include <cmath>
++#include <cstdio>
++#include <fstream>
  #include <functional>
 +#include <pthread.h>  // skid: thread names (/proc/<pid>/task/*/comm), logging only
  
++#include <art_planner/planners/lazy_prm_star_min_update.h>  // skid: writeGraph, logging only
  #include <art_planner/planners/prm_motion_cost.h> // TODO: This include is kind of ugly.
  #include <art_planner/objectives/motion_cost_objective.h> // TODO: This include is kind of ugly.
 +#ifdef ART_PLANNER_MOTION_COST
@@ -1050,7 +1293,7 @@ index c724e0f..47a1eb2 100644
  #include <grid_map_ros/GridMapRosConverter.hpp>
  #include <ros/spinner.h>
  #include <std_msgs/Float64.h>
-@@ -20,6 +23,7 @@ using namespace art_planner;
+@@ -20,6 +27,7 @@ using namespace art_planner;
  
  
  void PlannerRos::mapCallback(const grid_map_msgs::GridMapConstPtr& map_msg) {
@@ -1058,7 +1301,7 @@ index c724e0f..47a1eb2 100644
    std::lock_guard<std::mutex> lock(map_queue_mutex_);
  
    if (!map_queue_.map) map_queue_.map.reset(new grid_map::GridMap());
-@@ -42,6 +46,7 @@ void PlannerRos::stopPlanningContinuously() {
+@@ -42,6 +50,7 @@ void PlannerRos::stopPlanningContinuously() {
  
  
  void PlannerRos::planContinuouslyThread() {
@@ -1066,7 +1309,7 @@ index c724e0f..47a1eb2 100644
    ros::Time last_plan_start;
    ros::Duration replan_time(1/params_->planner.replan_freq);
  
-@@ -195,6 +200,7 @@ bool PlannerRos::transformRosPoseToMapFrame(const geometry_msgs::PoseStamped& in
+@@ -195,6 +204,7 @@ bool PlannerRos::transformRosPoseToMapFrame(const geometry_msgs::PoseStamped& in
  
  bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
                                  nav_msgs::GetPlanResponse& res) {
@@ -1074,11 +1317,12 @@ index c724e0f..47a1eb2 100644
    if (!transformRosPoseToMapFrame(req.start, req.start)) {
      ROS_WARN("Could not transform start pose to map frame. Assuming it's already map.");
    }
-@@ -214,7 +220,25 @@ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
+@@ -214,7 +224,26 @@ bool PlannerRos::getPlanService(nav_msgs::GetPlanRequest& req,
      publishPath(res.plan);
      return true;
    } else {
 -    return false;
++    dumpFailedGraph();  // skid (logging only), off unless asked for
 +    // skid (logging only): which test refused the goal; one line per INVALID_GOAL (goal_check.h).
 +    static const bool log_goal_check = nh_.param("log_goal_check", false);
 +    if (log_goal_check && result == PlannerStatus::INVALID_GOAL && !lastGoalCheckLine().empty()) {
@@ -1101,7 +1345,7 @@ index c724e0f..47a1eb2 100644
    }
  }
  
-@@ -239,6 +263,7 @@ PlannerRos::~PlannerRos() {
+@@ -239,6 +268,7 @@ PlannerRos::~PlannerRos() {
  
  
  void PlannerRos::visualizePlannerGraph(const std::string& ns_prefix, bool get_invalid) {
@@ -1109,7 +1353,7 @@ index c724e0f..47a1eb2 100644
    ob::PlannerData dat(ss_->getSpaceInformation());
    ss_->getPlanner()->as<PRMMotionCost>()->getPlannerData(dat, get_invalid);
  
-@@ -266,8 +291,15 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -266,8 +296,15 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
    map_pub_ = nh_.advertise<grid_map_msgs::GridMap>("map", 1, true);
    timer_pub_ = nh_.advertise<std_msgs::Float64>("planning_time", 1);
    plan_srv_ = nh_.advertiseService("plan", &PlannerRos::getPlanService, this);
@@ -1125,7 +1369,7 @@ index c724e0f..47a1eb2 100644
    if (params_->planner.name == "prm_motion_cost") {
      // Wait for services.
      cost_srv_client_ = nh_.serviceClient<art_planner_motion_cost::costQuery>("cost_query");
-@@ -316,6 +348,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
+@@ -316,6 +353,7 @@ PlannerRos::PlannerRos(const ros::NodeHandle& nh)
                                                      std::make_unique<MotionCostObjective::MotionCostFunc>(
                                                           std::bind(cost_func, std::placeholders::_1, std::placeholders::_2, cost_no_update_srv_client_))));
    }
@@ -1133,7 +1377,33 @@ index c724e0f..47a1eb2 100644
  }
  
  
-@@ -391,3 +424,32 @@ PlannerStatus PlannerRos::updateMapAndPlanFromCurrentRobotPose(const ob::ScopedS
+@@ -344,6 +382,25 @@ void PlannerRos::publishMap() const {
+ 
+ 
+ 
++void PlannerRos::dumpFailedGraph() const {
++  static const double period = nh_.param("failure_graph_period_s", 0.0);
++  static const std::string dir = nh_.param<std::string>("failure_graph_dir", "");
++  static int left = nh_.param("failure_graph_max", 200);
++  static double last = -1e9;
++  const double now = ros::Time::now().toSec();
++  if (period <= 0.0 || dir.empty() || left <= 0 || params_->planner.name != "lazy_prm_star_min_update" ||
++      (now >= last && now - last < period)) return;
++  last = now;
++  char name[64];
++  std::snprintf(name, sizeof(name), "/graph_%.1f.bin", now);
++  std::ofstream out(dir + name, std::ios::binary);
++  if (!out) return;  // logging must never disturb planning
++  --left;
++  ss_->getPlanner()->as<LazyPRMStarMinUpdate>()->writeGraph(out);
++}
++
++
++
+ void PlannerRos::publishTiming(const double& timing) const {
+   std_msgs::Float64 msg;
+   msg.data = timing;
+@@ -391,3 +448,32 @@ PlannerStatus PlannerRos::updateMapAndPlanFromCurrentRobotPose(const ob::ScopedS
  
    return result;
  }
@@ -1167,10 +1437,15 @@ index c724e0f..47a1eb2 100644
 +  return true;
 +}
 diff --git a/art_planner_ros/src/utils.cpp b/art_planner_ros/src/utils.cpp
-index a0dd9f7..11f2819 100644
+index a0dd9f7..10e0525 100644
 --- a/art_planner_ros/src/utils.cpp
 +++ b/art_planner_ros/src/utils.cpp
-@@ -52,6 +52,15 @@ ParamsPtr art_planner::loadRosParameters(const ros::NodeHandle& nh) {
+@@ -1,3 +1,4 @@
++#include <stdexcept>  // skid: planner/slope/fit_method
+ #include "art_planner_ros/utils.h"
+ 
+ 
+@@ -52,6 +53,19 @@ ParamsPtr art_planner::loadRosParameters(const ros::NodeHandle& nh) {
                                   "planner/unknown_space_untraversable",
                                   params->planner.unknown_space_untraversable);
  
@@ -1182,6 +1457,10 @@ index a0dd9f7..11f2819 100644
 +  nh.param("planner/slope/start_free_max_deg", params->planner.slope.start_free_max_deg, params->planner.slope.start_free_max_deg);
 +  nh.param("planner/slope/fit_radius_m", params->planner.slope.fit_radius_m, params->planner.slope.fit_radius_m);
 +  nh.param("planner/slope/fit_object_m", params->planner.slope.fit_object_m, params->planner.slope.fit_object_m);
++  nh.param("planner/slope/fit_method", params->planner.slope.fit_method, params->planner.slope.fit_method);
++  if (params->planner.slope.fit_method != "all" && params->planner.slope.fit_method != "footprint") {
++    throw std::runtime_error("planner/slope/fit_method must be all or footprint, not " + params->planner.slope.fit_method);
++  }
 +
    // Planner / Safety
  

@@ -183,6 +183,16 @@ class Adapter:
         # (sim s; 0 = none, the behaviour before), into <log_dir>/art_refusals/
         self.refusal_dir = os.path.join(log_dir, 'art_refusals') if log_dir else ''
         self.refusal_limit = core.RateLimit(float(gp('~refusal_dump_period_s', 0.0)))
+        # logging only (SKID_ART_FAILURE_DUMP_S, default 0 = none): at any call without a way, also "no_solution", the
+        # whole map ART was given, the measured one and ART's own processed map, into <log_dir>/art_failures/; at most
+        # one per period (sim s) and failure_dump_max files. ART publishes its map only while somebody subscribes.
+        self.failure_dir = os.path.join(log_dir, 'art_failures') if log_dir else ''
+        failure_period = float(gp('~failure_dump_period_s', 0.0))
+        self.failure_limit, self.failure_left = core.RateLimit(failure_period), int(gp('~failure_dump_max', 200))
+        self.art_map = None
+        if failure_period > 0.0 and self.failure_dir:
+            os.makedirs(self.failure_dir, exist_ok=True)      # art_planner writes its graph into it too
+            rospy.Subscriber('art_planner/map', GridMap, self.on_art_map, queue_size=1, buff_size=1 << 24)
         if log_dir:
             try:
                 os.makedirs(log_dir, exist_ok=True)
@@ -397,6 +407,33 @@ class Adapter:
             np.savez_compressed(os.path.join(self.refusal_dir, name), **crop)
         except OSError:
             return None
+        return name
+
+    def on_art_map(self, msg):
+        self.art_map = msg
+
+    def dump_failure(self, t, request, target, start, reason):
+        """Everything ART had when it found no way (logging only): <log_dir>/art_failures/<robot>_<t>_g<goal>.npz, or None"""
+        with self.lock:
+            grid, seen = self.grid, self.seen
+        if grid is None or self.failure_left <= 0:
+            return None
+        out = dict(res=np.float32(grid.res), x0=np.float64(grid.x0), y0=np.float64(grid.y0), z=grid.z.astype(np.float16),
+                   start=np.array(start, dtype=np.float64), target=np.array(target[:2], dtype=np.float64), reason=np.array(reason))
+        if seen is not None and seen.z.shape == grid.z.shape:
+            out['seen'] = seen.z.astype(np.float16)
+        art = self.art_map
+        if art is not None:
+            out['art_info'] = np.array([art.info.header.stamp.to_sec(), art.info.pose.position.x, art.info.pose.position.y, art.info.resolution])
+            for name, layer in zip(art.layers, art.data):
+                values = core.layer_to_array(layer.data, layer.layout.dim[0].size, layer.layout.dim[1].size, art.outer_start_index, art.inner_start_index)
+                out['art_' + name] = np.asarray(values).astype(np.float16)
+        name = '%s_%.1f_g%d.npz' % (self.robot, t, request['goal_id'])
+        try:
+            np.savez_compressed(os.path.join(self.failure_dir, name), **out)
+        except OSError:
+            return None
+        self.failure_left -= 1
         return name
 
     def event(self, name, **fields):
@@ -646,6 +683,8 @@ class Adapter:
                            start=[round(x, 3), round(y, 3), round(ground, 3)], heading=round(heading, 3))
         if not ok and reason in core.REFUSED and self.refusal_dir and self.refusal_limit(t1):
             row['refusal_dump'] = self.dump_refusal(t1, request['goal_id'], target)
+        if not ok and self.failure_dir and self.failure_limit(t1):
+            row['failure_dump'] = self.dump_failure(t1, request, target, (x, y, ground, roll, pitch, yaw), reason)
         if accepted:
             follow, left, off = core.follower_path(points, (pose_now[0], pose_now[1], pose_now[5]),
                                                    self.path_cut, self.path_step)
