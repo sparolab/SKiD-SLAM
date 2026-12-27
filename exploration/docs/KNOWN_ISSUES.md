@@ -22,8 +22,12 @@
   Cause of the bending: the weights of the robot's own path graph, being worked on.
 - A pair of robots joins only while it is near by its radio level (`SKID_JOIN_CLOSE`, -57.6 dBm for 30 m in the open). The simulated radio has no
   shadowing or fading; with them the level says less about the distance.
-- The ANYmal D's model and policy are not part of this repository; one command fetches them
-  ([guide](GUIDE_run_all.md)). Without them the runs use the ANYmal C, which fell in 3 of 4 full runs of the mine.
+- The ANYmal D's model and policy are not part of this repository; one command fetches them ([guide](GUIDE_run_all.md)). The Gazebo scenes do
+  not start without them.
+- The ANYmal C (`SKID_R2_ROBOT=anymal_c`, only when asked for) does not start reliably. It fell in 3 of 4 full runs of the mine, and in the tunnel
+  it did not stand still in 3 of 3 starts: it crept 4 to 10 mm/s, with an accelerometer noise of 0.7 to 3.8 m/s^2 (the D: 0.0002). BIEVR-LIO's start check
+  allows 1.5, so one of the three runs ended itself (`bievr_init_not_standstill`, `required ROS process died`). Seen with both values of
+  `SKID_IMU_MODEL`; on the campus and in the mine it stood still in 24 of 25 earlier runs. The cause is not known.
 - All profiles set `SKID_MEET=periodic` with `SKID_MEET_MAX_GAP_S=720`. The planned meeting serves only the first
   gathering: `coop_node` switches it off when the anchor hold or the post-join guidance is released after a join,
   or at the first fusion of a natural meeting (event `meet_disabled_after_first_release` in

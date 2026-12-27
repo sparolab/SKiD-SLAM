@@ -309,8 +309,8 @@
 # SKID_R<n>_ROBOT=anymal_c|anymal_d|auto  which ANYmal a robot of platform anymal_c is (default anymal_c). anymal_d: ANYmal D
 #                            with tbai_bob's learned blind policy (needs SKID_ANYMAL_CONTROLLER=tbai). Model, policy and
 #                            its node are not part of this repository: SKID_ANYMAL_D_ENV (default <SKID_ASSETS_DIR>/anymal_d) names
-#                            their folder (scripts/fetch_assets.sh). auto: anymal_d when that folder
-#                            is complete, else anymal_c with a notice; the run's settings hold the one that is used
+#                            their folder (scripts/fetch_assets.sh). auto: anymal_d; the run stops
+#                            before the start when that folder is not complete. anymal_c only when it is asked for
 # SKID_TBAI_TWIST=on          tbai: commanded vs measured base twist at 5 Hz to <run folder>/tbai_twist.jsonl (logging only;
 #                            default off; SKID_TBAI_TWIST_LOG=<file> sets the file)
 # SKID_TBAI_FALL_LOG          tbai: file with one JSON line per fall (default <run folder>/tbai_falls.jsonl). A fall is
@@ -1254,9 +1254,8 @@ for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do
   if [ "${!k:-}" = auto ]; then
     if [ "${!pk:-scout}" != anymal_c ] || [ "${SKID_ANYMAL_CONTROLLER:-champ}" != tbai ]; then export "$k=anymal_c"
     elif [ -z "$missing" ]; then export "$k=anymal_d"
-    else
-      export "$k=anymal_c"
-      echo "NOTICE: robot$i is the ANYmal C: the ANYmal D's files are not in $d (missing:$missing). They are not part of this repository; exploration/docs/GUIDE_run_all.md says how to get them." >&2
+    else   # never the C in silence: with the settings of the runs it does not always pass its start check (docs/KNOWN_ISSUES.md)
+      echo "MISSING the ANYmal D of robot$i in $d (missing:$missing): bash exploration/scripts/fetch_assets.sh anymal_d (exploration/docs/GUIDE_run_all.md, step 2)" >&2; exit 2
     fi
   fi
   case "${!k:-anymal_c}" in
@@ -1265,7 +1264,7 @@ for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do
       export SKID_ANYMAL_D_ENV=$d   # the launch files read it
       [ "${!pk:-scout}" = anymal_c ] && [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] || {
         echo "$k=anymal_d needs $pk=anymal_c and SKID_ANYMAL_CONTROLLER=tbai." >&2; exit 2; }
-      [ -z "$missing" ] || { echo "$k=anymal_d: missing in $d (SKID_ANYMAL_D_ENV):$missing. exploration/docs/GUIDE_run_all.md says how to get them; $k=anymal_c runs without." >&2; exit 2; } ;;
+      [ -z "$missing" ] || { echo "$k=anymal_d: missing in $d (SKID_ANYMAL_D_ENV):$missing. exploration/docs/GUIDE_run_all.md, step 2: bash exploration/scripts/fetch_assets.sh anymal_d" >&2; exit 2; } ;;
     *) echo "$k must be anymal_c, anymal_d or auto." >&2; exit 2 ;;
   esac
 done

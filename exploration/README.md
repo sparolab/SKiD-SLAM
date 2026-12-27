@@ -87,7 +87,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=tunnel   # tunnel: star
 
 `town` and `city` run in the HERCULES simulator, which has an image of its own: `bash docker/run.sh town` on the host starts both ([what it needs](docs/GUIDE_run_all.md#hercules)). The older flow on the campus, called `campus` until 2026-12-27, is now `campus_basic`.
 
-robot2 is an ANYmal D when its files are installed and an ANYmal C otherwise ([installation guide](docs/GUIDE_install.md#anymal-d)).
+robot2 is an ANYmal D in the Gazebo scenes; its files are fetched once with `bash exploration/scripts/fetch_assets.sh anymal_d` ([installation guide](docs/GUIDE_install.md#anymal-d)).
 
 **All scenes step by step, with the files each one needs: [run everything](docs/GUIDE_run_all.md).**
 

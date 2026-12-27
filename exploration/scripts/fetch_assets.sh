@@ -2,10 +2,10 @@
 # Get the files of the runs that are not in this repository, from their public origin, into one folder: SKID_ASSETS_DIR
 # (default /opt/skid_assets, where docker/run.sh mounts the host folder of that name). Run it in the exploration container.
 #   bash exploration/scripts/fetch_assets.sh mine        the mine scene (about 110 MB to download, 270 MB on disk)
-#   bash exploration/scripts/fetch_assets.sh anymal_d    ANYmal D: model and policy, and its controller built for them (about 10 minutes)
+#   bash exploration/scripts/fetch_assets.sh anymal_d    ANYmal D: model and policy, and its controller built for them (about 2 minutes)
 #   bash exploration/scripts/fetch_assets.sh check       what is there and what is missing, per scene; downloads nothing
 # Every file has its URL at a fixed version and its sha256 in configs/assets.txt. A file with the right hash is not downloaded again.
-# Without the ANYmal D robot2 is the ANYmal C, which needs nothing from here.
+# Every Gazebo scene needs the ANYmal D (robot2); town and city need nothing from here.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); list=$here/../configs/assets.txt; A=${SKID_ASSETS_DIR:-/opt/skid_assets}
 die() { echo "fetch_assets.sh: $*" >&2; exit 2; }
@@ -15,10 +15,10 @@ hold=$here/../envs/common/ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # our own 
 check() {   # one line per scene and robot
   local miss
   miss=$(for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do [ -s "$A/gazebo_maps/$f" ] || echo "$f"; done)
-  echo "campus, indoor, tunnel: need nothing from $A"
+  echo "campus, indoor, tunnel, mine: need the ANYmal D; the mine also its map"
   echo "mine: $([ -z "$miss" ] && echo ready || echo "NOT ready, run: bash exploration/scripts/fetch_assets.sh mine")"
   if [ -x "$A/anymal_d/ws/devel/lib/tbai_ros_bob/simple_blind" ] && [ -s "$A/anymal_d/anymal_d.urdf" ]; then echo "ANYmal D: ready"
-  else echo "ANYmal D: NOT ready, run: bash exploration/scripts/fetch_assets.sh anymal_d (until then robot2 is the ANYmal C)"; fi
+  else echo "ANYmal D: NOT ready, run: bash exploration/scripts/fetch_assets.sh anymal_d (until then no Gazebo scene starts)"; fi
   echo "HERCULES: its maps are in the repository; the simulator is built on the host: envs/hercules/sim/README.md"
 }
 fetch() {   # all files of one set

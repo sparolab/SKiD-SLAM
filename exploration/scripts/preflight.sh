@@ -17,9 +17,15 @@ case "${SKID_SCENE:-campus}" in
     for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do
       [ -s "$maps/$f" ] || { no "the mine's map $maps/$f" "bash exploration/scripts/fetch_assets.sh mine ($G, step 2)"; break; }; done ;;
 esac
+# robot2 is the ANYmal D unless the C is asked for
+if [ "${SKID_R2_ROBOT:-anymal_c}" != anymal_c ] && [ "${SKID_R2_PLATFORM:-anymal_c}" = anymal_c ] && [ "${SKID_ANYMAL_CONTROLLER:-tbai}" = tbai ]; then
+  D=${SKID_ANYMAL_D_ENV:-$A/anymal_d}
+  for f in anymal_d.urdf run.sh config_anymal_d_blind.yaml ws/devel/lib/tbai_ros_bob/simple_blind; do
+    [ -e "$D/$f" ] || { no "the ANYmal D of robot2, $D/$f" "bash exploration/scripts/fetch_assets.sh anymal_d (2 minutes, once; $G, step 2)"; break; }; done
+fi
 # files of the ANYmal D that are there but cannot be started: the run would begin and robot2 would never stand
 d=${SKID_ANYMAL_D_ENV:-$A/anymal_d}/ws/devel/lib/tbai_ros_bob/simple_blind
 [ "${SKID_R2_ROBOT:-auto}" = anymal_c ] || [ ! -e "$d" ] || [ -x "$d" ] ||
-  no "a disk that lets programs start for the ANYmal D (noexec: $d)" "put SKID_ASSETS_DIR on another disk, or take the ANYmal C with SKID_R2_ROBOT=anymal_c ($G, step 2)"
+  no "a disk that lets programs start for the ANYmal D (noexec: $d)" "put SKID_ASSETS_DIR on another disk ($G, step 2)"
 [ "$bad" = 0 ] || exit 2
 echo "preflight: scene ${SKID_SCENE:-campus}, $free GB free in $O, $mem GB memory available, no GPU needed"

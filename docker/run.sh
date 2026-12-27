@@ -29,7 +29,7 @@
 #   SKID_DATA      mapping: folder with your bags, mounted at /data
 #   SKID_OUTPUTS   exploration: host folder for the run directories (default: the docker volume skid-exploration-outputs-<SKID_USER>)
 #   SKID_ASSETS_DIR  exploration: host folder for the files that are not in the repository (mine, ANYmal D), mounted at
-#                  /opt/skid_assets; exploration/scripts/fetch_assets.sh fills it (default: none; campus, indoor and tunnel need nothing)
+#                  /opt/skid_assets; exploration/scripts/fetch_assets.sh fills it (default: none; campus, mine, indoor and tunnel need the ANYmal D from it, town and city nothing)
 #   SKID_USER      exploration: who you are (default: your user number); it is in the default names of the containers and the volume. People
 #                  who share one account set it, each to their own name
 #   SKID_CONTAINER exploration: name of the container (default skid-exploration-<SKID_USER>; town and city: <SKID_CONTAINER>-hercules)
@@ -164,7 +164,7 @@ else
   [[ -n "${SKID_GPUS:-}" ]] && args+=(--gpus "$SKID_GPUS")
   # The folders of a new container come from this shell: name the ones that are not set, files of an earlier container would seem gone.
   [[ -n "${SKID_OUTPUTS:-}" ]] || echo "NOTICE: SKID_OUTPUTS is not set: results go to the docker volume $outputs_volume, not to a folder" >&2
-  [[ -n "${SKID_ASSETS_DIR:-}" ]] || echo "NOTICE: SKID_ASSETS_DIR is not set: the new container has no files of the mine and the ANYmal D (exploration/docs/GUIDE_run_all.md, step 1)" >&2
+  [[ -n "${SKID_ASSETS_DIR:-}" ]] || echo "NOTICE: SKID_ASSETS_DIR is not set: the new container has no files of the ANYmal D, which every Gazebo scene needs, and none of the mine (exploration/docs/GUIDE_run_all.md, step 1)" >&2
   run docker run "${args[@]}" "${extra[@]}" "$image"
 fi
 if [[ -n "$scene" ]]; then

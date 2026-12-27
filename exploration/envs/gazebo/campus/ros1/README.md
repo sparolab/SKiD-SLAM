@@ -1,6 +1,6 @@
 # Campus (Gazebo, ROS 1 Noetic)
 
-AEDE's outdoor campus with the heterogeneous fleet (Scout + CUTE, ANYmal C + GBPlanner 3 + ART under tbai, drone +
+AEDE's outdoor campus with the heterogeneous fleet (Scout + CUTE, ANYmal D + GBPlanner 3 + ART under tbai, drone +
 aerial GBPlanner 3), each robot with its own SKiD-SLAM map fusion and no central server. This package holds the
 world (`worlds/`) and the scene launch (`launch/campus_three.launch`). Install and run: [exploration README](../../../../README.md).
 

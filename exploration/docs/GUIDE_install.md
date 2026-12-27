@@ -50,15 +50,14 @@ SKID_KISS_PYDEPS=kiss_pydeps38_cu121.txt SKID_GPUS=all bash docker/run.sh --expl
 
 ## ANYmal D
 
-The runs use an ANYmal D that walks with a learned blind policy when its files are installed, else the ANYmal C, which the image holds complete
-(`SKID_R2_ROBOT=auto`; a notice at the start and `SKID_R2_ROBOT` in the run's `scene_profile_env.txt` say which one it is).
+The Gazebo scenes use an ANYmal D that walks with a learned blind policy (`SKID_R2_ROBOT=auto`). Without its files they stop before the start and name the command.
 The D's files are **not part of this repository or the image**, because no licence is stated for its policy. `scripts/fetch_assets.sh anymal_d` gets the robot
 model ([tbai-lab/gazebo_robotic_assets](https://github.com/tbai-lab/gazebo_robotic_assets) at `92d4036`, BSD-3-Clause, ANYbotics AG) and the policy
 ([kubjonai/tbai-models](https://huggingface.co/kubjonai/tbai-models) at `d5ed9fa`, no licence stated) into `$SKID_ASSETS_DIR/anymal_d` and builds the policy's node there from the
 image's tbai sources ([tbai-lab/tbai_ros](https://github.com/tbai-lab/tbai_ros) `95896b5`). Another folder: `SKID_ANYMAL_D_ENV`.
 
 That node gets one addition of ours, [`anymal_d_hold.hpp`](../envs/common/ros1/skid_tbai/anymal_d/anymal_d_hold.hpp) (`HOLD`: the joints are held where they are while the
-robot stands). Without the files the ANYmal C is used (`SKID_R2_ROBOT=anymal_c`); its results are not those of the D.
+robot stands). The image also holds an ANYmal C, used only with `SKID_R2_ROBOT=anymal_c`: it does not start reliably ([known issues](KNOWN_ISSUES.md)), and its results are not those of the D.
 
 ## BIEVR-LIO
 

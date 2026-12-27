@@ -23,12 +23,13 @@ gives it back), the extra files 0.3 GB, a run of 1000 s up to 2 GB.
 
 | Scene | Needs besides this repository | Can you start it? |
 |---|---|---|
-| campus | nothing; for the ANYmal D one command | yes |
-| mine | the mine's model files, one command; for the ANYmal D one more | yes |
-| indoor, tunnel | nothing; for the ANYmal D one command | yes; **start checked, full run not yet verified** |
+| campus | the ANYmal D's files, one command | yes |
+| mine | the ANYmal D's files and the mine's model files, one command each | yes |
+| indoor, tunnel | the ANYmal D's files, one command | yes; **start checked, full run not yet verified** |
 | town, city | the HERCULES simulator: a GPU, an own Epic account for its image, and its build, once | yes |
 
-robot2 is an ANYmal D in our runs. Its model and policy are fetched with one command. Without them robot2 is an ANYmal C and everything else is the same.
+robot2 is an ANYmal D in the Gazebo scenes. Its model and policy are not in this repository or the image (no licence is stated for the policy); step 2 fetches them. Without them a run
+stops before it starts and names the command. The ANYmal C of earlier versions is used only when you ask for it (`SKID_R2_ROBOT=anymal_c`), and [it does not start reliably](KNOWN_ISSUES.md).
 
 ## 1. Get and build (once, 1 to 1.5 hours)
 
@@ -50,8 +51,8 @@ All commands below are typed in that shell, in `/opt/skid-slam`. Another shell: 
 ## 2. Extra files (once)
 
 ```bash
-bash exploration/scripts/fetch_assets.sh mine       # mine: 110 MB
-bash exploration/scripts/fetch_assets.sh anymal_d   # ANYmal D: downloads the model and the policy, builds the controller
+bash exploration/scripts/fetch_assets.sh anymal_d   # every Gazebo scene: the ANYmal D's model and policy, builds its controller (2 minutes)
+bash exploration/scripts/fetch_assets.sh mine       # mine only: 110 MB
 bash exploration/scripts/fetch_assets.sh check      # says for every scene what is there and what is missing
 ```
 
@@ -155,8 +156,8 @@ One HERCULES simulator runs per machine, and every person needs an Epic licence 
 | `MISSING ...` | the line says which command gets it |
 | `no HERCULES simulator answers` | type the command it names, on the host |
 | `THIS MACHINE WAS TOO SLOW` | lower `HERCULES_MAX_RTF` ([HERCULES](#hercules)) and repeat the run |
-| `NOTICE: robot2 is the ANYmal C` | fine; for the D see step 2 |
-| `SKID_R2_ROBOT=anymal_d: missing ...` | you asked for the D without its files: step 2, or leave the setting out |
+| `MISSING the ANYmal D of robot2` | `bash exploration/scripts/fetch_assets.sh anymal_d` in the container, once (step 2) |
+| `SKID_R2_ROBOT=anymal_d: missing ...` | you asked for the D without its files: step 2 |
 | `... is not a writable folder` | the container was started without `SKID_ASSETS_DIR`: `docker rm -f skid-exploration-${SKID_USER:-$(id -u)}`, then step 1's last line again, in a terminal where `echo $SKID_ASSETS_DIR` prints the folder |
 
 Other settings (matcher, robots, start poses): [configuration guide](GUIDE_config.md). Known problems: [known issues](KNOWN_ISSUES.md).

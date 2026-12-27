@@ -79,7 +79,7 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_JOIN_CLOSE` | `off` | `on` | a pair joins only while it is near by its radio level |
 | `SKID_MEET_BEFORE_JOIN` (`_DBM`, `_HOLD_S`, `_RETRY_S`) | `off` | `on` (-48, 3, 30) | unjoined robots that come close try at once |
 | `SKID_INTRA_DESCRIPTOR` | `inlier` | `inlier` | what finds a robot's own loops: InLiER, then GICP between submaps (between robots: SOLiD, KISS-Matcher, small_gicp). `solid` is an option, not recommended yet: see [KNOWN_ISSUES](KNOWN_ISSUES.md) |
-| `SKID_R2_ROBOT` | `anymal_c` | `auto` | ANYmal D when its files are installed ([how](GUIDE_install.md#anymal-d)), else ANYmal C |
+| `SKID_R2_ROBOT` | `anymal_c` | `auto` | ANYmal D; without its files the run does not start ([how to get them](GUIDE_install.md#anymal-d)) |
 | `SKID_R2_LIO_BACKEND` | `gt` (oracle, for tests) | `bievr` | ANYmal odometry |
 | `SKID_IMU_MODEL` | `velocities` | `pose_steps` | what the simulated IMU measures from (Gazebo) |
 | `SKID_COOP_NO_MOTION_GIVEBACK` | `off` | `on` | a region is given back after 60 s without 1 m of motion |
@@ -98,7 +98,7 @@ at the start (not campus), the ART slope limits (mine), the drone's height band 
 | Robot | Platform | LiDAR | Odometry | Planner | Navigation / control |
 |---|---|---|---|---|---|
 | `robot1` | Scout | OS1-64 | FAST-LIO | GBPlanner 3 + CUTE | AEDE local planner |
-| `robot2` | ANYmal D, or C without its files | Livox Avia | BIEVR-LIO (default) or FAST-LIO | GBPlanner 3 | ART Planner, tbai controller |
+| `robot2` | ANYmal D | Livox Avia | BIEVR-LIO (default) or FAST-LIO | GBPlanner 3 | ART Planner, tbai controller |
 | `robot3` | Drone | Livox Mid-360 | KISS-IMU | GBPlanner 3 aerial | aerial flight backend |
 
 **Four robots.** `SKID_FLEET=heterogeneous_four` adds a second Scout as `robot4` to a campus profile (one campus
@@ -151,7 +151,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z` | `150`, `65` | env | mission box: half extents of GBPlanner's global box around each robot's start, m |
 | `SKID_SCENE_FENCE` | `on` | env | [simulation geofence](#simulation-geofence): the planners keep the robots on the terrain mesh |
 | `SKID_COOP_REGION_FENCE` | `on` | env | needs `SKID_SCENE_FENCE=on`: the region agreement makes no region and counts no gain outside that area |
-| `SKID_R2_ROBOT` | `auto` | env | the quadruped: `anymal_d`, `anymal_c`, or `auto` = the D when its files are there ([ANYmal D](GUIDE_install.md#anymal-d)) |
+| `SKID_R2_ROBOT` | `auto` | env | the quadruped: `anymal_d`, `anymal_c`, or `auto` = the D, and a stop before the start without its files ([ANYmal D](GUIDE_install.md#anymal-d)) |
 | `SKID_GB_AERIAL_Z_MIN`, `SKID_GB_AERIAL_Z_MAX` | `-6`, `8` | env | drone: height limits of that box, m in the drone's map frame |
 | `SKID_DRONE_MIN_AGL`, `SKID_DRONE_MAX_AGL` | `0.8`, `5.0` | env | drone: body height above observed ground, m |
 | `SKID_RELAY_LINK_MODE` | `rssi` | profile | robot-to-robot link: `rssi` (up while the RSSI is above `SKID_RELAY_THRESHOLD_DBM`, default -70 dBm) or `ideal` (every message delivered) |
