@@ -5,7 +5,11 @@ Replaces, per robot, the source stack's central gbplanner_coop_team.py (merge mo
 merge holds, the transforms are its own, and the teammates' announcements come over the link.
 
 Params:  ~robot (default: the namespace), ~mates (list or comma-separated), ~mode on|release (default on),
-         ~period_s (mate_frame resend, default 2.0), ~log_dir (default '': no files)
+         ~period_s (mate_frame resend, default 2.0), ~log_dir (default '': no files),
+         ~ask_missing (SKID_COOP_ASK_MISSING, default false): map and terrain announcements go out numbered, and what the
+         link lost is asked for (skid_coop/coop_parts.py). Then, instead of coop_known on the link: skid/out/coop_parts,
+         skid/out/coop_ask_to_<mate>, skid/out/coop_piece_to_<mate> and their skid/link/<mate>/... ; coop_node's terrain
+         comes from coop/terrain_out (remapped in skid_robot.launch) and goes to skid/link/<mate>/coop_terrain as before
 In:   /<robot>/skid/map_merge/state           CommergeMapMergeState (anchor = robot, T(robot/map <- mate/map))
       /<robot>/gbplanner/coop/{known,self,status}   this robot's planner
       /<robot>/skid/link/<mate>/{coop_known,coop_self}   the teammates' announcements, as the relay delivers them
@@ -30,10 +34,11 @@ import rospy
 from geometry_msgs.msg import TransformStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2, PointField
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, String, UInt8MultiArray
 
 from skid_msgs.msg import CommergeMapMergeState
 from skid_coop import coop_logic as C
+from skid_coop import coop_parts as P
 
 
 def cloud_points(msg):
@@ -84,7 +89,17 @@ class CoopViewNode(object):
         self.pub_frame = rospy.Publisher(r + '/gbplanner/coop/mate_frame', TransformStamped, queue_size=20)
         self.pub_known = rospy.Publisher(r + '/gbplanner/coop/team_known', PointCloud2, queue_size=200)
         self.pub_mate = rospy.Publisher(r + '/gbplanner/coop/mate', Odometry, queue_size=20)
-        self.out_known = rospy.Publisher(r + '/skid/out/coop_known', PointCloud2, queue_size=200)
+        self.parts = None
+        if rospy.get_param('~ask_missing', False):
+            self.parts = P.Parts(self.robot, self.mates, struct.unpack('<I', os.urandom(4))[0])
+            self.out_parts = rospy.Publisher(r + '/skid/out/coop_parts', UInt8MultiArray, queue_size=200)
+            self.out_to = {(m, kind): rospy.Publisher('%s/skid/out/%s_to_%s' % (r, name, m), UInt8MultiArray, queue_size=50)
+                           for m in self.mates for kind, name in ((P.REQUEST, 'coop_ask'), (P.ACK, 'coop_ask'),
+                                                                  (P.PIECE, 'coop_piece'))}
+            self.pub_terrain = {m: rospy.Publisher('%s/skid/link/%s/coop_terrain' % (r, m), UInt8MultiArray, queue_size=200)
+                                for m in self.mates}
+        else:
+            self.out_known = rospy.Publisher(r + '/skid/out/coop_known', PointCloud2, queue_size=200)
         self.out_self = rospy.Publisher(r + '/skid/out/coop_self', Odometry, queue_size=20)
         self.emit(self.view.initial())
         self.log({'event': 'config', 'robot': self.robot, 'mates': self.mates, 'mode': self.view.mode})
@@ -93,8 +108,15 @@ class CoopViewNode(object):
         rospy.Subscriber(r + '/gbplanner/coop/self', Odometry, self.on_own_self, queue_size=20)
         rospy.Subscriber(r + '/gbplanner/coop/status', String, self.on_own_status, queue_size=100)
         for m in self.mates:
-            rospy.Subscriber('%s/skid/link/%s/coop_known' % (r, m), PointCloud2, self.on_mate_known, m, queue_size=200)
+            if self.parts is None:
+                rospy.Subscriber('%s/skid/link/%s/coop_known' % (r, m), PointCloud2, self.on_mate_known, m, queue_size=200)
+            else:
+                for name in ('coop_parts', 'coop_ask_to_' + self.robot, 'coop_piece_to_' + self.robot):
+                    rospy.Subscriber('%s/skid/link/%s/%s' % (r, m, name), UInt8MultiArray, self.on_parts, m, queue_size=200)
             rospy.Subscriber('%s/skid/link/%s/coop_self' % (r, m), Odometry, self.on_mate_self, m, queue_size=20)
+        if self.parts is not None:
+            rospy.Subscriber(r + '/coop/terrain_out', UInt8MultiArray, self.on_own_terrain, queue_size=200)
+            self.parts_timer = rospy.Timer(rospy.Duration(0.5 * P.PIECE_PAUSE_S), self.parts_tick)
         self.timer = rospy.Timer(rospy.Duration(0.5), self.tick)
         rospy.on_shutdown(self.close)
 
@@ -163,9 +185,12 @@ class CoopViewNode(object):
             self.emit(self.view.on_merge(list(msg.aligned_robots), transforms, list(msg.local_map_frames)))
 
     def on_own_known(self, msg):
-        self.out_known.publish(msg)
+        if self.parts is None:
+            self.out_known.publish(msg)
         points = cloud_points(msg)
         with self.lock:
+            if self.parts is not None:
+                self.send(self.parts.announce(P.MAP, msg.header.stamp.to_sec(), msg.header.frame_id, points))
             self.emit(self.view.on_own_known(msg.header.frame_id))
             f = self.out('coop_known_%s.bin' % self.robot, 'ab')
             if f and len(points):
@@ -190,9 +215,44 @@ class CoopViewNode(object):
         with self.lock:
             self.emit(self.view.on_mate_known(mate, points, msg.header.frame_id, msg.header.stamp.to_sec()))
 
+    # ---- numbered announcements (~ask_missing) ----
+    def send(self, messages):
+        for to, kind, data in messages:
+            (self.out_parts if to is None else self.out_to[to, kind]).publish(UInt8MultiArray(data=data))
+
+    def on_own_terrain(self, msg):
+        with self.lock:
+            self.send(self.parts.announce(P.TERRAIN, rospy.get_time(), '', msg.data))
+
+    def on_parts(self, msg, mate):
+        with self.lock:
+            try:
+                messages, handed_on = self.parts.receive(mate, msg.data, rospy.get_time())
+            except (ValueError, struct.error) as error:
+                rospy.logwarn_throttle(5, '%s: message of %s not read: %s' % (self.robot, mate, error))
+                return
+            self.send(messages)
+            for m, a in handed_on:
+                if a.stream == P.MAP:
+                    self.emit(self.view.on_mate_known(m, a.data, a.frame, a.stamp))
+                else:
+                    self.pub_terrain[m].publish(UInt8MultiArray(data=a.data))
+
+    def parts_tick(self, _event):
+        now = rospy.get_time()
+        if now <= 0:
+            return
+        with self.lock:
+            self.send(self.parts.tick(now))
+            events, self.parts.events = self.parts.events, []
+            for event in events:
+                self.log(event)
+
     def on_mate_self(self, msg, mate):
         p = msg.pose.pose.position
         with self.lock:
+            if self.parts is not None:
+                self.parts.hear(mate, rospy.get_time())
             self.emit(self.view.on_mate_self(mate, msg.header.frame_id, (p.x, p.y, p.z), msg.twist.twist.linear.x,
                                              msg.header.stamp.to_sec()))
 

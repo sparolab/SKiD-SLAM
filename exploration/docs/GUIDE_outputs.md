@@ -34,7 +34,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `skid_merge/fusion_robot<n>.jsonl` | the robot-frame graph after each optimisation (`frames`: this robot and the robots that registrations tie to it, directly or through others; `edges`: every estimate in the graph, also those of robots not tied to it yet); `pcm`: a registration given to PCM; `cross_dropped`: a registration between joined robots not given to PCM (`reason`: `graph_chi2` = Commerge++ rejected it against its graph, `no_verdict` = no verdict came) |
 | `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings; `dropped_groups` (log only): the frontier groups left out before an auction, `small_gain` or `few_cells`, with size, place (robot's own frame) and way, the largest first and at most 60, beside the full number per reason and the number of frontier cells without a way |
 | `coop_status_robot<n>.jsonl` | cooperative steering status, and the planner's [local navigation](#local-navigation-of-gbplanner) |
-| `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages |
+| `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages. With `SKID_COOP_ASK_MISSING=on` map and terrain go as `coop_parts`, requests and confirmations as `coop_ask_to_robot<n>`, answers as `coop_piece_to_robot<n>` |
 | `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions |
 | `gt_lio_diag.jsonl` | simulator pose and odometry of each robot over time (evaluation only) |
 | `robot2_art_nav.jsonl`, `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal navigation and controller |

@@ -16,5 +16,8 @@
     <param name="mode" value="$(arg mode)"/>
     <param name="period_s" value="$(arg period_s)"/>
     <param name="log_dir" value="$(arg log_dir)"/>
+    <!-- SKID_COOP_ASK_MISSING=on|off (default off: no parameter is set): map and terrain announcements carry numbers, and what
+         a link lost is asked for when it is up again (skid_coop/coop_parts.py) -->
+    <param if="$(eval optenv('SKID_COOP_ASK_MISSING', 'off') == 'on')" name="ask_missing" value="true"/>
   </node>
 </launch>

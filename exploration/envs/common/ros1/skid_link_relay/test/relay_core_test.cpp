@@ -37,6 +37,23 @@ TEST(Routes, ThreeRobots)
     EXPECT_EQ(meetings, 3);  // phase evidence uses the same simulated link as pose batches
 }
 
+// SKID_COOP_ASK_MISSING: three more names per robot pair with the switch, and the same routes in the same order before them
+TEST(Routes, AskMissingAddsItsNamesOnly)
+{
+    const auto off = routes({"r1", "r2", "r3"}), on = routes({"r1", "r2", "r3"}, true);
+    EXPECT_EQ(on.size(), off.size() + 3u * (1 + 2 * 2));
+    std::vector<Route> rest;
+    for (const auto& r : on)
+        if (r.name != "coop_parts" && r.name.rfind("coop_ask_to_", 0) != 0 && r.name.rfind("coop_piece_to_", 0) != 0) rest.push_back(r);
+        else EXPECT_EQ(r.dsts.size(), r.name == "coop_parts" ? 2u : 1u);
+    ASSERT_EQ(rest.size(), off.size());
+    for (std::size_t i = 0; i < off.size(); ++i) {
+        EXPECT_EQ(rest[i].src, off[i].src);
+        EXPECT_EQ(rest[i].name, off[i].name);
+        EXPECT_EQ(rest[i].dsts, off[i].dsts);
+    }
+}
+
 TEST(Routes, BadTeams)
 {
     EXPECT_THROW(routes({"r1"}), std::invalid_argument);

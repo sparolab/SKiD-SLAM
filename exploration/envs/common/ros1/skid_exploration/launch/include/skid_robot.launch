@@ -72,6 +72,8 @@
     <param name="mates" value="$(arg mates)"/>
     <param name="platform" value="$(arg platform)"/>
     <param name="config_dir" value="$(find skid_hardware)/config/coop"/>
+    <!-- SKID_COOP_ASK_MISSING=on: the terrain cells go to coop_view, which numbers them for the link -->
+    <remap if="$(eval optenv('SKID_COOP_ASK_MISSING', 'off') == 'on')" from="/$(arg robot)/skid/out/coop_terrain" to="/$(arg robot)/coop/terrain_out"/>
     <param name="log_dir" value="$(arg log_dir)"/>
     <!-- Pre-fusion: all robots go to one configured meeting point; CBBA starts only after map fusion. -->
     <param name="initial_meeting_enabled" value="$(eval optenv('SKID_INITIAL_MEETING', 'off') == 'on')"/>

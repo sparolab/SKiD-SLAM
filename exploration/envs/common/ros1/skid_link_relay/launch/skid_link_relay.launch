@@ -15,5 +15,7 @@
     <param if="$(eval arg('link_mode') == 'rssi')" name="threshold_dbm" type="double" value="$(arg threshold_dbm)"/>
     <!-- set explicitly so that the run's value reads back (the node's default is the same 2.0 s) -->
     <param name="new_topic_hold_s" value="$(optenv SKID_RELAY_NEW_TOPIC_HOLD_S 2.0)"/>
+    <!-- SKID_COOP_ASK_MISSING=on|off (default off: no parameter is set): the numbered announcements and requests of coop_view -->
+    <param if="$(eval optenv('SKID_COOP_ASK_MISSING', 'off') == 'on')" name="ask_missing" value="true"/>
   </node>
 </launch>

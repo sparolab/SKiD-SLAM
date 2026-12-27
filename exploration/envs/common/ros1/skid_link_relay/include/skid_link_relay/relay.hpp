@@ -8,6 +8,7 @@
 //             SKID_MEET): broadcast, to every teammate
 //             b != a (coop_status is not relayed: no teammate reads it; the planner status is logged on the robot)
 //             scan_req_to_<b>, scan_resp_to_<b>, kf_pose_to_<b>, kf_pose_ack_to_<b> (SKID_INTRA_LOOP batches): to b only
+//             with ask_missing (SKID_COOP_ASK_MISSING): also coop_parts, broadcast, and coop_ask_to_<b>, coop_piece_to_<b>
 // No other topic is relayed. Payloads are opaque (bytes only).
 // Link modes (LinkModel): ideal (every message delivered at once) | rssi (a directed link is up while the RF sim's
 // distance_only RSSI is >= the threshold, -70 dBm by default; held while down, dropped after max_queue_delay_s).
@@ -58,7 +59,7 @@ struct Route
 };
 
 // Every route of a team. Throws on an empty, duplicated or malformed robot name, or fewer than two robots.
-inline std::vector<Route> routes(const std::vector<std::string>& robots)
+inline std::vector<Route> routes(const std::vector<std::string>& robots, bool ask_missing = false)
 {
     if (robots.size() < 2)
         throw std::invalid_argument("link relay: at least two robots");
@@ -77,6 +78,11 @@ inline std::vector<Route> routes(const std::vector<std::string>& robots)
             out.push_back({a, name, mates});
         for (const auto& b : mates)
             for (const auto& prefix : directedPrefixes())
+                out.push_back({a, prefix + b, {b}});
+        if (!ask_missing) continue;
+        out.push_back({a, "coop_parts", mates});
+        for (const auto& b : mates)
+            for (const char* prefix : {"coop_ask_to_", "coop_piece_to_"})
                 out.push_back({a, prefix + b, {b}});
     }
     return out;

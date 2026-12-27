@@ -480,6 +480,8 @@
 # SKID_COOP_NO_MOTION_GIVEBACK=on|off  (default off) coop steer: on the way to its region, a robot that has not got 1 m away
 #   from one place for 60 s gives the region back ("no_motion", its zone avoided). no_progress asks the same of the planned
 #   way, which a new plan can shorten while the robot stands still.
+# SKID_COOP_ASK_MISSING=on|off  (default off) map and terrain announcements carry numbers; a robot asks a teammate for the ones
+#   the link lost while it was down (more than 30 s), and gets them in small pieces (skid_coop/coop_parts.py). For all robots of a run.
 # SKID_COOP_LOG_DROPPED=on|off  (default off) log only: per robot and auction the frontier groups left out before it, with the test
 #   that decided (coop_cbba_<robot>.jsonl, event "dropped_groups").
 # SKID_COOP_IGNORE_EMPTY_OK=on|off  (default off) region agreement: how long the planner has had no path (a free robot asks for an
@@ -1216,6 +1218,10 @@ esac
 case "${SKID_ART_LIVE_OBSTACLES:=off}" in
   on|off) export SKID_ART_LIVE_OBSTACLES ;;
   *) echo 'SKID_ART_LIVE_OBSTACLES must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_ASK_MISSING:=off}" in
+  on|off) export SKID_COOP_ASK_MISSING ;;
+  *) echo 'SKID_COOP_ASK_MISSING must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_COOP_LOG_DROPPED:=off}" in
   on|off) export SKID_COOP_LOG_DROPPED ;;
