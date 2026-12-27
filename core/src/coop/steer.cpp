@@ -371,6 +371,13 @@ SteerOutput Steer::step(const SteerInput& in)
         giveBackNotReached("no_motion");
         return o;
     }
+    // no_route_giveback: the word counts for the region held when it was said
+    if (P_.no_route_giveback && !near &&
+        (in.no_route_t > t_assigned_ ||
+         (in.no_path_s > P_.no_route_no_path_s && in.now - t_still_ > P_.no_route_no_path_s))) {
+        giveBackAvoid("no_route");
+        return o;
+    }
     if (P_.way_progress && !near) {
         if (std::isfinite(in.way_m)) {
             if (!std::isfinite(ref_way_) || in.way_m > ref_way_) {

@@ -115,6 +115,11 @@ void Agent::avoid(const Eigen::Vector2d& centre, double radius_m, double until)
     avoid_.push_back({centre, radius_m, until});
 }
 
+void Agent::endAvoids()
+{
+    avoid_.erase(std::remove_if(avoid_.begin(), avoid_.end(), [](const Zone& z) { return std::isinf(z.until); }), avoid_.end());
+}
+
 bool Agent::avoided(const Eigen::Vector2d& c) const
 {
     for (const auto& a : avoid_)

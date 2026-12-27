@@ -387,6 +387,20 @@ TEST(CoopCbbaAgent, UnreachableZoneRadiusIsPerRegion)
     EXPECT_FALSE(a->avoided({59.2, 0.0}));
 }
 
+TEST(CoopCbbaAgent, ZonesWithoutAnEndStayUntilTheyAreEnded)
+{
+    Params P;
+    auto regions = std::make_shared<std::vector<Eigen::Vector2d>>();
+    auto a = twoRegionAgent(P, regions);
+    a->avoid({0, 0}, 5.0, std::numeric_limits<double>::infinity());   // no_route_giveback: until the planner's word ends
+    a->avoid({50, 0}, 5.0, 1000.0);                                   // another give-back's zone, with its own end
+    a->trigger(900.0, "no_progress");
+    EXPECT_TRUE(a->avoided({1, 0}));
+    a->endAvoids();
+    EXPECT_FALSE(a->avoided({1, 0}));
+    EXPECT_TRUE(a->avoided({51, 0}));
+}
+
 // ---- keep_target (SKID_COOP_KEEP_TARGET) -----------------------------------------------------------------------------
 namespace {
 // the Scout (robot1) and an ANYmal-like robot2 whose only region left is outside its first-region limit: it holds A

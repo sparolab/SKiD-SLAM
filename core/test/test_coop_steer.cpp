@@ -1577,6 +1577,56 @@ TEST(CoopSteer, NoMotionIsNotJudgedForASlowRobotNorNearTheRegion)
     }
 }
 
+// no_route_giveback (Params, SKID_ROUTE_RECHECK): the planner's word that no way to the region is left.
+namespace {
+std::string noRoute(Params P, double word, double no_path_from, double move_mps, bool at_region, double* when)
+{
+    P.way_progress = P.giveback_zone = true;
+    Steer s(P);
+    for (double t = 755; t < 850; t += 1) {
+        SteerInput in = still108(t, {45.35 - move_mps * (t - 755), -1.56});
+        if (at_region) { in.pos = in.region; in.way_m = 0.5; }
+        if (t >= word) in.no_route_t = word;
+        if (t >= no_path_from) in.no_path_s = t - no_path_from;
+        const SteerOutput o = s.step(in);
+        if (!o.give_back) continue;
+        *when = t;
+        return o.reason + (o.avoid && (o.avoid_xy - in.region).norm() < 1e-9 && o.avoid_radius_m >= P.match_radius_m ? "+zone" : "");
+    }
+    return "";
+}
+}  // namespace
+
+TEST(CoopSteer, NoRouteWordGivesTheRegionBackAtOnceWithItsZone)
+{
+    Params P;
+    double at = 0;
+    EXPECT_EQ(noRoute(P, 775, 1e9, 0, false, &at), "");   // off: the word is not heard
+    P.no_route_giveback = true;
+    EXPECT_EQ(noRoute(P, 1e9, 1e9, 0, false, &at), "");   // on, but the planner has a way
+    EXPECT_EQ(noRoute(P, 775, 1e9, 0, false, &at), "no_route+zone");
+    EXPECT_DOUBLE_EQ(at, 775);
+}
+
+TEST(CoopSteer, NoRouteWordFromBeforeTheAssignmentOrAtTheRegionDoesNotCount)
+{
+    Params P;
+    P.no_route_giveback = true;
+    double at = 0;
+    EXPECT_EQ(noRoute(P, 750, 1e9, 0, false, &at), "");
+    EXPECT_NE(noRoute(P, 775, 1e9, 0, true, &at).substr(0, 8), "no_route");
+}
+
+TEST(CoopSteer, NoPathGivesBackOnlyARobotThatStands)
+{
+    Params P;
+    P.no_route_giveback = true;
+    double at = 0;
+    EXPECT_EQ(noRoute(P, 1e9, 775, 0, false, &at), "no_route+zone");
+    EXPECT_DOUBLE_EQ(at, 786);                            // 10 s without any path
+    EXPECT_EQ(noRoute(P, 1e9, 775, 0.2, false, &at), ""); // it drives on
+}
+
 // HERCULES town, Husky: its planner is in homing for good, the robot does not move and its planned way does not
 // fall. no_progress gives the region back after 60.2 s (1575.6 -> 1635.8 s) already; no_motion changes the name of the
 // reason, not the time, and cannot get such a planner to drive.

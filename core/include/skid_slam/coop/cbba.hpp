@@ -113,6 +113,7 @@ public:
     // Params::unreachableRadius) of centre (own frame) is bid on or pinned (call before trigger(), so that the new
     // round already leaves it out)
     void avoid(const Eigen::Vector2d& centre, double radius_m, double until);
+    void endAvoids();  // no_route_giveback: the zones without an end (until = infinity) end now
     bool avoided(const Eigen::Vector2d& c) const;  // c (own frame) lies in such a zone now
     // The message to send now, if any (on change, at most every min_gap_s; else every heartbeat_s).
     std::optional<AuctionMsg> poll(double now);

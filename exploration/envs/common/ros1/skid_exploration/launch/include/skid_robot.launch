@@ -105,6 +105,9 @@
     <!-- SKID_COOP_NO_MOTION_GIVEBACK=on|off (default off: no parameter is set): on the way to its region a robot that has not
          got 1 m away from one place for no_progress_s (60) gives the region back (coop/params.hpp) -->
     <param if="$(eval optenv('SKID_COOP_NO_MOTION_GIVEBACK', 'off') == 'on')" name="no_motion_giveback" value="true"/>
+    <!-- SKID_ROUTE_RECHECK=on|off (default off: no parameter is set): the planner's word "no way left" gives the region back
+         at once; its zone is avoided until the planner takes the word back (coop/params.hpp no_route_giveback) -->
+    <param if="$(eval optenv('SKID_ROUTE_RECHECK', 'off') == 'on')" name="no_route_giveback" value="true"/>
     <!-- SKID_COOP_CONSUMED_CONFIRM=on|off (default off): with SKID_COOP_AGREED_REGION, "consumed" needs 3 plans in a row
          made after the assignment without the agreed region (a way that drops out for one 5 s plan no longer gives the
          region back; coop/params.hpp consumed_confirm_plans); off: one such plan decides -->

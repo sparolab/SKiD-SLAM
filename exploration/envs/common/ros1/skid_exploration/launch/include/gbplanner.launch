@@ -101,6 +101,9 @@
     <!-- SKID_COOP_TARGET_STRICT=on (run 13 row 21): a fresh coop target forces the global step whenever a connected place
          is clearly closer (the route gate's refusal falls back to distance); every refusal is logged (coop_target_skip). -->
     <param if="$(eval optenv('SKID_COOP_TARGET_STRICT', 'off') == 'on')" name="PlanningParams/coop_target_strict" value="true"/>
+    <!-- SKID_ROUTE_RECHECK=on|off (default off: no parameter is set): the edges of a route without progress are checked on
+         the map of now (patches/after_cute/route_recheck.patch) -->
+    <param if="$(eval optenv('SKID_ROUTE_RECHECK', 'off') == 'on')" name="PlanningParams/route_recheck" type="bool" value="true"/>
     <!-- the speed a robot announces for the division: achieved (default; mean on its own odometry since its first
          motion, the arrival hold left out) or configured (the planner's v_max) -->
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>

@@ -211,6 +211,7 @@ public:
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
         P_.unreachable_giveback = pn_.param("unreachable_giveback", false);
+        P_.no_route_giveback = pn_.param("no_route_giveback", false);  // SKID_ROUTE_RECHECK
         P_.no_motion_giveback = pn_.param("no_motion_giveback", false);  // SKID_COOP_NO_MOTION_GIVEBACK
         P_.unreachable_k = pn_.param("unreachable_k", P_.unreachable_k);
         P_.unreachable_no_path_s = pn_.param("unreachable_no_path_s", P_.unreachable_no_path_s);
@@ -349,6 +350,18 @@ public:
                 nav_feed_.plannerStatus(ros::Time::now().toSec(), m->data);
             }));
         }
+        if (P_.no_route_giveback) {  // the planner's word that no way to its target is left, and its taking back
+            subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "gbplanner/no_route", 5, [this](const std_msgs::Bool::ConstPtr& m) {
+                std::lock_guard<std::mutex> lock(mu_);
+                if (m->data) no_route_t_ = ros::Time::now().toSec();
+                else if (agent_) agent_->endAvoids();
+            }));
+            if (!P_.unreachable_giveback)
+                subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "gbplanner_status", 20, [this](const std_msgs::Bool::ConstPtr& m) {
+                    std::lock_guard<std::mutex> lock(mu_);
+                    nav_feed_.plannerStatus(ros::Time::now().toSec(), m->data);
+                }));
+        }
         for (const auto& m : mates_) {
             subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(r + "skid/link/" + m + "/coop_auction", 50,
                 [this](const std_msgs::UInt8MultiArray::ConstPtr& msg) { onAuction(*msg); }));
@@ -392,6 +405,7 @@ public:
                          ",\"idle_gap\":" + (P_.idle_gap ? "true" : "false") +
                          (approach_on_ ? ",\"meet_approach\":true" : "") +
                          (P_.giveback_zone ? ",\"giveback_zone\":true" : "") +
+                         (P_.no_route_giveback ? ",\"no_route_giveback\":true" : "") +
                          (P_.meeting_join ? ",\"meeting_join\":true" : "") +
                          (P_.target_spacing ? ",\"target_spacing\":true" : "") +
                          (P_.heard_only ? ",\"heard_only\":true" : "") +
@@ -1084,6 +1098,7 @@ private:
         in.speed_mps = speed_;  // as the "assigned" line's predicted_arrival_s (way_progress deadline)
         in.nav_unreachable = nav_feed_.unreachable();  // 0 / 0 unless SKID_COOP_UNREACHABLE_GIVEBACK subscribed
         in.no_path_s = nav_feed_.noPathS(now);
+        in.no_route_t = no_route_t_;
         std::optional<Agent::Target> t;
         if (cbba_enabled_ && !Steer::rendezvousOwns(in)) t = agent_->target(now);  // driving starts only on the release
         int fr = -1;
@@ -1098,7 +1113,7 @@ private:
             if (round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size())) {
                 in.agreed_gain_m3 = round_res_->regions[t->region].gain_m3;
                 // SKID_COOP_UNREACHABLE_GIVEBACK: the region's own radius (extent + margin), from the round's plan
-                if ((P_.unreachable_giveback || P_.continue_rekey) && round_pl_) in.region_extent_m = regionExtent(round_res_->regions[t->region], *round_pl_);
+                if ((P_.unreachable_giveback || P_.continue_rekey || P_.no_route_giveback) && round_pl_) in.region_extent_m = regionExtent(round_res_->regions[t->region], *round_pl_);
             }
             in.seen_m3 = cur_.seenFor(t->key, cur_seen_);
             if (fr >= 0) {
@@ -1150,7 +1165,9 @@ private:
         if (o.give_back) {
             if (o.avoid) {  // unreachable_giveback, continue_rekey: the robot bids on no region near it for
                             // unreachable_block_s
-                agent_->avoid(o.avoid_xy, o.avoid_radius_m, now + P_.unreachable_block_s);
+                // no_route: until the planner takes its word back; after a mere no-path it never gave one
+                const bool no_end = o.reason == "no_route" && no_route_t_ >= now - 5.0;
+                agent_->avoid(o.avoid_xy, o.avoid_radius_m, no_end ? std::numeric_limits<double>::infinity() : now + P_.unreachable_block_s);
                 const bool unreachable = o.reason == "unreachable";
                 std::ostringstream z;
                 if (!unreachable) z << "{\"why\":\"" << o.reason << "\",\"seen_m3\":" << num(in.seen_m3) << ",";
@@ -1373,6 +1390,7 @@ private:
     double last_target_t_ = 0;                              // the last time the agreement gave this robot a region
     Steer steer_{P_};
     IdleRound idle_{P_};
+    double no_route_t_ = -std::numeric_limits<double>::infinity();  // SKID_ROUTE_RECHECK: the planner's last word
     NavFeed nav_feed_;          // SKID_COOP_UNREACHABLE_GIVEBACK: the ART refusals and the planner no-path time
     std::string last_bids_;
     std::ofstream log_;

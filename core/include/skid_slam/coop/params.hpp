@@ -136,6 +136,12 @@ struct Params
     // 25.1 -> 23.9 m during 138 s without a move; every fall started the 60 s again).
     bool no_motion_giveback = false;
     double no_motion_m = 1.0;
+    // no_route give-back, default off (SKID_ROUTE_RECHECK): the planner says that no way to the region is left (its
+    // route's edges are blocked on the map of now and there is no other route, or its goal ended twice in one place), or
+    // it has had no path at all for no_route_no_path_s while the robot stood: the region goes back at once, and no
+    // region in its zone is bid on until the planner takes the word back (Agent::avoid without an end, endAvoids).
+    bool no_route_giveback = false;
+    double no_route_no_path_s = 10.0;
     int unreachable_k = 3;
     double unreachable_no_path_s = 60.0;
     double unreachable_margin_m = 0.45;

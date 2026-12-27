@@ -106,6 +106,8 @@ struct SteerInput
     // unreachable_giveback (option): the navigation's refusals, as the node counts them (UnreachableFeed)
     std::uint32_t nav_unreachable = 0;  // ART goals that became UNREACHABLE so far (a running count)
     double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
+    double no_route_t = -std::numeric_limits<double>::infinity();  // no_route_giveback: when the planner last said that
+                                                                   // no way to its target is left
     // SKID_MEET_APPROACH: on the way to a teammate's meeting point; the region held is interrupted and its clocks stop
     bool approach = false;
     Eigen::Vector2d approach_xy = Eigen::Vector2d::Zero();

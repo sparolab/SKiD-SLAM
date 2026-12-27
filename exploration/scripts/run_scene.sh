@@ -470,6 +470,12 @@
 #                            has as free, such as a teammate standing on ground seen many times, is closed for ART,
 #                            and the robot stops when it stands in the next metre of its path
 #                            (default off = as before)
+# SKID_MASK_TEAMMATES_HEIGHT=on|off  (default off) with SKID_MASK_TEAMMATES: the teammates' bodies are also cut out of the scan
+#   that CUTE's height map gets (it reads the raw scan), down to their feet. From the join on only, as SKID_MASK_TEAMMATES.
+# SKID_ROUTE_RECHECK=on|off  (default off) GBPlanner 3 / CUTE, all robots: when a goal makes no progress, the edges of its
+#   route are checked on the map of now; blocked ones are left out and the route is planned anew. With no way left the
+#   region is given back at once ("no_route"). Edges and region come back when the map shows the way free
+#   (patches/after_cute/route_recheck.patch).
 # SKID_COOP_NO_MOTION_GIVEBACK=on|off  (default off) coop steer: on the way to its region, a robot that has not got 1 m away
 #   from one place for 60 s gives the region back ("no_motion", its zone avoided). no_progress asks the same of the planned
 #   way, which a new plan can shorten while the robot stands still.
@@ -1177,6 +1183,14 @@ esac
 case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
   on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;
   *) echo 'SKID_COOP_NO_MOTION_GIVEBACK must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_ROUTE_RECHECK:=off}" in
+  on|off) export SKID_ROUTE_RECHECK ;;
+  *) echo 'SKID_ROUTE_RECHECK must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_MASK_TEAMMATES_HEIGHT:=off}" in
+  on|off) export SKID_MASK_TEAMMATES_HEIGHT ;;
+  *) echo 'SKID_MASK_TEAMMATES_HEIGHT must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
   on|off) export SKID_COOP_UNREACHABLE_GIVEBACK ;;

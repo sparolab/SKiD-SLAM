@@ -1,0 +1,698 @@
+diff --git a/gbplanner/CMakeLists.txt b/gbplanner/CMakeLists.txt
+index 85cfe11..99ad9fd 100644
+--- a/gbplanner/CMakeLists.txt
++++ b/gbplanner/CMakeLists.txt
+@@ -42,6 +42,8 @@ if(CATKIN_ENABLE_TESTING)
+   catkin_add_gtest(test_coop_team test/test_coop_team.cpp)
+   # ROS-free goal and log lines of the local navigation (local_nav.h).
+   catkin_add_gtest(test_local_nav test/test_local_nav.cpp)
++  # ROS-free edge check of a route that makes no progress (route_recheck.h).
++  catkin_add_gtest(test_route_recheck test/test_route_recheck.cpp)
+   # ROS-free turn cost of a local path (turn_cost.h).
+   catkin_add_gtest(test_turn_cost test/test_turn_cost.cpp)
+ endif()
+diff --git a/gbplanner/include/gbplanner/route_recheck.h b/gbplanner/include/gbplanner/route_recheck.h
+new file mode 100644
+index 0000000..df0c56c
+--- /dev/null
++++ b/gbplanner/include/gbplanner/route_recheck.h
+@@ -0,0 +1,156 @@
++// route_recheck (PlanningParams/route_recheck, SKID_ROUTE_RECHECK, default off): edges of the global graph that the map
++// no longer lets through. An edge is checked when it is made and never again, while the local graph is checked against
++// the map of the moment. Where the two disagree (mine: the trace of a teammate in the height map, or rocky ground
++// at the cost limit) the robot was sent the same way again and again and stood for up to 160 s.
++// Only the route of a goal that makes NO progress is checked: 28 of 42 straight routes were blocked too while the robot
++// found its way round the place. A closed edge is not deleted; it comes back when the map shows it free. ROS-free.
++#ifndef GBPLANNER_ROUTE_RECHECK_H_
++#define GBPLANNER_ROUTE_RECHECK_H_
++
++#include <algorithm>
++#include <cmath>
++#include <map>
++#include <utility>
++#include <vector>
++
++namespace route_recheck {
++
++constexpr int kFreeLooks = 3;           // planning rounds in a row that see an edge free before it comes back
++constexpr double kHoldS = 30.0;         // not before this time; doubled at every closing of the same edge
++constexpr double kHoldMaxS = 300.0;
++constexpr double kUnseenS = 300.0;      // an edge the map does not show comes back after this time
++constexpr double kBridgeM = 1.0;        // both ends this near to the local graph: the robot can go there, so it is free
++constexpr double kSamePlaceM = 1.0;     // stuck twice within this distance: the goal cannot be reached from here
++
++enum class Look { kFree, kBlocked, kUnseen };
++
++struct Edge {
++  int a = -1, b = -1;                   // vertex ids, a < b
++  double weight = 0;
++  Edge() {}
++  Edge(int u, int v, double w) : a(std::min(u, v)), b(std::max(u, v)), weight(w) {}
++};
++
++class ClosedEdges {
++ public:
++  void Close(const Edge& e, double now) {
++    const std::pair<int, int> k(e.a, e.b);
++    if (closed_.count(k)) return;
++    const int n = ++times_[k];
++    State s;
++    s.edge = e;
++    s.since = now;
++    s.hold = std::min(kHoldMaxS, kHoldS * std::pow(2.0, std::min(n - 1, 10)));
++    closed_[k] = s;
++  }
++  // One planning round: look(edge) on the map of now. The edges that come back; they are not closed any more.
++  template <class LookFn>
++  std::vector<Edge> Reopen(double now, LookFn look) {
++    std::vector<Edge> out;
++    for (auto it = closed_.begin(); it != closed_.end();) {
++      State& s = it->second;
++      const Look l = look(s.edge);
++      s.free_looks = l == Look::kFree ? s.free_looks + 1 : 0;
++      const double age = now - s.since;
++      if ((s.free_looks >= kFreeLooks && age >= s.hold) || (l == Look::kUnseen && age >= kUnseenS)) {
++        out.push_back(s.edge);
++        it = closed_.erase(it);
++      } else {
++        ++it;
++      }
++    }
++    return out;
++  }
++  std::vector<Edge> All() const {
++    std::vector<Edge> out;
++    for (const auto& c : closed_) out.push_back(c.second.edge);
++    return out;
++  }
++  // Without a condition (home). It does not count as a closing.
++  void Forget(const Edge& e) {
++    const std::pair<int, int> k(e.a, e.b);
++    if (closed_.erase(k) && times_[k] > 0) --times_[k];
++  }
++  void Clear() { closed_.clear(); times_.clear(); }
++  bool Empty() const { return closed_.empty(); }
++  std::size_t Size() const { return closed_.size(); }
++  int Times(int a, int b) const {
++    const auto it = times_.find(std::make_pair(std::min(a, b), std::max(a, b)));
++    return it == times_.end() ? 0 : it->second;
++  }
++
++ private:
++  struct State {
++    Edge edge;
++    double since = 0, hold = kHoldS;
++    int free_looks = 0;
++  };
++  std::map<std::pair<int, int>, State> closed_;
++  std::map<std::pair<int, int>, int> times_;
++};
++
++struct Result {
++  bool route = false;                   // a route without a blocked edge is left
++  bool undecided = false;               // max_plans reached: the route left is not checked to its end
++  std::vector<Edge> closed;             // taken out by this check
++  std::vector<int> path;                // the route that is left
++};
++
++// Check the route, take its blocked edges out, plan again, until a route has none or there is no route. route() gives
++// the vertex ids of the shortest route now (fewer than 2: none), look(u, v), close(u, v) returns the edge taken out.
++template <class RouteFn, class LookFn, class CloseFn>
++Result Recheck(RouteFn route, LookFn look, CloseFn close, int max_plans = 300) {
++  Result r;
++  std::map<std::pair<int, int>, Look> seen;
++  while (max_plans-- > 0) {
++    r.path = route();
++    if (r.path.size() < 2) return r;
++    bool blocked = false;
++    for (std::size_t i = 1; i < r.path.size(); ++i) {
++      const int u = r.path[i - 1], v = r.path[i];
++      const std::pair<int, int> k(std::min(u, v), std::max(u, v));
++      auto it = seen.find(k);
++      if (it == seen.end()) it = seen.emplace(k, look(u, v)).first;
++      if (it->second != Look::kBlocked) continue;
++      r.closed.push_back(close(u, v));
++      blocked = true;
++    }
++    if (blocked) continue;
++    r.route = true;
++    return r;
++  }
++  r.undecided = true;                   // what is closed stays closed, the next check goes on from there
++  r.path = route();
++  return r;
++}
++
++// "This goal has no way": said once per event, taken back once.
++class NoRoute {
++ public:
++  // a goal ended without progress; true: the second time in one place
++  bool Stuck(double x, double y, double now) {
++    const bool again = have_ && now - stuck_s_ <= kUnseenS && std::hypot(x - x_, y - y_) < kSamePlaceM;
++    have_ = !again;
++    stuck_s_ = now;
++    x_ = x;
++    y_ = y;
++    if (again) Say(now);
++    return again;
++  }
++  void Say(double now) { said_ = true; since_ = now; }
++  // Something came back, or nothing is closed and the time is over. True: take the word back now.
++  bool TakeBack(double now, bool reopened, bool any_closed) {
++    if (!said_ || !(reopened || (!any_closed && now - since_ >= kUnseenS))) return false;
++    said_ = false;
++    return true;
++  }
++  bool Said() const { return said_; }
++
++ private:
++  bool have_ = false, said_ = false;
++  double x_ = 0, y_ = 0, stuck_s_ = 0, since_ = 0;
++};
++
++}  // namespace route_recheck
++
++#endif  // GBPLANNER_ROUTE_RECHECK_H_
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 29addf7..c79c701 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -44,6 +44,7 @@
+ #include "gbplanner/rssi_guidance.h"
+ #include "gbplanner/coop_team.h"
+ #include "gbplanner/local_nav.h"
++#include "gbplanner/route_recheck.h"
+ #include "gbplanner/turn_cost.h"
+ #include "planner_common/geofence_manager.h"
+ #include "planner_common/graph.h"
+@@ -333,6 +334,10 @@ class Rrg {
+   local_nav::Why globalGoalWhy() const;
+   void localNavGraphFailed();
+ 
++  // route_recheck: once per planning round; the global step has found no goal.
++  void routeRecheckTick();
++  void routeRecheckNoGoal();
++
+   std::vector<geometry_msgs::Pose> getInspectionPath();
+   std::vector<geometry_msgs::Pose> getInspectionPathBasic();
+ 
+@@ -730,6 +735,17 @@ class Rrg {
+   void localNavGoalNote(const Eigen::Vector3d& goal, local_nav::Why why);
+   void localNavEnd(const char* reason);
+   void localNavLine(const std::string& line);
++
++  // route_recheck (route_recheck.h): blocked edges of a route without progress are taken out of the global graph.
++  bool route_recheck_ = false;
++  route_recheck::ClosedEdges route_closed_;
++  route_recheck::NoRoute route_none_;
++  ros::Publisher no_route_pub_;         // gbplanner/no_route: true = no way to the coop target, false = taken back
++  route_recheck::Look routeLook(int u, int v);
++  bool routeRecheck(const local_nav::Round& nav);   // true: another route is left, plan again with it
++  void routeReopen(const std::vector<route_recheck::Edge>& edges, const char* why);
++  void routeNoWay(const char* why);
++  bool homeShortestPaths(ShortestPathsReport& rep, int must_reach = -1);
+   local_nav::Point localNavRobot() const {
+     return local_nav::Point(current_state_[0], current_state_[1], current_state_[2]);
+   }
+diff --git a/gbplanner/src/gbplanner.cpp b/gbplanner/src/gbplanner.cpp
+index 7cc6697..cb4fc9f 100644
+--- a/gbplanner/src/gbplanner.cpp
++++ b/gbplanner/src/gbplanner.cpp
+@@ -403,6 +403,7 @@ bool Gbplanner::calculateGlobalPath()
+   if(active_global_path_.empty())
+   {
+     // out_srv_res_.status = planner_msgs::planner_srv::Response::kForward;
++    rrg_->routeRecheckNoGoal();
+     return false;  
+   }
+ 
+@@ -518,6 +519,7 @@ Rrg::LocalPlannerStatus Gbplanner::getLocalNavigationPath()
+   } else if (planning_params_.graph_building_mode == GraphBuildingModeType::kBatch) {
+     status = rrg_->batchGraph();
+   }
++  rrg_->routeRecheckTick();   // after the local graph of this round
+ 
+   switch (status) {
+     case Rrg::GraphStatus::OK:
+@@ -620,6 +622,7 @@ Rrg::LocalPlannerStatus Gbplanner::getExplorationPath()
+   } else if (planning_params_.graph_building_mode == GraphBuildingModeType::kBatch) {
+     status = rrg_->batchGraph();
+   }
++  rrg_->routeRecheckTick();   // after the local graph of this round
+ 
+   switch (status) {
+     case Rrg::GraphStatus::OK:
+@@ -767,6 +770,7 @@ bool Gbplanner::getExplorationPath(planner_msgs::planner_srv::Request& req,
+   } else if (planning_params_.graph_building_mode == GraphBuildingModeType::kBatch) {
+     status = rrg_->batchGraph();
+   }
++  rrg_->routeRecheckTick();   // after the local graph of this round
+ 
+   switch (status) {
+     case Rrg::GraphStatus::OK:
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index c5f97d4..2e42de7 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -3140,6 +3140,11 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+ 
+     if(local_goal_progress_fail_iters_ >= planning_params_.local_navigation_max_fail_iters)
+     {
++      if (route_recheck_ && routeRecheck(nav)) {   // blocked edges are out and another route is left
++        local_goal_distance_reached_ = std::numeric_limits<double>::max();
++        local_goal_progress_fail_iters_ = 0;
++        return evaluateLocalNavigationPath();
++      }
+       nav_line("stuck");
+       localNavEnd("stuck");
+       local_goal_distance_reached_ = std::numeric_limits<double>::max();
+@@ -3233,6 +3238,179 @@ void Rrg::localNavLine(const std::string& line) {
+   coop_status_pub_.publish(out);
+ }
+ 
++// The edge on the map of now, by the rule that makes edges. One direction that passes is enough: the first point of an
++// edge is not checked on the travel map, so an edge can pass in one direction only when it is made, too.
++route_recheck::Look Rrg::routeLook(int u, int v) {
++  using route_recheck::Look;
++  const Vertex* a = global_graph_->getVertex(u);
++  const Vertex* b = global_graph_->getVertex(v);
++  if (!a || !b) return Look::kUnseen;
++  if (planning_params_.geofence_checking_enable &&
++      GeofenceManager::CoordinateStatus::kViolated ==
++          geofence_manager_->getPathStatus(Eigen::Vector2d(a->state[0], a->state[1]),
++                                           Eigen::Vector2d(b->state[0], b->state[1]),
++                                           Eigen::Vector2d(robot_box_size_[0], robot_box_size_[1])))
++    return Look::kBlocked;
++  // The local graph of this round joins both ends: there is a way, whatever lies on the straight line between them.
++  Vertex *la = NULL, *lb = NULL;
++  if (local_graph_->getNumVertices() > 1 &&
++      local_graph_->getNearestVertexInRange(&a->state, route_recheck::kBridgeM, &la) &&
++      local_graph_->getNearestVertexInRange(&b->state, route_recheck::kBridgeM, &lb) && la != lb)
++    return Look::kFree;
++  bool unseen = false;
++  for (int dir = 0; dir < 2; ++dir) {
++    const Eigen::Vector3d from = (dir ? b : a)->state.head(3) + robot_params_.center_offset;
++    const Eigen::Vector3d to = (dir ? a : b)->state.head(3) + robot_params_.center_offset;
++    if (robot_params_.type == RobotType::kAerialRobot) {
++      const VoxelStatus vs = map_manager_->getPathStatus(from, to, robot_box_size_, false);
++      if (vs == VoxelStatus::kOccupied) continue;
++      return map_manager_->getPathStatus(from, to, robot_box_size_, true) == VoxelStatus::kFree ? Look::kFree
++                                                                                                : Look::kUnseen;
++    }
++    std::vector<Eigen::Vector3d> projected;
++    const ProjectedEdgeStatus es = getProjectedEdgeStatusEleMap(from, to, robot_box_size_, false, projected, false);
++    if (es == ProjectedEdgeStatus::kHanging || es == ProjectedEdgeStatus::kUnk) unseen = true;   // no ground in the map
++    if (es != ProjectedEdgeStatus::kAdmissible) continue;
++    if (planning_params_.cute_enable) {   // cells without a cost pass, but they do not show the edge free
++      if (!traversability_map_ptr_) return Look::kUnseen;
++      for (const Eigen::Vector3d& p : projected) {
++        grid_map::Index idx;
++        if (!traversability_map_ptr_->getIndex(grid_map::Position(p.x(), p.y()), idx) ||
++            !traversability_map_ptr_->isValid(idx, "traversability"))
++          return Look::kUnseen;
++      }
++    }
++    return Look::kFree;
++  }
++  return unseen ? Look::kUnseen : Look::kBlocked;
++}
++
++bool Rrg::routeRecheck(const local_nav::Round& nav) {
++  const double now = ros::Time::now().toSec();
++  route_recheck::Result r;
++  if (nav.path_vertices > 1) {
++    r = route_recheck::Recheck(
++        [&]() {
++          ShortestPathsReport rep;
++          std::vector<int> path;
++          if (global_graph_->findShortestPaths(nav.start_id, rep))
++            global_graph_->getShortestPath(nav.end_id, rep, true, path);
++          return path;
++        },
++        [&](int u, int v) { return routeLook(u, v); },
++        [&](int u, int v) {
++          Vertex* a = global_graph_->getVertex(u);
++          Vertex* b = global_graph_->getVertex(v);
++          double w = (a->state.head(3) - b->state.head(3)).norm();
++          for (const auto& e : global_graph_->edge_map_[u])
++            if (e.first == v) w = e.second;
++          global_graph_->removeEdge(a, b);
++          const route_recheck::Edge e(u, v, w);
++          route_closed_.Close(e, now);
++          return e;
++        });
++  }
++  if (!r.route && !r.undecided && !route_closed_.Empty() && local_nav_goal_.why == local_nav::Why::kHoming) {
++    // no way home without the closed edges: all of them come back, the only way home stays
++    const std::vector<route_recheck::Edge> all = route_closed_.All();
++    for (const route_recheck::Edge& e : all) route_closed_.Forget(e);
++    routeReopen(all, "home");
++    r.closed.clear();
++  }
++  int most = 0;
++  std::string at = "[";
++  for (std::size_t i = 0; i < r.closed.size(); ++i) {
++    const route_recheck::Edge& e = r.closed[i];
++    most = std::max(most, route_closed_.Times(e.a, e.b));
++    if (i >= 20) continue;   // the log line stays short
++    const StateVec &a = global_graph_->getVertex(e.a)->state, &b = global_graph_->getVertex(e.b)->state;
++    char one[160];
++    std::snprintf(one, sizeof(one), "%s[%d,%d,%.2f,%.2f,%.2f,%.2f]", i ? "," : "", e.a, e.b, a[0], a[1], b[0], b[1]);
++    at += one;
++  }
++  std::string way = "[";
++  for (std::size_t i = 0; i < r.path.size() && i < 60; ++i) {
++    const StateVec& s = global_graph_->getVertex(r.path[i])->state;
++    char one[60];
++    std::snprintf(one, sizeof(one), "%s[%.2f,%.2f]", i ? "," : "", s[0], s[1]);
++    way += one;
++  }
++  localNavLine("{\"event\":\"route_recheck\",\"stamp_s\":" + local_nav::Num(now) + ",\"robot\":" +
++               local_nav::Xyz(localNavRobot()) + ",\"start\":" + std::to_string(nav.start_id) + ",\"end\":" +
++               std::to_string(nav.end_id) + ",\"way_vertices\":" + std::to_string(nav.path_vertices) +
++               ",\"closed\":" + std::to_string(r.closed.size()) + ",\"closed_all\":" +
++               std::to_string(route_closed_.Size()) + ",\"most_times\":" + std::to_string(most) + ",\"route_left\":" +
++               (r.route ? "true" : r.undecided ? "null" : "false") + ",\"edges\":" + at + "],\"way\":" + way + "]}");
++  if ((r.route || (r.undecided && r.path.size() > 1)) && !r.closed.empty()) return true;
++  if (route_none_.Stuck(current_state_[0], current_state_[1], now)) routeNoWay("stuck_twice");
++  return false;
++}
++
++void Rrg::routeReopen(const std::vector<route_recheck::Edge>& edges, const char* why) {
++  if (edges.empty()) return;
++  for (const route_recheck::Edge& e : edges)
++    global_graph_->addEdge(global_graph_->getVertex(e.a), global_graph_->getVertex(e.b), e.weight);
++  localNavLine("{\"event\":\"route_reopen\",\"stamp_s\":" + local_nav::Num(ros::Time::now().toSec()) + ",\"why\":\"" + why +
++               "\",\"edges\":" + std::to_string(edges.size()) + ",\"closed_all\":" +
++               std::to_string(route_closed_.Size()) + "}");
++}
++
++// Only for the region agreement: a goal of another kind says nothing about the region.
++void Rrg::routeNoWay(const char* why) {
++  const double now = ros::Time::now().toSec();
++  bool target;
++  {
++    std::lock_guard<std::mutex> lock(coop_mutex_);
++    target = coop_cbba_ && coop_target_.Fresh(now);
++  }
++  if (!target) return;
++  route_none_.Say(now);
++  std_msgs::Bool msg;
++  msg.data = true;
++  no_route_pub_.publish(msg);
++  localNavLine("{\"event\":\"no_route\",\"stamp_s\":" + local_nav::Num(now) + ",\"said\":true,\"why\":\"" + why +
++               "\",\"closed_all\":" + std::to_string(route_closed_.Size()) + "}");
++}
++
++void Rrg::routeRecheckNoGoal() {
++  if (route_recheck_ && !route_closed_.Empty()) routeNoWay("no_goal");
++}
++
++void Rrg::routeRecheckTick() {
++  if (!route_recheck_) return;
++  const double now = ros::Time::now().toSec();
++  const std::vector<route_recheck::Edge> back =
++      route_closed_.Reopen(now, [&](const route_recheck::Edge& e) { return routeLook(e.a, e.b); });
++  routeReopen(back, "map");
++  if (!route_none_.TakeBack(now, !back.empty(), !route_closed_.Empty())) return;
++  std_msgs::Bool msg;
++  msg.data = false;
++  no_route_pub_.publish(msg);
++  localNavLine("{\"event\":\"no_route\",\"stamp_s\":" + local_nav::Num(now) + ",\"said\":false,\"closed_all\":" +
++               std::to_string(route_closed_.Size()) + "}");
++}
++
++// Ways from home (vertex 0). With must_reach >= 0 closed edges are used only if that vertex cannot be reached without
++// them; otherwise (the time to go home) the whole graph counts. A closed edge never cuts the robot off from home.
++bool Rrg::homeShortestPaths(ShortestPathsReport& rep, int must_reach) {
++  if (route_closed_.Empty()) return global_graph_->findShortestPaths(rep);
++  if (must_reach >= 0) {
++    std::vector<int> path;
++    if (global_graph_->findShortestPaths(rep)) global_graph_->getShortestPath(must_reach, rep, false, path);
++    if (!path.empty() && path.back() == 0) return true;
++  }
++  std::vector<route_recheck::Edge> all;
++  for (const route_recheck::Edge& e : route_closed_.All()) {   // not one that was made again meanwhile
++    bool made = false;
++    for (const auto& n : global_graph_->edge_map_[e.a]) made = made || n.first == e.b;
++    if (!made) all.push_back(e);
++  }
++  for (const route_recheck::Edge& e : all) global_graph_->graph_->addEdge(e.a, e.b, e.weight);
++  const bool ok = global_graph_->findShortestPaths(rep);
++  for (const route_recheck::Edge& e : all) global_graph_->graph_->removeEdge(e.a, e.b);
++  return ok;
++}
++
+ void Rrg::localNavEnd(const char* reason) {
+   if (!local_navigation_goal_set_) return;
+   localNavLine(local_nav::EndLine(local_nav_goal_, reason, ros::Time::now().toSec(), localNavRobot()));
+@@ -4299,6 +4477,11 @@ bool Rrg::loadParams(bool shared_params) {
+   if (coop_keep_homing_) ROS_INFO("[Rrg] coop keep homing: switching the region agreement on does not end the way home");
+   if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
++  if (!ros::param::get(rssi_ns + "/route_recheck", route_recheck_)) route_recheck_ = false;
++  if (route_recheck_ && no_route_pub_.getTopic().empty()) {
++    no_route_pub_ = nh_.advertise<std_msgs::Bool>("gbplanner/no_route", 5);
++    ROS_INFO("[Rrg] route recheck: blocked edges of a route without progress are taken out until the map shows them free");
++  }
+   coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
+   if (!ros::param::get(rssi_ns + "/coop_cell_m", coop_cell_)) coop_cell_ = -1.0;
+   if (!ros::param::get(rssi_ns + "/coop_period_s", coop_period_s_)) coop_period_s_ = 2.0;
+@@ -5158,7 +5341,7 @@ std::vector<geometry_msgs::Pose> Rrg::searchHomingPath(
+   }
+ 
+   if (connect_state_to_graph) {
+-    if (!global_graph_->findShortestPaths(global_graph_rep_)) {
++    if (!homeShortestPaths(global_graph_rep_, link_vertex->id)) {
+       ROS_ERROR_COND(global_verbosity >= Verbosity::ERROR, "[GlobalGraph] Failed to find shortest path.");
+       return ret_path;
+     }
+@@ -9203,7 +9386,7 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+       "Added current state to the graph. Start searching for the global path "
+       "now.");
+   // Get Dijsktra path from home to all.
+-  if (!global_graph_->findShortestPaths(global_graph_rep_)) {
++  if (!homeShortestPaths(global_graph_rep_)) {
+     ROS_ERROR_COND(global_verbosity >= Verbosity::ERROR, "[GlobalGraph] Failed to find shortest path.");
+     return ret_path;
+   }
+@@ -9223,6 +9406,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+   // Leave the check empty for now since it relate to time budget setting.
+   std::vector<Vertex*> feasible_global_frontiers;
+   for (auto& f : global_frontiers) {
++    if (!route_closed_.Empty() && f->id != link_vertex->id &&
++        frontier_graph_rep.parent_id_map.at(f->id) == f->id)
++      continue;   // route_recheck: cut off from the robot
+     // get gain.
+     std::vector<int> current_to_frontier_path_id;
+     std::vector<int> frontier_to_home_path_id;
+@@ -9561,7 +9747,7 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+       "Added current state to the graph. Start searching for the global path "
+       "now.");
+   // Get Dijsktra path from home to all.
+-  if (!global_graph_->findShortestPaths(global_graph_rep_)) {
++  if (!homeShortestPaths(global_graph_rep_)) {
+     ROS_ERROR_COND(global_verbosity >= Verbosity::ERROR, "[GlobalGraph] Failed to find shortest path.");
+     return ret_path;
+   }
+@@ -9623,6 +9809,9 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+     // Leave the check empty for now since it relate to time budget setting.
+     std::vector<Vertex*> feasible_global_frontiers;
+     for (auto& f : global_frontiers) {
++      if (!route_closed_.Empty() && f->id != link_vertex->id &&
++          frontier_graph_rep.parent_id_map.at(f->id) == f->id)
++        continue;   // route_recheck: cut off from the robot
+       if (ignore_time)
+         feasible_global_frontiers.push_back(f);
+       else {
+diff --git a/gbplanner/test/test_route_recheck.cpp b/gbplanner/test/test_route_recheck.cpp
+new file mode 100644
+index 0000000..11819da
+--- /dev/null
++++ b/gbplanner/test/test_route_recheck.cpp
+@@ -0,0 +1,185 @@
++// Edges of a route without progress (route_recheck.h). ROS-free: the graph here is a plain edge list.
++#include <gtest/gtest.h>
++
++#include <limits>
++#include <set>
++
++#include "gbplanner/route_recheck.h"
++
++using namespace route_recheck;
++
++namespace {
++struct G {
++  std::map<std::pair<int, int>, double> e;
++  std::set<std::pair<int, int>> bad, dark;   // blocked on the map, not shown by the map
++  ClosedEdges closed;
++  int looks = 0;
++  double now = 0;
++  static std::pair<int, int> K(int a, int b) { return {std::min(a, b), std::max(a, b)}; }
++  void Add(int a, int b, double w) { e[K(a, b)] = w; }
++  std::vector<int> Way(int s, int t) const {   // Bellman-Ford
++    std::map<int, double> d;
++    std::map<int, int> p;
++    d[s] = 0;
++    for (std::size_t i = 0; i <= e.size(); ++i)
++      for (const auto& x : e)
++        for (int k = 0; k < 2; ++k) {
++          const int a = k ? x.first.second : x.first.first, b = k ? x.first.first : x.first.second;
++          if (d.count(a) && (!d.count(b) || d[a] + x.second < d[b] - 1e-12)) { d[b] = d[a] + x.second; p[b] = a; }
++        }
++    std::vector<int> w;
++    if (!d.count(t)) return w;
++    for (int v = t; v != s; v = p[v]) w.insert(w.begin(), v);
++    w.insert(w.begin(), s);
++    return w;
++  }
++  Look See(int a, int b) {
++    ++looks;
++    return bad.count(K(a, b)) ? Look::kBlocked : dark.count(K(a, b)) ? Look::kUnseen : Look::kFree;
++  }
++  Result Run(int s, int t) {
++    return Recheck([&] { return Way(s, t); }, [&](int a, int b) { return See(a, b); },
++                   [&](int a, int b) {
++                     const Edge x(a, b, e.at(K(a, b)));
++                     e.erase(K(a, b));
++                     closed.Close(x, now);
++                     return x;
++                   });
++  }
++  int Tick(double t) {
++    now = t;
++    const auto back = closed.Reopen(t, [&](const Edge& x) { return See(x.a, x.b); });
++    for (const Edge& x : back) Add(x.a, x.b, x.weight);
++    return int(back.size());
++  }
++};
++// home 0 - 1 - 2 = pinch = 3 - 4 goal, and a longer way 1 - 5 - 6 - 4
++G Mine() {
++  G g;
++  g.Add(0, 1, 5); g.Add(1, 2, 2); g.Add(2, 3, 2); g.Add(3, 4, 5);
++  return g;
++}
++}  // namespace
++
++TEST(RouteRecheck, NothingBlockedNothingClosed) {
++  G g = Mine();
++  const Result r = g.Run(2, 4);
++  EXPECT_TRUE(r.route);
++  EXPECT_TRUE(r.closed.empty());
++  EXPECT_TRUE(g.closed.Empty());
++}
++
++TEST(RouteRecheck, RouteAround) {
++  G g = Mine();
++  g.Add(1, 5, 4); g.Add(5, 6, 4); g.Add(6, 4, 4);
++  g.bad.insert(G::K(2, 3));
++  const Result r = g.Run(2, 4);
++  EXPECT_TRUE(r.route);
++  ASSERT_EQ(r.closed.size(), 1u);
++  EXPECT_EQ(r.path, (std::vector<int>{2, 1, 5, 6, 4}));
++}
++
++TEST(RouteRecheck, ParallelBlockedEdgesAllGoAndNoRouteIsSaid) {
++  G g = Mine();
++  g.Add(1, 3, 3.9); g.Add(2, 4, 6.5);   // longer edges over the same pinch
++  for (auto k : {G::K(2, 3), G::K(1, 3), G::K(2, 4)}) g.bad.insert(k);
++  const Result r = g.Run(2, 4);
++  EXPECT_FALSE(r.route);
++  EXPECT_EQ(r.closed.size(), 3u);
++  EXPECT_EQ(g.Way(2, 0), (std::vector<int>{2, 1, 0}));   // the way home is untouched
++}
++
++TEST(RouteRecheck, AnEdgeTheMapDoesNotShowStays) {
++  G g = Mine();
++  g.dark.insert(G::K(2, 3));
++  EXPECT_TRUE(g.Run(2, 4).route);
++}
++
++TEST(RouteRecheck, ComesBackAfterThreeFreeLooksNotBeforeTheHold) {
++  G g = Mine();
++  g.bad.insert(G::K(2, 3));
++  g.Run(2, 4);
++  g.bad.clear();
++  for (double t = 1; t < kHoldS; t += 1) EXPECT_EQ(g.Tick(t), 0) << t;
++  EXPECT_EQ(g.Tick(kHoldS), 1);
++  EXPECT_TRUE(g.Run(2, 4).route);
++  EXPECT_DOUBLE_EQ(g.e.at(G::K(2, 3)), 2);   // with its weight
++}
++
++TEST(RouteRecheck, ASingleFreeLookAmongBlockedOnesDoesNotOpen) {
++  G g = Mine();
++  g.bad.insert(G::K(2, 3));
++  g.Run(2, 4);
++  for (int i = 0; i < 200; ++i) {   // two free looks, one blocked, again and again
++    if (i % 3 == 2) g.bad.insert(G::K(2, 3)); else g.bad.clear();
++    EXPECT_EQ(g.Tick(40 + i), 0);
++  }
++}
++
++TEST(RouteRecheck, HoldDoublesSoARouteCannotFlap) {
++  G g = Mine();
++  int closings = 0;
++  for (double t = 0; t < 900; t += 1) {   // the worst map: free whenever the edge is out, blocked whenever it is in
++    g.now = t;
++    g.bad.insert(G::K(2, 3));
++    if (g.closed.Empty()) { g.Run(2, 4); ++closings; }
++    g.bad.clear();
++    g.Tick(t);
++  }
++  EXPECT_EQ(closings, 6);   // at 0, 30, 90, 210, 450 and 750 s
++  EXPECT_EQ(g.closed.Times(3, 2), closings);
++}
++
++TEST(RouteRecheck, UnseenComesBackSoNothingIsCutOffForGood) {
++  G g = Mine();
++  g.bad.insert(G::K(2, 3));
++  g.Run(2, 4);
++  g.bad.clear();
++  g.dark.insert(G::K(2, 3));   // the robot has gone away
++  EXPECT_EQ(g.Tick(kUnseenS - 1), 0);
++  EXPECT_EQ(g.Tick(kUnseenS), 1);
++}
++
++TEST(RouteRecheck, ForgetGivesTheWayHomeBackWithoutCounting) {
++  G g = Mine();
++  g.bad.insert(G::K(1, 2));
++  const Result r = g.Run(3, 0);
++  EXPECT_FALSE(r.route);
++  for (const Edge& e : r.closed) { g.closed.Forget(e); g.Add(e.a, e.b, e.weight); }
++  EXPECT_TRUE(g.closed.Empty());
++  EXPECT_EQ(g.closed.Times(1, 2), 0);
++  EXPECT_EQ(g.Way(3, 0).size(), 4u);
++}
++
++TEST(RouteRecheck, TheLoopEnds) {
++  G g = Mine();
++  g.bad.insert(G::K(2, 3));
++  const Result r = Recheck([] { return std::vector<int>{2, 3}; }, [](int, int) { return Look::kBlocked; },
++                           [](int a, int b) { return Edge(a, b, 1); }, 50);
++  EXPECT_FALSE(r.route);
++  EXPECT_TRUE(r.undecided);
++  EXPECT_EQ(r.closed.size(), 50u);
++}
++
++TEST(RouteRecheckNoRoute, SecondTimeInOnePlace) {
++  NoRoute n;
++  EXPECT_FALSE(n.Stuck(0, 0, 10));
++  EXPECT_FALSE(n.Stuck(5, 0, 20));    // elsewhere
++  EXPECT_TRUE(n.Stuck(5.5, 0, 30));
++  EXPECT_FALSE(n.Stuck(5.5, 0, 40));  // counts anew
++  NoRoute old;
++  old.Stuck(0, 0, 10);
++  EXPECT_FALSE(old.Stuck(0, 0, 500)); // long ago
++}
++
++TEST(RouteRecheckNoRoute, TakenBackOnce) {
++  NoRoute n;
++  EXPECT_FALSE(n.TakeBack(0, true, false));    // nothing was said
++  n.Say(100);
++  EXPECT_FALSE(n.TakeBack(500, false, true));  // still closed: the word stands
++  EXPECT_TRUE(n.TakeBack(500, true, true));
++  EXPECT_FALSE(n.TakeBack(501, true, true));
++  n.Say(600);
++  EXPECT_FALSE(n.TakeBack(899, false, false));
++  EXPECT_TRUE(n.TakeBack(900, false, false));
++}
