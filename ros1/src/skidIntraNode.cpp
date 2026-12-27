@@ -158,8 +158,11 @@ private:
     // inlier: an adapter keyframe; its scan(s) from the recent registered_scan clouds (odometry frame)
     void descriptor(const skid_msgs::CommergeDescriptor::ConstPtr& d)
     {
-        if (d->inlier_tokens.empty())
+        if (d->inlier_tokens.empty()) {
+            ROS_WARN_THROTTLE(10, "[skid_intra %s] keyframe %lu has no InLiER tokens: not used for own loops (~descriptor "
+                              "inlier needs a keyframe node with descriptor inlier)", robot_.c_str(), (unsigned long)d->keyframe_id);
             return;
+        }
         std::size_t at = clouds_.size();
         for (std::size_t i = 0; i < clouds_.size(); ++i)
             if (std::abs((clouds_[i]->header.stamp - d->source_stamp).toSec()) < 1e-3)

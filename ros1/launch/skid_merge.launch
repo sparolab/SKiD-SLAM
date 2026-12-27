@@ -35,6 +35,12 @@
     <param name="worker" value="$(arg worker)"/>
     <param name="config" value="$(arg config)"/>
     <param name="guided" value="$(arg guided)"/>
+    <!-- SKID_MATCHER=inlier|solid (default inlier: no parameter is set). solid: SOLiD finds the places, KISS-Matcher + small_gicp
+         register the scans, at meetings too; no InLiER tokens are sent (core/commergepp/commergepp_solid.py) -->
+    <!-- SKID_JOIN_CLOSE=on|off (default off: no parameter is set): before a join a registration counts only with a teammate that is
+         near by the radio level this robot measures of it (core/commergepp/commergepp_near.py) -->
+    <param name="join_close" value="true" if="$(eval optenv('SKID_JOIN_CLOSE', 'off') == 'on')"/>
+    <param name="matcher" value="solid" if="$(eval optenv('SKID_MATCHER', 'inlier') == 'solid')"/>
     <param name="rssi" value="$(arg rssi)"/>
     <param name="rf_config" value="/sionna_observation"/>
     <param name="anchor_id" value="$(arg anchor_id)"/>
@@ -62,6 +68,12 @@
          at a proximity meeting of the coop node (SKID_MEET_MATE_PROXIMITY_M) the worker runs one meet_direct
          registration episode with that teammate; every acceptance check as it is. -->
     <param name="meet_register" value="true" if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
+    <!-- SKID_MEET_BEFORE_JOIN=on|off (default off: no parameter is set): a direct registration episode every 30 s with a teammate
+         that is not in the map yet and close by the radio level this robot measures of it (close_pair.hpp) -->
+    <param name="meet_before_join" value="true" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
+    <param name="meet_before_join_dbm" type="double" value="$(optenv SKID_MEET_BEFORE_JOIN_DBM -48)" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
+    <param name="meet_before_join_hold_s" type="double" value="$(optenv SKID_MEET_BEFORE_JOIN_HOLD_S 3)" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
+    <param name="meet_before_join_retry_s" type="double" value="$(optenv SKID_MEET_BEFORE_JOIN_RETRY_S 30)" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
   </node>
 
   <node if="$(arg intra)" pkg="skid_slam" type="skid_slam_skidIntra" name="skid_intra" ns="$(arg robot)" output="log"

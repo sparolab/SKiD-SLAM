@@ -60,7 +60,7 @@ Eigen::Matrix4d matrixOf(const Json::Value& e, const char* key)
 
 RobotMerge::RobotMerge(const MergeOptions& o, const std::vector<std::string>& fleet, const std::string& id,
                        Outbox outbox, OwnScan own_scan)
-    : o_(o), fleet_(fleet), id_(id), outbox_(std::move(outbox)), own_scan_(std::move(own_scan))
+    : o_(o), fleet_(fleet), id_(id), outbox_(std::move(outbox)), own_scan_(std::move(own_scan)), close_pair_(o.close_pair)
 {
     const auto self = std::find(fleet_.begin(), fleet_.end(), id_);
     if (self == fleet_.end())
@@ -104,6 +104,7 @@ RobotMerge::RobotMerge(const MergeOptions& o, const std::vector<std::string>& fl
         v["replay_time"] = now_;
         v["other"] = robot_of_fusion_.at(other);
         v["T_other_this"] = poseJson(p);
+        own_estimates_.insert(robot_of_fusion_.at(other));
         auto m = std::make_shared<TransformMsg>(TransformMsg{fusion_name_, other, p});
         MapFusion::Covariance6 cov;
         if (fusion_ && fusion_->reportedCovariance(other, cov)) {
@@ -446,7 +447,7 @@ void RobotMerge::sync(double t)
 
 void RobotMerge::ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& T_local_sensor,
                              const std::vector<std::uint8_t>& payload, double level_dbm,
-                             std::optional<double> arrival_dbm)
+                             std::optional<double> arrival_dbm, const std::vector<float>& solid)
 {
     now_ = t;
     Eigen::Matrix4d T_sent = T_local_sensor;
@@ -455,14 +456,17 @@ void RobotMerge::ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& 
         T_sent = correctionAt(t) * T_local_sensor;
     }
     local_pose_[{id_, id}] = T_sent;
+    newest_[id_] = T_local_sensor.topRightCorner<3, 1>();
     if (o_.worker.rssi)
         worker_->level(id_, t, level_dbm, o_.level_1m, o_.anchor_id);
     if (arrival_dbm)
         worker_->arrival(id_, t, *arrival_dbm);
+    if (!solid.empty())
+        worker_->solid(id_, id, solid);
     worker_->keyframe(id_, t, payload);
     graphNode(id_, id, t);
     sync(t);
-    auto m = std::make_shared<KeyframeMsg>(KeyframeMsg{id_, id, t, payload, level_dbm, T_sent, "", arrival_dbm});
+    auto m = std::make_shared<KeyframeMsg>(KeyframeMsg{id_, id, t, payload, level_dbm, T_sent, "", arrival_dbm, solid});
     const auto own_frame = local_map_frames.find(id_);
     if (own_frame != local_map_frames.end())
         m->local_map_frame = own_frame->second;
@@ -475,6 +479,7 @@ void RobotMerge::receive(const link::Message& m, double at)
     if (m.type == "keyframe") {
         const auto& k = *std::static_pointer_cast<const KeyframeMsg>(m.payload);
         local_pose_[{k.robot, k.id}] = k.T_local_sensor;
+        newest_[k.robot] = k.T_local_sensor.topRightCorner<3, 1>();
         const auto held = intra_held_.find({k.robot, k.id});
         if (held != intra_held_.end()) {  // a pose batch (always newer than the keyframe) came first
             local_pose_[{k.robot, k.id}] = held->second;
@@ -486,6 +491,8 @@ void RobotMerge::receive(const link::Message& m, double at)
             worker_->level(k.robot, k.stamp, k.level_dbm, o_.level_1m, o_.anchor_id);
         if (k.arrival_dbm)
             worker_->arrival(k.robot, k.stamp, *k.arrival_dbm);
+        if (!k.solid.empty())
+            worker_->solid(k.robot, k.id, k.solid);
         worker_->keyframe(k.robot, k.stamp, k.payload);
         graphNode(k.robot, k.id, at);
         sync(at);
@@ -595,6 +602,7 @@ void RobotMerge::receive(const link::Message& m, double at)
         sync(at);
     } else if (m.type == "transform") {
         const auto& q = *std::static_pointer_cast<const TransformMsg>(m.payload);
+        estimate_senders_.insert(m.from);
         Json::Value v;
         v["event"] = "received_estimate";
         v["replay_time"] = at;
@@ -819,8 +827,9 @@ void RobotMerge::proximityMeeting(const std::string& mate, std::uint32_t n, doub
         m.T0 = f->second;
     }
     proximity_[mate] = m;
-    if (!o_.meet_register || mate == id_ || !fusion_of_robot_.count(mate)) {
-        v["reason"] = !o_.meet_register ? "off" : "unknown_teammate";
+    const bool on = n >= kBeforeJoin ? o_.meet_before_join : o_.meet_register;
+    if (!on || mate == id_ || !fusion_of_robot_.count(mate)) {
+        v["reason"] = !on ? "off" : "unknown_teammate";
         worker_->note(v, t);
         meetRegistered(mate, v, t);
         return;
@@ -852,7 +861,45 @@ void RobotMerge::meetRegistered(const std::string& mate, Json::Value v, double t
     Json::Value note = v;
     note["event"] = "meet_registered";
     worker_->note(note, t);
-    if (meet_registered_) meet_registered_(v);
+    if (meet_registered_ && m.n < kBeforeJoin) meet_registered_(v);  // the coop node knows its own meetings only
+}
+
+bool RobotMerge::pairDone(const std::string& mate) const
+{
+    if (own_estimates_.count(mate)) return true;
+    if (!frames_.count(mate)) return false;
+    if (!own_estimates_.empty()) return true;
+    for (const auto& s : estimate_senders_)
+        if (s != mate) return true;
+    return false;
+}
+
+void RobotMerge::mateLevel(const std::string& mate, double stamp, double dbm, double t)
+{
+    if (mate == id_ || !fusion_of_robot_.count(mate)) return;
+    if (o_.worker.join_close)
+        worker_->mateLevel(mate, stamp, dbm, o_.level_1m);
+    if (!o_.meet_before_join) return;
+    const auto own = newest_.find(id_), its = newest_.find(mate);
+    if (own == newest_.end() || its == newest_.end()) return;  // none of its keyframes has come over the link yet
+    // Two robots that have not moved give the same registration again: no new evidence, and the PCM, which asks for two
+    // agreeing registrations, must not get one of them twice.
+    const auto last = tried_at_.find(mate);
+    const bool new_ground = last == tried_at_.end() || (own->second - last->second.first).norm() >= o_.close_pair.new_ground_m
+                            || (its->second - last->second.second).norm() >= o_.close_pair.new_ground_m;
+    if (!close_pair_.sample(mate, stamp, dbm, pairDone(mate), new_ground)) return;
+    tried_at_[mate] = {own->second, its->second};
+    const std::uint32_t n = kBeforeJoin + ++before_join_n_;
+    Json::Value v;
+    v["event"] = "close_pair";
+    v["stamp"] = stamp;
+    v["target_robot_id"] = id_;
+    v["source_robot_id"] = mate;
+    v["meeting"] = n;
+    v["attempt"] = Json::UInt64(close_pair_.attempts(mate));
+    v["median_dbm"] = close_pair_.medianDbm(mate);
+    worker_->note(v, t);
+    proximityMeeting(mate, n, t);
 }
 
 void RobotMerge::publishMeetState(double t)

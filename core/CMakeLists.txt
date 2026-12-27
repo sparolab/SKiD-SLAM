@@ -105,6 +105,9 @@ if(SKID_BUILD_MERGE OR SKID_BUILD_REPLAY)
   add_library(skid_merge STATIC src/merge/commergepp_worker.cpp src/merge/robot_merge.cpp src/merge/wire.cpp)
   target_include_directories(skid_merge PUBLIC ${JSONCPP_INCLUDE_DIRS})
   target_link_libraries(skid_merge PUBLIC skid_core ${JSONCPP_LIBRARIES})
+  # SKID_MATCHER=solid: the registration the Commerge++ worker runs as a process of its own (commergepp_solid.py)
+  add_executable(skid_kiss_register src/merge/kiss_register_main.cpp)
+  target_link_libraries(skid_kiss_register PRIVATE skid_core)
 endif()
 if(SKID_BUILD_REPLAY)
   if(NOT SKID_WITH_INLIER)
@@ -129,7 +132,7 @@ if(SKID_CORE_BUILD_TESTS)
   endif()
   if(TARGET skid_merge)  # the merge library's own tests (wire encoding)
     target_sources(skid_core_tests PRIVATE test/test_merge_wire.cpp test/test_merge_meeting.cpp test/test_merge_cross.cpp
-      test/test_merge_groups.cpp test/test_merge_connected.cpp)
+      test/test_merge_groups.cpp test/test_merge_connected.cpp test/test_close_pair.cpp)
     # the hold and the meeting coordinator are headers of the ROS packages (ROS-free, Eigen only)
     target_include_directories(skid_core_tests PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/envs/common/ros1/skid_coop/include

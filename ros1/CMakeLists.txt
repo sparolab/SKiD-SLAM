@@ -128,6 +128,9 @@ if(SKID_BUILD_MERGE_NODE)
   add_dependencies(${PROJECT_NAME}_skidMerge ${catkin_EXPORTED_TARGETS} ${skid_msgs_EXPORTED_TARGETS}
     ${skid_rf_sim_EXPORTED_TARGETS})
   target_link_libraries(${PROJECT_NAME}_skidMerge ${catkin_LIBRARIES} skid_merge)
+  # SKID_MATCHER=solid: the worker's registration process, beside the node (skidMergeNode.cpp ~kiss_register)
+  set_target_properties(skid_kiss_register PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CATKIN_DEVEL_PREFIX}/${CATKIN_PACKAGE_BIN_DESTINATION})
 endif()
 
 # Intra-robot loop closing (thin ROS wrapper around core/intra + solid::backend::LoopCloser), with SKID_BUILD_INTRA_NODE

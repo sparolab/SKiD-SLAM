@@ -18,6 +18,9 @@
        the ground height measured from the robot's own keyframes (skid_keyframe/inlier_measured_ground.hpp). All but ransac take the
        sensor's height above the ground from the platform's navigation configuration
        (terrainAnalysisExt/terrainUnderVehicle). -->
+  <!-- true (SKID_MATCHER=solid): solid::Config's own geometry on every robot, so that the descriptors of different LiDARs
+       are made alike; false (default): the robot's LiDAR sets FOV and bins, as below -->
+  <arg name="shared_solid" default="false"/>
   <arg name="platform" default="scout"/>
   <arg name="inlier_ground_plane" default="ransac"/>
   <!-- The robot's own map stream (CommergeMapUpdate); skid_robot.launch sets /<robot>/skid/map_updates (M3_PLAN.md
@@ -55,5 +58,12 @@
     <param name="num_height" type="int" value="$(eval int(arg('lasers')) if arg('lidar_type') == 'os1' else 64)"/>
     <param name="fov_up" type="double" value="$(eval float(arg('vfov_deg')) if arg('lidar_type') == 'os1' else (38.6 if arg('lidar_type') == 'avia' else (7.2123 if arg('aerial_mode') else 7.22)))"/>
     <param name="fov_down" type="double" value="$(eval -float(arg('vfov_deg')) if arg('lidar_type') == 'os1' else (-38.6 if arg('lidar_type') == 'avia' else (-52.164 if arg('aerial_mode') else -55.22)))"/>
+    <param if="$(arg shared_solid)" name="num_height" type="int" value="32"/>
+    <param if="$(arg shared_solid)" name="fov_up" type="double" value="2.0"/>
+    <param if="$(arg shared_solid)" name="fov_down" type="double" value="-24.8"/>
+    <param if="$(arg shared_solid)" name="min_range" type="double" value="3.0"/>
+    <param if="$(arg shared_solid)" name="max_range" type="double" value="80.0"/>
+    <param if="$(arg shared_solid)" name="voxel_size" type="double" value="0.4"/>
+    <param if="$(arg shared_solid)" name="descriptor_voxel_m" type="double" value="0.5"/>
   </node>
 </launch>

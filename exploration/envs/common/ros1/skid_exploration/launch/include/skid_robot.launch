@@ -28,13 +28,20 @@
   <arg name="aerial" value="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
   <arg name="inlier_ground" value="$(eval {'ransac': 'ransac', 'level': 'level', 'attitude': 'attitude', 'guarded': 'guarded', 'measured': 'measured'}[optenv('SKID_INLIER_GROUND', 'level')])"/>
 
+  <!-- SKID_MATCHER=inlier|solid (default inlier): what registers BETWEEN robots. solid: SOLiD with the parameters all robots
+       share, no InLiER uplink. The robot's OWN loops are a switch of their own, SKID_INTRA_DESCRIPTOR (default inlier): as
+       long as that is inlier the keyframe node goes on making the tokens they need (used on this robot only) -->
+  <arg name="solid" value="$(eval {'inlier': False, 'solid': True}[optenv('SKID_MATCHER', 'inlier')])"/>
+  <arg name="tokens" value="$(eval not arg('solid') or optenv('SKID_INTRA_DESCRIPTOR', 'inlier') == 'inlier')"/>
+
   <include file="$(find skid_keyframe)/launch/adapter.launch">
+    <arg name="shared_solid" value="$(arg solid)"/>
     <arg name="robot" value="$(arg robot)"/>
     <arg name="aerial_mode" value="$(arg aerial)"/>
-    <arg name="descriptor" value="inlier"/>
-    <arg name="inlierpp_uplink_bits" value="$(eval int(optenv('SKID_COMMERGEPP_BITS', '4')))"/>
+    <arg name="descriptor" value="$(eval 'inlier' if arg('tokens') else 'solid')"/>
+    <arg name="inlierpp_uplink_bits" value="$(eval -1 if arg('solid') else int(optenv('SKID_COMMERGEPP_BITS', '4')))"/>
     <arg name="platform" value="$(arg platform)"/>
-    <arg name="inlier_ground_plane" value="$(eval ('level_scan' if arg('inlier_ground') == 'level' else ('measured' if arg('inlier_ground') == 'measured' else 'ransac')) if arg('platform') == 'drone' else arg('inlier_ground'))"/>
+    <arg name="inlier_ground_plane" value="$(eval 'ransac' if not arg('tokens') else ('level_scan' if arg('inlier_ground') == 'level' else ('measured' if arg('inlier_ground') == 'measured' else 'ransac')) if arg('platform') == 'drone' else arg('inlier_ground'))"/>
     <arg name="keyframe_dump_dir" value="$(eval arg('log_dir') + '/keyframes' if optenv('SKID_KEYFRAME_DUMP', 'off') == 'on' else '')"/>
     <arg name="lidar_type" value="$(eval 'mid360' if arg('aerial') else optenv('SKID_R%s_LIDAR' % arg('index'), 'os1'))"/>
     <arg name="lasers" value="$(eval optenv('SKID_R%s_LASERS' % arg('index'), '64'))"/>

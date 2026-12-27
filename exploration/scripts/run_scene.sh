@@ -370,6 +370,20 @@
 #   takes what was accepted -> mate_meeting_closed (registered or not, hypotheses added, transform change, time per
 #   stage, timeout) -> the one fusion_complete (pose exchange, one auction). CBBA is not switched off while the
 #   registration runs; nothing steers the robots toward each other.
+# SKID_JOIN_CLOSE=on|off  (default off) while two robots are not in one map, a registration between them counts only if they
+#   are near by the radio level measured between them (that of 30 m in the open, median of 5 samples for 3 s), it does not
+#   put them further apart than that level allows and its keyframes are recent: two places that look the same cannot join two robots that are far apart
+#   (core/commergepp/commergepp_near.py). Use it with SKID_MEET_BEFORE_JOIN=on, which makes the attempts.
+# SKID_MATCHER=inlier|solid  (default inlier) what finds and registers places between robots. solid: SOLiD's descriptor
+#   finds them, KISS-Matcher + small_gicp register the scans of joined keyframes, at meetings too; no InLiER tokens are
+#   sent. The dense check, level gate, anchor-level gate, join rule and PCM are the same (core/commergepp/commergepp_solid.py).
+#   A robot's own loops do not follow it: SKID_INTRA_DESCRIPTOR=inlier|solid (default inlier) is a switch of its own.
+# SKID_MEET_BEFORE_JOIN=on|off  (default off; needs SKID_MEET_DIRECT=on or SKID_MEET_MATE_REGISTER=on for the worker's direct
+#   registration, and the merge back end) a teammate that is NOT in the map yet and close by the level this robot measures of
+#   its radio gets a direct registration episode: median of 5 samples >= SKID_MEET_BEFORE_JOIN_DBM (-48; 9.9 m in free space)
+#   for SKID_MEET_BEFORE_JOIN_HOLD_S (3), again every SKID_MEET_BEFORE_JOIN_RETRY_S (30) while it stays close and not joined and one of
+#   the two has moved 2 m.
+#   No standing, no anchor level; fit, dense check, level gate, PCM and join rule as they are.
 # SKID_MEET_MATE_REGISTER_TIMEOUT_S=<s>  (default 60) that fusion_complete comes at the latest <s> after the opening;
 #   the registration is asked for at the latest after half of it.
 # SKID_MEET_MATE_REGISTER_AT=closest|distance|rssi  (default closest = as above; the others only with
@@ -785,6 +799,23 @@ esac
 case "${SKID_MEET_MATE_REGISTER_TIMEOUT_S:=60}" in
   ''|*[!0-9.]*|*.*.*) echo 'SKID_MEET_MATE_REGISTER_TIMEOUT_S must be a number of seconds.' >&2; exit 2 ;;
   *) export SKID_MEET_MATE_REGISTER_TIMEOUT_S ;;
+esac
+case "${SKID_JOIN_CLOSE:=off}" in
+  on|off) export SKID_JOIN_CLOSE ;;
+  *) echo 'SKID_JOIN_CLOSE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_MATCHER:=inlier}" in
+  inlier|solid) export SKID_MATCHER ;;
+  *) echo 'SKID_MATCHER must be inlier or solid.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET_BEFORE_JOIN:=off}" in
+  off) export SKID_MEET_BEFORE_JOIN ;;
+  on) export SKID_MEET_BEFORE_JOIN
+    for v in SKID_MEET_BEFORE_JOIN_DBM=-48 SKID_MEET_BEFORE_JOIN_HOLD_S=3 SKID_MEET_BEFORE_JOIN_RETRY_S=30; do
+      k=${v%%=*}; export "$k=${!k:-${v#*=}}"
+      [[ "${!k}" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || { echo "$k must be a number." >&2; exit 2; }
+    done ;;
+  *) echo 'SKID_MEET_BEFORE_JOIN must be on or off.' >&2; exit 2 ;;
 esac
 if [ "$SKID_MEET_MATE_REGISTER" = on ] && ! awk -v r="$SKID_MEET_MATE_PROXIMITY_M" 'BEGIN { exit !(r > 0) }'; then
   echo 'SKID_MEET_MATE_REGISTER=on needs SKID_MEET_MATE_PROXIMITY_M > 0 (it is the proximity meeting that registers).' >&2

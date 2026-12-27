@@ -43,7 +43,17 @@ TEST(MergeWire, RoundTrips)
     EXPECT_EQ(k3->payload, k.payload);
     EXPECT_EQ(w::encode(k).size(), bytes_off + 8);
     EXPECT_EQ(skid_slam::merge::keyframeBytes(k, "anchor_1"), counted_off + 8);
-    k.arrival_dbm.reset();
+    k.solid = {0.0f, 1.5f, -2.25f};  // SKID_MATCHER=solid: rides after the arrival level ...
+    const auto k4 = w::decodeKeyframe(w::encode(k));
+    EXPECT_EQ(k4->solid, k.solid);
+    ASSERT_TRUE(k4->arrival_dbm);
+    EXPECT_EQ(*k4->arrival_dbm, -38.6);
+    k.arrival_dbm.reset();          // ... or without one
+    const auto k5 = w::decodeKeyframe(w::encode(k));
+    EXPECT_EQ(k5->solid, k.solid);
+    EXPECT_FALSE(k5->arrival_dbm);
+    EXPECT_EQ(k5->payload, k.payload);
+    k.solid.clear();
 
     EXPECT_EQ(w::decodeScanRequest(w::encode(ScanRequestMsg{42}))->keyframe, 42u);
 

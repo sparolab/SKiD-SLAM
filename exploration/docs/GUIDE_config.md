@@ -145,6 +145,9 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_MEET_MATE_REGISTER_M` | `5` | env | `distance`: the registration is asked for within this distance, m |
 | `SKID_MEET_MATE_REGISTER_DBM` | `-40` | env | `rssi`: the registration is asked for at this level or above, dBm (-40 dBm is 3.9 m in free space) |
 | `SKID_MEET_MATE_REGISTER_MAX_WAIT_S` | `120` | env | `distance` / `rssi`: the registration is asked for at the latest this long after the meeting opened, s |
+| `SKID_JOIN_CLOSE` | `off` | env | before a join, a registration counts only with a teammate near by its radio level |
+| `SKID_MATCHER` | `inlier` | env | what finds and registers places between robots; `solid`: SOLiD finds them, KISS-Matcher + small_gicp register the scans, no InLiER tokens; the later checks are the same |
+| `SKID_MEET_BEFORE_JOIN` | `off` | env | a teammate not in the map yet and close by its radio level (`SKID_MEET_BEFORE_JOIN_DBM`, -48 dBm) gets a direct registration every 30 s until it is joined; checks unchanged |
 | `SKID_MEET_DIRECT_RETRY_S` | `0` | env | retry the meeting registration of an unjoined pair after this long, s (0 = off) |
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `off`, `off` | env | drone: climb back into the height band; recheck the band in flight |

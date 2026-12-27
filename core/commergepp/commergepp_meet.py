@@ -245,9 +245,24 @@ class Meet:
         SA = SA[-p.target_keyframes:]
         PB = np.array([C.X[k][:3, 3] for k in C.keys])
         cuts = anchors(list(C.keys), PB, p)
-        cands, fits, t_reg = [], [], time.perf_counter()
-        for b0, SB in cuts:
-            c, sizes = srv._register(pair, SA, SB, SA[-1], b0)
+        t_reg = time.perf_counter()
+        solid = getattr(w, "solid", None)
+        if solid is None:
+            self.registered(rs, now, row, SA, cuts, (srv._register(pair, SA, SB, SA[-1], b0)[0] for b0, SB in cuts),
+                            t_reg, proximity, closing if proximity is not None else None)
+        elif cuts:      # SKID_MATCHER=solid: the scans first, then KISS-Matcher in _register's place
+            solid.register(rs, [(SA, SB, SA[-1], b0) for b0, SB in cuts], now, lambda got, at: self.registered(
+                rs, at, dict(row, stamp=float(at)), SA, cuts, (c for c, _ in got), t_reg, proximity,
+                closing if proximity is not None else None))
+        elif proximity is not None:
+            closing([], [], now, 0.0)
+
+    def registered(self, rs, now, row, SA, cuts, crosses, t_reg, proximity, closing):
+        """The episode's registrations (one per anchor in ``cuts``): those that fit go to the dense check."""
+        w, srv = self.w, self.w.srv
+        r, s = rs
+        cands, fits = [], []
+        for (b0, SB), c in zip(cuts, crosses):
             c.meet = True
             w.say("meet_direct", result="registered", target_keyframes=[int(k) for k in SA],
                   source_keyframes=[int(k) for k in SB], fit=float(c.score), passed_fit=bool(c.score >= srv.threshold),

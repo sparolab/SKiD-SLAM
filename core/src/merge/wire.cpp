@@ -148,6 +148,14 @@ Bytes encode(const KeyframeMsg& m)
     out.insert(out.end(), m.payload.begin(), m.payload.end());
     if (m.arrival_dbm)  // optional (SKID_MEET_DIRECT): absent = no bytes
         put(out, *m.arrival_dbm);
+    if (!m.solid.empty()) {  // optional (SKID_MATCHER=solid), after the arrival level (NaN: none)
+        if (m.solid.size() > 0xFFFF)
+            throw std::runtime_error("wire: descriptor too long");
+        if (!m.arrival_dbm)
+            put(out, std::nan(""));
+        put(out, std::uint16_t(m.solid.size()));
+        for (float v : m.solid) put(out, v);
+    }
     return out;
 }
 
@@ -268,6 +276,12 @@ std::shared_ptr<KeyframeMsg> decodeKeyframe(const Bytes& b)
     m->payload = r.bytes(r.get<std::uint32_t>());
     if (!r.atEnd())
         m->arrival_dbm = r.get<double>();
+    if (!r.atEnd()) {
+        if (std::isnan(*m->arrival_dbm))
+            m->arrival_dbm.reset();
+        m->solid.resize(r.get<std::uint16_t>());
+        for (float& v : m->solid) v = r.get<float>();
+    }
     r.end();
     return m;
 }
@@ -317,6 +331,25 @@ std::shared_ptr<TransformMsg> decodeTransform(const Bytes& b)
     }
     r.end();
     return m;
+}
+
+std::vector<std::uint8_t> posePayload(std::uint64_t id, const Eigen::Matrix4d& T_ws)
+{
+    Bytes out;
+    std::uint64_t v = id;
+    do {
+        const std::uint8_t b = v & 0x7F;
+        v >>= 7;
+        out.push_back(b | (v ? 0x80 : 0));
+    } while (v);
+    const Eigen::AngleAxisd a(Eigen::Matrix3d(T_ws.topLeftCorner<3, 3>()));
+    const Eigen::Vector3d r = a.angle() * a.axis();
+    for (int i = 0; i < 3; ++i) put(out, float(r(i)));
+    for (int i = 0; i < 3; ++i) put(out, float(T_ws(i, 3)));
+    for (int i = 0; i < 3; ++i) put(out, 0.0f);  // the ground plane of the tokens: none
+    out.push_back(0x03);                         // no tokens: an empty raw-deflate stream
+    out.push_back(0x00);
+    return out;
 }
 
 std::uint64_t payloadKeyframeId(const Bytes& payload)

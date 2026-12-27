@@ -33,6 +33,7 @@
 #include <iostream>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -41,12 +42,14 @@
 
 #include <Eigen/Geometry>
 #include <inlier_core/config.hpp>
+#include <solid/extractor.hpp>
 
 #include "skid_slam/core/map_fusion.hpp"
 #include "skid_slam/exchange/bus.hpp"
 #include "skid_slam/link/link_model.hpp"
 #include "skid_slam/replay/inlierpp_uplink.hpp"
 #include "skid_slam/merge/robot_merge.hpp"
+#include "skid_slam/merge/wire.hpp"
 #include "skid_slam/replay/kfdump.hpp"
 
 namespace fs = std::filesystem;
@@ -84,6 +87,16 @@ struct Settings
     // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
     double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
     std::string robot_graph_noise = "constant";  // robot-frame graph Betweens: constant (default) | marginal
+    skid_slam::merge::ClosePairOptions close_pair;  // SKID_MEET_BEFORE_JOIN: levels between the robots as replayed (link model)
+    bool meet_before_join = false;
+    double pcm_max_rotation_deg = -1;  // < 0: the back end's default
+    // robot-robot levels with shadowing: Gaussian in dB, correlated over the path both robots drive (exp(-s / level_shadow_m)),
+    // and a constant offset per ordered pair
+    double level_shadow_db = 0, level_shadow_m = 4.5, level_offset_db = 0;
+    int level_seed = 1;
+    double level_noise_db = 0;     // meet_before_join: standard deviation added to the robot-robot levels (seed 1)
+    bool join_close = false;  // SKID_JOIN_CLOSE (commergepp_near.py), with the levels between the robots as replayed
+    std::string matcher = "inlier", kiss_register;  // SKID_MATCHER (commergepp_solid.py); solid: descriptors from the dump's scans
     bool arrival_level = false;    // SKID_MEET_DIRECT: keyframes carry the arrival rule's level (default off)
 };
 
@@ -104,7 +117,11 @@ void usage()
                  "  [--bytes-per-second 0] [--latency-s 0] [--guided on|off] [--rssi on|off] [--hold 10:0.5|off]\n"
                  "  [--anchor x,y,z] [--antenna-height 0.8] [--scan-timeout-s 15] [--scan-answer-margin-s 0] [--tail-s 60]\n"
                  "  [--graph-log off|on] [--backend on|off|full] [--loop-rot-sigma-rad 0.01] [--loop-trans-sigma-m 0.3]\n"
-                 "  [--robot-graph-noise constant|marginal] [--arrival-level off|on]\n";
+                 "  [--robot-graph-noise constant|marginal] [--arrival-level off|on]\n"
+                 "  [--meet-before-join off|on] [--close-dbm -48] [--close-hold-s 3] [--close-retry-s 30]\n"
+                 "  [--level-noise-db 0] [--pcm-max-rotation-deg 3.3]\n"
+                 "  [--level-shadow-db 0] [--level-shadow-m 4.5] [--level-offset-db 0] [--level-seed 1]\n"
+                 "  [--matcher inlier|solid] [--kiss-register skid_kiss_register] [--join-close off|on]\n";
 }
 
 Settings parse(int argc, char** argv)
@@ -137,7 +154,20 @@ Settings parse(int argc, char** argv)
         else if (k == "--loop-rot-sigma-rad") s.loop_rot_sigma_rad = std::stod(v);
         else if (k == "--loop-trans-sigma-m") s.loop_trans_sigma_m = std::stod(v);
         else if (k == "--robot-graph-noise") s.robot_graph_noise = v;
+        else if (k == "--join-close") s.join_close = v == "on";
+        else if (k == "--matcher") s.matcher = v;
+        else if (k == "--kiss-register") s.kiss_register = v;
         else if (k == "--arrival-level") s.arrival_level = v == "on";
+        else if (k == "--meet-before-join") s.meet_before_join = v == "on";
+        else if (k == "--close-dbm") s.close_pair.level_dbm = std::stod(v);
+        else if (k == "--close-hold-s") s.close_pair.hold_s = std::stod(v);
+        else if (k == "--close-retry-s") s.close_pair.retry_s = std::stod(v);
+        else if (k == "--level-shadow-db") s.level_shadow_db = std::stod(v);
+        else if (k == "--level-shadow-m") s.level_shadow_m = std::stod(v);
+        else if (k == "--level-offset-db") s.level_offset_db = std::stod(v);
+        else if (k == "--level-seed") s.level_seed = std::stoi(v);
+        else if (k == "--level-noise-db") s.level_noise_db = std::stod(v);
+        else if (k == "--pcm-max-rotation-deg") s.pcm_max_rotation_deg = std::stod(v);
         else if (k == "--backend") { s.backend = v == "on" || v == "full"; s.full = v == "full"; }
         else { usage(); throw std::invalid_argument("unknown option " + k); }
     }
@@ -266,6 +296,7 @@ struct Robot
     std::vector<KfdumpRecord> keyframes;
     std::map<std::uint64_t, size_t> by_id;
     std::vector<std::vector<std::uint8_t>> payloads;
+    std::vector<std::vector<float>> solid;  // --matcher solid: R-SOLiD per keyframe (empty: inlier)
     std::unique_ptr<skid_slam::merge::RobotMerge> merge;
 };
 
@@ -294,6 +325,13 @@ int main(int argc, char** argv)
             for (size_t k = 0; k < r.keyframes.size(); ++k) {
                 const auto& kf = r.keyframes[k];
                 r.by_id[kf.id] = k;
+                r.solid.emplace_back();
+                if (s.matcher == "solid") {
+                    const auto d = solid::Extractor(solid::Config()).extract(kf.points);
+                    r.solid.back().assign(d.rsolid.data(), d.rsolid.data() + d.rsolid.size());
+                    r.payloads.push_back(skid_slam::merge::wire::posePayload(kf.id, kf.T_local_sensor));
+                    continue;
+                }
                 inlier::Keypoints kp;
                 kp.p = kf.inlier.keypoints;
                 kp.T_ground = kf.inlier.T_ground;
@@ -347,6 +385,9 @@ int main(int argc, char** argv)
         mo.worker.python = s.python;
         mo.worker.worker = s.worker;
         mo.worker.config = s.config;
+        mo.worker.join_close = s.join_close;
+        mo.worker.matcher = s.matcher;
+        mo.worker.kiss_register = s.kiss_register;
         mo.worker.guided = s.guided;
         mo.worker.rssi = s.rssi;
         mo.worker.hold = s.hold;
@@ -367,6 +408,9 @@ int main(int argc, char** argv)
         mo.loop_rot_sigma_rad = s.loop_rot_sigma_rad;
         mo.loop_trans_sigma_m = s.loop_trans_sigma_m;
         mo.robot_graph_noise = s.robot_graph_noise;
+        mo.meet_before_join = s.meet_before_join;
+        mo.close_pair = s.close_pair;
+        if (s.pcm_max_rotation_deg >= 0) mo.pcm_max_rotation_deg = s.pcm_max_rotation_deg;
         for (const auto& id : s.robots) {
             Robot* rp = &robots[id];
             skid_slam::merge::RobotMerge::Outbox outbox;
@@ -396,6 +440,26 @@ int main(int argc, char** argv)
                                                    < std::find(s.robots.begin(), s.robots.end(), b.robot));
         });
         size_t done = 0;
+        std::mt19937 random(s.level_seed);
+        struct Shadow { Eigen::Vector3d a, b; double db, offset; };
+        std::map<std::pair<std::string, std::string>, Shadow> shadows;
+        auto shadow = [&](const std::string& rx, const std::string& tx, const Eigen::Vector3d& a, const Eigen::Vector3d& b) {
+            if (s.level_shadow_db <= 0 && s.level_offset_db <= 0) return 0.0;
+            std::normal_distribution<double> n(0.0, 1.0);
+            const auto it = shadows.find({rx, tx});
+            if (it == shadows.end()) {
+                const Shadow w{a, b, s.level_shadow_db * n(random), s.level_offset_db * n(random)};
+                shadows[{rx, tx}] = w;
+                return w.db + w.offset;
+            }
+            Shadow& w = it->second;
+            const double r = std::exp(-((a - w.a).norm() + (b - w.b).norm()) / s.level_shadow_m);
+            w.db = r * w.db + std::sqrt(std::max(0.0, 1 - r * r)) * s.level_shadow_db * n(random);
+            w.a = a;
+            w.b = b;
+            return w.db + w.offset;
+        };
+        std::normal_distribution<double> noise(0.0, s.level_noise_db > 0 ? s.level_noise_db : 1.0);
         // -70 dBm link: every pair's level and state once a second (link_state.csv)
         std::ostringstream link_state;
         double next_sample = 0;
@@ -421,7 +485,16 @@ int main(int argc, char** argv)
                 const auto a = arrival_records.find(r.id);
                 arrival = a == arrival_records.end() ? level : a->second.level(ev.t, level, level_1m);
             }
-            r.merge->ownKeyframe(ev.t, kf.id, kf.T_local_sensor, r.payloads[ev.k], level, arrival);
+            r.merge->ownKeyframe(ev.t, kf.id, kf.T_local_sensor, r.payloads[ev.k], level, arrival, r.solid[ev.k]);
+            if (s.meet_before_join || s.join_close)
+                for (const auto& mate : s.robots) {
+                    Eigen::Vector3d a, b;
+                    if (mate == r.id || !position(r.id, ev.t, a) || !position(mate, ev.t, b)) continue;
+                    r.merge->mateLevel(mate, ev.t, skid_slam::link::freeSpaceRssiDbm((a - b).norm(), s.link.frequency_hz,
+                                                                                    s.anchor_tx_dbm)
+                                                       + (s.level_noise_db > 0 ? noise(random) : 0.0)
+                                                       + shadow(r.id, mate, a, b), ev.t);
+                }
             if (++done % 100 == 0)
                 std::cerr << "replayed " << done << " / " << events.size() << " keyframes, t = " << ev.t << "\n";
         }

@@ -78,6 +78,8 @@ class Adapter {
     if(nh<2||nh>128)throw std::runtime_error("invalid SOLiD elevation bin count");
     c.num_range=nr;c.num_angle=na;c.num_height=nh;
     extractor_=std::make_unique<solid::Extractor>(c);
+    p_.param("descriptor_voxel_m",descriptor_voxel_,0.);
+    if(!std::isfinite(descriptor_voxel_)||descriptor_voxel_<0)throw std::runtime_error("descriptor_voxel_m must be >= 0");
     p_.setParam("effective_num_height",extractor_->config().num_height);
     p_.setParam("effective_min_range",double(extractor_->config().min_range));
     std::string descriptor;p_.param<std::string>("descriptor",descriptor,"solid");
@@ -163,6 +165,16 @@ class Adapter {
       <<c.min_range<<":"<<c.max_range<<", voxel="<<c.voxel_size);
   }
  private:
+  // SKID_MATCHER=solid (descriptor_voxel_m 0.5): SOLiD of the scan with one point, the first, per voxel -- the points the
+  // keyframe dump holds and skid_merge registers, so that a live run makes the descriptors the offline replays were made with
+  double descriptor_voxel_{0};
+  static std::vector<Eigen::Vector3f> thinned(const std::vector<Eigen::Vector3f>& points,double voxel) {
+    std::unordered_map<std::uint64_t,char> seen;seen.reserve(points.size());std::vector<Eigen::Vector3f> out;
+    for(const auto& q:points){const Eigen::Vector3i c=(q.cast<double>()/voxel).array().floor().cast<int>();
+      const std::uint64_t k=(std::uint64_t(std::uint32_t(c.x()+(1<<20)))<<42)|(std::uint64_t(std::uint32_t(c.y()+(1<<20)))<<21)|std::uint64_t(std::uint32_t(c.z()+(1<<20)));
+      if(seen.emplace(k,0).second)out.push_back(q);}
+    return out;
+  }
   void scan(const sensor_msgs::PointCloud2::ConstPtr& cloud,const nav_msgs::Odometry::ConstPtr& odom) {
     if(!origin_.origin_initialized||cloud->header.frame_id!=origin_.local_map_frame||
        odom->header.frame_id!=origin_.local_map_frame||odom->child_frame_id!=robot_+"/velodyne"||
@@ -189,7 +201,7 @@ class Adapter {
       }
       std::vector<Eigen::Vector3f> points;points.reserve(sensor.rows());
       for(long i=0;i<sensor.rows();++i)points.push_back(sensor.row(i).head<3>().transpose());
-      const auto desc=extractor_->extract(points);
+      const auto desc=extractor_->extract(descriptor_voxel_>0?thinned(points,descriptor_voxel_):points);
       if(!desc.rsolid.allFinite()||desc.rsolid.norm()==0||!desc.asolid.allFinite()){ROS_WARN_STREAM_THROTTLE(5,robot_<<" keyframe skipped: empty SOLiD ("<<points.size()<<" points)");return;}
       so::msg::CommergeDescriptor d;
       d.header=cloud->header;d.robot_id=robot_;d.pose_reference_mode="local_origin";
