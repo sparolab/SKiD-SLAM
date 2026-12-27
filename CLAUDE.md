@@ -15,8 +15,7 @@ One launch file starts either part:
 
 ```bash
 roslaunch skid_slam run.launch config:=majang                            # mapping on a bag
-roslaunch skid_slam run.launch mode:=exploration config:=campus          # three robots explore the campus scene
-roslaunch skid_slam run.launch mode:=exploration config:=campus_flow     # the designed cooperative flow
+roslaunch skid_slam run.launch mode:=exploration config:=campus          # three robots explore the campus scene (config:=mine: the mine)
 ```
 
 ## Layout
@@ -26,9 +25,9 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus_flow     # the d
 | `core/` | ROS-independent library: map fusion, retrieval, registration, `src/coop/` (regions and the CBBA auction), `src/link/`, `src/intra/`, tests in `core/test/` |
 | `ros1/`, `ros2/` | The `skid_slam` package for each ROS version (native code in both; no compatibility shim) |
 | `exploration/README.md` | Start here for SKiD-SLAM++ |
-| `exploration/configs/` | Profiles: `skidpp.env` (base), `campus.env`, `campus_flow.env`; `known_options.txt` lists every option |
-| `exploration/docs/` | `GUIDE_install.md`, `GUIDE_config.md`, `GUIDE_outputs.md`, `KNOWN_ISSUES.md` |
-| `exploration/envs/` | Gazebo scene, robots and the ROS 1 packages (`skid_*`) |
+| `exploration/configs/` | `flow.env` (settings common to all scenes), profiles `campus.env`, `mine.env`, `campus_basic.env` (older flow), `skidpp.env` (base condition); `known_options.txt` lists every option |
+| `exploration/docs/` | `GUIDE_run_all.md` (start here to run), `GUIDE_install.md`, `GUIDE_config.md`, `GUIDE_outputs.md`, `KNOWN_ISSUES.md` |
+| `exploration/envs/` | Gazebo scenes, the HERCULES simulator, robots and the ROS 1 packages (`skid_*`) |
 | `exploration/scripts/` | `setup.sh`, `run_scene.sh`, profile loading, tests (`test_*.sh`) |
 | `exploration/patches/`, `exploration/thirdparty/` | Third-party planners and odometry, and the patches applied to them |
 | `docker/` | `run.sh`, Dockerfiles for the mapping images; the exploration image is in `exploration/docker/` |
@@ -41,15 +40,15 @@ Three robots start at unknown poses, with a range-limited robot-to-robot link an
 | Robot | LiDAR | Odometry | Planner |
 | --- | --- | --- | --- |
 | robot1 Scout (wheeled) | OS1 | FAST-LIO | GBPlanner 3 + CUTE traversability |
-| robot2 ANYmal C (legged) | Livox Avia | FAST-LIO (default) or BIEVR-LIO | GBPlanner 3 + ART navigation, tbai gait |
+| robot2 ANYmal D, or C without its files (legged) | Livox Avia | BIEVR-LIO (default) or FAST-LIO | GBPlanner 3 + ART navigation, tbai gait |
 | robot3 drone | two Mid-360 | KISS-IMU | GBPlanner 3 aerial |
 
-1. Each robot runs its own odometry and makes keyframes with InLiER descriptors.
+1. Each robot runs its own odometry and makes keyframes with SOLiD descriptors for its teammates and InLiER descriptors for its own loops.
 2. Before the first fusion, the signal strength of a fixed RF anchor guides the robots toward one place.
-3. Commerge++ registers overlapping keyframes of two robots. A result must pass a dense two-way check, a level gate (tilt of the inter-robot transform at most 1 degree) and PCM.
+3. SOLiD and KISS-Matcher (`SKID_MATCHER=inlier`: InLiER and Commerge++) register overlapping keyframes of two robots that are near by their radio level. A result must pass a dense two-way check, a level gate (tilt of the inter-robot transform at most 1 degree) and PCM.
 4. Each robot's SKiD-SLAM back end optimizes the robot-frame graph and keeps its own estimate of its teammates' frames. There is no merged point cloud; robots exchange keyframe poses, auction messages and coarse explored cells.
 5. A consensus-based bundle auction (CBBA) between the fused robots assigns regions of unknown space. Each robot values a region with its own sensor model, reachable path and speed.
-6. `campus_flow` adds: release the region on arrival, free exploration, and a meeting when teammates come within range (register, optimize, exchange, one auction).
+6. All profiles but `campus_basic` add: release the region on arrival, free exploration, and a meeting when teammates come within range (register, optimize, exchange, one auction).
 
 Ground truth from the simulator is used for evaluation only. Options that would feed it into a run are refused.
 
@@ -75,7 +74,7 @@ The full list is under "Tests" in `exploration/docs/GUIDE_install.md`.
 
 - **Names**: `skidpp`, `SKIDPP_*`, `SKID_*`, packages `skid_*`. Third-party names stay as they are.
 - **Options**: every setting is a `SKID_*` variable set in a profile. A new option goes into `configs/known_options.txt` and `docs/GUIDE_config.md` in the same change; `test_known_options.sh` checks this.
-- **Profiles**: `campus.env` and `campus_flow.env` differ only in the flow switches (`test_flow_profile.sh`). Add a new behaviour behind a switch that is off by default.
+- **Profiles**: an algorithm setting goes into `configs/flow.env`, a scene file holds only what belongs to its scene (`test_flow_profile.sh`). Add a new behaviour behind a switch that is off by default.
 - **Docs**: when behaviour changes, update the matching guide and `KNOWN_ISSUES.md` in the same change. State what was verified and what was not.
 - **Language**: code, comments, commits and docs in English.
 

@@ -4,6 +4,7 @@
 #   bash docker/run.sh                  mapping, ROS 1 (default): image skid-slam:noetic
 #   bash docker/run.sh --ros2           mapping, ROS 2: image skid-slam:humble
 #   bash docker/run.sh --exploration    SKiD-SLAM++ exploration (ROS 1 only): image skid-slam:exploration
+#   bash docker/run.sh SCENE [stop:=1000 ...]   the same image, then starts the run of that scene: campus | mine | town | city
 #
 # Then, in the shell it opens:
 #   mapping       roslaunch skid_slam run.launch config:=majang          (ROS 2: ros2 launch skid_slam run.launch.py ...)
@@ -25,13 +26,15 @@
 #                  image in a registry and SKID_PULL=1, it is pulled instead of built
 #   SKID_DATA      mapping: folder with your bags, mounted at /data
 #   SKID_OUTPUTS   exploration: host folder for the run directories (default: the docker volume skid-exploration-outputs)
+#   SKID_ASSETS_DIR  exploration: host folder for the files that are not in the repository (mine, ANYmal D), mounted at
+#                  /opt/skid_assets; exploration/scripts/fetch_assets.sh fills it (default: none, the campus needs nothing)
 #   SKID_JOBS      exploration: parallel build jobs per stage (default 4)
 #   SKID_GPUS      exploration: value for `docker run --gpus` (default: none, CPU rendering)
 #   SKID_BUILDER   buildx builder for the exploration build (default: the current one)
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-mode=mapping; distro=noetic; build_only=0; rebuild=0; dry=0; extra=()
+mode=mapping; distro=noetic; build_only=0; rebuild=0; dry=0; extra=(); scene=; words=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --exploration) mode=exploration ;;
@@ -42,13 +45,16 @@ while [[ $# -gt 0 ]]; do
     --dry-run) dry=1 ;;
     --) shift; extra=("$@"); break ;;
     -h|--help) sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
-    *) echo "docker/run.sh: unknown argument '$1' (use --exploration, --ros2, --build-only, --rebuild, --dry-run)" >&2; exit 2 ;;
+    campus|mine|town|city|campus_basic|campus_flow) mode=exploration; scene=$1 ;;   # a scene implies --exploration
+    [a-z]*:=*) words+=("$1") ;;
+    *) echo "docker/run.sh: unknown argument '$1' (scenes: campus, mine, town, city; options: --exploration, --ros2, --build-only, --rebuild, --dry-run)" >&2; exit 2 ;;
   esac
   shift
 done
 if [[ $mode == exploration && $distro != noetic ]]; then
   echo "docker/run.sh: exploration is ROS 1 only for now (drop --ros2)" >&2; exit 2
 fi
+case "$scene" in town|city) echo "docker/run.sh: $scene comes with the HERCULES simulator part, not in this version yet (exploration/docs/GUIDE_run_all.md). Ready now: campus, mine" >&2; exit 2 ;; esac
 command -v docker >/dev/null || { echo "docker/run.sh: docker is not installed" >&2; exit 2; }
 
 run() { printf '+ '; printf '%q ' "$@"; echo; [[ $dry == 1 ]] || "$@"; }
@@ -109,8 +115,14 @@ if [[ -n "$(docker ps -aq -f "name=^${name}\$")" ]]; then
 else
   args=(-d --name "$name" --init --shm-size 2g -e TZ="${TZ:-Asia/Seoul}")
   if [[ -n "${SKID_OUTPUTS:-}" ]]; then run mkdir -p "$SKID_OUTPUTS"; args+=(-v "$SKID_OUTPUTS:/skidpp_outputs"); else args+=(-v skid-exploration-outputs:/skidpp_outputs); fi
+  [[ -n "${SKID_ASSETS_DIR:-}" ]] && { run mkdir -p "$SKID_ASSETS_DIR"; args+=(-v "$(realpath -m "$SKID_ASSETS_DIR"):/opt/skid_assets"); }
   [[ -n "${SKID_GPUS:-}" ]] && args+=(--gpus "$SKID_GPUS")
   run docker run "${args[@]}" "${extra[@]}" "$image"
+fi
+if [[ -n "$scene" ]]; then
+  tty=(); [[ -t 0 && -t 1 ]] && tty=(-it)
+  run docker exec "${tty[@]}" "$name" bash -ic "exec roslaunch skid_slam run.launch mode:=exploration config:=$scene ${words[*]:-}"
+  exit $?
 fi
 cat <<MSG
 Container $name is running (image $image). Inside it:

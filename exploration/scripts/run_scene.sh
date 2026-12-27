@@ -96,7 +96,6 @@
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
 # SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
 # SKID_REFERENCE_SCENE=mine|campus  copy that scene's experimental settings; small_maze defaults to mine
-# SKID_START_LAYOUT=far  use the independent Large Mine start positions
 # SKID_REG_LOG=0  disable concise live registration output (default: enabled)
 # SKID_MTARE_COOPERATIVE=true  enable the experimental cooperative handoff
 # SKID_TEAM_PLANNER=heha  HEHA (skid_heha) plans the robots in SKID_HEHA_ROBOTS (default robot1,robot2) instead of M-TARE
@@ -430,15 +429,17 @@
 #                            whose region key says what a new assignment is: a new assignment or a withdrawn target
 #                            (give-back, arrival, hold) ends the goal the planner is walking to, so it chooses anew. Off:
 #                            the goal is held until reached or stuck (patches/after_cute/coop_reassign_clear.patch)
+# SKID_AERIAL_BODY_RADIUS_M=<m>  (default empty = 0.55, aerial.yaml) drone: radius of the cylinder the flight layer keeps free, 0.4 to
+#                            1.5. Half-height, escape depth and the tolerance of the path following do not change with it.
 # SKID_COOP_KEEP_HOMING=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA: switching the region agreement on
 #                            does not end the way home of a robot whose planner has sent it home (time budget). Off: the
 #                            goal is cleared, the homing tree computes no other, and the robot stands for good
 #                            (patches/after_cute/coop_keep_homing.patch)
-# SKID_AERIAL_BODY_RADIUS_M=<m>  (default empty = 0.55, aerial.yaml) drone: radius of the cylinder the flight layer keeps free, 0.4 to
-#                            1.5. Half-height, escape depth and the tolerance of the path following do not change with it.
 # SKID_GB_TIME_BUDGET_S=<seconds>  (default empty = time_budget_limit of the robot's gbplanner_config.yaml, 2400 s, aerial
 #                            4800 s) GBPlanner 3 / CUTE: the robot goes home, for good, once the way home at v_homing_max
 #                            takes longer than what is left of it less 20 s. Applies to every robot of the run.
+#                            Side effect: the planner's global step multiplies a frontier's score by (time left - time
+#                            home), so a larger budget weakens its preference for places near home
 # SKID_COOP_GATE_FALLBACK=on|off  GBPlanner 3 / CUTE with SKID_COOP_CBBA: when the gate refuses the coop target, the
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
@@ -614,9 +615,9 @@ esac
 case "$SKID_SCENE" in
   mine)
     # engcang/gazebo_maps at commit 6ecf68c, unpacked (envs/gazebo/mine/ros1/README.md)
-    maps=${SKIDPP_GAZEBO_MAPS:-/opt/gazebo_maps}
+    maps=${SKIDPP_GAZEBO_MAPS:-${SKID_ASSETS_DIR:-/opt/skid_assets}/gazebo_maps}
     for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do
-      [ -s "$maps/$f" ] || { echo "mine model file not found: $maps/$f (SKIDPP_GAZEBO_MAPS; envs/gazebo/mine/ros1/README.md)." >&2; exit 2; }
+      [ -s "$maps/$f" ] || { echo "mine: missing $maps/$f. Get it with: bash exploration/scripts/fetch_assets.sh mine (into SKID_ASSETS_DIR; docs/GUIDE_run_all.md)." >&2; exit 2; }
     done
     export GAZEBO_MODEL_PATH="$maps/large_mine_abandoned:$maps/common_models${GAZEBO_MODEL_PATH:+:$GAZEBO_MODEL_PATH}"
     SCENE_LAUNCH=(skidpp_mine mine_three.launch)
@@ -1107,14 +1108,14 @@ case "${SKID_COOP_REASSIGN_CLEAR:=off}" in
   off) export SKID_COOP_REASSIGN_CLEAR ;;
   *) echo 'SKID_COOP_REASSIGN_CLEAR must be on or off.' >&2; exit 2 ;;
 esac
-case "${SKID_COOP_KEEP_HOMING:=off}" in
-  on|off) export SKID_COOP_KEEP_HOMING ;;
-  *) echo 'SKID_COOP_KEEP_HOMING must be on or off.' >&2; exit 2 ;;
-esac
 [[ -z "${SKID_AERIAL_BODY_RADIUS_M:=}" ]] || { [[ "$SKID_AERIAL_BODY_RADIUS_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
     awk -v r="$SKID_AERIAL_BODY_RADIUS_M" 'BEGIN { exit !(r >= 0.4 && r <= 1.5) }'; } || {
   echo 'SKID_AERIAL_BODY_RADIUS_M must be 0.4 to 1.5 (m), or empty (0.55).' >&2; exit 2; }
 export SKID_AERIAL_BODY_RADIUS_M
+case "${SKID_COOP_KEEP_HOMING:=off}" in
+  on|off) export SKID_COOP_KEEP_HOMING ;;
+  *) echo 'SKID_COOP_KEEP_HOMING must be on or off.' >&2; exit 2 ;;
+esac
 [[ "${SKID_GB_TIME_BUDGET_S:=}" =~ ^([1-9][0-9]*)?$ ]] || {
   echo 'SKID_GB_TIME_BUDGET_S must be a whole number of seconds, or empty (the planner configuration of each robot).' >&2; exit 2; }
 export SKID_GB_TIME_BUDGET_S

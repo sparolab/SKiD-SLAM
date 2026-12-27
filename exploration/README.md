@@ -74,13 +74,20 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus
 
 Three robots explore the campus scene for 1700 s of simulated time after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
 
-### Designed flow
+### Scenes
 
-The profile `campus_flow` is `campus` with the switches of the designed cooperative flow on: release on arrival, free exploration and proximity meetings (stages 5-7 in the [configuration guide](docs/GUIDE_config.md)).
+The scene is the last word of the command:
 
 ```bash
-roslaunch skid_slam run.launch mode:=exploration config:=campus_flow
+roslaunch skid_slam run.launch mode:=exploration config:=campus   # campus
+roslaunch skid_slam run.launch mode:=exploration config:=mine     # mine
 ```
+
+`town` and `city` come with the HERCULES simulator part, which is not in this version yet ([what is there](envs/hercules/ros1/README.md)). The older flow on the campus, called `campus` until 2026-12-27, is now `campus_basic`.
+
+robot2 is an ANYmal D when its files are installed and an ANYmal C otherwise ([installation guide](docs/GUIDE_install.md#anymal-d)).
+
+**All scenes step by step, with the files each one needs: [run everything](docs/GUIDE_run_all.md).**
 
 See the guides for the launch arguments, the run folder and the viewer: [launch](../ros1/launch/GUIDE.md) · [outputs](docs/GUIDE_outputs.md) · [known issues](docs/KNOWN_ISSUES.md).
 
@@ -88,7 +95,7 @@ ______________________________________________________________________
 
 ## :gear: Configuration
 
-A run is one profile in `configs/` (`campus`, `campus_flow`) on top of the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
+A run is one profile in `configs/` (`campus`, `mine`, `campus_basic`) on the common settings `configs/flow.env` and the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
 
 ______________________________________________________________________
 

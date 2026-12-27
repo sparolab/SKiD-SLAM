@@ -30,6 +30,7 @@ Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commit
 | `--rebuild` | build even when the image exists |
 | `--dry-run` | print the commands instead of running them |
 | `SKID_JOBS=<n>` | parallel build jobs per stage (default 4) |
+| `SKID_ASSETS_DIR=<folder>` | host folder for the files that are not in the repository, mounted at `/opt/skid_assets` ([guide](GUIDE_run_all.md)) |
 | `SKID_GPUS=<value>` | value for `docker run --gpus` (default: none) |
 | `SKID_KISS_PYDEPS=<file>` | KISS-IMU's Python package list in `exploration/docker/` (default `kiss_pydeps38.txt`, CPU torch) |
 
@@ -44,12 +45,24 @@ the CUDA 12.1 build (about 4 GB more), rebuild with the other package list and s
 SKID_KISS_PYDEPS=kiss_pydeps38_cu121.txt SKID_GPUS=all bash docker/run.sh --exploration --rebuild
 ```
 
+## ANYmal D
+
+The runs use an ANYmal D that walks with a learned blind policy when its files are installed, else the ANYmal C, which the image holds complete
+(`SKID_R2_ROBOT=auto`; a notice at the start and `SKID_R2_ROBOT` in the run's `scene_profile_env.txt` say which one it is).
+The D's files are **not part of this repository or the image**, because no licence is stated for its policy. `scripts/fetch_assets.sh anymal_d` gets the robot
+model ([tbai-lab/gazebo_robotic_assets](https://github.com/tbai-lab/gazebo_robotic_assets) at `92d4036`, BSD-3-Clause, ANYbotics AG) and the policy
+([kubjonai/tbai-models](https://huggingface.co/kubjonai/tbai-models) at `d5ed9fa`, no licence stated) into `$SKID_ASSETS_DIR/anymal_d` and builds the policy's node there from the
+image's tbai sources ([tbai-lab/tbai_ros](https://github.com/tbai-lab/tbai_ros) `95896b5`). Another folder: `SKID_ANYMAL_D_ENV`.
+
+That node gets one addition of ours, [`anymal_d_hold.hpp`](../envs/common/ros1/skid_tbai/anymal_d/anymal_d_hold.hpp) (`HOLD`: the joints are held where they are while the
+robot stands). Without the files the ANYmal C is used (`SKID_R2_ROBOT=anymal_c`); its results are not those of the D.
+
 ## BIEVR-LIO
 
-`SKID_R2_LIO_BACKEND=bievr` selects BIEVR-LIO for the ANYmal C. The image carries its library (`/opt/bievr_lio`,
+`SKID_R2_LIO_BACKEND=bievr` (set in `configs/flow.env`) selects BIEVR-LIO for the ANYmal. The image carries its library (`/opt/bievr_lio`,
 with Ceres 2.2.0 linked in statically) and the built node, so the backend is only a choice of the run command. In an
 environment without that prefix the package `bievr_lio_ros1` is skipped at build time and
-`SKID_R2_LIO_BACKEND=bievr` stops the run with one line; [`bievr_lio_ros1/README.md`](../envs/common/ros1/bievr_lio_ros1/README.md) has the build
+`SKID_R2_LIO_BACKEND=bievr` stops the run with one line (`fastlio` runs without it); [`bievr_lio_ros1/README.md`](../envs/common/ros1/bievr_lio_ros1/README.md) has the build
 steps.
 
 ## Your own checkout in the environment
@@ -89,7 +102,10 @@ All are fetched at pinned commits by the image build; none is copied into this r
 | ANYmal C model | generated from `ntnu-arl/gbplanner_ros` (its licence is kept as `UPSTREAM_LICENSE`) | see upstream |
 | AEDE scenes and local planner | `HongbiaoZ/autonomous_exploration_development_environment` | see upstream |
 | CHAMP, Scout / Husky / Livox simulation | `chvmp/champ`, `chvmp/robots`, `agilexrobotics/ugv_gazebo_sim`, `dongjineee/husky`, `Livox-SDK/livox_laser_simulation`, `chvmp/yocs_velocity_smoother` | see upstream |
-| Scout IMU sensor plugin | `envs/common/ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
+| Mine meshes (not in the image) | `engcang/gazebo_maps`, [how to get them](../envs/gazebo/mine/ros1/README.md) | BSD-3-Clause |
+| ANYmal D model (not in the image) | [ANYmal D](#anymal-d) | BSD-3-Clause |
+| ANYmal D policy (not in the image) | [ANYmal D](#anymal-d) | none stated |
+| Scout IMU sensor plugin, from `gazebo_ros_pkgs` 2.9.3 | `envs/common/ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
 
 ## Tests
 
@@ -103,7 +119,10 @@ bash exploration/scripts/test_run_scene_gt_refusal.sh      # ground-truth merge 
 bash exploration/scripts/test_mate_arrival_level.sh        # arrival-level option
 bash exploration/scripts/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
 bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
-bash exploration/scripts/test_flow_profile.sh              # campus_flow = campus + the flow switches
+bash exploration/scripts/test_flow_profile.sh              # common settings only in flow.env; short and long names; campus_basic
+bash exploration/scripts/test_anymal_choice.sh             # ANYmal D or C
+bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
+bash exploration/scripts/test_aerial_body_radius.sh        # SKID_AERIAL_BODY_RADIUS_M
 bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence option
 bash exploration/scripts/test_intra_4dof.sh                # 4-DoF intra-loop option
 bash exploration/scripts/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
@@ -122,13 +141,15 @@ cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
 
 ```
 exploration/
-├── configs/      run profiles (campus.env, campus_flow.env), base condition (skidpp.env), known_options.txt
+├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, campus_basic.env), base condition
+│                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
 ├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
 ├── envs/
 │   ├── common/ros1/   robot packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe,
 │   │                  skid_link_relay, skid_rf_sim, skid_hardware, skid_tbai, skid_rerun, aerial/, ...
-│   └── gazebo/campus/ros1/   the campus world and campus_three.launch
+│   ├── gazebo/        the scenes campus/ros1 and mine/ros1: worlds and launch files
+│   └── hercules/ros1/ the HERCULES simulator: bridge, robots, maps, run_hercules.sh
 ├── patches/      our changes to third-party projects, applied by setup.sh
 ├── scripts/      setup.sh, setup_tbai.sh, setup_rerun.sh, setup_bievr_lio.sh, run_run13.sh, run_scene.sh,
 │                 known_options.sh, test_*.sh, scene_runs/ (run helpers)
