@@ -138,12 +138,18 @@ USER ${USERNAME}
 # --checkout: exploration's submodules are `update = none` in .gitmodules. ART Planner without its LFS file.
 # --depth 1: only the pinned commit of each submodule (their histories are about 1.2 GB); a server that refuses to
 # send a commit by its id gets the full fetch.
+# The submodules' repositories stay in a cache of the builder: what is there already is not fetched for the next commit.
+# A damaged or outdated cache only costs a full fetch, and the build ends when a submodule is not exactly the commit that is pinned.
 RUN --mount=type=bind,target=/ctx \
+    --mount=type=cache,id=skid-submodules-${HOST_UID},target=/submodules,uid=${HOST_UID},gid=${HOST_GID},sharing=locked \
     git init -q /opt/skid-slam && cd /opt/skid-slam && git remote add origin "${SKID_REPO}" \
     && if [ -f /ctx/skid-slam.bundle ]; then git fetch -q /ctx/skid-slam.bundle HEAD; else git fetch -q origin "${SKID_REF}"; fi \
     && git checkout -q --detach FETCH_HEAD \
+    && { [ ! -d /submodules/modules ] || cp -r /submodules/modules .git/; } \
     && { GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout --depth 1 \
-         || GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout; } \
+         || { git submodule deinit -q -f --all && rm -rf .git/modules && GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout; }; } \
+    && if git submodule status | grep '^[^ ]' || ! git submodule foreach -q 'git diff --quiet HEAD'; then echo "a submodule is not the pinned commit" >&2; exit 1; fi \
+    && rm -rf /submodules/modules && cp -r .git/modules /submodules/ \
     && git rev-parse HEAD && git submodule status \
     && git -C thirdparty/KISS-IMU rev-parse HEAD > thirdparty/KISS-IMU/.skid_commit \
     && git -C exploration/thirdparty/BIEVR-LIO rev-parse HEAD > exploration/thirdparty/BIEVR-LIO/.skid_commit \
@@ -268,6 +274,12 @@ RUN cd /opt/skid-slam && bash exploration/scripts/setup.sh --env campus-ros1 \
          -DSKID_BUILD_INTRA_NODE=ON >/dev/null \
     && ls -l /skidpp_ws/src /skidpp_ws/src/exploration
 
+# --- wssrc: what the workspace is compiled from, and nothing else -----------------------------------------------------
+# Meant for later: when this stage has the same content as before, Docker takes the compiled workspace from its cache. Measured on 2026-12-27: it
+# does not yet, the prepared sources differ between two builds, so the workspace is compiled again.
+FROM wsprep AS wssrc
+RUN bash /opt/skid-slam/exploration/docker/compiled_sources.sh /opt/skid-slam
+
 # --- env: everything a run needs except the repository and its built workspace -----------------------------------------
 # For runs of a checkout that is mounted at /opt/skid-slam (see exploration/README.md): the workspace /skidpp_ws holds
 # only links into /opt/skid-slam, so `skid-build-ws` builds whatever is mounted there.
@@ -286,6 +298,8 @@ COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/anymal_c_generated /opt/
 COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /skidpp_ws /skidpp_ws
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/exploration/docker/manifest.sh /opt/skid-slam/exploration/docker/skid-build-ws /opt/skid_env/
 USER root
+# msgpack: the calls to the HERCULES simulator (envs/hercules/ros1). Here and not in `base`, on which every expensive stage is built.
+RUN pip3 install --no-cache-dir --no-deps msgpack==1.0.8
 # /opt/skid-slam: where a checkout is mounted (or, in the exploration target, where the repository is).
 # /aede_mesh, /kiss: the names earlier containers mounted these parts at; checkouts that
 # were prepared there hold links to them.
@@ -313,12 +327,15 @@ FROM env AS ws
 ARG HOST_UID
 ARG HOST_GID
 ARG JOBS=4
-COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
-RUN JOBS="${JOBS}" skid-build-ws \
+COPY --from=wssrc --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
+# ccache in a cache of the builder: in a second build two of three objects came from it (measured on 2026-12-27).
+RUN --mount=type=cache,id=skid-ccache-${HOST_UID},target=/ccache,uid=${HOST_UID},gid=${HOST_GID} \
+    export CCACHE_DIR=/ccache CCACHE_MAXSIZE=5G PATH="/usr/lib/ccache:${PATH}" \
+    && JOBS="${JOBS}" skid-build-ws && { ccache -s | head -12; } \
     && test -x /skidpp_ws/devel/lib/skid_slam/skid_slam_skidMerge && test -x /skidpp_ws/devel/lib/skid_slam/skid_slam_skidIntra \
     && test -x /skidpp_ws/devel/lib/bievr_lio_ros1/process_topics \
     && source /skidpp_ws/devel/setup.bash && rospack find skidpp_campus && rospack find skid_slam \
-    && rm -rf /skidpp_ws/build /skidpp_ws/logs && du -sh /skidpp_ws /opt/skid-slam
+    && rm -rf /skidpp_ws/build /skidpp_ws/logs && du -sh /skidpp_ws
 
 # --- exploration: env + the repository at the built commit + its workspace: the image that runs by itself ------------
 # Not in it: the workspace's build tree and logs (the devel space is complete without them; changing a package
@@ -326,5 +343,8 @@ RUN JOBS="${JOBS}" skid-build-ws \
 FROM env AS exploration
 ARG HOST_UID
 ARG HOST_GID
-COPY --from=ws --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
 COPY --from=ws --chown=${HOST_UID}:${HOST_GID} /skidpp_ws /skidpp_ws
+COPY --from=wsprep --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
+# The Livox driver's build fetches its SDK into the source tree: kept, so that a package can be built again in the container.
+COPY --from=ws --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/thirdparty/SOLiD/thirdparty/livox_ros_driver/livox_ros_driver/Livox-SDK \
+     /opt/skid-slam/thirdparty/SOLiD/thirdparty/livox_ros_driver/livox_ros_driver/Livox-SDK

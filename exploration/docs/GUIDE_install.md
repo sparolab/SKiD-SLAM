@@ -7,6 +7,8 @@
 - Linux host with Docker and BuildKit (`docker buildx`), network access during the build.
 - About 16 GB of disk for the image, plus the build cache. The first build took about 1.5 hours with the default
   four build jobs on four cores, under a 24 GB memory limit of the builder (the memory actually needed was not measured).
+- A later build (`--rebuild` after `git pull`) takes the environments and the submodules from the build cache and compiles the workspace again: measured
+  12.5 min against 60 min for the first build, 8 jobs. `docker builder prune` or `docker buildx prune` throws the cache away.
 - No GPU is needed: Gazebo renders its sensors on a headless X display in the container.
 
 ## Image
