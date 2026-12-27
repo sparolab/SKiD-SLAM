@@ -120,6 +120,7 @@ bash exploration/scripts/test_mate_arrival_level.sh        # arrival-level optio
 bash exploration/scripts/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
 bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
 bash exploration/scripts/test_flow_profile.sh              # common settings only in flow.env; short and long names; campus_basic
+bash exploration/scripts/test_docker_run.sh                # one command per scene from the host, and the settings it passes on
 bash exploration/scripts/test_anymal_choice.sh             # ANYmal D or C
 bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
 bash exploration/scripts/test_aerial_body_radius.sh        # SKID_AERIAL_BODY_RADIUS_M

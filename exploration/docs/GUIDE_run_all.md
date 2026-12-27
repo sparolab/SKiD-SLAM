@@ -14,6 +14,9 @@ or in the container's shell:
 roslaunch skid_slam run.launch mode:=exploration config:=campus      # or: mine
 ```
 
+A setting for one run goes in front, for example the earlier matcher: `SKID_MATCHER=inlier SKID_INTRA_DESCRIPTOR=inlier bash docker/run.sh campus` (it is printed and passed into
+the container).
+
 Before the first run do steps 1 and 2 below. You need Linux, Docker with BuildKit (`docker buildx`) and one folder for extra files. No GPU is needed. Disk: the image is 16 GB, the
 extra files 0.3 GB, a run of 1000 s up to 2 GB; building the image needs more on top for its cache (not measured, keep 60 GB free; `docker builder prune` gives it back).
 

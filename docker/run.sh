@@ -5,6 +5,7 @@
 #   bash docker/run.sh --ros2           mapping, ROS 2: image skid-slam:humble
 #   bash docker/run.sh --exploration    SKiD-SLAM++ exploration (ROS 1 only): image skid-slam:exploration
 #   bash docker/run.sh SCENE [stop:=1000 ...]   the same image, then starts the run of that scene: campus | mine | town | city
+#                  settings given before it go into the run: SKID_MATCHER=inlier SKID_INTRA_DESCRIPTOR=inlier bash docker/run.sh campus
 #
 # Then, in the shell it opens:
 #   mapping       roslaunch skid_slam run.launch config:=majang          (ROS 2: ros2 launch skid_slam run.launch.py ...)
@@ -121,7 +122,14 @@ else
 fi
 if [[ -n "$scene" ]]; then
   tty=(); [[ -t 0 && -t 1 ]] && tty=(-it)
-  run docker exec "${tty[@]}" "$name" bash -ic "exec roslaunch skid_slam run.launch mode:=exploration config:=$scene ${words[*]:-}"
+  # settings of the run given on the host (SKID_MATCHER=inlier bash docker/run.sh campus) go into it; folders and programs of the host do not
+  pass=()
+  while IFS='=' read -r k v; do
+    case "$k" in SKID_OUTPUTS|SKID_ASSETS_DIR|SKID_WS|SKID_DATA|SKID_GPUS|SKID_JOBS|SKID_IMAGE|SKID_PULL|SKID_BUILDER|SKID_CONTAINER|SKID_KISS_PYDEPS|*_PYTHON|*_PYTHONPATH|*_ENV) continue ;; esac
+    if grep -qxF "$k" "$repo/exploration/configs/known_options.txt"; then pass+=(-e "$k=$v"); echo "setting of this run: $k=$v"
+    else echo "docker/run.sh: $k is not a setting of a run (exploration/configs/known_options.txt), not passed on" >&2; fi
+  done < <(env | grep -E '^SKID_[A-Z0-9_]+=' | LC_ALL=C sort)
+  run docker exec "${tty[@]}" "${pass[@]}" "$name" bash -ic "exec roslaunch skid_slam run.launch mode:=exploration config:=$scene ${words[*]:-}"
   exit $?
 fi
 cat <<MSG
