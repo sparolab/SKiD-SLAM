@@ -31,6 +31,7 @@ else python3 "$W/runtime_guard.py" ports "$P" || exit 2; fi
 while IFS= read -r k; do grep -qxF "$k" "$ROOT/configs/known_options.txt" || echo "unknown option $k, ignored" >&2
 done < <(env | grep -oE '^SKID_[A-Za-z0-9_]+' | sort -u)
 OUT=${SKID_OUTPUTS:-/skidpp_outputs}; mkdir -p "$OUT"; RUN=$(mktemp -d "$OUT/hercules_run_XXXXXX"); chmod 755 "$RUN"; echo "$RUN" > "$OUT/LAST_RUN_HERCULES"
+echo "Run: $RUN"   # at once: scripts/run_hercules_host.sh finds the folder of its run by this line
 export ROS_LOG_DIR=$RUN/ros_logs SKID_SCENE_RUN_ID=$RUN
 export SKID_KISSIMU_OUT=$RUN/kiss
 cp "$MAP" "$RUN/map.json"
@@ -54,7 +55,6 @@ cleanup() {
   echo "$RUN"; exit "$result"
 }
 trap cleanup EXIT; trap 'reason=SIGINT; exit 130' INT; trap 'reason=SIGTERM; exit 143' TERM; trap 'reason=SIGHUP; exit 129' HUP
-echo "Run: $RUN"
 setsid roslaunch --port="$P" hercules_bridge hercules_three.launch log_dir:="$RUN" task_time_limit_s:="${T:-10000}" task_distance_limit_m:="${DLIM:-10000}" \
   map:="$RUN/map.json" fence:="$FENCE" rf_config:="$RF" scenario:="$SKID_SCENE" goal_test:="$([ "${GOALS:-0}" = 1 ] && echo true || echo false)" \
   9>&- > "$RUN/launch.log" 2>&1 & LAUNCH=$!

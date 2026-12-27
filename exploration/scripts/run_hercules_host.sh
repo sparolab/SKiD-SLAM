@@ -84,7 +84,7 @@ finish() {
     if stack_alive; then say 'ending the stack (up to 2 minutes)'; d exec "$name" bash -c 'kill -INT "$(cat /tmp/skid_run.pid)"' > /dev/null 2>&1
       for _ in $(seq 120); do stack_alive || break; sleep 1; done; ! stack_alive || say "the stack did not end by itself; its container is stopped now"; fi
     # the folder of THIS run, from the output of our own container: LAST_RUN_HERCULES would still name an earlier run when this one ended before it made its folder
-    run=$(d exec "$name" sed -n 's#^Run: \(/skidpp_outputs/hercules_run_[A-Za-z0-9]*\)$#\1#p' /tmp/skid_run.log 2> /dev/null | tail -n 1)
+    run=$(d exec "$name" sed -n 's#^Run: \(/.*/hercules_run_[A-Za-z0-9]*\)$#\1#p' /tmp/skid_run.log 2> /dev/null | tail -n 1)
     ! alive "$V" || { sleep 1; kill "$V" 2> /dev/null; }
   fi
   if alive "$L"; then say 'ending the simulator'; kill -TERM "$L"; gone "$L" 90 || say "THE SIMULATOR HAS NOT ENDED: PID $L, log $out.log"; fi
@@ -94,7 +94,7 @@ finish() {
       reason=$(d exec "$name" sed -n 's/^reason=//p' "$run/exit_reason.txt" 2> /dev/null)
       delay=$(d exec "$name" bash -c "grep -aoE 'largest delay behind the simulator [0-9.]+' '$run/launch.log' | awk '{ if (\$6 > m) m = \$6 } END { print m + 0 }'" 2> /dev/null)
       [[ ${reason:-} != STOP=* ]] || result=0
-      echo "ended: ${reason:-no reason recorded}"; echo "results: ${SKID_OUTPUTS:-docker volume $outputs_volume}/$(basename "$run"), simulator $out"
+      echo "ended: ${reason:-no reason recorded}"; echo "results: ${SKID_OUTPUTS:-docker volume $outputs_volume}/${run#/skidpp_outputs/}, simulator $out"
       awk -v d="${delay:-0}" 'BEGIN { exit !(d >= 0.5) }' && echo "THIS MACHINE WAS TOO SLOW: the stack was up to $delay s behind the simulator (limit 0.5 s), do not use the run. Lower the speed, e.g. HERCULES_MAX_RTF=0.1 ($G, HERCULES)" >&2
     else
       echo "ended before a run folder was made; no result. The last lines of the stack:" >&2; d exec "$name" tail -n 5 /tmp/skid_run.log >&2 2> /dev/null

@@ -640,4 +640,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:   # the end of the run, not an error
+        sys.exit(130)

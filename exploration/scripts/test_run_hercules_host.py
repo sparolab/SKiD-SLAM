@@ -32,7 +32,7 @@ while how != 'dies_later' or time.time() - t < 2: time.sleep(.05)
 print('Unreal died'); log('died'); sys.exit(10)
 '''
 DOCKER = '''#!/usr/bin/env python3
-import os, re, signal, sys, time
+import os, re, signal, subprocess, sys, time
 a = sys.argv[1:]; T = os.environ['T']
 def log(s): open(T + '/log', 'a').write('docker ' + s + '\\n')
 def put(f, s): open(T + '/' + f, 'w').write(s)
@@ -83,7 +83,7 @@ if a[-1] == '/tmp/skid_run.log' and '-F' in a:
     while goes_on(): time.sleep(.1)
     sys.exit(0)
 if 'kill -INT' in c: log('INT to the stack'); os.kill(int(get('pid')), signal.SIGINT)
-elif 'sed' in a and c == '/tmp/skid_run.log': print('' if os.environ.get('NO_FOLDER') else '/skidpp_outputs/hercules_run_test')
+elif 'sed' in a and c == '/tmp/skid_run.log': sys.stdout.write('' if os.environ.get('NO_FOLDER') else subprocess.run(a[a.index('sed'):-1], input=os.environ.get('RUN_LINE', 'x\\nRun: /skidpp_outputs/hercules_run_test\\n'), stdout=subprocess.PIPE, universal_newlines=True).stdout)
 elif 'LAST_RUN' in c: log('ASKED FOR AN EARLIER RUN'); print('/skidpp_outputs/hercules_run_earlier')
 elif 'tail' in a: print('last lines')
 elif 'exit_reason' in c: print(re.sub('^reason=', '', get('reason')))
@@ -200,6 +200,14 @@ def test_an_end_before_the_run_folder_leaves_earlier_runs_alone():
         assert code == (130 if 'sig' in kw else 1) and 'ended before a run folder was made' in out and 'hercules_run_' not in out and 'ended: ' not in out, out
         none(log, 'docker cp', 'EARLIER RUN')
         order(log, 'sim TERM', 'docker stop')
+
+
+def test_a_run_in_a_folder_of_its_own_choice():
+    code, out, log = run(words=('output_dir:=/skidpp_outputs/sub/two',), RUN_LINE='Run: /skidpp_outputs/sub/two/hercules_run_a1B2c3\n')
+    assert code == 0 and 'ended: STOP=' in out and '/sub/two/hercules_run_a1B2c3, simulator' in out, out
+    code, out, log = run(RUN_LINE='Run: hercules_run_a1\nRun: /skidpp_outputs/other_run\n')   # not a folder of a run
+    assert code == 1 and 'no result' in out, out
+    none(log, 'docker cp')
 
 
 def test_ctrl_c_during_the_checks():
