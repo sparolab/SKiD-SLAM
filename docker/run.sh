@@ -105,12 +105,21 @@ if [[ $rebuild == 1 ]] || ! have_image "$image"; then
         --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" "${pydeps[@]}" "$ctx"
     done
     run docker buildx build "${builder[@]}" -f "$repo/exploration/docker/Dockerfile.noetic" --target exploration \
-      --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" "${pydeps[@]}" --load -t "$image" "$ctx"
+      --build-arg "JOBS=$jobs" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$(id -g)" "${pydeps[@]}" --label "skid.commit=$(git -C "$repo" rev-parse HEAD)" --load -t "$image" "$ctx"
     run rm -rf "$ctx"
   fi
 fi
 [[ $build_only == 1 ]] && exit 0
 
+# After a git pull the image and the container are still the old ones: say so, a newer scene or setting is not in them.
+head=$(git -C "$repo" rev-parse HEAD 2>/dev/null || true); built=$(docker image inspect -f '{{index .Config.Labels "skid.commit"}}' "$image" 2>/dev/null || true)
+if [[ $dry == 0 || -n "$built" ]] && have_image "$image" && [[ "$built" != "$head" ]]; then
+  echo "NOTICE: the image $image was built from ${built:-an earlier version (it does not name its commit)}, this folder is at ${head:0:12}. For this version:" >&2
+  echo "        docker rm -f $name; bash docker/run.sh --exploration --rebuild     (results and extra files in your folders stay)" >&2
+fi
+if [[ -n "$(docker ps -aq -f "name=^${name}\$")" && "$(docker inspect -f '{{.Image}}' "$name" 2>/dev/null)" != "$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)" ]]; then
+  echo "NOTICE: the container $name was made from another image than $image: docker rm -f $name, then this command again" >&2
+fi
 if [[ -n "$(docker ps -aq -f "name=^${name}\$")" ]]; then
   [[ -n "$(docker ps -q -f "name=^${name}\$")" ]] || run docker start "$name"
 else

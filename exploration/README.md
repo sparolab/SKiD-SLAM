@@ -13,13 +13,13 @@ ______________________________________________________________________
 
 A wheeled, a legged and a flying robot start at unknown poses, find each other, fuse their maps without a central server, and divide the unexplored space among themselves:
 
-- :satellite: **Odometry**: each robot runs its own LiDAR-inertial odometry: [FAST-LIO](https://github.com/hku-mars/FAST_LIO) (Scout, ANYmal C), [KISS-IMU](https://github.com/sparolab/KISS-IMU) (drone), or [BIEVR-LIO](https://github.com/ethz-asl/BIEVR-LIO) as an option for the ANYmal C.
+- :satellite: **Odometry**: each robot runs its own LiDAR-inertial odometry: [FAST-LIO](https://github.com/hku-mars/FAST_LIO) (Scout), [BIEVR-LIO](https://github.com/ethz-asl/BIEVR-LIO) (ANYmal), [KISS-IMU](https://github.com/sparolab/KISS-IMU) (drone).
 - :mag: **Place recognition**: keyframes carry [SOLiD](https://github.com/sparolab/SOLiD) descriptors, shared over a range-limited robot-to-robot link.
 - :jigsaw: **Registration**: Commerge++ ([Commerge](https://github.com/sparolab/Commerge), branch `commergepp`) selects overlapping regions and registers them; a dense check and a level gate screen each result.
 - :shield: **Outlier rejection**: pairwise consistency maximization (PCM) keeps only mutually consistent registrations.
 - :world_map: **Map fusion**: each robot's [SKiD-SLAM](../README.md) back end optimizes the robot-frame graph and keeps its own estimate of its teammates' frames.
 - :signal_strength: **Rendezvous**: before the first fusion, the signal strength (RSSI) of a fixed RF anchor guides the robots toward one place.
-- :dart: **Task allocation and exploration**: a consensus-based bundle auction (CBBA) assigns the regions of the fused map; each robot explores with GBPlanner 3 ([gbplanner_ros](https://github.com/ntnu-arl/gbplanner_ros)), with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner) traversability on the Scout and [ART Planner](https://github.com/leggedrobotics/art_planner) navigation on the ANYmal C.
+- :dart: **Task allocation and exploration**: a consensus-based bundle auction (CBBA) assigns the regions of the fused map; each robot explores with GBPlanner 3 ([gbplanner_ros](https://github.com/ntnu-arl/gbplanner_ros)), with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner) traversability on the Scout and [ART Planner](https://github.com/leggedrobotics/art_planner) navigation on the ANYmal.
 
 Mapping on recorded LiDAR/IMU data (SKiD-SLAM) is in the [root README](../README.md). Exploration runs in Gazebo on ROS 1 Noetic.
 
@@ -35,10 +35,10 @@ cd SKiD-SLAM
 ### Docker
 
 ```bash
-SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration
+SKID_OUTPUTS=<outputs> SKID_ASSETS_DIR=<extra files> bash docker/run.sh --exploration
 ```
 
-This builds the image `skid-slam:exploration` with everything in it (about 16 GB, about 1.5 hours the first time with the default four build jobs, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories.
+This builds the image `skid-slam:exploration` with everything in it (about 16 GB, about 1.5 hours the first time with the default four build jobs, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories, `<extra files>` one for the files of the mine and the ANYmal D ([fetched with one command](docs/GUIDE_run_all.md)).
 
 ### From source
 
@@ -72,7 +72,7 @@ Inside the container:
 roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
 
-Three robots explore the campus scene for 1700 s of simulated time after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
+Three robots explore the campus scene for 1700 s of simulated time (`stop:=1000` for less) after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
 
 ### Scenes
 

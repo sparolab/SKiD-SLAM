@@ -46,10 +46,10 @@ Choose what you want; the install has the same switch as the run.
 | What you want | Install (once) | Run | Disk / time |
 | --- | --- | --- | --- |
 | **Mapping** (default): SKiD-SLAM on your robots' data | `bash docker/run.sh` (ROS 2: `--ros2`), or [from source](#from-source) | `roslaunch skid_slam run.launch config:=majang` | clone + mapping submodules 0.55 GB; image about 3-4 GB, about 10-20 min |
-| **Exploration**: SKiD-SLAM++ in Gazebo, three robots (ROS 1) | `bash docker/run.sh --exploration` | `roslaunch skid_slam run.launch mode:=exploration config:=campus` | image about 16 GB, 2-3 h the first time (build), 16 GB RAM or more |
+| **Exploration**: SKiD-SLAM++ in Gazebo, three robots (ROS 1) | `bash docker/run.sh --exploration` | `roslaunch skid_slam run.launch mode:=exploration config:=campus` | image about 16 GB, about 1.5 h the first time (build), 24 GB of free memory for a run |
 
 ```bash
-git clone https://github.com/sparolab/SKiD-SLAM.git
+git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git   # exploration is on this branch, not on main
 cd SKiD-SLAM
 bash docker/run.sh                 # mapping: builds skid-slam:noetic and opens a shell in it
 bash docker/run.sh --exploration   # exploration: builds skid-slam:exploration, starts it and opens a shell in it

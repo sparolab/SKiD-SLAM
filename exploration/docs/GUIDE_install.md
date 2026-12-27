@@ -14,7 +14,7 @@
 ```bash
 git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git
 cd SKiD-SLAM
-SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration
+SKID_OUTPUTS=<outputs> SKID_ASSETS_DIR=<extra files> bash docker/run.sh --exploration
 ```
 
 This builds the image `skid-slam:exploration` from the checked-out commit (uncommitted changes are not part of it),
