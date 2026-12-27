@@ -67,7 +67,7 @@ echo "checks: $scene, map $HERCULES_SCENE_MAP, seed $SKID_SEED, stop $SKID_STOP_
 if [[ $dry == 1 ]]; then printf '+ %q ' "$sim"; printf '%q ' "${simargs[@]}"; echo; printf '+ docker run '; printf '%q ' "${stackargs[@]}" "$image"; echo; echo "+ docker exec ${pass[*]} $name bash -ic '$line'"; exit 0; fi
 
 # ---- run ----
-L=; V=; stack=; asked=; result=1
+L=; V=; stack=; asked=; result=1; exec 3>&1 4>&2
 # Every docker call has a session of its own: a Ctrl-C in the terminal goes to all programs of its group, and the docker client then gives up.
 d() { setsid -w docker "$@"; }
 say() { echo "[$(date +%T)] $*"; }
@@ -79,6 +79,7 @@ stack_alive() {
   [[ $r != 0 ]] || return 0; [[ $r != 1 ]] || return 1; [[ "$(d inspect -f '{{.State.Running}}' "$name" 2> /dev/null)" == true ]]; }
 finish() {
   trap '' INT TERM HUP   # also a second Ctrl-C or a closed terminal
+  exec 1>&3 2>&4   # a signal during a silent docker call finds its redirection still in force
   if [[ -n "$stack" ]]; then
     if stack_alive; then say 'ending the stack (up to 2 minutes)'; d exec "$name" bash -c 'kill -INT "$(cat /tmp/skid_run.pid)"' > /dev/null 2>&1
       for _ in $(seq 120); do stack_alive || break; sleep 1; done; ! stack_alive || say "the stack did not end by itself; its container is stopped now"; fi

@@ -76,7 +76,7 @@ if 'exec roslaunch' in c:
     while not left and time.time() - t < stop: time.sleep(.05)
     time.sleep(float(os.environ.get('CLEAN_S', .3))); put('reason', 'reason=SIGINT' if left else 'reason=STOP=1000 s after the start'); log('stack ended'); put('pid', ''); os._exit(0)
 def goes_on(): return bool(get('pid')) and os.path.exists('/proc/' + get('pid'))
-if 'un_hercules' in c: sys.exit(0 if goes_on() else 1)
+if 'un_hercules' in c: time.sleep(float(os.environ.get('ASK_S', 0))); sys.exit(0 if goes_on() else 1)
 if a[-1] == '/tmp/skid_run.pid': sys.exit(0 if get('pid') else 1)
 if a[-1] == '/tmp/skid_run.log' and '-F' in a:
     put('viewer', str(os.getpid())); print('output of the stack', flush=True)
@@ -186,6 +186,8 @@ def test_the_docker_client_does_not_decide():
     code, out, log = run(sig=signal.SIGINT, after='roslaunch', group=True, RUN_S=60, CLEAN_S=2)   # to the whole group, as a terminal does, and once more during the clean-up
     assert code == 130 and 'ended: SIGINT' in out, out
     order(log, 'roslaunch', 'INT to the stack', 'stack ended', 'sim TERM', 'docker stop')
+    code, out, log = run(sig=signal.SIGINT, after='roslaunch', group=True, RUN_S=60, ASK_S=1.5)   # it comes while the script asks whether the run goes on
+    assert code == 130 and 'ending the stack' in out and 'ended: SIGINT' in out and 'results: ' in out, out
     code, out, log = run(kill_viewer=True, RUN_S=6)
     assert code == 0 and 'the display of the stack' in out and 'the run goes on' in out, out
     order(log, 'roslaunch', 'stack ended', 'sim TERM', 'docker stop')
