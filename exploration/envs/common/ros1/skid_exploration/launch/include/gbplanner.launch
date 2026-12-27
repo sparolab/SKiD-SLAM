@@ -49,6 +49,9 @@
   <!-- SKID_MASK_TEAMMATES=on (default off): voxblox gets the scan without the teammates' bodies (skid_coop
        teammate_crop.py; from the join on, while a teammate's pose is known). The local navigation keeps them. -->
   <arg name="mask_teammates" default="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and arg('coop'))"/>
+  <!-- SKID_MASK_TEAMMATES_HEIGHT=on (default off): the same for CUTE's height map, which reads the raw scan: a teammate that
+       walked by stayed in it as a bump of 20 cm and closed the way for 3 minutes (seen in the mine) -->
+  <arg name="mask_height" default="$(eval optenv('SKID_MASK_TEAMMATES_HEIGHT', 'off') == 'on' and arg('mask_teammates'))"/>
   <!-- with rssi_guidance: the RSSI node's estimate of where the anchor is (SKID_RSSI_ANCHOR_ESTIMATE) as the
        planner's target (local direction, global frontier choice, go-to, re-positioning without progress) -->
   <!-- SKID_MERGE_VERIFY=on (the Commerge++ merge server's active verification): the bridge follows the server's
@@ -267,7 +270,8 @@
          (robot_state_publisher). The raw scan is in <robot>/velodyne. -->
     <node pkg="height_mapping" type="height_mapping_node" name="height_mapping_local" output="screen" required="true">
       <rosparam command="load" file="$(arg config_folder)/height_mapping.yaml"/>
-      <param name="node/lidar_topic" value="/$(arg robot)/fastlio/points"/>
+      <param unless="$(arg mask_height)" name="node/lidar_topic" value="/$(arg robot)/fastlio/points"/>
+      <param if="$(arg mask_height)" name="node/lidar_topic" value="/$(arg robot)/gbplanner/height_points"/>
       <param name="node/rgbd_topic" value="/$(arg robot)/gbplanner/height_mapping_rgbd_unused"/>
       <param name="frame_id/robot" value="$(arg robot)/base_link"/>
       <param name="frame_id/map" value="$(arg map_frame)"/>
@@ -277,6 +281,17 @@
       <remap from="/height_mapping/local/scan_rasterized_rgbd" to="gbplanner/height_scan_rgbd"/>
       <remap from="/height_mapping/local/debug_lidar" to="gbplanner/height_debug_lidar"/>
       <remap from="/height_mapping/local/debug_rgbd" to="gbplanner/height_debug_rgbd"/>
+    </node>
+    <node if="$(arg mask_height)" pkg="skid_coop" type="teammate_crop.py" name="teammate_crop_height" output="screen">
+      <param name="robot" value="$(arg robot)"/>
+      <param name="platform" value="$(arg platform)"/>
+      <param name="log_dir" value="$(arg log_dir)"/>
+      <param name="log_name" value="teammate_crop_height"/>
+      <param name="whole_body" type="bool" value="true"/>
+      <param name="transform_tolerance_s" value="0.15"/>
+      <remap from="~cloud_in" to="/$(arg robot)/fastlio/points"/>
+      <remap from="~cloud_out" to="gbplanner/height_points"/>
+      <remap from="~transform" to="gbplanner/sensor_transform"/>
     </node>
     <node pkg="terrain_travel" type="heuristic_travel" name="heuristic_travel" output="screen" required="true">
       <rosparam command="load" file="$(arg config_folder)/heuristic_travel.yaml"/>

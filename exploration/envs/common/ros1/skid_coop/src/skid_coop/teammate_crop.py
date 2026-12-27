@@ -65,6 +65,7 @@ def platform_of(robot, environ):
 
 
 MARGIN_M = 0.3            # one 0.2 m voxblox voxel + ~0.1 m pose / merge error
+LOW_MARGIN_M = 0.5        # whole: slope under the body and the height error of a merge
 FLOOR_CLEARANCE_M = 0.1   # points this close to a ground teammate's floor are kept (its floor stays known)
 # The teammate pose comes every 2 s (gbplanner coop_period_s, /<mate>/gbplanner/coop/self over the link): one period
 # plus 1 s for link delay and scan timing. An older pose means a lost announcement; the teammate may be anywhere.
@@ -81,8 +82,9 @@ class Mate:
         self.stamp = None
 
 
-def volume(platform, xyz, speed, age):
-    """(cx, cy, radius, z_low, z_high) of a teammate's body volume."""
+def volume(platform, xyz, speed, age, whole=False):
+    """(cx, cy, radius, z_low, z_high) of a teammate's body volume. whole: a ground robot down to below its floor. A
+    height map keeps feet and wheels as steps; the floor under a teammate can be measured again once it has left."""
     b = BODIES[check_platform(platform)]
     grow = MARGIN_M + max(0.0, speed) * abs(age)
     if 'radius' in b:
@@ -90,7 +92,8 @@ def volume(platform, xyz, speed, age):
         h = b['half_height'] + MARGIN_M
         return xyz[0], xyz[1], r, xyz[2] - h, xyz[2] + h
     r = 0.5 * math.hypot(b['length'], b['width']) + grow
-    return (xyz[0], xyz[1], r, xyz[2] - b['lidar_height'] + FLOOR_CLEARANCE_M,
+    low = -LOW_MARGIN_M if whole else FLOOR_CLEARANCE_M
+    return (xyz[0], xyz[1], r, xyz[2] - b['lidar_height'] + low,
             xyz[2] + b['top_above_lidar'] + MARGIN_M)
 
 
@@ -111,9 +114,10 @@ def in_own_box(points, platform, own_xyz):
 class Crop:
     """Teammate poses (own frame) and the keep mask of one scan (points in the own frame)."""
 
-    def __init__(self, mates, max_age_s=DEFAULT_MAX_AGE_S):
+    def __init__(self, mates, max_age_s=DEFAULT_MAX_AGE_S, whole=False):
         self.mates = {m: Mate(p) for m, p in mates.items()}
         self.max_age_s = max_age_s
+        self.whole = whole
 
     def on_mate(self, mate, xyz, speed, stamp, platform=None):
         """A teammate's pose in the own frame; an unknown teammate is added when its platform is given."""
@@ -132,7 +136,7 @@ class Crop:
             age = stamp - m.stamp
             if abs(age) > self.max_age_s:
                 continue
-            out[name] = volume(m.platform, m.xyz, m.speed, age)
+            out[name] = volume(m.platform, m.xyz, m.speed, age, self.whole)
         return out
 
     def keep(self, points, stamp):

@@ -40,7 +40,10 @@ class Node:
         if isinstance(mates, str):
             mates = [m.strip() for m in mates.split(',') if m.strip()]
         plat = {m: T.platform_of(m, os.environ) for m in mates}
-        self.crop = T.Crop(plat, float(rospy.get_param('~max_age_s', T.DEFAULT_MAX_AGE_S)))
+        # SKID_MASK_TEAMMATES_HEIGHT: the second instance, for CUTE's height map: the whole body, and the raw scan's stamp
+        # may differ from the transform's (the height map itself uses the newest transform)
+        self.tolerance = float(rospy.get_param('~transform_tolerance_s', 1e-3))
+        self.crop = T.Crop(plat, float(rospy.get_param('~max_age_s', T.DEFAULT_MAX_AGE_S)), bool(rospy.get_param('~whole_body', False)))
         self.platforms = dict(plat)
         self.lock = threading.Lock()
         self.tf = deque(maxlen=200)       # (stamp, R, t)
@@ -52,7 +55,7 @@ class Node:
         self.log = None
         if log_dir:
             os.makedirs(log_dir, exist_ok=True)
-            self.log = open(os.path.join(log_dir, 'teammate_crop_%s.jsonl' % self.robot), 'a')
+            self.log = open(os.path.join(log_dir, '%s_%s.jsonl' % (rospy.get_param('~log_name', 'teammate_crop'), self.robot)), 'a')
             self.write({'event': 'start', 'robot': self.robot, 'platform': self.platform, 'mates': plat,
                         'max_age_s': self.crop.max_age_s, 'margin_m': T.MARGIN_M,
                         'own_box': T.OWN_BOX.get(self.platform)})
@@ -100,7 +103,9 @@ class Node:
             while self.pending:
                 msg = self.pending[0]
                 s = msg.header.stamp.to_sec()
-                match = next((x for x in reversed(self.tf) if abs(x[0] - s) < 1e-3), None)
+                match = min(self.tf, key=lambda x: abs(x[0] - s), default=None)
+                if match is not None and abs(match[0] - s) >= self.tolerance:
+                    match = None
                 if match is None:
                     if self.tf and self.tf[-1][0] - s > 0.5 or rospy.get_time() - s > 0.5:
                         self.pending.popleft()

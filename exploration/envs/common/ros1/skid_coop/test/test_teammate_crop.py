@@ -36,6 +36,21 @@ def test_points_in_the_mate_body_are_removed_and_others_kept():
     assert removed == {'robot2': 200, 'robot3': 50}
 
 
+def test_whole_body_takes_the_feet_that_the_voxel_crop_keeps():
+    """Mine: the ANYmal's LiDAR is 1.01 m above the floor when it walks, 0.88 in BODIES: 23 cm stay."""
+    rng = np.random.default_rng(1)
+    feet = np.c_[rng.uniform(4.6, 5.4, 100), rng.uniform(-0.3, 0.3, 100), rng.uniform(0.03, 0.22, 100)]
+    _, _, wall, _ = cloud()
+    pts = np.vstack([feet, wall])
+    for whole, kept in ((False, 100), (True, 0)):
+        c = T.Crop({'robot2': 'anymal_c'}, whole=whole)
+        c.on_mate('robot2', (5.0, 0.0, 1.01), 0.0, 100.0)
+        keep, _ = c.keep(pts, 100.0)
+        assert keep[:100].sum() == kept
+        assert keep[100:].all(), 'the wall is kept'
+    assert T.volume('drone', (0, 0, 3), 0, 0, True) == T.volume('drone', (0, 0, 3), 0, 0), 'a drone is whole already'
+
+
 def test_no_mate_pose_changes_nothing():
     pts = np.vstack(cloud())
     keep, removed = crop().keep(pts, 100.0)
