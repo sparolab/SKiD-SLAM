@@ -1,11 +1,12 @@
 """Numbered map and terrain announcements, and asking a teammate for the ones the link lost (SKID_COOP_ASK_MISSING, default off).
 
 A link that is down for more than 30 s drops what waits in it, and an announcement is made once. With the switch every announcement of
-a robot carries a number (one count for the map, one for the terrain), and a status every 2 s names the latest ones. The link keeps the order,
-so a number that is passed over is lost: the receiver asks the sender for it, and the sender answers from its store, to this robot only.
+a robot carries a number (one count for the map, one for the terrain). The link keeps the order, so a number that is passed over is lost: the
+receiver asks the sender for it, and the sender answers from its store, to this robot only. The latest number of each stream is named to the
+team at least every 2 s: an announcement names its own, and the other stream's when that is due; only for what is left a status is sent.
 
-  announcement   to all      stream, number, stamp, frame, the cells            } on coop_parts
-  status         to all      latest number of each stream                       }
+  announcement   to all      number, the other stream's latest if due, map: stamp and frame, the cells   } on coop_parts
+  status         to all      latest number of the streams that are due                                   }
   request        to sender   the missing numbers (ranges), and the missing chunks of those that came in part   } coop_ask_to_<robot>
   ack            to sender   the piece that came: the next one may follow                                      }
   piece          to asker    chunks of announcements, at most PIECE_CELLS cells                                  coop_piece_to_<robot>
@@ -24,7 +25,8 @@ STREAMS = (MAP, TERRAIN)
 ANNOUNCEMENT, STATUS, REQUEST, PIECE, ACK = 1, 2, 3, 4, 5
 
 # The numbers and their reasons stand beside the values they are taken from.
-STATUS_S = 2.0           # the period of the planner's announcements
+STATUS_S = 2.0           # the period of the planner's announcements: every latest number is named at least this often
+NAME_TOO_S = 1.0         # half of it: an announcement names the other stream's latest number too when that is this old
 ASK_GAP_S = 1.0          # coop::Approach::kRepeatS: at the earliest this long after the last request to the same robot
 ASK_AGAIN_S = 10.0       # coop::Approach::kAnswerS: no piece for this long: the request is made again
 HEARD_S = 3.0            # as heard_only: nothing is asked of, or sent to, a robot not heard for this long
@@ -33,9 +35,13 @@ PIECE_PAUSE_S = 0.5      # half of kRepeatS
 MAX_RANGES = 1000        # of one request; what is left is asked for in the next one
 MAX_CHUNKS = 64          # of one number (the bits of a request's mask): a larger announcement gets several numbers
 
-_HEAD = struct.Struct('<2sBBI')            # 'SP', version, kind, epoch (of the robot whose numbers are meant)
-_ANN = struct.Struct('<BIdB')              # stream, number, stamp, length of the frame name
-_CHUNK = struct.Struct('<IBBdBI')          # number, chunk, chunks, stamp, length of the frame name, bytes
+VERSION = 2
+_HEAD = struct.Struct('<2sBBI')            # 'SP', version, kind and flags, epoch (of the robot whose numbers are meant)
+_KIND = 0x0f                               # flags of an announcement: _TER it is terrain, _OTHER the other stream's number follows;
+_TER, _OTHER = 0x10, 0x20                  # of a status: _MAPS, _TERS the numbers that follow
+_MAPS, _TERS = 0x10, 0x20
+_WHERE = struct.Struct('<dB')              # map only: stamp, length of the frame name (0: the usual '<robot>/map')
+_CHUNK = struct.Struct('<IBBI')            # number, chunk, chunks, bytes of the cells; map: _WHERE and the frame name before them
 _TERRAIN_MAGIC = 0x32525443                # encodeTerrain (core/src/coop/terrain.cpp)
 _CELL = np.dtype([('ground', '<i2'), ('step', 'u1'), ('gx', 'i1'), ('gy', 'i1')])
 
@@ -152,42 +158,65 @@ def in_numbers(a):
 
 # ---- a robot's own numbers ------------------------------------------------------------------------------------------
 class Sender(object):
-    def __init__(self, epoch):
+    def __init__(self, epoch, robot=''):
         self.epoch = int(epoch) & 0xffffffff
+        self.frame = robot + '/map'
+        self.named = {s: -1e18 for s in STREAMS}   # when its latest number was last named to the team
         self.store = {s: [] for s in STREAMS}      # number n at place n - 1
         self.asked = {}                            # asker -> dict(queue, last, wait, id)
         self.piece_id = 0
 
     def head(self, kind, epoch=None):
-        return _HEAD.pack(b'SP', 1, kind, self.epoch if epoch is None else epoch)
+        return _HEAD.pack(b'SP', VERSION, kind, self.epoch if epoch is None else epoch)
 
-    def announce(self, a):
+    def where(self, a):
+        """stamp and frame of a map announcement; nobody reads those of the terrain"""
+        if a.stream == TERRAIN:
+            return b''
+        frame = b'' if a.frame == self.frame else a.frame.encode()
+        return _WHERE.pack(a.stamp, len(frame)) + frame
+
+    def announce(self, a, now):
         """Stores the announcement; returns its messages: one, none when it is empty, several when it is very large."""
         a.data = np.array(a.data, '<f4').reshape(-1, 4) if a.stream == MAP else bytes(a.data)
         if not len(a.data):
             return []
         out = []
         for x in in_numbers(a):
-            frame = x.frame.encode()
             self.store[x.stream].append(x)
-            out.append(self.head(ANNOUNCEMENT) + _ANN.pack(x.stream, len(self.store[x.stream]), x.stamp, len(frame)) + frame
+            kind, numbers, other = ANNOUNCEMENT, [len(self.store[x.stream])], TERRAIN if x.stream == MAP else MAP
+            if x.stream == TERRAIN:
+                kind |= _TER
+            self.named[x.stream] = now
+            if self.store[other] and now - self.named[other] >= NAME_TOO_S - 1e-6:
+                kind |= _OTHER
+                numbers.append(len(self.store[other]))
+                self.named[other] = now
+            out.append(self.head(kind) + struct.pack('<%dI' % len(numbers), *numbers) + self.where(x)
                        + (x.data.tobytes() if x.stream == MAP else x.data))
         return out
 
-    def status(self):
-        return self.head(STATUS) + struct.pack('<II', *(len(self.store[s]) for s in STREAMS))
+    def status(self, now):
+        """the latest numbers that nothing has named for STATUS_S, None when there are none"""
+        due = [s for s in STREAMS if self.store[s] and now - self.named[s] >= STATUS_S - 1e-6]
+        if not due:
+            return None
+        for s in due:
+            self.named[s] = now
+        flags = (_MAPS if MAP in due else 0) | (_TERS if TERRAIN in due else 0)
+        return self.head(STATUS | flags) + struct.pack('<%dI' % len(due), *(len(self.store[s]) for s in due))
 
     def on_request(self, asker, epoch, wanted):
         """wanted: [(stream, first, last, mask)]; mask 0: whole announcements, else the chunks wanted of `first`"""
         if epoch != self.epoch:
             return
-        queue = deque()
-        for stream, first, last, mask in sorted(wanted, key=lambda w: (-w[0], w[1])):   # terrain first: it is small
+        queue = {s: deque() for s in STREAMS}
+        for stream, first, last, mask in sorted(wanted, key=lambda w: w[1]):
             have = self.store.get(stream, ())
             for n in range(max(1, first), min(last, len(have)) + 1):
-                queue.append((stream, n, mask))
+                queue[stream].append((n, mask))
         old = self.asked.get(asker, {})
-        self.asked[asker] = dict(queue=queue, last=old.get('last', -1e18), wait=None)
+        self.asked[asker] = dict(queue=queue, last=old.get('last', -1e18), wait=None, turn=old.get('turn', TERRAIN))
 
     def on_ack(self, asker, epoch, piece):
         q = self.asked.get(asker)
@@ -199,11 +228,10 @@ class Sender(object):
         q = self.asked.get(asker)
         if not q or q['wait'] is not None or now - q['last'] < PIECE_PAUSE_S - 1e-6:
             return None
-        parts, cells, stream = [], 0, None
-        while q['queue']:
-            s, n, mask = q['queue'][0]
-            if stream is not None and s != stream:
-                break
+        s = q['turn'] if q['queue'][q['turn']] else (TERRAIN if q['turn'] == MAP else MAP)     # map and terrain in turn
+        queue, parts, cells = q['queue'][s], [], 0
+        while queue:
+            n, mask = queue[0]
             a = self.store[s][n - 1]
             all_ = chunks_of(a)
             want = [i for i in range(len(all_)) if not mask or mask >> i & 1]
@@ -213,20 +241,18 @@ class Sender(object):
                     break
                 cells += all_[i][0]
                 take.append(i)
-            frame = a.frame.encode()
             for i in take:
-                parts.append(_CHUNK.pack(n, i, len(all_), a.stamp, len(frame), len(all_[i][1])) + frame + all_[i][1])
-            stream = s
-            if len(take) < len(want):     # the rest of this announcement goes with the next piece
-                q['queue'][0] = (s, n, sum(1 << i for i in want[len(take):]))
+                parts.append(_CHUNK.pack(n, i, len(all_), len(all_[i][1])) + self.where(a) + all_[i][1])
+            if len(take) < len(want):     # the rest of this announcement goes with the next piece of the stream
+                queue[0] = (n, sum(1 << i for i in want[len(take):]))
                 break
-            q['queue'].popleft()
+            queue.popleft()
         if not parts:
             del self.asked[asker]
             return None
         self.piece_id = self.piece_id % 0xffffffff + 1
-        q['last'], q['wait'] = now, self.piece_id
-        return self.head(PIECE) + struct.pack('<IBH', self.piece_id, stream, len(parts)) + b''.join(parts)
+        q['last'], q['wait'], q['turn'] = now, self.piece_id, TERRAIN if s == MAP else MAP
+        return self.head(PIECE) + struct.pack('<IBH', self.piece_id, s, len(parts)) + b''.join(parts)
 
 
 # ---- a teammate's numbers -------------------------------------------------------------------------------------------
@@ -302,7 +328,7 @@ class Receiver(object):
 
     def on_status(self, epoch, latest):
         self._epoch(epoch)
-        for k, n in zip(STREAMS, latest):
+        for k, n in latest:
             self.s[k].latest = max(self.s[k].latest, n)
 
     def on_piece(self, epoch, stream, parts, now):
@@ -358,14 +384,13 @@ class Parts(object):
 
     def __init__(self, robot, mates, epoch):
         self.robot = robot
-        self.own = Sender(epoch)
+        self.own = Sender(epoch, robot)
         self.mates = {m: Receiver() for m in mates if m != robot}
         self.heard = {}
-        self.last_status = -1e18
         self.events = []
 
-    def announce(self, stream, stamp, frame, data):
-        return [(None, ANNOUNCEMENT, b) for b in self.own.announce(Announcement(stream, stamp, frame, data))]
+    def announce(self, stream, stamp, frame, data, now):
+        return [(None, ANNOUNCEMENT, b) for b in self.own.announce(Announcement(stream, stamp, frame, data), now)]
 
     def hear(self, mate, now):
         """any message of this teammate came"""
@@ -381,17 +406,22 @@ class Parts(object):
             return [], []
         data = bytes(data)
         magic, version, kind, epoch = _HEAD.unpack_from(data, 0)
-        if magic != b'SP' or version != 1:
+        if magic != b'SP' or version != VERSION:
             raise ValueError('coop parts: not a message of this version')
         self.hear(mate, now)
-        o = _HEAD.size
+        flags, kind, o = kind & ~_KIND, kind & _KIND, _HEAD.size
         if kind == ANNOUNCEMENT:
-            stream, n, stamp, k = _ANN.unpack_from(data, o)
-            o += _ANN.size
-            a = self._read(stream, stamp, data[o:o + k].decode(), data[o + k:])
-            return [], [(mate, x) for x in r.on_announcement(epoch, n, a)]
+            stream = TERRAIN if flags & _TER else MAP
+            n, = struct.unpack_from('<I', data, o)
+            o += 4
+            if flags & _OTHER:
+                r.on_status(epoch, [(MAP if stream == TERRAIN else TERRAIN, struct.unpack_from('<I', data, o)[0])])
+                o += 4
+            stamp, frame, o = self._where(mate, stream, data, o)
+            return [], [(mate, x) for x in r.on_announcement(epoch, n, self._read(stream, stamp, frame, data[o:]))]
         if kind == STATUS:
-            r.on_status(epoch, struct.unpack_from('<II', data, o))
+            named = [s for s, f in ((MAP, _MAPS), (TERRAIN, _TERS)) if flags & f]
+            r.on_status(epoch, list(zip(named, struct.unpack_from('<%dI' % len(named), data, o))))
             return [], []
         if kind == REQUEST:
             n, = struct.unpack_from('<H', data, o)
@@ -407,10 +437,10 @@ class Parts(object):
             o += 7
             parts = []
             for _ in range(n):
-                num, i, of, stamp, k, size = _CHUNK.unpack_from(data, o)
-                o += _CHUNK.size
-                parts.append((num, i, of, self._read(stream, stamp, data[o:o + k].decode(), data[o + k:o + k + size])))
-                o += k + size
+                num, i, of, size = _CHUNK.unpack_from(data, o)
+                stamp, frame, o = self._where(mate, stream, data, o + _CHUNK.size)
+                parts.append((num, i, of, self._read(stream, stamp, frame, data[o:o + size])))
+                o += size
             before = sum(len(r.s[s].missing()) for s in STREAMS)
             got = r.on_piece(epoch, stream, parts, now)
             left = sum(len(r.s[s].missing()) for s in STREAMS)
@@ -434,6 +464,15 @@ class Parts(object):
         return out
 
     @staticmethod
+    def _where(mate, stream, data, o):
+        """(stamp, frame, place behind them)"""
+        if stream == TERRAIN:
+            return 0.0, '', o
+        stamp, k = _WHERE.unpack_from(data, o)
+        o += _WHERE.size
+        return stamp, data[o:o + k].decode() if k else mate + '/map', o + k
+
+    @staticmethod
     def _read(stream, stamp, frame, body):
         if stream == MAP:
             body = np.frombuffer(body, '<f4').reshape(-1, 4)
@@ -444,9 +483,9 @@ class Parts(object):
     def tick(self, now):
         """messages; call it at least every PIECE_PAUSE_S"""
         out = []
-        if now - self.last_status >= STATUS_S - 1e-6:
-            self.last_status = now
-            out.append((None, STATUS, self.own.status()))
+        status = self.own.status(now)
+        if status:
+            out.append((None, STATUS, status))
         for m in sorted(self.mates):
             if not self._hears(m, now):
                 continue

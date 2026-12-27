@@ -193,7 +193,8 @@ class CoopViewNode(object):
         points = cloud_points(msg)
         with self.lock:
             if self.parts is not None:
-                self.send(self.parts.announce(P.MAP, msg.header.stamp.to_sec(), msg.header.frame_id, points))
+                self.send(self.parts.announce(P.MAP, msg.header.stamp.to_sec(), msg.header.frame_id, points,
+                                              rospy.get_time()))
             self.emit(self.view.on_own_known(msg.header.frame_id))
             f = self.out('coop_known_%s.bin' % self.robot, 'ab')
             if f and len(points):
@@ -225,7 +226,7 @@ class CoopViewNode(object):
 
     def on_own_terrain(self, msg):
         with self.lock:
-            self.send(self.parts.announce(P.TERRAIN, rospy.get_time(), '', msg.data))
+            self.send(self.parts.announce(P.TERRAIN, 0.0, '', msg.data, rospy.get_time()))
 
     def on_parts(self, msg, mate):
         with self.lock:

@@ -48,7 +48,7 @@ def test_nothing_lost_nothing_asked_and_the_same_cells():
             got = [x for _, x in net.handed[a, b] if x.stream == s]
             assert len(got) == len(own[s]) > 20
             for x, y in zip(got, own[s]):
-                assert x.stamp == y.stamp and x.frame == y.frame
+                assert s == P.TERRAIN or (x.stamp == y.stamp and x.frame == y.frame)
                 assert bytes(x.data) == bytes(y.data) if s == P.TERRAIN else np.array_equal(x.data, y.data)
         assert not net.p[a].mates[b].s[P.MAP].newest
 
@@ -184,10 +184,10 @@ def test_older_ground_never_replaces_newer_in_any_order():
     for order in itertools.permutations(range(1, 6)):
         s = P.Sender(1)
         for n in range(1, 6):
-            s.announce(P.Announcement(P.TERRAIN, n, '', terrain(places[n * 20:], n * 10)))
-            s.announce(P.Announcement(P.MAP, n, 'map', cells(100 - 10 * n, 10 * n, value=float(n))))
+            s.announce(P.Announcement(P.TERRAIN, n, '', terrain(places[n * 20:], n * 10)), 0.0)
+            s.announce(P.Announcement(P.MAP, n, 'map', cells(100 - 10 * n, 10 * n, value=float(n))), 0.0)
         r = P.Receiver()
-        r.on_status(1, (5, 5))
+        r.on_status(1, [(P.MAP, 5), (P.TERRAIN, 5)])
         ground, value = {}, {}
         for i, n in enumerate(order):
             for stream in P.STREAMS:
@@ -288,9 +288,9 @@ def test_foreign_and_broken_messages():
 
 def test_when_a_request_is_made():
     r = P.Receiver()
-    r.on_status(7, (3, 0))
+    r.on_status(7, [(P.MAP, 3)])
     assert r.request(100.0) == [(P.MAP, 1, 3, 0)]
-    r.on_status(7, (4, 0))
+    r.on_status(7, [(P.MAP, 4)])
     assert r.request(100.5) is None and r.request(105.0) is None        # the answer is awaited: no second one
     one = P.Announcement(P.MAP, 0, 'map', cells(5))
     r.on_piece(7, P.MAP, [(1, 0, 1, one)], 106.0)
@@ -298,13 +298,13 @@ def test_when_a_request_is_made():
     assert r.request(116.0) == [(P.MAP, 2, 4, 0)]
     r.on_piece(7, P.MAP, [(n, 0, 1, one) for n in (2, 3, 4)], 116.25)
     assert r.request(116.5) is None                                     # nothing is missing
-    r.on_status(7, (5, 0))
+    r.on_status(7, [(P.MAP, 5)])
     assert r.request(116.75) is None and r.request(117.0) == [(P.MAP, 5, 5, 0)]     # a new gap: 1 s from the last request
 
 
 def test_a_chunk_that_comes_twice_is_handed_on_once():
     r = P.Receiver()
-    r.on_status(7, (1, 0))
+    r.on_status(7, [(P.MAP, 1)])
     a, b = (P.Announcement(P.MAP, 0, 'map', cells(5, k)) for k in (0, 5))
     assert len(r.on_piece(7, P.MAP, [(1, 0, 2, a)], 1.0)) == 1
     assert r.on_piece(7, P.MAP, [(1, 0, 2, a)], 1.5) == []
@@ -336,7 +336,7 @@ def test_a_very_large_announcement_ends(chunks):
 def test_a_very_large_piece_of_ground_ends():
     d = terrain([(x, y) for x in range(560) for y in range(560)], 7)      # 313 600 cells
     s = P.Sender(1)
-    messages = s.announce(P.Announcement(P.TERRAIN, 0.0, '', d))
+    messages = s.announce(P.Announcement(P.TERRAIN, 0.0, '', d), 0.0)
     assert len(messages) == len(s.store[P.TERRAIN]) == 2
     assert all(len(P.chunks_of(a)) <= P.MAX_CHUNKS for a in s.store[P.TERRAIN])
     keys = np.concatenate([P.terrain_keys(P.terrain_tiles(a.data)[1]) for a in s.store[P.TERRAIN]])
@@ -351,11 +351,146 @@ def test_a_very_large_piece_of_ground_ends():
 
 def test_an_empty_announcement_gets_no_number():
     p = P.Parts('robot1', R2, 1)
-    assert p.announce(P.MAP, 0.0, 'map', np.zeros((0, 4))) == [] and not p.own.store[P.MAP]
+    assert p.announce(P.MAP, 0.0, 'map', np.zeros((0, 4)), 0.0) == [] and not p.own.store[P.MAP]
 
 
 def test_the_state_for_the_log():
     p = P.Parts('robot1', R2, 1)
-    p.mates['robot2'].on_status(9, (5, 1))
+    p.mates['robot2'].on_status(9, [(P.MAP, 5), (P.TERRAIN, 1)])
     p.mates['robot2'].on_announcement(9, 3, P.Announcement(P.MAP, 0, 'map', cells(3)))
     assert p.state() == {'robot2': {'map': {'latest': 5, 'missing': [[1, 2], [4, 5]]}, 'terrain': {'latest': 1, 'missing': [[1, 1]]}}}
+
+
+def test_in_a_short_contact_both_streams_get_pieces():
+    """6.5 s after a long time apart: map and terrain in turn"""
+    up = lambda a, b, t: t < 5 or 700 <= t < 706.5
+    net = Net(R2, up)
+    net.run(700, talk(net, R2, 640, 400))
+    before = {s: len(net.p['robot2'].mates['robot1'].s[s].beyond) + net.p['robot2'].mates['robot1'].s[s].upto for s in P.STREAMS}
+    net.run(760)
+    kinds = []
+    for t, a, b, kind, n, ok in net.log:
+        if kind == P.PIECE and ok and b == 'robot2':
+            kinds.append(n)
+    after = {s: len(net.p['robot2'].mates['robot1'].s[s].beyond) + net.p['robot2'].mates['robot1'].s[s].upto for s in P.STREAMS}
+    assert len(kinds) >= 8
+    assert after[P.MAP] - before[P.MAP] >= 30 and after[P.TERRAIN] - before[P.TERRAIN] >= 60
+
+
+def test_map_and_terrain_go_in_turn_while_both_have_some():
+    s = P.Sender(1)
+    for k in range(6):
+        s.announce(P.Announcement(P.MAP, 0, 'map', cells(4096, 4096 * k)), 0.0)
+    for k in range(2):
+        s.announce(P.Announcement(P.TERRAIN, 0, '', terrain([(x, y) for x in range(64) for y in range(64)], k)), 0.0)
+    s.on_request('robot2', 1, [(P.MAP, 1, 6, 0), (P.TERRAIN, 1, 2, 0)])
+    order = []
+    for i in range(20):
+        p = s.next_piece('robot2', float(i))
+        if p is None:
+            break
+        number, stream, n = struct.unpack_from('<IBH', p, 8)
+        order.append((stream, struct.unpack_from('<I', p, 15)[0]))
+        s.on_ack('robot2', 1, number)
+    assert order == [(P.TERRAIN, 1), (P.MAP, 1), (P.TERRAIN, 2), (P.MAP, 2), (P.MAP, 3), (P.MAP, 4), (P.MAP, 5), (P.MAP, 6)]
+
+
+def test_every_latest_number_is_named_at_least_every_two_seconds():
+    """whatever is announced when: a teammate hears each stream's latest number again within 2 s (and one step of the clock)"""
+    rng = random.Random(3)
+    for case in range(20):
+        net = Net(R2)
+        named = {s: [] for s in P.STREAMS}
+        receiver = net.p['robot2'].mates['robot1']
+        on_status, on_announcement = receiver.on_status, receiver.on_announcement
+
+        def status(epoch, latest):
+            for s, n in latest:
+                named[s].append((net.t, n))
+            return on_status(epoch, latest)
+
+        def announcement(epoch, n, a):
+            named[a.stream].append((net.t, n))
+            return on_announcement(epoch, n, a)
+        receiver.on_status, receiver.on_announcement = status, announcement
+        rate = rng.choice([0.02, 0.1, 0.5]), rng.choice([0.02, 0.1, 0.5])
+
+        def each(t):
+            if rng.random() < rate[0]:
+                net.announce('robot1', P.MAP, cells(5))
+            if rng.random() < rate[1]:
+                net.announce('robot1', P.TERRAIN, terrain([(1, 1)], 3))
+        net.run(60, each)
+        for s in P.STREAMS:
+            t = [x for x, _ in named[s]] + [60.0]
+            assert max(b - a for a, b in zip(t, t[1:])) <= P.STATUS_S + 1e-6
+            assert not named[s] or named[s][-1][1] == len(net.p['robot1'].own.store[s])
+
+
+def test_no_status_while_announcements_name_everything():
+    net = Net(R2)
+
+    def each(t):
+        if t % 2 == 0:
+            net.announce('robot1', P.MAP, cells(5, int(t) * 5))
+            net.announce('robot1', P.TERRAIN, terrain([(int(t), 1)], 3))
+    net.run(40, each)
+    assert not [e for e in net.log if e[3] == P.STATUS]
+    net = Net(R2)                                                       # only the terrain goes on: it names the map's number too
+    net.announce('robot1', P.MAP, cells(5))
+
+    def ground(t):
+        if t % 2 == 1:
+            net.announce('robot1', P.TERRAIN, terrain([(int(t), 1)], 3))
+    net.run(40, ground)
+    assert not [e for e in net.log if e[3] == P.STATUS and e[0] > 0]
+
+
+def test_the_usual_frame_name_is_not_sent_and_another_one_is():
+    a, b = P.Parts('robot1', R2, 1), P.Parts('robot2', R2, 2)
+    usual, = a.announce(P.MAP, 3.5, 'robot1/map', cells(4), 0.0)
+    other, = a.announce(P.MAP, 4.5, 'somewhere', cells(4, 4), 0.0)
+    assert len(other[2]) == len(usual[2]) + len('somewhere')
+    got = [b.receive('robot1', m[2], 0.0)[1][0][1] for m in (usual, other)]
+    assert [(x.stamp, x.frame) for x in got] == [(3.5, 'robot1/map'), (4.5, 'somewhere')]
+
+
+def test_an_older_version_is_refused():
+    p = P.Parts('robot1', R2, 1)
+    m = bytearray(p.announce(P.MAP, 0.0, 'map', cells(1), 0.0)[0][2])
+    m[2] = 1
+    with pytest.raises(ValueError):
+        P.Parts('robot2', R2, 2).receive('robot1', bytes(m), 0.0)
+
+
+def test_a_status_lost_on_a_link_that_is_down():
+    """the last announcement and every status after it are dropped while the link is down, and the first one after that vanishes too"""
+    net = Net(R2, down_between(10, 80))
+    hit = []
+
+    def lose(t, a, b, kind, data):
+        if kind == P.STATUS and a == 'robot1' and t >= 80 and len(hit) < 20:      # also those that still waited in the link
+            hit.append(t)
+            return t < 82
+        return False
+    net.lose = lose
+    net.announce('robot1', P.MAP, cells(10))
+    net.announce('robot1', P.TERRAIN, terrain([(0, 0)], 5))
+    net.run(12)
+    net.announce('robot1', P.MAP, cells(10, 10))
+    net.announce('robot1', P.TERRAIN, terrain([(1, 1)], 5))
+    net.run(80)
+    assert [e for e in net.log if e[3] == P.STATUS and e[1] == 'robot1' and not e[5]]       # some were dropped by the link
+    assert net.missing('robot2', 'robot1') == 2
+    net.run(80 + allowed_s(10) + 1)
+    assert hit and net.missing('robot2', 'robot1') == 0
+
+
+def test_a_quiet_robot_sends_no_more_than_one_status_in_two_seconds():
+    net = Net(R2)
+    net.announce('robot1', P.MAP, cells(5))
+    net.announce('robot1', P.TERRAIN, terrain([(1, 1)], 3))
+    net.run(60)
+    t = [e[0] for e in net.log if e[3] == P.STATUS and e[1] == 'robot1']
+    assert 28 <= len(t) <= 30 and min(b - a for a, b in zip(t, t[1:])) >= P.STATUS_S - 1e-6
+    assert not [e for e in net.log if e[3] == P.STATUS and e[1] == 'robot2']       # nothing announced, nothing to name

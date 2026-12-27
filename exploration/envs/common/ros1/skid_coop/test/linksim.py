@@ -31,7 +31,7 @@ class Net(object):
                 self.queue[a, b].append((self.t, kind, data))
 
     def announce(self, robot, stream, data, stamp=None, frame='map'):
-        self.send(robot, self.p[robot].announce(stream, self.t if stamp is None else stamp, frame, data))
+        self.send(robot, self.p[robot].announce(stream, self.t if stamp is None else stamp, frame, data, self.t))
 
     def deliver(self):
         for (a, b), q in self.queue.items():
