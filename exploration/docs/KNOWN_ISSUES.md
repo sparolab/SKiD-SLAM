@@ -91,6 +91,4 @@
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
 - Exploration is ROS 1 only.
-- Not verified yet: the one-step `bash docker/run.sh --exploration` from a clean clone (the image was last built
-  from `exploration/docker/Dockerfile.noetic` stage by stage, and both run commands of the
-  README were started in it); the GPU build of KISS-IMU's torch.
+- Not verified yet: the GPU build of KISS-IMU's torch.

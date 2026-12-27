@@ -39,6 +39,11 @@ case "${1:-}" in
   mine|anymal_d) mkdir -p "$A" 2>/dev/null; [ -w "$A" ] || die "$A is not a writable folder. Start the container with SKID_ASSETS_DIR=<host folder> (docker/run.sh), or set SKID_ASSETS_DIR here" ;;
   *) sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
+# The ANYmal D's controller is built and started in this folder. On a disk mounted noexec that fails late, so ask first.
+if [ "$1" = anymal_d ]; then
+  t=$A/.can_start_$$; printf '#!/bin/sh\nexit 0\n' > "$t"; chmod +x "$t"; ok=1; "$t" 2>/dev/null || ok=0; rm -f "$t"
+  [ $ok = 1 ] || die "$A is on a disk mounted noexec, no program can start there, and the ANYmal D's controller is one. Take a folder on another disk for SKID_ASSETS_DIR (findmnt -T <folder> shows the mount)"
+fi
 if [ "$1" = mine ]; then
   fetch mine
   for t in large_mine_abandoned common_models; do tar -xJf "$A/gazebo_maps/$t.tar.xz" -C "$A/gazebo_maps"; done

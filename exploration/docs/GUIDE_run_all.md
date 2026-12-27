@@ -17,8 +17,9 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus      # or: mine,
 A setting for one run goes in front, for example the earlier matcher: `SKID_MATCHER=inlier SKID_INTRA_DESCRIPTOR=inlier bash docker/run.sh campus` (it is printed and passed into
 the container).
 
-Before the first run do steps 1 and 2 below. You need Linux, Docker with BuildKit (`docker buildx`) and one folder for extra files. No GPU is needed. Memory: 24 GB free, a run uses up to 22 GB. Disk: the image is 16 GB, the
-extra files 0.3 GB, a run of 1000 s up to 2 GB; building the image needs more on top for its cache (not measured, keep 60 GB free; `docker builder prune` gives it back).
+Before the first run do steps 1 and 2 below. You need Linux, Docker with BuildKit (`docker buildx`) and one folder for extra files. No GPU is needed. Memory: 24 GB free, a run uses up to 22 GB. Disk: keep 80 GB free for
+the build. The image is 17 GB unpacked (newer Docker versions keep the packed 6 GB as well and show 23 GB), the build cache 42 GB (a later build took 12.5 min with it; `docker builder prune`
+gives it back), the extra files 0.3 GB, a run of 1000 s up to 2 GB.
 
 | Scene | Needs besides this repository | Can you start it? |
 |---|---|---|
@@ -28,16 +29,16 @@ extra files 0.3 GB, a run of 1000 s up to 2 GB; building the image needs more on
 
 robot2 is an ANYmal D in our runs. Its model and policy are fetched with one command. Without them robot2 is an ANYmal C and everything else is the same.
 
-## 1. Get and build (once, about 1.5 hours)
+## 1. Get and build (once, 1 to 1.5 hours)
 
 ```bash
 git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM
 # results go to the first folder, extra files to the second; in ~/.bashrc, so that every new terminal knows them
 echo 'export SKID_OUTPUTS=$HOME/skid_outputs SKID_ASSETS_DIR=$HOME/skid_assets' >> ~/.bashrc && source ~/.bashrc
-bash docker/run.sh --exploration            # builds the image (16 GB), starts the container, opens a shell in it
+bash docker/run.sh --exploration            # builds the image (17 GB), starts the container, opens a shell in it
 ```
 
-The image build from scratch has not yet been repeated on a clean machine; the steps after it have.
+These steps were repeated on 2026-12-27 on a second machine, from a fresh clone with an empty build cache, up to a started campus run.
 
 Submodules need no command of yours, the build fetches them. After a `git pull` the image is still the old one: `docker rm -f skid-exploration`, then
 `bash docker/run.sh --exploration --rebuild` (`docker/run.sh` says so when the two differ).
@@ -51,6 +52,9 @@ bash exploration/scripts/fetch_assets.sh mine       # mine: 110 MB
 bash exploration/scripts/fetch_assets.sh anymal_d   # ANYmal D: downloads the model and the policy, builds the controller
 bash exploration/scripts/fetch_assets.sh check      # says for every scene what is there and what is missing
 ```
+
+`SKID_ASSETS_DIR` must not lie on a disk mounted `noexec` (often a separate data disk; `findmnt -T <folder>` shows it): the ANYmal D's controller is built and started there.
+The scripts say so. `SKID_OUTPUTS` may lie on such a disk.
 
 The script downloads each file from its original address, at a fixed version, and checks its sha256 ([list](../configs/assets.txt)). The policy has no stated licence:
 do not pass it on. A run that lacks a file stops and names it.
@@ -71,7 +75,10 @@ roslaunch skid_slam run.launch mode:=exploration config:=tunnel stop:=1000   # s
 profile has them all. Before it starts, the command checks disk, memory and files, and names what is missing.
 From the host: `bash docker/run.sh campus stop:=1000` (or `mine`, `indoor`, `tunnel`). One run at a time. Ctrl-C ends a run early.
 
-## 4. Check the start (after about 3 minutes)
+Somebody else uses this machine too: take names and folders of your own in every shell, `export SKID_CONTAINER=skid-<your name> SKID_IMAGE=skid-slam:exploration-<your name>`
+and your own `SKID_OUTPUTS` and `SKID_ASSETS_DIR`. Write your own name, not `$USER`: when several people share one account it is the same for all of them. The ports do not clash (each container has its own); two runs at once share the processors and both get slower.
+
+## 4. Check the start (after about 5 minutes)
 
 ```bash
 bash exploration/scripts/check_start.sh

@@ -15,7 +15,7 @@
 # `git submodule update --init`; exploration's are `update = none` in .gitmodules) and docker/Dockerfile.<distro>,
 # whose context leaves exploration/ out (.dockerignore).
 # Exploration builds exploration/docker/Dockerfile.noetic from the commit that is checked out here (git bundle of
-# HEAD, so uncommitted changes are NOT in the image): about 16 GB, about 1.5 hours the first time, needs network.
+# HEAD, so uncommitted changes are NOT in the image): about 17 GB, 1 to 1.5 hours the first time, 80 GB of free disk, needs network.
 #
 # Options
 #   --build-only   build (or pull) the image, do not start a container

@@ -38,7 +38,7 @@ cd SKiD-SLAM
 SKID_OUTPUTS=<outputs> SKID_ASSETS_DIR=<extra files> bash docker/run.sh --exploration
 ```
 
-This builds the image `skid-slam:exploration` with everything in it (about 16 GB, about 1.5 hours the first time with the default four build jobs, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories, `<extra files>` one for the files of the mine and the ANYmal D ([fetched with one command](docs/GUIDE_run_all.md)).
+This builds the image `skid-slam:exploration` with everything in it (about 17 GB, 1 to 1.5 hours the first time, 80 GB of free disk for the build, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories, `<extra files>` one for the files of the mine and the ANYmal D ([fetched with one command](docs/GUIDE_run_all.md)).
 
 ### From source
 

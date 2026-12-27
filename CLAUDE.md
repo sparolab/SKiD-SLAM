@@ -54,7 +54,7 @@ Ground truth from the simulator is used for evaluation only. Options that would 
 
 ## Build, run, test
 
-- Build and run: `exploration/README.md` and `exploration/docs/GUIDE_install.md`. The one-step path is `SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration` (image about 16 GB, about 1.5 hours the first time).
+- Build and run: `exploration/README.md` and `exploration/docs/GUIDE_install.md`. The one-step path is `SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration` (image about 17 GB, 80 GB of free disk for the build, 1 to 1.5 hours the first time).
 - A full run takes hours: 1700 s of simulated time at a capped real-time factor. Do not start one to check a small change; use the tests.
 - Each run writes one folder `anchor_run_XXXXXX/` with JSON-lines logs and a Rerun recording. `exploration/docs/GUIDE_outputs.md` explains every file.
 
@@ -90,4 +90,4 @@ The full list is under "Tests" in `exploration/docs/GUIDE_install.md`.
 
 ## Known limits
 
-See `exploration/docs/KNOWN_ISSUES.md`. In short: exploration runs on ROS 1 only; the one-step Docker path and the GPU build have not been verified from a clean clone; a meeting with no accepted registration still runs its auction.
+See `exploration/docs/KNOWN_ISSUES.md`. In short: exploration runs on ROS 1 only; the GPU build has not been verified; a meeting with no accepted registration still runs its auction.

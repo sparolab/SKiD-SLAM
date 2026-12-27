@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check_start.sh [--require NAME=VALUE] [RUN FOLDER]   in the container, while a Gazebo run is going (default: the newest run), about 3 minutes after its start.
+# check_start.sh [--require NAME=VALUE] [RUN FOLDER]   in the container, while a Gazebo run is going (default: the newest run), about 5 minutes after its start.
 # Compares what the RUNNING nodes got, and the run's effective settings, with the decided values in start_check/. Reads parameters, /proc and
 # the run's files; subscribes to no topic and changes nothing. --require replaces one decided value. Exit 0: START OK.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); strict=()
