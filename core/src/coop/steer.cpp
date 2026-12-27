@@ -88,6 +88,22 @@ SteerOutput Steer::step(const SteerInput& in)
     };
     if (phase_ != Phase::kAuctionPending) t_pending_ = -1;
     else if (t_pending_ < 0) t_pending_ = in.now;
+    if (in.stuck) {
+        stuck_ = true;
+        if (rendezvousOwns(in)) o.owner = SteerOutput::Owner::kRendezvous;
+        if (had) giveBack("stuck");
+        return o;
+    }
+    if (stuck_) {
+        stuck_ = false;
+        given_back_.clear();
+        ignored_key_ = in.assigned ? in.key : std::string();
+        if (P_.release_on_arrival && in.joined && phase_ != Phase::kNone) {  // kNone: no auction has been held yet
+            t_free_ = t_free_grow_ = in.now;
+            free_cells_ = in.map_cells;
+            setPhase(Phase::kFreeExplore, "stuck_end", o);
+        }
+    }
     // planned meetings: the wait at P, then going to P, before the rendezvous and the regions
     // at P early, nothing being agreed yet, and a region assigned that the deadline still allows (the bundle holds
     // only regions it can be back from by t_meet): explore it; the Meeting goes back to apart once the robot is

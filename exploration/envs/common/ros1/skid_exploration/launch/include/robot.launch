@@ -699,6 +699,7 @@
   </include>
   <include if="$(arg aerial_mode)" file="$(find skid_aerial_control)/launch/tracker.launch">
     <arg name="robot" value="$(arg robot)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
   </include>
   <!-- GBPlanner 3 in its aerial mode with its map, control interface and the adapter that publishes
        /<robot>/way_point_raw in TARE's place (SKID_R<n>_PLANNER=gbplanner on a drone). -->

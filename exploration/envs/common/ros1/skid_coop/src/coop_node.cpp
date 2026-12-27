@@ -342,6 +342,11 @@ public:
             guidance_active_ = m->data;
         }));
         subs_.push_back(nh_.subscribe<std_msgs::String>(r + "rendezvous/wait_phase", 5, [this](const std_msgs::String::ConstPtr& m) { wait_ = waitPhaseOf(m->data); }));
+        if (pn_.param("stuck_word", false))  // SKID_AERIAL_ESCAPE_BY_TIME: the drone's flight layer says that it is stuck
+            subs_.push_back(nh_.subscribe<std_msgs::Bool>(r + "aerial/stuck", 5, [this](const std_msgs::Bool::ConstPtr& m) {
+                std::lock_guard<std::mutex> lock(mu_);
+                stuck_ = m->data;
+            }));
         if (P_.unreachable_giveback) {
             subs_.push_back(nh_.subscribe<std_msgs::String>(r + "planner_adapter/status", 20, [this](const std_msgs::String::ConstPtr& m) {
                 std::lock_guard<std::mutex> lock(mu_);
@@ -1180,6 +1185,7 @@ private:
                 }
             }
         }
+        in.stuck = stuck_;
         in.fusion = fusion_tick_;
         fusion_tick_ = false;
         in.map_cells = own_cells_.size();
@@ -1187,6 +1193,13 @@ private:
         if (approach_on_) approachTick(now, in);
         const std::string before = steer_.key();
         SteerOutput o = steer_.step(in);
+        if (stuck_ != stuck_told_) {
+            stuck_told_ = stuck_;
+            agent_->sitOut(stuck_);
+            event(stuck_ ? "stuck" : "stuck_end", "{\"key\":\"" + before + "\",\"bundle\":" + std::to_string(agent_->bundle().size()) + "}");
+            // claims without a region in hand: one round without this robot's bids frees them (with one, the give-back does)
+            if (stuck_ && cbba_enabled_ && !o.give_back && !agent_->bundle().empty()) agent_->trigger(now, "stuck");
+        }
         logSteer(now, in, o, before, t);
         if (o.release) closeRegion(now, "arrived");  // release_on_arrival: dropped without a round
         const bool free_explore = P_.release_on_arrival && steer_.phase() == Steer::Phase::kFreeExplore;
@@ -1219,7 +1232,7 @@ private:
             }
             if (cbba_enabled_) agent_->trigger(now, o.reason);
         }
-        else if (cbba_enabled_ && idle_.due(now, t.has_value() || free_explore, own_cells_.size(), -std::numeric_limits<double>::infinity(),
+        else if (cbba_enabled_ && idle_.due(now, t.has_value() || free_explore || stuck_, own_cells_.size(), -std::numeric_limits<double>::infinity(),
                            meet_ && meet_->phase() == Meeting::Phase::kApart && meet_->record().valid() &&
                                !steer_.goingToP())) {  // R3 meet_refill: time left before the meeting
             event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
@@ -1426,6 +1439,7 @@ private:
     double last_target_t_ = 0;                              // the last time the agreement gave this robot a region
     Steer steer_{P_};
     IdleRound idle_{P_};
+    bool stuck_ = false, stuck_told_ = false;  // SKID_AERIAL_ESCAPE_BY_TIME
     double no_route_t_ = -std::numeric_limits<double>::infinity();  // SKID_ROUTE_RECHECK: the planner's last word
     NavFeed nav_feed_;          // SKID_COOP_UNREACHABLE_GIVEBACK: the ART refusals and the planner no-path time
     std::string last_bids_;

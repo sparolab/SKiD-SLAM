@@ -94,6 +94,7 @@ finish() {
       reason=$(d exec "$name" sed -n 's/^reason=//p' "$run/exit_reason.txt" 2> /dev/null)
       delay=$(d exec "$name" bash -c "grep -aoE 'largest delay behind the simulator [0-9.]+' '$run/launch.log' | awk '{ if (\$6 > m) m = \$6 } END { print m + 0 }'" 2> /dev/null)
       [[ ${reason:-} != STOP=* ]] || result=0
+      d exec "$name" cat "$run/stuck_times.txt" 2> /dev/null   # first, and empty unless the drone was watched for being stuck
       echo "ended: ${reason:-no reason recorded}"; echo "results: ${SKID_OUTPUTS:-docker volume $outputs_volume}/${run#/skidpp_outputs/}, simulator $out"
       awk -v d="${delay:-0}" 'BEGIN { exit !(d >= 0.5) }' && echo "THIS MACHINE WAS TOO SLOW: the stack was up to $delay s behind the simulator (limit 0.5 s), do not use the run. Lower the speed, e.g. HERCULES_MAX_RTF=0.1 ($G, HERCULES)" >&2
     else

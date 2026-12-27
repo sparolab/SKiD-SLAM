@@ -101,6 +101,9 @@ public:
     // free_local: where this robot is while it explores freely (nullopt otherwise), set by the node every tick
     void freeAt(const std::optional<Eigen::Vector2d>& pos) { free_at_ = pos; }
     bool localOnly() const { return bool(local_c_); }
+    // SKID_AERIAL_ESCAPE_BY_TIME: a robot that is stuck bids on nothing. A bundle it has is dropped only by a new round (call
+    // before trigger()); after it is free again it bids from the next round on.
+    void sitOut(bool on) { sit_out_ = on; sits_ = sits_ || on; }
     // A natural meeting gives one auction that both robots take part in fully: the robot that hears the round its
     // meeting partner started enters it as a participant (not busy: it bids on everything and travels), in place of
     // starting its own round for that meeting.
@@ -198,6 +201,7 @@ private:
     struct Zone { Eigen::Vector2d centre; double radius_m, until; };
     std::vector<Zone> avoid_;                              // own frame: unreachable_giveback zones
     double now_ = -1e18;                                   // the latest time any call passed in
+    bool sit_out_ = false, sits_ = false;                  // sitOut: asked for, and in this round
     bool dirty_ = true;
     double last_sent_ = -1e9, changed_at_ = 0;
     std::string last_reason_;

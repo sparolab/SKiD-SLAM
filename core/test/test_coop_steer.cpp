@@ -1610,6 +1610,42 @@ TEST(CoopSteer, NoMotionIsNotJudgedForASlowRobotNorNearTheRegion)
     }
 }
 
+// SKID_AERIAL_ESCAPE_BY_TIME: "stuck" gives the region back once, asks for nothing, and ends in free exploration
+TEST(CoopSteer, StuckGivesTheRegionBackOnceAndAsksForNothing)
+{
+    Params P;
+    P.way_progress = P.no_motion_giveback = P.giveback_zone = P.release_on_arrival = true;
+    Steer s(P);
+    int gives = 0, auctions = 0;
+    for (double t = 755; t < 1300; t += 1) {
+        SteerInput in = still108(t);
+        in.stuck = t >= 760 && t < 1200;
+        if (t > 761) in.assigned = false;    // the node's round without this robot's bids
+        const SteerOutput o = s.step(in);
+        if (o.give_back) { ++gives; EXPECT_EQ(o.reason, "stuck"); EXPECT_FALSE(o.avoid); EXPECT_EQ(t, 760); }
+        if (o.auction) ++auctions;
+        if (in.stuck) { EXPECT_FALSE(o.target); EXPECT_TRUE(s.key().empty()); EXPECT_EQ(auctions, 0); }
+        if (t == 1200) EXPECT_EQ(s.phase(), Steer::Phase::kFreeExplore);
+    }
+    EXPECT_EQ(gives, 1);
+    EXPECT_EQ(auctions, 1);   // 60 s of free exploration without a new map cell, counted from the end of "stuck"
+}
+TEST(CoopSteer, StuckBeforeTheFirstAuctionOnlyWaits)
+{
+    Params P;
+    P.release_on_arrival = true;
+    Steer s(P);
+    for (double t = 0; t < 100; t += 1) {
+        SteerInput in = still108(t);
+        in.assigned = false;
+        in.key.clear();
+        in.stuck = t < 50;
+        const SteerOutput o = s.step(in);
+        EXPECT_FALSE(o.give_back || o.auction || o.target);
+        EXPECT_EQ(s.phase(), Steer::Phase::kNone);
+    }
+}
+
 // no_route_giveback (Params, SKID_ROUTE_RECHECK): the planner's word that no way to the region is left.
 namespace {
 std::string noRoute(Params P, double word, double no_path_from, double move_mps, bool at_region, double* when)

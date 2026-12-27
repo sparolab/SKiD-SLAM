@@ -87,6 +87,7 @@ elif 'sed' in a and c == '/tmp/skid_run.log': sys.stdout.write('' if os.environ.
 elif 'LAST_RUN' in c: log('ASKED FOR AN EARLIER RUN'); print('/skidpp_outputs/hercules_run_earlier')
 elif 'tail' in a: print('last lines')
 elif 'exit_reason' in c: print(re.sub('^reason=', '', get('reason')))
+elif 'stuck_times' in c: sys.stdout.write(os.environ.get('STUCK', ''))
 elif 'largest delay' in c: print(os.environ.get('DELAY', '0.02'))
 '''
 
@@ -164,6 +165,13 @@ def test_a_run_from_start_to_stop():
     assert 'mode:=exploration config:=town stop:=1000 seed:=911' in ' '.join(log)
     assert '--network host' in ' '.join(log) and 'docker cp hub.json' in log
     assert 'hercules_run_test' in out and 'TOO SLOW' not in out and 'at least 1.9 h' in out and 'syntax error' not in out, out
+
+
+def test_a_run_that_ended_with_a_stuck_drone_says_so_first():
+    said = 'THE RUN ENDED WHILE THE DRONE WAS STUCK, since 473 s'
+    code, out, _ = run(STUCK=said + '\n')
+    assert code == 0 and said in out and out.index(said) < out.index('ended: '), out
+    assert 'STUCK' not in run()[1]
 
 
 def test_city_with_other_stop_seed_and_speed():

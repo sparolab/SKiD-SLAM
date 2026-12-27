@@ -159,6 +159,7 @@ void Agent::enterRound(std::uint32_t r, double now, bool busy, const std::string
     pin_c_.reset();
     driving_ = false;
     lifted_ = false;
+    sits_ = sit_out_;
     own_ = compute_ ? compute_() : OwnRegions();
     auto& mine = ads_[name_];
     // as the teammates will see them (float on the wire), so that every robot orders the regions alike
@@ -334,7 +335,7 @@ void Agent::releaseLost()
 
 void Agent::buildBundle()
 {
-    if (!own_.value) return;
+    if (!own_.value || sits_) return;
     auto own_path = [&](const std::vector<std::string>& p) {
         std::vector<int> o;
         for (const auto& k : p) o.push_back(own_of_rep_.at(k));

@@ -110,6 +110,9 @@
     <!-- SKID_COOP_NO_MOTION_GIVEBACK=on|off (default off: no parameter is set): on the way to its region a robot that has not
          got 1 m away from one place for no_progress_s (60) gives the region back (coop/params.hpp) -->
     <param if="$(eval optenv('SKID_COOP_NO_MOTION_GIVEBACK', 'off') == 'on')" name="no_motion_giveback" value="true"/>
+    <!-- SKID_AERIAL_ESCAPE_BY_TIME=on|off (default off: no parameter is set): a drone that says it is stuck (aerial/stuck) gives
+         its region back and bids on nothing until it is free again -->
+    <param if="$(eval optenv('SKID_AERIAL_ESCAPE_BY_TIME', 'off') == 'on')" name="stuck_word" value="true"/>
     <!-- SKID_COOP_IGNORE_EMPTY_OK=on|off (default off: no parameter is set): only a path that arrives ends the planner's time
          without a path, not its "ok" alone (coop/steer.hpp NavFeed) -->
     <param if="$(eval optenv('SKID_COOP_IGNORE_EMPTY_OK', 'off') == 'on')" name="ignore_empty_ok" value="true"/>

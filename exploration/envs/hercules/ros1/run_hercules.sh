@@ -52,6 +52,7 @@ cleanup() {
   python3 "$W/runtime_guard.py" stop "$RUN" "$LAUNCH" || true
   [ "$LAUNCH" -gt 0 ] && wait "$LAUNCH" 2>/dev/null; [ "$WATCH" -gt 0 ] && wait "$WATCH" 2>/dev/null
   python3 "$W/scan_health.py" "$RUN" > "$RUN/scan_health.txt" 2>&1 || true
+  python3 "$W/stuck_times.py" "$RUN" 2>&1 | tee "$RUN/stuck_times.txt" || true
   echo "$RUN"; exit "$result"
 }
 trap cleanup EXIT; trap 'reason=SIGINT; exit 130' INT; trap 'reason=SIGTERM; exit 143' TERM; trap 'reason=SIGHUP; exit 129' HUP

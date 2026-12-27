@@ -1,10 +1,15 @@
 <launch>
   <arg name="robot" default="robot3"/>
+  <arg name="log_dir" default=""/>
   <group ns="$(arg robot)">
     <node pkg="skid_aerial_control" type="aerial_trajectory_tracker" name="aerial_tracker" output="screen" required="true">
       <rosparam file="$(find skid_aerial_control)/config/tracker.yaml"/>
       <param name="map_frame" value="$(arg robot)/map"/>
       <param name="body_frame" value="$(arg robot)/drone_body"/>
+    </node>
+    <!-- SKID_AERIAL_COMMAND_LOG=on|off (default off: not started), log only: every set-point and command of the drone -->
+    <node if="$(eval optenv('SKID_AERIAL_COMMAND_LOG', 'off') == 'on' and arg('log_dir') != '')" pkg="skid_aerial_control" type="aerial_command_log.py" name="aerial_command_log" output="screen">
+      <param name="log_path" value="$(arg log_dir)/$(arg robot)_aerial_commands.jsonl"/>
     </node>
   </group>
 </launch>

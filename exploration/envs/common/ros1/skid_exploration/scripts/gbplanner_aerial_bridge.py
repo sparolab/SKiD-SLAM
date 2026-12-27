@@ -299,6 +299,9 @@ class AerialBridge:
         rospy.Subscriber(ns + '/aerial/body_odometry', Odometry, self.on_odom, queue_size=5, tcp_nodelay=True)
         rospy.Subscriber(ns + '/aerial/status', AerialStatus, self.on_aerial_status, queue_size=5)
         rospy.Subscriber(ns + '/aerial/events', String, self.on_aerial_event, queue_size=50)
+        self.stuck, self.stuck_logged = False, None   # SKID_AERIAL_ESCAPE_BY_TIME: the flight layer finds no way out
+        if rospy.get_param('~stuck_lines', False):
+            rospy.Subscriber(ns + '/aerial/stuck', Bool, self.on_stuck, queue_size=5)
         rospy.Subscriber(ns + '/start_exploration', Bool, self.on_start, queue_size=5)
         rospy.Subscriber(ns + '/rssi_guidance_active', Bool, self.on_rssi_guidance_active, queue_size=1)
         rospy.Subscriber(ns + '/gradient_nominal_waypoint', PointStamped, self.on_rssi_nominal_waypoint, queue_size=2)
@@ -369,6 +372,9 @@ class AerialBridge:
             self.event_lines += 1
             self.event('backend_' + row['event'], reason=row.get('reason'), goal_id=row.get('goal_id'),
                        goal_seq=self.goal_seq)
+
+    def on_stuck(self, msg):
+        self.stuck, self.stuck_logged = bool(msg.data), None
 
     def on_final_stop(self, msg):
         self.final_stop = msg.data != 0
@@ -656,12 +662,22 @@ class AerialBridge:
         if self.start_blocked_logged is not None and (now - self.start_blocked_logged).to_sec() < 10.0:
             return
         self.start_blocked_logged = now
+        self.log_start_blocked(status)
+
+    def note_stuck(self, now):
+        """While the drone is stuck its start is refused all the time: a line at once and every 5 s, whatever the planner does."""
+        if self.stuck_logged is None or (now - self.stuck_logged).to_sec() >= 5.0:
+            self.stuck_logged = now
+            if self.status is not None:
+                self.log_start_blocked(self.status, stuck=True)
+
+    def log_start_blocked(self, status, **more):
         known = bool(status.ground_known) and math.isfinite(status.agl)
         self.event('start_blocked_body_state', body_state=int(status.body_state), backend=status.state,
                    backend_reason=status.reason, ground_known=bool(status.ground_known),
                    agl=round(status.agl, 3) if known else None, min_agl=self.min_agl,
                    body=[round(status.body_position.x, 2), round(status.body_position.y, 2),
-                         round(status.body_position.z, 2)])
+                         round(status.body_position.z, 2)], **more)
 
     def straight_end(self, seq, path, base):
         """flight_mode continuous: index of the last path point up to which the path is straight seen from
@@ -770,6 +786,8 @@ class AerialBridge:
 
     def step(self):
         now = rospy.Time.now()
+        if self.stuck:
+            self.note_stuck(now)
         with self.lock:
             pose, stamp, first = self.pose, self.pose_stamp, self.first_odom
             path, cum, idx, seq = self.path, self.cum, self.idx, self.path_seq
@@ -839,7 +857,7 @@ class AerialBridge:
                 # local viewpoint choices feed the RSSI gradient estimator;
                 # only CBBA is gated until accepted fusion.
                 self.start_planner(now)
-            elif self.released and (now - first).to_sec() >= self.start_delay:
+            elif self.released and (now - first).to_sec() >= self.start_delay and not self.stuck:
                 self.note_start_blocked(now)
             return
         if self.coop_restart is not None:

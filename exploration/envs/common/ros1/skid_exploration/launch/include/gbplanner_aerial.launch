@@ -214,6 +214,9 @@
     <!-- SKID_AERIAL_RETREAT_OWN_WAY=on|off (default off = as before): when the arrival point is not flyable any more, the
          return goes to the nearest flyable point of the own flown way (retreat_own_way.py) -->
     <param name="retreat_own_way" type="bool" value="$(eval optenv('SKID_AERIAL_RETREAT_OWN_WAY', 'off') == 'on')"/>
+    <!-- SKID_AERIAL_ESCAPE_BY_TIME=on|off (default off: no parameter is set): while the drone says it is stuck, a line about its
+         refused start every 5 s -->
+    <param if="$(eval optenv('SKID_AERIAL_ESCAPE_BY_TIME', 'off') == 'on')" name="stuck_lines" type="bool" value="true"/>
     <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
     <param name="flight_mode" value="$(arg flight_mode)"/>
     <!-- With SKID_AERIAL_BODY_RADIUS_M: how far the path may leave the straight line to the next point stays as it was. Its

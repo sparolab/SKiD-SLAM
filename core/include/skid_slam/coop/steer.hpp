@@ -111,6 +111,9 @@ struct SteerInput
     // SKID_MEET_APPROACH: on the way to a teammate's meeting point; the region held is interrupted and its clocks stop
     bool approach = false;
     Eigen::Vector2d approach_xy = Eigen::Vector2d::Zero();
+    // SKID_AERIAL_ESCAPE_BY_TIME: the drone says that it finds no way out of a blocked hover. The region is given back ("stuck",
+    // no zone), no auction is asked for, and at its end the robot explores freely, as after an arrival.
+    bool stuck = false;
     // release_on_arrival (option)
     bool fusion = false;            // this tick: an accepted fusion's fresh teammate map started a round (the node's)
     double since_round_s = 1e18;    // time since the team's last round (auction_min_gap_s)
@@ -193,6 +196,7 @@ private:
     std::deque<std::pair<double, double>> seen_hist_;  // (now, seen_m3) since the arrival (cannot_finish)
     // release_on_arrival
     Phase phase_ = Phase::kNone;
+    bool stuck_ = false;            // in.stuck of the last step
     void setPhase(Phase p, const std::string& why, SteerOutput& o);
     double t_free_ = 0;             // when free_explore began
     std::size_t free_cells_ = 0;    // the own map size when it last grew in free_explore

@@ -204,6 +204,8 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `on`, `on` | env | drone: climb back into the height band; recheck the band in flight |
 | `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH` | `on`, `0.15` | env | drone: a short flight away from an occupied or unseen voxel at the rim of the hovering body, which would refuse every start; not offered when the voxel is deeper in the body than this (m) |
+| `SKID_AERIAL_ESCAPE_BY_TIME` | `off` | env | drone: that way out is also asked for once per second while it rests beside a wall, not only after a refused goal. Refused for 10 s, the drone is stuck: it gives its region back and bids on nothing until its body volume has been free for 1 s; the end of the run names every such time |
+| `SKID_AERIAL_COMMAND_LOG` | `off` | env | log only: every set-point and command of the drone (`robot3_aerial_commands.jsonl`) |
 | `SKID_AERIAL_BODY_RADIUS_M` | empty | env | drone: radius of the cylinder the flight layer keeps free (m); empty: 0.55. A square body needs half its diagonal |
 | `SKID_AERIAL_RETREAT_OWN_WAY` | `on` | env | drone: a return point that is not flyable any more is replaced by the nearest flyable point of its own flown way |
 | `SKID_SIM_RTF_MAX` | `0.2` | env | cap of the simulation speed, x real time (0 = none) |

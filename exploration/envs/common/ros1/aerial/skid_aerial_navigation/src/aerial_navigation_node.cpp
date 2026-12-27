@@ -2,6 +2,7 @@
 #include <skid_aerial_navigation/ground_following.h>
 #include <skid_aerial_navigation/agl_recovery.h>
 #include <skid_aerial_navigation/rim_escape.h>
+#include <skid_aerial_navigation/stuck_watch.h>
 #include <skid_aerial_navigation/direct_edge_batch.h>
 #include <skid_aerial_navigation/cruise_profile.h>
 #include <optional>
@@ -144,6 +145,12 @@ class AerialNavigation {
   bool rim_escape_=false;
   double rim_max_depth_=.15,rim_max_length_=.8,rim_beyond_=.10,rim_period_=1.;
   ros::Time rim_attempt_;                        // guarded by goal_mutex_
+  // SKID_AERIAL_ESCAPE_BY_TIME (stuck_watch.h, default off): the escape is also asked for by time, and a drone that finds no
+  // way out for 10 s says that it is stuck (aerial/stuck, latched; events stuck and stuck_end).
+  // Not before the first goal has been flown: at the start the ground, or space not seen yet, lies in the body volume.
+  bool escape_by_time_=false;std::atomic<bool> goal_flown_{false};
+  StuckWatch stuck_watch_;std::mutex stuck_mutex_;   // taken last, never around another lock
+  ros::Timer stuck_timer_;ros::Publisher stuck_pub_;
   std::atomic<bool> rf_hold_seen_{false};        // an rf_arrival_hold message has come
   // SKID_AERIAL_INFLIGHT_HEIGHT (default off): the recheck of a flown trajectory against each new scan also
   // applies the height band (as before: observed swept-body occupancy only). A flight stopped by it may rest
@@ -205,6 +212,8 @@ class AerialNavigation {
     if(rim_escape_&&(!std::isfinite(rim_max_depth_)||rim_max_depth_<=0.||!std::isfinite(rim_max_length_)||rim_max_length_<=0.||
                      !std::isfinite(rim_period_)||rim_period_<0.))
       throw std::runtime_error("rim_escape depth and length must be positive and its period not negative");
+    pnh_.param("escape_by_time_enabled",escape_by_time_,false);
+    if(escape_by_time_&&!rim_escape_)throw std::invalid_argument("escape_by_time needs rim_escape");
     pnh_.param("below_band_climb_enabled",below_band_climb_,false);
     pnh_.param("inflight_height_check_enabled",inflight_height_,false);
     pnh_.param("below_band_climb_maximum_deficit",below_band_max_deficit_,.6);
@@ -273,7 +282,7 @@ class AerialNavigation {
     waypoint_sub_=nh_.subscribe("way_point",2,&AerialNavigation::waypoint,this);
     if(agl_recovery_enabled_)
       recovery_audit_sub_=nh_.subscribe("sensor_coverage_planner/rssi_viewpoint_events",2,&AerialNavigation::recoveryAudit,this);
-    if(agl_recovery_enabled_||below_band_climb_||inflight_height_)
+    if(agl_recovery_enabled_||below_band_climb_||inflight_height_||escape_by_time_)
       recovery_rf_hold_sub_=nh_.subscribe("rf_arrival_hold",2,&AerialNavigation::recoveryRfHold,this);
     hold_sub_=nh_.subscribe("final_stop",5,&AerialNavigation::hold,this);
     shared_terrain_sub_=nh_.subscribe("/cooperative_observation_recorder/robots" + nh_.getNamespace() +
@@ -284,6 +293,11 @@ class AerialNavigation {
     command_nh_.setCallbackQueue(&command_queue_);
     command_timer_=command_nh_.createTimer(ros::Duration(.02),&AerialNavigation::command,this);
     status_timer_=nh_.createTimer(ros::Duration(.5),&AerialNavigation::status,this);
+    if(escape_by_time_) {
+      stuck_pub_=nh_.advertise<std_msgs::Bool>("aerial/stuck",2,true);stuck_pub_.publish(std_msgs::Bool());
+      event("escape_by_time_on","period="+std::to_string(rim_period_)+";maximum_depth="+std::to_string(rim_max_depth_));
+      stuck_timer_=nh_.createTimer(ros::Duration(.1),&AerialNavigation::stuckTick,this);
+    }
     if(inflight_height_)escape_timer_=nh_.createTimer(ros::Duration(.5),&AerialNavigation::inflightEscape,this);
     mapping_timer_=mapping_nh_.createTimer(ros::Duration(.02),&AerialNavigation::processPending,this);
     command_spinner_.reset(new ros::AsyncSpinner(1,&command_queue_));command_spinner_->start();
@@ -837,6 +851,40 @@ class AerialNavigation {
     }
     acceptGoal(climb,true,true,true);
   }
+  // SKID_AERIAL_ESCAPE_BY_TIME: what the drone needs to get away from a wall inside its body volume, asked for by time.
+  void stuckTick(const ros::TimerEvent&) {
+    StuckInput in;const ros::Time now=ros::Time::now();in.now=now.toSec();Vec body=Vec::Zero();double yaw=0.;
+    {
+      std::lock_guard<std::mutex> f(flight_mutex_);
+      in.known=flight_.have_body&&flight_.dynamics_ready;in.active=flight_.active;
+      in.held=!goal_flown_.load()||flight_.external_hold||(rf_hold_seen_.load()&&agl_recovery_rf_hold_.load());
+      in.at_rest=flight_.velocity.norm()<=arrival_speed_;body=flight_.body;yaw=flight_.measured_yaw;
+    }
+    {
+      std::lock_guard<std::mutex> m(map_mutex_);
+      in.known=in.known&&ready();
+      in.blocked=in.known&&map_->bodyCollisionState(body)!=ObservedMap::FREE;
+    }
+    std::unique_lock<std::mutex> goal(goal_mutex_,std::try_to_lock);   // a goal is being planned: the next tick
+    in.due=goal.owns_lock()&&(rim_attempt_.isZero()||now<rim_attempt_||(now-rim_attempt_).toSec()>=rim_period_);
+    StuckOutput out;std::string last;
+    {std::lock_guard<std::mutex> w(stuck_mutex_);out=stuck_watch_.step(in);last=stuck_watch_.lastReason();}
+    if(out.attempt)rim_attempt_=now;
+    if(goal.owns_lock())goal.unlock();
+    if(out.begin||out.end) {
+      std::ostringstream s;s<<std::setprecision(6)<<"body="<<body.transpose();
+      double depth=0.;
+      if(out.begin){std::lock_guard<std::mutex> m(map_mutex_);depth=PlanRimEscape(*map_,body,map_->center().z(),rim_max_depth_,rim_max_length_,rim_beyond_).depth;}
+      if(out.begin)s<<";depth="<<depth<<";attempts="<<out.attempts<<";last_reason="<<last;
+      else s<<";duration="<<out.duration;
+      event(out.begin?"stuck":"stuck_end",s.str());
+      std_msgs::Bool said;said.data=out.begin;stuck_pub_.publish(said);
+    }
+    if(!out.attempt)return;
+    geometry_msgs::PoseStamped away;away.header.frame_id=frame_;away.header.stamp=now;
+    away.pose.position=point(body);away.pose.orientation=quaternion(yaw);
+    acceptGoal(away,true,true,true,true);
+  }
   void recoveryAudit(const std_msgs::StringConstPtr& msg) {
     if(!agl_recovery_enabled_ || agl_recovery_rf_hold_.load() ||
        msg->data.find("\"event\":\"published_waypoint\"")==std::string::npos ||
@@ -874,7 +922,11 @@ class AerialNavigation {
     // The RF arrival hold stops a recovery ascent. Its flag starts true and is cleared by the first message; a
     // below-band climb must not wait for ever where nobody publishes it, so there only a received hold counts.
     const auto rf_blocks=[&]{return agl_recovery_rf_hold_.load()&&(!below_band||rf_hold_seen_.load());};
-    const auto climb_refused=[&](const std::string& why){if(below_band)event(rim?"rim_escape_refused":"below_band_climb_refused",why);};
+    const auto climb_refused=[&](const std::string& why){
+      if(!below_band)return;
+      event(rim?"rim_escape_refused":"below_band_climb_refused",why);
+      if(rim&&escape_by_time_){std::lock_guard<std::mutex> w(stuck_mutex_);stuck_watch_.refused(why);}
+    };
     {
       std::lock_guard<std::mutex> f(flight_mutex_);
       if(!flight_.have_body||flight_.external_hold)return;
@@ -1066,6 +1118,7 @@ class AerialNavigation {
       }
       flight_.trajectory=traj;flight_.surface=surface;flight_.current_height=current_height;flight_.start=ros::Time::now();flight_.duration=duration;flight_.yaw_start=yaw;flight_.yaw_delta=yaw_delta;flight_.active=true;flight_.agl_recovery=agl_recovery;flight_.below_band=below_band;flight_.recovery_deficit=agl_recovery?recovery_deficit:-1.;flight_.rim_depth=rim?rim_max_depth_:-1.;flight_.state="FLYING";flight_.reason=rim?"validated_rim_escape":below_band?"validated_below_band_climb":agl_recovery?"validated_min_agl_recovery":"validated_fuel_trajectory";flight_.arrival=ros::Time();
       flight_.yaw_rate0=0;flight_.yaw_acc0=0;
+      if(!agl_recovery)goal_flown_.store(true);
       // Announce the goal before the 50 Hz command timer can publish its
       // first trajectory sample, so tracker timing can be matched by ID.
       event("trajectory_activated","first_setpoint_pending",id);

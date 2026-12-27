@@ -529,6 +529,36 @@ TEST(CoopCbbaAgent, FreeLocalEndsWithTheRoundAndNotInItsOwnRound)
     EXPECT_TRUE(synth::check(F.L.ag).ok);
 }
 
+// SKID_AERIAL_ESCAPE_BY_TIME: a robot that is stuck gives back what it holds in one round and bids on nothing until it is free
+TEST(CoopCbbaAgent, AStuckRobotHoldsNothingAndTheOthersTakeItsRegions)
+{
+    FreeWorld F(false);
+    auto& stuck = *F.L.ag[1];
+    ASSERT_FALSE(stuck.bundle().empty());
+    const auto held = *stuck.keyCentre(stuck.bundle()[0]);
+    stuck.sitOut(true);
+    EXPECT_FALSE(stuck.bundle().empty());   // dropped by a round, so that everybody hears of it
+    stuck.trigger(10.0, "stuck");
+    double t = 10;
+    for (; t < 30; t += 0.05) {
+        F.L.step(t);
+        ASSERT_TRUE(stuck.bundle().empty()) << t;
+        ASSERT_FALSE(stuck.target(t).has_value()) << t;
+    }
+    bool taken = false;
+    for (const auto& k : F.L.ag[0]->bundle()) taken = taken || (*F.L.ag[0]->keyCentre(k) - held).norm() < 1e-3;
+    EXPECT_TRUE(taken);
+    ASSERT_TRUE(F.L.ag[0]->target(t).has_value());
+    F.L.ag[0]->trigger(t, "free_stall");   // a teammate's round: still no bid
+    for (; t < 45; t += 0.05) { F.L.step(t); ASSERT_TRUE(stuck.bundle().empty()) << t; }
+    stuck.sitOut(false);                    // free: not in the round that runs, but in the next
+    for (; t < 60; t += 0.05) { F.L.step(t); ASSERT_TRUE(stuck.bundle().empty()) << t; }
+    stuck.trigger(t, "free_stall");
+    for (; t < 75; t += 0.05) F.L.step(t);
+    EXPECT_FALSE(stuck.bundle().empty());
+    EXPECT_TRUE(synth::check(F.L.ag).ok);
+}
+
 TEST(CoopCbbaAgent, FreeLocalNotAppliedWhileTravellingOrWithTheSwitchOff)
 {
     FreeWorld A(true);  // not in free exploration (freeAt never set): as before

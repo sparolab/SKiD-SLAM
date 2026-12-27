@@ -32,6 +32,10 @@
            depth (m), or without such a way (rim_escape.h). At most once per period; every attempt is logged. -->
       <param name="rim_escape_enabled" type="bool" value="$(eval optenv('SKID_AERIAL_RIM_ESCAPE', 'off') == 'on')"/>
       <param name="rim_escape_maximum_depth" type="double" value="$(optenv SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH 0.15)"/>
+      <!-- SKID_AERIAL_ESCAPE_BY_TIME=on|off (default off: no parameter is set; needs SKID_AERIAL_RIM_ESCAPE=on): the same way out
+           is also asked for once per second while the drone rests with a blocked voxel in its body volume, not only after a
+           refused goal, and not before its first goal has been flown. Refused for 10 s, it says that it is stuck (stuck_watch.h; events stuck, stuck_end) and takes no region. -->
+      <param if="$(eval optenv('SKID_AERIAL_ESCAPE_BY_TIME', 'off') == 'on')" name="escape_by_time_enabled" type="bool" value="true"/>
       <!-- SKID_AERIAL_INFLIGHT_HEIGHT=on|off (default off = as before: swept-body occupancy only): the recheck of
            the flown trajectory against each new scan also applies the height band; a flight it stops is followed,
            for 10 s, by the same below-band climb from where the body comes to rest. -->

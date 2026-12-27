@@ -3,11 +3,14 @@
 #include <skid_aerial_navigation/ground_following.h>
 #include <skid_aerial_navigation/agl_recovery.h>
 #include <skid_aerial_navigation/rim_escape.h>
+#include <skid_aerial_navigation/stuck_watch.h>
 #include <skid_aerial_navigation/direct_edge_batch.h>
 #include <skid_aerial_navigation/mid360_mount.h>
 #include <skid_aerial_navigation/pending_scans.h>
 #include <poly_traj/polynomial_traj.h>
 #include <cmath>
+#include <fstream>
+#include <sstream>
 #include <Eigen/Geometry>
 #include <skid_aerial_navigation/derivative_estimator.h>
 using skid_aerial::Vec;
@@ -154,6 +157,41 @@ TEST(AerialRimEscape, RefusesDeepVoxelTrapAndNewContact) {
   EXPECT_FALSE(skid_aerial::RimEscapeStep(other,body,body-Vec(.2,0,0),.3,.005));
   ObservedMap unseen{skid_aerial::MapConfig()};                                // nothing observed: no way out
   EXPECT_FALSE(skid_aerial::PlanRimEscape(unseen,body,2.,.15,.8,.1).offered);
+}
+
+// SKID_AERIAL_ESCAPE_BY_TIME at places of recorded flights (data/blocked_hover_cases.txt): where the escape has a way it is offered at the first
+// attempt; where the blocked voxel is too deep it is refused every time, and after 10 s the drone is stuck.
+TEST(AerialEscapeByTime, PlacesOfRecordedFlights) {
+  std::ifstream file(AERIAL_TEST_DATA "/blocked_hover_cases.txt"); std::string line; int ways=0,deep=0;
+  while(std::getline(file,line)) {
+    if(line.empty()||line[0]=='#')continue;
+    std::istringstream in(line); std::string name,wanted; double radius,x,y; Vec body;
+    ASSERT_TRUE(in>>name>>radius>>wanted>>body.x()>>body.y()>>body.z());
+    skid_aerial::MapConfig cfg; cfg.min_agl=.8; cfg.max_agl=5.; cfg.body_radius=radius;
+    const Vec shift(std::floor(body.x()/cfg.resolution)*cfg.resolution,std::floor(body.y()/cfg.resolution)*cfg.resolution,0.);   // whole voxels
+    std::vector<Vec> blocked;
+    while(in>>x>>y)for(int k=-1;k<=1;++k)
+      blocked.push_back(Vec(x,y,(std::floor(body.z()/cfg.resolution)+k+.5)*cfg.resolution)-shift);
+    body-=shift;
+    ObservedMap map(cfg); const Vec sensor=body+Vec(0,0,.12);
+    map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),10.);
+    map.replaceSharedTerrain({},blocked,10.);
+    ASSERT_NE(map.bodyCollisionState(body),ObservedMap::FREE)<<name;
+    skid_aerial::StuckWatch watch; double last=-1e9; int refused=0; bool offered=false,begun=false;
+    for(double t=0;t<15.&&!offered;t+=.1) {
+      skid_aerial::StuckInput now; now.now=t; now.known=now.blocked=now.at_rest=true; now.due=t-last>=1.-1e-9;
+      const auto out=watch.step(now); begun|=out.begin;
+      if(!out.attempt)continue;
+      last=t; const auto plan=skid_aerial::PlanRimEscape(map,body,body.z(),.15,.8,.1);
+      if(plan.offered) {
+        offered=true; EXPECT_LT(t,1.)<<name; EXPECT_EQ(map.bodyState(plan.target,body.z()),ObservedMap::FREE)<<name;
+        for(int i=0;i<=80;++i)EXPECT_TRUE(skid_aerial::RimEscapeStep(map,body,body+(plan.target-body)*(i/80.),.15,1e-9))<<name;
+      } else {++refused; EXPECT_STREQ(plan.why,"blocked_voxel_too_deep_in_body")<<name; EXPECT_GT(plan.depth,.15)<<name; watch.refused(plan.why);}
+    }
+    if(wanted=="way") {++ways; EXPECT_TRUE(offered)<<name; EXPECT_FALSE(begun)<<name;}
+    else {++deep; EXPECT_FALSE(offered)<<name; EXPECT_TRUE(begun)<<name; EXPECT_GE(refused,14)<<name;}
+  }
+  EXPECT_EQ(ways,2); EXPECT_EQ(deep,5);
 }
 
 TEST(AerialMinimumAglRecovery, MeasuredFreeVerticalAscentOnly) {

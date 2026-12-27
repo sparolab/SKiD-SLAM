@@ -330,6 +330,11 @@
 #                            SKID_AERIAL_BELOW_BAND_MAX_DEFICIT, default 0.6 m) starts a checked vertical climb to
 #                            ground + min_agl + 0.25 m, at most once per 3 s (default off = as before: every start
 #                            refused for as long as the body stays there)
+# SKID_AERIAL_ESCAPE_BY_TIME=on|off  (default off; needs SKID_AERIAL_RIM_ESCAPE=on) the drone's way out of a blocked hover is
+#                            also asked for once per second while it rests there, not only after a refused goal. Refused for
+#                            10 s, it says that it is stuck: it gives its region back and bids on nothing until its body volume
+#                            has been free for 1 s. The end of the run names every such time
+# SKID_AERIAL_COMMAND_LOG=on|off  (default off) log only: every set-point and command of the drone, 50 Hz each
 # SKID_AERIAL_INFLIGHT_HEIGHT=on|off  drone flight backend: a flown trajectory is also rechecked against the height
 #                            band at each scan (default off = as before: observed swept-body occupancy only); a
 #                            flight stopped by it is followed by the same below-band climb for 10 s
@@ -1219,6 +1224,15 @@ case "${SKID_ART_LIVE_OBSTACLES:=off}" in
   on|off) export SKID_ART_LIVE_OBSTACLES ;;
   *) echo 'SKID_ART_LIVE_OBSTACLES must be on or off.' >&2; exit 2 ;;
 esac
+case "${SKID_AERIAL_ESCAPE_BY_TIME:=off}" in
+  on) [ "${SKID_AERIAL_RIM_ESCAPE:-off}" = on ] || { echo 'SKID_AERIAL_ESCAPE_BY_TIME=on needs SKID_AERIAL_RIM_ESCAPE=on.' >&2; exit 2; }; export SKID_AERIAL_ESCAPE_BY_TIME ;;
+  off) export SKID_AERIAL_ESCAPE_BY_TIME ;;
+  *) echo 'SKID_AERIAL_ESCAPE_BY_TIME must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_AERIAL_COMMAND_LOG:=off}" in
+  on|off) export SKID_AERIAL_COMMAND_LOG ;;
+  *) echo 'SKID_AERIAL_COMMAND_LOG must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_COOP_ASK_MISSING:=off}" in
   on|off) export SKID_COOP_ASK_MISSING ;;
   *) echo 'SKID_COOP_ASK_MISSING must be on or off.' >&2; exit 2 ;;
@@ -1363,6 +1377,7 @@ cleanup() {
   # Scan health of the merge (scans asked / with points / unavailable, guided checks with points); a report only,
   # loud when every scan came back empty. Also in $RUN/scan_health.txt.
   python3 "$HERE/scan_health.py" "$RUN" 2>&1 | tee "$RUN/scan_health.txt" || true
+  python3 "$HERE/stuck_times.py" "$RUN" 2>&1 | tee "$RUN/stuck_times.txt" || true
   gzip -1 "$RUN"/cpp_controller.jsonl "$RUN"/cpp_controller_robot?.jsonl "$RUN"/robot?_viewpoint.jsonl 2>/dev/null || true
   # tbai's child logs (controller, MPC; tbai_supervisor.py writes them to /tmp/skid_tbai/<port>_<robot>, which
   # the next run on this port overwrites) go with the run, so a fall keeps its cause. Logging only.
