@@ -7,7 +7,7 @@ while [ "${1:-}" = --require ]; do strict+=("$2"); shift 2; done
 R=${1:-$(cat "$(ls -t "${SKID_OUTPUTS:-/skidpp_outputs}"/LAST_RUN* 2>/dev/null | grep -v HERCULES | head -1)" 2>/dev/null)}
 [ -s "$R/runtime_env.txt" ] && [ -s "$R/scene_profile_env.txt" ] || { echo "check_start.sh: no run folder '$R' (yet). Usage: check_start.sh [--require NAME=VALUE] [run folder]" >&2; exit 2; }
 R=$(readlink -f "$R"); [ -s "$R/exit_reason.txt" ] && { echo "check_start.sh: the run $R is over: $(head -1 "$R/exit_reason.txt")" >&2; exit 2; }
-source /opt/ros/noetic/setup.bash; export ROS_IP=127.0.0.1 ROS_MASTER_URI=$(sed -n 's/^ROS_MASTER_URI=//p' "$R/runtime_env.txt")
+source "${SKID_ROS_SETUP:-/opt/ros/noetic/setup.bash}"; export ROS_IP=127.0.0.1 ROS_MASTER_URI=$(sed -n 's/^ROS_MASTER_URI=//p' "$R/runtime_env.txt")
 bad=0; L=$(timeout 20 rosparam list) && N=$(timeout 20 rosnode list) || { echo "check_start.sh: no ROS master at $ROS_MASTER_URI" >&2; exit 2; }
 scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); case "$scene" in campus|mine|indoor|tunnel) P=$scene ;; *) echo "check_start.sh: no list for the scene '$scene'" >&2; exit 2 ;; esac
 W=$(cat "$here/start_check/common.env" "$here/start_check/$P.env" | grep '^SKID'); for x in "${strict[@]}"; do W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
@@ -16,6 +16,7 @@ echo "run $R, compared with scripts/start_check/common.env and $P.env"
 opt(){ grep "^$1=" <<< "$W" | tail -1 | cut -d= -f2-; }; tf(){ [ "$(opt $1)" = on ] && echo true || echo false; }
 is(){ [ "$2" = "$3" ] && echo "ok   $1 = $2" || { echo "FAIL $1 = '$2' (decided '$3')"; bad=1; }; }
 par(){ rosparam get "$1" 2>/dev/null || echo "$2"; }; num(){ python3 -c "print(float('$1'))" 2>/dev/null || echo "$1"; }
+flat(){ python3 -c "import sys,yaml; print(yaml.safe_load(sys.stdin))"; }   # a list on one line
 run(){ grep -qx "$1" <<< "$N" || { echo "FAIL $1 is not running"; bad=1; }; }
 for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run $G; run /robot$r/skid_merge; run /robot$r/skid_intra
   is "robot$r IMU model at work (written by the plugin with its first sample)" "$(par /robot$r/lio_imu_model_in_use velocities)" "$(opt SKID_IMU_MODEL)"
@@ -25,6 +26,8 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run 
   is "robot$r planner route_recheck" "$(par $G/PlanningParams/route_recheck false)" "$(tf SKID_ROUTE_RECHECK)"
   is "robot$r coop_keep_homing" "$(par $G/PlanningParams/coop_keep_homing false)" "$(tf SKID_COOP_KEEP_HOMING)"
   is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$([ "$(used SKID_R${r}_NAV)" = art ] && echo true || tf SKID_SCENE_FENCE)"   # with ART always on: it reports impassable ground the same way
+  # The fence itself: its node runs only with SKID_SCENE_FENCE=on and holds the polygon of the scene's file (the planner's switch above says nothing for an ART robot).
+  F=/robot$r/scene_fence; is "robot$r fence given to its planner" "$(grep -qx "$F" <<< "$N" && echo "$(par $F/keep_in none | flat) by its node" || echo none)" "$([ "$(opt SKID_SCENE_FENCE)" = on ] && echo "$(python3 -c "import yaml; print(yaml.safe_load(open('$here/../envs/gazebo/$P/ros1/config/scene_fence.yaml'))['keep_in'])" 2>/dev/null) by its node" || echo none)"
   p=$(grep -m1 '"region_fence_points"' "$R/coop_cbba_robot$r.jsonl" | grep -oE '"region_fence_points": *[0-9]+' | grep -oE '[0-9]+$'); q=0; [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && q=$(par $C/fence_area '[]' | python3 -c "import sys,yaml; print(len(yaml.safe_load(sys.stdin)))"); [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && [ "$q" = 0 ] && q=missing
   is "robot$r corners of the auction's fence (its own log)" "${p:-0}" "$q"
   f=$(par /robot$r/fastlio/lio_odom_adapter/force_log ''); is "robot$r force log" "$([ -s "$f" ] && echo on || echo off)" "$(opt SKID_LIO_FORCE_LOG)"; done
