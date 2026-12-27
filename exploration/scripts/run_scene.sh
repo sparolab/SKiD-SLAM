@@ -19,6 +19,8 @@
 #             Scout/OS1 as robot4; campus). The fleet file gives the team size (SKID_ROBOT_COUNT) and each robot's type
 # SKID_AFFINITY selected from platforms: heterogeneous=inlier, all Scout=solid
 # T           task time limit passed to the controller, s (default 180)
+# SKID_BATTERY=on|off  (default off) the Scout's battery model (skid_energy): return to the start at a low charge. Its values
+#             are provisional and it reads the simulator's state
 # STOP        optional automatic stop this many simulated seconds after the start of the run (default: disabled). The run
 #             starts when every robot is in the simulator and the ANYmal stands (/skid_exploration/start_s)
 # DLIM        task distance limit, m (scene profile, else 150)
@@ -1006,6 +1008,10 @@ esac
 case "${SKID_ANYMAL_START_LOOK_AROUND:=off}" in
   on|off) export SKID_ANYMAL_START_LOOK_AROUND ;;
   *) echo 'SKID_ANYMAL_START_LOOK_AROUND must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_BATTERY:=off}" in
+  on|off) export SKID_BATTERY ;;
+  *) echo 'SKID_BATTERY must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_COOP_TARGET_LOCAL:=off}" in
   on|off) export SKID_COOP_TARGET_LOCAL ;;

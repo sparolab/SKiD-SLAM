@@ -699,8 +699,10 @@
     <arg name="robot_namespace" value="$(arg robot)"/>
     <arg name="robot_id" value="$(arg robot)"/>
     <arg name="model_name" value="$(arg robot)"/>
-    <!-- The battery model is the Scout wheel model; a Go1 runs without it. -->
-    <arg name="enable_energy" value="$(eval arg('platform') == 'scout')"/>
+    <!-- SKID_BATTERY=on (default off): the Scout's battery model (provisional values, reads the simulator's state): it sends
+         the Scout back to its start when the charge is low and stops it when the model ends. The arbiters, the mux and the
+         gate run either way. -->
+    <arg name="enable_energy" value="$(eval arg('platform') == 'scout' and optenv('SKID_BATTERY', 'off') == 'on')"/>
     <!-- rssi_gradient_exploration publishes the nominal waypoint it selected. -->
     <arg name="nominal_waypoint_topic" value="$(arg nominal_waypoint_topic)"/>
     <!-- The hold keeps a TARE goal while the forward Avia re-observes; a GBPlanner look-ahead point must move on. -->
