@@ -148,6 +148,8 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_MEET_DIRECT_RETRY_S` | `0` | env | retry the meeting registration of an unjoined pair after this long, s (0 = off) |
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `off`, `off` | env | drone: climb back into the height band; recheck the band in flight |
+| `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH` | `off`, `0.15` | env | drone: a short flight away from an occupied or unseen voxel at the rim of the hovering body, which would refuse every start; not offered when the voxel is deeper in the body than this (m) |
+| `SKID_AERIAL_RETREAT_OWN_WAY` | `off` | env | drone: a return point that is not flyable any more is replaced by the nearest flyable point of its own flown way |
 | `SKID_SIM_RTF_MAX` | `0.2` | env | cap of the simulation speed, x real time (0 = none) |
 | `SKID_SLOT` | `43` | env | port slot, to run beside another run (Gazebo port 14612 + 10 x slot) |
 | `SKID_GAZEBO_SEED` | `103` | env or `seed:=` | Gazebo seed |

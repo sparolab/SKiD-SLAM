@@ -593,6 +593,26 @@ ObservedMap::State ObservedMap::bodyCollisionState(const Vec& p,double extra_cle
   }
   return unknown?UNKNOWN:FREE;
 }
+bool ObservedMap::voxelOccupied(const Key& k) const {
+  if(sharedOccupied(k))return true;
+  const auto* it=voxels_.find(k);
+  return it&&it->odds>=.7f;
+}
+std::vector<Key> ObservedMap::blockedBodyVoxels(const Vec& p) const {
+  std::vector<Key> out;
+  if(!p.allFinite())return out;
+  const Vec extent(cfg_.body_radius,cfg_.body_radius,cfg_.body_half_height);
+  const Key low=key(p-extent), high=key(p+extent);
+  for(int x=low.x;x<=high.x;++x)for(int y=low.y;y<=high.y;++y)for(int z=low.z;z<=high.z;++z) {
+    const double dx=std::max({x*cfg_.resolution-p.x(),p.x()-(x+1)*cfg_.resolution,0.});
+    const double dy=std::max({y*cfg_.resolution-p.y(),p.y()-(y+1)*cfg_.resolution,0.});
+    if(dx*dx+dy*dy>cfg_.body_radius*cfg_.body_radius)continue;
+    const Key k{x,y,z};
+    const auto* it=voxels_.find(k);
+    if(voxelOccupied(k)||!it||it->odds>-.2f)out.push_back(k);
+  }
+  return out;
+}
 std::string ObservedMap::bodyCollisionDiagnostic(const Vec& p) const {
   if (!p.allFinite()) return "nonfinite_body";
   const Key low=key(p-Vec(cfg_.body_radius,cfg_.body_radius,cfg_.body_half_height));

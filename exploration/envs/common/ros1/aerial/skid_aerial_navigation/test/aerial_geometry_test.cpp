@@ -2,6 +2,7 @@
 #include <skid_aerial_navigation/observed_map.h>
 #include <skid_aerial_navigation/ground_following.h>
 #include <skid_aerial_navigation/agl_recovery.h>
+#include <skid_aerial_navigation/rim_escape.h>
 #include <skid_aerial_navigation/direct_edge_batch.h>
 #include <skid_aerial_navigation/mid360_mount.h>
 #include <skid_aerial_navigation/pending_scans.h>
@@ -103,6 +104,56 @@ TEST(AerialObservedMap, OptionalPlanningClearanceBlocksNearbyObstacleWithoutChan
   ObservedMap unknown(cfg);
   EXPECT_EQ(unknown.bodyCollisionState(body,.15),ObservedMap::UNKNOWN);
   EXPECT_FALSE(unknown.segmentCollisionFree(body,body,.15));
+}
+
+namespace {
+ObservedMap rimMap(const Vec& body) {
+  skid_aerial::MapConfig cfg; cfg.min_agl=.8; cfg.max_agl=5.;
+  ObservedMap map(cfg); const Vec sensor=body+Vec(0,0,.12);
+  map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),10.);
+  return map;
+}
+}
+
+TEST(AerialRimEscape, LeavesOneOccupiedVoxelWithoutComingNearer) {
+  const Vec body(0,0,2); ObservedMap map=rimMap(body);
+  EXPECT_FALSE(skid_aerial::PlanRimEscape(map,body,2.,.15,.8,.1).offered);   // free body: nothing to escape from
+  map.replaceSharedTerrain({}, {Vec(.5,.1,2.)}, 10.);                          // voxel from x=0.4: 0.15 m deep
+  ASSERT_EQ(map.bodyCollisionState(body),ObservedMap::OCCUPIED);
+  const auto plan=skid_aerial::PlanRimEscape(map,body,2.,.151,.8,.1);
+  ASSERT_TRUE(plan.offered)<<plan.why;
+  EXPECT_EQ(plan.occupied,1); EXPECT_NEAR(plan.depth,.15,1e-6);
+  EXPECT_LE(plan.length,.5);
+  EXPECT_EQ(map.bodyState(plan.target,2.),ObservedMap::FREE);
+  double last=0.;
+  for(int i=0;i<=50;++i){
+    const Vec p=body+(plan.target-body)*(i/50.);
+    const double d=std::hypot(std::max(.4-p.x(),0.),std::max({-p.y(),p.y()-.2,0.}));
+    EXPECT_GE(d+1e-9,last); last=d;
+    EXPECT_TRUE(skid_aerial::RimEscapeStep(map,body,p,.151,1e-9));
+  }
+  // toward the voxel, by any amount over the tolerance, is refused
+  EXPECT_FALSE(skid_aerial::RimEscapeStep(map,body,body+Vec(.02,0,0),.3,.005));
+}
+
+TEST(AerialRimEscape, RefusesDeepVoxelTrapAndNewContact) {
+  const Vec body(0,0,2);
+  ObservedMap deep=rimMap(body);
+  deep.replaceSharedTerrain({}, {Vec(.3,.1,2.)}, 10.);                         // from x=0.2: 0.35 m deep
+  EXPECT_STREQ(skid_aerial::PlanRimEscape(deep,body,2.,.15,.8,.1).why,"blocked_voxel_too_deep_in_body");
+  ObservedMap trap=rimMap(body);                                               // closed in on four sides and above
+  trap.replaceSharedTerrain({}, {Vec(.5,.1,2.),Vec(-.5,.1,2.),Vec(.1,.5,2.),Vec(.1,-.5,2.),Vec(.1,.1,2.25)}, 10.);
+  const auto closed=skid_aerial::PlanRimEscape(trap,body,2.,.3,.8,.1);
+  EXPECT_FALSE(closed.offered);
+  ObservedMap other=rimMap(body);                                              // a second object 0.7 m behind: never touched
+  std::vector<Vec> wall; for(double y=-1.5;y<=1.5;y+=.1)for(double z=1.5;z<=2.5;z+=.1)wall.push_back(Vec(-.7,y,z));
+  wall.push_back(Vec(.5,.1,2.)); other.replaceSharedTerrain({}, wall, 10.);
+  const auto between=skid_aerial::PlanRimEscape(other,body,2.,.151,.8,.1);
+  if(between.offered)for(int i=0;i<=50;++i)
+    EXPECT_GE((body+(between.target-body)*(i/50.)).x(),-.6+other.config().body_radius-1e-6);
+  EXPECT_FALSE(skid_aerial::RimEscapeStep(other,body,body-Vec(.2,0,0),.3,.005));
+  ObservedMap unseen{skid_aerial::MapConfig()};                                // nothing observed: no way out
+  EXPECT_FALSE(skid_aerial::PlanRimEscape(unseen,body,2.,.15,.8,.1).offered);
 }
 
 TEST(AerialMinimumAglRecovery, MeasuredFreeVerticalAscentOnly) {

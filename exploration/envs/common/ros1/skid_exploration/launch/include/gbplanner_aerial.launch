@@ -201,6 +201,9 @@
     <param name="log_dir" value="$(arg log_dir)"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>
     <param if="$(arg goal_height_floor)" name="goal_height_floor" value="true"/>
+    <!-- SKID_AERIAL_RETREAT_OWN_WAY=on|off (default off = as before): when the arrival point is not flyable any more, the
+         return goes to the nearest flyable point of the own flown way (retreat_own_way.py) -->
+    <param name="retreat_own_way" type="bool" value="$(eval optenv('SKID_AERIAL_RETREAT_OWN_WAY', 'off') == 'on')"/>
     <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
     <param name="flight_mode" value="$(arg flight_mode)"/>
   </node>

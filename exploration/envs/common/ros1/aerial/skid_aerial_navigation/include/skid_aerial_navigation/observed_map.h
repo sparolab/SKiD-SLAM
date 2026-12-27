@@ -180,6 +180,9 @@ class ObservedMap {
   State bodyState(const Vec& body, double current_height = std::numeric_limits<double>::quiet_NaN()) const;
   // Execution rechecks the observed swept volume without imposing a new height reference.
   State bodyCollisionState(const Vec& body) const;
+  // The voxels that keep bodyCollisionState(body) from being FREE at zero extra clearance.
+  std::vector<Key> blockedBodyVoxels(const Vec& body) const;
+  bool voxelOccupied(const Key& k) const;
   // Additional planning clearance; the ordinary measured-body check is unchanged.
   State bodyCollisionState(const Vec& body, double extra_clearance) const;
   // Diagnostic only: report which measured source blocks the clearance body.

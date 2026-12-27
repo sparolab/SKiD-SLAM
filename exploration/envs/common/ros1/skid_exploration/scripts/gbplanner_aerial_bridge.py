@@ -70,6 +70,7 @@ import threading
 # relay too (no class): import the helper from this file's own (source) directory, as art_nav_adapter.py does.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from coop_assign_restart import CoopAssignRestart  # noqa: E402
+from retreat_own_way import OwnWay  # noqa: E402
 import rospy
 from geometry_msgs.msg import Point, PointStamped
 from skid_aerial_navigation.msg import AerialStatus
@@ -255,6 +256,9 @@ class AerialBridge:
         self.retreat = None         # (x, y, z, receipt time) of /<robot>/rf_arrival_retreat
         self.retreating = False
         self.retreat_refused = None
+        # SKID_AERIAL_RETREAT_OWN_WAY (default off): a return point that is not flyable is replaced by the nearest
+        # flyable point of the body's own flown way (retreat_own_way.py)
+        self.own_way = OwnWay() if bool(gp('~retreat_own_way', False)) else None
         # the merge server's verification drive (SKID_MERGE_VERIFY=on with the Commerge++ server): None = not followed
         self.verification = None
         if bool(gp('~merge_verification', False)):
@@ -338,6 +342,8 @@ class AerialBridge:
         stamp = msg.header.stamp
         with self.lock:
             self.pose, self.pose_stamp = (p.x, p.y, p.z, yaw_of(q)), stamp
+            if self.own_way is not None:
+                self.own_way.add(self.pose)
             if self.first_odom is None:
                 self.first_odom = stamp
             relay = self.last_relay is None or stamp < self.last_relay or \
@@ -1081,6 +1087,15 @@ class AerialBridge:
             self.publish_goal(now, self.goal)
             return
         choice, why = self.flyable([tuple(target), (target[0], target[1], pose[2])])
+        own = False
+        if choice is None and self.own_way is not None and why.startswith('states='):
+            with self.lock:
+                nearer = self.own_way.towards(target, pose)
+            if nearer:
+                choice, why_own = self.flyable(nearer)
+                own, why = choice is not None, why if choice is not None else why + ';own_way ' + why_own
+            else:
+                why += ';own_way no_nearer_point'
         if choice is None:
             if self.retreat_refused != why:
                 self.retreat_refused = why
@@ -1096,7 +1111,8 @@ class AerialBridge:
         self.goal_seq += 1
         self.goal_is_end, self.goal_path_seq = False, -1
         self.event('rf_arrival_retreat_goal', goal_seq=self.goal_seq, wp=[round(v, 3) for v in goal],
-                   pose=[round(v, 3) for v in pose], height_moved=bool(moved), at_present_height=rank == 1)
+                   pose=[round(v, 3) for v in pose], height_moved=bool(moved), at_present_height=not own and rank == 1,
+                   **({'own_way': True, 'to_target_m': round(math.dist(goal, target), 2)} if own else {}))
 
     # ---------------------------------------------------------------- merge verification
     def follow_verification(self, now, pose):
