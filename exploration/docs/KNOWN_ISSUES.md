@@ -18,13 +18,19 @@
 - The registration of an assigned region is a single attempt.
 - A proximity-meeting registration rarely succeeds when the robots are more than about 20 m apart.
   `SKID_MEET_MATE_REGISTER_AT=distance|rssi` (default `closest`) delays the meeting's one request until the pair is
-  close, parts again or a maximum wait has passed. In one staged campus simulation with `distance` the pairs parted
-  before they were within 5 m, so the requests came at parting, 19 to 35 m apart. `rssi` has only its unit tests; with
+  close, parts again or a maximum wait has passed. In one staged campus simulation with `distance` one pair
+  registered at about 5 m; the others parted before that and asked at parting, 14 to 35 m apart. `rssi` has only its unit tests; with
   it `coop_node` reads the simulated link observations (`/sionna_observation/links`), so `skid_coop` depends on
   `skid_rf_sim`.
 - `SKID_MEET_APPROACH` (default off) has not yet brought two robots together in a simulation. In its first staged run every
-  approach ended before the robots moved: the teammate found no way in its map to any proposed point, or did not answer
-  because its own meeting was already open with the third robot (a robot that joins an open meeting is not approached).
+  approach ended before the robots moved: the teammate found no way to any proposed point (it planned without the
+  other's map, see above), or did not answer because its own meeting was already open with the third robot (a
+  robot that joins an open meeting is not approached).
+- From 2026-12-22 to 2026-12-24 the region agreement knew only the last 2 s of each teammate's map: regions that a
+  teammate had mapped were auctioned again (in a campus run the ANYmal won three that were 96 to 100 % mapped by its
+  teammates), and ways through ground that only a teammate had seen were missing. The whole map is kept now, as before.
+  Auctions and explored areas of runs in between are not comparable with later ones. The fix has not been used in a
+  simulation yet.
 - A registration between two robots that are already joined is given to PCM only when Commerge++'s graph check accepts
   it (`cross_dropped` in `skid_merge/fusion_robot<n>.jsonl` lists the others). Before, a rejected one was used too, and
   two of them that agreed with each other could move a robot's frame by tens of metres. In six logged

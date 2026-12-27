@@ -453,10 +453,10 @@ private:
         std::vector<KnownCell> fresh;
         cellsOf(*m, fresh);
         if (fresh.empty()) return;
-        // team_known is a complete snapshot for this teammate, not an incremental
-        // chunk. Keep the original replacement semantics; only the serial below is
-        // incremental so a post-fusion callback can request a fresh round.
-        mate_cells_[robotOfFrame(m->header.frame_id)] = std::move(fresh);
+        // team_known carries the cells that became known since the teammate's last message (Rrg::coopKnownCallback adds
+        // them up), so this node adds them up too: the regions, the ways and the seen volumes need the whole map.
+        auto& cells = mate_cells_[robotOfFrame(m->header.frame_id)];
+        cells.insert(cells.end(), fresh.begin(), fresh.end());
         ++team_known_serial_;
         if (fusion_round_pending_) {
             std::ostringstream z;
