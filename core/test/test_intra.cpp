@@ -741,6 +741,33 @@ TEST(IntraKiss, SixDofGraphIsLoopCloser)
     EXPECT_TRUE(graph.correction().isApprox(closer.correction(), 1e-9));
 }
 
+// A loop that is added when later keyframes are in the graph already (a slow registration) gives the same path. iSAM2 does a step or two per
+// update, so both get the updates of the keyframes that follow before they are compared, as in a run.
+TEST(IntraKiss, ALateLoopGivesTheSamePath)
+{
+    const Drive d;
+    const solid::backend::LoopClosingParams lc;
+    const std::size_t n = d.odom.size(), query = n / 2;
+    solid::backend::LoopResult loop;
+    loop.query = query, loop.match = 0, loop.accepted = true;
+    loop.T_match_query = d.truth[0].inverse() * d.truth[query];
+    for (const bool level : {false, true}) {
+        skid_slam::intra::LevelPoseGraph at_once(lc, level, 1.0), late(lc, level, 1.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            at_once.addKeyframe(d.odom[i]), late.addKeyframe(d.odom[i]);
+            if (i == query)
+                at_once.addLoop(loop);
+            if (i == query + 5)
+                late.addLoop(loop);
+        }
+        double off = 0;
+        for (std::size_t i = 0; i < n; ++i)
+            off = std::max(off, (at_once.poses()[i].translation() - late.poses()[i].translation()).norm());
+        EXPECT_LT(off, 0.01) << level;
+        EXPECT_GT((late.poses()[query].translation() - d.odom[query].translation()).norm(), 0.1) << level;
+    }
+}
+
 // One step of an otherwise exact odometry turns the robot by 6 deg; loops from after it to before it are exact. With the
 // odometry trusted as measured (0.02 m, 0.02 deg) the plain graph spreads the turn over the whole path; with the Cauchy edge
 // one step near the slip takes it. Which one is open between the last place before the slip that a loop reaches and the

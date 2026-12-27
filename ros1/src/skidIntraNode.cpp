@@ -33,7 +33,8 @@
 //   registration (gicp; SKID_INTRA_REGISTRATION): kiss = the one between robots (loop_check.hpp useKiss), run by kiss_register
 //   (skid_kiss_register beside this node), replaced when it holds more than kiss_max_mb (400),
 //   odom_cauchy (0 = none; SKID_INTRA_ODOM_EDGE=cauchy: 1.0): Cauchy kernel on the odometry edges (level_pose_graph.hpp),
-//   own_thread (false; SKID_INTRA_OWN_THREAD): keyframes are registered in a thread of their own,
+//   own_thread (false; SKID_INTRA_OWN_THREAD): keyframes are registered in a thread of their own; of the keyframes that wait,
+//   only the newest one with candidates is registered,
 //   four_dof (false; SKID_INTRA_4DOF, core/intra/level_pose_graph.hpp: loops correct x, y, z and yaw; roll and pitch
 //   stay the odometry's).
 #include <nav_msgs/Odometry.h>
@@ -191,7 +192,10 @@ private:
 
     // A keyframe on its way to the detector and the pose graph. ~own_thread: in a thread of its own, one after the other, none
     // dropped, so that a slow registration holds up neither the scans nor skid_intra/odometry (which goes on with the last
-    // correction); else at once, as before. detector_, the graph, checker_, odom_poses_, stamps_ and log_ are only used here.
+    // correction); else at once, as before. Only the registration of a keyframe's candidates may be left out: when several
+    // keyframes came during the last registration, all go into the detector and the graph first, and the newest one that has
+    // candidates is registered (event candidate_given_up for the others). So a place whose registration takes longer than a
+    // keyframe's time cannot pile them up. detector_, the graph, checker_, odom_poses_, stamps_ and log_ are only used here.
     struct Waiting
     {
         ros::Time stamp;
@@ -201,11 +205,21 @@ private:
         std::optional<skid_slam::InlierDescriptor> tokens;
     };
 
+    // the candidates of one keyframe
+    struct Places
+    {
+        ros::Time stamp;
+        ros::WallTime came;
+        std::vector<skid_slam::intra::Candidate> cands;
+    };
+
     void take(Waiting&& k)
     {
         k.came = ros::WallTime::now();
         if (!worker_.joinable()) {
-            add(k, 0);
+            const Places p = add(k);
+            if (!p.cands.empty())
+                check(p);
             return;
         }
         {
@@ -222,25 +236,46 @@ private:
             wake_.wait(lock, [this] { return stop_ || !waiting_.empty(); });
             if (stop_)
                 return;
-            const Waiting k = std::move(waiting_.front());
-            waiting_.pop_front();
-            const std::size_t behind = waiting_.size();
+            std::deque<Waiting> batch;
+            batch.swap(waiting_);
             lock.unlock();
-            add(k, behind);
+            Places newest;
+            for (const Waiting& k : batch) {
+                Places p = add(k);
+                if (p.cands.empty())
+                    continue;
+                giveUp(newest, p);
+                newest = std::move(p);
+            }
+            if (!newest.cands.empty())
+                check(newest);
         }
     }
 
-    void add(const Waiting& k, std::size_t behind)
+    void giveUp(const Places& old, const Places& kept)
     {
-        queue_ = behind, came_ = k.came;
-        std::vector<skid_slam::intra::Candidate> cands;
+        const auto path = [this](const skid_slam::intra::Candidate& c) { return path_[c.query_id] - path_[c.match_id]; };
+        for (const auto& c : old.cands) {
+            ++given_up_;
+            if (log_.is_open())
+                log_ << std::setprecision(10) << "{\"event\":\"candidate_given_up\",\"robot\":\"" << robot_ << "\",\"stamp\":"
+                     << old.stamp.toSec() << ",\"query\":" << c.query_id << ",\"match\":" << c.match_id << ",\"path_m\":" << path(c)
+                     << ",\"kept_query\":" << kept.cands[0].query_id << ",\"kept_match\":" << kept.cands[0].match_id
+                     << ",\"kept_path_m\":" << path(kept.cands[0]) << ",\"given_up\":" << given_up_ << "}\n";
+        }
+    }
+
+    Places add(const Waiting& k)
+    {
+        Places p{k.stamp, k.came, {}};
         if (k.tokens)
-            cands = detector_->addKeyframe(k.stamp.toSec(), k.pose, k.points, &*k.tokens);
+            p.cands = detector_->addKeyframe(k.stamp.toSec(), k.pose, k.points, &*k.tokens);
         else if (keyframe_period_ > 0)
-            cands = detector_->addKeyframe(k.stamp.toSec(), k.pose, k.points);
-        else if (!detector_->process(k.stamp.toSec(), k.pose, k.points, cands))
-            return;
-        keyframe(k.stamp, k.pose, cands);
+            p.cands = detector_->addKeyframe(k.stamp.toSec(), k.pose, k.points);
+        else if (!detector_->process(k.stamp.toSec(), k.pose, k.points, p.cands))
+            return p;
+        keyframe(k.stamp, k.pose);
+        return p;
     }
 
     // IntraDetector::isKeyframe against the last keyframe handed over (the detector may be behind); ~keyframe_period_s: by
@@ -338,11 +373,9 @@ private:
         take({c->header.stamp, {}, pose, std::move(pts), std::nullopt});
     }
 
-    // the keyframe just added to the detector: into the loop closer, then its candidates
-    void keyframe(const ros::Time& stamp, const Eigen::Isometry3d& pose,
-                  const std::vector<skid_slam::intra::Candidate>& cands)
+    // the keyframe just added to the detector: into the loop closer
+    void keyframe(const ros::Time& stamp, const Eigen::Isometry3d& pose)
     {
-        const ros::WallTime t0 = ros::WallTime::now();
         const std::size_t id = detector_->size() - 1;
         solid::backend::LoopCloser::Cloud scan;
         scan.reserve(detector_->lastPoints().size());
@@ -356,14 +389,35 @@ private:
         else
             closer_->add_keyframe(id, pose, scan);
         checker_->addKeyframe(scan);
+        path_.push_back(path_.empty() ? 0.0 : path_.back() + (pose.translation() - odom_poses_.back().translation()).norm());
         odom_poses_.push_back(pose);
         stamps_.push_back(stamp);
+        setCorrection();
+    }
+
+    void setCorrection()
+    {
+        const Eigen::Isometry3d c = level_ ? level_->correction() : closer_->correction();
+        const std::lock_guard<std::mutex> lock(mutex_);
+        correction_ = c;
+    }
+
+    // register the candidates of a keyframe that is in the graph, the newest one or an earlier one
+    void check(const Places& places)
+    {
+        const ros::WallTime t0 = ros::WallTime::now();
+        const ros::Time& stamp = places.stamp;
+        std::size_t behind = 0;
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            behind = waiting_.size();
+        }
         bool closed = false;
-        for (const auto& l : cands) {
+        for (const auto& l : places.cands) {
             // the odometry radius, then LoopCloser::try_loop; with ~odom_consistency its two checks around the GICP
             const skid_slam::intra::CheckedLoop checked = level_ ? checker_->tryLoop(*level_, l)
                                                                        : checker_->tryLoop(*closer_, l);
-            const double ms = (ros::WallTime::now() - t0).toSec() * 1e3;  // since the keyframe came
+            const double ms = (ros::WallTime::now() - t0).toSec() * 1e3;
             if (kiss_ && checker_->kiss()->unanswered() > unanswered_) {
                 unanswered_ = checker_->kiss()->unanswered();
                 ROS_WARN("[skid_intra %s] no answer from skid_kiss_register, %d so far: this place was not checked", robot_.c_str(),
@@ -379,7 +433,8 @@ private:
                      << l.match_id << ",\"match_stamp\":" << stamps_[l.match_id].toSec() << ",\"score\":" << l.score
                      << ",\"yaw_rad\":" << l.yaw_rad << ",\"within_radius\":" << (near ? "true" : "false")
                      << ",\"registration\":\"" << (kiss_ ? "kiss" : "gicp") << "\",\"ms\":" << ms
-                     << ",\"since_came_ms\":" << (ros::WallTime::now() - came_).toSec() * 1e3 << ",\"waiting\":" << queue_
+                     << ",\"since_came_ms\":" << (ros::WallTime::now() - places.came).toSec() * 1e3 << ",\"waiting\":" << behind
+                     << ",\"given_up\":" << given_up_
                      << ",\"child_mb\":" << (kiss_ ? checker_->kiss()->largestMb() : 0.0)
                      << ",\"child_replaced\":" << (kiss_ ? checker_->kiss()->replaced() : 0)
                      << ",\"unanswered\":" << (kiss_ ? checker_->kiss()->unanswered() : 0)
@@ -419,16 +474,13 @@ private:
                 ROS_INFO("[skid_intra %s] loop %zu -> %zu score %.2f fitness %.3f", robot_.c_str(), l.query_id,
                          l.match_id, l.score, r.fitness);
         }
-        {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            correction_ = level_ ? level_->correction() : closer_->correction();
-        }
         if (closed) {
-            publish(stamp);
+            setCorrection();
+            publish(stamps_.back());
             if (log_.is_open()) {
                 const Eigen::Vector3d t = correction_.translation();
                 log_ << std::setprecision(10) << "{\"event\":\"loop_closed\",\"robot\":\"" << robot_ << "\",\"stamp\":"
-                     << stamp.toSec() << ",\"keyframes\":" << detector_->size() << ",\"loops\":"
+                     << stamps_.back().toSec() << ",\"keyframes\":" << detector_->size() << ",\"loops\":"
                      << (level_ ? level_->acceptedLoops() : closer_->accepted_loops()).size()
                      << ",\"correction_t\":[" << t.x() << "," << t.y() << ","
                      << t.z() << "],\"ms\":" << (ros::WallTime::now() - t0).toSec() * 1e3 << "}\n";
@@ -469,8 +521,8 @@ private:
     std::deque<Waiting> waiting_;
     bool stop_ = false;
     int unanswered_ = 0;     // registrations without an answer that were reported
-    std::size_t queue_ = 0;  // keyframes waiting behind the one under way
-    ros::WallTime came_;
+    std::size_t given_up_ = 0;  // candidates never registered because a newer keyframe had some
+    std::vector<double> path_;  // length of the odometry up to each keyframe, m
     std::unique_ptr<skid_slam::intra::IntraDetector> detector_;
     std::unique_ptr<solid::backend::LoopCloser> closer_;             // the pose graph, unless ~four_dof or ~registration kiss:
     std::unique_ptr<skid_slam::intra::LevelPoseGraph> level_;

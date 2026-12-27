@@ -81,7 +81,7 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_INTRA_DESCRIPTOR` | `inlier` | `solid` | what finds a robot's own loops: SOLiD, or InLiER |
 | `SKID_INTRA_KEYFRAME_S` | `0` | `1` | with SOLiD: a keyframe every so many seconds; 0 = every 1 m or 10 deg |
 | `SKID_INTRA_REGISTRATION` | `gicp` | `kiss` | what registers them: KISS-Matcher and small_gicp with the two-way check, as between robots, or `gicp` between submaps |
-| `SKID_INTRA_OWN_THREAD` | `off` | `on` | they are registered in a thread of their own, so that odometry and scans do not wait |
+| `SKID_INTRA_OWN_THREAD` | `off` | `on` | they are registered in a thread of their own, so that odometry and scans do not wait; of the keyframes that wait only the newest one with a candidate is registered |
 | `SKID_INTRA_ODOM_EDGE` | `plain` | `cauchy` | `cauchy`: the robot's own path graph may give way at one step of its odometry (a slip) |
 | `SKID_INTRA_ODOM_SIGMA_M`, `_DEG` | `0.1`, `1.0` | `0.01`, `0.02` | noise of the odometry per keyframe in that graph, m and deg; see [a robot's own loops](#a-robots-own-loops) |
 | `SKID_R2_ROBOT` | `anymal_c` | `auto` | ANYmal D; without its files the run does not start ([how to get them](GUIDE_install.md#anymal-d)) |

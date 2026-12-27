@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""skid_intra with descriptor solid makes a keyframe of the last ~solid_scans scans (default 1: one scan, as before).
+"""skid_intra with descriptor solid makes a keyframe of the last ~solid_scans scans (default 1: one scan, as before). With ~own_thread and a
+registration slower than the keyframes come, every keyframe is taken, only the newest waiting one with candidates is registered, and the others
+are counted (candidate_given_up).
 Own ROS master, no simulator.  usage: test_intra_solid_scans.py <skid_slam_skidIntra executable>"""
 import json
 import os
@@ -32,12 +34,27 @@ def hall():
     return np.vstack(P).astype("<f4")
 
 
-def run(node, scans, points):
+SLOW = """#!/usr/bin/env python3
+import struct, sys, time
+r = sys.stdin.buffer.read
+while True:
+    for _ in range(2):
+        h = r(8)
+        if len(h) < 8:
+            sys.exit()
+        r(12 * struct.unpack("<II", h)[0])
+    time.sleep(0.7)
+    sys.stdout.buffer.write(bytes(161))
+    sys.stdout.buffer.flush()
+"""
+
+
+def run(node, scans, points, more=(), name=None):
     """Drives 14 m up the hall and the same way back, 95 points per scan (fewer than the 100 a keyframe needs): (the node's loops, its size line)."""
     out = tempfile.mkdtemp()
-    name = "robot%d" % (2 if scans else 1)
+    name = name or "robot%d" % (2 if scans else 1)
     args = [node, "__name:=intra_" + name, "_robot:=" + name, "_descriptor:=solid", "_log_dir:=" + out, "_exclude_recent:=10"]
-    p = subprocess.Popen(args + (["_solid_scans:=%d" % scans] if scans else []), stdout=subprocess.PIPE,
+    p = subprocess.Popen(args + (["_solid_scans:=%d" % scans] if scans else []) + list(more), stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True)
     got = []
     sub = rospy.Subscriber("/%s/skid_intra/odometry" % name, Odometry, got.append, queue_size=50, tcp_nodelay=True)
@@ -70,7 +87,7 @@ def run(node, scans, points):
     text = p.communicate(timeout=20)[0]
     with open(os.path.join(out, "intra_%s.jsonl" % name)) as f:
         loops = [json.loads(line) for line in f]
-    return [e for e in loops if e["event"] == "candidate"], [line for line in text.splitlines() if "a keyframe is made of" in line]
+    return loops if more else [e for e in loops if e["event"] == "candidate"], [line for line in text.splitlines() if "a keyframe is made of" in line]
 
 
 def main():
@@ -85,6 +102,18 @@ def main():
         print("one scan: %d candidates, %d accepted; ten scans: %d candidates, %d accepted" % (len(one), good(one), len(ten), good(ten)))
         assert "last 1 scan" in said_one[0] and "last 10 scan" in said_ten[0], (said_one, said_ten)
         assert not one and good(ten) >= 1
+        child = os.path.join(tempfile.mkdtemp(), "slow")
+        with open(child, "w") as f:
+            f.write(SLOW)
+        os.chmod(child, 0o755)
+        slow, _ = run(sys.argv[1], 10, points, ["_own_thread:=true", "_registration:=kiss", "_kiss_register:=" + child, "_odom_consistency:=true"], "robot3")
+        done, left = [e for e in slow if e["event"] == "candidate"], [e for e in slow if e["event"] == "candidate_given_up"]
+        waited = max(e["since_came_ms"] for e in done if e["within_radius"])
+        print("slow registration: %d registered, %d given up, longest delay %.0f ms, last keyframe with a candidate %d" % (
+            len(done), len(left), waited, max(e["query"] for e in slow if "query" in e)))
+        assert left and [e["given_up"] for e in left] == list(range(1, len(left) + 1)) and done[-1]["unanswered"] == 0
+        assert waited < 2500 and len({e["query"] for e in done + left}) == len(done + left)
+        assert all(e["kept_query"] > e["query"] for e in left) and max(e["query"] for e in done) >= max(e["query"] for e in ten) - 3
         print("ok")
     finally:
         core.terminate()
