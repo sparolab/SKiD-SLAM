@@ -85,6 +85,7 @@ bash exploration/scripts/check_start.sh
 ```
 
 It asks the running programs, not the files, and prints one line per point: `ok` or `FAIL`. It also says which ANYmal is running.
+It compares robots 1 to 3; a fourth robot is not compared. It is for the Gazebo scenes, not for town and city.
 
 ## 5. Results
 
