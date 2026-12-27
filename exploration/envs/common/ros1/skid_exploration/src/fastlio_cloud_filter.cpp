@@ -9,6 +9,7 @@
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <pcl_conversions/pcl_conversions.h>
+#include "skid_exploration/stationary_variation.hpp"
 
 // Gazebo's organized VLP cloud contains NaNs for missing rays. FAST-LIO's
 // snapshot (MARSIM) handler expects finite XYZI, with no synthetic scan times.
@@ -34,6 +35,14 @@ class FastlioCloudFilter {
     private_node.param("startup_min_specific_force_mps2", minimum_specific_force_, 1.0);
     private_node.param("maximum_initial_imu_gap_s", maximum_imu_gap_, 0.05);
     private_node.param("maximum_source_age_s", maximum_source_age_, 0.5);
+    // How standstill is judged: "offset" (default, the check above) or "variation" (stationary_variation.hpp), which accepts a
+    // still robot with a large constant gyro bias. With "variation" initial_angular_speed_max_radps is not used.
+    std::string stationary_check("offset");
+    private_node.param("stationary_check", stationary_check, stationary_check);
+    variation_check_ = stationary_check == "variation";
+    private_node.param("variation_gyro_std_max_radps", variation_limits_.gyro_std, variation_limits_.gyro_std);
+    private_node.param("variation_gyro_offset_max_radps", variation_limits_.gyro_offset, variation_limits_.gyro_offset);
+    private_node.param("variation_direction_drift_max_rad", variation_limits_.direction_drift, variation_limits_.direction_drift);
     // Drop returns within this distance of the sensor: the robot's own body
     // (a Go1 LiDAR sees its trunk). 0 keeps every point.
     private_node.param("self_filter_radius_m", self_filter_radius_, 0.0);
@@ -52,7 +61,10 @@ class FastlioCloudFilter {
         minimum_specific_force_ >= 9.81 - acceleration_tolerance_ ||
         !std::isfinite(maximum_imu_gap_) ||
         maximum_imu_gap_ <= 0.0 || !std::isfinite(maximum_source_age_) ||
-        maximum_source_age_ <= 0.0) {
+        maximum_source_age_ <= 0.0 ||
+        (!variation_check_ && stationary_check != "offset") ||
+        !(variation_limits_.gyro_std > 0.0) || !(variation_limits_.gyro_offset > 0.0) ||
+        !(variation_limits_.direction_drift > 0.0)) {
       throw std::invalid_argument("Invalid FAST-LIO startup admission parameters");
     }
     output_ = node_.advertise<sensor_msgs::PointCloud2>(output_topic, 2);
@@ -161,11 +173,11 @@ class FastlioCloudFilter {
       if (gap > maximum_imu_gap_) startup_.clear();
       // A free-fall IMU can contain Gaussian sensor noise rather than exact
       // zero. This startup-only floor detects near-freefall, not vibration.
-      if (angular_speed > angular_speed_max_ || acceleration < minimum_specific_force_) {
+      if ((!variation_check_ && angular_speed > angular_speed_max_) || acceleration < minimum_specific_force_) {
         startup_.clear();
         return;
       }
-      startup_.push_back({stamp, a.x, a.y, a.z, angular_speed});
+      startup_.push_back({stamp, a.x, a.y, a.z, angular_speed, g.x, g.y, g.z});
       while (startup_.size() > 1 && stamp-startup_[1].stamp >= stationary_duration_) {
         startup_.pop_front();
       }
@@ -179,9 +191,17 @@ class FastlioCloudFilter {
       // Ground-contact vibration is not free fall. Initialize from a complete
       // measured interval, rather than requiring every noisy sample near g.
       if (std::abs(mean_acceleration-9.81) > acceleration_tolerance_ ||
-          gyro/count > angular_speed_max_) {
+          (!variation_check_ && gyro/count > angular_speed_max_)) {
         startup_.clear();
         return;
+      }
+      if (variation_check_) {
+        const auto result = skid_exploration::CheckVariation(startup_, variation_limits_);
+        if (result != skid_exploration::VariationResult::kStill) {
+          // The window slides on: a robot that comes to rest is accepted one full window later.
+          ROS_WARN_THROTTLE(5.0, "FAST-LIO inputs stay closed: %s", skid_exploration::VariationResultName(result));
+          return;
+        }
       }
       ready_ = true;
       first_admitted_stamp_ = stamp;
@@ -250,7 +270,9 @@ class FastlioCloudFilter {
   ros::Publisher output_;
   ros::Publisher imu_output_;
   bool ready_{false};
-  struct StartupSample { double stamp, ax, ay, az, gyro; };
+  struct StartupSample { double stamp, ax, ay, az, gyro, gx, gy, gz; };
+  bool variation_check_{false};
+  skid_exploration::VariationLimits variation_limits_;
   std::deque<StartupSample> startup_;
   std::deque<sensor_msgs::ImuConstPtr> pending_imu_;
   double last_imu_stamp_{0.0};
