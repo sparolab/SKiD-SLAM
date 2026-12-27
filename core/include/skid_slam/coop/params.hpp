@@ -124,6 +124,12 @@ struct Params
     // back only at 727.9 s as no_progress, and the next rounds kept it within 5 m of the fall slope (to 900 s).
     // Off: the steer does not read these inputs and the agent has no such zone.
     bool unreachable_giveback = false;
+    // no_motion give-back, default off (SKID_COOP_NO_MOTION_GIVEBACK): on the way to its region, a robot that has not
+    // got 1 m away from one place for no_progress_s gives the region back ("no_motion", with its zone). no_progress measures
+    // the PLANNED way, which a new plan can shorten while the robot stands still (mine: 23.3 -> 20.7 m and
+    // 25.1 -> 23.9 m during 138 s without a move; every fall started the 60 s again).
+    bool no_motion_giveback = false;
+    double no_motion_m = 1.0;
     int unreachable_k = 3;
     double unreachable_no_path_s = 60.0;
     double unreachable_margin_m = 0.45;

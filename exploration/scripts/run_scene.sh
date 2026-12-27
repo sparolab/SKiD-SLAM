@@ -467,6 +467,9 @@
 #                            has as free, such as a teammate standing on ground seen many times, is closed for ART,
 #                            and the robot stops when it stands in the next metre of its path
 #                            (default off = as before)
+# SKID_COOP_NO_MOTION_GIVEBACK=on|off  (default off) coop steer: on the way to its region, a robot that has not got 1 m away
+#   from one place for 60 s gives the region back ("no_motion", its zone avoided). no_progress asks the same of the planned
+#   way, which a new plan can shorten while the robot stands still.
 # SKID_COOP_UNREACHABLE_GIVEBACK=on|off  coop steer: give the held region back as "unreachable" after 3 ART goals became
 #                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within R of its centre;
 #                            the robot bids on no region whose centre is within R of it for 300 s (default off = as
@@ -1155,6 +1158,10 @@ esac
 case "${SKID_ART_LIVE_OBSTACLES:=off}" in
   on|off) export SKID_ART_LIVE_OBSTACLES ;;
   *) echo 'SKID_ART_LIVE_OBSTACLES must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
+  on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;
+  *) echo 'SKID_COOP_NO_MOTION_GIVEBACK must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
   on|off) export SKID_COOP_UNREACHABLE_GIVEBACK ;;

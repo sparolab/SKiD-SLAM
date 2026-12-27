@@ -247,6 +247,8 @@ SteerOutput Steer::step(const SteerInput& in)
             held_ = false;
             interrupted_ = near_ = false;
             t_assigned_ = in.now;
+            still_at_ = in.pos;
+            t_still_ = in.now;
             unreachable_n_ = 0;
             nav_new = 0;            // refusals before (or at) the assignment are not this region's
             best_seen_ = in.seen_m3;
@@ -266,6 +268,8 @@ SteerOutput Steer::step(const SteerInput& in)
         }
     } else if (interrupted_) {
         interrupted_ = false;
+        still_at_ = in.pos;
+        t_still_ = in.now;
         deadline_ += in.now - t_interrupt_;  // way_progress: the comeback does not count against the arrival
         o.events.push_back("resumed");
         if (in.now - t_prog_ > P_.no_progress_s) {
@@ -358,6 +362,14 @@ SteerOutput Steer::step(const SteerInput& in)
         arrived_ = true;
         stall_seen_ = in.seen_m3;
         t_stall_ = in.now;
+    }
+    // no_motion_giveback: judged by the robot's own position, whatever the plan says; "continued" does not restart it
+    if (near || (in.pos - still_at_).norm() >= P_.no_motion_m) {
+        still_at_ = in.pos;
+        t_still_ = in.now;
+    } else if (P_.no_motion_giveback && in.now - t_still_ > P_.no_progress_s) {
+        giveBackNotReached("no_motion");
+        return o;
     }
     if (P_.way_progress && !near) {
         if (std::isfinite(in.way_m)) {

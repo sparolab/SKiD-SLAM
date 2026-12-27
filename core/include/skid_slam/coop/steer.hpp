@@ -180,6 +180,8 @@ private:
     bool gathering_ = false;
     std::uint32_t nav_seen_ = 0;    // unreachable_giveback: the count of the last step
     int unreachable_n_ = 0;         // ... refusals near the held region since it was assigned
+    Eigen::Vector2d still_at_ = Eigen::Vector2d::Zero();  // no_motion_giveback: the place not left yet
+    double t_still_ = 0;            // ... and since when (from the assignment, or the end of an interruption)
     bool pulled_ = false;           // R4: steered back toward P while gathering (logged once per pull)
     // continue_rekey: kept from "assigned" / "changed" across "continued"
     double held_gain_ = 0;          // the assignment's predicted gain (agreed_gain_m3 then; 0: unknown)

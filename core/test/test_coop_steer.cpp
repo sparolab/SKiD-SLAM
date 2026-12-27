@@ -1513,3 +1513,88 @@ TEST(CoopConsumedSeen, ARegionOfWhichNothingWasSeenIsKept)
             }
         }
 }
+
+// no_motion_giveback (Params, SKID_COOP_NO_MOTION_GIVEBACK). Mine, Scout: from 772 s on it stands 29 m from
+// its region (centre 16.4, 2.0); its planned way is re-planned to 23.3 (770 s), 20.66 (795), 23.53 (805), 25.06 (810),
+// 23.86 (815) and 25.39 m (830); each fall starts no_progress's 60 s again, the region goes back at 868.4 s (deadline).
+namespace {
+double way108(double t)
+{
+    return t < 760 ? 26.53 : t < 765 ? 24.76 : t < 770 ? 23.23 : t < 775 ? 23.3 : t < 795 ? 23.53 : t < 805 ? 20.66
+           : t < 810 ? 23.53 : t < 815 ? 25.06 : t < 830 ? 23.86 : 25.39;
+}
+SteerInput still108(double t, Eigen::Vector2d pos = {45.35, -1.56})
+{
+    SteerInput in = freeIn(t, way108(t), 1557, "robot3:5:6");
+    in.region = {16.4, 2.0};
+    in.pos = pos;
+    in.speed_mps = 0.4;
+    return in;
+}
+}  // namespace
+
+TEST(CoopSteer, NoMotionOffAPlannedWayThatFallsKeepsTheStandingRobot)
+{
+    Params P;
+    P.way_progress = true;
+    Steer s(P);
+    std::string why;
+    for (double t = 755; t < 874 && why.empty(); t += 1) {
+        const SteerOutput o = s.step(still108(t));
+        if (o.give_back) why = o.reason + "@" + std::to_string(int(t));
+    }
+    EXPECT_EQ(why, "");   // 119 s standing: neither no_progress nor the deadline
+}
+
+TEST(CoopSteer, NoMotionOnGivesBackSixtySecondsAfterTheLastMove)
+{
+    Params P;
+    P.way_progress = P.no_motion_giveback = P.giveback_zone = true;
+    Steer s(P);
+    std::string why;
+    SteerOutput o;
+    for (double t = 755; t < 900 && why.empty(); t += 1) {
+        o = s.step(still108(t, t < 772 ? Eigen::Vector2d(48.0 - 0.15 * (t - 755), -1.56) : Eigen::Vector2d(45.35, -1.56)));
+        if (o.give_back) why = o.reason + "@" + std::to_string(int(t));
+    }
+    // it leaves the place it was at last (1 m) at 769 s; 60 s later the region goes back
+    EXPECT_EQ(why, "no_motion@830");
+    EXPECT_TRUE(o.avoid);
+}
+
+TEST(CoopSteer, NoMotionIsNotJudgedForASlowRobotNorNearTheRegion)
+{
+    Params P;
+    P.way_progress = P.no_motion_giveback = true;
+    Steer s(P);
+    for (double t = 755; t < 1000; t += 1)   // 2 cm/s: 1.2 m in 60 s
+        ASSERT_NE(s.step([&] { SteerInput in = still108(t, {45.35 - 0.02 * (t - 755), -1.56}); in.way_m = 40 - 0.02 * (t - 755); return in; }()).reason, "no_motion");
+    Steer near(P);
+    for (double t = 700; t < 900; t += 1) {   // at its region it maps: standing there is the other rules' business
+        SteerInput in = still108(t, {16.4, 2.0});
+        in.way_m = 0.5;
+        ASSERT_NE(near.step(in).reason, "no_motion");
+    }
+}
+
+// HERCULES town, Husky: its planner is in homing for good, the robot does not move and its planned way does not
+// fall. no_progress gives the region back after 60.2 s (1575.6 -> 1635.8 s) already; no_motion changes the name of the
+// reason, not the time, and cannot get such a planner to drive.
+TEST(CoopSteer, NoMotionDoesNotActEarlierWhereNoProgressAlreadyDoes)
+{
+    for (const bool on : {false, true}) {
+        Params P;
+        P.way_progress = true;
+        P.no_motion_giveback = on;
+        Steer s(P);
+        double at = -1;
+        for (double t = 1575.6; t < 1700 && at < 0; t += 1) {
+            SteerInput in = freeIn(t, t < 1580 ? 25.73 : 37.2, 1905, "robot1:2:13");
+            in.region = {121.2, 166.0};
+            in.pos = {83.1, 168.33};
+            in.speed_mps = 0.48;
+            if (s.step(in).give_back) at = t;
+        }
+        EXPECT_NEAR(at, 1636.6, 1.01) << on;
+    }
+}

@@ -198,6 +198,7 @@ public:
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
         P_.unreachable_giveback = pn_.param("unreachable_giveback", false);
+        P_.no_motion_giveback = pn_.param("no_motion_giveback", false);  // SKID_COOP_NO_MOTION_GIVEBACK
         P_.unreachable_k = pn_.param("unreachable_k", P_.unreachable_k);
         P_.unreachable_no_path_s = pn_.param("unreachable_no_path_s", P_.unreachable_no_path_s);
         P_.unreachable_margin_m = pn_.param("unreachable_margin_m", P_.unreachable_margin_m);  // R = extent + this
