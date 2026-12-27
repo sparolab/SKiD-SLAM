@@ -915,6 +915,12 @@ export SKID_INTRA_4DOF
 # increments. Inputs: gated IMU acceleration and the backend's odometry only (no gyro, no IMU orientation, no GT).
 # The correction is blended in over the first SKID_R2_RELEVEL_TAU_S seconds; <run>/robot2_relevel_status.jsonl gets a
 # line every 10 s (correction_deg).
+# SKID_LIO_FORCE_LOG=on|off (default off) log only, every robot with an estimated odometry: <run>/robot<n>_lio_force.jsonl gets per
+# published pose the mean accelerometer reading and the attitude, from which the odometry's tilt error can be seen at every keyframe.
+case "${SKID_LIO_FORCE_LOG:=off}" in
+  on|off) export SKID_LIO_FORCE_LOG ;;
+  *) echo 'SKID_LIO_FORCE_LOG must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_R2_RELEVEL:=off}" in
   on|off) export SKID_R2_RELEVEL ;;
   *) echo 'SKID_R2_RELEVEL must be on or off.' >&2; exit 2 ;;

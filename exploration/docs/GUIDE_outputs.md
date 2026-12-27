@@ -38,6 +38,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions |
 | `gt_lio_diag.jsonl` | simulator pose and odometry of each robot over time (evaluation only) |
 | `robot2_art_nav.jsonl`, `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal navigation and controller |
+| `robot<n>_lio_force.jsonl` | per odometry pose: stamp `t`, mean accelerometer reading `f` since the pose before, its samples `n`, attitude `q` (with `SKID_LIO_FORCE_LOG=on`); `q` applied to `f` of a standing robot points up, the angle to it is the odometry's tilt error |
 | `robot2_relevel_status.jsonl` | ANYmal re-level correction (with `SKID_R2_RELEVEL=on`) |
 | `robot3_aerial_events.jsonl` | drone flight events |
 | `keyframes/robot<n>.kfdump` | keyframe points and poses |

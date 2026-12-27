@@ -104,5 +104,7 @@
     <param name="gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
     <param if="$(eval arg('relevel') == 'on')" name="relevel_tau_s" type="double" value="$(arg relevel_tau_s)"/>
     <param if="$(eval arg('relevel') == 'on' and arg('log_dir') != '')" name="relevel_status_log" value="$(arg log_dir)/$(arg robot)_relevel_status.jsonl"/>
+    <!-- SKID_LIO_FORCE_LOG=on (default off), log only: per pose the mean accelerometer reading and the attitude (class ForceLog) -->
+    <param if="$(eval optenv('SKID_LIO_FORCE_LOG', 'off') == 'on' and arg('log_dir') != '')" name="force_log" value="$(arg log_dir)/$(arg robot)_lio_force.jsonl"/>
   </node>
 </launch>

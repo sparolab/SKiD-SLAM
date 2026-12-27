@@ -416,3 +416,17 @@ def test_relevel_bad_or_missing_imu_keeps_the_last_correction():
         b.add_imu([0.3, 0.0, 0.0], ns(1.1 + 0.005 * k))
     b.add_pose(ns(2.2), [0, 0, 0], [0, 0, 0, 1])
     assert b.relevel.held == 1 and b.relevel.status()['correction_deg'] < 1e-9
+
+
+def test_force_log_shows_the_tilt_error():
+    import json
+    true, est = Rot.from_euler('xyz', [10, -4, 70], degrees=True), Rot.from_euler('xyz', [10, -4, 70], degrees=True)
+    est = Rot.from_euler('x', 13, degrees=True) * est     # the odometry's world is tilted by 13 deg
+    log = lio.ForceLog()
+    for k in range(20):
+        log.add(true.inv().apply(-G) + (0.01 if k % 2 else -0.01))
+    row = json.loads(log.line(ns(5.1), est.as_quat()))
+    up = Rot.from_quat(row['q']).apply(row['f'])
+    assert row['n'] == 20 and abs(row['t'] - 5.1) < 1e-9
+    assert abs(np.degrees(np.arccos(up[2] / np.linalg.norm(up))) - 13) < 0.01
+    assert json.loads(log.line(ns(5.2), est.as_quat()))['n'] == 0     # each sample once

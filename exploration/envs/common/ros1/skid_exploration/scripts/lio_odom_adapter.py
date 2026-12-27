@@ -255,6 +255,26 @@ class OdomAdapter:
         return {"stamp_ns": t, "position": P, "quaternion": Q, "linear": v, "angular": w, "gravity": self.gravity.copy()}
 
 
+class ForceLog:
+    """Log only (SKID_LIO_FORCE_LOG, ~force_log): per published pose, thus at every keyframe's stamp too, one JSON line with the
+    mean specific force of the IMU samples since the pose before and the attitude: at rest, attitude * force - (0, 0, |g|) turned
+    into camera_init's up is the tilt error of the odometry. (The published gravity is the vector of the first standstill and never
+    changes.) Nothing in it is read back."""
+
+    def __init__(self):
+        self.sum, self.n = np.zeros(3), 0
+
+    def add(self, acceleration):
+        self.sum += acceleration
+        self.n += 1
+
+    def line(self, stamp_ns, quaternion_xyzw):
+        row = dict(t=stamp_ns * 1e-9, n=self.n, f=[round(float(x), 5) for x in self.sum / max(self.n, 1)],
+                   q=[round(float(x), 7) for x in quaternion_xyzw])
+        self.sum, self.n = np.zeros(3), 0
+        return json.dumps(row) + "\n"
+
+
 def main():
     import rospy
     from rospy.msg import AnyMsg
@@ -271,6 +291,8 @@ def main():
     lock = threading.Lock()    # rospy calls each subscriber from its own thread
     status_path = rospy.get_param("~relevel_status_log", "") if tau else ""
     status = {"file": open(status_path, "a") if status_path else None, "next_ns": None, "wall_s": 0.0}
+    force_path = rospy.get_param("~force_log", "")
+    force, force_file = (ForceLog(), open(force_path, "a", 1)) if force_path else (None, None)
     pub = rospy.Publisher(rospy.get_param("~odometry_topic", "/%s/fastlio/odometry" % robot), Odometry, queue_size=20)
     gpub = rospy.Publisher(rospy.get_param("~gravity_topic", "/%s/fastlio/gravity" % robot), Vector3Stamped,
                            queue_size=20)
@@ -280,11 +302,14 @@ def main():
         a = m.linear_acceleration
         with lock:
             fixed = core.add_imu((a.x, a.y, a.z), m.header.stamp.to_nsec())
+            if force is not None:
+                force.add((a.x, a.y, a.z))
         if fixed:
             rospy.loginfo("lio_odom_adapter %s: gravity %s m/s^2 from %d still IMU samples", robot,
                           np.round(core.gravity, 4), len(core.acc))
             if core.relevel is None:
-                subs["imu"].unregister()
+                if force is None:
+                    subs["imu"].unregister()
             else:   # the re-level keeps reading the gated IMU (linear_acceleration only; the orientation field is never read)
                 rospy.loginfo("lio_odom_adapter %s: re-level on, tau %.1f s", robot, tau)
 
@@ -311,6 +336,8 @@ def main():
             out = core.add_pose(m.header.stamp.to_nsec(), (p.x, p.y, p.z), (q.x, q.y, q.z, q.w))
             if out is not None and core.relevel is not None:
                 log_relevel(out["stamp_ns"], time.perf_counter() - started)
+            if out is not None and force is not None:
+                force_file.write(force.line(out["stamp_ns"], out["quaternion"]))
         if out is None:
             if core.reason == "no_gravity":
                 rospy.logwarn_throttle(5.0, "lio_odom_adapter %s: odometry before the IMU gravity is fixed; holding", robot)
