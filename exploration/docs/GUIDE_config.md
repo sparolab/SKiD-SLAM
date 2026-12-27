@@ -207,7 +207,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_SLOT` | `43` | env | port slot, to run beside another run (Gazebo port 14612 + 10 x slot) |
 | `SKID_GAZEBO_SEED` | `103` | env or `seed:=` | Gazebo seed |
 | `SKID_RERUN` | `true` | env or `rerun:=` | record `skid.rrd` |
-| `SKID_R2_SENSOR_BAG_S` | `0` | env | record the ANYmal's raw sensors to `robot2_sensors.bag` until this simulated time, s |
+| `SKID_R2_SENSOR_BAG_S` | `0` | env | log only, Gazebo: until this simulated time (s) the ANYmal's raw sensors, what its odometry was given and gave, and the Scout's drive commands go to `robot2_sensors.bag`; about 3 MB per simulated second |
 | `SKID_OUTPUTS` | `/skidpp_outputs` | env or `output_dir:=` | where run folders go |
 
 ### A robot's own loops

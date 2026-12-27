@@ -340,8 +340,9 @@
 # SKID_MEET_DIRECT_RETRY_S=<s>  (default 0 = off) with SKID_MEET_DIRECT: a pair not joined <s> after its direct
 #   registration gets another one without having moved 2 m, at most 5 times in a row; while standing / level keep
 #   it from starting, a "meet_direct" "waiting" event names the reason.
-# SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU, raw cloud, joint states, tbai state, foot
-#     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time.
+# SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU (both channels), raw cloud, joint states, tbai state, foot
+#     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time. With it what its odometry was given
+#     (gated IMU, gated cloud) and gave, for a replay of it alone, and robot1's drive commands on their way to the wheels.
 # SKID_COOP_IDLE_GAP=on|off  (default off) idle rounds (SKID_COOP_IDLE_ROUND) also keep SKID_COOP_AUCTION_MIN_GAP_S.
 # SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on|off  (default off) no auction before a robot's own merge holds the whole team: a
 #   join of part of the team at the gathering starts none (and so does not delay the whole team's by
@@ -1418,6 +1419,8 @@ if [ "${SKID_R2_SENSOR_BAG_S:-0}" != 0 ]; then   # robot2's raw sensors for offl
     rosnode kill /r2_sensor_bag >/dev/null 2>&1 ) 9>&- &
   rosbag record --lz4 -b 1024 -O "$RUN/${R}_sensors.bag" /clock /$R/imu/data /$R/velodyne_points /$R/joint_states /$R/tbai/state \
     /$R/tbai/contact/lf /$R/tbai/contact/lh /$R/tbai/contact/rf /$R/tbai/contact/rh /gazebo/model_states /tf /tf_static /$R/lio_core/odometry \
+    /$R/fastlio/imu /$R/lio_core/points_timed /$R/lio_core/bievr_lio/odom /$R/lio_core/bievr_lio/bias/acc /$R/lio_core/bievr_lio/bias/gyro \
+    /robot1/cmd_vel_stamped /robot1/cmd_vel /robot1/final_stop /robot1/final_speed /robot1/path_internal \
     __name:=r2_sensor_bag 9>&- > "$RUN/r2_sensor_bag.log" 2>&1 &
 fi
 while sleep 5; do
