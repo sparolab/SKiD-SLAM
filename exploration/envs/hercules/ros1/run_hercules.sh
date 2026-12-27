@@ -17,7 +17,8 @@ MAP=$(readlink -m "$MAP"); [ -s "$MAP" ] || { echo "MAP not found: $MAP (maps: $
   { echo "$MAP is not a frozen map: its hash is not the one in maps/SHA256.txt" >&2; exit 2; }
 export HERCULES_MAP=$(basename "$MAP" .json); RF=$HERC/config/rf_$HERCULES_MAP.yaml
 [ -s "$RF" ] || { echo "no radio settings for the map $HERCULES_MAP: $RF" >&2; exit 2; }
-P=${HERCULES_MASTER_PORT:-11711}
+# SKID_MASTER_PORT (set by run.launch mode:=exploration): use the caller's ROS master, which must be fresh, instead of an own one
+P=${SKID_MASTER_PORT:-${HERCULES_MASTER_PORT:-11711}}
 export ROS_MASTER_URI=http://127.0.0.1:$P ROS_IP=127.0.0.1 DISABLE_ROS1_EOL_WARNINGS=1
 source /opt/ros/noetic/setup.bash; source "${SKID_SCENE_OVERLAY_SETUP:-${SKID_WS:-/skidpp_ws}/devel/setup.bash}"
 python3 -c 'import msgpack' 2>/dev/null || { echo 'missing the Python package msgpack: pip3 install msgpack' >&2; exit 2; }
@@ -25,7 +26,8 @@ python3 -c 'import msgpack' 2>/dev/null || { echo 'missing the Python package ms
 source "$HERC/settings.sh"; hercules_settings || exit 2
 W=$ROOT/scripts/scene_runs
 exec 9>"/tmp/hercules-$P.lock"; flock -n 9 || { echo "a run already uses port $P" >&2; exit 2; }
-python3 "$W/runtime_guard.py" ports "$P" || exit 2
+if [ -n "${SKID_MASTER_PORT:-}" ]; then python3 "$W/runtime_guard.py" fresh-master "$ROS_MASTER_URI" ${SKID_MASTER_ALLOW:-} || exit 2
+else python3 "$W/runtime_guard.py" ports "$P" || exit 2; fi
 while IFS= read -r k; do grep -qxF "$k" "$ROOT/configs/known_options.txt" || echo "unknown option $k, ignored" >&2
 done < <(env | grep -oE '^SKID_[A-Za-z0-9_]+' | sort -u)
 OUT=${SKID_OUTPUTS:-/skidpp_outputs}; mkdir -p "$OUT"; RUN=$(mktemp -d "$OUT/hercules_run_XXXXXX"); chmod 755 "$RUN"; echo "$RUN" > "$OUT/LAST_RUN_HERCULES"

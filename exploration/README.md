@@ -72,7 +72,7 @@ Inside the container:
 roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
 
-Three robots explore the campus scene for 1700 s of simulated time (`stop:=1000` for less) after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
+Three robots explore the campus scene for 1000 s of simulated time (`stop:=<seconds>` for another length) after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 1.5 to 2 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
 
 ### Scenes
 
@@ -85,7 +85,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=indoor   # indoor: star
 roslaunch skid_slam run.launch mode:=exploration config:=tunnel   # tunnel: start checked, full run not yet verified
 ```
 
-`town` and `city` come with the HERCULES simulator part, which is not in this version yet ([what is there](envs/hercules/ros1/README.md)). The older flow on the campus, called `campus` until 2026-12-27, is now `campus_basic`.
+`town` and `city` run in the HERCULES simulator, which has an image of its own: `bash docker/run.sh town` on the host starts both ([what it needs](docs/GUIDE_run_all.md#hercules)). The older flow on the campus, called `campus` until 2026-12-27, is now `campus_basic`.
 
 robot2 is an ANYmal D when its files are installed and an ANYmal C otherwise ([installation guide](docs/GUIDE_install.md#anymal-d)).
 

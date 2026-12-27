@@ -13,6 +13,7 @@ and a missing part is reported in one line with its setup command.
 import argparse
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -20,7 +21,7 @@ import urllib.parse
 import xmlrpc.client
 
 MODES = ('mapping', 'exploration')
-HERCULES_SCENES = ('town', 'city')   # need the HERCULES simulator
+HERCULES_SCENES = ('town', 'city')   # run in the HERCULES simulator
 SCENES = ('campus', 'mine', 'indoor', 'tunnel') + HERCULES_SCENES   # config:=<scene>
 TAG = 'skid_slam run.launch'
 
@@ -99,6 +100,44 @@ def master_port():
     return port
 
 
+def profile_values(path):
+    """NAME=VALUE and NAME?=VALUE lines of a run profile; the environment wins over ?= (as scripts/load_profile.sh)."""
+    values = {}
+    with open(path) as lines:
+        for line in lines:
+            name, given, value = line.rstrip('\n').partition('=')
+            if given and not name.startswith('#'):
+                soft = name.endswith('?')
+                name = name.rstrip('?')
+                values[name] = os.environ.get(name) or value if soft else value
+    return values
+
+
+def hercules_simulator_answers(port):
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=2).close()
+        return True
+    except OSError:
+        return False
+
+
+def hercules_command(args, root, values, env):
+    """The run of a profile with SKID_SIMULATOR=hercules: its simulator runs outside this container, in an image of its
+    own, and is started on the host (docker/run.sh <scene>). Here the stack only connects to it."""
+    port = int(os.environ.get('HERCULES_PORT') or 41451)
+    if not hercules_simulator_answers(port):
+        fail('mode:=exploration config:=%s: no HERCULES simulator answers on 127.0.0.1:%d. It runs in an image of its own. '
+             'On the host, this one command starts it and the stack: bash docker/run.sh %s' % (args.config, port, args.config))
+    if args.seed and not os.environ.get('HERCULES_STARTED_BY_HOST'):
+        fail('mode:=exploration config:=%s: seed:= belongs to the simulator, which runs already. Give it on the host: '
+             'bash docker/run.sh %s seed:=%s' % (args.config, args.config, args.seed))
+    home = os.path.join(root, 'envs', 'hercules', 'ros1')
+    env['MAP'] = os.path.join(home, 'maps', values['HERCULES_SCENE_MAP'] + '.json')
+    env['STOP'] = args.stop or values['SKID_STOP_S']
+    env['HERCULES_DRONE_REGISTRATION_FULL_VIEW'] = values['HERCULES_DRONE_REGISTRATION_FULL_VIEW']
+    return ['bash', os.path.join(home, 'run_hercules.sh')], env['STOP']
+
+
 def exploration(args):
     root = exploration_dir(args.exploration_dir)
     if args.rerun and args.rerun.lower() not in ('true', 'false', '1', '0'):
@@ -107,22 +146,18 @@ def exploration(args):
         if value and not value.isdigit():
             fail('mode:=exploration: %s:=%s must be a non-negative integer (simulation seconds / Gazebo seed)'
                  % (name, value))
-    if not args.stop:
-        fail('mode:=exploration: stop:= needs a value (simulation seconds)')
     configs = os.path.join(root, 'configs')
 
     if args.config == 'campus_flow':
         note('config:=campus_flow is now called campus')
         args.config = 'campus'
-    if args.config in HERCULES_SCENES:   # the one place that knows them
-        fail('config:=%s comes with the HERCULES simulator part, not in this version yet '
-             '(exploration/docs/GUIDE_run_all.md). Ready now: campus, mine, indoor, tunnel' % args.config)
 
     def is_profile(path):  # a run profile names its scene; flow.env and skidpp.env are what the profiles are built on
         with open(path) as f:
             lines = f.read().split('\n')
         return any(line.startswith('PROFILE_BASE=') for line in lines) or (
-            any(line.startswith('SKID_CONFIG=') for line in lines) and any(line.startswith('SKID_SCENE=') for line in lines))
+            any(line.startswith('SKID_CONFIG=') for line in lines)
+            and any(line.startswith(('SKID_SCENE=', 'SKID_SIMULATOR=')) for line in lines))
 
     profile = os.path.join(configs, args.config + '.env')
     if not os.path.isfile(profile) or not is_profile(profile):
@@ -155,9 +190,15 @@ def exploration(args):
     # roslaunch's per-node variables must not leak into the run's own roslaunch.
     for name in ('ROS_NAMESPACE', 'ROS_LOG_FILENAME'):
         env.pop(name, None)
-    command = ['bash', os.path.join(root, 'scripts', 'run_run13.sh'), args.config, args.stop, args.seed, args.config]
+    values = profile_values(profile)   # stop:= and seed:= win over the scene's SKID_STOP_S and SKID_SEED
+    if values.get('SKID_SIMULATOR') == 'hercules':
+        command, stop = hercules_command(args, root, values, env)
+    else:
+        stop = args.stop or values.get('SKID_STOP_S') or '1000'
+        args.seed = args.seed or values.get('SKID_SEED', '')
+        command = ['bash', os.path.join(root, 'scripts', 'run_run13.sh'), args.config, stop, args.seed, args.config]
     note('exploration: profile %s, stop %s s, seed %s, rerun %s, outputs %s, ROS master port %d (shared with this '
-         'roslaunch)' % (args.config, args.stop, args.seed or 'default', env.get('SKID_RERUN', 'profile default'),
+         'roslaunch)' % (args.config, stop, args.seed or ("of the running simulator" if values.get('SKID_SIMULATOR') == 'hercules' else 'default'), env.get('SKID_RERUN', 'profile default'),
                          env.get('SKID_OUTPUTS', '/skidpp_outputs'), port))
 
     # Own session: the run is stopped by its own cleanup (run_scene.sh's EXIT trap, which stops exactly the
@@ -208,7 +249,7 @@ def main():
     invalid.add_argument('mode', nargs='?', default='')
     run = commands.add_parser('exploration')
     run.add_argument('--config', default='campus')
-    run.add_argument('--stop', default='1700')
+    run.add_argument('--stop', default='')
     run.add_argument('--seed', default='')
     run.add_argument('--output', default='')
     run.add_argument('--rviz', default='false')

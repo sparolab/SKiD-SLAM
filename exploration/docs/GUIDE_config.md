@@ -14,7 +14,7 @@ A run is defined by a **run profile**, a file in `configs/`:
 | `mine` | [mine](../envs/gazebo/mine/ros1/README.md) | the same flow, robots and RF anchor far apart |
 | `indoor`, `tunnel` | [indoor](../envs/gazebo/indoor/ros1/README.md), [tunnel](../envs/gazebo/tunnel/ros1/README.md) | the same flow in the AEDE corridors; start checked, full run not yet verified |
 | `campus_basic` | campus | the older flow, without release on arrival and proximity meetings, kept for comparison (called `campus` until 2026-12-27) |
-| `town`, `city` | HERCULES | known names; they come with the HERCULES simulator part, not in this version yet |
+| `town`, `city` | HERCULES | Husky, Go2, drone; on the host `bash docker/run.sh town` starts the simulator too ([guide](GUIDE_run_all.md#hercules)) |
 | `envs/hercules/ros1/config/run.env` | [HERCULES simulator](../envs/hercules/ros1/README.md) | the same flow with a Husky, a Go2 and a drone |
 
 Every setting that is the same in all scenes is in one place, **`configs/flow.env`**; a profile names it (`PROFILE_BASE=flow`) and holds only

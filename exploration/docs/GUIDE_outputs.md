@@ -3,7 +3,7 @@
 [← exploration README](../README.md)
 
 Each run writes one folder `anchor_run_XXXXXX/` below `/skidpp_outputs` in the container (`<outputs>` on the host,
-or the docker volume `skid-exploration-outputs`); the file `LAST_RUN_<slot>` there holds the path of the latest run.
+or the docker volume `skid-exploration-outputs-<your user number>`); the file `LAST_RUN_<slot>` there holds the path of the latest run.
 
 ## Viewing a run
 

@@ -5,7 +5,7 @@
 **One command, the scene is its last word.** From the cloned folder on the host (it builds the image first when it is missing):
 
 ```bash
-bash docker/run.sh campus          # or: mine, indoor, tunnel
+bash docker/run.sh campus          # or: mine, indoor, tunnel, town, city
 ```
 
 or in the container's shell:
@@ -17,7 +17,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus      # or: mine,
 A setting for one run goes in front, for example the earlier matcher: `SKID_MATCHER=inlier SKID_INTRA_DESCRIPTOR=inlier bash docker/run.sh campus` (it is printed and passed into
 the container).
 
-Before the first run do steps 1 and 2 below. You need Linux, Docker with BuildKit (`docker buildx`) and one folder for extra files. No GPU is needed. Memory: 24 GB free, a run uses up to 22 GB. Disk: keep 80 GB free for
+Before the first run do steps 1 and 2 below. You need Linux, Docker with BuildKit (`docker buildx`) and one folder for extra files. A GPU is needed for town and city only. Memory: 24 GB free, a run uses up to 22 GB. Disk: keep 80 GB free for
 the build. The image is 17 GB unpacked (newer Docker versions keep the packed 6 GB as well and show 23 GB), the build cache 42 GB (a later build took 12.5 min with it; `docker builder prune`
 gives it back), the extra files 0.3 GB, a run of 1000 s up to 2 GB.
 
@@ -26,6 +26,7 @@ gives it back), the extra files 0.3 GB, a run of 1000 s up to 2 GB.
 | campus | nothing; for the ANYmal D one command | yes |
 | mine | the mine's model files, one command; for the ANYmal D one more | yes |
 | indoor, tunnel | nothing; for the ANYmal D one command | yes; **start checked, full run not yet verified** |
+| town, city | the HERCULES simulator: a GPU, an own Epic account for its image, and its build, once | yes |
 
 robot2 is an ANYmal D in our runs. Its model and policy are fetched with one command. Without them robot2 is an ANYmal C and everything else is the same.
 
@@ -40,10 +41,11 @@ bash docker/run.sh --exploration            # builds the image (17 GB), starts t
 
 These steps were repeated on 2026-12-27 on a second machine, from a fresh clone with an empty build cache, up to a started campus run.
 
-Submodules need no command of yours, the build fetches them. After a `git pull` the image is still the old one: `docker rm -f skid-exploration`, then
-`bash docker/run.sh --exploration --rebuild` (`docker/run.sh` says so when the two differ).
+Submodules need no command of yours, the build fetches them. After a `git pull` the image is still the old one: `docker rm -f skid-exploration-${SKID_USER:-$(id -u)}`, then
+`bash docker/run.sh --exploration --rebuild` (`docker/run.sh` says so when the two differ). Containers and the results volume of the versions before 27 December 2026 are called `skid-exploration` and
+`skid-exploration-outputs`, without a number.
 
-All commands below are typed in that shell, in `/opt/skid-slam`. Another shell: `docker exec -it skid-exploration bash`.
+All commands below are typed in that shell, in `/opt/skid-slam`. Another shell: `docker exec -it skid-exploration-${SKID_USER:-$(id -u)} bash`.
 
 ## 2. Extra files (once)
 
@@ -75,9 +77,6 @@ roslaunch skid_slam run.launch mode:=exploration config:=tunnel stop:=1000   # s
 profile has them all. Before it starts, the command checks disk, memory and files, and names what is missing.
 From the host: `bash docker/run.sh campus stop:=1000` (or `mine`, `indoor`, `tunnel`). One run at a time. Ctrl-C ends a run early.
 
-Somebody else uses this machine too: take names and folders of your own in every shell, `export SKID_CONTAINER=skid-<your name> SKID_IMAGE=skid-slam:exploration-<your name>`
-and your own `SKID_OUTPUTS` and `SKID_ASSETS_DIR`. Write your own name, not `$USER`: when several people share one account it is the same for all of them. The ports do not clash (each container has its own); two runs at once share the processors and both get slower.
-
 ## 4. Check the start (after about 5 minutes)
 
 ```bash
@@ -91,19 +90,73 @@ It asks the running programs, not the files, and prints one line per point: `ok`
 Each run writes `$SKID_OUTPUTS/anchor_run_XXXXXX/`: `exit_reason.txt` (why it ended), `coop_cbba_robot<n>.jsonl` (regions and auctions), `skid_merge/` (map
 fusion), `gt_lio_diag.jsonl` (true and estimated poses) and `skid.rrd` (open it with Rerun 0.46: `rerun skid.rrd`). Every file: [outputs guide](GUIDE_outputs.md).
 
+## HERCULES
+
+town and city run in the HERCULES simulator, which has an image of its own. On the host, one command starts the simulator and the stack, waits for both, and ends
+both when the run is over or at Ctrl-C:
+
+```bash
+bash docker/run.sh town        # or: city
+```
+
+It first checks what it needs and names everything that is missing; nothing is started before that. The scene's file `configs/town.env` / `configs/city.env` holds the
+map, the noise preset, the seed, the length and the speed. `stop:=<simulated s>` and `seed:=<n>` replace two of them, in every scene.
+
+What it needs once: see [the simulator's page](../envs/hercules/sim/README.md). You need an NVIDIA GPU and an own Epic account for the Unreal image; the Go2's walking policy is
+fetched from its origin. An Unreal image that is on the machine already is used without a pull, but every user needs an Epic licence of their own, accepted with their own account. Clone and
+build on a disk that is not mounted `noexec` (`findmnt -T .` shows it), or set `HERC_HOME` to a folder on another disk; results may go anywhere.
+
+**One simulator at a time per machine**, whoever started it: its ports are fixed (41451-41453 and 12400). When one runs already, the checks say `port 41451 41452 41453 in use`, and the
+command ends; nothing is started or stopped. Wait until that run is over.
+
+More: [several people on one machine](#several-people-on-one-machine).
+
+**Speed.** The simulator does not wait for the stack. The scenes run at 0.15 x real time, so 1000 s take about 1.9 hours. A slower or faster machine:
+`HERCULES_MAX_RTF=0.1 bash docker/run.sh town`. At the end the command says `THIS MACHINE WAS TOO SLOW` when the stack was 0.5 s (simulated) or more behind the
+simulator. Do not use such a run; repeat it at a lower speed. While it runs, the largest delay so far is in `launch.log`: `largest delay behind the simulator`.
+
+**Ending a run early:** Ctrl-C once, then wait up to 2 minutes: the stack writes its last files, then the simulator ends, and the command returns 130. A closed terminal ends the run in the same way. If only
+the display of the stack's output is lost, the command says so and the run goes on.
+
+**Inside the container** the campus's line works too, `roslaunch skid_slam run.launch mode:=exploration config:=town`, but only while a simulator runs; else it names the
+command above.
+
+Without the simulator you can start the whole stack against a stand-in (robots follow their commands, rays are cast against the map, no physics), in the container:
+
+```bash
+M=/opt/skid-slam/exploration/envs/hercules/ros1
+python3 $M/test/stand_in_simulator.py --map $M/maps/town.json --port 41461 --rtf 0.2 --drone-channels 70 &
+HERCULES_PORT=41461 roslaunch skid_slam run.launch mode:=exploration config:=town stop:=60
+```
+
+## Several people on one machine
+
+Containers, the results volume and the simulator's results carry your user number in their names, so people with accounts of their own do not meet. A container that belongs to somebody else is
+refused, not entered or removed. The image is the exception: it writes with the number of the user who built it, so each account builds its own, in full, under its own name:
+`export SKID_IMAGE=skid-slam:exploration-$USER`.
+
+**One account for several people:** the number is the same for all, so each person first types, in every terminal,
+
+```bash
+export SKID_USER=<your name>
+```
+
+and nothing else: containers, the volume and the simulator's results are then separate, and the image can be shared. A `--rebuild`
+replaces the shared image for everybody; `export SKID_IMAGE=skid-slam:<your name>` gives you one of your own. Do not write `SKID_OUTPUTS` into the common `~/.bashrc` (step 1); without it
+your results go to the volume `skid-exploration-outputs-<your name>`, or give a folder of your own in your terminal.
+
+Two simulations at the same time on one machine slow each other down, each takes most of the processors: agree on times with the others.
+One HERCULES simulator runs per machine, and every person needs an Epic licence of their own ([HERCULES](#hercules)).
+
 ## If something is missing
 
 | Message | What to do |
 |---|---|
 | `MISSING ...` | the line says which command gets it |
-| `config:=town` or `city` stops at once | they need the HERCULES simulator, which is not in this version yet |
+| `no HERCULES simulator answers` | type the command it names, on the host |
+| `THIS MACHINE WAS TOO SLOW` | lower `HERCULES_MAX_RTF` ([HERCULES](#hercules)) and repeat the run |
 | `NOTICE: robot2 is the ANYmal C` | fine; for the D see step 2 |
 | `SKID_R2_ROBOT=anymal_d: missing ...` | you asked for the D without its files: step 2, or leave the setting out |
-| `... is not a writable folder` | the container was started without `SKID_ASSETS_DIR`: `docker rm -f skid-exploration`, then step 1's last line again, in a terminal where `echo $SKID_ASSETS_DIR` prints the folder |
-
-## Comes next: town and city
-
-`town` and `city` run on the HERCULES simulator, which is not in this version yet; the two names stop with a message. What is here already, and a start without the simulator:
-[the HERCULES page](../envs/hercules/ros1/README.md).
+| `... is not a writable folder` | the container was started without `SKID_ASSETS_DIR`: `docker rm -f skid-exploration-${SKID_USER:-$(id -u)}`, then step 1's last line again, in a terminal where `echo $SKID_ASSETS_DIR` prints the folder |
 
 Other settings (matcher, robots, start poses): [configuration guide](GUIDE_config.md). Known problems: [known issues](KNOWN_ISSUES.md).

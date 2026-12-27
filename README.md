@@ -163,7 +163,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus   # exploration:
 | --- | --- | --- |
 | What runs | SKiD-SLAM for three robots on LiDAR/IMU topics (a bag, real robots) | Gazebo campus, three heterogeneous robots exploring, each with its own SKiD-SLAM merge |
 | `config` | dataset parameters `ros1/config/params/<config>.yaml` | run profile `exploration/configs/<config>.env` (`campus`) |
-| Other arguments | `rviz`, `save_*`, `robot0..2` ([guide](ros1/launch/GUIDE.md)) | `stop` (simulated s, default 1700), `seed`, `output_dir`, `rerun`, `rviz` (headless: prints a note) |
+| Other arguments | `rviz`, `save_*`, `robot0..2` ([guide](ros1/launch/GUIDE.md)) | `stop` (simulated s, default 1000), `seed`, `output_dir`, `rerun`, `rviz` (headless: prints a note) |
 | Needs | the `skid_slam` package | **runs inside the `skid-slam:exploration` image** (`bash docker/run.sh --exploration`, [Installation](#package-installation)) |
 | ROS 2 | yes | not yet (`ros2 launch ... mode:=exploration` stops with "exploration is ROS 1 only for now") |
 

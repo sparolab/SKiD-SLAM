@@ -9,7 +9,7 @@
 set -euo pipefail
 
 name=${1:-run13}
-stop=${2:-1700}
+stop=${2:-1000}
 seed=${3:-}
 profile=${4:-campus}
 [[ "$profile" != campus_flow ]] || { echo "run13: campus_flow is now called campus" >&2; profile=campus; }
@@ -29,7 +29,7 @@ die() { echo "run13: $*" >&2; exit 2; }
 source "$exploration/scripts/load_profile.sh"
 profile_file=$profile
 [[ -f "$profile_file" ]] || profile_file="$exploration/configs/$profile.env"
-case "$profile" in town|city) die "config:=$profile comes with the HERCULES simulator part, not in this version yet (exploration/docs/GUIDE_run_all.md). Ready now: campus, mine, indoor, tunnel" ;; esac
+! grep -qs '^SKID_SIMULATOR=hercules$' "$profile_file" || die "$profile runs in the HERCULES simulator, not here. On the host: bash docker/run.sh $profile"
 [[ -f "$profile_file" ]] || die "no scene '$profile'. Scenes: campus, mine, indoor, tunnel, town, city (profiles: $exploration/configs)"
 
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"

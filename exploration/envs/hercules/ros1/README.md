@@ -24,17 +24,14 @@ Everything of this simulator is in this folder and in the settings files `hercul
 
 ## Start
 
-**This part cannot be started from the repository alone.** It needs the simulator's start script `launch.sh`, which belongs to an extended HERCULES that is not public yet. The changes sit on the public
-[HERCULES](https://github.com/lunarlab-gatech/HERCULES) at `ebbcf6e` (MIT); the simulator also needs the Unreal image `dev-slim-5.2.1` (each user with an own Epic account) and the Go2's walking policy
-(each user from its origin). What is here can be read, built and tested without the
-simulator ([below](#tests-without-the-simulator)). The Gazebo scenes do start from the repository: the campus as it is, the mine after its meshes are
-downloaded ([README](../../gazebo/mine/ros1/README.md)).
+On the host, one command starts the simulator and the stack and ends both: `bash docker/run.sh town` or `city` ([guide](../../../docs/GUIDE_run_all.md#hercules)). The simulator is built once:
+[../sim/README.md](../sim/README.md).
 
-Simulator, then the stack. The first line is a record of how the simulator is started; `presets/noise_accbias0.json` is the preset of the counted runs:
+The same by hand, for a map or a value of your own: the simulator on the host, then the stack in the exploration container (started with `--network host`), here for the wiring map:
 ```
-launch.sh --map maps/wiring.json --out <folder> --noise-preset presets/noise_accbias0.json --seed 1 --robot-bodies --max-rtf 0.2 \
-  --lidar-drone channels=70,elev_min_deg=-52.38461538,elev_max_deg=52
-MAP=exploration/envs/hercules/ros1/maps/wiring.json STOP=600 exploration/envs/hercules/ros1/run_hercules.sh
+exploration/envs/hercules/sim/launch.sh --map exploration/envs/hercules/ros1/maps/wiring.json --noise-preset exploration/envs/hercules/ros1/presets/noise_accbias0.json --seed 1 \
+  --robot-bodies --max-rtf 0.2 --scan-buffer-s 30 --lidar-drone channels=70,elev_min_deg=-52.38461538,elev_max_deg=52
+MAP=wiring.json STOP=600 bash /opt/skid-slam/exploration/envs/hercules/ros1/run_hercules.sh
 ```
 `--robot-bodies` makes the robots see each other; without it the ground robots are invisible. (A robot never sees itself, with or without it.) The simulator does not wait for the stack, so the speed cap must
 leave the stack enough time.
@@ -45,7 +42,6 @@ leave the stack enough time.
 simulation. In the exploration container, the whole stack against it for 60 s:
 
 ```bash
-pip3 install msgpack
 M=/opt/skid-slam/exploration/envs/hercules/ros1
 python3 $M/test/stand_in_simulator.py --map $M/maps/town.json --port 41461 --rtf 0.2 --drone-channels 70 &
 HERCULES_PORT=41461 STOP=60 HERCULES_DRONE_REGISTRATION_FULL_VIEW=on MAP=town.json bash $M/run_hercules.sh

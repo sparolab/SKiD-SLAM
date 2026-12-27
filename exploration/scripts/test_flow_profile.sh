@@ -42,15 +42,15 @@ for p in campus mine indoor tunnel; do while IFS= read -r l; do
     if [ "$k" = SKID_R2_ROBOT ]; then [ "$u" = auto ] || bad "$p: SKID_R2_ROBOT=$u"
     elif [ "$u" != "$w" ] && ! { [ -z "$u" ] && [[ "$w" =~ ^(off|all)$ ]]; }; then bad "$p gives $k=$u, decided $w"; fi
   done < <(grep -h '^SKID' "$here/start_check/common.env" "$here/start_check/$p.env"); done
-# roslaunch's own list (ros1/scripts/run_mode.py): every scene it lets through has a profile, only the HERCULES ones are turned away
+# roslaunch's own list (ros1/scripts/run_mode.py): every scene has a profile, and those of the HERCULES simulator, and only those, say so in it
 python3 - "$here/../../ros1/scripts/run_mode.py" "$c" <<'PY' || fail=1
 import os, re, sys
 text = open(sys.argv[1]).read(); names = {}
 exec('\n'.join(re.findall(r'^(?:HERCULES_)?SCENES = .*$', text, re.M)), names)
-ready = [s for s in names['SCENES'] if s not in names['HERCULES_SCENES']]
+ready = names['SCENES']
 bad = [s for s in ready if not os.path.isfile(os.path.join(sys.argv[2], s + '.env'))]
-bad += [s for s in ('campus', 'mine', 'indoor', 'tunnel') if s not in ready]
-if 'if args.config in HERCULES_SCENES:' not in text: bad.append('the refusal does not go by HERCULES_SCENES')
+bad += [s for s in ('campus', 'mine', 'indoor', 'tunnel', 'town', 'city') if s not in ready]
+bad += [s for s in ready if s not in bad and ('SKID_SIMULATOR=hercules' in open(os.path.join(sys.argv[2], s + '.env')).read().split('\n')) != (s in names['HERCULES_SCENES'])]
 print('FAIL: run_mode.py and the profiles: %s' % bad if bad else 'ok: run_mode.py starts ' + ', '.join(ready)); sys.exit(bool(bad))
 PY
 rm -f /tmp/fp_$$_*

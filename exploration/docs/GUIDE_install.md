@@ -21,9 +21,9 @@ SKID_OUTPUTS=<outputs> SKID_ASSETS_DIR=<extra files> bash docker/run.sh --explor
 ```
 
 This builds the image `skid-slam:exploration` from the checked-out commit (uncommitted changes are not part of it),
-starts the container `skid-exploration` and opens a shell in it. `<outputs>` is a host folder for the run
+starts the container `skid-exploration-<your user number>` and opens a shell in it. `<outputs>` is a host folder for the run
 directories, mounted at `/skidpp_outputs`; without `SKID_OUTPUTS` they go to the docker volume
-`skid-exploration-outputs`. The image holds the repository (`/opt/skid-slam`), its built catkin workspace
+`skid-exploration-outputs-<your user number>`. The image holds the repository (`/opt/skid-slam`), its built catkin workspace
 (`/skidpp_ws`), the Gazebo scenes, the ANYmal C model, KISS-IMU, BIEVR-LIO, the tbai controller and the Python environments of
 Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commits and packages it is made of.
 
@@ -37,7 +37,7 @@ Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commit
 | `SKID_GPUS=<value>` | value for `docker run --gpus` (default: none) |
 | `SKID_KISS_PYDEPS=<file>` | KISS-IMU's Python package list in `exploration/docker/` (default `kiss_pydeps38.txt`, CPU torch) |
 
-Stop and remove the container with `docker rm -f skid-exploration`.
+Stop and remove your container with `docker rm -f skid-exploration-${SKID_USER:-$(id -u)}`. Several people on one machine: [guide](GUIDE_run_all.md#several-people-on-one-machine).
 
 ## GPU build of KISS-IMU's torch
 
@@ -108,6 +108,7 @@ All are fetched at pinned commits by the image build; none is copied into this r
 | Mine meshes (not in the image) | `engcang/gazebo_maps`, [how to get them](../envs/gazebo/mine/ros1/README.md) | BSD-3-Clause |
 | ANYmal D model (not in the image) | [ANYmal D](#anymal-d) | BSD-3-Clause |
 | ANYmal D policy (not in the image) | [ANYmal D](#anymal-d) | none stated |
+| HERCULES simulator (not in the image; built on the host for town and city) | `lunarlab-gatech/HERCULES`, our patches and scripts: `envs/hercules/sim` | every part with its licence: [LICENSES.md](../envs/hercules/sim/LICENSES.md); Unreal: each user with an own Epic account |
 | Scout IMU sensor plugin, from `gazebo_ros_pkgs` 2.9.3 | `envs/common/ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
 
 ## Tests
@@ -155,7 +156,8 @@ exploration/
 │   ├── common/ros1/   robot packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe,
 │   │                  skid_link_relay, skid_rf_sim, skid_hardware, skid_tbai, skid_rerun, aerial/, ...
 │   ├── gazebo/        the scenes campus, mine, indoor and tunnel (each /ros1): worlds and launch files
-│   └── hercules/ros1/ the HERCULES simulator: bridge, robots, maps, run_hercules.sh
+│   ├── hercules/ros1/ HERCULES scenes town and city: bridge, robots, maps, run_hercules.sh
+│   └── hercules/sim/  the HERCULES simulator itself: patches, build and start scripts
 ├── patches/      our changes to third-party projects, applied by setup.sh
 ├── scripts/      setup.sh, setup_tbai.sh, setup_rerun.sh, setup_bievr_lio.sh, run_run13.sh, run_scene.sh,
 │                 known_options.sh, test_*.sh, scene_runs/ (run helpers)
