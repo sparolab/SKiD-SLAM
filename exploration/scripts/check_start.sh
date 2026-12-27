@@ -20,10 +20,11 @@ flat(){ python3 -c "import sys,yaml; print(yaml.safe_load(sys.stdin))"; }   # a 
 run(){ grep -qx "$1" <<< "$N" || { echo "FAIL $1 is not running"; bad=1; }; }
 for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run $G; run /robot$r/skid_merge; run /robot$r/skid_intra
   is "robot$r IMU model at work (written by the plugin with its first sample)" "$(par /robot$r/lio_imu_model_in_use velocities)" "$(opt SKID_IMU_MODEL)"
-  for kv in no_motion_giveback:SKID_COOP_NO_MOTION_GIVEBACK no_route_giveback:SKID_ROUTE_RECHECK release_on_arrival:SKID_COOP_RELEASE_ON_ARRIVAL giveback_zone:SKID_COOP_GIVEBACK_ZONE target_spacing:SKID_COOP_TARGET_SPACING heard_only:SKID_COOP_HEARD_ONLY consumed_seen:SKID_COOP_CONSUMED_SEEN; do
+  for kv in no_motion_giveback:SKID_COOP_NO_MOTION_GIVEBACK no_route_giveback:SKID_ROUTE_RECHECK ignore_empty_ok:SKID_COOP_IGNORE_EMPTY_OK release_on_arrival:SKID_COOP_RELEASE_ON_ARRIVAL giveback_zone:SKID_COOP_GIVEBACK_ZONE target_spacing:SKID_COOP_TARGET_SPACING heard_only:SKID_COOP_HEARD_ONLY consumed_seen:SKID_COOP_CONSUMED_SEEN; do
     is "robot$r ${kv%:*}" "$(par $C/${kv%:*} false)" "$(tf ${kv#*:})"; done
   is "robot$r time_budget_limit" "$(num $(par $G/PlanningParams/time_budget_limit none))" "$(num $(opt SKID_GB_TIME_BUDGET_S))"
   is "robot$r planner route_recheck" "$(par $G/PlanningParams/route_recheck false)" "$(tf SKID_ROUTE_RECHECK)"
+  is "robot$r planner route_no_way_at_once" "$(par $G/PlanningParams/route_no_way_at_once false)" "$(tf SKID_ROUTE_NO_WAY_AT_ONCE)"
   is "robot$r coop_keep_homing" "$(par $G/PlanningParams/coop_keep_homing false)" "$(tf SKID_COOP_KEEP_HOMING)"
   is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$([ "$(used SKID_R${r}_NAV)" = art ] && echo true || tf SKID_SCENE_FENCE)"   # with ART always on: it reports impassable ground the same way
   # The fence itself: its node runs only with SKID_SCENE_FENCE=on and holds the polygon of the scene's file (the planner's switch above says nothing for an ART robot).

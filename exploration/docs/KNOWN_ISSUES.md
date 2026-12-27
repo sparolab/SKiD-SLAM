@@ -5,9 +5,14 @@
 - The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. This version as a whole has not yet finished a full run
   in any scene; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
 - Standing on the way to a region. GBPlanner's global graph kept an edge that was passable when it was made, while the local graph, made anew on
-  the current map, found no way along it: the Scout stood for up to 176 s of one run in the mine. Three settings in `flow.env` act on it:
-  - `SKID_ROUTE_RECHECK`: the edges of a route without progress are checked on the present map; without a way left the region goes back at once.
+  the current map, found no way along it: the Scout stood for up to 176 s of one run in the mine. Five settings in `flow.env` act on it:
+  - `SKID_ROUTE_RECHECK`: the edges of a route without progress are checked on the present map; without a way left the region goes back.
     Replayed on three recorded runs of the mine, the Scout's standing with a region falls from 89 to 3 s, 176 to 19 s and 67 to 59 s.
+  - `SKID_ROUTE_NO_WAY_AT_ONCE`: the region goes back at the first check that finds no way, not only when the robot is stuck again at the same
+    place. Replayed on a fourth run, the standing falls from 46 to 6 s, on the three runs above 3 to 0 s and no change. In the replays no region given
+    back this way was reached later.
+  - `SKID_COOP_IGNORE_EMPTY_OK`: the planner also answers "ok" when it has no goal and no path; that no longer ends its time without a path, so a
+    free robot asks for an auction earlier. Replayed on recorded runs, few of these auctions gave the robot a region.
   - `SKID_MASK_TEAMMATES_HEIGHT`: a teammate that walks by leaves no obstacle in CUTE's height map; one had closed a way for three minutes.
   - `SKID_COOP_NO_MOTION_GIVEBACK`: the region goes back after 60 s without 1 m of motion. It does not make the robot move.
   Seen live so far: 350 s in the mine. The mask cut the ANYmal and the drone out of the Scout's scan, and no robot stood with a region; the route
