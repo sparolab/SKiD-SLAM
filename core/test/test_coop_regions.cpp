@@ -1,3 +1,4 @@
+#include <algorithm>
 // Cooperative exploration, part A: config readers, terrain layer, regions, ways and bundle values on synthetic maps.
 #include <gtest/gtest.h>
 
@@ -184,6 +185,78 @@ TEST(CoopRegions, FrontierRegionsSplitCountOnceAndDrop)
     EXPECT_EQ(all.size(), n);  // count once: no unknown cell in two regions
     // the robot's own position is reached; a region's way is about the straight distance here
     for (const auto& g : r.regions) EXPECT_LT(g.way_m, (g.centre - s.pos.head<2>()).norm() * 1.3 + 3);
+}
+
+// SKID_COOP_REGION_FENCE (Params::keep_in): the strip above with the test area ending at x = 25 m
+TEST(CoopRegions, RegionFenceNoRegionAndNoGainOutside)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    Params P;
+    RegionPlanner free_pl(P, cfg);
+    const RoundResult before = free_pl.plan(s);
+    P.keep_in = {{-30, -30}, {25, -30}, {25, 40}, {-30, 40}};
+    RegionPlanner pl(P, cfg);
+    const RoundResult r = pl.plan(s);
+    ASSERT_FALSE(r.regions.empty());
+    bool some_outside = false;
+    for (const auto& g : before.regions) some_outside = some_outside || g.centre.x() > 25;
+    EXPECT_TRUE(some_outside) << "without the fence there are regions outside it";
+    for (const auto& g : r.regions) {
+        for (int col : g.frontier) EXPECT_LE(pl.columnCentre(col).x(), 25);
+        for (int v : g.gain_cells) EXPECT_LE(pl.voxelCentre(v).x(), 25);
+    }
+}
+
+TEST(CoopRegions, RegionFenceWithADentAndEitherDirection)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    Params P;
+    P.keep_in = {{-30, -30}, {60, -30}, {60, 40}, {30, 40}, {30, 2}, {20, 2}, {20, 40}, {-30, 40}};  // x 20..30 m is cut out above y = 2
+    RegionPlanner pl(P, cfg);
+    const RoundResult r = pl.plan(s);
+    ASSERT_FALSE(r.regions.empty());
+    for (const auto& g : r.regions)
+        for (int v : g.gain_cells) {
+            const auto p = pl.voxelCentre(v);
+            EXPECT_FALSE(p.x() > 20 && p.x() < 30 && p.y() > 2);
+        }
+    std::reverse(P.keep_in.begin(), P.keep_in.end());
+    const RoundResult b = RegionPlanner(P, cfg).plan(s);
+    ASSERT_EQ(r.regions.size(), b.regions.size());
+    for (std::size_t i = 0; i < r.regions.size(); ++i) EXPECT_EQ(r.regions[i].gain_cells, b.regions[i].gain_cells);
+}
+
+TEST(CoopRegions, RegionFenceAroundEverythingChangesNothing)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    Params P;
+    const RoundResult a = RegionPlanner(P, cfg).plan(s);
+    P.keep_in = {{-500, -500}, {500, -500}, {500, 500}, {-500, 500}};
+    const RoundResult b = RegionPlanner(P, cfg).plan(s);
+    ASSERT_EQ(a.regions.size(), b.regions.size());
+    for (std::size_t i = 0; i < a.regions.size(); ++i) {
+        EXPECT_EQ(a.regions[i].frontier, b.regions[i].frontier);
+        EXPECT_EQ(a.regions[i].gain_cells, b.regions[i].gain_cells);
+        EXPECT_DOUBLE_EQ(a.regions[i].way_m, b.regions[i].way_m);
+    }
 }
 
 TEST(CoopRegions, TeammatesTerrainStepsMeetEachBodysOwnLimit)

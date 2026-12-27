@@ -234,6 +234,8 @@
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
 #                            or the planner's configured v_max
 # SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (scene default)
+# SKID_COOP_REGION_FENCE=on|off  (default off) with SKID_SCENE_FENCE=on: the region agreement knows the same area: no region
+#                            and no gain outside it, so no robot is given a target its planner may not go to
 # SKID_SCENE_FENCE=on|off  (default off) simulation geofence, Campus with GBPlanner 3 / CUTE robots: the scene's keep-in
 #                            polygon (envs/gazebo/campus/ros1/config/scene_fence.yaml, world frame: the terrain mesh's
 #                            outline 10 m inward) is given to each robot's exploration planner, in that robot's own frame,
@@ -678,6 +680,12 @@ case "${SKID_SCENE_FENCE:=off}" in
     done
     export SKID_SCENE_FENCE ;;
   *) echo 'SKID_SCENE_FENCE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_REGION_FENCE:=off}" in
+  off) export SKID_COOP_REGION_FENCE ;;
+  on) [ "$SKID_SCENE_FENCE" = on ] || { echo 'SKID_COOP_REGION_FENCE=on needs SKID_SCENE_FENCE=on (the same area).' >&2; exit 2; }
+    export SKID_COOP_REGION_FENCE ;;
+  *) echo 'SKID_COOP_REGION_FENCE must be on or off.' >&2; exit 2 ;;
 esac
 # <<< scene fence
 case "${SKID_GEOFENCE_CLEAR_START:=false}" in

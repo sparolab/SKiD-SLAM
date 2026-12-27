@@ -213,4 +213,23 @@
       <param name="spawn_yaw" value="$(env SKID_R4_YAW)"/><param name="frame" value="robot4/map"/>
     </node>
   </group>
+  <!-- SKID_COOP_REGION_FENCE=on (default off): no robot makes or values a region outside that area (coop_node, fence_area) -->
+  <group if="$(eval optenv('SKID_COOP_REGION_FENCE', 'off') == 'on')">
+    <group if="$(arg run1)" ns="robot1/coop_node">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="fence_spawn_x" value="$(arg robot1_x)"/><param name="fence_spawn_y" value="$(arg robot1_y)"/><param name="fence_spawn_yaw" value="$(arg robot1_yaw)"/>
+    </group>
+    <group if="$(arg run2)" ns="robot2/coop_node">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="fence_spawn_x" value="$(arg robot2_x)"/><param name="fence_spawn_y" value="$(arg robot2_y)"/><param name="fence_spawn_yaw" value="$(arg robot2_yaw)"/>
+    </group>
+    <group if="$(arg run3)" ns="robot3/coop_node">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="fence_spawn_x" value="$(arg robot3_x)"/><param name="fence_spawn_y" value="$(arg robot3_y)"/><param name="fence_spawn_yaw" value="$(arg robot3_yaw)"/>
+    </group>
+    <group if="$(arg run4)" ns="robot4/coop_node">
+      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <param name="fence_spawn_x" value="$(env SKID_R4_X)"/><param name="fence_spawn_y" value="$(env SKID_R4_Y)"/><param name="fence_spawn_yaw" value="$(env SKID_R4_YAW)"/>
+    </group>
+  </group>
 </launch>

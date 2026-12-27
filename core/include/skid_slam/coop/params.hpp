@@ -6,6 +6,8 @@
 // unchanged when it is off.
 #pragma once
 
+#include <Eigen/Core>
+#include <vector>
 #include <algorithm>
 
 #include <string>
@@ -79,6 +81,10 @@ struct Params
     // SKID_COOP_CONSUMED_SEEN: a region is not given back as "consumed" while none of its cells has been seen
     // (its centre moved in the new plan); the arrival deadline and no_progress still end it.
     bool consumed_seen = false;
+    // SKID_COOP_REGION_FENCE: the test area as a simple polygon (dents allowed) in this robot's frame (simulator knowledge,
+    // as the planners' SKID_SCENE_FENCE). Frontier outside it makes no region and unknown volume outside it is no gain, so
+    // no robot is given a target it may not go to. Empty (default): the plan is unchanged.
+    std::vector<Eigen::Vector2d> keep_in;
     // way-progress fix, default off (SKID_COOP_WAY_PROGRESS): before arrival (way > near_region_m) progress is the way
     // falling by a path cell below its last value; a longer replanned way becomes the new reference (timer not reset),
     // where off counts only a way below the best ever, so a replan that lengthens the way looks like no progress

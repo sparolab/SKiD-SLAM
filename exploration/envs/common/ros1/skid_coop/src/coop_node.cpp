@@ -195,6 +195,19 @@ public:
         P_.target_spacing = pn_.param("target_spacing", false);  // SKID_COOP_TARGET_SPACING
         P_.heard_only = pn_.param("heard_only", false);          // SKID_COOP_HEARD_ONLY
         P_.consumed_seen = pn_.param("consumed_seen", false);    // SKID_COOP_CONSUMED_SEEN
+        {   // SKID_COOP_REGION_FENCE: the scene's outline (world) and this robot's start pose, as scene_fence.py gets them
+            XmlRpc::XmlRpcValue area;
+            if (pn_.getParam("fence_area", area)) {
+                const double x0 = pn_.param("fence_spawn_x", 0.0), y0 = pn_.param("fence_spawn_y", 0.0), yaw = pn_.param("fence_spawn_yaw", 0.0);
+                if (area.getType() != XmlRpc::XmlRpcValue::TypeArray || area.size() < 3 || !pn_.hasParam("fence_spawn_x"))
+                    throw std::runtime_error("fence_area needs at least three points and the start pose");
+                for (int i = 0; i < area.size(); ++i) {
+                    const auto number = [&](int k) { auto& v = area[i][k]; return v.getType() == XmlRpc::XmlRpcValue::TypeInt ? double(int(v)) : double(v); };
+                    const double dx = number(0) - x0, dy = number(1) - y0;
+                    P_.keep_in.emplace_back(std::cos(yaw) * dx + std::sin(yaw) * dy, -std::sin(yaw) * dx + std::cos(yaw) * dy);
+                }
+            }
+        }
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
         P_.unreachable_giveback = pn_.param("unreachable_giveback", false);
@@ -383,6 +396,7 @@ public:
                          (P_.target_spacing ? ",\"target_spacing\":true" : "") +
                          (P_.heard_only ? ",\"heard_only\":true" : "") +
                          (P_.consumed_seen ? ",\"consumed_seen\":true" : "") +
+                         (P_.keep_in.empty() ? "" : ",\"region_fence_points\":" + std::to_string(P_.keep_in.size())) +
                          ",\"unreachable_giveback\":" + (P_.unreachable_giveback ? "true" : "false") +
                          ",\"unreachable_k\":" + std::to_string(P_.unreachable_k) + ",\"unreachable_no_path_s\":" +
                          num(P_.unreachable_no_path_s) + ",\"unreachable_margin_m\":" + num(P_.unreachable_margin_m) +
