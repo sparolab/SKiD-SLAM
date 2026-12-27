@@ -2,7 +2,20 @@
 
 [← exploration README](../README.md)
 
-You need Linux, Docker with BuildKit (`docker buildx`), about 40 GB of free disk and one folder for extra files. No GPU is needed.
+**One command, the scene is its last word.** From the cloned folder on the host (it builds the image first when it is missing):
+
+```bash
+bash docker/run.sh campus          # or: mine
+```
+
+or in the container's shell:
+
+```bash
+roslaunch skid_slam run.launch mode:=exploration config:=campus      # or: mine
+```
+
+Before the first run do steps 1 and 2 below. You need Linux, Docker with BuildKit (`docker buildx`) and one folder for extra files. No GPU is needed. Disk: the image is 16 GB, the
+extra files 0.3 GB, a run of 1000 s up to 2 GB; building the image needs more on top for its cache (not measured, keep 60 GB free; `docker builder prune` gives it back).
 
 | Sequence | Needs besides this repository | Can you start it? |
 |---|---|---|
@@ -36,6 +49,9 @@ bash exploration/scripts/fetch_assets.sh check      # says for every scene what 
 The script downloads each file from its original address, at a fixed version, and checks its sha256 ([list](../configs/assets.txt)). The policy has no stated licence:
 do not pass it on. A run that lacks a file stops and names it.
 
+The odometry needs nothing from you: FAST-LIO, BIEVR-LIO and KISS-IMU (the drone's, public, [sparolab/KISS-IMU](https://github.com/sparolab/KISS-IMU)) are in the image. Without KISS-IMU the drone has no
+odometry and the run stops at once with one line that says how to get it.
+
 ## 3. Run (one command each)
 
 ```bash
@@ -45,7 +61,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=mine stop:=1000   # min
 
 `stop` is the length in simulated seconds. The simulation runs at most at 0.2 x real time, so 1000 s take about 1.5 to 2 hours. Give no other settings: the
 profile has them all. Before it starts, the command checks disk, memory and files, and names what is missing.
-From the host, one command does steps 1 and 3: `bash docker/run.sh campus stop:=1000` (or `mine`). One run at a time. Ctrl-C ends a run early.
+From the host: `bash docker/run.sh campus stop:=1000` (or `mine`). One run at a time. Ctrl-C ends a run early.
 
 ## 4. Check the start (after about 3 minutes)
 

@@ -19,14 +19,16 @@ par(){ rosparam get "$1" 2>/dev/null || echo "$2"; }; num(){ python3 -c "print(f
 run(){ grep -qx "$1" <<< "$N" || { echo "FAIL $1 is not running"; bad=1; }; }
 for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run $G; run /robot$r/skid_merge; run /robot$r/skid_intra
   is "robot$r IMU model at work (written by the plugin with its first sample)" "$(par /robot$r/lio_imu_model_in_use velocities)" "$(opt SKID_IMU_MODEL)"
-  for kv in no_motion_giveback:SKID_COOP_NO_MOTION_GIVEBACK release_on_arrival:SKID_COOP_RELEASE_ON_ARRIVAL giveback_zone:SKID_COOP_GIVEBACK_ZONE target_spacing:SKID_COOP_TARGET_SPACING heard_only:SKID_COOP_HEARD_ONLY consumed_seen:SKID_COOP_CONSUMED_SEEN; do
+  for kv in no_motion_giveback:SKID_COOP_NO_MOTION_GIVEBACK no_route_giveback:SKID_ROUTE_RECHECK release_on_arrival:SKID_COOP_RELEASE_ON_ARRIVAL giveback_zone:SKID_COOP_GIVEBACK_ZONE target_spacing:SKID_COOP_TARGET_SPACING heard_only:SKID_COOP_HEARD_ONLY consumed_seen:SKID_COOP_CONSUMED_SEEN; do
     is "robot$r ${kv%:*}" "$(par $C/${kv%:*} false)" "$(tf ${kv#*:})"; done
   is "robot$r time_budget_limit" "$(num $(par $G/PlanningParams/time_budget_limit none))" "$(num $(opt SKID_GB_TIME_BUDGET_S))"
+  is "robot$r planner route_recheck" "$(par $G/PlanningParams/route_recheck false)" "$(tf SKID_ROUTE_RECHECK)"
   is "robot$r coop_keep_homing" "$(par $G/PlanningParams/coop_keep_homing false)" "$(tf SKID_COOP_KEEP_HOMING)"
   is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$(tf SKID_SCENE_FENCE)"
   p=$(grep -m1 '"region_fence_points"' "$R/coop_cbba_robot$r.jsonl" | grep -oE '"region_fence_points": *[0-9]+' | grep -oE '[0-9]+$'); q=0; [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && q=$(par $C/fence_area '[]' | python3 -c "import sys,yaml; print(len(yaml.safe_load(sys.stdin)))"); [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && [ "$q" = 0 ] && q=missing
   is "robot$r corners of the auction's fence (its own log)" "${p:-0}" "$q"
   f=$(par /robot$r/fastlio/lio_odom_adapter/force_log ''); is "robot$r force log" "$([ -s "$f" ] && echo on || echo off)" "$(opt SKID_LIO_FORCE_LOG)"; done
+H=$(grep -oE '^/robot1/.*node/lidar_topic$' <<< "$L" | head -1); is "robot1 scan of CUTE's height map" "$(par "$H" none)" "$([ "$(opt SKID_MASK_TEAMMATES_HEIGHT)" = on ] && echo /robot1/gbplanner/height_points || echo /robot1/fastlio/points)"
 A=/robot3/aerial_navigation; run $A; is 'drone rim escape' "$(par $A/rim_escape_enabled false)" "$(tf SKID_AERIAL_RIM_ESCAPE)"; is 'drone escape depth' "$(par $A/rim_escape_maximum_depth none)" 0.15; is 'drone planning_clearance_margin' "$(par $A/planning_clearance_margin none)" 0.0
 is 'drone body radius' "$(par $A/body_radius none)" 0.55; is 'drone return over its own way' "$(par /robot3/gbplanner_aerial_bridge/retreat_own_way false)" "$(tf SKID_AERIAL_RETREAT_OWN_WAY)"
 echo "robot2 is the $(used SKID_R2_ROBOT | sed 's/anymal_/ANYmal /' | tr cd CD)"

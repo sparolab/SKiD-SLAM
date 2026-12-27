@@ -29,7 +29,7 @@ for m in town city; do
   echo "ok: $m differs from wiring in $b"
 done
 # the values decided for every map, and a run can still ask for another one
-for kv in SKID_MATCHER=solid SKID_JOIN_CLOSE=on SKID_MEET_BEFORE_JOIN=on SKID_INTRA_DESCRIPTOR=inlier SKID_AERIAL_RIM_ESCAPE=on \
+for kv in SKID_COOP_NO_MOTION_GIVEBACK=on SKID_ROUTE_RECHECK=on SKID_MASK_TEAMMATES_HEIGHT=on SKID_MATCHER=solid SKID_JOIN_CLOSE=on SKID_MEET_BEFORE_JOIN=on SKID_INTRA_DESCRIPTOR=inlier SKID_AERIAL_RIM_ESCAPE=on \
   SKID_AERIAL_RETREAT_OWN_WAY=on SKID_AERIAL_BODY_RADIUS_M=0.70 SKID_GB_TIME_BUDGET_S=4800 SKID_SCENE_FENCE=off SKID_COOP_REGION_FENCE=off; do
   grep -qxF "$kv" "$t/hercules" || { echo "FAIL: $kv is not the default"; exit 1; }; done
 for kv in SKID_MATCHER=inlier SKID_AERIAL_BODY_RADIUS_M=0.55 SKID_GB_TIME_BUDGET_S=2400 SKID_SCENE_FENCE=on; do

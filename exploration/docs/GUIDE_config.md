@@ -82,6 +82,8 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_R2_LIO_BACKEND` | `gt` (oracle, for tests) | `bievr` | ANYmal odometry |
 | `SKID_IMU_MODEL` | `velocities` | `pose_steps` | what the simulated IMU measures from (Gazebo) |
 | `SKID_COOP_NO_MOTION_GIVEBACK` | `off` | `on` | a region is given back after 60 s without 1 m of motion |
+| `SKID_ROUTE_RECHECK` | `off` | `on` | blocked edges of a route without progress are left out; no way left: the region goes back at once |
+| `SKID_MASK_TEAMMATES_HEIGHT` | `off` | `on` | teammates are cut out of the scan of CUTE's height map |
 | `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RETREAT_OWN_WAY` | `off` | `on` | drone: way out of a blocked hover, return over its own way |
 | `SKID_GB_TIME_BUDGET_S` | planner's own | `4800` | no way home inside a run |
 | `SKID_LIO_FORCE_LOG` | `off` | `on` | log only |
@@ -137,6 +139,8 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_ANYMAL_CONTROLLER` | `tbai` | env | ANYmal locomotion controller: `tbai` or `champ` |
 | `SKID_R1_PLANNER`, `SKID_R2_PLANNER`, `SKID_R3_PLANNER` | `cute`, `gbplanner`, `gbplanner` | env | exploration planner per robot |
 | `SKID_ANYMAL_TILT_RELEASE` | `on` | env | an ANYmal still tilted above 20 deg after its 5 s stop moves at half speed; `off`: it stands until it is level, possibly for ever |
+| `SKID_MASK_TEAMMATES_HEIGHT` | `on` | env | with `SKID_MASK_TEAMMATES`: teammates are also cut out of the scan that CUTE's height map reads |
+| `SKID_ROUTE_RECHECK` | `on` | env | GBPlanner: when a goal makes no progress, the edges of its route are checked on the present map; blocked ones are left out until the map shows them free, and a region without any way left is given back at once |
 | `SKID_COOP_NO_MOTION_GIVEBACK` | `on` | env | a robot that stands still for 60 s on the way to its region gives it back |
 | `SKID_LIO_FORCE_LOG` | `on` | env | log only: per odometry pose the mean accelerometer reading and the attitude (`robot<n>_lio_force.jsonl`) |
 | `SKID_IMU_MODEL` | `pose_steps` | env | what the simulated LIO IMU measures from: the engine's `velocities`, or `pose_steps`, the pose at every physics step (no false rotation at wheel contact) |

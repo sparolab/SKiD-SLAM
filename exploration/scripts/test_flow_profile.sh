@@ -24,7 +24,7 @@ for p in campus_basic campus mine; do
   resolve $p > /tmp/fp_$$_$p || bad "$p does not load"
   for kv in SKID_CONFIG=skidpp SKID_MATCHER=solid SKID_JOIN_CLOSE=on SKID_MEET_BEFORE_JOIN=on SKID_MEET_BEFORE_JOIN_DBM=-48 SKID_MEET_BEFORE_JOIN_HOLD_S=3 \
     SKID_MEET_BEFORE_JOIN_RETRY_S=30 SKID_INTRA_DESCRIPTOR=inlier SKID_IMU_MODEL=pose_steps SKID_R2_ROBOT=auto SKID_R2_LIO_BACKEND=bievr \
-    SKID_COOP_NO_MOTION_GIVEBACK=on SKID_AERIAL_RIM_ESCAPE=on SKID_AERIAL_RETREAT_OWN_WAY=on SKID_GB_TIME_BUDGET_S=4800; do
+    SKID_COOP_NO_MOTION_GIVEBACK=on SKID_ROUTE_RECHECK=on SKID_MASK_TEAMMATES_HEIGHT=on SKID_AERIAL_RIM_ESCAPE=on SKID_AERIAL_RETREAT_OWN_WAY=on SKID_GB_TIME_BUDGET_S=4800; do
     grep -qxF -- "$kv" /tmp/fp_$$_$p || bad "$p: not $kv"; done
 done
 d=$(diff /tmp/fp_$$_campus /tmp/fp_$$_campus_basic | sed -nE 's/^[<>] ([A-Z0-9_]+)=.*/\1/p' | sort -u || true)
