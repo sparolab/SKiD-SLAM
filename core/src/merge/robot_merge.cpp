@@ -361,12 +361,10 @@ void RobotMerge::sync(double t)
     for (const auto& e : worker_->sync(t)) {
         const std::string ev = e["event"].asString();
         graphLoops(e, t);
-        if (ev == "guided" && e.isMember("prior_check")) {
-            const auto& pts = e["prior_check"]["points"];
-            const bool both = pts.isArray() && pts.size() == 2 && pts[0].asUInt64() > 0 && pts[1].asUInt64() > 0;
+        if (const auto both = guidedPoints(e)) {
             auto& g = health_["guided"][e["target_robot_id"].asString() + "-" + e["source_robot_id"].asString()];
             g["checks"] = g.get("checks", 0).asUInt64() + 1;
-            g["with_points"] = g.get("with_points", 0).asUInt64() + (both ? 1 : 0);
+            g["with_points"] = g.get("with_points", 0).asUInt64() + (*both ? 1 : 0);
             healthChanged();
         }
         if (ev == "join") {
@@ -932,6 +930,16 @@ void RobotMerge::scanAnswered(const std::string& owner, const std::vector<Eigen:
     o[key] = o.get(key, 0).asUInt64() + 1;
     if (with) o["points"] = o.get("points", 0).asUInt64() + pts->size();
     healthChanged();
+}
+
+std::optional<bool> RobotMerge::guidedPoints(const Json::Value& e)
+{
+    const std::string ev = e["event"].asString();
+    const Json::Value* pts = nullptr;
+    if (ev == "guided_registration") pts = &e["points"];
+    else if (ev == "guided" && e["result"].asString() == "prior_rejected") pts = &e["prior_check"]["points"];
+    if (!pts) return std::nullopt;
+    return pts->isArray() && pts->size() == 2 && (*pts)[0].asUInt64() > 0 && (*pts)[1].asUInt64() > 0;
 }
 
 bool RobotMerge::scanHealthAlarm() const

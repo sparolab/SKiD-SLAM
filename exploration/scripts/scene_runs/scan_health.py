@@ -27,8 +27,9 @@ def from_events(path):
                 for owner, _ in e.get('scans', []):
                     o = h['owners'].setdefault(owner, {})
                     o['asked'] = o.get('asked', 0) + 1
-            elif e.get('event') == 'guided' and 'prior_check' in e:
-                pts = e['prior_check'].get('points') or [0, 0]
+            elif e.get('event') == 'guided_registration' or (e.get('event') == 'guided' and e.get('result') == 'prior_rejected'):
+                # each check once: at its registration, or at the prior check that ended it (as RobotMerge::guidedPoints)
+                pts = (e if e['event'] == 'guided_registration' else e.get('prior_check') or {}).get('points') or [0, 0]
                 g = h['guided'].setdefault('%s-%s' % (e.get('target_robot_id'), e.get('source_robot_id')), {})
                 g['checks'] = g.get('checks', 0) + 1
                 g['with_points'] = g.get('with_points', 0) + int(len(pts) == 2 and pts[0] > 0 and pts[1] > 0)

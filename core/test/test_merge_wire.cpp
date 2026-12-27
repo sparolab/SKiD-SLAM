@@ -1,10 +1,12 @@
 // The byte encoding of the inter-robot merge messages (core/src/merge/wire.cpp) round-trips, and rejects cut input.
 #include <gtest/gtest.h>
 
+#include "skid_slam/merge/robot_merge.hpp"
 #include "skid_slam/merge/wire.hpp"
 
 #include <Eigen/Geometry>
 #include <limits>
+#include <sstream>
 
 namespace w = skid_slam::merge::wire;
 using skid_slam::merge::KeyframeMsg;
@@ -242,4 +244,21 @@ TEST(IntraMeetingGate, OneBatchPerMateAndMeeting)
     EXPECT_FALSE(intraMeetingBatchAllowed(true, 3, &sent, true)) << "already sent in this meeting";
     EXPECT_TRUE(intraMeetingBatchAllowed(true, 4, &sent, true)) << "the next meeting";
     EXPECT_FALSE(intraMeetingBatchAllowed(false, 4, &sent, true)) << "the next meeting, not gathered yet";
+}
+
+// scan health: each guided check counts once, with its real points; "checked" with a prior_check of null is no check without points
+TEST(ScanHealth, GuidedPoints)
+{
+    const auto of = [](const std::string& text) {
+        Json::Value e;
+        std::istringstream(text) >> e;
+        return skid_slam::merge::RobotMerge::guidedPoints(e);
+    };
+    EXPECT_EQ(of(R"({"event":"guided_registration","points":[34584,31487]})"), std::optional<bool>(true));
+    EXPECT_EQ(of(R"({"event":"guided_registration","points":[34584,0]})"), std::optional<bool>(false));
+    EXPECT_EQ(of(R"({"event":"guided_registration"})"), std::optional<bool>(false));
+    EXPECT_EQ(of(R"({"event":"guided","result":"prior_rejected","prior_check":{"points":[0,0]}})"), std::optional<bool>(false));
+    EXPECT_FALSE(of(R"({"event":"guided","result":"checked","prior_check":null})").has_value());
+    EXPECT_FALSE(of(R"({"event":"guided","result":"checked","prior_check":{"points":[9,9]}})").has_value());
+    EXPECT_FALSE(of(R"({"event":"guided","result":"scans_asked"})").has_value());
 }

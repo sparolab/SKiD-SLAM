@@ -287,6 +287,9 @@ public:
     // none had points on both sides. Also written to <out_dir>/scan_health_<robot>.json on every change.
     const Json::Value& scanHealth() const { return health_; }
     bool scanHealthAlarm() const;
+    // One worker event: had a guided check points on both sides? Each check once: at its registration, or at the prior check that ended it.
+    // Nothing for any other event ("checked" repeats a check, and its prior_check is null where none was made).
+    static std::optional<bool> guidedPoints(const Json::Value& e);
     std::uint64_t scanHealthUpdates() const { return health_updates_; }
 
 private:
