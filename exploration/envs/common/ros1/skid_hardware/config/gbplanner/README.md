@@ -58,12 +58,12 @@ them. The two variants of a platform differ in `cute_enable` only. The behaviour
 |---|---|---|
 | `PlanningParams/global_frame_id`, voxblox `world_frame`, PCI `world_frame_id` | world | `<robot>/map` |
 | `PlanningParams/cute_travel_map_topic` | /travel_map | `/<robot>/gbplanner/travel_map` |
-| `BoundedSpaceParams/Global` | +-1000, +-1000, +-30 m | Campus +-460, +-460, +-65 m; Large Mine +-335, +-335, +-20 m; other scenes unchanged (`SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z`) |
+| `BoundedSpaceParams/Global` | +-1000, +-1000, +-30 m | Campus +-460, +-460, +-65 m; Mine +-335, +-335, +-20 m; other scenes unchanged (`SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z`) |
 | voxblox `update_mesh_every_n_sec` | 0.5 | 0 (the planner launch's `visualize` argument is false: runs are headless); the mesh is only drawn |
 | height mapping topics and frames | /velodyne_points, base_link, odom | `/<robot>/fastlio/points`, `<robot>/base_link`, `<robot>/map` |
 
 The Global box is centred on the robot's start in its own frame, whose position and heading in the scene the
-robot does not know, so the default is the scene's diagonal (Campus model 336 x 311 x 62 m, Large Mine
+robot does not know, so the default is the scene's diagonal (Campus model 336 x 311 x 62 m, Mine
 295 x 150 x 17 m): it holds the whole scene from any start. CUTE does not test this box (it samples on the
 travel map); plain GBPlanner 3 does.
 
@@ -86,7 +86,7 @@ current one and planned from the pose at that moment; at 2 m/s the robot is 2 m 
 Therefore `interpolate_traj: false` (PCI executes the planner's vertices, no repeated points; the bridge
 interpolates the trajectory to `path_step_m` = 0.1 m for its look-ahead point) and the progression thresholds are
 switched off (1000 m). PCI's index then runs through the path at once and the path is finished when the robot is
-within `path_end_dist_thr` (1 m) of its end. Large Mine, one Scout at up to 2 m/s: 3 and 4 stall restarts in 300
+within `path_end_dist_thr` (1 m) of its end. Mine, one Scout at up to 2 m/s: 3 and 4 stall restarts in 300
 and 500 s before, none in 600 s after.
 
 ## Map range and gain range
@@ -97,7 +97,7 @@ GBPlanner scores a vertex by the unknown voxels on the rays of the sensor model 
 (`max_ray_length_m`). With our LiDARs (OS1 130 m, Avia 200 m in the simulation) everything a vertex can see
 within 20 m is then already known: gains are close to zero, hardly any vertex is a frontier, the global planner
 has no frontier to go back to ("No frontier exists", "Global planner failed") and a robot in a dead end stays
-there. `max_ray_length_m` is therefore 20 m, equal to `max_range`; change the two together. Large Mine, one
+there. `max_ray_length_m` is therefore 20 m, equal to `max_range`; change the two together. Mine, one
 Scout: "No positive gain" in 44 of 116 planning rounds and no path after 268 s with 50 m; 7 of 91 rounds and
 258 m in 600 s with 20 m.
 
@@ -107,7 +107,7 @@ When the local graph has no gain left three times in a row, GBPlanner goes to a 
 graph. A vertex is stored as a frontier when the unknown part of its sensor rays is at least
 `frontier_percentage_threshold` of the model's total ray length (`fov / resolution * max_range`: 12 960 m for the
 OS1 model, 4 350 m for the Avia model). `cute_smb`'s 0.05 is 648 m for the OS1 model; a 5 m wide tunnel seen from
-10-20 m offers an estimated 60-150 m. One Scout in Large Mine from the default start (GBPlanner 3):
+10-20 m offers an estimated 60-150 m. One Scout in the mine from the default start (GBPlanner 3):
 
 | threshold | "No frontier found in this round" | global planner calls | result |
 |---|---|---|---|
@@ -122,7 +122,7 @@ CUTE's `heuristic_travel` builds each cell's 7x7 neighbourhood by adding offsets
 height map, which is a circular buffer that moves with the robot. That is only right while the buffer starts at
 (0, 0); afterwards the cells along the storage seam (a line fixed in the world, every 20 m) get a wrong slope,
 roughness and step, and the travel map has a line of high cost there. In open terrain it is a thin blob, in a
-tunnel it is a wall: Large Mine, one Scout, the planning graph never crossed x = 9.4 m (seam at 10.5 m) and
+tunnel it is a wall: Mine, one Scout, the planning graph never crossed x = 9.4 m (seam at 10.5 m) and
 the robot stayed within 10 m of its start. `gbplanner_travel_fill.py` therefore rolls the height map to start
 index (0, 0) before `heuristic_travel` reads it (`gbplanner/height_map` -> `gbplanner/height_map_unwrapped`).
 The fix for CUTE itself is `integration_20261213/gbcute/cute_heuristic_travel_buffer_seam.patch`; with it the
@@ -142,7 +142,7 @@ closed a 20 m2 pocket around the Scout (6-11 deg banks of the swale it starts in
 |---|---|---|---|
 | `detrend` | false | true | roughness and step are measured from the local 7x7 plane: a slope counts once, through the slope term |
 | `slope_crit_deg`, `slope_weight` | 20, 0.5 | 30, 0.4 | a smooth slope costs 0.3 at 22.5 deg (edges, adaptive samples) and 0.4 at 30 deg (every sample) |
-| `roughness_crit`, `roughness_weight`, `step_crit` | 0.15, 0.7, 0.2 | Scout, Husky: 0.2, 0.6, 0.3; ANYmal C: same as CUTE | a kerb of height H costs about 2.1 H next to it (CUTE: 2.9 H): edges and adaptive samples stop at 0.15 m (0.11 m), every sample at 0.20 m (0.15 m). The edge limit is the height the AEDE local planner treats as an obstacle on the platform (`obstacleHeightThre`: 0.15 m, ANYmal C 0.10 m). With CUTE's scales the rough floor of Large Mine (height noise of 0.05 m costs 0.33) closed a 2 m gap between a rock and the tunnel wall for the Scout |
+| `roughness_crit`, `roughness_weight`, `step_crit` | 0.15, 0.7, 0.2 | Scout, Husky: 0.2, 0.6, 0.3; ANYmal C: same as CUTE | a kerb of height H costs about 2.1 H next to it (CUTE: 2.9 H): edges and adaptive samples stop at 0.15 m (0.11 m), every sample at 0.20 m (0.15 m). The edge limit is the height the AEDE local planner treats as an obstacle on the platform (`obstacleHeightThre`: 0.15 m, ANYmal C 0.10 m). With CUTE's scales the rough floor of Mine (height noise of 0.05 m costs 0.33) closed a 2 m gap between a rock and the tunnel wall for the Scout |
 | `step_weight` | 0.25 | same | |
 
 GBPlanner's own `max_inclination` (25 deg, on the elevation map) is unchanged and applies with and without CUTE.
@@ -153,7 +153,7 @@ GBPlanner accepts an edge only where the whole robot box (`RobotParams/size` plu
 square for the Husky) is known to be free. It clears that box at the robot's own position, nothing more. The
 Livox Avia sees a 70 deg wedge ahead, which is narrower than the box for the first 1.2 m, so at the start no edge
 leaves the root vertex: "Formed a graph with [1] vertices and [0] edges", "No feasible path was found", and PCI
-asks again at once (1085 planning calls in the first 55 s of a Husky run in Large Mine, 0 m travelled).
+asks again at once (1085 planning calls in the first 55 s of a Husky run in the mine, 0 m travelled).
 
 `start_forward_m` (bridge) sends the robot that far straight ahead through the AEDE local planner before the first
 planning request (`start_forward_timeout_s` ends it when the way is blocked). 3 m ahead the robot stands inside
@@ -187,7 +187,7 @@ configuration's (`gbplanner/config/uav/gzc/cave_exploration/main_tree.xml`), use
 | sensor `max_range`, voxblox `max_ray_length_m` | 15 m, 20 m | 16 m, 16 m | the range the flight backend maps to (`aerial.yaml`, `max_ray_length`): planner and backend then know the same space |
 | sensor `frontier_percentage_threshold` | 0.1 | 0.0027 | 65 m of unknown ray length, as on the ground platforms ("Frontier threshold") |
 | `BoundedSpaceParams/Local` | +-15 m | +-12, +-12, +-1.5 m | inside the mapped range; small steps in height, see "Height" below |
-| `BoundedSpaceParams/Global` | -1 .. 1000 m in x, +-1000 m | set by the launch file per scene | horizontal as for the ground robots; height `SKID_GB_AERIAL_Z_MIN` / `_MAX` (Campus -6 .. +8 m, Large Mine +-20 m, m in `<robot>/map`, whose origin is the body centre at start) |
+| `BoundedSpaceParams/Global` | -1 .. 1000 m in x, +-1000 m | set by the launch file per scene | horizontal as for the ground robots; height `SKID_GB_AERIAL_Z_MIN` / `_MAX` (Campus -6 .. +8 m, Mine +-20 m, m in `<robot>/map`, whose origin is the body centre at start) |
 | `PlanningParams/v_max`, `v_homing_max`, `yaw_rate_max` | 2.0, 2.0, 0.8 | 0.6, 0.6, 0.6 | the drone's limits (`skid_aerial_control/config/tracker.yaml`, `aerial.yaml`) |
 | `PlanningParams/traverse_length_max` | 12 m | 6 m | chosen for hop flight (a stop at each goal, about 0.25 m/s on average: 6 m is 20 to 30 s between two planning steps); kept for continuous flight, where a path lasts about 10 s ("Flight mode") |
 | `geofence_checking_enable` | true | false | no geofence |

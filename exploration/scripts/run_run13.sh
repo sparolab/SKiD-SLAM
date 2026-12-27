@@ -12,6 +12,7 @@ name=${1:-run13}
 stop=${2:-1700}
 seed=${3:-}
 profile=${4:-campus}
+[[ "$profile" != campus_flow ]] || { echo "run13: campus_flow is now called campus" >&2; profile=campus; }
 
 exploration=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 repo=$(dirname "$exploration")
@@ -28,7 +29,8 @@ die() { echo "run13: $*" >&2; exit 2; }
 source "$exploration/scripts/load_profile.sh"
 profile_file=$profile
 [[ -f "$profile_file" ]] || profile_file="$exploration/configs/$profile.env"
-[[ -f "$profile_file" ]] || die "no run profile '$profile' ($exploration/configs/$profile.env). Available: $(cd "$exploration/configs" && grep -l '^SKID_CONFIG=' *.env 2>/dev/null | sed 's/\.env$//' | tr '\n' ' ')"
+case "$profile" in town|city) die "config:=$profile comes with the HERCULES simulator part, not in this version yet (exploration/docs/GUIDE_run_all.md). Ready now: campus, mine" ;; esac
+[[ -f "$profile_file" ]] || die "no scene '$profile'. Scenes: campus, mine, town, city (profiles: $exploration/configs)"
 
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
 [[ -z "$seed" || "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
@@ -57,9 +59,10 @@ export SKIDPP_TBAI_ENV="$tbai_env" SKID_TBAI_ENV="$tbai_env"
 export SKIDPP_KISS_IMU="$kiss_root" KISS_IMU_ROOT="$kiss_root"
 export SKID_KISSIMU_PYTHONPATH="$kiss_py"
 export SKID_WS="$ws" SKID_OUTPUTS="$outputs"
-# The run's settings: one profile file (configs/campus.env), shared with
+# The run's settings: one profile file (configs/campus.env, mine.env, ...), shared with
 # `roslaunch skid_slam run.launch mode:=exploration`.
 load_profile "$profile_file" || exit 2
+bash "$exploration/scripts/preflight.sh" || exit 2
 export STOP="$stop"
 if [[ -n "$seed" ]]; then
   export SKID_GAZEBO_SEED="$seed"

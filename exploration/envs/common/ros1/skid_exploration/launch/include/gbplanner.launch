@@ -30,7 +30,7 @@
   <arg name="config_folder" default="$(find skid_hardware)/config/gbplanner/$(arg platform)/$(arg variant)"/>
   <!-- Global planning box in <robot>/map: +-bound_xy, +-bound_z around the robot's start. The start pose and the
        heading of <robot>/map in the scene are not known to the robot, so the default is the scene's diagonal
-       (Campus model 336 x 311 x 62 m, Large Mine 295 x 150 x 17 m): it contains the scene from any start.
+       (Campus model 336 x 311 x 62 m, Mine 295 x 150 x 17 m): it contains the scene from any start.
        Other scenes keep CUTE's +-1000 / +-30 m. CUTE itself does not test this box (it uses the travel map). -->
   <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
   <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', {'campus': 65.0, 'mine': 20.0}.get(arg('scenario'), 30.0))))"/>

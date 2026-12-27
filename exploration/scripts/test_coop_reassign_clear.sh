@@ -36,7 +36,7 @@ for name in ('gbplanner.launch', 'gbplanner_aerial.launch'):
 sys.exit(bad)
 PY
 source "$here/load_profile.sh"
-for p in campus campus_flow; do
+for p in campus_basic campus mine; do
   ( unset SKID_COOP_REASSIGN_CLEAR; load_profile "$here/../configs/$p.env" >/dev/null
     [[ $SKID_COOP_REASSIGN_CLEAR == off && $SKID_COOP_AGREED_REGION == on ]] &&
     export SKID_COOP_REASSIGN_CLEAR=on && load_profile "$here/../configs/$p.env" >/dev/null &&

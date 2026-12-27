@@ -2,30 +2,37 @@
 
 [← exploration README](../README.md)
 
-- The default profile `campus` is the older flow: a robot keeps its assigned region until the next auction.
-  `campus_flow` selects the designed flow (release on arrival, free exploration, proximity meetings). The default
-  will change.
-- Both profiles set `SKID_MEET=periodic` with `SKID_MEET_MAX_GAP_S=720`. The planned meeting serves only the first
+- The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. The whole set has not yet finished a full run
+  in every scene; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
+- On the way to a region a robot can stand still: GBPlanner's global graph keeps an edge that was passable when it was made, and the local
+  graph, made anew on the current map, finds no way along it. Seen on the Scout in the mine (up to 176 s in one run).
+  `SKID_COOP_NO_MOTION_GIVEBACK` gives the region back after 60 s; it does not remove the cause.
+- The ANYmal D's model and policy are not part of this repository; one command fetches them
+  ([guide](GUIDE_run_all.md)). Without them the runs use the ANYmal C, which fell in 3 of 4 full runs of the mine.
+- All profiles set `SKID_MEET=periodic` with `SKID_MEET_MAX_GAP_S=720`. The planned meeting serves only the first
   gathering: `coop_node` switches it off when the anchor hold or the post-join guidance is released after a join,
   or at the first fusion of a natural meeting (event `meet_disabled_after_first_release` in
   `coop_cbba_robot<n>.jsonl`). There is no second scheduled meeting, and `SKID_MEET_MAX_GAP_S` has no effect after
   that. Not verified by a run for the default profile.
 - Without a [mission box](GUIDE_config.md#mission-box) nothing keeps a robot inside the area of interest. This
-  matters most for the drone: over empty space its LiDAR odometry diverges. `campus_flow` sets a 150 m box.
+  matters most for the drone: over empty space its LiDAR odometry diverges. `campus` sets a 150 m box.
 - Keyframes sent while a robot-to-robot link is down are held for 30 s and then dropped; the teammate never
   receives them.
-- The simulated IMU of the LiDAR-inertial odometry reads the physics engine's velocities (Gazebo with ODE). At wheel contact they
+- Without `SKID_IMU_MODEL=pose_steps` the simulated IMU of the LiDAR-inertial odometry reads the physics engine's velocities (Gazebo with ODE). At wheel contact they
   contain contact corrections that the body does not follow. Measured on the Scout, over 1 s: up to 33 deg of false rotation while it turns on
   uneven rock, 6 deg on level mine floor, 0.1 to 0.5 deg/s standing still. FAST-LIO can take over such a rotation and tilt for good (once 14 deg in a
-  1700 s mine run). The ANYmal D on easy ground and the hovering drone showed less than 0.1 deg. `SKID_IMU_MODEL=pose_steps` (default
-  `velocities`) measures from the link's poses instead; rate and noise are the same. Do not compare runs with different values.
+  1700 s mine run). The ANYmal D on easy ground and the hovering drone showed less than 0.1 deg. `SKID_IMU_MODEL=pose_steps` (set in `flow.env`;
+  script default `velocities`) measures from the link's poses instead; rate and noise are the same. Do not compare runs with different values.
 - `SKID_IMU_FROM_POSE` must not be used. It returns exactly zero for every rotation slower than about 0.4 rad/s (at 200 Hz ignition's
   `ToAxis` takes the small turn between two samples for none) and smooths the accelerometer. It stays only so that old runs can be read.
 - The simulated IMU is far quieter than a real one: white noise of 0.0002 rad/s and 0.0002 m/s² per sample at 200 Hz, no bias.
+- CUTE's height map waits for the pose of each scan with a queue of one scan. In a synthetic test at 10 Hz it used 55 of 60 scans with poses
+  0.02 s late and 28 of 60 with poses 0.25 s late; the map was right in both. Poses more than 0.5 s late give no map, with a warning.
+  In a run of the mine the Scout's pose was 0.01 s late. Check the rate of the height map before using a slower odometry.
 - An odometry divergence guard is not included yet: a diverged odometry is not detected or contained.
 - The registration of an assigned region is a single attempt.
 - A proximity-meeting registration rarely succeeds when the robots are more than about 20 m apart.
-  `SKID_MEET_MATE_REGISTER_AT=distance|rssi` (default `closest`) delays the meeting's one request until the pair is
+  `SKID_MEET_MATE_REGISTER_AT=distance|rssi` (`flow.env`: `distance`) delays the meeting's one request until the pair is
   close, parts again or a maximum wait has passed. In one staged campus simulation with `distance` one pair
   registered at about 5 m; the others parted before that and asked at parting, 14 to 35 m apart. `rssi` has only its unit tests; with
   it `coop_node` reads the simulated link observations (`/sionna_observation/links`), so `skid_coop` depends on
@@ -63,12 +70,11 @@
   - in the mapping nodes (`mapFusion`, ROS 1 and ROS 2) a robot that is not tied to the first one publishes no
     `trans_map`; its `map` -> `odom` transform stays the identity until then, as before its first join.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
-- One ANYmal C per run (tbai). The scenes are `campus` and `mine`.
+- One ANYmal per run (tbai). The Gazebo scenes are `campus` and `mine`; other simulator: HERCULES.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
 - Exploration is ROS 1 only.
 - Not verified yet: the one-step `bash docker/run.sh --exploration` from a clean clone (the image was last built
   from `exploration/docker/Dockerfile.noetic` stage by stage, and both run commands of the
-  README were started in it); a simulation with `SKID_R2_LIO_BACKEND=bievr` in that image (the node is built and
-  the launch checks pass); the GPU build of KISS-IMU's torch.
+  README were started in it); the GPU build of KISS-IMU's torch.

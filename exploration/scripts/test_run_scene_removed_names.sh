@@ -38,8 +38,8 @@ left=$(sed '/^# >>> removed names/,/^# <<< removed names/d' "$H/run_scene.sh" | 
 left=$(grep -n 'SKID_HF_[A-Z]\|=fastlio_hf\|:-fastlio_hf' "$H/run_run13.sh" | grep -v '^[0-9]*:#')
 [ -z "$left" ] || { echo "FAIL: run_run13.sh still uses: $left"; fail=1; }
 # run_run13.sh takes its settings from the run profile: robot2's default is there
-grep -qx 'SKID_R2_LIO_BACKEND?=fastlio' "$H/../configs/campus.env" && echo "ok: campus.env robot2 default fastlio" ||
-  { echo "FAIL: configs/campus.env robot2 default is not fastlio"; fail=1; }
+grep -qx 'SKID_R2_LIO_BACKEND?=bievr' "$H/../configs/flow.env" && echo "ok: flow.env robot2 default bievr" ||
+  { echo "FAIL: configs/flow.env robot2 default is not bievr"; fail=1; }
 left=$(grep -n 'SKID_HF_[A-Z]\|fastlio_hf' "$H/../configs/"*.env | grep -v ':#')
 [ -z "$left" ] && echo "ok: no removed name left in configs/*.env" || { echo "FAIL: left in configs: $left"; fail=1; }
 python3 - "$H/../envs/common/ros1/skid_exploration/scripts" <<'PY' || fail=1

@@ -24,7 +24,7 @@ check 2 "" SKID_R2_RELEVEL=ON
 check 0 "on 20" SKID_R2_RELEVEL=on SKID_R2_RELEVEL_TAU_S=       # empty = the default, as for the other switches
 for bad in 0 0.0 -3 abc 1e3 .5; do check 2 "" SKID_R2_RELEVEL=on "SKID_R2_RELEVEL_TAU_S=$bad"; done
 # run_run13.sh takes its settings from the run profile (configs/campus.env, read by load_profile.sh)
-grep -q '^SKID_R2_RELEVEL?=off$' "$H/../configs/campus.env" || { echo "FAIL: campus.env has no SKID_R2_RELEVEL?=off"; exit 1; }
+grep -q '^SKID_R2_RELEVEL?=off$' "$H/../configs/flow.env" || { echo "FAIL: flow.env has no SKID_R2_RELEVEL?=off"; exit 1; }
 r13() {  # expected env...
   local want=$1; shift
   local got; got=$(env -i "$@" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/campus.env'"'; echo "$SKID_R2_RELEVEL $SKID_R2_RELEVEL_TAU_S"')

@@ -90,12 +90,8 @@ def load_profile(scene, environment=None):
         for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS"):
             if environment.get(flag, "false").lower() == "true":
                 raise ValueError(flag + " conflicts with independent exploration")
-    layout = environment.get("SKID_START_LAYOUT", "default")
-    if layout == "far" and scene == "mine" and independent:
-        with (CONFIG / "scenes" / "mine_far.yaml").open() as stream:
-            profile.update(yaml.safe_load(stream))
-    elif layout != "default":
-        raise ValueError("The far start layout is available for independent mine runs")
+    if environment.get("SKID_START_LAYOUT", "default") != "default":
+        raise ValueError("SKID_START_LAYOUT: only default; start poses are set in the run profile (SKID_R<n>_X, _Y, _Z, _YAW)")
     profile["SKID_FLEET"] = fleet
     # Odometry backend: gt (default, Gazebo-GT-derived), fastlio, kissicp or kissimu; per robot SKID_R<N>_LIO_BACKEND.
     backends = ("gt", "fastlio", "kissicp", "kissimu")

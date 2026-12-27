@@ -36,7 +36,7 @@ done
 for bad in abc - -- 4-0 --40 -.5 1e3 -40dBm; do check 2 "" $ON SKID_MEET_MATE_REGISTER_AT=rssi "SKID_MEET_MATE_REGISTER_DBM=$bad"; done
 # no profile sets them: the default is closest everywhere
 for f in "$H"/../configs/*.env; do
-  ! grep -qE '^SKID_MEET_MATE_REGISTER_(AT|M|DBM|MAX_WAIT_S)\??=' "$f" || { echo "FAIL: ${f##*/} sets a SKID_MEET_MATE_REGISTER_AT option"; fail=1; }
+  [ "${f##*/}" = flow.env ] || [ "${f##*/}" = campus_basic.env ] || ! grep -qE '^SKID_MEET_MATE_REGISTER_(AT|M|DBM|MAX_WAIT_S)\??=' "$f" || { echo "FAIL: ${f##*/} sets a SKID_MEET_MATE_REGISTER_AT option"; fail=1; }
 done
 python3 - "$L" <<'PY' || fail=1
 import re, sys

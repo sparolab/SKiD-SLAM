@@ -20,7 +20,7 @@ smooth_heading_enable: true
 # which the planner's paths are: 6 to 10 repeated points in a 7 m path (measured, pci_watch.py). The robot then
 # has to pass within 1 m of each of them. It does not when AEDE swings out, or when it is already past: the
 # next path is requested 1 m before the end and planned from the pose at that moment, and at 2 m/s the robot
-# is 2 m further when the path arrives (Large Mine: 3 such paths in 300 s, each ended by the bridge's 40 s
+# is 2 m further when the path arrives (Mine: 3 such paths in 300 s, each ended by the bridge's 40 s
 # stall timer).
 #   interpolate_traj false            PCI executes the planner's own vertices (no repeated points); the bridge
 #                                     interpolates the trajectory for its look-ahead point

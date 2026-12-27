@@ -26,8 +26,19 @@ check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_SCENE=mine $P           # no fence pol
 check 2 "$GT" SKID_SCENE_FENCE=on SKID_MERGE_SERVER=gt
 check 2 "$GT" SKID_SCENE_FENCE=on SKID_COOP_FRAMES=gt
 check 0 "$GT" SKID_SCENE_FENCE=on
-# off is the default in every profile (the launch files read the variable with optenv ... 'off')
-for f in "$H"/../configs/*.env; do
-  if grep -q '^SKID_SCENE_FENCE?\?=on' "$f"; then echo "FAIL: $(basename "$f") switches the fence on"; fail=1; else echo "ok: $(basename "$f") leaves the fence off"; fi
+P3="SKID_R1_PLANNER=cute SKID_R2_PLANNER=gbplanner SKID_R3_PLANNER=gbplanner"
+check 0 "$BLOCK" SKID_SCENE_FENCE=on SKID_COOP_REGION_FENCE=on $P3   # the region agreement knows the same area
+check 2 "$BLOCK" SKID_COOP_REGION_FENCE=on                           # ... and not without it
+check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_COOP_REGION_FENCE=yes $P3
+# only campus switches it on, both parts together; the mine is closed
+for f in campus_basic:off,off campus:on,on mine:off,off; do
+  got=$(env -i PATH="$PATH" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/${f%:*}.env'; echo \${SKID_SCENE_FENCE:-off},\${SKID_COOP_REGION_FENCE:-off}")
+  [ "$got" = "${f#*:}" ] && echo "ok: ${f%:*} fence $got" || { echo "FAIL: ${f%:*} fence $got"; fail=1; }
 done
+# the region agreement of the campus gets the area the planners keep to
+python3 - "$H/../envs/gazebo/campus/ros1/config/scene_fence.yaml" <<'PY' || fail=1
+import sys, yaml
+c = yaml.safe_load(open(sys.argv[1])); ok = c['fence_area'] == c['keep_in']
+print('ok: one area' if ok else 'FAIL: fence_area is not keep_in'); sys.exit(not ok)
+PY
 exit $fail

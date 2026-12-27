@@ -16,7 +16,7 @@
 #   roughness_crit 0.20,   a kerb of height H costs about 2.1 H in the cells next to it: edges and adaptive samples
 #   roughness_weight 0.6,  stop at 0.15 m, the height the AEDE local planner treats as an obstacle on this platform
 #   step_crit 0.30         (obstacleHeightThre), every sample at 0.20 m. CUTE's scales (0.15 / 0.7 / 0.2) stop them
-#                          at 0.11 m and 0.15 m, and height noise of 0.05 m alone costs 0.33: in Large Mine the
+#                          at 0.11 m and 0.15 m, and height noise of 0.05 m alone costs 0.33: in the mine the
 #                          rough floor closed the 2 m gap between a rock and the tunnel wall, the region the
 #                          adaptive sampler accepted around the Scout was 12.6 m2 and ended 0.8 m ahead of it
 #                          (40 m2 and to the map border with these values; gbcute: mcu2_t1.png, eval_sets.py).

@@ -6,15 +6,14 @@ with one RF anchor, the heterogeneous fleet of the campus scene and its whole st
 
 ## Map
 
-The meshes are not in the repository. Unpack them once and mount the folder at `/opt/gazebo_maps` in the container (or
-name it with `SKIDPP_GAZEBO_MAPS`):
+The meshes are not in the repository. In the exploration container, started with `SKID_ASSETS_DIR=<host folder>` ([guide](../../../../docs/GUIDE_run_all.md)):
 
 ```bash
-mkdir -p <maps> && cd <maps>
-for a in large_mine_abandoned common_models; do
-  curl -fL https://github.com/engcang/gazebo_maps/raw/6ecf68cf659e122be58fc09c7a2af61b956c3301/$a.tar.xz | tar xJ
-done
+bash exploration/scripts/fetch_assets.sh mine
 ```
+
+It downloads `large_mine_abandoned` and `common_models` of that commit, checks them and unpacks them into `$SKID_ASSETS_DIR/gazebo_maps`
+(another folder: `SKIDPP_GAZEBO_MAPS`).
 
 ## Run
 
@@ -22,14 +21,14 @@ done
 roslaunch skid_slam run.launch mode:=exploration config:=mine
 ```
 
-`configs/mine.env` is the designed flow (`campus_flow`) with the robots far from the anchor and from each
+`configs/mine.env` is the common flow (`configs/flow.env`) with the robots far from the anchor and from each
 other. World coordinates, m:
 
 | | x | y | Horizontal distance to the anchor |
 |---|---|---|---|
 | anchor_1 | 57.5 | 0 | |
 | robot1 (Scout) | 6 | 1 | 51.5 |
-| robot2 (ANYmal C) | 140 | 3 | 82.6 |
+| robot2 (ANYmal) | 140 | 3 | 82.6 |
 | robot3 (drone) | -28 | -40 | 94.4 |
 
 Another start: `SKID_R<n>_X`, `_Y`, `_Z`, `_YAW` in the environment. Another anchor: `fixed_position` in the RF

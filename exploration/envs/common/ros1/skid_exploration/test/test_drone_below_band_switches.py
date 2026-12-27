@@ -64,5 +64,5 @@ def test_the_run_scripts_know_each_switch(env):
     assert re.search(r'^# %s=on\|off' % env, scene, re.M)                    # documented
     assert re.search(r'^for v in [A-Z_ ]*\b%s\b[A-Z_ ]*; do$' % env, scene, re.M)   # validated on|off, exported
     # run_run13.sh takes its settings from the run profile: default off there, the caller's value wins (?=)
-    profile = open(os.path.join(SCRIPTS, '..', 'configs', 'campus.env')).read()
+    profile = open(os.path.join(SCRIPTS, '..', 'configs', 'campus_basic.env')).read()
     assert re.search(r'^%s\?=off$' % env, profile, re.M)

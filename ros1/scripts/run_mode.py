@@ -20,6 +20,7 @@ import urllib.parse
 import xmlrpc.client
 
 MODES = ('mapping', 'exploration')
+SCENES = ('campus', 'mine', 'town', 'city')   # config:=<scene>; town and city need the HERCULES simulator
 TAG = 'skid_slam run.launch'
 
 
@@ -109,16 +110,25 @@ def exploration(args):
         fail('mode:=exploration: stop:= needs a value (simulation seconds)')
     configs = os.path.join(root, 'configs')
 
-    def is_profile(path):  # a run profile names its base condition; skidpp.env is such a base, not a profile
-        with open(path) as lines:
-            return any(line.startswith('SKID_CONFIG=') for line in lines)
+    if args.config == 'campus_flow':
+        note('config:=campus_flow is now called campus')
+        args.config = 'campus'
+    if args.config in SCENES[2:]:   # the one place that knows them
+        fail('config:=%s comes with the HERCULES simulator part, not in this version yet '
+             '(exploration/docs/GUIDE_run_all.md). Ready now: campus, mine' % args.config)
+
+    def is_profile(path):  # a run profile names its scene; flow.env and skidpp.env are what the profiles are built on
+        with open(path) as f:
+            lines = f.read().split('\n')
+        return any(line.startswith('PROFILE_BASE=') for line in lines) or (
+            any(line.startswith('SKID_CONFIG=') for line in lines) and any(line.startswith('SKID_SCENE=') for line in lines))
 
     profile = os.path.join(configs, args.config + '.env')
     if not os.path.isfile(profile) or not is_profile(profile):
         known = sorted(f[:-4] for f in os.listdir(configs) if f.endswith('.env') and is_profile(os.path.join(configs, f)))
-        fail('mode:=exploration: no run profile config:=%s (%s%s). Available: %s'
-             % (args.config, profile, ' is a base condition, not a run profile' if os.path.isfile(profile) else '',
-                ' '.join(known) or 'none'))
+        fail('mode:=exploration: no scene config:=%s%s. Scenes: %s. Run profiles in %s: %s'
+             % (args.config, ' (%s.env is what the profiles are built on)' % args.config if os.path.isfile(profile) else '',
+                ', '.join(SCENES), configs, ' '.join(known) or 'none'))
     if args.rviz.lower() in ('true', '1'):
         note('rviz:=true is not available in mode:=exploration: the run is headless by design '
              'and the repository has no RViz layout for the exploration fleet yet. The run '
