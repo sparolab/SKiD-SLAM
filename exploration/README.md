@@ -14,7 +14,7 @@ ______________________________________________________________________
 A wheeled, a legged and a flying robot start at unknown poses, find each other, fuse their maps without a central server, and divide the unexplored space among themselves:
 
 - :satellite: **Odometry**: each robot runs its own LiDAR-inertial odometry: [FAST-LIO](https://github.com/hku-mars/FAST_LIO) (Scout, ANYmal C), [KISS-IMU](https://github.com/sparolab/KISS-IMU) (drone), or [BIEVR-LIO](https://github.com/ethz-asl/BIEVR-LIO) as an option for the ANYmal C.
-- :mag: **Place recognition**: keyframes carry [InLiER](https://github.com/LTU-RAI/InLiER) descriptors, shared over a range-limited robot-to-robot link.
+- :mag: **Place recognition**: keyframes carry [SOLiD](https://github.com/sparolab/SOLiD) descriptors, shared over a range-limited robot-to-robot link.
 - :jigsaw: **Registration**: Commerge++ ([Commerge](https://github.com/sparolab/Commerge), branch `commergepp`) selects overlapping regions and registers them; a dense check and a level gate screen each result.
 - :shield: **Outlier rejection**: pairwise consistency maximization (PCM) keeps only mutually consistent registrations.
 - :world_map: **Map fusion**: each robot's [SKiD-SLAM](../README.md) back end optimizes the robot-frame graph and keeps its own estimate of its teammates' frames.

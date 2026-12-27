@@ -77,7 +77,7 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_MATCHER` | `inlier` | `solid` | what finds and registers places between robots |
 | `SKID_JOIN_CLOSE` | `off` | `on` | a pair joins only while it is near by its radio level |
 | `SKID_MEET_BEFORE_JOIN` (`_DBM`, `_HOLD_S`, `_RETRY_S`) | `off` | `on` (-48, 3, 30) | unjoined robots that come close try at once |
-| `SKID_INTRA_DESCRIPTOR` | `inlier` | `inlier` | a robot's own loops |
+| `SKID_INTRA_DESCRIPTOR` | `inlier` | `inlier` | what finds a robot's own loops: InLiER, then GICP between submaps (between robots: SOLiD, KISS-Matcher, small_gicp). `solid` is an option, not recommended yet: see [KNOWN_ISSUES](KNOWN_ISSUES.md) |
 | `SKID_R2_ROBOT` | `anymal_c` | `auto` | ANYmal D when its files are installed ([how](GUIDE_install.md#anymal-d)), else ANYmal C |
 | `SKID_R2_LIO_BACKEND` | `gt` (oracle, for tests) | `bievr` | ANYmal odometry |
 | `SKID_IMU_MODEL` | `velocities` | `pose_steps` | what the simulated IMU measures from (Gazebo) |

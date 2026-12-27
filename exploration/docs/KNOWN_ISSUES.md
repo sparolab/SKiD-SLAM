@@ -2,11 +2,26 @@
 
 [← exploration README](../README.md)
 
-- The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. The whole set has not yet finished a full run
-  in every scene; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
-- On the way to a region a robot can stand still: GBPlanner's global graph keeps an edge that was passable when it was made, and the local
-  graph, made anew on the current map, finds no way along it. Seen on the Scout in the mine (up to 176 s in one run).
-  `SKID_COOP_NO_MOTION_GIVEBACK` gives the region back after 60 s; it does not remove the cause.
+- The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. This version as a whole has not yet finished a full run
+  in any scene; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
+- Standing on the way to a region. GBPlanner's global graph kept an edge that was passable when it was made, while the local graph, made anew on
+  the current map, found no way along it: the Scout stood for up to 176 s of one run in the mine. Three settings in `flow.env` act on it:
+  - `SKID_ROUTE_RECHECK`: the edges of a route without progress are checked on the present map; without a way left the region goes back at once.
+    Replayed on three recorded runs of the mine, the Scout's standing with a region falls from 89 to 3 s, 176 to 19 s and 67 to 59 s.
+  - `SKID_MASK_TEAMMATES_HEIGHT`: a teammate that walks by leaves no obstacle in CUTE's height map; one had closed a way for three minutes.
+  - `SKID_COOP_NO_MOTION_GIVEBACK`: the region goes back after 60 s without 1 m of motion. It does not make the robot move.
+  Seen live so far: 350 s in the mine. The mask cut the ANYmal and the drone out of the Scout's scan, and no robot stood with a region; the route
+  recheck had nothing to do and no region went back for lack of motion. The effect of these two is shown by the replay only.
+  Open: at one place of the mine the Scout's wheels are held although its way is free (the 59 s above); nothing here acts on that.
+- A hard slip of a robot's odometry may stay in its path. In one run in the mine, with the simulated IMU's fault described under
+  `SKID_IMU_MODEL` below, the Scout's frame tilted by about 14 deg; its own loops (InLiER) left 0.8 m of mean error after it, largest 1.3 m, as
+  much as without loops. A smaller slip in another run (3.6 deg in heading, 1.4 deg of tilt) was repaired to 0.10 m.
+  SOLiD is an option for own loops (`SKID_INTRA_DESCRIPTOR=solid`), not recommended yet. Offline on the first run it repairs the hard slip and all
+  its 290 loops are right, but the earlier, right part of the path is bent by up to 3 m; therefore own loops use InLiER. One ANYmal's map error was
+  0.20 m with SOLiD and 0.12 m with InLiER. That test joined ten scans of a Livox per keyframe; the node takes single ones with `solid`, untested.
+  Cause of the bending: the weights of the robot's own path graph, being worked on.
+- A pair of robots joins only while it is near by its radio level (`SKID_JOIN_CLOSE`, -57.6 dBm for 30 m in the open). The simulated radio has no
+  shadowing or fading; with them the level says less about the distance.
 - The ANYmal D's model and policy are not part of this repository; one command fetches them
   ([guide](GUIDE_run_all.md)). Without them the runs use the ANYmal C, which fell in 3 of 4 full runs of the mine.
 - All profiles set `SKID_MEET=periodic` with `SKID_MEET_MAX_GAP_S=720`. The planned meeting serves only the first

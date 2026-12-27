@@ -33,8 +33,8 @@ grep -qxF SKID_MEET_DIRECT_RETRY_S=30 /tmp/fp_$$_mine || bad "a profile's own ?=
 resolve campus SKID_MATCHER=inlier SKID_GB_BOUND_XY=80 SKID_MEET=off > /tmp/fp_$$_env
 grep -qxF SKID_MATCHER=inlier /tmp/fp_$$_env && grep -qxF SKID_GB_BOUND_XY=80 /tmp/fp_$$_env || bad "the caller's value does not win over a ?= line"
 grep -qxF SKID_MEET=periodic /tmp/fp_$$_env || bad "a fixed line of the base is overridden by the caller"
-# the former name campus_flow still works, with a notice
-said=$(bash "$here/run_run13.sh" x 1 "" campus_flow 2>&1 || true); grep -q 'campus_flow is now called campus' <<< "$said" || bad "no notice for the former name campus_flow"
+# the former name campus_flow still works, with a notice (the wrong stop ends the script before anything can start)
+said=$(bash "$here/run_run13.sh" x no-number "" campus_flow 2>&1 || true); grep -q 'campus_flow is now called campus' <<< "$said" || bad "no notice for the former name campus_flow"
 # the check of a running simulation has a list of its own (start_check/): the profiles give those values
 for p in campus mine; do while IFS= read -r l; do
     k=${l%%=*}; w=${l#*=}; u=$(sed -n "s/^$k=//p" /tmp/fp_$$_$p)

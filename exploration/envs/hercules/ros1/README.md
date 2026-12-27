@@ -24,7 +24,9 @@ Everything of this simulator is in this folder and in the settings files `hercul
 
 ## Start
 
-**This part cannot be started from the repository alone.** It needs the simulator's start script `launch.sh`, which belongs to an extended HERCULES that is not public yet. What is here can be read, built and tested without the
+**This part cannot be started from the repository alone.** It needs the simulator's start script `launch.sh`, which belongs to an extended HERCULES that is not public yet. The changes sit on the public
+[HERCULES](https://github.com/lunarlab-gatech/HERCULES) at `ebbcf6e` (MIT); the simulator also needs the Unreal image `dev-slim-5.2.1` (each user with an own Epic account) and the Go2's walking policy
+(each user from its origin). What is here can be read, built and tested without the
 simulator ([below](#tests-without-the-simulator)). The Gazebo scenes do start from the repository: the campus as it is, the mine after its meshes are
 downloaded ([README](../../gazebo/mine/ros1/README.md)).
 
@@ -40,7 +42,14 @@ leave the stack enough time.
 ## Tests without the simulator
 
 `test/stand_in_simulator.py` gives the bridge the same calls with robots that just follow their commands and rays cast against the map file. It is no physics
-simulation. `HERCULES_PORT=41461` points the launch to it.
+simulation. In the exploration container, the whole stack against it for 60 s:
+
+```bash
+pip3 install msgpack
+M=/opt/skid-slam/exploration/envs/hercules/ros1
+python3 $M/test/stand_in_simulator.py --map $M/maps/town.json --port 41461 --rtf 0.2 --drone-channels 70 &
+HERCULES_PORT=41461 STOP=60 HERCULES_DRONE_REGISTRATION_FULL_VIEW=on MAP=town.json bash $M/run_hercules.sh
+```
 
 ## Robots
 

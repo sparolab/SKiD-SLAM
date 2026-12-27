@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""matcher.py inlier|solid   (check_start.sh; parameters and /proc only)  what the three merge nodes and their worker processes really use: the matcher, the 30 m rule and its level in
-dBm from the scene's radio, the close-pair trigger, one scan view for all robots with solid, the registration program."""
+"""matcher.py MATCHER INTRA   (each inlier|solid; check_start.sh; parameters and /proc only)  what the three merge nodes and their worker processes really use: the matcher, the 30 m rule and its level in
+dBm from the scene's radio, the close-pair trigger, one scan view for all robots with solid, the registration program;
+and that every robot's own loops can work: with inlier they need the tokens of the keyframe node, with solid nobody makes any."""
 import math, os, sys
 import rospy
-want, bad = sys.argv[1], 0
+want, intra, bad = sys.argv[1], sys.argv[2], 0
 def say(ok, text):
     global bad
     bad |= not ok; print(('ok   ' if ok else 'FAIL ') + text)
@@ -22,9 +23,10 @@ for r in R:
     for k in m[0][0].strip('/').split('/'): n = n[k]
     say(n.get('matcher', 'inlier') == want, '%s: matcher %s' % (r, n.get('matcher', 'inlier (not set)'))); say(bool(n.get('join_close', False)) == solid, '%s: join only when close %s' % (r, n.get('join_close', 'off (not set)')))
     t = [n.get(k) for k in ('meet_before_join', 'meet_before_join_dbm', 'meet_before_join_hold_s', 'meet_before_join_retry_s')]; say(t == ([True, -48.0, 3.0, 30.0] if solid else [None] * 4), '%s: close-pair trigger, dBm, hold s, retry s: %s' % (r, t))
-    a, own = P[r]['official_keyframe_adapter'], [v for p, v in find(P[r], 'descriptor') if p.endswith('/skid_intra')]; say(own == ['inlier'], '%s: own loop closing with %s' % (r, own or 'nothing: no loop node'))
-    # the loop node takes its tokens from the adapter and drops every keyframe without them, silently: the adapter must make them too
-    say(a.get('descriptor') == 'inlier', '%s: the adapter makes the tokens for it: descriptor %s' % (r, a.get('descriptor'))); say((int(a.get('inlierpp_uplink_bits', -1)) >= 0) != solid, '%s: InLiER sent to the teammates: %s' % (r, a.get('inlierpp_uplink_bits', 'no')))
+    a, own = P[r]['official_keyframe_adapter'], [v for p, v in find(P[r], 'descriptor') if p.endswith('/skid_intra')]; say(own == [intra], '%s: own loop closing with %s' % (r, own or 'nothing: no loop node'))
+    # with inlier the loop node takes its tokens from the keyframe node and drops every keyframe without them, silently: they must be made. With solid on both nobody needs them
+    tokens = 'inlier' if 'inlier' in (want, intra) else 'solid'
+    say(a.get('descriptor') == tokens, '%s: the keyframe node makes %s (needed: %s)' % (r, 'InLiER tokens' if a.get('descriptor') == 'inlier' else 'no InLiER tokens', tokens)); say((int(a.get('inlierpp_uplink_bits', -1)) >= 0) != solid, '%s: InLiER sent to the teammates: %s' % (r, a.get('inlierpp_uplink_bits', 'no')))
 V = {r: {k: P[r]['official_keyframe_adapter'].get(k) for k in ('fov_up', 'fov_down', 'num_height', 'num_range', 'num_angle', 'min_range', 'max_range', 'voxel_size')} for r in R}
 if solid: say(all(V[r] == dict(fov_up=2.0, fov_down=-24.8, num_height=32, num_range=40, num_angle=60, min_range=3.0, max_range=80.0, voxel_size=0.4) for r in R), 'one view for all three: %s' % V)
 rf = P['sionna_observation']; f = float(rf['frequency_hz']); w = {k: v.get('tx_power_dbm') for k, v in rf['radios'].items()}; lv = lambda d: float(w['anchor_1']) + 20 * math.log10(299792458.0 / (4 * math.pi * d * f)); say(len(set(w.values())) == 1, 'all radios have the anchor\'s power: %s dBm at %.0f Hz' % (w, f)); say(abs(lv(30.0) + 57.64) < .02, '30 m here is %.2f dBm (wanted -57.64); -48 dBm is %.1f m' % (lv(30.0), 30 * 10 ** ((lv(30.0) + 48) / 20)))
