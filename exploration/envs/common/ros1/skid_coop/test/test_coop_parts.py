@@ -494,3 +494,18 @@ def test_a_quiet_robot_sends_no_more_than_one_status_in_two_seconds():
     t = [e[0] for e in net.log if e[3] == P.STATUS and e[1] == 'robot1']
     assert 28 <= len(t) <= 30 and min(b - a for a, b in zip(t, t[1:])) >= P.STATUS_S - 1e-6
     assert not [e for e in net.log if e[3] == P.STATUS and e[1] == 'robot2']       # nothing announced, nothing to name
+
+
+def test_a_teammate_that_sends_no_parts_is_reported_once():
+    """set differently: its other messages come, its map does not"""
+    p = P.Parts('robot1', ['robot1', 'robot2', 'robot3'], 1)
+    other = P.Parts('robot3', ['robot1', 'robot3'], 3)
+    for i in range(400):
+        t = i * 0.25
+        p.hear('robot2', t)
+        p.hear('robot3', t)
+        if i == 60:
+            p.receive('robot3', other.announce(P.MAP, t, 'map', cells(3), t)[0][2], t)
+        p.tick(t)
+    told = [e for e in p.events if e['event'] == 'no_parts_from']
+    assert [(e['mate'], e['heard_s']) for e in told] == [('robot2', 30.0)]

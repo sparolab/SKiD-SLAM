@@ -251,6 +251,9 @@ class CoopViewNode(object):
             events, self.parts.events = self.parts.events, []
             for event in events:
                 self.log(event)
+                if event['event'] == 'no_parts_from':
+                    rospy.logwarn('%s hears %s but gets no numbered map parts from it: is SKID_COOP_ASK_MISSING the same for all '
+                                  'robots and the link relay?', self.robot, event['mate'])
             if now - self.parts_logged >= 60.0:     # what is known to be missing, once a minute
                 self.parts_logged = now
                 self.log({'event': 'parts', 'own': [len(self.parts.own.store[s]) for s in P.STREAMS], 'mates': self.parts.state()})

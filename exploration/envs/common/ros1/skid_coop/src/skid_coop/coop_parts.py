@@ -32,6 +32,7 @@ ASK_AGAIN_S = 10.0       # coop::Approach::kAnswerS: no piece for this long: the
 HEARD_S = 3.0            # as heard_only: nothing is asked of, or sent to, a robot not heard for this long
 PIECE_CELLS = 4096       # below the largest single announcement seen so far (about 15 000 cells)
 PIECE_PAUSE_S = 0.5      # half of kRepeatS
+SILENT_S = 30.0          # a teammate that is heard this long without any of these messages: probably set differently (log only)
 MAX_RANGES = 1000        # of one request; what is left is asked for in the next one
 MAX_CHUNKS = 64          # of one number (the bits of a request's mask): a larger announcement gets several numbers
 
@@ -387,6 +388,7 @@ class Parts(object):
         self.own = Sender(epoch, robot)
         self.mates = {m: Receiver() for m in mates if m != robot}
         self.heard = {}
+        self.first, self.told = {}, set()    # when each was first heard at all; who sent parts, or was reported
         self.events = []
 
     def announce(self, stream, stamp, frame, data, now):
@@ -395,6 +397,9 @@ class Parts(object):
     def hear(self, mate, now):
         """any message of this teammate came"""
         self.heard[mate] = now
+        if now - self.first.setdefault(mate, now) >= SILENT_S and mate not in self.told:
+            self.told.add(mate)
+            self.events.append({'event': 'no_parts_from', 'mate': mate, 'heard_s': round(now - self.first[mate], 1)})
 
     def _hears(self, mate, now):
         return now - self.heard.get(mate, -1e18) <= HEARD_S
@@ -408,6 +413,7 @@ class Parts(object):
         magic, version, kind, epoch = _HEAD.unpack_from(data, 0)
         if magic != b'SP' or version != VERSION:
             raise ValueError('coop parts: not a message of this version')
+        self.told.add(mate)
         self.hear(mate, now)
         flags, kind, o = kind & ~_KIND, kind & _KIND, _HEAD.size
         if kind == ANNOUNCEMENT:

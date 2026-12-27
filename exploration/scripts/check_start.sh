@@ -25,6 +25,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run 
   is "robot$r time_budget_limit" "$(num $(par $G/PlanningParams/time_budget_limit none))" "$(num $(opt SKID_GB_TIME_BUDGET_S))"
   is "robot$r planner route_recheck" "$(par $G/PlanningParams/route_recheck false)" "$(tf SKID_ROUTE_RECHECK)"
   is "robot$r planner route_no_way_at_once" "$(par $G/PlanningParams/route_no_way_at_once false)" "$(tf SKID_ROUTE_NO_WAY_AT_ONCE)"
+  is "robot$r numbers its map parts and asks for lost ones" "$(par /robot$r/coop_view/ask_missing false)" "$(tf SKID_COOP_ASK_MISSING)"
   is "robot$r coop_keep_homing" "$(par $G/PlanningParams/coop_keep_homing false)" "$(tf SKID_COOP_KEEP_HOMING)"
   is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$([ "$(used SKID_R${r}_NAV)" = art ] && echo true || tf SKID_SCENE_FENCE)"   # with ART always on: it reports impassable ground the same way
   # The fence itself: its node runs only with SKID_SCENE_FENCE=on and holds the polygon of the scene's file (the planner's switch above says nothing for an ART robot).
@@ -32,6 +33,8 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run 
   p=$(grep -m1 '"region_fence_points"' "$R/coop_cbba_robot$r.jsonl" | grep -oE '"region_fence_points": *[0-9]+' | grep -oE '[0-9]+$'); q=0; [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && q=$(par $C/fence_area '[]' | python3 -c "import sys,yaml; print(len(yaml.safe_load(sys.stdin)))"); [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && [ "$q" = 0 ] && q=missing
   is "robot$r corners of the auction's fence (its own log)" "${p:-0}" "$q"
   f=$(par /robot$r/fastlio/lio_odom_adapter/force_log ''); is "robot$r force log" "$([ -s "$f" ] && echo on || echo off)" "$(opt SKID_LIO_FORCE_LOG)"; done
+# all robots and the relay alike: with only some of them set, these share no map, and no node fails
+is 'the link relay passes numbered map parts on' "$(par /skid_link_relay/ask_missing false)" "$(tf SKID_COOP_ASK_MISSING)"
 H=$(grep -oE '^/robot1/.*node/lidar_topic$' <<< "$L" | head -1); is "robot1 scan of CUTE's height map" "$(par "$H" none)" "$([ "$(opt SKID_MASK_TEAMMATES_HEIGHT)" = on ] && echo /robot1/gbplanner/height_points || echo /robot1/fastlio/points)"
 A=/robot3/aerial_navigation; run $A; is 'drone rim escape' "$(par $A/rim_escape_enabled false)" "$(tf SKID_AERIAL_RIM_ESCAPE)"; is 'drone escape depth' "$(par $A/rim_escape_maximum_depth none)" 0.15; is 'drone planning_clearance_margin' "$(par $A/planning_clearance_margin none)" 0.0
 is 'drone body radius' "$(par $A/body_radius none)" 0.55; is 'drone return over its own way' "$(par /robot3/gbplanner_aerial_bridge/retreat_own_way false)" "$(tf SKID_AERIAL_RETREAT_OWN_WAY)"
