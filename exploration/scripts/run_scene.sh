@@ -390,7 +390,7 @@
 # SKID_MATCHER=inlier|solid  (default inlier) what finds and registers places between robots. solid: SOLiD's descriptor
 #   finds them, KISS-Matcher + small_gicp register the scans of joined keyframes, at meetings too; no InLiER tokens are
 #   sent. The dense check, level gate, anchor-level gate, join rule and PCM are the same (core/commergepp/commergepp_solid.py).
-#   A robot's own loops do not follow it: SKID_INTRA_DESCRIPTOR=inlier|solid (default inlier) is a switch of its own.
+#   A robot's own loops do not follow it: SKID_INTRA_DESCRIPTOR=inlier|solid (default inlier; flow.env: solid) is a switch of its own.
 # SKID_MEET_BEFORE_JOIN=on|off  (default off; needs SKID_MEET_DIRECT=on or SKID_MEET_MATE_REGISTER=on for the worker's direct
 #   registration, and the merge back end) a teammate that is NOT in the map yet and close by the level this robot measures of
 #   its radio gets a direct registration episode: median of 5 samples >= SKID_MEET_BEFORE_JOIN_DBM (-48; 9.9 m in free space)

@@ -131,6 +131,7 @@ bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMI
 bash exploration/scripts/test_aerial_body_radius.sh        # SKID_AERIAL_BODY_RADIUS_M
 bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence option
 bash exploration/scripts/test_intra_4dof.sh                # 4-DoF intra-loop option
+bash exploration/scripts/test_intra_own_loops.sh           # a robot's own loops: options, launch parameters, profiles
 bash exploration/scripts/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
 bash exploration/scripts/test_gbplanner_patches.sh         # GBPlanner's patches apply in setup.sh's order
 bash exploration/scripts/test_run_scene_first_auction.sh   # first auction with the whole team only

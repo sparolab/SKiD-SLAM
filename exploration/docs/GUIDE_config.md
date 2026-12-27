@@ -78,7 +78,12 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_MATCHER` | `inlier` | `solid` | what finds and registers places between robots |
 | `SKID_JOIN_CLOSE` | `off` | `on` | a pair joins only while it is near by its radio level |
 | `SKID_MEET_BEFORE_JOIN` (`_DBM`, `_HOLD_S`, `_RETRY_S`) | `off` | `on` (-48, 3, 30) | unjoined robots that come close try at once |
-| `SKID_INTRA_DESCRIPTOR` | `inlier` | `inlier` | what finds a robot's own loops: InLiER, then GICP between submaps (between robots: SOLiD, KISS-Matcher, small_gicp). `solid` is an option, not recommended yet: see [KNOWN_ISSUES](KNOWN_ISSUES.md) |
+| `SKID_INTRA_DESCRIPTOR` | `inlier` | `solid` | what finds a robot's own loops: SOLiD, or InLiER |
+| `SKID_INTRA_KEYFRAME_S` | `0` | `1` | with SOLiD: a keyframe every so many seconds; 0 = every 1 m or 10 deg |
+| `SKID_INTRA_REGISTRATION` | `gicp` | `kiss` | what registers them: KISS-Matcher and small_gicp with the two-way check, as between robots, or `gicp` between submaps |
+| `SKID_INTRA_OWN_THREAD` | `off` | `on` | they are registered in a thread of their own, so that odometry and scans do not wait |
+| `SKID_INTRA_ODOM_EDGE` | `plain` | `cauchy` | `cauchy`: the robot's own path graph may give way at one step of its odometry (a slip) |
+| `SKID_INTRA_ODOM_SIGMA_M`, `_DEG` | `0.1`, `1.0` | `0.01`, `0.02` | noise of the odometry per keyframe in that graph, m and deg; see [a robot's own loops](#a-robots-own-loops) |
 | `SKID_R2_ROBOT` | `anymal_c` | `auto` | ANYmal D; without its files the run does not start ([how to get them](GUIDE_install.md#anymal-d)) |
 | `SKID_R2_LIO_BACKEND` | `gt` (oracle, for tests) | `bievr` | ANYmal odometry |
 | `SKID_IMU_MODEL` | `velocities` | `pose_steps` | what the simulated IMU measures from (Gazebo) |
@@ -161,11 +166,6 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_CROSS_LEVEL_GATE` | `on` | profile | drop a registration whose transform tilts more than 1 deg |
 | `SKID_INTRA_LOOP` | `on` | profile | intra-robot loop closing |
 | `SKID_INTRA_ODOM_CONSISTENCY` | `on` | env | intra-robot loops must agree with the odometry's relative pose |
-| `SKID_INTRA_REGISTRATION` | `gicp` | env | what registers a robot's own loops: `gicp`, or `kiss` = KISS-Matcher and small_gicp with the two-way check, as between robots |
-| `SKID_INTRA_ODOM_EDGE` | `plain` | env | `cauchy`: a robot's own path graph may give way at one step of its odometry (a slip) |
-| `SKID_INTRA_ODOM_SIGMA_M`, `_DEG` | `0.1`, `1.0` | env | noise of one odometry step in that graph, m and deg |
-| `SKID_INTRA_KEYFRAME_S` | `0` | env | with SOLiD for own loops: a keyframe every so many seconds (1 = as the teammates' keyframes) instead of every 1 m or 10 deg |
-| `SKID_INTRA_OWN_THREAD` | `off` | env | own loops are registered in a thread of their own |
 | `SKID_INTRA_4DOF` | `robot2` | profile | robots (`off`, `on` = all, or a comma list) whose intra-robot loops correct x, y, z and yaw only; roll and pitch stay the odometry's; see [4-DoF intra-robot loops](#4-dof-intra-robot-loops) |
 | `SKID_GB_COOP`, `SKID_COOP_CBBA` | `on`, `on` | profile | cooperative stage after the fusion, with CBBA auctions |
 | `SKID_COOP_RELEASE_ON_ARRIVAL` | `on` | env | drop the assigned region on arrival and explore freely |
@@ -205,6 +205,18 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_RERUN` | `true` | env or `rerun:=` | record `skid.rrd` |
 | `SKID_R2_SENSOR_BAG_S` | `0` | env | record the ANYmal's raw sensors to `robot2_sensors.bag` until this simulated time, s |
 | `SKID_OUTPUTS` | `/skidpp_outputs` | env or `output_dir:=` | where run folders go |
+
+### A robot's own loops
+
+SOLiD finds them, KISS-Matcher and small_gicp register them, with the checks used between robots; a loop must also agree with the odometry
+(30 deg, 2 m, within 10 m). The noise values are what the odometries of recorded simulated runs showed away from slips. An odometry that
+is noisier needs larger values, otherwise its own loops correct too little. The earlier way needs all of its values together:
+
+```bash
+SKID_INTRA_DESCRIPTOR=inlier SKID_INTRA_REGISTRATION=gicp SKID_INTRA_ODOM_EDGE=plain SKID_INTRA_ODOM_SIGMA_M=0.1 SKID_INTRA_ODOM_SIGMA_DEG=1.0 SKID_INTRA_OWN_THREAD=off bash docker/run.sh campus
+```
+
+It does not repair every slip of the odometry: see [KNOWN_ISSUES](KNOWN_ISSUES.md).
 
 ### 4-DoF intra-robot loops
 

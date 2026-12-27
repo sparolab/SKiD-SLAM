@@ -13,13 +13,16 @@
   Seen live so far: 350 s in the mine. The mask cut the ANYmal and the drone out of the Scout's scan, and no robot stood with a region; the route
   recheck had nothing to do and no region went back for lack of motion. The effect of these two is shown by the replay only.
   Open: at one place of the mine the Scout's wheels are held although its way is free (the 59 s above); nothing here acts on that.
-- A hard slip of a robot's odometry may stay in its path. In one run in the mine, with the simulated IMU's fault described under
-  `SKID_IMU_MODEL` below, the Scout's frame tilted by about 14 deg; its own loops (InLiER) left 0.8 m of mean error after it, largest 1.3 m, as
-  much as without loops. A smaller slip in another run (3.6 deg in heading, 1.4 deg of tilt) was repaired to 0.10 m.
-  SOLiD is an option for own loops (`SKID_INTRA_DESCRIPTOR=solid`), not recommended yet. Offline on the first run it repairs the hard slip and all
-  its 290 loops are right, but the earlier, right part of the path is bent by up to 3 m; therefore own loops use InLiER. One ANYmal's map error was
-  0.20 m with SOLiD and 0.12 m with InLiER. That test joined ten scans of a Livox per keyframe; the node takes single ones with `solid`, untested.
-  Cause of the bending: the weights of the robot's own path graph, being worked on.
+- A robot's own loops do not repair every slip of its odometry. A loop is taken only when it fits the path known at that moment to 2 m, so once a
+  slip has moved the path further than that, right loops are refused too, and it stays. Replayed recordings, mean error after the slip:
+  - Scout, mine, 3.6 deg in heading, 1.4 deg of tilt: 1.68 m without loops, 0.06 m with them. The robot kept meeting its old path before it was 2 m off.
+  - Drone, mine, an artificial slip of 2.5 deg: SOLiD found the way back 54 times, right to 2 cm, when the path was already more than 2 m off. All were
+    refused, and the teammates' maps have the drone 1.1 to 1.5 m off. InLiER with GICP found it earlier and left 0.6 to 1.0 m.
+  - Scout, mine, about 14 deg, from the simulated IMU's fault described under `SKID_IMU_MODEL` below: 0.83 m without loops, 0.76 m with them. Here the loops
+    are taken, but the path graph trusts the odometry too much to bend at so large a step. With looser weights the earlier, right part bent by up to 3 m.
+- A small drift is corrected a little less than with the earlier own loops (InLiER, GICP, looser weights): the drone placed the quadruped 0.14 m off
+  instead of 0.06 m in a recording of the mine, and 0.31 m instead of 0.25 m in one of the town. Of 30 such errors (three recordings, before and after a slip apart) two were
+  larger than before by more than 0.05 m, 17 equal and 11 smaller; none was more than 0.05 m larger than without own loops.
 - A pair of robots joins only while it is near by its radio level (`SKID_JOIN_CLOSE`, -57.6 dBm for 30 m in the open). The simulated radio has no
   shadowing or fading; with them the level says less about the distance.
 - The ANYmal D's model and policy are not part of this repository; one command fetches them ([guide](GUIDE_run_all.md)). The Gazebo scenes do
