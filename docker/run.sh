@@ -113,7 +113,21 @@ fi
 
 # After a git pull the image and the container are still the old ones: say so, a newer scene or setting is not in them.
 head=$(git -C "$repo" rev-parse HEAD 2>/dev/null || true); built=$(docker image inspect -f '{{index .Config.Labels "skid.commit"}}' "$image" 2>/dev/null || true)
-if [[ $dry == 0 || -n "$built" ]] && have_image "$image" && [[ "$built" != "$head" ]]; then
+# Only when it matters: a page, a test, a file that is read on the host, or one of another scene alone is no reason to build again.
+matters() {   # the changed files between the image's commit and this folder that the run of $scene reads in the image; everything when that cannot be told
+  git -C "$repo" cat-file -e "$built^{commit}" 2>/dev/null || { echo "(unknown)"; return; }
+  git -C "$repo" diff --name-only "$built" "$head" | while IFS= read -r f; do
+    case "$f" in
+      *.md|LICENSE|CITATION.cff|.git*|docs/*|assets/*|docker/*|ros2/*|exploration/docs/*|exploration/envs/hercules/sim/*|*/test/*|*/test_*|exploration/configs/known_options.txt) continue ;;
+      exploration/scripts/run_hercules_host.sh|exploration/scripts/host_settings.sh) continue ;;
+      exploration/envs/hercules/*) [[ -z "$scene" || "$scene" == town || "$scene" == city ]] || continue ;;
+      exploration/configs/*.env) s=$(basename "$f" .env); [[ -z "$scene" || "$s" == "$scene" || "$s" == flow || "$s" == skidpp ]] || continue ;;
+    esac
+    echo "$f"
+  done
+}
+if [[ $dry == 0 || -n "$built" ]] && have_image "$image" && [[ "$built" != "$head" ]] && files=$(matters) && [[ -n "$files" ]]; then
+  [[ "$files" == "(unknown)" ]] || echo "NOTICE: changed since the image was built: $(head -3 <<< "$files" | xargs)$(n=$(wc -l <<< "$files"); [ "$n" -le 3 ] || echo " and $((n - 3)) more")" >&2
   echo "NOTICE: the image $image was built from ${built:-an earlier version (it does not name its commit)}, this folder is at ${head:0:12}. For this version:" >&2
   echo "        docker rm -f $name; bash docker/run.sh --exploration --rebuild     (your folders stay; SKID_OUTPUTS and SKID_ASSETS_DIR must be set as before)" >&2
 fi

@@ -19,4 +19,11 @@ W=campus; h=$(git -C "$here/../.." rev-parse HEAD 2>/dev/null || true); if [ -n 
 has 'an old image is named' 'NOTICE: the image' "$(run LABEL=0123abc)"; hasnt 'the image of this version is not' 'NOTICE: the image' "$(run LABEL="$h")"; has 'an old container is named' 'NOTICE: the container' "$(run LABEL="$h" OLD=1)"; fi
 o=$(W=campus run); has 'a folder that is not set is named' 'SKID_ASSETS_DIR is not set' "$o"; has 'and the one of the results' 'SKID_OUTPUTS is not set' "$o"
 hasnt 'folders that are set are not' 'is not set' "$(W=campus run SKID_OUTPUTS="$t/o" SKID_ASSETS_DIR="$t/a")"
+# only when it matters for the scene: a small repository with two commits
+r=$t/repo; mkdir -p "$r/docker" "$r/exploration/"{configs,scripts,envs/hercules/ros1,docs}; cp "$here/../../docker/run.sh" "$r/docker/"; cp "$here/../configs/known_options.txt" "$r/exploration/configs/"
+g() { git -C "$r" -c user.name=t -c user.email=t@localhost "$@"; }; g init -q; g add -A; g commit -qm 1; h=$(g rev-parse HEAD)
+notice() { : > "$r/$2"; g add -A; g commit -qm "$2"; env -i PATH="$t:$PATH" HOME="$t" LABEL="$h" bash "$r/docker/run.sh" $1 --dry-run 2>&1 | grep '^NOTICE: changed' || true; h=$(g rev-parse HEAD); }
+for f in exploration/docs/a.md exploration/envs/hercules/ros1/b.sh exploration/configs/town.env exploration/scripts/test_c.sh; do hasnt "campus: no notice for $f" NOTICE "$(notice campus "$f")"; done
+for f in exploration/configs/flow.env exploration/configs/campus.env exploration/scripts/run_scene.sh exploration/scripts/fetch_assets.sh core.cpp; do has "campus: a notice for $f" "$f" "$(notice campus "$f")"; done
+has 'a shell without a scene: every scene matters' exploration/configs/city.env "$(notice --exploration exploration/configs/city.env)"
 exit $fail
