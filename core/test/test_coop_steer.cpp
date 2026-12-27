@@ -823,6 +823,39 @@ TEST(CoopSteerNavFeed, PlannerNoPathTime)
     EXPECT_EQ(f.noPathS(760), 0.0);
 }
 
+// SKID_COOP_IGNORE_EMPTY_OK: the mine's Scout, 930 to 989 s: "ok" (no goal, no path) and "none" by turns, every 1 to 3 s
+TEST(NavFeed, EmptyOk)
+{
+    const std::vector<std::pair<double, bool>> seen{{930.78, false}, {931.52, true}, {932.32, false}, {935.61, true},
+        {936.75, false}, {940.07, true}, {941.26, false}, {944.52, true}, {945.67, false}, {948.99, true}, {950.17, false}};
+    for (const bool on : {false, true}) {
+        NavFeed f;
+        f.ignoreEmptyOk(on);
+        double longest = 0;
+        for (const auto& [t, ok] : seen) {
+            f.plannerStatus(t, ok);
+            longest = std::max(longest, f.noPathS(t + 1.0));
+        }
+        if (on) EXPECT_NEAR(f.noPathS(950.78), 20.0, 1e-9);  // from the first "none"
+        else EXPECT_LT(longest, 4.0);                        // never the 20 s of "frontier_exhausted"
+        f.plannerPath({});                                   // nothing, one point, two at its own place: no path
+        f.plannerPath({{1, 2, 3}});
+        f.plannerPath({{1, 2, 3}, {1.03, 2, 3}});
+        EXPECT_NEAR(f.noPathS(951.0), on ? 951.0 - 930.78 : 951.0 - 950.17, 1e-9);
+        f.plannerPath({{0, 0, 0}, {1.2, 0, 0}, {2.4, 0, 0}});   // a path ends it, with and without the switch
+        EXPECT_EQ(f.noPathS(960.0), 0.0);
+        f.plannerStatus(961.0, true);
+        EXPECT_EQ(f.noPathS(970.0), 0.0);
+        f.plannerStatus(971.0, false);
+        EXPECT_NEAR(f.noPathS(975.0), 4.0, 1e-9);
+        f.plannerPath({{5, 5, 2}, {5, 5, 3.5}});             // straight up: a path for the drone
+        EXPECT_EQ(f.noPathS(976.0), 0.0);
+        f.plannerStatus(977.0, false);
+        f.plannerPath({{5, 5, 3.5}, {5, 5, 2}});             // straight down
+        EXPECT_EQ(f.noPathS(990.0), 0.0);
+    }
+}
+
 // ---- SKID_COOP_CONSUMED_CONFIRM (Params::consumed_confirm_plans) ------------------------------------------------
 // Run 11 CfQlOr, robot1 and robot2:2:4 (coop_cbba_robot1.jsonl): assigned 311.80 s, centre (-5.20, 54.80), way 21.95 m,
 // gain 5181.95 m3, speed 0.48; robot1's 5 s plans at 310.81 (before the assignment, had it: matched_offset 0.00) and

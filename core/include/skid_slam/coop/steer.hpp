@@ -233,6 +233,18 @@ public:
     bool artStatus(const std::string& json);
     // One /<robot>/gbplanner_status message (the planner control interface: true = a path, false = none).
     void plannerStatus(double now, bool ok);
+    // SKID_COOP_IGNORE_EMPTY_OK, default off: the planner also answers true when its local navigation has no goal and it
+    // sends no path, every few seconds while it finds nothing. On: only a path that arrives (plannerPath) ends the time
+    // without one; a true alone does not.
+    void ignoreEmptyOk(bool on) { ignore_empty_ok_ = on; }
+    // One path of the planner, its vertices in order. Below 0.05 m it is the hold at the robot's own place, no path (the
+    // number of gbplanner_aerial_bridge). The length counts the height too: a drone's way straight up or down is a path.
+    void plannerPath(const std::vector<Eigen::Vector3d>& vertices)
+    {
+        double length_m = 0;
+        for (std::size_t i = 1; i < vertices.size(); ++i) length_m += (vertices[i] - vertices[i - 1]).norm();
+        if (length_m >= 0.05) fail_since_ = -1;
+    }
     std::uint32_t unreachable() const { return n_; }
     double noPathS(double now) const { return fail_since_ < 0 ? 0.0 : std::max(0.0, now - fail_since_); }
 
@@ -241,6 +253,7 @@ private:
     bool counted_valid_ = false;
     long counted_goal_ = 0;
     double fail_since_ = -1;
+    bool ignore_empty_ok_ = false;
 };
 
 // release_on_arrival: when the one auction of a natural meeting may start (ROS-free; the node feeds it). Order at a

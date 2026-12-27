@@ -147,6 +147,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_ANYMAL_TILT_RELEASE` | `on` | env | an ANYmal still tilted above 20 deg after its 5 s stop moves at half speed; `off`: it stands until it is level, possibly for ever |
 | `SKID_MASK_TEAMMATES_HEIGHT` | `on` | env | with `SKID_MASK_TEAMMATES`: teammates are also cut out of the scan that CUTE's height map reads |
 | `SKID_ROUTE_RECHECK` | `on` | env | GBPlanner: when a goal makes no progress, the edges of its route are checked on the present map; blocked ones are left out until the map shows them free, and a region without any way left is given back at once |
+| `SKID_COOP_IGNORE_EMPTY_OK` | `off` | env | the time a planner has had no path ends only when a path arrives, not with an "ok" that brings none; then a free robot without a frontier asks for an auction after 20 s |
 | `SKID_COOP_NO_MOTION_GIVEBACK` | `on` | env | a robot that stands still for 60 s on the way to its region gives it back |
 | `SKID_LIO_FORCE_LOG` | `on` | env | log only: per odometry pose the mean accelerometer reading and the attitude (`robot<n>_lio_force.jsonl`) |
 | `SKID_IMU_MODEL` | `pose_steps` | env | what the simulated LIO IMU measures from: the engine's `velocities`, or `pose_steps`, the pose at every physics step (no false rotation at wheel contact) |

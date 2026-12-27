@@ -55,6 +55,7 @@
 #include <std_msgs/Bool.h>
 #include <std_msgs/String.h>
 #include <std_msgs/UInt8MultiArray.h>
+#include <trajectory_msgs/MultiDOFJointTrajectory.h>
 
 #include <Eigen/Geometry>
 
@@ -362,6 +363,18 @@ public:
                     nav_feed_.plannerStatus(ros::Time::now().toSec(), m->data);
                 }));
         }
+        if (pn_.param("ignore_empty_ok", false)) {  // SKID_COOP_IGNORE_EMPTY_OK (NavFeed)
+            nav_feed_.ignoreEmptyOk(true);
+            subs_.push_back(nh_.subscribe<trajectory_msgs::MultiDOFJointTrajectory>(r + "gbplanner/trajectory", 5,
+                [this](const trajectory_msgs::MultiDOFJointTrajectory::ConstPtr& m) {
+                    std::vector<Eigen::Vector3d> v;
+                    for (const auto& p : m->points)
+                        if (!p.transforms.empty())
+                            v.emplace_back(p.transforms[0].translation.x, p.transforms[0].translation.y, p.transforms[0].translation.z);
+                    std::lock_guard<std::mutex> lock(mu_);
+                    nav_feed_.plannerPath(v);
+                }));
+        }
         for (const auto& m : mates_) {
             subs_.push_back(nh_.subscribe<std_msgs::UInt8MultiArray>(r + "skid/link/" + m + "/coop_auction", 50,
                 [this](const std_msgs::UInt8MultiArray::ConstPtr& msg) { onAuction(*msg); }));
@@ -406,6 +419,7 @@ public:
                          (approach_on_ ? ",\"meet_approach\":true" : "") +
                          (P_.giveback_zone ? ",\"giveback_zone\":true" : "") +
                          (P_.no_route_giveback ? ",\"no_route_giveback\":true" : "") +
+                         (pn_.param("ignore_empty_ok", false) ? ",\"ignore_empty_ok\":true" : "") +
                          (P_.meeting_join ? ",\"meeting_join\":true" : "") +
                          (P_.target_spacing ? ",\"target_spacing\":true" : "") +
                          (P_.heard_only ? ",\"heard_only\":true" : "") +

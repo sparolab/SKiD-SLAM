@@ -497,8 +497,8 @@ bool NavFeed::artStatus(const std::string& json)
 
 void NavFeed::plannerStatus(double now, bool ok)
 {
-    if (ok) fail_since_ = -1;
-    else if (fail_since_ < 0) fail_since_ = now;
+    if (!ok) { if (fail_since_ < 0) fail_since_ = now; }
+    else if (!ignore_empty_ok_) fail_since_ = -1;
 }
 
 bool IdleRound::due(double now, bool assigned, std::size_t map_size, double last_round_t, bool meet_time_left)
