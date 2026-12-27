@@ -1,6 +1,9 @@
 #include "skid_slam/intra/loop_check.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <set>
+#include <tuple>
 
 #include <pcl/common/transforms.h>
 #include <pcl/filters/voxel_grid.h>
@@ -33,6 +36,7 @@ Cloud::Ptr voxel(const Cloud::ConstPtr& in, double leaf)
 struct LoopChecker::Scans
 {
     std::vector<Cloud::Ptr> scans;  // voxel scan_voxel, as LoopCloser keeps them
+    std::vector<JoinedCloud> kiss;  // useKiss: one point per 0.5 m cell, in the keyframe's frame
 };
 
 LoopChecker::LoopChecker(const Params& p, const OdomConsistencyParams& oc,
@@ -45,6 +49,21 @@ LoopChecker::~LoopChecker() = default;
 
 void LoopChecker::addKeyframe(const Cloud& scan)
 {
+    if (kiss_) {
+        JoinedCloud c;
+        std::set<std::tuple<int, int, int>> seen;
+        std::vector<Eigen::Vector3f> near;
+        const auto cell = [](float v) { return int(std::floor(v / 0.5f)); };
+        for (const auto& p : scan)
+            if (seen.emplace(cell(p.x), cell(p.y), cell(p.z)).second) {
+                const Eigen::Vector3f q(p.x, p.y, p.z);
+                (q.norm() >= 3.0f ? c.points : near).push_back(q);
+            }
+        c.n_far = c.points.size();
+        c.points.insert(c.points.end(), near.begin(), near.end());
+        scans_->kiss.push_back(std::move(c));
+        return;
+    }
     if (keep_scans_)
         scans_->scans.push_back(voxel(Cloud::ConstPtr(new Cloud(scan)), lc_.scan_voxel));
 }
@@ -91,6 +110,59 @@ solid::backend::LoopResult LoopChecker::registerLoop(const std::vector<Eigen::Is
         }
     }
     r.accepted = r.fitness >= 0.0 && r.fitness < lc_.icp_max_fitness;
+    return r;
+}
+
+solid::backend::LoopResult LoopChecker::registerKiss(const std::vector<Eigen::Isometry3d>& poses, std::size_t query,
+                                                     std::size_t match) const
+{
+    const auto& scans = scans_->kiss;
+    solid::backend::LoopResult r;
+    r.query = query;
+    r.match = match;
+    if (query >= scans.size() || match >= scans.size() || poses.size() < scans.size())
+        return r;
+    const auto joined = [&](std::size_t i) {
+        std::vector<std::size_t> ks;
+        const auto add = [&](std::size_t k) {
+            for (const std::size_t j : ks)
+                if ((poses[j].translation() - poses[k].translation()).norm() < 0.3)
+                    return;
+            ks.push_back(k);
+        };
+        add(i);
+        for (const int step : {-1, 1}) {
+            double path = 0;
+            for (long k = long(i) + step; k >= 0 && k < long(scans.size()); k += step) {
+                path += (poses[k].translation() - poses[k - step].translation()).norm();
+                if (path > 5.0)
+                    break;
+                add(std::size_t(k));
+            }
+        }
+        std::sort(ks.begin(), ks.end());
+        std::set<std::size_t> use;  // at most ten, evenly, the first and the last kept
+        const std::size_t n = ks.size();
+        for (std::size_t k = 0; k < std::min<std::size_t>(n, 10); ++k)
+            use.insert(n <= 10 ? ks[k] : ks[std::size_t(std::lround(double(k) * double(n - 1) / 9.0))]);
+        JoinedCloud out;
+        std::vector<Eigen::Vector3f> near;
+        const Eigen::Isometry3d inv = poses[i].inverse();
+        for (const std::size_t k : use) {
+            const Eigen::Isometry3f T = (inv * poses[k]).cast<float>();
+            for (std::size_t j = 0; j < scans[k].points.size(); ++j)
+                (j < scans[k].n_far ? out.points : near).push_back(T * scans[k].points[j]);
+        }
+        out.n_far = out.points.size();
+        out.points.insert(out.points.end(), near.begin(), near.end());
+        return out;
+    };
+    const KissResult k = kiss_->align(joined(match), joined(query));
+    if (!k.answered || k.error_forward < 0)
+        return r;  // no transform, or the share of points was too small
+    r.fitness = std::max(k.error_forward, k.error_backward);
+    r.accepted = k.accepted;
+    r.T_match_query = k.T_target_source;
     return r;
 }
 
@@ -143,9 +215,20 @@ CheckedLoop LoopChecker::tryLoop(LevelPoseGraph& graph, const Candidate& c) cons
             return out;
         }
     }
-    out.result = registerLoop(graph.poses(), c.query_id, c.match_id, c.yaw_rad);
+    out.result = kiss_ ? registerKiss(graph.odometry(), c.query_id, c.match_id)
+                       : registerLoop(graph.poses(), c.query_id, c.match_id, c.yaw_rad);
     if (!out.result.accepted)
         return out;
+    if (kiss_ && oc_.enable) {
+        const double yaw = yawOf(out.result.T_match_query);
+        out.yaw.diff_rad = std::abs(wrapAngle(yaw - out.yaw.odom_yaw_rad));
+        out.yaw.ok = out.yaw.diff_rad <= oc_.max_yaw_diff_deg * M_PI / 180.0;
+        if (!out.yaw.ok) {
+            out.result.accepted = false;
+            out.rejected = "odom_yaw_inconsistent";
+            return out;
+        }
+    }
     if (oc_.enable) {
         out.has_translation = true;
         out.translation = checkOdomTranslation(oc_, out.result.T_match_query, query, match);

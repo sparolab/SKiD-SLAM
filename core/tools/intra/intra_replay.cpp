@@ -8,8 +8,10 @@
 //   node does)  min_score=0.30  min_shared_bins=4  min_shared_az_cols=3  num_candidates=30  exclude_recent=30
 //   max_candidates=1  max_loop_dist=10  icp_max_fitness=0.3  icp_max_dist=2.0  submap_keyframes=5  solid_min_score=0.99
 //   odom_consistency=0|1 (0; SKID_INTRA_ODOM_CONSISTENCY)  odom_max_yaw_diff_deg=30  odom_max_trans_diff_m=2.0
-//   four_dof=0|1 (0; SKID_INTRA_4DOF)
-// out: <out_dir>/candidates.csv  query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz
+//   four_dof=0|1 (0; SKID_INTRA_4DOF)  kiss=<skid_kiss_register> (none; SKID_INTRA_REGISTRATION=kiss)
+//   both=0|1 (0; with kiss: GICP into <out_dir> and KISS into <out_dir>_kiss, on the same candidates)
+//   own_keyframes=0|1 (0; 1: only those the detector's keyframe rule takes, as skid_intra does with solid)
+// out: <out_dir>/candidates.csv  query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz,...,qx,qy,qz,qw,ms
 //        (fitness -2: outside the odometry radius; with odom_consistency=1 also the column rejected:
 //        odom_yaw_inconsistent | odom_translation_inconsistent | empty)
 //      <out_dir>/poses.csv       id,stamp,raw x y z qx qy qz qw,corrected x y z qx qy qz qw
@@ -21,7 +23,9 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include <solid/backend/loop_closer.hpp>
 
@@ -81,24 +85,54 @@ int main(int argc, char** argv)
     oc.max_trans_diff_m = num("odom_max_trans_diff_m", 2.0);
 
     const auto dump = skid_slam::replay::readKfdump(argv[1]);
-    std::filesystem::create_directories(argv[2]);
-    std::ofstream cand(std::string(argv[2]) + "/candidates.csv"), poses(std::string(argv[2]) + "/poses.csv");
-    cand << "query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz" << (oc.enable ? ",rejected" : "")
-         << "\n" << std::setprecision(10);
-    poses << "id,stamp,x,y,z,qx,qy,qz,qw,cx,cy,cz,cqx,cqy,cqz,cqw\n" << std::setprecision(10);
-
     skid_slam::intra::IntraDetector det(p);
     const bool four_dof = get("four_dof", "0") == "1";
-    solid::backend::LoopCloser closer(lc);
-    skid_slam::intra::LevelPoseGraph level(lc);  // used instead with four_dof=1
-    skid_slam::intra::LoopChecker checker(p, oc, lc, four_dof);
+    const std::string kiss = get("kiss", "");
+    const bool own_keyframes = get("own_keyframes", "0") == "1";
+
+    // one registration with its own pose graph and output; both=1 runs GICP and KISS on the same candidates
+    struct Arm
+    {
+        bool own_graph;
+        solid::backend::LoopCloser closer;
+        skid_slam::intra::LevelPoseGraph level;  // used instead with four_dof=1 or kiss
+        skid_slam::intra::LoopChecker checker;
+        std::ofstream cand, poses;
+        std::size_t accepted = 0;
+        double seconds = 0;
+    };
+    std::vector<std::unique_ptr<Arm>> arms;
+    const auto addArm = [&](const std::string& dir, const std::string& exe) {
+        const bool own = four_dof || !exe.empty();
+        arms.emplace_back(new Arm{own, solid::backend::LoopCloser(lc), skid_slam::intra::LevelPoseGraph(lc, four_dof),
+                                  skid_slam::intra::LoopChecker(p, oc, lc, own), {}, {}, 0, 0});
+        Arm& a = *arms.back();
+        if (!exe.empty())
+            a.checker.useKiss(std::make_unique<skid_slam::intra::KissProcess>(exe));
+        std::filesystem::create_directories(dir);
+        a.cand.open(dir + "/candidates.csv");
+        a.poses.open(dir + "/poses.csv");
+        a.cand << "query,match,query_stamp,match_stamp,score,yaw_rad,fitness,accepted,dx,dy,dz"
+               << (oc.enable ? ",rejected" : "") << ",qx,qy,qz,qw,ms\n" << std::setprecision(10);
+        a.poses << "id,stamp,x,y,z,qx,qy,qz,qw,cx,cy,cz,cqx,cqy,cqz,cqw\n" << std::setprecision(10);
+    };
+    if (get("both", "0") == "1") {
+        addArm(argv[2], "");
+        addArm(std::string(argv[2]) + "_kiss", kiss);
+    } else
+        addArm(argv[2], kiss);
     std::vector<Eigen::Isometry3d> raw;
-    std::size_t n_cand = 0, n_acc = 0;
+    std::size_t n_cand = 0;
     const auto t0 = std::chrono::steady_clock::now();
     for (const auto& r : dump.records) {
         Eigen::Isometry3d T(r.T_local_sensor);
+        std::vector<skid_slam::intra::Candidate> c;
+        if (!own_keyframes)
+            c = det.addKeyframe(r.stamp, T, r.points, recorded ? &r.inlier : nullptr);
+        else if (!det.isKeyframe(T) || !det.process(r.stamp, T, r.points, c))
+            continue;
         raw.push_back(T);
-        const auto c = det.addKeyframe(r.stamp, T, r.points, recorded ? &r.inlier : nullptr);
+        n_cand += c.size();
         solid::backend::LoopCloser::Cloud scan;
         scan.reserve(r.points.size());
         for (const auto& q : r.points) {
@@ -106,37 +140,49 @@ int main(int argc, char** argv)
             x.x = q.x(), x.y = q.y(), x.z = q.z(), x.intensity = 0;
             scan.push_back(x);
         }
-        if (four_dof)
-            level.addKeyframe(T);
-        else
-            closer.add_keyframe(det.size() - 1, T, scan);
-        checker.addKeyframe(scan);
-        for (const auto& l : c) {
-            const skid_slam::intra::CheckedLoop checked = four_dof ? checker.tryLoop(level, l) : checker.tryLoop(closer, l);
-            solid::backend::LoopResult res = checked.result;
-            if (!checked.within_radius)
-                res.fitness = -2;  // not checked (odometry radius)
-            ++n_cand;
-            n_acc += res.accepted;
-            const Eigen::Vector3d d = res.T_match_query.translation();
-            cand << l.query_id << ',' << l.match_id << ',' << det.keyframeStamps()[l.query_id] << ','
-                 << det.keyframeStamps()[l.match_id] << ',' << l.score << ',' << l.yaw_rad << ',' << res.fitness << ','
-                 << (int)res.accepted << ',' << d.x() << ',' << d.y() << ',' << d.z();
-            if (oc.enable)
-                cand << ',' << checked.rejected;
-            cand << '\n';
+        for (auto& arm : arms) {
+            Arm& a = *arm;
+            if (a.own_graph)
+                a.level.addKeyframe(T);
+            else
+                a.closer.add_keyframe(det.size() - 1, T, scan);
+            a.checker.addKeyframe(scan);
+            for (const auto& l : c) {
+                const auto t1 = std::chrono::steady_clock::now();
+                const skid_slam::intra::CheckedLoop checked = a.own_graph ? a.checker.tryLoop(a.level, l)
+                                                                          : a.checker.tryLoop(a.closer, l);
+                const double ms = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count() * 1e3;
+                a.seconds += ms / 1e3;
+                solid::backend::LoopResult res = checked.result;
+                if (!checked.within_radius)
+                    res.fitness = -2;  // not checked (odometry radius)
+                a.accepted += res.accepted;
+                const Eigen::Vector3d d = res.T_match_query.translation();
+                const Eigen::Quaterniond q(res.T_match_query.rotation());
+                a.cand << l.query_id << ',' << l.match_id << ',' << det.keyframeStamps()[l.query_id] << ','
+                       << det.keyframeStamps()[l.match_id] << ',' << l.score << ',' << l.yaw_rad << ',' << res.fitness << ','
+                       << (int)res.accepted << ',' << d.x() << ',' << d.y() << ',' << d.z();
+                if (oc.enable)
+                    a.cand << ',' << checked.rejected;
+                a.cand << ',' << q.x() << ',' << q.y() << ',' << q.z() << ',' << q.w() << ',' << ms << '\n';
+            }
         }
     }
-    const auto& cp = four_dof ? level.poses() : closer.poses();
-    for (std::size_t i = 0; i < raw.size(); ++i) {
-        poses << i << ',' << det.keyframeStamps()[i] << ',';
-        writePose(poses, raw[i]);
-        poses << ',';
-        writePose(poses, cp[i]);
-        poses << '\n';
+    for (auto& a : arms) {
+        const auto& cp = a->own_graph ? a->level.poses() : a->closer.poses();
+        for (std::size_t i = 0; i < raw.size(); ++i) {
+            a->poses << i << ',' << det.keyframeStamps()[i] << ',';
+            writePose(a->poses, raw[i]);
+            a->poses << ',';
+            writePose(a->poses, cp[i]);
+            a->poses << '\n';
+        }
+        std::printf("%zu accepted in %.1f s of registration%s\n", a->accepted, a->seconds,
+                    a->checker.kiss() ? (", child replaced " + std::to_string(a->checker.kiss()->replaced()) + " times, largest "
+                                         + std::to_string(int(a->checker.kiss()->largestMb())) + " MB").c_str() : "");
     }
     const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("%zu keyframes%s, %zu candidates, %zu accepted, %.1f s\n", raw.size(),
-                dump.truncated ? " (last record truncated)" : "", n_cand, n_acc, s);
+    std::printf("%zu keyframes%s, %zu candidates, %.1f s\n", raw.size(),
+                dump.truncated ? " (last record truncated)" : "", n_cand, s);
     return 0;
 }

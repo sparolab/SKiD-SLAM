@@ -7,6 +7,12 @@
 // Edges, noise, the Cauchy kernel, the prior on the first keyframe and iSAM2 are those of solid::backend::LoopCloser
 // (LoopClosingParams), measurements stay full relative poses; only the parametrization differs. The registration is
 // not done here (LoopChecker::registerLoop).
+//
+// level = false: all six degrees of freedom, the graph of LoopCloser itself, for loops registered elsewhere
+// (SKID_INTRA_REGISTRATION=kiss; LoopCloser::try_loop always registers on its own).
+//
+// odom_cauchy > 0 (SKID_INTRA_ODOM_EDGE=cauchy): the odometry edges get a Cauchy kernel of that constant, as the loops have
+// (1.0), so that one step at which the odometry slipped can give way instead of bending the whole path.
 #pragma once
 
 #include <cstddef>
@@ -22,7 +28,7 @@ namespace intra {
 class LevelPoseGraph
 {
 public:
-    explicit LevelPoseGraph(const solid::backend::LoopClosingParams& p);
+    explicit LevelPoseGraph(const solid::backend::LoopClosingParams& p, bool level = true, double odom_cauchy = 0);
     ~LevelPoseGraph();
 
     void addKeyframe(const Eigen::Isometry3d& odom_pose);
@@ -30,7 +36,8 @@ public:
     void addLoop(const solid::backend::LoopResult& loop);
 
     const std::vector<Eigen::Isometry3d>& poses() const;
-    Eigen::Isometry3d correction() const;  // map <- odom at the newest keyframe: Rz and a translation
+    const std::vector<Eigen::Isometry3d>& odometry() const;  // as given to addKeyframe
+    Eigen::Isometry3d correction() const;  // map <- odom at the newest keyframe (level: Rz and a translation)
     const std::vector<solid::backend::LoopResult>& acceptedLoops() const;
 
 private:

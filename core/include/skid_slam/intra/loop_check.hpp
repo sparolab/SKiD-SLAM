@@ -11,6 +11,13 @@
 //
 // With a LevelPoseGraph (SKID_INTRA_4DOF) in place of LoopCloser: the same radius, checks, registration (registerLoop
 // on the level graph's poses) and fitness limit; an accepted loop is added once. Construct with keep_scans = true.
+//
+// useKiss (SKID_INTRA_REGISTRATION=kiss), with a LevelPoseGraph only: the registration between robots in place of PCL's
+// GICP from the descriptor's yaw. Each side: the keyframes within 5 m of path, 0.3 m apart, at most ten, one point per
+// 0.5 m cell and scan, joined by the raw odometry as there: a graph that a slip has bent would smear them
+// (commergepp_solid.py around(), commergepp_guided.py distinct(), the adapter's scan). KISS-Matcher
+// does not start from the descriptor's yaw, so the yaw limit is applied to its result as well. LoopResult::fitness is then
+// the larger GICP error per inlier of the two ways, not the mean squared distance.
 #pragma once
 
 #include <cstddef>
@@ -21,6 +28,7 @@
 #include <solid/backend/loop_closer.hpp>
 
 #include "skid_slam/intra/intra_detector.hpp"
+#include "skid_slam/intra/kiss_process.hpp"
 #include "skid_slam/intra/level_pose_graph.hpp"
 #include "skid_slam/intra/odom_consistency.hpp"
 
@@ -46,6 +54,9 @@ public:
 
     const OdomConsistencyParams& consistency() const { return oc_; }
 
+    void useKiss(std::unique_ptr<KissProcess> kiss) { kiss_ = std::move(kiss); }
+    const KissProcess* kiss() const { return kiss_.get(); }
+
     // Every keyframe, in the order of LoopCloser::add_keyframe (sensor-frame scan). Nothing is kept when off
     // (unless keep_scans).
     void addKeyframe(const solid::backend::LoopCloser::Cloud& scan);
@@ -61,12 +72,16 @@ public:
     CheckedLoop tryLoop(LevelPoseGraph& graph, const Candidate& c) const;
 
 private:
+    solid::backend::LoopResult registerKiss(const std::vector<Eigen::Isometry3d>& poses, std::size_t query,
+                                            std::size_t match) const;
+
     Params p_;
     OdomConsistencyParams oc_;
     solid::backend::LoopClosingParams lc_;
     bool keep_scans_;
     struct Scans;
     std::unique_ptr<Scans> scans_;
+    std::unique_ptr<KissProcess> kiss_;
 };
 
 }  // namespace intra

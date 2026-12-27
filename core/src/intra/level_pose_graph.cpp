@@ -10,6 +10,7 @@
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/nonlinear/Values.h>
 #include <gtsam/nonlinear/expressions.h>
+#include <gtsam/slam/BetweenFactor.h>
 #include <gtsam/slam/PriorFactor.h>
 #include <gtsam/slam/expressions.h>
 
@@ -53,6 +54,8 @@ Pose3_ pose(gtsam::Key key, const Eigen::Matrix3d& R_odom)
 struct LevelPoseGraph::Impl
 {
     solid::backend::LoopClosingParams p;
+    bool level;
+    gtsam::SharedNoiseModel odom_noise;
     std::vector<Eigen::Isometry3d> odom, poses;
     std::vector<Vector4, Eigen::aligned_allocator<Vector4>> states;
     std::vector<solid::backend::LoopResult> loops;
@@ -60,8 +63,11 @@ struct LevelPoseGraph::Impl
     gtsam::NonlinearFactorGraph pending;
     gtsam::Values pending_values;
 
-    explicit Impl(const solid::backend::LoopClosingParams& params) : p(params)
+    Impl(const solid::backend::LoopClosingParams& params, bool level_only, double odom_cauchy)
+        : p(params), level(level_only), odom_noise(diag(params.odom_sigma_trans, params.odom_sigma_rot_deg))
     {
+        if (odom_cauchy > 0)
+            odom_noise = gtsam::noiseModel::Robust::Create(gtsam::noiseModel::mEstimator::Cauchy::Create(odom_cauchy), odom_noise);
         gtsam::ISAM2Params ip;
         ip.relinearizeThreshold = 0.01;
         ip.relinearizeSkip = 1;
@@ -72,6 +78,10 @@ struct LevelPoseGraph::Impl
 
     void between(std::size_t a, std::size_t b, const Eigen::Isometry3d& T_a_b, const gtsam::SharedNoiseModel& noise)
     {
+        if (!level) {
+            pending.add(gtsam::BetweenFactor<Pose3>(key(a), key(b), Pose3(T_a_b.matrix()), noise));
+            return;
+        }
         pending.push_back(gtsam::ExpressionFactor<Pose3>(
             noise, Pose3(T_a_b.matrix()),
             gtsam::between(pose(key(a), odom[a].linear()), pose(key(b), odom[b].linear()))));
@@ -92,6 +102,10 @@ struct LevelPoseGraph::Impl
         pending_values.clear();
         if (!loops.empty()) isam.update();  // extra iterations after a loop, as LoopCloser
         const gtsam::Values est = isam.calculateEstimate();
+        if (!level) {
+            for (std::size_t i = 0; i < poses.size(); ++i) poses[i].matrix() = est.at<Pose3>(key(i)).matrix();
+            return;
+        }
         for (std::size_t i = 0; i < states.size(); ++i) {
             states[i] = est.at<Vector4>(key(i));
             poses[i] = poseOf(i);
@@ -99,13 +113,31 @@ struct LevelPoseGraph::Impl
     }
 };
 
-LevelPoseGraph::LevelPoseGraph(const solid::backend::LoopClosingParams& p) : impl_(new Impl(p)) {}
+LevelPoseGraph::LevelPoseGraph(const solid::backend::LoopClosingParams& p, bool level, double odom_cauchy)
+    : impl_(new Impl(p, level, odom_cauchy))
+{
+}
 LevelPoseGraph::~LevelPoseGraph() = default;
 
 void LevelPoseGraph::addKeyframe(const Eigen::Isometry3d& odom_pose)
 {
     Impl& m = *impl_;
     const std::size_t id = m.odom.size();
+    if (!m.level) {  // as LoopCloser::add_keyframe
+        Eigen::Isometry3d guess = odom_pose;
+        if (id == 0)
+            m.pending.add(gtsam::PriorFactor<Pose3>(m.key(0), Pose3(guess.matrix()), diag(1e-4, 1e-4)));
+        else {
+            const Eigen::Isometry3d rel = m.odom.back().inverse() * odom_pose;
+            m.between(id - 1, id, rel, m.odom_noise);
+            guess = m.poses.back() * rel;
+        }
+        m.pending_values.insert(m.key(id), Pose3(guess.matrix()));
+        m.odom.push_back(odom_pose);
+        m.poses.push_back(guess);
+        m.update();
+        return;
+    }
     Vector4 guess;
     if (id == 0) {
         guess << 0, odom_pose.translation();
@@ -117,7 +149,7 @@ void LevelPoseGraph::addKeyframe(const Eigen::Isometry3d& odom_pose)
         const Eigen::Isometry3d rel = m.odom.back().inverse() * odom_pose;
         guess << m.states.back()(0), (m.poses.back() * rel).translation();
         m.odom.push_back(odom_pose);
-        m.between(id - 1, id, rel, diag(m.p.odom_sigma_trans, m.p.odom_sigma_rot_deg));
+        m.between(id - 1, id, rel, m.odom_noise);
     }
     m.pending_values.insert(m.key(id), guess);
     m.states.push_back(guess);
@@ -136,10 +168,13 @@ void LevelPoseGraph::addLoop(const solid::backend::LoopResult& loop)
 }
 
 const std::vector<Eigen::Isometry3d>& LevelPoseGraph::poses() const { return impl_->poses; }
+const std::vector<Eigen::Isometry3d>& LevelPoseGraph::odometry() const { return impl_->odom; }
 
 Eigen::Isometry3d LevelPoseGraph::correction() const
 {
     Eigen::Isometry3d T = Eigen::Isometry3d::Identity();
+    if (!impl_->level && !impl_->poses.empty())
+        return impl_->poses.back() * impl_->odom.back().inverse();
     if (impl_->states.empty())
         return T;
     const Vector4& s = impl_->states.back();
