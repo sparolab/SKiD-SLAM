@@ -1,0 +1,28 @@
+# Scene profile: AEDE indoor. Loaded by scripts/load_scene_profile.py (run_scene.sh); an SKID_* variable already set in
+# the environment overrides the value here. RSSI/gradient/arrival settings are shared in ../rssi_common.yaml.
+# Odometry / sensing
+SKID_LIO_BACKEND: gt
+SKID_LIDAR_HZ: 10
+# terrainAnalysis
+SKID_NODECAY_DIS: 0.0
+SKID_DECAY_TIME: 1.0
+# Task
+DLIM: 80
+# Start poses (x, y, z, yaw), far from the anchor (23.3, -6.5) and from each other. Horizontal distances to the anchor:
+# 52.4 / 50.7 / 75.9 m; between robots 1-2 / 1-3 / 2-3: 84.3 / 53.5 / 71.1 m. robot3's z is the ground.
+SKID_R1_X: 6.0
+SKID_R1_Y: 43.0
+SKID_R1_Z: 0.5
+SKID_R1_YAW: 0.0
+SKID_R2_X: 74.0
+SKID_R2_Y: -6.8
+SKID_R2_Z: 0.69
+SKID_R2_ROLL: 0
+SKID_R2_PITCH: 0
+SKID_R2_YAW: 3.141592653589793
+SKID_R3_X: 56.0
+SKID_R3_Y: 62.0
+SKID_R3_Z: 0.0
+SKID_R3_ROLL: 0
+SKID_R3_PITCH: 0
+SKID_R3_YAW: -1.5707963267948966
