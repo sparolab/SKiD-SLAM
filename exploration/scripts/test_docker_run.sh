@@ -16,5 +16,7 @@ W=mine; has 'mine' 'config:=mine' "$(run)"; W=town; has 'town stops' 'not in thi
 # an image or a container of another version is named (stand-in: the image carries the label $LABEL, the container comes from another image)
 printf '#!/bin/bash\ncase "$*" in "image inspect -f {{index"*) echo "$LABEL" ;; "image inspect -f"*) echo sha256:new ;; "inspect -f"*) echo sha256:old ;; "ps "*) [ -z "${OLD:-}" ] || echo 1 ;; esac\n' > "$t/docker"
 W=campus; h=$(git -C "$here/../.." rev-parse HEAD 2>/dev/null || true); if [ -n "$h" ]; then
-has 'an old image is named' 'NOTICE: the image' "$(run LABEL=0123abc)"; hasnt 'the image of this version is not' NOTICE "$(run LABEL="$h")"; has 'an old container is named' 'NOTICE: the container' "$(run LABEL="$h" OLD=1)"; fi
+has 'an old image is named' 'NOTICE: the image' "$(run LABEL=0123abc)"; hasnt 'the image of this version is not' 'NOTICE: the image' "$(run LABEL="$h")"; has 'an old container is named' 'NOTICE: the container' "$(run LABEL="$h" OLD=1)"; fi
+o=$(W=campus run); has 'a folder that is not set is named' 'SKID_ASSETS_DIR is not set' "$o"; has 'and the one of the results' 'SKID_OUTPUTS is not set' "$o"
+hasnt 'folders that are set are not' 'is not set' "$(W=campus run SKID_OUTPUTS="$t/o" SKID_ASSETS_DIR="$t/a")"
 exit $fail

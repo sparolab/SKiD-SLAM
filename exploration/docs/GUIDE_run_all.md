@@ -31,8 +31,8 @@ robot2 is an ANYmal D in our runs. Its model and policy are fetched with one com
 
 ```bash
 git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM
-export SKID_OUTPUTS=$HOME/skid_outputs      # results go here
-export SKID_ASSETS_DIR=$HOME/skid_assets    # extra files go here
+# results go to the first folder, extra files to the second; in ~/.bashrc, so that every new terminal knows them
+echo 'export SKID_OUTPUTS=$HOME/skid_outputs SKID_ASSETS_DIR=$HOME/skid_assets' >> ~/.bashrc && source ~/.bashrc
 bash docker/run.sh --exploration            # builds the image (16 GB), starts the container, opens a shell in it
 ```
 
@@ -89,7 +89,7 @@ fusion), `gt_lio_diag.jsonl` (true and estimated poses) and `skid.rrd` (open it 
 | `config:=town` or `city` stops at once | they need the HERCULES simulator, which is not in this version yet |
 | `NOTICE: robot2 is the ANYmal C` | fine; for the D see step 2 |
 | `SKID_R2_ROBOT=anymal_d: missing ...` | you asked for the D without its files: step 2, or leave the setting out |
-| `... is not a writable folder` | the container was started without `SKID_ASSETS_DIR`: `docker rm -f skid-exploration`, then step 1's last three lines again |
+| `... is not a writable folder` | the container was started without `SKID_ASSETS_DIR`: `docker rm -f skid-exploration`, then step 1's last line again, in a terminal where `echo $SKID_ASSETS_DIR` prints the folder |
 
 ## Comes next: town and city
 

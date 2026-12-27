@@ -115,7 +115,7 @@ fi
 head=$(git -C "$repo" rev-parse HEAD 2>/dev/null || true); built=$(docker image inspect -f '{{index .Config.Labels "skid.commit"}}' "$image" 2>/dev/null || true)
 if [[ $dry == 0 || -n "$built" ]] && have_image "$image" && [[ "$built" != "$head" ]]; then
   echo "NOTICE: the image $image was built from ${built:-an earlier version (it does not name its commit)}, this folder is at ${head:0:12}. For this version:" >&2
-  echo "        docker rm -f $name; bash docker/run.sh --exploration --rebuild     (results and extra files in your folders stay)" >&2
+  echo "        docker rm -f $name; bash docker/run.sh --exploration --rebuild     (your folders stay; SKID_OUTPUTS and SKID_ASSETS_DIR must be set as before)" >&2
 fi
 if [[ -n "$(docker ps -aq -f "name=^${name}\$")" && "$(docker inspect -f '{{.Image}}' "$name" 2>/dev/null)" != "$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)" ]]; then
   echo "NOTICE: the container $name was made from another image than $image: docker rm -f $name, then this command again" >&2
@@ -127,6 +127,9 @@ else
   if [[ -n "${SKID_OUTPUTS:-}" ]]; then run mkdir -p "$SKID_OUTPUTS"; args+=(-v "$SKID_OUTPUTS:/skidpp_outputs"); else args+=(-v skid-exploration-outputs:/skidpp_outputs); fi
   [[ -n "${SKID_ASSETS_DIR:-}" ]] && { run mkdir -p "$SKID_ASSETS_DIR"; args+=(-v "$(realpath -m "$SKID_ASSETS_DIR"):/opt/skid_assets"); }
   [[ -n "${SKID_GPUS:-}" ]] && args+=(--gpus "$SKID_GPUS")
+  # The folders of a new container come from this shell: name the ones that are not set, files of an earlier container would seem gone.
+  [[ -n "${SKID_OUTPUTS:-}" ]] || echo "NOTICE: SKID_OUTPUTS is not set: results go to the docker volume skid-exploration-outputs, not to a folder" >&2
+  [[ -n "${SKID_ASSETS_DIR:-}" ]] || echo "NOTICE: SKID_ASSETS_DIR is not set: the new container has no files of the mine and the ANYmal D (exploration/docs/GUIDE_run_all.md, step 1)" >&2
   run docker run "${args[@]}" "${extra[@]}" "$image"
 fi
 if [[ -n "$scene" ]]; then
