@@ -914,6 +914,34 @@ case "${SKID_INTRA_ODOM_CONSISTENCY:=off}" in
   on|off) export SKID_INTRA_ODOM_CONSISTENCY ;;
   *) echo 'SKID_INTRA_ODOM_CONSISTENCY must be on or off.' >&2; exit 2 ;;
 esac
+# SKID_INTRA_REGISTRATION=gicp|kiss (default gicp = as before): with SKID_INTRA_LOOP, what registers a candidate. kiss: as
+# between robots, KISS-Matcher and small_gicp with the two-way check on up to ten joined keyframes, in a child process of
+# each robot's skid_intra; the 10 m, 30 deg and 2 m limits against the odometry stay.
+case "${SKID_INTRA_REGISTRATION:=gicp}" in
+  gicp|kiss) export SKID_INTRA_REGISTRATION ;;
+  *) echo 'SKID_INTRA_REGISTRATION must be gicp or kiss.' >&2; exit 2 ;;
+esac
+# The robot's own path graph (skid_intra), each default = as before:
+#   SKID_INTRA_ODOM_EDGE=plain|cauchy (default plain): cauchy = a Cauchy kernel on the odometry edges, as the loops have, so
+#     that one step at which the odometry slipped can give way instead of bending the whole path
+#   SKID_INTRA_ODOM_SIGMA_M, SKID_INTRA_ODOM_SIGMA_DEG (default 0.1, 1.0): the odometry's noise per keyframe
+#   SKID_INTRA_KEYFRAME_S (default 0): with SKID_INTRA_DESCRIPTOR=solid a keyframe every so many seconds instead of every 1 m or 10 deg
+#   SKID_INTRA_OWN_THREAD=on|off (default off): registrations in a thread of their own, beside the node's topics
+case "${SKID_INTRA_ODOM_EDGE:=plain}" in
+  plain|cauchy) export SKID_INTRA_ODOM_EDGE ;;
+  *) echo 'SKID_INTRA_ODOM_EDGE must be plain or cauchy.' >&2; exit 2 ;;
+esac
+case "${SKID_INTRA_OWN_THREAD:=off}" in
+  on|off) export SKID_INTRA_OWN_THREAD ;;
+  *) echo 'SKID_INTRA_OWN_THREAD must be on or off.' >&2; exit 2 ;;
+esac
+[[ "${SKID_INTRA_KEYFRAME_S:=0}" =~ ^[0-9]*\.?[0-9]+$ ]] || { echo 'SKID_INTRA_KEYFRAME_S must be a number, 0 = off.' >&2; exit 2; }
+export SKID_INTRA_KEYFRAME_S
+for v in SKID_INTRA_ODOM_SIGMA_M:0.1 SKID_INTRA_ODOM_SIGMA_DEG:1.0; do
+  n=${v%%:*}; [ -n "${!n:-}" ] || printf -v "$n" '%s' "${v#*:}"
+  [[ "${!n}" =~ ^[0-9]*\.?[0-9]+$ ]] && awk "BEGIN{exit !(${!n} > 0)}" || { echo "$n must be a number above 0." >&2; exit 2; }
+  export "${n?}"
+done
 # SKID_INTRA_4DOF=off|on|<robots> (default off = as before: the intra-robot pose graph moves all six degrees of freedom):
 # with SKID_INTRA_LOOP, the accepted loops of the named robots (comma list, e.g. robot2; on = every robot) correct x, y,
 # z and yaw only; roll and pitch stay the raw odometry's. The other robots keep six degrees of freedom.

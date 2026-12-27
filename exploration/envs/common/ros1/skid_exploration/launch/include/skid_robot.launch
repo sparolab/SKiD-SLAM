@@ -34,6 +34,8 @@
   <arg name="solid" value="$(eval {'inlier': False, 'solid': True}[optenv('SKID_MATCHER', 'inlier')])"/>
   <arg name="tokens" value="$(eval not arg('solid') or optenv('SKID_INTRA_DESCRIPTOR', 'inlier') == 'inlier')"/>
 
+  <arg name="lidar_type" value="$(eval 'mid360' if arg('aerial') else optenv('SKID_R%s_LIDAR' % arg('index'), 'os1'))"/>
+
   <include file="$(find skid_keyframe)/launch/adapter.launch">
     <arg name="shared_solid" value="$(arg solid)"/>
     <arg name="robot" value="$(arg robot)"/>
@@ -43,7 +45,7 @@
     <arg name="platform" value="$(arg platform)"/>
     <arg name="inlier_ground_plane" value="$(eval 'ransac' if not arg('tokens') else ('level_scan' if arg('inlier_ground') == 'level' else ('measured' if arg('inlier_ground') == 'measured' else 'ransac')) if arg('platform') == 'drone' else arg('inlier_ground'))"/>
     <arg name="keyframe_dump_dir" value="$(eval arg('log_dir') + '/keyframes' if optenv('SKID_KEYFRAME_DUMP', 'off') == 'on' else '')"/>
-    <arg name="lidar_type" value="$(eval 'mid360' if arg('aerial') else optenv('SKID_R%s_LIDAR' % arg('index'), 'os1'))"/>
+    <arg name="lidar_type" value="$(arg lidar_type)"/>
     <arg name="lasers" value="$(eval optenv('SKID_R%s_LASERS' % arg('index'), '64'))"/>
     <arg name="vfov_deg" value="$(eval optenv('SKID_R%s_VFOV' % arg('index'), '22.5'))"/>
     <arg name="map_updates_topic" value="/$(arg robot)/skid/map_updates"/>
@@ -55,6 +57,7 @@
     <arg name="robot" value="$(arg robot)"/>
     <arg name="mates" value="$(arg mates)"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="intra_solid_scans" value="$(eval 1 if arg('lidar_type') == 'os1' or optenv('SKID_INTRA_DESCRIPTOR', 'inlier') != 'solid' else 10)"/>  <!-- as adapter.launch's accumulate_scans -->
   </include>
 
   <include if="$(eval arg('coop') in ['on', 'release'])" file="$(find skid_coop)/launch/coop_view.launch">

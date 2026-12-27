@@ -161,6 +161,11 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_CROSS_LEVEL_GATE` | `on` | profile | drop a registration whose transform tilts more than 1 deg |
 | `SKID_INTRA_LOOP` | `on` | profile | intra-robot loop closing |
 | `SKID_INTRA_ODOM_CONSISTENCY` | `on` | env | intra-robot loops must agree with the odometry's relative pose |
+| `SKID_INTRA_REGISTRATION` | `gicp` | env | what registers a robot's own loops: `gicp`, or `kiss` = KISS-Matcher and small_gicp with the two-way check, as between robots |
+| `SKID_INTRA_ODOM_EDGE` | `plain` | env | `cauchy`: a robot's own path graph may give way at one step of its odometry (a slip) |
+| `SKID_INTRA_ODOM_SIGMA_M`, `_DEG` | `0.1`, `1.0` | env | noise of one odometry step in that graph, m and deg |
+| `SKID_INTRA_KEYFRAME_S` | `0` | env | with SOLiD for own loops: a keyframe every so many seconds (1 = as the teammates' keyframes) instead of every 1 m or 10 deg |
+| `SKID_INTRA_OWN_THREAD` | `off` | env | own loops are registered in a thread of their own |
 | `SKID_INTRA_4DOF` | `robot2` | profile | robots (`off`, `on` = all, or a comma list) whose intra-robot loops correct x, y, z and yaw only; roll and pitch stay the odometry's; see [4-DoF intra-robot loops](#4-dof-intra-robot-loops) |
 | `SKID_GB_COOP`, `SKID_COOP_CBBA` | `on`, `on` | profile | cooperative stage after the fusion, with CBBA auctions |
 | `SKID_COOP_RELEASE_ON_ARRIVAL` | `on` | env | drop the assigned region on arrival and explore freely |
