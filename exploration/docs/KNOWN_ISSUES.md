@@ -31,6 +31,10 @@
   teammates), and ways through ground that only a teammate had seen were missing. The whole map is kept now, as before.
   Auctions and explored areas of runs in between are not comparable with later ones. The fix has not been used in a
   simulation yet.
+- Until 2026-12-25 a robot whose own map held no frontier stood still when it was given a region: the planner's global
+  step ended before it looked for the way to the region, and the region was given back only after a minute or more. Seen
+  for 328 s of a campus run with a small mission box and for 58 s in the mine, not in two campus runs with the 150 m
+  box. The step no longer needs a frontier (`coop_target_no_frontier.patch`); not used in a simulation yet.
 - A registration between two robots that are already joined is given to PCM only when Commerge++'s graph check accepts
   it (`cross_dropped` in `skid_merge/fusion_robot<n>.jsonl` lists the others). Before, a rejected one was used too, and
   two of them that agreed with each other could move a robot's frame by tens of metres. In six logged
