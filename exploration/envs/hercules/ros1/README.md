@@ -86,6 +86,8 @@ All common settings are equal (`configs/flow.env`); `test/test_settings.sh` and 
 - **Drone, body.** The flight layer keeps an upright cylinder free. This drone is 0.98 m square and its corners reach 0.69 m from the centre, so the radius is 0.70 m
   (`SKID_AERIAL_BODY_RADIUS_M`, campus drone 0.55 m). With 0.55 m a corner came to 0 to 3 mm from a wall or a car in three of six recorded runs.
 - **Drone, walls.** `SKID_AERIAL_RIM_ESCAPE` and `SKID_AERIAL_RETREAT_OWN_WAY` are on: the way out when the body volume touches a blocked voxel, and the return over its own way.
+- **Drone, braking.** The simulated drone answers a velocity command about 0.7 s late and runs 0.25 to 0.4 m past the end of a path. `SKID_AERIAL_EARLY_BRAKING=on` (default off)
+  adds the path's acceleration times 0.7 s to the command (`scripts/drone_command.py`); the limits of the tracker hold after it.
 - **Merging.** SOLiD proposes the places, and only robots that are near by their radio level can join (`SKID_MATCHER`, `SKID_JOIN_CLOSE`, `SKID_MEET_BEFORE_JOIN*`).
 - **Time budget.** `SKID_GB_TIME_BUDGET_S=4800` for all robots: with the 2400 s of the ground robots' planner configuration one of them was sent home for good inside a run of 1700 s.
   The budget also weighs in the planner's own choice of the next frontier (see `docs/GUIDE_config.md`).

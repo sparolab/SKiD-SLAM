@@ -59,6 +59,25 @@ def test_run_scene_checks_the_values(env, code, want):
     assert (p.returncode, p.stdout.strip()) == (code, want), p.stderr
 
 
+def test_early_braking_is_refused_in_gazebo_and_unknown_to_its_drone():
+    """SKID_AERIAL_EARLY_BRAKING belongs to the HERCULES simulator: run_scene.sh stops with it, and nothing the Gazebo drone runs reads it."""
+    text = open(os.path.join(SCRIPTS, 'run_scene.sh')).read()
+    a = text.index('case "${SKID_AERIAL_EARLY_BRAKING:=off}"')
+    check = text[a:text.index('esac', a) + 4]
+    end = text.index('# <<< scene environment\n')
+    refusal = text[end:].split('\n')[1]                          # after the part that the HERCULES settings use too
+    for value, both, block in (('off', 0, 0), ('on', 2, 0), ('maybe', 2, 2)):
+        codes = [subprocess.run(['bash', '-c', c], env={'SKID_AERIAL_EARLY_BRAKING': value, 'PATH': os.environ['PATH']}, stderr=subprocess.DEVNULL).returncode
+                 for c in (check + '\n' + refusal, check)]
+        assert codes == [both, block], value
+    for folder in (ROS1, os.path.join(ROS1, '..', '..', 'gazebo')):
+        for root, _, names in os.walk(folder):
+            for name in names:
+                path = os.path.join(root, name)
+                if name.endswith(('.py', '.cpp', '.h', '.launch', '.yaml', '.sh', '.env')) and not os.path.samefile(path, __file__):
+                    assert 'EARLY_BRAKING' not in open(path, errors='replace').read(), path
+
+
 def test_the_bridge_writes_a_line_every_five_seconds_while_stuck(monkeypatch):
     rospy = pytest.importorskip('rospy')
     pytest.importorskip('skid_aerial_navigation.msg')

@@ -55,6 +55,27 @@ def test_registration_switch_is_off(run):
     assert not [n for n, x in run[1].items() if any('registration_scan' in b for _, b in x.remap_args)]
 
 
+def test_the_drone_switches_are_off_and_reach_their_nodes(run, tmp_path):
+    keys = ['/robot3/drone_command/early_braking', '/robot3/drone_command/sent_log', '/robot3/aerial_navigation/escape_by_time_enabled',
+            '/robot3/coop_node/stuck_word', '/robot3/gbplanner_aerial_bridge/stuck_lines']
+    assert not [k for k in keys if k in run[0]] and '/robot3/aerial_command_log' not in run[1]
+    names = ('SKID_AERIAL_EARLY_BRAKING', 'SKID_AERIAL_ESCAPE_BY_TIME', 'SKID_AERIAL_COMMAND_LOG')
+    before = {k: os.environ.get(k) for k in names}
+    os.environ.update({k: 'on' for k in names})
+    try:
+        c = roslaunch.config.ROSLaunchConfig()
+        roslaunch.xmlloader.XmlLoader(resolve_anon=False).load(os.path.join(HERC, 'launch', 'hercules_three.launch'), c, verbose=False,
+                                                              argv=['log_dir:=%s' % tmp_path, 'task_time_limit_s:=1', 'task_distance_limit_m:=1'])
+    finally:
+        for k, v in before.items():
+            os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+    assert all(c.params[k].value is True for k in keys) and '/robot3/aerial_command_log' in [n.namespace + n.name for n in c.nodes]
+    assert c.params['/robot3/aerial_command_log/log_path'].value == '%s/robot3_aerial_commands.jsonl' % tmp_path
+    # the new names only: nothing else of the launch changes
+    assert set(c.params) - set(run[0]) == set(keys) | {'/robot3/aerial_command_log/log_path', '/robot1/coop_node/stuck_word', '/robot2/coop_node/stuck_word'}   # nobody says it to those two
+    assert not [k for k in run[0] if c.params[k].value != run[0][k] and str(tmp_path) not in str(c.params[k].value)]   # the run folder apart
+
+
 def test_no_gazebo_robot(run):
     assert not [n for n, x in run[1].items() if x.package in ('gazebo_ros', 'robot_state_publisher', 'controller_manager', 'scout_gazebo_sim', 'champ_base', 'skid_tbai')
                 or x.type.startswith('gt_odom') or 'gt_odom' in x.type]

@@ -334,6 +334,8 @@
 #                            also asked for once per second while it rests there, not only after a refused goal. Refused for
 #                            10 s, it says that it is stuck: it gives its region back and bids on nothing until its body volume
 #                            has been free for 1 s. The end of the run names every such time
+# SKID_AERIAL_EARLY_BRAKING=on|off  (default off) the HERCULES simulator only: its drone answers a command about 0.7 s late, and the
+#                            command makes up for it with the path's acceleration. Refused here: Gazebo's drone uses it already
 # SKID_AERIAL_COMMAND_LOG=on|off  (default off) log only: every set-point and command of the drone, 50 Hz each
 # SKID_AERIAL_INFLIGHT_HEIGHT=on|off  drone flight backend: a flown trajectory is also rechecked against the height
 #                            band at each scan (default off = as before: observed swept-body occupancy only); a
@@ -1229,6 +1231,10 @@ case "${SKID_AERIAL_ESCAPE_BY_TIME:=off}" in
   off) export SKID_AERIAL_ESCAPE_BY_TIME ;;
   *) echo 'SKID_AERIAL_ESCAPE_BY_TIME must be on or off.' >&2; exit 2 ;;
 esac
+case "${SKID_AERIAL_EARLY_BRAKING:=off}" in
+  on|off) export SKID_AERIAL_EARLY_BRAKING ;;
+  *) echo 'SKID_AERIAL_EARLY_BRAKING must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_AERIAL_COMMAND_LOG:=off}" in
   on|off) export SKID_AERIAL_COMMAND_LOG ;;
   *) echo 'SKID_AERIAL_COMMAND_LOG must be on or off.' >&2; exit 2 ;;
@@ -1284,6 +1290,7 @@ case "${SKID_RERUN:=false}" in
   *) echo 'SKID_RERUN must be true or false.' >&2; exit 2 ;;
 esac
 # <<< scene environment
+[ "$SKID_AERIAL_EARLY_BRAKING" = off ] || { echo 'SKID_AERIAL_EARLY_BRAKING=on is for the HERCULES simulator (config:=town, config:=city) only.' >&2; exit 2; }
 # A SKID_* variable this tree does not know (removed, misspelt, of another branch) is named, so that it cannot
 # change what a run means without a word. The list is generated from the sources (scripts/known_options.sh).
 if [ -f configs/known_options.txt ]; then

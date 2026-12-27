@@ -85,6 +85,9 @@
     <node pkg="hercules_bridge" type="drone_command.py" name="drone_command" output="screen" required="true">
       <param name="robot" value="$(arg robot)"/>
       <param name="log_dir" value="$(arg log_dir)"/>
+      <!-- SKID_AERIAL_EARLY_BRAKING=on|off (default off: no parameter is set), this simulator only: the command leads by the drone's lag -->
+      <param if="$(eval optenv('SKID_AERIAL_EARLY_BRAKING', 'off') == 'on')" name="early_braking" type="bool" value="true"/>
+      <param if="$(eval optenv('SKID_AERIAL_COMMAND_LOG', 'off') == 'on')" name="sent_log" type="bool" value="true"/>
       <param name="climb_m" value="1.8"/>      <!-- body 0.19 m above ground when standing -> 2.0 m, the campus start height and nominal_agl -->
     </node>
   </group>
