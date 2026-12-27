@@ -44,6 +44,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `keyframes/robot<n>.kfdump` | keyframe points and poses |
 | `sim_rtf.log` | the simulation speed cap |
 | `scan_health.txt` | scans the merge asked for and received, written at the end |
+| `stop.log` | messages of the end of the run (stopping its processes, packing the logs) |
 | `skid.rrd` | Rerun recording |
 
 ## Local navigation of GBPlanner

@@ -151,6 +151,13 @@ def send(owned, sig):
             pass
 
 
+def say(*words):
+    try:
+        print(*words, flush=True)
+    except OSError:   # the terminal is closed: roslaunch gives up 17 s after Ctrl-C, before this clean-up is over; go on with it
+        sys.stdout = open(os.devnull, 'w')
+
+
 def stop_run(run_dir, launch_pid, grace=20.0):
     owned = owned_processes(run_dir)
     if launch_pid in owned:
@@ -166,14 +173,14 @@ def stop_run(run_dir, launch_pid, grace=20.0):
         time.sleep(0.1)
         owned = owned_processes(run_dir)
     if owned:
-        print('Stopping remaining owned processes with SIGTERM:', sorted(owned), flush=True)
+        say('Stopping remaining owned processes with SIGTERM:', sorted(owned))
         send(owned, signal.SIGTERM)
         deadline = time.monotonic() + 3.0
         while owned and time.monotonic() < deadline:
             time.sleep(0.1)
             owned = owned_processes(run_dir)
     if owned:
-        print('Stopping unresponsive owned processes with SIGKILL:', sorted(owned), flush=True)
+        say('Stopping unresponsive owned processes with SIGKILL:', sorted(owned))
         send(owned, signal.SIGKILL)
 
 

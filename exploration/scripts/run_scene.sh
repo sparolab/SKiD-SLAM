@@ -1284,7 +1284,10 @@ cleanup() {
   local result=$?
   trap - EXIT
   trap '' INT TERM HUP
-  echo "Stopping this run only: $RUN (reason: $task_run_stop_reason)"
+  echo "Stopping this run only: $RUN (reason: $task_run_stop_reason); messages: $RUN/stop.log"
+  # No `set -e` in this script: with the terminal closed directly (SIGHUP) the echo above fails, and the clean-up must go on.
+  # Into the run's folder: roslaunch gives up 17 s after Ctrl-C and the terminal closes, this goes on up to about 45 s.
+  exec 3>&1 >> "$RUN/stop.log" 2>&1
   # The speed cap as the simulator has it now (it is still up when the run was stopped by STOP or a signal), and
   # what set_sim_rtf.py had to do for it.
   local cap='none asked'
@@ -1307,7 +1310,8 @@ cleanup() {
   for d in /tmp/skid_tbai/"$MP"_robot*; do
     [ -d "$d" ] && mkdir -p "$RUN/tbai_logs" && cp -r "$d" "$RUN/tbai_logs/${d##*/}" 2>/dev/null || true
   done
-  echo "$RUN"
+  cat "$RUN/stop.log" >&3 || true   # a terminal that is still there gets them now
+  echo "$RUN" >&3 || true
   exit "$result"
 }
 trap cleanup EXIT
