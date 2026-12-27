@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Large-scale mine of engcang/gazebo_maps (BSD-3-Clause, commit 6ecf68c, large_mine_abandoned/lcmine.world) with
+     the fixed RF anchor anchor_1 added (visual only). Poses and geometry are upstream's; model:// resolves in the
+     gazebo_maps folder (SKIDPP_GAZEBO_MAPS, scripts/run_scene.sh). The anchor pose is the one of
+     skid_rf_sim/config/mine_fixed_anchor_three.yaml. -->
+<sdf version="1.6">
+  <world name="default">
+    <physics name="default_physics" default="1" type="ode">
+      <gravity>0 0 -9.8</gravity>
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+    <gui>
+      <camera name="user_camera">
+        <pose>-20 0 50 0 1.0 0</pose>
+      </camera>
+    </gui>
+    <scene>
+      <shadows>0</shadows>
+    </scene>
+    <light type="directional" name="sun_2">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 500 0 0 0</pose>
+      <diffuse>0.95 0.95 0.95 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <attenuation>
+        <range>2000</range>
+        <constant>1.0</constant>
+        <linear>0.0</linear>
+        <quadratic>0.0</quadratic>
+      </attenuation>
+      <direction>-0.1 0.05 -1.0</direction>
+    </light>
+    <model name="grass_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>150 150 .1</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <cast_shadows>false</cast_shadows>
+          <geometry>
+            <box>
+              <size>150 150 .1</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://grass_plane/materials/scripts</uri>
+              <uri>model://grass_plane/materials/textures</uri>
+              <name>vrc/grass_plane</name>
+            </script>
+          </material>
+        </visual>
+      </link>
+      <pose>-70 0 -0.6 0 0 0</pose>
+    </model>
+    <model name="w1">
+      <static>true</static>
+      <link name="link">
+        <pose>0 0 2.5 0 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://smaze_wall/materials/scripts</uri>
+              <uri>model://smaze_wall/materials/textures</uri>
+              <name>vrc/smaze_wall</name>
+            </script>
+          </material>
+        </visual>
+      </link>
+      <pose>-1.1 0.18 -1 0 0 -1.586</pose>
+    </model>
+    <model name="w2">
+      <static>true</static>
+      <link name="link">
+        <pose>0 0 2.5 0 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://smaze_wall/materials/scripts</uri>
+              <uri>model://smaze_wall/materials/textures</uri>
+              <name>vrc/smaze_wall</name>
+            </script>
+          </material>
+        </visual>
+      </link>
+      <pose>-31.463 -41.132 8.711 0 -0.3784 -1.586</pose>
+    </model>
+    <model name="w3">
+      <static>true</static>
+      <link name="link">
+        <pose>0 0 2.5 0 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://smaze_wall/materials/scripts</uri>
+              <uri>model://smaze_wall/materials/textures</uri>
+              <name>vrc/smaze_wall</name>
+            </script>
+          </material>
+        </visual>
+      </link>
+      <pose>74.0 -40.724 5.897 0 -0.3784 -1.586</pose>
+    </model>
+    <model name="w4">
+      <static>true</static>
+      <link name="link">
+        <pose>0 0 2.5 0 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://smaze_wall/materials/scripts</uri>
+              <uri>model://smaze_wall/materials/textures</uri>
+              <name>vrc/smaze_wall</name>
+            </script>
+          </material>
+        </visual>
+      </link>
+      <pose>64.79 -69.038 1.147 0 0.2157 -1.586</pose>
+    </model>
+    <model name="w5">
+      <static>true</static>
+      <link name="link">
+        <pose>0 0 2.5 0 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://smaze_wall/materials/scripts</uri>
+              <uri>model://smaze_wall/materials/textures</uri>
+              <name>vrc/smaze_wall</name>
+            </script>
+          </material>
+        </visual>
+      </link>
+      <pose>108.515 -69.67 -0.8383 0 0.2157 -1.586</pose>
+    </model>
+    <model name="w6">
+      <static>true</static>
+      <link name="link">
+        <pose>0 0 2.5 0 0 0</pose>
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>8 0.4 5</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>model://smaze_wall/materials/scripts</uri>
+              <uri>model://smaze_wall/materials/textures</uri>
+              <name>vrc/smaze_wall</name>
+            </script>
+          </material>
+        </visual>
+      </link>
+      <pose>86.213 -52.06 1.763 0 0.0 -1.1254</pose>
+    </model>
+    <model name="lc_mine">
+      <pose>-2 0 -1 0 0 0</pose>
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <mesh>
+              <uri>model://lc_mine/untitled2.dae</uri>
+            </mesh>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <mesh>
+              <uri>model://lc_mine/untitled2.dae</uri>
+            </mesh>
+          </geometry>
+          <material>
+            <script>
+              <name>lc_mine</name>
+              <uri>model://lc_mine/untitled2.dae</uri>
+            </script>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="anchor_1">
+      <static>true</static>
+      <pose>57.5 0.0 3.864 0 0 0</pose>
+      <link name="antenna">
+        <visual name="marker">
+          <geometry>
+            <sphere>
+              <radius>0.25</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>1 0.65 0 1</ambient>
+            <diffuse>1 0.65 0 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

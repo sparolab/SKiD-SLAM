@@ -33,9 +33,9 @@
        So the box holds the band the drone may fly in plus the terrain relief expected in the scene, not the sky:
        Campus (open sky; the drone starts 2 to 3 m above the ground; relief of a few metres) -6 .. +8 m; Large
        Mine (the tunnel bounds the flight; model 17 m high) -20 .. +20 m; other scenes -10 .. +10 m. -->
-  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'large_mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
-  <arg name="z_min" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MIN', {'campus': -6.0, 'large_mine': -20.0}.get(arg('scenario'), -10.0))))"/>
-  <arg name="z_max" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MAX', {'campus': 8.0, 'large_mine': 20.0}.get(arg('scenario'), 10.0))))"/>
+  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
+  <arg name="z_min" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MIN', {'campus': -6.0, 'mine': -20.0}.get(arg('scenario'), -10.0))))"/>
+  <arg name="z_max" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MAX', {'campus': 8.0, 'mine': 20.0}.get(arg('scenario'), 10.0))))"/>
   <!-- voxblox mesh (RViz only): off in headless runs. -->
   <arg name="visualize" default="false"/>
   <!-- false: start planning without waiting for the fleet controller's start_exploration. -->

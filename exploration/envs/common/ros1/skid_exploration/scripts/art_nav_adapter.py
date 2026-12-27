@@ -29,6 +29,10 @@ the AEDE pathFollower still drives. This node stands where the AEDE localPlanner
   - /<robot>/planner_adapter/status (std_msgs/String, JSON, latched, 2 Hz and at every change of state):
     state IDLE | PLANNING | FOLLOWING | REACHED | UNREACHABLE | HOLD, reason, goal (with goal_id, goal_since,
     frame), stamp, and what the path refers to (art_nav_core.Navigator.status);
+  - live obstacles (SKID_ART_LIVE_OBSTACLES, off by default): the scans themselves (/<robot>/registered_scan) are checked
+    against the height map. What stands in them on ground the map has as flat and free (a teammate on ground seen many
+    times, core.LiveObstacles) is closed for ART, so that ART plans round it; a path with something in the body's way
+    over the next live_stop_ahead_m is not followed: the robot stands and ART is asked again (core.way_blocked);
   - <log_dir>/<robot>_art_nav.jsonl: every planning call and every change of state.
 
 The pose is /<robot>/state_estimation (the LiDAR pose) moved back by sensor_offset_x to the body centre, as the
@@ -49,6 +53,7 @@ from geometry_msgs.msg import Point32, PointStamped, PolygonStamped, PoseStamped
 from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import Odometry, Path
 from nav_msgs.srv import GetPlan
+from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Empty, Float32MultiArray, Int8, MultiArrayDimension, String
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -106,7 +111,17 @@ def node_pid(node, caller):
     return None
 
 
+def cloud_xyz(msg):
+    """x, y, z of a PointCloud2 (float32 fields), N x 3."""
+    offset = {f.name: f.offset for f in msg.fields}
+    n = msg.width * msg.height
+    raw = np.frombuffer(msg.data, np.uint8)[:n * msg.point_step].reshape(n, msg.point_step)
+    return np.stack([raw[:, offset[k]:offset[k] + 4].copy().view('<f4')[:, 0] for k in ('x', 'y', 'z')], axis=1)
+
+
 class Adapter:
+    live, live_seen, live_stops = None, False, 0      # SKID_ART_LIVE_OBSTACLES: core.LiveObstacles, or None (off)
+
     def __init__(self):
         gp = rospy.get_param
         self.robot = gp('~robot')
@@ -201,6 +216,17 @@ class Adapter:
                                             float(gp('~map_stale_turn_rad', 0.5))) \
             if bool(gp('~art_map_stale', False)) else None
         self.map_signature = None
+        # SKID_ART_LIVE_OBSTACLES (default off = the behaviour before): see the top of this file
+        if bool(gp('~live_obstacles', False)):
+            self.live = core.LiveObstacles(**{key: gp('~live_' + key) for key in (
+                'height_m', 'top_m', 'flat_m', 'reach_m', 'window_s', 'hold_s', 'still_s', 'object_m',
+                'min_points', 'half_length', 'half_width')
+                if rospy.has_param('~live_' + key)})
+            rospy.Subscriber(gp('~live_topic', ns + '/registered_scan'), PointCloud2, self.on_scan, queue_size=1,
+                             buff_size=1 << 24)
+        self.live_close = float(gp('~live_close_m', 0.4))             # closed round each occupied cell
+        self.live_ahead = float(gp('~live_stop_ahead_m', 1.0))
+        self.live_block_s = float(gp('~live_block_s', 2.0))           # the place that stopped the robot
         self.valid_goal_radius = float(gp('~valid_goal_radius_m', 1.5))
         self.valid_srv = rospy.ServiceProxy('art_planner/valid_goal', GetPlan) if self.goal_fix else None
         # SKID_ART_TARE_RESET=on: while the goal is UNREACHABLE, ask the exploration planner for a new waypoint (TARE's
@@ -265,6 +291,22 @@ class Adapter:
             return True
         return (now - self.command[0]).to_sec() < 1.0 and self.command[1] >= self.stuck_cmd
 
+    def on_scan(self, msg):
+        if msg.header.frame_id != self.map_frame:
+            rospy.logwarn_throttle(10.0, 'art adapter: scan in frame "%s", expected "%s"; ignored' %
+                                   (msg.header.frame_id, self.map_frame))
+            return
+        with self.lock:
+            if self.pose is not None:
+                self.live.add(rospy.get_time(), cloud_xyz(msg), (self.pose[0], self.pose[1], self.pose[5]))
+
+    def live_block(self, points, pose):
+        """Where something the scans show stands in the way of a path (map frame), or None."""
+        if self.live is None or pose is None or points is None or len(points) < 2:
+            return None
+        return core.way_blocked(points, (pose[0], pose[1], pose[5]), self.live.places(), self.live_ahead,
+                                self.live.half_length, self.live.half_width)
+
     def on_map(self, msg):
         try:
             self.convert(msg)
@@ -287,6 +329,7 @@ class Adapter:
         with self.lock:
             pose = self.pose
             self.map_signature = signature
+        measured = grid             # before holes and the footprint are filled in
         robot, ground, tilt = None, None, (0.0, 0.0, 0.0)
         if pose is not None:
             robot, ground, tilt = (pose[0], pose[1]), pose[2] - self.sensor_height, pose[3:6]
@@ -299,6 +342,14 @@ class Adapter:
         layers = [('elevation', z)]
         with self.lock:
             blocks = self.nav.open_blocks(rospy.get_time())
+            places = self.live.update(rospy.get_time(), measured) if self.live is not None else ()
+        if self.live is not None:
+            counts['live_closed'] = len(places)
+            if bool(len(places)) != self.live_seen:
+                self.live_seen = bool(len(places))
+                self.event('live_obstacle' if self.live_seen else 'live_clear', cells=len(places),
+                           at=[round(float(v), 2) for v in places.mean(axis=0)] if self.live_seen else None)
+            blocks = blocks + [(x, y, self.live_close) for x, y in places.tolist()]
         if self.max_slope > 0.0 or blocks:
             # ART's own layer for ground a robot cannot walk on (its threshold: planner/traversability_thres)
             passable, counts['closed'] = core.slope_traversability(
@@ -427,6 +478,13 @@ class Adapter:
             if nav.watch(t, (pose[0], pose[1], pose[5]) if fresh else None, self.walking(now)):
                 self.event('stuck', goal_id=nav.goal_id, at=[round(pose[0], 2), round(pose[1], 2)],
                            closed=[round(v, 2) for v in nav.blocks[-1][:3]], stuck_events=nav.stuck_events)
+            blocked = self.live_block(self.following['points'], pose) if fresh and self.following is not None else None
+            if blocked is not None:
+                self.live_stops += 1
+                nav.close_live(t, blocked, self.live_close, self.live_block_s)
+                nav.drop_path(t, 'obstacle')
+                self.event('live_stop', goal_id=nav.goal_id, at=[round(v, 2) for v in blocked],
+                           robot_at=[round(pose[0], 2), round(pose[1], 2)], stops=self.live_stops)
             nav.update(t)
             valid = nav.may_follow(t, robot)
             look = nav.look_bearing(t, (pose[0], pose[1], pose[5]) if fresh else None) if self.look_at_goal else None
@@ -563,6 +621,10 @@ class Adapter:
         now = rospy.Time.now()
         t1 = now.to_sec()
         with self.lock:
+            blocked = self.live_block(points, self.pose) if ok else None
+            if blocked is not None:      # as if ART had found no way: asked again at once, then for a nearer target
+                ok, reason = False, 'no_solution'
+                self.nav.close_live(t1, blocked, self.live_close, self.live_block_s)
             accepted = self.nav.result(t1, request, ok, points, reason, t1 - t0)
             pose_now = self.pose
         row = dict(goal_id=request['goal_id'], target=[round(v, 3) for v in target],
@@ -574,6 +636,8 @@ class Adapter:
                    refused=self.nav.reason if ok and not accepted else None,
                    start_tilt_deg=[round(math.degrees(roll), 1), round(math.degrees(pitch), 1)],
                    map=dict(self.map_counts))
+        if blocked is not None:
+            row['live_blocked'] = [round(v, 2) for v in blocked]
         if valid_check is not None:
             row['valid_goal'] = valid_check
             if valid_check == 'valid' and not ok and reason == 'invalid_goal':

@@ -235,6 +235,116 @@ def slope_traversability(grid, max_slope_rad, span_m=0.4, robot=None, open_ahead
     return np.where(closed, 0.0, 1.0).astype(np.float32), int(closed.sum())
 
 
+class LiveObstacles:
+    """SKID_ART_LIVE_OBSTACLES: what the present scans show on ground that the height map has as flat and free. ART
+    plans on a height map that averages over all scans, so an object that comes onto ground seen many times (a teammate
+    that stopped there) stays invisible in it: run Rws4K9, 662 s, a Scout 0.7 m high in the scan, 0.1 m high in the
+    map, walked into.
+
+    The scans (points in the map frame) of the last window_s are compared with the map: a cell is occupied when at
+    least min_points of them stand height_m to top_m above it (higher: a ceiling the robot walks under) and the map is
+    flat there (its 3 x 3 cells within flat_m; a wall or a rock the map has is left to ART). It is free again when the
+    scans show its ground. Out of view (the LiDAR looks forward only) it stays occupied for hold_s if the object stood
+    there, so that the robot can walk round it, and is given up at once if not: a teammate that walks past must not
+    leave its trail closed (run TYalFX, 473 to 489 s: up to 65 cells behind a Scout that had driven on).
+    An object stood if most of its cells of now (0.6 of those within object_m) were occupied still_s ago too: nearly
+    all of them if it stands, less than half of a Scout 0.9 m long that drives at 0.3 m/s.
+
+    The terrain analysis' cloud is not used: it keeps points for 30 s, and in the first minute of a run, while the
+    odometry frame is still being levelled, the old floor stands up to 0.45 m above the new one in it (run LbogGA,
+    48 s), as high as most of a Scout."""
+
+    def __init__(self, height_m=0.25, flat_m=0.3, reach_m=4.0, window_s=1.0, hold_s=10.0, min_points=5,
+                 half_length=0.6, half_width=0.35, top_m=1.2, still_s=2.0,
+                 object_m=0.8):
+        self.height, self.flat, self.reach, self.window, self.hold = height_m, flat_m, reach_m, window_s, hold_s
+        self.min_points, self.half_length, self.half_width, self.top = min_points, half_length, half_width, top_m
+        self.still, self.object = still_s, object_m
+        self.scans = []             # (time, points N x 3)
+        self.cells = {}             # (i, j) counted from the map frame's origin -> [since, last seen, x, y, stood]
+
+    def own(self, x, y, pose):
+        """Under the body at pose (x, y, yaw)."""
+        dx, dy, c, s = x - pose[0], y - pose[1], math.cos(pose[2]), math.sin(pose[2])
+        return (np.abs(c * dx + s * dy) <= self.half_length) & (np.abs(-s * dx + c * dy) <= self.half_width)
+
+    def add(self, t, points, pose):
+        """One scan, taken from the body pose (x, y, yaw)."""
+        points = np.asarray(points, dtype=float).reshape(-1, 3)
+        points = points[np.isfinite(points).all(axis=1)]
+        near = np.hypot(points[:, 0] - pose[0], points[:, 1] - pose[1]) <= self.reach
+        points = points[near]
+        self.scans = [s for s in self.scans if 0.0 <= t - s[0] <= self.window]
+        self.scans.append((t, points[~self.own(points[:, 0], points[:, 1], pose)]))
+
+    def update(self, t, grid):
+        """Compares the scans with the map (Grid); returns the occupied cells."""
+        self.scans = [s for s in self.scans if 0.0 <= t - s[0] <= self.window]
+        base = int(round(grid.x0 / grid.res)), int(round(grid.y0 / grid.res))
+        if self.scans:
+            points = np.concatenate([s[1] for s in self.scans])
+            times = np.concatenate([np.full(len(s[1]), s[0]) for s in self.scans])
+            i = np.floor((points[:, 0] - grid.x0) / grid.res).astype(int)
+            j = np.floor((points[:, 1] - grid.y0) / grid.res).astype(int)
+            inside = (i >= 0) & (i < grid.nx) & (j >= 0) & (j < grid.ny)
+            i, j, z, times = i[inside], j[inside], points[inside, 2], times[inside]
+            with np.errstate(invalid='ignore'):
+                over = z - grid.z[i, j]
+                high, low = (over > self.height) & (over < self.top), over <= self.height
+            seen = np.bincount((i * grid.ny + j)[low], minlength=grid.nx * grid.ny).reshape(grid.z.shape)
+            above = np.bincount((i * grid.ny + j)[high], minlength=grid.nx * grid.ny).reshape(grid.z.shape)
+            last = np.full(grid.z.shape, -np.inf)       # the newest scan with a point of the object in the cell
+            np.maximum.at(last, (i[high], j[high]), times[high])
+            for a, b in zip(*np.nonzero((seen >= self.min_points) & (above == 0) & np.isfinite(grid.z))):
+                self.cells.pop((base[0] + int(a), base[1] + int(b)), None)
+            for a, b in zip(*np.nonzero(above >= self.min_points)):
+                near = grid.z[max(a - 1, 0):a + 2, max(b - 1, 0):b + 2]
+                near = near[np.isfinite(near)]
+                if float(near.max() - near.min()) < self.flat:
+                    key = base[0] + int(a), base[1] + int(b)
+                    known = self.cells.get(key)
+                    since = known[0] if known is not None and last[a, b] - known[1] <= self.window else last[a, b]
+                    self.cells[key] = [since, last[a, b], grid.x0 + (a + 0.5) * grid.res,
+                                       grid.y0 + (b + 0.5) * grid.res, False]
+            newest = max((v[1] for v in self.cells.values()), default=t)
+            now = [v for v in self.cells.values() if newest - v[1] <= 0.3]       # not where it was within window_s
+            at = np.array([v[2:4] for v in now], dtype=float).reshape(-1, 2)
+            old = np.array([v[1] - v[0] >= self.still for v in now], dtype=bool)
+            for v in now:
+                v[4] = bool(old[np.hypot(at[:, 0] - v[2], at[:, 1] - v[3]) <= self.object].mean() > 0.6)
+        self.cells = {k: v for k, v in self.cells.items()
+                      if 0.0 <= t - v[1] <= (self.hold if v[4] else self.window)}
+        return self.places()
+
+    def places(self):
+        """Centres (x, y) of the occupied cells, N x 2."""
+        return np.array([v[2:4] for v in self.cells.values()], dtype=float).reshape(-1, 2)
+
+
+def way_blocked(points, pose, places, ahead_m, half_length, half_width, min_cells=2):
+    """The place (x, y) on the next ahead_m of a path (map frame), followed from pose (x, y, yaw), where at least
+    min_cells occupied cells (LiveObstacles.places) lie inside the body, or None. Cells the body moves away from do not
+    count: a robot that stands close to something may leave."""
+    if len(places) < min_cells:
+        return None
+    follow, _, _ = follower_path(points, pose, ahead_m, 0.1)
+    if len(follow) < 2:
+        return None
+    c, s = math.cos(pose[2]), math.sin(pose[2])
+    way = [(pose[0] + c * x - s * y, pose[1] + s * x + c * y) for x, y in follow]
+    now = np.hypot(places[:, 0] - pose[0], places[:, 1] - pose[1])
+    for (x0, y0), (x1, y1) in zip(way[:-1], way[1:]):
+        if math.hypot(x1 - x0, y1 - y0) < 1e-6:
+            continue
+        yaw = math.atan2(y1 - y0, x1 - x0)
+        dx, dy = places[:, 0] - x1, places[:, 1] - y1
+        along, side = math.cos(yaw) * dx + math.sin(yaw) * dy, -math.sin(yaw) * dx + math.cos(yaw) * dy
+        hit = (np.abs(along) <= half_length) & (np.abs(side) <= half_width) & (np.hypot(dx, dy) < now - 0.02)
+        if int(hit.sum()) >= min_cells:
+            return (float(np.median(places[hit, 0])), float(np.median(places[hit, 1])))
+    return None
+
+
 def footprint_tilt(grid, x, y, yaw, half_length, half_width, patch):
     """What the ground asks of a robot standing at (x, y) heading yaw: roll and pitch (rad; roll positive: the
     right side is lower, pitch positive: the front is lower) of the plane through the ground under the four feet,
@@ -779,6 +889,21 @@ class Navigator:
             self.no_path_since = t
         self.next_plan = min(self.next_plan, t + 0.5)      # after the next map, which has the place closed
         return True
+
+    def close_live(self, t, at, radius, hold_s):
+        """SKID_ART_LIVE_OBSTACLES: something stands in the way at (x, y): closed for ART for hold_s."""
+        self.blocks = [b for b in self.blocks if not (b[5] == 'live' and _dist(at, b) < 0.5 * radius)]
+        self.block_events += 1
+        self.blocks.append((at[0], at[1], radius, t + hold_s, self.block_events, 'live'))
+
+    def drop_path(self, t, reason):
+        """The path may not be followed any longer (SKID_ART_LIVE_OBSTACLES: something stands in it): the robot stands
+        and ART is asked again after the next map, which has the place closed."""
+        self.plan, self.carry_until = None, None
+        self.reason = reason
+        if self.no_path_since is None:
+            self.no_path_since = t
+        self.next_plan = min(self.next_plan, t + 0.3)
 
     def open_blocks(self, t):
         return [b[:3] for b in self.blocks if b[3] > t]

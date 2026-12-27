@@ -122,6 +122,8 @@ class Logger:
         self.chase = {kind: [float(v) for v in rospy.get_param('~chase/' + kind, list(value))]
                       for kind, value in CHASE.items()}
         self.scene_cell = float(rospy.get_param('~scene_mesh_cell_m', 0.6))
+        # underground scenes: walls up to this height above the floor and no ceiling (0 = the whole mesh)
+        self.scene_cut = float(rospy.get_param('~scene_mesh_cut_m', 0.0))
         self.cache_dir = rospy.get_param('~mesh_cache', os.path.expanduser('~/.cache/skid_rerun'))
         # the Team map is placed by this robot's own merge state (its estimate of every robot frame)
         self.team_estimate = rospy.get_param('~team_estimate', 'robot1')
@@ -432,9 +434,10 @@ class Logger:
         if not self.scene_mesh:
             return
         cache = models.MeshCache(self.cache_dir, convert=lambda src, dst, scale: models.scene_mesh(
-            src, dst, self.scene_cell, scale))
+            src, dst, self.scene_cell, scale, self.scene_cut))
         try:  # the first run converts the scene once (Campus: minutes); later runs read the cache
-            glb = cache.glb(self.scene_mesh, extra='scene%g' % self.scene_cell)
+            glb = cache.glb(self.scene_mesh, extra='scene%g' % self.scene_cell +
+                            ('cut%g' % self.scene_cut if self.scene_cut > 0.0 else ''))
         except Exception as error:
             rospy.logwarn('Scene mesh %s not shown: %s', self.scene_mesh, error)
             return

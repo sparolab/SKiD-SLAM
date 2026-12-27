@@ -16,7 +16,7 @@ def sha256(path):
 
 
 AEDE_SCENARIOS = ('tunnel', 'indoor')
-GAZEBO_MAPS_SCENARIOS = ('large_mine', 'military_fortress', 'small_maze')
+GAZEBO_MAPS_SCENARIOS = ('mine', 'military_fortress', 'small_maze')
 TRAVEL_SCENARIOS = ('travel_hill',)
 
 

@@ -218,6 +218,9 @@ The scene is `campus` (`envs/gazebo/campus/ros1`: world and `campus_three.launch
 `envs/common/ros1/skid_exploration/config/scenes/campus.yaml`, the fleet `config/fleets/heterogeneous.yaml` there,
 and the start poses are in `configs/skidpp.env`.
 
+The profile `mine` runs the designed flow in the scene `mine`
+([README](../envs/gazebo/mine/ros1/README.md): map files, start poses, anchor).
+
 ## Removed names
 
 `SKID_HF_*` variables only give a warning; the backend value `fastlio_hf` and `SKID_INITIAL_MEETING=on` stop the run

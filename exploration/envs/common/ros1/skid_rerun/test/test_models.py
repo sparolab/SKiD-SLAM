@@ -123,3 +123,17 @@ def test_cluster_vertices_merges_close_vertices_and_drops_collapsed_faces():
     # [0, 2, 3] and [1, 2, 3] become one face, [0, 1, 2] collapses
     assert len(out) == 2
     assert np.isclose(merged, [0.005, 0, 0]).all(axis=1).any()
+
+
+def test_cut_ceiling_keeps_floor_and_lower_walls():
+    # a 4 x 4 m room, 5 m high, faces pointing inwards, the floor rising by 1 m along x
+    lo = [[0, 0, 0], [4, 0, 1], [4, 4, 1], [0, 4, 0]]
+    hi = [[0, 0, 5], [4, 0, 6], [4, 4, 6], [0, 4, 5]]
+    wall_low = [[0, 0, 0], [0, 1, 0], [0, 0, 1]]     # up to 1 m
+    wall_high = [[0, 2, 4], [0, 3, 4], [0, 2, 5]]    # 4 m above the floor
+    vertices = np.array(lo + hi + wall_low + wall_high, dtype=float)
+    floor, ceiling = [[0, 1, 2], [0, 2, 3]], [[4, 6, 5], [4, 7, 6]]
+    faces = np.array(floor + ceiling + [[8, 9, 10], [11, 12, 13]])
+    # the room's floor has vertices only in its corners: 4 m cells
+    out = models.cut_ceiling(vertices, faces, 2.5, cell=4.0)
+    assert out.tolist() == floor + [[8, 9, 10]]

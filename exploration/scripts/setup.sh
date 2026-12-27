@@ -58,6 +58,7 @@ case "$env_name" in
       "cute_planner=CUTE-Planner/ros1/src"
       "exploration/envs_common_ros1=$expl/envs/common/ros1"
       "exploration/campus_ros1=$expl/envs/gazebo/campus/ros1"
+      "exploration/mine_ros1=$expl/envs/gazebo/mine/ros1"
       "exploration/fast_lio=$repo/thirdparty/SOLiD/thirdparty/FAST_LIO"
       "exploration/livox_ros_driver=$repo/thirdparty/SOLiD/thirdparty/livox_ros_driver"
     )

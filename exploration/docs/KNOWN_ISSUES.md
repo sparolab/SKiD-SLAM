@@ -45,7 +45,7 @@
   - in the mapping nodes (`mapFusion`, ROS 1 and ROS 2) a robot that is not tied to the first one publishes no
     `trans_map`; its `map` -> `odom` transform stays the identity until then, as before its first join.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
-- One ANYmal C per run (tbai), and `campus` is the only scene.
+- One ANYmal C per run (tbai). The scenes are `campus` and `mine`.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.

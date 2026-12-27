@@ -32,8 +32,8 @@
        heading of <robot>/map in the scene are not known to the robot, so the default is the scene's diagonal
        (Campus model 336 x 311 x 62 m, Large Mine 295 x 150 x 17 m): it contains the scene from any start.
        Other scenes keep CUTE's +-1000 / +-30 m. CUTE itself does not test this box (it uses the travel map). -->
-  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'large_mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
-  <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', {'campus': 65.0, 'large_mine': 20.0}.get(arg('scenario'), 30.0))))"/>
+  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
+  <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', {'campus': 65.0, 'mine': 20.0}.get(arg('scenario'), 30.0))))"/>
   <!-- voxblox mesh (RViz only): off in headless runs. -->
   <arg name="visualize" default="false"/>
   <!-- false: start planning without waiting for the fleet controller's start_exploration. -->

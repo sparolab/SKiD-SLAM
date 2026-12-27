@@ -3,9 +3,9 @@
   <arg name="scenario"/>
   <arg name="robot_count" default="3"/>
   <arg name="log_dir" default=""/>
-  <!-- the Gazebo scene mesh of the chase views and where the world puts it (AEDE scenes; others: none) -->
-  <arg name="scene_mesh" default="$(eval optenv('SKID_RERUN_SCENE_MESH', (find('vehicle_simulator') + '/mesh/' + arg('scenario') + '/meshes/' + arg('scenario') + '.dae') if arg('scenario') in ('campus', 'tunnel', 'indoor') else ''))"/>
-  <arg name="scene_pose" default="$(eval {'campus': '[0.0, 0.0, 1.0]', 'tunnel': '[-22.0, 92.5, 0.0]'}.get(arg('scenario'), '[0.0, 0.0, 0.0]'))"/>
+  <!-- the Gazebo scene mesh of the chase views and where the world puts it (AEDE scenes, mine; others: none) -->
+  <arg name="scene_mesh" default="$(eval optenv('SKID_RERUN_SCENE_MESH', (find('vehicle_simulator') + '/mesh/' + arg('scenario') + '/meshes/' + arg('scenario') + '.dae') if arg('scenario') in ('campus', 'tunnel', 'indoor') else (optenv('SKIDPP_GAZEBO_MAPS', '/opt/gazebo_maps') + '/large_mine_abandoned/lc_mine/untitled2.dae') if arg('scenario') == 'mine' else ''))"/>
+  <arg name="scene_pose" default="$(eval {'campus': '[0.0, 0.0, 1.0]', 'tunnel': '[-22.0, 92.5, 0.0]', 'mine': '[-2.0, 0.0, -1.0]'}.get(arg('scenario'), '[0.0, 0.0, 0.0]'))"/>
 
   <node pkg="skid_rerun" type="skid_rerun_logger.py" name="skid_rerun_logger" output="screen"
         required="false" launch-prefix="$(optenv SKID_RERUN_PYTHON /opt/skid_rerun/bin/python)">
@@ -23,6 +23,9 @@
     <param name="layout" value="$(optenv SKID_RERUN_LAYOUT columns)"/>
     <param name="mesh_cache" value="$(optenv SKID_RERUN_CACHE /skidpp_outputs/rerun_cache)"/>
     <param name="scene_mesh" value="$(arg scene_mesh)"/>
+    <!-- the mine is closed: shown without its ceiling (walls to 2.5 m), else the cameras would look at its roof -->
+    <param name="scene_mesh_cut_m" value="$(eval 2.5 if arg('scenario') == 'mine' else 0.0)"/>
+    <param name="scene_mesh_cell_m" value="$(eval 0.3 if arg('scenario') == 'mine' else 0.6)"/>
     <rosparam subst_value="true" param="scene_pose">$(arg scene_pose)</rosparam>
     <!-- chase cameras: [behind, above, looks ahead of] the robot, m -->
     <rosparam param="chase/ground">[5.0, 3.5, 2.0]</rosparam>

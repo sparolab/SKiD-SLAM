@@ -115,6 +115,10 @@
          (10 s) while the robot moved 0.5 m or turned 0.5 rad: no known ground is reported as map_stale, and
          map_stale / map_fresh are logged (art_nav_core.MapStaleWatch) -->
     <param name="art_map_stale" value="$(eval optenv('SKID_ART_MAP_STALE', 'off') == 'on')"/>
+    <!-- SKID_ART_LIVE_OBSTACLES=on|off (default off = the behaviour before): what the scans of the last second show
+         on ground that ART's averaged height map has as free (a teammate on ground seen many times) is closed for ART, and a path with
+         something in the way over the next metre is not followed (art_nav_adapter.py, live obstacles) -->
+    <param name="live_obstacles" value="$(eval optenv('SKID_ART_LIVE_OBSTACLES', 'off') == 'on')"/>
     <param name="robot" value="$(arg robot)"/>
     <param name="map_frame" value="$(arg map_frame)"/>
     <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>

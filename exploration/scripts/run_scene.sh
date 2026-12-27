@@ -3,7 +3,7 @@
 # Copied from the source stack (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
 # gt_logger and Rerun. Changed: the launch (skidpp_campus campus_three.launch: no merge server, no coop relay, each
 # robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/skidpp_ws), the outputs
-# (/skidpp_outputs) and the scene (campus only). No window is ever opened: the run is headless (X display :98).
+# (/skidpp_outputs) and the scenes (campus, mine). No window is ever opened: the run is headless (X display :98).
 #
 #   SKID_CONFIG=skidpp T=10000 DLIM=10000 STOP=900 exploration/scripts/run_scene.sh
 #
@@ -13,7 +13,7 @@
 # Below: the source stack's list of options. Those of the merge server, the coop relay, HEHA, MUI-TARE, M-TARE and TARE
 # have no effect here (their nodes are not launched).
 #
-# SKID_SCENE   campus | tunnel | indoor | large_mine | military_fortress | travel_hill | small_maze | forest | urban_street
+# SKID_SCENE   campus | tunnel | indoor | mine | military_fortress | travel_hill | small_maze | forest | urban_street
 # SKID_FLEET   heterogeneous (Mine: Scout/OS1, Husky/Avia, drone/Mid-360;
 #             elsewhere ANYmal C/Avia instead of Husky) | scouts | heterogeneous_four (heterogeneous + a second
 #             Scout/OS1 as robot4; campus). The fleet file gives the team size (SKID_ROBOT_COUNT) and each robot's type
@@ -87,7 +87,7 @@
 #             single-robot comparisons before any merge. Default: the whole fleet
 # SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
 # SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
-# SKID_REFERENCE_SCENE=large_mine|campus  copy that scene's experimental settings; small_maze defaults to large_mine
+# SKID_REFERENCE_SCENE=mine|campus  copy that scene's experimental settings; small_maze defaults to mine
 # SKID_START_LAYOUT=far  use the independent Large Mine start positions
 # SKID_REG_LOG=0  disable concise live registration output (default: enabled)
 # SKID_MTARE_COOPERATIVE=true  enable the experimental cooperative handoff
@@ -419,6 +419,10 @@
 # SKID_ART_MAP_STALE=on|off  ART adapter: when the height map has not changed for 10 s while the robot moved, the
 #                            refusal for want of known ground is reported as map_stale, not no_known_ground, and a
 #                            map_stale / map_fresh event is logged (default off = as before)
+# SKID_ART_LIVE_OBSTACLES=on|off  ART adapter: what the scans of the last second show on ground the averaged height map
+#                            has as free, such as a teammate standing on ground seen many times, is closed for ART,
+#                            and the robot stops when it stands in the next metre of its path
+#                            (default off = as before)
 # SKID_COOP_UNREACHABLE_GIVEBACK=on|off  coop steer: give the held region back as "unreachable" after 3 ART goals became
 #                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within R of its centre;
 #                            the robot bids on no region whose centre is within R of it for 300 s (default off = as
@@ -551,11 +555,21 @@ if ! [[ "$SKID_GAZEBO_SEED" =~ ^[0-9]{1,10}$ ]] || (( 10#$SKID_GAZEBO_SEED > 214
   exit 2
 fi
 case "$SKID_SCENE" in
-  campus) ;;
-  *) echo "SKID_SCENE: only campus here (envs/gazebo/campus)." >&2; exit 2 ;;
+  campus|mine) ;;
+  *) echo "SKID_SCENE: only campus and mine here (envs/gazebo)." >&2; exit 2 ;;
 esac
 case "$SKID_SCENE" in
+  mine)
+    # engcang/gazebo_maps at commit 6ecf68c, unpacked (envs/gazebo/mine/ros1/README.md)
+    maps=${SKIDPP_GAZEBO_MAPS:-/opt/gazebo_maps}
+    for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do
+      [ -s "$maps/$f" ] || { echo "mine model file not found: $maps/$f (SKIDPP_GAZEBO_MAPS; envs/gazebo/mine/ros1/README.md)." >&2; exit 2; }
+    done
+    export GAZEBO_MODEL_PATH="$maps/large_mine_abandoned:$maps/common_models${GAZEBO_MODEL_PATH:+:$GAZEBO_MODEL_PATH}"
+    SCENE_LAUNCH=(skidpp_mine mine_three.launch)
+    ;;
   *)
+    SCENE_LAUNCH=("skidpp_$SKID_SCENE" "${SKID_SCENE}_three.launch")
     MESH=$(python3 -c "import sys; print({'campus':'campus/meshes/campus.dae','tunnel':'tunnel/meshes/tunnel.dae','indoor':'indoor/meshes/indoor.dae'}.get(sys.argv[1],''))" "$SKID_SCENE")
     if [ -z "$MESH" ] || [ ! -s "thirdparty/aede/src/vehicle_simulator/mesh/$MESH" ]; then
       echo "AEDE mesh for '$SKID_SCENE' not found (thirdparty/aede/src/vehicle_simulator/mesh/$MESH). Run exploration/scripts/setup.sh." >&2; exit 2
@@ -1054,6 +1068,10 @@ case "${SKID_ART_MAP_STALE:=off}" in
   on|off) export SKID_ART_MAP_STALE ;;
   *) echo 'SKID_ART_MAP_STALE must be on or off.' >&2; exit 2 ;;
 esac
+case "${SKID_ART_LIVE_OBSTACLES:=off}" in
+  on|off) export SKID_ART_LIVE_OBSTACLES ;;
+  *) echo 'SKID_ART_LIVE_OBSTACLES must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
   on|off) export SKID_COOP_UNREACHABLE_GIVEBACK ;;
   *) echo 'SKID_COOP_UNREACHABLE_GIVEBACK must be on or off.' >&2; exit 2 ;;
@@ -1165,7 +1183,7 @@ printf 'DISPLAY=%s\nROS_MASTER_URI=%s\nGAZEBO_MASTER_URI=%s\nTASK_TIME_LIMIT_S=%
 VGL=(); [ "${SKID_VGL:-1}" = 1 ] && [ -x /opt/VirtualGL/bin/vglrun ] && VGL=(/opt/VirtualGL/bin/vglrun -d egl)
 
 # Detach from terminal signals; the EXIT trap tracks all child sessions by run ID.
-setsid "${VGL[@]}" roslaunch --port="$MP" skidpp_campus campus_three.launch log_dir:="$RUN" \
+setsid "${VGL[@]}" roslaunch --port="$MP" "${SCENE_LAUNCH[@]}" log_dir:="$RUN" \
   task_time_limit_s:="${T:-180}" task_distance_limit_m:="${DLIM:-150}" gazebo_gui:=false \
   single_rviz:=false gazebo_seed:="$((10#$SKID_GAZEBO_SEED))" 9>&- > "$RUN/launch.log" 2>&1 &
 LAUNCH=$!

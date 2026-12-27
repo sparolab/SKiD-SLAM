@@ -9,7 +9,7 @@ import sys
 import yaml
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
-SCENES = ("campus", "tunnel", "indoor", "large_mine", "military_fortress", "travel_hill", "small_maze", "forest", "urban_street")
+SCENES = ("campus", "tunnel", "indoor", "mine", "military_fortress", "travel_hill", "small_maze", "forest", "urban_street")
 FLEETS = ("heterogeneous", "scouts", "heterogeneous_four")
 HARDWARE = Path(__file__).resolve().parents[2] / "skid_hardware" / "config"
 
@@ -49,11 +49,11 @@ def load_profile(scene, environment=None):
     if scene not in SCENES or fleet not in FLEETS:
         raise ValueError("Unknown scene/fleet: %s/%s" % (scene, fleet))
     scene_path = CONFIG / "scenes" / (scene + ".yaml")
-    reference = environment.get("SKID_REFERENCE_SCENE", "large_mine" if scene == "small_maze" else scene)
-    if reference != scene and reference not in ("large_mine", "campus"):
-        raise ValueError("Comparison settings must come from large_mine or campus")
+    reference = environment.get("SKID_REFERENCE_SCENE", "mine" if scene == "small_maze" else scene)
+    if reference != scene and reference not in ("mine", "campus"):
+        raise ValueError("Comparison settings must come from mine or campus")
     if reference == "small_maze":
-        raise ValueError("small_maze takes its comparison settings from large_mine or campus")
+        raise ValueError("small_maze takes its comparison settings from mine or campus")
     reference_path = CONFIG / "scenes" / (reference + ".yaml")
     fleet_path = CONFIG / "fleets" / (fleet + ".yaml")
     with fleet_path.open() as stream:
@@ -91,11 +91,11 @@ def load_profile(scene, environment=None):
             if environment.get(flag, "false").lower() == "true":
                 raise ValueError(flag + " conflicts with independent exploration")
     layout = environment.get("SKID_START_LAYOUT", "default")
-    if layout == "far" and scene == "large_mine" and independent:
-        with (CONFIG / "scenes" / "large_mine_far.yaml").open() as stream:
+    if layout == "far" and scene == "mine" and independent:
+        with (CONFIG / "scenes" / "mine_far.yaml").open() as stream:
             profile.update(yaml.safe_load(stream))
     elif layout != "default":
-        raise ValueError("The far start layout is available for independent large_mine runs")
+        raise ValueError("The far start layout is available for independent mine runs")
     profile["SKID_FLEET"] = fleet
     # Odometry backend: gt (default, Gazebo-GT-derived), fastlio, kissicp or kissimu; per robot SKID_R<N>_LIO_BACKEND.
     backends = ("gt", "fastlio", "kissicp", "kissimu")

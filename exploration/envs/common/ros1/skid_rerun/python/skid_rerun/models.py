@@ -162,12 +162,38 @@ def cluster_vertices(vertices, faces, cell):
     return merged, f
 
 
-def scene_mesh(src, dst, cell=0.25, scale=(1.0, 1.0, 1.0)):
-    """A scene mesh (e.g. Gazebo's campus.dae, 400 MB) as one decimated .glb: geometry only, no textures."""
+def cut_ceiling(vertices, faces, height, cell=1.0):
+    """Faces without the ceiling of an underground scene: the down-facing ones and those whose centre is more than
+    `height` m above the lowest vertex within one `cell` around it are dropped, so that the galleries are open from
+    above. For a mesh with one level whose faces point into the free space."""
+    v, f = np.asarray(vertices, dtype=float), np.asarray(faces)
+    a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    normal, centre = np.cross(b - a, c - a), (a + b + c) / 3.0
+    origin = v[:, :2].min(axis=0)
+    index = np.floor((v[:, :2] - origin) / cell).astype(int) + 1  # one empty cell around the scene
+    low = np.full(index.max(axis=0) + 2, np.inf)
+    np.minimum.at(low, (index[:, 0], index[:, 1]), v[:, 2])
+    floor = low.copy()
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            floor = np.minimum(floor, np.roll(low, (dx, dy), axis=(0, 1)))
+    at = np.floor((centre[:, :2] - origin) / cell).astype(int) + 1
+    ceiling = normal[:, 2] < -0.3 * np.linalg.norm(normal, axis=1)
+    return f[~ceiling & (centre[:, 2] <= floor[at[:, 0], at[:, 1]] + height)]
+
+
+def scene_mesh(src, dst, cell=0.25, scale=(1.0, 1.0, 1.0), cut=0.0):
+    """A scene mesh (e.g. Gazebo's campus.dae, 400 MB) as one decimated .glb: geometry only, no textures.
+    cut > 0: without its ceiling, walls up to `cut` m above the floor (cut_ceiling)."""
     import trimesh
     loaded = trimesh.load(src, force='mesh', process=False)
     vertices = np.asarray(loaded.vertices) * np.asarray(scale)
-    vertices, faces = cluster_vertices(vertices, np.asarray(loaded.faces), cell)
+    faces = np.asarray(loaded.faces)
+    if cut > 0.0:
+        faces = cut_ceiling(vertices, faces, cut)
+        used, faces = np.unique(faces, return_inverse=True)  # the dropped faces' vertices go too
+        vertices, faces = vertices[used], faces.reshape(-1, 3)
+    vertices, faces = cluster_vertices(vertices, faces, cell)
     mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)  # no colour: the viewer tints it
     with open(dst, 'wb') as f:
         f.write(mesh.export(file_type='glb'))
