@@ -276,6 +276,8 @@
 #                            true = the behaviour up to commit 70f0702; never with SKID_NAV=art)
 # SKID_ANYMAL_DIR_DIFF_THRE   ANYmal C, path follower: walks while the path is within this angle (rad) of the heading
 #                            (default 0.25; 0.1 = the value up to commit 70f0702)
+# SKID_ANYMAL_TILT_RELEASE=on|off  (default on) ANYmal C, path follower: it stops while roll or pitch is above 20 deg and 5 s
+#                            after. on: one tilt stops it for 5 s; still tilted then, it moves at half speed until level
 # SKID_ANYMAL_YAW_RATE_GAIN   ANYmal C, path follower: yaw rate per rad of direction error while walking
 #                            (default 1.0; 7.5 = the value up to commit 70f0702)
 # SKID_ANYMAL_WALK_YAW_RATE   ANYmal C: yaw rate limit (rad/s) while the commanded speed is above 0.1 m/s
@@ -1008,6 +1010,10 @@ esac
 case "${SKID_ANYMAL_START_LOOK_AROUND:=off}" in
   on|off) export SKID_ANYMAL_START_LOOK_AROUND ;;
   *) echo 'SKID_ANYMAL_START_LOOK_AROUND must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_ANYMAL_TILT_RELEASE:=on}" in
+  on|off) export SKID_ANYMAL_TILT_RELEASE ;;
+  *) echo 'SKID_ANYMAL_TILT_RELEASE must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_BATTERY:=off}" in
   on|off) export SKID_BATTERY ;;

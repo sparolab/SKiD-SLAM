@@ -512,6 +512,8 @@
       <param name="useInclToStop" type="bool" value="$(eval arg('platform') == 'anymal_c')"/>
       <param name="inclThre" type="double" value="$(eval 20.0 if arg('platform') == 'anymal_c' else 45.0)"/>
       <param name="stopTime" type="double" value="5.0"/>
+      <!-- SKID_ANYMAL_TILT_RELEASE=on (default): still tilted after stopTime, it moves at half speed (tilt_hold.h). -->
+      <param name="inclRelease" type="bool" value="$(eval arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_TILT_RELEASE', 'on') == 'on')"/>
       <param name="noRotAtStop" type="bool" value="false"/>
       <param name="noRotAtGoal" type="bool" value="true"/>
       <param name="autonomyMode" value="true"/>

@@ -108,6 +108,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_R1_LIO_BACKEND`, `SKID_R3_LIO_BACKEND` | `fastlio`, `kissimu` | profile | Scout and drone odometry |
 | `SKID_ANYMAL_CONTROLLER` | `tbai` | env | ANYmal locomotion controller: `tbai` or `champ` |
 | `SKID_R1_PLANNER`, `SKID_R2_PLANNER`, `SKID_R3_PLANNER` | `cute`, `gbplanner`, `gbplanner` | env | exploration planner per robot |
+| `SKID_ANYMAL_TILT_RELEASE` | `on` | env | an ANYmal still tilted above 20 deg after its 5 s stop moves at half speed; `off`: it stands until it is level, possibly for ever |
 | `SKID_BATTERY` | `off` | env | the Scout's battery model: return to the start at a low charge (provisional values) |
 | `SKID_FLEET` | `heterogeneous` | env | the team: `heterogeneous`, `scouts` or `heterogeneous_four` |
 | `SKID_SOLO` | empty | env | `robot1` / `robot2` / `robot3`: launch only that robot |
