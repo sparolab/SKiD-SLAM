@@ -143,14 +143,14 @@ cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
 
 ```
 exploration/
-├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, campus_basic.env), base condition
+├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env), base condition
 │                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
 ├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
 ├── envs/
 │   ├── common/ros1/   robot packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe,
 │   │                  skid_link_relay, skid_rf_sim, skid_hardware, skid_tbai, skid_rerun, aerial/, ...
-│   ├── gazebo/        the scenes campus/ros1 and mine/ros1: worlds and launch files
+│   ├── gazebo/        the scenes campus, mine, indoor and tunnel (each /ros1): worlds and launch files
 │   └── hercules/ros1/ the HERCULES simulator: bridge, robots, maps, run_hercules.sh
 ├── patches/      our changes to third-party projects, applied by setup.sh
 ├── scripts/      setup.sh, setup_tbai.sh, setup_rerun.sh, setup_bievr_lio.sh, run_run13.sh, run_scene.sh,

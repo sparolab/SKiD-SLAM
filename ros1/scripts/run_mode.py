@@ -20,7 +20,8 @@ import urllib.parse
 import xmlrpc.client
 
 MODES = ('mapping', 'exploration')
-SCENES = ('campus', 'mine', 'town', 'city')   # config:=<scene>; town and city need the HERCULES simulator
+HERCULES_SCENES = ('town', 'city')   # need the HERCULES simulator
+SCENES = ('campus', 'mine', 'indoor', 'tunnel') + HERCULES_SCENES   # config:=<scene>
 TAG = 'skid_slam run.launch'
 
 
@@ -113,9 +114,9 @@ def exploration(args):
     if args.config == 'campus_flow':
         note('config:=campus_flow is now called campus')
         args.config = 'campus'
-    if args.config in SCENES[2:]:   # the one place that knows them
+    if args.config in HERCULES_SCENES:   # the one place that knows them
         fail('config:=%s comes with the HERCULES simulator part, not in this version yet '
-             '(exploration/docs/GUIDE_run_all.md). Ready now: campus, mine' % args.config)
+             '(exploration/docs/GUIDE_run_all.md). Ready now: campus, mine, indoor, tunnel' % args.config)
 
     def is_profile(path):  # a run profile names its scene; flow.env and skidpp.env are what the profiles are built on
         with open(path) as f:

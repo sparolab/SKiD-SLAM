@@ -29,8 +29,8 @@ die() { echo "run13: $*" >&2; exit 2; }
 source "$exploration/scripts/load_profile.sh"
 profile_file=$profile
 [[ -f "$profile_file" ]] || profile_file="$exploration/configs/$profile.env"
-case "$profile" in town|city) die "config:=$profile comes with the HERCULES simulator part, not in this version yet (exploration/docs/GUIDE_run_all.md). Ready now: campus, mine" ;; esac
-[[ -f "$profile_file" ]] || die "no scene '$profile'. Scenes: campus, mine, town, city (profiles: $exploration/configs)"
+case "$profile" in town|city) die "config:=$profile comes with the HERCULES simulator part, not in this version yet (exploration/docs/GUIDE_run_all.md). Ready now: campus, mine, indoor, tunnel" ;; esac
+[[ -f "$profile_file" ]] || die "no scene '$profile'. Scenes: campus, mine, indoor, tunnel, town, city (profiles: $exploration/configs)"
 
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
 [[ -z "$seed" || "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"

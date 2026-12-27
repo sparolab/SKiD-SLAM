@@ -15,7 +15,7 @@ One launch file starts either part:
 
 ```bash
 roslaunch skid_slam run.launch config:=majang                            # mapping on a bag
-roslaunch skid_slam run.launch mode:=exploration config:=campus          # three robots explore the campus scene (config:=mine: the mine)
+roslaunch skid_slam run.launch mode:=exploration config:=campus          # three robots explore the campus scene (or config:=mine, indoor, tunnel)
 ```
 
 ## Layout
@@ -25,7 +25,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus          # three
 | `core/` | ROS-independent library: map fusion, retrieval, registration, `src/coop/` (regions and the CBBA auction), `src/link/`, `src/intra/`, tests in `core/test/` |
 | `ros1/`, `ros2/` | The `skid_slam` package for each ROS version (native code in both; no compatibility shim) |
 | `exploration/README.md` | Start here for SKiD-SLAM++ |
-| `exploration/configs/` | `flow.env` (settings common to all scenes), profiles `campus.env`, `mine.env`, `campus_basic.env` (older flow), `skidpp.env` (base condition); `known_options.txt` lists every option |
+| `exploration/configs/` | `flow.env` (settings common to all scenes), profiles `campus.env`, `mine.env`, `indoor.env`, `tunnel.env`, `campus_basic.env` (older flow), `skidpp.env` (base condition); `known_options.txt` lists every option |
 | `exploration/docs/` | `GUIDE_run_all.md` (start here to run), `GUIDE_install.md`, `GUIDE_config.md`, `GUIDE_outputs.md`, `KNOWN_ISSUES.md` |
 | `exploration/envs/` | Gazebo scenes, the HERCULES simulator, robots and the ROS 1 packages (`skid_*`) |
 | `exploration/scripts/` | `setup.sh`, `run_scene.sh`, profile loading, tests (`test_*.sh`) |

@@ -15,7 +15,7 @@ hold=$here/../envs/common/ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # our own 
 check() {   # one line per scene and robot
   local miss
   miss=$(for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do [ -s "$A/gazebo_maps/$f" ] || echo "$f"; done)
-  echo "campus: needs nothing from $A"
+  echo "campus, indoor, tunnel: need nothing from $A"
   echo "mine: $([ -z "$miss" ] && echo ready || echo "NOT ready, run: bash exploration/scripts/fetch_assets.sh mine")"
   if [ -x "$A/anymal_d/ws/devel/lib/tbai_ros_bob/simple_blind" ] && [ -s "$A/anymal_d/anymal_d.urdf" ]; then echo "ANYmal D: ready"
   else echo "ANYmal D: NOT ready, run: bash exploration/scripts/fetch_assets.sh anymal_d (until then robot2 is the ANYmal C)"; fi

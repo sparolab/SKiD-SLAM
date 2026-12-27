@@ -81,6 +81,8 @@ The scene is the last word of the command:
 ```bash
 roslaunch skid_slam run.launch mode:=exploration config:=campus   # campus
 roslaunch skid_slam run.launch mode:=exploration config:=mine     # mine
+roslaunch skid_slam run.launch mode:=exploration config:=indoor   # indoor: start checked, full run not yet verified
+roslaunch skid_slam run.launch mode:=exploration config:=tunnel   # tunnel: start checked, full run not yet verified
 ```
 
 `town` and `city` come with the HERCULES simulator part, which is not in this version yet ([what is there](envs/hercules/ros1/README.md)). The older flow on the campus, called `campus` until 2026-12-27, is now `campus_basic`.
@@ -95,7 +97,7 @@ ______________________________________________________________________
 
 ## :gear: Configuration
 
-A run is one profile in `configs/` (`campus`, `mine`, `campus_basic`) on the common settings `configs/flow.env` and the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
+A run is one profile in `configs/` (`campus`, `mine`, `indoor`, `tunnel`, `campus_basic`) on the common settings `configs/flow.env` and the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
 
 ______________________________________________________________________
 

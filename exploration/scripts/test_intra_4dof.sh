@@ -13,7 +13,7 @@ check() {  # expected-rc expected-value env...
 check 0 off
 for v in on off robot2 robot2,robot3; do check 0 "$v" "SKID_INTRA_4DOF=$v"; done
 for v in yes robot 'robot2,' 'robot2 robot3' on,robot2; do check 2 "" "SKID_INTRA_4DOF=$v"; done
-for p in campus_basic campus mine; do
+for p in campus_basic campus mine indoor tunnel; do
   [ "$(env -i PATH="$PATH" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/$p.env'; echo \$SKID_INTRA_4DOF")" = robot2 ] && echo "ok: $p names robot2" || { echo "FAIL: $p"; fail=1; }
 done
 python3 - "$L" <<'PY' || fail=1

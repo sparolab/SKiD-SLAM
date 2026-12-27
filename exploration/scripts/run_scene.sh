@@ -3,7 +3,7 @@
 # Copied from the source stack (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
 # gt_logger and Rerun. Changed: the launch (skidpp_campus campus_three.launch: no merge server, no coop relay, each
 # robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/skidpp_ws), the outputs
-# (/skidpp_outputs) and the scenes (campus, mine). No window is ever opened: the run is headless (X display :98).
+# (/skidpp_outputs) and the scenes (campus, mine, indoor, tunnel). No window is ever opened: the run is headless (X display :98).
 #
 #   SKID_CONFIG=skidpp T=10000 DLIM=10000 STOP=900 exploration/scripts/run_scene.sh
 #
@@ -615,8 +615,8 @@ if ! [[ "$SKID_GAZEBO_SEED" =~ ^[0-9]{1,10}$ ]] || (( 10#$SKID_GAZEBO_SEED > 214
   exit 2
 fi
 case "$SKID_SCENE" in
-  campus|mine) ;;
-  *) echo "SKID_SCENE: only campus and mine here (envs/gazebo)." >&2; exit 2 ;;
+  campus|mine|indoor|tunnel) ;;
+  *) echo "SKID_SCENE: only campus, mine, indoor and tunnel here (envs/gazebo)." >&2; exit 2 ;;
 esac
 case "$SKID_SCENE" in
   mine)

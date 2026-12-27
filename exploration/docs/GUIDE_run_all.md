@@ -1,17 +1,17 @@
-# Run the scenes: campus, mine
+# Run the scenes: campus, mine, indoor, tunnel
 
 [← exploration README](../README.md)
 
 **One command, the scene is its last word.** From the cloned folder on the host (it builds the image first when it is missing):
 
 ```bash
-bash docker/run.sh campus          # or: mine
+bash docker/run.sh campus          # or: mine, indoor, tunnel
 ```
 
 or in the container's shell:
 
 ```bash
-roslaunch skid_slam run.launch mode:=exploration config:=campus      # or: mine
+roslaunch skid_slam run.launch mode:=exploration config:=campus      # or: mine, indoor, tunnel
 ```
 
 A setting for one run goes in front, for example the earlier matcher: `SKID_MATCHER=inlier SKID_INTRA_DESCRIPTOR=inlier bash docker/run.sh campus` (it is printed and passed into
@@ -24,6 +24,7 @@ extra files 0.3 GB, a run of 1000 s up to 2 GB; building the image needs more on
 |---|---|---|
 | campus | nothing; for the ANYmal D one command | yes |
 | mine | the mine's model files, one command; for the ANYmal D one more | yes |
+| indoor, tunnel | nothing; for the ANYmal D one command | yes; **start checked, full run not yet verified** |
 
 robot2 is an ANYmal D in our runs. Its model and policy are fetched with one command. Without them robot2 is an ANYmal C and everything else is the same.
 
@@ -62,11 +63,13 @@ odometry and the run stops at once with one line that says how to get it.
 ```bash
 roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=1000
 roslaunch skid_slam run.launch mode:=exploration config:=mine stop:=1000
+roslaunch skid_slam run.launch mode:=exploration config:=indoor stop:=1000   # start checked, full run not yet verified
+roslaunch skid_slam run.launch mode:=exploration config:=tunnel stop:=1000   # start checked, full run not yet verified
 ```
 
 `stop` is the length in simulated seconds. The simulation runs at most at 0.2 x real time, so 1000 s take about 1.5 to 2 hours. Give no other settings: the
 profile has them all. Before it starts, the command checks disk, memory and files, and names what is missing.
-From the host: `bash docker/run.sh campus stop:=1000` (or `mine`). One run at a time. Ctrl-C ends a run early.
+From the host: `bash docker/run.sh campus stop:=1000` (or `mine`, `indoor`, `tunnel`). One run at a time. Ctrl-C ends a run early.
 
 ## 4. Check the start (after about 3 minutes)
 

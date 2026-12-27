@@ -12,6 +12,7 @@ A run is defined by a **run profile**, a file in `configs/`:
 |---|---|---|
 | `campus` (default; called `campus_flow` before) | campus | the cooperative flow in use |
 | `mine` | [mine](../envs/gazebo/mine/ros1/README.md) | the same flow, robots and RF anchor far apart |
+| `indoor`, `tunnel` | [indoor](../envs/gazebo/indoor/ros1/README.md), [tunnel](../envs/gazebo/tunnel/ros1/README.md) | the same flow in the AEDE corridors; start checked, full run not yet verified |
 | `campus_basic` | campus | the older flow, without release on arrival and proximity meetings, kept for comparison (called `campus` until 2026-12-27) |
 | `town`, `city` | HERCULES | known names; they come with the HERCULES simulator part, not in this version yet |
 | `envs/hercules/ros1/config/run.env` | [HERCULES simulator](../envs/hercules/ros1/README.md) | the same flow with a Husky, a Go2 and a drone |
@@ -88,9 +89,9 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_GB_TIME_BUDGET_S` | planner's own | `4800` | no way home inside a run |
 | `SKID_LIO_FORCE_LOG` | `off` | `on` | log only |
 
-Per scene: `SKID_SCENE_FENCE` and `SKID_COOP_REGION_FENCE` (`campus`: on; the mine is closed), `SKID_GB_BOUND_XY` (150 / 335),
-`SKID_R2_MAX_SPEED` (0.5 / the platform's 0.3), `SKID_MEET_DIRECT_RETRY_S` (0 / 30), `SKID_ART_LIVE_OBSTACLES`, the ART slope limits and the ANYmal's look around
-at the start (mine only), the drone's body radius (HERCULES: 0.70 m).
+Per scene: `SKID_SCENE_FENCE` and `SKID_COOP_REGION_FENCE` (`campus`: on; the others are closed), `SKID_GB_BOUND_XY` (campus 150, mine 335, indoor 135, tunnel 325),
+`SKID_R2_MAX_SPEED` (campus 0.5, others the platform's 0.3), `SKID_MEET_DIRECT_RETRY_S` (campus 0, others 30), `SKID_ART_LIVE_OBSTACLES` and the ANYmal's look around
+at the start (not campus), the ART slope limits (mine), the drone's height band (indoor, tunnel), the drone's body radius (HERCULES: 0.70 m).
 
 ## Robots and odometry
 
@@ -267,7 +268,8 @@ The scene is `campus` (`envs/gazebo/campus/ros1`: world and `campus_three.launch
 and the start poses are in `configs/skidpp.env`.
 
 The profile `mine` runs the flow in the mine
-([README](../envs/gazebo/mine/ros1/README.md): map files, start poses, anchor).
+([README](../envs/gazebo/mine/ros1/README.md): map files, start poses, anchor), `indoor` and `tunnel` in the AEDE scenes
+([indoor](../envs/gazebo/indoor/ros1/README.md), [tunnel](../envs/gazebo/tunnel/ros1/README.md)).
 
 ## Removed names
 

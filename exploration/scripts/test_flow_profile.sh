@@ -13,14 +13,15 @@ resolve() { env -i PATH="$PATH" "${@:2}" bash --norc -c "source '$here/load_prof
 scene='SKID_ANYMAL_D_SPAWN SKID_COOP_REGION_FENCE SKID_GB_BOUND_XY SKID_R2_MAX_SPEED SKID_SCENE SKID_SCENE_FENCE PROFILE_BASE'
 starts=$(for i in 1 2 3; do for k in X Y Z ROLL PITCH YAW; do echo "SKID_R${i}_$k"; done; done)
 mine='SKID_ANYMAL_START_LOOK_AROUND SKID_ART_LIVE_OBSTACLES SKID_ART_SLOPE_ALONG_DEG SKID_ART_SLOPE_CROSS_DEG SKID_MEET_DIRECT_RETRY_S'
+aede='SKID_ANYMAL_START_LOOK_AROUND SKID_ART_LIVE_OBSTACLES SKID_DRONE_ALT SKID_DRONE_MAX_AGL SKID_GB_AERIAL_Z_MAX SKID_MEET_DIRECT_RETRY_S'
 later='SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT SKID_COOP_AUCTION_MIN_GAP_S SKID_COOP_CONSUMED_SEEN SKID_COOP_FIRST_AUCTION_WHOLE_TEAM
 SKID_COOP_FREE_LOCAL SKID_COOP_GIVEBACK_ZONE SKID_COOP_HEARD_ONLY SKID_COOP_IDLE_GAP SKID_COOP_KEEP_TARGET SKID_COOP_MEETING_JOIN SKID_COOP_RELEASE_ON_ARRIVAL
 SKID_COOP_TARGET_LOCAL SKID_COOP_TARGET_SPACING SKID_COOP_TARGET_STRICT SKID_DRONE_GROUND_CAP_STALE SKID_INTRA_NATURAL SKID_INTRA_ODOM_CONSISTENCY
 SKID_MEET_MATE_PROXIMITY_M SKID_MEET_MATE_REGISTER SKID_MEET_MATE_REGISTER_AT SKID_WHOLE_TEAM_MAX_WAIT_S'
 only() { local x; x=$(comm -23 <(names "$c/$1.env") <(tr ' ' '\n' <<< "$2" | sort)); [ -z "$x" ] || bad "$1.env sets what belongs in flow.env: $x"; }
-only campus "$scene"; only mine "$scene $starts $mine"; only campus_basic "$scene $later"
+only campus "$scene"; only mine "$scene $starts $mine"; only indoor "$scene $starts $aede"; only tunnel "$scene $starts $aede"; only campus_basic "$scene $later"
 
-for p in campus_basic campus mine; do
+for p in campus_basic campus mine indoor tunnel; do
   resolve $p > /tmp/fp_$$_$p || bad "$p does not load"
   for kv in SKID_CONFIG=skidpp SKID_MATCHER=solid SKID_JOIN_CLOSE=on SKID_MEET_BEFORE_JOIN=on SKID_MEET_BEFORE_JOIN_DBM=-48 SKID_MEET_BEFORE_JOIN_HOLD_S=3 \
     SKID_MEET_BEFORE_JOIN_RETRY_S=30 SKID_INTRA_DESCRIPTOR=inlier SKID_IMU_MODEL=pose_steps SKID_R2_ROBOT=auto SKID_R2_LIO_BACKEND=bievr \
@@ -36,11 +37,22 @@ grep -qxF SKID_MEET=periodic /tmp/fp_$$_env || bad "a fixed line of the base is 
 # the former name campus_flow still works, with a notice (the wrong stop ends the script before anything can start)
 said=$(bash "$here/run_run13.sh" x no-number "" campus_flow 2>&1 || true); grep -q 'campus_flow is now called campus' <<< "$said" || bad "no notice for the former name campus_flow"
 # the check of a running simulation has a list of its own (start_check/): the profiles give those values
-for p in campus mine; do while IFS= read -r l; do
+for p in campus mine indoor tunnel; do while IFS= read -r l; do
     k=${l%%=*}; w=${l#*=}; u=$(sed -n "s/^$k=//p" /tmp/fp_$$_$p)
     if [ "$k" = SKID_R2_ROBOT ]; then [ "$u" = auto ] || bad "$p: SKID_R2_ROBOT=$u"
     elif [ "$u" != "$w" ] && ! { [ -z "$u" ] && [[ "$w" =~ ^(off|all)$ ]]; }; then bad "$p gives $k=$u, decided $w"; fi
   done < <(grep -h '^SKID' "$here/start_check/common.env" "$here/start_check/$p.env"); done
+# roslaunch's own list (ros1/scripts/run_mode.py): every scene it lets through has a profile, only the HERCULES ones are turned away
+python3 - "$here/../../ros1/scripts/run_mode.py" "$c" <<'PY' || fail=1
+import os, re, sys
+text = open(sys.argv[1]).read(); names = {}
+exec('\n'.join(re.findall(r'^(?:HERCULES_)?SCENES = .*$', text, re.M)), names)
+ready = [s for s in names['SCENES'] if s not in names['HERCULES_SCENES']]
+bad = [s for s in ready if not os.path.isfile(os.path.join(sys.argv[2], s + '.env'))]
+bad += [s for s in ('campus', 'mine', 'indoor', 'tunnel') if s not in ready]
+if 'if args.config in HERCULES_SCENES:' not in text: bad.append('the refusal does not go by HERCULES_SCENES')
+print('FAIL: run_mode.py and the profiles: %s' % bad if bad else 'ok: run_mode.py starts ' + ', '.join(ready)); sys.exit(bool(bad))
+PY
 rm -f /tmp/fp_$$_*
 [ "$fail" = 0 ] && echo "ok: run profiles"
 exit "$fail"

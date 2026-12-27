@@ -9,7 +9,7 @@ R=${1:-$(cat "$(ls -t "${SKID_OUTPUTS:-/skidpp_outputs}"/LAST_RUN* 2>/dev/null |
 R=$(readlink -f "$R"); [ -s "$R/exit_reason.txt" ] && { echo "check_start.sh: the run $R is over: $(head -1 "$R/exit_reason.txt")" >&2; exit 2; }
 source /opt/ros/noetic/setup.bash; export ROS_IP=127.0.0.1 ROS_MASTER_URI=$(sed -n 's/^ROS_MASTER_URI=//p' "$R/runtime_env.txt")
 bad=0; L=$(timeout 20 rosparam list) && N=$(timeout 20 rosnode list) || { echo "check_start.sh: no ROS master at $ROS_MASTER_URI" >&2; exit 2; }
-scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); case "$scene" in campus) P=campus ;; mine) P=mine ;; *) echo "check_start.sh: no list for the scene '$scene'" >&2; exit 2 ;; esac
+scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); case "$scene" in campus|mine|indoor|tunnel) P=$scene ;; *) echo "check_start.sh: no list for the scene '$scene'" >&2; exit 2 ;; esac
 W=$(cat "$here/start_check/common.env" "$here/start_check/$P.env" | grep '^SKID'); for x in "${strict[@]}"; do W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
 used(){ grep "^$1=" "$R/scene_profile_env.txt" | cut -d= -f2-; }
 echo "run $R, compared with scripts/start_check/common.env and $P.env"
@@ -31,6 +31,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run 
 H=$(grep -oE '^/robot1/.*node/lidar_topic$' <<< "$L" | head -1); is "robot1 scan of CUTE's height map" "$(par "$H" none)" "$([ "$(opt SKID_MASK_TEAMMATES_HEIGHT)" = on ] && echo /robot1/gbplanner/height_points || echo /robot1/fastlio/points)"
 A=/robot3/aerial_navigation; run $A; is 'drone rim escape' "$(par $A/rim_escape_enabled false)" "$(tf SKID_AERIAL_RIM_ESCAPE)"; is 'drone escape depth' "$(par $A/rim_escape_maximum_depth none)" 0.15; is 'drone planning_clearance_margin' "$(par $A/planning_clearance_margin none)" 0.0
 is 'drone body radius' "$(par $A/body_radius none)" 0.55; is 'drone return over its own way' "$(par /robot3/gbplanner_aerial_bridge/retreat_own_way false)" "$(tf SKID_AERIAL_RETREAT_OWN_WAY)"
+[ -z "$(opt SKID_DRONE_MAX_AGL)" ] || { is 'drone highest flight above the ground' "$(num $(par $A/max_agl none))" "$(num $(opt SKID_DRONE_MAX_AGL))"; is 'drone planner upper limit' "$(num $(rosparam get /robot3/gbplanner_node/BoundedSpaceParams/Global/max_val 2>/dev/null | tr -d '[] ' | cut -d, -f3))" "$(num $(opt SKID_GB_AERIAL_Z_MAX))"; }
 echo "robot2 is the $(used SKID_R2_ROBOT | sed 's/anymal_/ANYmal /' | tr cd CD)"
 is 'ANYmal supervisor' "$(for x in /proc/[0-9]*; do tr '\0' ' ' < $x/cmdline 2>/dev/null; echo; done | grep -aoE 'skid_tbai/(scripts/)?tbai_supervisor(_anymal_d)?\.py' | sort -u | sed 's#.*/##' | tr '\n' ' ' | sed 's/ $//')" "$([ "$(used SKID_R2_ROBOT)" = anymal_d ] && echo tbai_supervisor_anymal_d.py || echo tbai_supervisor.py)"
 is 'ANYmal odometry' "$(for x in /proc/[0-9]*; do readlink $x/exe 2>/dev/null; done | grep -c bievr_lio_ros1/process_topics)" 1
