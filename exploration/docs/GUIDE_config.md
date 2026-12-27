@@ -153,7 +153,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_COOP_IGNORE_EMPTY_OK` | `on` | env | the time a planner has had no path ends only when a path arrives, not with an "ok" that brings none; then a free robot without a frontier asks for an auction after 20 s |
 | `SKID_ROUTE_NO_WAY_AT_ONCE` | `on` | env | with `SKID_ROUTE_RECHECK`: no way left toward the region gives it back at once, not only when the robot is stuck a second time at the place |
 | `SKID_COOP_NO_MOTION_GIVEBACK` | `on` | env | a robot that stands still for 60 s on the way to its region gives it back |
-| `SKID_COOP_ASK_MISSING` | `off` | env | map and ground announcements carry numbers; what a link lost while it was down is asked for when it is up again, and comes in small pieces |
+| `SKID_COOP_ASK_MISSING` | `off` | env | map and ground announcements carry numbers; what a link lost while it was down is asked for when it is up again, and comes in small pieces. It repairs what a later contact of the same two robots allows, no more: without one, or with one that is too short, the parts stay missing |
 | `SKID_COOP_LOG_DROPPED` | `on` | env | log only: per auction the frontier groups left out before it, and why (`coop_cbba_robot<n>.jsonl`) |
 | `SKID_LIO_FORCE_LOG` | `on` | env | log only: per odometry pose the mean accelerometer reading and the attitude (`robot<n>_lio_force.jsonl`) |
 | `SKID_IMU_MODEL` | `pose_steps` | env | what the simulated LIO IMU measures from: the engine's `velocities`, or `pose_steps`, the pose at every physics step (no false rotation at wheel contact) |

@@ -115,6 +115,7 @@ class CoopViewNode(object):
                     rospy.Subscriber('%s/skid/link/%s/%s' % (r, m, name), UInt8MultiArray, self.on_parts, m, queue_size=200)
             rospy.Subscriber('%s/skid/link/%s/coop_self' % (r, m), Odometry, self.on_mate_self, m, queue_size=20)
         if self.parts is not None:
+            self.parts_logged = 0.0
             rospy.Subscriber(r + '/coop/terrain_out', UInt8MultiArray, self.on_own_terrain, queue_size=200)
             self.parts_timer = rospy.Timer(rospy.Duration(0.5 * P.PIECE_PAUSE_S), self.parts_tick)
         self.timer = rospy.Timer(rospy.Duration(0.5), self.tick)
@@ -137,6 +138,8 @@ class CoopViewNode(object):
 
     def close(self):
         with self.lock:
+            if self.parts is not None:
+                self.log({'event': 'parts', 'own': [len(self.parts.own.store[s]) for s in P.STREAMS], 'mates': self.parts.state()})
             for f in self.files.values():
                 f.close()
             self.files = {}
@@ -247,6 +250,9 @@ class CoopViewNode(object):
             events, self.parts.events = self.parts.events, []
             for event in events:
                 self.log(event)
+            if now - self.parts_logged >= 60.0:     # what is known to be missing, once a minute
+                self.parts_logged = now
+                self.log({'event': 'parts', 'own': [len(self.parts.own.store[s]) for s in P.STREAMS], 'mates': self.parts.state()})
 
     def on_mate_self(self, msg, mate):
         p = msg.pose.pose.position

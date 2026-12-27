@@ -311,3 +311,51 @@ def test_a_chunk_that_comes_twice_is_handed_on_once():
     assert r.request(20.0) == [(P.MAP, 1, 1, 2)]                        # only the second chunk
     assert len(r.on_piece(7, P.MAP, [(1, 1, 2, b)], 21.0)) == 1
     assert r.on_piece(7, P.MAP, [(1, 1, 2, b)], 21.5) == [] and r.request(40.0) is None
+
+
+@pytest.mark.parametrize('chunks', [64, 65, 66, 130, 300])
+def test_a_very_large_announcement_ends(chunks):
+    """above 64 chunks (the bits of a mask) and above 255 (a byte): several numbers, and the answer comes to its end"""
+    n = (chunks - 1) * P.PIECE_CELLS + 7
+    net = Net(R2, down_between(4, 60))
+    net.run(6)
+    c = np.zeros((n, 4), np.float32)
+    c[:, 0], c[:, 1], c[:, 3] = np.arange(n) % 2000 * 0.8, np.arange(n) // 2000 * 0.8, 1
+    net.announce('robot1', P.MAP, c)
+    assert len(net.p['robot1'].own.store[P.MAP]) == (chunks + 63) // 64
+    net.run(60 + allowed_s(n))
+    assert net.missing('robot2', 'robot1') == 0
+    pieces = sum(e[3] == P.PIECE for e in net.log)
+    assert chunks <= pieces <= chunks + 1
+    net.run(net.t + 60)
+    assert sum(e[3] == P.PIECE for e in net.log) == pieces              # nothing more is sent
+    got = np.concatenate([a.data for _, a in net.handed['robot2', 'robot1']])
+    assert np.array_equal(got, c)                                       # every cell once, in the order announced
+
+
+def test_a_very_large_piece_of_ground_ends():
+    d = terrain([(x, y) for x in range(560) for y in range(560)], 7)      # 313 600 cells
+    s = P.Sender(1)
+    messages = s.announce(P.Announcement(P.TERRAIN, 0.0, '', d))
+    assert len(messages) == len(s.store[P.TERRAIN]) == 2
+    assert all(len(P.chunks_of(a)) <= P.MAX_CHUNKS for a in s.store[P.TERRAIN])
+    keys = np.concatenate([P.terrain_keys(P.terrain_tiles(a.data)[1]) for a in s.store[P.TERRAIN]])
+    assert np.array_equal(keys, P.terrain_keys(P.terrain_tiles(d)[1]))
+    net = Net(R2, down_between(4, 60))
+    net.run(6)
+    net.announce('robot1', P.TERRAIN, d)
+    net.run(60 + allowed_s(320000) + 10)
+    assert net.missing('robot2', 'robot1') == 0
+    assert net.cells('robot2', 'robot1', P.TERRAIN) == net.truth('robot1', P.TERRAIN)
+
+
+def test_an_empty_announcement_gets_no_number():
+    p = P.Parts('robot1', R2, 1)
+    assert p.announce(P.MAP, 0.0, 'map', np.zeros((0, 4))) == [] and not p.own.store[P.MAP]
+
+
+def test_the_state_for_the_log():
+    p = P.Parts('robot1', R2, 1)
+    p.mates['robot2'].on_status(9, (5, 1))
+    p.mates['robot2'].on_announcement(9, 3, P.Announcement(P.MAP, 0, 'map', cells(3)))
+    assert p.state() == {'robot2': {'map': {'latest': 5, 'missing': [[1, 2], [4, 5]]}, 'terrain': {'latest': 1, 'missing': [[1, 1]]}}}

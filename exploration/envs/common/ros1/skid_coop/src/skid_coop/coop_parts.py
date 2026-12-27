@@ -31,6 +31,7 @@ HEARD_S = 3.0            # as heard_only: nothing is asked of, or sent to, a rob
 PIECE_CELLS = 4096       # below the largest single announcement seen so far (about 15 000 cells)
 PIECE_PAUSE_S = 0.5      # half of kRepeatS
 MAX_RANGES = 1000        # of one request; what is left is asked for in the next one
+MAX_CHUNKS = 64          # of one number (the bits of a request's mask): a larger announcement gets several numbers
 
 _HEAD = struct.Struct('<2sBBI')            # 'SP', version, kind, epoch (of the robot whose numbers are meant)
 _ANN = struct.Struct('<BIdB')              # stream, number, stamp, length of the frame name
@@ -131,6 +132,24 @@ def chunks_of(a):
     return out
 
 
+def in_numbers(a):
+    """the announcement as one or more, each of at most MAX_CHUNKS chunks, in the same order"""
+    if a.stream == MAP:
+        most = MAX_CHUNKS * PIECE_CELLS
+        return [a] if len(a.data) <= most else [Announcement(MAP, a.stamp, a.frame, a.data[i:i + most])
+                                                for i in range(0, len(a.data), most)]
+    if len(a.data) <= 5 * PIECE_CELLS:       # 5 bytes a cell: one chunk
+        return [a]
+    all_ = chunks_of(a)
+    if len(all_) <= MAX_CHUNKS:
+        return [a]
+    out = []
+    for i in range(0, len(all_), MAX_CHUNKS):
+        parts = [terrain_tiles(b) for _, b in all_[i:i + MAX_CHUNKS]]
+        out.append(Announcement(TERRAIN, a.stamp, a.frame, terrain_bytes(parts[0][0], [t for _, tiles in parts for t in tiles])))
+    return out
+
+
 # ---- a robot's own numbers ------------------------------------------------------------------------------------------
 class Sender(object):
     def __init__(self, epoch):
@@ -143,17 +162,17 @@ class Sender(object):
         return _HEAD.pack(b'SP', 1, kind, self.epoch if epoch is None else epoch)
 
     def announce(self, a):
-        """Stores the announcement; returns its message, or None when it is empty."""
-        if a.stream == MAP:
-            a.data = np.array(a.data, '<f4').reshape(-1, 4)
-            if not len(a.data):
-                return None
-            body = a.data.tobytes()
-        else:
-            a.data = body = bytes(a.data)
-        frame = a.frame.encode()
-        self.store[a.stream].append(a)
-        return self.head(ANNOUNCEMENT) + _ANN.pack(a.stream, len(self.store[a.stream]), a.stamp, len(frame)) + frame + body
+        """Stores the announcement; returns its messages: one, none when it is empty, several when it is very large."""
+        a.data = np.array(a.data, '<f4').reshape(-1, 4) if a.stream == MAP else bytes(a.data)
+        if not len(a.data):
+            return []
+        out = []
+        for x in in_numbers(a):
+            frame = x.frame.encode()
+            self.store[x.stream].append(x)
+            out.append(self.head(ANNOUNCEMENT) + _ANN.pack(x.stream, len(self.store[x.stream]), x.stamp, len(frame)) + frame
+                       + (x.data.tobytes() if x.stream == MAP else x.data))
+        return out
 
     def status(self):
         return self.head(STATUS) + struct.pack('<II', *(len(self.store[s]) for s in STREAMS))
@@ -187,7 +206,7 @@ class Sender(object):
                 break
             a = self.store[s][n - 1]
             all_ = chunks_of(a)
-            want = [i for i in range(len(all_)) if not mask or i >= 64 or mask >> i & 1]
+            want = [i for i in range(len(all_)) if not mask or mask >> i & 1]
             take = []
             for i in want:
                 if cells and cells + all_[i][0] > PIECE_CELLS:
@@ -320,7 +339,7 @@ class Receiver(object):
             for n in st.missing():
                 if n in st.part:
                     of, got = st.part[n]
-                    mask = sum(1 << i for i in range(min(of, 64)) if i not in got)
+                    mask = sum(1 << i for i in range(of) if i not in got)
                     want.append([k, n, n, mask])
                 elif want and want[-1][0] == k and want[-1][2] == n - 1 and not want[-1][3]:
                     want[-1][2] = n
@@ -346,8 +365,7 @@ class Parts(object):
         self.events = []
 
     def announce(self, stream, stamp, frame, data):
-        b = self.own.announce(Announcement(stream, stamp, frame, data))
-        return [(None, ANNOUNCEMENT, b)] if b is not None else []
+        return [(None, ANNOUNCEMENT, b) for b in self.own.announce(Announcement(stream, stamp, frame, data))]
 
     def hear(self, mate, now):
         """any message of this teammate came"""
@@ -400,6 +418,20 @@ class Parts(object):
                 self.events.append({'event': 'gaps_closed', 'mate': mate})
             return [(mate, ACK, self.own.head(ACK, epoch) + struct.pack('<I', piece))], [(mate, x) for x in got]
         raise ValueError('coop parts: unknown kind %d' % kind)
+
+    def state(self):
+        """for the log: per teammate and stream the latest number known and the missing ones as [first, last]"""
+        out = {}
+        for m, r in self.mates.items():
+            for s, name in ((MAP, 'map'), (TERRAIN, 'terrain')):
+                gaps = []
+                for n in r.s[s].missing():
+                    if gaps and gaps[-1][1] == n - 1:
+                        gaps[-1][1] = n
+                    else:
+                        gaps.append([n, n])
+                out.setdefault(m, {})[name] = {'latest': r.s[s].latest, 'missing': gaps}
+        return out
 
     @staticmethod
     def _read(stream, stamp, frame, body):
