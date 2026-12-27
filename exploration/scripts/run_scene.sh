@@ -33,6 +33,11 @@
 #             meshes (default /skidpp_outputs/rerun_cache)
 # SKID_DISPLAY   explicit X display override (:98 for headless screenshots)
 # SKID_VGL=0   render Gazebo sensors without VirtualGL
+# SKID_IMU_MODEL=velocities|pose_steps  (default velocities = as before) what the simulated IMU of the LiDAR-inertial
+#                odometry measures from. velocities: the physics engine's, which contain its contact corrections: a Scout
+#                turning on uneven rock is shown up to 33 deg of rotation in 1 s that never happens. pose_steps: the
+#                link's pose at every physics step (skid_hardware/imu_pose_model.h). Same rate, same noise, every robot.
+#                Runs with different values are not comparable. SKID_IMU_FROM_POSE is another, faulty option (KNOWN_ISSUES)
 # SKID_OS1_GPU=true  OS1 GPU ray sensor (default); Livox CSV sensors remain CPU
 # SKID_SIM_RTF_MAX=F  cap the simulation at F x real time (Gazebo's max_update_rate; set_sim_rtf.py writes it when the
 #                    simulator answers, reads it back and writes it again until it has held: one write at start-up
@@ -526,6 +531,10 @@ if [ "${SKID_RVIZ:-false}" = true ] || [ "${SKID_GAZEBO_GUI:-false}" = true ]; t
   echo 'SKID_RVIZ / SKID_GAZEBO_GUI: no windows from SKiD-SLAM++ runs (headless only); view a run with Rerun (SKID_RERUN=true).' >&2; exit 2
 fi
 export DISPLAY=${SKID_DISPLAY:-:98}
+case "${SKID_IMU_MODEL:=velocities}" in
+  velocities|pose_steps) export SKID_IMU_MODEL ;;
+  *) echo 'SKID_IMU_MODEL must be velocities or pose_steps.' >&2; exit 2 ;;
+esac
 # Headless only: the desktop's display (:0, :1) is never used, also not through SKID_DISPLAY.
 case "$DISPLAY" in :0|:0.*|:1|:1.*) echo "DISPLAY=$DISPLAY is a desktop: SKiD-SLAM++ runs are headless (default :98)." >&2; exit 2 ;; esac
 source /opt/ros/noetic/setup.bash; source "${SKID_WS:-/skidpp_ws}/devel/setup.bash"

@@ -14,6 +14,14 @@
   matters most for the drone: over empty space its LiDAR odometry diverges. `campus_flow` sets a 150 m box.
 - Keyframes sent while a robot-to-robot link is down are held for 30 s and then dropped; the teammate never
   receives them.
+- The simulated IMU of the LiDAR-inertial odometry reads the physics engine's velocities (Gazebo with ODE). At wheel contact they
+  contain contact corrections that the body does not follow. Measured on the Scout, over 1 s: up to 33 deg of false rotation while it turns on
+  uneven rock, 6 deg on level mine floor, 0.1 to 0.5 deg/s standing still. FAST-LIO can take over such a rotation and tilt for good (once 14 deg in a
+  1700 s mine run). The ANYmal D on easy ground and the hovering drone showed less than 0.1 deg. `SKID_IMU_MODEL=pose_steps` (default
+  `velocities`) measures from the link's poses instead; rate and noise are the same. Do not compare runs with different values.
+- `SKID_IMU_FROM_POSE` must not be used. It returns exactly zero for every rotation slower than about 0.4 rad/s (at 200 Hz ignition's
+  `ToAxis` takes the small turn between two samples for none) and smooths the accelerometer. It stays only so that old runs can be read.
+- The simulated IMU is far quieter than a real one: white noise of 0.0002 rad/s and 0.0002 m/s² per sample at 200 Hz, no bias.
 - An odometry divergence guard is not included yet: a diverged odometry is not detected or contained.
 - The registration of an assigned region is a single attempt.
 - A proximity-meeting registration rarely succeeds when the robots are more than about 20 m apart.

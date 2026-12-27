@@ -1,5 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- SKID_IMU_MODEL=velocities (default) | pose_steps: what the simulated LIO IMU measures from (scripts/run_scene.sh) -->
+  <xacro:property name="lio_imu_model" value="$(optenv SKID_IMU_MODEL velocities)"/>
   <!-- Co-located with the level LiDAR reference; identity LiDAR/IMU extrinsic
        after the raw optical cloud has been rotated into this reference. -->
   <xacro:macro name="lio-imu" params="sensor_namespace">
@@ -13,6 +15,7 @@
           <updateRateHZ>200</updateRateHZ><gaussianNoise>0.0002</gaussianNoise>
           <averageSamples>true</averageSamples>
           <kinematicDerivatives>$(optenv SKID_IMU_FROM_POSE false)</kinematicDerivatives>
+          <xacro:if value="${lio_imu_model != 'velocities'}"><imuModel>${lio_imu_model}</imuModel></xacro:if>
           <initialOrientationAsReference>false</initialOrientationAsReference>
         </plugin>
       </sensor>

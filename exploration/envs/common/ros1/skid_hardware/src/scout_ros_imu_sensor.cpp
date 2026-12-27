@@ -18,6 +18,8 @@
 // Local change: remove global queue dispatch from the physics callback; rename
 // the class/library to avoid interposition with the installed upstream plugin.
 // Sensor equations, timing, frames, noise and orientation semantics are unchanged.
+// Added, off by default: <kinematicDerivatives> (do not use: docs/KNOWN_ISSUES.md) and <imuModel> pose_steps, the
+// measurement from the link's poses instead of the engine's velocities (imu_pose_model.h); its noise is the same.
 #include <skid_hardware/scout_ros_imu_sensor.h>
 #include <iostream>
 #include <gazebo/sensors/ImuSensor.hh>
@@ -99,6 +101,11 @@ void gazebo::ScoutRosImuSensor::UpdateChild(const gazebo::common::UpdateInfo &/*
 #ifdef ENABLE_PROFILER
   IGN_PROFILE("ScoutRosImuSensor::UpdateChild");
 #endif
+  if(pose_steps)
+  {
+    PoseStep();
+    return;
+  }
   common::Time current_time = sensor->LastUpdateTime();
 
   if(average_samples && current_time != last_sample_time)
@@ -153,31 +160,7 @@ void gazebo::ScoutRosImuSensor::UpdateChild(const gazebo::common::UpdateInfo &/*
       }
     }
 
-    //Guassian noise is applied to all measurements
-    imu_msg.orientation.x = orientation.X() + GuassianKernel(0,gaussian_noise);
-    imu_msg.orientation.y = orientation.Y() + GuassianKernel(0,gaussian_noise);
-    imu_msg.orientation.z = orientation.Z() + GuassianKernel(0,gaussian_noise);
-    imu_msg.orientation.w = orientation.W() + GuassianKernel(0,gaussian_noise);
-
-    imu_msg.linear_acceleration.x = accelerometer_data.X() + GuassianKernel(0,gaussian_noise);
-    imu_msg.linear_acceleration.y = accelerometer_data.Y() + GuassianKernel(0,gaussian_noise);
-    imu_msg.linear_acceleration.z = accelerometer_data.Z() + GuassianKernel(0,gaussian_noise);
-
-    imu_msg.angular_velocity.x = gyroscope_data.X() + GuassianKernel(0,gaussian_noise);
-    imu_msg.angular_velocity.y = gyroscope_data.Y() + GuassianKernel(0,gaussian_noise);
-    imu_msg.angular_velocity.z = gyroscope_data.Z() + GuassianKernel(0,gaussian_noise);
-
-    //covariance is related to the Gaussian noise
-    double gn2 = gaussian_noise*gaussian_noise;
-    imu_msg.orientation_covariance[0] = gn2;
-    imu_msg.orientation_covariance[4] = gn2;
-    imu_msg.orientation_covariance[8] = gn2;
-    imu_msg.angular_velocity_covariance[0] = gn2;
-    imu_msg.angular_velocity_covariance[4] = gn2;
-    imu_msg.angular_velocity_covariance[8] = gn2;
-    imu_msg.linear_acceleration_covariance[0] = gn2;
-    imu_msg.linear_acceleration_covariance[4] = gn2;
-    imu_msg.linear_acceleration_covariance[8] = gn2;
+    FillNoisyMessage();
 
     //preparing message header
     imu_msg.header.frame_id = body_name;
@@ -202,6 +185,63 @@ void gazebo::ScoutRosImuSensor::UpdateChild(const gazebo::common::UpdateInfo &/*
   gyro_sum = ignition::math::Vector3d::Zero;
   sample_count = 0;
   last_time = current_time;
+}
+
+void gazebo::ScoutRosImuSensor::FillNoisyMessage()
+{
+  //Guassian noise is applied to all measurements
+  imu_msg.orientation.x = orientation.X() + GuassianKernel(0,gaussian_noise);
+  imu_msg.orientation.y = orientation.Y() + GuassianKernel(0,gaussian_noise);
+  imu_msg.orientation.z = orientation.Z() + GuassianKernel(0,gaussian_noise);
+  imu_msg.orientation.w = orientation.W() + GuassianKernel(0,gaussian_noise);
+
+  imu_msg.linear_acceleration.x = accelerometer_data.X() + GuassianKernel(0,gaussian_noise);
+  imu_msg.linear_acceleration.y = accelerometer_data.Y() + GuassianKernel(0,gaussian_noise);
+  imu_msg.linear_acceleration.z = accelerometer_data.Z() + GuassianKernel(0,gaussian_noise);
+
+  imu_msg.angular_velocity.x = gyroscope_data.X() + GuassianKernel(0,gaussian_noise);
+  imu_msg.angular_velocity.y = gyroscope_data.Y() + GuassianKernel(0,gaussian_noise);
+  imu_msg.angular_velocity.z = gyroscope_data.Z() + GuassianKernel(0,gaussian_noise);
+
+  //covariance is related to the Gaussian noise
+  double gn2 = gaussian_noise*gaussian_noise;
+  imu_msg.orientation_covariance[0] = gn2;
+  imu_msg.orientation_covariance[4] = gn2;
+  imu_msg.orientation_covariance[8] = gn2;
+  imu_msg.angular_velocity_covariance[0] = gn2;
+  imu_msg.angular_velocity_covariance[4] = gn2;
+  imu_msg.angular_velocity_covariance[8] = gn2;
+  imu_msg.linear_acceleration_covariance[0] = gn2;
+  imu_msg.linear_acceleration_covariance[4] = gn2;
+  imu_msg.linear_acceleration_covariance[8] = gn2;
+}
+
+void gazebo::ScoutRosImuSensor::PoseStep()
+{
+  if(!pose_link)
+  {
+    pose_world = gazebo::physics::get_world(sensor->WorldName());
+    pose_link = boost::dynamic_pointer_cast<gazebo::physics::Link>(pose_world->EntityByName(sensor->ParentName()));
+    if(!pose_link) return;
+  }
+  // Called at the beginning of a step: the pose is the one the step before has ended with.
+  const double step = pose_world->Physics()->GetMaxStepSize();
+  skid_hardware::ImuPoseModel::Sample q;
+  if(!pose_model.Add(pose_world->SimTime().Double() - step, sensor->Pose() + pose_link->WorldPose(), step, update_rate,
+                     pose_world->Gravity(), q)) return;
+  if(!pose_steps_told)   // for a start check: the model that is really at work, set with its first sample
+  {
+    node->setParam("lio_imu_model_in_use", "pose_steps");
+    pose_steps_told = true;
+  }
+  if(imu_data_publisher.getNumSubscribers() == 0) return;
+  orientation = offset.Rot() * q.orientation;
+  gyroscope_data = q.gyro;
+  accelerometer_data = q.force;
+  FillNoisyMessage();
+  imu_msg.header.frame_id = body_name;
+  imu_msg.header.stamp.fromSec(q.stamp);
+  imu_data_publisher.publish(imu_msg);
 }
 
 double gazebo::ScoutRosImuSensor::GuassianKernel(double mu, double sigma)
@@ -274,6 +314,15 @@ bool gazebo::ScoutRosImuSensor::LoadParameters()
   }
 
   //NOISE
+  const std::string model = sdf->HasElement("imuModel") ? sdf->Get<std::string>("imuModel") : "velocities";
+  if (model != "velocities" && model != "pose_steps")
+  {
+    ROS_FATAL_STREAM("<imuModel> must be velocities or pose_steps, not " << model);
+    return false;
+  }
+  pose_steps = model == "pose_steps";
+  if (pose_steps) ROS_INFO_STREAM("<imuModel> set to: " << model);
+
   if (sdf->HasElement("kinematicDerivatives"))
   {
     kinematic_derivatives = sdf->Get<bool>("kinematicDerivatives");

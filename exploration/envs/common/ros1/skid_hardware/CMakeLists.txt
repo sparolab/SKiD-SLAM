@@ -10,6 +10,11 @@ include_directories(include ${catkin_INCLUDE_DIRS})
 add_library(scout_ros_imu_sensor SHARED src/scout_ros_imu_sensor.cpp)
 target_include_directories(scout_ros_imu_sensor SYSTEM PRIVATE ${GAZEBO_INCLUDE_DIRS})
 target_link_libraries(scout_ros_imu_sensor ${GAZEBO_LIBRARIES} ${catkin_LIBRARIES})
+if(CATKIN_ENABLE_TESTING)
+  catkin_add_gtest(test_imu_pose_model test/test_imu_pose_model.cpp)
+  target_include_directories(test_imu_pose_model SYSTEM PRIVATE ${GAZEBO_INCLUDE_DIRS})
+  target_link_libraries(test_imu_pose_model ${GAZEBO_LIBRARIES})
+endif()
 
 # generated/: the ANYmal C model built from the AEDE assets (ros1/tools/setup/setup_anymal_c.py),
 # linked here by setup.sh.

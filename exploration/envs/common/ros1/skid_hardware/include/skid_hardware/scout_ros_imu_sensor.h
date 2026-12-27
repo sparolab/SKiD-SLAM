@@ -17,6 +17,7 @@
 #ifndef SCOUT_ROS_IMU_SENSOR_H
 #define SCOUT_ROS_IMU_SENSOR_H
 
+#include <skid_hardware/imu_pose_model.h>
 #include <gazebo/common/Plugin.hh>
 #include <gazebo/common/UpdateInfo.hh>
 #include <ignition/math/Vector3.hh>
@@ -96,6 +97,13 @@ namespace gazebo
     double update_rate;
     // Diagnosis option: mean of every physics-step sample in each output interval.
     bool average_samples{false};
+    // <imuModel>pose_steps</imuModel>: imu_pose_model.h instead of the engine's velocities (default: velocities, as before)
+    void PoseStep();
+    void FillNoisyMessage();
+    bool pose_steps{false}, pose_steps_told{false};
+    skid_hardware::ImuPoseModel pose_model;
+    physics::WorldPtr pose_world;
+    physics::LinkPtr pose_link;
     // Diagnosis option: IMU from finite differences of the sensor world pose (kinematic drive).
     bool kinematic_derivatives{false};
     int kin_count{0};

@@ -1,5 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- SKID_IMU_MODEL=velocities (default) | pose_steps: what the simulated LIO IMU measures from (scripts/run_scene.sh) -->
+  <xacro:property name="lio_imu_model" value="$(optenv SKID_IMU_MODEL velocities)"/>
   <!--
     Integration-only sensor extension for the upstream AgileX Scout v2 URDF.
 
@@ -95,6 +97,7 @@
           <gaussianNoise>0.0002</gaussianNoise>
           <averageSamples>true</averageSamples>
           <kinematicDerivatives>$(optenv SKID_IMU_FROM_POSE false)</kinematicDerivatives>
+          <xacro:if value="${lio_imu_model != 'velocities'}"><imuModel>${lio_imu_model}</imuModel></xacro:if>
           <initialOrientationAsReference>false</initialOrientationAsReference>
         </plugin>
       </sensor>
