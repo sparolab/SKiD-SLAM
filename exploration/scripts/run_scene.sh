@@ -303,6 +303,13 @@
 #                            (SKID_ANYMAL_TILT_SLOW_DEG) is then off by default, and ART's slope limits default
 #                            to this controller's: 10 deg across, 12 deg along, plane radius 0.75 m
 #                            (SKID_ART_SLOPE_*; reasons in launch/include/robot.launch)
+# SKID_ASSETS_DIR=<folder>   (default /opt/skid_assets) the files that are not in this repository: gazebo_maps/ (mine),
+#                            anymal_d/. scripts/fetch_assets.sh fills it; docs/GUIDE_run_all.md
+# SKID_R<n>_ROBOT=anymal_c|anymal_d|auto  which ANYmal a robot of platform anymal_c is (default anymal_c). anymal_d: ANYmal D
+#                            with tbai_bob's learned blind policy (needs SKID_ANYMAL_CONTROLLER=tbai). Model, policy and
+#                            its node are not part of this repository: SKID_ANYMAL_D_ENV (default <SKID_ASSETS_DIR>/anymal_d) names
+#                            their folder (scripts/fetch_assets.sh). auto: anymal_d when that folder
+#                            is complete, else anymal_c with a notice; the run's settings hold the one that is used
 # SKID_TBAI_TWIST=on          tbai: commanded vs measured base twist at 5 Hz to <run folder>/tbai_twist.jsonl (logging only;
 #                            default off; SKID_TBAI_TWIST_LOG=<file> sets the file)
 # SKID_TBAI_FALL_LOG          tbai: file with one JSON line per fall (default <run folder>/tbai_falls.jsonl). A fall is
@@ -1203,6 +1210,30 @@ case "${SKID_ANYMAL_CONTROLLER:-champ}" in
     [ "$n" -le 1 ] || { echo 'SKID_ANYMAL_CONTROLLER=tbai allows one ANYmal C per run.' >&2; exit 2; } ;;
   *) echo 'SKID_ANYMAL_CONTROLLER must be champ or tbai.' >&2; exit 2 ;;
 esac
+# >>> which ANYmal (test: scripts/test_anymal_choice.sh runs this block alone)
+# SKID_R<n>_ROBOT: the D's model and policy are not in this repository (SKID_ANYMAL_D_ENV).
+for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do
+  k=SKID_R${i}_ROBOT; pk=SKID_R${i}_PLATFORM; d=${SKID_ANYMAL_D_ENV:-${SKID_ASSETS_DIR:-/opt/skid_assets}/anymal_d}; missing=
+  for f in anymal_d.urdf run.sh config_anymal_d_blind.yaml ws/devel/lib/tbai_ros_bob/simple_blind; do [ -e "$d/$f" ] || missing="$missing $f"; done
+  if [ "${!k:-}" = auto ]; then
+    if [ "${!pk:-scout}" != anymal_c ] || [ "${SKID_ANYMAL_CONTROLLER:-champ}" != tbai ]; then export "$k=anymal_c"
+    elif [ -z "$missing" ]; then export "$k=anymal_d"
+    else
+      export "$k=anymal_c"
+      echo "NOTICE: robot$i is the ANYmal C: the ANYmal D's files are not in $d (missing:$missing). They are not part of this repository; exploration/docs/GUIDE_run_all.md says how to get them." >&2
+    fi
+  fi
+  case "${!k:-anymal_c}" in
+    anymal_c) ;;
+    anymal_d)
+      export SKID_ANYMAL_D_ENV=$d   # the launch files read it
+      [ "${!pk:-scout}" = anymal_c ] && [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] || {
+        echo "$k=anymal_d needs $pk=anymal_c and SKID_ANYMAL_CONTROLLER=tbai." >&2; exit 2; }
+      [ -z "$missing" ] || { echo "$k=anymal_d: missing in $d (SKID_ANYMAL_D_ENV):$missing. exploration/docs/GUIDE_run_all.md says how to get them; $k=anymal_c runs without." >&2; exit 2; } ;;
+    *) echo "$k must be anymal_c, anymal_d or auto." >&2; exit 2 ;;
+  esac
+done
+# <<< which ANYmal
 mkdir -p "$OUT"; RUN=$(mktemp -d "$OUT/anchor_run_XXXXXX"); echo "$RUN" > "$LAST"
 [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] && export SKID_TBAI_FALL_LOG=${SKID_TBAI_FALL_LOG:-$RUN/tbai_falls.jsonl}
 [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] && [ "${SKID_TBAI_TWIST:-off}" = on ] && export SKID_TBAI_TWIST_LOG=${SKID_TBAI_TWIST_LOG:-$RUN/tbai_twist.jsonl}

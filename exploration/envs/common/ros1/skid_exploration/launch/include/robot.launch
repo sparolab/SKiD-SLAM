@@ -21,6 +21,11 @@
   <!-- false: another simulator carries the robot (exploration/envs/hercules); no robot description, controllers or
        robot_state_publisher are started here. Everything else is unchanged. -->
   <arg name="hardware" default="true"/>
+  <!-- SKID_R<n>_ROBOT=anymal_c|anymal_d (default anymal_c = as before): which ANYmal a robot of platform anymal_c is.
+       anymal_d: ANYmal D with tbai_bob's learned blind policy (skid_hardware/launch/anymal_d.launch; needs
+       SKID_ANYMAL_CONTROLLER=tbai and SKID_ANYMAL_D_ENV) and its body's numbers (config/anymal_d/geometry.yaml).
+       Planner, slope limits and all checks stay those of platform anymal_c. -->
+  <arg name="anymal_d" value="$(eval arg('platform') == 'anymal_c' and optenv('SKID_' + arg('robot').replace('robot', 'R') + '_ROBOT', 'anymal_c') == 'anymal_d')"/>
   <arg name="lidar_type" default="$(eval 'mid360' if arg('platform') == 'drone' else 'os1')"/>  <!-- os1 | avia | mid360 -->
   <!-- Opt-in physical aerial mode; ground platforms keep their existing stack. -->
   <arg name="aerial_mode" default="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
@@ -177,7 +182,14 @@
       </node>
     </group>
 
-    <include if="$(eval arg('hardware') and arg('platform') == 'anymal_c')" file="$(find skid_hardware)/launch/anymal_c.launch">
+    <include if="$(eval arg('hardware') and arg('platform') == 'anymal_c' and not arg('anymal_d'))" file="$(find skid_hardware)/launch/anymal_c.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="lidar_type" value="$(arg lidar_type)"/>
+      <arg name="lidar_hz" value="$(arg lidar_hz)"/>
+      <arg name="lidar_lasers" value="$(arg lidar_lasers)"/>
+      <arg name="lidar_vfov_deg" value="$(arg lidar_vfov_deg)"/>
+    </include>
+    <include if="$(eval arg('hardware') and arg('anymal_d'))" file="$(find skid_hardware)/launch/anymal_d.launch">
       <arg name="robot" value="$(arg robot)"/>
       <arg name="lidar_type" value="$(arg lidar_type)"/>
       <arg name="lidar_hz" value="$(arg lidar_hz)"/>
@@ -639,6 +651,7 @@
       <arg name="tare_block_topic" value="$(eval '/' + arg('robot') + '/sensor_coverage_planner/nogo_boundary' if optenv('SKID_ART_TARE_BLOCK', 'on') == 'on' and arg('planner') == 'tare' else '')"/>
       <arg name="tare_block_radius_m" value="$(optenv SKID_ART_TARE_BLOCK_RADIUS_M 1.5)"/>
     </include>
+    <rosparam if="$(arg anymal_d)" command="load" file="$(find skid_hardware)/config/anymal_d/geometry.yaml"/>
     <!-- Relabels AEDE/TARE outputs from the literal "map" to <robot>/map.
          The numbers are already in this robot's frame; no transform is applied. -->
     <node pkg="skid_exploration" type="frame_contract_relay" name="functional_frame_contract_relay" output="screen" required="true">

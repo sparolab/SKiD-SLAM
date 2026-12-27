@@ -24,6 +24,8 @@ import numpy as np
 BODIES = {
     'scout':    dict(length=0.925, width=0.70, lidar_height=0.75, top_above_lidar=0.15),
     'anymal_c': dict(length=1.30, width=0.90, lidar_height=0.88, top_above_lidar=0.15),
+    # ANYmal D (SKID_R<n>_ROBOT): skid_hardware/config/anymal_d/geometry.yaml, LiDAR height measured walking under its policy
+    'anymal_d': dict(length=1.25, width=0.90, lidar_height=1.04, top_above_lidar=0.15),
     'husky':    dict(length=0.9874, width=0.6851, lidar_height=0.62, top_above_lidar=0.15),
     'drone':    dict(radius=0.40, half_height=0.27),
 }
@@ -32,6 +34,7 @@ BODIES = {
 OWN_BOX = {
     'scout':    dict(size=(1.13, 1.13, 0.40), dz=0.75 - 0.6),
     'anymal_c': dict(size=(1.50, 1.50, 0.40), dz=0.88 - 0.6),
+    'anymal_d': dict(size=(1.50, 1.50, 0.40), dz=0.88 - 0.6),    # the planner's box is the ANYmal C's
     'husky':    dict(size=(1.19, 1.19, 0.40), dz=0.62 - 0.6),
     'drone':    dict(size=(1.30, 1.30, 0.74), dz=0.0),
 }
@@ -51,6 +54,8 @@ def platform_of(robot, environ):
     platform = environ.get('SKID_R%s_PLATFORM' % number) or ('scout' if number in ('1', '2', '3') else None)
     if platform is None:
         raise ValueError('teammate crop: SKID_R%s_PLATFORM is not set (%s)' % (number, robot))
+    if platform == 'anymal_c':     # which ANYmal: SKID_R<n>_ROBOT (robot.launch)
+        platform = environ.get('SKID_R%s_ROBOT' % number) or platform
     return check_platform(platform)
 
 
