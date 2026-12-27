@@ -482,6 +482,9 @@
 # SKID_COOP_IGNORE_EMPTY_OK=on|off  (default off) region agreement: how long the planner has had no path (a free robot asks for an
 #   auction after 20 s, a region goes back after 10 s standing, or 60 s near it) ends only with a path that arrives. Off: also with
 #   an "ok" of the planner that brings none; it sends one every few seconds while it finds nothing, so the 20 s never pass.
+# SKID_ROUTE_NO_WAY_AT_ONCE=on|off  (default off) with SKID_ROUTE_RECHECK: when the check of a route toward the region leaves no
+#   way, the region goes back at that moment. Off: only when the robot is stuck a second time within 1 m, or finds no goal at
+#   all; until then it may turn to another goal and keep the region (patches/after_cute/route_no_way.patch).
 # SKID_COOP_UNREACHABLE_GIVEBACK=on|off  coop steer: give the held region back as "unreachable" after 3 ART goals became
 #                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within R of its centre;
 #                            the robot bids on no region whose centre is within R of it for 300 s (default off = as
@@ -1214,6 +1217,10 @@ esac
 case "${SKID_COOP_IGNORE_EMPTY_OK:=off}" in
   on|off) export SKID_COOP_IGNORE_EMPTY_OK ;;
   *) echo 'SKID_COOP_IGNORE_EMPTY_OK must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_ROUTE_NO_WAY_AT_ONCE:=off}" in
+  on|off) export SKID_ROUTE_NO_WAY_AT_ONCE ;;
+  *) echo 'SKID_ROUTE_NO_WAY_AT_ONCE must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
   on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;

@@ -107,6 +107,8 @@
     <!-- SKID_ROUTE_RECHECK=on|off (default off: no parameter is set): the edges of a route without progress are checked on
          the map of now (patches/after_cute/route_recheck.patch) -->
     <param if="$(eval optenv('SKID_ROUTE_RECHECK', 'off') == 'on')" name="PlanningParams/route_recheck" type="bool" value="true"/>
+    <!-- SKID_ROUTE_NO_WAY_AT_ONCE=on|off (default off: no parameter is set): no way left is told at once (route_no_way.patch) -->
+    <param if="$(eval optenv('SKID_ROUTE_NO_WAY_AT_ONCE', 'off') == 'on')" name="PlanningParams/route_no_way_at_once" type="bool" value="true"/>
     <!-- the speed a robot announces for the division: achieved (default; mean on its own odometry since its first
          motion, the arrival hold left out) or configured (the planner's v_max) -->
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>

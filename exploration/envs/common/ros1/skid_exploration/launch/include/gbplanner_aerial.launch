@@ -108,6 +108,8 @@
     <!-- SKID_ROUTE_RECHECK=on|off (default off: no parameter is set): the edges of a route without progress are checked on
          the map of now (patches/after_cute/route_recheck.patch) -->
     <param if="$(eval optenv('SKID_ROUTE_RECHECK', 'off') == 'on')" name="PlanningParams/route_recheck" type="bool" value="true"/>
+    <!-- SKID_ROUTE_NO_WAY_AT_ONCE=on|off (default off: no parameter is set): no way left is told at once (route_no_way.patch) -->
+    <param if="$(eval optenv('SKID_ROUTE_NO_WAY_AT_ONCE', 'off') == 'on')" name="PlanningParams/route_no_way_at_once" type="bool" value="true"/>
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), $(arg z_min)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg z_max)]</rosparam>
