@@ -226,6 +226,7 @@ public:
         P_.meet_copresence = pn_.param("meet_copresence", false);  // SKID_MEET_COPRESENCE
         P_.release_on_arrival = pn_.param("release_on_arrival", false);  // SKID_COOP_RELEASE_ON_ARRIVAL
         P_.keep_target = pn_.param("keep_target", false);  // SKID_COOP_KEEP_TARGET
+        log_dropped_ = pn_.param("log_dropped", false);    // SKID_COOP_LOG_DROPPED, log only
         P_.free_local = pn_.param("free_local", false);    // SKID_COOP_FREE_LOCAL
         P_.auction_min_gap_s = pn_.param("auction_min_gap_s", P_.auction_min_gap_s);  // SKID_COOP_AUCTION_MIN_GAP_S
         P_.free_explore_s = pn_.param("free_explore_s", P_.free_explore_s);  // SKID_COOP_FREE_EXPLORE_S (0 = no timer)
@@ -681,7 +682,8 @@ private:
     OwnRegions computeRegions()  // called by the agent at every new round (mu_ held)
     {
         round_pl_ = std::make_unique<RegionPlanner>(P_, cfg_);
-        round_res_ = std::make_shared<RoundResult>(round_pl_->plan(snapshot()));
+        DroppedLog left_out;
+        round_res_ = std::make_shared<RoundResult>(round_pl_->plan(snapshot(), log_dropped_ ? &left_out : nullptr));
         round_value_ = std::make_shared<BundleValue>(P_, cfg_, *round_res_, speed_, snapshot().rate);
         idle_.roundStarted(ros::Time::now().toSec(), own_cells_.size());
         double t_left = std::numeric_limits<double>::quiet_NaN();
@@ -707,7 +709,26 @@ private:
           << num(speed_) << ",\"meet_t_left\":" << num(t_left) << ",\"meet_way_m\":"
           << num(round_res_->place_way_m.empty() ? std::numeric_limits<double>::quiet_NaN() : round_res_->place_way_m[0]) << "}";
         event("round", e.str());
+        if (log_dropped_) logDropped(left_out);
         return o;
+    }
+    // SKID_COOP_LOG_DROPPED, to the log only (not published, read by nothing): the frontier groups left out of this round
+    void logDropped(const DroppedLog& d)
+    {
+        constexpr std::size_t kMost = 60;  // keeps a line below about 4 kB
+        std::ostringstream e;
+        e << "{\"round\":" << agent_->round() << ",\"min_gain_m3\":" << num(P_.min_gain_m3) << ",\"min_cells\":" << P_.min_region_cells
+          << ",\"cells_no_way\":" << d.cells_no_way << ",\"cells_outside_fence\":" << d.cells_fenced << ",\"groups_in_all\":"
+          << d.groups.size() << ",\"columns\":[\"why\",\"cells\",\"gain_m3\",\"x\",\"y\",\"way_m\"],\"groups\":[";
+        for (std::size_t i = 0; i < std::min(d.groups.size(), kMost); ++i) {
+            const DroppedGroup& g = d.groups[i];
+            const bool small = g.why == DroppedGroup::kSmallGain;
+            e << (i ? "," : "") << (small ? "[\"small_gain\"," : "[\"few_cells\",") << g.cells << ","
+              << (small ? num(std::round(g.gain_m3)) : std::string("null")) << "," << num(std::round(g.at.x() * 10) / 10) << ","
+              << num(std::round(g.at.y() * 10) / 10) << "," << num(std::round(g.way_m * 10) / 10) << "]";
+        }
+        e << "]}";
+        event("dropped_groups", e.str(), false);
     }
     void replan()
     {
@@ -1432,6 +1453,7 @@ private:
     // plans
     std::unique_ptr<RegionPlanner> round_pl_, fresh_pl_;
     std::shared_ptr<RoundResult> round_res_, fresh_res_;
+    bool log_dropped_ = false;  // SKID_COOP_LOG_DROPPED
     double fresh_t_ = 0, cur_seen_ = -1.0;  // when fresh_res_ was made; the held region's seen part then
     std::shared_ptr<BundleValue> round_value_;
     using Cur = HeldRegion;  // the held region (steer.hpp): key and gain cells of the assignment

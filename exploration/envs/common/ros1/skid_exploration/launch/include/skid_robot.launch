@@ -111,6 +111,8 @@
     <!-- SKID_COOP_IGNORE_EMPTY_OK=on|off (default off: no parameter is set): only a path that arrives ends the planner's time
          without a path, not its "ok" alone (coop/steer.hpp NavFeed) -->
     <param if="$(eval optenv('SKID_COOP_IGNORE_EMPTY_OK', 'off') == 'on')" name="ignore_empty_ok" value="true"/>
+    <!-- SKID_COOP_LOG_DROPPED=on|off (default off: no parameter is set), log only: the frontier groups left out of each auction -->
+    <param if="$(eval optenv('SKID_COOP_LOG_DROPPED', 'off') == 'on')" name="log_dropped" value="true"/>
     <!-- SKID_ROUTE_RECHECK=on|off (default off: no parameter is set): the planner's word "no way left" gives the region back
          at once; its zone is avoided until the planner takes the word back (coop/params.hpp no_route_giveback) -->
     <param if="$(eval optenv('SKID_ROUTE_RECHECK', 'off') == 'on')" name="no_route_giveback" value="true"/>

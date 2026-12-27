@@ -91,6 +91,23 @@ struct RoundTiming
     double total_ms() const { return map_ms + terrain_ms + graph_ms + regions_ms + gain_ms + ways_ms; }
 };
 
+// SKID_COOP_LOG_DROPPED, log only: what a plan left out before the auction, with the test that decided it. Everything in it is
+// a value the plan had anyway; nothing reads it but the log
+struct DroppedGroup
+{
+    enum Why { kSmallGain, kFewCells } why = kSmallGain;  // gain < min_gain_m3 | fewer frontier cells than min_region_cells
+    int cells = 0;                                        // frontier cells
+    double gain_m3 = -1;                                  // -1: decided before the gain was computed
+    Eigen::Vector2d at = Eigen::Vector2d::Zero();         // kSmallGain: the region's centre; kFewCells: one of its cells
+    double way_m = 0;                                     // from the robot; kFewCells: to that cell
+};
+struct DroppedLog
+{
+    std::vector<DroppedGroup> groups;
+    int cells_no_way = 0;   // frontier cells the robot has no way to: they never enter a group
+    int cells_fenced = 0;   // with a way, but outside Params::keep_in: the same
+};
+
 struct RoundResult
 {
     std::vector<Region> regions;                       // kept (gain >= min_gain_m3, reachable)
@@ -113,7 +130,7 @@ class RegionPlanner
 public:
     RegionPlanner(const Params& P, const RobotConfig& cfg);
     ~RegionPlanner();
-    RoundResult plan(const Snapshot& s);
+    RoundResult plan(const Snapshot& s, DroppedLog* dropped = nullptr);  // dropped: filled for the log, the result is the same
     // the way (path-grid centres, this robot's frame) from the robot to region r of the last plan; empty if none
     std::vector<Eigen::Vector2d> wayTo(int region) const;
     // the way (path-grid centres, robot first) from the robot to Snapshot::places[i] of the last plan; empty if none

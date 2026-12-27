@@ -187,6 +187,98 @@ TEST(CoopRegions, FrontierRegionsSplitCountOnceAndDrop)
     for (const auto& g : r.regions) EXPECT_LT(g.way_m, (g.centre - s.pos.head<2>()).norm() * 1.3 + 3);
 }
 
+// SKID_COOP_LOG_DROPPED: what a plan leaves out is written down with the test that decided, and the plan stays the same
+void expectSamePlan(const RoundResult& a, const RoundResult& b)
+{
+    EXPECT_EQ(a.frontier_groups, b.frontier_groups);
+    EXPECT_EQ(a.split_regions, b.split_regions);
+    EXPECT_EQ(a.dropped, b.dropped);
+    ASSERT_EQ(a.regions.size(), b.regions.size());
+    for (std::size_t i = 0; i < a.regions.size(); ++i) {
+        EXPECT_EQ(a.regions[i].frontier, b.regions[i].frontier);
+        EXPECT_EQ(a.regions[i].gain_cells, b.regions[i].gain_cells);
+        EXPECT_EQ(a.regions[i].gain_m3, b.regions[i].gain_m3);
+        EXPECT_EQ(a.regions[i].way_m, b.regions[i].way_m);
+        EXPECT_TRUE(a.regions[i].centre == b.regions[i].centre);
+    }
+    EXPECT_EQ(a.between_m, b.between_m);
+}
+
+TEST(CoopRegions, DroppedGroupsAreLoggedWithTheirReasonAndChangeNothing)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    {   // nothing left out: an empty log
+        Params P;
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_EQ(int(std::count_if(d.groups.begin(), d.groups.end(), [](const DroppedGroup& g) { return g.why == DroppedGroup::kSmallGain; })), r.dropped);
+    }
+    {   // small_gain: a limit that no region reaches
+        Params P;
+        P.min_gain_m3 = 1e6;
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_TRUE(r.regions.empty());
+        ASSERT_GT(r.dropped, 0);
+        int n = 0;
+        for (const auto& g : d.groups) {
+            if (g.why != DroppedGroup::kSmallGain) continue;
+            ++n;
+            EXPECT_GE(g.gain_m3, 0);
+            EXPECT_LT(g.gain_m3, P.min_gain_m3);
+            EXPECT_TRUE(std::isfinite(g.way_m));
+        }
+        EXPECT_EQ(n, r.dropped);
+    }
+    {   // few_cells: the same frontier with a limit above its size; decided before any gain
+        Params P;
+        P.min_region_cells = 100000;
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_EQ(r.frontier_groups, 0);
+        EXPECT_EQ(r.dropped, 0);
+        ASSERT_FALSE(d.groups.empty());
+        for (const auto& g : d.groups) {
+            EXPECT_EQ(g.why, DroppedGroup::kFewCells);
+            EXPECT_GT(g.cells, 0);
+            EXPECT_LT(g.gain_m3, 0);
+        }
+    }
+    {   // no way: a second strip 20 m away that this robot cannot get to is counted, and is in no group
+        Params P;
+        auto two = cells;
+        for (const auto& k : knownBox(0, 40, 28, 36)) two.push_back(k);
+        TerrainCells both = own;
+        for (const auto& kv : flatLayer(0, 40, 28, 36)) both[kv.first] = kv.second;
+        Snapshot t = s;
+        t.own_cells = &two;
+        t.own_terrain = &both;
+        DroppedLog one, d;
+        RegionPlanner(P, cfg).plan(s, &one);
+        const RoundResult r = RegionPlanner(P, cfg).plan(t, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(t), r);
+        EXPECT_GT(d.cells_no_way, one.cells_no_way);
+        for (const auto& g : d.groups) EXPECT_LT(g.at.y(), 20);
+    }
+    {   // outside the fence: counted apart
+        Params P;
+        P.keep_in = {{-30, -30}, {25, -30}, {25, 40}, {-30, 40}};
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_GT(d.cells_fenced, 0);
+    }
+}
+
 // SKID_COOP_REGION_FENCE (Params::keep_in): the strip above with the test area ending at x = 25 m
 TEST(CoopRegions, RegionFenceNoRegionAndNoGainOutside)
 {

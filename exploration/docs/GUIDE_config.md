@@ -94,6 +94,7 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_MASK_TEAMMATES_HEIGHT` | `off` | `on` | teammates are cut out of the scan of CUTE's height map |
 | `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RETREAT_OWN_WAY` | `off` | `on` | drone: way out of a blocked hover, return over its own way |
 | `SKID_GB_TIME_BUDGET_S` | planner's own | `4800` | no way home inside a run |
+| `SKID_COOP_LOG_DROPPED` | `off` | `on` | log only |
 | `SKID_LIO_FORCE_LOG` | `off` | `on` | log only |
 
 Per scene: `SKID_SCENE_FENCE` and `SKID_COOP_REGION_FENCE` (`campus`: on; the others are closed), `SKID_GB_BOUND_XY` (campus 150, mine 335, indoor 135, tunnel 325),
@@ -152,6 +153,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_COOP_IGNORE_EMPTY_OK` | `on` | env | the time a planner has had no path ends only when a path arrives, not with an "ok" that brings none; then a free robot without a frontier asks for an auction after 20 s |
 | `SKID_ROUTE_NO_WAY_AT_ONCE` | `on` | env | with `SKID_ROUTE_RECHECK`: no way left toward the region gives it back at once, not only when the robot is stuck a second time at the place |
 | `SKID_COOP_NO_MOTION_GIVEBACK` | `on` | env | a robot that stands still for 60 s on the way to its region gives it back |
+| `SKID_COOP_LOG_DROPPED` | `on` | env | log only: per auction the frontier groups left out before it, and why (`coop_cbba_robot<n>.jsonl`) |
 | `SKID_LIO_FORCE_LOG` | `on` | env | log only: per odometry pose the mean accelerometer reading and the attitude (`robot<n>_lio_force.jsonl`) |
 | `SKID_IMU_MODEL` | `pose_steps` | env | what the simulated LIO IMU measures from: the engine's `velocities`, or `pose_steps`, the pose at every physics step (no false rotation at wheel contact) |
 | `SKID_BATTERY` | `off` | env | the Scout's battery model: return to the start at a low charge (provisional values) |

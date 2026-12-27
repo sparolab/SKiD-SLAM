@@ -328,7 +328,7 @@ double regionExtent(const Region& region, const RegionPlanner& pl)
     return e;
 }
 
-RoundResult RegionPlanner::plan(const Snapshot& s)
+RoundResult RegionPlanner::plan(const Snapshot& s, DroppedLog* dropped)
 {
     using clk = std::chrono::steady_clock;
     RoundResult res;
@@ -701,6 +701,9 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         }
     }
     for (int i = 0; i < n2; ++i) fr[i] = ub[i] && std::isfinite(Dc[i]) && (fenced.empty() || !fenced[i]);
+    if (dropped)
+        for (int i = 0; i < n2; ++i)
+            if (ub[i] && !fr[i]) ++(std::isfinite(Dc[i]) ? dropped->cells_fenced : dropped->cells_no_way);
     std::vector<int> Lf;
     int ng = label2(dilate2(fr, nx, ny, true), nx, ny, true, Lf);
     std::vector<std::vector<int>> groups(ng + 1);
@@ -732,6 +735,10 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         if (int(groups[g].size()) >= P_.min_region_cells) {
             ++res.frontier_groups;
             split(groups[g]);
+        } else if (dropped && !groups[g].empty()) {
+            const int k = groups[g][0];
+            dropped->groups.push_back({DroppedGroup::kFewCells, int(groups[g].size()), -1,
+                                       {w.lo.x() + (k / ny + 0.5) * c, w.lo.y() + (k % ny + 0.5) * c}, double(Dc[k])});
         }
     res.split_regions = int(parts.size());
     // count once: every column belongs to the part with the nearest frontier cell
@@ -846,7 +853,11 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         r.centre = {w.lo.x() + (cbest / ny + 0.5) * c, w.lo.y() + (cbest % ny + 0.5) * c};
         r.way_m = kInf;
         for (int col : parts[p]) r.way_m = std::min(r.way_m, double(Dc[col]));
-        if (r.gain_m3 < P_.min_gain_m3 || !std::isfinite(r.way_m)) { ++res.dropped; continue; }
+        if (r.gain_m3 < P_.min_gain_m3 || !std::isfinite(r.way_m)) {  // the way is finite: frontier cells without one are in no group
+            ++res.dropped;
+            if (dropped) dropped->groups.push_back({DroppedGroup::kSmallGain, int(r.frontier.size()), r.gain_m3, r.centre, r.way_m});
+            continue;
+        }
         regs.push_back(std::move(r));
     }
     res.timing.gain_ms = ms(t0);
