@@ -208,7 +208,7 @@ index 4459183..6449bed 100644
                  {
                      // gzerr << "LivoxOdeMultiRayShape UpdateCallback dSpaceCollide2 "
 diff --git a/src/livox_points_plugin.cpp b/src/livox_points_plugin.cpp
-index efe098e..1f45160 100644
+index efe098e..13c1e19 100644
 --- a/src/livox_points_plugin.cpp
 +++ b/src/livox_points_plugin.cpp
 @@ -5,6 +5,13 @@
@@ -332,7 +332,18 @@ index efe098e..1f45160 100644
          auto &scan_points = scan_point.points;
  
          for (auto &pair : points_pair) {
-@@ -170,7 +222,17 @@ void LivoxPointsPlugin::OnNewLaserScans() {
+@@ -145,6 +197,10 @@ void LivoxPointsPlugin::OnNewLaserScans() {
+                     range = 0;
+                 } else if (range <= RangeMin()) {
+                     range = 0;
++                } else {
++                    // The ray starts minDist in front of the origin, and GetRange()
++                    // adds a minimum range that the custom Init never sets (0).
++                    range += minDist;
+                 }
+                 //scan->set_ranges(index, range);
+                 //scan->set_intensities(index, intensity);
+@@ -170,7 +226,17 @@ void LivoxPointsPlugin::OnNewLaserScans() {
              //}
          }
          if (scanPub && scanPub->HasConnections()) scanPub->Publish(laserMsg);
@@ -351,7 +362,7 @@ index efe098e..1f45160 100644
          ros::spinOnce();
      }
  }
-@@ -190,7 +252,7 @@ void LivoxPointsPlugin::InitializeRays(std::vector<std::pair<int, AviaRotateInfo
+@@ -190,7 +256,7 @@ void LivoxPointsPlugin::InitializeRays(std::vector<std::pair<int, AviaRotateInfo
          auto &rotate_info = aviaInfos[index];
          ray.Euler(ignition::math::Vector3d(0.0, rotate_info.zenith, rotate_info.azimuth));
          auto axis = offset.Rot() * ray * ignition::math::Vector3d(1.0, 0.0, 0.0);

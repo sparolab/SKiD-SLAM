@@ -46,6 +46,9 @@
     `trans_map`; its `map` -> `odom` transform stays the identity until then, as before its first join.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
 - One ANYmal C per run (tbai), and `campus` is the only scene.
+- The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
+  0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
+  patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
 - Exploration is ROS 1 only.
 - Not verified yet: the one-step `bash docker/run.sh --exploration` from a clean clone (the image was last built
   from `exploration/docker/Dockerfile.noetic` stage by stage, and both run commands of the
