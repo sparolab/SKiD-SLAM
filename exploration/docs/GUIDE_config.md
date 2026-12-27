@@ -130,6 +130,8 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_COOP_KEEP_TARGET` | `off` | env | a travelling robot keeps its region through a round it did not start |
 | `SKID_COOP_FREE_LOCAL` | `off` | env | a freely exploring robot bids only on regions within 10 m in a round it did not start |
 | `SKID_COOP_REASSIGN_CLEAR` | `off` | env | a new assignment or a withdrawn region target ends the goal the planner is walking to; `off`: held until reached or stuck. Needs `SKID_COOP_AGREED_REGION=on`. Not checked in a run yet |
+| `SKID_COOP_KEEP_HOMING` | `off` | env | switching the region agreement on does not end the way home of a robot its planner has sent home; `off`: that goal is cleared too and the robot stands |
+| `SKID_GB_TIME_BUDGET_S` | empty | env | time after which GBPlanner sends a robot home for good (s); empty: `time_budget_limit` of its configuration (2400, aerial 4800) |
 | `SKID_COOP_FIRST_AUCTION_WHOLE_TEAM` | `off` | env | no auction before a robot's own merge holds the whole team |
 | `SKID_MEET_APPROACH` | `off` | env | the two robots of a proximity meeting drive to one point both can reach, then register at about 5 m; needs `SKID_MEET_MATE_REGISTER_AT=distance` or `rssi`. Not working yet: [known issues](KNOWN_ISSUES.md) |
 | `SKID_COOP_GIVEBACK_ZONE` | `off` | env | a region not reached in time is left out of the robot's own bids for 300 s, 15 m around; without a region left it explores freely |
@@ -152,6 +154,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `off`, `off` | env | drone: climb back into the height band; recheck the band in flight |
 | `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH` | `off`, `0.15` | env | drone: a short flight away from an occupied or unseen voxel at the rim of the hovering body, which would refuse every start; not offered when the voxel is deeper in the body than this (m) |
+| `SKID_AERIAL_BODY_RADIUS_M` | empty | env | drone: radius of the cylinder the flight layer keeps free (m); empty: 0.55. A square body needs half its diagonal |
 | `SKID_AERIAL_RETREAT_OWN_WAY` | `off` | env | drone: a return point that is not flyable any more is replaced by the nearest flyable point of its own flown way |
 | `SKID_SIM_RTF_MAX` | `0.2` | env | cap of the simulation speed, x real time (0 = none) |
 | `SKID_SLOT` | `43` | env | port slot, to run beside another run (Gazebo port 14612 + 10 x slot) |

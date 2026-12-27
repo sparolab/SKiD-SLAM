@@ -95,6 +95,11 @@
     <!-- SKID_COOP_REASSIGN_CLEAR=on (default off): a new assignment (coop/assigned) or a withdrawn coop target ends the
          local navigation goal chosen before it (coop_reassign_clear.patch); log local_nav_end -->
     <param if="$(eval optenv('SKID_COOP_REASSIGN_CLEAR', 'off') == 'on')" name="PlanningParams/coop_reassign_clear" value="true"/>
+    <!-- SKID_COOP_KEEP_HOMING=on (default off): switching the region agreement on does not end the way home
+         (coop_keep_homing.patch) -->
+    <param if="$(eval optenv('SKID_COOP_KEEP_HOMING', 'off') == 'on')" name="PlanningParams/coop_keep_homing" value="true"/>
+    <!-- SKID_GB_TIME_BUDGET_S (default empty: the value of gbplanner_config.yaml above) -->
+    <param if="$(eval optenv('SKID_GB_TIME_BUDGET_S', '') != '')" name="PlanningParams/time_budget_limit" type="double" value="$(optenv SKID_GB_TIME_BUDGET_S 0)"/>
     <!-- SKID_COOP_OWN_MAP_FALLBACK=off: team-new-only mode. -->
     <param if="$(eval optenv('SKID_COOP_OWN_MAP_FALLBACK', 'on') == 'off')" name="PlanningParams/coop_own_map_fallback" value="false"/>
     <!-- SKID_COOP_TARGET_STRICT=on (run 13 row 21): a fresh coop target forces the global step whenever a connected place
@@ -206,6 +211,9 @@
     <param name="retreat_own_way" type="bool" value="$(eval optenv('SKID_AERIAL_RETREAT_OWN_WAY', 'off') == 'on')"/>
     <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
     <param name="flight_mode" value="$(arg flight_mode)"/>
+    <!-- With SKID_AERIAL_BODY_RADIUS_M: how far the path may leave the straight line to the next point stays as it was. Its
+         default is the flight layer's body_radius, and a larger body is no reason to follow the path less closely. -->
+    <param if="$(eval optenv('SKID_AERIAL_BODY_RADIUS_M', '') != '')" name="chord_tolerance_m" type="double" value="0.55"/>
   </node>
   <node if="$(arg mask_teammates)" pkg="skid_coop" type="teammate_crop.py" name="teammate_crop" output="screen">
     <param name="robot" value="$(arg robot)"/>

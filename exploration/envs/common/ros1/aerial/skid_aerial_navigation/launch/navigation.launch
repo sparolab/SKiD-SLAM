@@ -10,6 +10,9 @@
   <group ns="$(arg robot)">
     <node pkg="skid_aerial_navigation" type="aerial_navigation_node" name="aerial_navigation" output="screen" required="true">
       <rosparam command="load" file="$(find skid_aerial_navigation)/config/aerial.yaml"/>
+      <!-- SKID_AERIAL_BODY_RADIUS_M (default empty: aerial.yaml, 0.55 m): radius of the upright cylinder the flight layer plans
+           for. A square body needs half its diagonal, or its corners reach out of the cylinder. -->
+      <param if="$(eval optenv('SKID_AERIAL_BODY_RADIUS_M', '') != '')" name="body_radius" type="double" value="$(optenv SKID_AERIAL_BODY_RADIUS_M 0.55)"/>
       <param name="min_agl" type="double" value="$(optenv SKID_DRONE_MIN_AGL 0.8)"/>
       <param name="max_agl" type="double" value="$(optenv SKID_DRONE_MAX_AGL 5.0)"/>
       <!-- Extra planning-only body clearance; 0 preserves the old behavior. -->
