@@ -364,6 +364,11 @@ private:
             const skid_slam::intra::CheckedLoop checked = level_ ? checker_->tryLoop(*level_, l)
                                                                        : checker_->tryLoop(*closer_, l);
             const double ms = (ros::WallTime::now() - t0).toSec() * 1e3;  // since the keyframe came
+            if (kiss_ && checker_->kiss()->unanswered() > unanswered_) {
+                unanswered_ = checker_->kiss()->unanswered();
+                ROS_WARN("[skid_intra %s] no answer from skid_kiss_register, %d so far: this place was not checked", robot_.c_str(),
+                         unanswered_);
+            }
             const bool near = checked.within_radius;
             const solid::backend::LoopResult& r = checked.result;
             closed = closed || r.accepted;
@@ -376,6 +381,8 @@ private:
                      << ",\"registration\":\"" << (kiss_ ? "kiss" : "gicp") << "\",\"ms\":" << ms
                      << ",\"since_came_ms\":" << (ros::WallTime::now() - came_).toSec() * 1e3 << ",\"waiting\":" << queue_
                      << ",\"child_mb\":" << (kiss_ ? checker_->kiss()->largestMb() : 0.0)
+                     << ",\"child_replaced\":" << (kiss_ ? checker_->kiss()->replaced() : 0)
+                     << ",\"unanswered\":" << (kiss_ ? checker_->kiss()->unanswered() : 0)
                      << ",\"fitness\":" << r.fitness << ",\"accepted\":" << (r.accepted ? "true" : "false")
                      << ",\"T_match_query_t\":[" << d.x() << "," << d.y() << "," << d.z() << "]";
                 if (r.accepted) {  // logging only
@@ -461,6 +468,7 @@ private:
     std::condition_variable wake_;
     std::deque<Waiting> waiting_;
     bool stop_ = false;
+    int unanswered_ = 0;     // registrations without an answer that were reported
     std::size_t queue_ = 0;  // keyframes waiting behind the one under way
     ros::WallTime came_;
     std::unique_ptr<skid_slam::intra::IntraDetector> detector_;

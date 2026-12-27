@@ -1,6 +1,7 @@
 // A robot's own loops registered as between robots (SKID_INTRA_REGISTRATION=kiss): skid_kiss_register --dense as a child
 // process: KISS-Matcher -> small_gicp, the share of points, GICP both ways. KISS-Matcher v1.0.2 leaks memory per call, so
-// the child is replaced as soon as it holds more than max_mb; one that does not answer within timeout_s is replaced too.
+// the child is replaced as soon as it holds more than max_mb; one that has not taken the clouds and answered
+// within timeout_s is replaced too.
 #pragma once
 
 #include <string>
@@ -35,7 +36,8 @@ public:
     KissProcess& operator=(const KissProcess&) = delete;
 
     KissResult align(const JoinedCloud& target, const JoinedCloud& source);
-    int replaced() const { return replaced_; }
+    int replaced() const { return replaced_; }      // children ended, for memory or for no answer
+    int unanswered() const { return unanswered_; }  // registrations without an answer: not the same as "no loop"
     double largestMb() const { return largest_mb_; }
 
 private:
@@ -45,7 +47,7 @@ private:
 
     std::string executable_;
     double max_mb_, timeout_s_, largest_mb_ = 0;
-    int replaced_ = 0, in_ = -1, out_ = -1;
+    int replaced_ = 0, unanswered_ = 0, in_ = -1, out_ = -1;
     pid_t pid_ = -1;
 };
 

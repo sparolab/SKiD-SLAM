@@ -2,10 +2,17 @@
 // with odometry drifting in z and yaw; the revisit closes a loop and the end error drops.
 #include <gtest/gtest.h>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <random>
+#include <string>
 #include <vector>
 
 #include <solid/backend/loop_closer.hpp>
@@ -781,6 +788,36 @@ TEST(IntraKiss, NoExecutableIsNoLoop)
 {
     skid_slam::intra::KissProcess none("/nowhere/skid_kiss_register");
     EXPECT_FALSE(none.align({}, {}).answered);
+    EXPECT_EQ(none.unanswered(), 1);
+    EXPECT_EQ(none.replaced(), 0);
+}
+
+// A child that lives but reads nothing: the clouds are larger than the pipe, so without a limit on the writes align() would never return.
+// One that reads but says nothing, and one that ends at once, are no answer either.
+TEST(IntraKiss, AChildThatDoesNotReadOrAnswerIsReplacedInTime)
+{
+    skid_slam::intra::JoinedCloud c;
+    c.points.assign(100000, Eigen::Vector3f::Zero());
+    c.n_far = c.points.size();
+    char dir[] = "/tmp/skid_kiss_XXXXXX";
+    ASSERT_NE(mkdtemp(dir), nullptr);
+    const std::string exe = std::string(dir) + "/child";
+    for (const char* body : {"exec sleep 60", "cat > /dev/null; exec sleep 60", "exit 0"}) {
+        std::ofstream(exe) << "#!/bin/sh\n" << body << "\n";
+        ASSERT_EQ(chmod(exe.c_str(), 0755), 0);
+        const auto t0 = std::chrono::steady_clock::now();
+        {
+            skid_slam::intra::KissProcess kiss(exe, 400, 0.5);
+            for (int i = 1; i <= 2; ++i) {
+                EXPECT_FALSE(kiss.align(c, c).answered) << body;
+                EXPECT_EQ(kiss.unanswered(), i) << body;
+                EXPECT_EQ(kiss.replaced(), i) << body;
+            }
+        }
+        EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), 5.0) << body;
+    }
+    std::remove(exe.c_str());
+    rmdir(dir);
 }
 
 #ifdef SKID_TEST_KISS_REGISTER

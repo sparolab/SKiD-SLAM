@@ -1,5 +1,7 @@
 #include "skid_slam/intra/kiss_process.hpp"
 
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
@@ -16,12 +18,30 @@ namespace skid_slam {
 namespace intra {
 
 namespace {
-bool writeAll(int fd, const void* data, std::size_t n)
+using Clock = std::chrono::steady_clock;
+
+// true when fd is ready for events (or closed) before end
+bool ready(int fd, short events, Clock::time_point end)
+{
+    while (true) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Clock::now()).count();
+        pollfd p{fd, events, 0};
+        const int k = left > 0 ? poll(&p, 1, int(left)) : 0;
+        if (k < 0 && errno == EINTR)
+            continue;
+        return k > 0;
+    }
+}
+
+// fd does not block: a child that lives but does not read cannot hold the caller beyond end
+bool writeAll(int fd, const void* data, std::size_t n, Clock::time_point end)
 {
     const char* p = static_cast<const char*>(data);
     while (n > 0) {
+        if (!ready(fd, POLLOUT, end))
+            return false;
         const ssize_t k = write(fd, p, n);
-        if (k < 0 && errno == EINTR)
+        if (k < 0 && (errno == EINTR || errno == EAGAIN))
             continue;
         if (k <= 0)
             return false;
@@ -67,6 +87,7 @@ bool KissProcess::start()
         close(to[1]), close(from[0]);
         return false;
     }
+    fcntl(to[1], F_SETFL, O_NONBLOCK);  // the child's end stays blocking
     pid_ = child, in_ = to[1], out_ = from[0];
     std::signal(SIGPIPE, SIG_IGN);  // a dead child is a failed write, not the end of the node
     return true;
@@ -93,29 +114,28 @@ double KissProcess::residentMb() const
 KissResult KissProcess::align(const JoinedCloud& target, const JoinedCloud& source)
 {
     KissResult r;
-    if (!start())
+    if (!start()) {
+        ++unanswered_;
         return r;
+    }
     bool ok = true;
+    const auto end = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(timeout_s_));
     for (const JoinedCloud* c : {&target, &source}) {
         const std::uint32_t n[2] = {std::uint32_t(c->points.size()), std::uint32_t(c->n_far)};
         static_assert(sizeof(Eigen::Vector3f) == 12, "points go out as they lie in memory");
-        ok = ok && writeAll(in_, n, 8) && writeAll(in_, c->points.data(), 12 * c->points.size());
+        ok = ok && writeAll(in_, n, 8, end) && writeAll(in_, c->points.data(), 12 * c->points.size(), end);
     }
     char buffer[1 + 20 * 8];
-    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(timeout_s_);
     for (std::size_t have = 0; ok && have < sizeof(buffer);) {
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
-        pollfd p{out_, POLLIN, 0};
-        const int k = left > 0 ? poll(&p, 1, int(left)) : 0;
-        if (k < 0 && errno == EINTR)
+        const ssize_t got = ready(out_, POLLIN, end) ? read(out_, buffer + have, sizeof(buffer) - have) : 0;
+        if (got < 0 && errno == EINTR)
             continue;
-        const ssize_t got = k > 0 ? read(out_, buffer + have, sizeof(buffer) - have) : 0;
         ok = got > 0;
         have += ok ? std::size_t(got) : 0;
     }
     if (!ok) {
         stop();
-        ++replaced_;
+        ++replaced_, ++unanswered_;
         return r;
     }
     double v[20];
