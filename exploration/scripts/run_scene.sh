@@ -1279,12 +1279,16 @@ if [ -f configs/known_options.txt ]; then
 fi
 if ! python3 "$HERE/runtime_guard.py" display; then
   if [ "$DISPLAY" = :98 ]; then
-    (Xvfb :98 -screen 0 1920x1080x24 9>&- >/dev/null 2>&1 &)
+    python3 "$HERE/runtime_guard.py" clear-stale-display :98 || true   # left by a run whose container was stopped
+    display_log=$(mktemp)
+    (Xvfb :98 -screen 0 1920x1080x24 9>&- >"$display_log" 2>&1 &)
     sleep 2
   fi
   python3 "$HERE/runtime_guard.py" display || {
+    [ -z "${display_log:-}" ] || { sed -n 's/^./Xvfb: &/p' "$display_log" >&2; rm -f "$display_log"; }
     echo "Cannot open DISPLAY=$DISPLAY (the headless display; the default :98 is started here with Xvfb)." >&2; exit 2;
   }
+  [ -z "${display_log:-}" ] || rm -f "$display_log"
 fi
 
 case "${SKID_ANYMAL_CONTROLLER:-champ}" in

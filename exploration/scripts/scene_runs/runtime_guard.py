@@ -39,6 +39,65 @@ def display_ready():
     return bool(display)
 
 
+# Programs that serve an X display, by the name the kernel gives them (/proc/<pid>/comm, at most 15 characters).
+DISPLAY_SERVERS = ('X', 'Xorg', 'Xvfb', 'Xephyr', 'Xnest', 'Xwayland', 'Xvnc', 'Xtightvnc', 'Xtigervnc', 'Xvkb', 'Xdummy')
+
+
+def program_name(pid):
+    """Name of a running program, '' if the number is free or only a finished program still holds it, None if unknown."""
+    try:
+        state = Path('/proc/%d/stat' % pid).read_text().rpartition(')')[2].split()[0]
+        return '' if state in 'ZX' else Path('/proc/%d/comm' % pid).read_text().strip()
+    except (FileNotFoundError, ProcessLookupError):
+        return ''
+    except (OSError, IndexError):
+        return None
+
+
+def socket_answers(address):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(1)
+        try:
+            sock.connect(address)
+        except (FileNotFoundError, ConnectionRefusedError):
+            return False
+        except OSError:
+            return True   # no permission, too busy: somebody may be there
+        return True
+
+
+def clear_stale_display(display, tmp='/tmp'):
+    """Remove the lock file and socket a killed X server left behind. A container that is stopped and started again
+    keeps them, and its programs get the same small numbers again, so the number in the lock can belong to any other
+    program; a new server then refuses the display. Nothing is removed while anything answers on the display, while
+    the number in the lock belongs to a display server, or when the files are another user's. Returns what was done."""
+    number = int(display.lstrip(':').split('.')[0])
+    lock, sock = Path(tmp)/('.X%d-lock' % number), Path(tmp)/'.X11-unix'/('X%d' % number)
+    try:
+        before = lock.read_text()
+        info = lock.lstat()
+    except FileNotFoundError:
+        return ''
+    except (OSError, UnicodeDecodeError) as exc:
+        return 'Display %s: %s cannot be read (%s); left as it is.' % (display, lock, exc)
+    if any(socket_answers(address) for address in (str(sock), '\0' + str(sock))):
+        return 'Display %s: a server is listening; its files are left as they are.' % display
+    if not before.strip().isdigit():
+        return 'Display %s: %s holds no process number; left as it is.' % (display, lock)
+    pid = int(before)
+    name = program_name(pid)
+    if name is None or name in DISPLAY_SERVERS:
+        return 'Display %s: %s belongs to process %d (%s); left as it is.' % (display, lock, pid, name or 'unknown')
+    if info.st_uid != os.getuid() or (sock.exists() and sock.lstat().st_uid != os.getuid()):
+        return 'Display %s: %s is not of this user; left as it is.' % (display, lock)
+    if lock.read_text() != before:
+        return 'Display %s: %s has just changed; left as it is.' % (display, lock)
+    lock.unlink()
+    if sock.is_socket():
+        sock.unlink()
+    return 'Display %s: removed the lock file of an ended server (process %d, now %s).' % (display, pid, name or 'not running')
+
+
 class ShortTransport(xmlrpc.client.Transport):
     def make_connection(self, host):
         connection = super().make_connection(host)
@@ -190,6 +249,7 @@ def main():
     ports = commands.add_parser('ports')
     ports.add_argument('port', type=int, nargs='+')
     commands.add_parser('display')
+    commands.add_parser('clear-stale-display').add_argument('display')
     master = commands.add_parser('master')
     master.add_argument('uri')
     fresh = commands.add_parser('fresh-master')
@@ -205,6 +265,10 @@ def main():
         check_ports(args.port)
     elif args.command == 'display':
         return 0 if display_ready() else 1
+    elif args.command == 'clear-stale-display':
+        message = clear_stale_display(args.display)
+        if message:
+            print(message, file=sys.stderr)
     elif args.command == 'master':
         return 0 if master_ready(args.uri) else 1
     elif args.command == 'fresh-master':
