@@ -131,12 +131,16 @@ def test_launch_wiring_is_behind_the_switch():
 
 
 def test_nothing_else_uses_the_fence():
-    """Simulator knowledge stays with the planners: no other package names the fence or its option."""
+    """Simulator knowledge stays with the planners: no other package names the fence or its option. The one exception, the
+    region agreement (coop_node), has a switch of its own: test_region_fence_only_with_its_own_switch."""
     allowed = {os.path.normpath(os.path.join(PKG, p)) for p in (
         'scripts/scene_fence.py', 'test/test_scene_fence.py', 'test/test_fleet_four.py', 'launch/include/gbplanner.launch',
         'launch/include/gbplanner_aerial.launch', 'CMakeLists.txt')}
     allowed |= {os.path.normpath(os.path.join(SCENE, p)) for p in ('launch/campus_three.launch', 'config/scene_fence.yaml', 'CMakeLists.txt')}
+    allowed |= {os.path.normpath(os.path.join(ENVS, 'hercules', 'ros1', p)) for p in ('launch/hercules_three.launch', 'config/fence_city.yaml')}
+    allowed.add(os.path.normpath(os.path.join(PKG, '..', 'skid_coop', 'src', 'coop_node.cpp')))
     repo = os.path.normpath(os.path.join(ENVS, '..', '..'))
+    allowed.add(os.path.join(repo, 'core', 'include', 'skid_slam', 'coop', 'params.hpp'))
     hits = []
     for top in ('core', 'ros1', 'ros2', os.path.join('exploration', 'envs')):
         for folder, dirs, files in os.walk(os.path.join(repo, top)):
@@ -154,9 +158,63 @@ def test_nothing_else_uses_the_fence():
     assert hits == []
 
 
+def test_region_fence_only_with_its_own_switch():
+    """coop_node gets the area only from the group of SKID_COOP_REGION_FENCE=on: with SKID_SCENE_FENCE alone the regions stay
+    as they are."""
+    root = ET.parse(os.path.join(ENVS, 'hercules', 'ros1', 'launch', 'hercules_three.launch')).getroot()
+    groups = [g for g in root.iter('group') if any('coop_node' in (p.get('ns') or '') for p in g.findall('rosparam'))]
+    assert len(groups) == 1 and groups[0].get('if') == "$(eval optenv('SKID_COOP_REGION_FENCE', 'off') == 'on')"
+    assert [p.get('ns') for p in groups[0].findall('rosparam')] == ['/robot%d/coop_node' % n for n in (1, 2, 3)]
+    named = [p for p in root.iter('param') if '/coop_node/fence_' in (p.get('name') or '')]
+    assert len(named) == 9 and all(p in groups[0].findall('param') for p in named)
+
+
 def test_robot4s_way_to_the_anchor_is_far_from_the_fence():
     """The added robot's start, the anchor and the straight line between them: more than 60 m inside every edge."""
     x, y, _ = SPAWNS['robot4']
     for k in range(11):
         p = (x + k / 10.0 * (4.0 - x), y + k / 10.0 * (-12.0 - y))
         assert scene_fence.inside(KEEP_IN, p, tol=60.0), p
+
+
+# ---- city (HERCULES): a border with dents that a drone can fly over ------------------------------------------
+CITY = yaml.safe_load(open(os.path.join(ENVS, 'hercules', 'ros1', 'config', 'fence_city.yaml')))
+CITY_DRONE = (5.5, 30.5, 3.141593)
+
+
+def _in_simple(polygon, p):
+    odd = False
+    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (ay > p[1]) != (by > p[1]) and p[0] < ax + (p[1] - ay) / (by - ay) * (bx - ax):
+            odd = not odd
+    return odd
+
+
+def _edge_distance(polygon, p):
+    best = 1e9
+    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+        l2 = (bx - ax) ** 2 + (by - ay) ** 2
+        t = max(0.0, min(1.0, ((p[0] - ax) * (bx - ax) + (p[1] - ay) * (by - ay)) / l2)) if l2 else 0.0
+        best = min(best, math.hypot(p[0] - ax - t * (bx - ax), p[1] - ay - t * (by - ay)))
+    return best
+
+
+def test_city_allows_nothing_nearer_to_the_border_than_the_margin():
+    areas = scene_fence.fence_areas(CITY['keep_in'], CITY_DRONE, 300.0, CITY['keep_out'])
+    border = [tuple(p) for p in CITY['fence_area']]
+    rng, allowed = random.Random(1), 0
+    for _ in range(20000):
+        p = (rng.uniform(-300, 100), rng.uniform(-130, 190))
+        own = scene_fence.world_to_own(p, CITY_DRONE)
+        if any(scene_fence.inside(a if scene_fence.is_convex_ccw(a) else a[::-1], own) for a in areas):
+            continue
+        allowed += 1
+        assert _in_simple(border, p) and _edge_distance(border, p) >= CITY['margin_m'] - 0.05, p
+    assert allowed > 3000
+
+
+def test_city_refuses_a_start_in_a_dent():
+    x = sum(p[0] for p in CITY['keep_out'][0]) / len(CITY['keep_out'][0])
+    y = sum(p[1] for p in CITY['keep_out'][0]) / len(CITY['keep_out'][0])
+    with pytest.raises(ValueError):
+        scene_fence.fence_areas(CITY['keep_in'], (x, y, 0.0), 300.0, CITY['keep_out'])

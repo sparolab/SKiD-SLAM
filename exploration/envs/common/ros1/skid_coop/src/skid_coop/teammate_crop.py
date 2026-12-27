@@ -28,6 +28,9 @@ BODIES = {
     'anymal_d': dict(length=1.25, width=0.90, lidar_height=1.04, top_above_lidar=0.15),
     'husky':    dict(length=0.9874, width=0.6851, lidar_height=0.62, top_above_lidar=0.15),
     'drone':    dict(radius=0.40, half_height=0.27),
+    # HERCULES simulator (exploration/envs/hercules/ros1/README.md, robot table)
+    'hercules_husky': dict(length=0.99, width=0.67, lidar_height=0.574, top_above_lidar=0.15),
+    'hercules_go2':   dict(length=0.70, width=0.31, lidar_height=0.467, top_above_lidar=0.15),
 }
 # The own planner box (RobotParams size + size_extension, centred on the odometry position lowered by
 # robot_height - max_ground_height for a ground robot): the box gbplanner tests for "Starting position is not clear".
@@ -37,6 +40,8 @@ OWN_BOX = {
     'anymal_d': dict(size=(1.50, 1.50, 0.40), dz=0.88 - 0.6),    # the planner's box is the ANYmal C's
     'husky':    dict(size=(1.19, 1.19, 0.40), dz=0.62 - 0.6),
     'drone':    dict(size=(1.30, 1.30, 0.74), dz=0.0),
+    'hercules_husky': dict(size=(1.19, 1.19, 0.40), dz=0.574 - 0.6),
+    'hercules_go2':   dict(size=(0.90, 0.90, 0.40), dz=0.467 - 0.6),
 }
 
 

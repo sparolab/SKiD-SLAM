@@ -1,0 +1,7 @@
+# Cooperative exploration (core/include/skid_slam/coop): what the HERCULES Husky bids with. As scout.yaml.
+platform: hercules_husky
+planner_config: ../gbplanner/hercules_husky/cute/gbplanner_config.yaml
+step_m: 0.15          # obstacleHeightThre (navigation/hercules_husky)
+half_width_m: 0.47    # as scout: half the footprint width and the same margin
+slope: edge
+limit_first_region: false

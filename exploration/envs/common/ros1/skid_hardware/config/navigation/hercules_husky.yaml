@@ -1,0 +1,18 @@
+# Husky of the HERCULES simulator (exploration/envs/hercules/ros1/README.md, robot table).
+localPlanner:
+  vehicleLength: 0.99
+  vehicleWidth: 0.67
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  # As the campus Scout. This Husky climbs only 0.07 m; the first map is flat and has nothing lower than 1.3 m. Lower this value before
+  # a map with kerbs is used.
+  obstacleHeightThre: 0.15
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+pathFollower:
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+terrainAnalysisExt:
+  terrainUnderVehicle: -0.574   # body origin 0.124 + LiDAR 0.45

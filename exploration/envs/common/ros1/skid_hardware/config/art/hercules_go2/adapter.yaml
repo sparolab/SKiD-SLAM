@@ -1,0 +1,18 @@
+# art_nav_adapter.py: Unitree Go2 of the HERCULES simulator, 360 deg LiDAR over the body centre, -7 .. 52 deg.
+sensor_height_m: 0.467          # body origin 0.317 + LiDAR 0.15
+max_slope_deg: 0.0              # as the ANYmal C
+# The lowest ray meets flat ground 0.467 / tan(7 deg) = 3.8 m from the robot. Cells nearer than that and never measured are taken as
+# lying on the plane the robot stands on. That is an assumption, not a measurement: a step or hole nearer than 3.8 m that was not
+# seen from farther away stays unseen. Anything higher than 0.47 m is seen at every distance.
+footprint_radius_m: 4.0
+# A target must have measured ground within this radius (0.5 m on the other platforms). Inside the blind ring there is none, so with 0.5 m
+# the Go2 stood at its start with "no_known_ground" for every goal nearer than 3.3 m (seen in a test without the simulator). The nearest
+# target is 0.8 m away (min_target_m): 3.8 + one cell 0.2 - 0.8 = 3.2 m reaches the measured ring from there. ART itself still refuses
+# ground that is neither measured nor inside the assumed plane.
+known_radius_m: 3.2
+footprint_roll_deg: 0.0         # checks off, as the ANYmal C
+footprint_climb_deg: 0.0
+footprint_half_length_m: 0.19
+footprint_half_width_m: 0.14
+open_ahead_m: 0.7               # foot 0.19 + reach 0.1 + margin 0.2 + one cell 0.2
+open_side_m: 0.65

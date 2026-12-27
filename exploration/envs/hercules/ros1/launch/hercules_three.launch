@@ -1,0 +1,118 @@
+<launch>
+  <!-- SKiD-SLAM++ on the HERCULES simulator: Husky (robot1), Go2 (robot2), drone (robot3). The same parts as
+       envs/gazebo/campus/ros1/launch/campus_three.launch; the bridge and start_signal.py stand in the place of Gazebo and its spawner.
+       robots: 123 or a part of it (SKID_SOLO has the campus meaning and is set by run_hercules.sh for one robot). -->
+  <arg name="log_dir"/>
+  <arg name="task_time_limit_s"/>
+  <arg name="task_distance_limit_m"/>
+  <arg name="scenario" default="hercules_wiring"/>
+  <arg name="rf_config" default="$(find hercules_bridge)/config/rf_wiring.yaml"/>
+  <arg name="startup_hold_s" default="3"/>
+  <arg name="goal_test" default="false"/>
+  <arg name="map" default="$(find hercules_bridge)/maps/wiring.json"/>
+  <arg name="solo" value="$(optenv SKID_SOLO)"/>
+  <arg name="run1" value="$(eval arg('solo') in ('', 'robot1'))"/>
+  <arg name="run2" value="$(eval arg('solo') in ('', 'robot2'))"/>
+  <arg name="run3" value="$(eval arg('solo') in ('', 'robot3'))"/>
+  <arg name="robots" value="$(eval arg('solo') or 'robot1,robot2,robot3')"/>
+
+  <!-- HERCULES_DRONE_REGISTRATION_FULL_VIEW=on (default off): scripts/registration_view.py -->
+  <arg name="drone_registration_full_view" default="$(eval optenv('HERCULES_DRONE_REGISTRATION_FULL_VIEW', 'off') == 'on')"/>
+  <arg name="port" default="$(optenv HERCULES_PORT 41451)"/>   <!-- of the simulator; another one for test/stand_in_simulator.py -->
+  <param name="/use_sim_time" value="true"/>
+  <node pkg="hercules_bridge" type="hercules_bridge_node.py" name="hercules_bridge" output="screen" required="true">
+    <param name="truth_file" value="$(arg log_dir)/truth.bin"/>
+    <param name="port" type="int" value="$(arg port)"/>
+    <param name="drone_down_view" type="bool" value="true"/>
+  </node>
+  <node pkg="hercules_bridge" type="start_signal.py" name="start_signal" output="screen" required="true">
+    <param name="robots" type="str" value="$(arg robots)"/>
+  </node>
+  <node pkg="hercules_bridge" type="pose_logger.py" name="pose_logger" output="screen" required="true">
+    <param name="robots" type="str" value="$(arg robots)"/><param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+
+  <include if="$(arg run1)" file="$(find hercules_bridge)/launch/hercules_robot.launch">
+    <arg name="robot" value="robot1"/><arg name="role" value="husky"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="scenario" value="$(arg scenario)"/>
+    <arg name="goal_test" value="$(arg goal_test)"/><arg name="map" value="$(arg map)"/>
+  </include>
+  <include if="$(arg run2)" file="$(find hercules_bridge)/launch/hercules_robot.launch">
+    <arg name="robot" value="robot2"/><arg name="role" value="go2"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="scenario" value="$(arg scenario)"/>
+    <arg name="goal_test" value="$(arg goal_test)"/><arg name="map" value="$(arg map)"/>
+  </include>
+  <include if="$(arg run3)" file="$(find hercules_bridge)/launch/hercules_robot.launch">
+    <arg name="robot" value="robot3"/><arg name="role" value="drone"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="scenario" value="$(arg scenario)"/>
+    <arg name="goal_test" value="$(arg goal_test)"/><arg name="map" value="$(arg map)"/>
+  </include>
+
+  <!-- Radio: ground truth (/gazebo/model_states) ends here and in the link relay -->
+  <include file="$(find skid_rf_sim)/launch/observation.launch">
+    <arg name="solo" value="$(arg solo)"/>
+    <arg name="propagation_model" value="distance_only"/>
+    <arg name="config" value="$(arg rf_config)"/>
+    <arg name="log_dir" value="$(arg log_dir)/sionna"/>
+    <!-- the observation node accepts only scenario names it knows; this one fits: flat ground, one fixed anchor. With distance_only it is a label. -->
+    <arg name="scenario" value="flat_fixed_anchor"/>
+  </include>
+  <include file="$(find skid_link_relay)/launch/skid_link_relay.launch">
+    <arg name="link_log" value="$(arg log_dir)/link_log.csv"/>
+  </include>
+
+  <!-- Each robot's radio guidance and its merge side, as on the campus -->
+  <include if="$(arg run1)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
+    <arg name="robot" value="robot1"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="startup_hold_s" value="$(arg startup_hold_s)"/>
+    <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
+  </include>
+  <include if="$(arg run2)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
+    <arg name="robot" value="robot2"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="startup_hold_s" value="$(arg startup_hold_s)"/>
+    <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
+  </include>
+  <include if="$(arg run3)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
+    <arg name="robot" value="robot3"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="startup_hold_s" value="$(arg startup_hold_s)"/>
+    <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
+  </include>
+  <include if="$(arg run1)" file="$(find skid_exploration)/launch/include/skid_robot.launch">
+    <arg name="robot" value="robot1"/><arg name="index" value="1"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="mates" value="robot2,robot3"/>
+  </include>
+  <include if="$(arg run2)" file="$(find skid_exploration)/launch/include/skid_robot.launch">
+    <arg name="robot" value="robot2"/><arg name="index" value="2"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="mates" value="robot1,robot3"/>
+  </include>
+  <group if="$(arg run3)">
+    <remap if="$(arg drone_registration_full_view)" from="/robot3/registered_scan" to="/robot3/registration_scan"/>
+    <include file="$(find skid_exploration)/launch/include/skid_robot.launch">
+      <arg name="robot" value="robot3"/><arg name="index" value="3"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="mates" value="robot1,robot2"/>
+    </include>
+    <node if="$(arg drone_registration_full_view)" ns="robot3" pkg="hercules_bridge" type="registration_view.py" name="registration_view" output="screen" required="true">
+      <param name="robot" value="robot3"/>
+    </node>
+  </group>
+  <!-- The test area of a map whose edge a drone can fly over (config/fence_<map>.yaml; run_hercules.sh sets fence and the start
+       poses). SKID_SCENE_FENCE=on: the drone's planner gets the outside as areas it must not plan into, as on the campus
+       (the border stops the ground robots). Default off. Only the planner gets it: it is simulator knowledge. -->
+  <arg name="fence" default=""/>
+  <group if="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on' and arg('run3'))">
+    <node ns="robot3" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
+      <rosparam command="load" file="$(arg fence)"/>
+      <param name="spawn_x" value="$(env SKID_R3_X)"/><param name="spawn_y" value="$(env SKID_R3_Y)"/>
+      <param name="spawn_yaw" value="$(env SKID_R3_YAW)"/><param name="frame" value="robot3/map"/>
+    </node>
+  </group>
+  <!-- SKID_COOP_REGION_FENCE=on (default off): no robot makes or values a region outside the test area (fence_area) -->
+  <group if="$(eval optenv('SKID_COOP_REGION_FENCE', 'off') == 'on')">
+    <rosparam command="load" file="$(arg fence)" ns="/robot1/coop_node"/>
+    <rosparam command="load" file="$(arg fence)" ns="/robot2/coop_node"/>
+    <rosparam command="load" file="$(arg fence)" ns="/robot3/coop_node"/>
+    <param name="/robot1/coop_node/fence_spawn_x" value="$(env SKID_R1_X)"/><param name="/robot1/coop_node/fence_spawn_y" value="$(env SKID_R1_Y)"/><param name="/robot1/coop_node/fence_spawn_yaw" value="$(env SKID_R1_YAW)"/>
+    <param name="/robot2/coop_node/fence_spawn_x" value="$(env SKID_R2_X)"/><param name="/robot2/coop_node/fence_spawn_y" value="$(env SKID_R2_Y)"/><param name="/robot2/coop_node/fence_spawn_yaw" value="$(env SKID_R2_YAW)"/>
+    <param name="/robot3/coop_node/fence_spawn_x" value="$(env SKID_R3_X)"/><param name="/robot3/coop_node/fence_spawn_y" value="$(env SKID_R3_Y)"/><param name="/robot3/coop_node/fence_spawn_yaw" value="$(env SKID_R3_YAW)"/>
+  </group>
+  <arg name="solid" value="$(eval optenv('SKID_MATCHER', 'inlier') == 'solid')"/>
+  <!-- vertical view of the scans the keyframes are made of (adapter.launch knows only the campus sensors). Not with
+       SKID_MATCHER=solid: there every robot has the same view (shared_solid), or the descriptors of two robots cannot be compared -->
+  <group if="$(eval arg('run2') and not arg('solid'))"><param name="/robot2/official_keyframe_adapter/fov_up" type="double" value="52.0"/><param name="/robot2/official_keyframe_adapter/fov_down" type="double" value="-7.0"/></group>
+  <group if="$(eval arg('run3') and not arg('solid'))"><param name="/robot3/official_keyframe_adapter/fov_up" type="double" value="52.0"/><param name="/robot3/official_keyframe_adapter/fov_down" type="double" value="$(eval -52.4 if arg('drone_registration_full_view') else -7.0)"/></group>
+
+  <include if="$(eval optenv('SKID_RERUN', 'false') == 'true')" file="$(find skid_rerun)/launch/rerun.launch">
+    <arg name="scenario" value="$(arg scenario)"/><arg name="robot_count" value="3"/><arg name="log_dir" value="$(arg log_dir)"/>
+  </include>
+</launch>

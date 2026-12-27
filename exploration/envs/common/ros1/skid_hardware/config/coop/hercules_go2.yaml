@@ -1,0 +1,10 @@
+# Cooperative exploration (core/include/skid_slam/coop): what the HERCULES Go2 bids with. As anymal_c.yaml.
+platform: hercules_go2
+planner_config: ../gbplanner/hercules_go2/gbplanner3/gbplanner_config.yaml
+step_m: 0.10          # obstacleHeightThre (navigation/hercules_go2)
+half_width_m: 0.23    # half the vehicle width of navigation/hercules_go2
+slope: plane          # the same limits as art/hercules_go2 (robot.launch's defaults of the walking controller: 12, 10, 15 deg, 0.75 m)
+art_launch: ../../../skid_exploration/launch/include/robot.launch
+art_planner: ../art/hercules_go2/art_planner.yaml
+art_patch: ../../../../../../patches/art_planner.patch
+limit_first_region: true

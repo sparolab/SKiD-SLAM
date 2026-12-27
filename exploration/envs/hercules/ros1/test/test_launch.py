@@ -1,0 +1,60 @@
+"""The launch files load, and the values that belong to this simulator win over the campus ones. Needs roslaunch and the packages."""
+import os
+import subprocess
+
+import pytest
+
+roslaunch = pytest.importorskip('roslaunch')
+import roslaunch.config  # noqa: E402
+import roslaunch.xmlloader  # noqa: E402
+
+HERC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+
+
+@pytest.fixture(scope='module')
+def run(tmp_path_factory):
+    root = os.path.realpath(os.path.join(HERC, '..', '..', '..'))
+    out = subprocess.run(['bash', '-uc', 'ROOT=%s; source %s/settings.sh; hercules_settings >&2 || exit 1; env -0' % (root, HERC)], stdout=subprocess.PIPE, check=True).stdout.decode()
+    os.environ.update(l.split('=', 1) for l in out.split('\0') if l.startswith('SKID_'))
+    c = roslaunch.config.ROSLaunchConfig()
+    roslaunch.xmlloader.XmlLoader(resolve_anon=False).load(os.path.join(HERC, 'launch', 'hercules_three.launch'), c, verbose=False,
+                                                          argv=['log_dir:=%s' % tmp_path_factory.mktemp('log'), 'task_time_limit_s:=1', 'task_distance_limit_m:=1'])
+    assert not c.config_errors
+    return {k: v.value for k, v in c.params.items()}, {n.namespace + n.name: n for n in c.nodes}
+
+
+@pytest.mark.parametrize('key,value', [
+    ('/robot1/lio_core/mapping/extrinsic_T', [-0.19, 0.0, 0.301]), ('/robot1/world_offset_adapter/sensor_offset_z', 0.45),
+    ('/robot2/world_offset_adapter/sensor_offset_z', 0.15), ('/robot3/world_offset_adapter/sensor_offset_z', 0.15),
+    ('/robot3/fastlio_cloud_filter/input_topic', '/robot3/odometry_lidar/points'), ('/robot3/fastlio_cloud_filter/mount_roll_rad', 0.0),
+    ('/robot3/fastlio_cloud_filter/stationary_check', 'variation'), ('/robot3/aerial_navigation/sensor_to_body_z', -0.15),
+    ('/robot3/aerial_navigation/use_upper_lidar', False), ('/robot3/aerial_navigation/min_agl', 0.8),
+    ('/robot2/art_nav_adapter/anymal_nav_fix', True), ('/robot2/gbplanner_robot_bridge/anymal_nav_fix', True), ('/robot2/pathFollower/maxSpeed', 0.5),
+    ('/robot2/art_planner/planner/slope/max_cross_deg', 10.0), ('/robot2/art_planner/planner/slope/max_along_deg', 12.0),
+    # limits of the map registration: the campus ones
+    ('/robot1/skid_merge/pcm_max_rotation_deg', 3.3), ('/robot2/skid_intra/icp_max_fitness', 0.3), ('/robot2/skid_intra/max_loop_dist', 10.0)])
+def test_value(run, key, value):
+    assert run[0][key] == value
+
+
+def test_every_odometry_goes_to_the_lidar_and_none_is_ground_truth(run):
+    for r in (1, 2, 3):
+        assert run[0]['/robot%d/fastlio/lio_odom_adapter/input_odometry_topic' % r] == '/robot%d/lio_core/odometry_lidar' % r
+        assert run[0]['/robot%d/fastlio_gravity_adapter/input_odometry_is_gt' % r] is False
+        assert run[0]['/robot%d/world_offset_adapter/local_origin/use_gazebo_velocity_gate' % r] is False
+
+
+def test_radio_node_accepts_the_settings(run):
+    source = open(os.path.join(HERC, '..', '..', 'common', 'ros1', 'skid_rf_sim', 'scripts', 'sionna_observation_node.py')).read()
+    names = source.split('self.config.get("scenario") not in (')[1].split(')')[0]
+    assert '"%s"' % run[0]['/sionna_observation/scenario'] in names
+
+
+def test_registration_switch_is_off(run):
+    assert '/robot3/registration_view' not in run[1]
+    assert not [n for n, x in run[1].items() if any('registration_scan' in b for _, b in x.remap_args)]
+
+
+def test_no_gazebo_robot(run):
+    assert not [n for n, x in run[1].items() if x.package in ('gazebo_ros', 'robot_state_publisher', 'controller_manager', 'scout_gazebo_sim', 'champ_base', 'skid_tbai')
+                or x.type.startswith('gt_odom') or 'gt_odom' in x.type]

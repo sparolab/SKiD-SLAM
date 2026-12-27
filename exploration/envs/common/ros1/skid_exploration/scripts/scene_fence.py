@@ -14,6 +14,8 @@ mapping, registration, fusion and task allocation never see the polygon or the s
 The planner keeps areas it must stay out of, each a convex polygon. The outside of a convex keep-in polygon is
 covered by one rectangle per edge: the edge, lengthened by depth_m at both ends, and depth_m deep outward. In the
 robot's frame the rectangles are turned by the start heading; they stay exact (no axis-aligned approximation).
+
+A scene whose edge has dents gives, besides keep_in, a list keep_out of convex polygons that fill them.
 """
 import math
 
@@ -69,11 +71,17 @@ def outside_rectangles(polygon, depth_m):
     return rects
 
 
-def fence_areas(keep_in, spawn, depth_m):
-    """The areas for one robot's planner: the outside rectangles of keep_in, in the robot's own frame."""
+def fence_areas(keep_in, spawn, depth_m, keep_out=()):
+    """The areas for one robot's planner: the outside rectangles of keep_in and the polygons of keep_out, in the
+    robot's own frame."""
     if not inside(keep_in, (spawn[0], spawn[1])):
         raise ValueError('the spawn point (%.1f, %.1f) is outside the keep-in polygon' % (spawn[0], spawn[1]))
-    return [[world_to_own(p, spawn) for p in rect] for rect in outside_rectangles(keep_in, depth_m)]
+    for area in keep_out:
+        if not is_convex_ccw(area):
+            raise ValueError('every keep-out polygon must be convex with counter-clockwise vertices')
+        if inside(area, (spawn[0], spawn[1])):
+            raise ValueError('the spawn point (%.1f, %.1f) is inside a keep-out polygon' % (spawn[0], spawn[1]))
+    return [[world_to_own(p, spawn) for p in area] for area in outside_rectangles(keep_in, depth_m) + list(keep_out)]
 
 
 def main():
@@ -85,7 +93,8 @@ def main():
     spawn = (float(rospy.get_param('~spawn_x')), float(rospy.get_param('~spawn_y')), float(rospy.get_param('~spawn_yaw')))
     frame = rospy.get_param('~frame')
     depth_m = float(rospy.get_param('~depth_m', 300.0))
-    areas = fence_areas(keep_in, spawn, depth_m)
+    keep_out = [[(float(x), float(y)) for x, y in area] for area in rospy.get_param('~keep_out', [])]
+    areas = fence_areas(keep_in, spawn, depth_m, keep_out)
     pub = rospy.Publisher('gbplanner/untraversable_polygon', PolygonStamped, queue_size=len(areas))
     # The planner keeps every area it receives, so each one is sent once, when the planner listens.
     rate = rospy.Rate(2.0)
