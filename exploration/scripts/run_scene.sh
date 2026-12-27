@@ -1359,6 +1359,7 @@ cleanup() {
   python3 "$HERE/runtime_guard.py" stop "$RUN" "$LAUNCH" || true
   [ "$LAUNCH" -gt 0 ] && wait "$LAUNCH" 2>/dev/null
   [ "$REG_WATCH" -gt 0 ] && wait "$REG_WATCH" 2>/dev/null
+  jobs -pr | grep -qx "${BAG_WAIT:-none}" && kill "$BAG_WAIT"
   # Scan health of the merge (scans asked / with points / unavailable, guided checks with points); a report only,
   # loud when every scan came back empty. Also in $RUN/scan_health.txt.
   python3 "$HERE/scan_health.py" "$RUN" 2>&1 | tee "$RUN/scan_health.txt" || true
@@ -1431,8 +1432,9 @@ if [ "${BAG:-0}" = 1 ]; then
 fi
 if [ "${SKID_R2_SENSOR_BAG_S:-0}" != 0 ]; then   # robot2's raw sensors for offline odometry tests; a separate recorder only
   R=robot2
-  ( until [ "$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"] >= '"${SKID_R2_SENSOR_BAG_S}"'))' 2>/dev/null)" = 1 ]; do sleep 5; done
+  ( until [ "$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"] >= '"${SKID_R2_SENSOR_BAG_S}"'))' 2>/dev/null)" = 1 ]; do sleep 5; kill -0 "$$" 2>/dev/null || exit; done
     rosnode kill /r2_sensor_bag >/dev/null 2>&1 ) 9>&- &
+  BAG_WAIT=$!   # ended in cleanup: a run that stops before SKID_R2_SENSOR_BAG_S would leave it behind
   rosbag record --lz4 -b 1024 -O "$RUN/${R}_sensors.bag" /clock /$R/imu/data /$R/velodyne_points /$R/joint_states /$R/tbai/state \
     /$R/tbai/contact/lf /$R/tbai/contact/lh /$R/tbai/contact/rf /$R/tbai/contact/rh /gazebo/model_states /tf /tf_static /$R/lio_core/odometry \
     /$R/fastlio/imu /$R/lio_core/points_timed /$R/lio_core/bievr_lio/odom /$R/lio_core/bievr_lio/bias/acc /$R/lio_core/bievr_lio/bias/gyro \

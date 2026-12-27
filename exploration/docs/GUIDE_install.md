@@ -126,6 +126,7 @@ bash exploration/scripts/test_flow_profile.sh              # common settings onl
 bash exploration/scripts/test_docker_run.sh                # one command per scene from the host, and the settings it passes on
 bash exploration/scripts/test_no_run_started.sh            # no test of this list starts a simulation
 bash exploration/scripts/test_stale_display.sh             # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
+bash exploration/scripts/test_sensor_bag_end.sh           # what waits to end the ANYmal's sensor recording ends with the run
 bash exploration/scripts/test_check_start_fence.sh         # the start check finds a missing or wrong fence, and no false one
 bash exploration/scripts/test_anymal_choice.sh             # ANYmal D or C
 bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
