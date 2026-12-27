@@ -9,6 +9,7 @@
 #include <limits>
 #include <numeric>
 #include <queue>
+#include <tuple>
 #include <stdexcept>
 
 #include <Eigen/Eigenvalues>
@@ -326,6 +327,24 @@ double regionExtent(const Region& region, const RegionPlanner& pl)
     double e = 0;
     for (int col : region.frontier) e = std::max(e, (pl.columnCentre(col) - region.centre).norm());
     return e;
+}
+
+int DroppedLog::count(DroppedGroup::Why why) const
+{
+    return int(std::count_if(groups.begin(), groups.end(), [why](const DroppedGroup& g) { return g.why == why; }));
+}
+
+std::vector<DroppedGroup> DroppedLog::shown(std::size_t most) const
+{
+    std::vector<DroppedGroup> o = groups;
+    std::sort(o.begin(), o.end(), [](const DroppedGroup& a, const DroppedGroup& b) {
+        const auto key = [](const DroppedGroup& g) {  // the gain of few_cells is -1 in all of them
+            return std::make_tuple(int(g.why), -g.gain_m3, -g.cells, g.at.x(), g.at.y(), g.way_m);
+        };
+        return key(a) < key(b);
+    });
+    if (o.size() > most) o.resize(most);
+    return o;
 }
 
 RoundResult RegionPlanner::plan(const Snapshot& s, DroppedLog* dropped)

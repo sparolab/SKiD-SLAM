@@ -106,6 +106,10 @@ struct DroppedLog
     std::vector<DroppedGroup> groups;
     int cells_no_way = 0;   // frontier cells the robot has no way to: they never enter a group
     int cells_fenced = 0;   // with a way, but outside Params::keep_in: the same
+    int count(DroppedGroup::Why why) const;  // all groups with this reason, also those that shown() cuts
+    // the groups for a log line, at most `most`: small gain first, the largest gain first, then few cells, the most cells
+    // first; equal ones by place. A sorted copy: neither this record nor the plan is changed
+    std::vector<DroppedGroup> shown(std::size_t most) const;
 };
 
 struct RoundResult

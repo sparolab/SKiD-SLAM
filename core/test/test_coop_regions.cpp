@@ -213,7 +213,7 @@ TEST(CoopRegions, DroppedGroupsAreLoggedWithTheirReasonAndChangeNothing)
     s.pos = {4, 4, 0.8};
     s.own_cells = &cells;
     s.own_terrain = &own;
-    {   // nothing left out: an empty log
+    {   // the default limits: as many small_gain entries as the plan counts dropped regions
         Params P;
         DroppedLog d;
         const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
@@ -277,6 +277,39 @@ TEST(CoopRegions, DroppedGroupsAreLoggedWithTheirReasonAndChangeNothing)
         expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
         EXPECT_GT(d.cells_fenced, 0);
     }
+}
+
+TEST(CoopRegions, DroppedGroupsForTheLogTheLargestFirstAndTheFullCounts)
+{
+    using G = DroppedGroup;
+    DroppedLog d;
+    for (int i = 0; i < 50; ++i) d.groups.push_back({G::kFewCells, 1 + i % 4, -1, {double(50 - i), 0}, 10});  // as the plan does: these first
+    for (int i = 0; i < 30; ++i) d.groups.push_back({G::kSmallGain, 5 + i, double((i * 7) % 30), {double(i), 1}, 20});
+    d.groups.push_back({G::kSmallGain, 9, 29, {-5, 1}, 20});  // the same gain and cells as another one below: the place decides
+    d.groups.push_back({G::kSmallGain, 9, 29, {-6, 1}, 20});
+    const std::vector<G> before = d.groups;
+    const std::vector<G> s = d.shown(60);
+    ASSERT_EQ(s.size(), 60u);
+    EXPECT_EQ(d.count(G::kSmallGain), 32);
+    EXPECT_EQ(d.count(G::kFewCells), 50);
+    for (int i = 0; i < 60; ++i) EXPECT_EQ(s[i].why, i < 32 ? G::kSmallGain : G::kFewCells) << i;
+    for (int i = 1; i < 32; ++i) EXPECT_GE(s[i - 1].gain_m3, s[i].gain_m3) << i;
+    for (int i = 33; i < 60; ++i) EXPECT_GE(s[i - 1].cells, s[i].cells) << i;
+    EXPECT_EQ(s[32].cells, 4);
+    EXPECT_GE(s[59].cells, 2);  // cut: only the smallest are missing
+    int first = -1;
+    for (int i = 0; i < 32 && first < 0; ++i)
+        if (s[i].cells == 9 && s[i].gain_m3 == 29) first = i;
+    ASSERT_GE(first, 0);
+    EXPECT_EQ(s[first].at.x(), -6);
+    EXPECT_EQ(s[first + 1].at.x(), -5);
+    ASSERT_EQ(d.groups.size(), before.size());  // the record itself keeps its order
+    for (std::size_t i = 0; i < before.size(); ++i) EXPECT_TRUE(d.groups[i].at == before[i].at && d.groups[i].cells == before[i].cells);
+    std::vector<G> turned(before.rbegin(), before.rend());  // the same groups in another order: the same line
+    DroppedLog r;
+    r.groups = turned;
+    const std::vector<G> t = r.shown(60);
+    for (int i = 0; i < 60; ++i) EXPECT_TRUE(t[i].at == s[i].at && t[i].cells == s[i].cells && t[i].gain_m3 == s[i].gain_m3) << i;
 }
 
 // SKID_COOP_REGION_FENCE (Params::keep_in): the strip above with the test area ending at x = 25 m

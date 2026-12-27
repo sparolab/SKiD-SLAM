@@ -718,10 +718,11 @@ private:
         constexpr std::size_t kMost = 60;  // keeps a line below about 4 kB
         std::ostringstream e;
         e << "{\"round\":" << agent_->round() << ",\"min_gain_m3\":" << num(P_.min_gain_m3) << ",\"min_cells\":" << P_.min_region_cells
-          << ",\"cells_no_way\":" << d.cells_no_way << ",\"cells_outside_fence\":" << d.cells_fenced << ",\"groups_in_all\":"
-          << d.groups.size() << ",\"columns\":[\"why\",\"cells\",\"gain_m3\",\"x\",\"y\",\"way_m\"],\"groups\":[";
-        for (std::size_t i = 0; i < std::min(d.groups.size(), kMost); ++i) {
-            const DroppedGroup& g = d.groups[i];
+          << ",\"cells_no_way\":" << d.cells_no_way << ",\"cells_outside_fence\":" << d.cells_fenced
+          << ",\"small_gain\":" << d.count(DroppedGroup::kSmallGain) << ",\"few_cells\":" << d.count(DroppedGroup::kFewCells) << ",\"columns\":[\"why\",\"cells\",\"gain_m3\",\"x\",\"y\",\"way_m\"],\"groups\":[";
+        const std::vector<DroppedGroup> list = d.shown(kMost);  // the largest first, so that the cut takes the small ones
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const DroppedGroup& g = list[i];
             const bool small = g.why == DroppedGroup::kSmallGain;
             e << (i ? "," : "") << (small ? "[\"small_gain\"," : "[\"few_cells\",") << g.cells << ","
               << (small ? num(std::round(g.gain_m3)) : std::string("null")) << "," << num(std::round(g.at.x() * 10) / 10) << ","
