@@ -42,7 +42,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=
 | Argument | Default | Description (exploration) |
 | --- | --- | --- |
 | `config` | `majang` (pass `campus`) | Run profile [`exploration/configs/<config>.env`](../../exploration/configs): every `SKID_*` setting of the run |
-| `stop` | `1700` | Stop at this simulated time, s |
+| `stop` | `1700` | Stop this many simulated seconds after the start: when every robot is in the simulator and the ANYmal stands |
 | `seed` | empty | Gazebo seed (empty: `run_scene.sh`'s default, 103) |
 | `output_dir` | empty | Where `anchor_run_XXXXXX/` goes (empty: `$SKID_OUTPUTS`, else `/skidpp_outputs`) |
 | `rerun` | empty | `true` / `false`: record `<run directory>/skid.rrd` for the Rerun viewer (empty: the profile's setting, `true` for `campus`) |

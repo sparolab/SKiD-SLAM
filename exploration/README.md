@@ -72,7 +72,7 @@ Inside the container:
 roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
 
-Three robots explore the campus scene until 1700 s of simulated time. The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
+Three robots explore the campus scene for 1700 s of simulated time after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
 
 ### Designed flow
 

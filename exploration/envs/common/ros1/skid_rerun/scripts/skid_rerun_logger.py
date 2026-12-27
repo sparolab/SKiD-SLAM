@@ -154,14 +154,24 @@ class Logger:
         self.last = {}
         self.wall_reference = None
         self.mesh_cache = models.MeshCache(self.cache_dir)
-        # the run's automatic stop (run_scene.sh STOP, s of simulated time; 0 = none): the recording gets an end marker
+        # the run's automatic stop (run_scene.sh STOP, simulated s after the start; 0 = none): the recording gets an end marker
         # there, and on shutdown otherwise, so a viewer that stops updating shows that the run ended
         self.stop_s = float(rospy.get_param('~stop_s', 0.0))
         self.ended = False
+        self.run_start = None
         self.run_id = os.path.basename(self.run_dir.rstrip('/')) or 'skid'
         self._start_recording()
         self._subscribe()
         rospy.on_shutdown(lambda: self._mark_end('shutdown'))
+
+    def start_s(self):
+        """The run's start (all robots in, spawner), from which STOP counts; inf until then."""
+        if self.run_start is None:
+            try:
+                self.run_start = rospy.get_param('/skid_exploration/start_s', None)
+            except Exception:  # noqa: BLE001 - the master is gone at shutdown
+                pass
+        return float('inf') if self.run_start is None else float(self.run_start)
 
     # ------------------------------------------------------------------ recording
     def _start_recording(self):
@@ -482,7 +492,7 @@ class Logger:
             self._log_events_and_rssi()
             self._tail_inlet_logs()
             self._poll_scan_health()
-            if self.stop_s > 0 and t >= self.stop_s:
+            if self.stop_s > 0 and t >= self.stop_s + self.start_s():
                 self._mark_end('STOP=%g s reached' % self.stop_s)
 
     def _mark_end(self, why):
@@ -493,7 +503,8 @@ class Logger:
             self.ended = True
         t = rospy.get_time()
         if why == 'shutdown':
-            why = 'STOP=%g s reached' % self.stop_s if 0 < self.stop_s <= t else 'shut down before any STOP'
+            stopped = self.stop_s > 0 and t >= self.stop_s + self.start_s()
+            why = 'STOP=%g s reached' % self.stop_s if stopped else 'shut down before any STOP'
         text = 'RUN ENDED at sim %.1f s (%s)' % (t, why)
         try:
             rr.set_time('sim', duration=t)

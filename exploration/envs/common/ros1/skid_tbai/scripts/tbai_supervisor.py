@@ -5,7 +5,8 @@ tbai's two nodes (controller with whole-body control, MPC) come from an environm
 (ros1/tools/setup/setup_tbai.sh) and are started, watched and restarted here; this node itself is system ROS.
 
   start-up   nodes up -> robot set upright in its stand pose where it is -> STAND -> WBC (whole-body control,
-             all four feet on the ground) -> standing; only then /<robot>/tbai/ready is true.
+             all four feet on the ground) -> standing; only then /<robot>/tbai/ready is true. The run starts then; if
+             the robot does not stand at the first attempt, this node ends, and the run with it.
   commands   /<robot>/cmd_vel (Twist, as for the other controllers) -> tbai. tbai's trot steps on the spot when
              the command is zero, so the gait follows the command: a command that is not zero switches to the trot
              (walking), idle_stance_s without one switches back to standing on four feet (standing), where the body
@@ -60,6 +61,23 @@ def rpy(q):
     return (math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y)),
             math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x)))),
             math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+
+
+class LibraryWatch:
+    """When tbai's two nodes have their model library. OCS2 generates and compiles it at the first start in a container
+    (about a minute); each node prints one of these lines when it is through, with or without a robot in the simulator.
+    No ROS in here (test/test_tbai_library_watch.py)."""
+    LINES = {'tbai_controller': 'Fallback controller: ', 'tbai_mpc': 'Using SQP MPC'}
+
+    def __init__(self):
+        self.waiting = set(self.LINES)
+
+    def line(self, node, text):
+        """True once: with the line that completes both nodes."""
+        if node not in self.waiting or self.LINES[node] not in text:
+            return False
+        self.waiting.discard(node)
+        return not self.waiting
 
 
 class CommandGate:
@@ -262,6 +280,8 @@ class Supervisor:
         self.pub_gait = rospy.Publisher('/%s_mpc_mode_schedule' % TBAI_NAME, ModeSchedule, queue_size=1, latch=True)
         self.pub_falls.publish(UInt32(0))
         rospy.set_param('tbai/ready', False)
+        rospy.set_param('tbai/library_ready', False)   # the spawner waits for it before it inserts the robots
+        self.library = LibraryWatch()
         rospy.Subscriber('cmd_vel', Twist, self.on_cmd, queue_size=2)
         rospy.Subscriber('tbai/place', Pose, self.on_place, queue_size=1)
         for s in ('get_model_state', 'set_model_state', 'set_model_configuration', 'pause_physics', 'unpause_physics'):
@@ -320,10 +340,10 @@ class Supervisor:
             p = subprocess.Popen([self.env_sh, self.env_dir, self.cfg_file,
                                   os.path.join(self.env_dir, 'ws/devel/lib/tbai_ros_mpc', binary), '__name:=%s_%s' % (self.robot, name)],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=os.setsid)
-            threading.Thread(target=self.read, args=(p, log), daemon=True).start()
+            threading.Thread(target=self.read, args=(p, log, name), daemon=True).start()
             self.children.append(p)
 
-    def read(self, p, log):
+    def read(self, p, log, name):
         for raw in iter(p.stdout.readline, b''):
             log.write(raw)
             log.flush()
@@ -333,6 +353,9 @@ class Supervisor:
                 self.ctl = m.group(1)
             if 'switching to fallback controller' in line:
                 self.fallback = True
+            if self.library.line(name, line):
+                rospy.set_param('tbai/library_ready', True)
+                rospy.loginfo('tbai: the model library is ready')
         log.close()
 
     def stop_nodes(self):
@@ -444,8 +467,9 @@ class Supervisor:
             self.set('standing')
         return True
 
-    def bring_up(self, target=None):
-        """restart the nodes and stand up at target (x, y, ground z, yaw) or where the robot is; retried until it stands"""
+    def bring_up(self, target=None, first=False):
+        """restart the nodes and stand up at target (x, y, ground z, yaw) or where the robot is; retried until it stands.
+        first (the start of the run): one attempt; a robot that had to be reset would not be a clean start"""
         attempt = 0
         while not rospy.is_shutdown():
             attempt += 1
@@ -472,6 +496,9 @@ class Supervisor:
                 if self.tf_guard is not None:
                     self.tf_guard.check('start' if self.falls == 0 and target is None else 'restart')
                 return
+            if first:
+                rospy.logfatal('tbai: %s did not stand up at the start (controller %s): the run ends', self.robot, self.ctl)
+                raise SystemExit(1)
             rospy.logwarn('tbai: did not reach standing (attempt %d, controller %s)', attempt, self.ctl)
 
     def fall(self, why, p):
@@ -489,7 +516,7 @@ class Supervisor:
                 f.write(json.dumps(row) + '\n')
 
     def run(self):
-        self.bring_up()
+        self.bring_up(first=True)
         rate = rospy.Rate(10)
         while not rospy.is_shutdown():
             rate.sleep()

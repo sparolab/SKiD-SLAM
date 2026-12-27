@@ -19,7 +19,8 @@
 #             Scout/OS1 as robot4; campus). The fleet file gives the team size (SKID_ROBOT_COUNT) and each robot's type
 # SKID_AFFINITY selected from platforms: heterogeneous=inlier, all Scout=solid
 # T           task time limit passed to the controller, s (default 180)
-# STOP        optional automatic stop at this simulated time, s (default: disabled)
+# STOP        optional automatic stop this many simulated seconds after the start of the run (default: disabled). The run
+#             starts when every robot is in the simulator and the ANYmal stands (/skid_exploration/start_s)
 # DLIM        task distance limit, m (scene profile, else 150)
 # BAG=1       record a diagnostic rosbag of $BAG_ROBOT (default robot2)
 # SKID_RERUN=true  live Rerun visualizer (default false = none; ros1/server/skid_rerun/README.md): server map view
@@ -1135,6 +1136,7 @@ LAUNCH=0
 REG_WATCH=0
 task_run_stop_reason='script exited'
 task_last_sim_time=unknown
+run_start_s=
 cleanup() {
   local result=$?
   trap - EXIT
@@ -1148,8 +1150,8 @@ cleanup() {
     cap="asked $SKID_SIM_RTF_MAX x real time; at the end: ${cap:-no answer from the simulator}; writes $(grep -c 'written' "$RUN/sim_rtf.log" 2>/dev/null || true), lost $(grep -c 'LOST' "$RUN/sim_rtf.log" 2>/dev/null || true), confirmed in force $(grep -c ' in force: ' "$RUN/sim_rtf.log" 2>/dev/null || true)"
     echo "Simulation speed cap: $cap"
   fi
-  printf 'reason=%s\nlast_sim_time_s=%s\nexit_code=%s\nsim_rtf_cap=%s\n' \
-    "$task_run_stop_reason" "$task_last_sim_time" "$result" "$cap" > "$RUN/exit_reason.txt"
+  printf 'reason=%s\nlast_sim_time_s=%s\nexit_code=%s\nsim_rtf_cap=%s\nrun_start_sim_s=%s\n' \
+    "$task_run_stop_reason" "$task_last_sim_time" "$result" "$cap" "${run_start_s:-not started}" > "$RUN/exit_reason.txt"
   python3 "$HERE/runtime_guard.py" stop "$RUN" "$LAUNCH" || true
   [ "$LAUNCH" -gt 0 ] && wait "$LAUNCH" 2>/dev/null
   [ "$REG_WATCH" -gt 0 ] && wait "$REG_WATCH" 2>/dev/null
@@ -1233,6 +1235,7 @@ while sleep 5; do
   # STOP still ends a cooperative run at the requested simulation time.
   s=$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"]))' 2>/dev/null || echo 0)
   task_last_sim_time=$s
+  [ -n "$run_start_s" ] || run_start_s=$(timeout 8 rosparam get /skid_exploration/start_s 2>/dev/null | grep -E '^[0-9.]+$' || true)
   if ! kill -0 "$LAUNCH" 2>/dev/null; then
     wait "$LAUNCH"; result=$?
     # roslaunch may return zero even after a required node (including Gazebo)
@@ -1240,6 +1243,7 @@ while sleep 5; do
     if [ "$result" -eq 0 ] && grep -Eq 'REQUIRED process \[[^]]+\] has died!' "$RUN/launch.log"; then
       result=1
       task_run_stop_reason='required ROS process died (roslaunch returned 0)'
+      grep -q 'did not stand up at the start' "$RUN/launch.log" && task_run_stop_reason='the ANYmal did not stand up at the start'
     else
       task_run_stop_reason="roslaunch exited with code $result"
     fi
@@ -1247,8 +1251,8 @@ while sleep 5; do
     tail -25 "$RUN/launch.log" >&2
     exit "$result"
   fi
-  if [ -n "$task_run_stop" ] && [ "$s" -ge "$task_run_stop" ]; then
-    task_run_stop_reason="automatic STOP=${task_run_stop}s reached at simulation ${s}s"
+  if [ -n "$task_run_stop" ] && [ -n "$run_start_s" ] && [ "$s" -ge $(( task_run_stop + ${run_start_s%.*} )) ]; then
+    task_run_stop_reason="automatic STOP=${task_run_stop}s after the start (simulation ${run_start_s}s) reached at simulation ${s}s"
     echo "$task_run_stop_reason"
     break
   fi

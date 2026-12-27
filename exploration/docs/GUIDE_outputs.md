@@ -25,7 +25,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | File | Content |
 |---|---|
 | `scene_profile_env.txt`, `runtime_env.txt` | every `SKID_*` setting and the ports of the run, as launched |
-| `exit_reason.txt` | why and at which simulated time the run ended |
+| `exit_reason.txt` | why and at which simulated time the run ended, and the simulated time of its start (`run_start_sim_s`: every robot in the simulator, the ANYmal standing). Times in the other files are simulated times, not times since the start |
 | `launch.log` | roslaunch output |
 | `ros_logs/` | every node's log |
 | `registration.log` | registration requests, approvals, rejections and map joins, as they happen |

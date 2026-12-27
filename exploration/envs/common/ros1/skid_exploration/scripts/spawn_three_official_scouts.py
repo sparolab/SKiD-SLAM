@@ -362,9 +362,23 @@ class SequentialScoutSpawner:
         for name in names:
             rospy.set_param("~{}_ready".format(name), False)
         self._wait_for_service_wall("/gazebo/spawn_urdf_model")
+        # No robot enters the simulator before the ANYmal's controller is up. Its first start in a container compiles a
+        # model library; a robot inserted meanwhile lies limp and rolls over on a slope (mine: 7 s at 9 deg).
+        for robot, name in zip(self._robots, names):
+            if robot.get("platform") != "anymal_c" or self._anymal_controller != "tbai":
+                continue
+            ready = "/{}/tbai/library_ready".format(name)
+            if not rospy.get_param(ready, False):
+                rospy.loginfo("[Sequential Spawn] waiting for the walking controller of %s before any robot enters; the "
+                              "first start in a container compiles for about a minute", name)
+            self._wait_until(lambda _remaining: rospy.get_param(ready, False), self._tbai_timeout,
+                             "the walking controller of {} (model library)".format(name))
         for robot in self._robots:
             self._spawn(robot)
 
+        # The start of the run: every robot is in and the ANYmal stands. Odometry, planners and controllers of all robots
+        # wait for it; run_scene.sh counts STOP from it.
+        rospy.set_param("/skid_exploration/start_s", rospy.get_time())
         rospy.set_param("/skid_exploration/spawn_ready", True)
         rospy.loginfo(
             "[Sequential Spawn] all %d Scout(s) and their controllers are ready",
