@@ -21,7 +21,7 @@ KISS-ICP is left out.
 ## Build environment
 
 [`exploration/docker/Dockerfile.jazzy`](../docker/Dockerfile.jazzy) holds the dependencies only (from `ros:jazzy-ros-base`,
-3.7 GB); the repository is mounted and the colcon workspace lies outside it:
+pinned by digest; the apt packages are not pinned, so a later build can differ from the checked one; 3.7 GB); the repository is mounted and the colcon workspace lies outside it:
 
 ```bash
 docker build -f exploration/docker/Dockerfile.jazzy -t skidpp-ros2:dev exploration/docker
@@ -37,7 +37,7 @@ colcon test --base-paths /repo/exploration/ros2 --packages-skip skid_exploration
 
 Checked in that image on 2026-12-28 (one build, 4 cores of a loaded machine):
 
-- the planner tree (19 packages) compiles; the gtests of `gbplanner`, `planner_common` and `adaptive_obb` pass (100 in 9
+- the planner tree (19 packages) compiles; the gtests of `gbplanner`, `planner_common` and `adaptive_obb` pass (100 in 8
   programs, with all nineteen patches on CUTE-Planner `90b2b31`);
 - the ten packages above compile; of their 716 tests 704 pass and 5 skip (recordings that are not in the repository).
   **Missed:** `skid_coop`'s `test_slow_log_launch.py` (one state line 1.2 s after the one before, allowed 0.9 to 1.1 s;

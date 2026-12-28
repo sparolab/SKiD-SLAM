@@ -5,8 +5,8 @@
 # exploration/thirdparty/CUTE-Planner, which ROS 1 uses too (DIR = another checkout of that commit with its
 # ros2/thirdparty submodules):
 #   gbplanner_ros   sparolab/gbplanner_ros 4cd6776, ros2/ + CUTE's ros2/patches/gbplanner_ros.patch
-#                   + patches/after_cute_ros2/*.patch, the ROS 2 versions of patches/after_cute/, in the same order
-#                   (not all of after_cute/ has a ROS 2 version yet: patches/after_cute_ros2/README.md)
+#                   + patches/after_cute_ros2/*.patch, the ROS 2 versions of patches/after_cute/, all of them, in the
+#                   same order (test_planner_ros2_pin.sh compares the order and the commit below)
 #   mav_msgs        ethz-asl/mav_comm abc21fb (branch ros2) + CUTE's patch
 #   height_mapping, height_mapping_core, terrain_travel   CUTE-Planner ros2/src
 # The submodules stay unmodified. --until PATCH stops after that patch (name without .patch), to build one step.

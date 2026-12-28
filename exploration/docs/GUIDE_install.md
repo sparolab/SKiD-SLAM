@@ -136,6 +136,7 @@ bash exploration/scripts/test/test_intra_4dof.sh                  # 4-DoF intra-
 bash exploration/scripts/test/test_intra_own_loops.sh             # a robot's own loops: options, launch parameters, profiles
 bash exploration/scripts/test/test_coop_reassign_clear.sh         # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
 bash exploration/scripts/test/test_gbplanner_patches.sh           # GBPlanner's patches apply in setup.sh's order
+bash exploration/scripts/test/test_planner_ros2_pin.sh            # ROS 2 planner script: the submodule's commit, setup.sh's patch order
 bash exploration/scripts/test/test_run_scene_first_auction.sh     # first auction with the whole team only
 bash exploration/scripts/test/test_check_start_ask_missing.sh     # the start check compares SKID_COOP_ASK_MISSING with the decided value
 python3 exploration/scripts/test/test_paths.py                    # every path that a script, launch file or CMakeLists.txt works out from its own place is there
