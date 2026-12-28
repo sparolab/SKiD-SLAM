@@ -41,6 +41,11 @@ colcon build --base-paths /repo/exploration/ros2 --packages-skip skid_exploratio
 colcon test --base-paths /repo/exploration/ros2 --packages-skip skid_exploration bievr_lio_ros2
 ```
 
+`colcon test` does not run the script test of the planner's setup: `bash exploration/scripts/test/test_planner_ros2_pin.sh`
+(on the host, no ROS needed) compares the pinned commit and the patch order of `setup_planner_ros2.sh` with the
+submodule and with ROS 1's `setup.sh`. It is listed with the other script tests in
+[GUIDE_install](../docs/GUIDE_install.md); no script runs them all.
+
 Checked in that image on 2026-12-28 (one build, 4 cores of a loaded machine):
 
 - the planner tree (19 packages) compiles; the gtests of `gbplanner`, `planner_common` and `adaptive_obb` pass (100 in 8

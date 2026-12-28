@@ -5,7 +5,7 @@
 #         and not the Avia's, and with descriptor_voxel_m 0.5.
 # robot3: the adapter with the same geometry given as parameters, one scan per keyframe, descriptor_voxel_m 0.5.
 # robot4: as robot3 with descriptor_voxel_m 0 (the default).
-# robot5: descriptor_voxel_m -1: the node must refuse to start.
+# robot5: descriptor_voxel_m -1: the node must refuse to start, with exit code 1 and the ROS 1 message.
 # robot3 gets a dense scan; robot4 gets once the same scan and once that scan thinned here to its first point per
 # 0.5 m voxel. SOLiD of robot3 must be robot4's of the thinned scan, number for number, and differ from robot4's of
 # the full scan; the cached scan (point_count) stays the full one.
@@ -202,8 +202,10 @@ class TestSharedSolidValues(unittest.TestCase):
 @launch_testing.post_shutdown_test()
 class TestSharedSolidShutdown(unittest.TestCase):
 
-    def test_exit_codes(self, proc_info, refused):
-        self.assertNotIn(proc_info[refused].returncode, (0, -2, -15), 'descriptor_voxel_m -1 was not refused')
+    def test_exit_codes(self, proc_info, proc_output, refused):
+        # the refusal itself: the node's own exit code and words, not any crash
+        self.assertEqual(proc_info[refused].returncode, 1, 'descriptor_voxel_m -1 was not refused by the node')
+        launch_testing.asserts.assertInStderr(proc_output, 'descriptor_voxel_m must be >= 0', refused)
         for info in proc_info:
             if info.action is not refused:
                 self.assertIn(info.returncode, (0, -2, -15), info.process_name)
