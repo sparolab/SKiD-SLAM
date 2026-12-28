@@ -4,14 +4,14 @@
 #   docker build -f exploration/docker/Dockerfile.jazzy -t skidpp-ros2:dev exploration/docker
 #
 # What compiles and tests in it, with the repository mounted read-only and a colcon workspace outside it:
-#   - the planner: exploration/scripts/setup_planner_ros2.sh <workspace>, then
+#   - the planner: exploration/scripts/setup/setup_planner_ros2.sh <workspace>, then
 #       colcon build --packages-up-to gbplanner pci_general height_mapping terrain_travel \
 #         --cmake-args -DCMAKE_BUILD_TYPE=Release
 #   - exploration/ros2: skid_msgs, skid_rf_sim, skid_aerial_navigation, skid_hardware, skid_energy, skid_link_relay,
 #     skid_keyframe, skid_rendezvous, skid_coop, skid_rerun (colcon build --base-paths <repository>/exploration/ros2
 #     --packages-up-to ..., colcon test). skid_keyframe needs the submodules thirdparty/SOLiD and thirdparty/InLiER.
 #   - skid_exploration's tests that need no odometry backend (pytest)
-# Not in it: Livox-SDK2 and the odometry backends themselves (exploration/scripts/setup_odometry_ros2.sh names what
+# Not in it: Livox-SDK2 and the odometry backends themselves (exploration/scripts/setup/setup_odometry_ros2.sh names what
 # they need beyond this image), KISS-IMU's Python packages (kiss_pydeps312.txt), the Rerun SDK, rviz2, GTSAM and the
 # mapping package of ros2/ (docker/Dockerfile.humble), a simulator.
 #

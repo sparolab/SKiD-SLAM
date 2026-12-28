@@ -43,7 +43,7 @@ from std_msgs.msg import UInt8MultiArray
 
 from skid_coop import coop_parts as P
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'common', 'ros1',
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ros1',
                                                 'skid_coop', 'test')))
 from linksim import cells, terrain  # noqa: E402  (the ROS 1 tests' makers of map cells and terrain bytes)
 

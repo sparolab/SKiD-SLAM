@@ -77,7 +77,7 @@ def coop_params(robot, index, mates, platform, log_dir, config_dir):
 
 def fence_params(fence_file, fence_spawn, index=''):
     """SKID_COOP_REGION_FENCE=on: the scene's outline for the region agreement. In ROS 1 the scene's launch file loads
-    fence_area (a list of points: envs/gazebo/campus/ros1/config/scene_fence.yaml, envs/hercules/ros1/config/
+    fence_area (a list of points: envs/gazebo/ros1/config/scene_fence.yaml, envs/hercules/ros1/config/
     fence_<map>.yaml) and the robot's start pose into coop_node whenever the variable is on. ROS 2 has no scene launch
     file yet, so this one takes the same file as fence_file and the pose as fence_spawn "x y yaw"; without fence_spawn
     the pose is SKID_R<index>_X, _Y, _YAW, which is where the ROS 1 launch file of town and city takes it from.
@@ -87,7 +87,7 @@ def fence_params(fence_file, fence_spawn, index=''):
         return {}
     if not fence_file:
         raise RuntimeError('coop_node.launch.py: SKID_COOP_REGION_FENCE=on needs fence_file:=<the scene\'s file with '
-                           'fence_area> (campus: envs/gazebo/campus/ros1/config/scene_fence.yaml, city: '
+                           'fence_area> (campus: envs/gazebo/ros1/config/scene_fence.yaml, city: '
                            'envs/hercules/ros1/config/fence_city.yaml)')
     import yaml
     with open(fence_file) as f:
@@ -134,7 +134,7 @@ def _node(context):
     platform = lc('platform') or _env('SKID_R%s_PLATFORM' % index, 'scout')
     # not share/skid_hardware/config/coop: the coop files name the walking controller's launch file and the ART patch by
     # paths relative to themselves, and only this copy has them at those places (skid_hardware's CMakeLists.txt)
-    config_dir = os.path.join(get_package_share_directory('skid_hardware'), 'exploration', 'envs', 'common', 'ros1',
+    config_dir = os.path.join(get_package_share_directory('skid_hardware'), 'exploration', 'ros1',
                               'skid_hardware', 'config', 'coop')
     params = coop_params(robot, index, lc('mates'), platform, lc('log_dir'), config_dir)
     params['use_sim_time'] = lc('use_sim_time') == 'true'

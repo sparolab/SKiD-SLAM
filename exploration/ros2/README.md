@@ -26,7 +26,7 @@ pinned by digest; the apt packages are not pinned, so a later build can differ f
 ```bash
 docker build -f exploration/docker/Dockerfile.jazzy -t skidpp-ros2:dev exploration/docker
 git submodule update --init thirdparty/SOLiD thirdparty/InLiER        # skid_keyframe builds against them
-exploration/scripts/setup_planner_ros2.sh <workspace>                 # the planner's sources, on the host
+exploration/scripts/setup/setup_planner_ros2.sh <workspace>           # the planner's sources, on the host
 docker run --rm -it -v "$PWD":/repo:ro -v <workspace>:/ws skidpp-ros2:dev
 # inside, after `source /opt/ros/jazzy/setup.bash`, in /ws:
 colcon build --packages-up-to gbplanner pci_general height_mapping terrain_travel --cmake-args -DCMAKE_BUILD_TYPE=Release
@@ -69,7 +69,7 @@ packages):
   changes of 2026-12-28. Whether they pass on a quiet machine is not shown; the tests are left as they are.
 
 Not in the image: the odometry backends and Livox-SDK2 (so `skid_exploration` and `bievr_lio_ros2` are not built in it;
-[`setup_odometry_ros2.sh`](../scripts/setup_odometry_ros2.sh) names what they need), KISS-IMU's Python packages, the Rerun
+[`setup_odometry_ros2.sh`](../scripts/setup/setup_odometry_ros2.sh) names what they need), KISS-IMU's Python packages, the Rerun
 SDK, and what the mapping package of `ros2/` needs (GTSAM, rviz2).
 
 QoS of every topic: [QOS.md](QOS.md).

@@ -75,7 +75,7 @@ class CoopLaunchFileTest(unittest.TestCase):
 
 class RegionFenceThroughTheLaunchFile(unittest.TestCase):
     """SKID_COOP_REGION_FENCE=on with `ros2 launch`, as a profile of campus or city gives it."""
-    FENCE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'gazebo', 'campus', 'ros1',
+    FENCE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'gazebo', 'ros1',
                                          'config', 'scene_fence.yaml'))
 
     def launch(self, robot, log_dir, extra_env, *arguments):

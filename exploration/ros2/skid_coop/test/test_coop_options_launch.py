@@ -34,8 +34,8 @@ from std_msgs.msg import Bool
 
 LOG_DIR = tempfile.mkdtemp(prefix='skid_coop_options_')
 REPO_EXPLORATION = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
-CONFIG = os.path.join(REPO_EXPLORATION, 'envs', 'common', 'ros1', 'skid_hardware', 'config', 'coop')
-SCENE_FENCE = os.path.join(REPO_EXPLORATION, 'envs', 'gazebo', 'campus', 'ros1', 'config', 'scene_fence.yaml')
+CONFIG = os.path.join(REPO_EXPLORATION, 'ros1', 'skid_hardware', 'config', 'coop')
+SCENE_FENCE = os.path.join(REPO_EXPLORATION, 'envs', 'gazebo', 'ros1', 'config', 'scene_fence.yaml')
 # four points with no symmetry: a wrong sign, a swapped x and y or a wrong rotation gives other numbers
 SQUARE = [-50.0, -40.0, 60.0, -30.0, 70.0, 80.0, -20.0, 90.0]
 REFUSAL = 'fence_area needs at least three points and the start pose'

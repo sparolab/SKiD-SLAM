@@ -24,7 +24,7 @@ def test_installed_coop_tree_has_what_the_coop_files_name():
     path is there, at that path, with the repository's contents."""
     import re
     repo, tree = os.environ['SKID_HARDWARE_REPO_EXPLORATION'], os.environ['SKID_HARDWARE_INSTALLED_TREE']
-    sub = os.path.join('envs', 'common', 'ros1', 'skid_hardware', 'config')
+    sub = os.path.join('ros1', 'skid_hardware', 'config')
     files = _files(os.path.join(repo, sub))
     assert _files(os.path.join(tree, sub)) == files
     for name in files:

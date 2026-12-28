@@ -13,8 +13,8 @@ file loads the file with `yaml.safe_load` and passes the values it needs as node
 `config/coop/<platform>.yaml` names files outside `config/` by paths relative to itself: `skid_exploration`'s
 `robot.launch` (the walking controller's slope defaults) and `patches/art_planner.patch`. SKiD core's coop library
 reads them when `coop_node` starts, for every platform. So the package installs `config/` a second time, under
-`share/skid_hardware/exploration/envs/common/ros1/skid_hardware/config`, with those two files at the places the
-paths lead to (`share/skid_hardware/exploration/envs/common/ros1/skid_exploration/launch/include/robot.launch`,
+`share/skid_hardware/exploration/ros1/skid_hardware/config`, with those two files at the places the
+paths lead to (`share/skid_hardware/exploration/ros1/skid_exploration/launch/include/robot.launch`,
 `share/skid_hardware/exploration/patches/art_planner.patch`). `skid_coop`'s `coop_node.launch.py` gives `coop_node`
 `config/coop` of this second tree; with `share/skid_hardware/config/coop` the node ends with `coop: cannot open ...`.
 
