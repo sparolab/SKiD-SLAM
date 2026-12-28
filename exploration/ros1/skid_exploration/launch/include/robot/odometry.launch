@@ -1,0 +1,115 @@
+<launch>
+  <!--
+    A part of robot.launch: the odometry: the gate on the LiDAR and IMU streams, the ground-truth bridges or the estimating backend
+    (lio_backend.launch), and the gravity adapter.
+    robot.launch includes it at the place these lines had there, inside the group of the robot's namespace, with all its arguments
+    (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
+  -->
+  <arg name="robot"/>
+  <arg name="log_dir"/>
+  <arg name="platform"/>
+  <arg name="aerial_mode"/>
+  <arg name="effective_lidar_type"/>
+  <arg name="sensor_offset_x"/>
+  <arg name="model_sensor_z"/>
+  <arg name="lio_backend"/>
+  <arg name="lio_sensor"/>
+  <arg name="lio_relevel"/>
+  <arg name="lio_relevel_tau_s"/>
+  <arg name="aerial_gt_odometry"/>
+
+  <!-- ================= Odometry ================= -->
+  <!-- Opens the LiDAR and IMU streams only after spawn readiness, 3 s of
+       settling and 1 s of measured stationarity. -->
+  <node pkg="skid_exploration" type="fastlio_cloud_filter" name="fastlio_cloud_filter" output="screen" required="true">
+    <param name="input_topic" value="/$(arg robot)/velodyne_points"/>
+    <param name="output_topic" value="/$(arg robot)/fastlio/points"/>
+    <param name="input_imu_topic" value="/$(arg robot)/imu/data"/>
+    <param name="output_imu_topic" value="/$(arg robot)/fastlio/imu"/>
+    <param name="spawn_ready_param" value="/sequential_scout_spawner/$(arg robot)_ready"/>
+    <param name="minimum_spawn_settle_duration_s" value="3.0"/>
+    <param name="initial_stationary_duration_s" value="1.0"/>
+    <param name="initial_acceleration_tolerance_mps2" value="0.5"/>
+    <param name="initial_angular_speed_max_radps" value="0.05"/>
+    <param name="startup_min_specific_force_mps2" value="1.0"/>
+    <param name="maximum_initial_imu_gap_s" value="0.05"/>
+    <param name="maximum_source_age_s" value="0.5"/>
+    <!-- The forward Avia is above the body; keep close wall returns.
+         A 0.8 m sphere erased its entire scan when facing a Tunnel wall.
+         Full-field sensors retain their body mask; Go1 retains its trunk mask. -->
+    <param name="self_filter_radius_m" value="$(eval (0.1 if arg('effective_lidar_type') == 'avia' else 0.8) if arg('platform') == 'anymal_c' else (0.1 if arg('platform') == 'husky' and arg('effective_lidar_type') == 'avia' else (0.6 if arg('platform') == 'go1' else (0.8 if arg('effective_lidar_type') == 'mid360' else 0.0))))"/>
+    <param name="mount_roll_rad" value="$(eval 3.141592653589793 if arg('effective_lidar_type') == 'mid360' else 0.0)"/>
+    <param name="require_beam_status" value="$(arg aerial_mode)"/>
+    <param name="output_frame" value="$(arg robot)/velodyne"/>
+  </node>
+  <!-- Odometry nodes keep the historical "fastlio" namespace and topic names. -->
+  <group ns="fastlio">
+    <node if="$(eval not arg('aerial_mode') and arg('lio_backend') == 'gt')" pkg="skid_exploration" type="gt_odom_bridge.py" name="gt_odom_bridge" output="screen" required="true">
+      <param name="model_name" value="$(arg robot)"/>
+      <param name="lidar_x_offset" value="$(arg sensor_offset_x)"/>
+      <param name="lidar_y_offset" value="0.0"/>
+      <param name="lidar_z_offset" value="$(arg model_sensor_z)"/>
+      <param name="cloud_topic" value="/$(arg robot)/fastlio/points"/>
+      <param name="odometry_topic" value="/$(arg robot)/fastlio/odometry"/>
+      <param name="gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
+    </node>
+    <!-- Aerial GT pose is source-stamped by Gazebo and interpolated to the
+         original scan time. Terrain still comes only from measured rays. -->
+    <node if="$(arg aerial_gt_odometry)" pkg="skid_exploration" type="aerial_gt_odom_bridge" name="aerial_gt_odom_bridge" output="screen" required="true">
+      <param name="robot" value="$(arg robot)"/>
+      <param name="lidar_x_offset" value="$(arg sensor_offset_x)"/>
+      <param name="lidar_y_offset" value="0.0"/>
+      <param name="lidar_z_offset" value="$(arg model_sensor_z)"/>
+      <param name="cloud_topic" value="/$(arg robot)/fastlio/points"/>
+      <param name="gt_odometry_topic" value="/$(arg robot)/aerial/ground_truth/body_odometry"/>
+      <param name="odometry_topic" value="/$(arg robot)/fastlio/odometry"/>
+      <param name="gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
+    </node>
+    <node unless="$(arg aerial_mode)" pkg="skid_exploration" type="plio_dense_cloud.py" name="plio_dense_cloud" output="screen" required="true">
+      <param name="cloud_topic" value="/$(arg robot)/fastlio/points"/>
+      <param name="odometry_topic" value="/$(arg robot)/fastlio/odometry"/>
+      <param name="output_topic" value="/$(arg robot)/fastlio/cloud_registered"/>
+    </node>
+    <node if="$(arg aerial_mode)" pkg="skid_exploration" type="aerial_sensor_bridge" name="aerial_sensor_bridge" output="screen" required="true">
+      <param name="robot" value="$(arg robot)"/>
+      <param name="cloud_topic" value="/$(arg robot)/fastlio/points"/>
+      <param name="odometry_topic" value="/$(arg robot)/fastlio/odometry"/>
+      <param name="imu_topic" value="/$(arg robot)/fastlio/imu"/>
+      <param name="gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
+      <param name="publish_imu_gravity" value="false"/>
+      <param name="output_cloud_topic" value="/$(arg robot)/fastlio/cloud_registered"/>
+    </node>
+  </group>
+  <include unless="$(eval arg('lio_backend') == 'gt')" file="$(find skid_exploration)/launch/include/lio_backend.launch">
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="backend" value="$(arg lio_backend)"/>
+    <arg name="sensor" value="$(arg lio_sensor)"/>
+    <arg name="relevel" value="$(arg lio_relevel)"/>
+    <arg name="relevel_tau_s" value="$(arg lio_relevel_tau_s)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+  </include>
+  <!-- Fixed basis from the odometry origin's gravity vector (GT bridges: GT; LIO backends: gated still IMU). -->
+  <node pkg="skid_exploration" type="fastlio_gravity_adapter" name="fastlio_gravity_adapter" output="screen" required="true">
+    <param name="robot_id" value="$(arg robot)"/>
+    <param name="input_odometry_is_gt" value="$(eval arg('lio_backend') == 'gt')"/>
+    <param name="input_gravity_is_gt" value="$(eval arg('lio_backend') == 'gt')"/>
+    <param name="input_odometry_topic" value="/$(arg robot)/fastlio/odometry"/>
+    <param name="input_cloud_topic" value="/$(arg robot)/fastlio/cloud_registered"/>
+    <param name="input_gravity_topic" value="/$(arg robot)/fastlio/gravity"/>
+    <param name="output_odometry_topic" value="/$(arg robot)/fastlio/gravity_aligned/odometry"/>
+    <param name="output_cloud_topic" value="/$(arg robot)/fastlio/gravity_aligned/cloud_registered"/>
+    <param name="expected_source_frame" value="camera_init"/>
+    <param name="expected_child_frame" value="body"/>
+    <param name="output_frame" value="$(arg robot)/fastlio_gravity_aligned"/>
+    <param name="maximum_source_age_s" value="0.5"/>
+    <param name="maximum_receipt_age_s" value="0.5"/>
+    <!-- SKID_GRAVITY_LATCH_FIX=on|off (default off = the behaviour before: 1 us clock tolerance, FAILED for ever):
+         on = a source stamp up to 0.05 s (half the 10 Hz sensor period) ahead of /clock or of a receipt counts as
+         equal, and a future_source_or_receipt latch clears after 10 consecutive consistent triples (one
+         sensor-second). Other failures still latch. Every latch / reset is a ROS_ERROR; status changes go to
+         <log_dir>/<robot>_gravity_adapter_status.jsonl either way. -->
+    <param name="future_tolerance_s" value="$(eval 0.05 if optenv('SKID_GRAVITY_LATCH_FIX', 'off') == 'on' else 1e-6)"/>
+    <param name="future_reset_triples" value="$(eval 10 if optenv('SKID_GRAVITY_LATCH_FIX', 'off') == 'on' else 0)"/>
+    <param name="status_log" value="$(arg log_dir)/$(arg robot)_gravity_adapter_status.jsonl"/>
+  </node>
+</launch>

@@ -13,10 +13,12 @@ from roslaunch.substitution_args import resolve_args
 sys.dont_write_bytecode = True
 LAUNCH = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'launch', 'include', 'robot.launch')
 ROOT = ET.parse(LAUNCH).getroot()
+# the drone's flight layer is in the part of robot.launch that is included for the aerial mode
+AERIAL = ET.parse(os.path.join(os.path.dirname(LAUNCH), 'robot', 'aerial.launch')).getroot()
 
 
 def _flight_mode_value():
-    for include in ROOT.iter('include'):
+    for include in AERIAL.iter('include'):
         if 'navigation.launch' in include.get('file', '') and 'skid_aerial_navigation' in include.get('file', ''):
             for arg in include.iter('arg'):
                 if arg.get('name') == 'flight_mode':

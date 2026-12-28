@@ -1,7 +1,8 @@
 """robot.launch: each robot's TF tree is ONE connected tree <robot>/map -> ... -> its sensor frames (run12_plan item 18).
 
 The tree is built offline, as the running nodes would build it: the URDF from the platform's own robot_description
-command (xacro, resolved with roslaunch's substitution code from robot.launch / its platform include),
+command (xacro, resolved with roslaunch's substitution code from robot.launch, its parts in include/robot/ and the
+platform include),
 robot_state_publisher's naming (tf_prefix <robot>; a link named "/x" keeps the name x), plus world_offset_adapter's
 one dynamic edge <robot>/map -> base_frame. Checked per platform:
   * no frame has two parents (tf2 keeps only the last parent a frame got, so a second parent cuts the tree);
@@ -32,6 +33,7 @@ resolve_args = substitution_args.resolve_args
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 LAUNCH = os.path.join(HERE, '..', '..', 'launch', 'include', 'robot.launch')
+PARTS = '$(find skid_exploration)/launch/include/robot/'   # robot.launch's own parts, read from this checkout
 SENSOR_PREFIXES = ('velodyne', 'mid360', 'imu', 'lio_imu', 'livox')
 TOL = 1e-3
 
@@ -98,6 +100,10 @@ def _walk(element, args, found):
                     found.setdefault('adapter', {})[param.get('name')] = _resolve(param.get('value'), args)
         elif child.tag == 'group':
             _walk(child, args, found)
+        elif child.tag == 'include' and child.get('file', '').startswith(PARTS):
+            # included with pass_all_args: the part sees every argument of robot.launch
+            assert child.get('pass_all_args') == 'true'
+            _walk_file(os.path.join(os.path.dirname(LAUNCH), 'robot', child.get('file')[len(PARTS):]), dict(args), found)
         elif child.tag == 'include' and ('skid_hardware' in child.get('file', '')):
             path = _resolve(child.get('file'), args)
             inner = {a.get('name'): _resolve(a.get('value'), args) for a in child.iter('arg')}
