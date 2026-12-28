@@ -51,7 +51,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=
 
 None of the mapping parameters (`config/params/*.yaml`, `/use_sim_time`, the save switches) are loaded in this mode.
 [`scripts/run_mode.py`](../scripts/run_mode.py) checks the installation and that the ROS master is fresh (only this
-`roslaunch`'s own parameters and `/rosout`), then runs `exploration/scripts/run_run13.sh` on this `roslaunch`'s master:
+`roslaunch`'s own parameters and `/rosout`), then runs `exploration/scripts/run/run_profile.sh` on this `roslaunch`'s master:
 `rostopic`, RViz or Rerun started beside it see the run. A profile's `NAME?=VALUE` settings can be overridden from
 the environment (`SKID_RERUN=false roslaunch ...`); the others are fixed by the profile.
 

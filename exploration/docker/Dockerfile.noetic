@@ -307,7 +307,7 @@ RUN install -d -o "${USERNAME}" -g "${USERNAME}" /skidpp_outputs /opt/skid-slam 
     && ln -s /opt/skid_env/skid-build-ws /usr/local/bin/skid-build-ws \
     && ln -s /opt/aede_mesh /aede_mesh && ln -s /opt/kiss /kiss && ln -s /opt/kiss_pydeps38 /opt/kiss/.pydeps38
 USER ${USERNAME}
-# Where the run scripts look (exploration/scripts/run_run13.sh, run_scene.sh; a variable that is set wins over
+# Where the run scripts look (exploration/scripts/run/run_profile.sh, run_scene.sh; a variable that is set wins over
 # the run profile).
 ENV SKIDPP_WS=/skidpp_ws SKID_WS=/skidpp_ws SKID_OUTPUTS=/skidpp_outputs \
     SKIDPP_TBAI_ENV=/opt/tbai SKID_TBAI_ENV=/opt/tbai \

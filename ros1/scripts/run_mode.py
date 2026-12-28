@@ -3,7 +3,7 @@
 
   run_mode.py invalid <mode>      print one line naming the valid modes, exit 2
   run_mode.py exploration ...     SKiD-SLAM++ exploration on the caller's ROS master: checks, then
-                                  exploration/scripts/run_run13.sh -> run_scene.sh in its own session; SIGINT /
+                                  exploration/scripts/run/run_profile.sh -> run_scene.sh in its own session; SIGINT /
                                   SIGTERM / SIGHUP are forwarded to it and its cleanup is awaited.
 
 Standard library only (no rospy, no exploration package): a mapping-only build of skid_slam needs nothing else.
@@ -72,7 +72,7 @@ def exploration_dir(given):
     """exploration/ of the repository this file belongs to (the package is ros1/, linked into the workspace)."""
     path = given or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
                                  'exploration')
-    if not os.path.isfile(os.path.join(path, 'scripts', 'run_run13.sh')):
+    if not os.path.isfile(os.path.join(path, 'scripts', 'run', 'run_profile.sh')):
         fail('mode:=exploration: no exploration stack at %s (branch without exploration/, or an installed copy of '
              'skid_slam). Use the SKiD-SLAM repository on its exploration branch, or pass '
              'exploration_dir:=<repository>/exploration' % path)
@@ -196,7 +196,7 @@ def exploration(args):
     else:
         stop = args.stop or values.get('SKID_STOP_S') or '1000'
         args.seed = args.seed or values.get('SKID_SEED', '')
-        command = ['bash', os.path.join(root, 'scripts', 'run_run13.sh'), args.config, stop, args.seed, args.config]
+        command = ['bash', os.path.join(root, 'scripts', 'run', 'run_profile.sh'), args.config, stop, args.seed, args.config]
     note('exploration: profile %s, stop %s s, seed %s, rerun %s, outputs %s, ROS master port %d (shared with this '
          'roslaunch)' % (args.config, stop, args.seed or ("of the running simulator" if values.get('SKID_SIMULATOR') == 'hercules' else 'default'), env.get('SKID_RERUN', 'profile default'),
                          env.get('SKID_OUTPUTS', '/skidpp_outputs'), port))
@@ -208,7 +208,7 @@ def exploration(args):
 
     def forward(signum, _frame):
         # Once is enough: run_scene.sh ignores further signals while it cleans up. Only run_scene.sh itself is
-        # signalled (run_run13.sh exec's it, so it is this child): its trap runs when its current `sleep 5` ends,
+        # signalled (run_profile.sh exec's it, so it is this child): its trap runs when its current `sleep 5` ends,
         # and its cleanup stops the run's processes. Its process group is left alone: the group also holds the
         # shared headless X server (Xvfb :98), which other runs in the same container may be using.
         if forwarded:
@@ -229,7 +229,7 @@ def exploration(args):
     note('exploration run ended (exit code %d)' % code)
     if code not in (0, 129, 130, 143):
         last_word('%s: the exploration run did not finish (exit code %d): the reason is the last line above that '
-                  'starts with "run13:" or comes from run_scene.sh' % (TAG, code))
+                  'starts with "run_profile:" or comes from run_scene.sh' % (TAG, code))
     return code
 
 

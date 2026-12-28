@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What a run needs of this machine, checked before anything starts (run_run13.sh, with the profile's settings in the environment).
+# What a run needs of this machine, checked before anything starts (run_profile.sh, with the profile's settings in the environment).
 # Every missing thing gets one line: what, and what gets it. Exit 2 when the run cannot start. Steps: docs/GUIDE_run_all.md
 #   SKID_MIN_DISK_GB (default 5) free where the results go; SKID_MIN_MEMORY_GB (default 24) available memory: too little is only a warning
 set -uo pipefail

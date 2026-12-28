@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
-# Run the Run13-compatible Campus configuration inside ROS 1 Noetic.
-#   run_run13.sh [name] [stop] [seed] [profile]
-# The optional seed is a reproducibility knob, not part of the compatibility
-# contract. With no seed argument (or an empty one), run_scene.sh keeps its own default.
+# Start a run of a Gazebo scene from its run profile, inside the ROS 1 Noetic image.
+#   run_profile.sh [name] [stop] [seed] [profile]
+# Without a seed (or with an empty one) run_scene.sh keeps its own default.
 # The settings come from the run profile exploration/configs/<profile>.env
 # (default campus; a path to such a file also works). This script adds only what
 # belongs to the machine and the command: paths, dependency checks, stop, seed.
 set -euo pipefail
 
-name=${1:-run13}
+name=${1:-run}
 stop=${2:-1000}
 seed=${3:-}
 profile=${4:-campus}
-[[ "$profile" != campus_flow ]] || { echo "run13: campus_flow is now called campus" >&2; profile=campus; }
+[[ "$profile" != campus_flow ]] || { echo "run_profile: campus_flow is now called campus" >&2; profile=campus; }
 
-exploration=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+exploration=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 repo=$(dirname "$exploration")
 
 kiss_root=${KISS_IMU_ROOT:-$repo/thirdparty/KISS-IMU}
@@ -24,8 +23,8 @@ ws=${SKID_WS:-/skidpp_ws}
 outputs=${SKID_OUTPUTS:-/skidpp_outputs}
 
 # One line: what is missing, then how to get it.
-die() { echo "run13: $*" >&2; exit 2; }
-# shellcheck source=run/load_profile.sh
+die() { echo "run_profile: $*" >&2; exit 2; }
+# shellcheck source=load_profile.sh
 source "$exploration/scripts/run/load_profile.sh"
 profile_file=$profile
 [[ -f "$profile_file" ]] || profile_file="$exploration/configs/$profile.env"
@@ -68,6 +67,6 @@ if [[ -n "$seed" ]]; then
   export SKID_GAZEBO_SEED="$seed"
 fi
 
-echo "run13=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss seed=${seed:-run_scene-default} stop=$stop"
+echo "run=$name source=$(git -C "$repo" rev-parse HEAD) kiss=$want_kiss seed=${seed:-run_scene-default} stop=$stop"
 cd "$exploration"
 exec bash scripts/run_scene.sh

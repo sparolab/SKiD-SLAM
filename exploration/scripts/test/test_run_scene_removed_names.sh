@@ -2,10 +2,10 @@
 # Runs run_scene.sh's removed-names block alone (no ROS, no ports): the backend value fastlio_hf is refused with
 # "removed 2026-12-22 (Holistic Fusion); use fastlio", a SKID_HF_* variable that is still set is named in a warning,
 # everything else passes without output. Also load_scene_profile.py (a profile or the environment naming fastlio_hf)
-# and run_run13.sh's default for robot2.
+# and run_profile.sh's default for robot2.
 H=$(cd "$(dirname "$0")/.." && pwd)
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
-bash -n "$H/run_run13.sh" || { echo "FAIL: run_run13.sh syntax"; exit 1; }
+bash -n "$H/run/run_profile.sh" || { echo "FAIL: run_profile.sh syntax"; exit 1; }
 BLOCK=$(sed -n '/^# >>> removed names/,/^# <<< removed names/p' "$H/run_scene.sh")
 [ -n "$BLOCK" ] || { echo "FAIL: block not found"; exit 1; }
 fail=0
@@ -35,9 +35,9 @@ left=$(grep -rn 'coop_initial_meeting' "$H/../envs" "$H/../ros1" --include='*.la
 # no SKID_HF_* name and no fastlio_hf is left anywhere else in the two scripts
 left=$(sed '/^# >>> removed names/,/^# <<< removed names/d' "$H/run_scene.sh" | grep -n 'SKID_HF_[A-Z]\|fastlio_hf' | grep -v '^[0-9]*:#')
 [ -z "$left" ] || { echo "FAIL: run_scene.sh still uses: $left"; fail=1; }
-left=$(grep -n 'SKID_HF_[A-Z]\|=fastlio_hf\|:-fastlio_hf' "$H/run_run13.sh" | grep -v '^[0-9]*:#')
-[ -z "$left" ] || { echo "FAIL: run_run13.sh still uses: $left"; fail=1; }
-# run_run13.sh takes its settings from the run profile: robot2's default is there
+left=$(grep -n 'SKID_HF_[A-Z]\|=fastlio_hf\|:-fastlio_hf' "$H/run/run_profile.sh" | grep -v '^[0-9]*:#')
+[ -z "$left" ] || { echo "FAIL: run_profile.sh still uses: $left"; fail=1; }
+# run_profile.sh takes its settings from the run profile: robot2's default is there
 grep -qx 'SKID_R2_LIO_BACKEND?=bievr' "$H/../configs/flow.env" && echo "ok: flow.env robot2 default bievr" ||
   { echo "FAIL: configs/flow.env robot2 default is not bievr"; fail=1; }
 left=$(grep -n 'SKID_HF_[A-Z]\|fastlio_hf' "$H/../configs/"*.env | grep -v ':#')
