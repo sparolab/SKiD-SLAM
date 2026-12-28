@@ -470,12 +470,31 @@
 #                            has as free, such as a teammate standing on ground seen many times, is closed for ART,
 #                            and the robot stops when it stands in the next metre of its path
 #                            (default off = as before)
+# SKID_ART_LOOK_FIRST=on|off  ART adapter, robots whose LiDAR looks forward only (Livox Avia): after ART has a path the robot
+#                            stands and turns its body until the LiDAR has looked along it, and walks only as far as it has
+#                            looked; a path it cannot look at is given up; needs SKID_ART_LIVE_OBSTACLES=on (default off = as before)
+# SKID_SCOUT_BODY_CHECK_M=<m>  (default empty = off) Scout, local planner: a path is taken only when the body itself, a rectangle,
+#                            turned in place to the path and moved along its first metre, stays this far (0 to 0.3) from everything the
+#                            live scan shows. The path library knows only a circle: its corner touched a robot standing in a 2.4 m gallery
+# SKID_SCOUT_BODY_ROOM_M=<m>  (default empty = off; needs SKID_SCOUT_BODY_CHECK_M, larger than it, at most 1) a path that leaves less
+#                            room than this counts less, down to a fifth; below half of it the Scout drives more slowly (40 % at least)
+# SKID_SCOUT_MATE_AHEAD_S=<s>  (default empty = off; at most 10) Scout, local planner, after the join: a path is not taken when it would
+#                            meet a walking teammate within this time. The two options above know only where a teammate is now: a Scout
+#                            driving at 0.5 m/s touched one that walked across its way
 # SKID_MASK_TEAMMATES_HEIGHT=on|off  (default off) with SKID_MASK_TEAMMATES: the teammates' bodies are also cut out of the scan
 #   that CUTE's height map gets (it reads the raw scan), down to their feet. From the join on only, as SKID_MASK_TEAMMATES.
 # SKID_ROUTE_RECHECK=on|off  (default off) GBPlanner 3 / CUTE, all robots: when a goal makes no progress, the edges of its
 #   route are checked on the map of now; blocked ones are left out and the route is planned anew. With no way left the
 #   region is given back at once ("no_route"). Edges and region come back when the map shows the way free
 #   (patches/after_cute/route_recheck.patch).
+# SKID_GB_EDGE_ENDS_ON_MAP=on|off  (default off) GBPlanner 3 / CUTE, ground robots: the slope check takes the two ends of an edge at
+#   the height of the map. Off: at the height they were stored with, for the robot's own track that of its sensor, which counted as a
+#   slope of 90 deg; the track then has no edge to the ways beside it and routes make long detours
+#   (patches/after_cute/edge_ends_on_map.patch).
+# SKID_LOCAL_NAV_FOLLOW_PATH=off|on|<robots>  (default off; comma list, e.g. robot1) GBPlanner 3 / CUTE, on the way along a global
+#   path: when the robot's own place is the nearest one of the local graph to the target ahead, the robot goes along the global path
+#   itself until that goal ends. Off: it stands until the goal is given up. CUTE hardly samples places the robot has been to, so on
+#   the way back through a narrow lane the local graph may have no place at all (patches/after_cute/local_nav_follow_path.patch).
 # SKID_COOP_NO_MOTION_GIVEBACK=on|off  (default off) coop steer: on the way to its region, a robot that has not got 1 m away
 #   from one place for 60 s gives the region back ("no_motion", its zone avoided). no_progress asks the same of the planned
 #   way, which a new plan can shorten while the robot stands still.
@@ -1180,6 +1199,24 @@ case "${SKID_ART_LIVE_OBSTACLES:=off}" in
   on|off) export SKID_ART_LIVE_OBSTACLES ;;
   *) echo 'SKID_ART_LIVE_OBSTACLES must be on or off.' >&2; exit 2 ;;
 esac
+case "${SKID_ART_LOOK_FIRST:=off}" in
+  on|off) export SKID_ART_LOOK_FIRST ;;
+  *) echo 'SKID_ART_LOOK_FIRST must be on or off.' >&2; exit 2 ;;
+esac
+[[ "$SKID_ART_LOOK_FIRST" == off || "$SKID_ART_LIVE_OBSTACLES" == on ]] || {
+  echo 'SKID_ART_LOOK_FIRST=on needs SKID_ART_LIVE_OBSTACLES=on (the look passes over what is lower than 0.4 m).' >&2; exit 2; }
+[[ -z "${SKID_SCOUT_BODY_CHECK_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_CHECK_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
+    awk -v r="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r <= 0.3) }'; } || {
+  echo 'SKID_SCOUT_BODY_CHECK_M must be 0 to 0.3 (m), or empty (off).' >&2; exit 2; }
+export SKID_SCOUT_BODY_CHECK_M
+[[ -z "${SKID_SCOUT_BODY_ROOM_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_ROOM_M" =~ ^[0-9]+(\.[0-9]+)?$ && -n "$SKID_SCOUT_BODY_CHECK_M" ]] &&
+    awk -v r="$SKID_SCOUT_BODY_ROOM_M" -v m="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r > m && r <= 1) }'; } || {
+  echo 'SKID_SCOUT_BODY_ROOM_M must be larger than SKID_SCOUT_BODY_CHECK_M (which it needs) and at most 1 (m), or empty (off).' >&2; exit 2; }
+export SKID_SCOUT_BODY_ROOM_M
+[[ -z "${SKID_SCOUT_MATE_AHEAD_S:=}" ]] || { [[ "$SKID_SCOUT_MATE_AHEAD_S" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
+    awk -v r="$SKID_SCOUT_MATE_AHEAD_S" 'BEGIN { exit !(r > 0 && r <= 10) }'; } || {
+  echo 'SKID_SCOUT_MATE_AHEAD_S must be above 0 and at most 10 (s), or empty (off).' >&2; exit 2; }
+export SKID_SCOUT_MATE_AHEAD_S
 case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
   on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;
   *) echo 'SKID_COOP_NO_MOTION_GIVEBACK must be on or off.' >&2; exit 2 ;;
@@ -1188,6 +1225,13 @@ case "${SKID_ROUTE_RECHECK:=off}" in
   on|off) export SKID_ROUTE_RECHECK ;;
   *) echo 'SKID_ROUTE_RECHECK must be on or off.' >&2; exit 2 ;;
 esac
+case "${SKID_GB_EDGE_ENDS_ON_MAP:=off}" in
+  on|off) export SKID_GB_EDGE_ENDS_ON_MAP ;;
+  *) echo 'SKID_GB_EDGE_ENDS_ON_MAP must be on or off.' >&2; exit 2 ;;
+esac
+[[ "${SKID_LOCAL_NAV_FOLLOW_PATH:=off}" =~ ^(on|off|robot[0-9]+(,robot[0-9]+)*)$ ]] || {
+  echo 'SKID_LOCAL_NAV_FOLLOW_PATH must be off, on or a comma list of robots (robot1,robot2).' >&2; exit 2; }
+export SKID_LOCAL_NAV_FOLLOW_PATH
 case "${SKID_MASK_TEAMMATES_HEIGHT:=off}" in
   on|off) export SKID_MASK_TEAMMATES_HEIGHT ;;
   *) echo 'SKID_MASK_TEAMMATES_HEIGHT must be on or off.' >&2; exit 2 ;;

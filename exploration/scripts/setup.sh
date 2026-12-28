@@ -134,7 +134,8 @@ done
 #    route-gate refusal falls back to the distance gate). CUTE's setup only knows its own patch, so ours come off
 #    before it runs and go on again after it.
 #    After those: coop_team_new_only, coop_target_local, coop_cbba_gate, local_nav_log (log only), coop_reassign_clear,
-#    coop_target_no_frontier, coop_keep_homing, route_recheck (PlanningParams/route_recheck).
+#    coop_target_no_frontier, coop_keep_homing, route_recheck (PlanningParams/route_recheck),
+#    edge_ends_on_map (PlanningParams/edge_ends_on_map).
 #    A stamp in the fork's git folder records which patch versions are on; if they all match, nothing is touched.
 if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb="$third/CUTE-Planner/ros1/thirdparty/gbplanner_ros"
@@ -153,8 +154,10 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb_tnf="$patches/after_cute/coop_target_no_frontier.patch"   # a coop target is followed without own frontiers
   gb_khm="$patches/after_cute/coop_keep_homing.patch"   # the region agreement does not end the way home
   gb_rrc="$patches/after_cute/route_recheck.patch"   # blocked edges of a route without progress are left out
+  gb_eom="$patches/after_cute/edge_ends_on_map.patch"   # both ends of a ground edge are judged at the map's height
+  gb_lnf="$patches/after_cute/local_nav_follow_path.patch"   # the global path itself when the own place is the nearest
   want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" "$gb_geo" \
-          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" "$gb_gate" "$gb_lnl" "$gb_rcl" "$gb_tnf" "$gb_khm" "$gb_rrc" | sha256sum | cut -c1-16)"
+          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" "$gb_gate" "$gb_lnl" "$gb_rcl" "$gb_tnf" "$gb_khm" "$gb_rrc" "$gb_eom" "$gb_lnf" | sha256sum | cut -c1-16)"
   # The planner tree must be a git repository of its own. In a plain copy of it (no .git inside), `git -C "$gb"
   # apply` runs in CUTE-Planner's repository, where the patches' paths do not exist, and skips every patch without
   # a word or an error. Such a tree is not touched: either its patches were applied by hand
@@ -176,11 +179,17 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   if [[ "${cute_plain_copy:-0}" == 1 ]]; then
     :
   elif [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
-     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rrc" 2>/dev/null; then
+     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_lnf" 2>/dev/null; then
     echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box + geofence root exit + RSSI release + gate fallback + target strict" \
          "patches already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_lnf" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_lnf"
+      fi
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_eom" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_eom"
+      fi
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rrc" 2>/dev/null; then
         git -C "$gb" apply --directory=ros1 --reverse "$gb_rrc"
       fi
@@ -254,6 +263,8 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     gb_apply "$gb_tnf" "coop target without frontiers patch"
     gb_apply "$gb_khm" "coop keep homing patch"
     gb_apply "$gb_rrc" "route recheck patch"
+    gb_apply "$gb_eom" "edge ends on map patch"
+    gb_apply "$gb_lnf" "local navigation follow path patch"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/skidpp_patches"
   fi
 fi

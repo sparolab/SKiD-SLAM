@@ -90,7 +90,7 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 | `SKID_LIO_FORCE_LOG` | `off` | `on` | log only |
 
 Per scene: `SKID_SCENE_FENCE` and `SKID_COOP_REGION_FENCE` (`campus`: on; the others are closed), `SKID_GB_BOUND_XY` (campus 150, mine 335, indoor 135, tunnel 325),
-`SKID_R2_MAX_SPEED` (campus 0.5, others the platform's 0.3), `SKID_MEET_DIRECT_RETRY_S` (campus 0, others 30), `SKID_ART_LIVE_OBSTACLES` and the ANYmal's look around
+`SKID_R2_MAX_SPEED` (campus 0.5, others the platform's 0.3), `SKID_MEET_DIRECT_RETRY_S` (campus 0, others 30), `SKID_ART_LIVE_OBSTACLES`, `SKID_ART_LOOK_FIRST`, `SKID_SCOUT_BODY_CHECK_M` (0.10 m), `SKID_SCOUT_BODY_ROOM_M` (0.3 m), `SKID_SCOUT_MATE_AHEAD_S` (4 s), `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH` (robot1) and the ANYmal's look around
 at the start (not campus), the ART slope limits (mine), the drone's height band (indoor, tunnel), the drone's body radius (HERCULES: 0.70 m).
 
 ## Robots and odometry
@@ -139,9 +139,15 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_R1_LIO_BACKEND`, `SKID_R3_LIO_BACKEND` | `fastlio`, `kissimu` | profile | Scout and drone odometry |
 | `SKID_ANYMAL_CONTROLLER` | `tbai` | env | ANYmal locomotion controller: `tbai` or `champ` |
 | `SKID_R1_PLANNER`, `SKID_R2_PLANNER`, `SKID_R3_PLANNER` | `cute`, `gbplanner`, `gbplanner` | env | exploration planner per robot |
+| `SKID_ART_LOOK_FIRST` | `off` | env | ANYmal with the forward Avia: after ART has a path the robot stands and turns its body until the LiDAR has looked along it, and walks only as far as it has looked; a path it cannot look at (nothing seen, or something in front) is closed for 20 s and ART plans again. What stopped the robot is remembered for 20 s, or until its ground is seen free. Needs `SKID_ART_LIVE_OBSTACLES=on`. On in the mine, indoor and tunnel |
+| `SKID_SCOUT_BODY_CHECK_M` | empty (off) | env | Scout, local planner: a path is taken only when the body itself, turned in place to it and moved along its first metre, stays this far (m, 0 to 0.3) from everything the live scan shows; without it a corner may touch a robot that stands in a gallery of 2.4 m |
+| `SKID_SCOUT_BODY_ROOM_M` | empty (off) | env | Scout, with the option above: a path that leaves less room (m) counts less, and below half of it the Scout drives more slowly |
+| `SKID_SCOUT_MATE_AHEAD_S` | empty (off) | env | Scout, after the join: a path is not taken when it would meet a walking teammate within this time (s, at most 10); the teammate's motion comes from its announced poses (every 2 s) and from the Scout's own scans |
 | `SKID_ANYMAL_TILT_RELEASE` | `on` | env | an ANYmal still tilted above 20 deg after its 5 s stop moves at half speed; `off`: it stands until it is level, possibly for ever |
 | `SKID_MASK_TEAMMATES_HEIGHT` | `on` | env | with `SKID_MASK_TEAMMATES`: teammates are also cut out of the scan that CUTE's height map reads |
 | `SKID_ROUTE_RECHECK` | `on` | env | GBPlanner: when a goal makes no progress, the edges of its route are checked on the present map; blocked ones are left out until the map shows them free, and a region without any way left is given back at once |
+| `SKID_GB_EDGE_ENDS_ON_MAP` | `off` | env | GBPlanner, ground robots: the slope check takes both ends of an edge at the height of the map; off, the robot's own track gets no edge to the ways beside it (a goal 1 m off was 111 m away on the graph) |
+| `SKID_LOCAL_NAV_FOLLOW_PATH` | `off` | env | GBPlanner: robots (`off`, `on` = all, or a comma list) that go along the global path itself when their own place is the nearest one to the target ahead; off, such a robot stands until the goal is given up |
 | `SKID_COOP_NO_MOTION_GIVEBACK` | `on` | env | a robot that stands still for 60 s on the way to its region gives it back |
 | `SKID_LIO_FORCE_LOG` | `on` | env | log only: per odometry pose the mean accelerometer reading and the attitude (`robot<n>_lio_force.jsonl`) |
 | `SKID_IMU_MODEL` | `pose_steps` | env | what the simulated LIO IMU measures from: the engine's `velocities`, or `pose_steps`, the pose at every physics step (no false rotation at wheel contact) |

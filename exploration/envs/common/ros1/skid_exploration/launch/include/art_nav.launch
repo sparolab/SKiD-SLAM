@@ -129,6 +129,10 @@
          on ground that ART's averaged height map has as free (a teammate on ground seen many times) is closed for ART, and a path with
          something in the way over the next metre is not followed (art_nav_adapter.py, live obstacles) -->
     <param name="live_obstacles" value="$(eval optenv('SKID_ART_LIVE_OBSTACLES', 'off') == 'on')"/>
+    <!-- SKID_ART_LOOK_FIRST=on|off (default off = the behaviour before), only with forward_lidar: after ART has a path the
+         robot stands and turns its body until the LiDAR has looked along it, and walks only as far as it has looked
+         (art_nav_adapter.py, look first) -->
+    <param name="look_first" value="$(eval optenv('SKID_ART_LOOK_FIRST', 'off') == 'on')"/>
     <param name="robot" value="$(arg robot)"/>
     <param name="map_frame" value="$(arg map_frame)"/>
     <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>

@@ -17,8 +17,12 @@ preprocess:
     scan_line: 64
     blind: 0.5
 mapping:
-    acc_cov: 0.1
-    gyr_cov: 0.1
+    # 0.001, not FAST-LIO's 0.1 (the other sensor files): the simulated IMU is far better than 0.1 says, and with the forward
+    # Avia it has to carry the pose while the ANYmal turns toward a flat wall. Recorded runs replayed (2026-12-25, two start
+    # offsets each), largest horizontal error: indoor 1.91 / 1.96 -> 0.43 / 0.65 m, a tunnel corner 3.78 / 5.81 -> 1.79 / 0.47 m
+    # (4.5 m in a third replay), mine 0.39 -> 0.45 / 0.42 m. For the simulated IMU only; a real one needs its own values.
+    acc_cov: 0.001
+    gyr_cov: 0.001
     b_acc_cov: 0.0001
     b_gyr_cov: 0.0001
     fov_degree: 80
@@ -37,7 +41,8 @@ pcd_save:
 feature_extract_enable: false
 point_filter_num: 2
 max_iteration: 3
-filter_size_surf: 0.5
-filter_size_map: 0.5
+# 0.25 m, not FAST-LIO's 0.5 m (the other sensor files): the Avia looks forward only (70 deg). The replays above are with it.
+filter_size_surf: 0.25
+filter_size_map: 0.25
 cube_side_length: 1000
 runtime_pos_log_enable: false

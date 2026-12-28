@@ -94,5 +94,15 @@
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
+- `SKID_ART_LOOK_FIRST` (the ANYmal looks along a path before it walks there; on in the mine, indoor and tunnel) has not run in the simulator yet.
+  Checked so far: unit tests, recorded scans of three runs (it lets the robot walk in 95 to 99.7 % of the scans in which it did walk; the rest
+  are turns), and closed loops of the real ART, adapter and path follower with made scans of flat ground. In front of a block that the height map
+  does not have, the trunk touched it in 3 of 12 runs before (own body 0.60 x 0.35 m, no look) and in 0 of 16 with both changes. What remains:
+  - the LiDAR sees nothing nearer than 0.6 m to the body centre, and the ground only from about 1.3 m on: what is low and that near is known from
+    the map or not at all;
+  - legs reach 0.34 m to the side, and ART and the follower pass corners closer than that: in 5 of the same 16 runs a leg would have touched;
+  - a teammate that crosses in front and stops the robot leaves its place closed for up to 20 s where the ground is not in view again (10 to 20 s
+    longer in a made crossing);
+  - with every way closed by something the map never gets, the robot may turn to and fro between two ways, as without the option.
 - Exploration is ROS 1 only.
 - Not verified yet: the GPU build of KISS-IMU's torch.
