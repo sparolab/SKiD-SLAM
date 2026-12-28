@@ -22,7 +22,7 @@ this file says what was run, what is not repaired yet, and how a run is judged. 
 | mine, campus, indoor, tunnel | Gazebo | Scout, FAST-LIO | ANYmal D, BIEVR-LIO | drone, KISS-IMU |
 | town, city | HERCULES | Husky, FAST-LIO | Go2, BIEVR-LIO | drone, KISS-IMU |
 
-**Patches.** `scripts/setup.sh` puts them on in a fixed order; the 18 of `patches/after_cute/` go on top of each other. The last three are `edge_ends_on_map`, `local_nav_follow_path`, `route_no_way`. Two patches that
+**Patches.** `scripts/setup.sh` puts them on in a fixed order; the 19 of `patches/after_cute/` go on top of each other. The last three are `local_nav_follow_path`, `route_no_way`, `pci_cam_pitch_init`. Two patches that
 touch the same lines conflict without git saying so in a merge: after every change run `scripts/test_gbplanner_patches.sh` with a real checkout of the planner.
 
 ## 2. Run and check
