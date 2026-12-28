@@ -109,6 +109,12 @@
     <param if="$(eval optenv('SKID_ROUTE_RECHECK', 'off') == 'on')" name="PlanningParams/route_recheck" type="bool" value="true"/>
     <!-- SKID_ROUTE_NO_WAY_AT_ONCE=on|off (default off: no parameter is set): no way left is told at once (route_no_way.patch) -->
     <param if="$(eval optenv('SKID_ROUTE_NO_WAY_AT_ONCE', 'off') == 'on')" name="PlanningParams/route_no_way_at_once" type="bool" value="true"/>
+    <!-- SKID_GB_EDGE_ENDS_ON_MAP=on|off (default off: no parameter is set): both ends of a ground edge are judged at the height
+         of the map, not at the height their vertices were stored with (patches/after_cute/edge_ends_on_map.patch) -->
+    <param if="$(eval optenv('SKID_GB_EDGE_ENDS_ON_MAP', 'off') == 'on')" name="PlanningParams/edge_ends_on_map" type="bool" value="true"/>
+    <!-- SKID_LOCAL_NAV_FOLLOW_PATH=off|on|robot list, e.g. robot1 (default off: no parameter is set): when the robot's own place is
+         the nearest one to the target ahead, it goes along the global path itself (patches/after_cute/local_nav_follow_path.patch) -->
+    <param if="$(eval optenv('SKID_LOCAL_NAV_FOLLOW_PATH', 'off') == 'on' or arg('robot') in optenv('SKID_LOCAL_NAV_FOLLOW_PATH', 'off').split(','))" name="PlanningParams/local_nav_follow_path" type="bool" value="true"/>
     <!-- the speed a robot announces for the division: achieved (default; mean on its own odometry since its first
          motion, the arrival hold left out) or configured (the planner's v_max) -->
     <param if="$(arg coop)" name="PlanningParams/coop_speed" value="$(optenv SKID_COOP_SPEED achieved)"/>

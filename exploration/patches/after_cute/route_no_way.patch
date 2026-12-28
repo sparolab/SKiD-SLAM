@@ -1,6 +1,6 @@
 --- a/gbplanner/include/gbplanner/route_recheck.h
 +++ b/gbplanner/include/gbplanner/route_recheck.h
-@@ -151,6 +151,16 @@
+@@ -151,6 +151,16 @@ class NoRoute {
    double x_ = 0, y_ = 0, stuck_s_ = 0, since_ = 0;
  };
  
@@ -19,17 +19,17 @@
  #endif  // GBPLANNER_ROUTE_RECHECK_H_
 --- a/gbplanner/include/gbplanner/rrg.h
 +++ b/gbplanner/include/gbplanner/rrg.h
-@@ -738,6 +738,7 @@
+@@ -741,6 +741,7 @@ class Rrg {
  
    // route_recheck (route_recheck.h): blocked edges of a route without progress are taken out of the global graph.
    bool route_recheck_ = false;
 +  bool route_no_way_at_once_ = false;   // PlanningParams/route_no_way_at_once
-   route_recheck::ClosedEdges route_closed_;
-   route_recheck::NoRoute route_none_;
-   ros::Publisher no_route_pub_;         // gbplanner/no_route: true = no way to the coop target, false = taken back
+   // PlanningParams/edge_ends_on_map (default false): the two ends of a ground edge are judged at the height of the map,
+   // like the points between them (getProjectedEdgeStatusEleMap).
+   bool edge_ends_on_map_ = false;
 --- a/gbplanner/src/rrg.cpp
 +++ b/gbplanner/src/rrg.cpp
-@@ -3342,7 +3342,10 @@
+@@ -3405,7 +3405,10 @@ bool Rrg::routeRecheck(const local_nav::Round& nav) {
                 std::to_string(route_closed_.Size()) + ",\"most_times\":" + std::to_string(most) + ",\"route_left\":" +
                 (r.route ? "true" : r.undecided ? "null" : "false") + ",\"edges\":" + at + "],\"way\":" + way + "]}");
    if ((r.route || (r.undecided && r.path.size() > 1)) && !r.closed.empty()) return true;
@@ -41,17 +41,17 @@
    return false;
  }
  
-@@ -4478,6 +4481,7 @@
+@@ -4542,6 +4545,7 @@ bool Rrg::loadParams(bool shared_params) {
    if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
    if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
    if (!ros::param::get(rssi_ns + "/route_recheck", route_recheck_)) route_recheck_ = false;
 +  if (!ros::param::get(rssi_ns + "/route_no_way_at_once", route_no_way_at_once_)) route_no_way_at_once_ = false;
-   if (route_recheck_ && no_route_pub_.getTopic().empty()) {
-     no_route_pub_ = nh_.advertise<std_msgs::Bool>("gbplanner/no_route", 5);
-     ROS_INFO("[Rrg] route recheck: blocked edges of a route without progress are taken out until the map shows them free");
+   if (!ros::param::get(rssi_ns + "/edge_ends_on_map", edge_ends_on_map_)) edge_ends_on_map_ = false;
+   if (!ros::param::get(rssi_ns + "/local_nav_follow_path", local_nav_follow_path_)) local_nav_follow_path_ = false;
+   if (local_nav_follow_path_)
 --- a/gbplanner/test/test_route_recheck.cpp
 +++ b/gbplanner/test/test_route_recheck.cpp
-@@ -161,6 +161,23 @@
+@@ -161,6 +161,23 @@ TEST(RouteRecheck, TheLoopEnds) {
    EXPECT_EQ(r.closed.size(), 50u);
  }
  

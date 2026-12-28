@@ -33,6 +33,9 @@ the AEDE pathFollower still drives. This node stands where the AEDE localPlanner
     against the height map. What stands in them on ground the map has as flat and free (a teammate on ground seen many
     times, core.LiveObstacles) is closed for ART, so that ART plans round it; a path with something in the body's way
     over the next live_stop_ahead_m is not followed: the robot stands and ART is asked again (core.way_blocked);
+  - look first (SKID_ART_LOOK_FIRST, off by default, only for a LiDAR that looks forward only): the follower gets a path only
+    as far as the LiDAR has looked along it since there is a path there. Where it has not, the robot stands, turns its body
+    there and looks before it walks on (core.PathView; events look_start, look_end, look_blocked);
   - <log_dir>/<robot>_art_nav.jsonl: every planning call and every change of state.
 
 The pose is /<robot>/state_estimation (the LiDAR pose) moved back by sensor_offset_x to the body centre, as the
@@ -121,6 +124,7 @@ def cloud_xyz(msg):
 
 class Adapter:
     live, live_seen, live_stops = None, False, 0      # SKID_ART_LIVE_OBSTACLES: core.LiveObstacles, or None (off)
+    view, looks, looking, turn_side, sent = None, 0, None, 0.0, (None, None, 0.0)   # SKID_ART_LOOK_FIRST: core.PathView, or None
 
     def __init__(self):
         gp = rospy.get_param
@@ -230,13 +234,21 @@ class Adapter:
         if bool(gp('~live_obstacles', False)):
             self.live = core.LiveObstacles(**{key: gp('~live_' + key) for key in (
                 'height_m', 'top_m', 'flat_m', 'reach_m', 'window_s', 'hold_s', 'still_s', 'object_m',
-                'min_points', 'half_length', 'half_width')
+                'min_points', 'half_length', 'half_width', 'own_half_length', 'own_half_width')
                 if rospy.has_param('~live_' + key)})
-            rospy.Subscriber(gp('~live_topic', ns + '/registered_scan'), PointCloud2, self.on_scan, queue_size=1,
-                             buff_size=1 << 24)
         self.live_close = float(gp('~live_close_m', 0.4))             # closed round each occupied cell
         self.live_ahead = float(gp('~live_stop_ahead_m', 1.0))
         self.live_block_s = float(gp('~live_block_s', 2.0))           # the place that stopped the robot
+        # SKID_ART_LOOK_FIRST (default off = the behaviour before): see the top of this file
+        if bool(gp('~look_first', False)) and self.look_at_goal:
+            self.view = core.PathView(self.sensor_height, self.offset_x, ahead_m=self.path_cut)
+            if self.live is None:
+                rospy.logwarn('art adapter: look_first without live_obstacles: the view looks 0.4 m above the ground and '
+                              'higher close to the robot; what is lower stops the robot only with live_obstacles')
+        self.look_block_s = float(gp('~look_block_s', 20.0))          # a place on a path that could not be looked at
+        if self.live is not None or self.view is not None:
+            rospy.Subscriber(gp('~live_topic', ns + '/registered_scan'), PointCloud2, self.on_scan, queue_size=1,
+                             buff_size=1 << 24)
         self.valid_goal_radius = float(gp('~valid_goal_radius_m', 1.5))
         self.valid_srv = rospy.ServiceProxy('art_planner/valid_goal', GetPlan) if self.goal_fix else None
         # SKID_ART_TARE_RESET=on: while the goal is UNREACHABLE, ask the exploration planner for a new waypoint (TARE's
@@ -258,7 +270,9 @@ class Adapter:
         rospy.Subscriber(gp('~height_map_topic', 'art/height_map'), GridMap, self.on_map, queue_size=1,
                          buff_size=1 << 24)
         self.event('adapter_started', map_frame=self.map_frame, sensor_offset_x=self.offset_x,
-                   look_at_goal=self.look_at_goal, keep_corridor_m=self.keep_corridor, keep_ahead_m=self.keep_ahead,
+                   look_at_goal=self.look_at_goal, look_first=self.view is not None,
+                   own_body=None if self.live is None else [self.live.own_half_length, self.live.own_half_width],
+                   keep_corridor_m=self.keep_corridor, keep_ahead_m=self.keep_ahead,
                    tare_reset_topic=reset_topic or None, tare_block_topic=block_topic or None,
                    tare_block_radius_m=self.blocked_goals.radius,
                    config={k: getattr(self.nav.cfg, k) for k in dir(core.Config) if not k.startswith('_')})
@@ -306,9 +320,16 @@ class Adapter:
             rospy.logwarn_throttle(10.0, 'art adapter: scan in frame "%s", expected "%s"; ignored' %
                                    (msg.header.frame_id, self.map_frame))
             return
+        points = cloud_xyz(msg)
         with self.lock:
-            if self.pose is not None:
-                self.live.add(rospy.get_time(), cloud_xyz(msg), (self.pose[0], self.pose[1], self.pose[5]))
+            if self.pose is None:
+                return
+            x, y, z, yaw = self.pose[0], self.pose[1], self.pose[2], self.pose[5]
+            if self.live is not None:
+                self.live.add(rospy.get_time(), points, (x, y, yaw))
+            if self.view is not None:
+                self.view.scan(rospy.get_time(), (x + self.offset_x * math.cos(yaw), y + self.offset_x * math.sin(yaw), z),
+                               points, self.grid, self.pose[4])
 
     def live_block(self, points, pose):
         """Where something the scans show stands in the way of a path (map frame), or None."""
@@ -465,6 +486,7 @@ class Adapter:
         if self.nav_fix and self.following is not None and self.following.get('goal_id') != self.nav.goal_id:
             self.turned = self.following       # the stop of a goal change (no path yet for the new goal)
         self.following = None
+        self.sent = (None, None, 0.0)
 
     def publish_look(self, bearing, now):
         """Two poses towards the goal: the path follower turns the robot there and stays."""
@@ -472,6 +494,54 @@ class Adapter:
         self.last_look = now
         self.last_stop_path = None
         self.following = None
+        self.sent = (None, None, 0.0)
+
+    def follow_seen(self, act, pose, now):
+        """SKID_ART_LOOK_FIRST: hands the follower what act (core.PathView.decide) says: the part of the path that was looked
+        at, a turn in place towards the part that was not, or nothing to walk on."""
+        what, value = act[0], act[1]
+        last, following, t = self.sent
+        if what != 'turn':
+            self.turn_side = 0.0
+        age = now.to_sec() - t
+        if what == last and following is self.following and 0.0 <= age < (1.0 if what == 'wait' else 0.5):
+            return
+        if what == 'walk':
+            points, _, _ = core.follower_path(self.following['points'], (pose[0], pose[1], pose[5]), min(self.path_cut, value),
+                                              self.path_step)
+            if len(points) < 2:
+                return
+            self.publish_path(points, self.following.get('stamp', self.following['planned']))
+        elif what == 'turn':
+            aim, self.turn_side = core.look_aim(value, self.turn_side)
+            self.publish_path(core.look_path(aim, self.look_length), now)
+        else:
+            self.publish_path([(0.0, 0.0)], now)
+        self.sent = (what, self.following, now.to_sec())
+
+    def keeps_look(self, had, goal_id, t):
+        """True while the robot looks along the path it has (had) for this goal: that look is finished first, for at most the
+        time a turn may take. ART's next path may lead round the other side, and a robot that follows each of them turns to
+        and fro (measured in a closed-loop test: 46 s without a step)."""
+        looking = self.looking
+        return self.view is not None and looking is not None and had is self.following and \
+            had.get('goal_id') == goal_id and 0.0 <= t - looking[0] <= self.view.turn
+
+    def note_look(self, act, pose, t, free, goal_id):
+        """The log of the looks: when one begins and ends, and what it was for."""
+        stands = act[0] in ('turn', 'wait')
+        if stands and self.looking is None:
+            self.looks += 1
+            self.looking = (t, pose[5])
+            self.event('look_start', goal_id=goal_id, looks=self.looks, seen_m=round(free, 2),
+                       turn_deg=round(math.degrees(act[1]), 1) if act[0] == 'turn' else 0.0,
+                       at=[round(pose[0], 2), round(pose[1], 2)])
+        elif not stands and self.looking is not None:
+            t0, yaw0 = self.looking
+            self.looking = None
+            turned = math.atan2(math.sin(pose[5] - yaw0), math.cos(pose[5] - yaw0))
+            self.event('look_end', goal_id=goal_id, took_s=round(t - t0, 2), turned_deg=round(math.degrees(turned), 1),
+                       seen_m=round(free, 2), then=act[0])
 
     def tick(self, _event):
         try:
@@ -519,13 +589,36 @@ class Adapter:
             if blocked is not None:
                 self.live_stops += 1
                 nav.close_live(t, blocked, self.live_close, self.live_block_s)
+                if self.view is not None:     # it turns away now to look along another path: longer than an object is remembered
+                    self.live.keep(blocked, 1.5, self.look_block_s)
                 nav.drop_path(t, 'obstacle')
                 self.event('live_stop', goal_id=nav.goal_id, at=[round(v, 2) for v in blocked],
                            robot_at=[round(pose[0], 2), round(pose[1], 2)], stops=self.live_stops)
             nav.update(t)
             valid = nav.may_follow(t, robot)
+            act = None
+            if self.view is not None and valid and self.following is not None and nav.stop < 1:
+                here = (pose[0], pose[1], pose[5])
+                act = self.view.decide(t, here)
+                self.note_look(act, pose, t, self.view.seen(t, here)[0], nav.goal_id)
+                if act[0] == 'blocked':
+                    nav.close_live(t, act[1], self.live_close, self.look_block_s)
+                    nav.not_seen(t, here)
+                    self.event('look_blocked', goal_id=nav.goal_id, why=act[2], at=[round(v, 2) for v in act[1]],
+                               robot_at=[round(pose[0], 2), round(pose[1], 2)])
+                    valid = False
+            elif self.view is not None:
+                held = valid and self.following is not None
+                if held:
+                    act = ('wait', None)      # neither a step nor a turn
+                self.view.pause()
+                if self.looking is not None and pose is not None:
+                    self.note_look(('held' if held else 'no_path', None), pose, t, 0.0, nav.goal_id)
             look = nav.look_bearing(t, (pose[0], pose[1], pose[5]) if fresh else None) if self.look_at_goal else None
             status = nav.status(t, robot)
+            status['look_first'] = act[0] if act is not None else None
+            if valid and act is not None:
+                self.follow_seen(act, pose, now)
         if not valid and look is not None:
             if self.last_look is None or (now - self.last_look).to_sec() >= 0.5 or now < self.last_look:
                 self.publish_look(look, now)
@@ -581,6 +674,16 @@ class Adapter:
             rospy.logerr('art adapter: %s has not answered for %.1f s and could not be ended: %s',
                          self.planner_node, after, exc)
         self.event('planner_restart', node=self.planner_node, pid=pid, after_s=after, restarts=self.planner_restarts)
+
+    def hand_over(self, follow, following, stamp, t):
+        """A path for the follower (follow: seen from the robot). With SKID_ART_LOOK_FIRST it waits for the next step, which
+        publishes the part that was looked at."""
+        with self.lock:
+            if self.view is None:
+                self.publish_path(follow, stamp)
+            else:
+                self.view.set_path(t, following['points'])
+            self.following = following
 
     # --------------------------------------------------------------- planning
     def work(self):
@@ -703,23 +806,30 @@ class Adapter:
                 old, _, _ = core.follower_path(had['points'], (pose_now[0], pose_now[1], pose_now[5]),
                                                self.path_cut, self.path_step)
                 age = t1 - had['planned'].to_sec()
-                if len(old) >= 2 and 0.0 <= age <= self.nav.cfg.path_keep_s and \
+                if len(old) >= 2 and self.keeps_look(had, request['goal_id'], t1):
+                    decision = 'keep_look'        # it is looking along that path: a path the other way now would turn it back
+                    had['stamp'] = request['stamp']
+                elif len(old) >= 2 and 0.0 <= age <= self.nav.cfg.path_keep_s and \
                         core.opposite_turn(core.path_bearing(old), bearing):
                     decision = 'keep_turning'     # the robot is turning round towards it: nothing is published
                     if self.following is None:    # (F2) after the stop of a goal change: the turn goes on
-                        self.publish_path(old, request['stamp'])
-                        self.following = had
+                        self.hand_over(old, had, request['stamp'], t1)
                 elif len(old) >= 2 and self.keep_corridor > 0.0 and 0.0 <= age <= self.keep_max:
                     deviation = core.path_deviation(follow, old, self.keep_ahead)
                     row.update(deviation_m=round(deviation, 2), kept_age_s=round(age, 1))
                     if deviation <= self.keep_corridor:
                         decision = 'keep'         # the same route: the follower goes on along the path it has
-                        self.publish_path(old, request['stamp'])
+                        if self.view is None:
+                            self.publish_path(old, request['stamp'])
+                        else:                     # step publishes it, with the new stamp
+                            had['stamp'] = request['stamp']
+                            if self.following is None:    # (F2) after the stop of a goal change
+                                self.hand_over(old, had, request['stamp'], t1)
             row['decision'] = decision
             row['published'] = bool(len(follow) >= 2 and decision == 'new')
             if len(follow) >= 2 and decision == 'new':
-                self.publish_path(follow, request['stamp'])
-                self.following = dict(points=points, planned=request['stamp'], goal_id=request['goal_id'])
+                self.hand_over(follow, dict(points=points, planned=request['stamp'], goal_id=request['goal_id']),
+                               request['stamp'], t1)
                 self.last_look = None
                 path.header.frame_id = self.map_frame
                 self.map_path_pub.publish(path)

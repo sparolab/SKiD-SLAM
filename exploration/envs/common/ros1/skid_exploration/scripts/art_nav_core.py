@@ -256,17 +256,22 @@ class LiveObstacles:
 
     def __init__(self, height_m=0.25, flat_m=0.3, reach_m=4.0, window_s=1.0, hold_s=10.0, min_points=5,
                  half_length=0.6, half_width=0.35, top_m=1.2, still_s=2.0,
-                 object_m=0.8):
+                 object_m=0.8, own_half_length=None, own_half_width=None):
         self.height, self.flat, self.reach, self.window, self.hold = height_m, flat_m, reach_m, window_s, hold_s
         self.min_points, self.half_length, self.half_width, self.top = min_points, half_length, half_width, top_m
+        # The body whose own points are left out of the scans. None: the box that way_blocked keeps clear on a path. That box
+        # reaches over the walking legs; a wall inside it, 0.45 to 0.60 m ahead of the ANYmal D, was taken for the robot (run
+        # 17OF6Y, 477 s: 97 % of the scan deleted, the stop taken back, the robot walked into the wall).
+        self.own_half_length = half_length if own_half_length is None else own_half_length
+        self.own_half_width = half_width if own_half_width is None else own_half_width
         self.still, self.object = still_s, object_m
         self.scans = []             # (time, points N x 3)
-        self.cells = {}             # (i, j) counted from the map frame's origin -> [since, last seen, x, y, stood]
+        self.cells = {}             # (i, j) counted from the map frame's origin -> [since, last seen, x, y, stood, keep_s]
 
     def own(self, x, y, pose):
         """Under the body at pose (x, y, yaw)."""
         dx, dy, c, s = x - pose[0], y - pose[1], math.cos(pose[2]), math.sin(pose[2])
-        return (np.abs(c * dx + s * dy) <= self.half_length) & (np.abs(-s * dx + c * dy) <= self.half_width)
+        return (np.abs(c * dx + s * dy) <= self.own_half_length) & (np.abs(-s * dx + c * dy) <= self.own_half_width)
 
     def add(self, t, points, pose):
         """One scan, taken from the body pose (x, y, yaw)."""
@@ -305,7 +310,7 @@ class LiveObstacles:
                     known = self.cells.get(key)
                     since = known[0] if known is not None and last[a, b] - known[1] <= self.window else last[a, b]
                     self.cells[key] = [since, last[a, b], grid.x0 + (a + 0.5) * grid.res,
-                                       grid.y0 + (b + 0.5) * grid.res, False]
+                                       grid.y0 + (b + 0.5) * grid.res, False, known[5] if known is not None else 0.0]
             newest = max((v[1] for v in self.cells.values()), default=t)
             now = [v for v in self.cells.values() if newest - v[1] <= 0.3]       # not where it was within window_s
             at = np.array([v[2:4] for v in now], dtype=float).reshape(-1, 2)
@@ -313,8 +318,15 @@ class LiveObstacles:
             for v in now:
                 v[4] = bool(old[np.hypot(at[:, 0] - v[2], at[:, 1] - v[3]) <= self.object].mean() > 0.6)
         self.cells = {k: v for k, v in self.cells.items()
-                      if 0.0 <= t - v[1] <= (self.hold if v[4] else self.window)}
+                      if 0.0 <= t - v[1] <= max(self.hold if v[4] else self.window, v[5])}
         return self.places()
+
+    def keep(self, at, radius, keep_s):
+        """What stands within radius of the place at (x, y) that stopped the robot stays occupied for keep_s after it was last
+        seen, also if it was in view for a moment only; as before it is free again when the scans show its ground."""
+        for v in self.cells.values():
+            if _dist(at, v[2:4]) <= radius:
+                v[5] = keep_s
 
     def places(self):
         """Centres (x, y) of the occupied cells, N x 2."""
@@ -343,6 +355,182 @@ def way_blocked(points, pose, places, ahead_m, half_length, half_width, min_cell
         if int(hit.sum()) >= min_cells:
             return (float(np.median(places[hit, 0])), float(np.median(places[hit, 1])))
     return None
+
+
+class PathView:
+    """SKID_ART_LOOK_FIRST, for a LiDAR that looks forward only: a path is walked on only as far as the LiDAR has looked along
+    it since there is a path there. Where it has not, the robot stands and turns its body until it has.
+
+    The path has a place to be seen every step_m, from side_from_m on also side_m to either side. A place is seen when at
+    least min_points returns of one scan, within cone_deg of the line from the LiDAR to it, come from behind it (the beams went
+    through the space over the path there), in min_scans scans (one is enough while the robot walks). The line ends body_m
+    above the ground, or higher where that is under the LiDAR's field of view (low_deg below the horizontal). No return at all is not "free": a wall
+    nearer than the LiDAR's shortest range gives none (run 17OF6Y, 495 s). Places of a new path within keep_m of where the LiDAR
+    did look stay seen, for hold_s after the last look. Scans whose beams end before a place take it back, one by one.
+
+    Nearer to the robot than near_m nothing can be seen (the body and the LiDAR's place), also where a path comes back past it. The robot starts to walk when it has seen start_m
+    of the way and stops with stop_m left. A place it faces for wait_s and still does not see is hidden: with stop_m seen it
+    walks that far and looks again from there, else the path is given up (blocked)."""
+
+    def __init__(self, sensor_height, sensor_x=0.25, near_m=0.6, start_m=1.4, stop_m=1.0, ahead_m=4.0, step_m=0.2, side_m=0.25,
+                 side_from_m=0.9, body_m=0.4, cone_deg=2.5, low_deg=30.0, view_low_deg=36.0, short_m=0.05, min_points=3, min_scans=3, keep_m=0.3,
+                 hold_s=10.0, wait_s=2.0, turn_s=25.0, align_rad=0.1):
+        self.sensor_height, self.sensor_x = sensor_height, sensor_x
+        self.near, self.start, self.stop, self.ahead, self.step = near_m, start_m, stop_m, ahead_m, step_m
+        self.side, self.side_from, self.body = side_m, side_from_m, body_m
+        self.cone, self.short = math.cos(math.radians(cone_deg)), short_m
+        self.low_deg, self.view_low_deg = low_deg, view_low_deg     # the lines go down at most so far; the field of view itself
+        self.min_points, self.min_scans, self.keep = int(min_points), int(min_scans), keep_m
+        self.hold, self.wait, self.turn, self.align = hold_s, wait_s, turn_s, align_rad
+        self.path = np.zeros((0, 2))
+        self.arc = np.zeros(0)                      # of the places along the path
+        self.places = np.zeros((0, 3, 2))           # on the path, to its left, to its right
+        self.looked = np.zeros((0, 3, 2))           # where the LiDAR looked for each of them: there, or near it for the path before
+        self.scans, self.last = np.zeros((0, 3), int), np.zeros((0, 3))
+        self.returns = np.zeros((0, 3, 2), int)     # of the newest scan: from the place or behind it, from before it
+        self.before = np.full((0, 3), np.inf)       # ... and how far from the LiDAR the latter are
+        self.walking = self.short_way = False
+        self.at = self.since = self.turning_since = None    # the place it looks for; when it faced it, when it began to turn
+
+    def set_path(self, t, points):
+        """A new path (map frame)."""
+        old, scans, last = self.looked.reshape(-1, 2), self.scans.ravel(), self.last.ravel()
+        self.path = path = polyline(points)
+        length = path_length(path)
+        self.arc = np.append(np.arange(0.0, length, self.step), length) if len(path) > 1 else np.zeros(0)
+        cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(path, axis=0).T))]) if len(path) > 1 else np.zeros(len(path))
+        at = lambda s: np.stack([np.interp(s, cum, path[:, 0]), np.interp(s, cum, path[:, 1])], axis=-1)
+        n = len(self.arc)
+        self.places = self.looked = np.zeros((n, 3, 2))
+        self.scans, self.last = np.zeros((n, 3), int), np.full((n, 3), -np.inf)
+        self.returns, self.before = np.zeros((n, 3, 2), int), np.full((n, 3), np.inf)
+        if not n:
+            return
+        here = at(self.arc)
+        along = at(np.minimum(self.arc + 0.2, length)) - at(np.maximum(self.arc - 0.2, 0.0))
+        along = along / np.maximum(np.hypot(*along.T), 1e-9)[:, None]
+        left = np.stack([-along[:, 1], along[:, 0]], axis=-1)
+        self.places = np.stack([here, here + self.side * left, here - self.side * left], axis=1)
+        self.looked = self.places.copy()
+        good = np.nonzero(scans > 0)[0] if len(old) else []
+        if len(good):
+            new = self.places.reshape(-1, 2)
+            far = np.hypot(new[:, None, 0] - old[None, good, 0], new[:, None, 1] - old[None, good, 1])
+            k = far.argmin(axis=1)
+            same = far[np.arange(len(new)), k] <= self.keep
+            self.scans = np.where(same, scans[good][k], 0).reshape(n, 3)
+            self.last = np.where(same, last[good][k], -np.inf).reshape(n, 3)
+            self.looked = np.where(same[:, None], old[good][k], new).reshape(n, 3, 2)
+
+    def pause(self):
+        """The robot is held or has no path: the times of a look start anew after it, and so does the walk."""
+        self.at = self.since = self.turning_since = None
+        self.walking = self.short_way = False
+
+    def scan(self, t, sensor, points, grid=None, pitch=0.0):
+        """One scan (N x 3, map frame) taken from sensor (x, y, z). grid: the height map (Grid). pitch: of the body, nose down
+        positive: on a rise the field of view ends less far below the horizontal."""
+        if not len(self.arc):
+            return
+        self.returns[:], self.before[:] = 0, np.inf
+        sx, sy, sz = sensor
+        flat = self.places.reshape(-1, 2)
+        d = np.hypot(flat[:, 0] - sx, flat[:, 1] - sy)
+        use = np.nonzero((d <= self.ahead + 1.0) & (d > 0.05))[0]
+        rays = np.asarray(points, dtype=np.float32).reshape(-1, 3) - np.array(sensor, np.float32)
+        r = np.sqrt((rays * rays).sum(axis=1))
+        ok = np.isfinite(r) & (r > 0.05)
+        rays, r = rays[ok] / r[ok, None], r[ok]
+        if not len(use) or not len(r):
+            return
+        flat, d = flat[use], d[use]
+        level = sz - self.sensor_height
+        ground = np.full(len(flat), np.nan)
+        if grid is not None:
+            i = np.floor((flat[:, 0] - grid.x0) / grid.res).astype(int)
+            j = np.floor((flat[:, 1] - grid.y0) / grid.res).astype(int)
+            inside = (i >= 0) & (i < grid.nx) & (j >= 0) & (j < grid.ny)
+            ground[inside] = grid.z[i[inside], j[inside]]
+        ground = np.where(np.isfinite(ground), ground, level)
+        ground = np.clip(ground, level - 0.2 - 0.5 * d, level + 0.2 + 0.5 * d)      # a cell of a wall is not the ground
+        low = math.tan(math.radians(max(5.0, min(self.low_deg, self.view_low_deg + math.degrees(pitch)))))
+        up = np.maximum(ground + self.body - sz, -low * d)
+        way = np.sqrt(d * d + up * up)
+        to = np.stack([flat[:, 0] - sx, flat[:, 1] - sy, up], axis=-1) / way[:, None]
+        near_line = to.astype(np.float32) @ rays.T >= self.cone
+        behind = r[None, :] >= (way - self.short)[:, None]
+        through, ahead_of = (near_line & behind).sum(axis=1), (near_line & ~behind).sum(axis=1)
+        cut = np.where(near_line & ~behind, r[None, :], np.inf).min(axis=1) * d / way
+        seen = (through >= self.min_points) & (through > ahead_of)
+        a, b = np.unravel_index(use, self.scans.shape)
+        self.returns[a, b, 0], self.returns[a, b, 1], self.before[a, b] = through, ahead_of, cut
+        a, b = a[seen], b[seen]
+        self.scans[a, b] = np.where(t - self.last[a, b] <= self.hold, self.scans[a, b], 0) + 1
+        self.last[a, b] = t
+        self.looked[a, b] = self.places[a, b]
+        a, b = np.unravel_index(use[(ahead_of >= self.min_points) & (ahead_of >= through)], self.scans.shape)
+        self.scans[a, b] = np.maximum(np.minimum(self.scans[a, b], self.min_scans) - 1, 0)
+
+    def seen(self, t, robot):
+        """(metres of path from the robot's place to the first place not seen, its index (place along the path, 0 on it / 1 left /
+        2 right)), or (all that is left, None)."""
+        rest, _ = trim_to_robot(self.path, robot)
+        left = path_length(rest)
+        ahead = self.arc - (float(self.arc[-1]) - left)
+        good = (self.scans >= (1 if self.walking else self.min_scans)) & (t - self.last <= self.hold)
+        good[ahead < self.side_from, 1:] = True
+        apart = np.hypot(self.places[:, 0, 0] - robot[0], self.places[:, 0, 1] - robot[1]) >= self.near - 0.05
+        missing = np.nonzero(~good.all(axis=1) & (ahead >= self.near) & apart & (ahead <= self.ahead))[0]
+        return (left, None) if not len(missing) else (float(ahead[missing[0]]), (int(missing[0]), int(np.argmin(good[missing[0]]))))
+
+    def decide(self, t, pose):
+        """What the robot does now, pose = (x, y, yaw): ('walk', metres of path it may walk on), ('turn', bearing) = stand and
+        turn there, ('wait', None) = stand and look, ('blocked', (x, y), why) = this path cannot be looked at."""
+        if len(self.path) < 2:
+            return ('wait', None)
+        free, i = self.seen(t, pose)
+        if i is None:
+            self.walking, self.short_way, self.at, self.since, self.turning_since = True, False, None, None, None
+            return ('walk', free)
+        if free >= self.start:
+            self.short_way = False
+        if free >= (self.stop if self.walking or self.short_way else self.start) - 1e-6:
+            self.walking, self.at, self.since, self.turning_since = True, None, None, None
+            return ('walk', free - self.step)
+        self.walking = False
+        x, y = self.places[i]
+        if self.at is None or _dist(self.at, (x, y)) > 0.5:
+            self.at, self.since, self.turning_since = (x, y), None, None
+        bearing = math.atan2(y - pose[1], x - pose[0]) - pose[2]
+        bearing = math.atan2(math.sin(bearing), math.cos(bearing))
+        if abs(bearing) > (self.align if self.since is None else 2.0 * self.align):
+            self.since = None
+            self.turning_since = t if self.turning_since is None else self.turning_since
+            if t - self.turning_since <= self.turn:
+                return ('turn', bearing)
+            why = 'no_turn'
+        else:
+            self.turning_since = None
+            self.since = t if self.since is None else self.since
+            if t - self.since < self.wait:
+                return ('wait', None)
+            if free >= self.stop - 1e-6:
+                self.short_way = self.walking = True
+                return ('walk', free - self.step)
+            why = 'hidden' if self.returns[i].sum() >= self.min_points else 'blind'
+        self.since = self.turning_since = None
+        reach = _dist((x, y), pose)
+        near = min(reach, self.sensor_x + float(self.before[i])) if why == 'hidden' else reach
+        return ('blocked', (pose[0] + (x - pose[0]) * near / reach, pose[1] + (y - pose[1]) * near / reach), why)
+
+
+def look_aim(bearing, sign=0.0, over=0.35):
+    """The direction handed to the path follower so that it turns on past `bearing` (body frame) and does not start to walk
+    (it walks once the error is under its dirDiffThre, 0.25): the adapter ends the turn itself. A turn that has begun keeps its
+    side (sign) while the bearing is behind the robot."""
+    side = sign if sign and abs(bearing) > math.radians(150.0) else (1.0 if bearing >= 0.0 else -1.0)
+    turn = abs(bearing) if side * bearing >= 0.0 else 2.0 * math.pi - abs(bearing)
+    return side * min(turn + over, math.radians(175.0)), side
 
 
 def footprint_tilt(grid, x, y, yaw, half_length, half_width, patch):
@@ -760,6 +948,7 @@ class Navigator:
         # SKID_ART_MAP_STALE (set by the adapter from MapStaleWatch; always False when the switch is off): no known
         # ground is then reported as map_stale, the map's fault and not the goal's
         self.map_stale = False
+        self._unseen = None         # not_seen: where the first such path was given up, for which goal, when, how many since
 
     # ------------------------------------------------------------------ inputs
     def set_goal(self, t, goal):
@@ -904,6 +1093,21 @@ class Navigator:
         if self.no_path_since is None:
             self.no_path_since = t
         self.next_plan = min(self.next_plan, t + 0.3)
+
+    def not_seen(self, t, robot):
+        """SKID_ART_LOOK_FIRST: the path could not be looked at and is dropped. ART may find such a path again and again, and each
+        one would start the goal's no-path time anew: from the third on within 1 m the time runs from the first one, so that
+        the goal becomes UNREACHABLE and the exploration planner hears of it."""
+        first = self._unseen
+        if first is None or _dist(first[0], robot) > 1.0 or _dist(first[1], self.goal) > self.cfg.goal_jump_m:
+            first = [(robot[0], robot[1]), self.goal, t, 0]
+        first[3] += 1
+        self._unseen = first
+        self.drop_path(t, 'not_seen')
+        self.last_fail = 'not_seen'
+        if first[3] >= 3:
+            self.no_path_since, self.fails = first[2], max(self.fails, first[3] - 1)
+            self.goal_side_t = first[2] if self.goal_side_t is None else min(self.goal_side_t, first[2])
 
     def open_blocks(self, t):
         return [b[:3] for b in self.blocks if b[3] > t]
