@@ -5,6 +5,7 @@
 # exploration/thirdparty/CUTE-Planner; DIR = another checkout of that commit with its ros2/thirdparty submodules):
 #   gbplanner_ros   sparolab/gbplanner_ros 4cd6776, ros2/ + CUTE's ros2/patches/gbplanner_ros.patch
 #                   + patches/after_cute_ros2/*.patch, the ROS 2 versions of patches/after_cute/, in the same order
+#                   (not all of after_cute/ has a ROS 2 version yet: patches/after_cute_ros2/README.md)
 #   mav_msgs        ethz-asl/mav_comm abc21fb (branch ros2) + CUTE's patch
 #   height_mapping, height_mapping_core, terrain_travel   CUTE-Planner ros2/src
 # The submodules stay unmodified. --until PATCH stops after that patch (name without .patch), to build one step.
@@ -16,7 +17,8 @@ repo="$(cd "$here/../.." && pwd)"
 patches="$repo/exploration/patches/after_cute_ros2"
 # the order of scripts/setup.sh (ROS 1)
 order=(gbplanner_ros gbplanner_ros_aerial adaptive_obb_min_points geofence_root_exit rssi_release coop_gate_fallback
-       coop_target_strict coop_team_new_only coop_target_local coop_cbba_gate local_nav_log coop_reassign_clear)
+       coop_target_strict coop_team_new_only coop_target_local coop_cbba_gate local_nav_log coop_reassign_clear
+       pci_cam_pitch_init)
 cute="" until=""
 usage() { sed -n '2,3p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 [[ $# -ge 1 && "$1" != -* ]] || usage

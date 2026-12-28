@@ -1,18 +1,34 @@
 # after_cute, ROS 2
 
-The twelve patches of `../after_cute/` for the ROS 2 Jazzy tree of GBPlanner 3 / CUTE-Planner: the same names, the same order
-(`gbplanner_ros`, `gbplanner_ros_aerial`, `adaptive_obb_min_points`, `geofence_root_exit`, `rssi_release`,
+Thirteen of the nineteen patches of `../after_cute/` for the ROS 2 Jazzy tree of GBPlanner 3 / CUTE-Planner: the same names,
+the same order (`gbplanner_ros`, `gbplanner_ros_aerial`, `adaptive_obb_min_points`, `geofence_root_exit`, `rssi_release`,
 `coop_gate_fallback`, `coop_target_strict`, `coop_team_new_only`, `coop_target_local`, `coop_cbba_gate`, `local_nav_log`,
-`coop_reassign_clear`), the same parameters, topics, log lines and tests. What each one does is in `../README.md`.
+`coop_reassign_clear`, and last `pci_cam_pitch_init`), the same parameters, topics, log lines and tests. What each one does
+is in `../README.md`.
 `../../scripts/setup_planner_ros2.sh <workspace>` applies them on top of CUTE's own ROS 2 patch (`--until <patch>` stops after
 one).
 
 Pinned: CUTE-Planner `16144a6`, whose `ros1/` and `ros2/` both use sparolab/gbplanner_ros `4cd6776`.
 
+## Not here yet
+
+Six patches of `../after_cute/` have no ROS 2 version: `coop_target_no_frontier`, `coop_keep_homing`, `route_recheck`,
+`edge_ends_on_map`, `local_nav_follow_path`, `route_no_way`. In ROS 1 they come between `coop_reassign_clear` and
+`pci_cam_pitch_init`; none of them touches `pci_general`, so `pci_cam_pitch_init` does not wait for them. Until they are
+here, `coop_target_no_frontier` (no option, always on in ROS 1) is missing, and `SKID_COOP_KEEP_HOMING`,
+`SKID_ROUTE_RECHECK`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH` and `SKID_ROUTE_NO_WAY_AT_ONCE` do nothing in
+the ROS 2 planner.
+
+`pci_cam_pitch_init` (2026-12-28): `current_cam_pitch_` of `pci_general` starts at 0, as in ROS 1. The ROS 2 header had the
+same member without a value, and `pci_general.cpp` compares the steps of a path with it in the same way. The series with it
+applies to the pinned tree; `pci_general` was not compiled with it, and the fault was seen in ROS 1 only (there is no ROS 2
+run).
+
 ## What differs from the ROS 1 patches
 
 Message and service types and their headers, and the test registration (`ament_add_gtest`). With these names normalised, the
-ROS 1 and the ROS 2 trees differ after all twelve patches in exactly the lines they differed in before them, except:
+ROS 1 and the ROS 2 trees differ after the first twelve patches in exactly the lines they differed in before them (compared
+when ROS 1 had these twelve; `pci_cam_pitch_init` is the same one line in both), except:
 
 - **Subscriptions** (`gbplanner/reliable_subscribe.h`, `gbplanner_ros` and later patches). The tree's own
   `NodeHandle::subscribe` is best effort and volatile. Our inputs are reliable with the ROS 1 queue as depth, and
