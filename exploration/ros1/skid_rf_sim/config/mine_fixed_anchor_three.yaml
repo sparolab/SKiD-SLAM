@@ -1,4 +1,4 @@
-# Distance-only RF; the anchor agrees with skidpp_mine's Gazebo world (2 m above the mine floor).
+# Distance-only RF; the anchor agrees with the mine world of skidpp_gazebo (worlds/mine_fixed_anchor_three.world), 2 m above the mine floor.
 scenario: mine
 config_id: mine_fixed_anchor_three_v1
 frequency_hz: 2412000000.0

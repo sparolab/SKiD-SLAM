@@ -1,4 +1,4 @@
-# Distance-only RF; the anchor agrees with skidpp_tunnel's Gazebo world (2 m above the floor).
+# Distance-only RF; the anchor agrees with the tunnel world of skidpp_gazebo (worlds/tunnel_fixed_anchor_three.world), 2 m above the floor.
 scenario: tunnel
 config_id: tunnel_far_anchor_three_v1
 frequency_hz: 2412000000.0
