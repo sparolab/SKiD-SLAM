@@ -34,7 +34,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import UInt8MultiArray
 
 LOG_DIR = tempfile.mkdtemp(prefix='skid_qos_pairs_')
-CONFIG = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'common', 'ros1',
+CONFIG = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ros1',
                                       'skid_hardware', 'config', 'coop'))
 TEST_NODE = 'qos_pairs_test'
 

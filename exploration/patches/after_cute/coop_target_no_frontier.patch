@@ -1,0 +1,15 @@
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 3dc62ad..92fe4dd 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -9173,7 +9173,9 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+   }
+   ROS_INFO_COND(global_verbosity >= Verbosity::DEBUG, "Currently have %d frontiers in the global graph.",
+            (int)global_frontiers.size());
+-  if ((global_frontiers.size() <= 0)) {
++  // A coop target needs no frontier of this robot's own map: coopAddTargetVertex adds the vertex nearest it below.
++  const bool coop_step = coop_cbba_ && coop_forced_now_;
++  if (global_frontiers.size() <= 0 && !coop_step) {
+     ROS_WARN_COND(global_verbosity >= Verbosity::PLANNER_STATUS, "No frontier exists");
+     return ret_path;
+   }

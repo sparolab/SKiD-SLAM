@@ -1,4 +1,4 @@
-// ROS 2 port of exploration/envs/common/ros1/skid_energy/src/tare_exploration_input_gate.cpp.
+// ROS 2 port of exploration/ros1/skid_energy/src/tare_exploration_input_gate.cpp.
 // Same node name, topics, parameters and depths. ROS 1 asked for TCP_NODELAY on the scan subscription; ROS 2 has
 // no such hint (the scan is forwarded as received).
 #include <memory>

@@ -1,6 +1,6 @@
 # skid_rerun (ROS 2)
 
-ROS 2 Jazzy port of `exploration/envs/common/ros1/skid_rerun`: the live [Rerun](https://rerun.io) visualizer of an
+ROS 2 Jazzy port of `exploration/ros1/skid_rerun`: the live [Rerun](https://rerun.io) visualizer of an
 exploration run (`SKID_RERUN=true`). Display only: it subscribes and publishes nothing. It logs on the timeline `sim`
 (simulated time) to `<run folder>/skid.rrd` and, with `SKID_RERUN_CONNECT`, to a running viewer. The ROS 1 README
 describes the layout, the views, the mesh cache and the viewer; all of that is unchanged here (the same entity paths,
@@ -72,7 +72,7 @@ requirements for `rospy` (rospkg, catkin-pkg, netifaces, ...) are not needed.
   30 s).
 - `test/test_layout.py` is not run by `colcon test`: without rerun-sdk its module-level skip makes pytest exit with
   code 5 (no tests collected), which ctest counts as a failure. Run it in place with an interpreter that has rerun-sdk:
-  `<env>/bin/python -m pytest -p no:cacheprovider exploration/envs/common/ros1/skid_rerun/test/test_layout.py`.
+  `<env>/bin/python -m pytest -p no:cacheprovider exploration/ros1/skid_rerun/test/test_layout.py`.
 - `requirements.txt` and the Rerun environment setup script: the ROS 1 environment is a separate CPython that reads
   rospy from the Noetic `PYTHONPATH`; on Jazzy see Environment above.
 

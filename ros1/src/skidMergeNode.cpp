@@ -34,6 +34,8 @@
 //        -> RobotMerge::proximityMeeting (one meet_direct registration episode of the worker with that teammate)
 //   out  skid/meet_registered (std_msgs/String, JSON): the one report per request (registrations, passed_fit,
 //        passed_dense, added, crosses, pcm_updated, transform_change_m / _deg, seconds)
+// SKID_MEET_BEFORE_JOIN (~meet_before_join, default off): /sionna_observation/links also gives this robot's own level of
+//   each teammate's radio (rx = this robot, tx = the teammate) -> RobotMerge::mateLevel (core close_pair.hpp)
 #include <ros/ros.h>
 #include <sensor_msgs/point_cloud2_iterator.h>
 #include <skid_msgs/CommergeDescriptor.h>
@@ -55,6 +57,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include <Eigen/Geometry>
@@ -96,6 +99,21 @@ std::vector<Eigen::Vector3f> cloudPoints(const sensor_msgs::PointCloud2& c)
     return out;
 }
 
+// SKID_MATCHER=solid: a scan with one point (the first) per voxel. What the registration and the dense check were tested
+// on (the keyframe dumps have the same 0.5 m), and 5 to 12 times fewer bytes on the link than the cached scan.
+std::vector<Eigen::Vector3f> thinned(const std::vector<Eigen::Vector3f>& points, float voxel)
+{
+    std::unordered_set<std::uint64_t> seen;
+    std::vector<Eigen::Vector3f> out;
+    for (const auto& p : points) {
+        const Eigen::Vector3i c = (p / voxel).array().floor().cast<int>();
+        const auto part = [](int v) { return std::uint64_t(std::uint32_t(v + (1 << 20)) & 0x1FFFFF); };
+        if (seen.insert(part(c.x()) << 42 | part(c.y()) << 21 | part(c.z())).second)
+            out.push_back(p);
+    }
+    return out;
+}
+
 std_msgs::UInt8MultiArray bytesMsg(Bytes b)
 {
     std_msgs::UInt8MultiArray m;
@@ -123,6 +141,14 @@ public:
         o.worker.config = pnh.param<std::string>("config", "");
         if (o.worker.worker.empty() || o.worker.config.empty())
             throw std::invalid_argument("~worker (commergepp_worker.py) and ~config (its yaml) are required");
+        o.worker.matcher = pnh.param<std::string>("matcher", o.worker.matcher);  // SKID_MATCHER: inlier (default) | solid
+        o.worker.kiss_register = pnh.param<std::string>("kiss_register", "");
+        if (o.worker.matcher != "inlier" && o.worker.matcher != "solid")
+            throw std::invalid_argument("~matcher must be inlier or solid");
+        solid_ = o.worker.matcher == "solid";
+        if (solid_ && o.worker.kiss_register.empty())  // built beside this node
+            o.worker.kiss_register = (std::filesystem::read_symlink("/proc/self/exe").parent_path() / "skid_kiss_register").string();
+        o.worker.join_close = join_close_ = pnh.param<bool>("join_close", false);  // SKID_JOIN_CLOSE
         o.worker.guided = pnh.param<bool>("guided", true);
         o.worker.hold = pnh.param<std::string>("hold", o.worker.hold);
         o.worker.guided_max_error = pnh.param<double>("guided_max_error", o.worker.guided_max_error);
@@ -160,6 +186,10 @@ public:
         o.intra_at_meetings = pnh.param<bool>("intra_at_meetings", true);
         o.intra_natural = pnh.param<bool>("intra_natural", false);  // SKID_INTRA_NATURAL
         o.meet_register = pnh.param<bool>("meet_register", false);  // SKID_MEET_MATE_REGISTER
+        o.meet_before_join = before_join_ = pnh.param<bool>("meet_before_join", false);  // SKID_MEET_BEFORE_JOIN
+        o.close_pair.level_dbm = pnh.param<double>("meet_before_join_dbm", o.close_pair.level_dbm);
+        o.close_pair.hold_s = pnh.param<double>("meet_before_join_hold_s", o.close_pair.hold_s);
+        o.close_pair.retry_s = pnh.param<double>("meet_before_join_retry_s", o.close_pair.retry_s);
 
         const std::string ns = "/" + robot_;
         for (const auto& mate : fleet_) {
@@ -218,10 +248,11 @@ public:
         ROS_INFO("[skid_merge %s] fleet %s, backend %s, output %s", robot_.c_str(),
                  pnh.param<std::string>("fleet", "robot1,robot2,robot3").c_str(), backend.c_str(), o.out_dir.c_str());
 
-        subs_.push_back(nh_.subscribe(ns + "/commergepp/uplink", 400, &SkidMergeNode::uplink, this));
+        if (!solid_)  // solid: the descriptor message has all a keyframe needs (R-SOLiD, pose); no InLiER payload
+            subs_.push_back(nh_.subscribe(ns + "/commergepp/uplink", 400, &SkidMergeNode::uplink, this));
         subs_.push_back(nh_.subscribe(ns + "/commergepp/descriptors_out", 400, &SkidMergeNode::descriptor, this));
         subs_.push_back(nh_.subscribe(ns + "/skid/scan_resp", 50, &SkidMergeNode::scanResponse, this));
-        if (o.worker.rssi)
+        if (o.worker.rssi || o.meet_before_join)
             subs_.push_back(nh_.subscribe(rf_config_ + "/links", 600, &SkidMergeNode::link, this));
         if (arrival_level_) {
             subs_.push_back(nh_.subscribe<std_msgs::String>(ns + "/rf_arrival_sample", 512,
@@ -318,6 +349,8 @@ private:
             if (!first)
                 publishState();  // the own row changed
         }
+        if (solid_)
+            payloads_[d->keyframe_id] = merge::wire::posePayload(d->keyframe_id, poseMatrix(d->local_sensor_pose));
         take(d->keyframe_id);
     }
     void take(std::uint64_t id)
@@ -333,7 +366,9 @@ private:
                               level_dbm_);
         run([&] {
             merge_->ownKeyframe(d->second->source_stamp.toSec(), id, poseMatrix(d->second->local_sensor_pose), p->second,
-                                level_dbm_, arrival_dbm_);
+                                level_dbm_, arrival_dbm_,
+                                solid_ ? std::vector<float>(d->second->solid_range.begin(), d->second->solid_range.end())
+                                       : std::vector<float>());
         });
         payloads_.erase(p);
         // the descriptor is kept: a teammate's guided registration may ask for this keyframe's scan later
@@ -341,6 +376,13 @@ private:
     }
     void link(const skid_rf_sim::SionnaLinkObservation::ConstPtr& m)
     {
+        if ((before_join_ || join_close_) && m->rx_id == robot_ && m->tx_id != anchor_id_ && m->status == "VALID"
+            && std::find(fleet_.begin(), fleet_.end(), m->tx_id) != fleet_.end()) {  // a teammate's radio, as measured
+            const double stamp = m->source_stamp.toSec(), dbm = m->simulated_rx_power_dbm;
+            const std::string mate = m->tx_id;
+            run([&] { merge_->mateLevel(mate, stamp, dbm, now()); });
+            return;
+        }
         if (m->rx_id != robot_ || m->tx_id != anchor_id_ || m->tx_source_type != "fixed_anchor" || m->status != "VALID")
             return;
         if (std::find(rssi_models_.begin(), rssi_models_.end(), m->backend) == rssi_models_.end()) {
@@ -398,7 +440,7 @@ private:
             run([&] { done(nullptr); });
             return;
         }
-        const auto pts = cloudPoints(m->cloud);
+        const auto pts = solid_ ? thinned(cloudPoints(m->cloud), 0.5) : cloudPoints(m->cloud);
         run([&] { done(&pts); });
     }
 
@@ -517,6 +559,7 @@ private:
     ros::NodeHandle& nh_;
     std::string robot_, rf_config_, anchor_id_;
     std::vector<std::string> rssi_models_;
+    bool before_join_ = false;  // SKID_MEET_BEFORE_JOIN
     bool rssi_ = true, have_level_ = false, arrival_level_ = false, arrival_corrected_ = false;
     std::optional<double> arrival_dbm_;  // SKID_MEET_DIRECT (~arrival_level); none before the first sample
     std::vector<std::string> fleet_;
@@ -526,6 +569,8 @@ private:
     std::vector<ros::Subscriber> subs_;
     ros::Timer timer_;
     std::map<std::uint64_t, Bytes> payloads_;
+    bool solid_ = false;  // SKID_MATCHER=solid
+    bool join_close_ = false;  // SKID_JOIN_CLOSE
     std::map<std::uint64_t, skid_msgs::CommergeDescriptor::ConstPtr> descriptors_;
     skid_msgs::CommergeDescriptor::ConstPtr own_origin_;  // the latest own descriptor (origin of the own row)
     std::map<std::uint64_t, std::pair<double, std::function<void(const std::vector<Eigen::Vector3f>*)>>> own_scans_;

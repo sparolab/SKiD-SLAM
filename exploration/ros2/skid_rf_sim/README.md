@@ -1,15 +1,15 @@
 # skid_rf_sim (ROS 2)
 
-ROS 2 Jazzy port of `exploration/envs/common/ros1/skid_rf_sim`: the optional RF observer that turns simulated model
-poses into directed link observations (distance-only free-space path loss by default, Sionna RT opt-in). The ROS 1
-README describes the model, the worker protocol and the checks; they are unchanged here.
+ROS 2 Jazzy port of `exploration/ros1/skid_rf_sim`: the optional RF observer that turns simulated model
+poses into directed link observations (distance-only free-space path loss, the only model). The ROS 1
+README describes the model, the parts and the names that still carry "sionna"; they are the same here.
 
 ## What is shared with ROS 1
 
 Installed from the ROS 1 directory, not copied:
 
-- the ROS-free Python modules `skid_rf_sim.ipc_contract`, `scene_contract`, `gazebo_maps_contract`, ... (installed
-  into the same Python package as the generated `skid_rf_sim.msg`);
+- the ROS-free Python module `skid_rf_sim.ipc_contract` (installed into the same Python package as the generated
+  `skid_rf_sim.msg`);
 - the worker `sionna_rt_worker.py` (a plain subprocess, no ROS);
 - `config/*.yaml` (plain YAML, not `ros__parameters` files).
 
@@ -23,7 +23,8 @@ ros2 launch skid_rf_sim observation.launch.py config:=$(ros2 pkg prefix skid_rf_
 ```
 
 Arguments are those of `observation.launch` (`robot_count`, `solo`, `config`, `log_dir`, `scenario`,
-`enable_test_controls`, `propagation_model` (default `$SKID_RF_MODEL` or `distance_only`), `distance_min_m`) plus
+`enable_test_controls`, `propagation_model` (default `$SKID_RF_MODEL` or `distance_only`; the node refuses any other
+value), `distance_min_m`) plus
 `model_poses_topic` and `model_poses_type`. Simulated time: set `use_sim_time` from the including launch file
 (`SetParameter(name='use_sim_time', value=True)`).
 
@@ -39,14 +40,13 @@ Arguments are those of `observation.launch` (`robot_count`, `solo`, `config`, `l
 | `time` fields | `builtin_interfaces/Time` | ROS 2 message type. |
 | `rosnode` liveness check in the fault test | Node graph names | ROS 2 equivalent. |
 
-Behaviour otherwise follows ROS 1: the same topics, node name, logs, counters, worker protocol, `SKID_SIONNA_BACKEND`
-handling, and the derived `propagation_model`, `backend`, `worker_python`, `scene_id`, `config_id` set back as node
+Behaviour otherwise follows ROS 1: the same topics, node name, logs, counters, worker protocol, and the derived `propagation_model`, `backend`, `worker_python`, `scene_id`, `config_id` set back as node
 parameters. A configuration error is logged and the node keeps spinning so a broken optional observer does not stop
 the simulation stack.
 
 ## Tests
 
 `colcon test --packages-select skid_rf_sim` runs the ROS 1 package's ROS-free tests (`test_ipc_contract.py`,
-`test_campus_scene.py`, `test_distance_only_worker.py`) in place, the node contract test with fake rclpy modules,
+`test_distance_only_worker.py`) in place, the node contract test with fake rclpy modules,
 and two launch tests that start the real node and worker with synthetic poses and `/clock`. Run them on a
 `ROS_DOMAIN_ID` that no simulation uses.

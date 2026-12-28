@@ -1,30 +1,29 @@
 #!/bin/bash
-# One run of a scene (three robots; four with SKID_FLEET=heterogeneous_four) (ROS 1 Noetic), SKiD-SLAM++.
-# Copied from the source stack (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
-# gt_logger and Rerun. Changed: the launch (skidpp_campus campus_three.launch: no merge server, no coop relay, each
-# robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/skidpp_ws), the outputs
-# (/skidpp_outputs) and the scene (campus only). No window is ever opened: the run is headless (X display :98).
+# One run of a scene (three robots; four with SKID_FLEET=heterogeneous_four) (ROS 1 Noetic), SKiD-SLAM++. Headless: no
+# window is ever opened (X display :98). Scenes: campus, mine, indoor, tunnel (campus_three.launch); town and city have
+# envs/hercules/ros1/run_hercules.sh, which uses the settings part of this file.
 #
 #   SKID_CONFIG=skidpp T=10000 DLIM=10000 STOP=900 exploration/scripts/run_scene.sh
 #
+# The options are described in docs/GUIDE_config.md. Below: only those that the guide does not describe, or names only.
+# Accepted and checked further down, but without effect here because their planners and nodes are not in this tree:
+# SKID_TEAM_PLANNER, SKID_HEHA_*, SKID_MTARE_*, SKID_TARE_*, SKID_ART_TARE_*, SKID_ACTIVE_MERGE, SKID_MERGE_SELECTION,
+# SKID_MERGE_RSSI_GATE, SKID_PREMERGE_EXPLORE, SKID_KEYFRAME_RECORDER.
+#
 # SKID_WS       catkin workspace built by exploration/scripts/setup.sh (default /skidpp_ws)
 # SKID_OUTPUTS  run directories (default /skidpp_outputs)
-#
-# Below: the source stack's list of options. Those of the merge server, the coop relay, HEHA, MUI-TARE, M-TARE and TARE
-# have no effect here (their nodes are not launched).
-#
-# SKID_SCENE   campus | tunnel | indoor | large_mine | military_fortress | travel_hill | small_maze | forest | urban_street
-# SKID_FLEET   heterogeneous (Mine: Scout/OS1, Husky/Avia, drone/Mid-360;
-#             elsewhere ANYmal C/Avia instead of Husky) | scouts | heterogeneous_four (heterogeneous + a second
-#             Scout/OS1 as robot4; campus). The fleet file gives the team size (SKID_ROBOT_COUNT) and each robot's type
+# SKID_SCENE   campus | mine | indoor | tunnel
 # SKID_AFFINITY selected from platforms: heterogeneous=inlier, all Scout=solid
 # T           task time limit passed to the controller, s (default 180)
-# STOP        optional automatic stop at this simulated time, s (default: disabled)
+# SKID_BATTERY=on|off  (default off) the Scout's battery model (skid_energy_model): return to the start at a low charge. Its values
+#             are provisional and it reads the simulator's state
+# STOP        optional automatic stop this many simulated seconds after the start of the run (default: disabled). The run
+#             starts when every robot is in the simulator and the ANYmal stands (/skid_exploration/start_s)
 # DLIM        task distance limit, m (scene profile, else 150)
 # BAG=1       record a diagnostic rosbag of $BAG_ROBOT (default robot2)
-# SKID_RERUN=true  live Rerun visualizer (default false = none; ros1/server/skid_rerun/README.md): server map view
+# SKID_RERUN=true  live Rerun visualizer (default false = none; ros1/skid_rerun/README.md): server map view
 #             with the merge animation, a chase view per robot, RSSI and event plots; recording <run folder>/skid.rrd.
-#             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; ros1/setup.sh with
+#             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; scripts/setup/setup_rerun.sh with
 #             SKID_RERUN_ENV), SKID_RERUN_CONNECT a viewer to stream to (default none = record only;
 #             the viewer needs the GPU), SKID_RERUN_CACHE converted
 #             meshes (default /skidpp_outputs/rerun_cache)
@@ -40,9 +39,6 @@
 #                    RF sample (no receiver pose within its 0.25 s tolerance), so the RSSI guidance has no input. A
 #                    fleet with a CPU Livox sensor runs at 0.13-0.25 x by itself and keeps 10 Hz
 # SKID_RF_MODEL=distance_only  required: only 3D antenna distance changes RSSI
-# SKID_RELAY_LINK_MODE=ideal|rssi  inter-robot link of the relay (default ideal: every message delivered). rssi: a link is up
-#                    while the distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70 dBm, 124.6 m free space);
-#                    held while down, dropped after 30 s; <run folder>/link_drops.csv (every drop), link_state.csv
 # SKID_COOP_IDLE_ROUND=on|off  (default off) a robot with no assignment for 10 s whose map grew since the last
 #                    round starts a CBBA round itself, at most one per 5 s (without it: rounds only on join,
 #                    give-back, a teammate's newer round or parting from a meeting)
@@ -60,7 +56,7 @@
 #             gets is exported as SKID_R<n>_LIO_BACKEND, so scene_profile_env.txt records it.
 #             SKID_R2_LIO_BACKEND=bievr (robot2 = ANYmal only, avia LiDAR; OPTIONAL, default stays fastlio): BIEVR-LIO
 #             (ethz-asl/BIEVR-LIO c604b70, LiDAR + IMU) instead of FAST-LIO, same topics/frames after it
-#             (lio_backend.launch, envs/common/ros1/bievr_lio_ros1/README.md). Needs the built node
+#             (lio_backend.launch, ros1/bievr_lio_ros1/README.md). Needs the built node
 #             (SKID_WS/devel/lib/bievr_lio_ros1/process_topics; the package is skipped in a build without the prefix
 #             of scripts/setup_bievr_lio.sh) and bievr_lio_ros1/config/bievr_<sensor>.yaml + params.yaml
 #             (SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS name other files). Anything missing, or bievr for another
@@ -85,56 +81,12 @@
 #             the caller's master, rosout or viewers.
 # SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
 #             single-robot comparisons before any merge. Default: the whole fleet
-# SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
-# SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
-# SKID_REFERENCE_SCENE=large_mine|campus  copy that scene's experimental settings; small_maze defaults to large_mine
-# SKID_START_LAYOUT=far  use the independent Large Mine start positions
+# SKID_GAZEBO_SEED=N  Gazebo seed (default 103)
+# SKID_INDEPENDENT_RSSI=true  receiver-local RSSI (needs a TARE planner, so not in this tree)
+# SKID_REFERENCE_SCENE=mine|campus  copy that scene's experimental settings
 # SKID_REG_LOG=0  disable concise live registration output (default: enabled)
-# SKID_MTARE_COOPERATIVE=true  enable the experimental cooperative handoff
-# SKID_TEAM_PLANNER=heha  HEHA (skid_heha) plans the robots in SKID_HEHA_ROBOTS (default robot1,robot2) instead of M-TARE
-# SKID_HEHA_PREMERGE=heha|rssi  with SKID_TEAM_PLANNER=heha: what a HEHA robot does before Commerge aligns it.
-#                            heha (default): its own HEHA (HEHA-Unknown). rssi: our RSSI-gradient rendezvous as in
-#                            the M-TARE condition, HEHA (team) after it (HEHA + Ours). Sets
-#                            SKID_INDEPENDENT_RSSI=false and SKID_MTARE_COOPERATIVE=false. With rssi a HEHA robot may
-#                            also run SKID_R<n>_PLANNER=gbplanner|cute before the merge (configs/heha_ours.env)
-# SKID_HEHA_START_HEIGHT=0.35|<m>  HEHA robots: height tolerance of the start cells, m: the terrain surfaces within 0.3 m
-#                            of a robot at most this far above or below its floor seed its free cells (HEHA's 0.3 m
-#                            cells store a mean height, merges can be ~0.15 m off in z; default 0.35; 0.2 = the
-#                            behaviour before, HEHA's constant)
-# SKID_HEHA_MASK_TEAMMATES=on|off  HEHA robots: drop the scan points on teammates (a box around each teammate whose pose
-#                            is known in the team frame) before the team HEHA maps them, live and in the keyframes
-#                            replayed at the merge (default on; off = the behaviour before)
-# SKID_MTARE_KEEP_DRIVEN_EDGES=on|off  M-TARE: keep the edges of each robot's own driven track (odometry points
-#                            snapped to roadmap nodes within 0.8 m, else a track node every 1.5 m) in its validated
-#                            roadmap; the re-certification of the local horizon no longer erases the route a robot
-#                            drove, so a robot that drove into a pocket can be routed back out (default on; off = the
-#                            behaviour before)
-# SKID_MTARE_CELL_FRONTIER_MIN=tare|<n>  M-TARE: a cell of the shared grid counts as EXPLORING only with at least n
-#                            shared 3-D frontier voxels, else COVERED (tare = the robots' TARE frontier minimum
-#                            kMinAddFrontierPointNum; default tare; 0 = the
-#                            behaviour before: closed only at zero frontier voxels)
-# SKID_MTARE_DEFER_BLACKLIST_COUNT=<n>  M-TARE: after n no-progress deferrals of a cell for a robot (no route progress,
-#                            insufficient observed voxel growth, reschedule for no observation progress / back and
-#                            forth; one per stall episode, 15 s apart), the cell is not given to that robot again;
-#                            other robots can still get it; given back if its frontier count reaches 2 x (then) + 20;
-#                            logged as defer_blacklist (default 3; 0 = the behaviour before)
-# SKID_MTARE_UNASSIGNED_FALLBACK=true|false  M-TARE: a cell a robot's validated roadmap has no node in costs the
-#                            roadmap path to the node nearest its centre + the straight line + kCellToCellDistanceOffset
-#                            (upstream M-TARE's fallback); the robot is routed to that node (default true; false = the
-#                            behaviour before: infinite, never assigned to that robot)
-# SKID_MTARE_DEFER_BLACKLIST_GUARD=true|false  M-TARE: a robot's blacklisted cells are masked only while it keeps another
-#                            reachable cell, else suspended that cycle; checked recovery skips them (default true;
-#                            false = the behaviour before)
-# SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED=on|off  with SKID_HEHA_PREMERGE=rssi: a robot in the team HEHA keeps the rendezvous
-#                            waypoint while its RSSI inlet guides it after its join (SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED:
-#                            until every robot has joined or it reaches the hold level), HEHA's after that (default on;
-#                            off = the behaviour before: HEHA's waypoints from the robot's join on)
-# SKID_TEAM_PLANNER=mui-tare  MUI-TARE baseline (re-implemented): native TARE per robot, AutoMerge-style region
-#                            selection, active verification of an overlap before it is merged, M-TARE after the
-#                            merge. Sets SKID_MERGE_SELECTION=automerge and SKID_MTARE_COOPERATIVE=true, RSSI
-#                            guidance off. Constants: skid_active_merge/config. Compare with SKID_FLEET=scouts.
 # SKID_MERGE_SERVER=commerge|commergepp_inlier|gt  merge server (default commerge). gt: the relative poses from the
-#                            simulator, no registration (the oracle; configs/active_merge_oracle.env). Not with
+#                            simulator, no registration (the oracle). Not with
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
 #                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
 #                            gt-oracle refusal block below)
@@ -150,7 +102,7 @@
 #                            implies it. Default off = the behaviour before.
 # SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
 #                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
-#                            the selection of closed regions and the hold gate use it (B10_REPLAY.md)
+#                            the selection of closed regions and the hold gate use it
 # SKID_CROSS_LEVEL_GATE=on|off SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a registration
 #                            hypothesis whose robot-frame transform tilts more than 1 deg (the map frames are
 #                            gravity-level, so a true one turns only about the vertical) is dropped before Commerge++'s
@@ -160,25 +112,6 @@
 #                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
 #                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
 #                            flags, held, skip reason (default off; logging only, the selection is unchanged)
-# SKID_MERGE_SELECTION=commerge|automerge  region selection of the merge server (default commerge); automerge:
-#                            AutoMerge-style selection on the SOLiD affinity, the whole selected region exchanged
-# SKID_MERGE_RSSI_GATE=off|on  RSSI gate of the merge server (default off), for both selections: a keyframe pair is
-#                            not a candidate when the robot-to-robot RSSI and the robots' own odometry prove its
-#                            places to be farther apart than 50 m
-# SKID_ACTIVE_MERGE=off|on    MUI-TARE's active merging as a separate choice (default off; on with
-#                            SKID_TEAM_PLANNER=mui-tare): a registration reaches the map merger only when the overlap's
-#                            inner connection is strong enough; a weaker overlap is first verified by driving one robot
-#                            of the pair to it and along the other robot's key poses. Works with both selections
-#                            (commerge: the selected region stands in for the matched sequence, skid_active_merge/README.md)
-# SKID_PREMERGE_EXPLORE=tare|rssi|ours what a robot does before the merge while no active merging drives it (default rssi;
-#                            tare with SKID_TEAM_PLANNER=mui-tare). tare: native TARE without RSSI guidance (sets
-#                            SKID_RSSI_CUE_MIX=false). rssi: TARE under our RSSI-gradient rendezvous as in the
-#                            M-TARE condition; SKID_TEAM_PLANNER=mui-tare SKID_PREMERGE_EXPLORE=rssi is "MUI-TARE + Ours"
-#                            ours (with SKID_MTARE_COOPERATIVE=true and robots on gbplanner/cute): each such robot
-#                            explores with its own planner as in configs/ours.env, TARE runs beside it from the start
-#                            only to hold the map and graph M-TARE's handoff takes over (its waypoints unused), and
-#                            M-TARE plans after the merge ("MUI-TARE + Ours", configs/active_merge_ours.env; tare and rssi
-#                            = the behaviour before)
 # SKID_PLANNER=gbplanner|cute  exploration planner of every ground robot: gbplanner = GBPlanner 3,
 #                            cute = GBPlanner 3 + CUTE traversability. Each such robot explores on its own. No
 #                            default: this tree has no TARE planner (the source stack's default, also the meaning of
@@ -210,9 +143,6 @@
 # SKID_WAIT_MAP_SNAPSHOTS=true  with SKID_WHOLE_TEAM_WAIT=explore: the planner map of a waiting robot is saved at
 #                            wait_start, wait_turn_back and wait_release (<= 12 per robot, <run>/wait_maps; logging only;
 #                            default false = none)
-# SKID_KEYFRAME_RECORDER=on|off  with SKID_KEYFRAME_DUMP=on and no merge pipeline (independent robots without Commerge,
-#                            e.g. HEHA-Oracle): the keyframe adapters run alone and only record the dumps (default on;
-#                            off = the behaviour before: no dumps without the merge pipeline)
 # SKID_GB_COOP=off|on|release  cooperative stage of the GBPlanner 3 / CUTE robots after their frames are joined (default
 #                            off = each explores on its own as before). on: a joined robot counts as gain only what no
 #                            joined teammate knows or hides behind a mapped surface (team map) and no joined teammate
@@ -225,13 +155,6 @@
 #                            achieved on its own odometry since its first motion, stops included, the hold at the RF
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
 #                            or the planner's configured v_max
-# SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (scene default)
-# SKID_SCENE_FENCE=on|off  (default off) simulation geofence, Campus with GBPlanner 3 / CUTE robots: the scene's keep-in
-#                            polygon (envs/gazebo/campus/ros1/config/scene_fence.yaml, world frame: the terrain mesh's
-#                            outline 10 m inward) is given to each robot's exploration planner, in that robot's own frame,
-#                            as areas it must not plan into, so no robot leaves the finite terrain model. The simulator
-#                            converts it with the pose it spawned the robot at (scene_fence.py). Only the planners get
-#                            it; mapping, registration, fusion and task allocation do not. SKID_GB_BOUND_XY still applies.
 # SKID_GEOFENCE_CLEAR_START=true  GBPlanner 3 / CUTE with SKID_NAV=art: an edge from the robot's own position may leave a
 #                            geofence area (an untraversable area the bridge reported) that its start box already
 #                            touches; other edges still respect the area, and it stays (default false = the behaviour
@@ -254,20 +177,16 @@
 # SKID_INLIER_GROUND=level|measured|ransac|attitude|guarded  the ground plane InLiER encodes against (default level:
 #                            ground robots at their configured height, the drone level_scan; measured = the ground
 #                            height measured from each robot's own scans, every platform, MEASURED_GROUND_PLAN.md)
-# SKID_ART_TARE_RESET=off|on  ART on a robot that TARE drives: while ART finds no way to TARE's waypoint (UNREACHABLE),
-#                            send TARE's own reset_waypoint input, on entry and then every 10 s, so that TARE replaces a
-#                            waypoint behind an obstacle (default off = the behaviour before; on in the active_merge_unknown
-#                            and active_merge_oracle configs)
-# SKID_ART_TARE_BLOCK=on|off  ART on a robot that TARE drives: when ART gives up on TARE's waypoint (UNREACHABLE, at the
-#                            moments of SKID_ART_TARE_RESET, whether that is on or not), add a disc of
-#                            SKID_ART_TARE_BLOCK_RADIUS_M (default 1.5) m around it to TARE's no-go boundary for the
-#                            rest of the run, so TARE's tour leaves it out (default on; off = the behaviour before)
 # SKID_ANYMAL_NAV_FIX=off|on  ANYmal C with ART (GBPlanner 3 / CUTE bridge and ART adapter): keep the goal until ART
 #                            answers or its time is up, stuck only when the robot did not walk forward, keep a turn in
 #                            place over a goal change, way back also from a short track and after refused goals, the
 #                            turn to the goal ends at dirDiffThre (default off = the behaviour before)
 # SKID_ART_SLOPE_FIT_RADIUS_M ART: radius (m) of the terrain plane the two limits are judged on (default: the
 #                            platform's file; ANYmal C 1.3, the radius that goes with limits of 4 degrees)
+# SKID_ART_SLOPE_FIT=all|footprint  ART: how the terrain plane is fitted beside a wall (default all = one plane over all
+#                            cells in the radius, the behaviour before; footprint = grown from the cells under the robot,
+#                            so that wall cells do not tilt a flat floor). The limits and the radius stay
+# SKID_R<n>_ART_SLOPE_FIT     the same for robot n only (overrides SKID_ART_SLOPE_FIT)
 # SKID_ANYMAL_WAYPOINT_OBSERVATION=false|true  ANYmal C + Avia, path follower: turn to every waypoint that moved 0.3 m
 #                            and stand until a scan, a terrain map and a path after it arrived (default false;
 #                            true = the behaviour up to commit 70f0702; never with SKID_NAV=art)
@@ -284,11 +203,18 @@
 #                            behaviour before; on = one 360 deg turn before the planners start)
 # SKID_ANYMAL_CONTROLLER=champ|tbai  ANYmal C: locomotion controller (default champ). tbai = model-predictive control
 #                            with whole-body control (tbai_ros release_v3.1.0, blind), in an environment of its own
-#                            (SKID_TBAI_ENV, default /opt/tbai; ros1/setup.sh with SKID_TBAI_ENV set). It reads the
+#                            (SKID_TBAI_ENV, default /opt/tbai; scripts/setup_tbai.sh with SKID_TBAI_ENV set). It reads the
 #                            simulator's base state. One ANYmal per run. The roll slow-down
 #                            (SKID_ANYMAL_TILT_SLOW_DEG) is then off by default, and ART's slope limits default
 #                            to this controller's: 10 deg across, 12 deg along, plane radius 0.75 m
 #                            (SKID_ART_SLOPE_*; reasons in launch/include/robot.launch)
+# SKID_ASSETS_DIR=<folder>   (default /opt/skid_assets) the files that are not in this repository: gazebo_maps/ (mine),
+#                            anymal_d/. scripts/fetch_assets.sh fills it; docs/GUIDE_run_all.md
+# SKID_R<n>_ROBOT=anymal_c|anymal_d|auto  which ANYmal a robot of platform anymal_c is (default anymal_c). anymal_d: ANYmal D
+#                            with tbai_bob's learned blind policy (needs SKID_ANYMAL_CONTROLLER=tbai). Model, policy and
+#                            its node are not part of this repository: SKID_ANYMAL_D_ENV (default <SKID_ASSETS_DIR>/anymal_d) names
+#                            their folder (scripts/fetch_assets.sh). auto: anymal_d; the run stops
+#                            before the start when that folder is not complete. anymal_c only when it is asked for
 # SKID_TBAI_TWIST=on          tbai: commanded vs measured base twist at 5 Hz to <run folder>/tbai_twist.jsonl (logging only;
 #                            default off; SKID_TBAI_TWIST_LOG=<file> sets the file)
 # SKID_TBAI_FALL_LOG          tbai: file with one JSON line per fall (default <run folder>/tbai_falls.jsonl). A fall is
@@ -315,84 +241,11 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
-# SKID_MEET_DIRECT_RETRY_S=<s>  (default 0 = off) with SKID_MEET_DIRECT: a pair not joined <s> after its direct
-#   registration gets another one without having moved 2 m, at most 5 times in a row; while standing / level keep
-#   it from starting, a "meet_direct" "waiting" event names the reason.
-# SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU, raw cloud, joint states, tbai state, foot
-#     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time.
 # SKID_COOP_IDLE_GAP=on|off  (default off) idle rounds (SKID_COOP_IDLE_ROUND) also keep SKID_COOP_AUCTION_MIN_GAP_S.
-# SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on|off  (default off) no auction before a robot's own merge holds the whole team: a
-#   join of part of the team at the gathering starts none (and so does not delay the whole team's by
-#   SKID_COOP_AUCTION_MIN_GAP_S). If a teammate drops out of the merge before that first auction, it waits for it again.
-#   It does not keep a robot at the anchor: SKID_WHOLE_TEAM_MAX_WAIT_S does.
-# SKID_COOP_FREE_LOCAL=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot exploring freely that follows a
-#   round it did not start bids only on regions within 10 m of itself (pinned, so no teammate drives into them) and does
-#   not travel; farther regions are left to the robots that will travel. A round it starts itself is bid on as before.
-# SKID_MEET_APPROACH=on|off  (default off) with SKID_MEET_MATE_REGISTER_AT=distance|rssi: when a proximity meeting opens,
-#   the two robots agree on a point both can reach and drive there, 2 m short of it each, then register. Refused when the
-#   later arrival is more than 60 s away; given up after that time + 60 s, without a way for 10 s, or without the
-#   teammate's position for 6 s; the same pair again after 300 s (core/include/skid_slam/coop/approach.hpp).
-# Corrections of the region agreement found in recorded runs, each on|off (default off), with
-# SKID_COOP_RELEASE_ON_ARRIVAL=on:
-# SKID_COOP_GIVEBACK_ZONE   a region the robot did not reach in time (past_predicted_arrival, no_progress) is left out of
-#   its own bids for 300 s, 15 m around; a robot left without a region explores freely.
-# SKID_COOP_MEETING_JOIN    the partner's auction counts as the meeting's one auction also when this robot has not closed
-#   the meeting itself yet.
-# SKID_COOP_TARGET_SPACING  no region within 15 m of one a teammate holds with a higher bid.
-# SKID_COOP_HEARD_ONLY      the agreement waits only for teammates heard within 3 s (3 heartbeats).
-# SKID_COOP_CONSUMED_SEEN   a region of which nothing was seen is not given back as "consumed".
-# SKID_COOP_KEEP_TARGET=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot on its way to its region
-#   keeps it through a round it did not start (pinned to its region nearest the held centre, also past the ANYmal's
-#   first-region limit); a teammate cannot win that region. Its own give-back or natural meeting re-auctions.
-# SKID_COOP_AUCTION_MIN_GAP_S=<s>  (default 0 = off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot starts no auction
-#   within <s> of the team's last round; a meeting's auction is held until then, stall/exhaustion fire after it.
-# SKID_MEET_MATE_PROXIMITY_M=<m>  (default 0 = off) with SKID_COOP_CBBA: after the join, a joined teammate coming
-#   within <m> m (horizontal; its own pose as received over the robot-robot link, in this robot's frame; never GT)
-#   after the pair was farther apart is a natural meeting (coop_node's fusion_complete, without a new map revision):
-#   one per approach, once either robot of the pair has moved 8 m since the last fusion and
-#   SKID_COOP_AUCTION_MIN_GAP_S has passed; the pair leaves at <m> + 5 m; a teammate position older than 6 s starts
-#   nothing. With it the anchor signals (arrival hold, post-join guidance) no longer arm a meeting. No registration is
-#   asked for and no acceptance check changes. Events mate_proximity_enter / _leave, mate_meeting_held (why).
-# SKID_MEET_MATE_REGISTER=on|off  (default off; only with SKID_MEET_MATE_PROXIMITY_M > 0) the proximity meeting is one
-#   ordered episode per robot: open (mate_meeting_open) -> ONE cross registration episode per teammate at the closest
-#   approach (mate_register_request; the meet_direct path of the robot's own worker with the standing / anchor-level
-#   / one-robot-in-the-map conditions lifted; fit, dense check, level and RSSI gates, PCM, clique 3 / span 10 m or
-#   the graph check exactly as they are; hypotheses of an unjoined pair accumulate over meetings) -> the pose graph
-#   takes what was accepted -> mate_meeting_closed (registered or not, hypotheses added, transform change, time per
-#   stage, timeout) -> the one fusion_complete (pose exchange, one auction). CBBA is not switched off while the
-#   registration runs; nothing steers the robots toward each other.
-# SKID_MEET_MATE_REGISTER_TIMEOUT_S=<s>  (default 60) that fusion_complete comes at the latest <s> after the opening;
-#   the registration is asked for at the latest after half of it.
-# SKID_MEET_MATE_REGISTER_AT=closest|distance|rssi  (default closest = as above; the others only with
-#   SKID_MEET_MATE_REGISTER=on) when the meeting's one request per teammate is made. The meeting still opens by the
-#   positions (SKID_MEET_MATE_PROXIMITY_M). distance: when the teammate is within SKID_MEET_MATE_REGISTER_M. rssi: when
-#   this robot's own radio level of the teammate (the link observations with this robot as the receiver; median of
-#   the last 5, never a position or a distance) is at least SKID_MEET_MATE_REGISTER_DBM. If that does not happen:
-#   when the pair parts again (5 m above the meeting's smallest distance: the registration works on the last 20 m
-#   of both paths, so it is asked while the closest approach is in them), or SKID_MEET_MATE_REGISTER_MAX_WAIT_S after
-#   the opening. mate_register_request why = within_distance | within_rssi | parting | episode_end | max_wait. The
-#   answer is waited for half of SKID_MEET_MATE_REGISTER_TIMEOUT_S after the request, so the auction comes at the
-#   latest MAX_WAIT_S + half of TIMEOUT_S after the opening. A teammate entering the range during the meeting joins
-#   it (mate_meeting_joined). Still one request per teammate, one fusion_complete, one auction; no steering.
-# SKID_MEET_MATE_REGISTER_M=<m>  (default 5) distance: the request is made within this many metres (horizontal).
-# SKID_MEET_MATE_REGISTER_DBM=<dBm>  (default -40, the anchor hold level SKID_ARRIVAL_DBM; 3.9 m in free space at
-#   12 dBm, 2.412 GHz) rssi: the request is made at this level or above.
-# SKID_MEET_MATE_REGISTER_MAX_WAIT_S=<s>  (default 120) distance / rssi: the request is made at the latest <s> after
-#   the opening.
-# SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
-#                            target and the held region are dropped without a round (phase free_explore); one auction on
-#                            a natural meeting (after the pose update + fresh team map, 30 s at most), stall (own
-#                            map not grown for no_progress_s), frontier exhaustion, or the timer
-#                            SKID_COOP_FREE_EXPLORE_S (seconds, default 0 = off)
-#                            (exhaustion: planner no path 20 s). Phases are logged as steer events "phase:<name>:<reason>".
 # SKID_COOP_TARGET_LOCAL=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA: while a region target is set and
 #                            the global graph knows no place one step closer to it, the local step takes the local
 #                            path ending nearest the target (>= 1 m closer than the robot) instead of the largest
 #                            exploration gain (patches/after_cute/coop_target_local.patch)
-# SKID_COOP_REASSIGN_CLEAR=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA; needs SKID_COOP_AGREED_REGION=on,
-#                            whose region key says what a new assignment is: a new assignment or a withdrawn target
-#                            (give-back, arrival, hold) ends the goal the planner is walking to, so it chooses anew. Off:
-#                            the goal is held until reached or stuck (patches/after_cute/coop_reassign_clear.patch)
 # SKID_COOP_GATE_FALLBACK=on|off  GBPlanner 3 / CUTE with SKID_COOP_CBBA: when the gate refuses the coop target, the
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
@@ -437,28 +290,11 @@
 #                            SKID_RSSI_GBPLANNER / SKID_RSSI_ANCHOR_ESTIMATE act on such a drone as on a ground
 #                            robot; it arrives at the ground robots' horizontal distances (level referred to their
 #                            antenna height) and holds by hovering
-# SKID_TARE_NO_CANDIDATE_RECOVERY=true|false  ground robot on TARE: after SKID_TARE_NO_CANDIDATE_RECOVERY_CYCLES (default
-#                            3) planning cycles in a row without a candidate viewpoint, TARE sends the robot back to the
-#                            most recent point of its own driven track at least SKID_TARE_NO_CANDIDATE_RECOVERY_DIST_M
-#                            (default 1.5) m away, one goal until reached or SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S
-#                            (default 20) s, then the next older point; logged as no_candidate_recovery (default true;
-#                            false = the behaviour before: no waypoint while there is no candidate)
-# SKID_TARE_AERIAL_FOLLOW=continuous|hop  the drone on aerial TARE: continuous = the farthest viewpoint along TARE's
-#                            tour within kLookAheadDistance whose route checks, TARE plans again every cycle while
-#                            it flies, the backend in flight_mode continuous (as SKID_DRONE_FLIGHT for GBPlanner 3)
-#                            (default continuous; hop = the behaviour before: the first viewpoint, ~1 m, no new plan
-#                            until it is observed, each flown rest to rest, ~0.12 m/s). continuous also keeps the
-#                            flown goal on a cycle without a checked target (hop / before: hover waypoint at the
-#                            body) and, when the first viewpoint's check fails, sends the first viewpoint of its
-#                            checked graph route if that checks
-# SKID_TARE_AERIAL_SNAPSHOT_EXPIRED=repin|fail  aerial TARE: a query pinned to a map snapshot the flight backend no
-#                            longer holds is sent once more on the newest one (default repin; fail = the behaviour
-#                            before: the query failed and a route check looked like "no route")
-# SKID_GB_AERIAL_Z_MIN / SKID_GB_AERIAL_Z_MAX  that planner's global box in height, m in <robot>/map (scene default)
 # SKID_DRONE_FLIGHT=hop|continuous  how such a drone flies the planner's path (default continuous). hop: goals 3 m
 #                            apart, each flown rest to rest (0.3 m/s on average at most). continuous: the straight
 #                            stretches of the path, cruising at the backend's speed limit, the next stretch taken
 #                            in flight. The drone on TARE: SKID_TARE_AERIAL_FOLLOW
+#
 # Explicit SKID_* variables override profiles, except the required RF model.
 #
 # Writes $SKID_OUTPUTS/anchor_run_XXXXXX/ and records its path in $SKID_OUTPUTS/LAST_RUN.
@@ -469,7 +305,7 @@ if [ -n "$task_run_stop" ] && [[ ! "$task_run_stop" =~ ^[0-9]+$ ]]; then
   exit 2
 fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)   # exploration/
-HERE=$ROOT/scripts/scene_runs
+HERE=$ROOT/scripts/run/scene_runs
 cd "$ROOT"
 SLOT=${SKID_SLOT:-}
 [[ ${SLOT:-0} =~ ^[0-9]+$ ]] && [ "${SLOT:-0}" -le 5000 ] || { echo 'Invalid SKID_SLOT' >&2; exit 2; }
@@ -490,6 +326,10 @@ if [ "${SKID_RVIZ:-false}" = true ] || [ "${SKID_GAZEBO_GUI:-false}" = true ]; t
   echo 'SKID_RVIZ / SKID_GAZEBO_GUI: no windows from SKiD-SLAM++ runs (headless only); view a run with Rerun (SKID_RERUN=true).' >&2; exit 2
 fi
 export DISPLAY=${SKID_DISPLAY:-:98}
+case "${SKID_IMU_MODEL:=velocities}" in
+  velocities|pose_steps) export SKID_IMU_MODEL ;;
+  *) echo 'SKID_IMU_MODEL must be velocities or pose_steps.' >&2; exit 2 ;;
+esac
 # Headless only: the desktop's display (:0, :1) is never used, also not through SKID_DISPLAY.
 case "$DISPLAY" in :0|:0.*|:1|:1.*) echo "DISPLAY=$DISPLAY is a desktop: SKiD-SLAM++ runs are headless (default :98)." >&2; exit 2 ;; esac
 source /opt/ros/noetic/setup.bash; source "${SKID_WS:-/skidpp_ws}/devel/setup.bash"
@@ -514,9 +354,9 @@ else
 fi
 # >>> scene environment: from here to the closing marker, what a run means in the environment (defaults,
 # switches that set other switches, checks of values, the scene profile). No ROS command is in it and its files
-# are named relative to ROOT (ros1/, the working directory): ros2/tools/scene_runs/run_scene.sh runs these
+# are named relative to ROOT (exploration/, the working directory): envs/hercules/ros1/settings.sh runs these
 # lines as they are.
-# SKID_CONFIG=<name>: the settings of tools/scene_runs/configs/<name>.env (or a path to such a file; NAME=VALUE lines).
+# SKID_CONFIG=<name>: the settings of configs/<name>.env (or a path to such a file; NAME=VALUE lines).
 # A variable already set, e.g. on the command line, keeps its value.
 if [ -n "${SKID_CONFIG:-}" ]; then
   SKID_CONFIG_FILE=$SKID_CONFIG; [ -f "$SKID_CONFIG_FILE" ] || SKID_CONFIG_FILE=configs/$SKID_CONFIG.env
@@ -527,7 +367,7 @@ if [ -n "${SKID_CONFIG:-}" ]; then
   done < "$SKID_CONFIG_FILE"
   export SKID_CONFIG_FILE=$(readlink -f "$SKID_CONFIG_FILE")
 fi
-# >>> removed names (test: scripts/test_run_scene_removed_names.sh runs this block alone)
+# >>> removed names (test: scripts/test/test_run_scene_removed_names.sh runs this block alone)
 # Holistic Fusion was removed 2026-12-22. The backend value is refused; a SKID_HF_* variable left in an old
 # environment (also from SKID_CONFIG or the image) is named and has no effect.
 for k in SKID_LIO_BACKEND SKID_R{1..9}_LIO_BACKEND; do
@@ -551,11 +391,21 @@ if ! [[ "$SKID_GAZEBO_SEED" =~ ^[0-9]{1,10}$ ]] || (( 10#$SKID_GAZEBO_SEED > 214
   exit 2
 fi
 case "$SKID_SCENE" in
-  campus) ;;
-  *) echo "SKID_SCENE: only campus here (envs/gazebo/campus)." >&2; exit 2 ;;
+  campus|mine|indoor|tunnel) ;;
+  *) echo "SKID_SCENE: only campus, mine, indoor and tunnel here (envs/gazebo)." >&2; exit 2 ;;
 esac
 case "$SKID_SCENE" in
+  mine)
+    # engcang/gazebo_maps at commit 6ecf68c, unpacked (envs/gazebo/ros1/docs/mine.md)
+    maps=${SKIDPP_GAZEBO_MAPS:-${SKID_ASSETS_DIR:-/opt/skid_assets}/gazebo_maps}
+    for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do
+      [ -s "$maps/$f" ] || { echo "mine: missing $maps/$f. Get it with: bash exploration/scripts/fetch_assets.sh mine (into SKID_ASSETS_DIR; docs/GUIDE_run_all.md)." >&2; exit 2; }
+    done
+    export GAZEBO_MODEL_PATH="$maps/large_mine_abandoned:$maps/common_models${GAZEBO_MODEL_PATH:+:$GAZEBO_MODEL_PATH}"
+    SCENE_LAUNCH=(skidpp_gazebo mine_three.launch)
+    ;;
   *)
+    SCENE_LAUNCH=(skidpp_gazebo "${SKID_SCENE}_three.launch")
     MESH=$(python3 -c "import sys; print({'campus':'campus/meshes/campus.dae','tunnel':'tunnel/meshes/tunnel.dae','indoor':'indoor/meshes/indoor.dae'}.get(sys.argv[1],''))" "$SKID_SCENE")
     if [ -z "$MESH" ] || [ ! -s "thirdparty/aede/src/vehicle_simulator/mesh/$MESH" ]; then
       echo "AEDE mesh for '$SKID_SCENE' not found (thirdparty/aede/src/vehicle_simulator/mesh/$MESH). Run exploration/scripts/setup.sh." >&2; exit 2
@@ -600,11 +450,11 @@ case "${SKID_GB_COOP:-off}" in
     esac ;;
   *) echo 'SKID_GB_COOP must be off, on or release.' >&2; exit 2 ;;
 esac
-# >>> scene fence (test: scripts/test_run_scene_fence.sh runs this block alone)
+# >>> scene fence (test: scripts/test/test_run_scene_fence.sh runs this block alone)
 case "${SKID_SCENE_FENCE:=off}" in
   off) export SKID_SCENE_FENCE ;;
   on)
-    [ "${SKID_SCENE:-campus}" = campus ] || { echo 'SKID_SCENE_FENCE=on: only the campus scene has a fence polygon (envs/gazebo/campus/ros1/config/scene_fence.yaml).' >&2; exit 2; }
+    [ "${SKID_SCENE:-campus}" = campus ] || { echo 'SKID_SCENE_FENCE=on: only the campus scene has a fence polygon (envs/gazebo/ros1/config/scene_fence.yaml).' >&2; exit 2; }
     # robots 1-3; a further robot of the fleet is read later, and load_scene_profile.py takes only GBPlanner 3 / CUTE for it
     for n in 1 2 3; do
       [ "$n" -le "${SKID_ROBOT_COUNT:-3}" ] || continue
@@ -613,6 +463,12 @@ case "${SKID_SCENE_FENCE:=off}" in
     done
     export SKID_SCENE_FENCE ;;
   *) echo 'SKID_SCENE_FENCE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_REGION_FENCE:=off}" in
+  off) export SKID_COOP_REGION_FENCE ;;
+  on) [ "$SKID_SCENE_FENCE" = on ] || { echo 'SKID_COOP_REGION_FENCE=on needs SKID_SCENE_FENCE=on (the same area).' >&2; exit 2; }
+    export SKID_COOP_REGION_FENCE ;;
+  *) echo 'SKID_COOP_REGION_FENCE must be on or off.' >&2; exit 2 ;;
 esac
 # <<< scene fence
 case "${SKID_GEOFENCE_CLEAR_START:=false}" in
@@ -649,7 +505,7 @@ case "${SKID_MEET:=off}" in
     fi ;;
   *) echo 'SKID_MEET must be off, periodic, or opportunistic.' >&2; exit 2 ;;
 esac
-# >>> first auction (test: scripts/test_run_scene_first_auction.sh runs this block alone)
+# >>> first auction (test: scripts/test/test_run_scene_first_auction.sh runs this block alone)
 case "${SKID_COOP_FIRST_AUCTION_WHOLE_TEAM:=off}" in
   off) export SKID_COOP_FIRST_AUCTION_WHOLE_TEAM ;;
   on) [ "${SKID_COOP_CBBA:-off}" = on ] || { echo 'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on needs SKID_COOP_CBBA=on.' >&2; exit 2; }
@@ -763,6 +619,23 @@ case "${SKID_MEET_MATE_REGISTER_TIMEOUT_S:=60}" in
   ''|*[!0-9.]*|*.*.*) echo 'SKID_MEET_MATE_REGISTER_TIMEOUT_S must be a number of seconds.' >&2; exit 2 ;;
   *) export SKID_MEET_MATE_REGISTER_TIMEOUT_S ;;
 esac
+case "${SKID_JOIN_CLOSE:=off}" in
+  on|off) export SKID_JOIN_CLOSE ;;
+  *) echo 'SKID_JOIN_CLOSE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_MATCHER:=inlier}" in
+  inlier|solid) export SKID_MATCHER ;;
+  *) echo 'SKID_MATCHER must be inlier or solid.' >&2; exit 2 ;;
+esac
+case "${SKID_MEET_BEFORE_JOIN:=off}" in
+  off) export SKID_MEET_BEFORE_JOIN ;;
+  on) export SKID_MEET_BEFORE_JOIN
+    for v in SKID_MEET_BEFORE_JOIN_DBM=-48 SKID_MEET_BEFORE_JOIN_HOLD_S=3 SKID_MEET_BEFORE_JOIN_RETRY_S=30; do
+      k=${v%%=*}; export "$k=${!k:-${v#*=}}"
+      [[ "${!k}" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || { echo "$k must be a number." >&2; exit 2; }
+    done ;;
+  *) echo 'SKID_MEET_BEFORE_JOIN must be on or off.' >&2; exit 2 ;;
+esac
 if [ "$SKID_MEET_MATE_REGISTER" = on ] && ! awk -v r="$SKID_MEET_MATE_PROXIMITY_M" 'BEGIN { exit !(r > 0) }'; then
   echo 'SKID_MEET_MATE_REGISTER=on needs SKID_MEET_MATE_PROXIMITY_M > 0 (it is the proximity meeting that registers).' >&2
   exit 2
@@ -817,6 +690,34 @@ case "${SKID_INTRA_ODOM_CONSISTENCY:=off}" in
   on|off) export SKID_INTRA_ODOM_CONSISTENCY ;;
   *) echo 'SKID_INTRA_ODOM_CONSISTENCY must be on or off.' >&2; exit 2 ;;
 esac
+# SKID_INTRA_REGISTRATION=gicp|kiss (default gicp = as before): with SKID_INTRA_LOOP, what registers a candidate. kiss: as
+# between robots, KISS-Matcher and small_gicp with the two-way check on up to ten joined keyframes, in a child process of
+# each robot's skid_intra; the 10 m, 30 deg and 2 m limits against the odometry stay.
+case "${SKID_INTRA_REGISTRATION:=gicp}" in
+  gicp|kiss) export SKID_INTRA_REGISTRATION ;;
+  *) echo 'SKID_INTRA_REGISTRATION must be gicp or kiss.' >&2; exit 2 ;;
+esac
+# The robot's own path graph (skid_intra), each default = as before:
+#   SKID_INTRA_ODOM_EDGE=plain|cauchy (default plain): cauchy = a Cauchy kernel on the odometry edges, as the loops have, so
+#     that one step at which the odometry slipped can give way instead of bending the whole path
+#   SKID_INTRA_ODOM_SIGMA_M, SKID_INTRA_ODOM_SIGMA_DEG (default 0.1, 1.0): the odometry's noise per keyframe
+#   SKID_INTRA_KEYFRAME_S (default 0): with SKID_INTRA_DESCRIPTOR=solid a keyframe every so many seconds instead of every 1 m or 10 deg
+#   SKID_INTRA_OWN_THREAD=on|off (default off): registrations in a thread of their own, beside the node's topics
+case "${SKID_INTRA_ODOM_EDGE:=plain}" in
+  plain|cauchy) export SKID_INTRA_ODOM_EDGE ;;
+  *) echo 'SKID_INTRA_ODOM_EDGE must be plain or cauchy.' >&2; exit 2 ;;
+esac
+case "${SKID_INTRA_OWN_THREAD:=off}" in
+  on|off) export SKID_INTRA_OWN_THREAD ;;
+  *) echo 'SKID_INTRA_OWN_THREAD must be on or off.' >&2; exit 2 ;;
+esac
+[[ "${SKID_INTRA_KEYFRAME_S:=0}" =~ ^[0-9]*\.?[0-9]+$ ]] || { echo 'SKID_INTRA_KEYFRAME_S must be a number, 0 = off.' >&2; exit 2; }
+export SKID_INTRA_KEYFRAME_S
+for v in SKID_INTRA_ODOM_SIGMA_M:0.1 SKID_INTRA_ODOM_SIGMA_DEG:1.0; do
+  n=${v%%:*}; [ -n "${!n:-}" ] || printf -v "$n" '%s' "${v#*:}"
+  [[ "${!n}" =~ ^[0-9]*\.?[0-9]+$ ]] && awk "BEGIN{exit !(${!n} > 0)}" || { echo "$n must be a number above 0." >&2; exit 2; }
+  export "${n?}"
+done
 # SKID_INTRA_4DOF=off|on|<robots> (default off = as before: the intra-robot pose graph moves all six degrees of freedom):
 # with SKID_INTRA_LOOP, the accepted loops of the named robots (comma list, e.g. robot2; on = every robot) correct x, y,
 # z and yaw only; roll and pitch stay the raw odometry's. The other robots keep six degrees of freedom.
@@ -833,6 +734,12 @@ export SKID_INTRA_4DOF
 # increments. Inputs: gated IMU acceleration and the backend's odometry only (no gyro, no IMU orientation, no GT).
 # The correction is blended in over the first SKID_R2_RELEVEL_TAU_S seconds; <run>/robot2_relevel_status.jsonl gets a
 # line every 10 s (correction_deg).
+# SKID_LIO_FORCE_LOG=on|off (default off) log only, every robot with an estimated odometry: <run>/robot<n>_lio_force.jsonl gets per
+# published pose the mean accelerometer reading and the attitude, from which the odometry's tilt error can be seen at every keyframe.
+case "${SKID_LIO_FORCE_LOG:=off}" in
+  on|off) export SKID_LIO_FORCE_LOG ;;
+  *) echo 'SKID_LIO_FORCE_LOG must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_R2_RELEVEL:=off}" in
   on|off) export SKID_R2_RELEVEL ;;
   *) echo 'SKID_R2_RELEVEL must be on or off.' >&2; exit 2 ;;
@@ -845,7 +752,7 @@ case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;
   *) export SKID_MERGE_MIN_AREA ;;
 esac
-# >>> gt-oracle refusal (test: scripts/test_run_scene_gt_refusal.sh runs this block alone)
+# >>> gt-oracle refusal (test: scripts/test/test_run_scene_gt_refusal.sh runs this block alone)
 # The oracle switches are accepted by the source stack but nothing in SKiD-SLAM++ reads them: skid_robot.launch always
 # starts skid_merge (registration), coop_view takes its frames only from /<robot>/skid/map_merge/state. A run with
 # them would silently be a registration run. Refused until a gt merge-state node exists.
@@ -863,19 +770,19 @@ case "${SKID_MERGE_SERVER:-commerge}" in
     fi ;;
   *) echo 'SKID_MERGE_SERVER must be commerge, commergepp_inlier or gt.' >&2; exit 2 ;;
 esac
-PROFILE_EXPORTS=$(python3 envs/common/ros1/skid_exploration/scripts/load_scene_profile.py "$SKID_SCENE") || exit 2
+PROFILE_EXPORTS=$(python3 ros1/skid_exploration/scripts/load_scene_profile.py "$SKID_SCENE") || exit 2
 eval "$PROFILE_EXPORTS"
 # robots with settings: the fleet's; robots 1-3 also in a reduced independent roster
 n_robots=${SKID_ROBOT_COUNT:-3}; [ "$n_robots" -ge 3 ] || n_robots=3
 [ -z "$SKID_SOLO" ] || [ "${SKID_SOLO#robot}" -le "$n_robots" ] || {
   echo "SKID_SOLO=$SKID_SOLO: the fleet ${SKID_FLEET:-} has $n_robots robots." >&2; exit 2; }
-# >>> odometry backend check (scripts/test_run_scene_bievr_backend.sh runs this block alone)
+# >>> odometry backend check (scripts/test/test_run_scene_bievr_backend.sh runs this block alone)
 # Odometry backend of each robot (SKID_LIO_BACKEND, per robot SKID_R<n>_LIO_BACKEND; load_scene_profile.py checked
 # the values). Resolved here and exported per robot; the backend each launched robot needs must be installed.
 lio_ws=${SKID_WS:-/skidpp_ws}
 for i in $(seq 1 "${n_robots:-3}"); do
   k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}; pk=SKID_R${i}_PLATFORM
-  # a robot whose platform is not set (this block alone, scripts/test_run_scene_bievr_backend.sh): robot2 is the ANYmal
+  # a robot whose platform is not set (this block alone, scripts/test/test_run_scene_bievr_backend.sh): robot2 is the ANYmal
   type=${!pk:-$([ "$i" = 2 ] && echo anymal_c || echo scout)}
   case "$b" in
     gt|fastlio|kissicp|kissimu) ;;
@@ -890,19 +797,19 @@ for i in $(seq 1 "${n_robots:-3}"); do
     fastlio)
       [ -x "$lio_ws/devel/lib/fast_lio/fastlio_mapping" ] || {
         echo "$k=$b: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
-      [ -f envs/common/ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
+      [ -f ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
         echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; } ;;
     bievr)
       bnode=$lio_ws/devel/lib/bievr_lio_ros1/process_topics
       [ -x "$bnode" ] || {
-        echo "$k=bievr: no BIEVR-LIO node ($bnode). The package bievr_lio_ros1 is skipped in a build without the BIEVR-LIO prefix; optional: scripts/setup_bievr_lio.sh, then catkin build bievr_lio_ros1 (envs/common/ros1/bievr_lio_ros1/README.md)." >&2; exit 2; }
+        echo "$k=bievr: no BIEVR-LIO node ($bnode). The package bievr_lio_ros1 is skipped in a build without the BIEVR-LIO prefix; optional: scripts/setup_bievr_lio.sh, then catkin build bievr_lio_ros1 (ros1/bievr_lio_ros1/README.md)." >&2; exit 2; }
       # only the prefix's library: ROS libraries resolve through the environment roslaunch gets later
       ! ldd "$bnode" 2>&1 | grep -q 'libbievr_lio.*not found' || {
         echo "$k=bievr: libbievr_lio.so of process_topics is not found (the prefix it was built against, BIEVR_LIO_ROOT, is not in this container)." >&2; exit 2; }
-      bcfg=${SKID_BIEVR_SENSOR_CONFIG:-envs/common/ros1/bievr_lio_ros1/config/bievr_$sensor.yaml}
+      bcfg=${SKID_BIEVR_SENSOR_CONFIG:-ros1/bievr_lio_ros1/config/bievr_$sensor.yaml}
       [ -f "$bcfg" ] || {
         echo "$k=bievr: no BIEVR-LIO sensor config for the $sensor LiDAR ($bcfg; SKID_BIEVR_SENSOR_CONFIG names another file)." >&2; exit 2; }
-      bpar=${SKID_BIEVR_PARAMS:-envs/common/ros1/bievr_lio_ros1/config/params.yaml}
+      bpar=${SKID_BIEVR_PARAMS:-ros1/bievr_lio_ros1/config/params.yaml}
       [ -f "$bpar" ] || { echo "$k=bievr: no BIEVR-LIO parameter file at SKID_BIEVR_PARAMS=$bpar." >&2; exit 2; }
       case "$bcfg$bpar" in *[[:space:]]*) echo "$k=bievr: SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS must not contain white space." >&2; exit 2 ;; esac ;;
     kissicp)
@@ -992,6 +899,14 @@ case "${SKID_ANYMAL_START_LOOK_AROUND:=off}" in
   on|off) export SKID_ANYMAL_START_LOOK_AROUND ;;
   *) echo 'SKID_ANYMAL_START_LOOK_AROUND must be on or off.' >&2; exit 2 ;;
 esac
+case "${SKID_ANYMAL_TILT_RELEASE:=on}" in
+  on|off) export SKID_ANYMAL_TILT_RELEASE ;;
+  *) echo 'SKID_ANYMAL_TILT_RELEASE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_BATTERY:=off}" in
+  on|off) export SKID_BATTERY ;;
+  *) echo 'SKID_BATTERY must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_COOP_TARGET_LOCAL:=off}" in
   on|off) export SKID_COOP_TARGET_LOCAL ;;
   *) echo 'SKID_COOP_TARGET_LOCAL must be on or off.' >&2; exit 2 ;;
@@ -1003,6 +918,17 @@ case "${SKID_COOP_REASSIGN_CLEAR:=off}" in
   off) export SKID_COOP_REASSIGN_CLEAR ;;
   *) echo 'SKID_COOP_REASSIGN_CLEAR must be on or off.' >&2; exit 2 ;;
 esac
+[[ -z "${SKID_AERIAL_BODY_RADIUS_M:=}" ]] || { [[ "$SKID_AERIAL_BODY_RADIUS_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
+    awk -v r="$SKID_AERIAL_BODY_RADIUS_M" 'BEGIN { exit !(r >= 0.4 && r <= 1.5) }'; } || {
+  echo 'SKID_AERIAL_BODY_RADIUS_M must be 0.4 to 1.5 (m), or empty (0.55).' >&2; exit 2; }
+export SKID_AERIAL_BODY_RADIUS_M
+case "${SKID_COOP_KEEP_HOMING:=off}" in
+  on|off) export SKID_COOP_KEEP_HOMING ;;
+  *) echo 'SKID_COOP_KEEP_HOMING must be on or off.' >&2; exit 2 ;;
+esac
+[[ "${SKID_GB_TIME_BUDGET_S:=}" =~ ^([1-9][0-9]*)?$ ]] || {
+  echo 'SKID_GB_TIME_BUDGET_S must be a whole number of seconds, or empty (the planner configuration of each robot).' >&2; exit 2; }
+export SKID_GB_TIME_BUDGET_S
 case "${SKID_TF_TREE_FIX:=off}" in
   on|off) export SKID_TF_TREE_FIX ;;
   *) echo 'SKID_TF_TREE_FIX must be on or off.' >&2; exit 2 ;;
@@ -1054,6 +980,76 @@ case "${SKID_ART_MAP_STALE:=off}" in
   on|off) export SKID_ART_MAP_STALE ;;
   *) echo 'SKID_ART_MAP_STALE must be on or off.' >&2; exit 2 ;;
 esac
+case "${SKID_ART_LIVE_OBSTACLES:=off}" in
+  on|off) export SKID_ART_LIVE_OBSTACLES ;;
+  *) echo 'SKID_ART_LIVE_OBSTACLES must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_AERIAL_ESCAPE_BY_TIME:=off}" in
+  on) [ "${SKID_AERIAL_RIM_ESCAPE:-off}" = on ] || { echo 'SKID_AERIAL_ESCAPE_BY_TIME=on needs SKID_AERIAL_RIM_ESCAPE=on.' >&2; exit 2; }; export SKID_AERIAL_ESCAPE_BY_TIME ;;
+  off) export SKID_AERIAL_ESCAPE_BY_TIME ;;
+  *) echo 'SKID_AERIAL_ESCAPE_BY_TIME must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_AERIAL_EARLY_BRAKING:=off}" in
+  on|off) export SKID_AERIAL_EARLY_BRAKING ;;
+  *) echo 'SKID_AERIAL_EARLY_BRAKING must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_AERIAL_COMMAND_LOG:=off}" in
+  on|off) export SKID_AERIAL_COMMAND_LOG ;;
+  *) echo 'SKID_AERIAL_COMMAND_LOG must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_ASK_MISSING:=off}" in
+  on|off) export SKID_COOP_ASK_MISSING ;;
+  *) echo 'SKID_COOP_ASK_MISSING must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_LOG_DROPPED:=off}" in
+  on|off) export SKID_COOP_LOG_DROPPED ;;
+  *) echo 'SKID_COOP_LOG_DROPPED must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_COOP_IGNORE_EMPTY_OK:=off}" in
+  on|off) export SKID_COOP_IGNORE_EMPTY_OK ;;
+  *) echo 'SKID_COOP_IGNORE_EMPTY_OK must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_ROUTE_NO_WAY_AT_ONCE:=off}" in
+  on|off) export SKID_ROUTE_NO_WAY_AT_ONCE ;;
+  *) echo 'SKID_ROUTE_NO_WAY_AT_ONCE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_ART_LOOK_FIRST:=off}" in
+  on|off) export SKID_ART_LOOK_FIRST ;;
+  *) echo 'SKID_ART_LOOK_FIRST must be on or off.' >&2; exit 2 ;;
+esac
+[[ "$SKID_ART_LOOK_FIRST" == off || "$SKID_ART_LIVE_OBSTACLES" == on ]] || {
+  echo 'SKID_ART_LOOK_FIRST=on needs SKID_ART_LIVE_OBSTACLES=on (the look passes over what is lower than 0.4 m).' >&2; exit 2; }
+[[ -z "${SKID_SCOUT_BODY_CHECK_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_CHECK_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
+    awk -v r="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r <= 0.3) }'; } || {
+  echo 'SKID_SCOUT_BODY_CHECK_M must be 0 to 0.3 (m), or empty (off).' >&2; exit 2; }
+export SKID_SCOUT_BODY_CHECK_M
+[[ -z "${SKID_SCOUT_BODY_ROOM_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_ROOM_M" =~ ^[0-9]+(\.[0-9]+)?$ && -n "$SKID_SCOUT_BODY_CHECK_M" ]] &&
+    awk -v r="$SKID_SCOUT_BODY_ROOM_M" -v m="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r > m && r <= 1) }'; } || {
+  echo 'SKID_SCOUT_BODY_ROOM_M must be larger than SKID_SCOUT_BODY_CHECK_M (which it needs) and at most 1 (m), or empty (off).' >&2; exit 2; }
+export SKID_SCOUT_BODY_ROOM_M
+[[ -z "${SKID_SCOUT_MATE_AHEAD_S:=}" ]] || { [[ "$SKID_SCOUT_MATE_AHEAD_S" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
+    awk -v r="$SKID_SCOUT_MATE_AHEAD_S" 'BEGIN { exit !(r > 0 && r <= 10) }'; } || {
+  echo 'SKID_SCOUT_MATE_AHEAD_S must be above 0 and at most 10 (s), or empty (off).' >&2; exit 2; }
+export SKID_SCOUT_MATE_AHEAD_S
+case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
+  on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;
+  *) echo 'SKID_COOP_NO_MOTION_GIVEBACK must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_ROUTE_RECHECK:=off}" in
+  on|off) export SKID_ROUTE_RECHECK ;;
+  *) echo 'SKID_ROUTE_RECHECK must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_GB_EDGE_ENDS_ON_MAP:=off}" in
+  on|off) export SKID_GB_EDGE_ENDS_ON_MAP ;;
+  *) echo 'SKID_GB_EDGE_ENDS_ON_MAP must be on or off.' >&2; exit 2 ;;
+esac
+[[ "${SKID_LOCAL_NAV_FOLLOW_PATH:=off}" =~ ^(on|off|robot[0-9]+(,robot[0-9]+)*)$ ]] || {
+  echo 'SKID_LOCAL_NAV_FOLLOW_PATH must be off, on or a comma list of robots (robot1,robot2).' >&2; exit 2; }
+export SKID_LOCAL_NAV_FOLLOW_PATH
+case "${SKID_MASK_TEAMMATES_HEIGHT:=off}" in
+  on|off) export SKID_MASK_TEAMMATES_HEIGHT ;;
+  *) echo 'SKID_MASK_TEAMMATES_HEIGHT must be on or off.' >&2; exit 2 ;;
+esac
 case "${SKID_COOP_UNREACHABLE_GIVEBACK:=off}" in
   on|off) export SKID_COOP_UNREACHABLE_GIVEBACK ;;
   *) echo 'SKID_COOP_UNREACHABLE_GIVEBACK must be on or off.' >&2; exit 2 ;;
@@ -1073,12 +1069,13 @@ case "${SKID_RERUN:=false}" in
   true)
     export SKID_RERUN SKID_RERUN_PYTHON=${SKID_RERUN_PYTHON:-/opt/skid_rerun/bin/python}
     [ -x "$SKID_RERUN_PYTHON" ] || {
-      echo "SKID_RERUN=true: no Rerun environment at $SKID_RERUN_PYTHON (exploration/scripts/setup_rerun.sh with SKID_RERUN_ENV, then SKID_RERUN_PYTHON=<env>/python)." >&2; exit 2; } ;;
+      echo "SKID_RERUN=true: no Rerun environment at $SKID_RERUN_PYTHON (exploration/scripts/setup/setup_rerun.sh with SKID_RERUN_ENV, then SKID_RERUN_PYTHON=<env>/python)." >&2; exit 2; } ;;
   *) echo 'SKID_RERUN must be true or false.' >&2; exit 2 ;;
 esac
 # <<< scene environment
+[ "$SKID_AERIAL_EARLY_BRAKING" = off ] || { echo 'SKID_AERIAL_EARLY_BRAKING=on is for the HERCULES simulator (config:=town, config:=city) only.' >&2; exit 2; }
 # A SKID_* variable this tree does not know (removed, misspelt, of another branch) is named, so that it cannot
-# change what a run means without a word. The list is generated from the sources (scripts/known_options.sh).
+# change what a run means without a word. The list is generated from the sources (scripts/run/known_options.sh).
 if [ -f configs/known_options.txt ]; then
   while IFS= read -r k; do
     grep -qxF "$k" configs/known_options.txt || echo "run_scene.sh: unknown option $k, ignored (not in exploration/configs/known_options.txt)" >&2
@@ -1086,28 +1083,55 @@ if [ -f configs/known_options.txt ]; then
 fi
 if ! python3 "$HERE/runtime_guard.py" display; then
   if [ "$DISPLAY" = :98 ]; then
-    (Xvfb :98 -screen 0 1920x1080x24 9>&- >/dev/null 2>&1 &)
+    python3 "$HERE/runtime_guard.py" clear-stale-display :98 || true   # left by a run whose container was stopped
+    display_log=$(mktemp)
+    (Xvfb :98 -screen 0 1920x1080x24 9>&- >"$display_log" 2>&1 &)
     sleep 2
   fi
   python3 "$HERE/runtime_guard.py" display || {
+    [ -z "${display_log:-}" ] || { sed -n 's/^./Xvfb: &/p' "$display_log" >&2; rm -f "$display_log"; }
     echo "Cannot open DISPLAY=$DISPLAY (the headless display; the default :98 is started here with Xvfb)." >&2; exit 2;
   }
+  [ -z "${display_log:-}" ] || rm -f "$display_log"
 fi
 
 case "${SKID_ANYMAL_CONTROLLER:-champ}" in
   champ) ;;
   tbai)
     [ -x "${SKID_TBAI_ENV:-/opt/tbai}/ws/devel/lib/tbai_ros_mpc/simple_blind" ] || {
-      echo "SKID_ANYMAL_CONTROLLER=tbai: no tbai environment in ${SKID_TBAI_ENV:-/opt/tbai} (ros1/setup.sh with SKID_TBAI_ENV)." >&2; exit 2; }
+      echo "SKID_ANYMAL_CONTROLLER=tbai: no tbai environment in ${SKID_TBAI_ENV:-/opt/tbai} (exploration/scripts/setup_tbai.sh with SKIDPP_TBAI_ENV)." >&2; exit 2; }
     built=false; IFS=: read -ra prefixes <<< "${CMAKE_PREFIX_PATH:-}"
     for d in "${prefixes[@]}"; do [ -e "$d/lib/libskid_tbai_state.so" ] && built=true; done
     $built || {
-      echo 'SKID_ANYMAL_CONTROLLER=tbai: skid_tbai is not built (ros1/setup.sh with SKID_TBAI_ENV, then build the workspace).' >&2; exit 2; }
+      echo 'SKID_ANYMAL_CONTROLLER=tbai: skid_tbai is not built (exploration/scripts/setup.sh with SKIDPP_TBAI_ENV, then build the workspace).' >&2; exit 2; }
     n=0; for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do pk=SKID_R${i}_PLATFORM; [ "${!pk:-scout}" != anymal_c ] || n=$((n + 1)); done
     # tbai's nodes read parameters at fixed global names: one robot of that kind per ROS master.
     [ "$n" -le 1 ] || { echo 'SKID_ANYMAL_CONTROLLER=tbai allows one ANYmal C per run.' >&2; exit 2; } ;;
   *) echo 'SKID_ANYMAL_CONTROLLER must be champ or tbai.' >&2; exit 2 ;;
 esac
+# >>> which ANYmal (test: scripts/test/test_anymal_choice.sh runs this block alone)
+# SKID_R<n>_ROBOT: the D's model and policy are not in this repository (SKID_ANYMAL_D_ENV).
+for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do
+  k=SKID_R${i}_ROBOT; pk=SKID_R${i}_PLATFORM; d=${SKID_ANYMAL_D_ENV:-${SKID_ASSETS_DIR:-/opt/skid_assets}/anymal_d}; missing=
+  for f in anymal_d.urdf run.sh config_anymal_d_blind.yaml ws/devel/lib/tbai_ros_bob/simple_blind; do [ -e "$d/$f" ] || missing="$missing $f"; done
+  if [ "${!k:-}" = auto ]; then
+    if [ "${!pk:-scout}" != anymal_c ] || [ "${SKID_ANYMAL_CONTROLLER:-champ}" != tbai ]; then export "$k=anymal_c"
+    elif [ -z "$missing" ]; then export "$k=anymal_d"
+    else   # never the C in silence: with the settings of the runs it does not always pass its start check (docs/KNOWN_ISSUES.md)
+      echo "MISSING the ANYmal D of robot$i in $d (missing:$missing): bash exploration/scripts/fetch_assets.sh anymal_d (exploration/docs/GUIDE_run_all.md, step 2)" >&2; exit 2
+    fi
+  fi
+  case "${!k:-anymal_c}" in
+    anymal_c) ;;
+    anymal_d)
+      export SKID_ANYMAL_D_ENV=$d   # the launch files read it
+      [ "${!pk:-scout}" = anymal_c ] && [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] || {
+        echo "$k=anymal_d needs $pk=anymal_c and SKID_ANYMAL_CONTROLLER=tbai." >&2; exit 2; }
+      [ -z "$missing" ] || { echo "$k=anymal_d: missing in $d (SKID_ANYMAL_D_ENV):$missing. exploration/docs/GUIDE_run_all.md, step 2: bash exploration/scripts/fetch_assets.sh anymal_d" >&2; exit 2; } ;;
+    *) echo "$k must be anymal_c, anymal_d or auto." >&2; exit 2 ;;
+  esac
+done
+# <<< which ANYmal
 mkdir -p "$OUT"; RUN=$(mktemp -d "$OUT/anchor_run_XXXXXX"); echo "$RUN" > "$LAST"
 [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] && export SKID_TBAI_FALL_LOG=${SKID_TBAI_FALL_LOG:-$RUN/tbai_falls.jsonl}
 [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] && [ "${SKID_TBAI_TWIST:-off}" = on ] && export SKID_TBAI_TWIST_LOG=${SKID_TBAI_TWIST_LOG:-$RUN/tbai_twist.jsonl}
@@ -1117,11 +1141,15 @@ LAUNCH=0
 REG_WATCH=0
 task_run_stop_reason='script exited'
 task_last_sim_time=unknown
+run_start_s=
 cleanup() {
   local result=$?
   trap - EXIT
   trap '' INT TERM HUP
-  echo "Stopping this run only: $RUN (reason: $task_run_stop_reason)"
+  echo "Stopping this run only: $RUN (reason: $task_run_stop_reason); messages: $RUN/stop.log"
+  # No `set -e` in this script: with the terminal closed directly (SIGHUP) the echo above fails, and the clean-up must go on.
+  # Into the run's folder: roslaunch gives up 17 s after Ctrl-C and the terminal closes, this goes on up to about 45 s.
+  exec 3>&1 >> "$RUN/stop.log" 2>&1
   # The speed cap as the simulator has it now (it is still up when the run was stopped by STOP or a signal), and
   # what set_sim_rtf.py had to do for it.
   local cap='none asked'
@@ -1130,21 +1158,24 @@ cleanup() {
     cap="asked $SKID_SIM_RTF_MAX x real time; at the end: ${cap:-no answer from the simulator}; writes $(grep -c 'written' "$RUN/sim_rtf.log" 2>/dev/null || true), lost $(grep -c 'LOST' "$RUN/sim_rtf.log" 2>/dev/null || true), confirmed in force $(grep -c ' in force: ' "$RUN/sim_rtf.log" 2>/dev/null || true)"
     echo "Simulation speed cap: $cap"
   fi
-  printf 'reason=%s\nlast_sim_time_s=%s\nexit_code=%s\nsim_rtf_cap=%s\n' \
-    "$task_run_stop_reason" "$task_last_sim_time" "$result" "$cap" > "$RUN/exit_reason.txt"
+  printf 'reason=%s\nlast_sim_time_s=%s\nexit_code=%s\nsim_rtf_cap=%s\nrun_start_sim_s=%s\n' \
+    "$task_run_stop_reason" "$task_last_sim_time" "$result" "$cap" "${run_start_s:-not started}" > "$RUN/exit_reason.txt"
   python3 "$HERE/runtime_guard.py" stop "$RUN" "$LAUNCH" || true
   [ "$LAUNCH" -gt 0 ] && wait "$LAUNCH" 2>/dev/null
   [ "$REG_WATCH" -gt 0 ] && wait "$REG_WATCH" 2>/dev/null
+  jobs -pr | grep -qx "${BAG_WAIT:-none}" && kill "$BAG_WAIT"
   # Scan health of the merge (scans asked / with points / unavailable, guided checks with points); a report only,
   # loud when every scan came back empty. Also in $RUN/scan_health.txt.
   python3 "$HERE/scan_health.py" "$RUN" 2>&1 | tee "$RUN/scan_health.txt" || true
+  python3 "$HERE/stuck_times.py" "$RUN" 2>&1 | tee "$RUN/stuck_times.txt" || true
   gzip -1 "$RUN"/cpp_controller.jsonl "$RUN"/cpp_controller_robot?.jsonl "$RUN"/robot?_viewpoint.jsonl 2>/dev/null || true
   # tbai's child logs (controller, MPC; tbai_supervisor.py writes them to /tmp/skid_tbai/<port>_<robot>, which
   # the next run on this port overwrites) go with the run, so a fall keeps its cause. Logging only.
   for d in /tmp/skid_tbai/"$MP"_robot*; do
     [ -d "$d" ] && mkdir -p "$RUN/tbai_logs" && cp -r "$d" "$RUN/tbai_logs/${d##*/}" 2>/dev/null || true
   done
-  echo "$RUN"
+  cat "$RUN/stop.log" >&3 || true   # a terminal that is still there gets them now
+  echo "$RUN" >&3 || true
   exit "$result"
 }
 trap cleanup EXIT
@@ -1165,7 +1196,7 @@ printf 'DISPLAY=%s\nROS_MASTER_URI=%s\nGAZEBO_MASTER_URI=%s\nTASK_TIME_LIMIT_S=%
 VGL=(); [ "${SKID_VGL:-1}" = 1 ] && [ -x /opt/VirtualGL/bin/vglrun ] && VGL=(/opt/VirtualGL/bin/vglrun -d egl)
 
 # Detach from terminal signals; the EXIT trap tracks all child sessions by run ID.
-setsid "${VGL[@]}" roslaunch --port="$MP" skidpp_campus campus_three.launch log_dir:="$RUN" \
+setsid "${VGL[@]}" roslaunch --port="$MP" "${SCENE_LAUNCH[@]}" log_dir:="$RUN" \
   task_time_limit_s:="${T:-180}" task_distance_limit_m:="${DLIM:-150}" gazebo_gui:=false \
   single_rviz:=false gazebo_seed:="$((10#$SKID_GAZEBO_SEED))" 9>&- > "$RUN/launch.log" 2>&1 &
 LAUNCH=$!
@@ -1196,6 +1227,9 @@ if [ "$SKID_SIM_RTF_MAX" != 0 ]; then
   python3 "$HERE/set_sim_rtf.py" "$SKID_SIM_RTF_MAX" 9>&- > "$RUN/sim_rtf.log" 2>&1 &
 fi
 python3 "$HERE/gt_logger.py" "$RUN/gt_lio_diag.jsonl" 9>&- > "$RUN/gt_logger.log" 2>&1 &
+if [ "${SKID_PROCESS_MEMORY_S:-0}" != 0 ]; then   # logging only, default off: memory of every process of the run, anonymous and file-backed apart
+  python3 "$HERE/process_memory.py" "$RUN" "$SKID_PROCESS_MEMORY_S" 9>&- > "$RUN/process_memory.log" 2>&1 &
+fi
 if [ "${BAG:-0}" = 1 ]; then
   R=${BAG_ROBOT:-robot2}
   rosbag record -O "$RUN/$R.bag" /$R/fastlio/points /$R/fastlio/imu /$R/imu/data /$R/fastlio/odometry \
@@ -1203,10 +1237,13 @@ if [ "${BAG:-0}" = 1 ]; then
 fi
 if [ "${SKID_R2_SENSOR_BAG_S:-0}" != 0 ]; then   # robot2's raw sensors for offline odometry tests; a separate recorder only
   R=robot2
-  ( until [ "$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"] >= '"${SKID_R2_SENSOR_BAG_S}"'))' 2>/dev/null)" = 1 ]; do sleep 5; done
+  ( until [ "$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"] >= '"${SKID_R2_SENSOR_BAG_S}"'))' 2>/dev/null)" = 1 ]; do sleep 5; kill -0 "$$" 2>/dev/null || exit; done
     rosnode kill /r2_sensor_bag >/dev/null 2>&1 ) 9>&- &
+  BAG_WAIT=$!   # ended in cleanup: a run that stops before SKID_R2_SENSOR_BAG_S would leave it behind
   rosbag record --lz4 -b 1024 -O "$RUN/${R}_sensors.bag" /clock /$R/imu/data /$R/velodyne_points /$R/joint_states /$R/tbai/state \
     /$R/tbai/contact/lf /$R/tbai/contact/lh /$R/tbai/contact/rf /$R/tbai/contact/rh /gazebo/model_states /tf /tf_static /$R/lio_core/odometry \
+    /$R/fastlio/imu /$R/lio_core/points_timed /$R/lio_core/bievr_lio/odom /$R/lio_core/bievr_lio/bias/acc /$R/lio_core/bievr_lio/bias/gyro \
+    /robot1/cmd_vel_stamped /robot1/cmd_vel /robot1/final_stop /robot1/final_speed /robot1/path_internal \
     __name:=r2_sensor_bag 9>&- > "$RUN/r2_sensor_bag.log" 2>&1 &
 fi
 while sleep 5; do
@@ -1215,6 +1252,7 @@ while sleep 5; do
   # STOP still ends a cooperative run at the requested simulation time.
   s=$(tail -n 1 "$RUN/gt_lio_diag.jsonl" 2>/dev/null | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["t"]))' 2>/dev/null || echo 0)
   task_last_sim_time=$s
+  [ -n "$run_start_s" ] || run_start_s=$(timeout 8 rosparam get /skid_exploration/start_s 2>/dev/null | grep -E '^[0-9.]+$' || true)
   if ! kill -0 "$LAUNCH" 2>/dev/null; then
     wait "$LAUNCH"; result=$?
     # roslaunch may return zero even after a required node (including Gazebo)
@@ -1222,6 +1260,7 @@ while sleep 5; do
     if [ "$result" -eq 0 ] && grep -Eq 'REQUIRED process \[[^]]+\] has died!' "$RUN/launch.log"; then
       result=1
       task_run_stop_reason='required ROS process died (roslaunch returned 0)'
+      grep -q 'did not stand up at the start' "$RUN/launch.log" && task_run_stop_reason='the ANYmal did not stand up at the start'
     else
       task_run_stop_reason="roslaunch exited with code $result"
     fi
@@ -1229,8 +1268,8 @@ while sleep 5; do
     tail -25 "$RUN/launch.log" >&2
     exit "$result"
   fi
-  if [ -n "$task_run_stop" ] && [ "$s" -ge "$task_run_stop" ]; then
-    task_run_stop_reason="automatic STOP=${task_run_stop}s reached at simulation ${s}s"
+  if [ -n "$task_run_stop" ] && [ -n "$run_start_s" ] && [ "$s" -ge $(( task_run_stop + ${run_start_s%.*} )) ]; then
+    task_run_stop_reason="automatic STOP=${task_run_stop}s after the start (simulation ${run_start_s}s) reached at simulation ${s}s"
     echo "$task_run_stop_reason"
     break
   fi

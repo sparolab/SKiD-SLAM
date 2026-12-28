@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>skid_energy_model</name>
+  <version>0.1.0</version>
+  <description>Optional battery model of the Scout: nonlinear locomotion power, Tremblay battery, mission energy and the return to the charger. Started by skid_energy's launch file only with SKID_BATTERY=on.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>gazebo_dev</depend>
+  <depend>gazebo_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>roscpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>skid_energy</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2</depend>
+  <depend>visualization_msgs</depend>
+  <exec_depend>gazebo_ros</exec_depend>
+
+  <test_depend>rostest</test_depend>
+  <test_depend>rosgraph_msgs</test_depend>
+  <test_depend>rosunit</test_depend>
+  <export>
+  </export>
+</package>

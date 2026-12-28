@@ -1,4 +1,4 @@
-// ROS 2 copy of exploration/envs/common/ros1/skid_rendezvous/src/active_merge_policy.cpp. Changes: the ROS 2
+// ROS 2 copy of exploration/ros1/skid_rendezvous/src/active_merge_policy.cpp. Changes: the ROS 2
 // messages (skid_msgs::msg, geometry_msgs::msg, sensor_msgs::msg) and the ros::Time operations on their stamps
 // (toSec, isZero, <, >) as the equivalent functions of stamp.hpp (ROS 1 arithmetic). The policy is unchanged.
 #include "skid_rendezvous/active_merge_policy.hpp"

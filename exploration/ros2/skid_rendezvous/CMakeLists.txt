@@ -1,5 +1,5 @@
 # skid_rendezvous (ROS 2): RSSI-gradient exploration before the maps are merged. Twin of
-# exploration/envs/common/ros1/skid_rendezvous: the same library and nodes (rssi_gradient_policy,
+# exploration/ros1/skid_rendezvous: the same library and nodes (rssi_gradient_policy,
 # rssi_gradient_exploration_node, rssi_planner_inlet_node) with the same names, topics and parameters.
 #
 # The ROS 1 package's ROS-free sources, headers and tests are compiled in place (SKID_RENDEZVOUS_ROS1_DIR), not
@@ -29,9 +29,9 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONCPP REQUIRED jsoncpp)
 
 get_filename_component(SKID_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
-set(SKID_RENDEZVOUS_ROS1_DIR "${SKID_REPO_ROOT}/exploration/envs/common/ros1/skid_rendezvous")
+set(SKID_RENDEZVOUS_ROS1_DIR "${SKID_REPO_ROOT}/exploration/ros1/skid_rendezvous")
 # TARE's arrival judge and cue contract (header only), as the ROS 1 package reads them
-set(SKIDPP_RENDEZVOUS_INCLUDE "${SKID_REPO_ROOT}/exploration/envs/common/rendezvous/include")
+set(SKIDPP_RENDEZVOUS_INCLUDE "${SKID_REPO_ROOT}/exploration/common/rendezvous/include")
 foreach(required "${SKID_RENDEZVOUS_ROS1_DIR}/src/rssi_gradient.cpp"
                  "${SKIDPP_RENDEZVOUS_INCLUDE}/local_coverage_planner/rf_arrival_state.h")
   if(NOT EXISTS "${required}")

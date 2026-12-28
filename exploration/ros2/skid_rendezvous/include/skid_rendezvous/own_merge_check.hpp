@@ -1,5 +1,5 @@
 #pragma once
-// ROS 2 copy of exploration/envs/common/ros1/skid_rendezvous/include/skid_rendezvous/own_merge_check.hpp: the ROS 2
+// ROS 2 copy of exploration/ros1/skid_rendezvous/include/skid_rendezvous/own_merge_check.hpp: the ROS 2
 // CommergeMapMergeState, and the origin stamp in seconds as ROS 1's toSec() (stamp.hpp). Otherwise unchanged.
 // Per-robot mode: does this robot's own merge state hold the whole team in its own frame? Empty = yes, otherwise
 // the reason. The controller's check, as a free function so a test can feed it a state from the merge node.

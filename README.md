@@ -46,10 +46,10 @@ Choose what you want; the install has the same switch as the run.
 | What you want | Install (once) | Run | Disk / time |
 | --- | --- | --- | --- |
 | **Mapping** (default): SKiD-SLAM on your robots' data | `bash docker/run.sh` (ROS 2: `--ros2`), or [from source](#from-source) | `roslaunch skid_slam run.launch config:=majang` | clone + mapping submodules 0.55 GB; image about 3-4 GB, about 10-20 min |
-| **Exploration**: SKiD-SLAM++ in Gazebo, three robots (ROS 1) | `bash docker/run.sh --exploration` | `roslaunch skid_slam run.launch mode:=exploration config:=campus` | image about 16 GB, 2-3 h the first time (build), 16 GB RAM or more |
+| **Exploration**: SKiD-SLAM++ in Gazebo, three robots (ROS 1) | `bash docker/run.sh --exploration` | `roslaunch skid_slam run.launch mode:=exploration config:=campus` | image about 17 GB, 80 GB of free disk and 1 to 1.5 h for the first build, 24 GB of free memory for a run |
 
 ```bash
-git clone https://github.com/sparolab/SKiD-SLAM.git
+git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git   # exploration is on this branch, not on main
 cd SKiD-SLAM
 bash docker/run.sh                 # mapping: builds skid-slam:noetic and opens a shell in it
 bash docker/run.sh --exploration   # exploration: builds skid-slam:exploration, starts it and opens a shell in it
@@ -163,7 +163,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus   # exploration:
 | --- | --- | --- |
 | What runs | SKiD-SLAM for three robots on LiDAR/IMU topics (a bag, real robots) | Gazebo campus, three heterogeneous robots exploring, each with its own SKiD-SLAM merge |
 | `config` | dataset parameters `ros1/config/params/<config>.yaml` | run profile `exploration/configs/<config>.env` (`campus`) |
-| Other arguments | `rviz`, `save_*`, `robot0..2` ([guide](ros1/launch/GUIDE.md)) | `stop` (simulated s, default 1700), `seed`, `output_dir`, `rerun`, `rviz` (headless: prints a note) |
+| Other arguments | `rviz`, `save_*`, `robot0..2` ([guide](ros1/launch/GUIDE.md)) | `stop` (simulated s, default 1000), `seed`, `output_dir`, `rerun`, `rviz` (headless: prints a note) |
 | Needs | the `skid_slam` package | **runs inside the `skid-slam:exploration` image** (`bash docker/run.sh --exploration`, [Installation](#package-installation)) |
 | ROS 2 | yes | not yet (`ros2 launch ... mode:=exploration` stops with "exploration is ROS 1 only for now") |
 

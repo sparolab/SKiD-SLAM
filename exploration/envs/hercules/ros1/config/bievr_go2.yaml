@@ -1,0 +1,10 @@
+# BIEVR-LIO sensor values of the HERCULES Go2; bievr_avia.yaml with the values of this LiDAR.
+topics:
+  pointcloud: "/bievr_lio_in/points"
+  imu: "/bievr_lio_in/imu"
+calibration:   # LiDAR -> IMU: LiDAR (0, 0, 0.15), IMU (-0.02557, 0, 0.04232) in the body
+  translation: [0.02557, 0.0, 0.10768]
+  rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+lidar:
+  min_range_m: 0.8   # Mid-360 class: as blind 0.8 in fastlio_mid360.yaml (Avia: 0.5)
+  max_range_m: 100

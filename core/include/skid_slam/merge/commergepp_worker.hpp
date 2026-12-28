@@ -23,6 +23,10 @@ struct WorkerOptions
     std::string hold = "10:0.5";
     double guided_max_error = 0.5, guided_reach_m = 10.0;
     double rssi_sigma_db = 0.1, rssi_reach_m = 10.0, rssi_margin_m = 1.0, rssi_floor_dbm = -90.0;
+    // SKID_MATCHER: "inlier" (default; the worker as before) | "solid": SOLiD finds the places, KISS-Matcher + small_gicp
+    // register the scans (commergepp_solid.py). kiss_register: the skid_kiss_register executable it runs.
+    std::string matcher = "inlier", kiss_register;
+    bool join_close = false;  // SKID_JOIN_CLOSE: before a join a registration counts only with a teammate near by its radio level
     bool crosses = false;  // emit "cross" / "cross_verdict" events (SKiD back end); default off = no such events
 };
 
@@ -40,9 +44,13 @@ public:
     void level(const std::string& robot, double stamp, double dbm, double level_1m, const std::string& anchor);
     // SKID_MEET_DIRECT: the level the robot's own arrival rule reads (record A; the meeting trigger only)
     void arrival(const std::string& robot, double stamp, double dbm);
+    // SKID_JOIN_CLOSE: the level this robot measures of a teammate's radio (record L; commergepp_near.py)
+    void mateLevel(const std::string& mate, double stamp, double dbm, double level_1m);
     // SKID_MEET_MATE_REGISTER: the coop node's proximity meeting n with a teammate (record M): one meet_direct
     // registration episode of this robot with it; answered by one "meet_proximity" event
     void proximity(const std::string& mate, double stamp, std::uint32_t n);
+    // SKID_MATCHER=solid: the keyframe's R-SOLiD, before the keyframe itself (record D)
+    void solid(const std::string& robot, std::uint64_t keyframe, const std::vector<float>& rsolid);
     // points == nullptr: the robot no longer has it (missing)
     void scan(const std::string& robot, std::uint64_t keyframe, const std::vector<Eigen::Vector3f>* points);
     void finish();

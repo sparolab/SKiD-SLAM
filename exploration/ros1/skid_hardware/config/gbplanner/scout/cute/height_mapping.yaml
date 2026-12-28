@@ -1,0 +1,23 @@
+# AgileX Scout, Ouster OS1-64 (360 x 45 deg): CUTE height mapping (height_mapping_node) for the the source stack stack.
+# CUTE-Planner height_mapping/config/height_mapping_node.yaml; values that differ are marked "skid:".
+# Topics and frames are set by skid_exploration/launch/include/gbplanner.launch.
+node:
+  lidar_topic: "/velodyne_points"            # overridden by gbplanner.launch: /<robot>/fastlio/points
+  rgbd_topic: "/sensor_processor/points"     # overridden by gbplanner.launch: unused per-robot topic
+  pose_update_rate: 15.0
+  map_publish_rate: 5.0                      # skid: was 15.0; three robots, each map goes through a Python node
+  remove_backward_points: true
+  debug_mode: false
+
+frame_id:
+  robot: "base_link"                         # overridden by gbplanner.launch: <robot>/base_link
+  map: "odom"                                # overridden by gbplanner.launch: <robot>/map
+
+height_mapper:
+  estimator_type: "KalmanFilter"
+  frame_id: "odom"                           # overridden by gbplanner.launch: <robot>/map
+  map_length_x: 20.0
+  map_length_y: 20.0
+  grid_resolution: 0.2
+  min_height_threshold: -3
+  max_height_threshold: 1

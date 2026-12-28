@@ -1,0 +1,129 @@
+<launch>
+  <!-- Internal, reusable per-robot wiring. All public names below are relative
+       to robot_namespace so three instances remain completely independent. -->
+  <arg name="robot_namespace" default="robot1"/>
+  <arg name="robot_id" default="$(arg robot_namespace)"/>
+  <arg name="model_name" default="$(arg robot_namespace)"/>
+  <arg name="enable_energy" default="true"/>
+  <arg name="runtime_mode" default="auto"/>
+  <arg name="pose_reference_mode" default="global_known"/>
+  <arg name="expected_navigation_frame" default="map"/>
+  <arg name="initial_soc" default="1.0"/>
+  <arg name="terrain_profile" default="concrete"/>
+  <arg name="mission_fixed_margin_wh" default="5.0"/>
+  <arg name="wheel_radius_m" default="0.16459"/>
+  <arg name="effective_icr_half_width_m" default="0.42"/>
+  <arg name="com_z_offset_m" default="-0.008218537"/>
+  <!-- Optional higher-level selector output.  The default preserves the
+       established direct TARE leg byte-for-byte. -->
+  <arg name="nominal_waypoint_topic" default="way_point_raw"/>
+  <arg name="tare_scan_topic" default="registered_scan"/>
+  <arg name="cooperative_enabled" default="false"/>
+  <arg name="tare_waypoint_hold_s" default="0.0"/>
+
+  <arg name="charger_id"
+       default="$(eval 'home' if arg('pose_reference_mode') == 'global_known' else arg('robot_namespace').strip('/') + '_home')"/>
+  <arg name="charger_frame" default="$(arg expected_navigation_frame)"/>
+  <arg name="charger_x" default="0.0"/>
+  <arg name="charger_y" default="0.0"/>
+  <arg name="charger_z" default="0.0"/>
+  <arg name="charger_docking_radius_m" default="1.0"/>
+  <arg name="charger_use_3d_distance" default="false"/>
+  <arg name="charger_maximum_current_a" default="10.0"/>
+  <arg name="charger_charge_efficiency" default="0.90"/>
+  <arg name="charger_target_soc" default="0.95"/>
+  <arg name="charger_taper_start_soc" default="0.80"/>
+  <arg name="charger_auxiliary_power_w" default="20.0"/>
+
+  <group ns="$(arg robot_namespace)">
+    <!-- This arbiter is intentionally present even when nonlinear energy is
+         disabled. The upstream stop input remains usable and pathFollower has
+         exactly one final-stop publisher to consume. -->
+    <node pkg="skid_energy" type="stop_arbiter_node"
+          name="stop_arbiter" output="screen" required="true">
+      <param name="existing_stop_topic" value="stop"/>
+      <param name="battery_stop_topic" value="battery_stop_request"/>
+      <param name="operator_stop_topic" value="operator_stop_request"/>
+      <param name="output_stop_topic" value="final_stop"/>
+      <param name="existing_enabled" value="true"/>
+      <param name="battery_enabled" value="$(arg enable_energy)"/>
+      <param name="operator_enabled" value="true"/>
+      <!-- Once the periodic battery request has been observed, loss of that
+           safety stream must fail closed instead of silently permitting motion. -->
+      <param name="battery_timeout_s" value="1.0"/>
+      <param name="battery_stale_policy" value="full_stop"/>
+      <!-- Operator requests are event/latch semantics: a one-shot stop stays
+           active until the operator explicitly publishes level 0. -->
+      <param name="operator_timeout_s" value="0.0"/>
+      <param name="operator_stale_policy" value="hold_last"/>
+      <param name="publish_rate_hz" value="20.0"/>
+    </node>
+
+    <!-- Disabled-by-default battery limiting keeps this a transparent,
+         single-publisher speed gate while leaving the optional hook available. -->
+    <node pkg="skid_energy" type="speed_arbiter_node"
+          name="speed_arbiter" output="screen" required="true">
+      <param name="existing_speed_topic" value="speed"/>
+      <param name="battery_speed_limit_topic" value="battery_speed_limit"/>
+      <param name="output_speed_topic" value="final_speed"/>
+      <param name="enable_battery_limit" value="false"/>
+    </node>
+
+    <!-- TARE remains unmodified and publishes way_point_raw. The mux selects
+         a keypose-graph-conditioned return waypoint only while energy return
+         is active; otherwise it transparently forwards the TARE waypoint. -->
+    <node pkg="skid_energy" type="energy_waypoint_mux"
+          name="energy_waypoint_mux" output="screen" required="true">
+      <param name="pose_reference_mode" value="$(arg pose_reference_mode)"/>
+      <param name="expected_navigation_frame"
+             value="$(arg expected_navigation_frame)"/>
+      <param name="tare_waypoint_topic" value="$(arg nominal_waypoint_topic)"/>
+      <param name="energy_waypoint_topic" value="energy_return_waypoint"/>
+      <param name="energy_return_active_topic" value="energy_return_active"/>
+      <param name="output_waypoint_topic" value="way_point_selected"/>
+      <param name="energy_waypoint_timeout_s" value="2.0"/>
+      <param name="tare_waypoint_hold_s" value="$(arg tare_waypoint_hold_s)"/>
+      <param if="$(arg cooperative_enabled)" name="cooperative_waypoint_topic" value="mtare/waypoint"/>
+      <param if="$(arg cooperative_enabled)" name="cooperative_commit_topic" value="/fleet/mtare/commit"/>
+      <param if="$(arg cooperative_enabled)" name="cooperative_ack_topic" value="mtare/waypoint_mux_switched"/>
+    </node>
+
+    <!-- Official TARE adds a keypose and starts a planning cycle only from
+         registered scans. Freeze that one input while the energy state machine
+         rejects new exploration targets; no upstream memory is reset. -->
+    <node pkg="skid_energy" type="tare_exploration_input_gate"
+          name="tare_exploration_input_gate" output="screen" required="true">
+      <param name="input_topic" value="$(arg tare_scan_topic)"/>
+      <param name="output_topic" value="registered_scan_tare"/>
+      <param name="suspend_topic" value="energy_exploration_suspended"/>
+    </node>
+
+    <!-- The battery model is the optional package skid_energy_model. It is named only here, so a workspace without
+         it starts every scene as long as enable_energy is false (SKID_BATTERY unset or off). -->
+    <include if="$(arg enable_energy)" file="$(find skid_energy_model)/launch/_scout_energy_model.launch">
+      <arg name="robot_id" value="$(arg robot_id)"/>
+      <arg name="model_name" value="$(arg model_name)"/>
+      <arg name="runtime_mode" value="$(arg runtime_mode)"/>
+      <arg name="pose_reference_mode" value="$(arg pose_reference_mode)"/>
+      <arg name="expected_navigation_frame" value="$(arg expected_navigation_frame)"/>
+      <arg name="initial_soc" value="$(arg initial_soc)"/>
+      <arg name="terrain_profile" value="$(arg terrain_profile)"/>
+      <arg name="mission_fixed_margin_wh" value="$(arg mission_fixed_margin_wh)"/>
+      <arg name="wheel_radius_m" value="$(arg wheel_radius_m)"/>
+      <arg name="effective_icr_half_width_m" value="$(arg effective_icr_half_width_m)"/>
+      <arg name="com_z_offset_m" value="$(arg com_z_offset_m)"/>
+      <arg name="charger_id" value="$(arg charger_id)"/>
+      <arg name="charger_frame" value="$(arg charger_frame)"/>
+      <arg name="charger_x" value="$(arg charger_x)"/>
+      <arg name="charger_y" value="$(arg charger_y)"/>
+      <arg name="charger_z" value="$(arg charger_z)"/>
+      <arg name="charger_docking_radius_m" value="$(arg charger_docking_radius_m)"/>
+      <arg name="charger_use_3d_distance" value="$(arg charger_use_3d_distance)"/>
+      <arg name="charger_maximum_current_a" value="$(arg charger_maximum_current_a)"/>
+      <arg name="charger_charge_efficiency" value="$(arg charger_charge_efficiency)"/>
+      <arg name="charger_target_soc" value="$(arg charger_target_soc)"/>
+      <arg name="charger_taper_start_soc" value="$(arg charger_taper_start_soc)"/>
+      <arg name="charger_auxiliary_power_w" value="$(arg charger_auxiliary_power_w)"/>
+    </include>
+  </group>
+</launch>

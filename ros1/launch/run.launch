@@ -53,8 +53,8 @@
     </group>
 
     <!-- Exploration (SKiD-SLAM++): none of the mapping parameters above are loaded. scripts/run_mode.py checks the
-         installation, then starts exploration/scripts/run_run13.sh on this roslaunch's master and stops it on Ctrl-C. -->
-    <arg name="stop"       default="1700" doc="exploration: stop at this simulated time, s"/>
+         installation, then starts exploration/scripts/run/run_profile.sh on this roslaunch's master and stops it on Ctrl-C. -->
+    <arg name="stop"       default=""     doc="exploration: stop at this simulated time, s (empty = SKID_STOP_S of the scene's profile, else 1000)"/>
     <arg name="seed"       default=""     doc="exploration: Gazebo seed (empty = run_scene.sh's default, 103)"/>
     <arg name="rerun"      default=""     doc="exploration: true|false, record the run for the Rerun viewer (empty = the profile, true for campus)"/>
     <arg name="output_dir" default=""     doc="exploration: run directories go here (empty = the SKID_OUTPUTS variable, else /skidpp_outputs)"/>

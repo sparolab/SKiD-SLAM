@@ -1,0 +1,37 @@
+<launch>
+  <!-- ANYmal D in place of the ANYmal C (SKID_R<n>_ROBOT=anymal_d; robot.launch), walking with tbai_bob's learned blind
+       policy. Included inside the robot namespace. Simulator model, policy and the policy's node are NOT in this
+       repository (no licence is stated for the policy and for tbai): SKID_ANYMAL_D_ENV names their folder
+         anymal_d.urdf   the robot model with its meshes (gazebo_robotic_assets, resources/anymal_d)
+         run.sh          run.sh COMMAND [ARGS]: runs a command with the policy's workspace and model files
+         config_anymal_d_blind.yaml, ws/devel/lib/tbai_ros_bob/simple_blind
+       Same ros_control, body state source (the simulator), foot contacts and sensor mount as the ANYmal C under tbai. -->
+  <arg name="robot"/>
+  <arg name="lidar_type" default="avia"/>
+  <arg name="lidar_hz" default="10"/>
+  <arg name="lidar_lasers" default="64"/>
+  <arg name="lidar_vfov_deg" default="22.5"/>
+  <arg name="env_d" default="$(optenv SKID_ANYMAL_D_ENV /opt/anymal_d)"/>
+  <param name="robot_description"
+         command="$(find xacro)/xacro '$(find skid_hardware)/urdf/anymal_d.urdf.xacro' env_d:=$(arg env_d) scout_wheels:=false sensor_namespace:=$(arg robot) lidar_hz:=$(arg lidar_hz) lidar_samples:=512 lidar_type:=$(arg lidar_type) lidar_lasers:=$(arg lidar_lasers) lidar_vfov_deg:=$(arg lidar_vfov_deg) enable_lio_imu:=True"/>
+  <rosparam command="load" file="$(find skid_tbai)/config/ros_control.yaml"/>
+  <node name="controller_spawner" pkg="controller_manager" type="spawner" output="screen"
+        args="--no-timeout joint_states_controller tbai_joint_controller"/>
+  <node name="tbai_supervisor" pkg="skid_tbai" type="tbai_supervisor_anymal_d.py" output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="env_dir" value="$(optenv SKID_TBAI_ENV /opt/tbai)"/>
+    <param name="env_d" value="$(arg env_d)"/>
+    <!-- SKID_ANYMAL_D_SPAWN="x y z roll pitch yaw" (m, rad): the body's pose for the start, standing on the ground there -->
+    <param name="spawn_pose" type="str" value="$(optenv SKID_ANYMAL_D_SPAWN)"/>
+    <param name="fall_log" value="$(optenv SKID_TBAI_FALL_LOG -)"/>
+    <param name="tf_guard" value="$(eval optenv('SKID_TBAI_RESTART_TF_GUARD', 'off') == 'on')"/>
+  </node>
+  <node unless="$(eval optenv('SKID_TBAI_TWIST_LOG', '-') in ['-', ''])" name="twist_log" pkg="skid_tbai"
+        type="twist_log.py" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="file" value="$(optenv SKID_TBAI_TWIST_LOG -)"/>
+  </node>
+  <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" output="screen" required="true">
+    <param name="tf_prefix" value="$(arg robot)"/>
+  </node>
+</launch>

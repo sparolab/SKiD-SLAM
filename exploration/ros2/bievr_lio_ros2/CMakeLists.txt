@@ -1,11 +1,11 @@
 # bievr_lio_ros2: the ROS 2 node of BIEVR-LIO (ethz-asl/BIEVR-LIO c604b70, BSD-3-Clause), the optional odometry backend
-# SKID_R2_LIO_BACKEND=bievr. Twin of exploration/envs/common/ros1/bievr_lio_ros1. Nothing of BIEVR-LIO is in this
+# SKID_R2_LIO_BACKEND=bievr. Twin of exploration/ros1/bievr_lio_ros1. Nothing of BIEVR-LIO is in this
 # repository:
 #   BIEVR_LIO_SRC    checkout of BIEVR-LIO at c604b70 (default: the submodule exploration/thirdparty/BIEVR-LIO); a CMake
 #                    cache variable or an environment variable. Its interfaces/ros2 is copied into the build folder and
 #                    patches/bievr_lio_ros2.patch is applied to the copy.
 #   bievr_lio, bievr_ros_common   its library and shared headers, plain CMake packages that
-#                    exploration/scripts/setup_odometry_ros2.sh puts into the workspace (Ceres 2.2 is Ubuntu 24.04's)
+#                    exploration/scripts/setup/setup_odometry_ros2.sh puts into the workspace (Ceres 2.2 is Ubuntu 24.04's)
 # Without them the package is SKIPPED (it configures, builds nothing and installs only the config files), as in ROS 1.
 # The name is that of upstream's own interface package, which must not be in the same workspace.
 cmake_minimum_required(VERSION 3.16)
@@ -23,7 +23,7 @@ endif()
 set(BIEVR_LIO_SRC "${_src_default}" CACHE PATH "checkout of BIEVR-LIO c604b70 (interfaces/ros2)")
 
 # the plain yaml-cpp files of the ROS 1 package: the node reads them itself, so they are the same files
-install(DIRECTORY "${SKID_EXPLORATION}/envs/common/ros1/bievr_lio_ros1/config" DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY "${SKID_EXPLORATION}/ros1/bievr_lio_ros1/config" DESTINATION share/${PROJECT_NAME})
 
 find_package(bievr_lio QUIET)
 find_package(bievr_ros_common QUIET)
@@ -35,7 +35,7 @@ elseif(NOT bievr_lio_FOUND OR NOT bievr_ros_common_FOUND)
 endif()
 if(_skip)
   message(STATUS "bievr_lio_ros2: SKIPPED, process_topics is not built (${_skip}). Optional backend "
-                 "SKID_R2_LIO_BACKEND=bievr; exploration/scripts/setup_odometry_ros2.sh fetches what it needs.")
+                 "SKID_R2_LIO_BACKEND=bievr; exploration/scripts/setup/setup_odometry_ros2.sh fetches what it needs.")
   ament_package()
   return()
 endif()

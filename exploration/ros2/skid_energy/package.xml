@@ -2,7 +2,7 @@
 <package format="3">
   <name>skid_energy</name>
   <version>0.1.0</version>
-  <description>ROS 2 port of skid_energy (first part): energy messages and services, the ROS-free energy core, and the stop/speed arbiters, the waypoint mux and the TARE input gate.</description>
+  <description>ROS 2 port of skid_energy: energy messages and services, the stop/speed arbiters, the waypoint mux and the TARE input gate. The battery model (skid_energy_model) is not ported.</description>
   <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
   <license>BSD-3-Clause</license>
 

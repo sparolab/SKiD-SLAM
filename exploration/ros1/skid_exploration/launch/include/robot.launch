@@ -1,0 +1,278 @@
+<launch>
+  <!--
+    One platform: description and controllers, GT odometry, the AEDE
+    navigation stack, TARE, and the energy/stop arbitration layer.
+
+    Every robot runs in its own local frame (<robot>/map), anchored where the
+    odometry first settles. Nothing here knows the spawn pose or any other
+    robot. AEDE/TARE label their outputs "map"; those go out on *_frame_raw
+    topics and functional_frame_contract_relay relabels them to <robot>/map.
+
+    This file holds the arguments, the choice of the planner and of the navigation layer, the frame relay and the
+    stop/speed arbitration. The rest is in include/robot/, included where it stood here: platform.launch,
+    odometry.launch, frames.launch, local_nav.launch, aerial.launch.
+  -->
+  <arg name="robot"/>
+  <arg name="scenario"/>
+  <arg name="log_dir"/>
+  <arg name="gazebo_seed"/>
+  <!-- Direct roslaunch must choose the scene preset; MVSim scenes reuse Campus. -->
+  <arg name="lidar_hz" default="$(optenv SKID_LIDAR_HZ 10)"/>
+  <!-- LiDAR rings and vertical half-FOV (deg); experiment.launch sets them per robot. -->
+  <!-- scout / husky (wheeled) | go1 / anymal_c (CHAMP gait controller)
+       | drone (planar by default; SKID_DRONE_MODE=aerial enables 3D flight). -->
+  <arg name="platform" default="scout"/>
+  <!-- false: another simulator carries the robot (exploration/envs/hercules); no robot description, controllers or
+       robot_state_publisher are started here. Everything else is unchanged. -->
+  <arg name="hardware" default="true"/>
+  <!-- SKID_R<n>_ROBOT=anymal_c|anymal_d (default anymal_c = as before): which ANYmal a robot of platform anymal_c is.
+       anymal_d: ANYmal D with tbai_bob's learned blind policy (skid_hardware/launch/anymal_d.launch; needs
+       SKID_ANYMAL_CONTROLLER=tbai and SKID_ANYMAL_D_ENV) and its body's numbers (config/anymal_d/geometry.yaml).
+       Planner, slope limits and all checks stay those of platform anymal_c. -->
+  <arg name="anymal_d" value="$(eval arg('platform') == 'anymal_c' and optenv('SKID_' + arg('robot').replace('robot', 'R') + '_ROBOT', 'anymal_c') == 'anymal_d')"/>
+  <arg name="lidar_type" default="$(eval 'mid360' if arg('platform') == 'drone' else 'os1')"/>  <!-- os1 | avia | mid360 -->
+  <!-- Opt-in physical aerial mode; ground platforms keep their existing stack. -->
+  <arg name="aerial_mode" default="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
+  <arg name="effective_lidar_type" value="$(eval 'mid360' if arg('aerial_mode') else arg('lidar_type'))"/>
+  <arg name="independent_rssi" default="false"/>
+  <!-- SKID_R<n>_PLANNER=gbplanner named for a drone in aerial mode: GBPlanner 3 in its aerial mode explores instead
+       of TARE (include/gbplanner_aerial.launch). Only the robot's own variable does this; SKID_PLANNER means the
+       ground robots. "planner" and "gbplanner" below stay tare / false for a drone: they select the ground stack. -->
+  <arg name="drone_gbplanner" value="$(eval arg('aerial_mode') and optenv('SKID_' + arg('robot').replace('robot', 'R') + '_PLANNER', 'tare') == 'gbplanner')"/>
+  <!-- SKID_PLANNER / SKID_R<n>_PLANNER = tare | gbplanner | cute: this ground robot's exploration planner.
+       gbplanner (GBPlanner 3) and cute (GBPlanner 3 + CUTE traversability) replace tare_planner_node by
+       include/gbplanner.launch; the robot then explores on its own. A drone keeps its planner. -->
+  <arg name="planner" default="$(eval 'tare' if arg('platform') == 'drone' else optenv('SKID_' + arg('robot').replace('robot', 'R') + '_PLANNER', optenv('SKID_PLANNER', 'tare')))"/>
+  <arg name="gbplanner" value="$(eval arg('planner') in ['gbplanner', 'cute'])"/>
+  <!-- SKID_NAV / SKID_R<n>_NAV = default | art: this ground robot's navigation layer, a choice separate from the
+       exploration planner above. default: the AEDE localPlanner plans the path to /<robot>/way_point. art: ART
+       Planner does (include/art_nav.launch); the localPlanner keeps running with its path output moved away.
+       A drone keeps its own navigation. -->
+  <arg name="nav" default="$(eval 'default' if arg('platform') == 'drone' else optenv('SKID_' + arg('robot').replace('robot', 'R') + '_NAV', optenv('SKID_NAV', 'default')))"/>
+  <arg name="art" value="$(eval arg('nav') == 'art')"/>
+  <!-- The q-tour currently supports ground robots only. Keep the original
+       gradient-only aerial planner and all legacy defaults unchanged. -->
+  <!-- SKID_MERGE_VERIFY=on (active verification of the Commerge++ merge server, skid_keyframe): the server node
+       passes the planner's waypoint on as merge_verification/nominal_waypoint and replaces it while this robot
+       drives along another robot's track; the same hand-over as skid_active_merge's, one stage later. Not for a
+       drone on GBPlanner 3: its adapter flies the drive itself (along the server's path, at its flight height;
+       gbplanner_aerial_bridge.py), so its mux keeps reading the adapter's waypoint. -->
+  <arg name="merge_verify" value="$(eval optenv('SKID_MERGE_VERIFY', 'off') == 'on' and not arg('independent_rssi') and not arg('drone_gbplanner'))"/>
+  <arg name="nominal_waypoint_topic" default="$(eval 'way_point_raw' if arg('independent_rssi') else 'merge_verification/nominal_waypoint' if arg('merge_verify') else 'gradient_nominal_waypoint')"/>
+  <arg name="gradient_stop_owner" default="true"/>
+  <!-- SKID_ANYMAL_START_LOOK_AROUND=on|off (default off = the behaviour before; on = one 360 degree turn before the planners start): the ANYmal C (forward Avia,
+       about 70 degrees across) turns once in place after the controller first releases it, before any planner may
+       move it; the planners' start signal follows after the turn (scripts/planner/start_look_around.py), whichever planner
+       drives the robot. -->
+  <arg name="start_look_around" value="$(eval {'on': True, 'off': False}[optenv('SKID_ANYMAL_START_LOOK_AROUND', 'off')] and arg('platform') == 'anymal_c' and not arg('aerial_mode'))"/>
+  <arg name="start_topic" value="$(eval '/' + arg('robot') + ('/start_exploration_look_around' if arg('start_look_around') else '/start_exploration'))"/>
+  <arg name="go1_sensor_height_m" value="0.12"/>
+  <!-- LiDAR origin above the Gazebo model origin (go1: trunk + 0.12, 0.15 ahead). -->
+  <arg name="sensor_offset_x" value="$(eval {'go1': 0.15, 'anymal_c': 0.25}.get(arg('platform'), 0.0))"/>
+  <!-- Physical model -> level LiDAR reference. Aerial optical origin is 20 cm
+       below BODY; planar keeps its historical 12 cm mount. -->
+  <arg name="model_sensor_z" value="$(eval {'go1': float(arg('go1_sensor_height_m')), 'anymal_c': 0.45, 'drone': -0.20 if arg('aerial_mode') else -0.12}.get(arg('platform'), 0.4877))"/>
+  <!-- Drone body this far above where a Scout's base_link would spawn (spawner adds the same). -->
+  <arg name="drone_altitude_m" default="$(optenv SKID_DRONE_ALT 2.0)"/>
+  <!-- Historical virtual ground reference: this is NOT a measured terrain height.
+       Terrain analysis still consumes the physical sensor pose. -->
+  <arg name="sensor_offset_z" value="$(eval float(arg('drone_altitude_m')) - 0.12 if arg('platform') == 'drone' and not arg('aerial_mode') else arg('model_sensor_z'))"/>
+  <!-- TARE alone receives a lowered pose; AEDE keeps the physical sensor pose
+       and its existing adjusted minRelZ/maxRelZ values. -->
+  <arg name="drone_dz" value="$(eval arg('sensor_offset_z') - 0.4877 if arg('platform') == 'drone' else 0.0)"/>
+  <arg name="lidar_lasers" default="64"/>
+  <arg name="lidar_vfov_deg" default="22.5"/>
+  <!-- Odometry backend (SKID_LIO_BACKEND, per robot SKID_R<N>_LIO_BACKEND): gt = Gazebo ground-truth-derived odometry
+       (default); fastlio = FAST-LIO; kissicp = KISS-ICP; kissimu = KISS-IMU (include/lio_backend.launch). Same topics
+       and frames for all. robot2 (ANYmal) only: bievr (optional BIEVR-LIO, see lio_backend.launch). -->
+  <arg name="lio_backend" default="$(eval optenv('SKID_R' + arg('robot')[-1] + '_LIO_BACKEND', optenv('SKID_LIO_BACKEND', 'gt')))"/>
+  <arg name="lio_sensor" value="$(eval 'mid360' if arg('aerial_mode') else arg('lidar_type'))"/>
+  <!-- SKID_R2_RELEVEL=on|off (default off = as before; robot2 only, any backend but gt): lio_odom_adapter.py takes the
+       slow roll / pitch error of the backend's world frame out with the gated IMU's accelerometer (averaging time
+       SKID_R2_RELEVEL_TAU_S, default 20 s; no gyro, no GT) and logs <log_dir>/<robot>_relevel_status.jsonl. -->
+  <arg name="lio_relevel" default="$(eval optenv('SKID_R2_RELEVEL', 'off') if arg('robot') == 'robot2' else 'off')"/>
+  <arg name="lio_relevel_tau_s" default="$(optenv SKID_R2_RELEVEL_TAU_S 20.0)"/>
+  <arg name="aerial_gt_odometry" value="$(eval arg('aerial_mode') and arg('lio_backend') == 'gt')"/>
+  <!-- Empty: use config/navigation/<platform>.yaml; explicit caller override remains available. -->
+  <arg name="max_speed" default=""/>
+  <arg name="map_frame" value="$(arg robot)/map"/>
+  <!-- SKID_TF_TREE_FIX=on|off: the child of world_offset_adapter's <robot>/map -> X transform on /tf (and the frame
+       of its republished paths). The adapter's X is the frame sensor_offset_x/z above puts the LiDAR in.
+       off (default = as before): X = <robot>/base_link. That is right only where base_link is the URDF root and
+       base_link -> velodyne = the sensor offset (Scout, Husky). ANYmal C: the offset (0.25, 0, 0.45) is
+       base -> velodyne, and base_link (= base + (0.25, 0, -0.0377)) gets a second parent, so map -> velodyne
+       comes out 0.25 m behind and 0.038 m above the LiDAR (ART's height map) and the legs leave the tree.
+       Aerial drone: the offset (0, 0, -0.20) is drone_body -> velodyne; base_link (a child of drone_body) gets
+       a second parent and <robot>/map never reaches drone_body or the sensors.
+       on: X = the URDF frame the offset is measured from: base (ANYmal C), drone_body (aerial drone),
+       base_link otherwise. Each robot then has one tree map -> X -> ... -> velodyne (test/frames/test_robot_tf_tree.py). -->
+  <arg name="tf_tree_fix" value="$(eval optenv('SKID_TF_TREE_FIX', 'off') == 'on')"/>
+  <arg name="pose_tf_child_frame" value="$(eval arg('robot') + '/' + (('base' if arg('platform') == 'anymal_c' else 'drone_body' if arg('platform') == 'drone' and arg('aerial_mode') else 'base_link') if arg('tf_tree_fix') else 'base_link'))"/>
+
+  <group ns="$(arg robot)">
+    <param name="aerial_mode" value="$(arg aerial_mode)"/>
+    <!-- Platform dimensions, sensor-to-body XY offset and driving limits.
+         No spawn coordinates, anchor positions or inter-robot transforms. -->
+    <rosparam command="load" file="$(find skid_hardware)/config/navigation/$(arg platform).yaml"/>
+    <!-- LiDAR above the Gazebo model origin (model_sensor_z), for nodes that box this robot's body from its
+         odometry (heha_robot_bridge of a teammate, SKID_HEHA_MASK_TEAMMATES). -->
+    <param name="sensor_above_base" type="double" value="$(arg model_sensor_z)"/>
+    <group if="$(eval arg('max_speed') != '')">
+      <param name="localPlanner/maxSpeed" type="double" value="$(arg max_speed)"/>
+      <param name="localPlanner/autonomySpeed" type="double" value="$(arg max_speed)"/>
+      <param name="pathFollower/maxSpeed" type="double" value="$(arg max_speed)"/>
+      <param name="pathFollower/autonomySpeed" type="double" value="$(arg max_speed)"/>
+    </group>
+    <!-- Opt-in Scout cruise command floor. Empty leaves the original follower. -->
+    <group if="$(eval arg('platform') == 'scout' and optenv('SKID_SCOUT_MIN_MOVING_SPEED', '') != '')">
+      <param name="pathFollower/minMovingSpeed" type="double" value="$(optenv SKID_SCOUT_MIN_MOVING_SPEED)"/>
+    </group>
+    <!-- The platform: description and controllers (Scout, Husky, drone, Go1, ANYmal C / D) (include/robot/platform.launch). -->
+    <include file="$(find skid_exploration)/launch/include/robot/platform.launch" pass_all_args="true"/>
+
+    <!-- Odometry: the gate on the sensor streams, the backend, the gravity adapter (include/robot/odometry.launch). -->
+    <include file="$(find skid_exploration)/launch/include/robot/odometry.launch" pass_all_args="true"/>
+
+    <!-- The robot's own frame <robot>/map: AEDE pose/scan interface, local origin (include/robot/frames.launch). -->
+    <include file="$(find skid_exploration)/launch/include/robot/frames.launch" pass_all_args="true"/>
+
+    <!-- AEDE navigation below the planner: terrain analysis, local planner, path follower, velocity bridge (include/robot/local_nav.launch). -->
+    <include file="$(find skid_exploration)/launch/include/robot/local_nav.launch" pass_all_args="true"/>
+
+    <!-- (SKiD-SLAM++: the TARE, HEHA and MUI-TARE branches of the source stack's robot.launch are not carried over;
+         the ground robots run GBPlanner 3 / CUTE, the drone aerial GBPlanner 3.) -->
+    <!-- GBPlanner 3 / CUTE with its map, control interface and the adapter that publishes
+         /<robot>/way_point_raw_frame_raw in TARE's place. -->
+    <include if="$(arg gbplanner)" file="$(find skid_exploration)/launch/include/gbplanner.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="max_speed" value="$(arg max_speed)"/>
+      <arg name="platform" value="$(arg platform)"/>
+      <arg name="planner" value="$(arg planner)"/>
+      <arg name="scenario" value="$(arg scenario)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/>
+      <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+      <arg name="map_frame" value="$(arg map_frame)"/>
+      <arg name="independent_rssi" value="$(arg independent_rssi)"/>
+      <arg name="art" value="$(arg art)"/>
+      <arg name="start_topic" value="$(arg start_topic)"/>
+    </include>
+    <!-- ART Planner as the navigation layer (SKID_NAV / SKID_R<n>_NAV = art): height map, art_planner and the
+         adapter that publishes /<robot>/path_internal in the localPlanner's place. -->
+    <include if="$(arg art)" file="$(find skid_exploration)/launch/include/art_nav.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="max_speed" value="$(arg max_speed)"/>
+      <arg name="platform" value="$(arg platform)"/>
+      <arg name="planner" value="$(arg planner)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/>
+      <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+      <arg name="map_frame" value="$(arg map_frame)"/>
+      <arg name="forward_lidar" value="$(eval arg('platform') in ['anymal_c', 'husky'] and arg('effective_lidar_type') == 'avia')"/>
+      <!-- Slope limits of the walking controller (art_nav.launch; SKID_ART_SLOPE_* set them for one run).
+           ANYmal C under tbai (SKID_ANYMAL_CONTROLLER=tbai): 10 degrees across a motion, 12 along it, terrain
+           plane over 0.75 m. Measured on our 55 kg model: cross slopes of 8 and 10 degrees walked in both
+           directions at 0.3 and 0.5 m/s (10 legs of 14 m) and up to 15 degrees on the Campus bank (3 passes),
+           ramps of 10, 12 and 15 degrees up and down and 12 to 13 degrees on Campus (9 passes), without a fall,
+           a stall or the torque limit at the 0.3 m/s the stack commands. No failure was found, so these are
+           the steepest grounds walked in both directions with repeats, not the controller's limit. The
+           radius is the one whose map error fits these limits (90 % of the plane's slope error within
+           4.5 degrees, about half the smaller limit): ground accepted at the limit is then still within
+           the 15 degrees that were walked across, and 1.5 degrees over what was walked along.
+           Leaving ground over a limit (start_free_m, the torso length): within that distance still at most
+           15 degrees across and along, the steepest ground walked in those tests; without it the robot
+           left such ground over 36 to 54 degrees and fell (in one run, 622 s and 753 s).
+           CHAMP: the platform's file (0 / 0 = no limit; measured 4 / 4 with 1.3 m). -->
+      <arg name="slope_cross_deg" value="$(eval optenv('SKID_ART_SLOPE_CROSS_DEG', '10' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
+      <arg name="slope_along_deg" value="$(eval optenv('SKID_ART_SLOPE_ALONG_DEG', '12' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
+      <arg name="slope_fit_radius_m" value="$(eval optenv('SKID_ART_SLOPE_FIT_RADIUS_M', '0.75' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
+      <arg name="slope_start_free_max_deg" value="$(eval optenv('SKID_ART_SLOPE_START_FREE_MAX_DEG', '15' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
+      <!-- Geometry of the ANYmal C under tbai (SKID_ART_TBAI_GEOMETRY, default measured; config = the platform's
+           files, measured under CHAMP: LiDAR 0.88 m above the ground, feet 0.43 m below the body origin, the
+           behaviour before). tbai stands taller, measured 2026-12-16: the LiDAR 1.00 m above the ground its own
+           scan sees around the robot (1.5-4 m), the body origin 0.45 m below the LiDAR, so 0.55 m above that
+           ground (Gazebo link poses give 1.03 and 0.58 m above the soles of the two lowest feet, standing and
+           walking alike; the map ART plans on is the scan's ground). -->
+      <arg name="sensor_height_m" value="$(eval '1.00' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' and optenv('SKID_ART_TBAI_GEOMETRY', 'measured') == 'measured' else '')"/>
+      <arg name="feet_z_m" value="$(eval '-0.55' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' and optenv('SKID_ART_TBAI_GEOMETRY', 'measured') == 'measured' else '')"/>
+      <!-- SKID_ART_TARE_RESET=on (default off = the behaviour before): while ART finds no way to TARE's waypoint
+           (UNREACHABLE), the adapter sends TARE's own reset_waypoint input, on entry and then every 10 s, so TARE
+           replaces a waypoint behind an obstacle. Only where TARE drives the robot. -->
+      <arg name="tare_reset_topic" value="$(eval '/' + arg('robot') + '/reset_waypoint' if optenv('SKID_ART_TARE_RESET', 'off') == 'on' and arg('planner') == 'tare' else '')"/>
+      <!-- SKID_ART_TARE_BLOCK=on|off (default on; off = the behaviour before): when ART gives up on TARE's waypoint
+           (UNREACHABLE, at the moments of SKID_ART_TARE_RESET, whether that is on or not), the adapter adds a disc of
+           SKID_ART_TARE_BLOCK_RADIUS_M (default 1.5 m) around it to TARE's no-go boundary for the rest of the run, so
+           TARE's viewpoints there stop being candidates and its tour leaves the place out. Only where TARE drives. -->
+      <arg name="tare_block_topic" value="$(eval '/' + arg('robot') + '/sensor_coverage_planner/nogo_boundary' if optenv('SKID_ART_TARE_BLOCK', 'on') == 'on' and arg('planner') == 'tare' else '')"/>
+      <arg name="tare_block_radius_m" value="$(optenv SKID_ART_TARE_BLOCK_RADIUS_M 1.5)"/>
+    </include>
+    <rosparam if="$(arg anymal_d)" command="load" file="$(find skid_hardware)/config/anymal_d/geometry.yaml"/>
+    <!-- Relabels AEDE/TARE outputs from the literal "map" to <robot>/map.
+         The numbers are already in this robot's frame; no transform is applied. -->
+    <node pkg="skid_exploration" type="frame_contract_relay" name="functional_frame_contract_relay" output="screen" required="true">
+      <rosparam param="relays" subst_value="true">
+        - {message_type: nav_msgs/Odometry, input_topic: /$(arg robot)/state_estimation_at_scan_frame_raw, output_topic: /$(arg robot)/state_estimation_at_scan, output_frame: $(arg map_frame), output_child_frame: $(arg robot)/velodyne, expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/terrain_map_frame_raw, output_topic: /$(arg robot)/terrain_map, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/terrain_map_ext_frame_raw, output_topic: /$(arg robot)/terrain_map_ext, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: geometry_msgs/PointStamped, input_topic: /$(arg robot)/way_point_raw_frame_raw, output_topic: /$(arg robot)/way_point_raw, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: nav_msgs/Path, input_topic: /$(arg robot)/sensor_coverage_planner/global_path_full_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/global_path_full, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: nav_msgs/Path, input_topic: /$(arg robot)/sensor_coverage_planner/global_path_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/global_path, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: nav_msgs/Path, input_topic: /$(arg robot)/sensor_coverage_planner/old_global_path_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/old_global_path, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: nav_msgs/Path, input_topic: /$(arg robot)/sensor_coverage_planner/to_nearest_global_subspace_path_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/to_nearest_global_subspace_path, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: nav_msgs/Path, input_topic: /$(arg robot)/sensor_coverage_planner/local_path_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/local_path, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: nav_msgs/Path, input_topic: /$(arg robot)/sensor_coverage_planner/exploration_path_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/exploration_path, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: nav_msgs/Path, input_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/local_path_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/local_path, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/keypose_graph_cloud_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/keypose_graph_cloud, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/planner_cloud_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/planner_cloud, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/viewpoint_vis_cloud_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/viewpoint_vis_cloud, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/selected_viewpoint_vis_cloud_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/selected_viewpoint_vis_cloud, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/lookahead_point_cloud_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/lookahead_point_cloud, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/uncovered_cloud_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/uncovered_cloud, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/uncovered_frontier_cloud_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/uncovered_frontier_cloud, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/uncovered_surface_points_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/uncovered_surface_points, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/viewpoint_candidates_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/viewpoint_candidates, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: sensor_msgs/PointCloud2, input_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/viewpoints_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/viewpoints, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: visualization_msgs/Marker, input_topic: /$(arg robot)/sensor_coverage_planner/keypose_graph_node_marker_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/keypose_graph_node_marker, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: visualization_msgs/Marker, input_topic: /$(arg robot)/sensor_coverage_planner/keypose_graph_edge_marker_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/keypose_graph_edge_marker, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: visualization_msgs/Marker, input_topic: /$(arg robot)/sensor_coverage_planner/nogo_boundary_marker_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/nogo_boundary_marker, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: visualization_msgs/Marker, input_topic: /$(arg robot)/sensor_coverage_planner/grid_world_marker_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/grid_world_marker, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: visualization_msgs/Marker, input_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/marker_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/marker, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: visualization_msgs/Marker, input_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/exploring_subspaces_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/exploring_subspaces, output_frame: $(arg map_frame), expected_input_frame: map}
+        - {message_type: visualization_msgs/Marker, input_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/local_planning_horizon_frame_raw, output_topic: /$(arg robot)/sensor_coverage_planner/tare_visualizer/local_planning_horizon, output_frame: $(arg map_frame), expected_input_frame: map}
+      </rosparam>
+    </node>
+  </group>
+
+  <!-- The drone in aerial mode: flight layer and aerial GBPlanner 3 (include/robot/aerial.launch). -->
+  <include file="$(find skid_exploration)/launch/include/robot/aerial.launch" pass_all_args="true"/>
+  <!-- Stop/speed arbitration, waypoint mux, TARE input gate, battery model. -->
+  <include file="$(find skid_energy)/launch/_scout_energy_nodes.launch">
+    <arg name="robot_namespace" value="$(arg robot)"/>
+    <arg name="robot_id" value="$(arg robot)"/>
+    <arg name="model_name" value="$(arg robot)"/>
+    <!-- SKID_BATTERY=on (default off): the Scout's battery model (provisional values, reads the simulator's state): it sends
+         the Scout back to its start when the charge is low and stops it when the model ends. The arbiters, the mux and the
+         gate run either way. -->
+    <arg name="enable_energy" value="$(eval arg('platform') == 'scout' and optenv('SKID_BATTERY', 'off') == 'on')"/>
+    <!-- rssi_gradient_exploration publishes the nominal waypoint it selected. -->
+    <arg name="nominal_waypoint_topic" value="$(arg nominal_waypoint_topic)"/>
+    <!-- The hold keeps a TARE goal while the forward Avia re-observes; a GBPlanner look-ahead point must move on. -->
+    <arg name="tare_waypoint_hold_s" value="$(eval 6.0 if arg('platform') == 'husky' and arg('effective_lidar_type') == 'avia' and not arg('gbplanner') else 0.0)"/>
+    <arg name="cooperative_enabled" value="false"/>
+    <arg name="tare_scan_topic" value="$(eval 'aerial/planning_scan' if arg('aerial_mode') else 'registered_scan')"/>
+    <arg name="pose_reference_mode" value="local_origin"/>
+    <arg name="expected_navigation_frame" value="$(arg map_frame)"/>
+    <arg name="runtime_mode" value="gazebo_dynamics"/>
+    <arg name="initial_soc" value="1.0"/>
+    <arg name="terrain_profile" value="concrete"/>
+    <arg name="mission_fixed_margin_wh" value="5.0"/>
+    <arg name="wheel_radius_m" value="0.16459"/>
+    <arg name="effective_icr_half_width_m" value="0.42"/>
+    <arg name="charger_id" value="$(arg scenario)_$(arg robot)_home"/>
+    <arg name="charger_frame" value="$(arg map_frame)"/>
+    <arg name="charger_x" value="0.0"/>
+    <arg name="charger_y" value="0.0"/>
+    <arg name="charger_z" value="0.0"/>
+    <arg name="charger_target_soc" value="0.95"/>
+  </include>
+  <!-- rssi_gradient_exploration's safety combiner is the only final_stop publisher. -->
+  <param name="/$(arg robot)/stop_arbiter/output_stop_topic" value="$(eval 'gradient_base_stop' if arg('gradient_stop_owner') else 'final_stop')"/>
+</launch>

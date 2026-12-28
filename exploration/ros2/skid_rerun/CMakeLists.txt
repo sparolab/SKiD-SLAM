@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(skid_rerun)
-# ROS 2 twin of exploration/envs/common/ros1/skid_rerun. The ROS-free modules (python/skid_rerun: frames, colors,
+# ROS 2 twin of exploration/ros1/skid_rerun. The ROS-free modules (python/skid_rerun: frames, colors,
 # models, grids, markers, team, tf_tree, layout) are installed from the ROS 1 directory unchanged; only the node
 # script, the launch file and the tests are here.
 
@@ -8,7 +8,7 @@ find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 
 get_filename_component(SKID_RERUN_ROS1_DIR
-  "${CMAKE_CURRENT_SOURCE_DIR}/../../envs/common/ros1/skid_rerun" ABSOLUTE)
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../ros1/skid_rerun" ABSOLUTE)
 
 # No messages here, so the Python package skid_rerun is installed whole from the ROS 1 directory (the ROS 1
 # setup.py's package_dir python/). The egg-info is generated in the build directory; nothing is written there.

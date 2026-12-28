@@ -106,9 +106,14 @@ struct SteerInput
     // unreachable_giveback (option): the navigation's refusals, as the node counts them (UnreachableFeed)
     std::uint32_t nav_unreachable = 0;  // ART goals that became UNREACHABLE so far (a running count)
     double no_path_s = 0;           // how long the exploration planner has had no path (0: it has one)
+    double no_route_t = -std::numeric_limits<double>::infinity();  // no_route_giveback: when the planner last said that
+                                                                   // no way to its target is left
     // SKID_MEET_APPROACH: on the way to a teammate's meeting point; the region held is interrupted and its clocks stop
     bool approach = false;
     Eigen::Vector2d approach_xy = Eigen::Vector2d::Zero();
+    // SKID_AERIAL_ESCAPE_BY_TIME: the drone says that it finds no way out of a blocked hover. The region is given back ("stuck",
+    // no zone), no auction is asked for, and at its end the robot explores freely, as after an arrival.
+    bool stuck = false;
     // release_on_arrival (option)
     bool fusion = false;            // this tick: an accepted fusion's fresh teammate map started a round (the node's)
     double since_round_s = 1e18;    // time since the team's last round (auction_min_gap_s)
@@ -180,6 +185,8 @@ private:
     bool gathering_ = false;
     std::uint32_t nav_seen_ = 0;    // unreachable_giveback: the count of the last step
     int unreachable_n_ = 0;         // ... refusals near the held region since it was assigned
+    Eigen::Vector2d still_at_ = Eigen::Vector2d::Zero();  // no_motion_giveback: the place not left yet
+    double t_still_ = 0;            // ... and since when (from the assignment, or the end of an interruption)
     bool pulled_ = false;           // R4: steered back toward P while gathering (logged once per pull)
     // continue_rekey: kept from "assigned" / "changed" across "continued"
     double held_gain_ = 0;          // the assignment's predicted gain (agreed_gain_m3 then; 0: unknown)
@@ -189,6 +196,7 @@ private:
     std::deque<std::pair<double, double>> seen_hist_;  // (now, seen_m3) since the arrival (cannot_finish)
     // release_on_arrival
     Phase phase_ = Phase::kNone;
+    bool stuck_ = false;            // in.stuck of the last step
     void setPhase(Phase p, const std::string& why, SteerOutput& o);
     double t_free_ = 0;             // when free_explore began
     std::size_t free_cells_ = 0;    // the own map size when it last grew in free_explore
@@ -229,6 +237,18 @@ public:
     bool artStatus(const std::string& json);
     // One /<robot>/gbplanner_status message (the planner control interface: true = a path, false = none).
     void plannerStatus(double now, bool ok);
+    // SKID_COOP_IGNORE_EMPTY_OK, default off: the planner also answers true when its local navigation has no goal and it
+    // sends no path, every few seconds while it finds nothing. On: only a path that arrives (plannerPath) ends the time
+    // without one; a true alone does not.
+    void ignoreEmptyOk(bool on) { ignore_empty_ok_ = on; }
+    // One path of the planner, its vertices in order. Below 0.05 m it is the hold at the robot's own place, no path (the
+    // number of gbplanner_aerial_bridge). The length counts the height too: a drone's way straight up or down is a path.
+    void plannerPath(const std::vector<Eigen::Vector3d>& vertices)
+    {
+        double length_m = 0;
+        for (std::size_t i = 1; i < vertices.size(); ++i) length_m += (vertices[i] - vertices[i - 1]).norm();
+        if (length_m >= 0.05) fail_since_ = -1;
+    }
     std::uint32_t unreachable() const { return n_; }
     double noPathS(double now) const { return fail_since_ < 0 ? 0.0 : std::max(0.0, now - fail_since_); }
 
@@ -237,6 +257,7 @@ private:
     bool counted_valid_ = false;
     long counted_goal_ = 0;
     double fail_since_ = -1;
+    bool ignore_empty_ok_ = false;
 };
 
 // release_on_arrival: when the one auction of a natural meeting may start (ROS-free; the node feeds it). Order at a

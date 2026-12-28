@@ -1,4 +1,4 @@
-// ROS 2 port of exploration/envs/common/ros1/skid_rendezvous/src/rssi_gradient_exploration_node.cpp (node
+// ROS 2 port of exploration/ros1/skid_rendezvous/src/rssi_gradient_exploration_node.cpp (node
 // rssi_gradient_exploration). The policy, the events, the logs and every check are the ROS 1 node's, line for line;
 // what differs is ROS itself:
 //   - latched publishers are transient_local with the ROS 1 queue size as depth; queue sizes are QoS depths;

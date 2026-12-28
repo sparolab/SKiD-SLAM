@@ -1,7 +1,7 @@
 # skid_aerial_navigation (ROS 2): messages only
 
 This ROS 2 package contains **only the messages** of the ROS 1 package
-`exploration/envs/common/ros1/aerial/skid_aerial_navigation`:
+`exploration/ros1/aerial/skid_aerial_navigation`:
 
 | Message | Change from ROS 1 |
 | --- | --- |

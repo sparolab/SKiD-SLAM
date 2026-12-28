@@ -30,6 +30,10 @@ stdin   records  [1 byte type][uint32 LE length][body]
           M  (SKID_MEET_MATE_REGISTER) the node's proximity meeting with a teammate: [uint8 robot index]
              [float64 LE stamp, s][uint32 LE meeting number]; one meet_direct episode with it, answered by one
              "meet_proximity" event (commergepp_meet.py)
+          D  (SKID_MATCHER=solid) a keyframe's R-SOLiD, before its K: [uint8 robot index][uint64 LE keyframe]
+             [n x float32 LE]
+          L  (SKID_JOIN_CLOSE) the level this worker's own robot measures of a teammate's radio: [uint8 robot index]
+             [float64 LE stamp, s][float64 LE dBm][float64 LE level at 1 m, dBm]
           F  the run is over: Server.finish() (every open region is closed)
           P  (SKiD-SLAM++) ping: answered with {"event": "pong"} once every record before it is processed, so that a
              driver can feed several workers in a fixed order
@@ -151,9 +155,11 @@ class Worker:
         class Noting(Server):
             """Server; each registration's submap sizes (keyframes, keypoints) noted on its hypothesis."""
 
-            def _register(self, pair, SA, SB, a0, b0):
+            def _register(this, pair, SA, SB, a0, b0):
                 c, sizes = super()._register(pair, SA, SB, a0, b0)
                 c.keyframes, c.sets = (len(set(SA)), len(set(SB))), (sorted(set(SA)), sorted(set(SB)))
+                if self.near is not None:
+                    c.near_dbm = self.near.close(pair.r, pair.s, this.now)
                 c.keypoints = (int(sizes[0]), int(sizes[1]))
                 return c, sizes
 
@@ -197,6 +203,11 @@ class Worker:
                     if not ok:
                         c.rssi_rejected = True
                         self.say("rssi_rejected", stamp=float(this.now), **self.hypothesis(c), **c.rssi)
+                        return
+                if self.near is not None and not (c.ra in this.graph.joined and c.rb in this.graph.joined):
+                    ok, note = self.near.check(c, this.now)      # SKID_JOIN_CLOSE: no join with a robot that is not near
+                    if not ok:
+                        self.say("near_rejected", stamp=float(this.now), **self.hypothesis(c), **note)
                         return
                 if not self.crosses:
                     super()._hypothesis(c)
@@ -325,13 +336,34 @@ class Worker:
         self.meet = None
         # SKID_MEET_MATE_REGISTER = on | off (default off): the node may ask for a meet_direct episode with a named
         # teammate (record M; commergepp_meet.Meet.proximity). Without SKID_MEET_DIRECT the module's own trigger is off.
-        self.meet_register = os.environ.get("SKID_MEET_MATE_REGISTER", "off") == "on"
+        # SKID_MEET_BEFORE_JOIN = on | off (default off): the same record M, asked for by RobotMerge::mateLevel for a
+        # teammate that is close by its radio level and not in the map yet; the episode is the same code.
+        self.meet_register = (os.environ.get("SKID_MEET_MATE_REGISTER", "off") == "on"
+                              or os.environ.get("SKID_MEET_BEFORE_JOIN", "off") == "on")
         if os.environ.get("SKID_MEET_DIRECT", "off") == "on":
             import commergepp_meet
             self.meet = commergepp_meet.Meet(self)
         elif self.meet_register:
             import commergepp_meet
             self.meet = commergepp_meet.Meet(self, direct=False)
+        # SKID_JOIN_CLOSE = on | off (default off): commergepp_near.py (before a join a registration counts only with a
+        # teammate that is near by its radio level)
+        self.near = None
+        value = os.environ.get("SKID_JOIN_CLOSE", "") or "off"
+        if value not in ("on", "off"):
+            raise ValueError("SKID_JOIN_CLOSE must be on or off")
+        if value == "on":
+            import commergepp_near
+            self.near = commergepp_near.Near(self)
+        # SKID_MATCHER = inlier (default: search and registration on InLiER, as before) | solid: commergepp_solid.py
+        # (SOLiD finds the places, KISS-Matcher + small_gicp register the scans; every check after that as it is)
+        self.solid = None
+        matcher = os.environ.get("SKID_MATCHER", "") or "inlier"
+        if matcher not in ("inlier", "solid"):
+            raise ValueError("SKID_MATCHER must be inlier or solid")
+        if matcher == "solid":
+            import commergepp_solid
+            self.solid = commergepp_solid.Solid(self)
         cp = self.cfg.commergepp
         self.say("ready", stream_key=int(self.cfg.key), residual_bits=int(self.cfg.residual_bits),
                  incremental=bool(self.cfg.incremental), map_robot=self.robots[0],
@@ -423,6 +455,9 @@ class Worker:
                 traceback.print_exc()
                 self.say("meet_direct_error", reason="%s: %s" % (type(error).__name__, error))
                 self.meet = None
+        if self.solid is not None:       # no guided second place: it registers InLiER keypoints
+            self.guide(lambda: self.solid.keyframe(self.names[robot], k, stamp))
+            return
         self.guide(lambda: self.guided.step(stamp))
 
     def guide(self, call):
@@ -582,6 +617,14 @@ def main():
             elif kind == b"M":
                 robot, stamp, n = struct.unpack_from("<BdI", body)
                 worker.proximity(robot, stamp, n)
+            elif kind == b"L":
+                robot, stamp, dbm, level_1m = struct.unpack_from("<Bddd", body)
+                if worker.near is not None:
+                    worker.near.sample(worker.names[robot], stamp, dbm, level_1m)
+            elif kind == b"D":
+                robot, keyframe = struct.unpack_from("<BQ", body)
+                if worker.solid is not None:
+                    worker.solid.descriptor(worker.names[robot], keyframe, np.frombuffer(body, "<f4", -1, 9))
             elif kind == b"F":
                 worker.finish()
             elif kind == b"P":
@@ -597,4 +640,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:   # the end of the run, not an error
+        sys.exit(130)

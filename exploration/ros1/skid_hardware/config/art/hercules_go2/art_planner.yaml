@@ -1,0 +1,33 @@
+# ART Planner robot parameters: Unitree Go2 of the HERCULES simulator.
+# Body box 0.70 x 0.31 x 0.40 m and the standing height 0.317 m: exploration/envs/hercules/ros1/README.md (robot table).
+# Hip and foot positions: Unitree's go2 URDF (hip +-0.1934, +-0.0465 m, hip link 0.0955 m); not measured in the simulator.
+objectives:
+    custom_path_length:
+        use_directional_cost: true
+        max_lon_vel: 0.5        # SKID_R2_MAX_SPEED sets it (art_nav.launch)
+        max_lat_vel: 0.05       # the path follower commands no lateral velocity; sideways the Go2 follows only 40 to 65 %
+        max_ang_vel: 0.35       # path follower maxYawRate 20 deg/s
+robot:
+    torso:
+        length: 0.70
+        width: 0.45             # 0.31 + the path follower's corner cutting on both sides
+        height: 0.20
+        offset: {x: 0.0, y: 0.0, z: 0.04}
+    feet:
+        offset:
+            x: 0.19
+            y: 0.14
+            z: -0.317
+        reach:
+            x: 0.1
+            y: 0.1
+            z: 0.10             # as the ANYmal C; the Go2 climbed 17 cm steps, so this is on the safe side
+# The campus limits of the walking robot. Measured for the Go2: up a 15 deg slope without a fall, 18 deg one fall in 6; a cross slope
+# was not measured. The first map is flat.
+planner:
+    slope:
+        max_cross_deg: 10.0
+        max_along_deg: 12.0
+        start_free_m: 0.70
+        start_free_max_deg: 15.0
+        fit_radius_m: 0.75

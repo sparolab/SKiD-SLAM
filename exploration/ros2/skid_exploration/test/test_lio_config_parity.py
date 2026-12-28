@@ -6,7 +6,7 @@ import yaml
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROS2 = os.path.join(HERE, '..', 'config', 'lio')
-ROS1 = os.path.join(HERE, '..', '..', '..', 'envs', 'common', 'ros1', 'skid_exploration', 'config', 'lio')
+ROS1 = os.path.join(HERE, '..', '..', '..', 'ros1', 'skid_exploration', 'config', 'lio')
 DOUBLES = {'common.time_offset_lidar_to_imu', 'preprocess.blind', 'mapping.acc_cov', 'mapping.gyr_cov',
            'mapping.b_acc_cov', 'mapping.b_gyr_cov', 'mapping.fov_degree', 'mapping.det_range', 'filter_size_surf',
            'filter_size_map', 'cube_side_length'}   # declared as double / float by the node

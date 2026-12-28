@@ -3,7 +3,7 @@
 
   run_mode.py invalid <mode>      print one line naming the valid modes, exit 2
   run_mode.py exploration ...     SKiD-SLAM++ exploration on the caller's ROS master: checks, then
-                                  exploration/scripts/run_run13.sh -> run_scene.sh in its own session; SIGINT /
+                                  exploration/scripts/run/run_profile.sh -> run_scene.sh in its own session; SIGINT /
                                   SIGTERM / SIGHUP are forwarded to it and its cleanup is awaited.
 
 Standard library only (no rospy, no exploration package): a mapping-only build of skid_slam needs nothing else.
@@ -13,6 +13,7 @@ and a missing part is reported in one line with its setup command.
 import argparse
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -20,6 +21,8 @@ import urllib.parse
 import xmlrpc.client
 
 MODES = ('mapping', 'exploration')
+HERCULES_SCENES = ('town', 'city')   # run in the HERCULES simulator
+SCENES = ('campus', 'mine', 'indoor', 'tunnel') + HERCULES_SCENES   # config:=<scene>
 TAG = 'skid_slam run.launch'
 
 
@@ -69,7 +72,7 @@ def exploration_dir(given):
     """exploration/ of the repository this file belongs to (the package is ros1/, linked into the workspace)."""
     path = given or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
                                  'exploration')
-    if not os.path.isfile(os.path.join(path, 'scripts', 'run_run13.sh')):
+    if not os.path.isfile(os.path.join(path, 'scripts', 'run', 'run_profile.sh')):
         fail('mode:=exploration: no exploration stack at %s (branch without exploration/, or an installed copy of '
              'skid_slam). Use the SKiD-SLAM repository on its exploration branch, or pass '
              'exploration_dir:=<repository>/exploration' % path)
@@ -97,6 +100,44 @@ def master_port():
     return port
 
 
+def profile_values(path):
+    """NAME=VALUE and NAME?=VALUE lines of a run profile; the environment wins over ?= (as scripts/run/load_profile.sh)."""
+    values = {}
+    with open(path) as lines:
+        for line in lines:
+            name, given, value = line.rstrip('\n').partition('=')
+            if given and not name.startswith('#'):
+                soft = name.endswith('?')
+                name = name.rstrip('?')
+                values[name] = os.environ.get(name) or value if soft else value
+    return values
+
+
+def hercules_simulator_answers(port):
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=2).close()
+        return True
+    except OSError:
+        return False
+
+
+def hercules_command(args, root, values, env):
+    """The run of a profile with SKID_SIMULATOR=hercules: its simulator runs outside this container, in an image of its
+    own, and is started on the host (docker/run.sh <scene>). Here the stack only connects to it."""
+    port = int(os.environ.get('HERCULES_PORT') or 41451)
+    if not hercules_simulator_answers(port):
+        fail('mode:=exploration config:=%s: no HERCULES simulator answers on 127.0.0.1:%d. It runs in an image of its own. '
+             'On the host, this one command starts it and the stack: bash docker/run.sh %s' % (args.config, port, args.config))
+    if args.seed and not os.environ.get('HERCULES_STARTED_BY_HOST'):
+        fail('mode:=exploration config:=%s: seed:= belongs to the simulator, which runs already. Give it on the host: '
+             'bash docker/run.sh %s seed:=%s' % (args.config, args.config, args.seed))
+    home = os.path.join(root, 'envs', 'hercules', 'ros1')
+    env['MAP'] = os.path.join(home, 'maps', values['HERCULES_SCENE_MAP'] + '.json')
+    env['STOP'] = args.stop or values['SKID_STOP_S']
+    env['HERCULES_DRONE_REGISTRATION_FULL_VIEW'] = values['HERCULES_DRONE_REGISTRATION_FULL_VIEW']
+    return ['bash', os.path.join(home, 'run_hercules.sh')], env['STOP']
+
+
 def exploration(args):
     root = exploration_dir(args.exploration_dir)
     if args.rerun and args.rerun.lower() not in ('true', 'false', '1', '0'):
@@ -105,27 +146,32 @@ def exploration(args):
         if value and not value.isdigit():
             fail('mode:=exploration: %s:=%s must be a non-negative integer (simulation seconds / Gazebo seed)'
                  % (name, value))
-    if not args.stop:
-        fail('mode:=exploration: stop:= needs a value (simulation seconds)')
     configs = os.path.join(root, 'configs')
 
-    def is_profile(path):  # a run profile names its base condition; skidpp.env is such a base, not a profile
-        with open(path) as lines:
-            return any(line.startswith('SKID_CONFIG=') for line in lines)
+    if args.config == 'campus_flow':
+        note('config:=campus_flow is now called campus')
+        args.config = 'campus'
+
+    def is_profile(path):  # a run profile names its scene; flow.env and skidpp.env are what the profiles are built on
+        with open(path) as f:
+            lines = f.read().split('\n')
+        return any(line.startswith('PROFILE_BASE=') for line in lines) or (
+            any(line.startswith('SKID_CONFIG=') for line in lines)
+            and any(line.startswith(('SKID_SCENE=', 'SKID_SIMULATOR=')) for line in lines))
 
     profile = os.path.join(configs, args.config + '.env')
     if not os.path.isfile(profile) or not is_profile(profile):
         known = sorted(f[:-4] for f in os.listdir(configs) if f.endswith('.env') and is_profile(os.path.join(configs, f)))
-        fail('mode:=exploration: no run profile config:=%s (%s%s). Available: %s'
-             % (args.config, profile, ' is a base condition, not a run profile' if os.path.isfile(profile) else '',
-                ' '.join(known) or 'none'))
+        fail('mode:=exploration: no scene config:=%s%s. Scenes: %s. Run profiles in %s: %s'
+             % (args.config, ' (%s.env is what the profiles are built on)' % args.config if os.path.isfile(profile) else '',
+                ', '.join(SCENES), configs, ' '.join(known) or 'none'))
     if args.rviz.lower() in ('true', '1'):
         note('rviz:=true is not available in mode:=exploration: the run is headless by design '
              'and the repository has no RViz layout for the exploration fleet yet. The run '
              'continues without RViz; its viewer is Rerun (rerun:=true records <run directory>/skid.rrd). It uses this ROS master (%s), so RViz, rostopic or Rerun started by you '
              'after /use_sim_time appears see every topic.' % os.environ.get('ROS_MASTER_URI', ''))
     port = master_port()
-    guard = os.path.join(root, 'scripts', 'scene_runs', 'runtime_guard.py')
+    guard = os.path.join(root, 'scripts', 'run', 'scene_runs', 'runtime_guard.py')
     allow = [args.node_name] if args.node_name else []
     # Fresh master: only what the caller's roslaunch set. Leftovers of an earlier run are refused here, before
     # anything is started (run_scene.sh repeats the check).
@@ -144,9 +190,15 @@ def exploration(args):
     # roslaunch's per-node variables must not leak into the run's own roslaunch.
     for name in ('ROS_NAMESPACE', 'ROS_LOG_FILENAME'):
         env.pop(name, None)
-    command = ['bash', os.path.join(root, 'scripts', 'run_run13.sh'), args.config, args.stop, args.seed, args.config]
+    values = profile_values(profile)   # stop:= and seed:= win over the scene's SKID_STOP_S and SKID_SEED
+    if values.get('SKID_SIMULATOR') == 'hercules':
+        command, stop = hercules_command(args, root, values, env)
+    else:
+        stop = args.stop or values.get('SKID_STOP_S') or '1000'
+        args.seed = args.seed or values.get('SKID_SEED', '')
+        command = ['bash', os.path.join(root, 'scripts', 'run', 'run_profile.sh'), args.config, stop, args.seed, args.config]
     note('exploration: profile %s, stop %s s, seed %s, rerun %s, outputs %s, ROS master port %d (shared with this '
-         'roslaunch)' % (args.config, args.stop, args.seed or 'default', env.get('SKID_RERUN', 'profile default'),
+         'roslaunch)' % (args.config, stop, args.seed or ("of the running simulator" if values.get('SKID_SIMULATOR') == 'hercules' else 'default'), env.get('SKID_RERUN', 'profile default'),
                          env.get('SKID_OUTPUTS', '/skidpp_outputs'), port))
 
     # Own session: the run is stopped by its own cleanup (run_scene.sh's EXIT trap, which stops exactly the
@@ -156,7 +208,7 @@ def exploration(args):
 
     def forward(signum, _frame):
         # Once is enough: run_scene.sh ignores further signals while it cleans up. Only run_scene.sh itself is
-        # signalled (run_run13.sh exec's it, so it is this child): its trap runs when its current `sleep 5` ends,
+        # signalled (run_profile.sh exec's it, so it is this child): its trap runs when its current `sleep 5` ends,
         # and its cleanup stops the run's processes. Its process group is left alone: the group also holds the
         # shared headless X server (Xvfb :98), which other runs in the same container may be using.
         if forwarded:
@@ -177,7 +229,7 @@ def exploration(args):
     note('exploration run ended (exit code %d)' % code)
     if code not in (0, 129, 130, 143):
         last_word('%s: the exploration run did not finish (exit code %d): the reason is the last line above that '
-                  'starts with "run13:" or comes from run_scene.sh' % (TAG, code))
+                  'starts with "run_profile:" or comes from run_scene.sh' % (TAG, code))
     return code
 
 
@@ -197,7 +249,7 @@ def main():
     invalid.add_argument('mode', nargs='?', default='')
     run = commands.add_parser('exploration')
     run.add_argument('--config', default='campus')
-    run.add_argument('--stop', default='1700')
+    run.add_argument('--stop', default='')
     run.add_argument('--seed', default='')
     run.add_argument('--output', default='')
     run.add_argument('--rviz', default='false')

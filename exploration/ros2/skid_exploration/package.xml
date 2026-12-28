@@ -18,7 +18,7 @@
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
-  <!-- the backends (exploration/scripts/setup_odometry_ros2.sh); the launch file says which one is missing -->
+  <!-- the backends (exploration/scripts/setup/setup_odometry_ros2.sh); the launch file says which one is missing -->
   <exec_depend>fast_lio</exec_depend>
   <exec_depend>kiss_imu_ros2</exec_depend>
   <exec_depend>bievr_lio_ros2</exec_depend>

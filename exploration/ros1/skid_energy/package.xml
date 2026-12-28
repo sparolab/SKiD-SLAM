@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>skid_energy</name>
+  <version>0.1.0</version>
+  <description>The gates in every robot's command path (stop and speed arbiters, waypoint mux, exploration input gate) and the energy messages. The battery model that can drive them is the optional package skid_energy_model.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+  <build_depend>message_generation</build_depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>roscpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <exec_depend>message_runtime</exec_depend>
+  <!-- skid_energy_model is not a dependency: launch/_scout_energy_nodes.launch names it only with enable_energy
+       (SKID_BATTERY=on), and it depends on this package. -->
+
+  <test_depend>rostest</test_depend>
+  <test_depend>rosgraph_msgs</test_depend>
+  <test_depend>rosunit</test_depend>
+  <export>
+  </export>
+</package>

@@ -86,7 +86,7 @@ endif()
 
 if(SKID_BUILD_INTRA)
   add_library(skid_intra STATIC src/intra/intra_detector.cpp src/intra/loop_check.cpp
-    src/intra/level_pose_graph.cpp)
+    src/intra/kiss_process.cpp src/intra/level_pose_graph.cpp)
   target_link_libraries(skid_intra PUBLIC skid_core solid::backend)
   add_executable(intra_replay tools/intra/intra_replay.cpp)
   target_link_libraries(intra_replay PRIVATE skid_intra)
@@ -105,6 +105,9 @@ if(SKID_BUILD_MERGE OR SKID_BUILD_REPLAY)
   add_library(skid_merge STATIC src/merge/commergepp_worker.cpp src/merge/robot_merge.cpp src/merge/wire.cpp)
   target_include_directories(skid_merge PUBLIC ${JSONCPP_INCLUDE_DIRS})
   target_link_libraries(skid_merge PUBLIC skid_core ${JSONCPP_LIBRARIES})
+  # SKID_MATCHER=solid: the registration the Commerge++ worker runs as a process of its own (commergepp_solid.py)
+  add_executable(skid_kiss_register src/merge/kiss_register_main.cpp)
+  target_link_libraries(skid_kiss_register PRIVATE skid_core small_gicp)
 endif()
 if(SKID_BUILD_REPLAY)
   if(NOT SKID_WITH_INLIER)
@@ -126,14 +129,18 @@ if(SKID_CORE_BUILD_TESTS)
   if(TARGET skid_intra)  # intra-robot loop closing (synthetic drift + loop)
     target_sources(skid_core_tests PRIVATE test/test_intra.cpp)
     target_link_libraries(skid_core_tests PRIVATE skid_intra)
+    if(TARGET skid_kiss_register)
+      target_compile_definitions(skid_core_tests PRIVATE SKID_TEST_KISS_REGISTER="$<TARGET_FILE:skid_kiss_register>")
+      add_dependencies(skid_core_tests skid_kiss_register)
+    endif()
   endif()
   if(TARGET skid_merge)  # the merge library's own tests (wire encoding)
     target_sources(skid_core_tests PRIVATE test/test_merge_wire.cpp test/test_merge_meeting.cpp test/test_merge_cross.cpp
-      test/test_merge_groups.cpp test/test_merge_connected.cpp)
+      test/test_merge_groups.cpp test/test_merge_connected.cpp test/test_close_pair.cpp)
     # the hold and the meeting coordinator are headers of the ROS packages (ROS-free, Eigen only)
     target_include_directories(skid_core_tests PRIVATE
-      ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/envs/common/ros1/skid_coop/include
-      ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/envs/common/ros1/skid_rendezvous/include)
+      ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/ros1/skid_coop/include
+      ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/ros1/skid_rendezvous/include)
     target_compile_definitions(skid_core_tests PRIVATE
       SKID_TEST_MERGE_WORKER="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/noop_merge_worker.py"
       SKID_TEST_SCRIPTED_WORKER="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/scripted_merge_worker.py")

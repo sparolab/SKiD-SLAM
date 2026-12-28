@@ -27,7 +27,7 @@ from coop_timeline import NS  # noqa: E402
 from skid_coop import coop_logic as C  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_CONFIG = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..', 'envs', 'common', 'ros1', 'skid_hardware',
+DEFAULT_CONFIG = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..', 'ros1', 'skid_hardware',
                                               'config', 'coop'))
 
 

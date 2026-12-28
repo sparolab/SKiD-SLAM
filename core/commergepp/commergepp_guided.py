@@ -251,13 +251,34 @@ class Guided:
             if all(k in self.scans for k in check["want"]):
                 self.advance(check, now)
 
-    def cloud(self, r, ks):
+    def fetch(self, pair, want, now, then):
+        """SKID_MATCHER=solid: ``then(check, time)`` once every scan of ``want`` {(robot, keyframe)} is here (or missing)."""
+        check = dict(id=self.next_id, pair=pair, stage="register", want=set(want), asked=now, on_scans=then)
+        self.next_id += 1
+        self.checks[check["id"]] = check
+        need = sorted(k for k in check["want"] if k not in self.scans)
+        if need:
+            self.w.say("scans_wanted", check=check["id"], scans=[[self.w.id[x], int(k)] for x, k in need])
+        else:
+            self.advance(check, now)
+
+    def candidates(self, pair, cands, now, key, row, source, **more):
+        """SKID_MATCHER=solid: the dense check of registered hypotheses [(Cross, SA, SB)], then the pool, as a meeting's."""
+        r, s = pair
+        check = dict(id=self.next_id, pair=pair, c1=cands[0][0], asked=now, key=key, row=row, prior_sets=([], []), source=source,
+                     anchors=[(c, self.distinct(r, A), self.distinct(s, B), 0.0) for c, A, B in cands], **more)
+        self.next_id += 1
+        self.checks[check["id"]] = check
+        self.ask(check, "candidates", now)
+
+    def cloud(self, r, ks, min_range_m=None):
+        min_range_m = self.p.min_range_m if min_range_m is None else min_range_m
         side, P = self.w.srv.side[r], []
         for k in ks:
             q = self.scans.get((r, k))
             if q is None or not len(q):
                 continue
-            q = q[np.linalg.norm(q, axis=1) >= self.p.min_range_m].astype(np.float64)
+            q = q[np.linalg.norm(q, axis=1) >= min_range_m].astype(np.float64)
             T = side.X[k]
             P.append(q @ T[:3, :3].T + T[:3, 3])
         return np.vstack(P) if P else np.zeros((0, 3))
@@ -270,13 +291,16 @@ class Guided:
 
     def drop(self, check):
         del self.checks[check["id"]]
+        keep = getattr(getattr(self.w, "solid", None), "keep_scans", 0)     # SKID_MATCHER=solid: asked for once, used again
         for k in list(self.scans):
-            if not any(k in c["want"] for c in self.checks.values()):
+            if not any(k in c["want"] for c in self.checks.values()) and (self.scans[k] is None or len(self.scans) > keep):
                 del self.scans[k]
 
     def advance(self, check, now):
         """All scans of the check's stage are here: the dense check of the prior, then of each candidate."""
         from commergepp.hypothesis import Cross
+        if check.get("on_scans"):                 # SKID_MATCHER=solid: scans for a registration
+            return check["on_scans"](check, now)
         srv, p = self.w.srv, self.p
         r, s = check["pair"]
         c1 = check["c1"]
@@ -312,6 +336,7 @@ class Guided:
                 continue
             c = Cross(g.a, g.b, g.score, inv(g.X_a) @ q["H"] @ g.X_b, g.X_a, g.X_b, ra=r, rb=s)
             c.guided, c.keyframes, c.keypoints = True, g.keyframes, g.keypoints
+            c.near_dbm = getattr(g, "near_dbm", None)     # SKID_JOIN_CLOSE: how near the robots were at the attempt
             c.source = check.get("source", "guided")      # SKID_MEET_DIRECT: "meet_direct" 
             kept += 1
             srv._hypothesis(c)                    # the branch's pool and join rule (both in the map: its graph check)

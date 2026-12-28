@@ -3,7 +3,7 @@
 [← exploration README](../README.md)
 
 Each run writes one folder `anchor_run_XXXXXX/` below `/skidpp_outputs` in the container (`<outputs>` on the host,
-or the docker volume `skid-exploration-outputs`); the file `LAST_RUN_<slot>` there holds the path of the latest run.
+or the docker volume `skid-exploration-outputs-<your user number>`); the file `LAST_RUN_<slot>` there holds the path of the latest run.
 
 ## Viewing a run
 
@@ -18,31 +18,37 @@ uv pip install --python <venv>/bin/python rerun-sdk==0.46.1
 ```
 
 The first run converts the scene mesh for the viewer once, which takes a few minutes and about 20 GB of memory;
-`rerun:=false` skips the recording. Layout and live streaming: [`skid_rerun/README.md`](../envs/common/ros1/skid_rerun/README.md).
+`rerun:=false` skips the recording. Layout and live streaming: [`skid_rerun/README.md`](../ros1/skid_rerun/README.md).
 
 ## Run folder
 
 | File | Content |
 |---|---|
 | `scene_profile_env.txt`, `runtime_env.txt` | every `SKID_*` setting and the ports of the run, as launched |
-| `exit_reason.txt` | why and at which simulated time the run ended |
+| `exit_reason.txt` | why and at which simulated time the run ended, and the simulated time of its start (`run_start_sim_s`: every robot in the simulator, the ANYmal standing). Times in the other files are simulated times, not times since the start |
 | `launch.log` | roslaunch output |
 | `ros_logs/` | every node's log |
 | `registration.log` | registration requests, approvals, rejections and map joins, as they happen |
 | `skid_merge/events_robot<n>.jsonl` | merge events of each robot: candidates, verdicts, joins, keyframes |
-| `skid_intra/intra_robot<n>.jsonl` | intra-robot loop closing: every candidate and verdict; an accepted loop also has its rotation against the raw odometry, `turn_vs_odom_deg` [roll, pitch, yaw] and `tilt_vs_odom_deg` (logging only; not in logs of earlier versions) |
+| `skid_intra/intra_robot<n>.jsonl` | intra-robot loop closing: every candidate and verdict; an accepted loop also has its rotation against the raw odometry, `turn_vs_odom_deg` [roll, pitch, yaw] and `tilt_vs_odom_deg` (logging only; not in logs of earlier versions). `ms`: time of the registration, `since_came_ms`: since the keyframe came, `waiting`: keyframes behind it; `unanswered`: registrations so far for which the registration process gave no answer (should be 0); `candidate_given_up`: a place that was not registered because a newer keyframe had one |
 | `skid_merge/fusion_robot<n>.jsonl` | the robot-frame graph after each optimisation (`frames`: this robot and the robots that registrations tie to it, directly or through others; `edges`: every estimate in the graph, also those of robots not tied to it yet); `pcm`: a registration given to PCM; `cross_dropped`: a registration between joined robots not given to PCM (`reason`: `graph_chi2` = Commerge++ rejected it against its graph, `no_verdict` = no verdict came) |
-| `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings |
+| `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings; `dropped_groups` (log only): the frontier groups left out before an auction, `small_gain` or `few_cells`, with size, place (robot's own frame) and way, the largest first and at most 60, beside the full number per reason and the number of frontier cells without a way |
 | `coop_status_robot<n>.jsonl` | cooperative steering status, and the planner's [local navigation](#local-navigation-of-gbplanner) |
-| `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages |
+| `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages. With `SKID_COOP_ASK_MISSING=on` map and terrain go as `coop_parts`, requests and confirmations as `coop_ask_to_robot<n>`, answers as `coop_piece_to_robot<n>` |
 | `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions |
 | `gt_lio_diag.jsonl` | simulator pose and odometry of each robot over time (evaluation only) |
 | `robot2_art_nav.jsonl`, `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal navigation and controller |
+| `robot<n>_lio_force.jsonl` | per odometry pose: stamp `t`, mean accelerometer reading `f` since the pose before, its samples `n`, attitude `q` (with `SKID_LIO_FORCE_LOG=on`); `q` applied to `f` of a standing robot points up, the angle to it is the odometry's tilt error |
 | `robot2_relevel_status.jsonl` | ANYmal re-level correction (with `SKID_R2_RELEVEL=on`) |
-| `robot3_aerial_events.jsonl` | drone flight events |
+| `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end` |
+| `stuck_times.txt` | with that switch: when, where and how long the drone was stuck, written at the end; first line: whether the run ended that way |
+| `robot3_aerial_commands.jsonl` | every set-point and command of the drone (with `SKID_AERIAL_COMMAND_LOG=on`), about 100 lines per simulated second |
+| `robot3_early_braking.jsonl` | HERCULES, with `SKID_AERIAL_EARLY_BRAKING=on`: per flown path the largest correction and how often the limits held it back |
+| `drone_command_sent.jsonl` | HERCULES, with the same switch: every command as the simulator got it |
 | `keyframes/robot<n>.kfdump` | keyframe points and poses |
 | `sim_rtf.log` | the simulation speed cap |
 | `scan_health.txt` | scans the merge asked for and received, written at the end |
+| `stop.log` | messages of the end of the run (stopping its processes, packing the logs) |
 | `skid.rrd` | Rerun recording |
 
 ## Local navigation of GBPlanner
@@ -77,8 +83,8 @@ planner chooses anew. Checked with the planner node alone on a synthetic map, no
 None of these touches a running simulation. Ground truth from the simulator is used for evaluation only.
 
 ```bash
-python3 exploration/scripts/scene_runs/registration_watch.py <run folder>   # registration summary
-python3 exploration/scripts/scene_runs/scan_health.py <run folder>          # scan health of the merge
+python3 exploration/scripts/run/scene_runs/registration_watch.py <run folder>   # registration summary
+python3 exploration/scripts/run/scene_runs/scan_health.py <run folder>          # scan health of the merge
 python3 core/tools/replay/merge_eval.py <run folder> --merge <run folder>/skid_merge   # merge error against ground truth (CSV)
 python3 exploration/tools/explored_volume/scan_volume.py <run folder> --times 300 600 900 --out e.csv   # explored volume
 ```

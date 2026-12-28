@@ -1,3 +1,4 @@
+#include <algorithm>
 // Cooperative exploration, part A: config readers, terrain layer, regions, ways and bundle values on synthetic maps.
 #include <gtest/gtest.h>
 
@@ -184,6 +185,203 @@ TEST(CoopRegions, FrontierRegionsSplitCountOnceAndDrop)
     EXPECT_EQ(all.size(), n);  // count once: no unknown cell in two regions
     // the robot's own position is reached; a region's way is about the straight distance here
     for (const auto& g : r.regions) EXPECT_LT(g.way_m, (g.centre - s.pos.head<2>()).norm() * 1.3 + 3);
+}
+
+// SKID_COOP_LOG_DROPPED: what a plan leaves out is written down with the test that decided, and the plan stays the same
+void expectSamePlan(const RoundResult& a, const RoundResult& b)
+{
+    EXPECT_EQ(a.frontier_groups, b.frontier_groups);
+    EXPECT_EQ(a.split_regions, b.split_regions);
+    EXPECT_EQ(a.dropped, b.dropped);
+    ASSERT_EQ(a.regions.size(), b.regions.size());
+    for (std::size_t i = 0; i < a.regions.size(); ++i) {
+        EXPECT_EQ(a.regions[i].frontier, b.regions[i].frontier);
+        EXPECT_EQ(a.regions[i].gain_cells, b.regions[i].gain_cells);
+        EXPECT_EQ(a.regions[i].gain_m3, b.regions[i].gain_m3);
+        EXPECT_EQ(a.regions[i].way_m, b.regions[i].way_m);
+        EXPECT_TRUE(a.regions[i].centre == b.regions[i].centre);
+    }
+    EXPECT_EQ(a.between_m, b.between_m);
+}
+
+TEST(CoopRegions, DroppedGroupsAreLoggedWithTheirReasonAndChangeNothing)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    {   // the default limits: as many small_gain entries as the plan counts dropped regions
+        Params P;
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_EQ(int(std::count_if(d.groups.begin(), d.groups.end(), [](const DroppedGroup& g) { return g.why == DroppedGroup::kSmallGain; })), r.dropped);
+    }
+    {   // small_gain: a limit that no region reaches
+        Params P;
+        P.min_gain_m3 = 1e6;
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_TRUE(r.regions.empty());
+        ASSERT_GT(r.dropped, 0);
+        int n = 0;
+        for (const auto& g : d.groups) {
+            if (g.why != DroppedGroup::kSmallGain) continue;
+            ++n;
+            EXPECT_GE(g.gain_m3, 0);
+            EXPECT_LT(g.gain_m3, P.min_gain_m3);
+            EXPECT_TRUE(std::isfinite(g.way_m));
+        }
+        EXPECT_EQ(n, r.dropped);
+    }
+    {   // few_cells: the same frontier with a limit above its size; decided before any gain
+        Params P;
+        P.min_region_cells = 100000;
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_EQ(r.frontier_groups, 0);
+        EXPECT_EQ(r.dropped, 0);
+        ASSERT_FALSE(d.groups.empty());
+        for (const auto& g : d.groups) {
+            EXPECT_EQ(g.why, DroppedGroup::kFewCells);
+            EXPECT_GT(g.cells, 0);
+            EXPECT_LT(g.gain_m3, 0);
+        }
+    }
+    {   // no way: a second strip 20 m away that this robot cannot get to is counted, and is in no group
+        Params P;
+        auto two = cells;
+        for (const auto& k : knownBox(0, 40, 28, 36)) two.push_back(k);
+        TerrainCells both = own;
+        for (const auto& kv : flatLayer(0, 40, 28, 36)) both[kv.first] = kv.second;
+        Snapshot t = s;
+        t.own_cells = &two;
+        t.own_terrain = &both;
+        DroppedLog one, d;
+        RegionPlanner(P, cfg).plan(s, &one);
+        const RoundResult r = RegionPlanner(P, cfg).plan(t, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(t), r);
+        EXPECT_GT(d.cells_no_way, one.cells_no_way);
+        for (const auto& g : d.groups) EXPECT_LT(g.at.y(), 20);
+    }
+    {   // outside the fence: counted apart
+        Params P;
+        P.keep_in = {{-30, -30}, {25, -30}, {25, 40}, {-30, 40}};
+        DroppedLog d;
+        const RoundResult r = RegionPlanner(P, cfg).plan(s, &d);
+        expectSamePlan(RegionPlanner(P, cfg).plan(s), r);
+        EXPECT_GT(d.cells_fenced, 0);
+    }
+}
+
+TEST(CoopRegions, DroppedGroupsForTheLogTheLargestFirstAndTheFullCounts)
+{
+    using G = DroppedGroup;
+    DroppedLog d;
+    for (int i = 0; i < 50; ++i) d.groups.push_back({G::kFewCells, 1 + i % 4, -1, {double(50 - i), 0}, 10});  // as the plan does: these first
+    for (int i = 0; i < 30; ++i) d.groups.push_back({G::kSmallGain, 5 + i, double((i * 7) % 30), {double(i), 1}, 20});
+    d.groups.push_back({G::kSmallGain, 9, 29, {-5, 1}, 20});  // the same gain and cells as another one below: the place decides
+    d.groups.push_back({G::kSmallGain, 9, 29, {-6, 1}, 20});
+    const std::vector<G> before = d.groups;
+    const std::vector<G> s = d.shown(60);
+    ASSERT_EQ(s.size(), 60u);
+    EXPECT_EQ(d.count(G::kSmallGain), 32);
+    EXPECT_EQ(d.count(G::kFewCells), 50);
+    for (int i = 0; i < 60; ++i) EXPECT_EQ(s[i].why, i < 32 ? G::kSmallGain : G::kFewCells) << i;
+    for (int i = 1; i < 32; ++i) EXPECT_GE(s[i - 1].gain_m3, s[i].gain_m3) << i;
+    for (int i = 33; i < 60; ++i) EXPECT_GE(s[i - 1].cells, s[i].cells) << i;
+    EXPECT_EQ(s[32].cells, 4);
+    EXPECT_GE(s[59].cells, 2);  // cut: only the smallest are missing
+    int first = -1;
+    for (int i = 0; i < 32 && first < 0; ++i)
+        if (s[i].cells == 9 && s[i].gain_m3 == 29) first = i;
+    ASSERT_GE(first, 0);
+    EXPECT_EQ(s[first].at.x(), -6);
+    EXPECT_EQ(s[first + 1].at.x(), -5);
+    ASSERT_EQ(d.groups.size(), before.size());  // the record itself keeps its order
+    for (std::size_t i = 0; i < before.size(); ++i) EXPECT_TRUE(d.groups[i].at == before[i].at && d.groups[i].cells == before[i].cells);
+    std::vector<G> turned(before.rbegin(), before.rend());  // the same groups in another order: the same line
+    DroppedLog r;
+    r.groups = turned;
+    const std::vector<G> t = r.shown(60);
+    for (int i = 0; i < 60; ++i) EXPECT_TRUE(t[i].at == s[i].at && t[i].cells == s[i].cells && t[i].gain_m3 == s[i].gain_m3) << i;
+}
+
+// SKID_COOP_REGION_FENCE (Params::keep_in): the strip above with the test area ending at x = 25 m
+TEST(CoopRegions, RegionFenceNoRegionAndNoGainOutside)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    Params P;
+    RegionPlanner free_pl(P, cfg);
+    const RoundResult before = free_pl.plan(s);
+    P.keep_in = {{-30, -30}, {25, -30}, {25, 40}, {-30, 40}};
+    RegionPlanner pl(P, cfg);
+    const RoundResult r = pl.plan(s);
+    ASSERT_FALSE(r.regions.empty());
+    bool some_outside = false;
+    for (const auto& g : before.regions) some_outside = some_outside || g.centre.x() > 25;
+    EXPECT_TRUE(some_outside) << "without the fence there are regions outside it";
+    for (const auto& g : r.regions) {
+        for (int col : g.frontier) EXPECT_LE(pl.columnCentre(col).x(), 25);
+        for (int v : g.gain_cells) EXPECT_LE(pl.voxelCentre(v).x(), 25);
+    }
+}
+
+TEST(CoopRegions, RegionFenceWithADentAndEitherDirection)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    Params P;
+    P.keep_in = {{-30, -30}, {60, -30}, {60, 40}, {30, 40}, {30, 2}, {20, 2}, {20, 40}, {-30, 40}};  // x 20..30 m is cut out above y = 2
+    RegionPlanner pl(P, cfg);
+    const RoundResult r = pl.plan(s);
+    ASSERT_FALSE(r.regions.empty());
+    for (const auto& g : r.regions)
+        for (int v : g.gain_cells) {
+            const auto p = pl.voxelCentre(v);
+            EXPECT_FALSE(p.x() > 20 && p.x() < 30 && p.y() > 2);
+        }
+    std::reverse(P.keep_in.begin(), P.keep_in.end());
+    const RoundResult b = RegionPlanner(P, cfg).plan(s);
+    ASSERT_EQ(r.regions.size(), b.regions.size());
+    for (std::size_t i = 0; i < r.regions.size(); ++i) EXPECT_EQ(r.regions[i].gain_cells, b.regions[i].gain_cells);
+}
+
+TEST(CoopRegions, RegionFenceAroundEverythingChangesNothing)
+{
+    RobotConfig cfg = scout();
+    auto cells = knownBox(0, 40, 0, 8);
+    TerrainCells own = flatLayer(0, 40, 0, 8);
+    Snapshot s;
+    s.pos = {4, 4, 0.8};
+    s.own_cells = &cells;
+    s.own_terrain = &own;
+    Params P;
+    const RoundResult a = RegionPlanner(P, cfg).plan(s);
+    P.keep_in = {{-500, -500}, {500, -500}, {500, 500}, {-500, 500}};
+    const RoundResult b = RegionPlanner(P, cfg).plan(s);
+    ASSERT_EQ(a.regions.size(), b.regions.size());
+    for (std::size_t i = 0; i < a.regions.size(); ++i) {
+        EXPECT_EQ(a.regions[i].frontier, b.regions[i].frontier);
+        EXPECT_EQ(a.regions[i].gain_cells, b.regions[i].gain_cells);
+        EXPECT_DOUBLE_EQ(a.regions[i].way_m, b.regions[i].way_m);
+    }
 }
 
 TEST(CoopRegions, TeammatesTerrainStepsMeetEachBodysOwnLimit)

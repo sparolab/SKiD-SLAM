@@ -1,4 +1,4 @@
-// ROS 2 port of exploration/envs/common/ros1/skid_energy/src/energy_waypoint_mux.cpp.
+// ROS 2 port of exploration/ros1/skid_energy/src/energy_waypoint_mux.cpp.
 // Same node name, topics, parameters, depths and selection rules. The latched commit ack is transient_local
 // (depth 1). Times are ROS time (sim time with use_sim_time); a zero time means "unset" as in ROS 1.
 #include <cmath>

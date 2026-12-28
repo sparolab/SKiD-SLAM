@@ -1,0 +1,260 @@
+<launch>
+  <!--
+    A part of robot.launch: the AEDE navigation below the planner: scan generation, terrain analysis, local planner, path follower, the
+    velocity bridge, the ANYmal's start-up look-around and the waypoint guard.
+    robot.launch includes it at the place these lines had there, inside the group of the robot's namespace, with all its arguments
+    (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
+  -->
+  <arg name="robot"/>
+  <arg name="log_dir"/>
+  <arg name="platform"/>
+  <arg name="aerial_mode"/>
+  <arg name="effective_lidar_type"/>
+  <arg name="independent_rssi"/>
+  <arg name="art"/>
+  <arg name="start_look_around"/>
+  <arg name="sensor_offset_x"/>
+  <arg name="drone_dz"/>
+  <arg name="max_speed"/>
+  <arg name="map_frame"/>
+
+  <!-- ================= AEDE navigation ================= -->
+  <node pkg="sensor_scan_generation" type="sensorScanGeneration" name="sensorScanGeneration" output="screen" required="true">
+    <remap from="/state_estimation" to="/$(arg robot)/state_estimation"/>
+    <remap from="/registered_scan" to="/$(arg robot)/registered_scan"/>
+    <remap from="/state_estimation_at_scan" to="/$(arg robot)/state_estimation_at_scan_frame_raw"/>
+    <remap from="/sensor_scan" to="/$(arg robot)/sensor_scan"/>
+    <remap from="/tf" to="/$(arg robot)/internal_tf/sensor_scan_generation"/>
+  </node>
+  <node unless="$(arg aerial_mode)" pkg="terrain_analysis" type="terrainAnalysis" name="terrainAnalysis" output="screen" required="true">
+    <param name="scanVoxelSize" type="double" value="0.05"/>
+    <!-- ANYmal retains its existing Avia terrain policy; wheeled Husky
+         uses the same scene-specific traversability policy as Scout. -->
+    <param unless="$(eval arg('platform') == 'anymal_c')" name="decayTime" type="double" value="$(optenv SKID_DECAY_TIME 2.0)"/>
+    <param name="noDecayDis" type="double" value="$(optenv SKID_NODECAY_DIS 4.0)"/>
+    <param name="clearingDis" type="double" value="8.0"/>
+    <param name="useSorting" type="bool" value="false"/>
+    <param name="quantileZ" type="double" value="0.25"/>
+    <param name="considerDrop" type="bool" value="true"/>
+    <param name="limitGroundLift" type="bool" value="false"/>
+    <param name="maxGroundLift" type="double" value="0.15"/>
+    <param name="clearDyObs" type="bool" value="true"/>
+    <param unless="$(eval arg('platform') == 'anymal_c')" name="minDyObsDis" type="double" value="0.3"/>
+    <param name="minDyObsAngle" type="double" value="0"/>
+    <param name="minDyObsRelZ" type="double" value="-0.5"/>
+    <param name="absDyObsRelZThre" type="double" value="0.2"/>
+    <param name="minDyObsVFOV" type="double" value="-16.0"/>
+    <param name="maxDyObsVFOV" type="double" value="16.0"/>
+    <param name="minDyObsPointNum" type="int" value="1"/>
+    <!-- Existing AEDE unknown-ground policy; defaults preserve all prior runs. -->
+    <param name="noDataObstacle" type="bool" value="$(optenv SKID_TERRAIN_NO_DATA_OBSTACLE false)"/>
+    <param name="noDataBlockSkipNum" type="int" value="$(optenv SKID_TERRAIN_NO_DATA_SKIP 0)"/>
+    <param name="minBlockPointNum" type="int" value="10"/>
+    <param name="vehicleHeight" type="double" value="1.5"/>
+    <param name="voxelPointUpdateThre" type="int" value="100"/>
+    <param name="voxelTimeUpdateThre" type="double" value="2.0"/>
+    <param name="minRelZ" type="double" value="-2.5"/>
+    <param name="maxRelZ" type="double" value="1.0"/>
+    <param name="disRatioZ" type="double" value="0.2"/>
+    <remap from="/state_estimation" to="/$(arg robot)/state_estimation"/>
+    <remap from="/registered_scan" to="/$(arg robot)/registered_scan"/>
+    <remap from="/joy" to="/$(arg robot)/joy"/>
+    <remap from="/map_clearing" to="/$(arg robot)/map_clearing"/>
+    <remap from="/terrain_map" to="/$(arg robot)/terrain_map_frame_raw"/>
+  </node>
+  <node unless="$(arg aerial_mode)" pkg="terrain_analysis_ext" type="terrainAnalysisExt" name="terrainAnalysisExt" output="screen" required="true">
+    <param name="scanVoxelSize" type="double" value="0.1"/>
+    <param name="decayTime" type="double" value="10.0"/>
+    <param name="noDecayDis" type="double" value="0"/>
+    <param name="clearingDis" type="double" value="30.0"/>
+    <param name="useSorting" type="bool" value="false"/>
+    <param name="quantileZ" type="double" value="0.1"/>
+    <param name="vehicleHeight" type="double" value="1.5"/>
+    <param name="voxelPointUpdateThre" type="int" value="100"/>
+    <param name="voxelTimeUpdateThre" type="double" value="2.0"/>
+    <param name="lowerBoundZ" type="double" value="-2.5"/>
+    <param name="upperBoundZ" type="double" value="1.0"/>
+    <param name="disRatioZ" type="double" value="0.1"/>
+    <param name="checkTerrainConn" value="true"/>
+    <param name="terrainConnThre" type="double" value="0.5"/>
+    <param name="ceilingFilteringThre" type="double" value="2.0"/>
+    <param name="localTerrainMapRadius" type="double" value="4.0"/>
+    <remap from="/state_estimation" to="/$(arg robot)/state_estimation"/>
+    <remap from="/registered_scan" to="/$(arg robot)/registered_scan"/>
+    <remap from="/joy" to="/$(arg robot)/joy"/>
+    <remap from="/cloud_clearing" to="/$(arg robot)/cloud_clearing"/>
+    <remap from="/terrain_map" to="/$(arg robot)/terrain_map"/>
+    <remap from="/terrain_map_ext" to="/$(arg robot)/terrain_map_ext_frame_raw"/>
+  </node>
+  <node unless="$(arg aerial_mode)" pkg="local_planner" type="localPlanner" name="localPlanner" output="screen" required="true">
+    <param name="pathFolder" type="string" value="$(find local_planner)/paths"/>
+    <!-- Robot geometry/limits are loaded above from config/navigation/<platform>.yaml. -->
+    <!-- Avia observes forward: turn the robot toward the path before advancing.
+         Keep this policy identical in the local planner and path follower. -->
+    <param name="twoWayDrive" value="$(eval not (arg('platform') in ['anymal_c', 'husky'] and arg('effective_lidar_type') == 'avia'))"/>
+    <param name="laserVoxelSize" type="double" value="0.05"/>
+    <param name="terrainVoxelSize" type="double" value="0.2"/>
+    <param name="useTerrainAnalysis" type="bool" value="true"/>
+    <param name="checkObstacle" type="bool" value="true"/>
+    <param name="checkRotObstacle" type="bool" value="false"/>
+    <!-- Scout: SKID_SCOUT_BODY_CHECK_M (m, default empty = off): a path is taken only when the body itself, turned to it and moved
+         along its first metre, stays this far from everything the live scan shows (patches/aede.patch, body_check.h). -->
+    <param name="bodyCheckMargin" type="double" value="$(eval float(optenv('SKID_SCOUT_BODY_CHECK_M', '') or -1) if arg('platform') == 'scout' else -1.0)"/>
+    <!-- SKID_SCOUT_BODY_ROOM_M (m, default empty = off): with less room than this a path counts less; below half of it the
+         follower drives more slowly (path_speed_factor). -->
+    <param name="bodyCheckRoom" type="double" value="$(eval float(optenv('SKID_SCOUT_BODY_ROOM_M', '') or -1) if arg('platform') == 'scout' else -1.0)"/>
+    <!-- SKID_SCOUT_MATE_AHEAD_S (s, default empty = off): a path is not taken when it meets a walking teammate within this
+         time; its pose comes over the link after the join (coop/mate), its motion from two poses and from the scans. -->
+    <param name="bodyCheckMateAhead" type="double" value="$(eval float(optenv('SKID_SCOUT_MATE_AHEAD_S', '') or -1) if arg('platform') == 'scout' else -1.0)"/>
+    <param name="adjacentRange" type="double" value="4.25"/>
+    <param name="groundHeightThre" type="double" value="0.1"/>
+    <param name="costHeightThre" type="double" value="0.1"/>
+    <param name="costScore" type="double" value="0.02"/>
+    <param name="useCost" type="bool" value="false"/>
+    <param name="pointPerPathThre" type="int" value="2"/>
+    <param name="minRelZ" type="double" value="$(eval -0.5 - arg('drone_dz'))"/>
+    <param name="maxRelZ" type="double" value="$(eval 0.25 - arg('drone_dz'))"/>
+    <param name="dirWeight" type="double" value="0.02"/>
+    <param name="dirThre" type="double" value="90.0"/>
+    <param name="dirToVehicle" type="bool" value="false"/>
+    <!-- Prefer a recently checked direction for Husky without retaining an
+         obsolete path when the current obstacle cloud blocks it. -->
+    <!-- Preserve the existing ANYmal default; an opt-in experiment can use
+         the same collision-rechecked continuity already used for Husky. -->
+    <param unless="$(eval arg('platform') == 'scout')" name="pathContinuityTime" type="double" value="$(eval float(optenv('SKID_ANYMAL_PATH_CONTINUITY_TIME', '0.0')) if arg('platform') == 'anymal_c' and arg('effective_lidar_type') == 'avia' else (2.0 if arg('platform') == 'husky' and arg('effective_lidar_type') == 'avia' else 0.0))"/>
+    <param if="$(eval arg('platform') == 'scout')" name="pathContinuityTime" type="double" value="$(optenv SKID_SCOUT_PATH_CONTINUITY_TIME 0.0)"/>
+    <param name="pathScale" type="double" value="1.25"/>
+    <param name="minPathScale" type="double" value="0.75"/>
+    <param name="pathScaleStep" type="double" value="0.25"/>
+    <param name="pathScaleBySpeed" type="bool" value="true"/>
+    <param name="minPathRange" type="double" value="1.0"/>
+    <param name="pathRangeStep" type="double" value="0.5"/>
+    <param name="pathRangeBySpeed" type="bool" value="true"/>
+    <param name="pathCropByGoal" type="bool" value="true"/>
+    <param name="autonomyMode" value="true"/>
+    <param name="joyToSpeedDelay" value="2.0"/>
+    <param name="joyToCheckObstacleDelay" type="double" value="5.0"/>
+    <param name="goalClearRange" type="double" value="0.5"/>
+    <param name="goalX" type="double" value="0.0"/>
+    <param name="goalY" type="double" value="0.0"/>
+    <remap from="/state_estimation" to="/$(arg robot)/state_estimation"/>
+    <remap from="/registered_scan" to="/$(arg robot)/registered_scan"/>
+    <remap from="/terrain_map" to="/$(arg robot)/terrain_map"/>
+    <remap from="/joy" to="/$(arg robot)/joy"/>
+    <remap from="/way_point" to="/$(arg robot)/way_point"/>
+    <remap from="/speed" to="/$(arg robot)/final_speed"/>
+    <remap from="/path_speed_factor" to="/$(arg robot)/path_speed_factor"/>
+    <remap from="/mate_pose" to="/$(arg robot)/gbplanner/coop/mate"/>
+    <remap from="/navigation_boundary" to="/$(arg robot)/navigation_boundary"/>
+    <remap from="/added_obstacles" to="/$(arg robot)/added_obstacles"/>
+    <remap from="/check_obstacle" to="/$(arg robot)/check_obstacle"/>
+    <!-- SKID_NAV=art: art_nav_adapter.py publishes /<robot>/path_internal instead. -->
+    <remap from="/path" to="$(eval '/' + arg('robot') + ('/art/local_planner_path' if arg('art') else '/path_internal'))"/>
+    <remap from="/free_paths" to="/$(arg robot)/free_paths_internal"/>
+  </node>
+  <node unless="$(arg aerial_mode)" pkg="local_planner" type="pathFollower" name="pathFollower" output="screen" required="true">
+    <param name="pubSkipNum" type="int" value="1"/>
+    <param name="twoWayDrive" value="$(eval not (arg('platform') in ['anymal_c', 'husky'] and arg('effective_lidar_type') == 'avia'))"/>
+    <!-- Not with SKID_NAV=art (this and waypointObservationEnabled): ART plans on ground the LiDAR has seen
+         and art_nav_adapter.py turns the robot to a goal it has no path to. -->
+    <param name="alignRearGoal" value="$(eval arg('platform') in ['anymal_c', 'husky'] and arg('effective_lidar_type') == 'avia' and not arg('art'))"/>
+    <param name="observationEnabled" value="$(eval not arg('independent_rssi') and arg('platform') in ['anymal_c', 'husky'] and arg('effective_lidar_type') == 'avia' and optenv('SKID_MTARE_COOPERATIVE', 'false') == 'true')"/>
+    <!-- ANYmal C: SKID_ANYMAL_WAYPOINT_OBSERVATION=false|true (default false; true is the behaviour up to
+         commit 70f0702): at every waypoint that moved 0.3 m the follower turns to the waypoint and
+         stands until a scan, a terrain map and a path after it have arrived. The Husky keeps it. -->
+    <param name="waypointObservationEnabled" value="$(eval arg('platform') in ['anymal_c', 'husky'] and arg('effective_lidar_type') == 'avia' and not arg('art') and (arg('platform') != 'anymal_c' or optenv('SKID_ANYMAL_WAYPOINT_OBSERVATION', 'false') == 'true'))"/>
+    <param name="lookAheadDis" type="double" value="0.5"/>
+    <!-- ANYmal C: SKID_ANYMAL_YAW_RATE_GAIN (default 1.0; 7.5 is the value up to commit 70f0702):
+         yaw rate per radian of direction error while the robot walks (turning in place keeps
+         stopYawRateGain). At 7.5 every error above 0.05 rad commands the full 20 deg/s on top of the full
+         walking speed; at 1.0 the yaw rate while walking stays below dirDiffThre rad/s. -->
+    <param name="yawRateGain" type="double" value="$(eval 2.0 if arg('platform') == 'husky' and arg('effective_lidar_type') == 'avia' else (float(optenv('SKID_ANYMAL_YAW_RATE_GAIN', '1.0')) if arg('platform') == 'anymal_c' else 7.5))"/>
+    <param name="stopYawRateGain" type="double" value="$(eval 2.5 if arg('platform') == 'husky' and arg('effective_lidar_type') == 'avia' else 7.5)"/>
+    <!-- Avia stays forward-facing; turn the wheeled Husky toward a new
+         goal promptly instead of spending nine seconds on a half turn. -->
+    <param name="maxYawRate" type="double" value="$(eval 60.0 if arg('platform') == 'husky' and arg('effective_lidar_type') == 'avia' else 20.0)"/>
+    <!-- An explicit caller override must reach the follower as well as the
+         local planner; empty preserves the existing platform default. -->
+    <param name="maxSpeed" type="double" value="$(eval float(arg('max_speed')) if arg('max_speed') != '' else (0.3 if arg('platform') == 'anymal_c' else 1.0))"/>
+    <param name="maxAccel" type="double" value="$(eval 0.3 if arg('platform') == 'anymal_c' else 1.0)"/>
+    <param name="switchTimeThre" type="double" value="1.0"/>
+    <!-- ANYmal C: SKID_ANYMAL_DIR_DIFF_THRE (rad, default 0.25; 0.1 is the value up to
+         commit 70f0702): the follower walks while the path's look-ahead point is within this angle
+         of the heading and turns in place beyond it. At 0.1 every bend of a path stops the ANYmal (0.3 m/s,
+         1 s to stop and 1 s to start); 0.25 keeps the walked direction inside the Avia's view (+-0.61 rad).
+         Goes with SKID_ANYMAL_YAW_RATE_GAIN (yawRateGain above): with the reference gain 7.5 a wider angle
+         means walking at full speed and full yaw rate for seconds, and the ANYmal fell that way. -->
+    <param name="dirDiffThre" type="double" value="$(eval float(optenv('SKID_ANYMAL_DIR_DIFF_THRE', '0.25')) if arg('platform') == 'anymal_c' else 0.1)"/>
+    <param name="stopDisThre" type="double" value="0.2"/>
+    <param name="slowDwnDisThre" type="double" value="0.85"/>
+    <param name="useInclRateToSlow" type="bool" value="false"/>
+    <param name="inclRateThre" type="double" value="120.0"/>
+    <param name="slowRate1" type="double" value="0.25"/>
+    <param name="slowRate2" type="double" value="0.5"/>
+    <param name="slowTime1" type="double" value="2.0"/>
+    <param name="slowTime2" type="double" value="2.0"/>
+    <!-- ANYmal's CHAMP gait has no measured attitude feedback. Stop walking
+         and turning while tilted, then wait the existing 5 s for recovery. -->
+    <param name="useInclToStop" type="bool" value="$(eval arg('platform') == 'anymal_c')"/>
+    <param name="inclThre" type="double" value="$(eval 20.0 if arg('platform') == 'anymal_c' else 45.0)"/>
+    <param name="stopTime" type="double" value="5.0"/>
+    <!-- SKID_ANYMAL_TILT_RELEASE=on (default): still tilted after stopTime, it moves at half speed (tilt_hold.h). -->
+    <param name="inclRelease" type="bool" value="$(eval arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_TILT_RELEASE', 'on') == 'on')"/>
+    <param name="noRotAtStop" type="bool" value="false"/>
+    <param name="noRotAtGoal" type="bool" value="true"/>
+    <param name="autonomyMode" value="true"/>
+    <param name="joyToSpeedDelay" value="2.0"/>
+    <remap from="/state_estimation" to="/$(arg robot)/state_estimation"/>
+    <remap from="/path" to="/$(arg robot)/path_internal"/>
+    <remap from="/way_point" to="/$(arg robot)/way_point"/>
+    <remap from="/observation_goal" to="/$(arg robot)/mtare/observation_goal"/>
+    <remap from="/registered_scan" to="/$(arg robot)/registered_scan"/>
+    <remap from="/terrain_map" to="/$(arg robot)/terrain_map"/>
+    <remap from="/joy" to="/$(arg robot)/joy"/>
+    <remap from="/speed" to="/$(arg robot)/final_speed"/>
+    <remap from="/path_speed_factor" to="/$(arg robot)/path_speed_factor"/>
+    <remap from="/stop" to="/$(arg robot)/final_stop"/>
+    <remap from="/cmd_vel" to="/$(arg robot)/cmd_vel_stamped"/>
+  </node>
+  <node unless="$(arg aerial_mode)" pkg="skid_exploration" type="twist_stamped_to_twist" name="cmd_vel_bridge" output="screen" required="true">
+    <param name="input_topic" value="$(eval '/' + arg('robot') + ('/cmd_vel_stamped_look_around' if arg('start_look_around') else '/cmd_vel_stamped'))"/>
+    <param name="output_topic" value="/$(arg robot)/cmd_vel"/>
+    <!-- ANYmal C: SKID_ANYMAL_WALK_YAW_RATE (rad/s, default 0.2; 0 = no limit, the behaviour up to
+         commit 70f0702): the yaw rate is limited to this while the commanded speed is above
+         0.1 m/s. The path follower turns at up to 20 deg/s while it is still braking from, or already
+         accelerating to, its walking speed; a foot 0.5 m from the yaw axis then has to make 0.3 + 0.35 * 0.5
+         = 0.48 m/s, 1.6 times what the gait is configured for. With 0.2 rad/s it is 0.40 m/s. -->
+    <param if="$(eval arg('platform') == 'anymal_c')" name="turn_limit_speed" value="0.1"/>
+    <param if="$(eval arg('platform') == 'anymal_c')" name="turn_limit_yaw_rate" value="$(eval float(optenv('SKID_ANYMAL_WALK_YAW_RATE', '0.2')))"/>
+    <!-- ANYmal C: SKID_ANYMAL_TILT_SLOW_DEG (degrees, default 6; 0 = off, the behaviour up to
+         commit 70f0702): the command (speed and yaw rate) is scaled down with the body roll the
+         robot measures (state_estimation, the largest of the last second): the full command up to this
+         roll, a quarter of it from SKID_ANYMAL_TILT_SLOW_FULL_DEG (default 10) on, linear between.
+         The simulated trot rolls up to 6 degrees on level ground and 10 to 30 on a cross slope of 4 degrees
+         and more, where it slides to the low side and can tip over. Crossing test
+         (test/anymal_crossing.launch), three such slopes, 10 passes each: 5 falls without this rule, none
+         with it, and half as many joint samples at the torque limit (0.8 against 1.6 per cent); level
+         ground is walked at full speed. The slide to the low side is not reduced.
+         This rule belongs to the CHAMP trot. Under tbai (SKID_ANYMAL_CONTROLLER=tbai) the default is 0 (off):
+         that controller walks with its body parallel to the ground, so its roll on a cross slope is the slope
+         angle itself (8 degrees on 8 degrees, without sliding), and the rule would quarter the speed on every
+         slope it walks well. -->
+    <param if="$(eval arg('platform') == 'anymal_c')" name="tilt_topic" value="/$(arg robot)/state_estimation"/>
+    <param if="$(eval arg('platform') == 'anymal_c')" name="tilt_slow_start_deg" value="$(eval float(optenv('SKID_ANYMAL_TILT_SLOW_DEG', '0' if optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else '6')))"/>
+    <param if="$(eval arg('platform') == 'anymal_c')" name="tilt_slow_end_deg" value="$(eval float(optenv('SKID_ANYMAL_TILT_SLOW_FULL_DEG', '10')))"/>
+    <param if="$(eval arg('platform') == 'anymal_c')" name="tilt_slow_scale" value="0.25"/>
+  </node>
+  <node if="$(arg start_look_around)" pkg="skid_exploration" type="start_look_around.py" name="start_look_around" output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+  <!-- TARE can emit a non-finite waypoint from a zero-length lookahead. -->
+  <node pkg="skid_exploration" type="finite_waypoint_guard" name="finite_waypoint_guard" output="screen" required="true">
+    <param name="input_topic" value="/$(arg robot)/way_point_selected"/>
+    <param name="output_topic" value="/$(arg robot)/way_point"/>
+    <param name="state_topic" value="$(eval '/' + arg('robot') + ('/aerial/body_odometry' if arg('aerial_mode') else '/state_estimation'))"/>
+    <param name="fallback_frame" value="$(arg map_frame)"/>
+    <param name="navigation_sensor_offset_x" value="$(arg sensor_offset_x)"/>
+    <param name="navigation_sensor_offset_y" value="0.0"/>
+  </node>
+</launch>

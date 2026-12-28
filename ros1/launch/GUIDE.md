@@ -42,7 +42,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=
 | Argument | Default | Description (exploration) |
 | --- | --- | --- |
 | `config` | `majang` (pass `campus`) | Run profile [`exploration/configs/<config>.env`](../../exploration/configs): every `SKID_*` setting of the run |
-| `stop` | `1700` | Stop at this simulated time, s |
+| `stop` | `1000` | Stop this many simulated seconds after the start: when every robot is in the simulator and the ANYmal stands |
 | `seed` | empty | Gazebo seed (empty: `run_scene.sh`'s default, 103) |
 | `output_dir` | empty | Where `anchor_run_XXXXXX/` goes (empty: `$SKID_OUTPUTS`, else `/skidpp_outputs`) |
 | `rerun` | empty | `true` / `false`: record `<run directory>/skid.rrd` for the Rerun viewer (empty: the profile's setting, `true` for `campus`) |
@@ -51,7 +51,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=
 
 None of the mapping parameters (`config/params/*.yaml`, `/use_sim_time`, the save switches) are loaded in this mode.
 [`scripts/run_mode.py`](../scripts/run_mode.py) checks the installation and that the ROS master is fresh (only this
-`roslaunch`'s own parameters and `/rosout`), then runs `exploration/scripts/run_run13.sh` on this `roslaunch`'s master:
+`roslaunch`'s own parameters and `/rosout`), then runs `exploration/scripts/run/run_profile.sh` on this `roslaunch`'s master:
 `rostopic`, RViz or Rerun started beside it see the run. A profile's `NAME?=VALUE` settings can be overridden from
 the environment (`SKID_RERUN=false roslaunch ...`); the others are fixed by the profile.
 

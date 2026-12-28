@@ -1,5 +1,5 @@
 # skid_coop (ROS 2): coop_node, the region agreement after the merge, on SKiD core's ROS-free coop library
-# (core/src/coop). Twin of exploration/envs/common/ros1/skid_coop. The natural-meeting coordinator and the first-auction
+# (core/src/coop). Twin of exploration/ros1/skid_coop. The natural-meeting coordinator and the first-auction
 # gate are that package's ROS-free headers, and the wait at P is skid_rendezvous's WaitExcursion (header only): both are
 # read through the include path, not copied.
 cmake_minimum_required(VERSION 3.16)
@@ -22,7 +22,7 @@ find_package(skid_rf_sim REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 
 get_filename_component(SKID_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
-set(SKID_ROS1 "${SKID_REPO_ROOT}/exploration/envs/common/ros1")
+set(SKID_ROS1 "${SKID_REPO_ROOT}/exploration/ros1")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # SKID_COOP_BUILD_TESTS: the core coop gtests, coop_replay and the other stored-run replays, built from the same sources
 add_subdirectory("${SKID_REPO_ROOT}/core/src/coop" "${CMAKE_CURRENT_BINARY_DIR}/skid_core_coop")

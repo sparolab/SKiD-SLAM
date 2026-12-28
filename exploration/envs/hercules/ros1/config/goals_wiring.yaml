@@ -1,0 +1,5 @@
+# Goal test (goal_test.py): ten goals per robot in map coordinates of maps/wiring.json, 6 to 8 m apart, in the order given, from the start
+# poses of that map. The drone's third number is its height above ground.
+robot1: [[-43, -56.5], [-36, -56.5], [-29, -56.5], [-21, -56.5], [-20.5, -50], [-20.5, -43], [-20.5, -36], [-20.5, -29], [-20.5, -22], [-13.5, -20]]
+robot2: [[49.5, 19.5], [42.5, 19.5], [35.5, 19.5], [28.5, 19.5], [21.5, 19.5], [20, 13], [20, 6], [20, -1], [13, -1], [6, 0]]
+robot3: [[-20, 50, 2], [-20, 43, 2], [-20, 36, 3], [-20, 29, 3], [-20, 22, 2], [-13, 20, 2], [-6, 20, 1.5], [0, 20, 1.5], [0, 13, 2.5], [0, 6, 2]]

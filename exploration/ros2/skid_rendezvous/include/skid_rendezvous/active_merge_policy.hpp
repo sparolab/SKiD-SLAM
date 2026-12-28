@@ -1,5 +1,5 @@
 #pragma once
-// ROS 2 copy of exploration/envs/common/ros1/skid_rendezvous/include/skid_rendezvous/active_merge_policy.hpp. The
+// ROS 2 copy of exploration/ros1/skid_rendezvous/include/skid_rendezvous/active_merge_policy.hpp. The
 // ROS 1 header includes ROS 1 messages; this one the ROS 2 skid_msgs messages (skid_msgs::msg, used unqualified as in
 // ROS 1). Otherwise unchanged. It has the ROS 1 header's name on purpose: the ROS 1 fleet_merge_evidence.hpp, compiled
 // in place, includes "skid_rendezvous/active_merge_policy.hpp", and this package's include directory comes first.

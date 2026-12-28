@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Estimated LiDAR(-inertial) odometry -> /<robot>/fastlio/odometry and /<robot>/fastlio/gravity (rclpy).
 
-rclpy twin of the node in exploration/envs/common/ros1/skid_exploration/scripts/lio_odom_adapter.py. The logic (class
+rclpy twin of the node in exploration/ros1/skid_exploration/scripts/lio_odom_adapter.py. The logic (class
 OdomAdapter: gravity from the gated still IMU, exact scan stamps, body twist, the optional re-level) is that file's
 ROS-free part, installed as skid_exploration.lio_odom_adapter; its docstring describes the interface.
 Parameters (as ROS 1): robot, input_odometry_topic, imu_topic, points_topic, odometry_topic, gravity_topic,

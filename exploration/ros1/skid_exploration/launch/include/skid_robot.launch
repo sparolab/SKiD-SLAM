@@ -1,0 +1,218 @@
+<launch>
+  <!--
+    One robot's merge side (SKiD-SLAM++, M3_PLAN.md section 2 and interface contract), in the robot's namespace:
+      skid_keyframe adapter   keyframes, InLiER tokens, InLiER++ uplink (/<robot>/commergepp/uplink, descriptors_out),
+                              scans on /<robot>/skid/scan_req|scan_resp, its map stream on /<robot>/skid/map_updates
+      skid_merge              per-robot merge (Commerge++ worker + SKiD back end) -> /<robot>/skid/map_merge/state
+      coop_view               (skid_coop) this robot's coop view from its own merge state
+      coop_node               (skid_coop, SKID_COOP_CBBA=on) the region agreement after the merge
+    The adapter arguments are the source stack's pipeline.launch ones for its "ours" condition
+    (merge server commergepp_inlier): descriptor inlier, SKID_COMMERGEPP_BITS residual bits (default 4), ground
+    plane SKID_INLIER_GROUND (default level; a drone uses level_scan where the ground robots use level; measured = the
+    ground height measured from each robot's own scans, every platform, MEASURED_GROUND_PLAN.md), keyframe
+    dump under <log_dir>/keyframes with SKID_KEYFRAME_DUMP=on.
+  -->
+  <arg name="robot"/>
+  <!-- the robot's index (1, 2, ...): selects SKID_R<i>_* -->
+  <arg name="index"/>
+  <arg name="mates"/>
+  <arg name="log_dir"/>
+  <!-- SKID_GB_COOP=off|on|release: coop_view runs with on / release, as the source stack's central relay did -->
+  <arg name="coop" default="$(optenv SKID_GB_COOP off)"/>
+  <!-- SKID_COOP_CBBA=off|on (default off): the region agreement after the merge (skid_coop coop_node, SKiD core
+       core/include/skid_slam/coop; DESIGN.md part C). Only with SKID_GB_COOP=on; the planner side is
+       PlanningParams/coop_cbba (gbplanner.launch). Off: nothing of it runs and the planner is unchanged. -->
+  <arg name="coop_cbba" default="$(eval optenv('SKID_COOP_CBBA', 'off') == 'on' and arg('coop') == 'on')"/>
+
+  <arg name="platform" value="$(eval optenv('SKID_R%s_PLATFORM' % arg('index'), 'scout'))"/>
+  <arg name="aerial" value="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
+  <arg name="inlier_ground" value="$(eval {'ransac': 'ransac', 'level': 'level', 'attitude': 'attitude', 'guarded': 'guarded', 'measured': 'measured'}[optenv('SKID_INLIER_GROUND', 'level')])"/>
+
+  <!-- SKID_MATCHER=inlier|solid (default inlier): what registers BETWEEN robots. solid: SOLiD with the parameters all robots
+       share, no InLiER uplink. The robot's OWN loops are a switch of their own, SKID_INTRA_DESCRIPTOR (default inlier): as
+       long as that is inlier the keyframe node goes on making the tokens they need (used on this robot only) -->
+  <arg name="solid" value="$(eval {'inlier': False, 'solid': True}[optenv('SKID_MATCHER', 'inlier')])"/>
+  <arg name="tokens" value="$(eval not arg('solid') or optenv('SKID_INTRA_DESCRIPTOR', 'inlier') == 'inlier')"/>
+
+  <arg name="lidar_type" value="$(eval 'mid360' if arg('aerial') else optenv('SKID_R%s_LIDAR' % arg('index'), 'os1'))"/>
+
+  <include file="$(find skid_keyframe)/launch/adapter.launch">
+    <arg name="shared_solid" value="$(arg solid)"/>
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="aerial_mode" value="$(arg aerial)"/>
+    <arg name="descriptor" value="$(eval 'inlier' if arg('tokens') else 'solid')"/>
+    <arg name="inlierpp_uplink_bits" value="$(eval -1 if arg('solid') else int(optenv('SKID_COMMERGEPP_BITS', '4')))"/>
+    <arg name="platform" value="$(arg platform)"/>
+    <arg name="inlier_ground_plane" value="$(eval 'ransac' if not arg('tokens') else ('level_scan' if arg('inlier_ground') == 'level' else ('measured' if arg('inlier_ground') == 'measured' else 'ransac')) if arg('platform') == 'drone' else arg('inlier_ground'))"/>
+    <arg name="keyframe_dump_dir" value="$(eval arg('log_dir') + '/keyframes' if optenv('SKID_KEYFRAME_DUMP', 'off') == 'on' else '')"/>
+    <arg name="lidar_type" value="$(arg lidar_type)"/>
+    <arg name="lasers" value="$(eval optenv('SKID_R%s_LASERS' % arg('index'), '64'))"/>
+    <arg name="vfov_deg" value="$(eval optenv('SKID_R%s_VFOV' % arg('index'), '22.5'))"/>
+    <arg name="map_updates_topic" value="/$(arg robot)/skid/map_updates"/>
+  </include>
+
+  <!-- skid_merge (SKiD-SLAM ros1 skidMergeNode), one per robot: backend SKID_MERGE_BACKEND (default full), worker
+       interpreter SKID_COMMERGEPP_PYTHON, anchor levels from /sionna_observation/links; output under <log_dir>/skid_merge -->
+  <include file="$(find skid_slam)/launch/skid_merge.launch">
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="mates" value="$(arg mates)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="intra_solid_scans" value="$(eval 1 if arg('lidar_type') == 'os1' or optenv('SKID_INTRA_DESCRIPTOR', 'inlier') != 'solid' else 10)"/>  <!-- as adapter.launch's accumulate_scans -->
+  </include>
+
+  <include if="$(eval arg('coop') in ['on', 'release'])" file="$(find skid_coop)/launch/coop_view.launch">
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="mates" value="$(arg mates)"/>
+    <arg name="mode" value="$(arg coop)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+  </include>
+
+  <node if="$(arg coop_cbba)" pkg="skid_coop" type="coop_node" name="coop_node" ns="$(arg robot)" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="mates" value="$(arg mates)"/>
+    <param name="platform" value="$(arg platform)"/>
+    <param name="config_dir" value="$(find skid_hardware)/config/coop"/>
+    <!-- SKID_COOP_ASK_MISSING=on: the terrain cells go to coop_view, which numbers them for the link -->
+    <remap if="$(eval optenv('SKID_COOP_ASK_MISSING', 'off') == 'on')" from="/$(arg robot)/skid/out/coop_terrain" to="/$(arg robot)/coop/terrain_out"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <!-- Pre-fusion: all robots go to one configured meeting point; CBBA starts only after map fusion. -->
+    <param name="initial_meeting_enabled" value="$(eval optenv('SKID_INITIAL_MEETING', 'off') == 'on')"/>
+    <param name="initial_meeting_x" value="$(eval optenv('SKID_R%s_INITIAL_MEETING_X' % arg('index'), optenv('SKID_INITIAL_MEETING_X', '0.0')))"/>
+    <param name="initial_meeting_y" value="$(eval optenv('SKID_R%s_INITIAL_MEETING_Y' % arg('index'), optenv('SKID_INITIAL_MEETING_Y', '0.0')))"/>
+    <!-- SKID_COOP_KEEP=off|on (default off): part C option (a), a new round's key for the same region continues the
+         assignment, and its no-progress timer keeps running -->
+    <param name="keep_while_progressing" value="$(eval optenv('SKID_COOP_KEEP', 'off') == 'on')"/>
+    <param name="no_exhausted_pin" value="$(eval optenv('SKID_COOP_NO_EXHAUSTED_PIN', 'off') == 'on')"/>
+    <!-- SKID_COOP_WAY_PROGRESS=on|off (default off): before arrival, progress = the way falling (a longer replanned way
+         is the new reference); also give back when not near by predicted arrival + no_progress_s (coop/params.hpp) -->
+    <param name="way_progress" value="$(eval optenv('SKID_COOP_WAY_PROGRESS', 'off') == 'on')"/>
+    <!-- SKID_STEER_CONTINUE_DEADLINE=on|off (default off): a "continued" region (SKID_COOP_KEEP) gets a new arrival
+         deadline, now + way to the moved centre / speed + no_progress_s (coop/params.hpp); off: the first one is kept -->
+    <param name="continue_deadline" value="$(eval optenv('SKID_STEER_CONTINUE_DEADLINE', 'off') == 'on')"/>
+    <!-- SKID_COOP_CONTINUE_REKEY=on|off (default off): a "continued" region (SKID_COOP_KEEP) keeps its assignment's gain
+         cells under the new key, so its seen part stays known; after arrival it is given back as "low_remaining" or
+         "stalled_near" (seen not up by a cell for no_progress_s) or, with SKID_MEET, "cannot_finish" (unseen rest / seen
+         rate > time left before the go-to-P deadline), its zone avoided, and a new round starts at once
+         (coop/params.hpp); off: the cells are tracked under the first key only -->
+    <param name="continue_rekey" value="$(eval optenv('SKID_COOP_CONTINUE_REKEY', 'off') == 'on')"/>
+    <!-- SKID_COOP_GAIN_ENVELOPE=on|off (default off): a region's gain counts unknown voxels only up to the column's
+         ground + the robot's highest sensor height (drone: SKID_COOP_AIR_BAND's max AGL, else 4 m; ground robots: their
+         sensor height) + range x sin(vertical FOV / 2) (coop/params.hpp); off: no height cap -->
+    <param name="gain_envelope" value="$(eval optenv('SKID_COOP_GAIN_ENVELOPE', 'off') == 'on')"/>
+    <!-- SKID_COOP_UNREACHABLE_GIVEBACK=on|off (default off): give the held region back as "unreachable" after 3 ART
+         goals became UNREACHABLE (planner_adapter/status) or 60 s of planner no-path (gbplanner_status), with the robot
+         within R of the region's centre; the robot then bids on no region whose centre is within R of it for 300 s.
+         R = the region's extent (farthest frontier cell from its centre) + SKID_COOP_UNREACHABLE_MARGIN_M (default
+         0.45 m, the ANYmal C's footprint half-length) (coop/params.hpp; ~unreachable_k, ~unreachable_no_path_s,
+         ~unreachable_block_s) -->
+    <param name="unreachable_giveback" value="$(eval optenv('SKID_COOP_UNREACHABLE_GIVEBACK', 'off') == 'on')"/>
+    <param name="unreachable_margin_m" value="$(optenv SKID_COOP_UNREACHABLE_MARGIN_M 0.45)"/>
+    <!-- SKID_COOP_NO_MOTION_GIVEBACK=on|off (default off: no parameter is set): on the way to its region a robot that has not
+         got 1 m away from one place for no_progress_s (60) gives the region back (coop/params.hpp) -->
+    <param if="$(eval optenv('SKID_COOP_NO_MOTION_GIVEBACK', 'off') == 'on')" name="no_motion_giveback" value="true"/>
+    <!-- SKID_AERIAL_ESCAPE_BY_TIME=on|off (default off: no parameter is set): a drone that says it is stuck (aerial/stuck) gives
+         its region back and bids on nothing until it is free again -->
+    <param if="$(eval optenv('SKID_AERIAL_ESCAPE_BY_TIME', 'off') == 'on')" name="stuck_word" value="true"/>
+    <!-- SKID_COOP_IGNORE_EMPTY_OK=on|off (default off: no parameter is set): only a path that arrives ends the planner's time
+         without a path, not its "ok" alone (coop/steer.hpp NavFeed) -->
+    <param if="$(eval optenv('SKID_COOP_IGNORE_EMPTY_OK', 'off') == 'on')" name="ignore_empty_ok" value="true"/>
+    <!-- SKID_COOP_LOG_DROPPED=on|off (default off: no parameter is set), log only: the frontier groups left out of each auction -->
+    <param if="$(eval optenv('SKID_COOP_LOG_DROPPED', 'off') == 'on')" name="log_dropped" value="true"/>
+    <!-- SKID_ROUTE_RECHECK=on|off (default off: no parameter is set): the planner's word "no way left" gives the region back
+         at once; its zone is avoided until the planner takes the word back (coop/params.hpp no_route_giveback) -->
+    <param if="$(eval optenv('SKID_ROUTE_RECHECK', 'off') == 'on')" name="no_route_giveback" value="true"/>
+    <!-- SKID_COOP_CONSUMED_CONFIRM=on|off (default off): with SKID_COOP_AGREED_REGION, "consumed" needs 3 plans in a row
+         made after the assignment without the agreed region (a way that drops out for one 5 s plan no longer gives the
+         region back; coop/params.hpp consumed_confirm_plans); off: one such plan decides -->
+    <param name="consumed_confirm_plans" value="$(eval 3 if optenv('SKID_COOP_CONSUMED_CONFIRM', 'off') == 'on' else 1)"/>
+    <!-- SKID_COOP_AIR_BAND=on|off (default off): a drone's column counts as passable when any cell up to
+         SKID_DRONE_MAX_AGL (5.0 m, the aerial bridge's max_agl) above its ground is known free, so hedges, walls and
+         slopes it flies over no longer wall it in (coop/params.hpp air_band_top_m); off: the 1.6-3.2 m band must be
+         known and free; ground robots unchanged -->
+    <param name="air_band_top_m" value="$(eval float(optenv('SKID_DRONE_MAX_AGL', '5.0')) if optenv('SKID_COOP_AIR_BAND', 'off') == 'on' else 0.0)"/>
+    <!-- SKID_COOP_AGREED_REGION=on|off (default off): hold the agreed region itself (arrival = straight distance to its
+         centre, done / consumed instead of re-matching; coop/params.hpp), and publish coop/assigned so the planner
+         bridge restarts the planner on a new assignment -->
+    <param name="agreed_region" value="$(eval optenv('SKID_COOP_AGREED_REGION', 'off') == 'on')"/>
+    <!-- SKID_MEET=off|periodic (default off): planned meetings (coop/meet.hpp). At every whole-team meeting the team
+         agrees the next one (place P, t_meet = now + max_gap_s) over the link (coop_epoch); bundles hold only regions
+         from which the robot is back at P by t_meet; going to P outranks the regions; the wait at P is nearby trips.
+         SKID_MEET_MAX_GAP_S: max_gap_s, default 360 (bundle_max x tau_s); a shorter value is FOR A TEST ONLY. -->
+    <param name="meet_mode" value="$(optenv SKID_MEET off)"/>
+    <!-- SKID_COOP_IDLE_ROUND=on|off (default off): a robot with no assignment for 2 x start_after_s whose map grew
+         since the last round starts a CBBA round itself, at most one per start_after_s (coop/params.hpp) -->
+    <param name="idle_round" value="$(eval optenv('SKID_COOP_IDLE_ROUND', 'off') == 'on')"/>
+    <param name="max_gap_s" type="double" value="$(optenv SKID_MEET_MAX_GAP_S 360)"/>
+    <!-- Meeting rules (run 12 plan item 9; each on|off, default off = the behaviour before; params.hpp):
+         SKID_MEET_WAYS_ONLY  R1 a bundle is possible when its ways + the way back to P + the margin fit (no mapping time)
+         SKID_MEET_TIMEBOX    R2 go to P only at the latest departure (not when the bundle is empty)
+         SKID_MEET_REFILL     R3 no assignment and time left: start a round (idle round under the meeting)
+         SKID_MEET_WINDOW     R4 arrival counts from t_meet - 60 s; a gathering robot far from P is steered back -->
+    <param name="meet_ways_only" value="$(eval optenv('SKID_MEET_WAYS_ONLY', 'off') == 'on')"/>
+    <param name="meet_timebox" value="$(eval optenv('SKID_MEET_TIMEBOX', 'off') == 'on')"/>
+    <param name="meet_refill" value="$(eval optenv('SKID_MEET_REFILL', 'off') == 'on')"/>
+    <param name="meet_window" value="$(eval optenv('SKID_MEET_WINDOW', 'off') == 'on')"/>
+    <param name="meet_copresence" value="$(eval optenv('SKID_MEET_COPRESENCE', 'off') == 'on')"/>
+    <param name="release_on_arrival" value="$(eval optenv('SKID_COOP_RELEASE_ON_ARRIVAL', 'off') == 'on')"/>
+    <param name="keep_target" value="$(eval optenv('SKID_COOP_KEEP_TARGET', 'off') == 'on')"/>
+    <param name="free_local" value="$(eval optenv('SKID_COOP_FREE_LOCAL', 'off') == 'on')"/>
+    <param name="idle_gap" value="$(eval optenv('SKID_COOP_IDLE_GAP', 'off') == 'on')"/>
+    <param name="auction_min_gap_s" value="$(eval float(optenv('SKID_COOP_AUCTION_MIN_GAP_S', '0')))"/>
+    <!-- SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on|off (default off; the parameter exists only when on): no auction before this
+         robot's own merge holds every teammate; a join of part of the team at the gathering starts none
+         (skid_coop/first_auction.hpp) -->
+    <param if="$(eval optenv('SKID_COOP_FIRST_AUCTION_WHOLE_TEAM', 'off') == 'on')" name="first_auction_whole_team" value="true"/>
+    <!-- SKID_MEET_APPROACH=on|off (default off: the parameter is not set): the two robots of an opened proximity meeting
+         drive to one meeting point before the registration (coop/approach.hpp) -->
+    <param name="meet_approach" value="true" if="$(eval optenv('SKID_MEET_APPROACH', 'off') == 'on')"/>
+    <!-- Corrections of the region agreement (each on|off, default off: the parameter is not set; coop/params.hpp) -->
+    <param name="giveback_zone" value="true" if="$(eval optenv('SKID_COOP_GIVEBACK_ZONE', 'off') == 'on')"/>
+    <param name="meeting_join" value="true" if="$(eval optenv('SKID_COOP_MEETING_JOIN', 'off') == 'on')"/>
+    <param name="target_spacing" value="true" if="$(eval optenv('SKID_COOP_TARGET_SPACING', 'off') == 'on')"/>
+    <param name="heard_only" value="true" if="$(eval optenv('SKID_COOP_HEARD_ONLY', 'off') == 'on')"/>
+    <param name="consumed_seen" value="true" if="$(eval optenv('SKID_COOP_CONSUMED_SEEN', 'off') == 'on')"/>
+    <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
+    <!-- SKID_MEET_MATE_PROXIMITY_M=<m> (default 0 = off): after the join, a joined teammate coming within <m> m
+         (horizontal; its own pose received over the link, in this robot's frame) after the pair was farther apart
+         than that is a natural meeting: fusion_complete without a new map revision, once this robot or the teammate
+         has moved 8 m since the last fusion and SKID_COOP_AUCTION_MIN_GAP_S has passed; leave at <m> + 5 m; a
+         position older than 6 s starts nothing; the anchor signals no longer arm (skid_coop/meeting_coordinator.hpp).
+         No registration is asked for. -->
+    <param name="meet_mate_proximity_m" value="$(eval float(optenv('SKID_MEET_MATE_PROXIMITY_M', '0')))"/>
+    <!-- SKID_MEET_MATE_REGISTER=on|off (default off: neither parameter is set, the node as before; only with
+         SKID_MEET_MATE_PROXIMITY_M > 0): the proximity meeting is one ordered episode: open, ONE meet_direct
+         registration episode per teammate at the closest approach (asked of this robot's merge node; every
+         acceptance check as it is), the pose-graph update, then the one fusion_complete (pose exchange + one
+         auction). SKID_MEET_MATE_REGISTER_TIMEOUT_S=<s> (default 60): the fusion_complete comes at the latest this
+         long after the opening, registered or not. The robots are not steered toward each other. -->
+    <param name="meet_mate_register" value="true" if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
+    <param name="meet_mate_register_timeout_s" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_TIMEOUT_S', '60')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
+    <!-- SKID_MEET_MATE_REGISTER_AT=closest|distance|rssi (default closest: none of the four parameters is set, the
+         node as before; the others only with SKID_MEET_MATE_REGISTER=on): when that one request is made. distance:
+         the teammate within SKID_MEET_MATE_REGISTER_M (default 5); rssi: this robot's own radio level of the
+         teammate (/sionna_observation/links, rx = this robot) at SKID_MEET_MATE_REGISTER_DBM (default -40) or
+         above; else when the pair parts again, or SKID_MEET_MATE_REGISTER_MAX_WAIT_S (default 120) after the
+         opening (skid_coop/meeting_coordinator.hpp). -->
+    <param name="meet_mate_register_at" value="$(optenv SKID_MEET_MATE_REGISTER_AT closest)"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
+    <param name="meet_mate_register_m" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_M', '5')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
+    <param name="meet_mate_register_dbm" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_DBM', '-40')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
+    <param name="meet_mate_register_max_wait_s" value="$(eval float(optenv('SKID_MEET_MATE_REGISTER_MAX_WAIT_S', '120')))"
+           if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on' and optenv('SKID_MEET_MATE_REGISTER_AT', 'closest') != 'closest')"/>
+    <param name="free_explore_s" value="$(eval float(optenv('SKID_COOP_FREE_EXPLORE_S', '0')))"/>
+    <!-- SKID_MEET_NEAR      R5 the next meeting's candidates always include the 2 region centres nearest to P -->
+    <param name="meet_near" value="$(eval optenv('SKID_MEET_NEAR', 'off') == 'on')"/>
+  </node>
+
+  <!-- SKID_COOP_MAPDUMP=off|on (default off; diagnosis): the map input (sensor_scan within 5 m, with its pose) of the
+       robot SKID_COOP_MAPDUMP_ROBOT (default robot2) from its release (arrival hold or whole-team release, whichever
+       ends first) to release + 160 s, <log_dir>/map_dump_<robot>.bin -->
+  <node if="$(eval optenv('SKID_COOP_MAPDUMP', 'off') == 'on' and arg('robot') == optenv('SKID_COOP_MAPDUMP_ROBOT', 'robot2'))"
+        pkg="skid_coop" type="map_dump.py" name="map_dump" ns="$(arg robot)" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+</launch>

@@ -88,6 +88,22 @@ SteerOutput Steer::step(const SteerInput& in)
     };
     if (phase_ != Phase::kAuctionPending) t_pending_ = -1;
     else if (t_pending_ < 0) t_pending_ = in.now;
+    if (in.stuck) {
+        stuck_ = true;
+        if (rendezvousOwns(in)) o.owner = SteerOutput::Owner::kRendezvous;
+        if (had) giveBack("stuck");
+        return o;
+    }
+    if (stuck_) {
+        stuck_ = false;
+        given_back_.clear();
+        ignored_key_ = in.assigned ? in.key : std::string();
+        if (P_.release_on_arrival && in.joined && phase_ != Phase::kNone) {  // kNone: no auction has been held yet
+            t_free_ = t_free_grow_ = in.now;
+            free_cells_ = in.map_cells;
+            setPhase(Phase::kFreeExplore, "stuck_end", o);
+        }
+    }
     // planned meetings: the wait at P, then going to P, before the rendezvous and the regions
     // at P early, nothing being agreed yet, and a region assigned that the deadline still allows (the bundle holds
     // only regions it can be back from by t_meet): explore it; the Meeting goes back to apart once the robot is
@@ -247,6 +263,8 @@ SteerOutput Steer::step(const SteerInput& in)
             held_ = false;
             interrupted_ = near_ = false;
             t_assigned_ = in.now;
+            still_at_ = in.pos;
+            t_still_ = in.now;
             unreachable_n_ = 0;
             nav_new = 0;            // refusals before (or at) the assignment are not this region's
             best_seen_ = in.seen_m3;
@@ -266,6 +284,8 @@ SteerOutput Steer::step(const SteerInput& in)
         }
     } else if (interrupted_) {
         interrupted_ = false;
+        still_at_ = in.pos;
+        t_still_ = in.now;
         deadline_ += in.now - t_interrupt_;  // way_progress: the comeback does not count against the arrival
         o.events.push_back("resumed");
         if (in.now - t_prog_ > P_.no_progress_s) {
@@ -358,6 +378,21 @@ SteerOutput Steer::step(const SteerInput& in)
         arrived_ = true;
         stall_seen_ = in.seen_m3;
         t_stall_ = in.now;
+    }
+    // no_motion_giveback: judged by the robot's own position, whatever the plan says; "continued" does not restart it
+    if (near || (in.pos - still_at_).norm() >= P_.no_motion_m) {
+        still_at_ = in.pos;
+        t_still_ = in.now;
+    } else if (P_.no_motion_giveback && in.now - t_still_ > P_.no_progress_s) {
+        giveBackNotReached("no_motion");
+        return o;
+    }
+    // no_route_giveback: the word counts for the region held when it was said
+    if (P_.no_route_giveback && !near &&
+        (in.no_route_t > t_assigned_ ||
+         (in.no_path_s > P_.no_route_no_path_s && in.now - t_still_ > P_.no_route_no_path_s))) {
+        giveBackAvoid("no_route");
+        return o;
     }
     if (P_.way_progress && !near) {
         if (std::isfinite(in.way_m)) {
@@ -478,8 +513,8 @@ bool NavFeed::artStatus(const std::string& json)
 
 void NavFeed::plannerStatus(double now, bool ok)
 {
-    if (ok) fail_since_ = -1;
-    else if (fail_since_ < 0) fail_since_ = now;
+    if (!ok) { if (fail_since_ < 0) fail_since_ = now; }
+    else if (!ignore_empty_ok_) fail_since_ = -1;
 }
 
 bool IdleRound::due(double now, bool assigned, std::size_t map_size, double last_round_t, bool meet_time_left)

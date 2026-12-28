@@ -6,6 +6,8 @@
 // unchanged when it is off.
 #pragma once
 
+#include <Eigen/Core>
+#include <vector>
 #include <algorithm>
 
 #include <string>
@@ -79,6 +81,10 @@ struct Params
     // SKID_COOP_CONSUMED_SEEN: a region is not given back as "consumed" while none of its cells has been seen
     // (its centre moved in the new plan); the arrival deadline and no_progress still end it.
     bool consumed_seen = false;
+    // SKID_COOP_REGION_FENCE: the test area as a simple polygon (dents allowed) in this robot's frame (simulator knowledge,
+    // as the planners' SKID_SCENE_FENCE). Frontier outside it makes no region and unknown volume outside it is no gain, so
+    // no robot is given a target it may not go to. Empty (default): the plan is unchanged.
+    std::vector<Eigen::Vector2d> keep_in;
     // way-progress fix, default off (SKID_COOP_WAY_PROGRESS): before arrival (way > near_region_m) progress is the way
     // falling by a path cell below its last value; a longer replanned way becomes the new reference (timer not reset),
     // where off counts only a way below the best ever, so a replan that lengthens the way looks like no progress
@@ -124,6 +130,18 @@ struct Params
     // back only at 727.9 s as no_progress, and the next rounds kept it within 5 m of the fall slope (to 900 s).
     // Off: the steer does not read these inputs and the agent has no such zone.
     bool unreachable_giveback = false;
+    // no_motion give-back, default off (SKID_COOP_NO_MOTION_GIVEBACK): on the way to its region, a robot that has not
+    // got 1 m away from one place for no_progress_s gives the region back ("no_motion", with its zone). no_progress measures
+    // the PLANNED way, which a new plan can shorten while the robot stands still (mine: 23.3 -> 20.7 m and
+    // 25.1 -> 23.9 m during 138 s without a move; every fall started the 60 s again).
+    bool no_motion_giveback = false;
+    double no_motion_m = 1.0;
+    // no_route give-back, default off (SKID_ROUTE_RECHECK): the planner says that no way to the region is left (its
+    // route's edges are blocked on the map of now and there is no other route, or its goal ended twice in one place), or
+    // it has had no path at all for no_route_no_path_s while the robot stood: the region goes back at once, and no
+    // region in its zone is bid on until the planner takes the word back (Agent::avoid without an end, endAvoids).
+    bool no_route_giveback = false;
+    double no_route_no_path_s = 10.0;
     int unreachable_k = 3;
     double unreachable_no_path_s = 60.0;
     double unreachable_margin_m = 0.45;

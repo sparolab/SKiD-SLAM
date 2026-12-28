@@ -15,7 +15,7 @@ PATH = os.path.join(HERE, '..', 'launch', 'include', 'lio_backend.launch.py')
 KEYS = ('SKID_LIO_BACKEND', 'SKID_R1_LIO_BACKEND', 'SKID_R2_LIO_BACKEND', 'SKID_R3_LIO_BACKEND', 'SKID_R1_PLATFORM',
         'SKID_R2_PLATFORM', 'SKID_R3_PLATFORM', 'KISS_IMU_ROOT', 'SKID_KISSIMU_PYTHONPATH', 'SKID_KISSIMU_OVERRIDES',
         'SKID_KISSIMU_WARMSTART', 'SKID_KISSIMU_OUT', 'SKID_BIEVR_SENSOR_CONFIG', 'SKID_BIEVR_PARAMS')
-BIEVR = os.path.join(HERE, '..', '..', '..', 'envs', 'common', 'ros1', 'bievr_lio_ros1')
+BIEVR = os.path.join(HERE, '..', '..', '..', 'ros1', 'bievr_lio_ros1')
 
 
 @pytest.fixture

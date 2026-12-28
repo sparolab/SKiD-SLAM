@@ -1,5 +1,5 @@
 // Region agreement after the merge, one robot (SKID_COOP_CBBA=on; part C of the cooperative exploration, DESIGN.md).
-// ROS 2 twin of exploration/envs/common/ros1/skid_coop/src/coop_node.cpp: the same parameters, topics, events and log.
+// ROS 2 twin of exploration/ros1/skid_coop/src/coop_node.cpp: the same parameters, topics, events and log.
 // What differs from ROS 1 is ROS itself: latched topics are transient_local, the queue sizes are QoS depths, the timer
 // runs on the node clock (use_sim_time), and two threads serve the callbacks as the ROS 1 AsyncSpinner(2) did (one
 // reentrant callback group; mu_ guards the state as before).

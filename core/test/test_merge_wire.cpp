@@ -1,10 +1,12 @@
 // The byte encoding of the inter-robot merge messages (core/src/merge/wire.cpp) round-trips, and rejects cut input.
 #include <gtest/gtest.h>
 
+#include "skid_slam/merge/robot_merge.hpp"
 #include "skid_slam/merge/wire.hpp"
 
 #include <Eigen/Geometry>
 #include <limits>
+#include <sstream>
 
 namespace w = skid_slam::merge::wire;
 using skid_slam::merge::KeyframeMsg;
@@ -43,7 +45,17 @@ TEST(MergeWire, RoundTrips)
     EXPECT_EQ(k3->payload, k.payload);
     EXPECT_EQ(w::encode(k).size(), bytes_off + 8);
     EXPECT_EQ(skid_slam::merge::keyframeBytes(k, "anchor_1"), counted_off + 8);
-    k.arrival_dbm.reset();
+    k.solid = {0.0f, 1.5f, -2.25f};  // SKID_MATCHER=solid: rides after the arrival level ...
+    const auto k4 = w::decodeKeyframe(w::encode(k));
+    EXPECT_EQ(k4->solid, k.solid);
+    ASSERT_TRUE(k4->arrival_dbm);
+    EXPECT_EQ(*k4->arrival_dbm, -38.6);
+    k.arrival_dbm.reset();          // ... or without one
+    const auto k5 = w::decodeKeyframe(w::encode(k));
+    EXPECT_EQ(k5->solid, k.solid);
+    EXPECT_FALSE(k5->arrival_dbm);
+    EXPECT_EQ(k5->payload, k.payload);
+    k.solid.clear();
 
     EXPECT_EQ(w::decodeScanRequest(w::encode(ScanRequestMsg{42}))->keyframe, 42u);
 
@@ -232,4 +244,21 @@ TEST(IntraMeetingGate, OneBatchPerMateAndMeeting)
     EXPECT_FALSE(intraMeetingBatchAllowed(true, 3, &sent, true)) << "already sent in this meeting";
     EXPECT_TRUE(intraMeetingBatchAllowed(true, 4, &sent, true)) << "the next meeting";
     EXPECT_FALSE(intraMeetingBatchAllowed(false, 4, &sent, true)) << "the next meeting, not gathered yet";
+}
+
+// scan health: each guided check counts once, with its real points; "checked" with a prior_check of null is no check without points
+TEST(ScanHealth, GuidedPoints)
+{
+    const auto of = [](const std::string& text) {
+        Json::Value e;
+        std::istringstream(text) >> e;
+        return skid_slam::merge::RobotMerge::guidedPoints(e);
+    };
+    EXPECT_EQ(of(R"({"event":"guided_registration","points":[34584,31487]})"), std::optional<bool>(true));
+    EXPECT_EQ(of(R"({"event":"guided_registration","points":[34584,0]})"), std::optional<bool>(false));
+    EXPECT_EQ(of(R"({"event":"guided_registration"})"), std::optional<bool>(false));
+    EXPECT_EQ(of(R"({"event":"guided","result":"prior_rejected","prior_check":{"points":[0,0]}})"), std::optional<bool>(false));
+    EXPECT_FALSE(of(R"({"event":"guided","result":"checked","prior_check":null})").has_value());
+    EXPECT_FALSE(of(R"({"event":"guided","result":"checked","prior_check":{"points":[9,9]}})").has_value());
+    EXPECT_FALSE(of(R"({"event":"guided","result":"scans_asked"})").has_value());
 }

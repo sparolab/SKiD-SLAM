@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(skid_msgs)
-# SKiD-SLAM++ messages (ROS 2 twin of exploration/envs/common/ros1/skid_msgs): the same 18 messages with the same
+# SKiD-SLAM++ messages (ROS 2 twin of exploration/ros1/skid_msgs): the same 18 messages with the same
 # names and fields. The only change is ROS 1's builtin `time`, which is builtin_interfaces/Time here.
 
 find_package(ament_cmake REQUIRED)
@@ -37,7 +37,7 @@ if(BUILD_TESTING)
   # Every ROS 1 message exists here with the same field names and types (time -> builtin_interfaces/Time).
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_msg_parity test/test_msg_parity.py
-    ENV SKID_MSGS_ROS1_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../../envs/common/ros1/skid_msgs/msg)
+    ENV SKID_MSGS_ROS1_DIR=${CMAKE_CURRENT_SOURCE_DIR}/../../ros1/skid_msgs/msg)
 endif()
 
 ament_export_dependencies(rosidl_default_runtime)

@@ -9,6 +9,7 @@
 #include <limits>
 #include <numeric>
 #include <queue>
+#include <tuple>
 #include <stdexcept>
 
 #include <Eigen/Eigenvalues>
@@ -328,7 +329,25 @@ double regionExtent(const Region& region, const RegionPlanner& pl)
     return e;
 }
 
-RoundResult RegionPlanner::plan(const Snapshot& s)
+int DroppedLog::count(DroppedGroup::Why why) const
+{
+    return int(std::count_if(groups.begin(), groups.end(), [why](const DroppedGroup& g) { return g.why == why; }));
+}
+
+std::vector<DroppedGroup> DroppedLog::shown(std::size_t most) const
+{
+    std::vector<DroppedGroup> o = groups;
+    std::sort(o.begin(), o.end(), [](const DroppedGroup& a, const DroppedGroup& b) {
+        const auto key = [](const DroppedGroup& g) {  // the gain of few_cells is -1 in all of them
+            return std::make_tuple(int(g.why), -g.gain_m3, -g.cells, g.at.x(), g.at.y(), g.way_m);
+        };
+        return key(a) < key(b);
+    });
+    if (o.size() > most) o.resize(most);
+    return o;
+}
+
+RoundResult RegionPlanner::plan(const Snapshot& s, DroppedLog* dropped)
 {
     using clk = std::chrono::steady_clock;
     RoundResult res;
@@ -686,7 +705,24 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
     // ---- frontier and regions ---------------------------------------------------------------------------------
     t0 = clk::now();
     std::vector<std::uint8_t> fr(n2, 0);
-    for (int i = 0; i < n2; ++i) fr[i] = ub[i] && std::isfinite(Dc[i]);
+    std::vector<std::uint8_t> fenced;  // Params::keep_in: the columns outside the test area (empty: no fence)
+    if (P_.keep_in.size() >= 3) {
+        fenced.assign(n2, 0);
+        for (int i = 0; i < n2; ++i) {
+            const Eigen::Vector2d p(w.lo.x() + (i / ny + 0.5) * c, w.lo.y() + (i % ny + 0.5) * c);
+            bool in = false;  // even-odd rule
+            for (std::size_t k = 0; k < P_.keep_in.size(); ++k) {
+                const Eigen::Vector2d &a = P_.keep_in[k], &b = P_.keep_in[(k + 1) % P_.keep_in.size()];
+                if ((a.y() > p.y()) != (b.y() > p.y()) && p.x() < a.x() + (p.y() - a.y()) / (b.y() - a.y()) * (b.x() - a.x()))
+                    in = !in;
+            }
+            fenced[i] = !in;
+        }
+    }
+    for (int i = 0; i < n2; ++i) fr[i] = ub[i] && std::isfinite(Dc[i]) && (fenced.empty() || !fenced[i]);
+    if (dropped)
+        for (int i = 0; i < n2; ++i)
+            if (ub[i] && !fr[i]) ++(std::isfinite(Dc[i]) ? dropped->cells_fenced : dropped->cells_no_way);
     std::vector<int> Lf;
     int ng = label2(dilate2(fr, nx, ny, true), nx, ny, true, Lf);
     std::vector<std::vector<int>> groups(ng + 1);
@@ -718,6 +754,10 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         if (int(groups[g].size()) >= P_.min_region_cells) {
             ++res.frontier_groups;
             split(groups[g]);
+        } else if (dropped && !groups[g].empty()) {
+            const int k = groups[g][0];
+            dropped->groups.push_back({DroppedGroup::kFewCells, int(groups[g].size()), -1,
+                                       {w.lo.x() + (k / ny + 0.5) * c, w.lo.y() + (k % ny + 0.5) * c}, double(Dc[k])});
         }
     res.split_regions = int(parts.size());
     // count once: every column belongs to the part with the nearest frontier cell
@@ -779,6 +819,7 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
                 int col = x * ny + y;
                 if (z < w.gcell[col] || owner[col] != part) continue;  // below the ground; another region's
                 if (z >= zcap[col]) continue;  // gain envelope: above the robot's reach (off: never)
+                if (!fenced.empty() && fenced[col]) continue;  // outside the test area (no fence: never)
                 stamp[i] = stamp_id;
                 J.push_back(i);
             }
@@ -831,7 +872,11 @@ RoundResult RegionPlanner::plan(const Snapshot& s)
         r.centre = {w.lo.x() + (cbest / ny + 0.5) * c, w.lo.y() + (cbest % ny + 0.5) * c};
         r.way_m = kInf;
         for (int col : parts[p]) r.way_m = std::min(r.way_m, double(Dc[col]));
-        if (r.gain_m3 < P_.min_gain_m3 || !std::isfinite(r.way_m)) { ++res.dropped; continue; }
+        if (r.gain_m3 < P_.min_gain_m3 || !std::isfinite(r.way_m)) {  // the way is finite: frontier cells without one are in no group
+            ++res.dropped;
+            if (dropped) dropped->groups.push_back({DroppedGroup::kSmallGain, int(r.frontier.size()), r.gain_m3, r.centre, r.way_m});
+            continue;
+        }
         regs.push_back(std::move(r));
     }
     res.timing.gain_ms = ms(t0);

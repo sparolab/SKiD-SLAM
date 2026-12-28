@@ -14,8 +14,8 @@
 #                     to exactly the environment's packages (step 6), never the repository root
 #   SKIDPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
 #   SKIDPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by the source stack's
-#                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
-#                     to envs/common/ros1/skid_hardware/generated with its package references renamed to skid_hardware
+#                     exploration/scripts/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
+#                     to ros1/skid_hardware/generated with its package references renamed to skid_hardware
 #                     (needed to build skid_hardware)
 #   SKIDPP_KISS_IMU     KISS-IMU repository as the build/sim containers see it (e.g. /kiss, a bind mount of the KISS-IMU
 #                     checkout); its kiss_imu_ros1 package is linked into the workspace (SKID_LIO_BACKEND=kissimu)
@@ -56,8 +56,9 @@ case "$env_name" in
       "exploration/art_planner=art_planner/art_planner" "exploration/art_planner_ros=art_planner/art_planner_ros"
       "exploration/art_planner_msgs=art_planner/art_planner_msgs" "exploration/ode=art_planner/ode"
       "cute_planner=CUTE-Planner/ros1/src"
-      "exploration/envs_common_ros1=$expl/envs/common/ros1"
-      "exploration/campus_ros1=$expl/envs/gazebo/campus/ros1"
+      "exploration/envs_common_ros1=$expl/ros1"   # the name of the link stays: a workspace that exists gets its link moved, not a second one
+      "exploration/gazebo_ros1=$expl/envs/gazebo/ros1"
+      "exploration/hercules_ros1=$expl/envs/hercules/ros1"
       "exploration/fast_lio=$repo/thirdparty/SOLiD/thirdparty/FAST_LIO"
       "exploration/livox_ros_driver=$repo/thirdparty/SOLiD/thirdparty/livox_ros_driver"
     )
@@ -94,7 +95,7 @@ if [[ "${solid_lio:-0}" == 1 ]]; then
 fi
 
 # 1c. Optional: BIEVR-LIO's pinned sources, unmodified (SKID_R2_LIO_BACKEND=bievr). Only fetched here; it is not a
-#     workspace package: scripts/setup_bievr_lio.sh builds it into a prefix that envs/common/ros1/bievr_lio_ros1 uses.
+#     workspace package: scripts/setup_bievr_lio.sh builds it into a prefix that ros1/bievr_lio_ros1 uses.
 if [[ "${SKIDPP_BIEVR_LIO:-0}" == 1 ]]; then
   git -C "$repo" submodule update --init --checkout exploration/thirdparty/BIEVR-LIO
 fi
@@ -129,7 +130,9 @@ done
 #    coop_target_strict.patch (PlanningParams/coop_target_strict: coop_target_eval every iteration, logged refusals, a
 #    route-gate refusal falls back to the distance gate). CUTE's setup only knows its own patch, so ours come off
 #    before it runs and go on again after it.
-#    After those: coop_team_new_only, coop_target_local, coop_cbba_gate, local_nav_log (log only), coop_reassign_clear.
+#    After those: coop_team_new_only, coop_target_local, coop_cbba_gate, local_nav_log (log only), coop_reassign_clear,
+#    coop_target_no_frontier, coop_keep_homing, route_recheck (PlanningParams/route_recheck),
+#    edge_ends_on_map (PlanningParams/edge_ends_on_map), local_nav_follow_path, route_no_way, pci_cam_pitch_init (no option).
 #    A stamp in the fork's git folder records which patch versions are on; if they all match, nothing is touched.
 if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb="$third/CUTE-Planner/ros1/thirdparty/gbplanner_ros"
@@ -145,8 +148,15 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb_gate="$patches/after_cute/coop_cbba_gate.patch"     # region agreement switched by coop_node; initial meeting
   gb_lnl="$patches/after_cute/local_nav_log.patch"   # log: one line per local-navigation iteration
   gb_rcl="$patches/after_cute/coop_reassign_clear.patch"   # a new assignment ends the old local navigation goal
+  gb_tnf="$patches/after_cute/coop_target_no_frontier.patch"   # a coop target is followed without own frontiers
+  gb_khm="$patches/after_cute/coop_keep_homing.patch"   # the region agreement does not end the way home
+  gb_rrc="$patches/after_cute/route_recheck.patch"   # blocked edges of a route without progress are left out
+  gb_eom="$patches/after_cute/edge_ends_on_map.patch"   # both ends of a ground edge are judged at the map's height
+  gb_lnf="$patches/after_cute/local_nav_follow_path.patch"   # the global path itself when the own place is the nearest
+  gb_rnw="$patches/after_cute/route_no_way.patch"   # ... and no way left is told at once
+  gb_pcp="$patches/after_cute/pci_cam_pitch_init.patch"   # the camera pitch PCI compares with starts at 0
   want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" "$gb_geo" \
-          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" "$gb_gate" "$gb_lnl" "$gb_rcl" | sha256sum | cut -c1-16)"
+          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" "$gb_gate" "$gb_lnl" "$gb_rcl" "$gb_tnf" "$gb_khm" "$gb_rrc" "$gb_eom" "$gb_lnf" "$gb_rnw" "$gb_pcp" | sha256sum | cut -c1-16)"
   # The planner tree must be a git repository of its own. In a plain copy of it (no .git inside), `git -C "$gb"
   # apply` runs in CUTE-Planner's repository, where the patches' paths do not exist, and skips every patch without
   # a word or an error. Such a tree is not touched: either its patches were applied by hand
@@ -168,11 +178,32 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   if [[ "${cute_plain_copy:-0}" == 1 ]]; then
     :
   elif [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
-     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rcl" 2>/dev/null; then
+     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_pcp" 2>/dev/null; then
     echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box + geofence root exit + RSSI release + gate fallback + target strict" \
          "patches already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_pcp" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_pcp"
+      fi
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rnw" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_rnw"
+      fi
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_lnf" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_lnf"
+      fi
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_eom" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_eom"
+      fi
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rrc" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_rrc"
+      fi
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_khm" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_khm"
+      fi
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_tnf" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_tnf"
+      fi
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rcl" 2>/dev/null; then
         git -C "$gb" apply --directory=ros1 --reverse "$gb_rcl"
       fi
@@ -234,6 +265,13 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     gb_apply "$gb_gate" "coop CBBA gate patch"
     gb_apply "$gb_lnl" "local navigation log patch"
     gb_apply "$gb_rcl" "coop reassign clear patch"
+    gb_apply "$gb_tnf" "coop target without frontiers patch"
+    gb_apply "$gb_khm" "coop keep homing patch"
+    gb_apply "$gb_rrc" "route recheck patch"
+    gb_apply "$gb_eom" "edge ends on map patch"
+    gb_apply "$gb_lnf" "local navigation follow path patch"
+    gb_apply "$gb_rnw" "route no way patch"
+    gb_apply "$gb_pcp" "PCI camera pitch patch"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/skidpp_patches"
   fi
 fi
@@ -269,7 +307,7 @@ fi
 #     with mesh paths package://<its hardware package>/generated/...; the copy points them at skid_hardware.
 if [[ -n "${SKIDPP_ANYMAL_C_GENERATED:-}" ]]; then
   [[ -f "$SKIDPP_ANYMAL_C_GENERATED/anymal_c.urdf" ]] || { echo "no anymal_c.urdf in $SKIDPP_ANYMAL_C_GENERATED" >&2; exit 1; }
-  gen="$expl/envs/common/ros1/skid_hardware/generated"
+  gen="$expl/ros1/skid_hardware/generated"
   [[ -L "$gen" ]] && rm "$gen"
   rm -rf "$gen.tmp" && cp -r "$SKIDPP_ANYMAL_C_GENERATED" "$gen.tmp" && chmod -R u+w "$gen.tmp"
   src_pkg="$(printf '%s%s' hex plore_hardware)"   # the source stack's package name, kept out of this tree's text
@@ -286,6 +324,8 @@ fi
 if [[ -n "${SKIDPP_WS:-}" ]]; then
   mkdir -p "$SKIDPP_WS/src/SKiD-SLAM" "$SKIDPP_WS/src/exploration"
   for part in ros1 core thirdparty; do link "$repo/$part" "$SKIDPP_WS/src/SKiD-SLAM/$part"; done
+  # links of a workspace from before the Gazebo scenes were one package
+  for old in campus mine indoor tunnel; do [[ -L "$SKIDPP_WS/src/exploration/${old}_ros1" ]] && rm "$SKIDPP_WS/src/exploration/${old}_ros1"; done
   for entry in "${ws_packages[@]}"; do
     name="${entry%%=*}"; src="${entry#*=}"
     [[ "$src" == /* ]] || src="$third/$src"

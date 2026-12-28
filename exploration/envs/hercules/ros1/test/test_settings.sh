@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The settings of a run differ from the campus runs' (configs/campus.env through scripts/run_scene.sh) only in the names listed in the
+# two profiles; the common settings (configs/flow.env) are the same.
+# No ROS; an empty stand-in workspace satisfies the "is it installed" checks.
+set -euo pipefail
+HERC=$(cd "$(dirname "$0")/.." && pwd); ROOT=$(cd "$HERC/../../.." && pwd); t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+mkdir -p "$t"/ws/devel/lib/{fast_lio,bievr_lio_ros1} "$t/ws/src/kiss_imu_ros1" "$t/kiss/configs/sim" "$t/kiss/kiss_imu_ros1/scripts" "$t/py"
+cp /bin/true "$t/ws/devel/lib/fast_lio/fastlio_mapping"; cp /bin/true "$t/ws/devel/lib/bievr_lio_ros1/process_topics"
+touch "$t/kiss/configs/sim/mid360.yaml" "$t/kiss/kiss_imu_ros1/scripts/kiss_imu_node.py"
+resolve() { env -i PATH="$PATH" ROOT="$ROOT" SKID_WS="$t/ws" KISS_IMU_ROOT="$t/kiss" SKID_KISSIMU_PYTHONPATH="$t/py" SKID_RERUN_PYTHON=/bin/true bash --norc -uc "$1; hercules_settings 2>/dev/null; env | grep '^SKID_' | sort"; }
+resolve "source '$HERC/settings.sh'" > "$t/hercules"
+# the campus: the same steps without run.env and robots.env, start poses kept out of the comparison
+sed -e 's#load_profile "$env/run.env"#load_profile "$ROOT/configs/campus.env"#' -e 's#load_profile "$env/robots.env" || return 2#:#' "$HERC/settings.sh" > "$t/campus.sh"
+resolve "source '$t/campus.sh'" > "$t/campus"
+got=$( (diff "$t/campus" "$t/hercules" || true) | sed -nE 's/^> (SKID_[A-Z0-9_]+)=.*/\1/p; s/^< (SKID_[A-Z0-9_]+)=.*/\1/p' | sort -u)
+want=$(sed -nE 's/^(SKID_[A-Z0-9_]+)\??=.*/\1/p' "$HERC/config/run.env" "$HERC/config/robots.env" "$ROOT/configs/campus.env" | sort -u)
+extra=$(comm -23 <(echo "$got") <(echo "$want")); [ -z "$extra" ] || { echo "FAIL: differs from the campus without being listed in run.env or robots.env: $extra"; exit 1; }
+[ "$(wc -l < "$t/hercules")" -gt 150 ] || { echo "FAIL: only $(wc -l < "$t/hercules") settings"; exit 1; }
+for kv in SKID_R1_PLATFORM=hercules_husky SKID_R1_PLANNER=cute SKID_R2_PLATFORM=hercules_go2 SKID_R2_LIO_BACKEND=bievr SKID_R2_PLANNER=gbplanner SKID_R2_NAV=art \
+  SKID_R3_LIO_BACKEND=kissimu SKID_R3_PLANNER=gbplanner SKID_RELAY_LINK_MODE=rssi SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on SKID_CROSS_LEVEL_GATE=on; do
+  grep -qxF "$kv" "$t/hercules" || { echo "FAIL: $kv is not set"; exit 1; }; done
+# what a map changes against wiring, and nothing else
+declare -A only=([town]='SKID_GB_BOUND_XY=205 SKID_R2_ART_SLOPE_FIT=footprint SKID_AERIAL_EARLY_BRAKING=on SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on'
+  [city]='SKID_COOP_REGION_FENCE=on SKID_GB_BOUND_XY=265 SKID_SCENE_FENCE=on SKID_AERIAL_EARLY_BRAKING=on SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on')
+for m in town city; do
+  ( export HERCULES_MAP=$m; resolve "export HERCULES_MAP=$m; source '$HERC/settings.sh'" ) > "$t/$m"
+  b=$( (diff "$t/hercules" "$t/$m" || true) | sed -n 's/^> //p' | sort | tr '\n' ' '); w=$(printf '%s\n' ${only[$m]} "SKID_SCENE=hercules_$m" | sort | tr '\n' ' ')
+  [ "$b" = "$w" ] || { echo "FAIL: $m differs from wiring in: $b (wanted: $w)"; exit 1; }
+  for k in SKID_AERIAL_EARLY_BRAKING SKID_AERIAL_ESCAPE_BY_TIME SKID_AERIAL_COMMAND_LOG; do   # a run can still switch each of them off
+    resolve "export HERCULES_MAP=$m $k=off; source '$HERC/settings.sh'" > "$t/asked"; grep -qxF "$k=off" "$t/asked" || { echo "FAIL: a run of $m cannot switch $k off"; exit 1; }; done
+  echo "ok: $m differs from wiring in $b"
+done
+# the values decided for every map, and a run can still ask for another one
+for kv in SKID_COOP_NO_MOTION_GIVEBACK=on SKID_ROUTE_RECHECK=on SKID_ROUTE_NO_WAY_AT_ONCE=on SKID_COOP_IGNORE_EMPTY_OK=on SKID_COOP_LOG_DROPPED=on SKID_COOP_ASK_MISSING=off SKID_MASK_TEAMMATES_HEIGHT=on SKID_MATCHER=solid SKID_JOIN_CLOSE=on SKID_MEET_BEFORE_JOIN=on SKID_INTRA_DESCRIPTOR=solid SKID_INTRA_KEYFRAME_S=1 SKID_INTRA_REGISTRATION=kiss SKID_INTRA_OWN_THREAD=on SKID_INTRA_ODOM_EDGE=cauchy SKID_INTRA_ODOM_SIGMA_M=0.01 SKID_INTRA_ODOM_SIGMA_DEG=0.02 \
+  SKID_AERIAL_RIM_ESCAPE=on SKID_AERIAL_ESCAPE_BY_TIME=off SKID_AERIAL_COMMAND_LOG=off SKID_AERIAL_EARLY_BRAKING=off \
+  SKID_AERIAL_RETREAT_OWN_WAY=on SKID_AERIAL_BODY_RADIUS_M=0.70 SKID_GB_TIME_BUDGET_S=4800 SKID_SCENE_FENCE=off SKID_COOP_REGION_FENCE=off; do
+  grep -qxF "$kv" "$t/hercules" || { echo "FAIL: $kv is not the default"; exit 1; }; done
+for kv in SKID_MATCHER=inlier SKID_AERIAL_BODY_RADIUS_M=0.55 SKID_GB_TIME_BUDGET_S=2400 SKID_SCENE_FENCE=on SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on SKID_AERIAL_EARLY_BRAKING=on; do
+  resolve "export $kv; source '$HERC/settings.sh'" > "$t/asked"; grep -qxF "$kv" "$t/asked" || { echo "FAIL: a run cannot set $kv"; exit 1; }; done
+echo "ok: $(wc -l < "$t/hercules") settings, different from the campus: $(echo $got)"

@@ -31,6 +31,9 @@ std::shared_ptr<KfPoseBatchMsg> decodeKfPoseBatch(const std::vector<std::uint8_t
 std::shared_ptr<KfPoseAckMsg> decodeKfPoseAck(const std::vector<std::uint8_t>& b);
 std::shared_ptr<MeetStateMsg> decodeMeetState(const std::vector<std::uint8_t>& b);
 
+// SKID_MATCHER=solid: a keyframe's payload without InLiER (id and sensor pose, no tokens), as the worker's parser reads it.
+std::vector<std::uint8_t> posePayload(std::uint64_t id, const Eigen::Matrix4d& T_ws);
+
 // The keyframe id at the start of an InLiER++ PROTOCOL v1 payload (unsigned LEB128); throws if cut.
 std::uint64_t payloadKeyframeId(const std::vector<std::uint8_t>& payload);
 

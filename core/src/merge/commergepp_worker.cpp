@@ -53,6 +53,16 @@ CommergeppWorker::CommergeppWorker(const WorkerOptions& s, const std::vector<std
         setenv("SKID_COMMERGEPP_RSSI_REACH_M", std::to_string(s.rssi_reach_m).c_str(), 1);
         setenv("SKID_COMMERGEPP_RSSI_MARGIN_M", std::to_string(s.rssi_margin_m).c_str(), 1);
         setenv("SKID_COMMERGEPP_RSSI_FLOOR_DBM", std::to_string(s.rssi_floor_dbm).c_str(), 1);
+        if (s.matcher != "inlier") {  // inlier: nothing set, the environment as before
+            setenv("SKID_MATCHER", s.matcher.c_str(), 1);
+            setenv("SKID_KISS_REGISTER", s.kiss_register.c_str(), 1);
+        } else {
+            unsetenv("SKID_MATCHER");
+        }
+        if (s.join_close)
+            setenv("SKID_JOIN_CLOSE", "on", 1);
+        else
+            unsetenv("SKID_JOIN_CLOSE");
         if (s.crosses)
             setenv("SKIDPP_COMMERGEPP_CROSSES", "on", 1);
         std::vector<std::string> args{s.python, s.worker, s.config};
@@ -118,6 +128,25 @@ void CommergeppWorker::arrival(const std::string& robot, double stamp, double db
     put(body, stamp);
     put(body, dbm);
     record('A', body);
+}
+
+void CommergeppWorker::mateLevel(const std::string& mate, double stamp, double dbm, double level_1m)
+{
+    std::string body;
+    put(body, std::uint8_t(index(mate)));
+    put(body, stamp);
+    put(body, dbm);
+    put(body, level_1m);
+    record('L', body);
+}
+
+void CommergeppWorker::solid(const std::string& robot, std::uint64_t keyframe, const std::vector<float>& rsolid)
+{
+    std::string body;
+    put(body, std::uint8_t(index(robot)));
+    put(body, keyframe);
+    for (float v : rsolid) put(body, v);
+    record('D', body);
 }
 
 void CommergeppWorker::proximity(const std::string& mate, double stamp, std::uint32_t n)

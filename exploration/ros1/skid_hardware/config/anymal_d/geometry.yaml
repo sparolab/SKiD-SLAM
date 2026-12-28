@@ -1,0 +1,18 @@
+# ANYmal D (SKID_R<n>_ROBOT=anymal_d): the numbers that follow from its body, loaded over the ANYmal C's by robot.launch.
+# Everything else (slope limits, GBPlanner, coop, checks) stays the ANYmal C's. Body, legs and stance: forward kinematics
+# of the model's collision shapes, legs over ten recorded 0.3 m/s walks on level floor (learned blind policy).
+localPlanner:
+  # C: housings reach +-0.60 m, length 1.30 = 2 x 0.60 + 0.10. D: body +-0.447 m, the walking legs reach -0.576 / +0.543 m:
+  # 2 x 0.576 + 0.10. Width stays 0.90: the legs reach +-0.336 m (C +-0.327 m).
+  vehicleLength: 1.25
+art_planner:
+  robot:
+    torso: {length: 1.25}         # as vehicleLength; width 0.90, height 0.30 and offset 0.04 cover the D's body (-0.11 .. 0.14 m) too
+    feet: {offset: {z: -0.59}}    # body 0.594 m above level floor while walking (C under tbai: -0.55). x, y stay 0.40 / 0.30
+art_nav_adapter:
+  sensor_height_m: 1.04           # 0.594 + the mount's 0.45 m (C under tbai: 1.00)
+  # The robot's own points in the live obstacle check: the body, +-0.447 m, and the legs beside it as they stand, not the box
+  # of the walking legs (0.60 x 0.35 m, kept clear on a path as before). The forward Avia, 0.45 m above the body, sees none of
+  # it: 0 of 4782 scans of three runs have a point inside; the points between the two boxes were all a wall's.
+  live_own_half_length: 0.45
+  live_own_half_width: 0.30

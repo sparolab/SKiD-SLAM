@@ -11,17 +11,21 @@
 
 ______________________________________________________________________
 
+> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started once and indoor three times, for 100 s each (29 December 2026). Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
+
 A wheeled, a legged and a flying robot start at unknown poses, find each other, fuse their maps without a central server, and divide the unexplored space among themselves:
 
-- :satellite: **Odometry**: each robot runs its own LiDAR-inertial odometry: [FAST-LIO](https://github.com/hku-mars/FAST_LIO) (Scout, ANYmal C), [KISS-IMU](https://github.com/sparolab/KISS-IMU) (drone), or [BIEVR-LIO](https://github.com/ethz-asl/BIEVR-LIO) as an option for the ANYmal C.
-- :mag: **Place recognition**: keyframes carry [InLiER](https://github.com/LTU-RAI/InLiER) descriptors, shared over a range-limited robot-to-robot link.
-- :jigsaw: **Registration**: Commerge++ ([Commerge](https://github.com/sparolab/Commerge), branch `commergepp`) selects overlapping regions and registers them; a dense check and a level gate screen each result.
+- :satellite: **Odometry**: each robot runs its own LiDAR-inertial odometry: [FAST-LIO](https://github.com/hku-mars/FAST_LIO) (Scout), [BIEVR-LIO](https://github.com/ethz-asl/BIEVR-LIO) (ANYmal), [KISS-IMU](https://github.com/sparolab/KISS-IMU) (drone).
+- :mag: **Place recognition**: keyframes carry [SOLiD](https://github.com/sparolab/SOLiD) descriptors, shared over a range-limited robot-to-robot link.
+- :jigsaw: **Registration**: between robots [KISS-Matcher](https://github.com/MIT-SPARK/KISS-Matcher), refined by [small_gicp](https://github.com/koide3/small_gicp); a dense check and a level gate screen each result. A robot's own loops: the same, and they must agree with its odometry; [InLiER](https://github.com/LTU-RAI/InLiER) and GICP stay as options. With `SKID_MATCHER=inlier` Commerge++ ([Commerge](https://github.com/sparolab/Commerge), branch `commergepp`) selects and registers overlapping regions instead.
 - :shield: **Outlier rejection**: pairwise consistency maximization (PCM) keeps only mutually consistent registrations.
 - :world_map: **Map fusion**: each robot's [SKiD-SLAM](../README.md) back end optimizes the robot-frame graph and keeps its own estimate of its teammates' frames.
 - :signal_strength: **Rendezvous**: before the first fusion, the signal strength (RSSI) of a fixed RF anchor guides the robots toward one place.
-- :dart: **Task allocation and exploration**: a consensus-based bundle auction (CBBA) assigns the regions of the fused map; each robot explores with GBPlanner 3 ([gbplanner_ros](https://github.com/ntnu-arl/gbplanner_ros)), with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner) traversability on the Scout and [ART Planner](https://github.com/leggedrobotics/art_planner) navigation on the ANYmal C.
+- :dart: **Task allocation and exploration**: a consensus-based bundle auction (CBBA) assigns the regions of the fused map; each robot explores with GBPlanner 3 ([gbplanner_ros](https://github.com/ntnu-arl/gbplanner_ros)), with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner) traversability on the Scout and [ART Planner](https://github.com/leggedrobotics/art_planner) navigation on the ANYmal.
 
-Mapping on recorded LiDAR/IMU data (SKiD-SLAM) is in the [root README](../README.md). Exploration runs in Gazebo on ROS 1 Noetic.
+Mapping on recorded LiDAR/IMU data (SKiD-SLAM) is in the [root README](../README.md). Exploration runs in Gazebo on ROS 1 Noetic; the scenes `town` and `city` run in the HERCULES simulator.
+
+**town or city on a shared server without a display, step by step from the clone: [guide](docs/GUIDE_run_all.md#on-a-shared-server-from-the-clone-to-a-run).** What is known not to work yet: [known issues](docs/KNOWN_ISSUES.md). Going on with this code: [hand-over notes](CLAUDE.md).
 
 ______________________________________________________________________
 
@@ -35,10 +39,10 @@ cd SKiD-SLAM
 ### Docker
 
 ```bash
-SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration
+SKID_OUTPUTS=<outputs> SKID_ASSETS_DIR=<extra files> bash docker/run.sh --exploration
 ```
 
-This builds the image `skid-slam:exploration` with everything in it (about 16 GB, about 1.5 hours the first time with the default four build jobs, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories.
+This builds the image `skid-slam:exploration` with everything in it (about 17 GB, 1 to 1.5 hours the first time, 80 GB of free disk for the build, no GPU needed), starts the container and opens a shell in it. `<outputs>` is a host folder for the run directories, `<extra files>` one for the files of the mine and the ANYmal D ([fetched with one command](docs/GUIDE_run_all.md)).
 
 ### From source
 
@@ -72,23 +76,34 @@ Inside the container:
 roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
 
-Three robots explore the campus scene until 1700 s of simulated time. The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 2.4 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
+Three robots explore the campus scene for 1000 s of simulated time (`stop:=<seconds>` for another length) after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 1.5 to 2 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
 
-### Designed flow
+### Scenes
 
-The profile `campus_flow` is `campus` with the switches of the designed cooperative flow on: release on arrival, free exploration and proximity meetings (stages 5-7 in the [configuration guide](docs/GUIDE_config.md)).
+The scene is the last word of the command:
 
 ```bash
-roslaunch skid_slam run.launch mode:=exploration config:=campus_flow
+roslaunch skid_slam run.launch mode:=exploration config:=campus   # campus
+roslaunch skid_slam run.launch mode:=exploration config:=mine     # mine
+roslaunch skid_slam run.launch mode:=exploration config:=indoor   # indoor: start checked, full run not yet verified
+roslaunch skid_slam run.launch mode:=exploration config:=tunnel   # tunnel: start checked, full run not yet verified
 ```
 
+`town` and `city` run in the HERCULES simulator, which has an image of its own: `bash docker/run.sh town` on the host starts both ([what it needs](docs/GUIDE_run_all.md#hercules)). The older flow on the campus, called `campus` until 2026-12-27, is now `campus_basic`.
+
+robot2 is an ANYmal D in the Gazebo scenes; its files are fetched once with `bash exploration/scripts/fetch_assets.sh anymal_d` ([installation guide](docs/GUIDE_install.md#anymal-d)).
+
+**All scenes step by step, with the files each one needs: [run everything](docs/GUIDE_run_all.md).**
+
 See the guides for the launch arguments, the run folder and the viewer: [launch](../ros1/launch/GUIDE.md) · [outputs](docs/GUIDE_outputs.md) · [known issues](docs/KNOWN_ISSUES.md).
+
+Judge a finished run by the 14 pass lines: `python3 exploration/evaluation/judge_run.py <run folder>` ([how to read it](evaluation/README.md)).
 
 ______________________________________________________________________
 
 ## :gear: Configuration
 
-A run is one profile in `configs/` (`campus`, `campus_flow`) on top of the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
+A run is one profile in `configs/` (`campus`, `mine`, `indoor`, `tunnel`, `campus_basic`) on the common settings `configs/flow.env` and the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
 
 ______________________________________________________________________
 

@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!-- ANYmal D: the model from SKID_ANYMAL_D_ENV (not in this repository) with the simulator side and the sensor mount of
+     anymal_c.urdf.xacro (controller:=tbai): ros_control, body state, foot contacts, Livox + IMU at base + (0.25, 0, 0.45). -->
+<robot name="anymal_d" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="sensor_namespace" default="robot2"/>
+  <xacro:arg name="env_d" default="/opt/anymal_d"/>
+  <xacro:include filename="$(arg env_d)/anymal_d.urdf"/>
+  <xacro:macro name="skid_effort_joint" params="joint">
+    <transmission name="tr_${joint}">
+      <type>transmission_interface/SimpleTransmission</type>
+      <joint name="${joint}"><hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface></joint>
+      <actuator name="m_${joint}">
+        <hardwareInterface>hardware_interface/EffortJointInterface</hardwareInterface><mechanicalReduction>1</mechanicalReduction>
+      </actuator>
+    </transmission>
+  </xacro:macro>
+  <xacro:macro name="skid_leg" params="leg topic">
+    <xacro:skid_effort_joint joint="${leg}_HAA"/><xacro:skid_effort_joint joint="${leg}_HFE"/><xacro:skid_effort_joint joint="${leg}_KFE"/>
+    <gazebo reference="${leg}_SHANK">
+      <sensor name="$(arg sensor_namespace)_${topic}_foot_contact" type="contact">
+        <plugin name="${topic}_contact_plugin" filename="libskid_tbai_contact.so">
+          <topic>/$(arg sensor_namespace)/tbai/contact/${topic}</topic>
+          <updateRate>200</updateRate>
+        </plugin>
+        <contact><collision>${leg}_SHANK_fixed_joint_lump__${leg}_FOOT_collision_sensor_collision_3</collision></contact>
+      </sensor>
+    </gazebo>
+    <gazebo reference="${leg}_FOOT"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
+  </xacro:macro>
+  <xacro:skid_leg leg="LF" topic="lf"/>
+  <xacro:skid_leg leg="RF" topic="rf"/>
+  <xacro:skid_leg leg="LH" topic="lh"/>
+  <xacro:skid_leg leg="RH" topic="rh"/>
+  <gazebo>
+    <plugin name="gazebo_ros_control" filename="libgazebo_ros_control.so">
+      <robotNamespace>/$(arg sensor_namespace)</robotNamespace>
+      <robotParam>/$(arg sensor_namespace)/robot_description</robotParam>
+      <robotSimType>gazebo_ros_control/DefaultRobotHWSim</robotSimType>
+    </plugin>
+  </gazebo>
+  <gazebo>
+    <plugin name="skid_tbai_state" filename="libskid_tbai_state.so">
+      <stateTopic>/$(arg sensor_namespace)/tbai/state</stateTopic>
+      <baseName>base</baseName>
+      <updateRate>400</updateRate>
+      <jointNames>LF_HAA LF_HFE LF_KFE LH_HAA LH_HFE LH_KFE RF_HAA RF_HFE RF_KFE RH_HAA RH_HFE RH_KFE</jointNames>
+      <contactTopics>/$(arg sensor_namespace)/tbai/contact/lf /$(arg sensor_namespace)/tbai/contact/rf /$(arg sensor_namespace)/tbai/contact/lh /$(arg sensor_namespace)/tbai/contact/rh</contactTopics>
+    </plugin>
+  </gazebo>
+  <link name="base_link"/>
+  <joint name="skid_sensor_mount_joint" type="fixed">
+    <parent link="base"/><child link="base_link"/>
+    <origin xyz="0.25 0 -0.0377" rpy="0 0 0"/>
+  </joint>
+  <xacro:include filename="$(find skid_hardware)/urdf/official_scout_os1_64.urdf.xacro"/>
+</robot>

@@ -1,0 +1,46 @@
+{
+ "name": "noise_accbias0",
+ "source": "noise_accbias010 with acc_bias_std 0 for all three robots (no accelerometer start bias); everything else unchanged. Data sheets: Ouster OS1-64 and 3DM-GX5-25 (Husky), Livox Mid-360 and ICM-40609-D (Go2, drone). The bias walks are not data-sheet values.",
+ "units": "gyro_density rad/s/sqrt(Hz), acc_density m/s2/sqrt(Hz), gyro_bias_walk rad/s2/sqrt(Hz), acc_bias_walk m/s3/sqrt(Hz), *_bias_std rad/s and m/s2 (start bias, drawn once per axis and robot from --seed), range_noise_m m",
+ "robots": {
+  "husky": {
+   "imu": {
+    "gyro_density": 8.727e-05,
+    "acc_density": 0.0002452,
+    "gyro_bias_walk": 3.88e-06,
+    "acc_bias_walk": 3.92e-05,
+    "gyro_bias_std": 0.000698,
+    "acc_bias_std": 0.0
+   },
+   "lidar": {
+    "range_noise_m": 0.03
+   }
+  },
+  "go2": {
+   "imu": {
+    "gyro_density": 7.854e-05,
+    "acc_density": 0.0009807,
+    "gyro_bias_walk": 1.75e-05,
+    "acc_bias_walk": 0.000147,
+    "gyro_bias_std": 0.01745,
+    "acc_bias_std": 0.0
+   },
+   "lidar": {
+    "range_noise_m": 0.02
+   }
+  },
+  "drone": {
+   "imu": {
+    "gyro_density": 7.854e-05,
+    "acc_density": 0.0009807,
+    "gyro_bias_walk": 1.75e-05,
+    "acc_bias_walk": 0.000147,
+    "gyro_bias_std": 0.01745,
+    "acc_bias_std": 0.0
+   },
+   "lidar": {
+    "range_noise_m": 0.02
+   }
+  }
+ }
+}

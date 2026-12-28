@@ -1,0 +1,16 @@
+# Unitree Go2 of the HERCULES simulator (exploration/envs/hercules/ros1/README.md, robot table).
+localPlanner:
+  vehicleLength: 0.70
+  vehicleWidth: 0.45            # body 0.31 + 0.07 on each side for the legs
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  obstacleHeightThre: 0.10      # as the ANYmal C; the Go2 climbed 0.17 m
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+pathFollower:
+  sensorOffsetX: 0.0
+  sensorOffsetY: 0.0
+  maxSpeed: 0.5
+  autonomySpeed: 0.5
+terrainAnalysisExt:
+  terrainUnderVehicle: -0.467   # body origin 0.317 + LiDAR 0.15

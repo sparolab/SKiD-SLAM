@@ -17,6 +17,9 @@
   <arg name="rssi" default="true"/>
   <arg name="anchor_id" default="anchor_1"/>
   <arg name="graph_log" default="false"/>
+  <!-- SKID_INTRA_DESCRIPTOR=solid: scans joined into one keyframe of the robot's own loops; the keyframe adapter's number
+       (skid_robot.launch: 10 for a Livox, 1 for a spinning LiDAR). With inlier it is not used. -->
+  <arg name="intra_solid_scans" default="1"/>
   <!-- robot-frame graph Betweens: constant (default: variance 1, every estimate so far) | marginal (latest estimate
        per pair and source, with the marginal covariance of its fit; sent with the shared estimate) -->
   <arg name="robot_graph_noise" default="$(optenv SKID_ROBOT_GRAPH_NOISE constant)"/>
@@ -35,6 +38,12 @@
     <param name="worker" value="$(arg worker)"/>
     <param name="config" value="$(arg config)"/>
     <param name="guided" value="$(arg guided)"/>
+    <!-- SKID_MATCHER=inlier|solid (default inlier: no parameter is set). solid: SOLiD finds the places, KISS-Matcher + small_gicp
+         register the scans, at meetings too; no InLiER tokens are sent (core/commergepp/commergepp_solid.py) -->
+    <!-- SKID_JOIN_CLOSE=on|off (default off: no parameter is set): before a join a registration counts only with a teammate that is
+         near by the radio level this robot measures of it (core/commergepp/commergepp_near.py) -->
+    <param name="join_close" value="true" if="$(eval optenv('SKID_JOIN_CLOSE', 'off') == 'on')"/>
+    <param name="matcher" value="solid" if="$(eval optenv('SKID_MATCHER', 'inlier') == 'solid')"/>
     <param name="rssi" value="$(arg rssi)"/>
     <param name="rf_config" value="/sionna_observation"/>
     <param name="anchor_id" value="$(arg anchor_id)"/>
@@ -62,6 +71,12 @@
          at a proximity meeting of the coop node (SKID_MEET_MATE_PROXIMITY_M) the worker runs one meet_direct
          registration episode with that teammate; every acceptance check as it is. -->
     <param name="meet_register" value="true" if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
+    <!-- SKID_MEET_BEFORE_JOIN=on|off (default off: no parameter is set): a direct registration episode every 30 s with a teammate
+         that is not in the map yet and close by the radio level this robot measures of it (close_pair.hpp) -->
+    <param name="meet_before_join" value="true" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
+    <param name="meet_before_join_dbm" type="double" value="$(optenv SKID_MEET_BEFORE_JOIN_DBM -48)" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
+    <param name="meet_before_join_hold_s" type="double" value="$(optenv SKID_MEET_BEFORE_JOIN_HOLD_S 3)" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
+    <param name="meet_before_join_retry_s" type="double" value="$(optenv SKID_MEET_BEFORE_JOIN_RETRY_S 30)" if="$(eval optenv('SKID_MEET_BEFORE_JOIN', 'off') == 'on')"/>
   </node>
 
   <node if="$(arg intra)" pkg="skid_slam" type="skid_slam_skidIntra" name="skid_intra" ns="$(arg robot)" output="log"
@@ -69,12 +84,28 @@
     <param name="robot" value="$(arg robot)"/>
     <param name="descriptor" value="$(optenv SKID_INTRA_DESCRIPTOR inlier)"/>
     <param name="log_dir" value="$(arg log_dir)/skid_intra"/>
+    <param name="solid_scans" type="int" value="$(arg intra_solid_scans)" if="$(eval int(arg('intra_solid_scans')) > 1)"/>
     <!-- ZyEzh4 kfdump replay (core/tools/intra/intra_sweep.py): InLiER's default BEAM 0.30, SOLiD's LoopCloser GICP
          fitness 0.3 and SOLiD's exclude_recent 50, plus LIO-SAM-style odometry radius 10 m -->
     <param name="min_score" value="0.30"/>
     <param name="exclude_recent" value="50"/>
     <param name="max_loop_dist" value="10.0"/>
     <param name="icp_max_fitness" value="0.3"/>
+    <!-- SKID_INTRA_REGISTRATION=gicp|kiss (default gicp: the parameter is not set): what registers a candidate. kiss: as between
+         robots, KISS-Matcher and small_gicp with the two-way check, in a child process of the node; the limits against the
+         odometry stay -->
+    <param name="registration" value="kiss" if="$(eval {'gicp': False, 'kiss': True}[optenv('SKID_INTRA_REGISTRATION', 'gicp')])"/>
+    <!-- SKID_INTRA_KEYFRAME_S=<s> (default 0: not set; only with SKID_INTRA_DESCRIPTOR=solid): keyframes for own loops by time,
+         1 = as often as the keyframe adapter's, instead of every 1 m or 10 deg -->
+    <param name="keyframe_period_s" type="double" value="$(optenv SKID_INTRA_KEYFRAME_S 0)" if="$(eval float(optenv('SKID_INTRA_KEYFRAME_S', '0')) > 0)"/>
+    <!-- SKID_INTRA_ODOM_EDGE=plain|cauchy (default plain): cauchy lets the graph give way at one step of the odometry.
+         SKID_INTRA_ODOM_SIGMA_M / _DEG (default 0.1 / 1.0): the odometry's noise per keyframe in the graph.
+         SKID_INTRA_OWN_THREAD=on|off (default off): the registrations run beside the node's topics.
+         At their defaults none of the four parameters is set. -->
+    <param name="odom_cauchy" type="double" value="1.0" if="$(eval {'plain': False, 'cauchy': True}[optenv('SKID_INTRA_ODOM_EDGE', 'plain')])"/>
+    <param name="odom_sigma_trans" type="double" value="$(optenv SKID_INTRA_ODOM_SIGMA_M 0.1)" if="$(eval float(optenv('SKID_INTRA_ODOM_SIGMA_M', '0.1')) != 0.1)"/>
+    <param name="odom_sigma_rot_deg" type="double" value="$(optenv SKID_INTRA_ODOM_SIGMA_DEG 1.0)" if="$(eval float(optenv('SKID_INTRA_ODOM_SIGMA_DEG', '1.0')) != 1.0)"/>
+    <param name="own_thread" type="bool" value="true" if="$(eval {'off': False, 'on': True}[optenv('SKID_INTRA_OWN_THREAD', 'off')])"/>
     <!-- SKID_INTRA_ODOM_CONSISTENCY=on|off (default off = the behaviour before: GICP fitness alone accepts): a
          candidate must agree with the relative pose of its two keyframes in the current estimate (the poses of the
          radius test): the descriptor's yaw, either sign, within 30 deg of their relative yaw (before GICP), and the

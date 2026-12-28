@@ -5,8 +5,11 @@
 ## Requirements
 
 - Linux host with Docker and BuildKit (`docker buildx`), network access during the build.
-- About 16 GB of disk for the image, plus the build cache. The first build took about 1.5 hours with the default
-  four build jobs on four cores, under a 24 GB memory limit of the builder (the memory actually needed was not measured).
+- 80 GB of free disk for the first build: the image is 17 GB unpacked (newer Docker versions keep the packed 6 GB as well and show 23 GB), the build cache 42 GB.
+- The first build took about 1.5 hours with the default four build jobs on four cores, and 1 hour with `SKID_JOBS=8` on ten (2026-12-27, from a fresh
+  clone with an empty cache, on a machine with other work). The compilers used up to 11 GB of memory with eight jobs.
+- A later build (`--rebuild` after `git pull`) takes the environments and the submodules from the build cache and compiles the workspace again: measured
+  12.5 min against 60 min for the first build, 8 jobs. `docker builder prune` or `docker buildx prune` throws the cache away; each later build adds about 11 GB to it.
 - No GPU is needed: Gazebo renders its sensors on a headless X display in the container.
 
 ## Image
@@ -14,13 +17,13 @@
 ```bash
 git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git
 cd SKiD-SLAM
-SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration
+SKID_OUTPUTS=<outputs> SKID_ASSETS_DIR=<extra files> bash docker/run.sh --exploration
 ```
 
 This builds the image `skid-slam:exploration` from the checked-out commit (uncommitted changes are not part of it),
-starts the container `skid-exploration` and opens a shell in it. `<outputs>` is a host folder for the run
+starts the container `skid-exploration-<your user number>` and opens a shell in it. `<outputs>` is a host folder for the run
 directories, mounted at `/skidpp_outputs`; without `SKID_OUTPUTS` they go to the docker volume
-`skid-exploration-outputs`. The image holds the repository (`/opt/skid-slam`), its built catkin workspace
+`skid-exploration-outputs-<your user number>`. The image holds the repository (`/opt/skid-slam`), its built catkin workspace
 (`/skidpp_ws`), the Gazebo scenes, the ANYmal C model, KISS-IMU, BIEVR-LIO, the tbai controller and the Python environments of
 Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commits and packages it is made of.
 
@@ -30,10 +33,11 @@ Commerge++ and Rerun. `/opt/skid_env/MANIFEST.txt` in the image lists the commit
 | `--rebuild` | build even when the image exists |
 | `--dry-run` | print the commands instead of running them |
 | `SKID_JOBS=<n>` | parallel build jobs per stage (default 4) |
+| `SKID_ASSETS_DIR=<folder>` | host folder for the files that are not in the repository, mounted at `/opt/skid_assets` ([guide](GUIDE_run_all.md)) |
 | `SKID_GPUS=<value>` | value for `docker run --gpus` (default: none) |
 | `SKID_KISS_PYDEPS=<file>` | KISS-IMU's Python package list in `exploration/docker/` (default `kiss_pydeps38.txt`, CPU torch) |
 
-Stop and remove the container with `docker rm -f skid-exploration`.
+Stop and remove your container with `docker rm -f skid-exploration-${SKID_USER:-$(id -u)}`. Several people on one machine: [guide](GUIDE_run_all.md#several-people-on-one-machine).
 
 ## GPU build of KISS-IMU's torch
 
@@ -44,12 +48,23 @@ the CUDA 12.1 build (about 4 GB more), rebuild with the other package list and s
 SKID_KISS_PYDEPS=kiss_pydeps38_cu121.txt SKID_GPUS=all bash docker/run.sh --exploration --rebuild
 ```
 
+## ANYmal D
+
+The Gazebo scenes use an ANYmal D that walks with a learned blind policy (`SKID_R2_ROBOT=auto`). Without its files they stop before the start and name the command.
+The D's files are **not part of this repository or the image**, because no licence is stated for its policy. `scripts/fetch_assets.sh anymal_d` gets the robot
+model ([tbai-lab/gazebo_robotic_assets](https://github.com/tbai-lab/gazebo_robotic_assets) at `92d4036`, BSD-3-Clause, ANYbotics AG) and the policy
+([kubjonai/tbai-models](https://huggingface.co/kubjonai/tbai-models) at `d5ed9fa`, no licence stated) into `$SKID_ASSETS_DIR/anymal_d` and builds the policy's node there from the
+image's tbai sources ([tbai-lab/tbai_ros](https://github.com/tbai-lab/tbai_ros) `95896b5`). Another folder: `SKID_ANYMAL_D_ENV`.
+
+That node gets one addition of ours, [`anymal_d_hold.hpp`](../ros1/skid_tbai/anymal_d/anymal_d_hold.hpp) (`HOLD`: the joints are held where they are while the
+robot stands). The image also holds an ANYmal C, used only with `SKID_R2_ROBOT=anymal_c`: it does not start reliably ([known issues](KNOWN_ISSUES.md)), and its results are not those of the D.
+
 ## BIEVR-LIO
 
-`SKID_R2_LIO_BACKEND=bievr` selects BIEVR-LIO for the ANYmal C. The image carries its library (`/opt/bievr_lio`,
+`SKID_R2_LIO_BACKEND=bievr` (set in `configs/flow.env`) selects BIEVR-LIO for the ANYmal. The image carries its library (`/opt/bievr_lio`,
 with Ceres 2.2.0 linked in statically) and the built node, so the backend is only a choice of the run command. In an
 environment without that prefix the package `bievr_lio_ros1` is skipped at build time and
-`SKID_R2_LIO_BACKEND=bievr` stops the run with one line; [`bievr_lio_ros1/README.md`](../envs/common/ros1/bievr_lio_ros1/README.md) has the build
+`SKID_R2_LIO_BACKEND=bievr` stops the run with one line (`fastlio` runs without it); [`bievr_lio_ros1/README.md`](../ros1/bievr_lio_ros1/README.md) has the build
 steps.
 
 ## Your own checkout in the environment
@@ -89,49 +104,83 @@ All are fetched at pinned commits by the image build; none is copied into this r
 | ANYmal C model | generated from `ntnu-arl/gbplanner_ros` (its licence is kept as `UPSTREAM_LICENSE`) | see upstream |
 | AEDE scenes and local planner | `HongbiaoZ/autonomous_exploration_development_environment` | see upstream |
 | CHAMP, Scout / Husky / Livox simulation | `chvmp/champ`, `chvmp/robots`, `agilexrobotics/ugv_gazebo_sim`, `dongjineee/husky`, `Livox-SDK/livox_laser_simulation`, `chvmp/yocs_velocity_smoother` | see upstream |
-| Scout IMU sensor plugin | `envs/common/ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
+| Mine meshes (not in the image) | `engcang/gazebo_maps`, [how to get them](../envs/gazebo/ros1/docs/mine.md) | BSD-3-Clause |
+| ANYmal D model (not in the image) | [ANYmal D](#anymal-d) | BSD-3-Clause |
+| ANYmal D policy (not in the image) | [ANYmal D](#anymal-d) | none stated |
+| HERCULES simulator (not in the image; built on the host for town and city) | `lunarlab-gatech/HERCULES`, our patches and scripts: `envs/hercules/sim` | every part with its licence: [LICENSES.md](../envs/hercules/sim/LICENSES.md); Unreal: each user with an own Epic account |
+| Scout IMU sensor plugin, from `gazebo_ros_pkgs` 2.9.3 | `ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
 
 ## Tests
 
 The image's workspace is built without tests. These run from the repository root without a simulation:
 
 ```bash
-bash exploration/scripts/test_known_options.sh             # the option list matches the sources and the profiles
-bash exploration/scripts/test_run_scene_removed_names.sh   # removed names are refused or warned about
-bash exploration/scripts/test_run_scene_relevel.sh         # re-level options
-bash exploration/scripts/test_run_scene_gt_refusal.sh      # ground-truth merge switches are refused
-bash exploration/scripts/test_mate_arrival_level.sh        # arrival-level option
-bash exploration/scripts/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
-bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
-bash exploration/scripts/test_flow_profile.sh              # campus_flow = campus + the flow switches
-bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence option
-bash exploration/scripts/test_intra_4dof.sh                # 4-DoF intra-loop option
-bash exploration/scripts/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
-bash exploration/scripts/test_gbplanner_patches.sh         # GBPlanner's patches apply in setup.sh's order
-bash exploration/scripts/test_run_scene_first_auction.sh   # first auction with the whole team only
+bash exploration/scripts/test/test_known_options.sh               # the option list matches the sources and the profiles
+bash exploration/scripts/test/test_run_scene_removed_names.sh     # removed names are refused or warned about
+bash exploration/scripts/test/test_run_scene_relevel.sh           # re-level options
+bash exploration/scripts/test/test_run_scene_gt_refusal.sh        # ground-truth merge switches are refused
+bash exploration/scripts/test/test_mate_arrival_level.sh          # arrival-level option
+bash exploration/scripts/test/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
+bash exploration/scripts/test/test_run_scene_bievr_backend.sh     # BIEVR-LIO backend checks
+bash exploration/scripts/test/test_flow_profile.sh                # common settings only in flow.env; short and long names; campus_basic
+bash exploration/scripts/test/test_docker_run.sh                  # one command per scene from the host, and the settings it passes on
+bash exploration/scripts/test/test_no_run_started.sh              # no test of this list starts a simulation
+bash exploration/scripts/test/test_stale_display.sh               # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
+bash exploration/scripts/test/test_sensor_bag_end.sh              # what waits to end the ANYmal's sensor recording ends with the run
+bash exploration/scripts/test/test_check_start_fence.sh           # the start check finds a missing or wrong fence, and no false one
+bash exploration/scripts/test/test_anymal_choice.sh               # ANYmal D or C
+bash exploration/scripts/test/test_coop_keep_homing.sh            # SKID_COOP_KEEP_HOMING
+bash exploration/scripts/test/test_aerial_body_radius.sh          # SKID_AERIAL_BODY_RADIUS_M
+bash exploration/scripts/test/test_run_scene_fence.sh             # simulation geofence option
+bash exploration/scripts/test/test_intra_4dof.sh                  # 4-DoF intra-loop option
+bash exploration/scripts/test/test_intra_own_loops.sh             # a robot's own loops: options, launch parameters, profiles
+bash exploration/scripts/test/test_coop_reassign_clear.sh         # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
+bash exploration/scripts/test/test_gbplanner_patches.sh           # GBPlanner's patches apply in setup.sh's order
+bash exploration/scripts/test/test_run_scene_first_auction.sh     # first auction with the whole team only
+bash exploration/scripts/test/test_check_start_ask_missing.sh     # the start check compares SKID_COOP_ASK_MISSING with the decided value
+python3 exploration/scripts/test/test_paths.py                    # every path that a script, launch file or CMakeLists.txt works out from its own place is there
+python3 exploration/scripts/test/test_run_hercules_host.py        # town and city from one command, with stand-ins for docker and the simulator (on the host, some minutes)
+python3 exploration/scripts/test/test_stop_closed_terminal.py     # a run whose terminal was closed still stops as a whole
 ```
 
 Core library (gtest) and the cooperative logic (pytest):
 
 ```bash
 cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
-cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
+cd exploration/ros1/skid_coop && python3 -m pytest test
+```
+
+The programs that judge a run (pytest, no ROS, two minutes):
+
+```bash
+python3 -m pytest exploration/evaluation/test
+```
+
+The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers:
+
+```bash
+cd exploration/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/art/test_art_*.py
 ```
 
 ## Layout
 
 ```
 exploration/
-├── configs/      run profiles (campus.env, campus_flow.env), base condition (skidpp.env), known_options.txt
+├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env), base condition
+│                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
 ├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
-├── envs/
-│   ├── common/ros1/   robot packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe,
-│   │                  skid_link_relay, skid_rf_sim, skid_hardware, skid_tbai, skid_rerun, aerial/, ...
-│   └── gazebo/campus/ros1/   the campus world and campus_three.launch
+├── ros1/         our ROS 1 packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe, skid_link_relay, skid_rf_sim,
+│                 skid_hardware, skid_tbai, skid_rerun, skid_energy (gates in the command path), skid_energy_model (optional battery
+│                 model), aerial/, ...
+├── ros2/         their ROS 2 port
+├── common/       what both use: rendezvous/ (headers)
+├── envs/         what belongs to one simulator
+│   ├── gazebo/ros1/   the scenes campus, mine, indoor and tunnel: worlds and launch files
+│   ├── hercules/ros1/ HERCULES scenes town and city: bridge, robots, maps, run_hercules.sh
+│   └── hercules/sim/  the HERCULES simulator itself: patches, build and start scripts
 ├── patches/      our changes to third-party projects, applied by setup.sh
-├── scripts/      setup.sh, setup_tbai.sh, setup_rerun.sh, setup_bievr_lio.sh, run_run13.sh, run_scene.sh,
-│                 known_options.sh, test_*.sh, scene_runs/ (run helpers)
+├── scripts/      what a person types; setup/, run/ (helpers) and test/ below it (scripts/README.md)
 ├── thirdparty/   submodules (fetched by setup.sh)
 └── tools/        lio_check/ (offline odometry checks), explored_volume/ (explored-volume metric)
 ```

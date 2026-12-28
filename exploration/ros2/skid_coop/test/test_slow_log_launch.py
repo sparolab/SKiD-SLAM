@@ -30,7 +30,7 @@ from rosgraph_msgs.msg import Clock
 
 LOG_DIR = tempfile.mkdtemp(prefix='skid_coop_slow_log_')
 PIPE = os.path.join(LOG_DIR, 'coop_cbba_robot1.jsonl')
-CONFIG = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'common', 'ros1',
+CONFIG = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ros1',
                                       'skid_hardware', 'config', 'coop'))
 READER = {}
 

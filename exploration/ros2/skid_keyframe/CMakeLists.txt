@@ -1,4 +1,4 @@
-# ROS 2 port of the robot-side keyframe adapter (ROS 1: exploration/envs/common/ros1/skid_keyframe).
+# ROS 2 port of the robot-side keyframe adapter (ROS 1: exploration/ros1/skid_keyframe).
 # Builds against SKiD-SLAM's thirdparty/ as the ROS 1 package does: SOLiD (solid::core) and InLiER (inlier_core).
 # The ROS-free headers (commerge_types, inlier_ground, inlier_measured_ground, inlierpp_uplink), the config and
 # test_inlier_ground.cpp are used from the ROS 1 package, read only; include/skid_keyframe/ros2/ has the two
@@ -23,7 +23,7 @@ find_package(ZLIB REQUIRED)
 # The SKiD-SLAM repository root (exploration/ros2/<package>) and the ROS 1 package.
 get_filename_component(SKID_PACKAGE_REAL "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../.." ABSOLUTE)
-set(SKID_KEYFRAME_ROS1 "${SKID_REPO_ROOT}/exploration/envs/common/ros1/skid_keyframe")
+set(SKID_KEYFRAME_ROS1 "${SKID_REPO_ROOT}/exploration/ros1/skid_keyframe")
 set(SKID_THIRDPARTY "${SKID_REPO_ROOT}/thirdparty")
 foreach(_dep SOLiD InLiER)
   if(NOT EXISTS "${SKID_THIRDPARTY}/${_dep}/README.md")

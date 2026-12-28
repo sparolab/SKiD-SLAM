@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Teammate crop of the planner's map input (SKID_MASK_TEAMMATES=on; skid_coop.teammate_crop has the rule).
 
-rclpy twin of exploration/envs/common/ros1/skid_coop/scripts/teammate_crop.py: the same parameters, topics (~ is
+rclpy twin of exploration/ros1/skid_coop/scripts/teammate_crop.py: the same parameters, topics (~ is
 this node's private namespace, as in ROS 1), depths, rule (the ROS 1 package's skid_coop.teammate_crop) and log.
 ROS 1's buff_size has no ROS 2 counterpart; a platform error in a callback ends the node (rclpy re-raises it), as
 the ROS 1 node did with signal_shutdown.

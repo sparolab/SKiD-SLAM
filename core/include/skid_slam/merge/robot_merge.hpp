@@ -35,6 +35,7 @@
 
 #include "skid_slam/core/map_fusion.hpp"
 #include "skid_slam/link/link_model.hpp"
+#include "skid_slam/merge/close_pair.hpp"
 #include "skid_slam/merge/commergepp_worker.hpp"
 
 namespace skid_slam {
@@ -54,6 +55,8 @@ struct KeyframeMsg
     // reference antenna height, rssi_aerial_arrival_level.py; a ground robot's as measured). Only the meeting
     // trigger uses it; absent (switch off) = no bytes on the wire.
     std::optional<double> arrival_dbm;
+    // SKID_MATCHER=solid: the keyframe's R-SOLiD (solid::Config::num_range values); empty (inlier) = no bytes on the wire
+    std::vector<float> solid;
 };
 struct ScanRequestMsg
 {
@@ -138,7 +141,7 @@ inline double mateArrivalLevel(const KeyframeMsg& k) { return k.arrival_dbm.valu
 // wire sizes as the replay counted them
 inline std::uint64_t keyframeBytes(const KeyframeMsg& k, const std::string& anchor_id)
 {
-    return k.payload.size() + 9 + 25 + anchor_id.size() + (k.arrival_dbm ? 8 : 0);  // payload + robot index + stamp +
+    return k.payload.size() + 9 + 25 + anchor_id.size() + (k.arrival_dbm ? 8 : 0) + 4 * k.solid.size();  // payload + robot index + stamp +
                                                                                  // an R record (+ the arrival level)
 }
 constexpr std::uint64_t kScanRequestBytes = 8 + 8 + 4;
@@ -203,6 +206,12 @@ struct MergeOptions
     // (proximityMeeting()). Nothing after the trigger changes: the worker's fit / dense / level / RSSI gates, its
     // pool and join rule or graph check, and the back end's PCM. Off: proximityMeeting() only reports "off".
     bool meet_register = false;
+    // meet_before_join (SKID_MEET_BEFORE_JOIN, default off; needs the worker's direct registration module): a teammate
+    // this robot is not joined with yet (pairDone()) and that is close by the radio level this robot measures of it (close_pair.hpp)
+    // gets a registration episode every close_pair.retry_s, the same as a proximity meeting's. Nothing after the trigger changes. Off:
+    // mateLevel() does nothing.
+    bool meet_before_join = false;
+    ClosePairOptions close_pair;
 };
 
 // The margin by which the requester outwaits the owner (SKID_SCAN_TIMEOUT_FIX): the request and the answer may each
@@ -239,7 +248,7 @@ public:
     // rule reads); it is also broadcast to the teammates
     void ownKeyframe(double t, std::uint64_t id, const Eigen::Matrix4d& T_local_sensor,
                      const std::vector<std::uint8_t>& payload, double level_dbm,
-                     std::optional<double> arrival_dbm = std::nullopt);
+                     std::optional<double> arrival_dbm = std::nullopt, const std::vector<float>& solid = {});
     // SKID_INTRA_LOOP: the intra-robot loop closing's corrections (map <- odom) at its keyframe stamps, ascending
     // (all of them, after each accepted loop). Own keyframes are moved to correction(stamp) x raw pose; the moved ones
     // go to MapFusion at once and into every teammate's pending batch.
@@ -254,6 +263,8 @@ public:
     // what the back end did with the episode's hypotheses (crosses, pcm_updated, frame_updates, the change of the
     // frame transform to the teammate in m / deg, seconds since the request). Also noted in the events file.
     void proximityMeeting(const std::string& mate, std::uint32_t n, double t);
+    // meet_before_join: a level (dBm) this robot measured of a teammate's radio at `stamp`; may start one episode
+    void mateLevel(const std::string& mate, double stamp, double dbm, double t);
     void onMeetRegistered(std::function<void(const Json::Value&)> f) { meet_registered_ = std::move(f); }
     // a message a teammate sent (keyframe, scan_request, scan_response, transform, kf_pose, kf_pose_ack, meet_state)
     // delivered at `at`
@@ -276,6 +287,9 @@ public:
     // none had points on both sides. Also written to <out_dir>/scan_health_<robot>.json on every change.
     const Json::Value& scanHealth() const { return health_; }
     bool scanHealthAlarm() const;
+    // One worker event: had a guided check points on both sides? Each check once: at its registration, or at the prior check that ended it.
+    // Nothing for any other event ("checked" repeats a check, and its prior_check is null where none was made).
+    static std::optional<bool> guidedPoints(const Json::Value& e);
     std::uint64_t scanHealthUpdates() const { return health_updates_; }
 
 private:
@@ -324,6 +338,18 @@ private:
     };
     std::map<std::string, ProximityMeeting> proximity_;
     std::function<void(const Json::Value&)> meet_registered_;
+    // meet_before_join: its episodes are numbered from here on, apart from the coop node's meetings (no report to it)
+    static constexpr std::uint32_t kBeforeJoin = 1u << 30;
+    ClosePair close_pair_;
+    std::uint32_t before_join_n_ = 0;
+    // What this robot still has to do for a join with `mate`. MapFusion publishes a robot's frames only once it has
+    // RECEIVED an estimate (gtsamFactorGraph runs with _global_odom_trans): a pair of which one side alone registered is
+    // joined in the other side's map only. So a robot is done with a teammate when it has its own estimate of that pair
+    // (sent to all), or when the teammate is in its map and somebody other than that teammate has sent an estimate.
+    bool pairDone(const std::string& mate) const;
+    std::set<std::string> own_estimates_, estimate_senders_;
+    std::map<std::string, Eigen::Vector3d> newest_;  // robot -> position of its newest keyframe here, in its own map
+    std::map<std::string, std::pair<Eigen::Vector3d, Eigen::Vector3d>> tried_at_;  // mate -> (own, its) at the last attempt
     void meetRegistered(const std::string& mate, Json::Value v, double t);
     Json::Value health_;
     std::uint64_t health_updates_ = 0;

@@ -1,0 +1,104 @@
+<launch>
+  <!-- One HERCULES robot: the stack of skid_exploration/launch/include/robot.launch without its Gazebo robot (hardware:=false), then the
+       values that belong to this robot and its sensors. roslaunch keeps the last value of a parameter, so everything below the include
+       replaces what robot.launch set. README.md has the table with the reason of each value. -->
+  <arg name="robot"/>
+  <arg name="role"/>                       <!-- husky (campus Scout) | go2 (campus ANYmal C) | drone -->
+  <arg name="log_dir"/>
+  <arg name="scenario"/>
+  <arg name="gazebo_seed" default="0"/>
+  <!-- true: the exploration planner is never asked for a path and goal_test.py sends the goals of `goals` -->
+  <arg name="goal_test" default="false"/>
+  <arg name="map" default="$(find hercules_bridge)/maps/wiring.json"/>
+  <arg name="goals" default="$(find hercules_bridge)/config/goals_wiring.yaml"/>
+  <arg name="n" value="$(eval arg('robot')[-1])"/>
+  <arg name="husky" value="$(eval arg('role') == 'husky')"/>
+  <arg name="go2" value="$(eval arg('role') == 'go2')"/>
+  <arg name="drone" value="$(eval arg('role') == 'drone')"/>
+  <arg name="lidar_z" value="$(eval 0.45 if arg('husky') else 0.15)"/>       <!-- LiDAR above the body origin, m -->
+  <arg name="body_frame" value="$(eval 'drone_body' if arg('drone') else 'base_link')"/>
+  <arg name="lidar_in_imu" value="$(eval {'husky': '[-0.19, 0.0, 0.301]', 'go2': '[0.02557, 0.0, 0.10768]', 'drone': '[0.0, 0.0, 0.15]'}[arg('role')])"/>
+
+  <include file="$(find skid_exploration)/launch/include/robot.launch">
+    <arg name="robot" value="$(arg robot)"/>
+    <arg name="scenario" value="$(arg scenario)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="gazebo_seed" value="$(arg gazebo_seed)"/>
+    <arg name="hardware" value="false"/>
+    <arg name="platform" value="$(eval {'husky': 'hercules_husky', 'go2': 'hercules_go2', 'drone': 'drone'}[arg('role')])"/>
+    <arg name="lidar_type" value="$(eval 'os1' if arg('husky') else 'mid360')"/>
+    <arg name="max_speed" value="$(eval '' if arg('drone') else optenv('SKID_R' + str(arg('n')) + '_MAX_SPEED', ''))"/>
+  </include>
+
+  <!-- transforms the robot descriptions gave: body -> LiDAR -->
+  <node pkg="tf2_ros" type="static_transform_publisher" name="$(arg robot)_body_to_lidar" required="true"
+        args="0 0 $(arg lidar_z) 0 0 0 $(arg robot)/$(arg body_frame) $(arg robot)/velodyne"/>
+
+  <group ns="$(arg robot)">
+    <param name="sensor_above_base" type="double" value="$(arg lidar_z)"/>
+    <param name="world_offset_adapter/sensor_offset_x" type="double" value="0.0"/>
+    <param name="world_offset_adapter/sensor_offset_z" type="double" value="$(arg lidar_z)"/>
+
+    <!-- odometry: the settings of the odometry tests of this simulator -->
+    <param name="fastlio_cloud_filter/mount_roll_rad" type="double" value="0.0"/>
+    <param name="fastlio_cloud_filter/self_filter_radius_m" type="double" value="$(eval 0.0 if arg('husky') else 0.8)"/>
+    <param name="fastlio_cloud_filter/require_beam_status" type="bool" value="$(arg drone)"/>
+    <param if="$(arg drone)" name="fastlio_cloud_filter/input_topic" value="/$(arg robot)/odometry_lidar/points"/>
+    <param if="$(arg drone)" name="fastlio_cloud_filter/stationary_check" value="variation"/>
+    <rosparam if="$(arg husky)" param="lio_core/mapping/extrinsic_T" subst_value="true">$(arg lidar_in_imu)</rosparam>
+    <param name="fastlio/lio_odom_adapter/input_odometry_topic" value="/$(arg robot)/lio_core/odometry_lidar"/>
+    <node pkg="hercules_bridge" type="imu_to_lidar_odometry.py" name="imu_to_lidar_odometry" output="screen" required="true">
+      <rosparam param="lidar_in_imu" subst_value="true">$(arg lidar_in_imu)</rosparam>
+      <remap from="~in" to="/$(arg robot)/lio_core/odometry"/><remap from="~out" to="/$(arg robot)/lio_core/odometry_lidar"/>
+    </node>
+  </group>
+
+  <!-- Husky in the Scout's role: robot.launch gives an unnamed platform the Scout's values, except this one -->
+  <group if="$(arg husky)" ns="$(arg robot)">
+    <param name="localPlanner/pathContinuityTime" type="double" value="$(optenv SKID_SCOUT_PATH_CONTINUITY_TIME 0.0)"/>
+  </group>
+
+  <!-- Go2 in the ANYmal's role: the values robot.launch and its includes give only to the platform anymal_c -->
+  <group if="$(arg go2)" ns="$(arg robot)">
+    <param name="terrainAnalysis/decayTime" type="double" value="30.0"/>
+    <param name="terrainAnalysis/minDyObsDis" type="double" value="0.0"/>
+    <param name="localPlanner/twoWayDrive" type="bool" value="false"/>       <!-- backward it follows only 61 to 70 % of the command -->
+    <param name="localPlanner/pathContinuityTime" type="double" value="$(optenv SKID_ANYMAL_PATH_CONTINUITY_TIME 0.0)"/>
+    <param name="pathFollower/twoWayDrive" type="bool" value="false"/>
+    <param name="pathFollower/yawRateGain" type="double" value="$(optenv SKID_ANYMAL_YAW_RATE_GAIN 1.0)"/>
+    <param name="pathFollower/maxAccel" type="double" value="0.3"/>
+    <param name="pathFollower/dirDiffThre" type="double" value="$(optenv SKID_ANYMAL_DIR_DIFF_THRE 0.25)"/>
+    <param name="pathFollower/useInclToStop" type="bool" value="true"/>
+    <param name="pathFollower/inclThre" type="double" value="20.0"/>
+    <param name="pathFollower/inclRelease" type="bool" value="$(eval optenv('SKID_ANYMAL_TILT_RELEASE', 'on') == 'on')"/>
+    <param name="gbplanner_robot_bridge/commit_speed_mps" type="double" value="$(eval 0.9 * float(optenv('SKID_R2_MAX_SPEED', '') or 0.5))"/>
+    <param name="gbplanner_robot_bridge/anymal_nav_fix" type="bool" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on')"/>
+    <param name="art_nav_adapter/anymal_nav_fix" type="bool" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on')"/>
+  </group>
+
+  <!-- Drone: one LiDAR above the body instead of one below and one above it -->
+  <group if="$(arg drone)" ns="$(arg robot)">
+    <param name="aerial_navigation/use_upper_lidar" type="bool" value="false"/>
+    <param name="aerial_navigation/sensor_to_body_z" type="double" value="-0.15"/>
+    <!-- a hit is taken as the drone itself in a cylinder around the body centre: half of this value above the LiDAR (gbplanner_aerial_scan.py) -->
+    <param name="gbplanner_aerial_scan/upper_sensor_above_lower_m" type="double" value="-0.30"/>
+    <node pkg="hercules_bridge" type="drone_command.py" name="drone_command" output="screen" required="true">
+      <param name="robot" value="$(arg robot)"/>
+      <param name="log_dir" value="$(arg log_dir)"/>
+      <!-- SKID_AERIAL_EARLY_BRAKING=on|off (default off: no parameter is set), this simulator only: the command leads by the drone's lag -->
+      <param if="$(eval optenv('SKID_AERIAL_EARLY_BRAKING', 'off') == 'on')" name="early_braking" type="bool" value="true"/>
+      <param if="$(eval optenv('SKID_AERIAL_COMMAND_LOG', 'off') == 'on')" name="sent_log" type="bool" value="true"/>
+      <param name="climb_m" value="1.8"/>      <!-- body 0.19 m above ground when standing -> 2.0 m, the campus start height and nominal_agl -->
+    </node>
+  </group>
+
+  <group if="$(arg goal_test)" ns="$(arg robot)">
+    <param unless="$(arg drone)" name="gbplanner_robot_bridge/start_delay_s" type="double" value="1.0e9"/>
+    <param if="$(arg drone)" name="gbplanner_aerial_bridge/start_delay_s" type="double" value="1.0e9"/>
+    <node pkg="hercules_bridge" type="goal_test.py" name="goal_test" output="screen" required="true">
+      <param name="robot" value="$(arg robot)"/><param name="log_dir" value="$(arg log_dir)"/>
+      <param name="map" value="$(arg map)"/><param name="goals" value="$(arg goals)"/>
+      <param name="lidar_z" type="double" value="$(arg lidar_z)"/>
+    </node>
+  </group>
+</launch>

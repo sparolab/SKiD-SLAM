@@ -1,3 +1,145 @@
+diff --git a/src/local_planner/include/body_check.h b/src/local_planner/include/body_check.h
+new file mode 100644
+index 0000000..de63055
+--- /dev/null
++++ b/src/local_planner/include/body_check.h
+@@ -0,0 +1,136 @@
++// Does a path bring the robot's body nearer to something the live scan shows? (localPlanner bodyCheckMargin). ROS-free.
++//
++// The path library blocks a path by a circle around its points. It knows neither the corners of a long body nor the turn in
++// place the path follower makes before it drives off, so beside a robot that stands in a 2.4 m gallery the Scout's corner
++// touched it. Here the body itself, a rectangle, is moved the way the path follower moves it: first turned in place to the
++// path's direction (backwards when that is nearer and the robot may drive both ways), then along the path.
++// A pose is blocked when it brings the body nearer than `margin` to a point AND nearer than it is to anything now: a robot
++// that already stands close to a wall may still drive along it or away from it.
++// bodyCheckRoom asks for more room where it can be had: a path counts less the less room it leaves (RoomWeight), and one
++// with less than half of the room is driven more slowly (SpeedFactor).
++#ifndef BODY_CHECK_H_
++#define BODY_CHECK_H_
++
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
++namespace body_check {
++
++struct Point { double x, y; };            // robot frame: x forward, y left, origin in the middle of the body
++struct Pose { double x, y, yaw; };
++
++// Distance of p from the rectangle (half length a, half width b) at `pose`; negative inside.
++inline double Distance(const Point& p, const Pose& pose, double a, double b) {
++  const double c = std::cos(pose.yaw), s = std::sin(pose.yaw), dx = p.x - pose.x, dy = p.y - pose.y;
++  const double u = std::fabs(c * dx + s * dy) - a, v = std::fabs(-s * dx + c * dy) - b;
++  if (u <= 0 && v <= 0) return std::max(u, v);
++  return std::hypot(std::max(u, 0.0), std::max(v, 0.0));
++}
++
++inline double Wrap(double a) { return std::atan2(std::sin(a), std::cos(a)); }
++
++// The poses of the body from here on: the turn in place in steps of 5 deg, then the path every 0.1 m up to `length` m.
++inline std::vector<Pose> Motion(const std::vector<Point>& path, bool two_way, double length) {
++  std::vector<Pose> out;
++  std::vector<Point> way;                 // the path, resampled
++  Point last{0, 0};
++  double gone = 0;
++  for (const Point& p : path) {
++    const double d = std::hypot(p.x - last.x, p.y - last.y);
++    if (d < 0.1) continue;
++    const int n = std::max(1, int(d / 0.1));
++    for (int i = 1; i <= n && gone < length; ++i, gone += d / n)
++      way.push_back({last.x + (p.x - last.x) * i / n, last.y + (p.y - last.y) * i / n});
++    last = p;
++  }
++  if (way.empty()) return out;
++  auto heading = [&](std::size_t i) {     // toward the point 0.3 m on (the last piece keeps its direction)
++    const std::size_t j = std::min(i + 3, way.size() - 1), k = i < j ? i : (j ? j - 1 : j);
++    const Point a = k < j ? way[k] : Point{0, 0};
++    return std::atan2(way[j].y - a.y, way[j].x - a.x);
++  };
++  const std::size_t f = std::min<std::size_t>(4, way.size() - 1);
++  const double first = std::atan2(way[f].y, way[f].x);
++  const bool back = two_way && std::fabs(first) > M_PI / 2;
++  const double turn = back ? Wrap(first + M_PI) : first;
++  const int n = int(std::ceil(std::fabs(turn) / (5.0 * M_PI / 180.0)));
++  for (int i = 1; i <= n; ++i) out.push_back({0, 0, turn * i / n});
++  for (std::size_t i = 0; i < way.size(); ++i) out.push_back({way[i].x, way[i].y, Wrap(heading(i) + (back ? M_PI : 0.0))});
++  return out;
++}
++
++// The points that count: more than 0.1 m inside the body they are the robot's own returns.
++inline std::vector<Point> Outside(const std::vector<Point>& obstacles, double a, double b) {
++  std::vector<Point> out;
++  for (const Point& p : obstacles) if (Distance(p, {0, 0, 0}, a, b) >= -0.1) out.push_back(p);
++  return out;
++}
++
++// Smallest distance of the body to a point over the motion; stops at the first one below `enough` (its value is returned).
++inline double Gap(const std::vector<Point>& points, const std::vector<Pose>& motion, double a, double b, double enough = -1e9) {
++  double gap = 1e9;
++  for (const Pose& q : motion) {
++    const double c = std::cos(q.yaw), s = std::sin(q.yaw);
++    for (const Point& p : points) {
++      const double dx = p.x - q.x, dy = p.y - q.y, u = std::fabs(c * dx + s * dy) - a, v = std::fabs(-s * dx + c * dy) - b;
++      if (std::max(u, v) >= gap) continue;
++      gap = std::min(gap, u <= 0 && v <= 0 ? std::max(u, v) : std::hypot(std::max(u, 0.0), std::max(v, 0.0)));
++      if (gap < enough) return gap;
++    }
++  }
++  return gap;
++}
++
++// What a motion has to keep: the margin, or its gap here (now) when that is less already. Only 5 mm under it: the question
++// is asked again at every scan, and with 2 cm a robot beside a walking one came nearer step by step, to 3 cm.
++inline double Limit(double margin, double now) { return std::min(margin, now - 0.005); }
++
++inline double Now(const std::vector<Point>& points, double a, double b) { return Gap(points, {{0, 0, 0}}, a, b); }
++
++// True when the motion keeps the body clear.
++inline bool Clear(const std::vector<Point>& obstacles, const std::vector<Pose>& motion, double a, double b, double margin) {
++  const std::vector<Point> seen = Outside(obstacles, a, b);
++  const double limit = Limit(margin, Now(seen, a, b));
++  return Gap(seen, motion, a, b, limit) >= limit;
++}
++
++// Weight of a path's score by its gap: 1 from `room` on, down to 0.2 at contact.
++inline double RoomWeight(double gap, double room) { return room <= 0 ? 1.0 : 0.2 + 0.8 * std::max(0.0, std::min(1.0, gap / room)); }
++
++// Share of the speed on a path with this gap: 1 from half the room on (past a walking robot, slower means longer beside
++// it), less below in proportion, never under 0.4.
++inline double SpeedFactor(double gap, double room) { return room <= 0 ? 1.0 : std::max(0.4, std::min(1.0, 2.0 * gap / room)); }
++
++// A teammate on the move, in the robot frame: the points above say where it is now, not where it will be when the robot
++// gets there. x, y its middle now, vx, vy its velocity, r its radius.
++struct Mate { double x, y, vx, vy, r; };
++
++// True when the motion, driven at `speed` (m/s) and turned at `turn` (rad/s), brings the body nearer than `margin` to a
++// teammate within `ahead` s and nearer than it is now. The robot is taken to stand at the end of the motion until then: a
++// short path that ends in the teammate's way is no better than a long one through it.
++inline bool MeetsMate(const std::vector<Mate>& mates, const std::vector<Pose>& motion, double a, double b, double margin,
++                      double speed, double turn, double ahead) {
++  for (const Mate& m : mates) {
++    const double now = Distance({m.x, m.y}, {0, 0, 0}, a, b) - m.r;
++    auto meets = [&](const Pose& q, double t) {
++      const double gap = Distance({m.x + m.vx * t, m.y + m.vy * t}, q, a, b) - m.r;
++      return gap < margin && gap < now - 0.05;
++    };
++    Pose last{0, 0, 0};
++    double t = 0;
++    for (const Pose& q : motion) {
++      t += std::hypot(q.x - last.x, q.y - last.y) / speed;
++      if (q.x == last.x && q.y == last.y) t += std::fabs(Wrap(q.yaw - last.yaw)) / turn;
++      last = q;
++      if (t > ahead) break;
++      if (meets(q, t)) return true;
++    }
++    for (; t <= ahead; t += 0.2) if (meets(last, t)) return true;
++  }
++  return false;
++}
++
++}  // namespace body_check
++
++#endif  // BODY_CHECK_H_
 diff --git a/src/local_planner/include/minimum_moving_speed.h b/src/local_planner/include/minimum_moving_speed.h
 new file mode 100644
 index 0000000..c7ed546
@@ -28,19 +170,73 @@ index 0000000..c7ed546
 +}
 +
 +#endif
+diff --git a/src/local_planner/include/tilt_hold.h b/src/local_planner/include/tilt_hold.h
+new file mode 100644
+index 0000000..e9e0f36
+--- /dev/null
++++ b/src/local_planner/include/tilt_hold.h
+@@ -0,0 +1,35 @@
++// Stop while tilted (pathFollower useInclToStop). ROS-free.
++//
++// The plain rule stops the robot while roll or pitch is above inclThre and for stopTime after that. A legged robot that
++// settles tilted on a slope then stays there: it may neither walk nor turn, so it cannot get level (mine: 21 deg,
++// 112 s until the run ended). With `release` one tilt stops it for stopTime; if it is still tilted then, it may move slowly
++// (kSlow of speed and yaw rate) until it has been level for stopTime.
++#ifndef TILT_HOLD_H_
++#define TILT_HOLD_H_
++
++class TiltHold {
++ public:
++  static constexpr double kSlow = 0.5;
++  // One odometry message at time t (s). hold: stopTime (s).
++  void Update(double t, bool tilted, double hold, bool release) {
++    hold_ = hold;
++    release_ = release;
++    if (tilted) {
++      if (!active_ || !release) start_ = t;
++      active_ = true;
++      last_tilted_ = t;
++    } else if (active_ && t >= last_tilted_ + hold) {
++      active_ = false;
++    }
++  }
++  // Neither speed nor yaw rate.
++  bool Stopped(double t) const { return active_ && t < start_ + hold_; }
++  // Factor of speed and yaw rate.
++  double Factor(double t) const { return Stopped(t) ? 0.0 : (release_ && active_ ? kSlow : 1.0); }
++
++ private:
++  bool active_ = false, release_ = false;
++  double start_ = 0, last_tilted_ = 0, hold_ = 0;
++};
++
++#endif  // TILT_HOLD_H_
 diff --git a/src/local_planner/src/localPlanner.cpp b/src/local_planner/src/localPlanner.cpp
-index 69d0a06..9d884f5 100644
+index 69d0a06..b0be7e7 100644
 --- a/src/local_planner/src/localPlanner.cpp
 +++ b/src/local_planner/src/localPlanner.cpp
-@@ -2,6 +2,7 @@
+@@ -2,6 +2,12 @@
  #include <time.h>
  #include <stdio.h>
  #include <stdlib.h>
 +#include <algorithm>
++#include <deque>
++#include <set>
++#include <map>
++#include <string>
++#include "body_check.h"
  #include <ros/ros.h>
  
  #include <message_filters/subscriber.h>
-@@ -59,6 +60,15 @@ double maxSpeed = 1.0;
+@@ -16,6 +22,7 @@
+ #include <geometry_msgs/PolygonStamped.h>
+ #include <sensor_msgs/Imu.h>
+ #include <sensor_msgs/PointCloud2.h>
++#include <sensor_msgs/point_cloud2_iterator.h>
+ #include <sensor_msgs/Joy.h>
+ 
+ #include <tf/transform_datatypes.h>
+@@ -59,6 +66,31 @@ double maxSpeed = 1.0;
  double dirWeight = 0.02;
  double dirThre = 90.0;
  bool dirToVehicle = false;
@@ -51,12 +247,28 @@ index 69d0a06..9d884f5 100644
 +double pathContinuityAngleDeg = 20.0;
 +double pathContinuityDistance = 0.75;
 +bool havePathDirection = false;
++// Moves the body itself (vehicleLength x vehicleWidth) along the chosen path past the live obstacles (body_check.h):
++// smallest gap allowed (m). Negative (default) = not checked.
++double bodyCheckMargin = -1.0;
++double bodyCheckLength = 1.0;
++// Room (m) a path should leave where it can: with less it scores less, below half of it the speed goes down too
++// (/path_speed_factor). Negative (default) = off.
++double bodyCheckRoom = -1.0;
++// Teammates on the move (body_check::MeetsMate): their poses come over the link every 2 s; two in a row give the velocity.
++// That is late for one that has just started to walk, so the robot's own scans measure it too: the middle of the points
++// around the announced place, over the last second. A path that meets one within bodyCheckMateAhead s, by either
++// velocity, is not taken. <= 0: off.
++double bodyCheckMateAhead = -1.0;
++double bodyCheckMateRadius = 0.6;
++struct MateSeen { double t, x, y; };
++struct MatePose { double x, y, z, t, vx, vy; std::deque<MateSeen> seen; };
++std::map<std::string, MatePose> matePoses;
 +double pathDirection = 0.0, pathDirectionTime = 0.0;
 +double pathDirectionX = 0.0, pathDirectionY = 0.0;
  double pathScale = 1.0;
  double minPathScale = 0.75;
  double pathScaleStep = 0.25;
-@@ -122,6 +132,26 @@ double joyTime = 0;
+@@ -122,6 +154,26 @@ double joyTime = 0;
  float vehicleRoll = 0, vehiclePitch = 0, vehicleYaw = 0;
  float vehicleX = 0, vehicleY = 0, vehicleZ = 0;
  
@@ -83,7 +295,102 @@ index 69d0a06..9d884f5 100644
  pcl::VoxelGrid<pcl::PointXYZI> laserDwzFilter, terrainDwzFilter;
  
  void odometryHandler(const nav_msgs::Odometry::ConstPtr& odom)
-@@ -520,6 +550,10 @@ int main(int argc, char** argv)
+@@ -140,8 +192,30 @@ void odometryHandler(const nav_msgs::Odometry::ConstPtr& odom)
+   vehicleZ = odom->pose.pose.position.z;
+ }
+ 
++// The middle of each near teammate's points in a scan (registered: in the frame of the vehicle's pose).
++void seeMates(const sensor_msgs::PointCloud2& scan)
++{
++  const double t = scan.header.stamp.toSec();
++  for (auto& entry : matePoses) {
++    MatePose& m = entry.second;
++    const double age = t - m.t, x = m.x + m.vx * age, y = m.y + m.vy * age;
++    while (!m.seen.empty() && (t - m.seen.front().t > 3.0 || m.seen.front().t > t)) m.seen.pop_front();
++    if (age < -0.5 || age > 5.0 || hypot(x - vehicleX, y - vehicleY) > 6.0) continue;
++    std::set<std::pair<int, int>> cells;   // 5 cm cells: the near side of a body has many more points than the far one
++    sensor_msgs::PointCloud2ConstIterator<float> px(scan, "x"), py(scan, "y"), pz(scan, "z");
++    for (; px != px.end(); ++px, ++py, ++pz)
++      if (fabs(*pz - m.z) < 0.35 && hypot(*px - x, *py - y) < 0.9)
++        cells.insert({int(floor(*px / 0.05)), int(floor(*py / 0.05))});
++    if (cells.size() < 8) continue;
++    double sx = 0, sy = 0;
++    for (const auto& c : cells) { sx += 0.05 * c.first + 0.025; sy += 0.05 * c.second + 0.025; }
++    m.seen.push_back({t, sx / cells.size(), sy / cells.size()});
++  }
++}
++
+ void laserCloudHandler(const sensor_msgs::PointCloud2ConstPtr& laserCloud2)
+ {
++  if (bodyCheckMateAhead > 0 && !matePoses.empty()) seeMates(*laserCloud2);
+   if (!useTerrainAnalysis) {
+     laserCloud->clear();
+     pcl::fromROSMsg(*laserCloud2, *laserCloud);
+@@ -490,6 +564,63 @@ void readCorrespondences()
+   fclose(filePtr);
+ }
+ 
++void mateHandler(const nav_msgs::Odometry::ConstPtr& mate)
++{
++  const auto& p = mate->pose.pose.position;
++  const double t = mate->header.stamp.toSec();
++  if (mate->child_frame_id.empty() || !std::isfinite(p.x + p.y + p.z)) return;
++  auto known = matePoses.find(mate->child_frame_id);
++  MatePose now{p.x, p.y, p.z, t, 0.0, 0.0, {}};
++  if (known != matePoses.end()) {
++    const double dt = t - known->second.t;
++    if (dt < 0.5 && dt >= 0) return;          // the same announcement again
++    now.seen = known->second.seen;
++    if (dt > 0 && dt < 6.0) {
++      now.vx = (p.x - known->second.x) / dt;
++      now.vy = (p.y - known->second.y) / dt;
++      if (hypot(now.vx, now.vy) > 1.5) now.vx = now.vy = 0;   // the merge moved its frame
++    }
++  }
++  matePoses[mate->child_frame_id] = now;
++}
++
++// The teammates that move on the robot's level, in the robot frame, where they should be by now.
++std::vector<body_check::Mate> movingMates()
++{
++  std::vector<body_check::Mate> out;
++  if (bodyCheckMateAhead <= 0) return out;
++  for (const auto& entry : matePoses) {
++    const MatePose& m = entry.second;
++    const double age = odomTime - m.t, c = cos(vehicleYaw), s = sin(vehicleYaw);
++    if (age < -0.5 || age > 5.0 || fabs(m.z - vehicleZ) > 0.8) continue;
++    auto add = [&](double x, double y, double vx, double vy, double slowest) {
++      const double dx = x - vehicleX, dy = y - vehicleY;
++      if (hypot(vx, vy) < slowest || hypot(vx, vy) > 1.5 || hypot(dx, dy) > 6.0) return;
++      out.push_back({c * dx + s * dy, -s * dx + c * dy, c * vx + s * vy, -s * vx + c * vy, bodyCheckMateRadius});
++    };
++    add(m.x + m.vx * age, m.y + m.vy * age, m.vx, m.vy, 0.08);   // as announced
++    // As seen: a line through the last second. What is visible of a standing body changes as the robot passes, hence 0.15.
++    if (m.seen.empty() || odomTime - m.seen.back().t > 0.5) continue;
++    const MateSeen& last = m.seen.back();
++    double n = 0, st = 0, sx = 0, sy = 0, stt = 0, stx = 0, sty = 0, first = last.t;
++    const MateSeen* then = &last;                                // the scan nearest to the announcement
++    for (const MateSeen& k : m.seen) {
++      if (fabs(k.t - m.t) < fabs(then->t - m.t)) then = &k;
++      const double dt = k.t - last.t;
++      if (dt < -1.05) continue;
++      first = std::min(first, k.t);
++      n += 1; st += dt; sx += k.x; sy += k.y; stt += dt * dt; stx += dt * k.x; sty += dt * k.y;
++    }
++    const double d = n * stt - st * st;
++    if (last.t - first < 0.6 || n < 4 || d <= 0) continue;
++    const double vx = (n * stx - st * sx) / d, vy = (n * sty - st * sy) / d, since = odomTime - last.t;
++    const bool matched = fabs(then->t - m.t) < 0.4;              // else the announced place, moved on with this velocity
++    add(matched ? m.x + last.x - then->x + vx * since : m.x + vx * age, matched ? m.y + last.y - then->y + vy * since : m.y + vy * age,
++        vx, vy, 0.15);
++  }
++  return out;
++}
++
+ int main(int argc, char** argv)
+ {
+   ros::init(argc, argv, "localPlanner");
+@@ -520,6 +651,15 @@ int main(int argc, char** argv)
    nhPrivate.getParam("dirWeight", dirWeight);
    nhPrivate.getParam("dirThre", dirThre);
    nhPrivate.getParam("dirToVehicle", dirToVehicle);
@@ -91,10 +398,93 @@ index 69d0a06..9d884f5 100644
 +  nhPrivate.param("pathContinuityScoreRatio", pathContinuityScoreRatio, 0.6);
 +  nhPrivate.param("pathContinuityAngleDeg", pathContinuityAngleDeg, 20.0);
 +  nhPrivate.param("pathContinuityDistance", pathContinuityDistance, 0.75);
++  nhPrivate.param("bodyCheckMargin", bodyCheckMargin, -1.0);
++  nhPrivate.param("bodyCheckLength", bodyCheckLength, 1.0);
++  nhPrivate.param("bodyCheckRoom", bodyCheckRoom, -1.0);
++  nhPrivate.param("bodyCheckMateAhead", bodyCheckMateAhead, -1.0);
++  nhPrivate.param("bodyCheckMateRadius", bodyCheckMateRadius, 0.6);
    nhPrivate.getParam("pathScale", pathScale);
    nhPrivate.getParam("minPathScale", minPathScale);
    nhPrivate.getParam("pathScaleStep", pathScaleStep);
-@@ -826,6 +860,46 @@ int main(int argc, char** argv)
+@@ -557,6 +697,10 @@ int main(int argc, char** argv)
+ 
+   ros::Subscriber subCheckObstacle = nh.subscribe<std_msgs::Bool> ("/check_obstacle", 5, checkObstacleHandler);
+ 
++  ros::Publisher pubSpeedFactor;
++  ros::Subscriber subMate;
++  if (bodyCheckMateAhead > 0) subMate = nh.subscribe<nav_msgs::Odometry>("/mate_pose", 10, mateHandler);
++  if (bodyCheckRoom > 0) pubSpeedFactor = nh.advertise<std_msgs::Float32>("/path_speed_factor", 5);
+   ros::Publisher pubPath = nh.advertise<nav_msgs::Path> ("/path", 5);
+   nav_msgs::Path path;
+ 
+@@ -812,6 +956,55 @@ int main(int argc, char** argv)
+           }
+         }
+ 
++        // Body check: which path groups keep the robot's body clear, asked only for the groups that are considered.
++        std::vector<body_check::Point> bodyObstacles;
++        std::vector<double> bodyGap(36 * groupNum, -1e9);   // gap of a group's motion; -1e9 = not asked yet
++        if (bodyCheckMargin >= 0 && checkObstacle) {
++          const double reach = bodyCheckLength + diameter + std::max(bodyCheckMargin, bodyCheckRoom) + 0.2;
++          for (const auto& p : plannerCloudCrop->points) {
++            if ((p.intensity <= obstacleHeightThre && useTerrainAnalysis) || p.x * p.x + p.y * p.y > reach * reach) continue;
++            const body_check::Point q{p.x, p.y};
++            bool known = false;   // the cloud has several heights of the same wall
++            for (const auto& k : bodyObstacles) if (fabs(k.x - q.x) < 0.03 && fabs(k.y - q.y) < 0.03) { known = true; break; }
++            if (!known) bodyObstacles.push_back(q);
++          }
++        }
++        const bool useRoom = bodyCheckRoom > bodyCheckMargin && bodyCheckMargin >= 0;   // a path with room is asked for
++        bodyObstacles = body_check::Outside(bodyObstacles, vehicleLength / 2.0, vehicleWidth / 2.0);
++        const double bodyNow = body_check::Now(bodyObstacles, vehicleLength / 2.0, vehicleWidth / 2.0);
++        const std::vector<body_check::Mate> bodyMates = movingMates();
++        std::vector<signed char> bodyMeets(36 * groupNum, -1);   // the group's way meets a teammate; -1 = not asked yet
++        auto keepsClear = [&](int candidate) {
++          if (bodyObstacles.empty() && bodyMates.empty()) return true;
++          std::vector<body_check::Point> way;
++          if (bodyGap[candidate] < -1e8 || (!bodyMates.empty() && bodyMeets[candidate] < 0)) {
++            const double rotAng = (10.0 * (candidate / groupNum) - 180.0) * PI / 180.0;
++            const double end = std::min<double>(pathRange, relativeGoalDis);
++            for (const auto& p : startPaths[candidate % groupNum]->points) {
++              if (pathScale * hypot(p.x, p.y) > end) break;
++              way.push_back({pathScale * (cos(rotAng) * p.x - sin(rotAng) * p.y), pathScale * (sin(rotAng) * p.x + cos(rotAng) * p.y)});
++            }
++          }
++          if (!bodyMates.empty()) {
++            if (bodyMeets[candidate] < 0)
++              bodyMeets[candidate] = body_check::MeetsMate(bodyMates, body_check::Motion(way, twoWayDrive, maxSpeed * bodyCheckMateAhead),
++                                                           vehicleLength / 2.0, vehicleWidth / 2.0, std::max(bodyCheckMargin, 0.1),
++                                                           maxSpeed, 0.35, bodyCheckMateAhead);
++            if (bodyMeets[candidate]) return false;
++            if (bodyObstacles.empty()) return true;
++          }
++          if (bodyGap[candidate] < -1e8) {
++            bodyGap[candidate] = body_check::Gap(bodyObstacles, body_check::Motion(way, twoWayDrive, bodyCheckLength),
++                                                 vehicleLength / 2.0, vehicleWidth / 2.0, body_check::Limit(bodyCheckMargin, bodyNow));
++          }
++          return bodyGap[candidate] >= body_check::Limit(bodyCheckMargin, bodyNow);
++        };
++        // The score of a group that keeps clear, less the less room it leaves (without bodyCheckRoom the score as it is).
++        auto roomScore = [&](int candidate) -> float {
++          const float score = clearPathPerGroupScore[candidate];
++          return useRoom && !bodyObstacles.empty() ? score * body_check::RoomWeight(bodyGap[candidate], bodyCheckRoom) : score;
++        };
++
+         float maxScore = 0;
+         int selectedGroupID = -1;
+         for (int i = 0; i < 36 * groupNum; i++) {
+@@ -819,13 +1012,63 @@ int main(int argc, char** argv)
+           float rotAng = (10.0 * rotDir - 180.0) * PI / 180;
+           float rotDeg = 10.0 * rotDir;
+           if (rotDeg > 180.0) rotDeg -= 360.0;
+-          if (maxScore < clearPathPerGroupScore[i] && ((rotAng * 180.0 / PI > minObsAngCW && rotAng * 180.0 / PI < minObsAngCCW) || 
+-              (rotDeg > minObsAngCW && rotDeg < minObsAngCCW && twoWayDrive) || !checkRotObstacle)) {
+-            maxScore = clearPathPerGroupScore[i];
++          const bool turnFree = (rotAng * 180.0 / PI > minObsAngCW && rotAng * 180.0 / PI < minObsAngCCW) || 
++              (rotDeg > minObsAngCW && rotDeg < minObsAngCCW && twoWayDrive) || !checkRotObstacle;
++          if (maxScore < clearPathPerGroupScore[i] && turnFree && keepsClear(i) && maxScore < roomScore(i)) {
++            maxScore = roomScore(i);
+             selectedGroupID = i;
            }
          }
  
@@ -120,10 +510,12 @@ index 69d0a06..9d884f5 100644
 +              if (!((rotAng*180.0/PI > minObsAngCW && rotAng*180.0/PI < minObsAngCCW) ||
 +                    (rotDeg > minObsAngCW && rotDeg < minObsAngCCW && twoWayDrive) || !checkRotObstacle))
 +                continue;
-+              const double score = clearPathPerGroupScore[i];
++              double score = clearPathPerGroupScore[i];
 +              const double difference = headingDifference(pathHeading(i, pathScale), pathDirection);
-+              if (score < maxScore*pathContinuityScoreRatio || score <= 0.0 || difference > maxAngle)
++              if (score < maxScore*pathContinuityScoreRatio || score <= 0.0 || difference > maxAngle || !keepsClear(i))
 +                continue;
++              score = roomScore(i);
++              if (score < maxScore*pathContinuityScoreRatio) continue;
 +              const double preference = score*(1.0-0.15*difference/maxAngle);
 +              if (preference > compatibleScore) { compatibleScore = preference; compatible = i; }
 +            }
@@ -138,10 +530,17 @@ index 69d0a06..9d884f5 100644
 +          }
 +        }
 +
++        if (useRoom) {
++          std_msgs::Float32 factor;
++          factor.data = selectedGroupID >= 0 && !bodyObstacles.empty() && keepsClear(selectedGroupID)
++                            ? body_check::SpeedFactor(bodyGap[selectedGroupID], bodyCheckRoom) : 1.0;
++          pubSpeedFactor.publish(factor);
++        }
++
          if (selectedGroupID >= 0) {
            int rotDir = int(selectedGroupID / groupNum);
            float rotAng = (10.0 * rotDir - 180.0) * PI / 180;
-@@ -916,6 +990,7 @@ int main(int argc, char** argv)
+@@ -916,6 +1159,7 @@ int main(int argc, char** argv)
        pathScale = defPathScale;
  
        if (!pathFound) {
@@ -150,7 +549,7 @@ index 69d0a06..9d884f5 100644
          path.poses[0].pose.position.x = 0;
          path.poses[0].pose.position.y = 0;
 diff --git a/src/local_planner/src/pathFollower.cpp b/src/local_planner/src/pathFollower.cpp
-index 2ed45b0..451accf 100644
+index 2ed45b0..ae47d8f 100644
 --- a/src/local_planner/src/pathFollower.cpp
 +++ b/src/local_planner/src/pathFollower.cpp
 @@ -2,6 +2,9 @@
@@ -171,16 +570,17 @@ index 2ed45b0..451accf 100644
  #include <sensor_msgs/Imu.h>
  #include <sensor_msgs/PointCloud2.h>
  #include <sensor_msgs/Joy.h>
-@@ -26,6 +30,8 @@
+@@ -26,6 +30,9 @@
  #include <pcl/filters/voxel_grid.h>
  #include <pcl/kdtree/kdtree_flann.h>
  
 +#include "minimum_moving_speed.h"
++#include "tilt_hold.h"
 +
  using namespace std;
  
  const double PI = 3.1415926;
-@@ -35,11 +41,39 @@ double sensorOffsetY = 0;
+@@ -35,11 +42,39 @@ double sensorOffsetY = 0;
  int pubSkipNum = 1;
  int pubSkipCount = 0;
  bool twoWayDrive = true;
@@ -220,7 +620,15 @@ index 2ed45b0..451accf 100644
  double maxAccel = 1.0;
  double switchTimeThre = 1.0;
  double dirDiffThre = 0.1;
-@@ -64,6 +98,7 @@ float joySpeed = 0;
+@@ -54,6 +89,7 @@ double slowTime2 = 2.0;
+ bool useInclToStop = false;
+ double inclThre = 45.0;
+ double stopTime = 5.0;
++bool inclRelease = false;
+ bool noRotAtStop = false;
+ bool noRotAtGoal = true;
+ bool autonomyMode = false;
+@@ -64,6 +100,7 @@ float joySpeed = 0;
  float joySpeedRaw = 0;
  float joyYaw = 0;
  int safetyStop = 0;
@@ -228,7 +636,16 @@ index 2ed45b0..451accf 100644
  
  float vehicleX = 0;
  float vehicleY = 0;
-@@ -96,6 +131,7 @@ nav_msgs::Path path;
+@@ -85,7 +122,7 @@ float vehicleSpeed = 0;
+ double odomTime = 0;
+ double joyTime = 0;
+ double slowInitTime = 0;
+-double stopInitTime = false;
++TiltHold tiltHold;
+ int pathPointID = 0;
+ bool pathInit = false;
+ bool navFwd = true;
+@@ -96,6 +133,7 @@ nav_msgs::Path path;
  void odomHandler(const nav_msgs::Odometry::ConstPtr& odomIn)
  {
    odomTime = odomIn->header.stamp.toSec();
@@ -236,7 +653,19 @@ index 2ed45b0..451accf 100644
  
    double roll, pitch, yaw;
    geometry_msgs::Quaternion geoQuat = odomIn->pose.pose.orientation;
-@@ -117,6 +153,91 @@ void odomHandler(const nav_msgs::Odometry::ConstPtr& odomIn)
+@@ -108,15 +146,100 @@ void odomHandler(const nav_msgs::Odometry::ConstPtr& odomIn)
+   vehicleY = odomIn->pose.pose.position.y - sin(yaw) * sensorOffsetX - cos(yaw) * sensorOffsetY;
+   vehicleZ = odomIn->pose.pose.position.z;
+ 
+-  if ((fabs(roll) > inclThre * PI / 180.0 || fabs(pitch) > inclThre * PI / 180.0) && useInclToStop) {
+-    stopInitTime = odomIn->header.stamp.toSec();
+-  }
++  tiltHold.Update(odomIn->header.stamp.toSec(),
++                  (fabs(roll) > inclThre * PI / 180.0 || fabs(pitch) > inclThre * PI / 180.0) && useInclToStop,
++                  stopTime, inclRelease);
+ 
+   if ((fabs(odomIn->twist.twist.angular.x) > inclRateThre * PI / 180.0 || fabs(odomIn->twist.twist.angular.y) > inclRateThre * PI / 180.0) && useInclRateToSlow) {
+     slowInitTime = odomIn->header.stamp.toSec();
    }
  }
  
@@ -316,7 +745,7 @@ index 2ed45b0..451accf 100644
 +  const double age = (ros::Time::now() - observationReceipt).toSec();
 +  if (!observationValid || !autonomyMode || observationFrame != odomFrame ||
 +      age < 0 || age > .6 || odomTime <= 0 || now < odomTime || now-odomTime > 1.0 ||
-+      (stopInitTime > 0 && odomTime < stopInitTime + stopTime) ||
++      tiltHold.Stopped(odomTime) ||
 +      !std::isfinite(vehicleX) || !std::isfinite(vehicleY) || !std::isfinite(vehicleYaw) ||
 +      hypot(observationX-vehicleX, observationY-vehicleY) < .4) return 0;
 +  const double error = atan2(sin(atan2(observationY-vehicleY, observationX-vehicleX)-vehicleYaw),
@@ -328,7 +757,7 @@ index 2ed45b0..451accf 100644
  void pathHandler(const nav_msgs::Path::ConstPtr& pathIn)
  {
    int pathSize = pathIn->poses.size();
-@@ -136,6 +257,67 @@ void pathHandler(const nav_msgs::Path::ConstPtr& pathIn)
+@@ -136,6 +259,67 @@ void pathHandler(const nav_msgs::Path::ConstPtr& pathIn)
  
    pathPointID = 0;
    pathInit = true;
@@ -396,8 +825,18 @@ index 2ed45b0..451accf 100644
  }
  
  void joystickHandler(const sensor_msgs::Joy::ConstPtr& joy)
-@@ -175,7 +357,26 @@ void speedHandler(const std_msgs::Float32::ConstPtr& speed)
+@@ -173,9 +357,36 @@ void speedHandler(const std_msgs::Float32::ConstPtr& speed)
+   }
+ }
  
++// localPlanner's bodyCheckRoom: share of the speed on a path that passes close to something. Older than 1 s = full speed.
++double pathSpeedFactor = 1.0, pathSpeedFactorTime = -1.0;
++void speedFactorHandler(const std_msgs::Float32::ConstPtr& factor)
++{
++  pathSpeedFactor = std::max(0.0, std::min(1.0, double(factor->data)));
++  pathSpeedFactorTime = ros::Time::now().toSec();
++}
++
  void stopHandler(const std_msgs::Int8::ConstPtr& stop)
  {
 +  const bool wasFullStop = safetyStop >= 2;
@@ -423,7 +862,7 @@ index 2ed45b0..451accf 100644
  }
  
  int main(int argc, char** argv)
-@@ -188,11 +389,20 @@ int main(int argc, char** argv)
+@@ -188,11 +399,20 @@ int main(int argc, char** argv)
    nhPrivate.getParam("sensorOffsetY", sensorOffsetY);
    nhPrivate.getParam("pubSkipNum", pubSkipNum);
    nhPrivate.getParam("twoWayDrive", twoWayDrive);
@@ -444,7 +883,15 @@ index 2ed45b0..451accf 100644
    nhPrivate.getParam("maxAccel", maxAccel);
    nhPrivate.getParam("switchTimeThre", switchTimeThre);
    nhPrivate.getParam("dirDiffThre", dirDiffThre);
-@@ -217,6 +427,18 @@ int main(int argc, char** argv)
+@@ -207,6 +427,7 @@ int main(int argc, char** argv)
+   nhPrivate.getParam("useInclToStop", useInclToStop);
+   nhPrivate.getParam("inclThre", inclThre);
+   nhPrivate.getParam("stopTime", stopTime);
++  nhPrivate.getParam("inclRelease", inclRelease);
+   nhPrivate.getParam("noRotAtStop", noRotAtStop);
+   nhPrivate.getParam("noRotAtGoal", noRotAtGoal);
+   nhPrivate.getParam("autonomyMode", autonomyMode);
+@@ -217,10 +438,24 @@ int main(int argc, char** argv)
  
    ros::Subscriber subPath = nh.subscribe<nav_msgs::Path> ("/path", 5, pathHandler);
  
@@ -463,7 +910,13 @@ index 2ed45b0..451accf 100644
    ros::Subscriber subJoystick = nh.subscribe<sensor_msgs::Joy> ("/joy", 5, joystickHandler);
  
    ros::Subscriber subSpeed = nh.subscribe<std_msgs::Float32> ("/speed", 5, speedHandler);
-@@ -239,7 +461,7 @@ int main(int argc, char** argv)
+ 
++  ros::Subscriber subSpeedFactor = nh.subscribe<std_msgs::Float32> ("/path_speed_factor", 5, speedFactorHandler);
++
+   ros::Subscriber subStop = nh.subscribe<std_msgs::Int8> ("/stop", 5, stopHandler);
+ 
+   ros::Publisher pubSpeed = nh.advertise<geometry_msgs::TwistStamped> ("/cmd_vel", 5);
+@@ -239,7 +474,7 @@ int main(int argc, char** argv)
    while (status) {
      ros::spinOnce();
  
@@ -472,10 +925,24 @@ index 2ed45b0..451accf 100644
        float vehicleXRel = cos(vehicleYawRec) * (vehicleX - vehicleXRec) 
                          + sin(vehicleYawRec) * (vehicleY - vehicleYRec);
        float vehicleYRel = -sin(vehicleYawRec) * (vehicleX - vehicleXRec) 
-@@ -321,11 +543,39 @@ int main(int argc, char** argv)
+@@ -308,10 +543,12 @@ int main(int argc, char** argv)
+       } else if (endDis / slowDwnDisThre < joySpeed) {
+         joySpeed2 *= endDis / slowDwnDisThre;
+       }
++      if (ros::Time::now().toSec() - pathSpeedFactorTime < 1.0) joySpeed2 *= pathSpeedFactor;
+ 
+       float joySpeed3 = joySpeed2;
+       if (odomTime < slowInitTime + slowTime1 && slowInitTime > 0) joySpeed3 *= slowRate1;
+       else if (odomTime < slowInitTime + slowTime1 + slowTime2 && slowInitTime > 0) joySpeed3 *= slowRate2;
++      if (!tiltHold.Stopped(odomTime)) joySpeed3 *= tiltHold.Factor(odomTime);
+ 
+       if (fabs(dirDiff) < dirDiffThre && dis > stopDisThre) {
+         if (vehicleSpeed < joySpeed3) vehicleSpeed += maxAccel / 100.0;
+@@ -321,11 +558,40 @@ int main(int argc, char** argv)
          else if (vehicleSpeed < 0) vehicleSpeed += maxAccel / 100.0;
        }
  
+-      if (odomTime < stopInitTime + stopTime && stopInitTime > 0) {
 +      // AVIA's rear goal must be observed from the front before advancing.
 +      // Keep the real local path for collision-checked translation; this only
 +      // commands yaw and cannot manufacture a route through unknown space.
@@ -497,23 +964,24 @@ index 2ed45b0..451accf 100644
 +
 +      float waypointYaw = 0;
 +      if (waypointObservationHold(waypointYaw)) {
-+        vehicleSpeed = 0;
+         vehicleSpeed = 0;
+-        vehicleYawRate = 0;
 +        vehicleYawRate = waypointYaw;
-+      }
-+
+       }
+ 
 +      if (observationEnabled && safetyStop == 1) {
 +        vehicleSpeed = 0;
 +        vehicleYawRate = observationYawRate();
 +      }
-       if (odomTime < stopInitTime + stopTime && stopInitTime > 0) {
-         vehicleSpeed = 0;
-         vehicleYawRate = 0;
-       }
--
++      if (tiltHold.Stopped(odomTime)) {
++        vehicleSpeed = 0;
++        vehicleYawRate = 0;
++      }
++      vehicleYawRate *= tiltHold.Factor(odomTime);
        if (safetyStop >= 1) vehicleSpeed = 0;
        if (safetyStop >= 2) vehicleYawRate = 0;
  
-@@ -334,9 +584,33 @@ int main(int argc, char** argv)
+@@ -334,9 +600,33 @@ int main(int argc, char** argv)
          cmd_vel.header.stamp = ros::Time().fromSec(odomTime);
          if (fabs(vehicleSpeed) <= maxAccel / 100.0) cmd_vel.twist.linear.x = 0;
          else cmd_vel.twist.linear.x = vehicleSpeed;
@@ -537,7 +1005,7 @@ index 2ed45b0..451accf 100644
 +      const bool waypointHold = waypointObservationHold(waypointYaw);
 +      vehicleYawRate = safetyStop == 1 && observationValid ? observationYawRate() :
 +                       safetyStop == 0 && waypointHold ? waypointYaw : 0;
-+      if (odomTime < stopInitTime + stopTime && stopInitTime > 0) vehicleYawRate = 0;
++      vehicleYawRate *= tiltHold.Factor(odomTime);
 +      pubSkipCount--;
 +      if (pubSkipCount < 0) {
 +        cmd_vel.header.stamp = ros::Time().fromSec(odomTime);

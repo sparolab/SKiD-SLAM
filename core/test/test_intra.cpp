@@ -2,10 +2,17 @@
 // with odometry drifting in z and yaw; the revisit closes a loop and the end error drops.
 #include <gtest/gtest.h>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <random>
+#include <string>
 #include <vector>
 
 #include <solid/backend/loop_closer.hpp>
@@ -712,5 +719,175 @@ TEST(Intra, InlierDetectorFindsTheRevisit)
         if (c.query_id == d.truth.size() - 1 && c.match_id <= 2)
             revisit = true;
     EXPECT_TRUE(revisit) << out.size() << " candidates";
+}
+#endif
+
+// ---- SKID_INTRA_REGISTRATION=kiss (core/intra/kiss_process.hpp, LevelPoseGraph with level = false) ----
+TEST(IntraKiss, SixDofGraphIsLoopCloser)
+{
+    const Drive d;
+    const solid::backend::LoopClosingParams lc;
+    solid::backend::LoopCloser closer(lc);
+    skid_slam::intra::LevelPoseGraph graph(lc, false);
+    for (std::size_t i = 0; i < d.odom.size(); ++i) {
+        closer.add_keyframe(i, d.odom[i], toCloud(scanAt(d.world, d.truth[i])));
+        graph.addKeyframe(d.odom[i]);
+    }
+    const auto loop = closer.try_loop(d.odom.size() - 1, 0, 0.0);
+    ASSERT_TRUE(loop.accepted);
+    graph.addLoop(loop);
+    for (std::size_t i = 0; i < d.odom.size(); ++i)
+        EXPECT_TRUE(graph.poses()[i].isApprox(closer.poses()[i], 1e-9)) << i;
+    EXPECT_TRUE(graph.correction().isApprox(closer.correction(), 1e-9));
+}
+
+// A loop that is added when later keyframes are in the graph already (a slow registration) gives the same path. iSAM2 does a step or two per
+// update, so both get the updates of the keyframes that follow before they are compared, as in a run.
+TEST(IntraKiss, ALateLoopGivesTheSamePath)
+{
+    const Drive d;
+    const solid::backend::LoopClosingParams lc;
+    const std::size_t n = d.odom.size(), query = n / 2;
+    solid::backend::LoopResult loop;
+    loop.query = query, loop.match = 0, loop.accepted = true;
+    loop.T_match_query = d.truth[0].inverse() * d.truth[query];
+    for (const bool level : {false, true}) {
+        skid_slam::intra::LevelPoseGraph at_once(lc, level, 1.0), late(lc, level, 1.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            at_once.addKeyframe(d.odom[i]), late.addKeyframe(d.odom[i]);
+            if (i == query)
+                at_once.addLoop(loop);
+            if (i == query + 5)
+                late.addLoop(loop);
+        }
+        double off = 0;
+        for (std::size_t i = 0; i < n; ++i)
+            off = std::max(off, (at_once.poses()[i].translation() - late.poses()[i].translation()).norm());
+        EXPECT_LT(off, 0.01) << level;
+        EXPECT_GT((late.poses()[query].translation() - d.odom[query].translation()).norm(), 0.1) << level;
+    }
+}
+
+// One step of an otherwise exact odometry turns the robot by 6 deg; loops from after it to before it are exact. With the
+// odometry trusted as measured (0.02 m, 0.02 deg) the plain graph spreads the turn over the whole path; with the Cauchy edge
+// one step near the slip takes it. Which one is open between the last place before the slip that a loop reaches and the
+// first one after it, so those keyframes are left out.
+TEST(IntraOdomEdge, CauchyGivesWayAtTheSlip)
+{
+    const std::vector<Eigen::Isometry3d> truth = makeTruth();
+    const std::size_t slip = 40;
+    Eigen::Isometry3d turn = Eigen::Isometry3d::Identity();
+    turn.linear() = Eigen::AngleAxisd(6 * kDeg, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    std::vector<Eigen::Isometry3d> odom = truth;
+    for (std::size_t i = slip; i < odom.size(); ++i)
+        odom[i] = odom[slip - 1] * (truth[slip - 1].inverse() * truth[slip]) * turn * (truth[slip].inverse() * truth[i]);
+    solid::backend::LoopClosingParams lc;
+    lc.odom_sigma_trans = 0.02;
+    lc.odom_sigma_rot_deg = 0.02;
+    double worst_before[2], worst_after[2];
+    for (const int cauchy : {0, 1}) {
+        skid_slam::intra::LevelPoseGraph graph(lc, false, cauchy);
+        for (std::size_t i = 0; i < odom.size(); ++i) {
+            graph.addKeyframe(odom[i]);
+            for (std::size_t m = 0; i >= slip + 5 && m < slip; m += 5) {
+                solid::backend::LoopResult loop;
+                loop.query = i;
+                loop.match = m;
+                loop.accepted = true;
+                loop.T_match_query = truth[m].inverse() * truth[i];
+                graph.addLoop(loop);
+            }
+        }
+        worst_before[cauchy] = worst_after[cauchy] = 0;
+        for (std::size_t i = 0; i < odom.size(); ++i) {
+            if (i > slip - 5 && i < slip + 5)
+                continue;
+            double& w = i < slip ? worst_before[cauchy] : worst_after[cauchy];
+            w = std::max(w, endError(graph.poses()[i], truth[i]));
+        }
+    }
+    EXPECT_LT(worst_before[1], 0.02);
+    EXPECT_LT(worst_after[1], 0.1);
+    EXPECT_GT(std::max(worst_before[0], worst_after[0]), 3 * std::max(worst_before[1], worst_after[1]));
+}
+
+TEST(IntraKiss, NoExecutableIsNoLoop)
+{
+    skid_slam::intra::KissProcess none("/nowhere/skid_kiss_register");
+    EXPECT_FALSE(none.align({}, {}).answered);
+    EXPECT_EQ(none.unanswered(), 1);
+    EXPECT_EQ(none.replaced(), 0);
+}
+
+// A child that lives but reads nothing: the clouds are larger than the pipe, so without a limit on the writes align() would never return.
+// One that reads but says nothing, and one that ends at once, are no answer either.
+TEST(IntraKiss, AChildThatDoesNotReadOrAnswerIsReplacedInTime)
+{
+    skid_slam::intra::JoinedCloud c;
+    c.points.assign(100000, Eigen::Vector3f::Zero());
+    c.n_far = c.points.size();
+    char dir[] = "/tmp/skid_kiss_XXXXXX";
+    ASSERT_NE(mkdtemp(dir), nullptr);
+    const std::string exe = std::string(dir) + "/child";
+    for (const char* body : {"exec sleep 60", "cat > /dev/null; exec sleep 60", "exit 0"}) {
+        std::ofstream(exe) << "#!/bin/sh\n" << body << "\n";
+        ASSERT_EQ(chmod(exe.c_str(), 0755), 0);
+        const auto t0 = std::chrono::steady_clock::now();
+        {
+            skid_slam::intra::KissProcess kiss(exe, 400, 0.5);
+            for (int i = 1; i <= 2; ++i) {
+                EXPECT_FALSE(kiss.align(c, c).answered) << body;
+                EXPECT_EQ(kiss.unanswered(), i) << body;
+                EXPECT_EQ(kiss.replaced(), i) << body;
+            }
+        }
+        EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), 5.0) << body;
+    }
+    std::remove(exe.c_str());
+    rmdir(dir);
+}
+
+#ifdef SKID_TEST_KISS_REGISTER
+TEST(IntraKiss, RegistersTheRevisitAndKeepsTheLimits)
+{
+    const Drive d;
+    const solid::backend::LoopClosingParams lc;
+    OdomConsistencyParams oc;
+    oc.enable = true;
+    oc.max_trans_diff_m = 4.0;  // the drive's drift is more than the default 2 m
+    skid_slam::intra::LevelPoseGraph graph(lc, false);
+    skid_slam::intra::LoopChecker checker(skid_slam::intra::Params(), oc, lc, true);
+    checker.useKiss(std::make_unique<skid_slam::intra::KissProcess>(SKID_TEST_KISS_REGISTER));
+    for (std::size_t i = 0; i < d.odom.size(); ++i) {
+        graph.addKeyframe(d.odom[i]);
+        checker.addKeyframe(toCloud(scanAt(d.world, d.truth[i])));
+    }
+    const std::size_t last = d.odom.size() - 1;
+    const double before = endError(graph.poses()[last], d.truth[last]);
+    const auto far = checker.tryLoop(graph, {last, 40, 1.0, 0.0});
+    EXPECT_FALSE(far.within_radius);
+    const auto turned = checker.tryLoop(graph, {last, 0, 1.0, 0.0 + M_PI / 2});  // the descriptor's yaw is refused first
+    EXPECT_STREQ(turned.rejected, "odom_yaw_inconsistent");
+    const auto got = checker.tryLoop(graph, {last, 0, 1.0, (d.truth[0].inverse() * d.truth[last]).linear().eulerAngles(0, 1, 2)(2)});
+    ASSERT_TRUE(got.result.accepted) << got.result.fitness << " " << got.rejected;
+    EXPECT_LT((got.result.T_match_query.translation() - (d.truth[0].inverse() * d.truth[last]).translation()).norm(), 0.1);
+    EXPECT_LT(endError(graph.poses()[last], d.truth[last]), 0.5 * before);
+    EXPECT_GT(checker.kiss()->largestMb(), 1.0);
+}
+
+TEST(IntraKiss, ChildIsReplacedByMemory)
+{
+    const Drive d;
+    skid_slam::intra::JoinedCloud c;
+    c.points = scanAt(d.world, d.truth[0]);
+    c.n_far = c.points.size();
+    skid_slam::intra::KissProcess kiss(SKID_TEST_KISS_REGISTER, 1.0);  // 1 MB: after every call
+    for (int i = 1; i <= 3; ++i) {
+        const auto r = kiss.align(c, c);
+        ASSERT_TRUE(r.answered);
+        EXPECT_TRUE(r.accepted);
+        EXPECT_LT(r.T_target_source.translation().norm(), 0.02);
+        EXPECT_EQ(kiss.replaced(), i);
+    }
 }
 #endif

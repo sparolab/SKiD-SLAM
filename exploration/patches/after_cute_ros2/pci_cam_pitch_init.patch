@@ -1,0 +1,13 @@
+diff --git a/pci_general/include/pci_general/pci_general.h b/pci_general/include/pci_general/pci_general.h
+--- a/pci_general/include/pci_general/pci_general.h
++++ b/pci_general/include/pci_general/pci_general.h
+@@ -278,7 +278,8 @@
+   trajectory_msgs::msg::MultiDOFJointTrajectoryPoint trajectory_point_msg_;
+   nav_msgs::msg::Path output_path_;
+ 
+-  double current_cam_pitch_;
++  // 0 until a message on cam_pitch says otherwise: no robot here publishes it, and the steps along a path are compared with it.
++  double current_cam_pitch_ = 0.0;
+ 
+   int n_seq_;
+   int wp_curr_;

@@ -1,0 +1,80 @@
+<launch>
+  <!--
+    A part of robot.launch: the robot's own frame: the AEDE pose and scan interface, and the adapter that fixes the local origin and
+    republishes odometry, scans and paths in <robot>/map.
+    robot.launch includes it at the place these lines had there, inside the group of the robot's namespace, with all its arguments
+    (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
+  -->
+  <arg name="robot"/>
+  <arg name="lidar_type"/>
+  <arg name="sensor_offset_x"/>
+  <arg name="sensor_offset_z"/>
+  <arg name="map_frame"/>
+  <arg name="pose_tf_child_frame"/>
+
+  <!-- ================= AEDE pose/scan interface ================= -->
+  <node pkg="loam_interface" type="loamInterface" name="loamInterface" output="screen" required="true">
+    <param name="stateEstimationTopic" type="string" value="/$(arg robot)/fastlio/gravity_aligned/odometry"/>
+    <param name="registeredScanTopic" type="string" value="/$(arg robot)/fastlio/gravity_aligned/cloud_registered"/>
+    <!-- The odometry already publishes ROS axes; the LOAM flip would rotate twice. -->
+    <param name="flipStateEstimation" type="bool" value="false"/>
+    <param name="flipRegisteredScan" type="bool" value="false"/>
+    <param name="sendTF" type="bool" value="false"/>
+    <param name="reverseTF" type="bool" value="false"/>
+    <remap from="/state_estimation" to="/$(arg robot)/state_estimation_local"/>
+    <remap from="/registered_scan" to="/$(arg robot)/registered_scan_local"/>
+    <remap from="/tf" to="/$(arg robot)/internal_tf/loam_interface"/>
+  </node>
+  <!-- Fixes the local origin once the odometry is stable, then republishes
+       odometry, scans and paths in <robot>/map. -->
+  <node pkg="skid_exploration" type="world_offset_adapter" name="world_offset_adapter" output="screen" required="true">
+    <param name="robot_namespace" value="$(arg robot)"/>
+    <param name="input_odom_topic" value="/$(arg robot)/state_estimation_local"/>
+    <param name="output_odom_topic" value="/$(arg robot)/state_estimation"/>
+    <param name="input_cloud_topic" value="/$(arg robot)/registered_scan_local"/>
+    <param name="output_cloud_topic" value="/$(arg robot)/registered_scan"/>
+    <param name="input_path_topic" value="/$(arg robot)/path_internal"/>
+    <param name="output_path_topic" value="/$(arg robot)/path"/>
+    <param name="input_free_paths_topic" value="/$(arg robot)/free_paths_internal"/>
+    <param name="output_free_paths_topic" value="/$(arg robot)/free_paths"/>
+    <param name="pose_reference_mode" value="local_origin"/>
+    <param name="base_frame" value="$(arg pose_tf_child_frame)"/>
+    <param name="global_frame" value="map"/>
+    <param name="global_map_frame" value="map"/>
+    <param name="local_map_frame" value="$(arg map_frame)"/>
+    <param name="global_initial_x" value="0"/>
+    <param name="global_initial_y" value="0"/>
+    <param name="global_initial_z" value="0"/>
+    <param name="global_initial_yaw" value="0"/>
+    <param name="initial_x" value="0"/>
+    <param name="initial_y" value="0"/>
+    <param name="initial_z" value="0"/>
+    <param name="initial_yaw" value="0"/>
+    <param name="expected_odom_frame" value="map"/>
+    <param name="expected_odom_child_frame" value="sensor"/>
+    <param name="expected_cloud_frame" value="map"/>
+    <param name="status_topic" value="/$(arg robot)/pose_reference_status"/>
+    <param name="spawn_ready_param" value="/skid_exploration/spawn_ready"/>
+    <param name="model_states_topic" value="/gazebo/model_states"/>
+    <param name="model_name" value="$(arg robot)"/>
+    <param name="local_origin/required_consecutive_samples" value="10"/>
+    <param name="local_origin/minimum_stable_duration_s" value="0.5"/>
+    <!-- Retain per-sensor startup stability tolerances for the GT pose stream. -->
+    <param name="local_origin/maximum_position_spread_m" value="$(eval 0.05 if arg('lidar_type') == 'os1' else 0.15)"/>
+    <param name="local_origin/maximum_yaw_spread_rad" value="0.03"/>
+    <!-- Wall-clock limit. Several simulations starting together can make the first simulated second take longer
+         than this; SKID_ORIGIN_INIT_TIMEOUT_S raises it for such a start without changing the default. -->
+    <param name="local_origin/initialization_timeout_s" type="double" value="$(optenv SKID_ORIGIN_INIT_TIMEOUT_S 15.0)"/>
+    <param name="local_origin/require_spawn_ready" value="true"/>
+    <!-- GT pose stability sets the origin; no separate velocity gate is enabled. -->
+    <param name="local_origin/use_gazebo_velocity_gate" value="false"/>
+    <param name="local_origin/maximum_linear_speed_mps" value="$(eval 0.05 if arg('lidar_type') == 'os1' else 0.15)"/>
+    <param name="local_origin/maximum_angular_speed_radps" value="0.05"/>
+    <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+    <param name="sensor_offset_y" value="0.0"/>
+    <param name="sensor_offset_z" value="$(arg sensor_offset_z)"/>
+    <param name="sensor_offset_roll" value="0.0"/>
+    <param name="sensor_offset_pitch" value="0.0"/>
+    <param name="sensor_offset_yaw" value="0.0"/>
+  </node>
+</launch>

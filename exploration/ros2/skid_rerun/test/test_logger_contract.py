@@ -18,7 +18,7 @@ from unittest import mock
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROS1_PACKAGE = Path(os.environ.get('SKID_RERUN_ROS1_DIR', str(
-    PACKAGE.parents[1] / 'envs/common/ros1/skid_rerun')))
+    PACKAGE.parents[1] / 'ros1/skid_rerun')))
 try:
     import skid_rerun  # noqa: F401  (installed from the ROS 1 directory)
 except ImportError:
