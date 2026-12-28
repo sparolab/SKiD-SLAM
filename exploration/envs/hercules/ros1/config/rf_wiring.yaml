@@ -1,7 +1,7 @@
 # Radio simulation (skid_rf_sim) for maps/wiring.json: the campus settings with this map's anchor and antennas.
 # Every antenna of a ground robot stands 0.90 m above the ground, as the campus Scout's (reference_antenna_height_m), so that the arrival
 # levels mean the same distances. For the Go2 that is a mast of 0.58 m over the body; it exists only in the radio simulation.
-# Only distance_only is used. The scene_* and worker entries are required by the reader and are not used by that model.
+# Only distance_only exists. The scene_*, material, worker and solver entries are read by nothing; they stay so that the radio node's parameters are the same as before.
 scenario: flat_fixed_anchor
 scene_id: hercules_wiring_v1
 config_id: hercules_wiring_fixed_anchor_three_v1
