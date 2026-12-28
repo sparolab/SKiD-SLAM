@@ -11,6 +11,8 @@
 
 ______________________________________________________________________
 
+> **Not the version to run yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e whose 100 s starts are not done yet; `skid-slam-pp` stays the version to run until this note is removed.
+
 A wheeled, a legged and a flying robot start at unknown poses, find each other, fuse their maps without a central server, and divide the unexplored space among themselves:
 
 - :satellite: **Odometry**: each robot runs its own LiDAR-inertial odometry: [FAST-LIO](https://github.com/hku-mars/FAST_LIO) (Scout), [BIEVR-LIO](https://github.com/ethz-asl/BIEVR-LIO) (ANYmal), [KISS-IMU](https://github.com/sparolab/KISS-IMU) (drone).

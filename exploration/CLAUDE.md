@@ -1,5 +1,7 @@
 # SKiD-SLAM++ exploration: hand-over notes
 
+> **Not the version to run yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e whose 100 s starts are not done yet; `skid-slam-pp` stays the version to run until this note is removed.
+
 For whoever goes on with this part, people and Claude alike. State: 28 December 2026. The map of the whole repository, its conventions and its rules are in [../CLAUDE.md](../CLAUDE.md);
 this file says what was run, what is not repaired yet, and how a run is judged. It repeats no guide; it links them.
 
