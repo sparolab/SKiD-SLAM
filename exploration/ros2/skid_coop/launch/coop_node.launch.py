@@ -3,6 +3,12 @@
 The parameters come from the same SKID_* variables with the same defaults, so a profile (configs/*.env) gives the
 same node in ROS 1 and ROS 2. The teammates' team_known messages always add up, as in ROS 1 (no variable).
 Started only when SKID_COOP_CBBA=on and SKID_GB_COOP=on, as in ROS 1 (start=true overrides).
+
+The values are checked first, as ROS 1's run script (scripts/run_scene.sh) checks them before any launch file runs:
+a switch that is neither on nor off, a word that is not one of a variable's values, a number that is none, or a
+variable set without the one it needs stops the launch with the run script's sentence, and no node starts
+(check_values). A switch the run script does not check (ROS 1 takes any other word as off there, silently) is
+refused here too.
 """
 import os
 
@@ -18,7 +24,91 @@ def _env(name, default):
 
 
 def _on(name):
-    return _env(name, 'off') == 'on'
+    """A switch: on or off (not set: off). Any other word is refused: `true` or `ON` must not be a silent off."""
+    value = _env(name, 'off')
+    if value not in ('on', 'off'):
+        raise RuntimeError('%s must be on or off.' % name)
+    return value == 'on'
+
+
+def _word(name, default, words):
+    value = _env(name, default)
+    if value not in words:
+        raise RuntimeError('%s must be %s.' % (name, ', '.join(words[:-1]) + ' or ' + words[-1]))
+    return value
+
+
+def _number(name, default, what, low=None, above=None):
+    """A decimal number as the run script takes it (digits and one point; a sign only where a level in dBm is meant)."""
+    import re
+    value = _env(name, default)
+    signed = low is None and above is None
+    if not re.fullmatch(r'-?[0-9]+([.][0-9]+)?' if signed else r'[0-9]+([.][0-9]+)?', value) \
+            or (above is not None and not float(value) > above) or (low is not None and float(value) < low):
+        raise RuntimeError('%s must be %s.' % (name, what))
+    return float(value)
+
+
+SWITCHES = ('SKID_COOP_CBBA', 'SKID_COOP_KEEP', 'SKID_COOP_NO_EXHAUSTED_PIN', 'SKID_COOP_WAY_PROGRESS',
+            'SKID_STEER_CONTINUE_DEADLINE', 'SKID_COOP_CONTINUE_REKEY', 'SKID_COOP_GAIN_ENVELOPE',
+            'SKID_COOP_UNREACHABLE_GIVEBACK', 'SKID_COOP_CONSUMED_CONFIRM', 'SKID_COOP_AIR_BAND',
+            'SKID_COOP_AGREED_REGION', 'SKID_COOP_IDLE_ROUND', 'SKID_INTRA_NATURAL',
+            'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM', 'SKID_MEET_APPROACH', 'SKID_COOP_NO_MOTION_GIVEBACK',
+            'SKID_AERIAL_ESCAPE_BY_TIME', 'SKID_COOP_IGNORE_EMPTY_OK', 'SKID_COOP_LOG_DROPPED', 'SKID_ROUTE_RECHECK',
+            'SKID_MEET_MATE_REGISTER', 'SKID_COOP_REGION_FENCE', 'SKID_COOP_ASK_MISSING')
+NEED_MEET = ('SKID_COOP_IDLE_GAP', 'SKID_MEET_WAYS_ONLY', 'SKID_MEET_TIMEBOX', 'SKID_MEET_REFILL', 'SKID_MEET_WINDOW',
+             'SKID_MEET_NEAR', 'SKID_MEET_COPRESENCE', 'SKID_COOP_RELEASE_ON_ARRIVAL', 'SKID_COOP_KEEP_TARGET',
+             'SKID_COOP_FREE_LOCAL')
+NEED_RELEASE = ('SKID_COOP_GIVEBACK_ZONE', 'SKID_COOP_MEETING_JOIN', 'SKID_COOP_TARGET_SPACING', 'SKID_COOP_HEARD_ONLY',
+                'SKID_COOP_CONSUMED_SEEN')
+
+
+def check_values():
+    """What scripts/run_scene.sh refuses before a ROS 1 run, for the variables this launch file reads; the same
+    sentences. Raises RuntimeError; returns nothing."""
+    def needs(ok, sentence):
+        if not ok:
+            raise RuntimeError(sentence)
+
+    for name in SWITCHES + NEED_MEET + NEED_RELEASE:
+        _on(name)
+    _word('SKID_GB_COOP', 'off', ('off', 'on', 'release'))
+    meet = _word('SKID_MEET', 'off', ('off', 'periodic', 'opportunistic'))
+    at = _word('SKID_MEET_MATE_REGISTER_AT', 'closest', ('closest', 'distance', 'rssi'))
+    proximity = _number('SKID_MEET_MATE_PROXIMITY_M', '0', 'a number of metres (0 = off)', low=0.0)
+    _number('SKID_MEET_MATE_REGISTER_TIMEOUT_S', '60', 'a number of seconds', low=0.0)
+    _number('SKID_MEET_MATE_REGISTER_M', '5', 'a number of metres above 0', above=0.0)
+    _number('SKID_MEET_MATE_REGISTER_DBM', '-40', 'a level in dBm (e.g. -40)')
+    _number('SKID_MEET_MATE_REGISTER_MAX_WAIT_S', '120', 'a number of seconds above 0', above=0.0)
+    _number('SKID_COOP_UNREACHABLE_MARGIN_M', '0.45', 'a number >= 0 (metres)', low=0.0)
+    # not checked by the run script (a word there ends the ROS 1 launch file's own conversion): numbers here too
+    _number('SKID_MEET_MAX_GAP_S', '360', 'a number of seconds', low=0.0)
+    _number('SKID_COOP_AUCTION_MIN_GAP_S', '0', 'a number of seconds', low=0.0)
+    _number('SKID_COOP_FREE_EXPLORE_S', '0', 'a number of seconds', low=0.0)
+    _number('SKID_DRONE_MAX_AGL', '5.0', 'a number of metres', low=0.0)
+
+    cbba = _on('SKID_COOP_CBBA')
+    needs(not _on('SKID_COOP_REGION_FENCE') or _env('SKID_SCENE_FENCE', 'off') == 'on',
+          'SKID_COOP_REGION_FENCE=on needs SKID_SCENE_FENCE=on (the same area).')
+    needs(not _on('SKID_COOP_IDLE_ROUND') or cbba, 'SKID_COOP_IDLE_ROUND=on needs SKID_COOP_CBBA=on.')
+    needs(meet != 'periodic' or (cbba and _env('SKID_GB_COOP', 'off') == 'on'),
+          'SKID_MEET=periodic needs SKID_COOP_CBBA=on and SKID_GB_COOP=on.')
+    needs(not _on('SKID_COOP_FIRST_AUCTION_WHOLE_TEAM') or cbba,
+          'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on needs SKID_COOP_CBBA=on.')
+    for name in NEED_MEET:
+        needs(not _on(name) or meet == 'periodic', '%s=on needs SKID_MEET=periodic.' % name)
+    for name in NEED_RELEASE:
+        needs(not _on(name) or _on('SKID_COOP_RELEASE_ON_ARRIVAL'), '%s=on needs SKID_COOP_RELEASE_ON_ARRIVAL=on.' % name)
+    register = _on('SKID_MEET_MATE_REGISTER')
+    needs(not register or proximity > 0, 'SKID_MEET_MATE_REGISTER=on needs SKID_MEET_MATE_PROXIMITY_M > 0 '
+          '(it is the proximity meeting that registers).')
+    needs(not _on('SKID_MEET_APPROACH') or (meet == 'periodic' and register and at != 'closest'),
+          'SKID_MEET_APPROACH=on needs SKID_MEET=periodic, SKID_MEET_MATE_REGISTER=on and '
+          'SKID_MEET_MATE_REGISTER_AT=distance or rssi.')
+    needs(at == 'closest' or register,
+          'SKID_MEET_MATE_REGISTER_AT=%s needs SKID_MEET_MATE_REGISTER=on (it is that meeting\'s request).' % at)
+    needs(not _on('SKID_AERIAL_ESCAPE_BY_TIME') or _env('SKID_AERIAL_RIM_ESCAPE', 'off') == 'on',
+          'SKID_AERIAL_ESCAPE_BY_TIME=on needs SKID_AERIAL_RIM_ESCAPE=on.')
 
 
 def coop_params(robot, index, mates, platform, log_dir, config_dir):
@@ -124,6 +214,10 @@ def terrain_remap(robot):
 
 def _node(context):
     lc = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
+    try:
+        check_values()  # before anything is started, also when this robot's coop_node is not: as the run script
+    except RuntimeError as error:
+        raise RuntimeError('coop_node.launch.py: %s' % error)
     start = lc('start')
     if start == 'auto':
         if not (_on('SKID_COOP_CBBA') and _env('SKID_GB_COOP', 'off') == 'on'):

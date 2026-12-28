@@ -18,6 +18,12 @@ Not ported yet: the terrain and elevation-map nodes, the planner's launch files 
 the simulators and the ground-truth odometry, the battery model (`skid_energy_model`), the rest of `skid_hardware`, and flight control.
 KISS-ICP is left out.
 
+With no run script, the launch files of `skid_coop` and `skid_link_relay` check the `SKID_*` values themselves and
+refuse what ROS 1's `run_scene.sh` refuses, with its sentences ([skid_coop](skid_coop/README.md)); `shared_solid`
+of `skid_keyframe`'s `adapter.launch.py` takes `true`, `1`, `false`, `0` as roslaunch does and refuses another word.
+Not checked in this way: `relevel` of `skid_exploration`'s `lio_backend.launch.py` (a word other than `on` is off),
+and what the run script checks for nodes that have no ROS 2 launch file yet.
+
 ## Build environment
 
 [`exploration/docker/Dockerfile.jazzy`](../docker/Dockerfile.jazzy) holds the dependencies only (from `ros:jazzy-ros-base`,

@@ -1,7 +1,8 @@
 # shared_solid and descriptor_voxel_m (SKID_MATCHER=solid), as in the ROS 1 adapter.launch and adapter.
 #
-# robot2: launch/adapter.launch.py with lidar_type:=avia and shared_solid:=true. It must start with solid::Config's
-#         geometry (32 bins, -24.8..2 deg, 3..80 m) and not the Avia's, and with descriptor_voxel_m 0.5.
+# robot2: launch/adapter.launch.py with lidar_type:=avia and shared_solid:=1 (roslaunch takes 1 as true; true itself
+#         is in the value test below). It must start with solid::Config's geometry (32 bins, -24.8..2 deg, 3..80 m)
+#         and not the Avia's, and with descriptor_voxel_m 0.5.
 # robot3: the adapter with the same geometry given as parameters, one scan per keyframe, descriptor_voxel_m 0.5.
 # robot4: as robot3 with descriptor_voxel_m 0 (the default).
 # robot5: descriptor_voxel_m -1: the node must refuse to start.
@@ -53,7 +54,7 @@ def generate_test_description():
         PythonLaunchDescriptionSource(
             os.path.join(get_package_share_directory('skid_keyframe'), 'launch', 'adapter.launch.py')),
         launch_arguments={'robot': 'robot2', 'descriptor': 'solid', 'lidar_type': 'avia',
-                          'shared_solid': 'true'}.items())
+                          'shared_solid': '1'}.items())
     refused = adapter('robot5', {'descriptor_voxel_m': -1.0})
     return launch.LaunchDescription([
         launched, adapter('robot3', {'descriptor_voxel_m': VOXEL}), adapter('robot4', {}), refused,
@@ -178,6 +179,24 @@ class TestSharedSolid(unittest.TestCase):
         # only the descriptor is of the thinned scan: the keyframe keeps every point
         self.assertEqual(with_voxel.point_count, len(full))
         self.assertEqual(plain_thin.point_count, len(thin))
+
+
+class TestSharedSolidValues(unittest.TestCase):
+    """shared_solid as roslaunch reads if="$(arg shared_solid)": true, 1, false, 0 in any case; no other word."""
+
+    def test_values(self):
+        import importlib.util
+        path = os.path.join(get_package_share_directory('skid_keyframe'), 'launch', 'adapter.launch.py')
+        spec = importlib.util.spec_from_file_location('adapter_launch', path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for value in ('true', 'True', 'TRUE', '1', ' 1 '):
+            self.assertIs(mod.launch_bool('shared_solid', value), True, value)
+        for value in ('false', 'False', '0'):
+            self.assertIs(mod.launch_bool('shared_solid', value), False, value)
+        for value in ('on', 'yes', '2', '', 'solid'):
+            with self.assertRaisesRegex(RuntimeError, 'shared_solid must be true, false, 1 or 0'):
+                mod.launch_bool('shared_solid', value)
 
 
 @launch_testing.post_shutdown_test()

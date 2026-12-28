@@ -24,6 +24,17 @@ def _auto(value):
     return value
 
 
+def launch_bool(name, value):
+    """roslaunch's if="$(arg ...)": true and 1 are true, false and 0 are false (any case); anything else is refused,
+    as roslaunch refuses it. Not _auto(): there 1 is the number 1, which is not `True`."""
+    low = value.strip().lower()
+    if low in ('true', '1'):
+        return True
+    if low in ('false', '0'):
+        return False
+    raise RuntimeError('adapter.launch.py: %s must be true, false, 1 or 0, not %r' % (name, value))
+
+
 def _adapter(context):
     arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
     robot = arg('robot')
@@ -72,7 +83,7 @@ def _adapter(context):
     extra['fov_down'] = -vfov if os1 else (-38.6 if lidar_type == 'avia' else (-52.164 if aerial_mode else -55.22))
     # shared_solid (SKID_MATCHER=solid): solid::Config's own geometry on every robot, and SOLiD of the scan thinned to
     # one point per 0.5 m voxel
-    if _auto(arg('shared_solid')) is True:
+    if launch_bool('shared_solid', arg('shared_solid')):
         extra.update({'num_height': 32, 'fov_up': 2.0, 'fov_down': -24.8, 'min_range': 3.0, 'max_range': 80.0,
                       'voxel_size': 0.4, 'descriptor_voxel_m': 0.5})
     params.append(extra)
@@ -112,8 +123,9 @@ def generate_launch_description():
         # Ground plane InLiER encodes against (skid_keyframe/inlier_ground.hpp): ransac (no parameter set) | level |
         # attitude | guarded | measured. All but ransac take the sensor's height above the ground from the
         # platform's navigation configuration (terrainAnalysisExt/terrainUnderVehicle, package skid_hardware).
-        # true (SKID_MATCHER=solid): solid::Config's own geometry on every robot, so that the descriptors of different
-        # LiDARs are made alike; false (default): the robot's LiDAR sets FOV and bins.
+        # true or 1 (SKID_MATCHER=solid): solid::Config's own geometry on every robot, so that the descriptors of
+        # different LiDARs are made alike; false or 0 (default): the robot's LiDAR sets FOV and bins. Another word
+        # is refused, as by roslaunch.
         DeclareLaunchArgument('shared_solid', default_value='false'),
         DeclareLaunchArgument('platform', default_value='scout'),
         DeclareLaunchArgument('inlier_ground_plane', default_value='ransac'),

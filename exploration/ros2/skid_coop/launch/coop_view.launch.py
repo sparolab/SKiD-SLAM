@@ -3,6 +3,7 @@
 ask_missing is set from SKID_COOP_ASK_MISSING as in ROS 1 (on: the parameter is true; off or not set: no parameter,
 the node's default false). With the variable on, coop_node.launch.py sends coop_node's terrain to coop/terrain_out,
 which only a coop_view with ask_missing reads: start both through their launch files, with the same environment.
+A value of the variable other than on or off is refused, as ROS 1's run script refuses it.
 """
 import os
 
@@ -14,7 +15,10 @@ from launch_ros.actions import Node
 
 def view_params(robot, mates, mode, period_s, log_dir):
     p = {'robot': robot, 'mates': mates, 'mode': mode, 'period_s': float(period_s), 'log_dir': log_dir}
-    if os.environ.get('SKID_COOP_ASK_MISSING', 'off') == 'on':
+    value = os.environ.get('SKID_COOP_ASK_MISSING', 'off')
+    if value not in ('on', 'off'):
+        raise RuntimeError('coop_view.launch.py: SKID_COOP_ASK_MISSING must be on or off.')
+    if value == 'on':
         p['ask_missing'] = True
     return p
 

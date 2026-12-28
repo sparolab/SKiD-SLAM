@@ -36,6 +36,7 @@ LOG_DIR = tempfile.mkdtemp(prefix='skid_coop_options_')
 REPO_EXPLORATION = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 CONFIG = os.path.join(REPO_EXPLORATION, 'ros1', 'skid_hardware', 'config', 'coop')
 SCENE_FENCE = os.path.join(REPO_EXPLORATION, 'envs', 'gazebo', 'ros1', 'config', 'scene_fence.yaml')
+CONFIGS = os.path.join(REPO_EXPLORATION, 'configs')
 # four points with no symmetry: a wrong sign, a swapped x and y or a wrong rotation gives other numbers
 SQUARE = [-50.0, -40.0, 60.0, -30.0, 70.0, 80.0, -20.0, 90.0]
 REFUSAL = 'fence_area needs at least three points and the start pose'
@@ -266,6 +267,97 @@ class LaunchSetsTheOptions(unittest.TestCase):
             others = [n for n in self.VARIABLES.values() if n != name and n in p]
             self.assertEqual(others, [], variable)
             os.environ.pop(variable)
+
+    def test_values(self):
+        """check_values: what scripts/run_scene.sh refuses before a ROS 1 run, with its sentences."""
+        whole = dict(os.environ)
+        try:
+            for k in [k for k in os.environ if k.startswith('SKID_')]:
+                del os.environ[k]
+            self.mod.check_values()  # nothing set: every default passes
+            switches = self.mod.SWITCHES + self.mod.NEED_MEET + self.mod.NEED_RELEASE
+            self.assertEqual(len(set(switches)), len(switches))
+            for name in switches:
+                for value in ('true', 'ON', '1', 'yes', ''):
+                    os.environ[name] = value
+                    with self.assertRaisesRegex(RuntimeError, '^%s must be on or off[.]$' % name, msg=value):
+                        self.mod.check_values()
+                os.environ[name] = 'off'
+                self.mod.check_values()
+                del os.environ[name]
+            # every switch the launch file reads is in the lists (a new _on() must not escape the check)
+            import re
+            with open(self.mod.__file__) as f:
+                text = f.read()
+            # _on('NAME') and the (variable, parameter) pairs of the "set only when on" table
+            read = set(re.findall(r"_on\('(SKID_[A-Z0-9_]+)'\)", text)) | set(
+                re.findall(r"(?<!_env)\('(SKID_[A-Z0-9_]+)', '[a-z_]+'\)", text))
+            self.assertGreater(len(read), 30)
+            self.assertEqual(sorted(read - set(switches)), [])
+
+            def refused(env, sentence):
+                for k in [k for k in os.environ if k.startswith('SKID_')]:
+                    del os.environ[k]
+                os.environ.update(env)
+                with self.assertRaises(RuntimeError, msg=env) as caught:
+                    self.mod.check_values()
+                self.assertEqual(str(caught.exception), sentence)
+
+            def passes(env):
+                for k in [k for k in os.environ if k.startswith('SKID_')]:
+                    del os.environ[k]
+                os.environ.update(env)
+                self.mod.check_values()
+
+            flow = {'SKID_COOP_CBBA': 'on', 'SKID_GB_COOP': 'on', 'SKID_MEET': 'periodic'}
+            refused({'SKID_GB_COOP': 'true'}, 'SKID_GB_COOP must be off, on or release.')
+            refused({'SKID_MEET': 'on'}, 'SKID_MEET must be off, periodic or opportunistic.')
+            refused({'SKID_MEET_MATE_REGISTER_AT': 'near'}, 'SKID_MEET_MATE_REGISTER_AT must be closest, distance or rssi.')
+            refused({'SKID_MEET_MATE_PROXIMITY_M': '-1'}, 'SKID_MEET_MATE_PROXIMITY_M must be a number of metres (0 = off).')
+            refused({'SKID_MEET_MATE_REGISTER_M': '0'}, 'SKID_MEET_MATE_REGISTER_M must be a number of metres above 0.')
+            refused({'SKID_MEET_MATE_REGISTER_DBM': 'low'}, 'SKID_MEET_MATE_REGISTER_DBM must be a level in dBm (e.g. -40).')
+            refused({'SKID_COOP_UNREACHABLE_MARGIN_M': 'x'}, 'SKID_COOP_UNREACHABLE_MARGIN_M must be a number >= 0 (metres).')
+            refused({'SKID_COOP_REGION_FENCE': 'on'}, 'SKID_COOP_REGION_FENCE=on needs SKID_SCENE_FENCE=on (the same area).')
+            passes({'SKID_COOP_REGION_FENCE': 'on', 'SKID_SCENE_FENCE': 'on'})
+            refused({'SKID_COOP_IDLE_ROUND': 'on'}, 'SKID_COOP_IDLE_ROUND=on needs SKID_COOP_CBBA=on.')
+            refused({'SKID_MEET': 'periodic', 'SKID_COOP_CBBA': 'on'}, 'SKID_MEET=periodic needs SKID_COOP_CBBA=on and SKID_GB_COOP=on.')
+            passes(flow)
+            refused({'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM': 'on'}, 'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on needs SKID_COOP_CBBA=on.')
+            for name in self.mod.NEED_MEET:
+                refused({name: 'on'}, '%s=on needs SKID_MEET=periodic.' % name)
+                passes(dict(flow, **{name: 'on'}))
+            for name in self.mod.NEED_RELEASE:
+                refused({name: 'on'}, '%s=on needs SKID_COOP_RELEASE_ON_ARRIVAL=on.' % name)
+                passes(dict(flow, SKID_COOP_RELEASE_ON_ARRIVAL='on', **{name: 'on'}))
+            refused({'SKID_MEET_MATE_REGISTER': 'on'},
+                    'SKID_MEET_MATE_REGISTER=on needs SKID_MEET_MATE_PROXIMITY_M > 0 (it is the proximity meeting that registers).')
+            register = dict(flow, SKID_MEET_MATE_REGISTER='on', SKID_MEET_MATE_PROXIMITY_M='30')
+            passes(register)
+            refused(dict(register, SKID_MEET_APPROACH='on'),
+                    'SKID_MEET_APPROACH=on needs SKID_MEET=periodic, SKID_MEET_MATE_REGISTER=on and '
+                    'SKID_MEET_MATE_REGISTER_AT=distance or rssi.')
+            passes(dict(register, SKID_MEET_APPROACH='on', SKID_MEET_MATE_REGISTER_AT='rssi'))
+            refused({'SKID_MEET_MATE_REGISTER_AT': 'rssi'},
+                    "SKID_MEET_MATE_REGISTER_AT=rssi needs SKID_MEET_MATE_REGISTER=on (it is that meeting's request).")
+            refused({'SKID_AERIAL_ESCAPE_BY_TIME': 'on'}, 'SKID_AERIAL_ESCAPE_BY_TIME=on needs SKID_AERIAL_RIM_ESCAPE=on.')
+            passes({'SKID_AERIAL_ESCAPE_BY_TIME': 'on', 'SKID_AERIAL_RIM_ESCAPE': 'on'})
+
+            # every profile of the repository passes: the checks refuse no value a run is started with
+            import glob
+            profiles = sorted(glob.glob(os.path.join(CONFIGS, '*.env')))
+            self.assertGreaterEqual(len(profiles), 5)
+            for path in profiles:
+                env = {}
+                with open(path) as f:
+                    for line in f:
+                        m = re.match(r'^(?:export\s+)?(SKID_[A-Z0-9_]+)\s*\??=\s*([^#\s]*)', line)
+                        if m:
+                            env[m.group(1)] = m.group(2).strip('"\'')
+                self.assertTrue(env, path)
+                passes(env)
+        finally:
+            os.environ.clear()
+            os.environ.update(whole)
 
     def fence_files(self):
         # a point with a height: x and y are taken, as the ROS 1 node takes area[i][0] and area[i][1]

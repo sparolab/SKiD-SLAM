@@ -80,7 +80,9 @@ class RegionFenceThroughTheLaunchFile(unittest.TestCase):
 
     def launch(self, robot, log_dir, extra_env, *arguments):
         env = {k: v for k, v in os.environ.items() if not k.startswith('SKID_R1_')}
-        env.update(SKID_COOP_REGION_FENCE='on', **extra_env)
+        # the scene's fence is on too, as ROS 1's run script asks with the region fence (and campus.env has it)
+        env.update(SKID_COOP_REGION_FENCE='on', SKID_SCENE_FENCE='on')
+        env.update(extra_env)
         return subprocess.Popen(['ros2', 'launch', 'skid_coop', 'coop_node.launch.py', 'robot:=' + robot, 'index:=1',
                                  'start:=true', 'log_dir:=' + log_dir] + list(arguments), env=env, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
@@ -99,6 +101,27 @@ class RegionFenceThroughTheLaunchFile(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0, out)
         self.assertIn('start pose', out)
         self.assertEqual(os.listdir(log_dir), [], 'a node was started')
+
+    def test_refused_values(self):
+        # a value ROS 1's run script refuses must not start a node: above all not a node without the fence
+        spawn = 'fence_spawn:=-150 -100 0.3'
+        for env, sentence in (
+                ({'SKID_COOP_REGION_FENCE': 'true'}, 'SKID_COOP_REGION_FENCE must be on or off.'),
+                ({'SKID_COOP_REGION_FENCE': 'ON'}, 'SKID_COOP_REGION_FENCE must be on or off.'),
+                ({'SKID_SCENE_FENCE': 'off'}, 'SKID_COOP_REGION_FENCE=on needs SKID_SCENE_FENCE=on'),
+                ({'SKID_COOP_KEEP': '1'}, 'SKID_COOP_KEEP must be on or off.'),
+                ({'SKID_MEET': 'on'}, 'SKID_MEET must be off, periodic or opportunistic.')):
+            log_dir = tempfile.mkdtemp(prefix='skid_coop_refused_')
+            p = self.launch('robot6', log_dir, env, 'fence_file:=' + self.FENCE, spawn)
+            try:
+                out, _ = p.communicate(timeout=60)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                out, _ = p.communicate()
+                self.fail('%s: the launch went on:\n%s' % (env, out))
+            self.assertNotEqual(p.returncode, 0, out)
+            self.assertIn(sentence, out)
+            self.assertEqual(os.listdir(log_dir), [], '%s: a node was started' % env)
 
     def test_fence_reaches_the_node(self):
         import yaml

@@ -18,6 +18,16 @@ ros2 launch skid_coop coop_node.launch.py robot:=robot1 index:=1 mates:=robot2,r
 variables with the same defaults, so one profile gives the same node in ROS 1 and ROS 2. It starts the node only
 when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=true`.
 
+The values are checked before anything starts, as ROS 1's run script (`scripts/run_scene.sh`) checks them before a
+run, and with its sentences: a switch that is neither `on` nor `off` (`true`, `ON`, `1`), a word that is not one of
+the values of `SKID_GB_COOP`, `SKID_MEET` or `SKID_MEET_MATE_REGISTER_AT`, a number that is none, or a variable set
+without the one it needs (`SKID_COOP_REGION_FENCE=on` needs `SKID_SCENE_FENCE=on`; the meeting rules need
+`SKID_MEET=periodic`; ...) ends the launch and starts no node. The run script leaves a few switches unchecked
+(`SKID_COOP_CBBA`, `SKID_COOP_KEEP`, `SKID_COOP_NO_EXHAUSTED_PIN`, `SKID_COOP_WAY_PROGRESS`,
+`SKID_COOP_AGREED_REGION`: ROS 1 takes another word as off there); here they are refused like the others.
+Every profile in `configs/` passes (`test_coop_options_launch.py`). `coop_view.launch.py` and the relay's launch
+file refuse a `SKID_COOP_ASK_MISSING` that is neither `on` nor `off` in the same way.
+
 ```bash
 ros2 launch skid_coop coop_view.launch.py robot:=robot1 mates:=robot2,robot3 log_dir:=/tmp/run
 ```
