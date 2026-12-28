@@ -11,7 +11,7 @@ import xmlrpc.client
 
 
 def main():
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     out = Path(tempfile.mkdtemp(prefix='skid_waypoint_handoff_'))
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))

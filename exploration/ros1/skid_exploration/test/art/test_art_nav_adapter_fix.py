@@ -1,7 +1,7 @@
 """SKID_ANYMAL_NAV_FIX in art_nav_adapter.py (F2: the turn for the previous goal is kept over a goal change). Needs
 rospy and nav_msgs to import the adapter; no ROS master.
 
-    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_art_nav_adapter_fix.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/art/test_art_nav_adapter_fix.py
 """
 import math
 import sys

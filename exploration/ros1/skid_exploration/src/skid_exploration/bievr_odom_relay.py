@@ -30,7 +30,7 @@ Otherwise, nothing is published and the process exits with code 3; as a required
                                         first one (BIEVR-LIO did not initialise: not running, no IMU, clouds refused).
 The check waits until the IMU stream has reached t0 (the streams arrive on separate connections).
 After the start, EVENT bievr_pose_gap (WARN, throttled) reports gated scans that got no pose for pose_gap_scans scans.
-The ROS-free part (BievrRelay, timed_cloud) is unit-tested in test/test_bievr_odom_relay.py.
+The ROS-free part (BievrRelay, timed_cloud) is unit-tested in test/odometry/test_bievr_odom_relay.py.
 """
 from collections import deque
 

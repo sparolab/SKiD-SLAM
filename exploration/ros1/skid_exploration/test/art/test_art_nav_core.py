@@ -1,6 +1,6 @@
 """Logic of the ART navigation adapter (src/skid_exploration/art_nav_core.py); no ROS needed.
 
-    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_art_nav_core.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/art/test_art_nav_core.py
 """
 import json
 import math
@@ -992,7 +992,7 @@ def test_valid_goal_target():
 
 
 def replay_4etueu_goal16(goal_side_timer):
-    """A recorded run, robot2, goal 16 (test/data/4eTueu_robot2_goal16.jsonl, from robot2_art_nav.jsonl): ART's answers
+    """A recorded run, robot2, goal 16 (test/art/data/4eTueu_robot2_goal16.jsonl, from robot2_art_nav.jsonl): ART's answers
     replayed at their times (request at sim_s - call_s), the robot where the plans started (interpolated), the goal
     sent every 0.1 s. Returns (first UNREACHABLE time, the navigator)."""
     path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', '4eTueu_robot2_goal16.jsonl')

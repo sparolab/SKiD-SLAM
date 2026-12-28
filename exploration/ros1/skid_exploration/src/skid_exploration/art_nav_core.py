@@ -1,6 +1,6 @@
 """Logic of the ART navigation adapter (art_nav_adapter.py), without ROS.
 
-Three parts, each tested in test/test_art_nav_core.py:
+Three parts, each tested in test/art/test_art_nav_core.py:
 
   grid maps    conversion of a grid_map layer, hole filling and the fill under the robot
   geometry     goal clipping to the map window, targets short of the goal, ART path -> follower path

@@ -8,7 +8,7 @@ roslaunch = pytest.importorskip('roslaunch')
 import roslaunch.config  # noqa: E402
 import roslaunch.xmlloader  # noqa: E402
 
-LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'launch', 'include', 'art_nav.launch')
+LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'launch', 'include', 'art_nav.launch')
 
 
 def fit(monkeypatch, robot, platform, env):

@@ -13,9 +13,9 @@ from roslaunch.substitution_args import resolve_args
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
-ROS1 = os.path.join(HERE, '..', '..')
+ROS1 = os.path.join(HERE, '..', '..', '..')
 NAVIGATION = os.path.join(ROS1, 'aerial', 'skid_aerial_navigation', 'launch', 'navigation.launch')
-BRIDGE = os.path.join(HERE, '..', 'launch', 'include', 'gbplanner_aerial.launch')
+BRIDGE = os.path.join(HERE, '..', '..', 'launch', 'include', 'gbplanner_aerial.launch')
 SCRIPTS = os.path.join(ROS1, '..', 'scripts')
 SWITCHES = [(NAVIGATION, 'below_band_climb_enabled', 'SKID_AERIAL_BELOW_BAND_CLIMB'),
             (NAVIGATION, 'inflight_height_check_enabled', 'SKID_AERIAL_INFLIGHT_HEIGHT'),

@@ -2,7 +2,7 @@
 averaged height map (run Rws4K9, 662 s) and is taken from the scans themselves. The adapter tests need rospy, nav_msgs and
 sensor_msgs to import the adapter; no ROS master.
 
-    python3 -m pytest -p no:cacheprovider ros1/skid_exploration/test/test_art_live_obstacles.py
+    python3 -m pytest -p no:cacheprovider ros1/skid_exploration/test/art/test_art_live_obstacles.py
 """
 import sys
 import threading

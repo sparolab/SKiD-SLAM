@@ -4,7 +4,7 @@ the re-level (relevel_tau_s > 0, SKID_R2_RELEVEL=on; class Relevel): a constant 
 pure yaw untouched, walking-like acceleration, the start. ROS-free part only (OdomAdapter);
 the node itself: lio_odom_adapter.test, lio_odom_adapter_relevel.test.
 
-    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_lio_odom_adapter.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/odometry/test_lio_odom_adapter.py
 """
 import sys
 

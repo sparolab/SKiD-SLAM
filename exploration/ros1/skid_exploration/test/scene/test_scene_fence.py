@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PKG = os.path.join(HERE, '..')
+PKG = os.path.join(HERE, '..', '..')
 ENVS = os.path.join(PKG, '..', '..', 'envs')
 import scene_fence  # noqa: E402
 
@@ -132,7 +132,7 @@ def test_nothing_else_uses_the_fence():
     """Simulator knowledge stays with the planners: no other package names the fence or its option. The one exception, the
     region agreement (coop_node), has a switch of its own: test_region_fence_only_with_its_own_switch."""
     allowed = {os.path.normpath(os.path.join(PKG, p)) for p in (
-        'scripts/scene_fence.py', 'test/test_scene_fence.py', 'test/test_fleet_four.py', 'launch/include/gbplanner.launch',
+        'scripts/scene_fence.py', 'test/scene/test_scene_fence.py', 'test/scene/test_fleet_four.py', 'launch/include/gbplanner.launch',
         'launch/include/gbplanner_aerial.launch', 'CMakeLists.txt')}
     allowed |= {os.path.normpath(os.path.join(SCENE, p)) for p in ('launch/campus_three.launch', 'config/scene_fence.yaml', 'CMakeLists.txt')}
     allowed |= {os.path.normpath(os.path.join(ENVS, 'hercules', 'ros1', p)) for p in ('launch/hercules_three.launch', 'config/fence_city.yaml')}

@@ -22,7 +22,7 @@ class). Output frames, stamps and the gravity topic are the same; camera_init th
 published vector, for the whole run. The rotation is corrected by a tilt-only rotation D(t) and the position is
 re-integrated from the backend's increments rotated by D(t), so an increment seen from the body is unchanged.
 No Gazebo state is read: start pose, gravity and time all come from the robot's own sensors.
-The ROS-free part (OdomAdapter) is unit-tested in test/test_lio_odom_adapter.py.
+The ROS-free part (OdomAdapter) is unit-tested in test/odometry/test_lio_odom_adapter.py.
 """
 import json
 from collections import deque

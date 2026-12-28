@@ -3,7 +3,7 @@ replaces FAST-LIO, reads the gated IMU and the relay's timed cloud, the relay gi
 backend gives, and the other values get nothing of it. Loaded with roslaunch's XML loader (nothing is started); the
 node does not have to be built for this (the package bievr_lio_ros1 is on the path also when its build is skipped).
 
-    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_robot_launch_bievr.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/launch/test_robot_launch_bievr.py
 """
 import importlib.util
 import os

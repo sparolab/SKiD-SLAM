@@ -2,7 +2,7 @@
 (SKID_DRONE_FLIGHT, SKID_TARE_AERIAL_FOLLOW, SKID_TARE_AERIAL_SNAPSHOT_EXPIRED), resolved with roslaunch's own
 substitution code.
 
-    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_robot_launch_flight_mode.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/launch/test_robot_launch_flight_mode.py
 """
 import os
 import sys
@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from roslaunch.substitution_args import resolve_args
 
 sys.dont_write_bytecode = True
-LAUNCH = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'launch', 'include', 'robot.launch')
+LAUNCH = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'launch', 'include', 'robot.launch')
 ROOT = ET.parse(LAUNCH).getroot()
 
 

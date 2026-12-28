@@ -1,6 +1,6 @@
 """The fleet of four robots (SKID_FLEET=heterogeneous_four) and the unchanged three-robot fleets, without ROS.
 
-    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_fleet_four.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/scene/test_fleet_four.py
 """
 import importlib.util
 import os
@@ -12,9 +12,9 @@ import yaml
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
-ROS1 = os.path.join(HERE, '..', '..')
+ROS1 = os.path.join(HERE, '..', '..', '..')
 EXPLORATION = os.path.realpath(os.path.join(ROS1, '..'))
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, '..'))   # launch_eval.py
 sys.path.insert(0, os.path.join(ROS1, 'skid_coop', 'src'))
 sys.path.insert(0, os.path.join(ROS1, 'skid_rf_sim', 'python'))
 sys.path.insert(0, os.path.join(ROS1, 'skid_rerun', 'python'))
@@ -22,12 +22,12 @@ import launch_eval as L  # noqa: E402
 from skid_coop import teammate_crop as crop  # noqa: E402
 from skid_rerun import colors  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location('load_scene_profile', os.path.join(HERE, '..', 'scripts', 'load_scene_profile.py'))
+_spec = importlib.util.spec_from_file_location('load_scene_profile', os.path.join(HERE, '..', '..', 'scripts', 'load_scene_profile.py'))
 P = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(P)
 
 CAMPUS = os.path.join(EXPLORATION, 'envs', 'gazebo', 'ros1', 'launch', 'campus_three.launch')
-INCLUDE = os.path.join(HERE, '..', 'launch', 'include')
+INCLUDE = os.path.join(HERE, '..', '..', 'launch', 'include')
 TEAM = ['robot1', 'robot2', 'robot3', 'robot4']
 # what configs/skidpp.env gives a run
 BASE = {'SKID_R1_PLANNER': 'cute', 'SKID_R2_PLANNER': 'gbplanner', 'SKID_R2_NAV': 'art', 'SKID_R3_PLANNER': 'gbplanner',

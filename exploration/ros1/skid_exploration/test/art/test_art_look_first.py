@@ -2,7 +2,7 @@
 world of walls and a scan as the Livox Avia gives it (70.4 x 77.2 deg, forward, nothing nearer than 0.3 m) stand for the
 simulator; a robot that turns and walks as the path follower does stands for the drive. No ROS master.
 
-    python3 -m pytest -p no:cacheprovider ros1/skid_exploration/test/test_art_look_first.py
+    python3 -m pytest -p no:cacheprovider ros1/skid_exploration/test/art/test_art_look_first.py
 """
 import math
 import sys

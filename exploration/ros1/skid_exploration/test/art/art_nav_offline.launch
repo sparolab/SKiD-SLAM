@@ -1,5 +1,5 @@
 <launch>
-  <!-- Offline test of the ART navigation layer (test/art_nav_offline.sh): art_nav.launch as robot.launch includes
+  <!-- Offline test of the ART navigation layer (test/art/art_nav_offline.sh): art_nav.launch as robot.launch includes
        it, with planner:=cute so that the adapter reads the height map the test publishes on
        /robot1/gbplanner/height_map and no height_mapping_node starts. plan_time and cleanup override
        config/art/art_planner.yaml when given (experiments). -->

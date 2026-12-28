@@ -31,7 +31,7 @@ from roslaunch import substitution_args  # noqa: E402
 resolve_args = substitution_args.resolve_args
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-LAUNCH = os.path.join(HERE, '..', 'launch', 'include', 'robot.launch')
+LAUNCH = os.path.join(HERE, '..', '..', 'launch', 'include', 'robot.launch')
 SENSOR_PREFIXES = ('velodyne', 'mid360', 'imu', 'lio_imu', 'livox')
 TOL = 1e-3
 

@@ -3,19 +3,19 @@
 private ROS master, a synthetic height map, a simulated robot that follows /robot1/path_internal the way the AEDE
 path follower does (no Gazebo, no LiDAR, no height_mapping_node). Needs the built workspace (art_planner_ros).
 
-    test/art_nav_offline.sh OUT_DIR [--map slope|flat] [--speed 0.6]     starts the master, the nodes and this file
-    ART_TEST_LAUNCH_ARGS=forward_lidar:=true test/art_nav_offline.sh OUT_DIR --map flat --look
+    test/art/art_nav_offline.sh OUT_DIR [--map slope|flat] [--speed 0.6]     starts the master, the nodes and this file
+    ART_TEST_LAUNCH_ARGS=forward_lidar:=true test/art/art_nav_offline.sh OUT_DIR --map flat --look
                                                     the turn to a goal without a path (a forward-only LiDAR)
-    test/art_nav_offline.sh OUT_DIR --map flat --kill_planner     (or --hang_planner: SIGSTOP, the adapter ends it)
+    test/art/art_nav_offline.sh OUT_DIR --map flat --kill_planner     (or --hang_planner: SIGSTOP, the adapter ends it)
                                                     art_planner dies (SIGSEGV) while the robot walks: roslaunch
                                                     starts it again and the robot reaches the goal
-    ART_TEST_LAUNCH_ARGS=max_slope_deg:=12 test/art_nav_offline.sh OUT_DIR --steep
+    ART_TEST_LAUNCH_ARGS=max_slope_deg:=12 test/art/art_nav_offline.sh OUT_DIR --steep
                                                     the ramp is steeper than the limit: not walked on, UNREACHABLE
-    test/art_nav_offline.sh OUT_DIR --map flat --sticky
+    test/art/art_nav_offline.sh OUT_DIR --map flat --sticky
                                                     a strip of ground the robot does not get on (the map shows
                                                     nothing): after stuck_s the place ahead is closed, the robot
                                                     goes round it and reaches the goal
-    ART_TEST_LAUNCH_ARGS=footprint_roll_deg:=4 test/art_nav_offline.sh OUT_DIR --map cross
+    ART_TEST_LAUNCH_ARGS=footprint_roll_deg:=4 test/art/art_nav_offline.sh OUT_DIR --map cross
                                                     ground tilted 8 degrees sideways across the straight way: the
                                                     path over it is refused, the robot goes round on level ground
     art_nav_offline_check.py --out DIR ...                                 this file alone, the nodes running

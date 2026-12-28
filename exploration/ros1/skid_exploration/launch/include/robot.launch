@@ -101,7 +101,7 @@
        Aerial drone: the offset (0, 0, -0.20) is drone_body -> velodyne; base_link (a child of drone_body) gets
        a second parent and <robot>/map never reaches drone_body or the sensors.
        on: X = the URDF frame the offset is measured from: base (ANYmal C), drone_body (aerial drone),
-       base_link otherwise. Each robot then has one tree map -> X -> ... -> velodyne (test/test_robot_tf_tree.py). -->
+       base_link otherwise. Each robot then has one tree map -> X -> ... -> velodyne (test/frames/test_robot_tf_tree.py). -->
   <arg name="tf_tree_fix" value="$(eval optenv('SKID_TF_TREE_FIX', 'off') == 'on')"/>
   <arg name="pose_tf_child_frame" value="$(eval arg('robot') + '/' + (('base' if arg('platform') == 'anymal_c' else 'drone_body' if arg('platform') == 'drone' and arg('aerial_mode') else 'base_link') if arg('tf_tree_fix') else 'base_link'))"/>
 
