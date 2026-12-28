@@ -1,6 +1,6 @@
 <launch>
   <!-- SKiD-SLAM++ on the HERCULES simulator: Husky (robot1), Go2 (robot2), drone (robot3). The same parts as
-       envs/gazebo/campus/ros1/launch/campus_three.launch; the bridge and start_signal.py stand in the place of Gazebo and its spawner.
+       envs/gazebo/ros1/launch/campus_three.launch; the bridge and start_signal.py stand in the place of Gazebo and its spawner.
        robots: 123 or a part of it (SKID_SOLO has the campus meaning and is set by run_hercules.sh for one robot). -->
   <arg name="log_dir"/>
   <arg name="task_time_limit_s"/>

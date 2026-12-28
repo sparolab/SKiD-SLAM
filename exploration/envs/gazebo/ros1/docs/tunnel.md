@@ -1,7 +1,7 @@
 # AEDE tunnel (Gazebo, ROS 1 Noetic)
 
 The tunnel mesh of the AEDE scenes (`scripts/setup.sh` puts it in `thirdparty/aede`) with one RF anchor, the heterogeneous
-fleet of the campus scene and its whole stack: `tunnel_three.launch` includes `skidpp_campus`'s `campus_three.launch` with
+fleet of the campus scene and its whole stack: `tunnel_three.launch` includes `campus_three.launch` with
 this world and `skid_rf_sim/config/tunnel_far_anchor_three.yaml` (distance-only RF).
 
 ## Run

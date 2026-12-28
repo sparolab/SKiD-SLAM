@@ -28,9 +28,9 @@
   <arg name="single_rviz" default="false"/>
   <arg name="gazebo_seed" default="103"/>
   <arg name="startup_hold_s" default="3"/>
-  <!-- another scene includes this launch with its own scenario, world_file and rf_config (skidpp_mine) -->
+  <!-- another scene includes this launch with its own scenario, world_file and rf_config (mine_three.launch, indoor_three.launch, tunnel_three.launch) -->
   <arg name="scenario" default="campus"/>
-  <arg name="world_file" default="$(find skidpp_campus)/worlds/campus_fixed_anchor_three.world"/>
+  <arg name="world_file" default="$(find skidpp_gazebo)/worlds/campus_fixed_anchor_three.world"/>
   <arg name="rf_config" default="$(find skid_rf_sim)/config/campus_fixed_anchor_three.yaml"/>
   <arg name="independent_rssi" value="$(eval optenv('SKID_INDEPENDENT_RSSI', 'false') == 'true')"/>
   <arg name="robot_count" value="$(eval int(optenv('SKID_ROBOT_COUNT', '3')))"/>
@@ -193,22 +193,22 @@
   <arg name="scene_fence" value="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
   <group if="$(arg scene_fence)">
     <node if="$(arg run1)" ns="robot1" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="spawn_x" value="$(arg robot1_x)"/><param name="spawn_y" value="$(arg robot1_y)"/>
       <param name="spawn_yaw" value="$(arg robot1_yaw)"/><param name="frame" value="robot1/map"/>
     </node>
     <node if="$(arg run2)" ns="robot2" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="spawn_x" value="$(arg robot2_x)"/><param name="spawn_y" value="$(arg robot2_y)"/>
       <param name="spawn_yaw" value="$(arg robot2_yaw)"/><param name="frame" value="robot2/map"/>
     </node>
     <node if="$(arg run3)" ns="robot3" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="spawn_x" value="$(arg robot3_x)"/><param name="spawn_y" value="$(arg robot3_y)"/>
       <param name="spawn_yaw" value="$(arg robot3_yaw)"/><param name="frame" value="robot3/map"/>
     </node>
     <node if="$(arg run4)" ns="robot4" pkg="skid_exploration" type="scene_fence.py" name="scene_fence" output="screen">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="spawn_x" value="$(env SKID_R4_X)"/><param name="spawn_y" value="$(env SKID_R4_Y)"/>
       <param name="spawn_yaw" value="$(env SKID_R4_YAW)"/><param name="frame" value="robot4/map"/>
     </node>
@@ -216,19 +216,19 @@
   <!-- SKID_COOP_REGION_FENCE=on (default off): no robot makes or values a region outside that area (coop_node, fence_area) -->
   <group if="$(eval optenv('SKID_COOP_REGION_FENCE', 'off') == 'on')">
     <group if="$(arg run1)" ns="robot1/coop_node">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="fence_spawn_x" value="$(arg robot1_x)"/><param name="fence_spawn_y" value="$(arg robot1_y)"/><param name="fence_spawn_yaw" value="$(arg robot1_yaw)"/>
     </group>
     <group if="$(arg run2)" ns="robot2/coop_node">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="fence_spawn_x" value="$(arg robot2_x)"/><param name="fence_spawn_y" value="$(arg robot2_y)"/><param name="fence_spawn_yaw" value="$(arg robot2_yaw)"/>
     </group>
     <group if="$(arg run3)" ns="robot3/coop_node">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="fence_spawn_x" value="$(arg robot3_x)"/><param name="fence_spawn_y" value="$(arg robot3_y)"/><param name="fence_spawn_yaw" value="$(arg robot3_yaw)"/>
     </group>
     <group if="$(arg run4)" ns="robot4/coop_node">
-      <rosparam command="load" file="$(find skidpp_campus)/config/scene_fence.yaml"/>
+      <rosparam command="load" file="$(find skidpp_gazebo)/config/scene_fence.yaml"/>
       <param name="fence_spawn_x" value="$(env SKID_R4_X)"/><param name="fence_spawn_y" value="$(env SKID_R4_Y)"/><param name="fence_spawn_yaw" value="$(env SKID_R4_YAW)"/>
     </group>
   </group>

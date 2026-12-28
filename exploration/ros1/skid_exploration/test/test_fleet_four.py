@@ -26,7 +26,7 @@ _spec = importlib.util.spec_from_file_location('load_scene_profile', os.path.joi
 P = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(P)
 
-CAMPUS = os.path.join(EXPLORATION, 'envs', 'gazebo', 'campus', 'ros1', 'launch', 'campus_three.launch')
+CAMPUS = os.path.join(EXPLORATION, 'envs', 'gazebo', 'ros1', 'launch', 'campus_three.launch')
 INCLUDE = os.path.join(HERE, '..', 'launch', 'include')
 TEAM = ['robot1', 'robot2', 'robot3', 'robot4']
 # what configs/skidpp.env gives a run

@@ -396,16 +396,16 @@ case "$SKID_SCENE" in
 esac
 case "$SKID_SCENE" in
   mine)
-    # engcang/gazebo_maps at commit 6ecf68c, unpacked (envs/gazebo/mine/ros1/README.md)
+    # engcang/gazebo_maps at commit 6ecf68c, unpacked (envs/gazebo/ros1/docs/mine.md)
     maps=${SKIDPP_GAZEBO_MAPS:-${SKID_ASSETS_DIR:-/opt/skid_assets}/gazebo_maps}
     for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do
       [ -s "$maps/$f" ] || { echo "mine: missing $maps/$f. Get it with: bash exploration/scripts/fetch_assets.sh mine (into SKID_ASSETS_DIR; docs/GUIDE_run_all.md)." >&2; exit 2; }
     done
     export GAZEBO_MODEL_PATH="$maps/large_mine_abandoned:$maps/common_models${GAZEBO_MODEL_PATH:+:$GAZEBO_MODEL_PATH}"
-    SCENE_LAUNCH=(skidpp_mine mine_three.launch)
+    SCENE_LAUNCH=(skidpp_gazebo mine_three.launch)
     ;;
   *)
-    SCENE_LAUNCH=("skidpp_$SKID_SCENE" "${SKID_SCENE}_three.launch")
+    SCENE_LAUNCH=(skidpp_gazebo "${SKID_SCENE}_three.launch")
     MESH=$(python3 -c "import sys; print({'campus':'campus/meshes/campus.dae','tunnel':'tunnel/meshes/tunnel.dae','indoor':'indoor/meshes/indoor.dae'}.get(sys.argv[1],''))" "$SKID_SCENE")
     if [ -z "$MESH" ] || [ ! -s "thirdparty/aede/src/vehicle_simulator/mesh/$MESH" ]; then
       echo "AEDE mesh for '$SKID_SCENE' not found (thirdparty/aede/src/vehicle_simulator/mesh/$MESH). Run exploration/scripts/setup.sh." >&2; exit 2
@@ -454,7 +454,7 @@ esac
 case "${SKID_SCENE_FENCE:=off}" in
   off) export SKID_SCENE_FENCE ;;
   on)
-    [ "${SKID_SCENE:-campus}" = campus ] || { echo 'SKID_SCENE_FENCE=on: only the campus scene has a fence polygon (envs/gazebo/campus/ros1/config/scene_fence.yaml).' >&2; exit 2; }
+    [ "${SKID_SCENE:-campus}" = campus ] || { echo 'SKID_SCENE_FENCE=on: only the campus scene has a fence polygon (envs/gazebo/ros1/config/scene_fence.yaml).' >&2; exit 2; }
     # robots 1-3; a further robot of the fleet is read later, and load_scene_profile.py takes only GBPlanner 3 / CUTE for it
     for n in 1 2 3; do
       [ "$n" -le "${SKID_ROBOT_COUNT:-3}" ] || continue

@@ -94,7 +94,7 @@ def speed(run, options):
 
 
 def border(run, options):
-    path = options.get('fence') or os.path.join(ENVS, 'gazebo', run.scene, 'ros1', 'config', 'scene_fence.yaml')
+    path = options.get('fence') or os.path.join(ENVS, 'gazebo', 'ros1', 'config', 'scene_fence.yaml')
     if run.scene != 'campus' and not options.get('fence'):
         return [row(14, '', 'this scene has no border')]
     return team.inside(run, yaml.safe_load(open(path))['keep_in'], options)

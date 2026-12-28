@@ -104,7 +104,7 @@ All are fetched at pinned commits by the image build; none is copied into this r
 | ANYmal C model | generated from `ntnu-arl/gbplanner_ros` (its licence is kept as `UPSTREAM_LICENSE`) | see upstream |
 | AEDE scenes and local planner | `HongbiaoZ/autonomous_exploration_development_environment` | see upstream |
 | CHAMP, Scout / Husky / Livox simulation | `chvmp/champ`, `chvmp/robots`, `agilexrobotics/ugv_gazebo_sim`, `dongjineee/husky`, `Livox-SDK/livox_laser_simulation`, `chvmp/yocs_velocity_smoother` | see upstream |
-| Mine meshes (not in the image) | `engcang/gazebo_maps`, [how to get them](../envs/gazebo/mine/ros1/README.md) | BSD-3-Clause |
+| Mine meshes (not in the image) | `engcang/gazebo_maps`, [how to get them](../envs/gazebo/ros1/docs/mine.md) | BSD-3-Clause |
 | ANYmal D model (not in the image) | [ANYmal D](#anymal-d) | BSD-3-Clause |
 | ANYmal D policy (not in the image) | [ANYmal D](#anymal-d) | none stated |
 | HERCULES simulator (not in the image; built on the host for town and city) | `lunarlab-gatech/HERCULES`, our patches and scripts: `envs/hercules/sim` | every part with its licence: [LICENSES.md](../envs/hercules/sim/LICENSES.md); Unreal: each user with an own Epic account |
@@ -175,7 +175,7 @@ exploration/
 ├── ros2/         their ROS 2 port
 ├── common/       what both use: rendezvous/ (headers)
 ├── envs/         what belongs to one simulator
-│   ├── gazebo/        the scenes campus, mine, indoor and tunnel (each /ros1): worlds and launch files
+│   ├── gazebo/ros1/   the scenes campus, mine, indoor and tunnel: worlds and launch files
 │   ├── hercules/ros1/ HERCULES scenes town and city: bridge, robots, maps, run_hercules.sh
 │   └── hercules/sim/  the HERCULES simulator itself: patches, build and start scripts
 ├── patches/      our changes to third-party projects, applied by setup.sh

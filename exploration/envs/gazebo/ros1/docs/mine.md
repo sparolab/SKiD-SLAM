@@ -2,7 +2,7 @@
 
 The large-scale mine of [engcang/gazebo_maps](https://github.com/engcang/gazebo_maps) (BSD-3-Clause, commit `6ecf68c`)
 with one RF anchor, the heterogeneous fleet of the campus scene and its whole stack: `mine_three.launch` includes
-`skidpp_campus`'s `campus_three.launch` with this world and `skid_rf_sim/config/mine_fixed_anchor_three.yaml`.
+`campus_three.launch` with this world and `skid_rf_sim/config/mine_fixed_anchor_three.yaml`.
 
 ## Map
 

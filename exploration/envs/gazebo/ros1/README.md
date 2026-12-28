@@ -1,8 +1,9 @@
-# Campus (Gazebo, ROS 1 Noetic)
+# Gazebo scenes (ROS 1 Noetic)
 
-AEDE's outdoor campus with the heterogeneous fleet (Scout + CUTE, ANYmal D + GBPlanner 3 + ART under tbai, drone +
-aerial GBPlanner 3), each robot with its own SKiD-SLAM map fusion and no central server. This package holds the
-world (`worlds/`) and the scene launch (`launch/campus_three.launch`). Install and run: [exploration README](../../../../README.md).
+The package `skidpp_gazebo`: `launch/campus_three.launch` starts the whole stack (the heterogeneous fleet: Scout + CUTE, ANYmal D +
+GBPlanner 3 + ART under tbai, drone + aerial GBPlanner 3; each robot with its own SKiD-SLAM map fusion and no central server) in
+AEDE's outdoor campus. The launch files of the other scenes include it with their own world (`worlds/`) and RF anchor:
+[mine](docs/mine.md), [indoor](docs/indoor.md), [tunnel](docs/tunnel.md). Install and run: [exploration README](../../../README.md).
 
 `scripts/setup.sh --env campus-ros1` prepares the sources of this environment only: its submodules (art_planner,
 aede, ugv_gazebo_sim, livox_laser_simulation, champ, champ_robots, husky, yocs_velocity_smoother, CUTE-Planner), its
@@ -17,7 +18,7 @@ to exactly this environment's packages:
 | `exploration/husky_description` | only Husky's description |
 | `exploration/{art_planner,art_planner_ros,art_planner_msgs,ode}` | ART Planner without the learned motion cost |
 | `cute_planner` | `CUTE-Planner/ros1/src` (GBPlanner 3 + CUTE) |
-| `exploration/envs_common_ros1`, `exploration/campus_ros1` | our ROS 1 packages in `exploration/ros1` and this folder |
+| `exploration/envs_common_ros1`, `exploration/gazebo_ros1` | our ROS 1 packages in `exploration/ros1` and this folder |
 | `tbai_ros_msgs` | tbai's messages, when `setup_tbai.sh` has been run |
 
 The workspace never links the repository root, and setup writes no marker files into the submodules.

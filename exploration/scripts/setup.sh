@@ -57,10 +57,7 @@ case "$env_name" in
       "exploration/art_planner_msgs=art_planner/art_planner_msgs" "exploration/ode=art_planner/ode"
       "cute_planner=CUTE-Planner/ros1/src"
       "exploration/envs_common_ros1=$expl/ros1"   # the name of the link stays: a workspace that exists gets its link moved, not a second one
-      "exploration/campus_ros1=$expl/envs/gazebo/campus/ros1"
-      "exploration/mine_ros1=$expl/envs/gazebo/mine/ros1"
-      "exploration/indoor_ros1=$expl/envs/gazebo/indoor/ros1"
-      "exploration/tunnel_ros1=$expl/envs/gazebo/tunnel/ros1"
+      "exploration/gazebo_ros1=$expl/envs/gazebo/ros1"
       "exploration/hercules_ros1=$expl/envs/hercules/ros1"
       "exploration/fast_lio=$repo/thirdparty/SOLiD/thirdparty/FAST_LIO"
       "exploration/livox_ros_driver=$repo/thirdparty/SOLiD/thirdparty/livox_ros_driver"
@@ -327,6 +324,8 @@ fi
 if [[ -n "${SKIDPP_WS:-}" ]]; then
   mkdir -p "$SKIDPP_WS/src/SKiD-SLAM" "$SKIDPP_WS/src/exploration"
   for part in ros1 core thirdparty; do link "$repo/$part" "$SKIDPP_WS/src/SKiD-SLAM/$part"; done
+  # links of a workspace from before the Gazebo scenes were one package
+  for old in campus mine indoor tunnel; do [[ -L "$SKIDPP_WS/src/exploration/${old}_ros1" ]] && rm "$SKIDPP_WS/src/exploration/${old}_ros1"; done
   for entry in "${ws_packages[@]}"; do
     name="${entry%%=*}"; src="${entry#*=}"
     [[ "$src" == /* ]] || src="$third/$src"

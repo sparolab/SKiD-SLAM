@@ -14,7 +14,7 @@ PKG = os.path.join(HERE, '..')
 ENVS = os.path.join(PKG, '..', '..', 'envs')
 import scene_fence  # noqa: E402
 
-SCENE = os.path.join(ENVS, 'gazebo', 'campus', 'ros1')
+SCENE = os.path.join(ENVS, 'gazebo', 'ros1')
 FENCE = yaml.safe_load(open(os.path.join(SCENE, 'config', 'scene_fence.yaml')))
 KEEP_IN = [tuple(p) for p in FENCE['keep_in']]
 # the spawn poses campus_three.launch gives its robots (x, y, yaw)

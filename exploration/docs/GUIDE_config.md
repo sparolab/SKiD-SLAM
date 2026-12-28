@@ -11,8 +11,8 @@ A run is defined by a **run profile**, a file in `configs/`:
 | Profile | Scene | What it is |
 |---|---|---|
 | `campus` (default; called `campus_flow` before) | campus | the cooperative flow in use |
-| `mine` | [mine](../envs/gazebo/mine/ros1/README.md) | the same flow, robots and RF anchor far apart |
-| `indoor`, `tunnel` | [indoor](../envs/gazebo/indoor/ros1/README.md), [tunnel](../envs/gazebo/tunnel/ros1/README.md) | the same flow in the AEDE corridors; start checked, full run not yet verified |
+| `mine` | [mine](../envs/gazebo/ros1/docs/mine.md) | the same flow, robots and RF anchor far apart |
+| `indoor`, `tunnel` | [indoor](../envs/gazebo/ros1/docs/indoor.md), [tunnel](../envs/gazebo/ros1/docs/tunnel.md) | the same flow in the AEDE corridors; start checked, full run not yet verified |
 | `campus_basic` | campus | the older flow, without release on arrival and proximity meetings, kept for comparison (called `campus` until 2026-12-27) |
 | `town`, `city` | HERCULES | Husky, Go2, drone; on the host `bash docker/run.sh town` starts the simulator too ([guide](GUIDE_run_all.md#hercules)) |
 | `envs/hercules/ros1/config/run.env` | [HERCULES simulator](../envs/hercules/ros1/README.md) | the same flow with a Husky, a Go2 and a drone |
@@ -279,7 +279,7 @@ robot that leaves it has no ground under it and nothing for its LiDAR odometry t
 (set by `campus`; script default `off`) keeps the robots on the mesh, and `SKID_COOP_REGION_FENCE=on` (the same) lets the region agreement know
 that area, so that no region and no gain outside it is auctioned.
 
-The scene file [`envs/gazebo/campus/ros1/config/scene_fence.yaml`](../envs/gazebo/campus/ros1/config/scene_fence.yaml)
+The scene file [`envs/gazebo/ros1/config/scene_fence.yaml`](../envs/gazebo/ros1/config/scene_fence.yaml)
 holds one convex polygon in the world frame: the outline of the mesh, 10 m inward. The simulator turns it into each
 robot's own frame with the pose it spawned that robot at, and gives the outside of the polygon to the robot's
 exploration planner as areas it must not plan into (GBPlanner 3 and CUTE; a run with a TARE robot is refused). The
@@ -296,13 +296,13 @@ edge has dents lists convex pieces that fill them in `keep_out`; its `fence_area
 
 ## Scene and environment files
 
-The scene is `campus` (`envs/gazebo/campus/ros1`: world and `campus_three.launch`); its scene profile is
+The scene is `campus` (`envs/gazebo/ros1`: world and `campus_three.launch`); its scene profile is
 `ros1/skid_exploration/config/scenes/campus.yaml`, the fleet `config/fleets/heterogeneous.yaml` there,
 and the start poses are in `configs/skidpp.env`.
 
 The profile `mine` runs the flow in the mine
-([README](../envs/gazebo/mine/ros1/README.md): map files, start poses, anchor), `indoor` and `tunnel` in the AEDE scenes
-([indoor](../envs/gazebo/indoor/ros1/README.md), [tunnel](../envs/gazebo/tunnel/ros1/README.md)).
+([README](../envs/gazebo/ros1/docs/mine.md): map files, start poses, anchor), `indoor` and `tunnel` in the AEDE scenes
+([indoor](../envs/gazebo/ros1/docs/indoor.md), [tunnel](../envs/gazebo/ros1/docs/tunnel.md)).
 
 ## Removed names
 

@@ -11,7 +11,7 @@ state() {
   python3 - "$t" "$here" "$@" <<'P'
 import json,os,shutil,sys,yaml
 t,here,scene,fence,change=sys.argv[1:]; R=(1,2,3); N=[]; P={}; C={r:0 for r in R}
-F=yaml.safe_load(open(here+'/../envs/gazebo/campus/ros1/config/scene_fence.yaml'))
+F=yaml.safe_load(open(here+'/../envs/gazebo/ros1/config/scene_fence.yaml'))
 for r in R:
     P['/robot%d/gbplanner_node/PlanningParams/geofence_checking_enable'%r]=fence=='on' or r==2   # robot2 drives with ART: always on
     if fence=='on': N.append('/robot%d/scene_fence'%r); P['/robot%d/scene_fence/keep_in'%r]=F['keep_in']; P['/robot%d/coop_node/fence_area'%r]=F['fence_area']; C[r]=len(F['fence_area'])

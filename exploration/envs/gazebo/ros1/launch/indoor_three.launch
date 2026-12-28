@@ -1,16 +1,16 @@
 <launch>
-  <!-- SKiD-SLAM++ in the AEDE tunnel: campus_three.launch (the whole stack) with its own world and RF anchor.
-       Start poses come from SKID_R<n>_X/Y/Z/ROLL/PITCH/YAW (config/scenes/tunnel.yaml or the run profile). -->
+  <!-- SKiD-SLAM++ in the AEDE indoor: campus_three.launch (the whole stack) with its own world and RF anchor.
+       Start poses come from SKID_R<n>_X/Y/Z/ROLL/PITCH/YAW (config/scenes/indoor.yaml or the run profile). -->
   <arg name="log_dir"/>
   <arg name="task_time_limit_s"/>
   <arg name="task_distance_limit_m"/>
   <arg name="gazebo_gui" default="false"/>
   <arg name="single_rviz" default="false"/>
   <arg name="gazebo_seed" default="103"/>
-  <include file="$(find skidpp_campus)/launch/campus_three.launch">
-    <arg name="scenario" value="tunnel"/>
-    <arg name="world_file" value="$(find skidpp_tunnel)/worlds/tunnel_fixed_anchor_three.world"/>
-    <arg name="rf_config" value="$(find skid_rf_sim)/config/tunnel_far_anchor_three.yaml"/>
+  <include file="$(find skidpp_gazebo)/launch/campus_three.launch">
+    <arg name="scenario" value="indoor"/>
+    <arg name="world_file" value="$(find skidpp_gazebo)/worlds/indoor_fixed_anchor_three.world"/>
+    <arg name="rf_config" value="$(find skid_rf_sim)/config/indoor_far_anchor_three.yaml"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/>
     <arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
