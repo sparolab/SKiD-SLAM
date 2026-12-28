@@ -19,7 +19,7 @@ from nav_msgs.msg import Odometry
 from scipy.spatial.transform import Rotation as Rot
 from sensor_msgs.msg import Imu, PointCloud2, PointField
 
-SCRIPT = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'scripts', 'bievr_odom_relay.py')
+SCRIPT = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'scripts', 'odometry', 'bievr_odom_relay.py')
 G = 9.8
 R0 = Rot.from_euler('xyz', [1.4, -0.9, 0.0], degrees=True)     # the standing robot's attitude
 FIELDS = [PointField('x', 0, PointField.FLOAT32, 1), PointField('y', 4, PointField.FLOAT32, 1),

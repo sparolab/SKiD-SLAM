@@ -1,4 +1,4 @@
-"""The decisions of the ground robot's planner bridge (scripts/gbplanner_robot_bridge.py) that need no ROS: which waypoint of a path,
+"""The decisions of the ground robot's planner bridge (scripts/planner/gbplanner_robot_bridge.py) that need no ROS: which waypoint of a path,
 when a goal counts as refused, the way back, the watch for a trapped robot, the drive to a verification pose."""
 import math
 

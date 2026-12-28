@@ -99,7 +99,7 @@
          goal_check.h); false = the behaviour before -->
     <param name="log_goal_check" value="$(optenv SKID_ART_LOG_GOAL_CHECK true)"/>
     <!-- logging only: SKID_ART_FAILURE_DUMP_S (default 0 = none): the roadmap of a call without a way, into
-         <log_dir>/art_failures/graph_<sim s>.bin; the adapter writes the maps beside it (scripts/art_failure_view.py) -->
+         <log_dir>/art_failures/graph_<sim s>.bin; the adapter writes the maps beside it (scripts/art/art_failure_view.py) -->
     <param name="failure_graph_period_s" type="double" value="$(optenv SKID_ART_FAILURE_DUMP_S 0)"/>
     <param name="failure_graph_dir" value="$(arg log_dir)/art_failures"/>
   </node>

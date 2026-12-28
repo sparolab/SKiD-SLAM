@@ -91,20 +91,20 @@ if(CATKIN_ENABLE_TESTING)
 endif()
 
 catkin_install_python(PROGRAMS
-  scripts/art_nav_adapter.py
-  scripts/bievr_odom_relay.py
+  scripts/art/art_nav_adapter.py
+  scripts/odometry/bievr_odom_relay.py
   scripts/gbplanner_elevation_map.py
-  scripts/gbplanner_robot_bridge.py
+  scripts/planner/gbplanner_robot_bridge.py
   scripts/gbplanner_travel_fill.py
-  scripts/gbplanner_aerial_bridge.py
-  scripts/gbplanner_aerial_scan.py
-  scripts/rssi_aerial_arrival_level.py
-  scripts/gt_odom_bridge.py
+  scripts/planner/gbplanner_aerial_bridge.py
+  scripts/planner/gbplanner_aerial_scan.py
+  scripts/planner/rssi_aerial_arrival_level.py
+  scripts/odometry/gt_odom_bridge.py
   scripts/scene_fence.py
   scripts/load_scene_profile.py
-  scripts/plio_dense_cloud.py
+  scripts/odometry/plio_dense_cloud.py
   scripts/spawn_three_official_scouts.py
-  scripts/start_look_around.py
+  scripts/planner/start_look_around.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(TARGETS pose_reference_transform gravity_frame_transform
                 fastlio_cloud_filter aerial_sensor_bridge aerial_gt_odom_bridge fastlio_gravity_adapter world_offset_adapter

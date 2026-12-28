@@ -8,7 +8,8 @@ import sys
 
 _here = os.path.dirname(os.path.abspath(__file__))
 # the package's module and its node files, from this checkout: no workspace has to be sourced for the tests without ROS
-sys.path[:0] = [os.path.join(_here, '..', 'src'), os.path.join(_here, '..', 'scripts')]
+sys.path[:0] = [os.path.join(_here, '..', 'src'), os.path.join(_here, '..', 'scripts')] + [
+    os.path.join(_here, '..', 'scripts', folder) for folder in ('odometry', 'planner', 'art')]
 # a *.test file and the script it starts are in the same folder
 collect_ignore = sorted({os.path.relpath(os.path.join(os.path.dirname(test), name), _here)
                          for test in glob.glob(os.path.join(_here, '**', '*.test'), recursive=True)

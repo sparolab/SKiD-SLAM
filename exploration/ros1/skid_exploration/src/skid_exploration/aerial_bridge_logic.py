@@ -1,4 +1,4 @@
-"""The decisions of the drone's planner bridge (scripts/gbplanner_aerial_bridge.py) that need no ROS and no state of the bridge:
+"""The decisions of the drone's planner bridge (scripts/planner/gbplanner_aerial_bridge.py) that need no ROS and no state of the bridge:
 how high the ground can still be measured from, when the last measured ground says nothing about a goal, the yaw of a
 quaternion."""
 import math

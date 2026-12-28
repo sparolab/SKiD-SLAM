@@ -19,7 +19,7 @@ ROS1 = os.path.join(HERE, '..', '..', '..')
 SCRIPTS = os.path.join(ROS1, '..', 'scripts')
 INCLUDE = os.path.join(HERE, '..', '..', 'launch', 'include')
 SWITCH, LOG = 'SKID_AERIAL_ESCAPE_BY_TIME', 'SKID_AERIAL_COMMAND_LOG'
-sys.path[:0] = [os.path.join(HERE, '..', '..', 'scripts'), os.path.join(SCRIPTS, 'run', 'scene_runs'), os.path.join(ROS1, 'aerial', 'skid_aerial_control', 'scripts')]
+sys.path[:0] = [os.path.join(HERE, '..', '..', 'scripts', 'planner'), os.path.join(SCRIPTS, 'run', 'scene_runs'), os.path.join(ROS1, 'aerial', 'skid_aerial_control', 'scripts')]
 import aerial_command_log  # noqa: E402
 import stuck_times  # noqa: E402
 

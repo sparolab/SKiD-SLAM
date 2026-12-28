@@ -62,7 +62,7 @@
   <arg name="gradient_stop_owner" default="true"/>
   <!-- SKID_ANYMAL_START_LOOK_AROUND=on|off (default off = the behaviour before; on = one 360 degree turn before the planners start): the ANYmal C (forward Avia,
        about 70 degrees across) turns once in place after the controller first releases it, before any planner may
-       move it; the planners' start signal follows after the turn (scripts/start_look_around.py), whichever planner
+       move it; the planners' start signal follows after the turn (scripts/planner/start_look_around.py), whichever planner
        drives the robot. -->
   <arg name="start_look_around" value="$(eval {'on': True, 'off': False}[optenv('SKID_ANYMAL_START_LOOK_AROUND', 'off')] and arg('platform') == 'anymal_c' and not arg('aerial_mode'))"/>
   <arg name="start_topic" value="$(eval '/' + arg('robot') + ('/start_exploration_look_around' if arg('start_look_around') else '/start_exploration'))"/>

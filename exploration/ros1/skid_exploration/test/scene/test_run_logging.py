@@ -16,7 +16,7 @@ def load(path):
     return m
 
 
-view, memory = load('../../scripts/art_failure_view.py'), load('../../../../scripts/run/scene_runs/process_memory.py')
+view, memory = load('../../scripts/art/art_failure_view.py'), load('../../../../scripts/run/scene_runs/process_memory.py')
 
 
 def test_graph_file(tmp_path):

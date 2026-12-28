@@ -1,4 +1,4 @@
-"""The start-up look-around of the ANYmal C (scripts/start_look_around.py) without ROS: when the turn starts, how far it has
+"""The start-up look-around of the ANYmal C (scripts/planner/start_look_around.py) without ROS: when the turn starts, how far it has
 gone, when it is done, and what is commanded meanwhile."""
 import math
 

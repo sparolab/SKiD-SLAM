@@ -1,4 +1,4 @@
-"""The ANYmal C's start-up look-around (scripts/start_look_around.py, SKID_ANYMAL_START_LOOK_AROUND=on). No ROS.
+"""The ANYmal C's start-up look-around (scripts/planner/start_look_around.py, SKID_ANYMAL_START_LOOK_AROUND=on). No ROS.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/planner/test_start_look_around.py
 """
