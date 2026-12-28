@@ -1,4 +1,4 @@
-# SKiD-SLAM++ link relay (ROS 2, simulation side). Twin of exploration/envs/common/ros1/skid_link_relay: the routing,
+# SKiD-SLAM++ link relay (ROS 2, simulation side). Twin of exploration/ros1/skid_link_relay: the routing,
 # the hold and the positions are that package's ROS-free headers (read through the include path, not copied), the
 # link decision is SKiD core's LinkModel (core/src/link/link_model.cpp), built here as a small static library.
 cmake_minimum_required(VERSION 3.16)
@@ -16,7 +16,7 @@ find_package(Eigen3 REQUIRED)
 
 get_filename_component(SKID_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 set(SKID_CORE "${SKID_REPO_ROOT}/core")
-set(SKID_ROS1_PKG "${SKID_REPO_ROOT}/exploration/envs/common/ros1/skid_link_relay")
+set(SKID_ROS1_PKG "${SKID_REPO_ROOT}/exploration/ros1/skid_link_relay")
 if(NOT EXISTS "${SKID_CORE}/src/link/link_model.cpp")
   message(FATAL_ERROR "SKiD core link model not found under ${SKID_CORE}")
 endif()

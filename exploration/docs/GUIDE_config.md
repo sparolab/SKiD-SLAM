@@ -297,7 +297,7 @@ edge has dents lists convex pieces that fill them in `keep_out`; its `fence_area
 ## Scene and environment files
 
 The scene is `campus` (`envs/gazebo/campus/ros1`: world and `campus_three.launch`); its scene profile is
-`envs/common/ros1/skid_exploration/config/scenes/campus.yaml`, the fleet `config/fleets/heterogeneous.yaml` there,
+`ros1/skid_exploration/config/scenes/campus.yaml`, the fleet `config/fleets/heterogeneous.yaml` there,
 and the start poses are in `configs/skidpp.env`.
 
 The profile `mine` runs the flow in the mine

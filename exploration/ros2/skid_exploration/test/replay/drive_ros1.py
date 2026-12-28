@@ -18,7 +18,7 @@ from sensor_msgs.msg import Imu, PointCloud2, PointField
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lio_replay  # noqa: E402
 
-LAUNCH = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'envs', 'common',
+LAUNCH = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..',
                                       'ros1', 'skid_exploration', 'launch', 'include', 'lio_backend.launch'))
 
 

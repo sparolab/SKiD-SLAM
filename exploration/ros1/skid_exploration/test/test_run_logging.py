@@ -16,7 +16,7 @@ def load(path):
     return m
 
 
-view, memory = load('../scripts/art_failure_view.py'), load('../../../../../scripts/scene_runs/process_memory.py')
+view, memory = load('../scripts/art_failure_view.py'), load('../../../scripts/scene_runs/process_memory.py')
 
 
 def test_graph_file(tmp_path):
@@ -55,4 +55,4 @@ def test_off_by_default():
     launch = open(os.path.join(HERE, '../launch/include/art_nav.launch')).read()
     assert launch.count('$(optenv SKID_ART_FAILURE_DUMP_S 0)') == 2
     for f in ('scripts/run_scene.sh', 'envs/hercules/ros1/run_hercules.sh'):
-        assert '"${SKID_PROCESS_MEMORY_S:-0}" != 0' in open(os.path.join(HERE, '../../../../..', f)).read()
+        assert '"${SKID_PROCESS_MEMORY_S:-0}" != 0' in open(os.path.join(HERE, '../../..', f)).read()

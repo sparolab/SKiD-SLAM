@@ -4,7 +4,7 @@
   exploration/scripts/setup_anymal_c.py            # fetch + generate into skid_hardware/generated
   exploration/scripts/setup_anymal_c.py --check    # verify the generated files against PROVENANCE.json
 
-The output folder (exploration/envs/common/ros1/skid_hardware/generated, not in the repository; it holds the
+The output folder (exploration/ros1/skid_hardware/generated, not in the repository; it holds the
 upstream licence as UPSTREAM_LICENSE and the checksums in PROVENANCE.json) is what the skid_hardware package
 builds against; exploration/scripts/setup.sh takes the same folder from elsewhere with SKIDPP_ANYMAL_C_GENERATED.
 Needs git, numpy and scipy (python3-numpy / python3-scipy of the image are enough) and network access to github.com.
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]  # exploration/
 REVISION = "f9904bb69392d2d46b2cbe939762f967a65daa14"
 URL = "https://github.com/ntnu-arl/gbplanner_ros.git"
 MODEL = "ugv_simulator/ugv_gazebo/models/anymal_c"
-PACKAGE = ROOT / "envs/common/ros1/skid_hardware"
+PACKAGE = ROOT / "ros1/skid_hardware"
 LEGS = ("LF", "RF", "LH", "RH")
 
 

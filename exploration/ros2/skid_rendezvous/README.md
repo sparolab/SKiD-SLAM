@@ -1,6 +1,6 @@
 # skid_rendezvous (ROS 2)
 
-ROS 2 Jazzy port of `exploration/envs/common/ros1/skid_rendezvous`: RSSI-gradient exploration before the maps are
+ROS 2 Jazzy port of `exploration/ros1/skid_rendezvous`: RSSI-gradient exploration before the maps are
 merged. It has the same library and nodes with the same names, topics, parameters and logs:
 
 | Target | What it is |
@@ -22,7 +22,7 @@ are not copied:
   `test_experiment_controls`, `test_controller_log_guard`, `test_rssi_anchor_fit`, `test_whole_team_hold`,
   `test_wait_excursion`.
 
-TARE's `rf_arrival_state.h` and `rssi_viewpoint_scoring.h` are read from `exploration/envs/common/rendezvous/include`,
+TARE's `rf_arrival_state.h` and `rssi_viewpoint_scoring.h` are read from `exploration/common/rendezvous/include`,
 the same path the ROS 1 package uses.
 
 This package has its own ROS 2 copies of the files that use ROS 1 messages or `ros::Time`:

@@ -18,7 +18,7 @@ uv pip install --python <venv>/bin/python rerun-sdk==0.46.1
 ```
 
 The first run converts the scene mesh for the viewer once, which takes a few minutes and about 20 GB of memory;
-`rerun:=false` skips the recording. Layout and live streaming: [`skid_rerun/README.md`](../envs/common/ros1/skid_rerun/README.md).
+`rerun:=false` skips the recording. Layout and live streaming: [`skid_rerun/README.md`](../ros1/skid_rerun/README.md).
 
 ## Run folder
 

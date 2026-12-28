@@ -45,7 +45,7 @@ def test_every_odometry_goes_to_the_lidar_and_none_is_ground_truth(run):
 
 
 def test_radio_node_accepts_the_settings(run):
-    source = open(os.path.join(HERC, '..', '..', 'common', 'ros1', 'skid_rf_sim', 'scripts', 'sionna_observation_node.py')).read()
+    source = open(os.path.join(HERC, '..', '..', '..', 'ros1', 'skid_rf_sim', 'scripts', 'sionna_observation_node.py')).read()
     names = source.split('self.config.get("scenario") not in (')[1].split(')')[0]
     assert '"%s"' % run[0]['/sionna_observation/scenario'] in names
 

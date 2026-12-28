@@ -1,4 +1,4 @@
-// ROS 2 port of exploration/envs/common/ros1/skid_energy/src/speed_arbiter_node.cpp.
+// ROS 2 port of exploration/ros1/skid_energy/src/speed_arbiter_node.cpp.
 // Same node name, topics (relative to the namespace), parameters and queue sizes.
 #include <algorithm>
 #include <cmath>

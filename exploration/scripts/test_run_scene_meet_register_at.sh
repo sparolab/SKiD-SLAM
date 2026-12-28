@@ -3,7 +3,7 @@
 # default closest; metres > 0, default 5; dBm, default -40; seconds > 0, default 120; distance / rssi only with
 # SKID_MEET_MATE_REGISTER=on), skid_robot.launch sets the node's four parameters only for distance / rssi with the
 # register switch on (the launch's own conditions, evaluated here), and no profile sets any of them.
-H=$(cd "$(dirname "$0")" && pwd); L="$H/../envs/common/ros1/skid_exploration/launch/include/skid_robot.launch"
+H=$(cd "$(dirname "$0")" && pwd); L="$H/../ros1/skid_exploration/launch/include/skid_robot.launch"
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
 fail=0
 BLOCK=$(sed -n '/^case "${SKID_MEET_MATE_PROXIMITY_M:=0}" in/,/^case "${SKID_INTRA_NATURAL:=off}" in/p' "$H/run_scene.sh" | sed '$d')

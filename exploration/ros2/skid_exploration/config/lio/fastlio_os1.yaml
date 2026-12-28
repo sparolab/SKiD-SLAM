@@ -1,5 +1,5 @@
 # FAST-LIO (hku-mars/FAST_LIO branch ROS2 cc3c9e8 + patches/fast_lio_ros2.patch) for the Gazebo os1 model:
-# the ROS 2 parameter file of envs/common/ros1/skid_exploration/config/lio/fastlio_os1.yaml, same values
+# the ROS 2 parameter file of ros1/skid_exploration/config/lio/fastlio_os1.yaml, same values
 # (test/test_lio_config_parity.py). What differs:
 #   preprocess.lidar_type 104 = the MARSIM handler; the ROS 1 branch calls it 4, which is MID360 in the ROS 2 branch
 #   common.lid_queue_size / imu_queue_size: reliable queues of this depth, as the ROS 1 node, which keeps 200000

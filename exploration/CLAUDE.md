@@ -11,10 +11,10 @@ this file says what was run, what is not repaired yet, and how a run is judged. 
 | a setting | [docs/GUIDE_config.md](docs/GUIDE_config.md). Common to all scenes: `configs/flow.env`; a scene: `configs/<scene>.env`; town and city also `envs/hercules/ros1/config/` |
 | a file of a run | [docs/GUIDE_outputs.md](docs/GUIDE_outputs.md) |
 | known limits | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) |
-| region agreement, auctions | `../core/src/coop/`, node: `envs/common/ros1/skid_coop/src/coop_node.cpp` |
+| region agreement, auctions | `../core/src/coop/`, node: `ros1/skid_coop/src/coop_node.cpp` |
 | map fusion, registration between robots | `../core/src/merge/`, `../ros1/src/` |
 | a robot's own loops | `../core/src/intra/`, `../ros1/src/skidIntraNode.cpp` |
-| the drone's flight layer | `envs/common/ros1/aerial/`; its lag in HERCULES: `envs/hercules/ros1/scripts/drone_command.py` |
+| the drone's flight layer | `ros1/aerial/`; its lag in HERCULES: `envs/hercules/ros1/scripts/drone_command.py` |
 | GBPlanner, local planner, Livox plugin | not in the repository: pinned sources plus `patches/` |
 
 | Scene | Simulator | robot1 | robot2 | robot3 |
@@ -68,7 +68,7 @@ So the next runs worth making: mine and campus for 1000 s; town and city again w
 - **Symptom:** at rest with a wall inside its body volume it refuses every goal. In a town run it hovered from 460 s to the end at 1507 s, 0.08 m from a building, and its bids went on winning regions.
 - **Cause, shown:** it may leave by itself only when no part of the wall lies deeper than 0.15 m in its body volume. Of 19 such places computed from recordings (radius 0.70 m) 5 are deeper. It gets there because it may be 0.25 m off its path
   before it is stopped, and the planning keeps no extra room for that.
-- **Place:** `envs/common/ros1/aerial/skid_aerial_navigation/src/aerial_navigation_node.cpp` (`rim_escape_maximum_depth`, `PlanRimEscape`, `stuckTick`); the word to the auction: `coop_node.cpp` (`stuck_word`).
+- **Place:** `ros1/aerial/skid_aerial_navigation/src/aerial_navigation_node.cpp` (`rim_escape_maximum_depth`, `PlanRimEscape`, `stuckTick`); the word to the auction: `coop_node.cpp` (`stuck_word`).
 - **Tried:** `SKID_AERIAL_ESCAPE_BY_TIME` (on in town and city) asks for the way out once per second and after 10 s of refusals lets the drone say that it is stuck and stop bidding. It does NOT free a drone that is deeper than 0.15 m. In the three long runs with
   it (town 684 and 1000 s, city 1000 s) no start was blocked, so it is not shown in flight.
 - **Next:** a run in which the drone does get blocked; then extra room in the planning, or goals farther from walls. The 0.15 m is a safety limit, not a number to raise until it passes.
@@ -94,7 +94,7 @@ So the next runs worth making: mine and campus for 1000 s; town and city again w
 - **Symptom:** after the first auction (city, 1000 s, seed 921) it stood beside the anchor for 30 s with a region, between 831 and 870 s. From 835 to 848 s ART answered `no_solution` for a point 1.5 m ahead, and after 12 s the region's path was given up; the next paths were 0.3 to 0.9 m long,
   and it hardly moved until the way back began at 867 s. The same answer came in a row at 684 to 697 s, before the auction, where standing is not judged.
 - **Cause: not shown.** The map of the scene has nothing but road within 4.7 m of the place, and the nearest teammate, the drone, was 4.85 m away. What ART's height map held there is not recorded.
-- **Place:** `envs/common/ros1/skid_exploration/scripts/art_nav_adapter.py`; the record is `robot2_art_nav.jsonl`.
+- **Place:** `ros1/skid_exploration/scripts/art_nav_adapter.py`; the record is `robot2_art_nav.jsonl`.
 - **Next:** record the height map when ART finds no way, then look at what closes it.
 
 ### Line 7 counts what hangs above a robot (city, judging program)
@@ -115,7 +115,7 @@ So the next runs worth making: mine and campus for 1000 s; town and city again w
 ### Map parts lost while a radio link is down (all scenes)
 - **Symptom:** a robot takes ground for new that a teammate has mapped. Lost for good by the end of a 1500 s run, of all announced map cells: mine 8 %, town 30 %, city 33 %, campus 40 %.
 - **Cause, shown:** the relay keeps a message for 30 s while the link is down (`max_queue_delay_s`, `../core/include/skid_slam/link/link_model.hpp`), then drops it; map and terrain announcements are not sent again.
-- **Tried:** `SKID_COOP_ASK_MISSING=on` (default off; `envs/common/ros1/skid_coop/src/skid_coop/coop_parts.py`): announcements carry numbers, and the receiver asks for missing ones in pieces of at most 4096 cells. Campus, 1000 s:
+- **Tried:** `SKID_COOP_ASK_MISSING=on` (default off; `ros1/skid_coop/src/skid_coop/coop_parts.py`): announcements carry numbers, and the receiver asks for missing ones in pieces of at most 4096 cells. Campus, 1000 s:
   all 225,513 lost cells came back. Town, until 684 s: 146,104 of 173,685; the rest could not have come yet, the link had not come up again for long enough.
 - **Why it is off:** one limit set beforehand is missed. A piece must take at most 50 ms in the planner; it took 60 ms (campus) and 63 ms (city) in stress tests with copied, larger maps on a slow core. On the maps as recorded: 6 ms at most.
 - **Cause of the 60 ms, shown:** the planner's table of a teammate's cells (`cells_` in GBPlanner's `coop_team.h`) grows from 1.4 to 2.9 million places at that moment, and every entry is moved. The largest table of a real run had about 355,000 cells.

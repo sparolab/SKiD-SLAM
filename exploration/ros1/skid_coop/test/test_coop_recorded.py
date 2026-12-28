@@ -11,7 +11,7 @@ Checked against the run:
     planner's Team (unique cells per joined teammate's lattice) from what CoopView published.
 Not recorded in the run: the coop/self poses (rule 2); see test_coop_logic.py for that rule on synthetic data.
 
-  python3 -m pytest exploration/envs/common/ros1/skid_coop/test
+  python3 -m pytest exploration/ros1/skid_coop/test
 """
 import math
 import os

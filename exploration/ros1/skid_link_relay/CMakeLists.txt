@@ -10,9 +10,9 @@ find_package(catkin REQUIRED COMPONENTS roscpp topic_tools gazebo_msgs)
 find_package(Eigen3 REQUIRED)
 catkin_package()
 
-# The SKiD-SLAM repository root, through the workspace symlink (exploration/envs/common/ros1/<package>).
+# The SKiD-SLAM repository root, through the workspace symlink (exploration/ros1/<package>).
 get_filename_component(SKID_PACKAGE_REAL "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
-get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../../../.." ABSOLUTE)
+get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../.." ABSOLUTE)
 set(SKID_CORE "${SKID_REPO_ROOT}/core")
 if(NOT EXISTS "${SKID_CORE}/src/link/link_model.cpp")
   message(FATAL_ERROR "SKiD core link model not found under ${SKID_CORE}")

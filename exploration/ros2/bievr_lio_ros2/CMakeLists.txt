@@ -1,5 +1,5 @@
 # bievr_lio_ros2: the ROS 2 node of BIEVR-LIO (ethz-asl/BIEVR-LIO c604b70, BSD-3-Clause), the optional odometry backend
-# SKID_R2_LIO_BACKEND=bievr. Twin of exploration/envs/common/ros1/bievr_lio_ros1. Nothing of BIEVR-LIO is in this
+# SKID_R2_LIO_BACKEND=bievr. Twin of exploration/ros1/bievr_lio_ros1. Nothing of BIEVR-LIO is in this
 # repository:
 #   BIEVR_LIO_SRC    checkout of BIEVR-LIO at c604b70 (default: the submodule exploration/thirdparty/BIEVR-LIO); a CMake
 #                    cache variable or an environment variable. Its interfaces/ros2 is copied into the build folder and
@@ -23,7 +23,7 @@ endif()
 set(BIEVR_LIO_SRC "${_src_default}" CACHE PATH "checkout of BIEVR-LIO c604b70 (interfaces/ros2)")
 
 # the plain yaml-cpp files of the ROS 1 package: the node reads them itself, so they are the same files
-install(DIRECTORY "${SKID_EXPLORATION}/envs/common/ros1/bievr_lio_ros1/config" DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY "${SKID_EXPLORATION}/ros1/bievr_lio_ros1/config" DESTINATION share/${PROJECT_NAME})
 
 find_package(bievr_lio QUIET)
 find_package(bievr_ros_common QUIET)

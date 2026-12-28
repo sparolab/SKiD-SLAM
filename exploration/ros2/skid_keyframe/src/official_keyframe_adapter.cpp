@@ -1,4 +1,4 @@
-// ROS 2 port of the ROS 1 official_keyframe_adapter (exploration/envs/common/ros1/skid_keyframe): same topics,
+// ROS 2 port of the ROS 1 official_keyframe_adapter (exploration/ros1/skid_keyframe): same topics,
 // parameters (ROS 1 "a/b" is ROS 2 "a.b") and behaviour. The ROS-free headers come from the ROS 1 package;
 // skid_keyframe/ros2/contract.hpp and scan_match.hpp are the ROS 1 contract.hpp and scan_match.hpp on ROS 2 types.
 // QoS (ROS 1 queue sizes as depths, all reliable): clouds 5, odometry 30, requests 100, pose reference status 3

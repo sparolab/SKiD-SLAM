@@ -6,7 +6,7 @@ find_package(ament_cmake REQUIRED)
 
 get_filename_component(SKID_PACKAGE_REAL "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../.." ABSOLUTE)
-set(SKID_HARDWARE_ROS1 "${SKID_REPO_ROOT}/exploration/envs/common/ros1/skid_hardware")
+set(SKID_HARDWARE_ROS1 "${SKID_REPO_ROOT}/exploration/ros1/skid_hardware")
 if(NOT IS_DIRECTORY "${SKID_HARDWARE_ROS1}/config")
   message(FATAL_ERROR "${SKID_HARDWARE_ROS1}/config not found")
 endif()

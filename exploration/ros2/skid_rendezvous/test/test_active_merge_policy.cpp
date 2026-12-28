@@ -1,4 +1,4 @@
-// ROS 2 copy of exploration/envs/common/ros1/skid_rendezvous/test/test_active_merge_policy.cpp: the same tests on
+// ROS 2 copy of exploration/ros1/skid_rendezvous/test/test_active_merge_policy.cpp: the same tests on
 // the ROS 2 messages. Changes: ros::Time -> builtin_interfaces::msg::Time built and read with stamp.hpp
 // (ros::Time::fromSec / toSec arithmetic), geometry_msgs::Transform and sensor_msgs::PointField -> ::msg::.
 // The recorded-run replays read ACTIVE_MERGE_REPLAY_ROOT / ACTIVE_MERGE_CAMPUS_REPLAY_RUN as in ROS 1.

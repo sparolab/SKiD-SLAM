@@ -1,12 +1,12 @@
 # skid_exploration (ROS 2), first part: the odometry backends (launch/include/lio_backend.launch.py) and our two nodes
-# around them. Twin of exploration/envs/common/ros1/skid_exploration. The nodes' ROS-free logic is the ROS 1 scripts'
+# around them. Twin of exploration/ros1/skid_exploration. The nodes' ROS-free logic is the ROS 1 scripts'
 # own (their rospy imports are inside main), installed from that directory as python modules, not copied.
 cmake_minimum_required(VERSION 3.16)
 project(skid_exploration NONE)
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 
-get_filename_component(SKID_ROS1 "${CMAKE_CURRENT_SOURCE_DIR}/../../envs/common/ros1/skid_exploration" ABSOLUTE)
+get_filename_component(SKID_ROS1 "${CMAKE_CURRENT_SOURCE_DIR}/../../ros1/skid_exploration" ABSOLUTE)
 ament_python_install_package(${PROJECT_NAME})
 install(FILES "${SKID_ROS1}/scripts/lio_odom_adapter.py" "${SKID_ROS1}/scripts/bievr_odom_relay.py"
         DESTINATION "${PYTHON_INSTALL_DIR}/${PROJECT_NAME}")

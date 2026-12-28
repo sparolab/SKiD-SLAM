@@ -10,9 +10,9 @@ find_package(catkin REQUIRED COMPONENTS roscpp sensor_msgs nav_msgs std_msgs geo
 find_package(Eigen3 REQUIRED)
 catkin_package()
 
-# The SKiD-SLAM repository root, through the workspace symlink (exploration/envs/common/ros1/<package>).
+# The SKiD-SLAM repository root, through the workspace symlink (exploration/ros1/<package>).
 get_filename_component(SKID_PACKAGE_REAL "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
-get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../../../.." ABSOLUTE)
+get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../.." ABSOLUTE)
 set(SKID_THIRDPARTY "${SKID_REPO_ROOT}/thirdparty")
 foreach(_dep SOLiD InLiER)
   if(NOT EXISTS "${SKID_THIRDPARTY}/${_dep}/README.md")

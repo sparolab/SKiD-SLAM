@@ -1,4 +1,4 @@
-// ROS 2 port of exploration/envs/common/ros1/skid_rendezvous/src/rssi_planner_inlet_node.cpp (node
+// ROS 2 port of exploration/ros1/skid_rendezvous/src/rssi_planner_inlet_node.cpp (node
 // rssi_planner_inlet). Same parameters, topics, log and behaviour; what differs is ROS itself: latched publishers are
 // transient_local (depth = ROS 1 queue size), queue sizes are QoS depths, times are ROS 1 toSec() seconds
 // (sec + 1e-9 nsec) of the node clock (sim time with use_sim_time) and stamps are made as ros::Time::fromSec

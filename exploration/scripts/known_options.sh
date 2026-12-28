@@ -19,12 +19,12 @@ generate() {
     # a whole name: not the stem of a built one (SKID_R<n>_, SKID_R${i}_, 'SKID_' + ...)
     grep -rIhoP 'SKID_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
       --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
-      exploration/configs exploration/scripts exploration/envs exploration/patches exploration/tools \
+      exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools \
       exploration/docker core ros1 docker
     # built per robot: SKID_R%s_X, SKID_R%d_X, SKID_R${i}_X, SKID_R<n>_X  ->  SKID_R1_X (expanded below)
     grep -rIhoP 'SKID_R(?:%[sd]|\$\{?[a-z]+\}?|<[a-z]>)_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
       --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
-      exploration/configs exploration/scripts exploration/envs exploration/patches exploration/tools core ros1 |
+      exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools core ros1 |
       sed -E 's/^SKID_R[^_]+_/SKID_R1_/'
     printf '%s\n' $EXTRA
   } | grep -vx 'SKID_R' | LC_ALL=C sort -u > "$1.raw"

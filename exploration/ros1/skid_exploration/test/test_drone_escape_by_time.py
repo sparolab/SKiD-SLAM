@@ -16,7 +16,7 @@ from roslaunch.substitution_args import resolve_args
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROS1 = os.path.join(HERE, '..', '..')
-SCRIPTS = os.path.join(ROS1, '..', '..', '..', 'scripts')
+SCRIPTS = os.path.join(ROS1, '..', 'scripts')
 INCLUDE = os.path.join(HERE, '..', 'launch', 'include')
 SWITCH, LOG = 'SKID_AERIAL_ESCAPE_BY_TIME', 'SKID_AERIAL_COMMAND_LOG'
 sys.path[:0] = [os.path.join(HERE, '..', 'scripts'), os.path.join(SCRIPTS, 'scene_runs'), os.path.join(ROS1, 'aerial', 'skid_aerial_control', 'scripts')]
@@ -70,7 +70,7 @@ def test_early_braking_is_refused_in_gazebo_and_unknown_to_its_drone():
         codes = [subprocess.run(['bash', '-c', c], env={'SKID_AERIAL_EARLY_BRAKING': value, 'PATH': os.environ['PATH']}, stderr=subprocess.DEVNULL).returncode
                  for c in (check + '\n' + refusal, check)]
         assert codes == [both, block], value
-    for folder in (ROS1, os.path.join(ROS1, '..', '..', 'gazebo')):
+    for folder in (ROS1, os.path.join(ROS1, '..', 'envs', 'gazebo')):
         for root, _, names in os.walk(folder):
             for name in names:
                 path = os.path.join(root, name)

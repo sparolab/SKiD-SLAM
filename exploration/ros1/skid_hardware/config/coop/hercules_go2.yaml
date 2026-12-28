@@ -6,5 +6,5 @@ half_width_m: 0.23    # half the vehicle width of navigation/hercules_go2
 slope: plane          # the same limits as art/hercules_go2 (robot.launch's defaults of the walking controller: 12, 10, 15 deg, 0.75 m)
 art_launch: ../../../skid_exploration/launch/include/robot.launch
 art_planner: ../art/hercules_go2/art_planner.yaml
-art_patch: ../../../../../../patches/art_planner.patch
+art_patch: ../../../../patches/art_planner.patch
 limit_first_region: true

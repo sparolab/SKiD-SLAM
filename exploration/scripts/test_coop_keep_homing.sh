@@ -20,7 +20,7 @@ check 0 off/6000 SKID_GB_TIME_BUDGET_S=6000
 check 2 "" SKID_COOP_KEEP_HOMING=true
 check 2 "" SKID_GB_TIME_BUDGET_S=0
 check 2 "" SKID_GB_TIME_BUDGET_S=40m
-python3 - "$here/../envs/common/ros1/skid_exploration/launch/include" <<'PY' || fail=1
+python3 - "$here/../ros1/skid_exploration/launch/include" <<'PY' || fail=1
 import re, sys
 import xml.etree.ElementTree as ET
 bad = 0

@@ -1,7 +1,7 @@
 # skid_hardware (ROS 2)
 
 The ROS 2 package `skid_hardware` installs the per-platform settings of the ROS 1 package
-(`exploration/envs/common/ros1/skid_hardware/config/`) as `share/skid_hardware/config`, unchanged and read from
+(`exploration/ros1/skid_hardware/config/`) as `share/skid_hardware/config`, unchanged and read from
 the ROS 1 directory at build time. ROS 2 nodes and launch files find them with
 `get_package_share_directory('skid_hardware')`. For example, `skid_keyframe`'s `adapter.launch.py` reads
 `config/navigation/<platform>.yaml` for the sensor height above the ground.

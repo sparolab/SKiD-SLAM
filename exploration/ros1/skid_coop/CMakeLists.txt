@@ -12,7 +12,7 @@ install(DIRECTORY launch DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
 # coop_node (SKID_COOP_CBBA=on): SKiD core's ROS-free coop library (core/src/coop), reached from this package's real
 # place in the repository (the workspace links to it)
 get_filename_component(_skid_coop_real ${CMAKE_CURRENT_SOURCE_DIR} REALPATH)
-set(_skid_core_coop ${_skid_coop_real}/../../../../../core/src/coop)
+set(_skid_core_coop ${_skid_coop_real}/../../../core/src/coop)
 if(EXISTS ${_skid_core_coop}/CMakeLists.txt)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
   add_subdirectory(${_skid_core_coop} ${CMAKE_CURRENT_BINARY_DIR}/skid_core_coop)

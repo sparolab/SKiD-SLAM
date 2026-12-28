@@ -20,7 +20,7 @@ LIMIT_M = 2.0
 
 
 def anchor(scene):
-    path = os.path.join(ENVS, 'common', 'ros1', 'skid_rf_sim', 'config', '%s_fixed_anchor_three.yaml' % scene)
+    path = os.path.join(ENVS, '..', 'ros1', 'skid_rf_sim', 'config', '%s_fixed_anchor_three.yaml' % scene)
     if not os.path.exists(path):
         raise Missing('the anchor of the scene %s' % scene)
     return yaml.safe_load(open(path))['radios']['anchor_1']['fixed_position'][:2]

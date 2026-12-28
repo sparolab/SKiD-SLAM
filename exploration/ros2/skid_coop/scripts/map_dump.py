@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Map-input dump of one robot around its release (SKID_COOP_MAPDUMP=on, default off; diagnosis only).
 
-rclpy twin of exploration/envs/common/ros1/skid_coop/scripts/map_dump.py: the same parameters, topics, depths,
+rclpy twin of exploration/ros1/skid_coop/scripts/map_dump.py: the same parameters, topics, depths,
 release rule (the ROS 1 package's skid_coop.release_trigger) and file format. The 1 s timer runs on the node clock
 (use_sim_time); the scan subscription is destroyed at the end of the window as ROS 1 unregistered it.
 

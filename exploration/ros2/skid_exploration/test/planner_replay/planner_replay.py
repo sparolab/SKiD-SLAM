@@ -33,7 +33,7 @@ from scipy.spatial.transform import Rotation
 NS = 1000000000
 ROBOT = 'robot2'
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..', 'envs', 'common', 'ros1', 'skid_hardware', 'config',
+CONFIG = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..', 'ros1', 'skid_hardware', 'config',
                                       'gbplanner', 'anymal_c', 'gbplanner3'))
 R = '/%s/' % ROBOT
 # gbplanner.launch (ROS 1), the planner node's remaps

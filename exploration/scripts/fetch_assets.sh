@@ -10,7 +10,7 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); list=$here/../configs/assets.txt; A=${SKID_ASSETS_DIR:-/opt/skid_assets}
 die() { echo "fetch_assets.sh: $*" >&2; exit 2; }
 right() { [ -s "$A/$2" ] && [ "$(sha256sum < "$A/$2" | cut -d' ' -f1)" = "$1" ]; }
-hold=$here/../envs/common/ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # our own addition to the policy's node
+hold=$here/../ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # our own addition to the policy's node
 
 check() {   # one line per scene and robot
   local miss

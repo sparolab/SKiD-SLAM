@@ -30,7 +30,7 @@ done
 check 0 "WARNING: SKID_HF_QR is set but was $R" SKID_HF_BAG=off SKID_HF_QR=off     # each name gets its own line
 check 2 "SKID_INITIAL_MEETING=on: removed 2026-12-23 (planner initial meeting)" SKID_INITIAL_MEETING=on
 check 0 '' SKID_INITIAL_MEETING=off
-left=$(grep -rn 'coop_initial_meeting' "$H/../envs" --include='*.launch')
+left=$(grep -rn 'coop_initial_meeting' "$H/../envs" "$H/../ros1" --include='*.launch')
 [ -z "$left" ] && echo "ok: no launch file passes coop_initial_meeting" || { echo "FAIL: $left"; fail=1; }
 # no SKID_HF_* name and no fastlio_hf is left anywhere else in the two scripts
 left=$(sed '/^# >>> removed names/,/^# <<< removed names/d' "$H/run_scene.sh" | grep -n 'SKID_HF_[A-Z]\|fastlio_hf' | grep -v '^[0-9]*:#')
@@ -42,7 +42,7 @@ grep -qx 'SKID_R2_LIO_BACKEND?=bievr' "$H/../configs/flow.env" && echo "ok: flow
   { echo "FAIL: configs/flow.env robot2 default is not bievr"; fail=1; }
 left=$(grep -n 'SKID_HF_[A-Z]\|fastlio_hf' "$H/../configs/"*.env | grep -v ':#')
 [ -z "$left" ] && echo "ok: no removed name left in configs/*.env" || { echo "FAIL: left in configs: $left"; fail=1; }
-python3 - "$H/../envs/common/ros1/skid_exploration/scripts" <<'PY' || fail=1
+python3 - "$H/../ros1/skid_exploration/scripts" <<'PY' || fail=1
 import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])

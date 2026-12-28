@@ -30,10 +30,10 @@ add_dependencies(rssi_gradient_exploration_node ${catkin_EXPORTED_TARGETS})
 target_link_libraries(rssi_gradient_exploration_node rssi_gradient_policy ${catkin_LIBRARIES})
 
 # RSSI inlet of a GBPlanner 3 / CUTE robot (SKID_RSSI_GBPLANNER): TARE's arrival judge and cue contract, compiled
-# in unchanged. The two headers come from exploration/envs/common/rendezvous (taken unchanged out of the source stack's TARE
+# in unchanged. The two headers come from exploration/common/rendezvous (taken unchanged out of the source stack's TARE
 # patch), not from a TARE tree. The real path is used: the workspace links this folder.
 get_filename_component(_this_dir "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
-set(SKIDPP_RENDEZVOUS_INCLUDE "${_this_dir}/../../rendezvous/include")
+set(SKIDPP_RENDEZVOUS_INCLUDE "${_this_dir}/../../common/rendezvous/include")
 if(NOT EXISTS "${SKIDPP_RENDEZVOUS_INCLUDE}/local_coverage_planner/rf_arrival_state.h")
   message(FATAL_ERROR "rendezvous headers not found in ${SKIDPP_RENDEZVOUS_INCLUDE}")
 endif()

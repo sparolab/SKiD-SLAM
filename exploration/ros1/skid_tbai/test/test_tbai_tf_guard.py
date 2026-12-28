@@ -2,7 +2,7 @@
 /tf_static publisher (a restarted tbai controller) has given one of them another parent (tbai_supervisor.py
 StaticTfGuard). Needs rospy and tbai_ros_msgs to import the supervisor; no ROS master.
 
-    python3 -m pytest -p no:cacheprovider exploration/envs/common/ros1/skid_tbai/test/test_tbai_tf_guard.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_tbai/test/test_tbai_tf_guard.py
 
 tf_guard_ros_check.sh runs the same on a ROS master (robot_state_publisher, a stand-in for tbai, a listener).
 """

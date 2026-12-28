@@ -1,6 +1,6 @@
 """The fleet of four robots (SKID_FLEET=heterogeneous_four) and the unchanged three-robot fleets, without ROS.
 
-    python3 -m pytest -p no:cacheprovider exploration/envs/common/ros1/skid_exploration/test/test_fleet_four.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_fleet_four.py
 """
 import importlib.util
 import os
@@ -13,7 +13,7 @@ import yaml
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROS1 = os.path.join(HERE, '..', '..')
-EXPLORATION = os.path.realpath(os.path.join(ROS1, '..', '..', '..'))
+EXPLORATION = os.path.realpath(os.path.join(ROS1, '..'))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROS1, 'skid_coop', 'src'))
 sys.path.insert(0, os.path.join(ROS1, 'skid_rf_sim', 'python'))
@@ -158,7 +158,7 @@ def test_the_start_pose_reaches_the_simulator_side_only():
                 seen.add(re.search(r'node\[(\w+)\]', path).group(1))
         assert seen == ({'sequential_scout_spawner', 'scene_fence'} if fence == 'on' else {'sequential_scout_spawner'})
     users = []   # and no other launch file or node reads the variable
-    for folder, _, files in os.walk(os.path.join(EXPLORATION, 'envs')):
+    for folder, _, files in (x for top in ('envs', 'ros1', 'common') for x in os.walk(os.path.join(EXPLORATION, top))):
         for f in files:
             if f.endswith(('.launch', '.py', '.cpp', '.hpp')) and '/test' not in folder:
                 text = open(os.path.join(folder, f), errors='replace').read()

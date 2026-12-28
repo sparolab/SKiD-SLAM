@@ -11,5 +11,5 @@ half_width_m: 0.45
 slope: plane
 art_launch: ../../../skid_exploration/launch/include/robot.launch
 art_planner: ../art/anymal_c/art_planner.yaml
-art_patch: ../../../../../../patches/art_planner.patch
+art_patch: ../../../../patches/art_planner.patch
 limit_first_region: true   # first region within 120 s; lifted when no region is

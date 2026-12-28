@@ -15,7 +15,7 @@
 #   SKIDPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
 #   SKIDPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by the source stack's
 #                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
-#                     to envs/common/ros1/skid_hardware/generated with its package references renamed to skid_hardware
+#                     to ros1/skid_hardware/generated with its package references renamed to skid_hardware
 #                     (needed to build skid_hardware)
 #   SKIDPP_KISS_IMU     KISS-IMU repository as the build/sim containers see it (e.g. /kiss, a bind mount of the KISS-IMU
 #                     checkout); its kiss_imu_ros1 package is linked into the workspace (SKID_LIO_BACKEND=kissimu)
@@ -56,7 +56,7 @@ case "$env_name" in
       "exploration/art_planner=art_planner/art_planner" "exploration/art_planner_ros=art_planner/art_planner_ros"
       "exploration/art_planner_msgs=art_planner/art_planner_msgs" "exploration/ode=art_planner/ode"
       "cute_planner=CUTE-Planner/ros1/src"
-      "exploration/envs_common_ros1=$expl/envs/common/ros1"
+      "exploration/envs_common_ros1=$expl/ros1"   # the name of the link stays: a workspace that exists gets its link moved, not a second one
       "exploration/campus_ros1=$expl/envs/gazebo/campus/ros1"
       "exploration/mine_ros1=$expl/envs/gazebo/mine/ros1"
       "exploration/indoor_ros1=$expl/envs/gazebo/indoor/ros1"
@@ -98,7 +98,7 @@ if [[ "${solid_lio:-0}" == 1 ]]; then
 fi
 
 # 1c. Optional: BIEVR-LIO's pinned sources, unmodified (SKID_R2_LIO_BACKEND=bievr). Only fetched here; it is not a
-#     workspace package: scripts/setup_bievr_lio.sh builds it into a prefix that envs/common/ros1/bievr_lio_ros1 uses.
+#     workspace package: scripts/setup_bievr_lio.sh builds it into a prefix that ros1/bievr_lio_ros1 uses.
 if [[ "${SKIDPP_BIEVR_LIO:-0}" == 1 ]]; then
   git -C "$repo" submodule update --init --checkout exploration/thirdparty/BIEVR-LIO
 fi
@@ -310,7 +310,7 @@ fi
 #     with mesh paths package://<its hardware package>/generated/...; the copy points them at skid_hardware.
 if [[ -n "${SKIDPP_ANYMAL_C_GENERATED:-}" ]]; then
   [[ -f "$SKIDPP_ANYMAL_C_GENERATED/anymal_c.urdf" ]] || { echo "no anymal_c.urdf in $SKIDPP_ANYMAL_C_GENERATED" >&2; exit 1; }
-  gen="$expl/envs/common/ros1/skid_hardware/generated"
+  gen="$expl/ros1/skid_hardware/generated"
   [[ -L "$gen" ]] && rm "$gen"
   rm -rf "$gen.tmp" && cp -r "$SKIDPP_ANYMAL_C_GENERATED" "$gen.tmp" && chmod -R u+w "$gen.tmp"
   src_pkg="$(printf '%s%s' hex plore_hardware)"   # the source stack's package name, kept out of this tree's text

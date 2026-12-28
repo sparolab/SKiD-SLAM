@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live Rerun visualizer of an exploration run (SKID_RERUN=true), native rclpy.
 
-ROS 2 twin of exploration/envs/common/ros1/skid_rerun/scripts/skid_rerun_logger.py: the same node name, topics,
+ROS 2 twin of exploration/ros1/skid_rerun/scripts/skid_rerun_logger.py: the same node name, topics,
 parameters (ROS 1 ~a/b is a.b here), entity paths, timeline and recording layout. What differs is ROS itself
 (README.md): latched ROS 1 topics are transient_local subscriptions, queue sizes are QoS depths, the robot URDF comes
 from the transient_local topic /<robot>/robot_description (robot_state_publisher) instead of the parameter server,

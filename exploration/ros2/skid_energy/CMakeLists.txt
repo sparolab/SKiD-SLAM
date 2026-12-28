@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(skid_energy)
 
-# ROS 2 port of exploration/envs/common/ros1/skid_energy, first part: the messages and services, the ROS-free
+# ROS 2 port of exploration/ros1/skid_energy, first part: the messages and services, the ROS-free
 # energy core (built from the ROS 1 package's sources) and the per-robot gates that sit between the planner and
 # the path follower (stop_arbiter_node, speed_arbiter_node, energy_waypoint_mux, tare_exploration_input_gate).
 # Not ported yet: energy_system_node and the runtime state providers (Gazebo Classic), tare_graph_return_planner.
@@ -19,7 +19,7 @@ find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 
-set(SKID_ENERGY_ROS1_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../envs/common/ros1/skid_energy)
+set(SKID_ENERGY_ROS1_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../ros1/skid_energy)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   msg/EnergyState.msg

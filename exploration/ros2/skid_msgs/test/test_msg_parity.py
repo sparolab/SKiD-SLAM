@@ -8,8 +8,8 @@ import importlib
 import os
 import re
 
-ROS1_DIR = os.environ.get('SKID_MSGS_ROS1_DIR', os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs',
-                                                             'common', 'ros1', 'skid_msgs', 'msg'))
+ROS1_DIR = os.environ.get('SKID_MSGS_ROS1_DIR', os.path.join(os.path.dirname(__file__), '..', '..', '..',
+                                                             'ros1', 'skid_msgs', 'msg'))
 PRIMITIVES = {'bool': 'boolean', 'byte': 'octet', 'char': 'uint8', 'float32': 'float', 'float64': 'double'}
 
 

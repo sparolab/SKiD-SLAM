@@ -1,6 +1,6 @@
 // SKiD-SLAM++ link relay (ROS 2, simulation side): forwards every /<a>/skid/out/<name> to /<b>/skid/link/<a>/<name>
 // through SKiD core's LinkModel and writes link_log.csv. ROS 2 twin of the ROS 1 node
-// (exploration/envs/common/ros1/skid_link_relay/src/skid_link_relay_node.cpp): routing, the hold and the log are the
+// (exploration/ros1/skid_link_relay/src/skid_link_relay_node.cpp): routing, the hold and the log are the
 // same ROS-free headers (include/skid_link_relay/{relay,hold,positions}.hpp of the ROS 1 package).
 //
 // What differs from ROS 1 (see README.md):

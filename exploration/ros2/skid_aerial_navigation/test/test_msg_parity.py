@@ -10,7 +10,7 @@ import os
 import re
 
 ROS1_DIR = os.environ.get('SKID_AERIAL_NAVIGATION_ROS1_DIR',
-                          os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'common', 'ros1', 'aerial',
+                          os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ros1', 'aerial',
                                        'skid_aerial_navigation', 'msg'))
 PRIMITIVES = {'bool': 'boolean', 'byte': 'octet', 'char': 'uint8', 'float32': 'float', 'float64': 'double'}
 

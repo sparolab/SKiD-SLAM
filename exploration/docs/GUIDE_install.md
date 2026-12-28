@@ -56,7 +56,7 @@ model ([tbai-lab/gazebo_robotic_assets](https://github.com/tbai-lab/gazebo_robot
 ([kubjonai/tbai-models](https://huggingface.co/kubjonai/tbai-models) at `d5ed9fa`, no licence stated) into `$SKID_ASSETS_DIR/anymal_d` and builds the policy's node there from the
 image's tbai sources ([tbai-lab/tbai_ros](https://github.com/tbai-lab/tbai_ros) `95896b5`). Another folder: `SKID_ANYMAL_D_ENV`.
 
-That node gets one addition of ours, [`anymal_d_hold.hpp`](../envs/common/ros1/skid_tbai/anymal_d/anymal_d_hold.hpp) (`HOLD`: the joints are held where they are while the
+That node gets one addition of ours, [`anymal_d_hold.hpp`](../ros1/skid_tbai/anymal_d/anymal_d_hold.hpp) (`HOLD`: the joints are held where they are while the
 robot stands). The image also holds an ANYmal C, used only with `SKID_R2_ROBOT=anymal_c`: it does not start reliably ([known issues](KNOWN_ISSUES.md)), and its results are not those of the D.
 
 ## BIEVR-LIO
@@ -64,7 +64,7 @@ robot stands). The image also holds an ANYmal C, used only with `SKID_R2_ROBOT=a
 `SKID_R2_LIO_BACKEND=bievr` (set in `configs/flow.env`) selects BIEVR-LIO for the ANYmal. The image carries its library (`/opt/bievr_lio`,
 with Ceres 2.2.0 linked in statically) and the built node, so the backend is only a choice of the run command. In an
 environment without that prefix the package `bievr_lio_ros1` is skipped at build time and
-`SKID_R2_LIO_BACKEND=bievr` stops the run with one line (`fastlio` runs without it); [`bievr_lio_ros1/README.md`](../envs/common/ros1/bievr_lio_ros1/README.md) has the build
+`SKID_R2_LIO_BACKEND=bievr` stops the run with one line (`fastlio` runs without it); [`bievr_lio_ros1/README.md`](../ros1/bievr_lio_ros1/README.md) has the build
 steps.
 
 ## Your own checkout in the environment
@@ -108,7 +108,7 @@ All are fetched at pinned commits by the image build; none is copied into this r
 | ANYmal D model (not in the image) | [ANYmal D](#anymal-d) | BSD-3-Clause |
 | ANYmal D policy (not in the image) | [ANYmal D](#anymal-d) | none stated |
 | HERCULES simulator (not in the image; built on the host for town and city) | `lunarlab-gatech/HERCULES`, our patches and scripts: `envs/hercules/sim` | every part with its licence: [LICENSES.md](../envs/hercules/sim/LICENSES.md); Unreal: each user with an own Epic account |
-| Scout IMU sensor plugin, from `gazebo_ros_pkgs` 2.9.3 | `envs/common/ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
+| Scout IMU sensor plugin, from `gazebo_ros_pkgs` 2.9.3 | `ros1/skid_hardware/LICENSE.scout_ros_imu_sensor` | Apache-2.0 |
 
 ## Tests
 
@@ -143,7 +143,7 @@ Core library (gtest) and the cooperative logic (pytest):
 
 ```bash
 cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
-cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
+cd exploration/ros1/skid_coop && python3 -m pytest test
 ```
 
 The programs that judge a run (pytest, no ROS, two minutes):
@@ -155,7 +155,7 @@ python3 -m pytest exploration/evaluation/test
 The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers:
 
 ```bash
-cd exploration/envs/common/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_art_*.py
+cd exploration/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_art_*.py
 ```
 
 ## Layout
@@ -166,9 +166,11 @@ exploration/
 │                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
 ├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
-├── envs/
-│   ├── common/ros1/   robot packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe,
-│   │                  skid_link_relay, skid_rf_sim, skid_hardware, skid_tbai, skid_rerun, aerial/, ...
+├── ros1/         our ROS 1 packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe, skid_link_relay, skid_rf_sim,
+│                 skid_hardware, skid_tbai, skid_rerun, aerial/, ...
+├── ros2/         their ROS 2 port
+├── common/       what both use: rendezvous/ (headers)
+├── envs/         what belongs to one simulator
 │   ├── gazebo/        the scenes campus, mine, indoor and tunnel (each /ros1): worlds and launch files
 │   ├── hercules/ros1/ HERCULES scenes town and city: bridge, robots, maps, run_hercules.sh
 │   └── hercules/sim/  the HERCULES simulator itself: patches, build and start scripts

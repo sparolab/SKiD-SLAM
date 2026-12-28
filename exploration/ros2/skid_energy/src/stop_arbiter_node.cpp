@@ -1,4 +1,4 @@
-// ROS 2 port of exploration/envs/common/ros1/skid_energy/src/stop_arbiter_node.cpp, on the ROS 1 package's
+// ROS 2 port of exploration/ros1/skid_energy/src/stop_arbiter_node.cpp, on the ROS 1 package's
 // ROS-free StopArbiter. Same node name, topics, parameters and depths; the latched output is transient_local with
 // depth 2. Times are ROS time in seconds (sim time with use_sim_time).
 #include <algorithm>

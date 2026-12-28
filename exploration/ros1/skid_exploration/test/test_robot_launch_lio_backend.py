@@ -2,7 +2,7 @@
 per robot SKID_R<n>_LIO_BACKEND), loaded with roslaunch's own XML loader (nothing is started; the robot description
 xacro runs). Needs the built workspace on ROS_PACKAGE_PATH (source devel/setup.bash).
 
-    python3 -m pytest -p no:cacheprovider exploration/envs/common/ros1/skid_exploration/test/test_robot_launch_lio_backend.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_robot_launch_lio_backend.py
 """
 import os
 import subprocess

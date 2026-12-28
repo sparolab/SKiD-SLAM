@@ -68,7 +68,7 @@
 #             gets is exported as SKID_R<n>_LIO_BACKEND, so scene_profile_env.txt records it.
 #             SKID_R2_LIO_BACKEND=bievr (robot2 = ANYmal only, avia LiDAR; OPTIONAL, default stays fastlio): BIEVR-LIO
 #             (ethz-asl/BIEVR-LIO c604b70, LiDAR + IMU) instead of FAST-LIO, same topics/frames after it
-#             (lio_backend.launch, envs/common/ros1/bievr_lio_ros1/README.md). Needs the built node
+#             (lio_backend.launch, ros1/bievr_lio_ros1/README.md). Needs the built node
 #             (SKID_WS/devel/lib/bievr_lio_ros1/process_topics; the package is skipped in a build without the prefix
 #             of scripts/setup_bievr_lio.sh) and bievr_lio_ros1/config/bievr_<sensor>.yaml + params.yaml
 #             (SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS name other files). Anything missing, or bievr for another
@@ -1031,7 +1031,7 @@ case "${SKID_MERGE_SERVER:-commerge}" in
     fi ;;
   *) echo 'SKID_MERGE_SERVER must be commerge, commergepp_inlier or gt.' >&2; exit 2 ;;
 esac
-PROFILE_EXPORTS=$(python3 envs/common/ros1/skid_exploration/scripts/load_scene_profile.py "$SKID_SCENE") || exit 2
+PROFILE_EXPORTS=$(python3 ros1/skid_exploration/scripts/load_scene_profile.py "$SKID_SCENE") || exit 2
 eval "$PROFILE_EXPORTS"
 # robots with settings: the fleet's; robots 1-3 also in a reduced independent roster
 n_robots=${SKID_ROBOT_COUNT:-3}; [ "$n_robots" -ge 3 ] || n_robots=3
@@ -1058,19 +1058,19 @@ for i in $(seq 1 "${n_robots:-3}"); do
     fastlio)
       [ -x "$lio_ws/devel/lib/fast_lio/fastlio_mapping" ] || {
         echo "$k=$b: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
-      [ -f envs/common/ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
+      [ -f ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
         echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; } ;;
     bievr)
       bnode=$lio_ws/devel/lib/bievr_lio_ros1/process_topics
       [ -x "$bnode" ] || {
-        echo "$k=bievr: no BIEVR-LIO node ($bnode). The package bievr_lio_ros1 is skipped in a build without the BIEVR-LIO prefix; optional: scripts/setup_bievr_lio.sh, then catkin build bievr_lio_ros1 (envs/common/ros1/bievr_lio_ros1/README.md)." >&2; exit 2; }
+        echo "$k=bievr: no BIEVR-LIO node ($bnode). The package bievr_lio_ros1 is skipped in a build without the BIEVR-LIO prefix; optional: scripts/setup_bievr_lio.sh, then catkin build bievr_lio_ros1 (ros1/bievr_lio_ros1/README.md)." >&2; exit 2; }
       # only the prefix's library: ROS libraries resolve through the environment roslaunch gets later
       ! ldd "$bnode" 2>&1 | grep -q 'libbievr_lio.*not found' || {
         echo "$k=bievr: libbievr_lio.so of process_topics is not found (the prefix it was built against, BIEVR_LIO_ROOT, is not in this container)." >&2; exit 2; }
-      bcfg=${SKID_BIEVR_SENSOR_CONFIG:-envs/common/ros1/bievr_lio_ros1/config/bievr_$sensor.yaml}
+      bcfg=${SKID_BIEVR_SENSOR_CONFIG:-ros1/bievr_lio_ros1/config/bievr_$sensor.yaml}
       [ -f "$bcfg" ] || {
         echo "$k=bievr: no BIEVR-LIO sensor config for the $sensor LiDAR ($bcfg; SKID_BIEVR_SENSOR_CONFIG names another file)." >&2; exit 2; }
-      bpar=${SKID_BIEVR_PARAMS:-envs/common/ros1/bievr_lio_ros1/config/params.yaml}
+      bpar=${SKID_BIEVR_PARAMS:-ros1/bievr_lio_ros1/config/params.yaml}
       [ -f "$bpar" ] || { echo "$k=bievr: no BIEVR-LIO parameter file at SKID_BIEVR_PARAMS=$bpar." >&2; exit 2; }
       case "$bcfg$bpar" in *[[:space:]]*) echo "$k=bievr: SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS must not contain white space." >&2; exit 2 ;; esac ;;
     kissicp)

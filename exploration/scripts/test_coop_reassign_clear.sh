@@ -20,7 +20,7 @@ check 0 on SKID_COOP_REASSIGN_CLEAR=on SKID_COOP_AGREED_REGION=on
 check 2 "" SKID_COOP_REASSIGN_CLEAR=on
 check 2 "" SKID_COOP_REASSIGN_CLEAR=on SKID_COOP_AGREED_REGION=off
 check 2 "" SKID_COOP_REASSIGN_CLEAR=true SKID_COOP_AGREED_REGION=on
-python3 - "$here/../envs/common/ros1/skid_exploration/launch/include" <<'PY' || fail=1
+python3 - "$here/../ros1/skid_exploration/launch/include" <<'PY' || fail=1
 import re, sys
 import xml.etree.ElementTree as ET
 bad = 0

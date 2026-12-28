@@ -29,7 +29,7 @@ from skid_msgs.msg import CommergeMapMergeState
 from geometry_msgs.msg import Transform
 
 LOG_DIR = tempfile.mkdtemp(prefix='skid_coop_test_')
-CONFIG = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'common', 'ros1',
+CONFIG = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'ros1',
                                       'skid_hardware', 'config', 'coop'))
 
 

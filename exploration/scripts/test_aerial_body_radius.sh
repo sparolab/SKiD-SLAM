@@ -12,7 +12,7 @@ check() { local want=$1 value=$2 out rc; shift 2
 check 0 ""
 check 0 0.70 SKID_AERIAL_BODY_RADIUS_M=0.70
 for v in 0.1 2 70cm -0.7; do check 2 "" SKID_AERIAL_BODY_RADIUS_M=$v; done
-python3 - "$here/../envs/common/ros1" <<'PY' || fail=1
+python3 - "$here/../ros1" <<'PY' || fail=1
 import re, sys
 import xml.etree.ElementTree as ET
 bad = 0

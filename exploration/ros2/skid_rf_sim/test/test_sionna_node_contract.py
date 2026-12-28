@@ -22,7 +22,7 @@ from skid_rf_sim.ipc_contract import (
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROS1_PACKAGE = Path(os.environ.get('SKID_RF_SIM_ROS1_DIR', str(
-    PACKAGE.parents[1] / 'envs/common/ros1/skid_rf_sim')))
+    PACKAGE.parents[1] / 'ros1/skid_rf_sim')))
 TF_MESSAGE = type('TFMessage', (), {})
 
 

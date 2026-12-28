@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(skid_rf_sim)
-# ROS 2 twin of exploration/envs/common/ros1/skid_rf_sim. The ROS-free contract modules, the worker and the
+# ROS 2 twin of exploration/ros1/skid_rf_sim. The ROS-free contract modules, the worker and the
 # configs are installed from the ROS 1 directory unchanged; only the messages, the node and the launch file are here.
 
 find_package(ament_cmake REQUIRED)
@@ -9,7 +9,7 @@ find_package(rosidl_default_generators REQUIRED)
 find_package(builtin_interfaces REQUIRED)
 
 get_filename_component(SKID_RF_SIM_ROS1_DIR
-  "${CMAKE_CURRENT_SOURCE_DIR}/../../envs/common/ros1/skid_rf_sim" ABSOLUTE)
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../ros1/skid_rf_sim" ABSOLUTE)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SionnaLinkObservation.msg"

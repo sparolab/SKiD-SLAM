@@ -29,7 +29,8 @@ bash docker/run.sh town                                                  # on th
 | `exploration/CLAUDE.md` | Hand-over notes: what was run and what that shows, open problems with their causes, how a run is judged |
 | `exploration/configs/` | `flow.env` (settings common to all scenes), profiles `campus.env`, `mine.env`, `indoor.env`, `tunnel.env`, `town.env`, `city.env`, `campus_basic.env` (older flow), `skidpp.env` (base condition); `known_options.txt` lists every option |
 | `exploration/docs/` | `GUIDE_run_all.md` (start here to run), `GUIDE_install.md`, `GUIDE_config.md`, `GUIDE_outputs.md`, `KNOWN_ISSUES.md` |
-| `exploration/envs/` | Gazebo scenes, the HERCULES simulator, robots and the ROS 1 packages (`skid_*`) |
+| `exploration/ros1/`, `exploration/ros2/` | The exploration packages (`skid_*`) for ROS 1, which run, and their ROS 2 port; `exploration/common/` is what both use |
+| `exploration/envs/` | What belongs to one simulator: the Gazebo scenes (`gazebo/<scene>/ros1`) and HERCULES (`hercules/{ros1,sim}`) |
 | `exploration/scripts/` | `setup.sh`, `run_scene.sh`, profile loading, tests (`test_*.sh`) |
 | `exploration/patches/`, `exploration/thirdparty/` | Third-party planners and odometry, and the patches applied to them |
 | `docker/` | `run.sh`, Dockerfiles for the mapping images; the exploration image is in `exploration/docker/` |
@@ -67,7 +68,7 @@ bash exploration/scripts/test_known_options.sh
 bash exploration/scripts/test_flow_profile.sh
 bash exploration/scripts/test_run_scene_removed_names.sh
 cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
-cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
+cd exploration/ros1/skid_coop && python3 -m pytest test
 ```
 
 The full list is under "Tests" in `exploration/docs/GUIDE_install.md`.

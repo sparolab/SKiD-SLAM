@@ -1,6 +1,6 @@
 # skid_rf_sim (ROS 2)
 
-ROS 2 Jazzy port of `exploration/envs/common/ros1/skid_rf_sim`: the optional RF observer that turns simulated model
+ROS 2 Jazzy port of `exploration/ros1/skid_rf_sim`: the optional RF observer that turns simulated model
 poses into directed link observations (distance-only free-space path loss by default, Sionna RT opt-in). The ROS 1
 README describes the model, the worker protocol and the checks; they are unchanged here.
 

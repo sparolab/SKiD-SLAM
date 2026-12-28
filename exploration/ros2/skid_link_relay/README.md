@@ -1,6 +1,6 @@
 # skid_link_relay (ROS 2)
 
-ROS 2 Jazzy port of `exploration/envs/common/ros1/skid_link_relay`: one relay per simulation forwards every
+ROS 2 Jazzy port of `exploration/ros1/skid_link_relay`: one relay per simulation forwards every
 `/<a>/skid/out/<name>` to `/<b>/skid/link/<a>/<name>` through SKiD core's `LinkModel` and writes `link_log.csv`
 (and, with `link_mode:=rssi`, `link_drops.csv` and `link_state.csv` beside it). Routing, the hold of new topics and
 the log rows are the ROS 1 package's ROS-free headers (`include/skid_link_relay/{relay,hold,positions}.hpp`), read

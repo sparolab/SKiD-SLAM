@@ -8,11 +8,11 @@ cd "${1:?folder}"; [ -f ros1/package.xml ] && [ -d exploration/envs ] || { echo 
 find . -name .git -prune -exec rm -rf {} +
 rm -rf docs docker scripts viewer assets ros2 exploration/{docs,configs,scripts,docker,patches,artifacts} exploration/envs/hercules/sim
 find . -maxdepth 1 -type f -delete; find core exploration -maxdepth 1 -type f ! -name CMakeLists.txt ! -name CATKIN_IGNORE -delete
-for d in core ros1 exploration/envs; do
+for d in core ros1 exploration/envs exploration/ros1 exploration/common; do
   find "$d" -type f \( -name '*.py' -o -name '*.sh' -o -name '*.launch' -o -name '*.test' -o -name '*.md' -o -name '*.env' -o -name '*.json' -o -name '*.jsonl' -o -name '*.kfdump' -o -name '*.yaml' -o -name '*.txt' \
     -o -name '*.rviz' -o -name '*.world' -o -name '*.xacro' -o -name '*.patch' -o -name '*.lock' \) ! -name setup.py ! -name __init__.py ! -name CMakeLists.txt -print0
 done | while IFS= read -r -d '' f; do
   p=$(dirname "$f"); while [ "$p" != . ] && [ ! -f "$p/CMakeLists.txt" ]; do p=$(dirname "$p"); done
   if [ -f "$p/CMakeLists.txt" ] && grep -qF -- "$(basename "$f")" "$p/CMakeLists.txt"; then : > "$f"; else rm "$f"; fi
 done
-find core ros1 exploration/envs -type d -empty -delete
+find core ros1 exploration/envs exploration/ros1 exploration/common -type d -empty -delete

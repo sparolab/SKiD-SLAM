@@ -3,7 +3,7 @@ start check on the gated IMU window before BIEVR-LIO's first pose (standing: rel
 attitude that disagrees with the still IMU, or no pose at all: failed, nothing published) and the poses relative to
 the first pose on the gated scans' stamps (camera_init -> body). ROS-free part only (BievrRelay, timed_cloud).
 
-    python3 -m pytest -p no:cacheprovider exploration/envs/common/ros1/skid_exploration/test/test_bievr_odom_relay.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_bievr_odom_relay.py
 """
 import importlib.util
 import os

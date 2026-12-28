@@ -1,6 +1,6 @@
 # skid_coop (ROS 2)
 
-ROS 2 Jazzy port of `exploration/envs/common/ros1/skid_coop`: `coop_node`, the region agreement (CBBA) after
+ROS 2 Jazzy port of `exploration/ros1/skid_coop`: `coop_node`, the region agreement (CBBA) after
 the merge, one node per robot, and `coop_view.py`, one robot's view of the cooperative stage (join, teammate
 frames, the teammates' cells and poses). `coop_view.py` is an rclpy wrapper of the ROS 1 package's ROS-free
 `coop_logic.py`, which is installed from that directory. `teammate_crop.py` and `map_dump.py` are rclpy twins of

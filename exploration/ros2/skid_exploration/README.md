@@ -1,6 +1,6 @@
 # skid_exploration (ROS 2), first part: the odometry backends
 
-Twin of `exploration/envs/common/ros1/skid_exploration`. Ported so far: `lio_backend.launch` with its FAST-LIO parameters, and
+Twin of `exploration/ros1/skid_exploration`. Ported so far: `lio_backend.launch` with its FAST-LIO parameters, and
 the two nodes of ours around the backends. The ROS-free logic of both nodes is the ROS 1 scripts' own code, installed from
 that directory as python modules.
 

@@ -12,7 +12,7 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.join(HERE, '..')
-ENVS = os.path.join(PKG, '..', '..', '..')
+ENVS = os.path.join(PKG, '..', '..', 'envs')
 sys.path.insert(0, os.path.join(PKG, 'scripts'))
 import scene_fence  # noqa: E402
 
@@ -142,7 +142,7 @@ def test_nothing_else_uses_the_fence():
     repo = os.path.normpath(os.path.join(ENVS, '..', '..'))
     allowed.add(os.path.join(repo, 'core', 'include', 'skid_slam', 'coop', 'params.hpp'))
     hits = []
-    for top in ('core', 'ros1', 'ros2', os.path.join('exploration', 'envs')):
+    for top in ('core', 'ros1', 'ros2', 'exploration/envs', 'exploration/ros1', 'exploration/common'):
         for folder, dirs, files in os.walk(os.path.join(repo, top)):
             dirs[:] = [d for d in dirs if d not in ('.git', '__pycache__', 'thirdparty', 'generated')]
             for name in files:
