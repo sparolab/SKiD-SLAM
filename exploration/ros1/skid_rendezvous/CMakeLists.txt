@@ -12,16 +12,25 @@ find_package(catkin REQUIRED COMPONENTS geometry_msgs skid_aerial_navigation ski
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONCPP REQUIRED jsoncpp)
 
+# The sources, headers and gtests without ROS: one copy for ROS 1 and ROS 2 in exploration/common/skid_rendezvous
+# (with TARE's two local_coverage_planner headers). The real path is used: the workspace links this folder.
+# include/ here keeps the headers that name ROS message types.
+get_filename_component(_this_dir "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
+get_filename_component(SKID_COMMON "${_this_dir}/../../common/skid_rendezvous" ABSOLUTE)
+if(NOT EXISTS "${SKID_COMMON}/src/rssi_gradient.cpp")
+  message(FATAL_ERROR "skid_rendezvous's sources not found under ${SKID_COMMON}")
+endif()
+
 catkin_package(
-  INCLUDE_DIRS include
+  INCLUDE_DIRS include ${SKID_COMMON}/include
   LIBRARIES rssi_gradient_policy
   CATKIN_DEPENDS geometry_msgs skid_aerial_navigation skid_msgs skid_rf_sim nav_msgs roscpp sensor_msgs std_msgs
                  visualization_msgs
 )
-include_directories(include ${catkin_INCLUDE_DIRS} ${JSONCPP_INCLUDE_DIRS})
+include_directories(include ${SKID_COMMON}/include ${catkin_INCLUDE_DIRS} ${JSONCPP_INCLUDE_DIRS})
 
-add_library(rssi_gradient_policy src/rssi_gradient.cpp src/rssi_grid.cpp src/gradient_paths.cpp
-  src/active_merge_policy.cpp)
+add_library(rssi_gradient_policy ${SKID_COMMON}/src/rssi_gradient.cpp ${SKID_COMMON}/src/rssi_grid.cpp
+  ${SKID_COMMON}/src/gradient_paths.cpp src/active_merge_policy.cpp)
 add_dependencies(rssi_gradient_policy ${catkin_EXPORTED_TARGETS})
 target_link_libraries(rssi_gradient_policy ${JSONCPP_LIBRARIES} ${catkin_LIBRARIES})
 
@@ -30,10 +39,9 @@ add_dependencies(rssi_gradient_exploration_node ${catkin_EXPORTED_TARGETS})
 target_link_libraries(rssi_gradient_exploration_node rssi_gradient_policy ${catkin_LIBRARIES})
 
 # RSSI inlet of a GBPlanner 3 / CUTE robot (SKID_RSSI_GBPLANNER): TARE's arrival judge and cue contract, compiled
-# in unchanged. The two headers come from exploration/common/rendezvous (taken unchanged out of the source stack's TARE
-# patch), not from a TARE tree. The real path is used: the workspace links this folder.
-get_filename_component(_this_dir "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
-set(SKIDPP_RENDEZVOUS_INCLUDE "${_this_dir}/../../common/rendezvous/include")
+# in unchanged. The two headers come from exploration/common/skid_rendezvous (taken unchanged out of the source
+# stack's TARE patch), not from a TARE tree.
+set(SKIDPP_RENDEZVOUS_INCLUDE "${SKID_COMMON}/include")
 if(NOT EXISTS "${SKIDPP_RENDEZVOUS_INCLUDE}/local_coverage_planner/rf_arrival_state.h")
   message(FATAL_ERROR "rendezvous headers not found in ${SKIDPP_RENDEZVOUS_INCLUDE}")
 endif()
@@ -46,7 +54,11 @@ install(TARGETS rssi_planner_inlet_node RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN
 if(CATKIN_ENABLE_TESTING)
   foreach(test_name test_rssi_gradient test_rssi_grid test_rssi_viewpoint_cue test_gradient_paths test_active_merge_policy test_experiment_controls test_controller_log_guard test_rssi_anchor_fit
                     test_whole_team_hold test_wait_excursion)
-    catkin_add_gtest(${test_name} test/${test_name}.cpp)
+    if(test_name STREQUAL "test_active_merge_policy")  # names ROS message types: stays here
+      catkin_add_gtest(${test_name} test/${test_name}.cpp)
+    else()
+      catkin_add_gtest(${test_name} ${SKID_COMMON}/test/${test_name}.cpp)
+    endif()
     if(TARGET ${test_name})
       add_dependencies(${test_name} ${catkin_EXPORTED_TARGETS})
       target_link_libraries(${test_name} rssi_gradient_policy gtest_main ${catkin_LIBRARIES})
@@ -66,4 +78,5 @@ install(TARGETS rssi_gradient_policy rssi_gradient_exploration_node
   ARCHIVE DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
   LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION}
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
-install(DIRECTORY include/${PROJECT_NAME}/ DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION})
+install(DIRECTORY include/${PROJECT_NAME}/ ${SKID_COMMON}/include/${PROJECT_NAME}/
+  DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION})

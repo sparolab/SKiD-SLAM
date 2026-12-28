@@ -18,7 +18,7 @@ if(EXISTS ${_skid_core_coop}/CMakeLists.txt)
   add_subdirectory(${_skid_core_coop} ${CMAKE_CURRENT_BINARY_DIR}/skid_core_coop)
   add_executable(coop_node src/coop_node.cpp)
   # the wait at P (SKID_MEET) is skid_rendezvous's WaitExcursion (header only, ROS-free)
-  target_include_directories(coop_node PRIVATE ${catkin_INCLUDE_DIRS} ${_skid_coop_real}/../skid_rendezvous/include ${_skid_coop_real}/include)
+  target_include_directories(coop_node PRIVATE ${catkin_INCLUDE_DIRS} ${_skid_coop_real}/../../common/skid_rendezvous/include ${_skid_coop_real}/include)
   target_link_libraries(coop_node skid_coop ${catkin_LIBRARIES})
   # the generated headers of the message packages (skid_msgs, skid_rf_sim) come first
   add_dependencies(coop_node ${catkin_EXPORTED_TARGETS})

@@ -29,7 +29,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory("${SKID_REPO_ROOT}/core/src/coop" "${CMAKE_CURRENT_BINARY_DIR}/skid_core_coop")
 
 add_executable(coop_node src/coop_node.cpp)
-target_include_directories(coop_node PRIVATE "${SKID_ROS1}/skid_rendezvous/include" "${SKID_ROS1}/skid_coop/include")
+target_include_directories(coop_node PRIVATE "${SKID_REPO_ROOT}/exploration/common/skid_rendezvous/include" "${SKID_ROS1}/skid_coop/include")
 target_link_libraries(coop_node skid_coop)
 ament_target_dependencies(coop_node rclcpp std_msgs geometry_msgs nav_msgs sensor_msgs trajectory_msgs builtin_interfaces
   skid_msgs skid_rf_sim)

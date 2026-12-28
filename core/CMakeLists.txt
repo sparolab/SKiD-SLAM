@@ -140,7 +140,7 @@ if(SKID_CORE_BUILD_TESTS)
     # the hold and the meeting coordinator are headers of the ROS packages (ROS-free, Eigen only)
     target_include_directories(skid_core_tests PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/ros1/skid_coop/include
-      ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/ros1/skid_rendezvous/include)
+      ${CMAKE_CURRENT_SOURCE_DIR}/../exploration/common/skid_rendezvous/include)
     target_compile_definitions(skid_core_tests PRIVATE
       SKID_TEST_MERGE_WORKER="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/noop_merge_worker.py"
       SKID_TEST_SCRIPTED_WORKER="${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/scripted_merge_worker.py")

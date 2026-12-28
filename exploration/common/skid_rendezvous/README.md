@@ -7,7 +7,12 @@ The pure logic of our RSSI rendezvous before the first map alignment, as header-
 | `include/local_coverage_planner/rf_arrival_state.h` | `rf_arrival::State`: arrival at the meeting place from the median of the last RSSI samples (hold with hysteresis; optional touch-and-return) |
 | `include/local_coverage_planner/rssi_viewpoint_scoring.h` | `rssi_viewpoint`: the RSSI-gradient cue with its fail-closed checks (source, frame, timestamps, freshness) and the viewpoint score gain × (1 + λ · age decay · cos(gradient, displacement)) |
 
-Tests: `test/test_rf_arrival_state.cpp` (against a verbatim copy of the logic it replaced) and
+The folder also holds the ROS-free part of the `skid_rendezvous` package, one copy for its ROS 1 and ROS 2 builds
+(`ros1/skid_rendezvous`, `ros2/skid_rendezvous`): `src/{rssi_gradient,rssi_grid,gradient_paths}.cpp`, the headers
+in `include/skid_rendezvous/` and their gtests in `test/` (built by the two packages, not by the CMakeLists.txt
+here).
+
+Tests of the two headers above: `test/test_rf_arrival_state.cpp` (against a verbatim copy of the logic it replaced) and
 `test/test_rssi_viewpoint_scoring.cpp`; build them with `cmake -S . -B build && cmake --build build && ctest
 --test-dir build` (GoogleTest).
 
