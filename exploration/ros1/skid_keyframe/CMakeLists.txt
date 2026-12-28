@@ -14,6 +14,12 @@ catkin_package()
 get_filename_component(SKID_PACKAGE_REAL "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../.." ABSOLUTE)
 set(SKID_THIRDPARTY "${SKID_REPO_ROOT}/thirdparty")
+# The headers without ROS (InLiER's ground, Commerge's two types, the uplink encoder) and their gtest: one copy for
+# ROS 1 and ROS 2. include/ here keeps the two headers that name ROS message types (contract.hpp, scan_match.hpp).
+set(SKID_COMMON "${SKID_REPO_ROOT}/exploration/common/skid_keyframe")
+if(NOT EXISTS "${SKID_COMMON}/include/skid_keyframe/inlier_ground.hpp")
+  message(FATAL_ERROR "skid_keyframe's headers not found under ${SKID_COMMON}")
+endif()
 foreach(_dep SOLiD InLiER)
   if(NOT EXISTS "${SKID_THIRDPARTY}/${_dep}/README.md")
     message(FATAL_ERROR "thirdparty/${_dep} is empty. Run: git submodule update --init thirdparty/${_dep}")
@@ -29,7 +35,7 @@ add_subdirectory("${SKID_THIRDPARTY}/InLiER/cpp/inlier_core" inlier EXCLUDE_FROM
 set_target_properties(inlier_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_executable(official_keyframe_adapter src/official_keyframe_adapter.cpp)
-target_include_directories(official_keyframe_adapter PRIVATE include "${SKID_REPO_ROOT}/core/include"
+target_include_directories(official_keyframe_adapter PRIVATE include "${SKID_COMMON}/include" "${SKID_REPO_ROOT}/core/include"
   ${catkin_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR})
 # zlib by name (inlierpp_uplink.hpp's deflate), as in the source stack.
 target_link_libraries(official_keyframe_adapter PRIVATE solid::core inlier_core z ${catkin_LIBRARIES})
@@ -41,14 +47,14 @@ install(DIRECTORY launch config DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
 if(CATKIN_ENABLE_TESTING)
   catkin_add_gtest(test_own_scan_request test/test_own_scan_request.cpp)
   if(TARGET test_own_scan_request)
-    target_include_directories(test_own_scan_request PRIVATE include "${SKID_REPO_ROOT}/ros1/include" ${catkin_INCLUDE_DIRS})
+    target_include_directories(test_own_scan_request PRIVATE include "${SKID_COMMON}/include" "${SKID_REPO_ROOT}/ros1/include" ${catkin_INCLUDE_DIRS})
     target_link_libraries(test_own_scan_request gtest_main ${catkin_LIBRARIES})
     add_dependencies(test_own_scan_request ${catkin_EXPORTED_TARGETS})
   endif()
   # InLiER's measured ground (inlier_measured_ground.hpp, SKID_INLIER_GROUND=measured; header only, no ROS).
-  catkin_add_gtest(test_inlier_ground test/test_inlier_ground.cpp)
+  catkin_add_gtest(test_inlier_ground "${SKID_COMMON}/test/test_inlier_ground.cpp")
   if(TARGET test_inlier_ground)
-    target_include_directories(test_inlier_ground PRIVATE include ${EIGEN3_INCLUDE_DIR})
+    target_include_directories(test_inlier_ground PRIVATE "${SKID_COMMON}/include" ${EIGEN3_INCLUDE_DIR})
     target_link_libraries(test_inlier_ground gtest_main inlier_core)
   endif()
 endif()
