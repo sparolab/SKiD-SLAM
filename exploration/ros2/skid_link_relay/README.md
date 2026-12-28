@@ -10,6 +10,11 @@ from that directory.
 ros2 launch skid_link_relay skid_link_relay.launch.py robots:="[robot1, robot2, robot3]"
 ```
 
+With `SKID_COOP_ASK_MISSING=on` the launch file sets the parameter `ask_missing` (default false), and the relay also
+forwards coop_view's numbered announcements and requests: `coop_parts` to every teammate, `coop_ask_to_<b>` and
+`coop_piece_to_<b>` to b only (`routes()` of the ROS 1 header). Every robot's coop_view and the relay need the same
+setting. Tested with coop_view in `skid_coop`'s `test_ask_missing_launch.py`.
+
 ## Bytes in link_log.csv: not comparable between ROS 1 and ROS 2
 
 The `bytes` column (in `link_log.csv` and `link_drops.csv`) is the size of the message **as the relay received it**:

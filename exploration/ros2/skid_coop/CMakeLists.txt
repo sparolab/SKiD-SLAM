@@ -54,6 +54,8 @@ if(BUILD_TESTING)
   add_launch_test(test/test_coop_options_launch.py TIMEOUT 180)
   # coop_view on a scripted merge and link: join, backlog, increments, the teammate's pose, the outbox, the logs
   add_launch_test(test/test_coop_view_launch.py TIMEOUT 120)
+  # SKID_COOP_ASK_MISSING: coop_view's numbered announcements through the link relay, one of them lost
+  add_launch_test(test/test_ask_missing_launch.py TIMEOUT 240)
   # teammate_crop (a teammate body is cut from the cloud, the rest passes) and map_dump (the release opens the dump)
   add_launch_test(test/test_crop_dump_launch.py TIMEOUT 120)
   # QoS of every publisher-subscription pair of the ported nodes, started together (exploration/ros2/QOS.md)
@@ -63,7 +65,7 @@ if(BUILD_TESTING)
   # the ROS 1 package's ROS-free python tests, in place (no bytecode in the ROS 1 tree); the recorded-run tests
   # skip without their recordings, as in ROS 1
   find_package(ament_cmake_pytest REQUIRED)
-  foreach(_test test_coop_logic test_release_trigger test_teammate_crop test_coop_recorded)
+  foreach(_test test_coop_logic test_release_trigger test_teammate_crop test_coop_recorded test_coop_parts)
     ament_add_pytest_test(${_test} "${SKID_ROS1}/skid_coop/test/${_test}.py" ENV PYTHONDONTWRITEBYTECODE=1 TIMEOUT 300)
   endforeach()
 endif()

@@ -63,6 +63,15 @@ a fast disk: it is written through the same queued writer as the log.
   every round's line is followed by `dropped_groups`; a fence of two points ends the node; and `coop_node.launch.py`
   sets each parameter from its `SKID_*` variable only when that is `on`. The give-back rules behind these parameters are
   SKiD core's and are tested there (`skid_coop_tests`), not here.
+- `test/test_ask_missing_launch.py`: `ask_missing` (SKID_COOP_ASK_MISSING, default off) in coop_view and the link relay.
+  coop_view of one robot and the relay, started by its launch file with the variable on; the test is the teammate, with
+  the same `coop_parts.Parts` class, on the teammate's outbox and delivered topics. The robot's map and terrain reach
+  the teammate numbered and whole; of three map announcements of the teammate the second is never put on the link, the
+  robot asks for it, gets it as a piece, and its planner has every cell; the teammate's terrain comes out on
+  `skid/link/<mate>/coop_terrain`; `coop_node.launch.py` moves coop_node's terrain output to `coop/terrain_out` only
+  with the variable on. The rules are the ROS 1 package's `coop_parts.py`; its `test_coop_parts.py` runs in place.
+  Not covered: a link that is really down (the relay in `rssi` mode), coop_node in the same graph, more than one
+  teammate, and ROS 1 and ROS 2 robots on one link.
 - `test/test_coop_view_launch.py`: coop_view on a scripted merge and link. It checks the latched join flags, the
   backlog sent at the join, the increments after it, the teammate's frame and pose in this robot's frame, the
   outbox, and the logs. The ROS 1 package's python tests (`test_coop_logic`, `test_release_trigger`,

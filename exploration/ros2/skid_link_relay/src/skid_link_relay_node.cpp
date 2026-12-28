@@ -116,7 +116,7 @@ public:
             relay_->setDropLog(&drops_);
             relay_->setStateLog(&state_, robots);
         }
-        routes_ = skid_link_relay::routes(robots);
+        routes_ = skid_link_relay::routes(robots, declare_parameter<bool>("ask_missing", false));  // SKID_COOP_ASK_MISSING
         for (std::size_t i = 0; i < routes_.size(); ++i)
             route_of_[skid_link_relay::outboxTopic(routes_[i].src, routes_[i].name)] = i;
         subs_.resize(routes_.size());

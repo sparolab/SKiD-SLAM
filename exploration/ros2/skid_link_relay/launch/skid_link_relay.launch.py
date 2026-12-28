@@ -28,6 +28,9 @@ def _relay(context):
     if params['link_mode'] == 'rssi':
         params['threshold_dbm'] = float(lc('threshold_dbm'))
         params['model_poses_topic'] = lc('model_poses_topic')
+    # SKID_COOP_ASK_MISSING=on|off (default off: no parameter is set): the numbered announcements and requests of coop_view
+    if os.environ.get('SKID_COOP_ASK_MISSING', 'off') == 'on':
+        params['ask_missing'] = True
     return [Node(package='skid_link_relay', executable='skid_link_relay_node', name='skid_link_relay',
                  output='screen', parameters=[params], on_exit=Shutdown())]  # required="true"
 

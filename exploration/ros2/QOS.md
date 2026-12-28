@@ -33,6 +33,10 @@ one exception it allows is listed under "Exceptions" with its reason.
 | `/<r>/skid/out/coop_auction`, `coop_terrain`, `coop_epoch` | std_msgs/UInt8MultiArray | coop_node | link relay | R | V | 50 / 100 | Q (D) |
 | `/<r>/skid/link/<m>/coop_known`, `coop_self` | PointCloud2, Odometry | link relay | coop_view (200, 20); coop_node `coop_self` (20, with `meet_mate_proximity_m`) | R | pub TL, sub V | 100 / as listed | Exception (below) |
 | `/<r>/skid/link/<m>/coop_auction`, `coop_terrain`, `coop_epoch` | UInt8MultiArray | link relay | coop_node | R | pub TL, sub V | 100 / 50 | Exception (below) |
+| with `ask_missing` (SKID_COOP_ASK_MISSING): `/<r>/skid/out/coop_parts`, `coop_ask_to_<m>`, `coop_piece_to_<m>` (in place of `coop_known`) | UInt8MultiArray | coop_view | link relay | R | V | 200, 50, 50 / relay 100 | Q (D) |
+| with `ask_missing`: `/<r>/skid/link/<m>/coop_parts`, `coop_ask_to_<r>`, `coop_piece_to_<r>` | UInt8MultiArray | link relay | coop_view (200) | R | pub TL, sub V | 100 / 200 | Exception (below) |
+| with `ask_missing`: `/<r>/coop/terrain_out` (coop_node's `skid/out/coop_terrain`, remapped by `coop_node.launch.py`) | UInt8MultiArray | coop_node | coop_view | R | V | 50 / 200 | Q |
+| with `ask_missing`: `/<r>/skid/link/<m>/coop_terrain` | UInt8MultiArray | coop_view (in place of the relay) | coop_node | R | V | 200 / 50 | Q |
 | `/<r>/skid/map_merge/state` | skid_msgs/CommergeMapMergeState | (merge node, not ported) | coop_view 2, coop_node 5, gradient node 5 (V); Rerun logger 5 (TL) | R | V / TL | | Q; open: the subscriptions disagree with each other, to be settled with the merge node's port (its ROS 1 publisher decides) |
 | `/<r>/gbplanner/coop/known`, `/<r>/gbplanner/coop/self`, `/<r>/gbplanner/coop/status` | PointCloud2, Odometry, String | (planner, not ported) | coop_view (200, 20, 100); coop_node `known` 200, `self` 5 | R | V | | Q |
 | `/<r>/registered_scan`, `/<r>/gbplanner/odometry` | PointCloud2, Odometry | (odometry, planner) | coop_node 5, 20; map_dump `odometry` 5 | R | V | | Q |

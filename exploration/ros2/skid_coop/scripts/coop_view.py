@@ -7,7 +7,11 @@ itself: latched topics are transient_local (depth 1), the 0.5 s tick is a timer 
 and stamps are converted as rospy did (Time.from_sec / to_sec).
 
 Params:  robot (default: the namespace), mates (string array or comma-separated), mode on|release (default on),
-         period_s (mate_frame resend, default 2.0), log_dir (default '': no files)
+         period_s (mate_frame resend, default 2.0), log_dir (default '': no files),
+         ask_missing (SKID_COOP_ASK_MISSING, default false): map and terrain announcements go out numbered, and what the
+         link lost is asked for (skid_coop/coop_parts.py). Then, instead of coop_known on the link: skid/out/coop_parts,
+         skid/out/coop_ask_to_<mate>, skid/out/coop_piece_to_<mate> and their skid/link/<mate>/... ; coop_node's terrain
+         comes from coop/terrain_out (remapped in coop_node.launch.py) and goes to skid/link/<mate>/coop_terrain as before
 In:   /<robot>/skid/map_merge/state           CommergeMapMergeState (anchor = robot, T(robot/map <- mate/map))
       /<robot>/gbplanner/coop/{known,self,status}   this robot's planner
       /<robot>/skid/link/<mate>/{coop_known,coop_self}   the teammates' announcements, as the relay delivers them
@@ -20,6 +24,7 @@ Out:  /<robot>/coop/joined                    Bool, latched
       /<robot>/skid/out/{coop_known,coop_self}   this robot's announcements, for the relay
 Log (log_dir): coop_view_<robot>.jsonl (events), coop_status_<robot>.jsonl, coop_known_<robot>.bin.
 """
+import array
 import json
 import math
 import os
@@ -35,10 +40,11 @@ from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import PointCloud2, PointField
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, String, UInt8MultiArray
 
 from skid_msgs.msg import CommergeMapMergeState
 from skid_coop import coop_logic as C
+from skid_coop import coop_parts as P
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
@@ -82,6 +88,10 @@ def cloud_of(points, frame, stamp):
     return msg
 
 
+def bytes_msg(data):
+    return UInt8MultiArray(data=array.array('B', bytes(data)))
+
+
 def names_of(value):
     if isinstance(value, (list, tuple)):
         return [str(v) for v in value if str(v)]
@@ -110,7 +120,20 @@ class CoopViewNode(Node):
         self.pub_frame = self.create_publisher(TransformStamped, r + '/gbplanner/coop/mate_frame', 20)
         self.pub_known = self.create_publisher(PointCloud2, r + '/gbplanner/coop/team_known', 200)
         self.pub_mate = self.create_publisher(Odometry, r + '/gbplanner/coop/mate', 20)
-        self.out_known = self.create_publisher(PointCloud2, r + '/skid/out/coop_known', 200)
+        self.parts = None
+        if bool(self.declare_parameter('ask_missing', False).value):
+            self.parts = P.Parts(self.robot, self.mates, struct.unpack('<I', os.urandom(4))[0])
+            self.out_parts = self.create_publisher(UInt8MultiArray, r + '/skid/out/coop_parts', 200)
+            self.out_to = {}
+            for m in self.mates:
+                ask = self.create_publisher(UInt8MultiArray, '%s/skid/out/coop_ask_to_%s' % (r, m), 50)
+                self.out_to[m, P.REQUEST] = self.out_to[m, P.ACK] = ask  # one publisher for both, as in ROS 1
+                self.out_to[m, P.PIECE] = self.create_publisher(UInt8MultiArray,
+                                                                '%s/skid/out/coop_piece_to_%s' % (r, m), 50)
+            self.pub_terrain = {m: self.create_publisher(UInt8MultiArray, '%s/skid/link/%s/coop_terrain' % (r, m), 200)
+                                for m in self.mates}
+        else:
+            self.out_known = self.create_publisher(PointCloud2, r + '/skid/out/coop_known', 200)
         self.out_self = self.create_publisher(Odometry, r + '/skid/out/coop_self', 20)
         self.emit(self.view.initial())
         self.log({'event': 'config', 'robot': self.robot, 'mates': self.mates, 'mode': self.view.mode})
@@ -119,10 +142,19 @@ class CoopViewNode(Node):
         self.create_subscription(Odometry, r + '/gbplanner/coop/self', self.on_own_self, 20)
         self.create_subscription(String, r + '/gbplanner/coop/status', self.on_own_status, 100)
         for m in self.mates:
-            self.create_subscription(PointCloud2, '%s/skid/link/%s/coop_known' % (r, m),
-                                     lambda msg, m=m: self.on_mate_known(msg, m), 200)
+            if self.parts is None:
+                self.create_subscription(PointCloud2, '%s/skid/link/%s/coop_known' % (r, m),
+                                         lambda msg, m=m: self.on_mate_known(msg, m), 200)
+            else:
+                for name in ('coop_parts', 'coop_ask_to_' + self.robot, 'coop_piece_to_' + self.robot):
+                    self.create_subscription(UInt8MultiArray, '%s/skid/link/%s/%s' % (r, m, name),
+                                             lambda msg, m=m: self.on_parts(msg, m), 200)
             self.create_subscription(Odometry, '%s/skid/link/%s/coop_self' % (r, m),
                                      lambda msg, m=m: self.on_mate_self(msg, m), 20)
+        if self.parts is not None:
+            self.parts_logged = 0.0
+            self.create_subscription(UInt8MultiArray, r + '/coop/terrain_out', self.on_own_terrain, 200)
+            self.parts_timer = self.create_timer(0.5 * P.PIECE_PAUSE_S, self.parts_tick)
         self.timer = self.create_timer(0.5, self.tick)
 
     def get_time(self):
@@ -147,6 +179,9 @@ class CoopViewNode(Node):
 
     def close(self):
         with self.lock:
+            if self.parts is not None:
+                self.log({'event': 'parts', 'own': [len(self.parts.own.store[s]) for s in P.STREAMS],
+                          'mates': self.parts.state()})
             for f in self.files.values():
                 f.close()
             self.files = {}
@@ -195,9 +230,13 @@ class CoopViewNode(Node):
             self.emit(self.view.on_merge(list(msg.aligned_robots), transforms, list(msg.local_map_frames)))
 
     def on_own_known(self, msg):
-        self.out_known.publish(msg)
+        if self.parts is None:
+            self.out_known.publish(msg)
         points = cloud_points(msg)
         with self.lock:
+            if self.parts is not None:
+                self.send(self.parts.announce(P.MAP, to_sec(msg.header.stamp), msg.header.frame_id, points,
+                                              self.get_time()))
             self.emit(self.view.on_own_known(msg.header.frame_id))
             f = self.out('coop_known_%s.bin' % self.robot, 'ab')
             if f and len(points):
@@ -222,9 +261,53 @@ class CoopViewNode(Node):
         with self.lock:
             self.emit(self.view.on_mate_known(mate, points, msg.header.frame_id, to_sec(msg.header.stamp)))
 
+    # ---- numbered announcements (ask_missing) ----
+    def send(self, messages):
+        for to, kind, data in messages:
+            (self.out_parts if to is None else self.out_to[to, kind]).publish(bytes_msg(data))
+
+    def on_own_terrain(self, msg):
+        with self.lock:
+            self.send(self.parts.announce(P.TERRAIN, 0.0, '', bytes(msg.data), self.get_time()))
+
+    def on_parts(self, msg, mate):
+        with self.lock:
+            try:
+                messages, handed_on = self.parts.receive(mate, bytes(msg.data), self.get_time())
+            except (ValueError, struct.error) as error:
+                self.get_logger().warning('%s: message of %s not read: %s' % (self.robot, mate, error),
+                                          throttle_duration_sec=5.0)
+                return
+            self.send(messages)
+            for m, a in handed_on:
+                if a.stream == P.MAP:
+                    self.emit(self.view.on_mate_known(m, a.data, a.frame, a.stamp))
+                else:
+                    self.pub_terrain[m].publish(bytes_msg(a.data))
+
+    def parts_tick(self):
+        now = self.get_time()
+        if now <= 0:
+            return
+        with self.lock:
+            self.send(self.parts.tick(now))
+            events, self.parts.events = self.parts.events, []
+            for event in events:
+                self.log(event)
+                if event['event'] == 'no_parts_from':
+                    self.get_logger().warning(
+                        '%s hears %s but gets no numbered map parts from it: is SKID_COOP_ASK_MISSING the same for all '
+                        'robots and the link relay?' % (self.robot, event['mate']))
+            if now - self.parts_logged >= 60.0:     # what is known to be missing, once a minute
+                self.parts_logged = now
+                self.log({'event': 'parts', 'own': [len(self.parts.own.store[s]) for s in P.STREAMS],
+                          'mates': self.parts.state()})
+
     def on_mate_self(self, msg, mate):
         p = msg.pose.pose.position
         with self.lock:
+            if self.parts is not None:
+                self.parts.hear(mate, self.get_time())
             self.emit(self.view.on_mate_self(mate, msg.header.frame_id, (p.x, p.y, p.z), msg.twist.twist.linear.x,
                                              to_sec(msg.header.stamp)))
 

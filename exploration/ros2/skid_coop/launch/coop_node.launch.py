@@ -92,6 +92,13 @@ def fence_params(fence_file, fence_spawn):
             'fence_spawn_x': spawn[0], 'fence_spawn_y': spawn[1], 'fence_spawn_yaw': spawn[2]}
 
 
+def terrain_remap(robot):
+    """SKID_COOP_ASK_MISSING=on: the terrain cells go to coop_view, which numbers them for the link."""
+    if not _on('SKID_COOP_ASK_MISSING'):
+        return []
+    return [('/%s/skid/out/coop_terrain' % robot, '/%s/coop/terrain_out' % robot)]
+
+
 def _node(context):
     lc = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
     start = lc('start')
@@ -107,7 +114,7 @@ def _node(context):
     params['use_sim_time'] = lc('use_sim_time') == 'true'
     params.update(fence_params(lc('fence_file'), lc('fence_spawn')))
     return [Node(package='skid_coop', executable='coop_node', name='coop_node', namespace=robot, output='screen',
-                 parameters=[params])]
+                 parameters=[params], remappings=terrain_remap(robot))]
 
 
 def generate_launch_description():
