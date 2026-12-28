@@ -8,9 +8,9 @@ blueprint and recording).
 
 ## What is shared with ROS 1
 
-Installed from the ROS 1 directory, not copied: the ROS-free Python package `skid_rerun` (`frames`, `colors`,
-`models`, `grids`, `markers`, `team`, `tf_tree`, `layout`), with `ament_python_install_package(... PACKAGE_DIR
-<ROS 1>/python/skid_rerun)`. This package has no messages, so nothing else installs a Python package of the same
+One copy for both, in `exploration/common/skid_rerun`: the ROS-free Python package `skid_rerun` (`frames`, `colors`,
+`models`, `grids`, `markers`, `team`, `tf_tree`, `layout`) and its tests. Here it is installed with
+`ament_python_install_package(... PACKAGE_DIR <common>/python/skid_rerun)`; the ROS 1 package has a link `python/` to the same folder. This package has no messages, so nothing else installs a Python package of the same
 name (`skid_rf_sim` installs its modules with `install(DIRECTORY ...)` because rosidl already owns its package name).
 
 Own to this package: `scripts/skid_rerun_logger.py` (native rclpy port of the ROS 1 script), `launch/rerun.launch.py`
@@ -72,7 +72,7 @@ requirements for `rospy` (rospkg, catkin-pkg, netifaces, ...) are not needed.
   30 s).
 - `test/test_layout.py` is not run by `colcon test`: without rerun-sdk its module-level skip makes pytest exit with
   code 5 (no tests collected), which ctest counts as a failure. Run it in place with an interpreter that has rerun-sdk:
-  `<env>/bin/python -m pytest -p no:cacheprovider exploration/ros1/skid_rerun/test/test_layout.py`.
+  `<env>/bin/python -m pytest -p no:cacheprovider exploration/common/skid_rerun/test/test_layout.py`.
 - `requirements.txt` and the Rerun environment setup script: the ROS 1 environment is a separate CPython that reads
   rospy from the Noetic `PYTHONPATH`; on Jazzy see Environment above.
 

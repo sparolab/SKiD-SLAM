@@ -17,12 +17,12 @@ import unittest
 from unittest import mock
 
 PACKAGE = Path(__file__).resolve().parents[1]
-ROS1_PACKAGE = Path(os.environ.get('SKID_RERUN_ROS1_DIR', str(
-    PACKAGE.parents[1] / 'ros1/skid_rerun')))
+COMMON = Path(os.environ.get('SKID_RERUN_COMMON_DIR', str(
+    PACKAGE.parents[1] / 'common/skid_rerun')))
 try:
-    import skid_rerun  # noqa: F401  (installed from the ROS 1 directory)
+    import skid_rerun  # noqa: F401  (installed from the common directory)
 except ImportError:
-    sys.path.insert(0, str(ROS1_PACKAGE / 'python'))
+    sys.path.insert(0, str(COMMON / 'python'))
 
 import numpy as np  # noqa: E402
 
