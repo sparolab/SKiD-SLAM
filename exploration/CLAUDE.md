@@ -132,7 +132,7 @@ So the next runs worth making: mine and campus for 1000 s; town and city again w
 ### Map parts lost while a radio link is down (all scenes)
 - **Symptom:** a robot takes ground for new that a teammate has mapped. Lost for good by the end of a 1500 s run, of all announced map cells: mine 8 %, town 30 %, city 33 %, campus 40 %.
 - **Cause, shown:** the relay keeps a message for 30 s while the link is down (`max_queue_delay_s`, `../core/include/skid_slam/link/link_model.hpp`), then drops it; map and terrain announcements are not sent again.
-- **Tried:** `SKID_COOP_ASK_MISSING=on` (default off; `ros1/skid_coop/src/skid_coop/coop_parts.py`): announcements carry numbers, and the receiver asks for missing ones in pieces of at most 4096 cells. Campus, 1000 s:
+- **Tried:** `SKID_COOP_ASK_MISSING=on` (default off; `common/skid_coop/python/skid_coop/coop_parts.py`): announcements carry numbers, and the receiver asks for missing ones in pieces of at most 4096 cells. Campus, 1000 s:
   all 225,513 lost cells came back. Town, until 684 s: 146,104 of 173,685; the rest could not have come yet, the link had not come up again for long enough.
 - **Why it is off:** one limit set beforehand is missed. A piece must take at most 50 ms in the planner; it took 60 ms (campus) and 63 ms (city) in stress tests with copied, larger maps on a slow core. On the maps as recorded: 6 ms at most.
 - **Cause of the 60 ms, shown:** the planner's table of a teammate's cells (`cells_` in GBPlanner's `coop_team.h`) grows from 1.4 to 2.9 million places at that moment, and every entry is moved. The largest table of a real run had about 355,000 cells.

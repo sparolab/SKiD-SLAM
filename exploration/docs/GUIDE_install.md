@@ -148,7 +148,7 @@ Core library (gtest) and the cooperative logic (pytest):
 
 ```bash
 cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
-cd exploration/ros1/skid_coop && python3 -m pytest test
+cd exploration/common/skid_coop && python3 -m pytest test
 ```
 
 The programs that judge a run (pytest, no ROS, two minutes):
