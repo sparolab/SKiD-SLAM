@@ -5,7 +5,7 @@
 - State of this version (28 December 2026): two lines of work were joined, the exploration's own and that of the ground robots which keep clear of what their LiDAR shows
   (`SKID_ART_LOOK_FIRST`, `SKID_SCOUT_*`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`: on in the mine, indoor and tunnel).
   The exploration's part was built and tested as a whole before; of the joined version the parts that changed (GBPlanner, local planner, Livox plugin) are compiled and
-  their unit tests pass. It has not yet been started in any scene, and the Scout's body check (`SKID_SCOUT_*`) brings no unit test.
+  their unit tests pass. It has been started in campus and mine for 100 s each, without a fault before the stop, but not yet for longer and not in the other scenes. The Scout's body check (`SKID_SCOUT_*`) brings no unit test.
 - town, the drone can stay beside a wall. In one run of 1500 s (a version before the lines above were joined) it ran 0.36 m past the end of a path, came within 0.08 m of a
   building and stood there from about 460 s to the end: its own body volume touched a blocked voxel 0.16 to 0.17 m deep, so every new flight was refused, and the way out
   (`SKID_AERIAL_RIM_ESCAPE`, at most 0.15 m) too. Meanwhile it went on winning regions. Two switches act on it, on in town and city since 28 December (off in the Gazebo
@@ -116,7 +116,8 @@
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
-- `SKID_ART_LOOK_FIRST` (the ANYmal looks along a path before it walks there; on in the mine, indoor and tunnel) has not run in the simulator yet.
+- `SKID_ART_LOOK_FIRST` (the ANYmal looks along a path before it walks there; on in the mine, indoor and tunnel) has run in the simulator for 100 s only, in the mine: three looks of 0.7 to 1.2 s,
+  the ANYmal walked on after each; no path was blocked.
   Checked so far: unit tests, recorded scans of three runs (it lets the robot walk in 95 to 99.7 % of the scans in which it did walk; the rest
   are turns), and closed loops of the real ART, adapter and path follower with made scans of flat ground. In front of a block that the height map
   does not have, the trunk touched it in 3 of 12 runs before (own body 0.60 x 0.35 m, no look) and in 0 of 16 with both changes. What remains:

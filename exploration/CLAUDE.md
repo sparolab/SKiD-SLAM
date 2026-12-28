@@ -37,7 +37,7 @@ bash exploration/scripts/check_start.sh    # Gazebo scenes, in the container, in
 
 ## 3. What was run, and what that shows
 
-One run each, so nothing here says how often it goes well. "Version" is the commit the run was made with. None is a run of the present version.
+One run each, so nothing here says how often it goes well. "Version" is the commit the run was made with. Only the last two are of the present version, and they are short starts.
 
 | Scene, length | Version | Result |
 |---|---|---|
@@ -47,14 +47,16 @@ One run each, so nothing here says how often it goes well. "Version" is the comm
 | city, 1500 s | `a9171fa` | every judged line met, but the first auction came only at 964 s |
 | campus, 1000 s, with `SKID_COOP_ASK_MISSING=on` | `5f53154` | every judged line met; 225,513 lost map cells came back, all of them |
 | town, 1000 s planned, with the drone switches and `SKID_COOP_ASK_MISSING` on | `5f53154` | stopped by the team at 684 s, not judged. Until then the drone was never stuck; 1.31 stops for tracking error a minute (3.5 to 5.0 in earlier town runs); first auction at 372 s |
+| campus, 100 s | `fab4e1f` | start check passed (147 points), no dead program, no fall, all three robots moved |
+| mine, 100 s | `fab4e1f` | start check passed (155 points), no dead program, no fall, all three robots moved. The ANYmal looked along its path three times (0.7 to 1.2 s each) and walked on each time; the Scout drove 43 m with its body check on |
 
-**The present version has not been started in any scene.** It joins `5f53154` with the ground robots' look at their live scan (`1f0b9a7`). All packages are compiled, the unit tests of the changed parts pass, the settings of all scenes
+**The present version has been started in campus and mine for 100 s each, never longer, and not at all in the other scenes.** In 100 s no team had joined and no auction had come; no path was blocked and no gallery was narrow, so the new options had nothing hard to decide. The version joins `5f53154` with the ground robots' look at their live scan (`1f0b9a7`). All packages are compiled, the unit tests of the changed parts pass, the settings of all scenes
 resolve. Compared with the runs above:
 - mine (also indoor, tunnel): the ANYmal turns and looks before it walks, the Scout checks its body and walking teammates, both ground planners judge edges differently. The mine run above does not speak for this;
 - campus: points nearer than 0.3 m are dropped from the ANYmal's LiDAR, nothing else;
 - town, city: the drone switches are on by default; nothing of the joined part is switched on.
 
-So the next runs worth making, short start first: mine, town, campus, city.
+So the next runs worth making: mine and campus for 1000 s; town and city, short start first.
 
 ## 4. Not repaired yet
 
@@ -120,8 +122,8 @@ So the next runs worth making, short start first: mine, town, campus, city.
 ### ANYmal C (only when asked for)
 - It fell in 3 of 4 full runs of the mine and crept 4 to 10 mm/s in the tunnel instead of standing. Cause not known. The ANYmal D is the default for this reason; nothing is planned for the C.
 
-### Options of the present version that have not driven yet (mine, indoor, tunnel)
-- `SKID_ART_LOOK_FIRST`, `SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`, `SKID_SCOUT_MATE_AHEAD_S`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`. Unit tests, recorded scans and closed loops with made scans only; what is known to
+### Options of the present version that have hardly driven yet (mine, indoor, tunnel)
+- `SKID_ART_LOOK_FIRST`, `SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`, `SKID_SCOUT_MATE_AHEAD_S`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`. Unit tests, recorded scans, closed loops with made scans, and one start of 100 s in the mine, in which all of them had reached their nodes; what is known to
   remain is in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md). The Scout's body check (`body_check.h` in `patches/aede.patch`) has no unit test in the repository.
 
 ### Map fusion, mapping mode only: two faults with repairs that are not in the repository
