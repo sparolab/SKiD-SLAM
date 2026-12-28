@@ -1,0 +1,214 @@
+diff --git a/gbplanner/include/gbplanner/local_nav.h b/gbplanner/include/gbplanner/local_nav.h
+index 5dd9416..7c5e107 100644
+--- a/gbplanner/include/gbplanner/local_nav.h
++++ b/gbplanner/include/gbplanner/local_nav.h
+@@ -11,6 +11,7 @@
+ #include <cstdio>
+ #include <limits>
+ #include <string>
++#include <vector>
+ 
+ namespace local_nav {
+ 
+@@ -72,6 +73,7 @@ struct Round {
+   Point chosen;                    // end of the local path taken toward it
+   int fails = 0;                   // iterations without progress so far
+   const char* status = "ok";       // ok, reached, stuck, no_path, graph_failed
++  bool follow = false;             // the global path itself is taken (local_nav_follow_path); written only then
+ };
+ 
+ inline std::string Num(double v, int digits = 2) {
+@@ -84,6 +86,32 @@ inline std::string Xyz(const Point& p) {
+   if (!std::isfinite(p.x + p.y + p.z)) return "null";
+   return "[" + Num(p.x) + "," + Num(p.y) + "," + Num(p.z) + "]";
+ }
++// PlanningParams/local_nav_follow_path (SKID_LOCAL_NAV_FOLLOW_PATH; default false = as before). The local navigation goes to
++// the place of the local graph nearest IN A STRAIGHT LINE to a point 10 m ahead on the global path. The local graph need
++// not reach that way: CUTE hardly samples places the robot has been to, and in a narrow lane few samples pass the travel
++// map. The nearest place is then the robot's own, the path is empty, the robot stays and the next round finds the same
++// (mine, run Kyy1Gz, robot1: 64 rounds in 27 s with not one place toward the goal, while the global path, its own track,
++// led there). With the option, once the chosen place is less than kMinMoveM of way from the robot, the robot goes along the
++// global path itself until this goal ends (not back to the straight line in between: round the end of a wall that leads
++// back). The path's edges are those of the global graph: checked when they were made, and left out when route_recheck
++// finds them blocked.
++constexpr double kMinMoveM = 1.0;
++constexpr double kFollowM = 5.0;   // of the global path in one round
++
++// The vertex of the path to go to in this round: the last one within `most` m along it, at least the first one `least` m
++// along it, the last one of a shorter path. 0: nowhere to go.
++inline int FollowTo(const std::vector<Point>& path, double least = kMinMoveM, double most = kFollowM) {
++  int to = 0;
++  double along = 0;
++  for (size_t i = 1; i < path.size(); ++i) {
++    const double next = along + Dist(path[i - 1], path[i]);
++    if (to > 0 && along >= least && next > most) break;
++    along = next;
++    to = static_cast<int>(i);
++  }
++  return along > 0.3 ? to : 0;
++}
++
+ // A key as a JSON string: anything that would need an escape is left out.
+ inline std::string Quoted(const std::string& s) {
+   std::string out = "\"";
+@@ -117,6 +145,7 @@ inline std::string RoundLine(const Goal* goal, const Round& r) {
+        ",\"mid_along_m\":" + Num(r.mid_along_m) + ",\"mid_goal_m\":" + Num(mid) +
+        ",\"away\":" + (mid > own ? "true" : "false") + ",\"chosen\":" + Xyz(r.chosen) +
+        ",\"chosen_goal_m\":" + Num(Dist(r.chosen, goal->at));
++  if (r.follow) s += ",\"follow\":true";
+   return s + "}";
+ }
+ 
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 9ebb331..7b68458 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -733,6 +733,9 @@ class Rrg {
+   int local_goal_progress_fail_iters_ = 0;
+   // Log only (local_nav.h): where the goal came from; a new goal, the end of a goal, one line on coop/status.
+   local_nav::Goal local_nav_goal_;
++  bool local_nav_follow_path_ = false;   // PlanningParams/local_nav_follow_path (local_nav::FollowTo)
++  bool local_nav_following_ = false;     // this goal: the robot's own place was the nearest, the global path is taken
++  double local_nav_route_best_ = std::numeric_limits<double>::max();   // while following: the shortest way left so far
+   void localNavGoalNote(const Eigen::Vector3d& goal, local_nav::Why why);
+   void localNavEnd(const char* reason);
+   void localNavLine(const std::string& line);
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 5f51428..92ea8f3 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -3005,7 +3005,9 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+   nav.stamp_s = ros::Time::now().toSec();
+   nav.robot = localNavRobot();
+   auto nav_point = [](const StateVec& v) { return local_nav::Point(v[0], v[1], v[2]); };
++  std::vector<StateVec> nav_way;   // the global path the intermediate target lies on (local_nav_follow_path)
+   auto nav_path = [&](const char* branch, const Vertex* from, const Vertex* to, const std::vector<StateVec>& path) {
++    nav_way = path;
+     nav.branch = branch;
+     nav.start_id = from->id;
+     nav.start = nav_point(from->state);
+@@ -3161,6 +3163,7 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+     if(local_goal_progress_fail_iters_ >= planning_params_.local_navigation_max_fail_iters)
+     {
+       if (route_recheck_ && routeRecheck(nav)) {   // blocked edges are out and another route is left
++        local_nav_route_best_ = std::numeric_limits<double>::max();   // it may be longer
+         local_goal_distance_reached_ = std::numeric_limits<double>::max();
+         local_goal_progress_fail_iters_ = 0;
+         return evaluateLocalNavigationPath();
+@@ -3183,6 +3186,12 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+     {
+       progress_made = num_frontiers > 0;
+     }
++    // while the global path is followed the way left counts, not the straight line (which may grow round a bend)
++    if (local_nav_following_) {
++      progress_made = nav.path_m < local_nav_route_best_ - 0.5;
++      if (progress_made) local_nav_route_best_ = nav.path_m;
++      dist = std::min(dist, local_goal_distance_reached_);
++    }
+     if(progress_made)
+     {
+       local_goal_distance_reached_ = dist;
+@@ -3211,6 +3220,42 @@ Rrg::LocalPlannerStatus Rrg::evaluateLocalNavigationPath()
+       }
+     }
+ 
++    // local_nav_follow_path (local_nav.h): the place nearest to the target is the robot's own, or nearly. From then on
++    // until this goal ends the robot takes the global path itself, put into the local graph of this round.
++    if (local_nav_follow_path_ && best_gain > 0 && nav_way.size() > 1) {
++      if (!local_nav_following_) {
++        const auto own = local_graph_rep_.distance_map.find(best_path_id);
++        if (own == local_graph_rep_.distance_map.end() || own->second < local_nav::kMinMoveM) {
++          local_nav_following_ = true;
++          local_nav_route_best_ = nav.path_m;
++          ROS_INFO("[Rrg] local navigation: the own place is the nearest to the target, following the global path (%.1f m)",
++                   nav.path_m);
++        }
++      }
++      std::vector<local_nav::Point> way;
++      for (const auto& s : nav_way) way.push_back(nav_point(s));
++      const int to = local_nav_following_ ? local_nav::FollowTo(way) : 0;
++      if (to > 0) {
++        Vertex* last = local_graph_->getVertex(0);   // the robot; the path's first vertex only if it is not there already
++        nav.mid_along_m = 0;
++        for (int i = (local_nav::Dist(nav_point(last->state), way[0]) > 0.5) ? 0 : 1; i <= to; ++i) {
++          Vertex* v = new Vertex(local_graph_->generateVertexID(), nav_way[i]);
++          const Eigen::Vector3d leg = v->state.head(3) - last->state.head(3);
++          v->state[3] = std::atan2(leg.y(), leg.x());
++          v->parent = last;
++          v->distance = last->distance + leg.norm();
++          local_graph_->addVertex(v);
++          local_graph_->addEdge(v, last, leg.norm());
++          nav.mid_along_m += leg.norm();
++          last = v;
++        }
++        local_graph_->findShortestPaths(local_graph_rep_);
++        best_path_id = last->id;
++        nav.mid = nav_point(last->state);
++        nav.follow = true;
++      }
++    }
++
+     if(best_gain > 0)
+     {
+       // create a branch
+@@ -3438,6 +3483,7 @@ void Rrg::localNavEnd(const char* reason) {
+ 
+ void Rrg::localNavGoalNote(const Eigen::Vector3d& goal, local_nav::Why why) {
+   localNavEnd("replaced");
++  local_nav_following_ = false;
+   local_nav_goal_ = local_nav::Goal();
+   local_nav_goal_.at = local_nav::Point(goal.x(), goal.y(), goal.z());
+   local_nav_goal_.why = why;
+@@ -4504,6 +4550,9 @@ bool Rrg::loadParams(bool shared_params) {
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   if (!ros::param::get(rssi_ns + "/route_recheck", route_recheck_)) route_recheck_ = false;
+   if (!ros::param::get(rssi_ns + "/edge_ends_on_map", edge_ends_on_map_)) edge_ends_on_map_ = false;
++  if (!ros::param::get(rssi_ns + "/local_nav_follow_path", local_nav_follow_path_)) local_nav_follow_path_ = false;
++  if (local_nav_follow_path_)
++    ROS_INFO("[Rrg] local navigation: the global path itself is taken when the robot's own place is the nearest to the target");
+   if (edge_ends_on_map_) ROS_INFO("[Rrg] edge ends on map: both ends of a ground edge are judged at the height of the map");
+   if (route_recheck_ && no_route_pub_.getTopic().empty()) {
+     no_route_pub_ = nh_.advertise<std_msgs::msg::Bool>("gbplanner/no_route", 5);
+diff --git a/gbplanner/test/test_local_nav.cpp b/gbplanner/test/test_local_nav.cpp
+index 42d0ed9..9b02423 100644
+--- a/gbplanner/test/test_local_nav.cpp
++++ b/gbplanner/test/test_local_nav.cpp
+@@ -160,6 +160,38 @@ TEST(LocalNavActivation, OnlyTheWayHomeStaysAndOnlyWithTheSwitch) {
+   }
+ }
+ 
++// ---- local_nav_follow_path ------------------------------------------------------------------------------------------
++TEST(LocalNavFollow, TheLastVertexWithinTheRoundsLength) {
++  std::vector<local_nav::Point> path;
++  for (int i = 0; i <= 12; ++i) path.push_back(local_nav::Point(i, 0, 0));
++  EXPECT_EQ(local_nav::FollowTo(path), 5);
++  EXPECT_EQ(local_nav::FollowTo(path, 1.0, 2.5), 2);
++}
++
++TEST(LocalNavFollow, AtLeastOneMetreAlsoOverALongLeg) {
++  // the way of robot1 in the mine run Kyy1Gz, 765 s: short legs first, then one of 4.4 m
++  const std::vector<local_nav::Point> way = {{45.67, -1.99, 0}, {45.68, -1.99, 0}, {45.69, -2.01, 0},
++                                             {45.45, -0.97, 0}, {44.22, -0.91, 0}, {39.85, -0.68, 0}};
++  EXPECT_EQ(local_nav::FollowTo(way), 4);
++  EXPECT_EQ(local_nav::FollowTo({{0, 0, 0}, {0.4, 0, 0}, {7, 0, 0}}), 2) << "0.4 m is no move";
++}
++
++TEST(LocalNavFollow, AShortPathToItsEndAndNothingToGo) {
++  EXPECT_EQ(local_nav::FollowTo({{0, 0, 0}, {0.6, 0, 0}}), 1);
++  EXPECT_EQ(local_nav::FollowTo({{0, 0, 0}, {0.1, 0, 0}}), 0);
++  EXPECT_EQ(local_nav::FollowTo({{0, 0, 0}}), 0);
++  EXPECT_EQ(local_nav::FollowTo({}), 0);
++}
++
++TEST(LocalNavFollow, TheLogLineSaysSoOnlyThen) {
++  const local_nav::Goal g = CoopGoal();
++  local_nav::Round r = Round();
++  r.mid = local_nav::Point(7, 0, 0);
++  EXPECT_FALSE(Has(local_nav::RoundLine(&g, r), "follow"));
++  r.follow = true;
++  EXPECT_TRUE(Has(local_nav::RoundLine(&g, r), ",\"follow\":true}"));
++}
++
+ int main(int argc, char** argv) {
+   testing::InitGoogleTest(&argc, argv);
+   return RUN_ALL_TESTS();
