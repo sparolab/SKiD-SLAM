@@ -194,8 +194,9 @@ def main():
         starts, ended = b.named('rim_escape_started'), [e for e in b.named('replan_required') if e[2].startswith('map_changed')]
         good &= check(starts and ended and not [e for e in b.named('rim_escape_done') if e[0] < ended[0][0]], 'shut: the flight ends when its way is blocked', told)
         # what follows is a new attempt with its own check, not before a second is over, and not toward either pole
+        # .85, not 1: the node waits a second from the start of an attempt, the event is stamped when the way out is planned, so a slow plan and a quick one look closer (as in 'deep')
         gaps = [np.hypot(*np.maximum(np.abs(b.body[:2] - q) - .1, 0)) for q in (POLE, BEHIND)]
-        good &= check(starts[-1][0] - starts[0][0] > .95 or len(starts) == 1, 'shut: a new attempt only after its time', told)
+        good &= check(starts[-1][0] - starts[0][0] > .85 or len(starts) == 1, 'shut: a new attempt only after its time', told)
         good &= check(min(gaps) > R - .2, 'shut: it did not fly into the second pole', (b.body, gaps))
         b.end()
 
