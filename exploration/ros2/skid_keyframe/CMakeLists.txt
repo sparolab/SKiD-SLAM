@@ -71,6 +71,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_inlier_ground inlier_core Eigen3::Eigen)
   # The adapter started by its launch file turns synchronized clouds and odometry into descriptors and serves a scan.
   add_launch_test(test/test_adapter_launch.py TIMEOUT 120)
+  add_launch_test(test/test_shared_solid_launch.py TIMEOUT 180)
 endif()
 
 ament_package()

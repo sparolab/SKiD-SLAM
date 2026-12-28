@@ -70,6 +70,11 @@ def _adapter(context):
     extra['num_height'] = int(arg('lasers')) if os1 else 64
     extra['fov_up'] = vfov if os1 else (38.6 if lidar_type == 'avia' else (7.2123 if aerial_mode else 7.22))
     extra['fov_down'] = -vfov if os1 else (-38.6 if lidar_type == 'avia' else (-52.164 if aerial_mode else -55.22))
+    # shared_solid (SKID_MATCHER=solid): solid::Config's own geometry on every robot, and SOLiD of the scan thinned to
+    # one point per 0.5 m voxel
+    if _auto(arg('shared_solid')) is True:
+        extra.update({'num_height': 32, 'fov_up': 2.0, 'fov_down': -24.8, 'min_range': 3.0, 'max_range': 80.0,
+                      'voxel_size': 0.4, 'descriptor_voxel_m': 0.5})
     params.append(extra)
 
     # SKiD-SLAM++ interface contract (M3_PLAN.md): every adapter topic stays robot-local; nothing on /fleet.
@@ -107,6 +112,9 @@ def generate_launch_description():
         # Ground plane InLiER encodes against (skid_keyframe/inlier_ground.hpp): ransac (no parameter set) | level |
         # attitude | guarded | measured. All but ransac take the sensor's height above the ground from the
         # platform's navigation configuration (terrainAnalysisExt/terrainUnderVehicle, package skid_hardware).
+        # true (SKID_MATCHER=solid): solid::Config's own geometry on every robot, so that the descriptors of different
+        # LiDARs are made alike; false (default): the robot's LiDAR sets FOV and bins.
+        DeclareLaunchArgument('shared_solid', default_value='false'),
         DeclareLaunchArgument('platform', default_value='scout'),
         DeclareLaunchArgument('inlier_ground_plane', default_value='ransac'),
         # The robot's own map stream (CommergeMapUpdate); skid_robot.launch sets /<robot>/skid/map_updates (read by
