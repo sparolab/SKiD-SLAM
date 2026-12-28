@@ -2,8 +2,8 @@
 
 ROS 2 Jazzy port of `exploration/ros1/skid_coop`: `coop_node`, the region agreement (CBBA) after
 the merge, one node per robot, and `coop_view.py`, one robot's view of the cooperative stage (join, teammate
-frames, the teammates' cells and poses). `coop_view.py` is an rclpy wrapper of the ROS 1 package's ROS-free
-`coop_logic.py`, which is installed from that directory. `teammate_crop.py` and `map_dump.py` are rclpy twins of
+frames, the teammates' cells and poses). `coop_view.py` is an rclpy wrapper of the ROS-free
+`coop_logic.py` (`exploration/common/skid_coop/python`, one copy for ROS 1 and ROS 2), which is installed from that directory. `teammate_crop.py` and `map_dump.py` are rclpy twins of
 the ROS 1 scripts on the same installed modules (`teammate_crop`, `release_trigger`).
 
 `coop_node` is a thin wrapper of SKiD core's coop library (`core/src/coop`), which is
@@ -78,12 +78,12 @@ a fast disk: it is written through the same queued writer as the log.
   the teammate numbered and whole; of three map announcements of the teammate the second is never put on the link, the
   robot asks for it, gets it as a piece, and its planner has every cell; the teammate's terrain comes out on
   `skid/link/<mate>/coop_terrain`; `coop_node.launch.py` moves coop_node's terrain output to `coop/terrain_out` only
-  with the variable on. The rules are the ROS 1 package's `coop_parts.py`; its `test_coop_parts.py` runs in place.
+  with the variable on. The rules are the common `coop_parts.py`; its `test_coop_parts.py` runs in place.
   Not covered: a link that is really down (the relay in `rssi` mode), coop_node in the same graph, more than one
   teammate, and ROS 1 and ROS 2 robots on one link.
 - `test/test_coop_view_launch.py`: coop_view on a scripted merge and link. It checks the latched join flags, the
   backlog sent at the join, the increments after it, the teammate's frame and pose in this robot's frame, the
-  outbox, and the logs. The ROS 1 package's python tests (`test_coop_logic`, `test_release_trigger`,
+  outbox, and the logs. The common python tests (`exploration/common/skid_coop/test`: `test_coop_logic`, `test_release_trigger`,
   `test_teammate_crop`, `test_coop_recorded`) run in place; the recorded-run tests skip without their recordings.
 - `test/test_qos_pairs_launch.py`: the ported nodes of all packages started together as two robots; publisher and
   subscription of every shared topic must have the same reliability and durability (`exploration/ros2/QOS.md`).
@@ -97,7 +97,7 @@ a fast disk: it is written through the same queued writer as the log.
   map_dump opens its file at the release and writes the scans within `radius_m`.
 - `test/replay/`: A/B replay of a stored run against the ROS 1 node, without a simulator. `coop_timeline.py`
   rebuilds each robot's inputs from a run folder: `coop_known_<robot>.bin`, the `coop_cbba`/`coop_view`/`coop_status`
-  logs and `scene_profile_env.txt`. The teammates' team_known messages come from the ROS 1 package's `coop_logic.py`
+  logs and `scene_profile_env.txt`. The teammates' team_known messages come from the common `coop_logic.py`
   (CoopView). `drive_ros1.py` (rospy, ROS 1 `coop_node`) and `drive_ros2.py` (rclpy, this node) start three nodes
   and step `/clock` in 0.2 s slots: the timers fire, then the inputs and the link messages arrive. They wait until
   the nodes are idle after every step (no CPU time used over three polls and no thread waiting on the disk), so the

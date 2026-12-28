@@ -1,4 +1,4 @@
-// skid_coop's MeetingCoordinator (exploration/ros1/skid_coop/include, ROS-free): when a natural meeting
+// skid_coop's MeetingCoordinator (exploration/common/skid_coop/include, ROS-free): when a natural meeting
 // (fusion_complete) starts. Switch off (default): the join, then a same-topology map revision after an anchor signal
 // and 8 m of motion. SKID_MEET_MATE_PROXIMITY_M: a joined teammate in range again after the pair parted.
 // SKID_MEET_MATE_REGISTER: that meeting as one ordered episode; SKID_MEET_MATE_REGISTER_AT: when it registers.

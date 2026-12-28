@@ -2,7 +2,7 @@
 """One robot's view of the cooperative stage (ROS 2 wrapper of skid_coop.coop_logic.CoopView).
 
 rclpy twin of exploration/ros1/skid_coop/scripts/coop_view.py: the same parameters, topics, depths, logs
-and files; the logic is the ROS 1 package's coop_logic.py, installed from that directory. What differs is ROS
+and files; the logic is coop_logic.py of exploration/common/skid_coop, installed from there. What differs is ROS
 itself: latched topics are transient_local (depth 1), the 0.5 s tick is a timer on the node clock (use_sim_time),
 and stamps are converted as rospy did (Time.from_sec / to_sec).
 
