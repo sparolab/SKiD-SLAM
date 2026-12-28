@@ -102,7 +102,16 @@ def fence_params(fence_file, fence_spawn, index=''):
         spawn = [float(os.environ[n]) for n in names]
     if len(spawn) != 3:
         raise RuntimeError('coop_node.launch.py: fence_spawn must be "x y yaw", not %r' % fence_spawn)
-    return {'fence_area': [float(v) for point in area for v in point],
+    # x and y of every point, as the ROS 1 node reads area[i][0] and area[i][1]: a third value (a height) is left out
+    if not isinstance(area, list) or len(area) < 3:
+        raise RuntimeError('coop_node.launch.py: fence_area needs at least three points and the start pose (%s)' % fence_file)
+    flat = []
+    for point in area:
+        if not isinstance(point, (list, tuple)) or len(point) < 2 or isinstance(point[0], bool) or isinstance(point[1], bool) \
+                or not all(isinstance(v, (int, float)) for v in point[:2]):
+            raise RuntimeError('coop_node.launch.py: every point of fence_area needs x and y, not %r (%s)' % (point, fence_file))
+        flat += [float(point[0]), float(point[1])]
+    return {'fence_area': flat,
             'fence_spawn_x': spawn[0], 'fence_spawn_y': spawn[1], 'fence_spawn_yaw': spawn[2]}
 
 

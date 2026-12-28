@@ -21,6 +21,7 @@ import launch
 import launch_ros.actions
 import launch_testing
 import launch_testing.actions
+import launch_testing.asserts
 import pytest
 import rclpy
 from builtin_interfaces.msg import Time
@@ -35,7 +36,9 @@ LOG_DIR = tempfile.mkdtemp(prefix='skid_coop_options_')
 REPO_EXPLORATION = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 CONFIG = os.path.join(REPO_EXPLORATION, 'envs', 'common', 'ros1', 'skid_hardware', 'config', 'coop')
 SCENE_FENCE = os.path.join(REPO_EXPLORATION, 'envs', 'gazebo', 'campus', 'ros1', 'config', 'scene_fence.yaml')
-SQUARE = [-50.0, -50.0, 50.0, -50.0, 50.0, 50.0, -50.0, 50.0]
+# four points with no symmetry: a wrong sign, a swapped x and y or a wrong rotation gives other numbers
+SQUARE = [-50.0, -40.0, 60.0, -30.0, 70.0, 80.0, -20.0, 90.0]
+REFUSAL = 'fence_area needs at least three points and the start pose'
 ALL_ON = {'no_route_giveback': True, 'ignore_empty_ok': True, 'no_motion_giveback': True, 'log_dropped': True,
           'stuck_word': True, 'fence_area': SQUARE, 'fence_spawn_x': 1.0, 'fence_spawn_y': 2.0, 'fence_spawn_yaw': 0.5}
 NEW_TOPICS = ('gbplanner/no_route', 'gbplanner_status', 'gbplanner/trajectory', 'aerial/stuck')
@@ -51,12 +54,28 @@ def node(robot, extra):
 
 @pytest.mark.launch_test
 def generate_test_description():
-    refused = node('robot4', {'fence_area': SQUARE[:4], 'fence_spawn_x': 0.0})
+    # refused, as the ROS 1 node refuses a list of two points or a missing start pose; the odd count exists only with
+    # the flat form of ROS 2
+    refused = {'two points': node('robot4', {'fence_area': SQUARE[:4], 'fence_spawn_x': 0.0}),
+               'odd count': node('robot5', {'fence_area': SQUARE[:7], 'fence_spawn_x': 0.0}),
+               'no start pose': node('robot6', {'fence_area': SQUARE, 'fence_spawn_y': 2.0, 'fence_spawn_yaw': 0.5})}
     return launch.LaunchDescription([
         node('robot1', ALL_ON),
         node('robot3', {}),
-        refused,
+        node('robot7', {'fence_area': [int(v) for v in SQUARE], 'fence_spawn_x': 1, 'fence_spawn_y': 2.0, 'fence_spawn_yaw': 0.5}),
+        *refused.values(),
         launch_testing.actions.ReadyToTest()]), {'refused': refused}
+
+
+def fence_line(proc_output, robot):
+    """The points the node printed for its fence: [(x, y), ...] in its start frame."""
+    import re
+    for out in proc_output:
+        text = out.text.decode() if isinstance(out.text, bytes) else out.text
+        for line in text.splitlines():
+            if 'region fence in this robot' in line and '[%s.coop_node]' % robot in line:
+                return [(float(a), float(b)) for a, b in re.findall(r'\((-?[0-9.]+), (-?[0-9.]+)\)', line)]
+    return None
 
 
 def stamp(t):
@@ -86,6 +105,28 @@ class CoopOptionsTest(unittest.TestCase):
         end = time.time() + seconds
         while time.time() < end:
             rclpy.spin_once(self.node, timeout_sec=0.02)
+
+    def test_fence_in_the_start_frame(self, proc_output):
+        # the values, not only the count: world points minus the start position, turned by minus the start yaw
+        import math
+        x0, y0, yaw = 1.0, 2.0, 0.5
+        want = []
+        for x, y in zip(SQUARE[0::2], SQUARE[1::2]):
+            dx, dy = x - x0, y - y0
+            want.append((math.cos(yaw) * dx + math.sin(yaw) * dy, -math.sin(yaw) * dx + math.cos(yaw) * dy))
+        self.assertAlmostEqual(want[1][0], 59.0 * math.cos(0.5) - 32.0 * math.sin(0.5))   # the formula written out once
+        for robot in ('robot1', 'robot7'):   # decimals, and the same numbers as integers
+            got = None
+            end = time.time() + 30.0
+            while time.time() < end and got is None:
+                got = fence_line(proc_output, robot)
+                time.sleep(0.2)
+            self.assertIsNotNone(got, '%s printed no fence' % robot)
+            self.assertEqual(len(got), 4)
+            for g, w in zip(got, want):
+                self.assertAlmostEqual(g[0], w[0], delta=6e-4)
+                self.assertAlmostEqual(g[1], w[1], delta=6e-4)
+        self.assertIsNone(fence_line(proc_output, 'robot3'))
 
     def test_options(self):
         n = self.node
@@ -226,6 +267,26 @@ class LaunchSetsTheOptions(unittest.TestCase):
             self.assertEqual(others, [], variable)
             os.environ.pop(variable)
 
+    def fence_files(self):
+        # a point with a height: x and y are taken, as the ROS 1 node takes area[i][0] and area[i][1]
+        def params(text):
+            with tempfile.NamedTemporaryFile('w', suffix='.yaml', delete=False) as f:
+                f.write(text)
+            try:
+                return self.mod.fence_params(f.name, '0 0 0')
+            finally:
+                os.unlink(f.name)
+        p = params('fence_area: [[1, 2, 9.5], [3.5, 4, 9.5], [5, 6, 9.5], [7, 8, 9.5]]\n')
+        self.assertEqual(p['fence_area'], [1.0, 2.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0])
+        self.assertTrue(all(isinstance(v, float) for v in p['fence_area']))
+        for text, why in (('fence_area: [[1, 2], [3, 4]]\n', 'at least three points'),
+                          ('fence_area: []\n', 'at least three points'),
+                          ('fence_area: [[1, 2], [3], [5, 6]]\n', 'every point of fence_area needs x and y'),
+                          ('fence_area: [1, 2, 3, 4, 5, 6]\n', 'every point of fence_area needs x and y'),
+                          ('fence_area: [[1, 2], [a, 4], [5, 6]]\n', 'every point of fence_area needs x and y')):
+            with self.assertRaisesRegex(RuntimeError, why, msg=text):
+                params(text)
+
     def test_fence(self):
         import yaml
         with open(SCENE_FENCE) as f:
@@ -248,6 +309,7 @@ class LaunchSetsTheOptions(unittest.TestCase):
         p = self.mod.fence_params(SCENE_FENCE, '', '1')
         self.assertEqual((p['fence_spawn_x'], p['fence_spawn_y'], p['fence_spawn_yaw']), (3.0, -4.0, 0.25))
         p = self.mod.fence_params(SCENE_FENCE, '1 2 0.5', '1')   # the argument goes before the variables
+        self.fence_files()
         self.assertEqual(p['fence_area'], [float(v) for point in area for v in point])
         self.assertEqual(len(p['fence_area']), 2 * len(area))
         self.assertTrue(all(isinstance(v, float) for v in p['fence_area']))
@@ -259,10 +321,15 @@ class LaunchSetsTheOptions(unittest.TestCase):
 @launch_testing.post_shutdown_test()
 class CoopOptionsExit(unittest.TestCase):
     def test_exit_codes(self, proc_info, refused):
-        # fewer than three points: the node ends with an error and writes no start line
-        code = proc_info[refused].returncode
-        self.assertNotIn(code, (0, -2, -15), 'the node with a fence of two points did not refuse')
-        self.assertEqual([e for e in events('robot4') if e['event'] == 'start'], [])
+        # each refused node ends by itself with code 1 (main's catch), and writes no start line
+        for (why, action), robot in zip(refused.items(), ('robot4', 'robot5', 'robot6')):
+            self.assertEqual(proc_info[action].returncode, 1, why)
+            self.assertEqual([e for e in events(robot) if e['event'] == 'start'], [], why)
         for info in proc_info:
-            if info.action is not refused:
+            if info.action not in refused.values():
                 self.assertIn(info.returncode, (0, -2, -15), info.process_name)
+
+    def test_refusal_message(self, proc_output, refused):
+        # the reason, in the ROS 1 node's words: a crash for another reason does not pass
+        for why, action in refused.items():
+            launch_testing.asserts.assertInStderr(proc_output, 'coop_node: ' + REFUSAL, action, output_filter=None)

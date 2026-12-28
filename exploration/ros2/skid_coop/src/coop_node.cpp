@@ -342,6 +342,14 @@ public:
                     const double dx = xy[i] - x0, dy = xy[i + 1] - y0;
                     P_.keep_in.emplace_back(std::cos(yaw) * dx + std::sin(yaw) * dy, -std::sin(yaw) * dx + std::cos(yaw) * dy);
                 }
+                // console only (not in ROS 1, not in the log file): the fence as the region agreement gets it
+                std::string line;
+                for (const auto& p : P_.keep_in) {
+                    char b[64];
+                    std::snprintf(b, sizeof(b), " (%.3f, %.3f)", p.x(), p.y());
+                    line += b;
+                }
+                RCLCPP_INFO(get_logger(), "region fence in this robot's start frame, %zu points:%s", P_.keep_in.size(), line.c_str());
             }
         }
         // TEST ONLY (see the head): the ROS 1 node of 6b88be5..388f144's team_known, for the A/B replay

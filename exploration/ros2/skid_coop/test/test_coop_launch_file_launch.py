@@ -131,6 +131,40 @@ class RegionFenceThroughTheLaunchFile(unittest.TestCase):
                     os.killpg(p.pid, signal.SIGKILL)
                     p.communicate()
 
+    def test_points_with_a_height(self):
+        # four points x, y, z: the node gets four points with their x and y (ROS 1 reads area[i][0], area[i][1]),
+        # not six made of all twelve numbers
+        import re
+        log_dir = tempfile.mkdtemp(prefix='skid_coop_fence_xyz_')
+        fence = os.path.join(log_dir, 'fence.yaml')
+        with open(fence, 'w') as f:
+            f.write('fence_area: [[-50, -40, 7], [60, -30, 7], [70, 80, 7], [-20, 90, 7]]\n')
+        p = self.launch('robot6', log_dir, {}, 'fence_file:=' + fence, 'fence_spawn:=0 0 0')
+        out = ''
+        try:
+            path = os.path.join(log_dir, 'coop_cbba_robot6.jsonl')
+            end = time.time() + 60.0
+            line = ''
+            while time.time() < end and p.poll() is None and not line.endswith('\n'):
+                time.sleep(0.2)
+                if os.path.isfile(path):
+                    with open(path) as f:
+                        line = f.readline()
+            self.assertTrue(line.endswith('\n'), 'no start line')
+            self.assertEqual(json.loads(line)['data'].get('region_fence_points'), 4)
+        finally:
+            if p.poll() is None:
+                os.killpg(p.pid, signal.SIGINT)
+            try:
+                out, _ = p.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                out, _ = p.communicate()
+        printed = [l for l in out.splitlines() if 'region fence in this robot' in l]
+        self.assertEqual(len(printed), 1, out)
+        points = [(float(a), float(b)) for a, b in re.findall(r'\((-?[0-9.]+), (-?[0-9.]+)\)', printed[0])]
+        self.assertEqual(points, [(-50.0, -40.0), (60.0, -30.0), (70.0, 80.0), (-20.0, 90.0)])
+
 
 @launch_testing.post_shutdown_test()
 class CoopLaunchFileExit(unittest.TestCase):

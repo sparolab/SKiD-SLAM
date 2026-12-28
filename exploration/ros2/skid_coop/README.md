@@ -28,7 +28,7 @@ when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=tr
 | `AsyncSpinner(2)` | `MultiThreadedExecutor` with two threads and one reentrant callback group | Same concurrency; the node's mutex guards the state as before |
 | `ros::Time::toSec()` | `sec + 1e-9 * nsec` of the same stamp | Keeps ROS 1's floating-point time, so time comparisons fall as in ROS 1 |
 | `~mates` as a string | A string array or a comma-separated string | ROS 2 parameters are typed |
-| `~fence_area` as a list of points `[[x, y], ...]`, loaded by the scene's launch file | A flat array `x0, y0, x1, y1, ...` (integers are taken too); `coop_node.launch.py` reads it from a scene file given as `fence_file:=` and the start pose from `fence_spawn:="x y yaw"` or, without that, from `SKID_R<index>_X`, `_Y`, `_YAW`, with `SKID_COOP_REGION_FENCE=on`. With the variable on and no file or no pose the launch is refused and no node starts (ROS 1 always loads the scene's fence with the variable; `campus.env` and `city.env` set it) | A ROS 2 parameter has no nested list, and there is no ROS 2 scene launch file yet. Fewer than three points, an odd count or no `fence_spawn_x` end the node with the ROS 1 message |
+| `~fence_area` as a list of points `[[x, y], ...]`, loaded by the scene's launch file | A flat array `x0, y0, x1, y1, ...` (integers are taken too); `coop_node.launch.py` reads it from a scene file given as `fence_file:=` and the start pose from `fence_spawn:="x y yaw"` or, without that, from `SKID_R<index>_X`, `_Y`, `_YAW`, with `SKID_COOP_REGION_FENCE=on`. With the variable on and no file or no pose the launch is refused and no node starts (ROS 1 always loads the scene's fence with the variable; `campus.env` and `city.env` set it) | A ROS 2 parameter has no nested list, and there is no ROS 2 scene launch file yet. The launch file takes x and y of every point, as the ROS 1 node does (a third value is left out), and refuses a file with fewer than three points or a point without x and y. The node ends with the ROS 1 message (`fence_area needs at least three points and the start pose`) for fewer than three points, an odd count or no `fence_spawn_x`; an empty array in a hand-written parameter file is stopped by rcl before the node reads it, with rcl's message. The node prints the fence in its start frame once on the console (not in ROS 1, not in the log file) |
 | coop_view: `rospy.Timer(0.5)`, `rospy.get_time()`, `Time.from_sec` / `to_sec` | `create_timer(0.5)` on the node clock; the same second arithmetic as rospy | Same stamps in the logs and messages |
 | `ROS_WARN_THROTTLE(5, ...)` | `RCLCPP_WARN_THROTTLE(..., 5000, ...)` on the node clock | ROS 2 logging |
 | `coop_cbba_<robot>.jsonl` written and flushed in the callback, under the node's mutex | The callback queues the line; a thread of the node's own writes the lines in order and flushes when its queue runs empty | A write to a slow disk (an append to an ext4 file on a busy hard disk can block for tens of milliseconds or longer) held the mutex, so the other executor thread and the timer waited too. Same file, same lines, same order |
@@ -60,14 +60,18 @@ a fast disk: it is written through the same queued writer as the log.
   `log_dropped`, `stuck_word` and `fence_area` (all off by default, as in ROS 1). With them the node subscribes
   `gbplanner/no_route`, `gbplanner_status`, `gbplanner/trajectory` and `aerial/stuck` (reliable, volatile) and without them
   it does not; the start line names them as the ROS 1 node does; `aerial/stuck` gives the events `stuck` and `stuck_end`;
-  every round's line is followed by `dropped_groups`; a fence of two points ends the node; and `coop_node.launch.py`
-  sets each parameter from its `SKID_*` variable only when that is `on`. The give-back rules behind these parameters are
+  every round's line is followed by `dropped_groups`; the fence's four points arrive in the start frame with the
+  expected values (decimals and integers); a fence of two points, of seven values, or without the start pose ends the
+  node with the ROS 1 message; and `coop_node.launch.py` sets each parameter from its `SKID_*` variable only when that is
+  `on`, takes x and y of a point with a height and refuses a malformed fence file. Not covered: that cells outside the
+  fence are dropped in a round of the node (`cells_outside_fence` stays 0 here; the rule is SKiD core's). The give-back rules behind these parameters are
   SKiD core's and are tested there (`skid_coop_tests`), not here.
 - `test/test_coop_launch_file_launch.py`: `coop_node.launch.py` itself is included for a Scout, an ANYmal and a
   drone, with no `config_dir` from the test: each node writes its start line and stays alive. (The other launch tests
   give the node the ROS 1 source folder as `config_dir`.) With `SKID_COOP_REGION_FENCE=on`, `ros2 launch` without
   `fence_file:=` or without a start pose ends with the reason and starts no node; with the campus file and the pose
-  (as an argument, or from `SKID_R1_X`, `_Y`, `_YAW`) the node's start line has the fence's six points.
+  (as an argument, or from `SKID_R1_X`, `_Y`, `_YAW`) the node's start line has the fence's six points; a file of
+  four points with a height gives the node four points with their x and y.
 - `test/test_ask_missing_launch.py`: `ask_missing` (SKID_COOP_ASK_MISSING, default off) in coop_view and the link relay.
   coop_view of one robot and the relay, started by its launch file with the variable on; the test is the teammate, with
   the same `coop_parts.Parts` class, on the teammate's outbox and delivered topics. The robot's map and terrain reach
