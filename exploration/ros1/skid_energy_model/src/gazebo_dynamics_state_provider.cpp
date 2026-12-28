@@ -1,4 +1,4 @@
-#include "skid_energy/gazebo_dynamics_state_provider.hpp"
+#include "skid_energy_model/gazebo_dynamics_state_provider.hpp"
 
 #include <algorithm>
 #include <cmath>

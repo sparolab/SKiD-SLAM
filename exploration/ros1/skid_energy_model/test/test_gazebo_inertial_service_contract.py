@@ -153,5 +153,5 @@ class GazeboInertialServiceContractTest(unittest.TestCase):
 if __name__ == "__main__":
     rospy.init_node("gazebo_inertial_service_contract_test")
     rostest.rosrun(
-        "skid_energy", "gazebo_inertial_service_contract",
+        "skid_energy_model", "gazebo_inertial_service_contract",
         GazeboInertialServiceContractTest)

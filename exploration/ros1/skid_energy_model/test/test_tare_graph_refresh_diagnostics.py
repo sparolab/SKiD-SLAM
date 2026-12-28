@@ -260,7 +260,7 @@ class TareGraphRefreshDiagnosticsTest(unittest.TestCase):
 if __name__ == "__main__":
     rospy.init_node("test_tare_graph_refresh_diagnostics")
     rostest.rosrun(
-        "skid_energy",
+        "skid_energy_model",
         "tare_graph_refresh_diagnostics",
         TareGraphRefreshDiagnosticsTest,
     )

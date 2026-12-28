@@ -3,8 +3,8 @@
 #include <cmath>
 #include <limits>
 
-#include "skid_energy/first_order_filter.hpp"
-#include "skid_energy/scout_skid_steer_power_model.hpp"
+#include "skid_energy_model/first_order_filter.hpp"
+#include "skid_energy_model/scout_skid_steer_power_model.hpp"
 
 namespace skid_energy
 {

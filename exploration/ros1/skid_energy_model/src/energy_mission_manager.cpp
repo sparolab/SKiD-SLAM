@@ -1,4 +1,4 @@
-#include "skid_energy/energy_mission_manager.hpp"
+#include "skid_energy_model/energy_mission_manager.hpp"
 
 #include <algorithm>
 #include <cmath>

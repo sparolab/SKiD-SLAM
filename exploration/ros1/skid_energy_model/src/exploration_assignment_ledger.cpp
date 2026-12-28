@@ -1,4 +1,4 @@
-#include "skid_energy/exploration_assignment_ledger.hpp"
+#include "skid_energy_model/exploration_assignment_ledger.hpp"
 
 #include <algorithm>
 #include <cctype>

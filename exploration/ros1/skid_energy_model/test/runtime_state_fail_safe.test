@@ -12,12 +12,12 @@
       <param name="publish_rate_hz" value="50.0"/>
     </node>
 
-    <node pkg="skid_energy" type="energy_system_node"
+    <node pkg="skid_energy_model" type="energy_system_node"
           name="energy_system" output="log" required="false">
       <rosparam command="load"
-                file="$(find skid_energy)/config/scout_v2_sim_energy.yaml"/>
+                file="$(find skid_energy_model)/config/scout_v2_sim_energy.yaml"/>
       <rosparam command="load"
-                file="$(find skid_energy)/config/terrain_profiles.yaml"/>
+                file="$(find skid_energy_model)/config/terrain_profiles.yaml"/>
       <param name="robot_id" value="robot1"/>
       <param name="runtime_mode" value="aede_kinematic"/>
       <param name="odometry_topic" value="state_estimation"/>
@@ -34,6 +34,6 @@
     </node>
   </group>
 
-  <test pkg="skid_energy" type="test_runtime_state_fail_safe.py"
+  <test pkg="skid_energy_model" type="test_runtime_state_fail_safe.py"
         test-name="runtime_state_fail_safe" time-limit="35.0"/>
 </launch>

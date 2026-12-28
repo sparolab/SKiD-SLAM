@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "skid_energy/first_order_filter.hpp"
+#include "skid_energy_model/first_order_filter.hpp"
 
 namespace skid_energy
 {

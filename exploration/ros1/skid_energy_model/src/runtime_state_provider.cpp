@@ -1,4 +1,4 @@
-#include "skid_energy/runtime_state_provider.hpp"
+#include "skid_energy_model/runtime_state_provider.hpp"
 
 #include <algorithm>
 #include <array>

@@ -4,7 +4,7 @@
 #include <limits>
 #include <vector>
 
-#include "skid_energy/path_energy_predictor.hpp"
+#include "skid_energy_model/path_energy_predictor.hpp"
 
 namespace skid_energy
 {

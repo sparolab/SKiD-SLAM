@@ -49,6 +49,9 @@
   larger than before by more than 0.05 m, 17 equal and 11 smaller; none was more than 0.05 m larger than without own loops.
 - A pair of robots joins only while it is near by its radio level (`SKID_JOIN_CLOSE`, -57.6 dBm for 30 m in the open). The simulated radio has no
   shadowing or fading; with them the level says less about the distance.
+- The battery model (`SKID_BATTERY=on`, default off, no profile sets it) is a package of its own, `ros1/skid_energy_model`: its values are provisional, it
+  reads the simulator's state, it is for the Scout only, and it has never been part of a judged run. Its tests start no simulator. `skid_energy` holds
+  what every run uses: the four gates between the planner and the path follower, and the energy messages.
 - The simulated radio knows no walls: its only model is the free-space loss over the distance between two antennas (`SKID_RF_MODEL=distance_only`).
   The ray-tracing model (Sionna RT) that no scene could select was removed with its scene converters; the node, topics and messages keep
   their `sionna` names ([skid_rf_sim](../ros1/skid_rf_sim/README.md)). A level therefore points through a building as well as along a street.

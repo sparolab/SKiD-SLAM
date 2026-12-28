@@ -2,7 +2,7 @@
   <param name="/use_sim_time" value="false"/>
 
   <group ns="scout_local">
-    <node pkg="skid_energy" type="tare_graph_return_planner"
+    <node pkg="skid_energy_model" type="tare_graph_return_planner"
           name="tare_graph_return_planner" output="log" required="true">
       <param name="pose_reference_mode" value="local_origin"/>
       <param name="expected_navigation_frame" value="scout_local/map"/>
@@ -20,12 +20,12 @@
       <param name="expected_navigation_frame" value="scout_local/map"/>
     </node>
 
-    <node pkg="skid_energy" type="energy_system_node"
+    <node pkg="skid_energy_model" type="energy_system_node"
           name="energy_system" output="log" required="true">
       <rosparam command="load"
-                file="$(find skid_energy)/config/scout_v2_sim_energy.yaml"/>
+                file="$(find skid_energy_model)/config/scout_v2_sim_energy.yaml"/>
       <rosparam command="load"
-                file="$(find skid_energy)/config/terrain_profiles.yaml"/>
+                file="$(find skid_energy_model)/config/terrain_profiles.yaml"/>
       <param name="robot_id" value="scout_local"/>
       <param name="runtime_mode" value="aede_kinematic"/>
       <param name="pose_reference_mode" value="local_origin"/>
@@ -46,7 +46,7 @@
     </node>
   </group>
 
-  <test pkg="skid_energy"
+  <test pkg="skid_energy_model"
         type="test_energy_local_frame_contract.py"
         test-name="energy_local_frame_contract" time-limit="40.0"/>
 </launch>

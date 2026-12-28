@@ -1,4 +1,4 @@
-#include "skid_energy/tremblay_li_ion_battery_model.hpp"
+#include "skid_energy_model/tremblay_li_ion_battery_model.hpp"
 
 #include <algorithm>
 #include <array>

@@ -1,4 +1,4 @@
-#include "skid_energy/path_energy_predictor.hpp"
+#include "skid_energy_model/path_energy_predictor.hpp"
 
 #include <algorithm>
 #include <cmath>

@@ -111,7 +111,7 @@ class RuntimeStateFailSafeTest(unittest.TestCase):
 if __name__ == "__main__":
     rospy.init_node("test_runtime_state_fail_safe", anonymous=True)
     rostest.rosrun(
-        "skid_energy",
+        "skid_energy_model",
         "runtime_state_fail_safe",
         RuntimeStateFailSafeTest,
     )

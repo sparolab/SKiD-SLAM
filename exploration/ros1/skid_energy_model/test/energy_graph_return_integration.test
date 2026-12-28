@@ -5,7 +5,7 @@
        energy_system_node publisher on energy_return_active, so the integration
        test controls the return rising edge and input freshness independently. -->
   <group ns="lock_promotion">
-    <node pkg="skid_energy" type="tare_graph_return_planner"
+    <node pkg="skid_energy_model" type="tare_graph_return_planner"
           name="tare_graph_return_planner" output="log" required="false">
       <param name="lookahead_distance_m" value="1.5"/>
       <param name="max_robot_graph_connection_m" value="2.0"/>
@@ -30,7 +30,7 @@
       <param name="publish_rate_hz" value="40.0"/>
     </node>
 
-    <node pkg="skid_energy" type="tare_graph_return_planner"
+    <node pkg="skid_energy_model" type="tare_graph_return_planner"
           name="tare_graph_return_planner" output="log" required="false">
       <param name="lookahead_distance_m" value="1.5"/>
       <param name="max_robot_graph_connection_m" value="2.0"/>
@@ -49,7 +49,7 @@
     <node pkg="skid_energy" type="tare_exploration_input_gate"
           name="tare_exploration_input_gate" output="log" required="true"/>
 
-    <node pkg="skid_energy" type="energy_system_node"
+    <node pkg="skid_energy_model" type="energy_system_node"
           name="energy_system" output="log" required="true">
       <param name="robot_id" value="robot1"/>
       <param name="runtime_mode" value="aede_kinematic"/>
@@ -117,6 +117,6 @@
     </node>
   </group>
 
-  <test pkg="skid_energy" type="test_energy_graph_return_integration.py"
+  <test pkg="skid_energy_model" type="test_energy_graph_return_integration.py"
         test-name="energy_graph_return_integration" time-limit="45.0"/>
 </launch>

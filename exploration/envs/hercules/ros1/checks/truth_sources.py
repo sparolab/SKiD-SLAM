@@ -20,7 +20,7 @@ ALLOWED = {
     C + 'skid_exploration/scripts/gt_odom_bridge.py': 'odometry "gt" only, not started here (test_launch.py)',
     C + 'skid_exploration/scripts/spawn_three_official_scouts.py': 'Gazebo spawner, not started here',
     C + 'skid_exploration/scripts/anymal_crossing_driver.py': 'Gazebo test, not started here',
-    C + 'skid_energy/src/gazebo_dynamics_state_provider.cpp': 'battery model, off (SKID_BATTERY) and only for the Scout',
+    C + 'skid_energy_model/src/gazebo_dynamics_state_provider.cpp': 'battery model, off (SKID_BATTERY) and only for the Scout',
     C + 'skid_tbai/scripts/twist_log.py': 'ANYmal log, not started here',
     C + 'skid_hardware/urdf/drone.urdf.xacro': 'Gazebo model, not used here',
 }

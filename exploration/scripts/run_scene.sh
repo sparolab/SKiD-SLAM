@@ -15,7 +15,7 @@
 # SKID_SCENE   campus | mine | indoor | tunnel
 # SKID_AFFINITY selected from platforms: heterogeneous=inlier, all Scout=solid
 # T           task time limit passed to the controller, s (default 180)
-# SKID_BATTERY=on|off  (default off) the Scout's battery model (skid_energy): return to the start at a low charge. Its values
+# SKID_BATTERY=on|off  (default off) the Scout's battery model (skid_energy_model): return to the start at a low charge. Its values
 #             are provisional and it reads the simulator's state
 # STOP        optional automatic stop this many simulated seconds after the start of the run (default: disabled). The run
 #             starts when every robot is in the simulator and the ANYmal stands (/skid_exploration/start_s)

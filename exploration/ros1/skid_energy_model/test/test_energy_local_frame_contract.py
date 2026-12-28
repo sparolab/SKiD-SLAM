@@ -314,7 +314,7 @@ class EnergyLocalFrameContractTest(unittest.TestCase):
 if __name__ == "__main__":
     rospy.init_node("energy_local_frame_contract_test")
     rostest.rosrun(
-        "skid_energy",
+        "skid_energy_model",
         "energy_local_frame_contract",
         EnergyLocalFrameContractTest,
     )

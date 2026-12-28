@@ -14,7 +14,7 @@
       <param name="battery_stale_policy" value="full_stop"/>
       <param name="publish_rate_hz" value="40.0"/>
     </node>
-    <node pkg="skid_energy" type="energy_system_node"
+    <node pkg="skid_energy_model" type="energy_system_node"
           name="energy_system" output="log" required="false">
       <param name="robot_id" value="robot1"/>
       <param name="runtime_mode" value="aede_kinematic"/>
@@ -77,7 +77,7 @@
       <param name="battery_stale_policy" value="full_stop"/>
       <param name="publish_rate_hz" value="40.0"/>
     </node>
-    <node pkg="skid_energy" type="energy_system_node"
+    <node pkg="skid_energy_model" type="energy_system_node"
           name="energy_system" output="log" required="false">
       <param name="robot_id" value="robot2"/>
       <param name="runtime_mode" value="aede_kinematic"/>
@@ -136,7 +136,7 @@
       <param name="battery_stale_policy" value="full_stop"/>
       <param name="publish_rate_hz" value="40.0"/>
     </node>
-    <node pkg="skid_energy" type="energy_system_node"
+    <node pkg="skid_energy_model" type="energy_system_node"
           name="energy_system" output="log" required="false">
       <param name="robot_id" value="robot3"/>
       <param name="runtime_mode" value="aede_kinematic"/>
@@ -185,6 +185,6 @@
     </node>
   </group>
 
-  <test pkg="skid_energy" type="test_three_robot_energy_integration.py"
+  <test pkg="skid_energy_model" type="test_three_robot_energy_integration.py"
         test-name="energy_three_robot_integration" time-limit="60.0"/>
 </launch>

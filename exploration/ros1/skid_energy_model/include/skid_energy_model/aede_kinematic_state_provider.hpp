@@ -7,7 +7,7 @@
 #include <ros/node_handle.h>
 #include <ros/subscriber.h>
 
-#include "skid_energy/runtime_state_provider.hpp"
+#include "skid_energy_model/runtime_state_provider.hpp"
 
 namespace skid_energy {
 

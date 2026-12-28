@@ -1038,7 +1038,7 @@ class EnergyGraphReturnIntegrationTest(unittest.TestCase):
 if __name__ == "__main__":
     rospy.init_node("test_energy_graph_return_integration", anonymous=True)
     rostest.rosrun(
-        "skid_energy",
+        "skid_energy_model",
         "energy_graph_return_integration",
         EnergyGraphReturnIntegrationTest,
     )

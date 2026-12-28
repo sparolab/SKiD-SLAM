@@ -613,7 +613,7 @@ class ThreeRobotEnergyIntegrationTest(unittest.TestCase):
 if __name__ == "__main__":
     rospy.init_node("test_three_robot_energy_integration", anonymous=True)
     rostest.rosrun(
-        "skid_energy",
+        "skid_energy_model",
         "energy_three_robot_integration",
         ThreeRobotEnergyIntegrationTest,
     )

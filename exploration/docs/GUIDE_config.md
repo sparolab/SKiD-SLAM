@@ -163,7 +163,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_COOP_LOG_DROPPED` | `on` | env | log only: per auction the frontier groups left out before it, and why (`coop_cbba_robot<n>.jsonl`) |
 | `SKID_LIO_FORCE_LOG` | `on` | env | log only: per odometry pose the mean accelerometer reading and the attitude (`robot<n>_lio_force.jsonl`) |
 | `SKID_IMU_MODEL` | `pose_steps` | env | what the simulated LIO IMU measures from: the engine's `velocities`, or `pose_steps`, the pose at every physics step (no false rotation at wheel contact) |
-| `SKID_BATTERY` | `off` | env | the Scout's battery model: return to the start at a low charge (provisional values) |
+| `SKID_BATTERY` | `off` | env | the Scout's battery model: return to the start at a low charge (provisional values). `on` starts two nodes of the optional package `skid_energy_model`; the four gates of `skid_energy` (stop and speed arbiters, waypoint mux, input gate) run either way |
 | `SKID_FLEET` | `heterogeneous` | env | the team: `heterogeneous`, `scouts` or `heterogeneous_four` |
 | `SKID_SOLO` | empty | env | `robot1` / `robot2` / `robot3`: launch only that robot |
 | `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z` | `150`, `65` | env | mission box: half extents of GBPlanner's global box around each robot's start, m |

@@ -31,15 +31,15 @@
 #include <skid_energy/SetExplorationAssignment.h>
 #include <skid_energy/SetTerrainProfile.h>
 
-#include "skid_energy/aede_kinematic_state_provider.hpp"
-#include "skid_energy/energy_mission_manager.hpp"
-#include "skid_energy/exploration_assignment_ledger.hpp"
-#include "skid_energy/gazebo_dynamics_state_provider.hpp"
-#include "skid_energy/path_energy_predictor.hpp"
+#include "skid_energy_model/aede_kinematic_state_provider.hpp"
+#include "skid_energy_model/energy_mission_manager.hpp"
+#include "skid_energy_model/exploration_assignment_ledger.hpp"
+#include "skid_energy_model/gazebo_dynamics_state_provider.hpp"
+#include "skid_energy_model/path_energy_predictor.hpp"
 #include "skid_energy/pose_reference_contract.hpp"
-#include "skid_energy/runtime_state_provider.hpp"
-#include "skid_energy/scout_skid_steer_power_model.hpp"
-#include "skid_energy/tremblay_li_ion_battery_model.hpp"
+#include "skid_energy_model/runtime_state_provider.hpp"
+#include "skid_energy_model/scout_skid_steer_power_model.hpp"
+#include "skid_energy_model/tremblay_li_ion_battery_model.hpp"
 
 namespace skid_energy {
 namespace {

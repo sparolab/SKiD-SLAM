@@ -1,4 +1,4 @@
-#include "skid_energy/aede_kinematic_state_provider.hpp"
+#include "skid_energy_model/aede_kinematic_state_provider.hpp"
 
 #include <algorithm>
 #include <cmath>

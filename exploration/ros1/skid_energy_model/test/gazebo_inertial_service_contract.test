@@ -2,7 +2,7 @@
   <param name="/use_sim_time" value="false"/>
 
   <group ns="robot1">
-    <node pkg="skid_energy" type="energy_system_node"
+    <node pkg="skid_energy_model" type="energy_system_node"
           name="energy_system" output="log" required="true">
       <param name="robot_id" value="robot1"/>
       <param name="runtime_mode" value="gazebo_dynamics"/>
@@ -38,7 +38,7 @@
     </node>
   </group>
 
-  <test pkg="skid_energy"
+  <test pkg="skid_energy_model"
         type="test_gazebo_inertial_service_contract.py"
         test-name="gazebo_inertial_service_contract" time-limit="30.0"/>
 </launch>
