@@ -14,8 +14,39 @@ The mapping part of SKiD-SLAM for ROS 2 is separate, in [`ros2/`](../../ros2) at
 | Odometry | `skid_exploration`, `bievr_lio_ros2`, [`setup_odometry_ros2.sh`](../scripts/setup/setup_odometry_ros2.sh) | FAST-LIO, BIEVR-LIO and KISS-IMU run; two limits against ROS 1 are missed, see [skid_exploration](skid_exploration/README.md) |
 | Planner | [`setup_planner_ros2.sh`](../scripts/setup/setup_planner_ros2.sh), [patches/after_cute_ros2](../patches/after_cute_ros2/README.md) | plans on recorded input; one limit against ROS 1 is missed, see [planner_replay](skid_exploration/test/planner_replay/README.md) |
 
-Not ported yet: the terrain and elevation-map nodes, the planner's launch files and robot bridge, the run scripts and Docker image,
+Not ported yet: the terrain and elevation-map nodes, the planner's launch files and robot bridge, the run scripts and an image to run in,
 the simulators and the ground-truth odometry, the battery model (`skid_energy_model`), the rest of `skid_hardware`, and flight control.
 KISS-ICP is left out.
+
+## Build environment
+
+[`exploration/docker/Dockerfile.jazzy`](../docker/Dockerfile.jazzy) holds the dependencies only (from `ros:jazzy-ros-base`,
+3.7 GB); the repository is mounted and the colcon workspace lies outside it:
+
+```bash
+docker build -f exploration/docker/Dockerfile.jazzy -t skidpp-ros2:dev exploration/docker
+git submodule update --init thirdparty/SOLiD thirdparty/InLiER        # skid_keyframe builds against them
+exploration/scripts/setup_planner_ros2.sh <workspace>                 # the planner's sources, on the host
+docker run --rm -it -v "$PWD":/repo:ro -v <workspace>:/ws skidpp-ros2:dev
+# inside, after `source /opt/ros/jazzy/setup.bash`, in /ws:
+colcon build --packages-up-to gbplanner pci_general height_mapping terrain_travel --cmake-args -DCMAKE_BUILD_TYPE=Release
+colcon build --base-paths /repo/exploration/ros2 --packages-skip skid_exploration bievr_lio_ros2 \
+  --cmake-args -DCMAKE_BUILD_TYPE=Release -DSKID_COOP_BUILD_TESTS=ON
+colcon test --base-paths /repo/exploration/ros2 --packages-skip skid_exploration bievr_lio_ros2
+```
+
+Checked in that image on 2026-12-28 (one build, 4 cores of a loaded machine):
+
+- the planner tree (19 packages) compiles; the gtests of `gbplanner`, `planner_common` and `adaptive_obb` pass (82 in 8
+  programs);
+- the ten packages above compile; of their 716 tests 704 pass and 5 skip (recordings that are not in the repository).
+  **Missed:** `skid_coop`'s `test_slow_log_launch.py` (one state line 1.2 s after the one before, allowed 0.9 to 1.1 s;
+  missed again when run alone) and `test_coop_node_launch.py` (one gap of 0.7 s, allowed from 0.8 s; passed when run
+  alone): both step the clock without waiting for the node, on a machine with a load of 60 to 80. `skid_rerun`'s
+  `test_smoke_launch.py` needs the Rerun SDK, which is not in the image.
+
+Not in the image: the odometry backends and Livox-SDK2 (so `skid_exploration` and `bievr_lio_ros2` are not built in it;
+[`setup_odometry_ros2.sh`](../scripts/setup_odometry_ros2.sh) names what they need), KISS-IMU's Python packages, the Rerun
+SDK, and what the mapping package of `ros2/` needs (GTSAM, rviz2).
 
 QoS of every topic: [QOS.md](QOS.md).

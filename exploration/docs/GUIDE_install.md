@@ -169,7 +169,7 @@ exploration/
 ├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env), base condition
 │                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
-├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
+├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh; Dockerfile.jazzy (ROS 2 build dependencies only)
 ├── ros1/         our ROS 1 packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe, skid_link_relay, skid_rf_sim,
 │                 skid_hardware, skid_tbai, skid_rerun, skid_energy (gates in the command path), skid_energy_model (optional battery
 │                 model), aerial/, ...
