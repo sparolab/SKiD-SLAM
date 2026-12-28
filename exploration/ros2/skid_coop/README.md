@@ -73,7 +73,9 @@ a fast disk: it is written through the same queued writer as the log.
   as on a stalled disk. The node must still answer a parameter service call (the same two executor threads), and
   every state line must be in the file, in order, once per simulated second. It fails with the log written in the
   callback.
-- `test/test_crop_dump_launch.py`: teammate_crop cuts a teammate's body out of a cloud and passes the rest;
+- `test/test_crop_dump_launch.py`: teammate_crop cuts a teammate's body out of a cloud and passes the rest; a second
+  instance with `whole_body`, `transform_tolerance_s` 0.15 and `log_name` (as ROS 1 starts it for the height map with
+  `SKID_MASK_TEAMMATES_HEIGHT`; nothing starts it in ROS 2 yet) also cuts under the body and takes an older transform;
   map_dump opens its file at the release and writes the scans within `radius_m`.
 - `test/replay/`: A/B replay of a stored run against the ROS 1 node, without a simulator. `coop_timeline.py`
   rebuilds each robot's inputs from a run folder: `coop_known_<robot>.bin`, the `coop_cbba`/`coop_view`/`coop_status`

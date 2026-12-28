@@ -6,7 +6,10 @@ this node's private namespace, as in ROS 1), depths, rule (the ROS 1 package's s
 ROS 1's buff_size has no ROS 2 counterpart; a platform error in a callback ends the node (rclpy re-raises it), as
 the ROS 1 node did with signal_shutdown.
 
-Params: ~robot, ~platform, ~mates (optional; a teammate on coop/mate is added with platform SKID_R<i>_PLATFORM), ~max_age_s (3.0), ~log_dir ('' none)
+Params: ~robot, ~platform, ~mates (optional; a teammate on coop/mate is added with platform SKID_R<i>_PLATFORM), ~max_age_s (3.0), ~log_dir ('' none),
+        ~whole_body (false), ~transform_tolerance_s (0.001), ~log_name ('teammate_crop'): the second instance of
+        SKID_MASK_TEAMMATES_HEIGHT, for CUTE's height map, cuts the whole body, takes the nearest transform within the
+        tolerance (the raw scan's stamp may differ from the transform's) and writes its own log
 In:   ~cloud_in (PointCloud2, any frame), ~transform (TransformStamped own map <- cloud frame, same stamp: the
       gbplanner/sensor_transform voxblox uses), /<robot>/gbplanner/coop/mate (Odometry, teammate in own frame;
       child_frame_id <mate>/map, twist.linear.x its speed)
@@ -55,7 +58,10 @@ class Node(RosNode):
         mates = [str(m) for m in mates]
         plat = {m: T.platform_of(m, os.environ) for m in mates}
         max_age_s = float(self.declare_parameter('max_age_s', float(T.DEFAULT_MAX_AGE_S), dyn).value)
-        self.crop = T.Crop(plat, max_age_s)
+        # SKID_MASK_TEAMMATES_HEIGHT: the second instance, for CUTE's height map: the whole body, and the raw scan's stamp
+        # may differ from the transform's (the height map itself uses the newest transform)
+        self.tolerance = float(self.declare_parameter('transform_tolerance_s', 1e-3, dyn).value)
+        self.crop = T.Crop(plat, max_age_s, bool(self.declare_parameter('whole_body', False).value))
         self.platforms = dict(plat)
         self.lock = threading.Lock()
         self.tf = deque(maxlen=200)       # (stamp, R, t)
@@ -67,7 +73,8 @@ class Node(RosNode):
         self.log = None
         if log_dir:
             os.makedirs(log_dir, exist_ok=True)
-            self.log = open(os.path.join(log_dir, 'teammate_crop_%s.jsonl' % self.robot), 'a')
+            log_name = str(self.declare_parameter('log_name', 'teammate_crop').value)
+            self.log = open(os.path.join(log_dir, '%s_%s.jsonl' % (log_name, self.robot)), 'a')
             self.write({'event': 'start', 'robot': self.robot, 'platform': self.platform, 'mates': plat,
                         'max_age_s': self.crop.max_age_s, 'margin_m': T.MARGIN_M,
                         'own_box': T.OWN_BOX.get(self.platform)})
@@ -118,7 +125,9 @@ class Node(RosNode):
             while self.pending:
                 msg = self.pending[0]
                 s = to_sec(msg.header.stamp)
-                match = next((x for x in reversed(self.tf) if abs(x[0] - s) < 1e-3), None)
+                match = min(self.tf, key=lambda x: abs(x[0] - s), default=None)
+                if match is not None and abs(match[0] - s) >= self.tolerance:
+                    match = None
                 if match is None:
                     if self.tf and self.tf[-1][0] - s > 0.5 or self.get_time() - s > 0.5:
                         self.pending.popleft()
