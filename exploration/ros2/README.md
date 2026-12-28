@@ -7,7 +7,7 @@ The mapping part of SKiD-SLAM for ROS 2 is separate, in [`ros2/`](../../ros2) at
 | Part | Where | State |
 | --- | --- | --- |
 | Messages | `skid_msgs`, `skid_rf_sim`, `skid_aerial_navigation` (messages only) | ported |
-| Multi-robot coordination | `skid_coop` | ported; compared with ROS 1 on recorded runs |
+| Multi-robot coordination | `skid_coop` | ported. Replay of one recorded run against ROS 1: **not equal to the present ROS 1 node** (623 of 629 lines; one auction gives robot3 other regions). The cause is in the shared core, not in the node: its region split depends on the Eigen and compiler version, and nothing is changed for it yet. Equal in all lines to the ROS 1 node of 2026-12-25 with that day's rule, see [skid_coop](skid_coop/README.md) |
 | Link model, keyframes, rendezvous, Rerun viewer | `skid_link_relay`, `skid_rf_sim`, `skid_keyframe`, `skid_rendezvous`, `skid_rerun` | ported; unit and launch tests |
 | Energy | `skid_energy` | messages, arbiters, waypoint mux, input gate; the battery model (`ros1/skid_energy_model`) is not ported, its ROS-free core is built for its unit tests only |
 | Robot configurations | `skid_hardware` | configuration files only, no simulator parts |
@@ -50,6 +50,23 @@ After the coop_node parameters of 2026-12-28 (`no_route_giveback`, `ignore_empty
 passes (4 tests), `test_coop_node_launch.py` passes, `test_slow_log_launch.py` misses in the same way. The A/B replay
 against the present ROS 1 node misses in three regions of one auction: SKiD core's region split depends on the Eigen
 and compiler version in its last digit, see [skid_coop](skid_coop/README.md).
+
+Later on 2026-12-28, in the same image and under the same load (only the named tests were run again, not all ten
+packages):
+
+- `coop_node.launch.py` starts `coop_node` from the install space for a Scout, an ANYmal and a drone (it could not
+  before: the installed `skid_hardware` lacked two files the coop settings name), refuses `SKID_COOP_REGION_FENCE=on`
+  without the scene's fence, and takes x and y of each fence point; `test_coop_launch_file_launch.py` (5 tests) and
+  `test_coop_options_launch.py` (6 tests) pass;
+- `skid_keyframe` has `descriptor_voxel_m` and the launch argument `shared_solid` (the SOLiD settings of
+  `SKID_MATCHER=solid`), 22 test results, none failed; nothing passes `shared_solid` yet;
+- `teammate_crop.py` has `whole_body`, `transform_tolerance_s`, `log_name`; `coop_view.py`, the link relay and their
+  launch files have `SKID_COOP_ASK_MISSING` (`test_ask_missing_launch.py`, 3 tests, pass; the link was ideal and the
+  loss made by the test);
+- the two timing tests were run five times each, in turn with a build of the node of 2026-12-25: with a load of 43 to
+  67 `test_slow_log_launch.py` missed 5 of 5 and `test_coop_node_launch.py` 4 of 5 with the present node, and both
+  missed 2 of 2 with the node of 2026-12-25 (its other three rounds do not count). So the misses are not from the
+  changes of 2026-12-28. Whether they pass on a quiet machine is not shown; the tests are left as they are.
 
 Not in the image: the odometry backends and Livox-SDK2 (so `skid_exploration` and `bievr_lio_ros2` are not built in it;
 [`setup_odometry_ros2.sh`](../scripts/setup_odometry_ros2.sh) names what they need), KISS-IMU's Python packages, the Rerun
