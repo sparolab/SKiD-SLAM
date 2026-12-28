@@ -99,9 +99,20 @@ a fast disk: it is written through the same queued writer as the log.
   623 of 629 lines are equal (the start line aside). **Missed:** in the second auction (340.7 s) three of robot3's 25
   regions differ: the region at (-13.2, 5.2) is `robot3:2:6` with 2614.78 m3 in ROS 1 and `robot3:2:8` with 2728.96 m3 in
   ROS 2, and robot3 values `robot2:2:3` at 2769.41 against 2783.23 m3 (two `bids` lines of robot2, four of robot3; the
-  winners are the same). The ROS 2 node as it was before these parameters gives the same lines as with them, so the
-  difference is older than they are; its cause was not looked for. The first auction (256 s) and all state lines are
-  equal.
+  winners are the same). The ROS 2 node as it was before these parameters gives the same lines as with them. The first
+  auction (256 s) and all state lines are equal.
+
+  Cause, shown: not the nodes and not the replay's inputs, but SKiD core's split of a frontier group
+  (`RegionPlanner::plan` in `core/src/coop/regions.cpp`), which both nodes compile. It cuts a group at the median along
+  its main axis, the axis comes from Eigen's eigen solver, and a cell goes to one half by `t > median` exactly. For
+  groups of grid cells the axis differs by a rounding residue (about 1e-16) or by its sign between Eigen 3.3.7 with
+  gcc 9 (Noetic) and Eigen 3.4.0 with gcc 13 (Jazzy), so cells on the median change sides and the two halves change
+  places: the regions get other numbers and slightly other volumes. The split alone on 3000 made groups of grid cells
+  gives another partition in 2 of them. With an axis and a tie rule that do not depend on the residue (an experiment
+  in copies of both nodes, not in the repository) the same replay is equal in all 629 lines. The timeline is the same
+  in both drivers, byte for byte (4858 messages), and the ROS 1 node of 25 December against replace mode is equal on
+  this window too. The core was not changed: that would change the regions of ROS 1 as well. Until it is, a replay in
+  add mode can differ from ROS 1 in the numbering and the volumes of split regions.
 
   This replay shows agreement with ROS 1 on the same inputs. It waits for the nodes, so it says nothing about
   real-time behaviour.
