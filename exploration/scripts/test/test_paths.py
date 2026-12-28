@@ -13,12 +13,12 @@ ARGS = [a for a in sys.argv[1:] if a != '--list']
 REPO = os.path.realpath(ARGS[0] if ARGS else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 OURS = ('exploration/', 'core/', 'ros1/', 'ros2/', 'docker/', 'scripts/', 'viewer/')
 # not in a clone: submodules (and what is patched into them), what setup, a build or a run writes; and names that code tests for because they may be absent
-MADE = re.compile(r'thirdparty/|/generated\b|/patches/tbai|/build\b|/devel\b|/artifacts|__pycache__|\.gbplanner_anymal_c|\.exploration_context|/pydeps')
+MADE = re.compile(r'thirdparty/|/generated\b|/patches/tbai|/build\b|/devel\b|/artifacts|__pycache__|\.gbplanner_anymal_c|\.exploration_context|/pydeps|/libh1_stand\.so|/(marslab|mare)/runs\b|/humanoid/policies\b|/marslab_\*\.pth')
 # tests that are started by hand, or skipped, and name files of the source stack that never were in this repository
 OLD = tuple('exploration/ros1/' + f for f in (
     'aerial/skid_aerial_control/scripts/test_aerial_attitude_gazebo.py', 'aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py', 'skid_exploration/test/anymal_crossing.launch',
     'skid_exploration/test/test_gbplanner_aerial_bridge_verification.py', 'skid_exploration/test/test_gt_odometry_ros.py'))
-ABSENT = re.compile(r'/config/gbplanner/\*/tare|/docs/a\.md|/ros1/b\.sh|/test_c\.sh')   # a planner that load_scene_profile.py refuses; three files that test_docker_run.sh makes up
+ABSENT = re.compile(r'/scripts/stop\.sh$|/config/gbplanner/\*/tare|/docs/a\.md|/ros1/b\.sh|/test_c\.sh')   # MarsLab's own scripts/stop.sh, called after a cd; a planner that load_scene_profile.py refuses; three files that test_docker_run.sh makes up
 WORD = re.compile(r'(?<![\w./$}*-])((?:exploration|core|envs|configs|patches|ros1|scripts)/[\w./-]*\w)(?![\w*${%<\[]|/[*${%<])')
 
 
