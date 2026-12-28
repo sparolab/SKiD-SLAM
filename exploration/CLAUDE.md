@@ -141,10 +141,10 @@ A run passes when every line is yes. The lines were fixed before the runs. Where
 | 1 | Every pair of robots exchanged messages | same | same |
 | 2 | Every robot reached the anchor, or the team was whole before | same | same |
 | 3 | No registration between robots that is wrong by 2 m or more | among the accepted ones | in any robot's graph. Refused ones are only reported |
-| 4 | At the first auction all three hold the same team, and every teammate's place in every robot's frame is wrong by less than 2 m | same | same |
-| 5 | One first auction of the whole team, with all three. None by 1000 s is a no | same | same |
+| 4 | At the first auction all three hold the same team, and every teammate's place in every robot's frame is wrong by less than 2 m | the first frame a robot held decides; the frame at the first auction is printed beside it | the frame at the first auction |
+| 5 | One first auction of the whole team, with all three, less than 40 s after the last robot held the team. None by 1000 s is a no | same | same |
 | 6 | No robot leaves the anchor for a region before the whole team is joined | same | same |
-| 7 | No fall, no dead program | a fall is a tilt of 45 deg | and no lost simulator sample, and the ground truth read only by the allowed readers |
+| 7 | No fall, no dead program | a fall is a tilt of 45 deg | and no lost simulator sample, and the ground truth read only by the allowed readers. City: no robot farther than 1 m off the floor |
 | 8 | The stack is never 0.5 s (simulated) or more behind the simulator | not measured; the real-time factor is reported | judged. A delay caused from outside makes the run neither pass nor fail |
 | 9 | From the first auction to the end every teammate's place in every robot's frame is wrong by less than 2 m | looked at twice only, the first and the last frame held | looked at every 10 s |
 | 10 | No contact with a wall, rock, building, car or object. One contact fails the run | a surface point more than 2 cm inside the body's outline (truth at 2 Hz, interpolated). From 2 cm inside to 3 cm outside is not decidable: named, not judged. Feet, wheels and LiDAR mast are not measured | a gap of the body box of 5 mm or less at any of the 200 truth samples per second |
@@ -158,8 +158,8 @@ A run passes when every line is yes. The lines were fixed before the runs. Where
 - Contact between robots is reported, not judged, in all scenes.
 - **Faults of a program:** before the recorded stop (`exit_reason.txt`) the run fails; while closing, after it, the fault is named and does not fail the run, when the records reach the stop and are not cut.
 - **Seeds used so far:** mine 103 to 108, 117, 201, 202, 301; campus 1, 103, 218, 601, 602, 998; town 909, 910, 911 (short starts), 990, 991, 993, 994; city 920, 930, 992. Some were short starts only, and the list may lack older ones. Use others for a run that shall count, or name the earlier use.
-- **Evaluation programs** are not in the repository yet. They read the run folder and the ground truth: links, meeting and auction; registrations and frames against the truth; corrected position; contacts against the scene's mesh; standing; falls; lost map parts; the drone beside walls; whole records and crashes. Most have read real runs but have
-  no tests of their own. They follow when they are free of local paths.
+- **One command judges a run:** `python3 exploration/evaluation/judge_run.py <run folder>` prints the 14 lines with yes, no, not shown, by hand or not measured, and beside them the lost map parts and the drone's report ([how to read it](evaluation/README.md)).
+  Its numbers were compared with those of the programs that judged the runs of section 3, and were the same. Line 13 is always left to a person. A crash while closing is not in it; the README says where to look.
 
 ## 6. What saved us time
 

@@ -146,6 +146,12 @@ cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctes
 cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
 ```
 
+The programs that judge a run (pytest, no ROS, two minutes):
+
+```bash
+python3 -m pytest exploration/evaluation/test
+```
+
 The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers:
 
 ```bash

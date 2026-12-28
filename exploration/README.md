@@ -95,6 +95,8 @@ robot2 is an ANYmal D in the Gazebo scenes; its files are fetched once with `bas
 
 See the guides for the launch arguments, the run folder and the viewer: [launch](../ros1/launch/GUIDE.md) · [outputs](docs/GUIDE_outputs.md) · [known issues](docs/KNOWN_ISSUES.md).
 
+Judge a finished run by the 14 pass lines: `python3 exploration/evaluation/judge_run.py <run folder>` ([how to read it](evaluation/README.md)).
+
 ______________________________________________________________________
 
 ## :gear: Configuration

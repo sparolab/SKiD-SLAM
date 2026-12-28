@@ -1,0 +1,81 @@
+# Judging a run
+
+[← exploration README](../README.md)
+
+One command judges a finished run by the 14 lines of [CLAUDE.md, section 5](../CLAUDE.md#5-how-a-run-was-judged), from the files of its folder and the ground truth:
+
+```bash
+python3 exploration/evaluation/judge_run.py <run folder>
+```
+
+It is for runs that have ended: `exit_reason.txt`, written at the stop, must be there. Without it nothing is judged, and the exit code is 2. A run that ended before 1000 s is judged, but a line about the whole run is then "not shown", unless it has failed already.
+
+It finds out the simulator and the scene by itself, changes nothing, and needs no simulator and no ROS. Campus and mine take some minutes, because the scene's mesh is compared with the robots' bodies.
+
+## What the answers mean
+
+| Answer | Meaning |
+|---|---|
+| yes | the line is met |
+| NO | the line failed |
+| not shown | a record or the mesh is missing, or the run is shorter than 1000 s (`--length`). Never counted as yes |
+| by hand | a person has to look; the facts are printed |
+| not measured | this simulator does not give it |
+| does not apply | the scene has no such line |
+
+| Exit code | |
+|---|---|
+| 0 | no line failed, and none is left open for want of a record |
+| 1 | a line failed |
+| 2 | none failed, but something is not shown |
+
+**Exit 0 does not mean that all 14 lines passed.** Line 13 is always read by hand, and line 8 is not measured in Gazebo. The last line of the output names what was not decided, for example `no line failed; by hand: 13; not measured: 8`.
+
+What stands below the 14 lines (lost map parts, the drone) is a report and does not change the exit code.
+
+## Limits that the lines do not spell out
+
+- Line 3: only registrations that a robot's pose graph was given are counted.
+- Line 5: the first auction must come less than 40 s after the last robot held the whole team, and no robot may enter an auction before that.
+- Lines 3, 4, 9 and 11: exactly 2 m is a no; the same for 45 deg (line 7), 0.5 s (line 8) and 20 s (line 12).
+
+## What it needs
+
+- The libraries of the exploration image: Python 3.8, NumPy, SciPy and PyYAML. Nothing has to be added.
+- Line 10 in Gazebo needs the scene's mesh. Without it the line is "not shown"; all others work.
+  - campus: `exploration/scripts/setup.sh` puts it into `thirdparty/aede`.
+  - mine: `exploration/scripts/fetch_assets.sh mine` puts it into `$SKID_ASSETS_DIR` (default `/opt/skid_assets`).
+  - `--mesh <file>` names one that lies elsewhere.
+- Town and city also need `map.json`, `truth.bin` (whole), `state_<robot>.csv` and `truth_subscribers.jsonl` in the run folder; the drone's report also the logs that `SKID_AERIAL_COMMAND_LOG=on` writes and `robot3_early_braking.jsonl`.
+
+## Where the two simulators differ
+
+| Line | Mine, campus (Gazebo) | Town, city (HERCULES) |
+|---|---|---|
+| 4 | the first frame a robot held of each teammate decides. The frame at the first auction is looked at beside it and decides nothing | the frame at the first auction |
+| 7 | tilt counts from 5 s on: the robots are dropped onto the ground | tilt counts from the first sample. Also needed: no lost simulator sample, no reader of the ground truth that is not allowed, and in the city no robot more than 1 m off the floor |
+| 8 | not measured; the real-time factor is printed | the delay behind the simulator. Whether it was caused from outside, a person decides |
+| 9 | the first and the last frame a robot held decide. A look every 10 s is printed beside it and decides nothing | looked at every 10 s. The error seen from the robot itself is printed beside it, without a limit |
+| 10 | the scene's mesh against the body's outline, truth at 2 Hz | the map's boxes against the body box, truth at 200 Hz: a gap of 5 mm or less is a contact |
+| 14 | campus only, every robot | city only, the drone |
+
+In mine and campus, lines 4 and 9 look the way the old program looked by which the runs so far were judged. When the look beside it disagrees, the line says so in words.
+
+## What it does not see
+
+- Contact of feet, wheels and the LiDAR mast. Gaps from 2 cm inside to 3 cm outside the body are named and not judged (Gazebo).
+- In town and city the body box is compared at 96 points round its sides: what lies on top of a body, or is thinner than their spacing, can be missed. The smallest gap printed counts only boxes near a body.
+- In the mine, contact with the six wall blocks `w1` to `w6`: they stand in the world file beside the mesh.
+- `indoor` and `tunnel` have no line 10: contacts were never judged there.
+- A crash of a program while the run is being closed. To look for one, read the kernel log of that time (`journalctl -k`, words "segfault" or "invalid opcode") and compare its time with the file time of `exit_reason.txt`, which is written when the run is told to stop. `launch.log` names programs that died during the run.
+- Only runs of three robots have been judged with it so far.
+
+## Files
+
+| | |
+|---|---|
+| `common/records.py` | reads the run folder; the interface of all programs stands at its top |
+| `common/` | lines that both simulators answer from the same records: links, gathering and first auction, registrations, frames, corrected position, standing, falls, lost map parts |
+| `gazebo/` | the mesh reader, contacts, and `judge.py`: which program answers which line |
+| `hercules/` | delay, contacts with boxes, the city's border, the drone's report, and its `judge.py` |
+| `test/` | one run that passes, one that fails its line and one with a record missing, for each program: `python3 -m pytest exploration/evaluation/test` |
