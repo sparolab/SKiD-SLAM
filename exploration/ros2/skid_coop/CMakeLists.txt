@@ -16,6 +16,7 @@ find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
 find_package(builtin_interfaces REQUIRED)
 find_package(skid_msgs REQUIRED)
 find_package(skid_rf_sim REQUIRED)
@@ -30,8 +31,8 @@ add_subdirectory("${SKID_REPO_ROOT}/core/src/coop" "${CMAKE_CURRENT_BINARY_DIR}/
 add_executable(coop_node src/coop_node.cpp)
 target_include_directories(coop_node PRIVATE "${SKID_ROS1}/skid_rendezvous/include" "${SKID_ROS1}/skid_coop/include")
 target_link_libraries(coop_node skid_coop)
-ament_target_dependencies(coop_node rclcpp std_msgs geometry_msgs nav_msgs sensor_msgs builtin_interfaces skid_msgs
-  skid_rf_sim)
+ament_target_dependencies(coop_node rclcpp std_msgs geometry_msgs nav_msgs sensor_msgs trajectory_msgs builtin_interfaces
+  skid_msgs skid_rf_sim)
 install(TARGETS coop_node RUNTIME DESTINATION lib/${PROJECT_NAME})
 if(TARGET coop_replay)
   install(TARGETS coop_replay region_extent_replay rekey_replay meet_replay RUNTIME DESTINATION lib/${PROJECT_NAME})
@@ -49,6 +50,8 @@ if(BUILD_TESTING)
   # test_replace_mate_map), the start line,
   # the fusion gate and the round it opens
   add_launch_test(test/test_coop_node_launch.py TIMEOUT 180)
+  # The parameters and inputs of the route recheck, the region fence, the dropped-groups log and the drone's stuck word
+  add_launch_test(test/test_coop_options_launch.py TIMEOUT 180)
   # coop_view on a scripted merge and link: join, backlog, increments, the teammate's pose, the outbox, the logs
   add_launch_test(test/test_coop_view_launch.py TIMEOUT 120)
   # teammate_crop (a teammate body is cut from the cloud, the rest passes) and map_dump (the release opens the dump)

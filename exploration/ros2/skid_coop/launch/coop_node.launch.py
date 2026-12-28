@@ -57,7 +57,10 @@ def coop_params(robot, index, mates, platform, log_dir, config_dir):
     for env, name in (('SKID_COOP_FIRST_AUCTION_WHOLE_TEAM', 'first_auction_whole_team'),
                       ('SKID_MEET_APPROACH', 'meet_approach'), ('SKID_COOP_GIVEBACK_ZONE', 'giveback_zone'),
                       ('SKID_COOP_MEETING_JOIN', 'meeting_join'), ('SKID_COOP_TARGET_SPACING', 'target_spacing'),
-                      ('SKID_COOP_HEARD_ONLY', 'heard_only'), ('SKID_COOP_CONSUMED_SEEN', 'consumed_seen')):
+                      ('SKID_COOP_HEARD_ONLY', 'heard_only'), ('SKID_COOP_CONSUMED_SEEN', 'consumed_seen'),
+                      ('SKID_COOP_NO_MOTION_GIVEBACK', 'no_motion_giveback'), ('SKID_AERIAL_ESCAPE_BY_TIME', 'stuck_word'),
+                      ('SKID_COOP_IGNORE_EMPTY_OK', 'ignore_empty_ok'), ('SKID_COOP_LOG_DROPPED', 'log_dropped'),
+                      ('SKID_ROUTE_RECHECK', 'no_route_giveback')):
         if _on(env):
             p[name] = True
     if _on('SKID_MEET_MATE_REGISTER'):
@@ -70,6 +73,23 @@ def coop_params(robot, index, mates, platform, log_dir, config_dir):
             p['meet_mate_register_dbm'] = float(_env('SKID_MEET_MATE_REGISTER_DBM', '-40'))
             p['meet_mate_register_max_wait_s'] = float(_env('SKID_MEET_MATE_REGISTER_MAX_WAIT_S', '120'))
     return p
+
+
+def fence_params(fence_file, fence_spawn):
+    """SKID_COOP_REGION_FENCE=on: the scene's outline for the region agreement. In ROS 1 the scene's launch file loads
+    fence_area (a list of points, e.g. envs/gazebo/campus/ros1/config/scene_fence.yaml) and the robot's start pose into
+    coop_node; ROS 2 has no scene launch file yet, so this one takes the same file and the pose "x y yaw" as arguments.
+    A ROS 2 parameter has no nested list: the points go as x0, y0, x1, y1, ..."""
+    if not _on('SKID_COOP_REGION_FENCE') or not fence_file:
+        return {}
+    import yaml
+    with open(fence_file) as f:
+        area = yaml.safe_load(f)['fence_area']
+    spawn = [float(v) for v in fence_spawn.split()]
+    if len(spawn) != 3:
+        raise RuntimeError('coop_node.launch.py: fence_spawn must be "x y yaw", not %r' % fence_spawn)
+    return {'fence_area': [float(v) for point in area for v in point],
+            'fence_spawn_x': spawn[0], 'fence_spawn_y': spawn[1], 'fence_spawn_yaw': spawn[2]}
 
 
 def _node(context):
@@ -85,6 +105,7 @@ def _node(context):
     config_dir = os.path.join(get_package_share_directory('skid_hardware'), 'config', 'coop')
     params = coop_params(robot, index, lc('mates'), platform, lc('log_dir'), config_dir)
     params['use_sim_time'] = lc('use_sim_time') == 'true'
+    params.update(fence_params(lc('fence_file'), lc('fence_spawn')))
     return [Node(package='skid_coop', executable='coop_node', name='coop_node', namespace=robot, output='screen',
                  parameters=[params])]
 
@@ -97,6 +118,9 @@ def generate_launch_description():
         DeclareLaunchArgument('log_dir', default_value=''),
         DeclareLaunchArgument('platform', default_value='', description="'' = SKID_R<index>_PLATFORM or scout"),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
+        DeclareLaunchArgument('fence_file', default_value='',
+                              description='with SKID_COOP_REGION_FENCE=on: a scene file with fence_area (world frame)'),
+        DeclareLaunchArgument('fence_spawn', default_value='', description='"x y yaw" of this robot\'s start in that frame'),
         DeclareLaunchArgument('start', default_value='auto', description='auto (SKID_COOP_CBBA and SKID_GB_COOP on), true, false'),
         OpaqueFunction(function=_node),
     ])

@@ -1,0 +1,255 @@
+"""coop_node (ROS 2): the parameters and inputs the ROS 1 node gained with the route recheck, the region fence and the
+drone's stuck word: no_route_giveback, ignore_empty_ok, no_motion_giveback, log_dropped, fence_area (with the start
+pose), stuck_word. Same names and defaults as ROS 1 (all off).
+
+Three nodes on simulated time, each with the teammate robot2:
+  /robot1  all six set, a fence of four points
+  /robot3  none set (the defaults)
+  /robot4  a fence of two points: the node refuses to start, as in ROS 1
+Checked: the start line, which subscriptions exist and their QoS, the events stuck / stuck_end after aerial/stuck, the
+event dropped_groups after a round, and what coop_node.launch.py makes of the SKID_* variables.
+Not checked here: a give-back after gbplanner/no_route or without motion, and what a path on gbplanner/trajectory
+changes; those rules are SKiD core's (core/test), the same sources in ROS 1 and ROS 2.
+"""
+import json
+import os
+import tempfile
+import time
+import unittest
+
+import launch
+import launch_ros.actions
+import launch_testing
+import launch_testing.actions
+import pytest
+import rclpy
+from builtin_interfaces.msg import Time
+from geometry_msgs.msg import Transform, TransformStamped
+from nav_msgs.msg import Odometry
+from rclpy.qos import DurabilityPolicy, ReliabilityPolicy
+from rosgraph_msgs.msg import Clock
+from skid_msgs.msg import CommergeMapMergeState
+from std_msgs.msg import Bool
+
+LOG_DIR = tempfile.mkdtemp(prefix='skid_coop_options_')
+REPO_EXPLORATION = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+CONFIG = os.path.join(REPO_EXPLORATION, 'envs', 'common', 'ros1', 'skid_hardware', 'config', 'coop')
+SCENE_FENCE = os.path.join(REPO_EXPLORATION, 'envs', 'gazebo', 'campus', 'ros1', 'config', 'scene_fence.yaml')
+SQUARE = [-50.0, -50.0, 50.0, -50.0, 50.0, 50.0, -50.0, 50.0]
+ALL_ON = {'no_route_giveback': True, 'ignore_empty_ok': True, 'no_motion_giveback': True, 'log_dropped': True,
+          'stuck_word': True, 'fence_area': SQUARE, 'fence_spawn_x': 1.0, 'fence_spawn_y': 2.0, 'fence_spawn_yaw': 0.5}
+NEW_TOPICS = ('gbplanner/no_route', 'gbplanner_status', 'gbplanner/trajectory', 'aerial/stuck')
+
+
+def node(robot, extra):
+    params = {'robot': robot, 'mates': 'robot2', 'platform': 'scout', 'config_dir': CONFIG, 'log_dir': LOG_DIR,
+              'use_sim_time': True, 'release_on_arrival': True}
+    params.update(extra)
+    return launch_ros.actions.Node(package='skid_coop', executable='coop_node', name='coop_node', namespace=robot,
+                                   output='screen', parameters=[params])
+
+
+@pytest.mark.launch_test
+def generate_test_description():
+    refused = node('robot4', {'fence_area': SQUARE[:4], 'fence_spawn_x': 0.0})
+    return launch.LaunchDescription([
+        node('robot1', ALL_ON),
+        node('robot3', {}),
+        refused,
+        launch_testing.actions.ReadyToTest()]), {'refused': refused}
+
+
+def stamp(t):
+    return Time(sec=int(t), nanosec=int(round((t - int(t)) * 1e9)))
+
+
+def events(robot):
+    path = os.path.join(LOG_DIR, 'coop_cbba_%s.jsonl' % robot)
+    if not os.path.isfile(path):
+        return []
+    with open(path) as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+class CoopOptionsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        rclpy.init()
+        cls.node = rclpy.create_node('test_coop_options')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.node.destroy_node()
+        rclpy.shutdown()
+
+    def spin(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+
+    def test_options(self):
+        n = self.node
+        clock = n.create_publisher(Clock, '/clock', 10)
+        pubs = {}
+        for r in ('robot1', 'robot3'):
+            pubs[r] = dict(
+                odom=n.create_publisher(Odometry, '/%s/gbplanner/odometry' % r, 20),
+                merge=n.create_publisher(CommergeMapMergeState, '/%s/skid/map_merge/state' % r, 5),
+                frame=n.create_publisher(TransformStamped, '/%s/gbplanner/coop/mate_frame' % r, 20),
+                stuck=n.create_publisher(Bool, '/%s/aerial/stuck' % r, 5))
+        t = [100.0]
+
+        def step(seconds, publish=None):
+            end = t[0] + seconds
+            while t[0] < end - 1e-9:
+                t[0] = round(t[0] + 0.1, 3)
+                clock.publish(Clock(clock=stamp(t[0])))
+                for r in pubs:
+                    o = Odometry()
+                    o.header.stamp, o.header.frame_id = stamp(t[0]), '%s/map' % r
+                    o.pose.pose.orientation.w = 1.0
+                    pubs[r]['odom'].publish(o)
+                self.spin(0.03)
+            if publish:
+                for r in pubs:
+                    publish(r)
+                self.spin(0.3)
+
+        deadline = time.time() + 30
+        while time.time() < deadline and not (all(p['merge'].get_subscription_count() > 0 for p in pubs.values()) and
+                                              pubs['robot1']['stuck'].get_subscription_count() > 0):
+            self.spin(0.1)
+        step(1.0)
+
+        # the subscriptions: with the options all four, each reliable and volatile (QOS.md); without them none
+        for topic in NEW_TOPICS:
+            infos = n.get_subscriptions_info_by_topic('/robot1/' + topic)
+            self.assertEqual([i.node_name for i in infos], ['coop_node'], topic)
+            self.assertEqual(infos[0].qos_profile.reliability, ReliabilityPolicy.RELIABLE, topic)
+            self.assertEqual(infos[0].qos_profile.durability, DurabilityPolicy.VOLATILE, topic)
+            self.assertEqual(n.get_subscriptions_info_by_topic('/robot3/' + topic), [], topic)
+
+        def merge(r):
+            m = CommergeMapMergeState()
+            m.header.stamp = stamp(t[0])
+            m.anchor_robot = r
+            m.aligned_robots = [r, 'robot2']
+            m.local_map_frames = ['%s/map' % r, 'robot2/map']
+            m.transforms_common_from_local = [Transform(), Transform()]
+            for tr in m.transforms_common_from_local:
+                tr.rotation.w = 1.0
+            m.accepted_alignment_count = 1
+            pubs[r]['merge'].publish(m)
+            f = TransformStamped()
+            f.header.stamp, f.header.frame_id, f.child_frame_id = stamp(t[0]), 'robot2/map', '%s/map' % r
+            f.transform.rotation.w = 1.0
+            pubs[r]['frame'].publish(f)
+
+        step(0.5, merge)
+        step(2.0)
+        step(1.0, lambda r: pubs[r]['stuck'].publish(Bool(data=True)))
+        step(2.0)
+        step(1.0, lambda r: pubs[r]['stuck'].publish(Bool(data=False)))
+        step(35.0)   # past fusion_wait_s: the meeting's auction, a round
+
+        ev = {r: events(r) for r in pubs}
+        start = {r: [e for e in ev[r] if e['event'] == 'start'] for r in pubs}
+        for r in pubs:
+            self.assertEqual(len(start[r]), 1, r)
+        on, off = start['robot1'][0]['data'], start['robot3'][0]['data']
+        # as the ROS 1 node: the two words appear only when set, the fence as its number of points
+        self.assertEqual(on.get('no_route_giveback'), True)
+        self.assertEqual(on.get('ignore_empty_ok'), True)
+        self.assertEqual(on.get('region_fence_points'), 4)
+        for key in ('no_route_giveback', 'ignore_empty_ok', 'region_fence_points'):
+            self.assertNotIn(key, off)
+
+        names = {r: [e['event'] for e in ev[r]] for r in pubs}
+        # the stuck word: heard only with stuck_word
+        self.assertIn('stuck', names['robot1'])
+        self.assertIn('stuck_end', names['robot1'])
+        self.assertLess(names['robot1'].index('stuck'), names['robot1'].index('stuck_end'))
+        self.assertNotIn('stuck', names['robot3'])
+        self.assertNotIn('stuck_end', names['robot3'])
+        # the dropped groups: one line after each round's line, only with log_dropped
+        for r in pubs:
+            self.assertIn('round', names[r], r)
+        rounds = [i for i, name in enumerate(names['robot1']) if name == 'round']
+        for i in rounds:
+            self.assertEqual(names['robot1'][i + 1], 'dropped_groups')
+        dropped = [e['data'] for e in ev['robot1'] if e['event'] == 'dropped_groups']
+        self.assertEqual(len(dropped), len(rounds))
+        for d in dropped:
+            self.assertEqual(d['columns'], ['why', 'cells', 'gain_m3', 'x', 'y', 'way_m'])
+            for key in ('round', 'min_gain_m3', 'min_cells', 'cells_no_way', 'cells_outside_fence', 'small_gain',
+                        'few_cells', 'groups'):
+                self.assertIn(key, d)
+        self.assertNotIn('dropped_groups', names['robot3'])
+
+
+class LaunchSetsTheOptions(unittest.TestCase):
+    """coop_node.launch.py: the same variables as the coop_node block of skid_robot.launch (ROS 1), set only when on."""
+    VARIABLES = {'SKID_COOP_NO_MOTION_GIVEBACK': 'no_motion_giveback', 'SKID_AERIAL_ESCAPE_BY_TIME': 'stuck_word',
+                 'SKID_COOP_IGNORE_EMPTY_OK': 'ignore_empty_ok', 'SKID_COOP_LOG_DROPPED': 'log_dropped',
+                 'SKID_ROUTE_RECHECK': 'no_route_giveback'}
+
+    def setUp(self):
+        import importlib.util
+        from ament_index_python.packages import get_package_share_directory
+        path = os.path.join(get_package_share_directory('skid_coop'), 'launch', 'coop_node.launch.py')
+        spec = importlib.util.spec_from_file_location('coop_node_launch', path)
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.names = list(self.VARIABLES) + ['SKID_COOP_REGION_FENCE']
+        self.old = {k: os.environ.get(k) for k in self.names}
+
+    def tearDown(self):
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def test_variables(self):
+        for k in self.names:
+            os.environ.pop(k, None)
+        p = self.mod.coop_params('robot1', '1', 'robot2', 'scout', '', CONFIG)
+        for name in self.VARIABLES.values():
+            self.assertNotIn(name, p)
+        for variable, name in self.VARIABLES.items():
+            os.environ[variable] = 'off'
+            self.assertNotIn(name, self.mod.coop_params('robot1', '1', 'robot2', 'scout', '', CONFIG), variable)
+            os.environ[variable] = 'on'
+            p = self.mod.coop_params('robot1', '1', 'robot2', 'scout', '', CONFIG)
+            self.assertIs(p.get(name), True, variable)
+            others = [n for n in self.VARIABLES.values() if n != name and n in p]
+            self.assertEqual(others, [], variable)
+            os.environ.pop(variable)
+
+    def test_fence(self):
+        import yaml
+        with open(SCENE_FENCE) as f:
+            area = yaml.safe_load(f)['fence_area']
+        os.environ.pop('SKID_COOP_REGION_FENCE', None)
+        self.assertEqual(self.mod.fence_params(SCENE_FENCE, '1 2 0.5'), {})
+        os.environ['SKID_COOP_REGION_FENCE'] = 'on'
+        self.assertEqual(self.mod.fence_params('', ''), {})
+        p = self.mod.fence_params(SCENE_FENCE, '1 2 0.5')
+        self.assertEqual(p['fence_area'], [float(v) for point in area for v in point])
+        self.assertEqual(len(p['fence_area']), 2 * len(area))
+        self.assertTrue(all(isinstance(v, float) for v in p['fence_area']))
+        self.assertEqual((p['fence_spawn_x'], p['fence_spawn_y'], p['fence_spawn_yaw']), (1.0, 2.0, 0.5))
+        with self.assertRaises(RuntimeError):
+            self.mod.fence_params(SCENE_FENCE, '1 2')
+
+
+@launch_testing.post_shutdown_test()
+class CoopOptionsExit(unittest.TestCase):
+    def test_exit_codes(self, proc_info, refused):
+        # fewer than three points: the node ends with an error and writes no start line
+        code = proc_info[refused].returncode
+        self.assertNotIn(code, (0, -2, -15), 'the node with a fence of two points did not refuse')
+        self.assertEqual([e for e in events('robot4') if e['event'] == 'start'], [])
+        for info in proc_info:
+            if info.action is not refused:
+                self.assertIn(info.returncode, (0, -2, -15), info.process_name)

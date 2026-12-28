@@ -22,6 +22,12 @@
 //          gbplanner/coop/mate, coop/joined, rf_arrival_hold, rssi_post_join_guidance, rssi_guidance_active
 //          (Bool, optional), rendezvous/wait_phase (String, optional: WaitExcursion's phase, branch m3-wait),
 //          skid/link/<mate>/coop_auction, skid/link/<mate>/coop_terrain (UInt8MultiArray)
+//          With ~no_route_giveback (SKID_ROUTE_RECHECK): gbplanner/no_route (Bool: no way to the target left / taken
+//          back) and gbplanner_status; with ~ignore_empty_ok (SKID_COOP_IGNORE_EMPTY_OK): gbplanner/trajectory
+//          (MultiDOFJointTrajectory); with ~stuck_word (SKID_AERIAL_ESCAPE_BY_TIME): aerial/stuck (Bool).
+//          ~no_motion_giveback (SKID_COOP_NO_MOTION_GIVEBACK), ~log_dropped (SKID_COOP_LOG_DROPPED, log only: event
+//          dropped_groups), ~fence_area with ~fence_spawn_x / _y / _yaw (SKID_COOP_REGION_FENCE: the scene's outline in
+//          the world frame as x0, y0, x1, y1, ... and this robot's start pose there). All default off, as in ROS 1.
 //          ~meet_mate_proximity_m (SKID_MEET_MATE_PROXIMITY_M, default 0 = off): a joined teammate within this many
 //          metres (its pose from gbplanner/coop/mate, i.e. received over the link) after the pair parted is a natural
 //          meeting (skid_coop/meeting_coordinator.hpp); events mate_proximity_enter / mate_proximity_leave /
@@ -70,6 +76,7 @@
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_msgs/msg/u_int8_multi_array.hpp>
+#include <trajectory_msgs/msg/multi_dof_joint_trajectory.hpp>
 
 #include <Eigen/Geometry>
 
@@ -316,11 +323,34 @@ public:
         P_.target_spacing = param("target_spacing", false);  // SKID_COOP_TARGET_SPACING
         P_.heard_only = param("heard_only", false);          // SKID_COOP_HEARD_ONLY
         P_.consumed_seen = param("consumed_seen", false);    // SKID_COOP_CONSUMED_SEEN
+        {   // SKID_COOP_REGION_FENCE: the scene's outline (world) and this robot's start pose, as scene_fence.py gets them.
+            // ROS 1 takes a list of points; a ROS 2 parameter has no nested list, so here it is x0, y0, x1, y1, ...
+            const auto area = declare_parameter("fence_area", rclcpp::ParameterValue(), any);
+            const auto spawn_x = declare_parameter("fence_spawn_x", rclcpp::ParameterValue(), any);
+            const double y0 = param("fence_spawn_y", 0.0), yaw = param("fence_spawn_yaw", 0.0);
+            if (area.get_type() != rclcpp::ParameterType::PARAMETER_NOT_SET) {
+                std::vector<double> xy;
+                if (area.get_type() == rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY) xy = area.get<std::vector<double>>();
+                else if (area.get_type() == rclcpp::ParameterType::PARAMETER_INTEGER_ARRAY)
+                    for (const std::int64_t v : area.get<std::vector<std::int64_t>>()) xy.push_back(double(v));
+                const auto type = spawn_x.get_type();
+                const bool has_spawn = type == rclcpp::ParameterType::PARAMETER_DOUBLE || type == rclcpp::ParameterType::PARAMETER_INTEGER;
+                if (xy.size() < 6 || xy.size() % 2 != 0 || !has_spawn)
+                    throw std::runtime_error("fence_area needs at least three points and the start pose");
+                const double x0 = type == rclcpp::ParameterType::PARAMETER_INTEGER ? double(spawn_x.get<std::int64_t>()) : spawn_x.get<double>();
+                for (std::size_t i = 0; i + 1 < xy.size(); i += 2) {
+                    const double dx = xy[i] - x0, dy = xy[i + 1] - y0;
+                    P_.keep_in.emplace_back(std::cos(yaw) * dx + std::sin(yaw) * dy, -std::sin(yaw) * dx + std::cos(yaw) * dy);
+                }
+            }
+        }
         // TEST ONLY (see the head): the ROS 1 node of 6b88be5..388f144's team_known, for the A/B replay
         test_replace_mate_map_ = testOnlyFlag("test_replace_mate_map");
         // SKID_COOP_UNREACHABLE_GIVEBACK (default off): give the held region back when the navigation refuses near it
         // (params.hpp; inputs: the ART adapter's planner_adapter/status and the planner's gbplanner_status)
         P_.unreachable_giveback = param("unreachable_giveback", false);
+        P_.no_route_giveback = param("no_route_giveback", false);  // SKID_ROUTE_RECHECK
+        P_.no_motion_giveback = param("no_motion_giveback", false);  // SKID_COOP_NO_MOTION_GIVEBACK
         P_.unreachable_k = param("unreachable_k", P_.unreachable_k);
         P_.unreachable_no_path_s = param("unreachable_no_path_s", P_.unreachable_no_path_s);
         P_.unreachable_margin_m = param("unreachable_margin_m", P_.unreachable_margin_m);  // R = extent + this
@@ -333,6 +363,7 @@ public:
         P_.meet_copresence = param("meet_copresence", false);  // SKID_MEET_COPRESENCE
         P_.release_on_arrival = param("release_on_arrival", false);  // SKID_COOP_RELEASE_ON_ARRIVAL
         P_.keep_target = param("keep_target", false);  // SKID_COOP_KEEP_TARGET
+        log_dropped_ = param("log_dropped", false);    // SKID_COOP_LOG_DROPPED, log only
         P_.free_local = param("free_local", false);    // SKID_COOP_FREE_LOCAL
         P_.auction_min_gap_s = param("auction_min_gap_s", P_.auction_min_gap_s);  // SKID_COOP_AUCTION_MIN_GAP_S
         P_.free_explore_s = param("free_explore_s", P_.free_explore_s);  // SKID_COOP_FREE_EXPLORE_S (0 = no timer)
@@ -448,6 +479,11 @@ public:
             guidance_active_ = m->data;
         }, true);  // latched (the inlet)
         sub<std_msgs::msg::String>(r + "rendezvous/wait_phase", 5, [this](const std_msgs::msg::String::ConstSharedPtr m) { wait_ = waitPhaseOf(m->data); });
+        if (param("stuck_word", false))  // SKID_AERIAL_ESCAPE_BY_TIME: the drone's flight layer says that it is stuck
+            sub<std_msgs::msg::Bool>(r + "aerial/stuck", 5, [this](const std_msgs::msg::Bool::ConstSharedPtr m) {
+                std::lock_guard<std::mutex> lock(mu_);
+                stuck_ = m->data;
+            });
         if (P_.unreachable_giveback) {
             sub<std_msgs::msg::String>(r + "planner_adapter/status", 20, [this](const std_msgs::msg::String::ConstSharedPtr m) {
                 std::lock_guard<std::mutex> lock(mu_);
@@ -457,6 +493,31 @@ public:
                 std::lock_guard<std::mutex> lock(mu_);
                 nav_feed_.plannerStatus(nowS(), m->data);
             });
+        }
+        if (P_.no_route_giveback) {  // the planner's word that no way to its target is left, and its taking back
+            sub<std_msgs::msg::Bool>(r + "gbplanner/no_route", 5, [this](const std_msgs::msg::Bool::ConstSharedPtr m) {
+                std::lock_guard<std::mutex> lock(mu_);
+                if (m->data) no_route_t_ = nowS();
+                else if (agent_) agent_->endAvoids();
+            });
+            if (!P_.unreachable_giveback)
+                sub<std_msgs::msg::Bool>(r + "gbplanner_status", 20, [this](const std_msgs::msg::Bool::ConstSharedPtr m) {
+                    std::lock_guard<std::mutex> lock(mu_);
+                    nav_feed_.plannerStatus(nowS(), m->data);
+                });
+        }
+        ignore_empty_ok_ = param("ignore_empty_ok", false);
+        if (ignore_empty_ok_) {  // SKID_COOP_IGNORE_EMPTY_OK (NavFeed)
+            nav_feed_.ignoreEmptyOk(true);
+            sub<trajectory_msgs::msg::MultiDOFJointTrajectory>(r + "gbplanner/trajectory", 5,
+                [this](const trajectory_msgs::msg::MultiDOFJointTrajectory::ConstSharedPtr m) {
+                    std::vector<Eigen::Vector3d> v;
+                    for (const auto& p : m->points)
+                        if (!p.transforms.empty())
+                            v.emplace_back(p.transforms[0].translation.x, p.transforms[0].translation.y, p.transforms[0].translation.z);
+                    std::lock_guard<std::mutex> lock(mu_);
+                    nav_feed_.plannerPath(v);
+                });
         }
         for (const auto& m : mates_) {
             sub<std_msgs::msg::UInt8MultiArray>(r + "skid/link/" + m + "/coop_auction", 50,
@@ -509,10 +570,13 @@ public:
                          ",\"idle_gap\":" + (P_.idle_gap ? "true" : "false") +
                          (approach_on_ ? ",\"meet_approach\":true" : "") +
                          (P_.giveback_zone ? ",\"giveback_zone\":true" : "") +
+                         (P_.no_route_giveback ? ",\"no_route_giveback\":true" : "") +
+                         (ignore_empty_ok_ ? ",\"ignore_empty_ok\":true" : "") +
                          (P_.meeting_join ? ",\"meeting_join\":true" : "") +
                          (P_.target_spacing ? ",\"target_spacing\":true" : "") +
                          (P_.heard_only ? ",\"heard_only\":true" : "") +
                          (P_.consumed_seen ? ",\"consumed_seen\":true" : "") +
+                         (P_.keep_in.empty() ? "" : ",\"region_fence_points\":" + std::to_string(P_.keep_in.size())) +
                          ",\"unreachable_giveback\":" + (P_.unreachable_giveback ? "true" : "false") +
                          ",\"unreachable_k\":" + std::to_string(P_.unreachable_k) + ",\"unreachable_no_path_s\":" +
                          num(P_.unreachable_no_path_s) + ",\"unreachable_margin_m\":" + num(P_.unreachable_margin_m) +
@@ -772,7 +836,8 @@ private:
     OwnRegions computeRegions()  // called by the agent at every new round (mu_ held)
     {
         round_pl_ = std::make_unique<RegionPlanner>(P_, cfg_);
-        round_res_ = std::make_shared<RoundResult>(round_pl_->plan(snapshot()));
+        DroppedLog left_out;
+        round_res_ = std::make_shared<RoundResult>(round_pl_->plan(snapshot(), log_dropped_ ? &left_out : nullptr));
         round_value_ = std::make_shared<BundleValue>(P_, cfg_, *round_res_, speed_, snapshot().rate);
         idle_.roundStarted(nowS(), own_cells_.size());
         double t_left = std::numeric_limits<double>::quiet_NaN();
@@ -798,7 +863,27 @@ private:
           << num(speed_) << ",\"meet_t_left\":" << num(t_left) << ",\"meet_way_m\":"
           << num(round_res_->place_way_m.empty() ? std::numeric_limits<double>::quiet_NaN() : round_res_->place_way_m[0]) << "}";
         event("round", e.str());
+        if (log_dropped_) logDropped(left_out);
         return o;
+    }
+    // SKID_COOP_LOG_DROPPED, to the log only (not published, read by nothing): the frontier groups left out of this round
+    void logDropped(const DroppedLog& d)
+    {
+        constexpr std::size_t kMost = 60;  // keeps a line below about 4 kB
+        std::ostringstream e;
+        e << "{\"round\":" << agent_->round() << ",\"min_gain_m3\":" << num(P_.min_gain_m3) << ",\"min_cells\":" << P_.min_region_cells
+          << ",\"cells_no_way\":" << d.cells_no_way << ",\"cells_outside_fence\":" << d.cells_fenced
+          << ",\"small_gain\":" << d.count(DroppedGroup::kSmallGain) << ",\"few_cells\":" << d.count(DroppedGroup::kFewCells) << ",\"columns\":[\"why\",\"cells\",\"gain_m3\",\"x\",\"y\",\"way_m\"],\"groups\":[";
+        const std::vector<DroppedGroup> list = d.shown(kMost);  // the largest first, so that the cut takes the small ones
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const DroppedGroup& g = list[i];
+            const bool small = g.why == DroppedGroup::kSmallGain;
+            e << (i ? "," : "") << (small ? "[\"small_gain\"," : "[\"few_cells\",") << g.cells << ","
+              << (small ? num(std::round(g.gain_m3)) : std::string("null")) << "," << num(std::round(g.at.x() * 10) / 10) << ","
+              << num(std::round(g.at.y() * 10) / 10) << "," << num(std::round(g.way_m * 10) / 10) << "]";
+        }
+        e << "]}";
+        event("dropped_groups", e.str(), false);
     }
     void replan()
     {
@@ -1203,6 +1288,7 @@ private:
         in.speed_mps = speed_;  // as the "assigned" line's predicted_arrival_s (way_progress deadline)
         in.nav_unreachable = nav_feed_.unreachable();  // 0 / 0 unless SKID_COOP_UNREACHABLE_GIVEBACK subscribed
         in.no_path_s = nav_feed_.noPathS(now);
+        in.no_route_t = no_route_t_;
         std::optional<Agent::Target> t;
         if (cbba_enabled_ && !Steer::rendezvousOwns(in)) t = agent_->target(now);  // driving starts only on the release
         int fr = -1;
@@ -1217,7 +1303,7 @@ private:
             if (round_res_ && t->region >= 0 && t->region < int(round_res_->regions.size())) {
                 in.agreed_gain_m3 = round_res_->regions[t->region].gain_m3;
                 // SKID_COOP_UNREACHABLE_GIVEBACK: the region's own radius (extent + margin), from the round's plan
-                if ((P_.unreachable_giveback || P_.continue_rekey) && round_pl_) in.region_extent_m = regionExtent(round_res_->regions[t->region], *round_pl_);
+                if ((P_.unreachable_giveback || P_.continue_rekey || P_.no_route_giveback) && round_pl_) in.region_extent_m = regionExtent(round_res_->regions[t->region], *round_pl_);
             }
             in.seen_m3 = cur_.seenFor(t->key, cur_seen_);
             if (fr >= 0) {
@@ -1248,6 +1334,7 @@ private:
                 }
             }
         }
+        in.stuck = stuck_;
         in.fusion = fusion_tick_;
         fusion_tick_ = false;
         in.map_cells = own_cells_.size();
@@ -1255,6 +1342,13 @@ private:
         if (approach_on_) approachTick(now, in);
         const std::string before = steer_.key();
         SteerOutput o = steer_.step(in);
+        if (stuck_ != stuck_told_) {
+            stuck_told_ = stuck_;
+            agent_->sitOut(stuck_);
+            event(stuck_ ? "stuck" : "stuck_end", "{\"key\":\"" + before + "\",\"bundle\":" + std::to_string(agent_->bundle().size()) + "}");
+            // claims without a region in hand: one round without this robot's bids frees them (with one, the give-back does)
+            if (stuck_ && cbba_enabled_ && !o.give_back && !agent_->bundle().empty()) agent_->trigger(now, "stuck");
+        }
         logSteer(now, in, o, before, t);
         if (o.release) closeRegion(now, "arrived");  // release_on_arrival: dropped without a round
         const bool free_explore = P_.release_on_arrival && steer_.phase() == Steer::Phase::kFreeExplore;
@@ -1269,7 +1363,9 @@ private:
         if (o.give_back) {
             if (o.avoid) {  // unreachable_giveback, continue_rekey: the robot bids on no region near it for
                             // unreachable_block_s
-                agent_->avoid(o.avoid_xy, o.avoid_radius_m, now + P_.unreachable_block_s);
+                // no_route: until the planner takes its word back; after a mere no-path it never gave one
+                const bool no_end = o.reason == "no_route" && no_route_t_ >= now - 5.0;
+                agent_->avoid(o.avoid_xy, o.avoid_radius_m, no_end ? std::numeric_limits<double>::infinity() : now + P_.unreachable_block_s);
                 const bool unreachable = o.reason == "unreachable";
                 std::ostringstream z;
                 if (!unreachable) z << "{\"why\":\"" << o.reason << "\",\"seen_m3\":" << num(in.seen_m3) << ",";
@@ -1285,7 +1381,7 @@ private:
             }
             if (cbba_enabled_) agent_->trigger(now, o.reason);
         }
-        else if (cbba_enabled_ && idle_.due(now, t.has_value() || free_explore, own_cells_.size(), -std::numeric_limits<double>::infinity(),
+        else if (cbba_enabled_ && idle_.due(now, t.has_value() || free_explore || stuck_, own_cells_.size(), -std::numeric_limits<double>::infinity(),
                            meet_ && meet_->phase() == Meeting::Phase::kApart && meet_->record().valid() &&
                                !steer_.goingToP())) {  // R3 meet_refill: time left before the meeting
             event("idle_round", "{\"idle_s\":" + num(idle_.idleS(now)) + ",\"cells\":" +
@@ -1569,6 +1665,9 @@ private:
     double last_target_t_ = 0;                              // the last time the agreement gave this robot a region
     Steer steer_{P_};
     IdleRound idle_{P_};
+    bool stuck_ = false, stuck_told_ = false;  // SKID_AERIAL_ESCAPE_BY_TIME
+    double no_route_t_ = -std::numeric_limits<double>::infinity();  // SKID_ROUTE_RECHECK: the planner's last word
+    bool ignore_empty_ok_ = false;  // SKID_COOP_IGNORE_EMPTY_OK
     NavFeed nav_feed_;          // SKID_COOP_UNREACHABLE_GIVEBACK: the ART refusals and the planner no-path time
     std::string last_bids_;
     LineWriter log_;  // coop_cbba_<robot>.jsonl
@@ -1597,6 +1696,7 @@ private:
     // plans
     std::unique_ptr<RegionPlanner> round_pl_, fresh_pl_;
     std::shared_ptr<RoundResult> round_res_, fresh_res_;
+    bool log_dropped_ = false;  // SKID_COOP_LOG_DROPPED
     double fresh_t_ = 0, cur_seen_ = -1.0;  // when fresh_res_ was made; the held region's seen part then
     std::shared_ptr<BundleValue> round_value_;
     using Cur = HeldRegion;  // the held region (steer.hpp): key and gain cells of the assignment

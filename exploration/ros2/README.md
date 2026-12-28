@@ -45,6 +45,11 @@ Checked in that image on 2026-12-28 (one build, 4 cores of a loaded machine):
   alone): both step the clock without waiting for the node, on a machine with a load of 60 to 80. `skid_rerun`'s
   `test_smoke_launch.py` needs the Rerun SDK, which is not in the image.
 
+After the coop_node parameters of 2026-12-28 (`no_route_giveback`, `ignore_empty_ok`, `no_motion_giveback`,
+`log_dropped`, `stuck_word`, `fence_area`): `skid_coop` compiled and tested again, its new `test_coop_options_launch.py`
+passes (4 tests), `test_coop_node_launch.py` passes, `test_slow_log_launch.py` misses in the same way. The A/B replay
+against the present ROS 1 node misses in three regions of one auction, see [skid_coop](skid_coop/README.md).
+
 Not in the image: the odometry backends and Livox-SDK2 (so `skid_exploration` and `bievr_lio_ros2` are not built in it;
 [`setup_odometry_ros2.sh`](../scripts/setup_odometry_ros2.sh) names what they need), KISS-IMU's Python packages, the Rerun
 SDK, and what the mapping package of `ros2/` needs (GTSAM, rviz2).

@@ -39,7 +39,9 @@ one exception it allows is listed under "Exceptions" with its reason.
 | `/<r>/sensor_scan` | PointCloud2 | (odometry) | map_dump (only in its window) | R | V | 2 | Q |
 | `/<r>/rf_arrival_hold`, `/<r>/rssi_post_join_guidance` | std_msgs/Bool | inlet | coop_node 2, map_dump 2 (TL); Rerun logger `rf_arrival_hold` 2 (TL); gradient node `rf_arrival_hold` 1 (TL, independent RSSI) | R | TL | 1 / as listed | L |
 | `/<r>/rssi_guidance_active` | std_msgs/Bool | inlet | coop_node | R | TL | 1 / 2 | L |
-| `/<r>/rendezvous/wait_phase`, `/<r>/planner_adapter/status`, `/<r>/gbplanner_status` | String, String, Bool | (not ported) | coop_node (5, 20, 20; the last two with `unreachable_giveback`) | R | V | | Q |
+| `/<r>/rendezvous/wait_phase`, `/<r>/planner_adapter/status`, `/<r>/gbplanner_status` | String, String, Bool | (not ported) | coop_node (5, 20, 20; the last two with `unreachable_giveback`, `gbplanner_status` also with `no_route_giveback`) | R | V | | Q |
+| `/<r>/gbplanner/trajectory` | trajectory_msgs/MultiDOFJointTrajectory | (planner control interface, upstream) | coop_node 5 (`ignore_empty_ok`) | R | V | | Q; the publisher is upstream's and was not looked at in a ROS 2 run |
+| `/<r>/aerial/stuck` | std_msgs/Bool | (flight layer, not ported) | coop_node 5 (`stuck_word`) | R | V | | Q |
 | `/<r>/coop/meet_register` → `/<r>/skid/meet_registered` | String | coop_node → (merge node) → coop_node | | R | V | 10 / 10 | Q |
 | `/sionna_observation/links` | skid_rf_sim/SionnaLinkObservation | RF observer | coop_node 200 (`meet_mate_register_at:=rssi`), gradient node 100 | R | V | 100 / as listed | Q |
 | `/<r>/gbplanner/coop_target`, `/<r>/gbplanner/coop_assign`, `/<r>/coop/assigned`, `/<r>/coop/meet_state` | PointStamped, PointCloud2, String, String | coop_node | (planner, merge node) | R | TL | 2 | L |
@@ -148,7 +150,7 @@ sent before the planner subscribed (a target, the agreement's switch, the hold) 
 | the RSSI target (`rssi_target_topic`; `/<r>/gbplanner/rssi_target`) | PointStamped | inlet | planner | R | V | 1 | Q |
 | `/<r>/rssi_post_join_guidance` (`rssi_whole_team_topic`) | Bool | inlet | planner | R | TL | 2 | L |
 | `/<r>/gbplanner/coop/known`, `self`, `status`; the RSSI status; `/<r>/gbplanner/rssi_release_abort` | PointCloud2, Odometry, String | planner | coop_view, coop_node, inlet | R | V | 50, 5, 20; 20; 2 (pub) | Q |
-| `/<r>/gbplanner/no_route` (with `PlanningParams/route_recheck`) | Bool | planner | coop_node | R | V | 5 (pub) | Q |
+| `/<r>/gbplanner/no_route` (with `PlanningParams/route_recheck`) | Bool | planner | coop_node (with `no_route_giveback`) | R | V | 5 (pub), 5 (sub) | Q |
 
 A TL subscription does not connect to a volatile publisher: a tool that publishes one of the TL topics must publish TL.
 
