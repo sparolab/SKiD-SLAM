@@ -2,18 +2,17 @@
 
 `SKID_PLANNER=gbplanner|cute` (or `SKID_R<n>_PLANNER`) runs GBPlanner 3 instead of TARE on a ground robot
 (`skid_exploration/launch/include/gbplanner.launch`); for a drone see "Drone" at the end of this file.
-The launch file loads:
+The launch file loads one folder:
 
 ```
-config/gbplanner/<platform>/                platform: scout | husky | anymal_c | hercules_husky | hercules_go2
-  gbplanner3/                               both variants (hercules_go2: gbplanner3 only)
-    voxblox_config.yaml                     gbplanner_node: the TSDF map inside it
-    planner_control_interface_config.yaml   pci_general_ros_node
-    skid_bridge.yaml                        gbplanner_robot_bridge.py, gbplanner_elevation_map.py, gbplanner_travel_fill.py
-  <variant>/                                gbplanner3 (cute_enable: false) | cute (cute_enable: true)
-    gbplanner_config.yaml                   gbplanner_node: robot, sensor, bounds, planning (and cute_*) parameters
-    height_mapping.yaml                     cute only: CUTE's height_mapping_node
-    heuristic_travel.yaml                   cute only: CUTE's heuristic_travel
+config/gbplanner/<platform>/<variant>/      platform: scout | husky | anymal_c
+                                            variant:  gbplanner3 (cute_enable: false) | cute (cute_enable: true)
+  gbplanner_config.yaml                     gbplanner_node: robot, sensor, bounds, planning (and cute_*) parameters
+  voxblox_config.yaml                       gbplanner_node: the TSDF map inside it
+  planner_control_interface_config.yaml     pci_general_ros_node
+  skid_bridge.yaml                      gbplanner_robot_bridge.py, gbplanner_elevation_map.py, gbplanner_travel_fill.py
+  height_mapping.yaml                       cute only: CUTE's height_mapping_node
+  heuristic_travel.yaml                     cute only: CUTE's heuristic_travel
 ```
 
 The planner files are CUTE-Planner's paper configuration (`gbplanner/config/ugv/cute_smb`, Super Mega Bot with a
