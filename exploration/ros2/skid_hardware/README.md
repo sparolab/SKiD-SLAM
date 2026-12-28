@@ -10,6 +10,14 @@ The files are plain YAML in ROS 1 `rosparam` layout (nested dictionaries, no `ro
 file loads the file with `yaml.safe_load` and passes the values it needs as node parameters. A ROS 1 name such as
 `terrainAnalysisExt/terrainUnderVehicle` becomes `terrainAnalysisExt.terrainUnderVehicle`.
 
+`config/coop/<platform>.yaml` names files outside `config/` by paths relative to itself: `skid_exploration`'s
+`robot.launch` (the walking controller's slope defaults) and `patches/art_planner.patch`. SKiD core's coop library
+reads them when `coop_node` starts, for every platform. So the package installs `config/` a second time, under
+`share/skid_hardware/exploration/envs/common/ros1/skid_hardware/config`, with those two files at the places the
+paths lead to (`share/skid_hardware/exploration/envs/common/ros1/skid_exploration/launch/include/robot.launch`,
+`share/skid_hardware/exploration/patches/art_planner.patch`). `skid_coop`'s `coop_node.launch.py` gives `coop_node`
+`config/coop` of this second tree; with `share/skid_hardware/config/coop` the node ends with `coop: cannot open ...`.
+
 ## Not ported
 
 These parts need a simulator. Gazebo Classic does not exist on ROS 2 Jazzy, and the simulation layer will move to
@@ -25,5 +33,6 @@ gz Harmonic in a later step.
 ## Test
 
 `test/test_config_tree.py` (ament_cmake_pytest) checks that the installed `share/skid_hardware/config` has the same
-files as the ROS 1 `config/`, with the same contents. It reads the install space, so run it after
+files as the ROS 1 `config/`, with the same contents, and that the second tree has them too and holds every file a
+`config/coop/*.yaml` names, at the named place. It reads the install space, so run it after
 `colcon build` (`colcon test --packages-select skid_hardware`).

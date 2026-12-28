@@ -52,6 +52,8 @@ if(BUILD_TESTING)
   add_launch_test(test/test_coop_node_launch.py TIMEOUT 180)
   # The parameters and inputs of the route recheck, the region fence, the dropped-groups log and the drone's stuck word
   add_launch_test(test/test_coop_options_launch.py TIMEOUT 180)
+  # coop_node through coop_node.launch.py, with the installed skid_hardware
+  add_launch_test(test/test_coop_launch_file_launch.py TIMEOUT 180)
   # coop_view on a scripted merge and link: join, backlog, increments, the teammate's pose, the outbox, the logs
   add_launch_test(test/test_coop_view_launch.py TIMEOUT 120)
   # SKID_COOP_ASK_MISSING: coop_view's numbered announcements through the link relay, one of them lost

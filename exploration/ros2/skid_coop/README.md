@@ -63,6 +63,9 @@ a fast disk: it is written through the same queued writer as the log.
   every round's line is followed by `dropped_groups`; a fence of two points ends the node; and `coop_node.launch.py`
   sets each parameter from its `SKID_*` variable only when that is `on`. The give-back rules behind these parameters are
   SKiD core's and are tested there (`skid_coop_tests`), not here.
+- `test/test_coop_launch_file_launch.py`: `coop_node.launch.py` itself is included for a Scout, an ANYmal and a
+  drone, with no `config_dir` from the test: each node writes its start line and stays alive. (The other launch tests
+  give the node the ROS 1 source folder as `config_dir`.)
 - `test/test_ask_missing_launch.py`: `ask_missing` (SKID_COOP_ASK_MISSING, default off) in coop_view and the link relay.
   coop_view of one robot and the relay, started by its launch file with the variable on; the test is the teammate, with
   the same `coop_parts.Parts` class, on the teammate's outbox and delivered topics. The robot's map and terrain reach

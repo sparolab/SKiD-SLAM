@@ -109,7 +109,10 @@ def _node(context):
         return []
     robot, index = lc('robot'), lc('index')
     platform = lc('platform') or _env('SKID_R%s_PLATFORM' % index, 'scout')
-    config_dir = os.path.join(get_package_share_directory('skid_hardware'), 'config', 'coop')
+    # not share/skid_hardware/config/coop: the coop files name the walking controller's launch file and the ART patch by
+    # paths relative to themselves, and only this copy has them at those places (skid_hardware's CMakeLists.txt)
+    config_dir = os.path.join(get_package_share_directory('skid_hardware'), 'exploration', 'envs', 'common', 'ros1',
+                              'skid_hardware', 'config', 'coop')
     params = coop_params(robot, index, lc('mates'), platform, lc('log_dir'), config_dir)
     params['use_sim_time'] = lc('use_sim_time') == 'true'
     params.update(fence_params(lc('fence_file'), lc('fence_spawn')))
