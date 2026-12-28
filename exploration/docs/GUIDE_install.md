@@ -137,6 +137,9 @@ bash exploration/scripts/test/test_intra_own_loops.sh             # a robot's ow
 bash exploration/scripts/test/test_coop_reassign_clear.sh         # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
 bash exploration/scripts/test/test_gbplanner_patches.sh           # GBPlanner's patches apply in setup.sh's order
 bash exploration/scripts/test/test_run_scene_first_auction.sh     # first auction with the whole team only
+bash exploration/scripts/test/test_check_start_ask_missing.sh     # the start check compares SKID_COOP_ASK_MISSING with the decided value
+python3 exploration/scripts/test/test_run_hercules_host.py        # town and city from one command, with stand-ins for docker and the simulator (on the host, some minutes)
+python3 exploration/scripts/test/test_stop_closed_terminal.py     # a run whose terminal was closed still stops as a whole
 ```
 
 Core library (gtest) and the cooperative logic (pytest):

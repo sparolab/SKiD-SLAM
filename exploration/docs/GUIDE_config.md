@@ -134,7 +134,7 @@ backend's own odometry only, works with either backend, and writes `<run folder>
 
 ## Switches
 
-Every option is documented at the top of `scripts/run_scene.sh`; `configs/known_options.txt` lists every known
+An option that is not described here is described at the top of `scripts/run_scene.sh`; `configs/known_options.txt` lists every known
 name, and a run warns about any `SKID_*` variable that is not in it. The switches a user is most likely to touch
 (value in the profile `campus`; "env" = overridable from the environment, "profile" = fixed, change it in a copy):
 

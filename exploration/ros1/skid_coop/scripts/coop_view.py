@@ -22,7 +22,7 @@ Out:  /<robot>/coop/joined                    Bool, latched
       /<robot>/skid/out/{coop_known,coop_self}   this robot's announcements, for the relay (the planner status is
                                               only logged here, coop_status_<robot>.jsonl: no teammate reads it)
 Log (log_dir): coop_view_<robot>.jsonl (events), coop_status_<robot>.jsonl, coop_known_<robot>.bin (as the central
-      node wrote them, for tools/scene_runs/coop_report.py).
+      node wrote them).
 """
 import json
 import os

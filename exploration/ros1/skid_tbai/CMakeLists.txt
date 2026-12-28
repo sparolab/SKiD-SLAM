@@ -3,7 +3,7 @@ project(skid_tbai)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# tbai's message package is linked into the workspace by ros1/setup.sh when SKID_TBAI_ENV is set; without it this
+# tbai's message package is linked into the workspace by exploration/scripts/setup.sh when that environment is there (SKIDPP_TBAI_ENV); without it this
 # package builds nothing and the workspace builds as before (SKID_ANYMAL_CONTROLLER=tbai is then refused by run_scene.sh).
 find_package(tbai_ros_msgs QUIET)
 if(NOT tbai_ros_msgs_FOUND)

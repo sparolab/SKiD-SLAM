@@ -42,7 +42,7 @@
   <arg name="start_topic" default="/$(arg robot)/start_exploration"/>
   <!-- RSSI guidance inside the planner (SKID_RSSI_GBPLANNER=true; false = planner and bridge as without it): the
        RSSI term of the local path choice and of the global frontier choice (gbplanner/rssi_guidance.h, from
-       ros1/robot/patches/after_cute/gbplanner_ros.patch), fed and judged by rssi_planner_inlet_node. -->
+       exploration/patches/after_cute/gbplanner_ros.patch), fed and judged by rssi_planner_inlet_node. -->
   <arg name="rssi_guidance" default="$(optenv SKID_RSSI_GBPLANNER false)"/>
   <arg name="independent_rssi" default="false"/>
   <arg name="coop" default="$(eval str(optenv('SKID_GB_COOP', 'off')) in ['on', 'release'] and not arg('independent_rssi'))"/>

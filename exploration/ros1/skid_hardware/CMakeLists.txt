@@ -16,10 +16,10 @@ if(CATKIN_ENABLE_TESTING)
   target_link_libraries(test_imu_pose_model ${GAZEBO_LIBRARIES})
 endif()
 
-# generated/: the ANYmal C model built from the AEDE assets (ros1/tools/setup/setup_anymal_c.py),
+# generated/: the ANYmal C model built from the AEDE assets (exploration/scripts/setup/setup_anymal_c.py),
 # linked here by setup.sh.
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/anymal_c.urdf")
-  message(FATAL_ERROR "Run python3 ros1/tools/setup/setup_anymal_c.py first")
+  message(FATAL_ERROR "Run python3 exploration/scripts/setup/setup_anymal_c.py first")
 endif()
 install(TARGETS scout_ros_imu_sensor LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION})
 install(DIRECTORY include/${PROJECT_NAME}/ DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION})

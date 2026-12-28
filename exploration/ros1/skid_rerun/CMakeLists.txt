@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.0.2)
 project(skid_rerun)
 
-# The logger runs with the interpreter of the Rerun environment (ros1/tools/setup/setup_rerun.sh), not the system
+# The logger runs with the interpreter of the Rerun environment (exploration/scripts/setup/setup_rerun.sh), not the system
 # Python: rerun-sdk needs Python >= 3.10. The modules of python/skid_rerun need only numpy (tests run with the
 # system Python).
 find_package(catkin REQUIRED COMPONENTS rospy)

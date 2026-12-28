@@ -300,7 +300,7 @@ inside the Global box, and unknown space inside that box counts as gain. The bac
 height band. Three things keep the two together: the Global box is a height band per scene, not the sky; the Local
 box lets the height change by 1.5 m per planning step; the bridge moves a goal outside the backend's band into it.
 A planner-side test of the height above ground (in `Rrg::sampleVertex`, from the elevation of the voxblox map)
-would remove the mismatch at its source; it is not done here (it is a planner patch, see `ros1/robot/patches/`).
+would remove the mismatch at its source; it is not done here (it is a planner patch, see `exploration/patches/`).
 
 ### RSSI guidance, arrival and hold (`SKID_RSSI_GBPLANNER=true`)
 
@@ -309,7 +309,7 @@ described above. The guidance itself is the planner's (`gbplanner/rssi_guidance.
 
 | what | where | why |
 |---|---|---|
-| horizontal path length in the RSSI metrics | planner, `PlanningParams/rssi_planar_length`, default by `RobotParams/type` (`ros1/robot/patches/after_cute/gbplanner_ros_aerial.patch`) | the cue and the progress along it are horizontal; with the 3D length a path that climbs is ranked down for its climb. Height stays the planner's and the flight backend's |
+| horizontal path length in the RSSI metrics | planner, `PlanningParams/rssi_planar_length`, default by `RobotParams/type` (`exploration/patches/after_cute/gbplanner_ros_aerial.patch`) | the cue and the progress along it are horizontal; with the 3D length a path that climbs is ranked down for its climb. Height stays the planner's and the flight backend's |
 | the planner's `rssi_*` parameters and `rssi_planner_inlet_node` | `launch/include/gbplanner_rssi.launch`, included by `gbplanner_aerial.launch` | the same parameters and node `gbplanner.launch` sets for a ground robot |
 | the judge reads the body centre | remap of `/<robot>/state_estimation` to `/<robot>/aerial/body_odometry` for the inlet | the arrival point is flown back to as a body position (the LiDAR pose is 0.2 m lower) |
 | arrival level referred to the ground robots' antenna height | `rssi_aerial_arrival_level.py`, `skid_rssi.yaml`; the inlet reads `/<robot>/rf_arrival_sample_level` | a level is a 3D distance. `SKID_ARRIVAL_DBM` / `SKID_TOUCH_DBM` are two horizontal distances for a robot on the ground (Campus: 3.78 m and 1.64 m); the drone gets the level a ground robot's antenna would read at its horizontal position, from its own level and its height above ground, so it arrives at the same two distances at any flight height |
@@ -322,8 +322,7 @@ robot's antenna offset from the RF configuration (`/sionna_observation/...`); `r
 
 ### Merge verification drive (`SKID_MERGE_VERIFY=on`)
 
-With the Commerge++ merge server the drone can be sent along another robot's track (interface and the server's
-rules: `ros1/server/merge/skid_keyframe/README.md`, "Active verification"). `gbplanner_aerial_bridge.py` flies it
+With the source stack's Commerge++ merge server the drone can be sent along another robot's track (that server is not in this tree). `gbplanner_aerial_bridge.py` flies it
 (`~merge_verification`, set by `gbplanner_aerial.launch` under the condition of `gbplanner.launch`), and `robot.launch`
 leaves the drone's waypoint mux on the bridge's waypoint: the server's own goal is a point up to 4 m ahead at the
 height of the LiDAR, which the flight backend would fly to in a straight line.

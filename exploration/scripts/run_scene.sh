@@ -354,9 +354,9 @@ else
 fi
 # >>> scene environment: from here to the closing marker, what a run means in the environment (defaults,
 # switches that set other switches, checks of values, the scene profile). No ROS command is in it and its files
-# are named relative to ROOT (ros1/, the working directory): ros2/tools/scene_runs/run_scene.sh runs these
+# are named relative to ROOT (exploration/, the working directory): envs/hercules/ros1/settings.sh runs these
 # lines as they are.
-# SKID_CONFIG=<name>: the settings of tools/scene_runs/configs/<name>.env (or a path to such a file; NAME=VALUE lines).
+# SKID_CONFIG=<name>: the settings of configs/<name>.env (or a path to such a file; NAME=VALUE lines).
 # A variable already set, e.g. on the command line, keeps its value.
 if [ -n "${SKID_CONFIG:-}" ]; then
   SKID_CONFIG_FILE=$SKID_CONFIG; [ -f "$SKID_CONFIG_FILE" ] || SKID_CONFIG_FILE=configs/$SKID_CONFIG.env
@@ -1099,11 +1099,11 @@ case "${SKID_ANYMAL_CONTROLLER:-champ}" in
   champ) ;;
   tbai)
     [ -x "${SKID_TBAI_ENV:-/opt/tbai}/ws/devel/lib/tbai_ros_mpc/simple_blind" ] || {
-      echo "SKID_ANYMAL_CONTROLLER=tbai: no tbai environment in ${SKID_TBAI_ENV:-/opt/tbai} (ros1/setup.sh with SKID_TBAI_ENV)." >&2; exit 2; }
+      echo "SKID_ANYMAL_CONTROLLER=tbai: no tbai environment in ${SKID_TBAI_ENV:-/opt/tbai} (exploration/scripts/setup_tbai.sh with SKIDPP_TBAI_ENV)." >&2; exit 2; }
     built=false; IFS=: read -ra prefixes <<< "${CMAKE_PREFIX_PATH:-}"
     for d in "${prefixes[@]}"; do [ -e "$d/lib/libskid_tbai_state.so" ] && built=true; done
     $built || {
-      echo 'SKID_ANYMAL_CONTROLLER=tbai: skid_tbai is not built (ros1/setup.sh with SKID_TBAI_ENV, then build the workspace).' >&2; exit 2; }
+      echo 'SKID_ANYMAL_CONTROLLER=tbai: skid_tbai is not built (exploration/scripts/setup.sh with SKIDPP_TBAI_ENV, then build the workspace).' >&2; exit 2; }
     n=0; for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do pk=SKID_R${i}_PLATFORM; [ "${!pk:-scout}" != anymal_c ] || n=$((n + 1)); done
     # tbai's nodes read parameters at fixed global names: one robot of that kind per ROS master.
     [ "$n" -le 1 ] || { echo 'SKID_ANYMAL_CONTROLLER=tbai allows one ANYmal C per run.' >&2; exit 2; } ;;

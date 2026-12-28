@@ -1,7 +1,7 @@
 """The decisions gbplanner_robot_bridge.py takes differently with ART Planner as the navigation layer
 (~art_navigation, SKID_NAV=art). Needs rospy to import the bridge; no ROS master.
 
-    python3 -m pytest -p no:cacheprovider ros1/server/skid_exploration/test/test_gbplanner_bridge_art.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_gbplanner_bridge_art.py
 """
 import os
 import sys

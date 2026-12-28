@@ -6,7 +6,7 @@
     The simulated ANYmal C under the tbai controller (blind NMPC + whole-body control, SKID_ANYMAL_CONTROLLER=tbai):
     the three plugins that run inside our Gazebo (joint controller, base state publisher, foot contact sensor),
     written against the system ROS and Gazebo only, and the supervisor that starts the two tbai nodes from their own
-    environment (ros1/tools/setup/setup_tbai.sh). The plugins follow tbai_ros_gazebo (MIT, github.com/lnotspotl/tbai_ros).
+    environment (exploration/scripts/setup_tbai.sh). The plugins follow tbai_ros_gazebo (MIT, github.com/lnotspotl/tbai_ros).
   </description>
   <maintainer email="noreply@example.com">skid</maintainer>
   <license>MIT</license>

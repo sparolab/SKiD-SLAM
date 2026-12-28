@@ -14,7 +14,7 @@
 #                     to exactly the environment's packages (step 6), never the repository root
 #   SKIDPP_TBAI_ENV     tbai environment made by setup_tbai.sh (default /opt/tbai); its messages join the workspace
 #   SKIDPP_ANYMAL_C_GENERATED  folder with the generated ANYmal C model (anymal_c.urdf + meshes/, made by the source stack's
-#                     ros1/tools/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
+#                     exploration/scripts/setup/setup_anymal_c.py, e.g. the source stack's assets/anymal_c_generated); copied
 #                     to ros1/skid_hardware/generated with its package references renamed to skid_hardware
 #                     (needed to build skid_hardware)
 #   SKIDPP_KISS_IMU     KISS-IMU repository as the build/sim containers see it (e.g. /kiss, a bind mount of the KISS-IMU

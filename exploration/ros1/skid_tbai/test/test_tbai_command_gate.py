@@ -1,7 +1,7 @@
 """What tbai_supervisor.py passes on of /<robot>/cmd_vel and when it changes the gait (CommandGate).
 Needs rospy and tbai_ros_msgs to import the supervisor; no ROS master.
 
-    python3 -m pytest -p no:cacheprovider ros1/robot/skid_tbai/test/test_tbai_command_gate.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_tbai/test/test_tbai_command_gate.py
 """
 import os
 import sys

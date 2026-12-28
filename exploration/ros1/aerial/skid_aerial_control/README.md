@@ -137,7 +137,7 @@ Inside the existing Noetic container, with the workspace overlay sourced and
 the existing `DISPLAY=:98` available, the focused runner is:
 
 ```bash
-python3 ros1/robot/aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py \
+python3 exploration/ros1/aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py \
   --fixture slope --lio-backend gt --duration 120 \
   --output-dir outputs/tare_aerial_unique_run
 ```
@@ -167,7 +167,7 @@ updates, measured ground and current body FREE state while hovering. Select
 unused ports when another experiment exists, for example:
 
 ```bash
-python3 ros1/robot/aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py \
+python3 exploration/ros1/aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py \
   --fixture campus --lio-backend gt --mapping-only --ros-port 15311 \
   --duration 25 --output-dir outputs/aerial_dual_mid_campus_unique
 ```

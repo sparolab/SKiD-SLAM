@@ -2,7 +2,7 @@
 (SKID_DRONE_FLIGHT, SKID_TARE_AERIAL_FOLLOW, SKID_TARE_AERIAL_SNAPSHOT_EXPIRED), resolved with roslaunch's own
 substitution code.
 
-    python3 -m pytest -p no:cacheprovider ros1/server/skid_exploration/test/test_robot_launch_flight_mode.py
+    python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_robot_launch_flight_mode.py
 """
 import os
 import sys

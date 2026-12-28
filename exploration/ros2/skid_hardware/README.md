@@ -20,7 +20,7 @@ gz Harmonic in a later step.
 | `src/scout_ros_imu_sensor.cpp`, `include/skid_hardware/scout_ros_imu_sensor.h` (Gazebo Classic IMU sensor plugin) | Built on the Gazebo Classic sensor and plugin API (`gazebo_dev`, `gazebo_ros`). gz Harmonic has its own IMU system, so this plugin is replaced, not ported. |
 | `urdf/*.urdf.xacro` (Scout + OS1-64, ANYmal C, Go1, drone, Husky sensor extras, Ouster and Livox simulation heads, LiDAR IMU) | Their `<gazebo>` tags load Gazebo Classic sensor and model plugins (ray sensors, Livox, the IMU plugin above). They also depend on ROS 1 description packages (`husky_description`, `scout_description`, `livox_laser_simulation`, `velodyne_description`). |
 | `launch/anymal_c.launch`, `launch/husky.launch` | They spawn robots in Gazebo Classic and start ROS 1 controllers (CHAMP, `ros_control`, tbai). |
-| `generated/` (ANYmal C model from `ros1/tools/setup/setup_anymal_c.py`) | Only the URDF and launch files above use it. |
+| `generated/` (ANYmal C model from `exploration/scripts/setup/setup_anymal_c.py`) | Only the URDF and launch files above use it. |
 
 ## Test
 

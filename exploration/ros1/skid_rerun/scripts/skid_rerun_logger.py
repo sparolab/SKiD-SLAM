@@ -2,7 +2,7 @@
 """Live Rerun visualizer of an exploration run (SKID_RERUN=true), the same script on ROS 1 and on ROS 2 (rospy shim).
 
 Display only: it subscribes, it publishes nothing. Runs with the interpreter of the Rerun environment
-(ros1/tools/setup/setup_rerun.sh). Timeline "sim" = simulated time. The replay viewer's layout
+(exploration/scripts/setup/setup_rerun.sh). Timeline "sim" = simulated time. The replay viewer's layout
 (skid_rerun/layout.py; ~layout columns | tabs):
   Team map      each robot's map in its own local frame at the view origin until one robot's own merge
                 (~team_estimate, default robot1: /<robot>/skid/map_merge/state) holds a frame for it, then
