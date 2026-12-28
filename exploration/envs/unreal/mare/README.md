@@ -63,6 +63,9 @@ FLEET=3 ROBOT=yutu scripts/run.sh               # environment variables win over
 | `odometry` | `fastlio`, `solid`, `gt` | FAST-LIO; FAST-LIO with SOLiD's loop correction; ground truth |
 | `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` > 1) |
 | `mission` | `explore`, `rocks` | `rocks` (`fleet` > 1): robot 1 explores and registers rocks, the others walk to view points beside them (`goto.py`, `rock_alloc.py`); see section 12 |
+| `rover_route` | file | `mission: rocks`: robot 1 drives this recorded route (`../../../sharp/fleet/tools/make_route.py`) instead of exploring |
+| `alloc_method` | `outline`, `distance`, `nearest`, `none` | `mission: rocks`: how the others choose view points (`../../../sharp/fleet/nodes/allocate.py`), for comparisons |
+| `mission_s` | `0` | `mission: rocks`: its length [s]; rocks that can be reached in time come first (0: open end) |
 | `rocks` | `0`, `1` | exploring robots register rocks (`rock_map.py`); score against `tools/rocks_truth.py` |
 | `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
 | `gpu` | | GPU Unreal renders on (Vulkan adapter number); empty: Unreal's choice |
@@ -282,7 +285,8 @@ not met (one recording failed without it, two were needed), and with every 4th p
 Use `h1_mid360` for odometry only: level on the head it sees no ground nearer than about 14 m, so the planner has no terrain to plan on.
 FAST-LIO takes the mean of its first 11-36 IMU samples as the gyro bias. An H1 sways while it stands, so a start can go wrong: 94, 35 and 26 deg/s
 were taken in three starts, which diverged at once (1 of 20 starts of a standing H1; none of 20 with more than 500 samples, at most
-6 deg/s). `build_fastlio.sh` still builds the original start: compare `fastlio/odometry` while the robot stands, and restart if it runs away.
+6 deg/s). `build_fastlio.sh` therefore builds it with a start that averages 2 s of samples
+(`mapping.imu_init_time`): none of 20 starts diverged. The robot must stand still until then.
 
 Leo_Raph + 2 H1s with map fusion (`FLEET_ROBOTS=leo_raph,h1,h1 SKID=1 scripts/explore.sh`, 150 sim s, 2026-12-26): in three runs in a row all
 three robots explored (Leo_Raph 31-35 m, the H1s 47-62 m, odometry 0.03-0.17 m RMSE) and were in one map within 0.01-0.09 m RMSE of the
@@ -340,6 +344,22 @@ Both H1s were on the rover's map after 89 and 100 s, within 0.06 m; they reached
 stayed at least 0.45 m from true rocks of 0.25 m or more; 17 true rocks were registered. Two visits to rocks of 0.25 m showed nothing in the
 H1's own lidar and are still counted as seen. `goto.py` alone reached 10 of 10 points on its fifth version; four before failed, mostly
 because of the two faults in CUTE's maps (see 6). The run used a walking policy and two map fusion fixes that are not in this repository.
+
+**Comparing ways to choose view points.** Robot 1 can drive a recorded route instead of exploring, so that every run shows the others the same rocks:
+
+```bash
+# route 1; 2: ROVER_START="-28.65 -14.13 180" HUMANOID_START="0 0 90"; 3: ROVER_START="22.35 -14.13 330" HUMANOID_START="0 0 -90"
+ROVER_START="3 12 30" HUMANOID_START="0 0 -90" FLEET_ROBOTS=leo_raph,h1,h1 scripts/run.sh
+FLEET_ROBOTS=leo_raph,h1,h1 MISSION=rocks MISSION_S=500 ALLOC_METHOD=outline ROVER_ROUTE=config/routes/route1.json scripts/explore.sh my_tag 500
+```
+
+`../../../sharp/fleet/tools/scan_rec.py`, started beside the run, saves the scans of all robots at their true poses; `rocks_seen.py` there computes the
+share of the true outline they show (`--seconds 500 --height 0.25`). `make_route.py` makes a route from a recorded run. Results of the three ways on the
+three routes: [`../../../sharp/README.md`](../../../sharp/README.md#bar_chart-results). No difference between them is shown; 5 of the 12 runs were invalid because
+an H1 without a task fell.
+
+**Films.** `FILM="VIEW;VIEW" scripts/run.sh` adds cameras that follow the robots (`unreal/MAREHumanoid/.../MareFilm.h` describes a view). The H1s' poses
+are always recorded, in `Saved/skidsharp/h1_poses.bin`.
 
 ## Integration notes (SKiD-SLAM# on MARE)
 

@@ -89,12 +89,24 @@ L = cfg['lidar']
 for name, value in (('robots', robots), ('terrains', terrains),
                     ('link_ports', [m['link_port'] for m in cfg['members']]),
                     ('lidar_ports', [m['lidar_port'] for m in cfg['members']]),
+                    ('record_file', os.path.join(BASE, 'h1_poses.bin')),
                     ('policy_file', os.path.join(BASE, 'h1', cfg.get('policy', 'policy.bin'))),
                     ('lidar_xyz', unreal.Vector(*L['xyz'])), ('lidar_rpy', unreal.Vector(*L['rpy_deg'])),
                     ('lidar_horizontal_fov', L['hfov']), ('lidar_vertical_fov', L['vfov']),
                     ('lidar_columns', L['columns']), ('lidar_channels', L['channels']),
                     ('lidar_rate_hz', L['rate_hz']), ('lidar_max_range', L['max_range'])):
     h.set_editor_property(name, value)
+film = cfg.get('film') or []
+if film:                                 # cameras that follow the robots (unreal/MAREHumanoid's MareFilm), pictures into Saved/skidsharp/film
+    f = spawn(unreal.MareFilm, start, 'MARE_humanoid_film')
+    first = [] if any(m['k'] == 1 for m in cfg['members']) else [primary]
+    f.set_editor_property('actors', first + robots)
+    f.set_editor_property('targets', ['base_link'] * len(first) + ['pelvis'] * len(robots))
+    f.set_editor_property('views', film)
+    f.set_editor_property('folder', os.path.join(BASE, 'film'))
+    f.set_editor_property('exposure', cfg.get('film_exposure', 0.0))
+    f.set_editor_property('while_file', 'on')
+    print('MARE_FLEET film: ' + '; '.join(film))
 if any(m['k'] == 1 for m in cfg['members']):
     editor.destroy_actor(primary)
     # Terrain Studio's editor watcher (Content/Python) draws the level rover's wheel tracks. Without that rover it looks

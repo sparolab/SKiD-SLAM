@@ -6,6 +6,7 @@ Rovers of one kind: configs/skidsharp_run.yaml for MarsLab's own main.py (the pr
 profile_overrides; the other rovers are extra_rovers). With a humanoid or different robots: configs/skidsharp_fleet.yaml
 lists the members for isaac/fleet_main.py, each rover with its own configs/skidsharp_run_<namespace>.yaml.
 Prints the program with its arguments, relative to the MarsLab folder."""
+import math
 import os
 import sys
 
@@ -51,19 +52,23 @@ def main(scene, robots):
     with open(path) as f:
         scene_cfg = yaml.safe_load(f)
     extra = scene_cfg.get('extra_rovers') or []
+    starts = [[float(v) for v in s.split(',')] if s.strip() else None for s in (os.environ.get('START') or '').split(';')]   # run option start
     models = [Robot(ENV, r).get('model') for r in robots]
-    if len(set(robots)) == 1 and models[0].get('kind') != 'humanoid' and not os.environ.get('START'):
+    if models[0].get('kind') != 'humanoid' and starts[0] and any(starts[0]):
+        # Another place for the first rover: MarsLab's spawn point is moved, and with it what the other robots' places refer to.
+        x0, y0, yaw0 = starts[0]
+        scene_cfg['rover'] = deep_merge(scene_cfg.get('rover') or {}, {'spawn': {
+            'mode': 'dem_relative', 'xy': [x0, y0], 'orientation_rpy': [0.0, 0.0, math.radians(yaw0)]}})
+        starts = [None] + [s and [s[0] - x0, s[1] - y0, s[2]] for s in starts[1:]]
+    if len(set(robots)) == 1 and models[0].get('kind') != 'humanoid' and not any(starts):
         # lidar_source raw or both: MarsLab's main.py inside our wrapper (isaac/raw_lidar.py)
         program = 'marslab/main.py' if os.environ.get('LIDAR_SOURCE', 'buffer') == 'buffer' else '../../isaac/rover_main.py'
         print(program, '--config', write('skidsharp_run.yaml', rover_config(scene_cfg, models[0], extra)))
         return
     places = [{'namespace': 'rover', 'xy': [0.0, 0.0], 'yaw_deg': 0.0}] + extra
-    for place, s in zip(places, (os.environ.get('START') or '').split(';')):          # run option start
-        if s.strip():
-            x, y, yaw = [float(v) for v in s.split(',')]
-            if place is places[0] and (x, y, yaw) != (0.0, 0.0, 0.0) and models[0].get('kind') != 'humanoid':
-                raise SystemExit('start: a rover as the first robot stays at the scene\'s start')
-            place.update(xy=[x, y], yaw_deg=yaw)
+    for place, s in zip(places, starts):
+        if s:
+            place.update(xy=s[:2], yaw_deg=s[2])
     members = []
     for k, (place, model) in enumerate(zip(places, models)):
         if model.get('kind') == 'humanoid':

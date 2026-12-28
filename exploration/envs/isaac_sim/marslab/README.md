@@ -57,10 +57,14 @@ FLEET=3 ROBOT=curiosity scripts/run.sh          # environment variables win over
 | `odometry` | `fastlio`, `solid`, `gt` | FAST-LIO; FAST-LIO with SOLiD's loop closures; ground truth |
 | `skid` | `0`, `1` | SKiD-SLAM map fusion over the rovers (`fleet` 2-3) |
 | `lidar_source` | `raw`, `buffer`, `both` | the rovers' scans: the renderer's raw output, with point times (`isaac/raw_lidar.py`); MarsLab's publisher; raw plus MarsLab's on `lidar/points_buffer`. H1's scans always come from the raw output |
-| `start` | empty; e.g. `0,0,0;1,-11,30;13,-7,-15` | starts as `x,y,yaw_deg` from the scene's start, one per robot, separated by `;` (robot 1: only a humanoid) |
+| `start` | empty; e.g. `0,0,0;1,-11,30;13,-7,-15` | starts as `x,y,yaw_deg` from the scene's start, one per robot, separated by `;` |
 | `skid_odom` | `solid/odometry`, `fastlio/odometry` | the pose the map fusion reads: with SOLiD's loop closures within a robot, or without |
 | `dds_large_shm` | `1`, `0` | `1`: Fast DDS shared memory that holds a whole lidar cloud (`config/fastdds_large_shm.xml`); raw scans need it |
 | `rocks` | `0`, `1` | every rover registers rocks on its map while it explores (`rock_map` topic, `runs/rocks_<tag>_<rover>.json`; see Rocks) |
+| `mission` | `explore`, `rocks` | `rocks`: robot 1 explores and registers rocks, the others look at their unseen sides (section 10) |
+| `mission_s` | `0` | `mission: rocks`: its length [s] from the rover's first metre (0: open end) |
+| `rover_route` | empty; a file | `mission: rocks`: robot 1 drives this recorded route (`config/scenes/main_crater/routes/`) instead of exploring |
+| `alloc_method` | `outline`, `distance`, `nearest`, `none` | `mission: rocks`: how the others choose view points, for comparisons (compared in MARE only so far) |
 | `sim_s` | `300` | exploration time of `explore.sh` (sim seconds) |
 | `ros_domain_id`, `isaac_ct`, `jazzy_ct` | `73`, `marslab-isaac`, `marslab-jazzy` | ROS 2 domain and containers (give each user their own) |
 
@@ -189,6 +193,9 @@ the rover's, they share out view points 3 m outside the rocks that show sides no
 refusal and the unseen outline over time: `runs/alloc_<tag>_<rover>.jsonl`; all robots' keyframes, optimised together
 (`team_graph.py`): `runs/team_graph_<tag>.jsonl`. It needs map fusion with
 `mapfusion.publish_held_loops` for the team graph, else it uses the fusion's own transforms.
+
+`MISSION_S=300` tells the H1s when the mission ends: view points they can reach and look at before come first. When there is none they
+walk to the best other one, because they see sides from up to 12 m on their way; standing left more unseen in an offline comparison.
 
 State: two runs of 300 sim s in Main Crater, one each (rover and two `h1`, OS1 pattern), against six conditions set before the first:
 maps fused, a view point reached, its sides seen by the H1's own lidar, no fall, no contact with a rock, no program dead.

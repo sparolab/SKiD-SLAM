@@ -43,26 +43,32 @@ if pgrep -f "skid_slam_[m]apFusion" >/dev/null; then
     pkill -INT -f "skid_slam_[f]astlioKeyframes"; pkill -INT -f "skid_slam_[m]apFusion"
     for i in $(seq 1 20); do pgrep -f "skid_slam_[m]apFusion" >/dev/null || break; sleep 1; done
 fi
-P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/gsat_travel.py nodes/travel_fill.py nodes/rock_map.py nodes/rock_alloc.py nodes/goto.py nodes/team_graph.py tools/stall_record.py"
+P="ros2 launch gbplanner_node pci_general_ros_node height_mapping_node heuristic_travel fastlio_mapping solid_node skid_slam_ nodes/imu_reliable.py nodes/marslab_adapter.py nodes/elevation_map.py nodes/follower.py nodes/lidar_rt.py nodes/gsat_cloud.py nodes/gsat_travel.py nodes/travel_fill.py nodes/rock_map.py nodes/rock_alloc.py nodes/goto.py nodes/team_graph.py nodes/drive_route.py tools/stall_record.py"
 for p in $P; do pkill -f "$p"; done; sleep 3; for p in $P; do pkill -9 -f "$p"; done
 IN
 }
 call() { "${J[@]}" bash -c "$ROS2_ENV && timeout -s INT -k 3 ${3:-20} ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
 EXPLORERS=("${ROVERS[@]}"); [ "$MISSION" != rocks ] || EXPLORERS=("${ROVERS[0]}")   # who has a planner
+if [ -n "$ROVER_ROUTE" ]; then
+  EXPLORERS=(); [ -f "$ROVER_ROUTE" ] || { echo "no route file $ROVER_ROUTE (relative to this environment's folder)" >&2; exit 2; }
+  ROVER_ROUTE=$M/$ROVER_ROUTE
+fi
 stop_stack >/dev/null 2>&1 || true
 for k in "${!ROVERS[@]}"; do
   r=${ROVERS[$k]}; ns=$(ns_of "$r"); rm -f "runs/$(log_of "$r").log" "runs/rocks_${TAG}_$r.json" "runs/alloc_${TAG}_$r.jsonl"
   extra=''; [[ $PLANNER != cute ]] || extra="travel:=$TRAVEL"
   [ "$ROCKS" != 1 ] || extra+=" rocks:=$M/runs/rocks_${TAG}_$r.json"   # rocks found while exploring
+  [ "$MISSION" != rocks ] || extra+=" fusion:=robot$k team:=$(for m in "${!ROVERS[@]}"; do [ "$m" = 0 ] || echo -n ,; echo -n "robot$m=/$(ns_of "${ROVERS[$m]}")/$SKID_ODOM"; done)"
+  [ -z "$ROVER_ROUTE" ] || [ "$k" -gt 0 ] || extra+=" role:=route route:=$ROVER_ROUTE"
   if [ "$MISSION" = rocks ] && [ "$k" -gt 0 ]; then
     mates=$(for m in "${!ROVERS[@]}"; do [ "$m" = 0 ] || [ "$m" = "$k" ] || echo -n "/$(ns_of "${ROVERS[$m]}"),"; done)
-    extra+=" role:=inspect leader:=/$(ns_of "${ROVERS[0]}") fusion:=robot$k skid_odom:=$SKID_ODOM alloc_log:=$M/runs/alloc_${TAG}_$r.jsonl"
+    extra+=" role:=inspect leader:=/$(ns_of "${ROVERS[0]}") skid_odom:=$SKID_ODOM mission_s:=$MISSION_S alloc_method:=$ALLOC_METHOD alloc_log:=$M/runs/alloc_${TAG}_$r.jsonl"
     [ -z "$mates" ] || extra+=" mates:=${mates%,}"
   fi
   "${JD[@]}" bash -c "{ $ROS2_ENV && ros2 launch '$PLANNER_LAUNCH' robot:=${ROBOTS[$k]} odometry:=$ODOMETRY rover:=$r ${ns:+ns:=$ns} \
     scene:=$SCENE $extra; } 2>&1 | head -c 200000000 > $M/runs/$(log_of "$r").log"
   # saves the planner's maps if the rover gets stuck: runs/explore_TAG_<rover>_stall<k>.npz (tools/stall_show.py)
-  [[ $extra == *role:=inspect* ]] || "${JD[@]}" bash -c "$ROS2_ENV; python3 $M/tools/stall_record.py $M/runs/$(log_of "$r") ${ns:-.} > $M/runs/$(log_of "$r")_stall.log 2>&1"
+  [[ $extra == *role:=* ]] || "${JD[@]}" bash -c "$ROS2_ENV; python3 $M/tools/stall_record.py $M/runs/$(log_of "$r") ${ns:-.} > $M/runs/$(log_of "$r")_stall.log 2>&1"
 done
 sleep 20
 if [ "$SKID" = 1 ] && [ "$FLEET" -gt 1 ]; then   # robot0 (the first rover) anchors the fused map
@@ -96,6 +102,12 @@ for r in "${EXPLORERS[@]}"; do
       grep -q "Switch to auto mode" "runs/$(log_of "$r").log"; } && break
     [ "$i" != 12 ] || { echo "$r: planner trigger failed"; stop_stack; exit 1; }; sleep 5; done
 done
+if [ -n "$ROVER_ROUTE" ]; then   # robot 1 drives a recorded route
+  ns=$(ns_of "${ROVERS[0]}")
+  "${J[@]}" bash -c "$ROS2_ENV && timeout 60 ros2 topic pub -w 1 -t 3 ${ns:+/$ns}/route_start std_msgs/msg/Empty > /dev/null"
+  "${J[@]}" bash -c "$ROS2_ENV && timeout 120 ros2 topic echo --once ${ns:+/$ns}/route_state std_msgs/msg/String > /dev/null" ||
+    { echo "the route did not start: runs/$(log_of "${ROVERS[0]}").log"; stop_stack; exit 1; }
+fi
 [ "$FLEET" != 1 ] || echo "scripts/rviz.sh shows the stack"
 pids=()
 for r in "${ROVERS[@]}"; do

@@ -133,15 +133,39 @@ sides seen, no fall, no contact, nothing died):
 | Fused position error (RMSE) | 0.01-0.02 m | 0.03-0.05 m | 0.01-0.02 m |
 | Rock outline left unseen, rover alone / with the humanoids | 36.6 / 8.3 m | 17.5 / 7.3 m | - / 3.4 m |
 
+Does it matter how the humanoids choose their view points? Three ways in MARE on three routes, 500 s each (2026-12-26/27, 12 runs):
+
+- `outline` (the default): an auction that weighs the unseen outline a view point shows against the way to it.
+- `distance`: the same auction, the shortest way wins.
+- `nearest`: no agreement, every humanoid goes to the view point nearest to it.
+
+Share of the rocks' true outline seen by any robot's lidar after 500 s. Leo_Raph drove the same recorded route in all runs of a row.
+
+| | Leo_Raph alone | `outline` | `distance` | `nearest` |
+|---|---|---|---|---|
+| Route 1 (20 rocks) | 75-76 % | (93.0 %, 93.0 %) | 93.8 % | 91.7 % |
+| Route 2 (12 rocks) | 60 % | 96.1 % | 95.6 % | 82.5 % |
+| Route 3 (19 rocks) | 71 % | 95.2 % (96.1 %) | 95.5 % | (95.9 %, 95.6 %) |
+
+In brackets: runs that do not count, because a humanoid fell (5 of 12; in two of them one also touched a rock).
+
+- **No difference between the three ways is shown.** By the rule set before the first run, an order needs all three routes to agree; two routes
+  have no valid run for one of the ways. A second calculation, from geometry instead of lidar points, puts `distance` before `outline` on route 2.
+- The mean share over the 500 s, our second figure, shows no difference either. Only with the invalid runs counted is `outline` ahead of `nearest`
+  on all three routes, by 0.4 to 4.3 points.
+- The humanoids added 15 to 36 points to what the rover saw alone, in every run.
+- All five falls that made a run invalid happened to humanoids that had no view point to go to, 24 to 111 s after their last one.
+
 ### Known limits
 
 - **Walking policy.** These runs used a policy fine-tuned with `humanoid/`, which is not part of this repository. The
   published one falls in about 8 % of walk-and-turn trials at 3.72 m/s^2 and can fall while it stands on a side slope.
   Either policy reads its base velocity and the ground height from the simulator, not from the sensors.
-- After one of the MARE runs an H1 fell while it stood on a slope without commands.
-- **Mission rocks**: single runs, not a comparison of methods. "Unseen" is computed from where the robots stood; on rocks of 0.25 m the lidar
-  did not always see what was counted. In MarsLab's run 2 the rover passed a rock with 1 cm to spare. These runs used two map fusion fixes
-  that are not in this repository yet. The team pose graph changed little, because FAST-LIO was already accurate to centimetres.
+- **Standing.** The policy also has to stand, and it does not do so reliably: H1s without a task fell in 5 of the 12 comparison runs, and one fell on a
+  slope after an earlier MARE run.
+- **Mission rocks**: the table of conditions is from single runs. Its "unseen" is computed from where the robots stood; on rocks of 0.25 m the lidar
+  did not always see what was counted. In MarsLab's run 2 the rover passed a rock with 1 cm to spare. These runs and the comparison used two map
+  fusion fixes that are not in this repository yet, so its numbers cannot be reproduced exactly from here. The team pose graph changed little, because FAST-LIO was already accurate to centimetres.
 - The setup scripts were run on machines that already had the containers and planner workspaces; a complete installation from
   nothing is not tested in this folder layout.
 - One terrain per simulator. MarsLab with three robots runs at about 0.12 of real time.

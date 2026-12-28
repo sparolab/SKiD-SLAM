@@ -10,6 +10,9 @@ planner: cute           # cute | gbplanner (the same planner with CUTE off: plai
 odometry: fastlio       # fastlio (FAST-LIO) | solid (FAST-LIO with SOLiD's loop correction) | gt (ground truth)
 skid: 0                 # 1: SKiD-SLAM map fusion over the rovers (fleet > 1)
 mission: explore        # explore | rocks (fleet > 1; sets rocks and skid): robot 1 explores and registers rocks, the others walk to view points beside them
+mission_s: 0            # mission rocks: its length [s]; rocks that can be reached in time come first (0: open end)
+rover_route: ""         # mission rocks: robot 1 drives this recorded route (sharp/fleet/tools/make_route.py, path relative to this folder) instead of exploring
+alloc_method: outline   # mission rocks: outline | distance | nearest | none (sharp/fleet/nodes/allocate.py), for comparisons
 rocks: 0                # 1: every exploring robot registers rocks (sharp/fleet/nodes/rock_map.py) -> runs/rocks_TAG[_rover<k>].json
 sim_s: 300              # explore.sh: exploration time [sim s]
 gpu: ""                 # GPU Unreal renders on (Vulkan adapter number); empty: Unreal's choice

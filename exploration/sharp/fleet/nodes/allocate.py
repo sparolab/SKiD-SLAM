@@ -3,12 +3,18 @@
 One robot (the rover) explores and registers rocks (rocks.py); the others share out view points so that the sides nobody has seen
 get seen. A task is a view point `offset` m outside a rock's edge in one of 8 directions that shows at least `min_new` unseen of
 its 24 sides. Its value is the unseen outline it shows [m] / (way + `spare` m); the way is the rover's track where that is no long
-detour, else the straight line; view points beyond `max_way` m only count when nothing nearer is open. Everything is computed in the rover's planner frame, so all robots use the same rock positions.
+detour, else the straight line; view points beyond `max_way` m only count when nothing nearer is open. With an
+end of the mission those that can be reached and looked at before it come first; without one, `late` = walk: go to the best other one
+(a robot on its way sees sides from up to 12 m), stand: stay. Everything is computed in the rover's planner frame, so all robots use the same rock positions.
+
+`method`, for comparisons: outline (above) | distance (the same auction, the nearest view point wins) | nearest (every robot goes to
+its nearest view point; what the others have seen counts, their claims do not) | none (no view points: the robots stand).
 
 Agreement without a server: a sequential single-item auction with renewal. Every robot broadcasts its whole state (pose, claim
 with bid, sides it has seen, view points it was refused) on every change and as a heartbeat. From the states each robot computes
 the same auction: claims of robots on their way stand, and the sides they will show count as seen; the best bid of all free robots
-wins one task, then the next free robot bids on what is left. It bids again at every arrival, refusal and new rock.
+wins one task, then the next free robot bids on what is left. It bids again at every arrival and refusal; at a new
+rock only for a task `switch` + the share of its way already done times as good, and never within `keep` m of its view point.
 Late and lost messages: two robots that chose without knowing each other's claim compare them when the messages arrive; if one
 view point makes the other useless (or they are closer than `apart`), the higher bid stays (equal: the first name) and the other
 robot bids again. A robot unheard for `silent_s` loses its claim, not the sides it has seen. Nobody ever waits for an answer.
@@ -23,8 +29,9 @@ import numpy as np
 
 from rocks import SIDES, sides_from
 
-DEFAULTS = dict(offset=3.0, min_new=3, spare=2.0, apart=1.5, hold_s=5.0, settle_s=2.0, silent_s=10.0, retry_s=120.0, switch=1.3,
-                use_track=True, detour=1.5, gate=1.5, robot_radius=2.0, sure=3.0, max_way=40.0)
+DEFAULTS = dict(method='outline', offset=3.0, min_new=3, spare=2.0, apart=1.5, hold_s=5.0, settle_s=2.0, silent_s=10.0, retry_s=120.0, switch=1.3, keep=6.0, unconfirmed=2,
+                use_track=True, detour=1.5, gate=1.5, robot_radius=2.0, sure=3.0, max_way=40.0, speed=0.2,
+                late='walk')
 DIRS = 8
 ANGLE = np.arange(DIRS) * 2 * np.pi / DIRS
 UNIT = np.stack([np.cos(ANGLE), np.sin(ANGLE)], -1)
@@ -100,8 +107,11 @@ class Auction:
         self.claim, self.phase, self.n, self.since = None, 'wait', 0, None     # wait | free | going | holding
         self.until = 0.0
         self.refused = []                            # [x, y, direction, until, times]
-        self.looked = []                             # [x, y, bits]: view points reached, whether or not the lidar found the rock
+        self.looked = []                             # [x, y, bits, own]: view points reached; own: sides of them this robot's lidar has seen
+        self.dropped, self.way0 = set(), 0.0
         self.rebid = False
+        self.end = None                              # end of the mission [s], None: open
+        self.closed_in, self.took, self.last_t, self.idle = 20.0 * self.P['speed'], 20.0, None, False    # for pace(): 20 s at the assumed speed
 
     # -- what comes in --------------------------------------------------------------------------------------------------
     def set_rocks(self, rocks):
@@ -128,12 +138,25 @@ class Auction:
         if m['robot'] != self.me and (old is None or m['t'] > old[0]['t']):
             self.mates[m['robot']] = [m, t]
 
+    def pace(self):
+        """How fast this robot gets nearer to its view points [m/s], detours and turns included: what it did so far, at first `speed`."""
+        return max(self.closed_in / self.took, 0.05)
+
+    def way_to(self, view):
+        B = np.array([view], float)
+        a = np.asarray(self.pose, float)
+        return float(self.track.ways(a, B, self.P['detour'])[0] if self.P['use_track'] else math.dist(a, view))
+
+    def in_time(self, way, pace, t):
+        """Can view points this far away still be reached and looked at?"""
+        return np.full(np.shape(way), True) if self.end is None else way / pace + self.P['hold_s'] + 5.0 <= self.end - t
+
     def message(self, t):
         c = self.claim
-        return dict(robot=self.me, t=round(t, 3), pose=self.pose and [round(v, 2) for v in self.pose], phase=self.phase,
+        return dict(robot=self.me, t=round(t, 3), pose=self.pose and [round(v, 2) for v in self.pose], phase=self.phase, pace=round(self.pace(), 3),
                     claim=c and {k: c[k] for k in ('id', 'x', 'y', 'width', 'dir', 'view', 'bid', 'given')},
                     seen=[[round(r['x'], 2), round(r['y'], 2), round(r['width'], 2), r['seen']] for r in self.own if r['seen']],
-                    looked=[[round(x, 2), round(y, 2), b] for x, y, b in self.looked],
+                    looked=[[round(x, 2), round(y, 2), b, own] for x, y, b, own in self.looked],
                     refused=[[round(x, 2), round(y, 2), j, round(u, 1)] for x, y, j, u, _ in self.refused],
                     been=[[round(v, 1) for v in b] for b in self.been])
 
@@ -145,16 +168,31 @@ class Auction:
         return min(k, key=lambda i: d[i]) if k else None
 
     def seen(self, looked=True):
-        """rock x side: seen by anyone; looked: also what the view points already visited must have shown."""
+        """rock x side: seen by a lidar; looked: also what the view points already visited must have shown (for the bids: nobody goes there
+        again), whether or not a lidar found the rock there."""
         S = np.array([to_sides(r.get('seen', 0)) for r in self.rocks], bool).reshape(-1, SIDES)
         rows = [(r['x'], r['y'], r['width'], r['seen']) for r in self.own] + [s for m, _ in self.mates.values() for s in m['seen']]
         if looked:
-            rows += [(x, y, 0.0, b) for x, y, b in self.looked] + [(x, y, 0.0, b) for m, _ in self.mates.values() for x, y, b in m['looked']]
+            rows += [(x, y, 0.0, b) for x, y, b, _ in self.visits()]
         for x, y, w, b in rows:
             i = self.find(self.rocks, x, y, w)
             if i is not None:
                 S[i] |= to_sides(b)
         return S
+
+    def visits(self):
+        return self.looked + [v for m, _ in self.mates.values() for v in m['looked']]
+
+    def gone(self, r):
+        """A rock that no inspecting robot has in its own map although `unconfirmed` visits ended at it: no rock."""
+        n = [own for x, y, _, own in self.visits() if self.find([r], x, y) is not None]
+        if len(n) < self.P['unconfirmed'] or any(n):
+            return False
+        own = [(q['x'], q['y'], q['width']) for q in self.own] + [s[:3] for m, _ in self.mates.values() for s in m['seen']]
+        return all(self.find([r], *q) is None for q in own)
+
+    def out(self, r):
+        return self.is_robot(r) or self.gone(r)
 
     def is_robot(self, r):
         """A rock that is one of the inspecting robots: it was beside this place when the rover first saw the rock, and on it since."""
@@ -166,15 +204,15 @@ class Auction:
                    for b in [self.been] + [m['been'] for m, _ in self.mates.values()])
 
     def outline(self, looked=False):
-        """Outline nobody has seen, over all rocks [m]."""
+        """Outline no lidar has seen, over all rocks [m]; looked: without the sides that visits must have shown."""
         S = self.seen(looked)
-        return sum(float((~s).sum()) * math.pi * r['width'] / SIDES for s, r in zip(S, self.rocks) if not self.is_robot(r))
+        return sum(float((~s).sum()) * math.pi * r['width'] / SIDES for s, r in zip(S, self.rocks) if not self.out(r))
 
     def alive(self, t):
         return {k: m for k, (m, got) in self.mates.items() if t - got <= self.P['silent_s'] and m['phase'] != 'wait'}
 
     # -- the auction ---------------------------------------------------------------------------------------------------
-    def tasks(self, S, pose, refused, t, claims, stands=()):
+    def tasks(self, S, pose, refused, t, claims, stands=(), pace=None):
         """Value of every view point for a robot at `pose`, given the others' claims (rock x direction, -inf: none)."""
         P, w = self.P, np.array([r['width'] for r in self.rocks])
         C = np.array([(r['x'], r['y']) for r in self.rocks])
@@ -192,14 +230,17 @@ class Auction:
             i = self.find(self.rocks, x, y)
             if i is not None and t < until:
                 ok[i, j] = False
-        ok &= ~np.array([self.is_robot(r) for r in self.rocks], bool)[:, None]
+        ok &= ~np.array([self.out(r) for r in self.rocks], bool)[:, None]
         way = self.track.ways(np.asarray(pose), V, P['detour']) if P['use_track'] else np.hypot(V[..., 0] - pose[0], V[..., 1] - pose[1])
+        timely = ok & self.in_time(way, pace or self.pace(), t)
+        ok = timely if timely.any() or P['late'] == 'stand' else ok
         near = ok & (way <= P['max_way'])                # far ones only when nothing nearer is open
         ok = near if near.any() else ok
-        return np.where(ok, new * (math.pi * w[:, None] / SIDES) / (way + P['spare']), -np.inf), V
+        gain = new * (math.pi * w[:, None] / SIDES) if P['method'] == 'outline' else 1.0
+        return np.where(ok & (P['method'] != 'none'), gain / (way + P['spare']), -np.inf), V
 
-    def best(self, S, pose, refused, t, claims, stands=()):
-        v, V = self.tasks(S, pose, refused, t, claims, stands)
+    def best(self, S, pose, refused, t, claims, stands=(), pace=None):
+        v, V = self.tasks(S, pose, refused, t, claims, stands, pace)
         i, j = np.unravel_index(int(v.argmax()), v.shape)
         if not np.isfinite(v[i, j]):
             return None
@@ -211,12 +252,12 @@ class Auction:
 
     def auction(self, t):
         """My task when all free robots bid one after the other, or None."""
-        S, mates = self.seen(), self.alive(t)
+        S, mates = self.seen(), {} if self.P['method'] == 'nearest' else self.alive(t)
         claims = [m['claim'] for m in mates.values() if m['claim']]
-        free = {self.me: (self.pose, self.my_refused())}
-        free.update({k: (m['pose'], m['refused']) for k, m in mates.items() if m['phase'] == 'free' and m['pose']})
+        free = {self.me: (self.pose, self.my_refused(), self.pace())}
+        free.update({k: (m['pose'], m['refused'], m.get('pace')) for k, m in mates.items() if m['phase'] == 'free' and m['pose']})
         while free:
-            bids = {k: self.best(S, p, ref, t, claims) for k, (p, ref) in free.items()}
+            bids = {k: self.best(S, p, ref, t, claims, pace=v) for k, (p, ref, v) in free.items()}
             bids = {k: b for k, b in bids.items() if b}
             if self.me not in bids:
                 return None
@@ -232,19 +273,25 @@ class Auction:
     def take(self, t, b, why):
         self.n += 1
         self.claim = dict(b, id='%s-%d-%.1f' % (self.me, self.n, t), given={k: m['claim'] and m['claim']['id'] for k, (m, _) in self.mates.items()})
-        self.phase = 'going'
+        self.way0 = self.way_to(b['view'])
+        self.phase, self.last_t, self.idle = 'going', (t, self.way0), False
         self.log(event='claim', t=t, why=why, **{k: self.claim[k] for k in ('id', 'rock', 'x', 'y', 'width', 'dir', 'view', 'bid', 'given')})
+
+    def own_sides(self, c):
+        """How many of the sides a claim's view point shows this robot's lidar has seen."""
+        i = self.find(self.own, c['x'], c['y'], c['width'])
+        return 0 if i is None else int((to_sides(self.own[i]['seen']) & SHOWS[c['dir']]).sum())
 
     def drop(self, t, why, **more):
         c = self.claim
         if c:                                        # off: way left to the view point [m]; own: sides of it this robot's lidar has seen
-            i = self.find(self.own, c['x'], c['y'], c['width'])
-            own = 0 if i is None else int((to_sides(self.own[i]['seen']) & SHOWS[c['dir']]).sum())
-            self.log(event='release', t=t, id=c['id'], why=why, off=math.dist(self.pose, c['view']), own=own, of=int(SHOWS[c['dir']].sum()), **more)
+            self.log(event='release', t=t, id=c['id'], why=why, off=math.dist(self.pose, c['view']), own=self.own_sides(c), of=int(SHOWS[c['dir']].sum()), **more)
         self.claim, self.phase = None, 'free'
 
     def compare(self, t):
         """Claims made without knowing each other. True: mine has to go."""
+        if self.P['method'] == 'nearest':
+            return False
         for k, m in self.alive(t).items():
             c = m['claim']
             if not c or self.phase != 'going' or (self.claim['id'], c['id']) in self.agreed:
@@ -290,14 +337,28 @@ class Auction:
             if len(new) and set(new.tolist()) <= no:
                 self.log(event='gave_up', t=t, x=c['x'], y=c['y'], unseen=int(unseen.sum()))
 
+    def measure(self, t):
+        """Every 10 s of a claim: way made good towards the view point, for pace()."""
+        t0, way0 = self.last_t
+        if t - t0 >= 10.0:
+            way = self.way_to(self.claim['view'])
+            keep = 0.5 ** ((t - t0) / 60.0)                # what is a minute old counts half
+            self.closed_in, self.took, self.last_t = keep * self.closed_in + max(way0 - way, 0.0), keep * self.took + t - t0, (t, way)
+
     def tidy(self, t):
         """End the hold; follow the rock; let a claim go that shows nothing new any more or whose rock is gone."""
         if self.phase == 'holding' and t >= self.until:
-            self.looked.append([self.claim['x'], self.claim['y'], to_bits(SHOWS[self.claim['dir']])])
+            c = self.claim
+            self.looked.append([c['x'], c['y'], to_bits(SHOWS[c['dir']]), self.own_sides(c)])
             self.drop(t, 'done')
+        for r in self.rocks:
+            if r.get('id') not in self.dropped and self.gone(r):
+                self.dropped.add(r.get('id'))
+                self.log(event='no rock', t=t, rock=r.get('id'), x=r['x'], y=r['y'], width=r['width'], height=r.get('height'))
         if self.phase != 'going':
             return
         c = self.claim
+        self.measure(t)
         i = self.find(self.rocks, c['x'], c['y'], c['width'])
         if i is None:
             return self.drop(t, 'rock gone')
@@ -305,10 +366,13 @@ class Auction:
         if math.hypot(r['x'] - c['x'], r['y'] - c['y']) > 0.5 or abs(r['width'] - c['width']) > 1.0:
             view = np.array([r['x'], r['y']]) + (r['width'] / 2 + self.P['offset']) * UNIT[c['dir']]
             c.update(x=r['x'], y=r['y'], width=r['width'], view=[float(v) for v in view])
+            self.last_t = (t, self.way_to(c['view']))
         if not (SHOWS[c['dir']] & ~self.seen()[i]).any():
             self.drop(t, 'seen')
-        elif self.is_robot(r):
-            self.drop(t, 'robot')
+        elif self.out(r):
+            self.drop(t, 'robot' if self.is_robot(r) else 'no rock')
+        elif self.P['late'] == 'stand' and not self.in_time(0.8 * self.way_to(c['view']), self.pace(), t):       # 0.8: not back and forth at the limit
+            self.drop(t, 'no time')
 
     def choose(self, t):
         if self.pose is None:
@@ -323,11 +387,17 @@ class Auction:
             b = self.auction(t)
             if b:
                 self.take(t, b, 'free')
+            elif not self.idle:
+                self.idle = True
+                self.log(event='idle', t=t, left=None if self.end is None else self.end - t, pace=self.pace())
         elif self.phase == 'going' and self.rebid and self.P['switch'] > 0:       # a new rock: only a clearly better task
-            S, claims, ref = self.seen(), [m['claim'] for m in self.alive(t).values() if m['claim']], self.my_refused()
+            mates = {} if self.P['method'] == 'nearest' else self.alive(t)
+            S, claims, ref = self.seen(), [m['claim'] for m in mates.values() if m['claim']], self.my_refused()
             i = self.find(self.rocks, self.claim['x'], self.claim['y'], self.claim['width'])
             now, b = self.tasks(S, self.pose, ref, t, claims)[0][i, self.claim['dir']], self.best(S, self.pose, ref, t, claims)
-            if b and b['bid'] > self.P['switch'] * max(now, 0.0):
+            left = self.way_to(self.claim['view'])
+            spent = max(self.way0 - left, 0.0) / max(self.way0, 1e-6)      # share of the way done
+            if b and left > self.P['keep'] and b['bid'] > (self.P['switch'] + spent) * max(now, 0.0):
                 self.drop(t, 'better')
                 self.take(t, b, 'new rock')
         self.rebid = False

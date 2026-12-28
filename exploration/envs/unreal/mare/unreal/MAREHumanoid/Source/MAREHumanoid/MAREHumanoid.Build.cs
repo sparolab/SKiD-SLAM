@@ -8,7 +8,7 @@ public class MAREHumanoid : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "URLab" });
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"Sockets", "Networking", "URLabEditor", "UnrealLidarCam", "UnrealSimClock"
+			"Sockets", "Networking", "URLabEditor", "UnrealLidarCam", "UnrealSimClock", "ImageWrapper", "RenderCore"
 		});
 	}
 }

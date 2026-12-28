@@ -50,6 +50,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
 	FString PolicyFile;
 
+	/** Every H1's pose and joint angles once per frame (float64: time [s], then per robot root x y z, qw qx qy qz, 19 joints in the
+	 *  policy's order, MuJoCo's world), e.g. to film a run afterwards. Empty: off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
+	FString RecordFile;
+
 	/** Commands older than this (simulation seconds) count as zero. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
 	float CommandTimeout = 0.5f;
@@ -96,10 +101,12 @@ private:
 
 	TArray<TSharedPtr<FMareHumanoid>> Bots;
 	TSharedPtr<FMareWalkPolicy> Policy;
+	TUniquePtr<FArchive> Record;
 	TWeakObjectPtr<AAMjManager> Manager;
 	int64 StateNs = 0;          // simulation time of the MuJoCo state
 	int64 StepNs = 2000000;
 	int64 Tick50 = 0;           // substeps since the start
+	int64 Frames = 0;
 	bool bBound = false;
 	bool bFailed = false;
 };

@@ -72,8 +72,10 @@ def stack(context):
     ns = rover + '_explore' if rover else 'explore'
     get = lambda name: LaunchConfiguration(name).perform(context)
     role, rocks = get('role'), get('rocks')
-    if role not in ('explore', 'inspect'):
-        raise RuntimeError('role must be explore or inspect, not %r' % role)
+    if role not in ('explore', 'inspect', 'route'):
+        raise RuntimeError('role must be explore, inspect or route, not %r' % role)
+    if role == 'route':        # a recorded route needs neither maps nor a planner
+        nodes = [nodes[0]] + nodes[-2:] + [py(SHARED, 'drive_route.py', {'file': get('route')})]
     if role == 'inspect':      # walks to view points: goto.py sends the paths, not GBPlanner and PCI
         nodes = [n for n in nodes if n.node_package not in ('gbplanner', 'pci_general')]
         nodes.append(py(SHARED, 'goto.py', R.node('goto')))
@@ -81,7 +83,7 @@ def stack(context):
         odom, est = get('skid_odom'), 'est_base_xyz'
         nodes.append(py(SHARED, 'rock_alloc.py', R.node('rock_alloc', {
             'rover': '/explore', 'mates': get('mates'), 'fusion': 'robot%d' % (int(rover[5:]) - 1), 'rover_fusion': 'robot0',
-            'skid_odom': odom, 'log': get('alloc_log'),
+            'skid_odom': odom, 'log': get('alloc_log'), 'mission_s': float(get('mission_s')), 'method': get('alloc_method'),
             'base_in_est': R.node('planner_adapter').get(est, [0.0, 0.0, 0.0]),
             'rover_base_in_est': Robot(ENV, get('lead')).node('planner_adapter').get(est, [0.0, 0.0, 0.0])}),
             remaps=[(odom, gnc + '/' + odom), ('/explore/' + odom, '/' + odom)]))      # the odometry runs outside the stack's namespace
@@ -101,7 +103,10 @@ def generate_launch_description():
         DeclareLaunchArgument('planner', default_value='cute', description='cute | gbplanner (CUTE off)'),
         DeclareLaunchArgument("odometry", default_value="fastlio", description="fastlio | solid | gt"),
         DeclareLaunchArgument('rover', default_value='', description='empty: the level rover; rover2, ...: FLEET'),
-        DeclareLaunchArgument('role', default_value='explore', description='explore | inspect: goto.py and rock_alloc.py instead of GBPlanner and PCI'),
+        DeclareLaunchArgument('role', default_value='explore', description='explore | inspect: goto.py and rock_alloc.py instead of GBPlanner and PCI | route: drive the recorded route'),
+        DeclareLaunchArgument('route', default_value='', description='role route: file of nodes/drive_route.py'),
+        DeclareLaunchArgument('alloc_method', default_value='outline', description='role inspect: outline | distance | nearest | none'),
+        DeclareLaunchArgument('mission_s', default_value='0', description='role inspect: length of the mission [s], 0: open end'),
         DeclareLaunchArgument('rocks', default_value='', description='file for the map of rocks (rock_map.py); empty: off'),
         DeclareLaunchArgument('team', default_value='', description='robot=odometry topic of every robot in the map fusion: they are no rocks (rock_map.py)'),
         DeclareLaunchArgument('lead', default_value='leo_raph', description='role inspect: the robot file of robot 1, which explores'),

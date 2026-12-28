@@ -4,8 +4,11 @@
 input_pointcloud (lidar frame, robot body removed), odom (the pose the robot uses), optional travel_map (CUTE's cost, from GSAT
 with travel:=gsat) -> rock_map (JSON, latched, on every change), rock_markers (RViz), and `save` (the same JSON as a file).
 A view is taken every view_dist m of travel. `cost`: the highest travel cost within the rock's radius when it was last seen;
-it is recorded only and decides nothing. mate_topics: odometry topics of the other robots in this robot's frame: they stand up
-from the ground like rocks and are left out."""
+it is recorded only and decides nothing.
+Teammates stand up from the ground like rocks. With team (robot=odometry topic of every robot, as the map fusion reads them) and
+fusion (this robot's name there), their places come from the team graph (team_graph.py): what stands within mate_radius of a
+teammate's place, or of its trail in the last seconds, is left out, and an entry goes when a teammate was there both when it was
+first and when it was last seen (it was registered before the maps were fused; a rock beside it is found again)."""
 import json
 import os
 import sys
@@ -26,6 +29,13 @@ from visualization_msgs.msg import Marker, MarkerArray
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 from rocks import DEFAULTS, RockMap  # noqa: E402
+
+
+def matrix(p):
+    """[x, y, z, qx, qy, qz, qw] as 4x4."""
+    T = np.eye(4)
+    T[:3, :3], T[:3, 3] = quat_to_R(Quaternion(**dict(zip('xyzw', map(float, p[3:]))))), p[:3]
+    return T
 
 
 def quat_to_R(q):
@@ -52,6 +62,48 @@ def cost_at(g, x, y, r):
     return float(a.max()) if len(a) else None
 
 
+class Mates:
+    """Places of the teammates in this robot's map W, from their odometry S, the team graph (S -> team frame) and W <- S of this robot."""
+
+    def __init__(self, me, names, radius, trail=3.0):
+        self.me, self.radius, self.trail = me, radius, trail
+        self.track = {n: [] for n in names if n != me}        # name -> [(time, x, y, z) in its S], a place every 0.3 m or 1 s
+        self.own, self.W, self.W_S, self.C = {}, {}, None, {}
+
+    def on_team(self, d):
+        self.C = {n: matrix(r['correction']) for n, r in d['robots'].items()}
+
+    def on_pose(self, which, t, T):
+        """This robot's pose in W ('W') and in S ('S'); poses of one stamp give W <- S."""
+        mine, other = (self.W, self.own) if which == 'W' else (self.own, self.W)
+        mine[round(t, 2)] = T
+        if len(mine) > 50:
+            del mine[min(mine)]
+        k = round(t, 2)
+        if k in other:
+            self.W_S = self.W[k] @ np.linalg.inv(self.own[k])
+
+    def on_mate(self, name, t, p):
+        L = self.track[name]
+        if not L or t - L[-1][0] >= 1.0 or np.hypot(p[0] - L[-1][1], p[1] - L[-1][2]) > 0.3:
+            L.append((t, *p))
+
+    def places(self, start, end):
+        """(x, y) in W of all teammates between two times (and the last one before): [] before the maps are fused."""
+        if self.W_S is None or self.me not in self.C:
+            return []
+        out, W_team = [], self.W_S @ np.linalg.inv(self.C[self.me])
+        for n, L in self.track.items():
+            if n in self.C and L:
+                i = max([k for k, q in enumerate(L) if q[0] <= start], default=0)
+                q = np.array([q[1:] for q in L[i:] if q[0] <= end or q is L[i]])
+                out += [tuple(v) for v in (W_team @ self.C[n] @ np.c_[q, np.ones(len(q))].T)[:2].T]
+        return out
+
+    def there(self, x, y, t):
+        return any(np.hypot(x - a, y - b) < self.radius for a, b in self.places(t - 1.0, t + 1.0))
+
+
 class RockMapNode(Node):
     def __init__(self):
         super().__init__('rock_map')
@@ -61,21 +113,45 @@ class RockMapNode(Node):
         self.lidar_R = quat_to_R(Quaternion(**dict(zip('xyzw', map(float, gp('lidar_quat', [0.0, 0.0, 0.0, 1.0]))))))   # its rotation there
         self.view_dist, self.save = gp('view_dist', 1.0), gp('save', '')
         self.scans = deque(maxlen=30)                               # scans that wait for their pose
-        self.odom, self.last, self.travel, self.frame, self.mates = deque(maxlen=200), None, None, 'world', {}
+        self.odom, self.last, self.travel, self.frame = deque(maxlen=200), None, None, 'world'
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub = self.create_publisher(String, 'rock_map', latched)
         self.markers = self.create_publisher(MarkerArray, 'rock_markers', latched)
         self.create_subscription(Odometry, 'odom', self.on_odom, 50)
         self.create_subscription(GridMap, 'travel_map', lambda m: setattr(self, 'travel', m), 1)
-        for t in [t for t in gp('mate_topics', '').split(',') if t]:
-            self.create_subscription(Odometry, t, lambda m, t=t: self.mates.__setitem__(
-                t, (m.pose.pose.position.x, m.pose.pose.position.y)), 10)
+        team, me = dict(e.split('=') for e in gp('team', '').split(',') if e), gp('fusion', 'robot0')
+        self.mates = Mates(me, team, self.map.P['mate_radius'])
+        for n, topic in team.items():
+            self.create_subscription(Odometry, topic, lambda m, n=n: self.on_team_odom(n, m), qos_profile_sensor_data)
+        if team:
+            self.create_subscription(String, gp('team_graph', '/team_graph'), self.on_team, latched)
         self.create_subscription(PointCloud2, 'input_pointcloud', self.on_cloud, qos_profile_sensor_data)
 
     def on_odom(self, m):
         self.odom.append((Time.from_msg(m.header.stamp).nanoseconds, m.pose.pose))
         self.frame = m.header.frame_id or self.frame
+        self.mates.on_pose('W', *self.pose_of(m))
         self.drain()
+
+    @staticmethod
+    def pose_of(m):
+        p, q = m.pose.pose.position, m.pose.pose.orientation
+        return Time.from_msg(m.header.stamp).nanoseconds * 1e-9, matrix([p.x, p.y, p.z, q.x, q.y, q.z, q.w])
+
+    def on_team_odom(self, name, m):
+        t, T = self.pose_of(m)
+        if name == self.mates.me:
+            self.mates.on_pose('S', t, T)
+        else:
+            self.mates.on_mate(name, t, T[:3, 3])
+
+    def on_team(self, m):
+        self.mates.on_team(json.loads(m.data))
+        n = len(self.map.rocks)
+        self.map.rocks = [r for r in self.map.rocks if not (self.mates.there(r['x'], r['y'], r['first']) and self.mates.there(r['x'], r['y'], r['last']))]
+        if len(self.map.rocks) < n and self.last is not None:
+            self.get_logger().info('%d entries were teammates' % (n - len(self.map.rocks)))
+            self.publish()
 
     def on_cloud(self, m):
         self.scans.append(m)
@@ -98,7 +174,7 @@ class RockMapNode(Node):
         a = np.frombuffer(bytes(m.data), np.uint8).reshape(-1, m.point_step)[:, :12].copy().view(np.float32)   # x, y, z first
         a = a[np.isfinite(a).all(1)].astype(np.float64) @ self.lidar_R.T + self.lidar
         a = a[np.hypot(a[:, 0], a[:, 1]) < 18.0] @ quat_to_R(pose.orientation).T
-        for r in self.map.add_view(a, p, self.mates.values(), ns * 1e-9):
+        for r in self.map.add_view(a, p, self.mates.places(ns * 1e-9 - self.mates.trail, ns * 1e-9 + 1.0), ns * 1e-9):
             r['cost'] = cost_at(self.travel, r['x'], r['y'], max(r['width'] / 2, 0.5))
         self.publish()
 

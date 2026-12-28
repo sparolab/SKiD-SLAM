@@ -14,6 +14,8 @@ rock_state are in the rover's W. base_in_est: position of odom's body in skid_od
 M<-S comes from team_graph.py (/team_graph) once it has this robot, before that from trans_map. The team graph corrects every
 keyframe by itself: rocks, the rover's track and this robot's own rocks move with the nearest keyframe of the robot that mapped them,
 the way to a goal with this robot's last one.
+mission_s [s] (0: open end): length of the mission, counted from the rover's first metre; view points that can be reached and
+looked at before its end come first (parameter late: what a robot does without one).
 Nothing happens before the first M<-S of this robot has held still for `fusion_wait` s; after a jump of more than 1 m the old one
 is used until the new one holds still; smaller corrections move the goal.
 first_walk [m] (0: off): walk this far straight ahead before that. A robot that stands gives the fusion one keyframe only, which
@@ -133,6 +135,7 @@ class RockAlloc(Node):
         rover, topic, skid = gp('rover', '/rover_explore').rstrip('/'), gp('fusion_topic', 'context'), gp('skid_odom', 'solid/odometry')
         me = gp('fusion', 'robot1')
         self.wait, self.file, self.first_walk = gp('fusion_wait', 5.0), gp('log', ''), gp('first_walk', 0.0)
+        self.mission = gp('mission_s', 0.0)
         self.again, self.walks, self.walked, self.turns, self.rest = gp('walk_again_s', 25.0), gp('walks', 5), 0, 0, None
         if self.file:
             open(self.file, 'w').close()
@@ -255,6 +258,8 @@ class RockAlloc(Node):
         A.set_pose(*move(self.here(*self.robot.pose), *self.robot.pose)[:2])
         A.set_been([[*move(self.here(x, y, False), x, y)[:2], a, b] for x, y, a, b in self.robot.been])
         A.track = Track(self.rover.path)
+        if self.mission > 0 and len(self.rover.been) > 1:
+            A.end = self.rover.been[0][3] + self.mission
         A.set_rocks(self.rover_rocks)
         A.set_own([q for r in self.own_rocks for q in move_rocks([r], self.here(r['x'], r['y'], False))])
         before = (A.phase, A.claim and A.claim['id'])
@@ -267,7 +272,7 @@ class RockAlloc(Node):
         if t - self.note >= 5.0:
             self.note = t
             S = A.seen(False)
-            self.log(event='state', t=t, phase=A.phase, pose=A.pose, way=A.way, rocks=len(A.rocks), robots=sum(A.is_robot(r) for r in A.rocks),
+            self.log(event='state', t=t, phase=A.phase, pose=A.pose, way=A.way, pace=A.pace(), rocks=len(A.rocks), robots=sum(A.is_robot(r) for r in A.rocks),
                      unseen_m=A.outline(), unseen_with_visits_m=A.outline(True), unseen_sides=int((~S).sum()),
                      heard=sorted(A.alive(t)))
 

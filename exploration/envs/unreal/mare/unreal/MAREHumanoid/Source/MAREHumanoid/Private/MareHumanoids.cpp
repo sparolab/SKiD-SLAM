@@ -3,6 +3,7 @@
 #include "Common/TcpSocketBuilder.h"
 #include "EngineUtils.h"
 #include "GncSimTimeLibrary.h"
+#include "HAL/FileManager.h"
 #include "Interfaces/IPv4/IPv4Address.h"
 #include "Misc/FileHelper.h"
 #include "MjLevelOps.h"
@@ -413,6 +414,7 @@ void AMareHumanoids::EndPlay(const EEndPlayReason::Type Reason)
 {
 	for (const TSharedPtr<FMareHumanoid>& B : Bots)
 		B->Disconnect();
+	Record.Reset();
 	Super::EndPlay(Reason);
 }
 
@@ -524,6 +526,8 @@ bool AMareHumanoids::Bind()
 	mj_forward(M, D);
 	StepNs = FMath::RoundToInt64(M->opt.timestep * 1e9);
 	StateNs = FCString::Atoi64(*UGncSimTimeLibrary::GetSimTimeNsString(this));
+	if (!RecordFile.IsEmpty())
+		Record.Reset(IFileManager::Get().CreateFileWriter(*RecordFile));
 	bBound = true;
 	UE_LOG(LogMareHumanoid, Log, TEXT("%d humanoid(s), %d ns per step, gravity %.2f m/s^2"), Bots.Num(), int32(StepNs), M->opt.gravity[2]);
 	return true;
@@ -619,6 +623,19 @@ void AMareHumanoids::Step(int64 NowNs)
 	mj_comPos(M, D);
 	mj_comVel(M, D);
 	E->PushRenderState();
+	if (Record)
+	{
+		double T = StateNs * 1e-9;
+		*Record << T;
+		for (const TSharedPtr<FMareHumanoid>& B : Bots)
+		{
+			Record->Serialize(D->qpos + B->RootQ, 7 * sizeof(mjtNum));
+			for (int32 J = 0; J < NJ; ++J)
+				Record->Serialize(D->qpos + B->Q[J], sizeof(mjtNum));
+		}
+		if (++Frames % 300 == 0)
+			Record->Flush();
+	}
 
 	for (const TSharedPtr<FMareHumanoid>& B : Bots)
 	{

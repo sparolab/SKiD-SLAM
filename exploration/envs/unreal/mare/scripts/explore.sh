@@ -20,7 +20,7 @@ case "$MISSION" in
   *) echo "mission must be explore or rocks" >&2; exit 2 ;;
 esac
 python3 "$ENV_DIR/../../../sharp/fleet/config.py" dump "$ENV_DIR" "$ENV_DIR/runs/explore_${TAG}_config.yaml"   # the options used
-stop_stack() { docker exec "$JAZZY_CT" bash -c "pkill -INT -f '[g]t_record.py|[s]kid_fleet.launch|[c]ute_mare.launch|[f]astlio_mapping|[s]olid_node|[g]bplanner_node|[p]ci_general_ros|[h]eight_mapping_node|[h]euristic_travel|fleet/nodes/[e]levation_map|fleet/nodes/[f]ollower|fleet/nodes/[t]ravel_fill|fleet/nodes/[g]oto|fleet/nodes/[r]ock_|[t]eam_graph.py' || true"; }
+stop_stack() { docker exec "$JAZZY_CT" bash -c "pkill -INT -f '[g]t_record.py|[s]kid_fleet.launch|[c]ute_mare.launch|[f]astlio_mapping|[s]olid_node|[g]bplanner_node|[p]ci_general_ros|[h]eight_mapping_node|[h]euristic_travel|fleet/nodes/[e]levation_map|fleet/nodes/[f]ollower|fleet/nodes/[t]ravel_fill|fleet/nodes/[g]oto|fleet/nodes/[r]ock_|[t]eam_graph.py|fleet/nodes/[d]rive_route' || true"; }
 call() { docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; source /ws/exploration/envs/unreal/mare/cute_ws/install/setup.bash; timeout -s INT -k 3 ${3:-20} ros2 service call $1 $2" 2>/dev/null | grep -qF "success=True"; }
 ROVERS=("")                              # rover 1 (the level's rover); rovers 2..FLEET: rover<k>
 for k in $(seq 2 "$FLEET"); do ROVERS+=("rover$k"); done
@@ -32,15 +32,20 @@ robot_of() { local k=${1#rover}; echo "${MEMBERS[${k:-1}-1]}"; }   # rover -> it
 SKID_ODOM=solid/odometry; SOLID=""; [ "$ODOMETRY" = fastlio ] && [ "$FLEET" -gt 1 ] && { SKID_ODOM=fastlio/odometry; SOLID="solid:=false"; }
 inspects() { [ "$MISSION" = rocks ] && [ -n "$1" ]; }     # robot 1 explores, the others inspect
 EXPLORERS=(); for r in "${ROVERS[@]}"; do inspects "$r" || EXPLORERS+=("$r"); done
+if [ -n "$ROVER_ROUTE" ]; then                            # robot 1 drives a recorded route: no planner to call
+  [ "$MISSION" = rocks ] && [ -f "$ENV_DIR/$ROVER_ROUTE" ] || { echo "rover_route needs mission=rocks and a file relative to $ENV_DIR" >&2; exit 2; }
+  EXPLORERS=()
+fi
 rock_args() {   # rover
   local runs=/ws/exploration/envs/unreal/mare/runs m mates=""
   if [ "$ROCKS" = 1 ]; then echo -n "rocks:=$runs/rocks_$TAG${1:+_$1}.json "; fi
   if [ "$MISSION" = rocks ]; then      # the team graph tells the rock maps where the other robots are
     local team="" k; for k in "${!ROVERS[@]}"; do m=${ROVERS[$k]}; team+=",robot$k=${m:+/$m}/$SKID_ODOM"; done; echo -n "team:=${team#,} "
   fi
+  [ -n "$1" ] || [ -z "$ROVER_ROUTE" ] || echo -n "role:=route route:=/ws/exploration/envs/unreal/mare/$ROVER_ROUTE "
   inspects "$1" || return 0
   for m in "${ROVERS[@]:1}"; do [ "$m" = "$1" ] || mates+=",/$(ns_of "$m")"; done
-  echo -n "role:=inspect lead:=${MEMBERS[0]} skid_odom:=$SKID_ODOM alloc_log:=$runs/alloc_${TAG}_$1.jsonl ${mates:+mates:=${mates#,}}"
+  echo -n "role:=inspect alloc_method:=$ALLOC_METHOD mission_s:=$MISSION_S lead:=${MEMBERS[0]} skid_odom:=$SKID_ODOM alloc_log:=$runs/alloc_${TAG}_$1.jsonl ${mates:+mates:=${mates#,}}"
 }
 LOW=0; [ "$FLEET" -gt 1 ] && LOW=10        # one machine for all stacks: FAST-LIO and the followers first, then maps and planners
 launch_stack() {   # rover
@@ -67,6 +72,7 @@ for r in "${ROVERS[@]}"; do rm -f "$ENV_DIR/runs/$(log_of "$r").log" "$ENV_DIR/r
 # factor of ~0.3), checked every <= 25 s.
 wait_map() { for _ in $(seq 8); do map_ok "$1" && return 0; done; return 1; }
 for r in "${ROVERS[@]}"; do
+  [ -n "$r" ] || [ -z "$ROVER_ROUTE" ] || continue
   wait_map "$r" && continue
   echo "$(ns_of "$r"): no elevation map; restarting that stack"
   stop_one "$r" || { stop_stack; exit 1; }
@@ -97,6 +103,12 @@ for r in "${EXPLORERS[@]}"; do
   ns=$(ns_of "$r")
   for i in $(seq 12); do call /$ns/planner_control_interface/std_srvs/automatic_planning std_srvs/srv/Trigger && break; [ "$i" != 12 ] || { echo "$ns: planner trigger failed"; stop_stack; exit 1; }; sleep 5; done
 done
+if [ -n "$ROVER_ROUTE" ]; then
+  docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; timeout 60 ros2 topic pub -w 1 -t 3 /explore/route_start std_msgs/msg/Empty > /dev/null"
+  # Not from the log: ros2 launch writes it in large blocks, so a line can come a minute late.
+  docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; timeout 90 ros2 topic echo --once /explore/route_state std_msgs/msg/String > /dev/null" ||
+    { echo "the route did not start: $ENV_DIR/runs/$(log_of "").log"; stop_stack; exit 1; }
+fi
 pids=()
 for r in "${ROVERS[@]}"; do
   docker exec "$JAZZY_CT" bash -c "$ROS2_ENV; python3 /ws/exploration/sharp/fleet/tools/explore_check.py $SIM_S /ws/exploration/envs/unreal/mare/runs/$(log_of "$r").csv $(ns_of "$r")" &
