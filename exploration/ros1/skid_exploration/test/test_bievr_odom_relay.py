@@ -5,8 +5,6 @@ the first pose on the gated scans' stamps (camera_init -> body). ROS-free part o
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_bievr_odom_relay.py
 """
-import importlib.util
-import os
 import sys
 
 import numpy as np
@@ -14,10 +12,7 @@ import pytest
 from scipy.spatial.transform import Rotation as Rot
 
 sys.dont_write_bytecode = True
-_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts', 'bievr_odom_relay.py')
-_spec = importlib.util.spec_from_file_location('bievr_odom_relay', _PATH)
-bv = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(bv)
+from skid_exploration import bievr_odom_relay as bv  # noqa: E402  (conftest.py puts the module on the path)
 
 NS = 1000000000
 G = 9.8

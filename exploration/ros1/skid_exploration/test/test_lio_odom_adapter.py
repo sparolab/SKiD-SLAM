@@ -6,8 +6,6 @@ the node itself: lio_odom_adapter.test, lio_odom_adapter_relevel.test.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_lio_odom_adapter.py
 """
-import importlib.util
-import os
 import sys
 
 import numpy as np
@@ -15,10 +13,7 @@ import pytest
 from scipy.spatial.transform import Rotation as Rot
 
 sys.dont_write_bytecode = True
-_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts', 'lio_odom_adapter.py')
-_spec = importlib.util.spec_from_file_location('lio_odom_adapter', _PATH)
-lio = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(lio)
+from skid_exploration import lio_odom_adapter as lio  # noqa: E402  (conftest.py puts the module on the path)
 
 G = np.array([0.0, 0.0, -9.81])
 NS = 1000000000
