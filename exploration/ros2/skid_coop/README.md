@@ -171,6 +171,9 @@ python3 compare.py out_ros1 out_ros2_replace
 
 ## Open
 
+- **`SKID_ROUTE_RECHECK=on` sets this node's half only.** `no_route_giveback` is set by `coop_node.launch.py`; the
+  planner's `PlanningParams/route_recheck`, which makes it publish `gbplanner/no_route`, is set by ROS 1's
+  `gbplanner.launch` and by no ROS 2 launch file, because the planner has none yet.
 - **One teammate frame applied 2 s late, once, cause not found.** Replace-mode replay `F_ros2_replace_1` of
   `anchor_run_NSnxEE` 400-560 s: robot3 applied the teammates' frames sent at 422.61 s only at the 2 s resend. The log
   that shows it is `F_ros2_replace_1/coop_cbba_robot3.jsonl` (first `team` event at 424.61 s; 422.61 s in every other

@@ -40,8 +40,8 @@ when ROS 1 had these twelve; `pci_cam_pitch_init` is the same one line in both),
 - `ros::Time(msg.header.stamp).toSec()` where ROS 1 has `msg.header.stamp.toSec()`.
 
 The patches from `coop_target_no_frontier` on were made from the ROS 1 patches themselves and differ from them in line
-numbers and in `route_recheck` only: the test is registered with `ament_add_gtest`, and `std_msgs::msg::Bool` stands for
-`std_msgs::Bool` (three times). `gbplanner/no_route` is published through the tree's `nh_.advertise` like the other
+numbers and in `route_recheck` only: the test is registered with `ament_add_gtest` (without the comment line the ROS 1
+patch has above it in `gbplanner/CMakeLists.txt`), and `std_msgs::msg::Bool` stands for `std_msgs::Bool` (three times). `gbplanner/no_route` is published through the tree's `nh_.advertise` like the other
 outputs: reliable, volatile, depth 5.
 
 ## Required parameter

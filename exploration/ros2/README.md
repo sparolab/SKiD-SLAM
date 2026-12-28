@@ -24,6 +24,15 @@ of `skid_keyframe`'s `adapter.launch.py` takes `true`, `1`, `false`, `0` as rosl
 Not checked in this way: `relevel` of `skid_exploration`'s `lio_backend.launch.py` (a word other than `on` is off),
 and what the run script checks for nodes that have no ROS 2 launch file yet.
 
+Known limits:
+
+- `SKID_ROUTE_RECHECK=on` is half of ROS 1 here: `coop_node.launch.py` sets `coop_node`'s `no_route_giveback`, but
+  the planner has no ROS 2 launch file, so nothing sets its `PlanningParams/route_recheck` (ROS 1:
+  `gbplanner.launch`). Without that parameter the planner never publishes `gbplanner/no_route`, and the option does
+  nothing unless the planner is started with the parameter by hand.
+- The ROS 2 `route_recheck.patch` leaves out the comment line the ROS 1 patch puts above the test in
+  `gbplanner/CMakeLists.txt` ([patches/after_cute_ros2](../patches/after_cute_ros2/README.md)); the code is the same.
+
 ## Build environment
 
 [`exploration/docker/Dockerfile.jazzy`](../docker/Dockerfile.jazzy) holds the dependencies only (from `ros:jazzy-ros-base`,
