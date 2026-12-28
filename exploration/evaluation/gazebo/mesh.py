@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
-AEDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'thirdparty', 'aede', 'src', 'vehicle_simulator', 'mesh')
+AEDE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'thirdparty', 'aede', 'src', 'vehicle_simulator', 'mesh'))
 PLACE = {'campus': (0, 0, 1.), 'mine': (-2., 0, -1.)}      # of the mesh in the world file
 
 

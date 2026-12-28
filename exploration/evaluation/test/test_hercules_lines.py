@@ -6,7 +6,7 @@ import sys
 
 import numpy as np
 import pytest
-from made_run import HERE, ROBOTS, Made, answers, place
+from made_run import HERE, ROBOTS, Made, answers, line, place
 
 sys.path.append(os.path.join(HERE, '..', 'hercules'))
 import border
@@ -37,7 +37,7 @@ class Hercules(Made):
                     e['frames'] = {q: self.frame(r, q) for q in e['frames']}
         self.write('scene_profile_env.txt', 'SKID_SCENE=hercules_%s\nSKID_ROBOT_COUNT=3\n' % scene + ''.join('SKID_R%s_PLATFORM=%s\n' % (r[5:], p) for r, p in PLATFORM.items()))
         self.write('runtime_env.txt', 'SIMULATOR=HERCULES\n')
-        self.write('truth_subscribers.jsonl', ''.join(json.dumps(dict(ok=True, readers=[['/truth', '/bridge', 'scoring log']])) + '\n' for _ in range(100)))
+        self.write('truth_subscribers.jsonl', ''.join(json.dumps(dict(wall_s=10. * k, ok=True, readers=[['/truth', '/bridge', 'scoring log']])) + '\n' for k in range(int(end / 10))))
         self.delay(.01)
         self.boxes = [FAR]
         self.t = np.round(np.arange(1, end + .05, .1), 1)
@@ -48,7 +48,16 @@ class Hercules(Made):
             self.truth[:, 7 + 13 * k] = 1.
 
     def delay(self, seconds):
-        self.add('launch.log', ''.join('largest delay behind the simulator %.3f s\n' % x for x in (9., .01, seconds)))
+        self.add('launch.log', ''.join('largest delay behind the simulator %.3f s\n' % x for x in [9.] + [.01] * int(self.end / 10) + [seconds]))
+
+    def nothing_yet(self):
+        """no link up, no team, no auction; the switches are on and the robots announce their maps"""
+        self.write('link_state.csv', 't,src,dst,up,rssi_dbm\n' + ''.join('5,%s,%s,0,-99\n' % (a, b) for a in ROBOTS for b in ROBOTS if a != b))
+        self.write('link_log.csv', 't,src,dst,name,bytes,delivered\n' + ''.join('50,%s,%s,keyframe,100,0\n' % (a, b) for a in ROBOTS for b in ROBOTS if a != b))
+        for r in ROBOTS:
+            self.cbba[r] = [dict(event='state', stamp_s=float(t), data={}) for t in range(8, int(self.end))]
+            self.radio[r] = [e for e in self.radio[r] if e['event'] == 'state']
+            self.events[r], self.fusion[r] = [dict(event='keyframe', replay_time=10.)], []
 
     def run(self):
         self.truth.tofile(os.path.join(self.path, 'truth.bin'))
@@ -71,27 +80,69 @@ def judge(run, options=OPT):
     return module.judge(run, options)
 
 
-def the(rows, line):
-    """one answer for a line, as judge_run.py makes it"""
-    return min((a for a in answers(rows, line) if a), key=records.ANSWERS.index)
-
-
 def test_a_run_that_passes(made):
     rows = judge(made.run())
-    assert {n: the(rows, n) for n in range(1, 13)} == {n: 'yes' for n in range(1, 13)}
-    assert the(rows, 13) == 'by hand' and answers(rows, 14) == ['']
+    assert {n: line(rows, n) for n in range(1, 13)} == {n: 'yes' for n in range(1, 13)}
+    assert line(rows, 13) == 'by hand' and answers(rows, 14) == ['']
 
 
 def test_a_run_that_is_too_short(tmp_path):
     rows = judge(Hercules(tmp_path, end=600.).run())
-    assert {n: the(rows, n) for n in (1, 2, 4, 5, 6)} == {n: 'yes' for n in (1, 2, 4, 5, 6)}
-    assert {n: the(rows, n) for n in (3, 7, 8, 9, 10, 11, 12)} == {n: 'not shown' for n in (3, 7, 8, 9, 10, 11, 12)}
+    assert {n: line(rows, n) for n in (1, 2, 4, 5, 6)} == {n: 'yes' for n in (1, 2, 4, 5, 6)}
+    assert {n: line(rows, n) for n in (3, 7, 8, 9, 10, 11, 12)} == {n: 'not shown' for n in (3, 7, 8, 9, 10, 11, 12)}
 
 
 def test_a_fault_counts_in_a_short_run(tmp_path):
     made = Hercules(tmp_path, end=600.)
     made.delay(.6)
     assert answers(simulator.delay(made.run(), OPT), 8) == ['no']
+
+
+@pytest.fixture
+def wide(tmp_path_factory):
+    """options with a border far round the made-up tracks"""
+    fence = tmp_path_factory.mktemp('fence') / 'fence.yaml'
+    fence.write_text(json.dumps(dict(fence_area=[[-100, -100], [100, -100], [100, 100], [-100, 100]])))
+    return dict(OPT, fence=str(fence))
+
+
+@pytest.mark.parametrize('scene', ['town', 'city'])
+def test_nothing_has_happened_yet(tmp_path, scene, wide):
+    """100 s without a link, a team or an auction: no line fails for it, and none passes"""
+    made = Hercules(tmp_path, end=100., scene=scene)
+    made.nothing_yet()
+    rows = judge(made.run(), wide)
+    said = {n: line(rows, n) for n in range(1, 15 if scene == 'city' else 14)}
+    assert said.pop(13) == 'by hand' and set(said.values()) == {'not shown'}
+    assert {r['answer'] for r in rows if r['line'] in range(1, 15) and r['line'] != 13} <= {'not shown', ''}
+    assert not [r for r in rows if r['answer'] in ('yes', 'no')]      # the reports beside the lines too
+
+
+@pytest.mark.parametrize('empty', [False, True])
+def test_no_record_no_yes(tmp_path, empty, wide):
+    """a run of full length; every record beside the ground truth and the settings is taken away, or emptied"""
+    made = Hercules(tmp_path, scene='city')
+    made.run()
+    for folder, _, names in os.walk(made.path):
+        for name in names:
+            if name not in ('scene_profile_env.txt', 'runtime_env.txt', 'exit_reason.txt', 'gt_lio_diag.jsonl'):
+                path = os.path.join(folder, name)
+                open(path, 'w').close() if empty else os.remove(path)
+    rows = judge(records.Run(made.path), wide)
+    said = {n: line(rows, n) for n in range(1, 15)}
+    assert said.pop(14) == 'yes'                                      # needs the ground truth and the border only
+    assert set(said.values()) == {'not shown'}
+    assert not [r for r in rows if r['answer'] == 'yes' and r['line'] != 14 and 'tilt' not in r['value']]      # the tilt, too, is in the ground truth
+
+
+def test_a_cut_log_is_not_the_whole_run(made):
+    log = open(os.path.join(made.path, 'launch.log')).read()
+    made.write('launch.log', log[:len(log) // 2])
+    looks = open(os.path.join(made.path, 'truth_subscribers.jsonl')).read().split('\n')
+    made.write('truth_subscribers.jsonl', '\n'.join(looks[:20]) + '\n')
+    run = made.run()
+    for line, part in ((7, simulator.samples), (7, simulator.readers), (8, simulator.delay)):
+        assert answers(records.tried(line, part, run, OPT), line) == ['not shown']
 
 
 def test_links(made):
@@ -109,7 +160,8 @@ def test_first_auction_frame(made):
     assert sorted(answers(frames.first_auction_frame(made.run(), OPT), 4)) == ['no'] + ['yes'] * 5
     made.drop('skid_merge/fusion_robot1.jsonl')
     made.fusion['robot1'] = None
-    assert answers(records.tried(4, frames.first_auction_frame, made.run(), OPT), 4) == ['not shown']
+    rows = records.tried(4, frames.first_auction_frame, made.run(), OPT)
+    assert line(rows, 4) == 'not shown' and answers(rows, 4).count('yes') == 4      # the other two robots' frames are still judged
 
 
 def test_common_frame_goes_wrong_later(made):
@@ -144,9 +196,51 @@ def test_contact_with_a_turned_box_and_the_road(made):
 
 def test_a_cut_truth_file_is_not_the_whole_run(made):
     made.truth = made.truth[-1000:]
-    assert answers(records.tried(10, contact.contact, made.run(), OPT), 10) == ['not shown']
+    assert answers(records.tried(10, contact.contact, made.run(), OPT), 10) == ['not shown'] * 3
     made.truth = made.truth[:0]
     assert answers(records.tried(10, contact.contact, made.run(), OPT), 10) == ['not shown']
+
+
+@pytest.mark.parametrize('touch', [False, True])
+@pytest.mark.parametrize('cut', ['end', 'start', 'middle'])
+def test_a_contact_in_a_cut_truth_file(made, touch, cut):
+    """robot1 touches at 63, 126, 188 s and so on: a contact that is in the file is a no, whatever else is missing"""
+    if touch:
+        made.boxes.append(dict(FAR, name='wall', center=[4 + .99 / 2 + .5, -12., 1.], size=[1., 4., 2.]))
+    keep = dict(end=made.t < 900, start=made.t > 100, middle=(made.t < 400) | (made.t > 500))[cut]
+    made.truth = made.truth[keep]
+    rows = contact.contact(made.run(), OPT)
+    assert answers(rows, 10) == ['no' if touch else 'not shown', 'not shown', 'not shown'] and 'truth.bin has gaps' in rows[1]['note']
+    assert all('truth.bin has gaps' in r['note'] for r in relative_error.relative_error(made.run(), OPT))
+
+
+@pytest.mark.parametrize('fault', [False, True])
+def test_ground_truth_that_ends_early(tmp_path, fault):
+    """the drone's truth ends at 900 s, robot1's before 5 s: the drone outside at 300 s, robot2 in a house at 300 s stay a no"""
+    made = Hercules(tmp_path, scene='city')
+    (tmp_path / 'f.yaml').write_text(json.dumps(dict(fence_area=[[-100, -100], [100, -100], [100, 100], [-100, 100]])))
+    made.boxes = [dict(FAR, center=[place('robot2', 300.)[0], place('robot2', 300.)[1], 1.], size=[3., 3., 2.])] if fault else [FAR]
+    for d in made.gt:
+        if fault and 300 <= d['t'] <= 301:
+            d['gt']['robot3'] = [500., 0.] + d['gt']['robot3'][2:]
+        if d['t'] > 900:
+            del d['gt']['robot3']
+        if d['t'] > 900 and not fault:
+            del d['gt']['robot2']
+        if d['t'] > 4:
+            del d['gt']['robot1']
+    run, options = made.run(), dict(OPT, fence=str(tmp_path / 'f.yaml'))
+    assert answers(border.border(run, options), 14) == ['', '', 'no' if fault else 'not shown']
+    assert answers(simulator.floor(run, options), 7) == ['not shown', 'no' if fault else 'not shown', 'no' if fault else 'not shown']
+
+
+@pytest.mark.parametrize('fault', [False, True])
+def test_a_fault_in_a_cut_log(made, fault):
+    made.write('launch.log', 'largest delay behind the simulator 9.0 s\nlargest delay behind the simulator %.2f s\n' % (.7 if fault else .01) + ('DATA LOST\n' if fault else ''))
+    made.write('truth_subscribers.jsonl', ''.join(json.dumps(dict(wall_s=10. * k, ok=not fault, readers=[])) + '\n' for k in range(20)))
+    run = made.run()
+    for line, part in ((7, simulator.samples), (7, simulator.readers), (8, simulator.delay)):
+        assert answers(records.tried(line, part, run, OPT), line) == ['no' if fault else 'not shown']
 
 
 def test_floor(made):
@@ -165,7 +259,7 @@ def test_samples_and_readers(made):
     run = made.run()
     assert answers(simulator.samples(run, OPT) + simulator.readers(run, OPT), 7) == ['yes', 'yes']
     made.add('launch.log', 'SIMULATOR GONE\n')
-    made.add('truth_subscribers.jsonl', json.dumps(dict(ok=False, readers=[['/truth', '/planner', '']])) + '\n')
+    made.add('truth_subscribers.jsonl', json.dumps(dict(wall_s=1010., ok=False, readers=[['/truth', '/planner', '']])) + '\n')
     run = made.run()
     rows = simulator.samples(run, OPT) + simulator.readers(run, OPT)
     assert answers(rows, 7) == ['no', 'no'] and '/planner' in rows[1]['note']

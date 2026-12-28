@@ -166,6 +166,32 @@ def test_stuck_is_said_and_the_region_given_back(tmp_path):
         assert answer(rows, STUCK, 'a region: ') == [wanted] and answer(rows, STUCK, 'no "stuck" said') == []
 
 
+def test_a_drone_that_has_not_flown_yet(tmp_path):
+    d = Drone()
+    d.events, d.log, d.sent, d.truth, d.own, d.t, d.x = d.events[:1], [], [], [], [], 20., 0.
+    d.rest(80)
+    for e in d.sent:
+        e['phase'] = 'ground'
+    rows = d.report(tmp_path)
+    assert {r['answer'] for r in rows if r['line'] in (BRAKING, STUCK)} <= {'not shown', ''}
+
+
+def test_a_fault_beside_a_missing_record(tmp_path):
+    d = Drone()
+    d.blocked(15)
+    d.told = None      # the early-braking log is not there
+    rows = d.report(tmp_path)
+    assert answer(rows, STUCK, 'no "stuck" said') == ['no'] and answer(rows, BRAKING, '') == ['not shown']
+
+
+def test_a_truth_file_with_a_gap(tmp_path):
+    d = Drone()
+    d.truth = [x for x in d.truth if not 60 < x[0] < 100]
+    d.truth.append((d.t, 0.))
+    rows = d.report(tmp_path)
+    assert answer(rows, BRAKING, 'the lag;') == ['not shown'] and answer(rows, BRAKING, 'off the path') == ['']
+
+
 def test_no_attempt_in_time(tmp_path):
     d = Drone()
     d.blocked(5)

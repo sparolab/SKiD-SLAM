@@ -2,7 +2,7 @@
 import math
 
 import pytest
-from made_run import Made, answers
+from made_run import Made, answers, line
 
 import corrected
 import health
@@ -59,8 +59,13 @@ def test_a_robot_leaves_the_anchor_early(made):
 
 def test_gathering_without_its_records(made):
     made.radio['robot2'] = None
-    rows = records.tried((2, 5, 6), lambda: team.judge(made.run(), OPT, ANCHOR))
-    assert [x['answer'] for x in rows] == ['not shown'] * 3 and 'robot2_rssi_inlet.jsonl' in rows[0]['note']
+    rows = team.judge(made.run(), OPT, ANCHOR)
+    assert [line(rows, n) for n in (2, 5, 6)] == ['yes', 'yes', 'not shown'] and 'robot2_rssi_inlet.jsonl' in rows[2]['note']      # 2 and 5 are shown by the auction logs
+    for name in ('coop_cbba_robot2.jsonl', 'robot2_rssi_inlet.jsonl'):
+        made.write(name, '')
+    made.cbba['robot2'] = made.radio['robot2'] = None
+    rows = team.judge(made.run(), OPT, ANCHOR)
+    assert [line(rows, n) for n in (2, 5, 6)] == ['yes', 'not shown', 'not shown']      # everybody was at the anchor, by the truth
 
 
 def test_a_short_run_does_not_fail_for_what_has_not_happened_yet(tmp_path):
@@ -76,8 +81,8 @@ def test_a_short_run_does_not_fail_for_what_has_not_happened_yet(tmp_path):
 
 def test_border(made):
     run = made.run()
-    assert answers(team.inside(run, [[-50, -50], [100, -50], [100, 50], [-50, 50]]), 14) == ['yes'] * 3
-    assert answers(team.inside(run, [[-50, -50], [20, -50], [20, 50], [-50, 50]]), 14) == ['yes', 'yes', 'no']
+    assert answers(team.inside(run, [[-50, -50], [100, -50], [100, 50], [-50, 50]], OPT), 14) == ['yes'] * 3
+    assert answers(team.inside(run, [[-50, -50], [20, -50], [20, 50], [-50, 50]], OPT), 14) == ['yes', 'yes', 'no']
 
 
 def test_registrations(made):
@@ -89,7 +94,7 @@ def test_a_wrong_registration(made, shift, answer):
     made.events['robot2'][0]['T'] = [list(x) for x in made.events['robot2'][0]['T']]
     made.events['robot2'][0]['T'][0][3] += shift
     run = made.run()
-    error = max(x['error'] for x in registrations.crosses(run))
+    error = max(x['error'] for r in run.robots for x in registrations.crosses(run, r))
     assert error == 2. if shift == 2. else abs(error - shift) < 1e-9      # exactly 2 m is a no
     assert answers(registrations.judge(run, OPT), 3) == [answer]
 
@@ -123,7 +128,7 @@ def test_corrected_position(made):
 
 def test_corrected_position_without_records(made):
     made.events['robot3'] = None
-    assert answers(records.tried(11, corrected.judge, made.run(), OPT), 11) == ['not shown']
+    assert answers(corrected.judge(made.run(), OPT), 11) == ['yes', 'yes', 'not shown']
 
 
 def test_health(made):
@@ -133,6 +138,13 @@ def test_health(made):
     made.gt[900]['gt']['robot1'][3] = -46.
     rows = health.dead(made.run(), OPT) + health.falls(made.run(), OPT)
     assert answers(rows, 7) == ['no', 'no', 'yes', 'yes'] and 'skid_merge' in rows[0]['note']
+
+
+def test_a_cut_log_is_no_yes_but_a_death_in_it_is_a_no(made):
+    made.write('launch.log', '[ INFO] [1800000050.000, 10.000]: a line\n')
+    assert answers(records.tried(7, health.dead, made.run(), OPT), 7) == ['not shown']
+    made.add('launch.log', '[robot2/skid_merge-104] process has died [pid 1, exit code -11]\n')
+    assert answers(health.dead(made.run(), OPT), 7) == ['no']
 
 
 def test_a_tilt_at_the_drop_is_left_out_only_when_asked(made):
@@ -201,13 +213,66 @@ def test_sent_home_is_a_no(made):
 
 def test_standing_without_records(made):
     made.planner['robot1'] = None
-    assert [x['answer'] for x in records.tried((12, 13), standing.judge, made.run(), OPT)] == ['not shown'] * 2
+    rows = standing.judge(made.run(), OPT)
+    assert answers(rows, 12) == ['not shown', 'yes', 'yes']
+    made.stop('robot1', 400., 460.)                 # 60 s with a region are a no without the planner's log too
+    assert answers(standing.judge(made.run(), OPT), 12) == ['no', 'yes', 'yes']
 
 
 def test_without_the_log_only_line_13_is_open(made):
     made.drop('launch.log')
     rows = standing.judge(made.run(), OPT)
     assert answers(rows, 12) == ['yes'] * 3 and 'not shown' in answers(rows, 13)
+
+
+def early_end(made, r, t=900.):
+    for d in made.gt:
+        if d['t'] > t:
+            del d['gt'][r]
+
+
+@pytest.mark.parametrize('fault', [False, True])
+def test_a_fault_in_the_record_is_a_no_though_the_truth_ends_early(made, fault):
+    """a fall, 3 m off, outside the border and 60 s standing at 300 s; the truth of the robot ends at 900 of 1010 s"""
+    if fault:
+        made.stop('robot2', 300., 360.)
+        for d in made.gt:
+            if d['t'] == 250.:
+                d['gt']['robot2'] = d['gt']['robot2'][:3] + [80., 0., 0.]
+            if d['t'] == 280.:
+                d['gt']['robot2'] = [d['gt']['robot2'][0], -80.] + d['gt']['robot2'][2:]
+    early_end(made, 'robot2')
+    run, want = made.run(), 'no' if fault else 'not shown'
+    border = [[-50, -50], [100, -50], [100, 50], [-50, 50]]
+    for n, rows in ((7, health.falls(run, OPT)), (11, corrected.judge(run, OPT)), (12, standing.judge(run, OPT)), (14, team.inside(run, border, OPT))):
+        assert answers(rows, n) == ['yes', want, 'yes'], (n, rows)
+
+
+def test_a_fault_of_one_robot_is_not_hidden_by_another_without_records(made):
+    made.radio['robot1'].append(dict(event='wait_release', sim_s=150., cause='timeout'))
+    made.cbba['robot1'].insert(0, dict(event='round', stamp_s=100., data=dict(round=1, reason='x')))
+    made.events['robot1'][0]['T'] = [list(x) for x in made.events['robot1'][0]['T']]
+    made.events['robot1'][0]['T'][0][3] += 5.
+    for what in (made.cbba, made.radio, made.events, made.fusion, made.planner):
+        what['robot3'] = None
+    run = made.run()
+    rows = team.judge(run, OPT, ANCHOR) + registrations.judge(run, OPT)
+    assert [line(rows, n) for n in (3, 5, 6)] == ['no', 'no', 'no']
+
+
+def test_a_log_that_ends_early_says_nothing_about_what_is_not_in_it(made):
+    for r in made.cbba:
+        made.cbba[r] = [e for e in made.cbba[r] if e['event'] == 'state' and e['stamp_s'] < 260]
+        made.radio[r] = [e for e in made.radio[r] if e['event'] == 'state']
+    assert answers(team.judge(made.run(), OPT, ANCHOR), 5) == ['not shown']
+
+
+def test_a_radio_log_that_ends_before_the_team_was_whole_is_no_yes(made):
+    made.radio['robot2'] = [dict(event='state', sim_s=20.)]
+    rows = team.judge(made.run(), OPT, ANCHOR)
+    assert line(rows, 6) == 'not shown' and 'robot2_rssi_inlet.jsonl after 20 s' in rows[2]['note']
+    made.radio['robot2'].append(dict(event='wait_release', sim_s=21., cause='timeout'))
+    assert line(team.judge(made.run(), OPT, ANCHOR), 6) == 'no'
 
 
 def test_a_cut_last_line_is_left_out(made):

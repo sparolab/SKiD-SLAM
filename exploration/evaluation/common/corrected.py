@@ -4,7 +4,7 @@ import bisect
 
 import numpy as np
 
-from records import Missing, pose6, row, whole
+from records import TAIL_S, Missing, each_robot, pose6, row, whole
 
 LIMIT_M = 2.0
 
@@ -30,11 +30,13 @@ def errors(run, r):
 
 
 def judge(run, options):
-    rows = []
-    for r in run.robots:
+    def one(r):
         t, raw, fixed = errors(run, r)
         i, j = fixed.argmax(), raw.argmax()
-        answer = 'no' if fixed[i] >= LIMIT_M else 'yes' if whole(run, options) else 'not shown'
-        note = 'odometry alone %.2f m at %.0f s%s' % (raw[j], t[j], '; the run is too short' if answer == 'not shown' else '')
-        rows.append(row(11, answer, '%s: at most %.2f m, at %.0f s' % (run.name[r], fixed[i], t[i]), '%g m' % LIMIT_M, note))
-    return rows
+        note = 'odometry alone %.2f m at %.0f s' % (raw[j], t[j])
+        answer = 'no' if fixed[i] >= LIMIT_M else 'yes'
+        if answer == 'yes' and (not whole(run, options) or t[-1] < run.end - TAIL_S):
+            answer = 'not shown'
+            note += '; the run is too short' if not whole(run, options) else '; its odometry or its ground truth ends at %.0f s' % t[-1]
+        return [row(11, answer, '%s: at most %.2f m, at %.0f s' % (run.name[r], fixed[i], t[i]), '%g m' % LIMIT_M, note)]
+    return each_robot(run, 11, one)

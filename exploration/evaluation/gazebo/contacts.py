@@ -13,7 +13,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 import mesh
-from records import Missing, row, whole
+from records import Missing, each_robot, row, whole, why_not
 
 STEP_S, STEP_M, AROUND_M, INSIDE_M, OUTSIDE_M = .05, .03, 2.2, .02, .03
 # half length, half width (cylinder: radius twice), height band about the model origin. The Scout's origin is 0.23 m above its wheels' ground;
@@ -106,15 +106,17 @@ def judge(run, options):
         T = mesh.triangles(path, run.scene)
     except mesh.Unreadable as e:
         raise Missing('the mesh cannot be read (%s)' % e)
-    rows, limit = [], 'no point more than 2 cm inside'
-    for r in run.robots:
+    limit = 'no point more than 2 cm inside'
+
+    def one(r):
         if run.platform[r] not in BODY:
-            rows.append(row(10, 'not shown', '%s: no body outline for %s' % (run.name[r], run.platform[r]), limit))
-            continue
+            return [row(10, 'not shown', '%s: no body outline for %s' % (run.name[r], run.platform[r]), limit)]
         t, p = run.track(r)
         times, g, at = gaps(t, p, T, BODY[run.platform[r]])
         touch, near = events(times, g, at, g < -INSIDE_M), events(times, g, at, (g >= -INSIDE_M) & (g < OUTSIDE_M))
         least = '%.2f m at %.0f s' % (g.min(), times[g.argmin()]) if g.min() < 9 else 'never within 0.35 m'
-        note = '; '.join(touch[:8] + (['near, not decidable: %d, %s' % (len(near), '; '.join(near[:5]))] if near else []) + BESIDE.get(run.scene, []))
-        rows.append(row(10, 'no' if touch else 'yes' if whole(run, options) else 'not shown', '%s: %d contacts, smallest gap %s' % (run.name[r], len(touch), least), limit, note))
-    return rows
+        answer = 'no' if touch else 'yes' if whole(run, options, r) else 'not shown'
+        note = touch[:8] + (['near, not decidable: %d, %s' % (len(near), '; '.join(near[:5]))] if near else []) + BESIDE.get(run.scene, [])
+        note += [why_not(run, options, r)] if answer == 'not shown' else []
+        return [row(10, answer, '%s: %d contacts, smallest gap %s' % (run.name[r], len(touch), least), limit, '; '.join(note))]
+    return each_robot(run, 10, one)

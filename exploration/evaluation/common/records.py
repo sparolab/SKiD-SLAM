@@ -12,6 +12,7 @@ Python 3.8 with NumPy 1.17 and SciPy 1.3, as in the exploration image."""
 import json
 import math
 import os
+import re
 
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -48,7 +49,10 @@ NAME = {'scout': 'Scout', 'anymal_c': 'ANYmal', 'drone': 'drone', 'husky': 'Husk
 
 
 class Missing(Exception):
-    """A record this answer needs is not there, or holds nothing that can be used."""
+    """A record this answer needs is not there, or holds nothing that can be used. word: 'missing' or 'empty' (there, with 0 bytes)"""
+
+    def __init__(self, what, word='missing'):
+        super().__init__('%s: %s' % (word, what))
 
 
 def row(line, answer, value='', limit='', note=''):
@@ -128,7 +132,7 @@ class Run:
 
     def need(self, name):
         if not self.has(name):
-            raise Missing(name)
+            raise Missing(name, 'empty' if os.path.exists(self.path_to(name)) else 'missing')
         return self.path_to(name)
 
     def jl(self, name, must=False):
@@ -175,37 +179,70 @@ class Run:
         """World pose of each robot's odometry frame: true LiDAR pose x odometry^-1 at the first record that has both. The mount counts:
         without it the ANYmal's frame would be 0.25 m off."""
         if self._W is None:
-            self._W = {}
-            for r in self.robots:
-                d = next((d for d in self.gt if r in d.get('gt', {}) and r in d.get('lio', {})), None)
-                if d is None or r not in self.mount:
-                    raise Missing('odometry beside the ground truth of %s' % r if d is None else 'the LiDAR\'s place on %s' % self.platform[r])
-                S = np.eye(4)
-                S[:3, 3] = self.mount[r]
-                self._W[r] = pose6(d['gt'][r]) @ S @ np.linalg.inv(pose6(d['lio'][r]))
+            self._W = _Worlds(self)
         return self._W
 
 
-def whole(run, options):
-    """Is the run as long as it must be? The records end up to a second beside the stop."""
-    return run.end - run.start >= options.get('length_s', 1000) - 1
+class _Worlds(dict):
+    """worked out when a robot is asked for, so that one without records does not stop the others"""
+
+    def __init__(self, run):
+        super().__init__()
+        self.run = run
+
+    def __missing__(self, r):
+        run = self.run
+        d = next((d for d in run.gt if r in d.get('gt', {}) and r in d.get('lio', {})), None)
+        if d is None or r not in run.mount:
+            raise Missing('odometry beside the ground truth of %s' % r if d is None else 'the LiDAR\'s place on %s' % run.platform.get(r, r))
+        S = np.eye(4)
+        S[:3, 3] = run.mount[r]
+        self[r] = pose6(d['gt'][r]) @ S @ np.linalg.inv(pose6(d['lio'][r]))
+        return self[r]
+
+
+TAIL_S = 10.     # a record that is written all the time goes on to the end of the run, within this
+
+
+def whole(run, options, robot=None):
+    """Is the run as long as it must be? The records end up to a second beside the stop. With a robot: does its ground truth go on to the end too?
+    Ask this only before a yes, or before a no for something that has not happened. A fault that is in the record is a no at any length."""
+    return run.end - run.start >= options.get('length_s', 1000) - 1 and (robot is None or run.track(robot)[0][-1] >= run.end - TAIL_S)
+
+
+def why_not(run, options, robot):
+    """the words for a 'not shown' of whole(run, options, robot)"""
+    return 'the run is too short' if not whole(run, options) else 'its ground truth ends at %.0f s' % run.track(robot)[0][-1]
+
+
+def log_times(run):
+    """[(real, simulated)] from the lines of launch.log that carry both"""
+    return [(float(a), float(b)) for a, b in re.findall(r'\[(\d{10}\.\d+), (\d+\.\d+)\]', run.text('launch.log'))]
+
+
+def auctions(run, r):
+    """one robot's own log: team events [(t, teammates held)], rounds [(t, number, reason, teammates held then)], the time of its last line"""
+    held, teams, rounds, last = 0, [], [], 0.
+    for e in run.jl('coop_cbba_%s.jsonl' % r, must=True):
+        last = max(last, e.get('stamp_s', 0.))
+        if e.get('event') == 'team':
+            held = e['data'].get('mates', 0)
+            teams.append((e['stamp_s'], held))
+        if e.get('event') == 'round':
+            rounds.append((e['stamp_s'], e['data'].get('round'), e['data'].get('reason'), held))
+    return teams, rounds, last
 
 
 def first_team_auction(run):
-    """(the time every robot is in an auction round that it entered holding the whole team, or None;
-    per robot: team events [(t, teammates held)], rounds [(t, number, reason, teammates held then)])"""
-    per, times = {}, []
-    for r in run.robots:
-        held, teams, rounds = 0, [], []
-        for e in run.jl('coop_cbba_%s.jsonl' % r, must=True):
-            if e.get('event') == 'team':
-                held = e['data'].get('mates', 0)
-                teams.append((e['stamp_s'], held))
-            if e.get('event') == 'round':
-                rounds.append((e['stamp_s'], e['data'].get('round'), e['data'].get('reason'), held))
-        per[r] = (teams, rounds)
-        times.append(next((t for t, _, _, h in rounds if h == len(run.robots) - 1), None))
+    """(the time every robot is in an auction round that it entered holding the whole team, or None; per robot: team events, rounds)"""
+    per = {r: auctions(run, r)[:2] for r in run.robots}
+    times = [next((t for t, _, _, h in rounds if h == len(run.robots) - 1), None) for _, rounds in per.values()]
     return (max(times) if None not in times else None), per
+
+
+def auctions_whole(run):
+    """do the auction logs of all robots go on to the end? Only then is an auction that is not in them one that did not take place"""
+    return all(auctions(run, r)[2] >= run.end - TAIL_S for r in run.robots)
 
 
 def distance(a, b):
@@ -217,4 +254,9 @@ def tried(line, function, *args):
     try:
         return list(function(*args))
     except Missing as e:
-        return [row(n, 'not shown', '', '', 'missing: %s' % e) for n in (line if isinstance(line, (tuple, list)) else [line])]
+        return [row(n, 'not shown', '', '', str(e)) for n in (line if isinstance(line, (tuple, list)) else [line])]
+
+
+def each_robot(run, line, function):
+    """the rows of function(r) for every robot; a missing record of one does not hide what the records of the others show"""
+    return [x for r in run.robots for x in tried(line, function, r)]

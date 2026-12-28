@@ -29,8 +29,8 @@ class Made:
         self.write('scene_profile_env.txt', 'SKID_SCENE=%s\nSKID_ROBOT_COUNT=3\nSKID_R1_PLATFORM=scout\nSKID_R2_PLATFORM=anymal_c\nSKID_R3_PLATFORM=drone\nSKID_DRONE_MODE=aerial\n' % scene)
         self.write('runtime_env.txt', 'DISPLAY=:98\n')
         self.write('exit_reason.txt', 'reason=automatic STOP\nlast_sim_time_s=%d\nrun_start_sim_s=7\n' % end)
-        self.write('launch.log', ''.join('[ INFO] [%.3f, %.3f]: a line\n' % (1.8e9 + 5 * t, t) for t in (10., 500., end)))
-        self.write('link_log.csv', 't,src,dst,name,bytes,delivered\n' + ''.join('%d,%s,%s,keyframe,100,1\n' % (t, a, b) for t in (50, 900) for a in ROBOTS for b in ROBOTS if a != b))
+        self.write('launch.log', ''.join('[ INFO] [%.3f, %.3f]: a line\n' % (1.8e9 + 5 * t, t) for t in (10., .5 * end, end)))
+        self.write('link_log.csv', 't,src,dst,name,bytes,delivered\n' + ''.join('%d,%s,%s,keyframe,100,1\n' % (t, a, b) for t in (50, 900) for a in ROBOTS for b in ROBOTS if a != b) + '%d,robot1,robot2,meet_state,39,1\n' % (end - 1))
         self.write('link_state.csv', 't,src,dst,up,rssi_dbm\n' + ''.join('5,%s,%s,1,-50\n' % (a, b) for a in ROBOTS for b in ROBOTS if a != b))
         self.cbba, self.radio, self.events, self.fusion, self.planner = {}, {}, {}, {}, {}
         for r in ROBOTS:
@@ -84,3 +84,9 @@ class Made:
 
 def answers(rows, line):
     return [x['answer'] for x in rows if x['line'] == line]
+
+
+def line(rows, n):
+    """the answer of the whole line, as judge_run.py gives it"""
+    from judge_run import answer_of
+    return answer_of([x for x in rows if x['line'] == n])

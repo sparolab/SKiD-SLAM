@@ -5,7 +5,7 @@ import os
 
 import yaml
 
-from records import row, whole
+from records import each_robot, row, whole, why_not
 
 FENCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'envs', 'hercules', 'ros1', 'config', 'fence_city.yaml')
 
@@ -23,12 +23,18 @@ def inside(p, area):
 
 
 def border(run, options):
-    area, rows = yaml.safe_load(open(options.get('fence') or FENCE))['fence_area'], []
-    for r in run.robots:
+    area = yaml.safe_load(open(options.get('fence') or FENCE))['fence_area']
+
+    def one(r):
         t, p = run.track(r)
         d = [inside(q, area) for q in p]
         first = next((a for a, x in zip(t, d) if x < 0), None)
-        answer = '' if run.platform[r] != 'drone' else 'no' if first is not None else 'yes' if whole(run, options) else 'not shown'
+        answer = '' if run.platform[r] != 'drone' else 'no' if first is not None else 'yes' if whole(run, options, r) else 'not shown'
         i = d.index(min(d))
-        rows.append(row(14, answer, 'nearest %.1f m inside at %.0f s' % (d[i], t[i]) if first is None else 'outside from %.1f s, farthest %.1f m' % (first, -d[i]), 'inside', run.name[r]))
+        value = 'nearest %.1f m inside at %.0f s' % (d[i], t[i]) if first is None else 'outside from %.1f s, farthest %.1f m' % (first, -d[i])
+        return [row(14, answer, value, 'inside', run.name[r] + (': ' + why_not(run, options, r) if answer == 'not shown' else ''))]
+    rows = each_robot(run, 14, one)
+    for r, x in zip(run.robots, rows):
+        if run.platform[r] != 'drone':
+            x['answer'] = ''      # also when its ground truth is missing: only the drone decides
     return rows

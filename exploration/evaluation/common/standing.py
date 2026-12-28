@@ -9,7 +9,7 @@ within the last 6 s, region or not. No second counts twice. Not counted: the wri
 import bisect
 import math
 
-from records import Missing, distance, row, tried, whole
+from records import TAIL_S, Missing, distance, each_robot, row, tried, whole
 
 LIMIT_S = 20
 STAND_M, STAND_S, TURN_DEG, TURNED_DEG, REFUSED_S = .25, 10, 90, 360, 6
@@ -63,7 +63,7 @@ def spans(x):
 
 def standing(run, r):
     """The standing seconds of one robot: region, refused (without a region), neither, waits; no_exemption: the number with turns counted;
-    last: the last second looked at; refusals: times"""
+    gap: what is not in the records, so that few standing seconds are no yes; last: the last second looked at; refusals: times"""
     t, p = run.track(r)
     t, place, yaw = list(t), [tuple(q[:2]) for q in p], list(p[:, 5])
     E = run.jl('coop_cbba_%s.jsonl' % r, must=True)
@@ -77,7 +77,7 @@ def standing(run, r):
     if not radio:
         raise Missing('the state lines in %s_rssi_inlet.jsonl' % r)
     waits = Last([(e['sim_s'], e.get('arrival_mode', 0) == 1 or e.get('wait_phase') in ('group', 'dwell') or e.get('whole_team_phase') == 'holding') for e in radio], 3)
-    refusals = [e['sim_s'] for e in run.jl('%s_gbplanner_waypoints.jsonl' % r, must=True) if e['event'] in REFUSALS]
+    refusals = [e['sim_s'] for e in run.jl('%s_gbplanner_waypoints.jsonl' % r) if e['event'] in REFUSALS]
     refused = Last([(s, 1) for s in refusals], REFUSED_S)
     first, last = math.ceil(t0), int(t[-1])
     S, every = seconds(t, place, first, last, yaw), seconds(t, place, first, last)
@@ -85,26 +85,28 @@ def standing(run, r):
     S -= W
     H = {x for x in S if region(x)}
     F = {x for x in S if refused(x)} - H
-    return dict(region=H, refused=F, neither=S - H - F, waits=W, last=last, refusals=refusals, t0=t0,
+    gap = [] if whole(run, dict(length_s=0), r) else ['ground truth of %s after %.0f s' % (r, t[-1])]
+    gap += ['the planner log of %s' % r] if not run.has('%s_gbplanner_waypoints.jsonl' % r) else []
+    gap += ['the logs of %s after %.0f s' % (r, x) for x in [min(E[-1]['stamp_s'], radio[-1]['sim_s'])] if x < run.end - TAIL_S]
+    return dict(gap='missing: ' + ', '.join(gap) if gap else '', region=H, refused=F, neither=S - H - F, waits=W, last=last, refusals=refusals, t0=t0,
                 no_exemption=sum(1 for x in every if not waits(x) and (region(x) or refused(x))))
 
 
 def judge(run, options):
-    rows, too_short = [], not whole(run, options)
-    for r in run.robots:
+    def one(r):
         s, name = standing(run, r), run.name[r]
         if s is None:
-            rows.append(row(12, 'not shown', '%s: no auction' % name, '%d s' % LIMIT_S))
-            rows.append(row(13, 'by hand', '%s: no auction' % name))
-            continue
+            return [row(12, 'not shown', '%s: no auction' % name, '%d s' % LIMIT_S), row(13, 'by hand', '%s: no auction' % name)]
         both = s['region'] | s['refused']
         n = len(both)
         note = 'with a region %d, refused without one %d (%s)' % (len(s['region']), len(s['refused']), spans(both))
         if n < LIMIT_S <= s['no_exemption']:
             note += '; met only because real turns do not count: %d s with them' % s['no_exemption']
-        rows.append(row(12, 'no' if n >= LIMIT_S else 'not shown' if too_short else 'yes', '%s: %d s' % (name, n), '%d s' % LIMIT_S, note))
-        rows.append(row(13, 'by hand', '%s: %s' % (name, at_the_end(s)), '', 'standing without a region and without a refusal %d s in all (%s); %d refused goals in the run' % (len(s['neither']), spans(s['neither']), len(s['refusals']))))
-    return rows + tried(13, sent_home, run)
+        answer = 'no' if n >= LIMIT_S else 'yes' if whole(run, options) and not s['gap'] else 'not shown'
+        return [row(12, answer, '%s: %d s' % (name, n), '%d s' % LIMIT_S, note + ('; ' + s['gap'] if s['gap'] else '')),
+                row(13, 'by hand', '%s: %s' % (name, at_the_end(s)), '', 'standing without a region and without a refusal %d s in all (%s); %d refused goals in the run' % (
+                    len(s['neither']), spans(s['neither']), len(s['refusals'])))]
+    return each_robot(run, (12, 13), one) + tried(13, sent_home, run)
 
 
 def sent_home(run):

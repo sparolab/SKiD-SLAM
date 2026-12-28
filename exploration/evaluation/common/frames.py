@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from records import first_team_auction, pose6, pose6_rad, row, whole
+from records import TAIL_S, Missing, auctions_whole, each_robot, first_team_auction, pose6, pose6_rad, row, tried, whole
 
 LIMIT = 2.0    # m
 EVERY = 10.0   # s
@@ -34,10 +34,10 @@ def first_auction_frame(run, options):
     """Line 4"""
     t, _ = first_team_auction(run)
     if t is None:
-        return [row(4, 'no' if whole(run, options) else 'not shown', '', '%g m' % LIMIT, 'no auction of the whole team')]
-    rows = []
-    for r in run.robots:
-        frames = _at(_published(run, r), t)
+        return [row(4, 'no' if whole(run, options) and auctions_whole(run) else 'not shown', '', '%g m' % LIMIT, 'no auction of the whole team')]
+
+    def one(r):
+        frames, rows = _at(_published(run, r), t), []
         for q in run.robots:
             if q == r:
                 continue
@@ -45,9 +45,13 @@ def first_auction_frame(run, options):
             if q not in frames:
                 rows.append(row(4, 'no', 'not in its frame', '%g m' % LIMIT, note))
                 continue
-            e = _error(run, r, q, frames[q], t)[0]
-            rows.append(row(4, 'yes' if e < LIMIT else 'no', '%.2f m' % e, '%g m' % LIMIT, note))
-    return rows
+            rows += tried(4, lambda: [_first(_error(run, r, q, frames[q], t)[0], note)])
+        return rows
+    return each_robot(run, 4, one)
+
+
+def _first(e, note):
+    return row(4, 'yes' if e < LIMIT else 'no', '%.2f m' % e, '%g m' % LIMIT, note)
 
 
 def common_frame(run, options):
@@ -55,38 +59,46 @@ def common_frame(run, options):
     start, _ = first_team_auction(run)
     if start is None:
         return [row(9, 'not shown', '', '%g m' % LIMIT, 'no auction of the whole team, so nothing after it')]
-    rows = []
-    for r in run.robots:
+    times = np.arange(start, run.end, EVERY)
+
+    def pair(r, q, published):
+        held = [(t, _at(published, t).get(q)) for t in times]
+        e = [_error(run, r, q, f, t) + (t,) for t, f in held if f is not None]
+        note = '%s in the frame of %s' % (run.name[q], run.name[r])
+        if not e:
+            return [row(9, 'not shown', '', '%g m' % LIMIT, note + ': no frame was published')]
+        worst = max(e)
+        if len(e) < len(times):
+            note += '; no frame yet at %d of %d looks' % (len(times) - len(e), len(times))
+        last = run.track(q, 'lio')[0][-1]
+        if last < run.end - TAIL_S:
+            note += '; the odometry of %s ends at %.0f s' % (run.name[q], last)
+        return [row(9, 'no' if worst[0] >= LIMIT else 'yes' if whole(run, options) and last >= run.end - TAIL_S else 'not shown',
+                    'median %.2f, largest %.2f m at %.0f s (height part %.2f), at the end %.2f' % (np.median([x[0] for x in e]), worst[0], worst[2], worst[1], e[-1][0]),
+                    '%g m' % LIMIT, note)]
+
+    def one(r):
         published = _published(run, r)
-        for q in run.robots:
-            if q == r:
-                continue
-            times = np.arange(start, run.end, EVERY)
-            held = [(t, _at(published, t).get(q)) for t in times]
-            e = [_error(run, r, q, f, t) + (t,) for t, f in held if f is not None]
-            note = '%s in the frame of %s' % (run.name[q], run.name[r])
-            if not e:
-                rows.append(row(9, 'not shown', '', '%g m' % LIMIT, note + ': no frame was published'))
-                continue
-            worst = max(e)
-            if len(e) < len(times):
-                note += '; no frame yet at %d of %d looks' % (len(times) - len(e), len(times))
-            rows.append(row(9, 'no' if worst[0] >= LIMIT else 'yes' if whole(run, options) else 'not shown',
-                            'median %.2f, largest %.2f m at %.0f s (height part %.2f), at the end %.2f' % (np.median([x[0] for x in e]), worst[0], worst[2], worst[1], e[-1][0]),
-                            '%g m' % LIMIT, note))
-    return rows
+        return [x for q in run.robots if q != r for x in tried(9, pair, r, q, published)]
+    return each_robot(run, 9, one)
 
 
 def held(run):
-    """{(r, q): (first, last)}: the first and the last frame of q that r published against the true one: (t, xy m, z m, rotation deg)"""
+    """{(r, q): (first, last)}: the first and the last frame of q that r published against the true one: (t, xy m, z m, rotation deg); () when there
+    is none; the words of what is missing when the records do not tell"""
     out = {}
     for r, q in itertools.permutations(run.robots, 2):
-        have = [(e['replay_time'], e['frames'][q]) for e in _published(run, r) if q in e['frames']]
-        true = np.linalg.inv(run.W[r]) @ run.W[q]
-        both = []
-        for t, f in (have[0], have[-1]) if have else ():
-            T = pose6_rad(f)
-            turn = math.degrees(math.acos(max(-1., min(1., (np.trace(true[:3, :3].T @ T[:3, :3]) - 1) / 2))))
-            both.append((t, float(np.linalg.norm(T[:2, 3] - true[:2, 3])), abs(float(T[2, 3] - true[2, 3])), turn))
-        out[r, q] = tuple(both)
+        try:
+            out[r, q] = tuple(_looks(run, r, q))
+        except Missing as e:
+            out[r, q] = str(e)
     return out
+
+
+def _looks(run, r, q):
+    have = [(e['replay_time'], e['frames'][q]) for e in _published(run, r) if q in e['frames']]
+    true = np.linalg.inv(run.W[r]) @ run.W[q]
+    for t, f in (have[0], have[-1]) if have else ():
+        T = pose6_rad(f)
+        turn = math.degrees(math.acos(max(-1., min(1., (np.trace(true[:3, :3].T @ T[:3, :3]) - 1) / 2))))
+        yield t, float(np.linalg.norm(T[:2, 3] - true[:2, 3])), abs(float(T[2, 3] - true[2, 3])), turn

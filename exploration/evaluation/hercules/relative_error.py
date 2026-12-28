@@ -50,7 +50,7 @@ def relative_error(run, options):
     truth, rows = Truth(run), []
     poses = {r: _poses(run, truth, r) for r in run.robots}
     for r, q in itertools.permutations(run.robots, 2):
-        x, note = errors(run, poses, r, q), '%s seen from %s; a report without a limit' % (run.name[q], run.name[r])
+        x, note = errors(run, poses, r, q), '%s seen from %s; a report without a limit%s' % (run.name[q], run.name[r], '; ' + truth.gap if truth.gap else '')
         if x is None:
             rows.append(row('9, beside', '', 'no frame was published', '', note))
             continue

@@ -62,7 +62,10 @@ def main(argv=None):
         run = Run(a.run)
         end = run.end
     except Missing as e:
-        print('nothing can be judged: %s is missing in %s' % (e, a.run))
+        print('nothing can be judged in %s: %s' % (a.run, e))
+        return 2
+    if len(run.robots) < 2:
+        print('nothing can be judged in %s: the lines are about a team, and this run has %d robot' % (a.run, len(run.robots)))
         return 2
     sys.path.insert(0, os.path.join(HERE, run.simulator))
     import judge

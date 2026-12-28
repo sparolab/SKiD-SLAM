@@ -8,7 +8,7 @@ import re
 import numpy as np
 
 import lag as lagfit
-from records import Missing, row
+from records import Missing, row, tried
 from truth import Truth
 
 LAG, LAG_AND_DELAY, REMAINING = (.47, .93), (.70, 1.00), .08     # s, s, m/s: the drone the switch was made for
@@ -87,7 +87,9 @@ def brakings(rec):
     for a, b in lagfit.windows(rec.t, rec.speed):
         u = np.arange(a, b, lagfit.STEP)
         k = np.searchsorted(t, u, 'right') - 1
-        if k[0] < 0 or b > min(t[-1], truth.t[-1]) or not good[k].all() or (u - t[k]).max() > .1 or any(a <= x <= b for x in rec.stops):
+        n = np.clip(np.searchsorted(truth.t, u), 1, len(truth.t) - 1)
+        known = np.minimum(abs(u - truth.t[n]), abs(u - truth.t[n - 1])).max() < .1      # false in a gap of truth.bin
+        if k[0] < 0 or not known or b > min(t[-1], truth.t[-1]) or not good[k].all() or (u - t[k]).max() > .1 or any(a <= x <= b for x in rec.stops):
             left += 1
             continue
         out.append((command[k], np.stack([np.interp(u, truth.t, v[:, i]) for i in range(3)], -1)))
@@ -115,16 +117,19 @@ def past_goal(rec):
 
 
 def early_braking(rec):
-    told = rec.run.jl('%s_early_braking.jsonl' % rec.r)
     if rec.run.env.get('SKID_AERIAL_EARLY_BRAKING') != 'on':
         return [row(BRAKING, 'not shown', note='SKID_AERIAL_EARLY_BRAKING was off')]
+    told = rec.run.jl('%s_early_braking.jsonl' % rec.r, must=True)
     rows = []
     if not told or told[0].get('event') != 'early_braking_on':
         rows.append(row(BRAKING, 'no', note='the program did not say that early braking is on'))
-    W, left = brakings(rec)
+    try:
+        (W, left), why = brakings(rec), ''
+    except Missing as e:      # the other numbers do not need it
+        W, left, why = [], 0, '; %s' % e
     ok, first = False, len(rows) + 1
     if len(W) < NEEDED:
-        rows.append(row(BRAKING, 'not shown', '%d usable brakings, %d left out' % (len(W), left), '%d' % NEEDED, 'the lag; without it the next numbers are printed, not judged'))
+        rows.append(row(BRAKING, 'not shown', '%d usable brakings, %d left out' % (len(W), left), '%d' % NEEDED, 'the lag; without it the next numbers are printed, not judged' + why))
     else:
         (lag, late, error), a, b, c = lagfit.fit(W)
         within = lambda x, limits: limits[0] - 1e-9 <= round(x, 2) <= limits[1] + 1e-9
@@ -219,4 +224,4 @@ def drone_report(run, options):
     rec = Records(run)
     rate = [len(x) / max(x[-1]['t'] - x[0]['t'], 1e-9) for x in (rec.points, rec.commands)]
     whole = min(rate) > 45 and rec.t[-1] > rec.end - 5
-    return early_braking(rec) + blocked(rec) + [row(RECORDS, 'yes' if whole else 'no', '%.0f set-points and %.0f commands per second, until %.0f of %.0f s' % (*rate, rec.t[-1], rec.end), 'above 45 per second, to the end')]
+    return tried(BRAKING, early_braking, rec) + tried(STUCK, blocked, rec) + [row(RECORDS, 'yes' if whole else 'no', '%.0f set-points and %.0f commands per second, until %.0f of %.0f s' % (*rate, rec.t[-1], rec.end), 'above 45 per second, to the end')]

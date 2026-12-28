@@ -10,6 +10,8 @@ python3 exploration/evaluation/judge_run.py <run folder>
 
 It is for runs that have ended: `exit_reason.txt`, written at the stop, must be there. Without it nothing is judged, and the exit code is 2. A run that ended before 1000 s is judged, but a line about the whole run is then "not shown", unless it has failed already.
 
+`--length` sets the seconds from which a run counts as whole. For a short start leave it at its default: with `--length 100` a run of 100 s counts as whole, and everything that has not happened yet, such as the meeting, becomes a NO.
+
 It finds out the simulator and the scene by itself, changes nothing, and needs no simulator and no ROS. Campus and mine take some minutes, because the scene's mesh is compared with the robots' bodies.
 
 ## What the answers mean
@@ -18,7 +20,7 @@ It finds out the simulator and the scene by itself, changes nothing, and needs n
 |---|---|
 | yes | the line is met |
 | NO | the line failed |
-| not shown | a record or the mesh is missing, or the run is shorter than 1000 s (`--length`). Never counted as yes |
+| not shown | a record or the mesh is missing or empty, a record ends before the run does, or the run is shorter than 1000 s (`--length`). Never counted as yes. A fault that is in the records is a NO all the same |
 | by hand | a person has to look; the facts are printed |
 | not measured | this simulator does not give it |
 | does not apply | the scene has no such line |
@@ -37,6 +39,7 @@ What stands below the 14 lines (lost map parts, the drone) is a report and does 
 
 - Line 3: only registrations that a robot's pose graph was given are counted.
 - Line 5: the first auction must come less than 40 s after the last robot held the whole team, and no robot may enter an auction before that.
+- Line 6 asks only whether a robot left early. When the team was never whole and nobody left, it is a yes that says so; lines 2 and 5 ask whether the team came together.
 - Lines 3, 4, 9 and 11: exactly 2 m is a no; the same for 45 deg (line 7), 0.5 s (line 8) and 20 s (line 12).
 
 ## What it needs
@@ -54,7 +57,7 @@ What stands below the 14 lines (lost map parts, the drone) is a report and does 
 |---|---|---|
 | 4 | the first frame a robot held of each teammate decides. The frame at the first auction is looked at beside it and decides nothing | the frame at the first auction |
 | 7 | tilt counts from 5 s on: the robots are dropped onto the ground | tilt counts from the first sample. Also needed: no lost simulator sample, no reader of the ground truth that is not allowed, and in the city no robot more than 1 m off the floor |
-| 8 | not measured; the real-time factor is printed | the delay behind the simulator. Whether it was caused from outside, a person decides |
+| 8 | not measured; the real-time factor is printed. It is taken from `launch.log`, whose lines carry the real and the simulated time: from the first such line after the start of the run to the last | the delay behind the simulator. Whether it was caused from outside, a person decides |
 | 9 | the first and the last frame a robot held decide. A look every 10 s is printed beside it and decides nothing | looked at every 10 s. The error seen from the robot itself is printed beside it, without a limit |
 | 10 | the scene's mesh against the body's outline, truth at 2 Hz | the map's boxes against the body box, truth at 200 Hz: a gap of 5 mm or less is a contact |
 | 14 | campus only, every robot | city only, the drone |

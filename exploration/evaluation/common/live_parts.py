@@ -10,7 +10,7 @@ import re
 import struct
 from collections import Counter, defaultdict, namedtuple
 
-from records import row
+from records import Missing, row, whole
 
 LINE = 'lost map parts'
 ROS, HEAD, WHERE = 12, 8, 9     # bytes: of the ROS header in link_log.csv, of a number, of the place in a map announcement
@@ -95,23 +95,33 @@ def live_parts(run, options):
         return [row(LINE, 'not shown', note='SKID_COOP_ASK_MISSING was off')]
     rows = []
 
-    def check(ok, value, limit, note):
-        rows.append(row(LINE, 'yes' if ok else 'no', value, limit, note))
-    known = {r: announcements(run.need('coop_known_%s.bin' % r)) for r in run.robots}
-    view = {r: run.jl('coop_view_%s.jsonl' % r, must=True) for r in run.robots}
+    def check(ok, value, limit, note, came_up=True):      # came_up: was there anything yet that this row could have failed at?
+        rows.append(row(LINE, 'no' if not ok else 'yes' if came_up or whole(run, options) else 'not shown', value, limit, note))
+    known, view = {}, {}
+    for r in run.robots:      # a missing record of one robot does not hide what the others' show
+        try:
+            known[r], view[r] = announcements(run.need('coop_known_%s.bin' % r)), run.jl('coop_view_%s.jsonl' % r, must=True)
+        except Missing as e:
+            known.pop(r, None)
+            rows.append(row(LINE, 'not shown', '', '', '%s: %s' % (run.name[r], e)))
+    robots = list(known)
+    if len(robots) < 2:
+        return rows
     log, end = link_log(run)
+    if not log:
+        raise Missing('anything in link_log.csv')
     states = defaultdict(list)
     for s in csv.DictReader(open(run.need('link_state.csv'))):
         states[s['src'], s['dst']].append((float(s['t']), s['up'] == '1'))
-    pairs = list(itertools.permutations(run.robots, 2))      # (sender, receiver)
+    pairs = list(itertools.permutations(robots, 2))      # (sender, receiver)
     name = lambda a, b: '%s to %s' % (run.name[a], run.name[b])
 
     # 1. the function was on, and its programs lived to the end
     check(all(log.get((a, b, 'coop_parts')) for a, b in pairs), '', '', 'every robot sent numbered parts to every other')
     check(not any(k[2] in ('coop_known', 'coop_terrain') for k in log), '', '', 'no map or terrain went without numbers')
-    last = {r: [e for e in view[r] if e['event'] == 'parts'][-1:] for r in run.robots}
-    check(all(last[r] and last[r][0]['stamp_s'] >= end - 10 for r in run.robots), ', '.join('%s %s' % (run.name[r], '%.0f s' % last[r][0]['stamp_s'] if last[r] else 'never') for r in run.robots), 'within 10 s of the end', 'coop_view wrote its last state')
-    check(not any(e['event'] == 'no_parts_from' for r in run.robots for e in view[r]), '', '', 'no robot missed the numbers of one it heard')
+    last = {r: [e for e in view[r] if e['event'] == 'parts'][-1:] for r in robots}
+    check(all(last[r] and last[r][0]['stamp_s'] >= end - 10 for r in robots), ', '.join('%s %s' % (run.name[r], '%.0f s' % last[r][0]['stamp_s'] if last[r] else 'never') for r in robots), 'within 10 s of the end', 'coop_view wrote its last state')
+    check(not any(e['event'] == 'no_parts_from' for r in robots for e in view[r]), '', '', 'no robot missed the numbers of one it heard')
 
     # 2. what was lost, and what came back
     total = Counter()
@@ -149,7 +159,7 @@ def live_parts(run, options):
             else:
                 seen.append('%.0f s: NOT closed in %d s' % (t0, need))
                 slow.append(t0)
-        check(not slow, '; '.join(seen) or 'no gap at the start of a contact', '%d s and 1 s a piece' % GRACE_S, name(a, b) + ': gaps closed in every contact long enough')
+        check(not slow, '; '.join(seen) or 'no gap at the start of a contact', '%d s and 1 s a piece' % GRACE_S, name(a, b) + ': gaps closed in every contact long enough', bool(seen))
 
         def could(part):      # was there a contact after the loss, long enough from then on for all that was missing at that moment?
             for t0, t1 in ups:
@@ -163,22 +173,22 @@ def live_parts(run, options):
         check(bad <= .001 * announced and bad_terrain <= .001 * max(1, sum(p.size for p in lost_terrain)),
               '%d cells, %d bytes of terrain' % (bad, bad_terrain), '%d cells' % (.001 * announced),
               '%s: missing at the end though it could have come. Announced %d cells, lost %d, came back %d, still missing %d; terrain parts lost %d, still missing %d; pieces %d' % (
-                  name(a, b), announced, cells, back, cells - back, len(lost_terrain), len(left_terrain), len(came)))
+                  name(a, b), announced, cells, back, cells - back, len(lost_terrain), len(left_terrain), len(came)), any(could(p) for p in lost + lost_terrain))
         total.update(announced=announced, lost=cells, back=back, bytes=sum(p.size for p in maps + terrain), lost_bytes=sum(p.size for p in lost + lost_terrain),
                      pieces=sum(m[1] for m in log.get((a, b, 'coop_piece'), [])), asked=sum(m[1] for m in log.get((a, b, 'coop_ask'), [])),
                      status=sum(m[1] for m in log[a, b, 'coop_parts'] if m[1] <= STATUS),
                      numbers=sum(p.size - WHERE - CELL * p.cells for p in maps) + (HEAD + 8) * len(terrain))
 
     # 3. bytes and pace
-    check(total['pieces'] <= 1.10 * total['lost_bytes'], '%.3f MB for %.3f MB lost' % (total['pieces'] / 1e6, total['lost_bytes'] / 1e6), '1.10 x', 'sent again')
+    check(total['pieces'] <= 1.10 * total['lost_bytes'], '%.3f MB for %.3f MB lost' % (total['pieces'] / 1e6, total['lost_bytes'] / 1e6), '1.10 x', 'sent again', total['pieces'] > 0)
     extra = total['numbers'] + total['status'] + total['asked']
     check(extra <= .02 * total['bytes'], '%.2f %% of %.2f MB map and terrain' % (100 * extra / max(1, total['bytes']), total['bytes'] / 1e6), '2 %', 'numbers, status and requests')
     pace = lambda topic, least: max(most([t for t, size, _ in log.get((a, b, topic), []) if size > least], 10.) for a, b in pairs)
-    check(pace('coop_ask', 12) <= 11, '%d' % pace('coop_ask', 12), '11', 'requests of one robot to another in any 10 s')
-    check(pace('coop_piece', -math.inf) <= 21, '%d' % pace('coop_piece', -math.inf), '21', 'pieces to one robot in any 10 s')
+    check(pace('coop_ask', 12) <= 11, '%d' % pace('coop_ask', 12), '11', 'requests of one robot to another in any 10 s', pace('coop_ask', 12) > 0)
+    check(pace('coop_piece', -math.inf) <= 21, '%d' % pace('coop_piece', -math.inf), '21', 'pieces to one robot in any 10 s', pace('coop_piece', -math.inf) > 0)
 
     # 4. and 5. the planning of an auction, and the memory
-    plans = [(e['data'].get('plan_ms') or 0, e['stamp_s'], run.name[r]) for r in run.robots for e in run.jl('coop_cbba_%s.jsonl' % r) if e['event'] == 'round']
+    plans = [(e['data'].get('plan_ms') or 0, e['stamp_s'], run.name[r]) for r in robots for e in run.jl('coop_cbba_%s.jsonl' % r) if e['event'] == 'round']
     rows.append(row(LINE, 'not shown' if not plans else 'yes' if max(plans)[0] <= 5000 else 'no', '%.2f s at %.0f s, %s' % (max(plans)[0] / 1e3, *max(plans)[1:]) if plans else 'no auction', '5 s', 'the longest planning of an auction round'))
     memory = defaultdict(list)
     if run.has('process_memory.csv'):
@@ -186,7 +196,7 @@ def live_parts(run, options):
             if len(m) > 5 and m[2].endswith('/coop_view'):
                 memory[m[2]].append(float(m[4]))
     grown = max([max(v) - v[0] for v in memory.values()], default=0)
-    measured = len(memory) >= len(run.robots) and grown <= 32
-    rows.append(row(LINE, 'yes' if measured else 'not shown', '%.1f MB, measured for %d of %d robots' % (grown, len(memory), len(run.robots)), '32 MB', 'memory kept for lost parts: the growth of coop_view, which holds more than these'))
+    measured = len(memory) >= len(robots) and grown <= 32
+    rows.append(row(LINE, 'yes' if measured else 'not shown', '%.1f MB, measured for %d of %d robots' % (grown, len(memory), len(robots)), '32 MB', 'memory kept for lost parts: the growth of coop_view, which holds more than these'))
     rows.append(row(LINE, 'yes' if total['back'] else 'not shown', '%d of %d lost cells came back, %d announced' % (total['back'], total['lost'], total['announced']), '', 'shown in this run'))
     return rows

@@ -23,9 +23,9 @@ class Truth:
             raise Missing('truth.bin')
         self.ns = self.rows[:, 0].astype('i8')
         self.t = self.rows[:, 0] * 1e-9
-        # a file that was cut, at either end or in the middle, must not pass for the whole run
-        if self.t[0] > run.gt[0]['t'] + 1 or self.t[-1] < run.end - 1 or np.diff(self.t).max(initial=0) > 1:
-            raise Missing('a part of truth.bin (it holds %.0f to %.0f s)' % (self.t[0], self.t[-1]))
+        # a file that was cut, at either end or in the middle, must not pass for the whole run; what it holds still counts. '' = nothing is missing
+        cut = self.t[0] > run.gt[0]['t'] + 1 or self.t[-1] < run.end - 1 or np.diff(self.t).max(initial=0) > 1
+        self.gap = 'truth.bin has gaps, it holds %.0f to %.0f s' % (self.t[0], self.t[-1]) if cut else ''
 
     def pose(self, r):
         k = 1 + 13 * (int(r[5:]) - 1)

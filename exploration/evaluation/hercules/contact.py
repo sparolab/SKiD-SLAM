@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from records import row, whole
+from records import Missing, row, whole
 from truth import BODY, Truth, matrices
 
 CONTACT = .005    # m
@@ -40,6 +40,8 @@ def gaps(pose, size, box):
 
 def contact(run, options):
     boxes, truth, rows = solid(json.load(open(options.get('map') or run.need('map.json')))['boxes']), Truth(run), []
+    if not boxes:
+        raise Missing('anything to touch in the map')
     for r in run.robots:
         least, touches = None, []
         for box in boxes:
@@ -51,6 +53,7 @@ def contact(run, options):
             t = truth.t[near[gap <= CONTACT]]
             if len(t):   # a pause of more than 5 s begins a new contact
                 touches += ['%s at %.1f s' % (box['name'], part[0]) for part in np.split(t, np.flatnonzero(np.diff(t) > 5) + 1)]
+        note = ': ' + ', '.join(touches) if touches else '; measured only while a box is within %g m of its centre' % NEAR + ('; ' + truth.gap if truth.gap else '')
         value = '%d contacts, ' % len(touches) + ('never this near' if least is None else 'smallest gap %.4f m to %s at %.0f s' % least)
-        rows.append(row(10, 'no' if touches else 'yes' if whole(run, options) else 'not shown', value, 'more than 5 mm', run.name[r] + (': ' + ', '.join(touches) if touches else '; measured only while a box is within %g m of its centre' % NEAR)))
+        rows.append(row(10, 'no' if touches else 'yes' if whole(run, options) and not truth.gap else 'not shown', value, 'more than 5 mm', run.name[r] + note))
     return rows
