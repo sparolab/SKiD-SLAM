@@ -5,7 +5,7 @@
 # run_scene.sh warns about every SKID_* variable in a run's environment that is not in the list ("unknown option
 # X, ignored"), so a switch that was removed or misspelt cannot change a run without a word.
 # A name is known when it is written out anywhere in the code, configuration, launch files, patches or tests
-# below (not in the *.md documentation). Added to those:
+# below (not in the *.md documentation, and not in test_run_scene_removed_names.sh, which names what is gone). Added to those:
 #   - per robot names: one written out for one robot (SKID_R2_NAV) holds for robots 1-4, and so does one the code
 #     builds from the robot's number (SKID_R%s_LASERS, SKID_R${i}_LIDAR, SKID_R<n>_MAX_SPEED);
 #   - EXTRA: switches of branches that are not merged yet, so a profile written for them gives no warning here.
@@ -18,12 +18,15 @@ generate() {
   {
     # a whole name: not the stem of a built one (SKID_R<n>_, SKID_R${i}_, 'SKID_' + ...)
     grep -rIhoP 'SKID_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
-      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
+      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
       exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools \
       exploration/docker core ros1 docker
+    # ROS 2 and the evaluation: without their tests and CMakeLists.txt, whose SKID_* names are build variables, not options
+    grep -rIhoP 'SKID_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' --exclude='*.md' --exclude=CMakeLists.txt --exclude-dir=test --exclude-dir=__pycache__ \
+      exploration/ros2 exploration/evaluation
     # built per robot: SKID_R%s_X, SKID_R%d_X, SKID_R${i}_X, SKID_R<n>_X  ->  SKID_R1_X (expanded below)
     grep -rIhoP 'SKID_R(?:%[sd]|\$\{?[a-z]+\}?|<[a-z]>)_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
-      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
+      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
       exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools core ros1 |
       sed -E 's/^SKID_R[^_]+_/SKID_R1_/'
     printf '%s\n' $EXTRA
