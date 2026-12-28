@@ -1,0 +1,61 @@
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 008df1c..9ebb331 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -739,6 +739,9 @@ class Rrg {
+ 
+   // route_recheck (route_recheck.h): blocked edges of a route without progress are taken out of the global graph.
+   bool route_recheck_ = false;
++  // PlanningParams/edge_ends_on_map (default false): the two ends of a ground edge are judged at the height of the map,
++  // like the points between them (getProjectedEdgeStatusEleMap).
++  bool edge_ends_on_map_ = false;
+   route_recheck::ClosedEdges route_closed_;
+   route_recheck::NoRoute route_none_;
+   ros::Publisher no_route_pub_;         // gbplanner/no_route: true = no way to the coop target, false = taken back
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 2831a60..5f51428 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -842,6 +842,22 @@ ProjectedEdgeStatus Rrg::getProjectedEdgeStatusEleMap(
+       return ProjectedEdgeStatus::kHanging;
+     }
+   }
++  // edge_ends_on_map: the ends come with the height their vertices were stored with. The vertices of the robot's own track
++  // have the height of its sensor, those of a path the ground of that moment. The first point projected above is the
++  // start once more (no way between them), so any difference counted as a slope of 90 deg. A recorded walk of the ANYmal in
++  // the mine, replayed: of 552 edges between its own track and the ways beside it 5 were admitted, with this 315; the way
++  // to a goal 1 m off had been 111 m long. The limit stays; an end the map does not show keeps its height.
++  if (edge_ends_on_map_ && points_to_project.size() > 2) {
++    prev_z = points_to_project[1](2);
++    points_to_check[0](2) = prev_z;
++    Eigen::Vector3d end_on_map = end;
++    VoxelStatus vs;
++    projectSampleEleMap(end_on_map, vs);
++    if (vs == VoxelStatus::kOccupied) {
++      points_to_project.back() = end_on_map;
++      end_pt = end_on_map;
++    }
++  }
+   for(int i=1; i<points_to_project.size(); ++i)
+   {
+     // grid_map::Position pos(points_to_project[i](0), points_to_project[i](1));
+@@ -862,7 +878,9 @@ ProjectedEdgeStatus Rrg::getProjectedEdgeStatusEleMap(
+     //   z = points_to_project[i](2);
+     // }
+ 
+-    double theta = std::atan2(std::abs(z - prev_z), (points_to_project[i].head(2) - points_to_project[i-1].head(2)).norm());
++    double step_xy = (points_to_project[i].head(2) - points_to_project[i-1].head(2)).norm();
++    if (edge_ends_on_map_) step_xy = std::max(step_xy, proj_res);   // the last step is shorter than the others, down to 0
++    double theta = std::atan2(std::abs(z - prev_z), step_xy);
+     if (std::abs(theta) > max_inclination) {
+       admissible = false;
+       return ProjectedEdgeStatus::kSteep;
+@@ -4485,6 +4503,8 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   if (!ros::param::get(rssi_ns + "/route_recheck", route_recheck_)) route_recheck_ = false;
++  if (!ros::param::get(rssi_ns + "/edge_ends_on_map", edge_ends_on_map_)) edge_ends_on_map_ = false;
++  if (edge_ends_on_map_) ROS_INFO("[Rrg] edge ends on map: both ends of a ground edge are judged at the height of the map");
+   if (route_recheck_ && no_route_pub_.getTopic().empty()) {
+     no_route_pub_ = nh_.advertise<std_msgs::msg::Bool>("gbplanner/no_route", 5);
+     ROS_INFO("[Rrg] route recheck: blocked edges of a route without progress are taken out until the map shows them free");
