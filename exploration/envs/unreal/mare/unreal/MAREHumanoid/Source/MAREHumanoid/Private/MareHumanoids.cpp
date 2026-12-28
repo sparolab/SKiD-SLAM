@@ -1,4 +1,5 @@
 #include "MareHumanoids.h"
+#include "stand_mode.h"          // sharp/humanoid/stand_mode, copied beside this file by scripts/setup_h1.sh
 
 #include "Common/TcpSocketBuilder.h"
 #include "EngineUtils.h"
@@ -178,7 +179,7 @@ struct FMareHumanoid
 {
 	FString Name;
 	int32 Pelvis = -1, Torso = -1, RootQ = -1, RootV = -1, HGeom = -1, HField = -1, Gyro = -1, Acc = -1;
-	int32 Q[NJ], V[NJ], Act[NJ];
+	int32 Q[NJ], V[NJ], Act[NJ], Feet[2] = {-1, -1};
 
 	double Action[NJ] = {}, Target[NJ] = {};
 	float CmdV = 0.f, CmdW = 0.f;
@@ -186,6 +187,10 @@ struct FMareHumanoid
 	bool bFallen = false;
 	double V0 = 0.0, W0 = 0.0;               // the ramped command
 	double SpeedOffset = SpeedBias;          // added to the policy's forward command, m/s
+	H1Stand* Stand = nullptr;                // the stand mode; null: the policy stands
+	int32 Mode = 0;                          // of the last control step: 1 stand mode, 0 policy, 2 policy after the stand mode
+	float Obs[NObs] = {};                    // of the last control step
+	double RawV = 0.0, RawW = 0.0, Loads[2] = {};
 	double Heading = 0.0;                    // commanded pelvis heading, rad: the integral of the yaw-rate command
 
 	TArray<FImuSample> Imu;
@@ -198,6 +203,29 @@ struct FMareHumanoid
 	bool bConnected = false;
 	double DialTime = -10.0;
 	TArray<uint8> Unsent, Inbox;
+
+	~FMareHumanoid()
+	{
+		if (Stand)
+			h1_stand_delete(Stand);
+	}
+
+	/** Normal force (N) between a body and the robot's terrain, from the contacts of the last step. */
+	double Load(const mjModel* M, const mjData* D, int32 Body) const
+	{
+		double Sum = 0.0;
+		for (int32 I = 0; I < D->ncon; ++I)
+		{
+			const int32 G0 = D->contact[I].geom[0], G1 = D->contact[I].geom[1];
+			if ((G0 == HGeom && G1 >= 0 && M->geom_bodyid[G1] == Body) || (G1 == HGeom && G0 >= 0 && M->geom_bodyid[G0] == Body))
+			{
+				mjtNum F[6];
+				mj_contactForce(M, D, I, F);
+				Sum += F[0];
+			}
+		}
+		return Sum;
+	}
 
 	/** Terrain height (m) under a point of MuJoCo's world, from the robot's heightfield. */
 	double GroundZ(const mjModel* M, double X, double Y) const
@@ -215,14 +243,43 @@ struct FMareHumanoid
 		return P[2] + Sz * (H0 * (1 - Fi) + H1 * Fi);
 	}
 
-	/** The observation of Isaac-Velocity-Rough-H1-v0 -> joint targets. Needs the kinematics of D's current qpos. */
+	/** Command -> joint targets: the stand mode on a zero command, else the walking policy. Needs the kinematics of D's current qpos. */
 	void Control(const mjModel* M, const mjData* D, FMareWalkPolicy& Policy, double Vx, double Wz)
 	{
 		const double Dt = PolicySteps * M->opt.timestep;
+		RawV = Vx;
+		RawW = Wz;
+		for (int32 F = 0; F < 2; ++F)
+			Loads[F] = Load(M, D, Feet[F]);
+		Mode = 0;
+		if (Stand)                           // on the raw command, before ramps and corrections
+		{
+			double Angles[NJ], Speeds[NJ], Hold[NJ];
+			for (int32 J = 0; J < NJ; ++J)
+			{
+				Angles[J] = D->qpos[Q[J]];
+				Speeds[J] = D->qvel[V[J]];
+			}
+			Mode = h1_stand_step(Stand, Dt, Vx, Wz, D->qpos + RootQ + 3, D->qvel + RootV + 3, Angles, Speeds, Loads, Hold);
+			if (Mode == 1)
+			{
+				Observe(M, D, 0.0, 0.0);
+				h1_stand_action(Hold, DefaultPos, Action);
+				for (int32 J = 0; J < NJ; ++J)
+					Target[J] = Hold[J];
+				return;
+			}
+			if (Mode == 2)                   // the policy's command handling starts anew
+			{
+				mjtNum Rot[9];
+				mju_quat2Mat(Rot, D->qpos + RootQ + 3);
+				Heading = FMath::Atan2(Rot[3], Rot[0]);
+				V0 = W0 = 0.0;
+				SpeedOffset = SpeedBias;
+			}
+		}
 		Vx = V0 += FMath::Clamp(Vx - V0, -RampV * Dt, RampV * Dt);
 		Wz = W0 += FMath::Clamp(Wz - W0, -RampW * Dt, RampW * Dt);
-		float Obs[NObs];
-		int32 K = 0;
 		mjtNum R[9], Vb[3];
 		mju_quat2Mat(R, D->qpos + RootQ + 3);
 		mju_mulMatTVec3(Vb, R, D->qvel + RootV);
@@ -234,6 +291,19 @@ struct FMareHumanoid
 		// It also walks about 0.1 m/s slower than told, backwards at zero: integrate the speed error.
 		SpeedOffset = FMath::Clamp(SpeedOffset + SpeedGain * (Vx - Vb[0]) * Dt, -0.2, 0.3);
 		Vx = FMath::Clamp(Vx + SpeedOffset, -0.3, 1.0);
+		Observe(M, D, Vx, Wz);
+		Policy.Run(Obs, Action);
+		for (int32 J = 0; J < NJ; ++J)
+			Target[J] = DefaultPos[J] + ActionScale * Action[J];
+	}
+
+	/** Obs: the observation of Isaac-Velocity-Rough-H1-v0 with the command Vx, Wz. */
+	void Observe(const mjModel* M, const mjData* D, double Vx, double Wz)
+	{
+		int32 K = 0;
+		mjtNum R[9], Vb[3];
+		mju_quat2Mat(R, D->qpos + RootQ + 3);
+		mju_mulMatTVec3(Vb, R, D->qvel + RootV);
 		for (int32 I = 0; I < 3; ++I)
 			Obs[K++] = Vb[I];
 		for (int32 I = 0; I < 3; ++I)
@@ -260,9 +330,23 @@ struct FMareHumanoid
 				Obs[K++] = FMath::Clamp(Tp[2] - Z - 0.5, -1.0, 1.0);
 			}
 		check(K == NObs);
-		Policy.Run(Obs, Action);
+	}
+
+	/** One control step for ControlFile. */
+	void WriteControl(FArchive& To) const
+	{
+		double Seconds = 0.0;
+		int32 Out = 0;
+		if (Stand)
+			h1_stand_info(Stand, &Seconds, &Out);
+		TArray<float, TInlineAllocator<320>> Row = {float(Mode), float(RawV), float(RawW), Obs[9], Obs[11], float(SpeedOffset), float(Loads[0]), float(Loads[1]), float(Out)};
+		Row.Append(Obs, NObs);
 		for (int32 J = 0; J < NJ; ++J)
-			Target[J] = DefaultPos[J] + ActionScale * Action[J];
+			Row.Add(Action[J]);
+		for (int32 J = 0; J < NJ; ++J)
+			Row.Add(Target[J]);
+		Row.Add(bFallen ? 1.f : 0.f);
+		To.Serialize(Row.GetData(), Row.Num() * sizeof(float));
 	}
 
 	void Disconnect()
@@ -415,6 +499,7 @@ void AMareHumanoids::EndPlay(const EEndPlayReason::Type Reason)
 	for (const TSharedPtr<FMareHumanoid>& B : Bots)
 		B->Disconnect();
 	Record.Reset();
+	ControlRecord.Reset();
 	Super::EndPlay(Reason);
 }
 
@@ -447,6 +532,7 @@ bool AMareHumanoids::Bind()
 	mjData* D = E->GetData();
 	M->opt.timestep = 0.002;
 	M->opt.integrator = mjINT_EULER;      // URLab's default, implicitfast, made the walking policy fall more often (7 of 80 against 1 of 80)
+	M->opt.noslip_iterations = NoslipIterations;
 	auto Fail = [this](const FString& Why)
 	{
 		UE_LOG(LogMareHumanoid, Error, TEXT("%s"), *Why);
@@ -467,11 +553,13 @@ bool AMareHumanoids::Bind()
 		            Acc = Id(mjOBJ_SENSOR, TEXT("imu_accel"));
 		B->Pelvis = Id(mjOBJ_BODY, TEXT("pelvis"));
 		B->Torso = Id(mjOBJ_BODY, TEXT("torso_link"));
+		B->Feet[0] = Id(mjOBJ_BODY, TEXT("left_ankle_link"));
+		B->Feet[1] = Id(mjOBJ_BODY, TEXT("right_ankle_link"));
 		B->HField = mj_name2id(M, mjOBJ_HFIELD, TCHAR_TO_UTF8(*Terrains[R]->HFieldName));
 		for (int32 G = 0; G < M->ngeom; ++G)
 			if (M->geom_type[G] == mjGEOM_HFIELD && M->geom_dataid[G] == B->HField)
 				B->HGeom = G;
-		if (Root < 0 || Gyro < 0 || Acc < 0 || B->Pelvis < 0 || B->Torso < 0 || B->HField < 0 || B->HGeom < 0)
+		if (Root < 0 || Gyro < 0 || Acc < 0 || B->Pelvis < 0 || B->Torso < 0 || B->Feet[0] < 0 || B->Feet[1] < 0 || B->HField < 0 || B->HGeom < 0)
 			return Fail(FString::Printf(TEXT("%s: model incomplete (joint %d, sensors %d %d, bodies %d %d, terrain %d %d)"),
 				*B->Name, Root, Gyro, Acc, B->Pelvis, B->Torso, B->HField, B->HGeom));
 		B->RootQ = M->jnt_qposadr[Root];
@@ -488,6 +576,8 @@ bool AMareHumanoids::Bind()
 			B->Act[J] = Act;
 			B->Target[J] = DefaultPos[J];
 		}
+		if (bStandMode)
+			B->Stand = h1_stand_new(-M->opt.gravity[2]);
 		Bots.Add(B);
 	}
 	// Collision bits: terrain i touches robot i only (the patches overlap where robots are near each other).
@@ -528,8 +618,18 @@ bool AMareHumanoids::Bind()
 	StateNs = FCString::Atoi64(*UGncSimTimeLibrary::GetSimTimeNsString(this));
 	if (!RecordFile.IsEmpty())
 		Record.Reset(IFileManager::Get().CreateFileWriter(*RecordFile));
+	if (!ControlFile.IsEmpty())
+	{
+		ControlRecord.Reset(IFileManager::Get().CreateFileWriter(*ControlFile));
+		if (ControlRecord)
+		{
+			const FTCHARToUTF8 Head(*FString::Printf(TEXT("H1CT 1 robots %d float32 per robot %d\n"), Bots.Num(), 10 + NObs + 2 * NJ));
+			ControlRecord->Serialize(const_cast<char*>(reinterpret_cast<const char*>(Head.Get())), Head.Length());
+		}
+	}
 	bBound = true;
-	UE_LOG(LogMareHumanoid, Log, TEXT("%d humanoid(s), %d ns per step, gravity %.2f m/s^2"), Bots.Num(), int32(StepNs), M->opt.gravity[2]);
+	UE_LOG(LogMareHumanoid, Log, TEXT("%d humanoid(s), %d ns per step, gravity %.2f m/s^2, stand mode %s, noslip iterations %d"), Bots.Num(), int32(StepNs), M->opt.gravity[2], bStandMode ? TEXT("on") : TEXT("off"),
+		M->opt.noslip_iterations);
 	return true;
 }
 
@@ -582,13 +682,25 @@ void AMareHumanoids::Step(int64 NowNs)
 	{
 		const bool bControl = Tick50 % PolicySteps == 0;
 		if (bControl)
+		{
 			mj_kinematics(M, D);           // mj_step leaves the poses one step behind qpos
+			if (ControlRecord)
+			{
+				double T = StateNs * 1e-9;
+				*ControlRecord << T;
+			}
+		}
 		for (const TSharedPtr<FMareHumanoid>& B : Bots)
 		{
 			if (bControl)
 			{
 				const bool bLive = B->bConnected && (NowNs - B->CmdNs) * 1e-9 < CommandTimeout;
+				const bool bStood = B->Mode == 1;
 				B->Control(M, D, *Policy, bLive ? B->CmdV : 0.0, bLive ? B->CmdW : 0.0);
+				if (bStood != (B->Mode == 1))
+					UE_LOG(LogMareHumanoid, Log, TEXT("%s: stand mode %s at %.2f s, command %.2f %.2f"), *B->Name, bStood ? TEXT("off") : TEXT("on"), StateNs * 1e-9, B->RawV, B->RawW);
+				if (ControlRecord)
+					B->WriteControl(*ControlRecord);
 			}
 			for (int32 J = 0; J < NJ; ++J)
 				D->ctrl[B->Act[J]] = B->Target[J];   // URLab's idle loop overwrites ctrl between frames
@@ -623,6 +735,8 @@ void AMareHumanoids::Step(int64 NowNs)
 	mj_comPos(M, D);
 	mj_comVel(M, D);
 	E->PushRenderState();
+	if (ControlRecord && Frames % 300 == 0)
+		ControlRecord->Flush();
 	if (Record)
 	{
 		double T = StateNs * 1e-9;
@@ -633,9 +747,10 @@ void AMareHumanoids::Step(int64 NowNs)
 			for (int32 J = 0; J < NJ; ++J)
 				Record->Serialize(D->qpos + B->Q[J], sizeof(mjtNum));
 		}
-		if (++Frames % 300 == 0)
+		if (Frames % 300 == 0)
 			Record->Flush();
 	}
+	++Frames;
 
 	for (const TSharedPtr<FMareHumanoid>& B : Bots)
 	{

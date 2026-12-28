@@ -27,6 +27,7 @@ docker exec "$JAZZY_CT" bash -c 'set -e; W=/ws/exploration/envs/unreal/mare/thir
 
 rm -rf "$MARE/Plugins/MAREHumanoid/Source"; mkdir -p "$MARE/Plugins/MAREHumanoid"
 cp -rp "$ENV_DIR"/unreal/MAREHumanoid/* "$MARE/Plugins/MAREHumanoid/"
+cp -p "$HUMANOID"/stand_mode/{stand_mode.cpp,stand_mode.h,h1_model.inc} "$MARE/Plugins/MAREHumanoid/Source/MAREHumanoid/Private/"   # shared with MarsLab
 [ ! -d "$MARE/.git" ] || grep -qx /Plugins/MAREHumanoid/ "$MARE/.git/info/exclude" || printf '/Plugins/MAREHumanoid/\n/Content/MuJoCoImports/\n' >> "$MARE/.git/info/exclude"
 docker compose -f "$MARE/docker/linux/compose.yaml" run --rm -T unreal bash -lc "\$UE_ROOT/Engine/Build/BatchFiles/Linux/Build.sh Linux Development \
   -Project=/work/MARE-Lunar-Simulator/Moon_Simulator.uproject -TargetType=Editor -EnablePlugin=UnrealRoboticsLab+MAREMuJoCoBridge ${JOBS:+-MaxParallelActions=$JOBS}"

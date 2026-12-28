@@ -55,6 +55,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
 	FString RecordFile;
 
+	/** Stand on a zero command with sharp/humanoid/stand_mode instead of the walking policy. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
+	bool bStandMode = false;
+
+	/** MuJoCo's noslip_iterations. 0: its soft friction lets a standing robot creep downhill, about 1 cm/s on 10 deg. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
+	int32 NoslipIterations = 0;
+
+	/** If set: every control step (50 Hz). A line of text with the layout, then per step float64 time and per robot 304 float32:
+	 *  mode (1 stand mode, 0 policy, 2 policy after the stand mode), raw command v, w, the policy's command v, w after ramp and corrections
+	 *  (0, 0 in the stand mode), speed correction, load of the left and right foot [N], ways out so far, the 256 observations, 19 actions, 19 joint
+	 *  targets, fallen. In the stand mode the observations are what the policy would have seen, with a zero command. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
+	FString ControlFile;
+
 	/** Commands older than this (simulation seconds) count as zero. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Humanoid")
 	float CommandTimeout = 0.5f;
@@ -102,6 +117,7 @@ private:
 	TArray<TSharedPtr<FMareHumanoid>> Bots;
 	TSharedPtr<FMareWalkPolicy> Policy;
 	TUniquePtr<FArchive> Record;
+	TUniquePtr<FArchive> ControlRecord;
 	TWeakObjectPtr<AAMjManager> Manager;
 	int64 StateNs = 0;          // simulation time of the MuJoCo state
 	int64 StepNs = 2000000;

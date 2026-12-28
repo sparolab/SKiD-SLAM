@@ -24,6 +24,12 @@ ______________________________________________________________________
 
 *One rover and two Unitree H1s, captured from the running simulators. The robots were placed for the pictures; MarsLab's sun was raised to 38 degrees.*
 
+<div align="center">
+  <img src="assets/mare_mission_rocks.webp" alt="MARE: the rover maps and registers rocks, two H1s walk to their unseen sides; below, the map with the sides seen and the unseen outline over time" width="90%" />
+</div>
+
+*Mission rocks in MARE, 310 s at 18 times real time: Leo_Raph registers rocks, the two H1s share out their unseen sides and walk there. One run, not part of the comparison below; "unseen" is what the robots themselves computed.*
+
 ______________________________________________________________________
 
 A wheeled rover and humanoids explore a planetary surface together, recognize places the others have seen, and fuse their maps without a central server:
@@ -103,11 +109,15 @@ Every script reads `config/run.yaml` of its simulator; environment variables in 
 | Path | What |
 |---|---|
 | [`fleet/`](fleet/README.md) | Shared by both simulators: run and robot configuration, planner adapter, path follower, evaluation, FAST-LIO build |
-| `humanoid/` | The H1's walking policy: download (`h1_policy.sh`) and fine-tuning (`h1_finetune.sh`) |
+| `humanoid/` | The H1's walking policy: download (`h1_policy.sh`) and fine-tuning (`h1_finetune.sh`); `stand_mode/`: standing without the policy |
 | [`../envs/isaac_sim/marslab`](../envs/isaac_sim/marslab/README.md) | MarsLab: options, robots, troubleshooting |
 | [`../envs/unreal/mare`](../envs/unreal/mare/README.md) | MARE: options, robots, troubleshooting |
 
 `MISSION=rocks scripts/explore.sh ...` lets the rover explore and the humanoids look at its rocks (default: every robot explores).
+
+**Stand mode (preliminary, off by default).** `stand_mode: true` under `model:` in an H1's robot file lets a controller without learning
+(`humanoid/stand_mode/`, the same code for both simulators) hold the robot on a zero command; the policy only walks. In MARE also set `noslip_iterations: 20`,
+else MuJoCo's soft friction lets a standing robot creep downhill.
 
 An H1 can carry an OS1 or a Livox Mid-360. A level Mid-360 on its head sees no ground nearer than 14 m, so it has to be mounted upside down to explore.
 
@@ -162,7 +172,9 @@ In brackets: runs that do not count, because a humanoid fell (5 of 12; in two of
   published one falls in about 8 % of walk-and-turn trials at 3.72 m/s^2 and can fall while it stands on a side slope.
   Either policy reads its base velocity and the ground height from the simulator, not from the sensors.
 - **Standing.** The policy also has to stand, and it does not do so reliably: H1s without a task fell in 5 of the 12 comparison runs, and one fell on a
-  slope after an earlier MARE run.
+  slope after an earlier MARE run. The stand mode is meant to end this. Its present version passed a first check in MuJoCo alone (320 starts, no fall, at most 1.8 s
+  until it took over) but has not run in MARE or Isaac Sim yet; an earlier one failed there because it did not always take over. No result above used it. It cannot take a step
+  to catch a strong push.
 - **Mission rocks**: the table of conditions is from single runs. Its "unseen" is computed from where the robots stood; on rocks of 0.25 m the lidar
   did not always see what was counted. In MarsLab's run 2 the rover passed a rock with 1 cm to spare. These runs and the comparison used two map
   fusion fixes that are not in this repository yet, so its numbers cannot be reproduced exactly from here. The team pose graph changed little, because FAST-LIO was already accurate to centimetres.

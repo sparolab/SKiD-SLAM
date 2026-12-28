@@ -22,12 +22,16 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
+import sys
 import time
 from collections import deque
 
 import numpy as np
 from raw_lidar import RawLidar, Thin
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '../../../../sharp/humanoid/stand_mode'))
 
 LOG = logging.getLogger('marslab.humanoid')
 TERRAIN = '/World/Terrain'
@@ -122,6 +126,7 @@ class Humanoid:
         self.act = load_policy(policy_path)
         self.command = Command(**self.model.get('command', {}))
         self.grid = scan_grid()
+        self.stand, self.standing, self.feet = None, False, None      # model: stand_mode: true -> ../../../../sharp/humanoid/stand_mode
         self.n, self.last_action, self.policy_cmd = 0, np.zeros(19), (0.0, 0.0)
         self.fallen, self.height, self.tilt, self.no_ground = False, float('nan'), 0.0, 0
         self.imu_queue, self.imu_stamp = deque(maxlen=PHYSICS_HZ), -1.0
@@ -159,6 +164,9 @@ class Humanoid:
         normalize_reference_physics(stage, self.path, world_scene_path, gravity)
         xyz = resolve_spawn_clearance(stage, TERRAIN, self.path, (x, y, z), 0.02)
         apply_spawn_pose(stage, self.path, xyz, (0.0, 0.0, self.yaw))
+        if self.model.get('stand_mode'):
+            from stand_mode import StandMode
+            self.stand = StandMode(gravity)
         self._physics_properties(stage)
         body = f'{self.path}/{self.model["body_link"]}'
         if not stage.GetPrimAtPath(body).IsValid():
@@ -235,6 +243,10 @@ class Humanoid:
         self.names = list(self.view.dof_names)
         if len(self.names) != 19:
             raise RuntimeError(f'expected the 19 joints of H1, got {self.names}')
+        if self.stand:
+            from stand_mode import JOINTS as ORDER
+            if self.names != ORDER:
+                raise RuntimeError(f'the stand mode needs the joints in the order {ORDER}, got {self.names}')
         rows = np.array([next(r for r in JOINTS if re.fullmatch(r[0], n))[1:] for n in self.names], np.float32)
         self.default = rows[:, 0].astype(float)
         self.view.set_gains(kps=rows[None, :, 1], kds=rows[None, :, 2])
@@ -243,6 +255,7 @@ class Humanoid:
         self.view.set_joint_velocities(np.zeros((1, 19), np.float32))
         self.view.set_joint_position_targets(rows[None, :, 0])
         self.body = list(self.view.body_names).index(self.model['body_link'])
+        self.feet = [list(self.view.body_names).index(n) for n in ('left_ankle_link', 'right_ankle_link')]
         world.add_physics_callback('humanoid_' + self.ns, self._before_physics)
         self._post = SimulationManager.register_callback(self._after_physics, IsaacEvents.POST_PHYSICS_STEP)
 
@@ -290,16 +303,35 @@ class Humanoid:
         bad = ~np.isfinite(ground)
         self.no_ground += int(bad.sum())
         ground[bad] = t_body[2] - 1.0
-        yaw = yaw_of(R)
-        self.policy_cmd = vx, wz = self.command.step(*self._cmd_vel(), v[0] * math.cos(yaw) + v[1] * math.sin(yaw),
+        yaw, q_, qd = yaw_of(R), flat(self.view.get_joint_positions()), flat(self.view.get_joint_velocities())
+        self.height = float(flat(p)[2] - np.median(ground))
+        raw = self._cmd_vel()
+        if self.stand:
+            # What the ankles carry; the names are in the policy's order (checked in start()).
+            load = np.linalg.norm(np.asarray(self.view._physics_view.get_link_incoming_joint_force(), float).reshape(-1, 6)[self.feet, :3], axis=1)
+            mode, target = self.stand.step(dt, *raw, flat(q), R.T @ w, q_, qd, load)
+            if mode != 1 and self.standing:
+                LOG.info('%s: stand mode off at %.2f sim s, ways out so far %d', self.ns, self._now(), self.stand.info()[1])
+            if mode == 1 and not self.standing:
+                LOG.info('%s: stand mode on at %.2f sim s', self.ns, self._now())
+            self.standing = mode == 1
+            if mode == 2:
+                self.command = Command(**self.model.get('command', {}))
+            if mode == 1:
+                self.last_action = np.clip((target - self.default) / ACTION_SCALE, -5.0, 5.0)
+                self.view.set_joint_position_targets(target[None].astype(np.float32))
+                self._check_fall(R)
+                return
+        self.policy_cmd = vx, wz = self.command.step(*raw, v[0] * math.cos(yaw) + v[1] * math.sin(yaw),
                                                      yaw, dt)
         obs = np.concatenate([R.T @ v, R.T @ w, R.T @ [0.0, 0.0, -1.0], [vx, 0.0, wz],
-                              flat(self.view.get_joint_positions()) - self.default,
-                              flat(self.view.get_joint_velocities()), self.last_action,
+                              q_ - self.default, qd, self.last_action,
                               np.clip(t_body[2] - ground - 0.5, -1.0, 1.0)])
         self.last_action = self.act(obs)
         self.view.set_joint_position_targets((self.default + ACTION_SCALE * self.last_action)[None].astype(np.float32))
-        self.height = float(flat(p)[2] - np.median(ground))
+        self._check_fall(R)
+
+    def _check_fall(self, R):
         self.tilt = math.degrees(math.acos(max(-1.0, min(1.0, R[2, 2]))))
         if not self.fallen and (self.height < FALL_HEIGHT or self.tilt > FALL_TILT):
             self.fallen = True
