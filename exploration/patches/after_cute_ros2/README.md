@@ -8,7 +8,17 @@ is in `../README.md`.
 `../../scripts/setup/setup_planner_ros2.sh <workspace>` applies them on top of CUTE's own ROS 2 patch (`--until <patch>` stops after
 one).
 
-Pinned: CUTE-Planner `16144a6`, whose `ros1/` and `ros2/` both use sparolab/gbplanner_ros `4cd6776`.
+Pinned: CUTE-Planner `90b2b31`, the commit of the repository's submodule (`exploration/thirdparty/CUTE-Planner`), which the
+ROS 1 side uses too; its `ros1/` and `ros2/` both use sparolab/gbplanner_ros `4cd6776`.
+
+Until 2026-12-28 the script asked for `16144a6`, the submodule's commit before 2026-12-27, and refused the submodule itself.
+For the ROS 2 tree the two commits differ in six files of `height_mapping` and `terrain_travel` only (a scan is placed
+with the pose of its own time, waiting up to `node.pose_timeout` = 0.5 s for it; `heuristic_travel` no longer reads beyond
+the map's edge). CUTE's `ros2/patches/`, gbplanner_ros and mav_comm are the same commits, so the tree under
+`skid_planner/gbplanner_ros` and `mav_msgs` is identical file for file (compared), and the series applies unchanged.
+The planner replay (`../../ros2/skid_exploration/test/planner_replay/`, made with `16144a6`) starts `gbplanner_node` only
+and feeds it an elevation map made by the ROS 1 terrain nodes, so none of the six files takes part in it; it was not
+run again (its recorded input is not on this machine).
 
 ## Not here yet
 
