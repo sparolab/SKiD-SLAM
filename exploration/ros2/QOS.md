@@ -148,6 +148,7 @@ sent before the planner subscribed (a target, the agreement's switch, the hold) 
 | the RSSI target (`rssi_target_topic`; `/<r>/gbplanner/rssi_target`) | PointStamped | inlet | planner | R | V | 1 | Q |
 | `/<r>/rssi_post_join_guidance` (`rssi_whole_team_topic`) | Bool | inlet | planner | R | TL | 2 | L |
 | `/<r>/gbplanner/coop/known`, `self`, `status`; the RSSI status; `/<r>/gbplanner/rssi_release_abort` | PointCloud2, Odometry, String | planner | coop_view, coop_node, inlet | R | V | 50, 5, 20; 20; 2 (pub) | Q |
+| `/<r>/gbplanner/no_route` (with `PlanningParams/route_recheck`) | Bool | planner | coop_node | R | V | 5 (pub) | Q |
 
 A TL subscription does not connect to a volatile publisher: a tool that publishes one of the TL topics must publish TL.
 

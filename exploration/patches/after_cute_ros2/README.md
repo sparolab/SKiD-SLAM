@@ -1,10 +1,10 @@
 # after_cute, ROS 2
 
-Fifteen of the nineteen patches of `../after_cute/` for the ROS 2 Jazzy tree of GBPlanner 3 / CUTE-Planner: the same names,
+Sixteen of the nineteen patches of `../after_cute/` for the ROS 2 Jazzy tree of GBPlanner 3 / CUTE-Planner: the same names,
 the same order (`gbplanner_ros`, `gbplanner_ros_aerial`, `adaptive_obb_min_points`, `geofence_root_exit`, `rssi_release`,
 `coop_gate_fallback`, `coop_target_strict`, `coop_team_new_only`, `coop_target_local`, `coop_cbba_gate`, `local_nav_log`,
-`coop_reassign_clear`, `coop_target_no_frontier`, `coop_keep_homing`, and last `pci_cam_pitch_init`), the same parameters,
-topics, log lines and tests. What each one does is in `../README.md`.
+`coop_reassign_clear`, `coop_target_no_frontier`, `coop_keep_homing`, `route_recheck`, and last `pci_cam_pitch_init`), the
+same parameters, topics, log lines and tests. What each one does is in `../README.md`.
 `../../scripts/setup/setup_planner_ros2.sh <workspace>` applies them on top of CUTE's own ROS 2 patch (`--until <patch>` stops after
 one).
 
@@ -22,9 +22,9 @@ run again (its recorded input is not on this machine).
 
 ## Not here yet
 
-Four patches of `../after_cute/` have no ROS 2 version yet: `route_recheck`, `edge_ends_on_map`, `local_nav_follow_path`,
-`route_no_way`. In ROS 1 they come between `coop_keep_homing` and `pci_cam_pitch_init`. Until then `SKID_ROUTE_RECHECK`,
-`SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH` and `SKID_ROUTE_NO_WAY_AT_ONCE` do nothing in the ROS 2 planner.
+Three patches of `../after_cute/` have no ROS 2 version yet: `edge_ends_on_map`, `local_nav_follow_path`, `route_no_way`. In
+ROS 1 they come between `route_recheck` and `pci_cam_pitch_init`. Until then `SKID_GB_EDGE_ENDS_ON_MAP`,
+`SKID_LOCAL_NAV_FOLLOW_PATH` and `SKID_ROUTE_NO_WAY_AT_ONCE` do nothing in the ROS 2 planner.
 
 `pci_cam_pitch_init` (2026-12-28): `current_cam_pitch_` of `pci_general` starts at 0, as in ROS 1. The ROS 2 header had the
 same member without a value, and `pci_general.cpp` compares the steps of a path with it in the same way. The series with it
@@ -43,6 +43,11 @@ when ROS 1 had these twelve; `pci_cam_pitch_init` is the same one line in both),
   `gbplanner/coop/cbba_enabled`, `coop/assigned`, the RSSI cue and `rssi_post_join_guidance` (`exploration/ros2/QOS.md`).
 - **`pathFollower/twoWayDrive`** (`gbplanner_ros`, turn cost), see "Required parameter".
 - `ros::Time(msg.header.stamp).toSec()` where ROS 1 has `msg.header.stamp.toSec()`.
+
+The patches from `coop_target_no_frontier` on were made from the ROS 1 patches themselves and differ from them in line
+numbers and in `route_recheck` only: the test is registered with `ament_add_gtest`, and `std_msgs::msg::Bool` stands for
+`std_msgs::Bool` (three times). `gbplanner/no_route` is published through the tree's `nh_.advertise` like the other
+outputs: reliable, volatile, depth 5.
 
 ## Required parameter
 
