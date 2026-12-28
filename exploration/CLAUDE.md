@@ -37,7 +37,7 @@ bash exploration/scripts/check_start.sh    # Gazebo scenes, in the container, in
 
 ## 3. What was run, and what that shows
 
-One run each, so nothing here says how often it goes well. "Version" is the commit the run was made with. Only the last two are of the present version, and they are short starts.
+One run each, so nothing here says how often it goes well. "Version" is the commit the run was made with. Only the last four are of the present version: two short starts, and one run of 1000 s each in town and city.
 
 | Scene, length | Version | Result |
 |---|---|---|
@@ -49,14 +49,16 @@ One run each, so nothing here says how often it goes well. "Version" is the comm
 | town, 1000 s planned, with the drone switches and `SKID_COOP_ASK_MISSING` on | `5f53154` | stopped by the team at 684 s, not judged. Until then the drone was never stuck; 1.31 stops for tracking error a minute (3.5 to 5.0 in earlier town runs); first auction at 372 s |
 | campus, 100 s | `fab4e1f` | start check passed (147 points), no dead program, no fall, all three robots moved |
 | mine, 100 s | `fab4e1f` | start check passed (155 points), no dead program, no fall, all three robots moved. The ANYmal looked along its path three times (0.7 to 1.2 s each) and walked on each time; the Scout drove 43 m with its body check on |
+| town, 1000 s | `fab4e1f` with the change of `b526418` | every judged line met. First auction at 413 s. The drone was never stuck, but no wall blocked its start; 0.57 stops for tracking error a minute |
+| city, 1000 s | `fab4e1f` with the change of `b526418` | **missed**: the Go2 stood for 30 s with a region (line 12, limit 20 s). Line 7 says no as well, by a fault of the judging program: the Go2 was on the ground (both in section 4). All other lines met. First auction only at 826 s |
 
-**The present version has been started in campus and mine for 100 s each, never longer, and not at all in the other scenes.** In 100 s no team had joined and no auction had come; no path was blocked and no gallery was narrow, so the new options had nothing hard to decide. The version joins `5f53154` with the ground robots' look at their live scan (`1f0b9a7`). All packages are compiled, the unit tests of the changed parts pass, the settings of all scenes
+**The present version has run once for 1000 s in town and once in city; in campus and mine it has been started for 100 s each, never longer, and in indoor and tunnel not at all.** In the 100 s of campus and mine no team had joined and no auction had come; no path was blocked and no gallery was narrow, so the new options had nothing hard to decide. The version joins `5f53154` with the ground robots' look at their live scan (`1f0b9a7`). All packages are compiled, the unit tests of the changed parts pass, the settings of all scenes
 resolve. Compared with the runs above:
 - mine (also indoor, tunnel): the ANYmal turns and looks before it walks, the Scout checks its body and walking teammates, both ground planners judge edges differently. The mine run above does not speak for this;
 - campus: points nearer than 0.3 m are dropped from the ANYmal's LiDAR, nothing else;
 - town, city: the drone switches are on by default; nothing of the joined part is switched on.
 
-So the next runs worth making: mine and campus for 1000 s; town and city, short start first.
+So the next runs worth making: mine and campus for 1000 s; town and city again with other seeds.
 
 ## 4. Not repaired yet
 
@@ -67,8 +69,8 @@ So the next runs worth making: mine and campus for 1000 s; town and city, short 
 - **Cause, shown:** it may leave by itself only when no part of the wall lies deeper than 0.15 m in its body volume. Of 19 such places computed from recordings (radius 0.70 m) 5 are deeper. It gets there because it may be 0.25 m off its path
   before it is stopped, and the planning keeps no extra room for that.
 - **Place:** `envs/common/ros1/aerial/skid_aerial_navigation/src/aerial_navigation_node.cpp` (`rim_escape_maximum_depth`, `PlanRimEscape`, `stuckTick`); the word to the auction: `coop_node.cpp` (`stuck_word`).
-- **Tried:** `SKID_AERIAL_ESCAPE_BY_TIME` (on in town and city) asks for the way out once per second and after 10 s of refusals lets the drone say that it is stuck and stop bidding. It does NOT free a drone that is deeper than 0.15 m. In the one long run with
-  it (684 s) no start was blocked, so it is not shown in flight.
+- **Tried:** `SKID_AERIAL_ESCAPE_BY_TIME` (on in town and city) asks for the way out once per second and after 10 s of refusals lets the drone say that it is stuck and stop bidding. It does NOT free a drone that is deeper than 0.15 m. In the three long runs with
+  it (town 684 and 1000 s, city 1000 s) no start was blocked, so it is not shown in flight.
 - **Next:** a run in which the drone does get blocked; then extra room in the planning, or goals farther from walls. The 0.15 m is a safety limit, not a number to raise until it passes.
 
 ### The simulated drone runs past the end of its path (town, city)
@@ -76,15 +78,30 @@ So the next runs worth making: mine and campus for 1000 s; town and city, short 
 - **Cause, shown by fits to recordings:** it follows a command 0.7 to 0.8 s late. The drone of the Gazebo scenes hardly does.
 - **Place:** `envs/hercules/ros1/scripts/drone_command.py`, class `EarlyBraking`.
 - **Tried:** `SKID_AERIAL_EARLY_BRAKING` (on in town and city; it does harm to a drone that follows at once, so Gazebo refuses it). Town, until 684 s: 1.31 such stops a minute (limit set beforehand 1.75), lag 0.80 s measured, no contact, smallest gap to a wall
-  0.26 m. Whether it stops at the goal is not shown: 6 path ends, 10 were needed.
-- **Next:** one full run of town, then of city.
+  0.26 m. Whether it stops at the goal was not shown there: 6 path ends, 10 were needed. Town, 1000 s: 0.57 stops a minute; again too few path ends (3) and usable brakings (6).
+  City, 1000 s: every limit met. 0.65 stops a minute, lag 0.75 s (26 brakings), 0.12 m past the goal in the median and 0.15 m at most (21 path ends, limit 0.16 m for the median).
+- **Next:** a second run that has 10 path ends, with another seed. So far one run shows it.
 
 ### The team meets late (city)
-- **Symptom:** in one of three runs the Husky reached the others only at 957 s; in the other two the first auction came at 347 and 361 s.
-- **Cause, shown for this run:** at a fork at 155 s it took a dead end beside a building. The simulated radio knows no walls and kept pointing through the building (58 m straight, 108 m by the way round). When a robot comes no closer to the anchor for a while, a
+- **Symptom:** in two of four runs the Husky reached the others late, at 957 and at 822 s (first auction at 964 and 826 s); in the other two the first auction came at 347 and 361 s.
+- **Cause, shown for the run with 957 s:** at a fork at 155 s it took a dead end beside a building. The simulated radio knows no walls and kept pointing through the building (58 m straight, 108 m by the way round). When a robot comes no closer to the anchor for a while, a
   rule sends it to a known place that is closer in a straight line; twice (417 and 652 s) that was the same place in the dead end. It left after an ordinary global step at 735 s.
+- **The run with 822 s (seed 921):** the same picture. From about 140 to 600 s the Husky went to and fro on the road beside the building, 67 to 71 m straight from the anchor at each of the three times the rule acted (238, 369 and 506 s); the last two times it was sent to the same place.
 - **Place:** `Rrg::rssiPrepare` in `patches/after_cute/gbplanner_ros.patch`.
 - **Next:** judge such a place by the way to it and on from it, not by the straight line. It changes every scene, so it needs runs in all of them.
+
+### The Go2 finds no way on open road (city)
+- **Symptom:** after the first auction (city, 1000 s, seed 921) it stood beside the anchor for 30 s with a region, between 831 and 870 s. From 835 to 848 s ART answered `no_solution` for a point 1.5 m ahead, and after 12 s the region's path was given up; the next paths were 0.3 to 0.9 m long,
+  and it hardly moved until the way back began at 867 s. The same answer came in a row at 684 to 697 s, before the auction, where standing is not judged.
+- **Cause: not shown.** The map of the scene has nothing but road within 4.7 m of the place, and the nearest teammate, the drone, was 4.85 m away. What ART's height map held there is not recorded.
+- **Place:** `envs/common/ros1/skid_exploration/scripts/art_nav_adapter.py`; the record is `robot2_art_nav.jsonl`.
+- **Next:** record the height map when ART finds no way, then look at what closes it.
+
+### Line 7 counts what hangs above a robot (city, judging program)
+- **Symptom:** "Go2 off the floor 1.97 m" at 117 s of the same run. By the ground truth its body was at 0.31 m, tilted by less than 5 deg all the run, without a contact.
+- **Cause, shown:** it walked below a billboard (`billboard_225_01`) whose lower edge is 13.09 m above the road. `off_floor` compares places seen from above only and leaves out the height of a box.
+- **Place:** `evaluation/hercules/simulator.py`, `off_floor`. Not changed: the line was fixed before the run.
+- **Next:** leave out boxes that begin above the robot, with a test for it, and judge the earlier city runs again.
 
 ### The Go2's map is tilted from its first steps (town, city)
 - **Symptom:** 0.1 to 0.2 deg in town, 0.25 to 0.4 deg in city; 0.4 deg is 0.7 m of height per 100 m. In two city runs its height was 0.7 to 0.8 m off after 1500 s.
@@ -159,7 +176,7 @@ A run passes when every line is yes. The lines were fixed before the runs. Where
   10 s with at least 90 deg net in one direction do not count, until the robot has turned more than 360 deg in sum at that place. A pass that comes only from this exemption is named.
 - Contact between robots is reported, not judged, in all scenes.
 - **Faults of a program:** before the recorded stop (`exit_reason.txt`) the run fails; while closing, after it, the fault is named and does not fail the run, when the records reach the stop and are not cut.
-- **Seeds used so far:** mine 103 to 108, 117, 201, 202, 301; campus 1, 103, 218, 601, 602, 998; town 909, 910, 911 (short starts), 990, 991, 993, 994; city 920, 930, 992. Some were short starts only, and the list may lack older ones. Use others for a run that shall count, or name the earlier use.
+- **Seeds used so far:** mine 103 to 108, 117, 201, 202, 301; campus 1, 103, 218, 601, 602, 998; town 909, 910, 911 (short starts, then the run of 1000 s), 990, 991, 993, 994; city 920, 921, 930, 992. Some were short starts only, and the list may lack older ones. Use others for a run that shall count, or name the earlier use.
 - **One command judges a run:** `python3 exploration/evaluation/judge_run.py <run folder>` prints the 14 lines with yes, no, not shown, by hand or not measured, and beside them the lost map parts and the drone's report ([how to read it](evaluation/README.md)).
   Its numbers were compared with those of the programs that judged the runs of section 3, and were the same. Line 13 is always left to a person. A crash while closing is not in it; the README says where to look.
 

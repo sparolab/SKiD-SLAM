@@ -5,19 +5,24 @@
 - State of this version (28 December 2026): two lines of work were joined, the exploration's own and that of the ground robots which keep clear of what their LiDAR shows
   (`SKID_ART_LOOK_FIRST`, `SKID_SCOUT_*`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`: on in the mine, indoor and tunnel).
   The exploration's part was built and tested as a whole before; of the joined version the parts that changed (GBPlanner, local planner, Livox plugin) are compiled and
-  their unit tests pass. It has been started in campus and mine for 100 s each, without a fault before the stop, but not yet for longer and not in the other scenes. The Scout's body check (`SKID_SCOUT_*`) brings no unit test.
+  their unit tests pass. It has run once for 1000 s in town (every judged line met) and once in city (two lines say no: one missed, one by a fault of the judging program, see below), and has been started in campus and mine
+  for 100 s each, without a fault before the stop; not yet for longer there, and not in indoor and tunnel. The Scout's body check (`SKID_SCOUT_*`) brings no unit test.
 - town, the drone can stay beside a wall. In one run of 1500 s (a version before the lines above were joined) it ran 0.36 m past the end of a path, came within 0.08 m of a
   building and stood there from about 460 s to the end: its own body volume touched a blocked voxel 0.16 to 0.17 m deep, so every new flight was refused, and the way out
   (`SKID_AERIAL_RIM_ESCAPE`, at most 0.15 m) too. Meanwhile it went on winning regions. Two switches act on it, on in town and city since 28 December (off in the Gazebo
-  scenes). One run of town with them was stopped by us before its end, so nothing has been judged yet:
-  `SKID_AERIAL_EARLY_BRAKING` (HERCULES only) is meant to keep it from running past; `SKID_AERIAL_ESCAPE_BY_TIME` asks for the way out again after a while. At that depth it is
+  scenes). In one run of 1000 s each in town and city the drone was never stuck, but no wall blocked its start either, so the way out is still not shown in flight:
+  `SKID_AERIAL_EARLY_BRAKING` (HERCULES only) is meant to keep it from running past (city: 0.15 m at most at 21 path ends; town had too few to judge); `SKID_AERIAL_ESCAPE_BY_TIME` asks for the way out again after a while. At that depth it is
   still refused, but the drone then says that it is stuck and bids for no region.
 - city, the team may meet late. In one run of 1500 s (a version before the lines above were joined) the Husky drove about 60 to 80 m away from the meeting point from about 120 to 800 s and
-  reached it at 957 s; the first auction of all three came at 964 s. A run of 1000 s may have hardly any auction, or none.
+  reached it at 957 s; the first auction of all three came at 964 s. In the run of 1000 s of this version it reached it at 822 s, and the auction came at 826 s. A run of 1000 s may have hardly any auction, or none.
+- city, the Go2 can stand on open road. In the run of 1000 s it stood for 30 s with a region beside the meeting point, more than the 20 s allowed: its local planner (ART) found no way to a point 1.5 m ahead.
+  The cause is not known. Not repaired yet.
+- city, the judging program can say that a robot is off the floor when it only passes below something, such as a billboard 13 m above the road: line 7 leaves out the height of a box.
+  Look at the robot's height in `gt_lio_diag.jsonl` before you believe that line. Not repaired yet.
 - Gazebo scenes: when a run is closed, `gzserver` can end with a segmentation fault some seconds after the stop, in about four of ten runs seen so far; the kernel log names it. In the
   one full-length run checked in detail, the records used for the evaluation were not affected. None was seen while a run was going on. The cause is not known. Not repaired yet.
-- The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. This version as a whole has not yet finished a full run
-  in any scene; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
+- The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. This version as a whole has finished a run of 1000 s
+  in town and city only, one each; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
 - Standing on the way to a region. GBPlanner's global graph kept an edge that was passable when it was made, while the local graph, made anew on
   the current map, found no way along it: the Scout stood for up to 176 s of one run in the mine. Five settings in `flow.env` act on it:
   - `SKID_ROUTE_RECHECK`: the edges of a route without progress are checked on the present map; without a way left the region goes back.
