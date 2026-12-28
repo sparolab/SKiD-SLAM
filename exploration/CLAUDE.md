@@ -132,23 +132,30 @@ Both are in `../core/src/map_fusion.cpp`. As read in the code, exploration is no
 
 ## 5. How a run was judged
 
-A run passes when every line is yes. The lines were fixed before the runs and are the same for all scenes.
+**Corrected on 28 December 2026: an earlier version of this section, of the same day, named one set of lines for all scenes and was wrong for town and city.**
 
-1. Every pair of robots exchanged messages.
-2. Every robot reached the anchor, or the team was whole before.
-3. No accepted registration between robots is wrong by 2 m or more.
-4. At the first auction all three hold the same team, and every teammate's place is right within 2 m.
-5. There is one first auction of the whole team, with all three. None by 1000 s: failed.
-6. No robot leaves the anchor for a region before the whole team is joined.
-7. No fall (45 deg), no dead program.
-8. The stack stays less than 0.5 s (simulated) behind the simulator. Measured in town and city only; in Gazebo the real-time factor is reported.
-9. From the first auction to the end every teammate's place in every robot's frame is right within 2 m.
-10. No contact with a wall, rock, building, car or object: no surface point more than 2 cm inside a body's outline. Between 2 cm inside and 3 cm outside is named, not judged. Feet, wheels and the LiDAR mast are not measured.
-11. Every robot's corrected position, as published at that time, is right within 2 m.
-12. Standing with a region: less than 20 s in all per robot, from the first auction to the end.
-13. No robot stands for good before the end while it has targets, none is sent home by its planner.
-14. Campus and city: every robot stays inside the fence.
+A run passes when every line is yes. The lines were fixed before the runs. Where the two simulators differ, the table says how; "same" means the words of the line, nothing more.
 
+| | Line | Mine, campus (Gazebo) | Town, city (HERCULES) |
+|---|---|---|---|
+| 1 | Every pair of robots exchanged messages | same | same |
+| 2 | Every robot reached the anchor, or the team was whole before | same | same |
+| 3 | No registration between robots that is wrong by 2 m or more | among the accepted ones | in any robot's graph. Refused ones are only reported |
+| 4 | At the first auction all three hold the same team, and every teammate's place in every robot's frame is wrong by less than 2 m | same | same |
+| 5 | One first auction of the whole team, with all three. None by 1000 s is a no | same | same |
+| 6 | No robot leaves the anchor for a region before the whole team is joined | same | same |
+| 7 | No fall, no dead program | a fall is a tilt of 45 deg | and no lost simulator sample, and the ground truth read only by the allowed readers |
+| 8 | The stack is never 0.5 s (simulated) or more behind the simulator | not measured; the real-time factor is reported | judged. A delay caused from outside makes the run neither pass nor fail |
+| 9 | From the first auction to the end every teammate's place in every robot's frame is wrong by less than 2 m | looked at twice only, the first and the last frame held | looked at every 10 s |
+| 10 | No contact with a wall, rock, building, car or object. One contact fails the run | a surface point more than 2 cm inside the body's outline (truth at 2 Hz, interpolated). From 2 cm inside to 3 cm outside is not decidable: named, not judged. Feet, wheels and LiDAR mast are not measured | a gap of the body box of 5 mm or less at any of the 200 truth samples per second |
+| 11 | Every robot's corrected position, as published at that time, is wrong by less than 2 m at all times | same | same |
+| 12 | Standing: less than 20 s in all per robot, from the first auction to the end (definition below) | same | same |
+| 13 | No robot stands for good before the end while it still has targets, and none is sent home by its planner (`HOMING ENGAGED` in the log): sent home is always a no, the rest is read by hand | same | same |
+| 14 | The border | campus: every robot stays inside the fence | city: the drone never crosses it. The other two are not judged |
+
+- **Standing** (line 12) is every second that lies in some 10 s in which the robot was never more than 0.25 m from its place at their start, while it holds a region, or while its start or target is refused by the drone's flight layer. The written waits do not count. A real turn is not standing:
+  10 s with at least 90 deg net in one direction do not count, until the robot has turned more than 360 deg in sum at that place. A pass that comes only from this exemption is named.
+- Contact between robots is reported, not judged, in all scenes.
 - **Faults of a program:** before the recorded stop (`exit_reason.txt`) the run fails; while closing, after it, the fault is named and does not fail the run, when the records reach the stop and are not cut.
 - **Seeds used so far:** mine 103 to 108, 117, 201, 202, 301; campus 1, 103, 218, 601, 602, 998; town 909, 910, 911 (short starts), 990, 991, 993, 994; city 920, 930, 992. Some were short starts only, and the list may lack older ones. Use others for a run that shall count, or name the earlier use.
 - **Evaluation programs** are not in the repository yet. They read the run folder and the ground truth: links, meeting and auction; registrations and frames against the truth; corrected position; contacts against the scene's mesh; standing; falls; lost map parts; the drone beside walls; whole records and crashes. Most have read real runs but have
