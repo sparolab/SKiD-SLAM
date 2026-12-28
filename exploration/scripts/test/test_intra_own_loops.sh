@@ -1,7 +1,7 @@
 #!/bin/bash
 # A robot's own loops (no ROS): run_scene.sh validates the options, skid_merge.launch sets skid_intra's parameters only where they differ from
 # the node's defaults, and every profile gives the decided values.
-H=$(cd "$(dirname "$0")" && pwd); fail=0; bad() { echo "FAIL: $*"; fail=1; }
+H=$(cd "$(dirname "$0")/.." && pwd); fail=0; bad() { echo "FAIL: $*"; fail=1; }
 BLOCK=$(sed -n '/^case "${SKID_INTRA_REGISTRATION:=gicp}" in/,/^done$/p' "$H/run_scene.sh"); [ -n "$BLOCK" ] || { echo "FAIL: run_scene block not found"; exit 1; }
 N='$SKID_INTRA_REGISTRATION $SKID_INTRA_ODOM_EDGE $SKID_INTRA_OWN_THREAD $SKID_INTRA_KEYFRAME_S $SKID_INTRA_ODOM_SIGMA_M $SKID_INTRA_ODOM_SIGMA_DEG'
 get() { env -i PATH="$PATH" "$@" bash -c "$BLOCK"$'\n'"echo $N" 2>/dev/null; }
@@ -10,7 +10,7 @@ new='SKID_INTRA_REGISTRATION=kiss SKID_INTRA_ODOM_EDGE=cauchy SKID_INTRA_OWN_THR
 [ "$(get $new)" = 'kiss cauchy on 1 0.01 0.02' ] || bad "asked values: $(get $new)"
 for v in REGISTRATION=icp ODOM_EDGE=huber OWN_THREAD=yes KEYFRAME_S=often KEYFRAME_S=-1 ODOM_SIGMA_M=0 ODOM_SIGMA_DEG=x; do get "SKID_INTRA_$v" > /dev/null && bad "SKID_INTRA_$v is taken"; done
 for p in campus_basic campus mine indoor tunnel; do for kv in SKID_INTRA_DESCRIPTOR=solid $new; do
-  env -i PATH="$PATH" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/$p.env'; env" | grep -qxF "$kv" || bad "$p: not $kv"; done; done
+  env -i PATH="$PATH" bash -c "source '$H/run/load_profile.sh'; load_profile '$H/../configs/$p.env'; env" | grep -qxF "$kv" || bad "$p: not $kv"; done; done
 python3 - "$H/../../ros1/launch/skid_merge.launch" $new <<'PY' || fail=1
 import re, sys
 s = open(sys.argv[1]).read(); s = re.sub(r'<!--.*?-->', '', s[s.index('type="skid_slam_skidIntra"'):], flags=re.S)

@@ -13,7 +13,7 @@ ALLOWED = {
     C + 'skid_link_relay/src/skid_link_relay_node.cpp': 'radio simulation (link relay)',
     C + 'skid_link_relay/include/skid_link_relay/positions.hpp': 'radio simulation (comment)',
     C + 'skid_rerun/scripts/skid_rerun_logger.py': 'display only',
-    'scripts/scene_runs/gt_logger.py': 'scoring log',
+    'scripts/run/scene_runs/gt_logger.py': 'scoring log',
     'envs/hercules/ros1/scripts/hercules_bridge_node.py': 'publishes it',
     'envs/hercules/ros1/scripts/truth_subscribers.py': 'the run-time check',
     C + 'skid_exploration/src/world_offset_adapter.cpp': 'reads it only with local_origin/use_gazebo_velocity_gate, which is false in the launch (test_launch.py)',
@@ -25,7 +25,7 @@ ALLOWED = {
     C + 'skid_hardware/urdf/drone.urdf.xacro': 'Gazebo model, not used here',
 }
 found = set()
-for top in ('ros1', 'envs/hercules', 'scripts/scene_runs'):
+for top in ('ros1', 'envs/hercules', 'scripts/run/scene_runs'):
     for folder, dirs, files in os.walk(os.path.join(ROOT, top)):
         dirs[:] = [d for d in dirs if d not in ('test', '__pycache__', 'checks')]
         for f in files:

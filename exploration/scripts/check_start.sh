@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check_start.sh [--require NAME=VALUE] [RUN FOLDER]   in the container, while a Gazebo run is going (default: the newest run), about 5 minutes after its start.
-# Compares what the RUNNING nodes got, and the run's effective settings, with the decided values in start_check/. Reads parameters, /proc and
+# Compares what the RUNNING nodes got, and the run's effective settings, with the decided values in run/start_check/. Reads parameters, /proc and
 # the run's files; subscribes to no topic and changes nothing. --require replaces one decided value. Exit 0: START OK.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); strict=()
 while [ "${1:-}" = --require ]; do strict+=("$2"); shift 2; done
@@ -10,9 +10,9 @@ R=$(readlink -f "$R"); [ -s "$R/exit_reason.txt" ] && { echo "check_start.sh: th
 source "${SKID_ROS_SETUP:-/opt/ros/noetic/setup.bash}"; export ROS_IP=127.0.0.1 ROS_MASTER_URI=$(sed -n 's/^ROS_MASTER_URI=//p' "$R/runtime_env.txt")
 bad=0; L=$(timeout 20 rosparam list) && N=$(timeout 20 rosnode list) || { echo "check_start.sh: no ROS master at $ROS_MASTER_URI" >&2; exit 2; }
 scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); case "$scene" in campus|mine|indoor|tunnel) P=$scene ;; *) echo "check_start.sh: no list for the scene '$scene'" >&2; exit 2 ;; esac
-W=$(cat "$here/start_check/common.env" "$here/start_check/$P.env" | grep '^SKID'); for x in "${strict[@]}"; do W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
+W=$(cat "$here/run/start_check/common.env" "$here/run/start_check/$P.env" | grep '^SKID'); for x in "${strict[@]}"; do W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
 used(){ grep "^$1=" "$R/scene_profile_env.txt" | cut -d= -f2-; }
-echo "run $R, compared with scripts/start_check/common.env and $P.env"
+echo "run $R, compared with scripts/run/start_check/common.env and $P.env"
 opt(){ grep "^$1=" <<< "$W" | tail -1 | cut -d= -f2-; }; tf(){ [ "$(opt $1)" = on ] && echo true || echo false; }
 is(){ [ "$2" = "$3" ] && echo "ok   $1 = $2" || { echo "FAIL $1 = '$2' (decided '$3')"; bad=1; }; }
 par(){ rosparam get "$1" 2>/dev/null || echo "$2"; }; num(){ python3 -c "print(float('$1'))" 2>/dev/null || echo "$1"; }
@@ -44,7 +44,7 @@ is 'ANYmal supervisor' "$(for x in /proc/[0-9]*; do tr '\0' ' ' < $x/cmdline 2>/
 is 'ANYmal odometry' "$(for x in /proc/[0-9]*; do readlink $x/exe 2>/dev/null; done | grep -c bievr_lio_ros1/process_topics)" 1
 p=$(for x in /proc/[0-9]*; do case "$(readlink $x/exe)" in */gzserver*) grep -o '/[^ ]*lib\(scout_ros_imu_sensor\|livox_laser_simulation\).so' $x/maps | sort -u ;; esac; done | sort -u | tr '\n' ' '); case "$p" in *livox*scout_ros_imu*) echo "ok   simulator plugins $p" ;; *) echo "FAIL simulator plugins '$p'"; bad=1 ;; esac
 is 'ART ground fit' "$(grep -E '^/robot2/.*slope/fit_method$' <<< "$L" | head -1 | xargs -r rosparam get)" "$([ -n "$(grep -E '^/robot2/.*slope/fit_method$' <<< "$L")" ] && opt SKID_ART_SLOPE_FIT)"
-python3 -B "$here/start_check/matcher.py" "$(opt SKID_MATCHER)" "$(opt SKID_INTRA_DESCRIPTOR)" "$(opt SKID_INTRA_REGISTRATION)" || bad=1
+python3 -B "$here/run/start_check/matcher.py" "$(opt SKID_MATCHER)" "$(opt SKID_INTRA_DESCRIPTOR)" "$(opt SKID_INTRA_REGISTRATION)" || bad=1
 while IFS= read -r l; do k=${l%%=*}; w=${l#*=}; u=$(used "$k"); case "|$w|" in *"|$u|"*) echo "ok   setting $k=$u" ;; *) [ -z "$u" ] && [[ "$w" =~ ^(off|all)$ ]] && echo "ok   setting $k (not set, the same as $w)" || { echo "FAIL setting $k=$u (decided $w)"; bad=1; } ;; esac; done <<< "$W"
 H=$(git -C "$root" rev-parse --short HEAD 2>/dev/null); B=$(cat "${SKID_WS:-/skidpp_ws}/BUILT_FROM" 2>/dev/null); echo "commit ${H:-unknown}${B:+, workspace built from $(cut -c1-9 <<< "$B")}$([ -z "$(git -C "$root" status --porcelain --ignore-submodules=all 2>/dev/null)" ] || echo ', WITH LOCAL CHANGES')"
 [ $bad = 0 ] && echo "START OK" || { echo "START NOT AS DECIDED: see the FAIL lines. In the first two minutes some may only be early: the drone comes last"; exit 1; }

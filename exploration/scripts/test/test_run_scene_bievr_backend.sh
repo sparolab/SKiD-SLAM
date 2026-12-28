@@ -2,7 +2,7 @@
 # Runs run_scene.sh's odometry backend check alone (no ROS, no ports) for SKID_R2_LIO_BACKEND=bievr: refused (exit 2)
 # for another robot, as a fleet-wide value, without the built node or without its config files; accepted with all of
 # them; the other values are untouched by it.
-H=$(cd "$(dirname "$0")" && pwd)
+H=$(cd "$(dirname "$0")/.." && pwd)
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
 BLOCK=$(sed -n '/^# >>> odometry backend check/,/^# <<< odometry backend check/p' "$H/run_scene.sh")
 [ -n "$BLOCK" ] || { echo "FAIL: block not found"; exit 1; }

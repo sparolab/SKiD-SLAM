@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The list of known SKID_* names is what the sources give, and holds what a run sets.
-#   bash exploration/scripts/test_known_options.sh
+#   bash exploration/scripts/test/test_known_options.sh
 set -euo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); list=$here/../configs/known_options.txt
-bash "$here/known_options.sh" --check
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); list=$here/../configs/known_options.txt
+bash "$here/run/known_options.sh" --check
 fail=0
 # every setting of the run profile and its base condition is known
 for f in "$here"/../configs/*.env; do

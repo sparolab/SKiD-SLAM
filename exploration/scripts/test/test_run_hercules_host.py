@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """town and city from one command (scripts/run_hercules_host.sh, docker/run.sh): what is started, in which order, and that only that is ended.
 No docker, no simulator: a stand-in for the simulator's launch.sh with its agreed interface (--check, --version, READY in --out, TERM ends it) and a
-stand-in for docker write what they are asked to a log.   python3 exploration/scripts/test_run_hercules_host.py"""
+stand-in for docker write what they are asked to a log.   python3 exploration/scripts/test/test_run_hercules_host.py"""
 import os
 import re
 import signal
@@ -11,7 +11,7 @@ import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 LAUNCH = '''#!/usr/bin/env python3
 import os, signal, sys, time

@@ -26,11 +26,11 @@ while [[ $# -gt 0 ]]; do case "$1" in
   *) echo "run_hercules_host.sh: unknown argument '$1'" >&2; exit 2 ;; esac; shift; done
 profile=$root/configs/${scene:-none}.env
 [[ -f "$profile" ]] && grep -q '^SKID_SIMULATOR=hercules$' "$profile" || { echo "run_hercules_host.sh: '${scene:-}' is not a HERCULES scene (town, city)" >&2; exit 2; }
-# shellcheck source=host_settings.sh
-source "$here/host_settings.sh"; host_names || exit 2; if [[ $check == 1 ]]; then pass=(); else host_settings "$root/configs/known_options.txt"; fi   # before the profile adds its own
+# shellcheck source=run/host_settings.sh
+source "$here/run/host_settings.sh"; host_names || exit 2; if [[ $check == 1 ]]; then pass=(); else host_settings "$root/configs/known_options.txt"; fi   # before the profile adds its own
 [[ -z "$stop" ]] || export SKID_STOP_S=$stop; [[ -z "$seed" ]] || export SKID_SEED=$seed
-# shellcheck source=load_profile.sh
-source "$here/load_profile.sh"; load_profile "$profile" || exit 2
+# shellcheck source=run/load_profile.sh
+source "$here/run/load_profile.sh"; load_profile "$profile" || exit 2
 for v in SKID_STOP_S SKID_SEED; do [[ ${!v} =~ ^[0-9]+$ ]] || { echo "run_hercules_host.sh: $v=${!v} is not a whole number (stop:=, seed:=)" >&2; exit 2; }; done
 image=${SKID_IMAGE:-skid-slam:exploration}; name=$hercules_name; sim=${HERC_LAUNCH:-$root/envs/hercules/sim/launch.sh}; H=$root/envs/hercules/ros1
 map=$H/maps/$HERCULES_SCENE_MAP.json; preset=$H/presets/$HERCULES_PRESET.json; export HERC_OUT=${HERC_OUT:-$HOME/.cache/skid-hercules/$SKID_USER} HERC_CONTAINER=${HERC_CONTAINER:-hercules-sim-$SKID_USER}

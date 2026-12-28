@@ -101,7 +101,7 @@ def master_port():
 
 
 def profile_values(path):
-    """NAME=VALUE and NAME?=VALUE lines of a run profile; the environment wins over ?= (as scripts/load_profile.sh)."""
+    """NAME=VALUE and NAME?=VALUE lines of a run profile; the environment wins over ?= (as scripts/run/load_profile.sh)."""
     values = {}
     with open(path) as lines:
         for line in lines:
@@ -171,7 +171,7 @@ def exploration(args):
              'continues without RViz; its viewer is Rerun (rerun:=true records <run directory>/skid.rrd). It uses this ROS master (%s), so RViz, rostopic or Rerun started by you '
              'after /use_sim_time appears see every topic.' % os.environ.get('ROS_MASTER_URI', ''))
     port = master_port()
-    guard = os.path.join(root, 'scripts', 'scene_runs', 'runtime_guard.py')
+    guard = os.path.join(root, 'scripts', 'run', 'scene_runs', 'runtime_guard.py')
     allow = [args.node_name] if args.node_name else []
     # Fresh master: only what the caller's roslaunch set. Leftovers of an earlier run are refused here, before
     # anything is started (run_scene.sh repeats the check).

@@ -87,7 +87,7 @@ fi
 
 # ---- exploration ----
 image=${SKID_IMAGE:-skid-slam:exploration}
-source "$repo/exploration/scripts/host_settings.sh"; host_names || exit 2; name=$gazebo_name
+source "$repo/exploration/scripts/run/host_settings.sh"; host_names || exit 2; name=$gazebo_name
 jobs=${SKID_JOBS:-4}
 # What the simulator lacks is said before an image is built for an hour and a half.
 [[ -z "$hercules" || $build_only == 1 ]] || bash "$hercules" "$scene" --before-image "${words[@]}" || exit $?
@@ -128,7 +128,7 @@ matters() {   # the changed files between the image's commit and this folder tha
   git -C "$repo" diff --name-only "$built" "$head" | while IFS= read -r f; do
     case "$f" in
       *.md|LICENSE|CITATION.cff|.git*|docs/*|assets/*|docker/*|ros2/*|exploration/docs/*|exploration/envs/hercules/sim/*|*/test/*|*/test_*|exploration/configs/known_options.txt) continue ;;
-      exploration/scripts/run_hercules_host.sh|exploration/scripts/host_settings.sh) continue ;;
+      exploration/scripts/run_hercules_host.sh|exploration/scripts/run/host_settings.sh) continue ;;
       exploration/envs/hercules/*) [[ -z "$scene" || "$scene" == town || "$scene" == city ]] || continue ;;
       exploration/configs/*.env) s=$(basename "$f" .env); [[ -z "$scene" || "$s" == "$scene" || "$s" == flow || "$s" == skidpp ]] || continue ;;
     esac

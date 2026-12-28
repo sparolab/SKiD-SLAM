@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SKID_R2_SENSOR_BAG_S: what waits to end the recording is gone after the run, also when the run stops earlier or is killed.
 # The lines of run_scene.sh themselves, with stand-ins for rosbag and rosnode; starts no run.
-#   bash exploration/scripts/test_sensor_bag_end.sh
+#   bash exploration/scripts/test/test_sensor_bag_end.sh
 set -uo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; fail=0; mkdir "$t/bin"
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; fail=0; mkdir "$t/bin"
 printf '#!/bin/bash\nexit 0\n' > "$t/bin/rosbag"; printf '#!/bin/bash\necho "$*" >> %s/said\n' "$t" > "$t/bin/rosnode"; chmod +x "$t/bin/"*
 { echo 'trap "$(grep BAG_WAIT:-none '"$here"'/run_scene.sh)" EXIT; trap "exit 143" TERM'
   awk '/^if \[ "\$\{SKID_R2_SENSOR_BAG_S:-0\}" != 0 \]/{p=1} p; p&&/^fi$/{exit}' "$here/run_scene.sh"; echo 'echo $BAG_WAIT > "$RUN/wait"; sleep "$LAST" & wait $!'; } > "$t/part.sh"

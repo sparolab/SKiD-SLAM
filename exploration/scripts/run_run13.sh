@@ -25,8 +25,8 @@ outputs=${SKID_OUTPUTS:-/skidpp_outputs}
 
 # One line: what is missing, then how to get it.
 die() { echo "run13: $*" >&2; exit 2; }
-# shellcheck source=load_profile.sh
-source "$exploration/scripts/load_profile.sh"
+# shellcheck source=run/load_profile.sh
+source "$exploration/scripts/run/load_profile.sh"
 profile_file=$profile
 [[ -f "$profile_file" ]] || profile_file="$exploration/configs/$profile.env"
 ! grep -qs '^SKID_SIMULATOR=hercules$' "$profile_file" || die "$profile runs in the HERCULES simulator, not here. On the host: bash docker/run.sh $profile"
@@ -62,7 +62,7 @@ export SKID_WS="$ws" SKID_OUTPUTS="$outputs"
 # The run's settings: one profile file (configs/campus.env, mine.env, ...), shared with
 # `roslaunch skid_slam run.launch mode:=exploration`.
 load_profile "$profile_file" || exit 2
-bash "$exploration/scripts/preflight.sh" || exit 2
+bash "$exploration/scripts/run/preflight.sh" || exit 2
 export STOP="$stop"
 if [[ -n "$seed" ]]; then
   export SKID_GAZEBO_SEED="$seed"

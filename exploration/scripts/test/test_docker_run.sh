@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docker/run.sh SCENE: the command it would run, with a stand-in for docker (nothing is started).
 set -euo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); t=$(mktemp -d); trap 'rm -r "$t"' EXIT; fail=0
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); t=$(mktemp -d); trap 'rm -r "$t"' EXIT; fail=0
 printf '#!/bin/bash\n[ "$1" != ps ] || exit 0\nexit 0\n' > "$t/docker"; chmod +x "$t/docker"
 run() { env -i PATH="$t:$PATH" HOME="$t" "$@" bash "$here/../../docker/run.sh" $W --dry-run 2>&1 || true; }
 has() { grep -qF -- "$2" <<< "$3" && echo "ok: $1" || { echo "FAIL: $1: $2 not in: $3"; fail=1; }; }
@@ -32,10 +32,10 @@ has "an explicit name goes on working ($p)" '+ docker exec skid-colleague bash -
 has 'an explicit name is taken as it is for a new one' '--name skid-colleague --label' "$(run LABEL="$h" SKID_CONTAINER=skid-colleague)"
 has 'a name with other signs is refused' 'letters, digits' "$(run SKID_USER='a b')"; fi
 # only when it matters for the scene: a small repository with two commits
-r=$t/repo; mkdir -p "$r/docker" "$r/exploration/"{configs,scripts,envs/hercules/ros1,docs}; cp "$here/../../docker/run.sh" "$r/docker/"; cp "$here/../configs/known_options.txt" "$r/exploration/configs/"; cp "$here/host_settings.sh" "$r/exploration/scripts/"
+r=$t/repo; mkdir -p "$r/docker" "$r/exploration/"{configs,scripts/run,scripts/test,envs/hercules/ros1,docs}; cp "$here/../../docker/run.sh" "$r/docker/"; cp "$here/../configs/known_options.txt" "$r/exploration/configs/"; cp "$here/run/host_settings.sh" "$r/exploration/scripts/run/"
 g() { git -C "$r" -c user.name=t -c user.email=t@localhost "$@"; }; g init -q; g add -A; g commit -qm 1; h=$(g rev-parse HEAD)
 notice() { local b; b=$(g rev-parse HEAD); : > "$r/$2"; g add -A; g commit -qm "$2"; env -i PATH="$t:$PATH" HOME="$t" LABEL="$b" bash "$r/docker/run.sh" $1 --dry-run 2>&1 | grep -E '^NOTE|^NOTICE: (changed|the image)' || true; }   # what the next commit alone makes it say
-for f in exploration/docs/a.md exploration/envs/hercules/ros1/b.sh exploration/configs/town.env exploration/scripts/test_c.sh; do hasnt "campus: no notice for $f" NOTICE "$(notice campus "$f")"; done
+for f in exploration/docs/a.md exploration/envs/hercules/ros1/b.sh exploration/configs/town.env exploration/scripts/test/test_c.sh; do hasnt "campus: no notice for $f" NOTICE "$(notice campus "$f")"; done
 for f in exploration/configs/flow.env exploration/configs/campus.env exploration/scripts/run_scene.sh exploration/scripts/fetch_assets.sh core.cpp; do has "campus: a notice for $f" "$f" "$(notice campus "$f")"; done
 mkdir -p "$r/exploration/docker"; o=$(notice campus exploration/docker/Dockerfile.noetic)
 has 'the recipe alone: a note' 'NOTE: only the recipe' "$o"; hasnt 'and no call to build again' 'NOTICE: the image' "$o"

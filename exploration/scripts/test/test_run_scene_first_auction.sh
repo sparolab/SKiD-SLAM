@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs run_scene.sh's first-auction block alone (no ROS, no ports): SKID_COOP_FIRST_AUCTION_WHOLE_TEAM.
-#   bash exploration/scripts/test_run_scene_first_auction.sh
-H=$(cd "$(dirname "$0")" && pwd); fail=0
+#   bash exploration/scripts/test/test_run_scene_first_auction.sh
+H=$(cd "$(dirname "$0")/.." && pwd); fail=0
 BLOCK=$(sed -n '/^# >>> first auction/,/^# <<< first auction/p' "$H/run_scene.sh"); [ -n "$BLOCK" ] || { echo 'block not found' >&2; exit 1; }
 check() {   # check <exit code> <value exported> VAR=VALUE...
   local want=$1 value=$2 got rc; shift 2
@@ -15,6 +15,6 @@ check 0 on $V=on SKID_COOP_CBBA=on
 check 2 "" $V=on
 check 2 "" $V=yes SKID_COOP_CBBA=on
 for f in campus_basic:off campus:on mine:on indoor:on tunnel:on; do   # the older flow without it, the others with it
-  got=$(env -i PATH="$PATH" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/${f%:*}.env'; echo \$$V")
+  got=$(env -i PATH="$PATH" bash -c "source '$H/run/load_profile.sh'; load_profile '$H/../configs/${f%:*}.env'; echo \$$V")
   [ "$got" = "${f#*:}" ] && echo "ok: ${f%:*} has it $got" || { echo "FAIL: ${f%:*} has $V=$got"; fail=1; }; done
 exit $fail

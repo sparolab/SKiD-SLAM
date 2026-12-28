@@ -3,12 +3,12 @@
 #   the scene profiles set only what is listed here, so that a common setting is never written in a scene file;
 #   campus_basic is campus with the switches of the later flow off, and nothing else;
 #   a profile's own line wins over the base, the caller's value over a ?= line of either.
-#   bash exploration/scripts/test_flow_profile.sh
+#   bash exploration/scripts/test/test_flow_profile.sh
 set -euo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); c=$here/../configs; fail=0
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); c=$here/../configs; fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 names() { sed -nE 's/^([A-Z][A-Z0-9_]*)\??=.*/\1/p' "$1" | sort; }
-resolve() { env -i PATH="$PATH" "${@:2}" bash --norc -c "source '$here/load_profile.sh'; load_profile '$c/$1.env' && env | grep -E '^(SKID_|T=|DLIM=)' | sort"; }
+resolve() { env -i PATH="$PATH" "${@:2}" bash --norc -c "source '$here/run/load_profile.sh'; load_profile '$c/$1.env' && env | grep -E '^(SKID_|T=|DLIM=)' | sort"; }
 
 scene='SKID_ANYMAL_D_SPAWN SKID_COOP_REGION_FENCE SKID_GB_BOUND_XY SKID_R2_MAX_SPEED SKID_SCENE SKID_SCENE_FENCE PROFILE_BASE'
 starts=$(for i in 1 2 3; do for k in X Y Z ROLL PITCH YAW; do echo "SKID_R${i}_$k"; done; done)
@@ -42,7 +42,7 @@ for p in campus mine indoor tunnel; do while IFS= read -r l; do
     k=${l%%=*}; w=${l#*=}; u=$(sed -n "s/^$k=//p" /tmp/fp_$$_$p)
     if [ "$k" = SKID_R2_ROBOT ]; then [ "$u" = auto ] || bad "$p: SKID_R2_ROBOT=$u"
     elif [ "$u" != "$w" ] && ! { [ -z "$u" ] && [[ "$w" =~ ^(off|all)$ ]]; }; then bad "$p gives $k=$u, decided $w"; fi
-  done < <(grep -h '^SKID' "$here/start_check/common.env" "$here/start_check/$p.env"); done
+  done < <(grep -h '^SKID' "$here/run/start_check/common.env" "$here/run/start_check/$p.env"); done
 # roslaunch's own list (ros1/scripts/run_mode.py): every scene has a profile, and those of the HERCULES simulator, and only those, say so in it
 python3 - "$here/../../ros1/scripts/run_mode.py" "$c" <<'PY' || fail=1
 import os, re, sys

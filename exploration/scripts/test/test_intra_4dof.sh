@@ -1,7 +1,7 @@
 #!/bin/bash
 # SKID_INTRA_4DOF (no ROS): run_scene.sh validates it (off | on | robot list, default off), and skid_merge.launch sets
 # skid_intra's ~four_dof only for the robots it names (off: the node's parameters are as before the option).
-H=$(cd "$(dirname "$0")" && pwd); L="$H/../../ros1/launch/skid_merge.launch"
+H=$(cd "$(dirname "$0")/.." && pwd); L="$H/../../ros1/launch/skid_merge.launch"
 fail=0
 BLOCK=$(sed -n '/^\[\[ "${SKID_INTRA_4DOF:=off}"/,/^export SKID_INTRA_4DOF/p' "$H/run_scene.sh")
 [ -n "$BLOCK" ] || { echo "FAIL: run_scene block not found"; exit 1; }
@@ -14,7 +14,7 @@ check 0 off
 for v in on off robot2 robot2,robot3; do check 0 "$v" "SKID_INTRA_4DOF=$v"; done
 for v in yes robot 'robot2,' 'robot2 robot3' on,robot2; do check 2 "" "SKID_INTRA_4DOF=$v"; done
 for p in campus_basic campus mine indoor tunnel; do
-  [ "$(env -i PATH="$PATH" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/$p.env'; echo \$SKID_INTRA_4DOF")" = robot2 ] && echo "ok: $p names robot2" || { echo "FAIL: $p"; fail=1; }
+  [ "$(env -i PATH="$PATH" bash -c "source '$H/run/load_profile.sh'; load_profile '$H/../configs/$p.env'; echo \$SKID_INTRA_4DOF")" = robot2 ] && echo "ok: $p names robot2" || { echo "FAIL: $p"; fail=1; }
 done
 python3 - "$L" <<'PY' || fail=1
 import re, sys

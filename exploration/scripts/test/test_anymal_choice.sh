@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SKID_R2_ROBOT=auto|anymal_c|anymal_d: which ANYmal a run gets, and that it stops before the start without the files of the ANYmal D (no ROS).
 set -euo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; fail=0
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; fail=0
 block=$(sed -n '/^# >>> which ANYmal/,/^# <<< which ANYmal/p' "$here/run_scene.sh"); [ -n "$block" ] || { echo "FAIL: block not found"; exit 1; }
 mkdir -p "$t/full/ws/devel/lib/tbai_ros_bob" "$t/part"; touch "$t"/full/{anymal_d.urdf,run.sh,config_anymal_d_blind.yaml,ws/devel/lib/tbai_ros_bob/simple_blind} "$t/part/run.sh"
 run() { env -i PATH="$PATH" SKID_R2_PLATFORM=anymal_c SKID_ANYMAL_CONTROLLER=tbai "$@" bash --norc -c "$block
@@ -19,7 +19,7 @@ check 'anymal_c asked for' "$(run SKID_R2_ROBOT=anymal_c SKID_ANYMAL_D_ENV="$t/f
 check 'unknown name' "$(run SKID_R2_ROBOT=spot)" 'exit 2'
 check 'not set' "$(run)" unset
 # preflight.sh, before anything starts: what it says of the ANYmal D (it also misses the workspace here)
-pre() { env -i PATH="$PATH" SKID_WS="$t" SKID_OUTPUTS="$t" SKID_ASSETS_DIR="$t/assets" SKID_R2_PLATFORM=anymal_c SKID_ANYMAL_CONTROLLER=tbai "$@" bash "$here/preflight.sh" 2>&1 | grep 'ANYmal D of robot2' || echo nothing; }
+pre() { env -i PATH="$PATH" SKID_WS="$t" SKID_OUTPUTS="$t" SKID_ASSETS_DIR="$t/assets" SKID_R2_PLATFORM=anymal_c SKID_ANYMAL_CONTROLLER=tbai "$@" bash "$here/run/preflight.sh" 2>&1 | grep 'ANYmal D of robot2' || echo nothing; }
 for s in campus mine indoor tunnel; do check "$s without the files names the command" "$(pre SKID_SCENE=$s SKID_R2_ROBOT=auto | grep -oF "$fetch")" "$fetch"; done
 check 'with the files nothing' "$(pre SKID_R2_ROBOT=auto SKID_ANYMAL_D_ENV="$t/full")" nothing
 check 'the C asked for: nothing' "$(pre SKID_R2_ROBOT=anymal_c)" nothing

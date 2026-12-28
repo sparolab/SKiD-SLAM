@@ -11,7 +11,7 @@ free=$(df -BG --output=avail "$O" 2>/dev/null | tail -1 | tr -dc 0-9)
 mem=$(awk '/^MemAvailable/{print int($2/1048576)}' /proc/meminfo)
 [ "$mem" -ge "${SKID_MIN_MEMORY_GB:-24}" ] || echo "WARNING: $mem GB of memory available; a run uses up to 22 GB" >&2
 case "${SKID_SCENE:-campus}" in
-  campus|indoor|tunnel) s=${SKID_SCENE:-campus}; [ -s "$here/../thirdparty/aede/src/vehicle_simulator/mesh/$s/meshes/$s.dae" ] || no "the $s mesh" "bash exploration/scripts/setup.sh --env campus-ros1 (the image has it; $G, step 1)" ;;
+  campus|indoor|tunnel) s=${SKID_SCENE:-campus}; [ -s "$here/../../thirdparty/aede/src/vehicle_simulator/mesh/$s/meshes/$s.dae" ] || no "the $s mesh" "bash exploration/scripts/setup.sh --env campus-ros1 (the image has it; $G, step 1)" ;;
   mine)
     maps=${SKIDPP_GAZEBO_MAPS:-$A/gazebo_maps}
     for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do

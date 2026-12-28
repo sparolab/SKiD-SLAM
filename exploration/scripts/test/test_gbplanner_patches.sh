@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The patches of patches/after_cute/ and setup.sh agree, and apply in setup.sh's order (no ROS, nothing is built).
-#   bash exploration/scripts/test_gbplanner_patches.sh [<gbplanner_ros git checkout>] [<CUTE's gbplanner_ros.patch>]
+#   bash exploration/scripts/test/test_gbplanner_patches.sh [<gbplanner_ros git checkout>] [<CUTE's gbplanner_ros.patch>]
 # Default checkout: thirdparty/CUTE-Planner's, when setup.sh has fetched it. It is only read (its HEAD is cloned to a
 # temporary folder). Without one the list is still checked and the rest is skipped.
 set -euo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); setup=$here/setup.sh; dir=$here/../patches/after_cute
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); setup=$here/setup.sh; dir=$here/../patches/after_cute
 cute=$here/../thirdparty/CUTE-Planner/ros1
 gb=${1:-$cute/thirdparty/gbplanner_ros}; first=${2:-$cute/patches/gbplanner_ros.patch}
 fail=0

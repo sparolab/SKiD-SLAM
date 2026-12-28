@@ -9,7 +9,7 @@
 # (no SKID_CONFIG line in it or in its base).
 load_profile() {
   local file=$1 base= configs line n k own=" " f
-  configs=$(cd "$(dirname "${BASH_SOURCE[0]}")/../configs" && pwd) || return 2
+  configs=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../configs" && pwd) || return 2
   [[ -f "$file" ]] || { echo "run profile not found: $file" >&2; return 2; }
   base=$(sed -n 's/^PROFILE_BASE=//p' "$file")
   if [[ -n "$base" ]]; then

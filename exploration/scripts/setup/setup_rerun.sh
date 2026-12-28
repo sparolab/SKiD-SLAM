@@ -7,8 +7,8 @@
 # Python 3.8 paths.
 set -euo pipefail
 
-scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"  # exploration/scripts/
-requirements="${SKID_RERUN_REQUIREMENTS:-${scripts}/../ros1/skid_rerun/requirements.txt}"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"  # exploration/scripts/setup/
+requirements="${SKID_RERUN_REQUIREMENTS:-${scripts}/../../ros1/skid_rerun/requirements.txt}"
 uv_version="0.8.22"
 uv_sha256="741ff1f5742c5a4a25d2f829e8395355e43f7a5ae2ebc6368e9ae2df0efb69cf"
 python_version="3.12"

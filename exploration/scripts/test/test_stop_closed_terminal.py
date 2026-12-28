@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-here = os.path.dirname(os.path.abspath(__file__))
+here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 source = open(os.path.join(here, 'run_scene.sh')).read()
 cleanup = re.search(r"^cleanup\(\) \{.*?^trap 'task_run_stop_reason=\"SIGHUP\".*?$", source, re.S | re.M)[0]
 SCRIPT = '''exec 9>"$RUN/lock"; flock -n 9 || exit 9
@@ -42,7 +42,7 @@ runs = []
 for _ in range(int(sys.argv[1]) if len(sys.argv) > 1 else 3):
     folder = tempfile.TemporaryDirectory()
     master, slave = pty.openpty()
-    env = dict(os.environ, RUN=folder.name, SKID_SCENE_RUN_ID=folder.name, HERE=here + '/scene_runs', SKID_SIM_RTF_MAX='0',
+    env = dict(os.environ, RUN=folder.name, SKID_SCENE_RUN_ID=folder.name, HERE=here + '/run/scene_runs', SKID_SIM_RTF_MAX='0',
                PYTHONDONTWRITEBYTECODE='1')
     runs.append((folder, master, subprocess.Popen(['setsid', 'bash', '-c', SCRIPT], stdin=subprocess.DEVNULL, stdout=slave,
                                                   stderr=slave, env=env)))

@@ -566,7 +566,7 @@ if [ -n "$task_run_stop" ] && [[ ! "$task_run_stop" =~ ^[0-9]+$ ]]; then
   exit 2
 fi
 ROOT=$(cd "$(dirname "$0")/.." && pwd)   # exploration/
-HERE=$ROOT/scripts/scene_runs
+HERE=$ROOT/scripts/run/scene_runs
 cd "$ROOT"
 SLOT=${SKID_SLOT:-}
 [[ ${SLOT:-0} =~ ^[0-9]+$ ]] && [ "${SLOT:-0}" -le 5000 ] || { echo 'Invalid SKID_SLOT' >&2; exit 2; }
@@ -628,7 +628,7 @@ if [ -n "${SKID_CONFIG:-}" ]; then
   done < "$SKID_CONFIG_FILE"
   export SKID_CONFIG_FILE=$(readlink -f "$SKID_CONFIG_FILE")
 fi
-# >>> removed names (test: scripts/test_run_scene_removed_names.sh runs this block alone)
+# >>> removed names (test: scripts/test/test_run_scene_removed_names.sh runs this block alone)
 # Holistic Fusion was removed 2026-12-22. The backend value is refused; a SKID_HF_* variable left in an old
 # environment (also from SKID_CONFIG or the image) is named and has no effect.
 for k in SKID_LIO_BACKEND SKID_R{1..9}_LIO_BACKEND; do
@@ -711,7 +711,7 @@ case "${SKID_GB_COOP:-off}" in
     esac ;;
   *) echo 'SKID_GB_COOP must be off, on or release.' >&2; exit 2 ;;
 esac
-# >>> scene fence (test: scripts/test_run_scene_fence.sh runs this block alone)
+# >>> scene fence (test: scripts/test/test_run_scene_fence.sh runs this block alone)
 case "${SKID_SCENE_FENCE:=off}" in
   off) export SKID_SCENE_FENCE ;;
   on)
@@ -766,7 +766,7 @@ case "${SKID_MEET:=off}" in
     fi ;;
   *) echo 'SKID_MEET must be off, periodic, or opportunistic.' >&2; exit 2 ;;
 esac
-# >>> first auction (test: scripts/test_run_scene_first_auction.sh runs this block alone)
+# >>> first auction (test: scripts/test/test_run_scene_first_auction.sh runs this block alone)
 case "${SKID_COOP_FIRST_AUCTION_WHOLE_TEAM:=off}" in
   off) export SKID_COOP_FIRST_AUCTION_WHOLE_TEAM ;;
   on) [ "${SKID_COOP_CBBA:-off}" = on ] || { echo 'SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on needs SKID_COOP_CBBA=on.' >&2; exit 2; }
@@ -1013,7 +1013,7 @@ case "${SKID_MERGE_MIN_AREA:=6}" in
   ''|*[!0-9]*|0) echo 'SKID_MERGE_MIN_AREA must be an integer >= 1.' >&2; exit 2 ;;
   *) export SKID_MERGE_MIN_AREA ;;
 esac
-# >>> gt-oracle refusal (test: scripts/test_run_scene_gt_refusal.sh runs this block alone)
+# >>> gt-oracle refusal (test: scripts/test/test_run_scene_gt_refusal.sh runs this block alone)
 # The oracle switches are accepted by the source stack but nothing in SKiD-SLAM++ reads them: skid_robot.launch always
 # starts skid_merge (registration), coop_view takes its frames only from /<robot>/skid/map_merge/state. A run with
 # them would silently be a registration run. Refused until a gt merge-state node exists.
@@ -1037,13 +1037,13 @@ eval "$PROFILE_EXPORTS"
 n_robots=${SKID_ROBOT_COUNT:-3}; [ "$n_robots" -ge 3 ] || n_robots=3
 [ -z "$SKID_SOLO" ] || [ "${SKID_SOLO#robot}" -le "$n_robots" ] || {
   echo "SKID_SOLO=$SKID_SOLO: the fleet ${SKID_FLEET:-} has $n_robots robots." >&2; exit 2; }
-# >>> odometry backend check (scripts/test_run_scene_bievr_backend.sh runs this block alone)
+# >>> odometry backend check (scripts/test/test_run_scene_bievr_backend.sh runs this block alone)
 # Odometry backend of each robot (SKID_LIO_BACKEND, per robot SKID_R<n>_LIO_BACKEND; load_scene_profile.py checked
 # the values). Resolved here and exported per robot; the backend each launched robot needs must be installed.
 lio_ws=${SKID_WS:-/skidpp_ws}
 for i in $(seq 1 "${n_robots:-3}"); do
   k=SKID_R${i}_LIO_BACKEND; b=${!k:-${SKID_LIO_BACKEND:-gt}}; pk=SKID_R${i}_PLATFORM
-  # a robot whose platform is not set (this block alone, scripts/test_run_scene_bievr_backend.sh): robot2 is the ANYmal
+  # a robot whose platform is not set (this block alone, scripts/test/test_run_scene_bievr_backend.sh): robot2 is the ANYmal
   type=${!pk:-$([ "$i" = 2 ] && echo anymal_c || echo scout)}
   case "$b" in
     gt|fastlio|kissicp|kissimu) ;;
@@ -1330,13 +1330,13 @@ case "${SKID_RERUN:=false}" in
   true)
     export SKID_RERUN SKID_RERUN_PYTHON=${SKID_RERUN_PYTHON:-/opt/skid_rerun/bin/python}
     [ -x "$SKID_RERUN_PYTHON" ] || {
-      echo "SKID_RERUN=true: no Rerun environment at $SKID_RERUN_PYTHON (exploration/scripts/setup_rerun.sh with SKID_RERUN_ENV, then SKID_RERUN_PYTHON=<env>/python)." >&2; exit 2; } ;;
+      echo "SKID_RERUN=true: no Rerun environment at $SKID_RERUN_PYTHON (exploration/scripts/setup/setup_rerun.sh with SKID_RERUN_ENV, then SKID_RERUN_PYTHON=<env>/python)." >&2; exit 2; } ;;
   *) echo 'SKID_RERUN must be true or false.' >&2; exit 2 ;;
 esac
 # <<< scene environment
 [ "$SKID_AERIAL_EARLY_BRAKING" = off ] || { echo 'SKID_AERIAL_EARLY_BRAKING=on is for the HERCULES simulator (config:=town, config:=city) only.' >&2; exit 2; }
 # A SKID_* variable this tree does not know (removed, misspelt, of another branch) is named, so that it cannot
-# change what a run means without a word. The list is generated from the sources (scripts/known_options.sh).
+# change what a run means without a word. The list is generated from the sources (scripts/run/known_options.sh).
 if [ -f configs/known_options.txt ]; then
   while IFS= read -r k; do
     grep -qxF "$k" configs/known_options.txt || echo "run_scene.sh: unknown option $k, ignored (not in exploration/configs/known_options.txt)" >&2
@@ -1370,7 +1370,7 @@ case "${SKID_ANYMAL_CONTROLLER:-champ}" in
     [ "$n" -le 1 ] || { echo 'SKID_ANYMAL_CONTROLLER=tbai allows one ANYmal C per run.' >&2; exit 2; } ;;
   *) echo 'SKID_ANYMAL_CONTROLLER must be champ or tbai.' >&2; exit 2 ;;
 esac
-# >>> which ANYmal (test: scripts/test_anymal_choice.sh runs this block alone)
+# >>> which ANYmal (test: scripts/test/test_anymal_choice.sh runs this block alone)
 # SKID_R<n>_ROBOT: the D's model and policy are not in this repository (SKID_ANYMAL_D_ENV).
 for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do
   k=SKID_R${i}_ROBOT; pk=SKID_R${i}_PLATFORM; d=${SKID_ANYMAL_D_ENV:-${SKID_ASSETS_DIR:-/opt/skid_assets}/anymal_d}; missing=

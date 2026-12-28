@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Put the third-party odometry backends of the ROS 2 exploration mode into a colcon workspace.
-#   exploration/scripts/setup_odometry_ros2.sh <workspace> [--fastlio DIR] [--livox DIR] [--bievr DIR | --no-bievr]
+#   exploration/scripts/setup/setup_odometry_ros2.sh <workspace> [--fastlio DIR] [--livox DIR] [--bievr DIR | --no-bievr]
 #                                              [--kissimu DIR]
 # Makes <workspace>/src/skid_odometry/ (written anew each time) with copies of the pinned sources; the submodules stay
 # unmodified. DIR names a checkout to copy instead of the submodule; it must be at the pinned commit.
@@ -17,7 +17,7 @@
 # libceres-dev 2.2, libtbb-dev, libyaml-cpp-dev; KISS-IMU's python packages: docker/kiss_pydeps312.txt.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(cd "$here/../.." && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
 solid="$repo/thirdparty/SOLiD"
 fastlio="" livox="" bievr="" kissimu="" with_bievr=1
 usage() { sed -n '2,4p' "${BASH_SOURCE[0]}" >&2; exit 2; }

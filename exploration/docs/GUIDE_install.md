@@ -115,28 +115,28 @@ All are fetched at pinned commits by the image build; none is copied into this r
 The image's workspace is built without tests. These run from the repository root without a simulation:
 
 ```bash
-bash exploration/scripts/test_known_options.sh             # the option list matches the sources and the profiles
-bash exploration/scripts/test_run_scene_removed_names.sh   # removed names are refused or warned about
-bash exploration/scripts/test_run_scene_relevel.sh         # re-level options
-bash exploration/scripts/test_run_scene_gt_refusal.sh      # ground-truth merge switches are refused
-bash exploration/scripts/test_mate_arrival_level.sh        # arrival-level option
-bash exploration/scripts/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
-bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
-bash exploration/scripts/test_flow_profile.sh              # common settings only in flow.env; short and long names; campus_basic
-bash exploration/scripts/test_docker_run.sh                # one command per scene from the host, and the settings it passes on
-bash exploration/scripts/test_no_run_started.sh            # no test of this list starts a simulation
-bash exploration/scripts/test_stale_display.sh             # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
-bash exploration/scripts/test_sensor_bag_end.sh           # what waits to end the ANYmal's sensor recording ends with the run
-bash exploration/scripts/test_check_start_fence.sh         # the start check finds a missing or wrong fence, and no false one
-bash exploration/scripts/test_anymal_choice.sh             # ANYmal D or C
-bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
-bash exploration/scripts/test_aerial_body_radius.sh        # SKID_AERIAL_BODY_RADIUS_M
-bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence option
-bash exploration/scripts/test_intra_4dof.sh                # 4-DoF intra-loop option
-bash exploration/scripts/test_intra_own_loops.sh           # a robot's own loops: options, launch parameters, profiles
-bash exploration/scripts/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
-bash exploration/scripts/test_gbplanner_patches.sh         # GBPlanner's patches apply in setup.sh's order
-bash exploration/scripts/test_run_scene_first_auction.sh   # first auction with the whole team only
+bash exploration/scripts/test/test_known_options.sh               # the option list matches the sources and the profiles
+bash exploration/scripts/test/test_run_scene_removed_names.sh     # removed names are refused or warned about
+bash exploration/scripts/test/test_run_scene_relevel.sh           # re-level options
+bash exploration/scripts/test/test_run_scene_gt_refusal.sh        # ground-truth merge switches are refused
+bash exploration/scripts/test/test_mate_arrival_level.sh          # arrival-level option
+bash exploration/scripts/test/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
+bash exploration/scripts/test/test_run_scene_bievr_backend.sh     # BIEVR-LIO backend checks
+bash exploration/scripts/test/test_flow_profile.sh                # common settings only in flow.env; short and long names; campus_basic
+bash exploration/scripts/test/test_docker_run.sh                  # one command per scene from the host, and the settings it passes on
+bash exploration/scripts/test/test_no_run_started.sh              # no test of this list starts a simulation
+bash exploration/scripts/test/test_stale_display.sh               # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
+bash exploration/scripts/test/test_sensor_bag_end.sh              # what waits to end the ANYmal's sensor recording ends with the run
+bash exploration/scripts/test/test_check_start_fence.sh           # the start check finds a missing or wrong fence, and no false one
+bash exploration/scripts/test/test_anymal_choice.sh               # ANYmal D or C
+bash exploration/scripts/test/test_coop_keep_homing.sh            # SKID_COOP_KEEP_HOMING
+bash exploration/scripts/test/test_aerial_body_radius.sh          # SKID_AERIAL_BODY_RADIUS_M
+bash exploration/scripts/test/test_run_scene_fence.sh             # simulation geofence option
+bash exploration/scripts/test/test_intra_4dof.sh                  # 4-DoF intra-loop option
+bash exploration/scripts/test/test_intra_own_loops.sh             # a robot's own loops: options, launch parameters, profiles
+bash exploration/scripts/test/test_coop_reassign_clear.sh         # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
+bash exploration/scripts/test/test_gbplanner_patches.sh           # GBPlanner's patches apply in setup.sh's order
+bash exploration/scripts/test/test_run_scene_first_auction.sh     # first auction with the whole team only
 ```
 
 Core library (gtest) and the cooperative logic (pytest):
@@ -175,8 +175,7 @@ exploration/
 │   ├── hercules/ros1/ HERCULES scenes town and city: bridge, robots, maps, run_hercules.sh
 │   └── hercules/sim/  the HERCULES simulator itself: patches, build and start scripts
 ├── patches/      our changes to third-party projects, applied by setup.sh
-├── scripts/      setup.sh, setup_tbai.sh, setup_rerun.sh, setup_bievr_lio.sh, run_run13.sh, run_scene.sh,
-│                 known_options.sh, test_*.sh, scene_runs/ (run helpers)
+├── scripts/      what a person types; setup/, run/ (helpers) and test/ below it (scripts/README.md)
 ├── thirdparty/   submodules (fetched by setup.sh)
 └── tools/        lio_check/ (offline odometry checks), explored_volume/ (explored-volume metric)
 ```

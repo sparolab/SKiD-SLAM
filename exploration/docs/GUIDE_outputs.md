@@ -83,8 +83,8 @@ planner chooses anew. Checked with the planner node alone on a synthetic map, no
 None of these touches a running simulation. Ground truth from the simulator is used for evaluation only.
 
 ```bash
-python3 exploration/scripts/scene_runs/registration_watch.py <run folder>   # registration summary
-python3 exploration/scripts/scene_runs/scan_health.py <run folder>          # scan health of the merge
+python3 exploration/scripts/run/scene_runs/registration_watch.py <run folder>   # registration summary
+python3 exploration/scripts/run/scene_runs/scan_health.py <run folder>          # scan health of the merge
 python3 core/tools/replay/merge_eval.py <run folder> --merge <run folder>/skid_merge   # merge error against ground truth (CSV)
 python3 exploration/tools/explored_volume/scan_volume.py <run folder> --times 300 600 900 --out e.csv   # explored volume
 ```

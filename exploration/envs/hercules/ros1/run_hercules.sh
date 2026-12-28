@@ -24,7 +24,7 @@ source /opt/ros/noetic/setup.bash; source "${SKID_SCENE_OVERLAY_SETUP:-${SKID_WS
 python3 -c 'import msgpack' 2>/dev/null || { echo 'missing the Python package msgpack: pip3 install msgpack' >&2; exit 2; }
 [ -z "${SOLO:-}" ] || export SKID_SOLO=$SOLO
 source "$HERC/settings.sh"; hercules_settings || exit 2
-W=$ROOT/scripts/scene_runs
+W=$ROOT/scripts/run/scene_runs
 exec 9>"/tmp/hercules-$P.lock"; flock -n 9 || { echo "a run already uses port $P" >&2; exit 2; }
 if [ -n "${SKID_MASTER_PORT:-}" ]; then python3 "$W/runtime_guard.py" fresh-master "$ROS_MASTER_URI" ${SKID_MASTER_ALLOW:-} || exit 2
 else python3 "$W/runtime_guard.py" ports "$P" || exit 2; fi

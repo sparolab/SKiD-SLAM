@@ -2,9 +2,9 @@
 # SKID_COOP_KEEP_HOMING and SKID_GB_TIME_BUDGET_S (no ROS): run_scene.sh validates them (off / empty by default), both
 # planner launch files set PlanningParams/coop_keep_homing for "on" only and time_budget_limit for a given value only,
 # after the planner configuration is loaded.
-#   bash exploration/scripts/test_coop_keep_homing.sh
+#   bash exploration/scripts/test/test_coop_keep_homing.sh
 set -uo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fail=0
 block=$(sed -n '/^case "${SKID_COOP_KEEP_HOMING:=off}" in/,/^export SKID_GB_TIME_BUDGET_S/p' "$here/run_scene.sh")
 [ -n "$block" ] || { echo "FAIL: run_scene.sh block not found"; exit 1; }

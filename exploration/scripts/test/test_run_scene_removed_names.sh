@@ -3,7 +3,7 @@
 # "removed 2026-12-22 (Holistic Fusion); use fastlio", a SKID_HF_* variable that is still set is named in a warning,
 # everything else passes without output. Also load_scene_profile.py (a profile or the environment naming fastlio_hf)
 # and run_run13.sh's default for robot2.
-H=$(cd "$(dirname "$0")" && pwd)
+H=$(cd "$(dirname "$0")/.." && pwd)
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
 bash -n "$H/run_run13.sh" || { echo "FAIL: run_run13.sh syntax"; exit 1; }
 BLOCK=$(sed -n '/^# >>> removed names/,/^# <<< removed names/p' "$H/run_scene.sh")

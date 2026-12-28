@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Put GBPlanner 3 / CUTE-Planner with our patches into the colcon workspace of the ROS 2 exploration mode (Jazzy).
-#   exploration/scripts/setup_planner_ros2.sh <workspace> [--cute DIR] [--until PATCH]
+#   exploration/scripts/setup/setup_planner_ros2.sh <workspace> [--cute DIR] [--until PATCH]
 # Makes <workspace>/src/skid_planner/ (written anew each time) from CUTE-Planner 16144a6 (the submodule
 # exploration/thirdparty/CUTE-Planner; DIR = another checkout of that commit with its ros2/thirdparty submodules):
 #   gbplanner_ros   sparolab/gbplanner_ros 4cd6776, ros2/ + CUTE's ros2/patches/gbplanner_ros.patch
@@ -13,7 +13,7 @@
 #         --cmake-args -DCMAKE_BUILD_TYPE=Release
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(cd "$here/../.." && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
 patches="$repo/exploration/patches/after_cute_ros2"
 # the order of scripts/setup.sh (ROS 1)
 order=(gbplanner_ros gbplanner_ros_aerial adaptive_obb_min_points geofence_root_exit rssi_release coop_gate_fallback

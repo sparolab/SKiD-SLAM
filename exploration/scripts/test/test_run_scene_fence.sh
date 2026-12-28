@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs run_scene.sh's scene-fence block alone (no ROS, no ports), and checks that the fence is no way around the
 # ground-truth refusal: SKID_SCENE_FENCE is a named option of its own and the gt switches stay refused with it.
-H=$(cd "$(dirname "$0")" && pwd)
+H=$(cd "$(dirname "$0")/.." && pwd)
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
 BLOCK=$(sed -n '/^# >>> scene fence/,/^# <<< scene fence/p' "$H/run_scene.sh")
 GT=$(sed -n '/^# >>> gt-oracle refusal/,/^# <<< gt-oracle refusal/p' "$H/run_scene.sh")
@@ -32,7 +32,7 @@ check 2 "$BLOCK" SKID_COOP_REGION_FENCE=on                           # ... and n
 check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_COOP_REGION_FENCE=yes $P3
 # only campus switches it on, both parts together; the other scenes are closed
 for f in campus_basic:off,off campus:on,on mine:off,off indoor:off,off tunnel:off,off; do
-  got=$(env -i PATH="$PATH" bash -c "source '$H/load_profile.sh'; load_profile '$H/../configs/${f%:*}.env'; echo \${SKID_SCENE_FENCE:-off},\${SKID_COOP_REGION_FENCE:-off}")
+  got=$(env -i PATH="$PATH" bash -c "source '$H/run/load_profile.sh'; load_profile '$H/../configs/${f%:*}.env'; echo \${SKID_SCENE_FENCE:-off},\${SKID_COOP_REGION_FENCE:-off}")
   [ "$got" = "${f#*:}" ] && echo "ok: ${f%:*} fence $got" || { echo "FAIL: ${f%:*} fence $got"; fail=1; }
 done
 # the region agreement of the campus gets the area the planners keep to

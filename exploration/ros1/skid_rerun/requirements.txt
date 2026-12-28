@@ -1,4 +1,4 @@
-# The Python environment of the Rerun logger (exploration/scripts/setup_rerun.sh), CPython 3.12.
+# The Python environment of the Rerun logger (exploration/scripts/setup/setup_rerun.sh), CPython 3.12.
 # The versions of the environment the Run13 Campus runs used (its site-packages, 2026-12-17). rerun-sdk: the viewer
 # that opens the recordings must be this version (README.md). Besides Rerun and the mesh tools: what rospy imports
 # and Noetic only ships for Python 3.8 (rospkg, catkin-pkg, netifaces, pycryptodomex, python-gnupg, defusedxml).

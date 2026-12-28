@@ -2,7 +2,7 @@
 # The fence lines of check_start.sh for every Gazebo scene, with stand-ins for rosparam and rosnode (no ROS, nothing is started):
 # a right start gives no FAIL, and each way a fence can be wrong gives one.
 set -uo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); t=$(mktemp -d); trap 'rm -r "$t"' EXIT; fail=0
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); t=$(mktemp -d); trap 'rm -r "$t"' EXIT; fail=0
 # stand-ins that read files: ros/nodes, ros/params, and one file per parameter with ~ for /
 printf '#!/bin/bash\n[ "$1" = list ] && exec cat "%s/ros/params"; f="%s/ros/${2//\\//\\~}"; [ -f "$f" ] && cat "$f"\n' "$t" "$t" > "$t/rosparam"
 printf '#!/bin/bash\ncat "%s/ros/nodes"\n' "$t" > "$t/rosnode"; chmod +x "$t"/ros*

@@ -190,7 +190,7 @@ RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/skidpp_commergepp /opt/ski
 USER ${USERNAME}
 COPY --from=src /opt/skid-slam/core/commergepp/setup_env.sh /opt/skid-slam/core/commergepp/requirements.txt /opt/env_setup/commergepp/
 RUN SKIDPP_COMMERGEPP_ENV=/opt/skidpp_commergepp SKIDPP_COMMERGEPP_JOBS="${JOBS}" bash /opt/env_setup/commergepp/setup_env.sh
-COPY --from=src /opt/skid-slam/exploration/scripts/setup_rerun.sh /opt/skid-slam/exploration/ros1/skid_rerun/requirements.txt /opt/env_setup/rerun/
+COPY --from=src /opt/skid-slam/exploration/scripts/setup/setup_rerun.sh /opt/skid-slam/exploration/ros1/skid_rerun/requirements.txt /opt/env_setup/rerun/
 RUN SKID_RERUN_ENV=/opt/skid_rerun SKID_RERUN_REQUIREMENTS=/opt/env_setup/rerun/requirements.txt bash /opt/env_setup/rerun/setup_rerun.sh
 
 # --- kisspy: KISS-IMU's Python 3.8 dependencies in a folder of their own (about 1 GB; 5 GB with the CUDA torch) -------
@@ -261,8 +261,8 @@ COPY --from=assets --chown=${HOST_UID}:${HOST_GID} /opt/aede_mesh /opt/aede_mesh
 COPY --from=tbai --chown=${HOST_UID}:${HOST_GID} /opt/tbai/ws/src/tbai_ros/tbai_ros_msgs /opt/tbai/ws/src/tbai_ros/tbai_ros_msgs
 ENV SKIDPP_WS=/skidpp_ws SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_KISS_IMU=/opt/kiss SKIDPP_AEDE_ASSETS=/opt/aede_mesh
 # The ANYmal C model (generated from the pinned gbplanner_ros; checked against its recorded checksums).
-RUN cd /opt/skid-slam && python3 exploration/scripts/setup_anymal_c.py --source-root /tmp/gbplanner_anymal_c \
-    && python3 exploration/scripts/setup_anymal_c.py --check && rm -rf /tmp/gbplanner_anymal_c \
+RUN cd /opt/skid-slam && python3 exploration/scripts/setup/setup_anymal_c.py --source-root /tmp/gbplanner_anymal_c \
+    && python3 exploration/scripts/setup/setup_anymal_c.py --check && rm -rf /tmp/gbplanner_anymal_c \
     && cp -r exploration/ros1/skid_hardware/generated/. /opt/anymal_c_generated/
 # Sources (patches, CUTE-Planner's ROS 1 tree, FAST-LIO; the scenes are linked from /opt/aede_mesh), the
 # workspace's links (they point into /opt/skid-slam, /opt/kiss and /opt/tbai) and its CMake arguments: setup.sh's

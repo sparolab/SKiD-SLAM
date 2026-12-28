@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SKID_COOP_REASSIGN_CLEAR (no ROS): run_scene.sh validates it (on|off, default off; on needs SKID_COOP_AGREED_REGION),
 # both planner launch files turn it into PlanningParams/coop_reassign_clear for "on" only, both profiles leave it off.
-#   bash exploration/scripts/test_coop_reassign_clear.sh
+#   bash exploration/scripts/test/test_coop_reassign_clear.sh
 set -uo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 fail=0
 block=$(sed -n '/^case "${SKID_COOP_REASSIGN_CLEAR:=off}" in/,/^esac/p' "$here/run_scene.sh")
 [ -n "$block" ] || { echo "FAIL: run_scene.sh block not found"; exit 1; }
@@ -35,7 +35,7 @@ for name in ('gbplanner.launch', 'gbplanner_aerial.launch'):
     bad |= not ok
 sys.exit(bad)
 PY
-source "$here/load_profile.sh"
+source "$here/run/load_profile.sh"
 for p in campus_basic campus mine indoor tunnel; do
   ( unset SKID_COOP_REASSIGN_CLEAR; load_profile "$here/../configs/$p.env" >/dev/null
     [[ $SKID_COOP_REASSIGN_CLEAR == off && $SKID_COOP_AGREED_REGION == on ]] &&

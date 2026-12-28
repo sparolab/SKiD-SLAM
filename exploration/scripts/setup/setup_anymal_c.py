@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Prepare the pinned GBPlanner ANYmal C model for Gazebo 11 and CHAMP.
 
-  exploration/scripts/setup_anymal_c.py            # fetch + generate into skid_hardware/generated
-  exploration/scripts/setup_anymal_c.py --check    # verify the generated files against PROVENANCE.json
+  exploration/scripts/setup/setup_anymal_c.py            # fetch + generate into skid_hardware/generated
+  exploration/scripts/setup/setup_anymal_c.py --check    # verify the generated files against PROVENANCE.json
 
 The output folder (exploration/ros1/skid_hardware/generated, not in the repository; it holds the
 upstream licence as UPSTREAM_LICENSE and the checksums in PROVENANCE.json) is what the skid_hardware package
@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-ROOT = Path(__file__).resolve().parents[1]  # exploration/
+ROOT = Path(__file__).resolve().parents[2]  # exploration/
 REVISION = "f9904bb69392d2d46b2cbe939762f967a65daa14"
 URL = "https://github.com/ntnu-arl/gbplanner_ros.git"
 MODEL = "ugv_simulator/ugv_gazebo/models/anymal_c"

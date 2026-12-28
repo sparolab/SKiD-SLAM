@@ -30,7 +30,7 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 VALUES = ('gt', 'fastlio', 'kissicp', 'kissimu')
-SETUP = 'exploration/scripts/setup_odometry_ros2.sh, then build the workspace'
+SETUP = 'exploration/scripts/setup/setup_odometry_ros2.sh, then build the workspace'
 
 
 def text(value):

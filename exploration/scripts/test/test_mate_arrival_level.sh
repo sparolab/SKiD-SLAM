@@ -1,7 +1,7 @@
 #!/bin/bash
 # SKID_MATE_ARRIVAL_LEVEL (no ROS): run_scene.sh validates it (on|off, default off), and skid_merge.launch turns the
 # node's ~arrival_level on when it or SKID_MEET_DIRECT is on (the launch's own eval expression, evaluated here).
-H=$(cd "$(dirname "$0")" && pwd); L="$H/../../ros1/launch/skid_merge.launch"
+H=$(cd "$(dirname "$0")/.." && pwd); L="$H/../../ros1/launch/skid_merge.launch"
 fail=0
 BLOCK=$(sed -n '/^case "${SKID_MATE_ARRIVAL_LEVEL:=off}" in/,/^esac/p' "$H/run_scene.sh")
 [ -n "$BLOCK" ] || { echo "FAIL: run_scene block not found"; exit 1; }

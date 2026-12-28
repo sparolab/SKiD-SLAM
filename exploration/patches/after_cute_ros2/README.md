@@ -5,7 +5,7 @@ the same order (`gbplanner_ros`, `gbplanner_ros_aerial`, `adaptive_obb_min_point
 `coop_gate_fallback`, `coop_target_strict`, `coop_team_new_only`, `coop_target_local`, `coop_cbba_gate`, `local_nav_log`,
 `coop_reassign_clear`, and last `pci_cam_pitch_init`), the same parameters, topics, log lines and tests. What each one does
 is in `../README.md`.
-`../../scripts/setup_planner_ros2.sh <workspace>` applies them on top of CUTE's own ROS 2 patch (`--until <patch>` stops after
+`../../scripts/setup/setup_planner_ros2.sh <workspace>` applies them on top of CUTE's own ROS 2 patch (`--until <patch>` stops after
 one).
 
 Pinned: CUTE-Planner `16144a6`, whose `ros1/` and `ros2/` both use sparolab/gbplanner_ros `4cd6776`.

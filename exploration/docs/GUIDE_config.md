@@ -21,7 +21,7 @@ Every setting that is the same in all scenes is in one place, **`configs/flow.en
 what belongs to its scene (start poses, mission box, fence, speeds, slope limits). Its own lines win over the base. Below both lies the
 **base condition**, `configs/skidpp.env` (planners, start poses, merge), for what neither sets. `NAME=VALUE` is fixed and
 `NAME?=VALUE` is a default that the calling environment overrides. To change a fixed value, copy the profile to
-`configs/<name>.env`, set the value there and pass `config:=<name>`. `scripts/test_flow_profile.sh` checks that no common setting is
+`configs/<name>.env`, set the value there and pass `config:=<name>`. `scripts/test/test_flow_profile.sh` checks that no common setting is
 written in a scene file.
 
 ```bash

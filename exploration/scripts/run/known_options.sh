@@ -10,7 +10,7 @@
 #     builds from the robot's number (SKID_R%s_LASERS, SKID_R${i}_LIDAR, SKID_R<n>_MAX_SPEED);
 #   - EXTRA: switches of branches that are not merged yet, so a profile written for them gives no warning here.
 set -euo pipefail
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 list=exploration/configs/known_options.txt
 EXTRA=""
 generate() {
@@ -37,7 +37,7 @@ if [[ ${1:-} == --check ]]; then
   tmp=$(mktemp); trap 'rm -f "$tmp" "$tmp.raw"' EXIT
   generate "$tmp"
   diff "$repo/$list" "$tmp" > "$tmp.raw" || {
-    echo "known_options.txt is not what the sources give (< committed, > sources); run exploration/scripts/known_options.sh:" >&2
+    echo "known_options.txt is not what the sources give (< committed, > sources); run exploration/scripts/run/known_options.sh:" >&2
     cat "$tmp.raw" >&2; exit 1; }
   echo "known_options.txt: $(wc -l < "$repo/$list") names, as the sources give"
 else

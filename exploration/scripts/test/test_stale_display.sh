@@ -2,9 +2,9 @@
 # The headless display after a container was stopped and started again: the lock file of the killed server is removed only
 # when nothing answers on the display and its number does not belong to a display server. Needs Xvfb; uses displays :91 and
 # :92, which must be free; starts no run.
-#   bash exploration/scripts/test_stale_display.sh
+#   bash exploration/scripts/test/test_stale_display.sh
 set -uo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); guard=$here/scene_runs/runtime_guard.py; t=$(mktemp -d); fail=0; pids=()
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); guard=$here/run/scene_runs/runtime_guard.py; t=$(mktemp -d); fail=0; pids=()
 for n in 91 92; do [ ! -e /tmp/.X$n-lock ] && [ ! -e /tmp/.X11-unix/X$n ] || { echo "display :$n is in use"; exit 2; }; done
 end() { [ ${#pids[@]} = 0 ] || kill "${pids[@]}" 2>/dev/null; wait 2>/dev/null; rm -rf "$t" /tmp/.X91-lock /tmp/.X11-unix/X91 /tmp/.X92-lock /tmp/.X11-unix/X92; }; trap end EXIT
 yes() { if "${@:2}"; then echo "ok: $1"; else echo "FAIL: $1"; fail=1; fi; }
@@ -42,7 +42,7 @@ clear 92; yes "no lock: nothing is said" test ! -s "$t/said"
 
 # 5. the lines of run_scene.sh themselves, with :92 in place of :98
 awk '/^if ! python3 "\$HERE\/runtime_guard.py" display; then/{p=1} p; p&&/^fi$/{exit}' "$here/run_scene.sh" | sed 's/:98/:92/g' > "$t/part.sh"
-part() { DISPLAY=:92 HERE=$here/scene_runs bash -euo pipefail "$t/part.sh" 2> "$t/said"; }
+part() { DISPLAY=:92 HERE=$here/run/scene_runs bash -euo pipefail "$t/part.sh" 2> "$t/said"; }
 yes "the part of run_scene.sh is found" grep -q Xvfb "$t/part.sh"
 lock 92 $other; yes "run_scene.sh starts the display beside a stale lock" part; yes "and it answers" answers 92
 x=$(tr -d ' ' < /tmp/.X92-lock); yes "a second run uses the same server" part; yes "which is the same process" test "$(tr -d ' ' < /tmp/.X92-lock)" = "$x"

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # No script test may start a run: where the workspace is built (the image, a colleague's container) such a test starts the
-# simulator. Every call of a starter in scripts/test_*.sh has to be one that ends before anything starts: a syntax check
+# simulator. Every call of a starter in scripts/test/test_*.sh has to be one that ends before anything starts: a syntax check
 # (bash -n), docker/run.sh with --dry-run, or run_run13.sh with a stop time that is no number.
-#   bash exploration/scripts/test_no_run_started.sh [folder]
+#   bash exploration/scripts/test/test_no_run_started.sh [folder]
 set -uo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); d=${1:-$here}; fail=0; n=0
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); d=${1:-$here/test}; fail=0; n=0
 word='("[^"]*"|[^[:space:]"|;&]+)'   # one argument
 while IFS= read -r l; do
   f=${l%%:*}; r=${l#*:}; c=${r#*:}

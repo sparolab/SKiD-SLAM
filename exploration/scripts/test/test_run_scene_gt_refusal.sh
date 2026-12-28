@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs run_scene.sh's gt-oracle refusal block alone (no ROS, no ports): gt is refused, everything else passes.
-H=$(cd "$(dirname "$0")" && pwd)
+H=$(cd "$(dirname "$0")/.." && pwd)
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
 BLOCK=$(sed -n '/^# >>> gt-oracle refusal/,/^# <<< gt-oracle refusal/p' "$H/run_scene.sh")
 [ -n "$BLOCK" ] || { echo "FAIL: block not found"; exit 1; }

@@ -31,7 +31,7 @@ bash docker/run.sh town                                                  # on th
 | `exploration/docs/` | `GUIDE_run_all.md` (start here to run), `GUIDE_install.md`, `GUIDE_config.md`, `GUIDE_outputs.md`, `KNOWN_ISSUES.md` |
 | `exploration/ros1/`, `exploration/ros2/` | The exploration packages (`skid_*`) for ROS 1, which run, and their ROS 2 port; `exploration/common/` is what both use |
 | `exploration/envs/` | What belongs to one simulator: the Gazebo scenes (`gazebo/<scene>/ros1`) and HERCULES (`hercules/{ros1,sim}`) |
-| `exploration/scripts/` | `setup.sh`, `run_scene.sh`, profile loading, tests (`test_*.sh`) |
+| `exploration/scripts/` | What a person types (`setup.sh`, `run_scene.sh`, ...); `setup/` and `run/` hold their helpers, `test/` the tests ([README](exploration/scripts/README.md)) |
 | `exploration/patches/`, `exploration/thirdparty/` | Third-party planners and odometry, and the patches applied to them |
 | `docker/` | `run.sh`, Dockerfiles for the mapping images; the exploration image is in `exploration/docker/` |
 | `thirdparty/` | Git submodules (use `git submodule update --init`, not `--recursive`) |
@@ -64,9 +64,9 @@ Ground truth from the simulator is used for evaluation only. Options that would 
 Tests that need no simulation, from the repository root:
 
 ```bash
-bash exploration/scripts/test_known_options.sh
-bash exploration/scripts/test_flow_profile.sh
-bash exploration/scripts/test_run_scene_removed_names.sh
+bash exploration/scripts/test/test_known_options.sh
+bash exploration/scripts/test/test_flow_profile.sh
+bash exploration/scripts/test/test_run_scene_removed_names.sh
 cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
 cd exploration/ros1/skid_coop && python3 -m pytest test
 ```

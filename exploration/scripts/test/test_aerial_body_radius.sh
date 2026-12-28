@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SKID_AERIAL_BODY_RADIUS_M (no ROS): run_scene.sh validates it (empty by default); a value reaches the flight layer's body_radius
 # after its configuration is loaded, and then the bridge's path tolerance is fixed at 0.55 m; without one neither is set.
-#   bash exploration/scripts/test_aerial_body_radius.sh
+#   bash exploration/scripts/test/test_aerial_body_radius.sh
 set -uo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); fail=0
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); fail=0
 block=$(sed -n '/^\[\[ -z "${SKID_AERIAL_BODY_RADIUS_M:=}"/,/^export SKID_AERIAL_BODY_RADIUS_M/p' "$here/run_scene.sh")
 [ -n "$block" ] || { echo "FAIL: run_scene.sh block not found"; exit 1; }
 check() { local want=$1 value=$2 out rc; shift 2

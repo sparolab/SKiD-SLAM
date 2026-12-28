@@ -5,7 +5,7 @@
 # Needs ROOT = exploration/. No ROS command. Test: test/test_settings.sh
 hercules_settings() {
   local env=$ROOT/envs/hercules/ros1/config block i k
-  source "$ROOT/scripts/load_profile.sh"
+  source "$ROOT/scripts/run/load_profile.sh"
   load_profile "$env/run.env" || return 2   # on configs/flow.env
   if [ -f "$env/${HERCULES_MAP:-wiring}.env" ]; then load_profile "$env/${HERCULES_MAP:-wiring}.env" || return 2; fi
   export SKID_BIEVR_SENSOR_CONFIG=$env/bievr_go2.yaml
