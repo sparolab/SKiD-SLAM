@@ -80,3 +80,23 @@ install(TARGETS rssi_gradient_policy rssi_gradient_exploration_node
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(DIRECTORY include/${PROJECT_NAME}/ ${SKID_COMMON}/include/${PROJECT_NAME}/
   DESTINATION ${CATKIN_PACKAGE_INCLUDE_DESTINATION})
+
+# The install space must not name the source tree. catkin_package() above writes ${SKID_COMMON}/include, an absolute
+# path into the repository (right for the devel space, which is built beside it), into the installed
+# skid_rendezvousConfig.cmake and skid_rendezvous.pc too. Every header is installed to include/skid_rendezvous, so
+# that entry is taken out of the two installed files, after catkin has installed them. The devel space is not touched.
+set(_drop_cmake "\;${SKID_COMMON}/include")
+set(_drop_pc " -I${SKID_COMMON}/include")
+install(CODE "
+  foreach(_file \"share/${PROJECT_NAME}/cmake/${PROJECT_NAME}Config.cmake\" \"lib/pkgconfig/${PROJECT_NAME}.pc\")
+    set(_path \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/\${_file}\")
+    file(READ \"\${_path}\" _text)
+    string(REPLACE \"${_drop_cmake}\" \"\" _text \"\${_text}\")
+    string(REPLACE \"${_drop_pc}\" \"\" _text \"\${_text}\")
+    string(FIND \"\${_text}\" \"/common/${PROJECT_NAME}/include\" _left)
+    if(NOT _left EQUAL -1)
+      message(FATAL_ERROR \"\${_path} still names the shared source folder\")
+    endif()
+    file(WRITE \"\${_path}\" \"\${_text}\")
+  endforeach()
+")
