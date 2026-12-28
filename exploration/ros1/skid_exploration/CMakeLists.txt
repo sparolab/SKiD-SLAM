@@ -103,9 +103,7 @@ catkin_install_python(PROGRAMS
   scripts/gt_odom_bridge.py
   scripts/scene_fence.py
   scripts/load_scene_profile.py
-  scripts/odom_z_shift.py
   scripts/plio_dense_cloud.py
-  scripts/plio_gravity_relay.py
   scripts/spawn_three_official_scouts.py
   scripts/start_look_around.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
