@@ -4,6 +4,9 @@ The launch file itself is included, as `ros2 launch skid_coop coop_node.launch.p
 wheeled robot, a walking robot and a drone. Nothing here gives the node a config_dir: it is the launch file's, in the
 installed skid_hardware. Each node must write its start line and stay alive.
 
+SKID_COOP_REGION_FENCE=on (campus.env and city.env have it): `ros2 launch` without the scene's fence file or without the
+robot's start pose is refused and starts no node; with them the node's start line has the fence.
+
 Before, the launch file gave share/skid_hardware/config/coop, where the files that config/coop/anymal_c.yaml names by
 relative paths (skid_exploration's robot.launch, patches/art_planner.patch) do not exist: every platform reads
 anymal_c.yaml for the terrain plane, so every node ended with "coop: cannot open ...". The other launch tests of this
@@ -11,6 +14,8 @@ package give the node the ROS 1 source folder and did not see it.
 """
 import json
 import os
+import signal
+import subprocess
 import tempfile
 import time
 import unittest
@@ -66,6 +71,65 @@ class CoopLaunchFileTest(unittest.TestCase):
         self.assertEqual(len(names), 3, names)
         for name in names:   # still running: no node has ended after its start line
             self.assertNotIsInstance(proc_info[name], ProcessExited, name)
+
+
+class RegionFenceThroughTheLaunchFile(unittest.TestCase):
+    """SKID_COOP_REGION_FENCE=on with `ros2 launch`, as a profile of campus or city gives it."""
+    FENCE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'envs', 'gazebo', 'campus', 'ros1',
+                                         'config', 'scene_fence.yaml'))
+
+    def launch(self, robot, log_dir, extra_env, *arguments):
+        env = {k: v for k, v in os.environ.items() if not k.startswith('SKID_R1_')}
+        env.update(SKID_COOP_REGION_FENCE='on', **extra_env)
+        return subprocess.Popen(['ros2', 'launch', 'skid_coop', 'coop_node.launch.py', 'robot:=' + robot, 'index:=1',
+                                 'start:=true', 'log_dir:=' + log_dir] + list(arguments), env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def test_refused_without_the_fence(self):
+        # no fence_file: ROS 1 would have loaded the scene's fence, so no node may start without one
+        log_dir = tempfile.mkdtemp(prefix='skid_coop_fence_none_')
+        p = self.launch('robot7', log_dir, {})
+        out, _ = p.communicate(timeout=60)
+        self.assertNotEqual(p.returncode, 0, out)
+        self.assertIn('SKID_COOP_REGION_FENCE=on needs fence_file', out)
+        self.assertEqual(os.listdir(log_dir), [], 'a node was started')
+        # the file but no start pose
+        p = self.launch('robot7', log_dir, {}, 'fence_file:=' + self.FENCE)
+        out, _ = p.communicate(timeout=60)
+        self.assertNotEqual(p.returncode, 0, out)
+        self.assertIn('start pose', out)
+        self.assertEqual(os.listdir(log_dir), [], 'a node was started')
+
+    def test_fence_reaches_the_node(self):
+        import yaml
+        with open(self.FENCE) as f:
+            points = len(yaml.safe_load(f)['fence_area'])
+        for robot, env, arguments in (
+                ('robot8', {}, ['fence_spawn:=-150 -100 0.3']),
+                ('robot9', {'SKID_R1_X': '-150', 'SKID_R1_Y': '-100', 'SKID_R1_YAW': '0.3'}, [])):
+            log_dir = tempfile.mkdtemp(prefix='skid_coop_fence_%s_' % robot)
+            p = self.launch(robot, log_dir, env, 'fence_file:=' + self.FENCE, *arguments)
+            try:
+                path = os.path.join(log_dir, 'coop_cbba_%s.jsonl' % robot)
+                end = time.time() + 60.0
+                line = ''
+                while time.time() < end and p.poll() is None and not line.endswith('\n'):
+                    time.sleep(0.2)
+                    if os.path.isfile(path):
+                        with open(path) as f:
+                            line = f.readline()
+                self.assertTrue(line.endswith('\n'), '%s wrote no start line' % robot)
+                start = json.loads(line)
+                self.assertEqual(start['event'], 'start')
+                self.assertEqual(start['data'].get('region_fence_points'), points, robot)
+            finally:
+                if p.poll() is None:
+                    os.killpg(p.pid, signal.SIGINT)
+                try:
+                    p.communicate(timeout=20)
+                except subprocess.TimeoutExpired:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    p.communicate()
 
 
 @launch_testing.post_shutdown_test()

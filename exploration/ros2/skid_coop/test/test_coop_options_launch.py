@@ -200,7 +200,7 @@ class LaunchSetsTheOptions(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('coop_node_launch', path)
         self.mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.mod)
-        self.names = list(self.VARIABLES) + ['SKID_COOP_REGION_FENCE']
+        self.names = list(self.VARIABLES) + ['SKID_COOP_REGION_FENCE', 'SKID_R1_X', 'SKID_R1_Y', 'SKID_R1_YAW']
         self.old = {k: os.environ.get(k) for k in self.names}
 
     def tearDown(self):
@@ -232,14 +232,27 @@ class LaunchSetsTheOptions(unittest.TestCase):
             area = yaml.safe_load(f)['fence_area']
         os.environ.pop('SKID_COOP_REGION_FENCE', None)
         self.assertEqual(self.mod.fence_params(SCENE_FENCE, '1 2 0.5'), {})
-        os.environ['SKID_COOP_REGION_FENCE'] = 'on'
         self.assertEqual(self.mod.fence_params('', ''), {})
-        p = self.mod.fence_params(SCENE_FENCE, '1 2 0.5')
+        os.environ['SKID_COOP_REGION_FENCE'] = 'on'
+        # ROS 1 loads the scene's fence whenever the variable is on: on without a file, or without a pose, is refused
+        with self.assertRaisesRegex(RuntimeError, 'SKID_COOP_REGION_FENCE=on needs fence_file'):
+            self.mod.fence_params('', '1 2 0.5', '1')
+        for k in ('SKID_R1_X', 'SKID_R1_Y', 'SKID_R1_YAW'):
+            os.environ.pop(k, None)
+        with self.assertRaisesRegex(RuntimeError, 'needs this robot.s start pose'):
+            self.mod.fence_params(SCENE_FENCE, '', '1')
+        os.environ.update(SKID_R1_X='3', SKID_R1_Y='-4')
+        with self.assertRaisesRegex(RuntimeError, 'needs this robot.s start pose'):
+            self.mod.fence_params(SCENE_FENCE, '', '1')
+        os.environ['SKID_R1_YAW'] = '0.25'   # the pose from the variables, as hercules_three.launch (ROS 1) takes it
+        p = self.mod.fence_params(SCENE_FENCE, '', '1')
+        self.assertEqual((p['fence_spawn_x'], p['fence_spawn_y'], p['fence_spawn_yaw']), (3.0, -4.0, 0.25))
+        p = self.mod.fence_params(SCENE_FENCE, '1 2 0.5', '1')   # the argument goes before the variables
         self.assertEqual(p['fence_area'], [float(v) for point in area for v in point])
         self.assertEqual(len(p['fence_area']), 2 * len(area))
         self.assertTrue(all(isinstance(v, float) for v in p['fence_area']))
         self.assertEqual((p['fence_spawn_x'], p['fence_spawn_y'], p['fence_spawn_yaw']), (1.0, 2.0, 0.5))
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, 'fence_spawn must be "x y yaw"'):
             self.mod.fence_params(SCENE_FENCE, '1 2')
 
 

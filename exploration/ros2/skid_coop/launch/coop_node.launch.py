@@ -75,17 +75,31 @@ def coop_params(robot, index, mates, platform, log_dir, config_dir):
     return p
 
 
-def fence_params(fence_file, fence_spawn):
+def fence_params(fence_file, fence_spawn, index=''):
     """SKID_COOP_REGION_FENCE=on: the scene's outline for the region agreement. In ROS 1 the scene's launch file loads
-    fence_area (a list of points, e.g. envs/gazebo/campus/ros1/config/scene_fence.yaml) and the robot's start pose into
-    coop_node; ROS 2 has no scene launch file yet, so this one takes the same file and the pose "x y yaw" as arguments.
-    A ROS 2 parameter has no nested list: the points go as x0, y0, x1, y1, ..."""
-    if not _on('SKID_COOP_REGION_FENCE') or not fence_file:
+    fence_area (a list of points: envs/gazebo/campus/ros1/config/scene_fence.yaml, envs/hercules/ros1/config/
+    fence_<map>.yaml) and the robot's start pose into coop_node whenever the variable is on. ROS 2 has no scene launch
+    file yet, so this one takes the same file as fence_file and the pose as fence_spawn "x y yaw"; without fence_spawn
+    the pose is SKID_R<index>_X, _Y, _YAW, which is where the ROS 1 launch file of town and city takes it from.
+    With the variable on and no file or no pose the launch is refused: a node without the fence would not be the node
+    the profile asks for. A ROS 2 parameter has no nested list: the points go as x0, y0, x1, y1, ..."""
+    if not _on('SKID_COOP_REGION_FENCE'):
         return {}
+    if not fence_file:
+        raise RuntimeError('coop_node.launch.py: SKID_COOP_REGION_FENCE=on needs fence_file:=<the scene\'s file with '
+                           'fence_area> (campus: envs/gazebo/campus/ros1/config/scene_fence.yaml, city: '
+                           'envs/hercules/ros1/config/fence_city.yaml)')
     import yaml
     with open(fence_file) as f:
         area = yaml.safe_load(f)['fence_area']
-    spawn = [float(v) for v in fence_spawn.split()]
+    if fence_spawn:
+        spawn = [float(v) for v in fence_spawn.split()]
+    else:
+        names = ['SKID_R%s_%s' % (index, k) for k in ('X', 'Y', 'YAW')]
+        if not all(n in os.environ for n in names):
+            raise RuntimeError('coop_node.launch.py: SKID_COOP_REGION_FENCE=on needs this robot\'s start pose in the '
+                               'fence\'s frame: fence_spawn:="x y yaw", or %s' % ', '.join(names))
+        spawn = [float(os.environ[n]) for n in names]
     if len(spawn) != 3:
         raise RuntimeError('coop_node.launch.py: fence_spawn must be "x y yaw", not %r' % fence_spawn)
     return {'fence_area': [float(v) for point in area for v in point],
@@ -115,7 +129,7 @@ def _node(context):
                               'skid_hardware', 'config', 'coop')
     params = coop_params(robot, index, lc('mates'), platform, lc('log_dir'), config_dir)
     params['use_sim_time'] = lc('use_sim_time') == 'true'
-    params.update(fence_params(lc('fence_file'), lc('fence_spawn')))
+    params.update(fence_params(lc('fence_file'), lc('fence_spawn'), index))
     return [Node(package='skid_coop', executable='coop_node', name='coop_node', namespace=robot, output='screen',
                  parameters=[params], remappings=terrain_remap(robot))]
 
@@ -129,8 +143,9 @@ def generate_launch_description():
         DeclareLaunchArgument('platform', default_value='', description="'' = SKID_R<index>_PLATFORM or scout"),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('fence_file', default_value='',
-                              description='with SKID_COOP_REGION_FENCE=on: a scene file with fence_area (world frame)'),
-        DeclareLaunchArgument('fence_spawn', default_value='', description='"x y yaw" of this robot\'s start in that frame'),
+                              description='needed with SKID_COOP_REGION_FENCE=on: a scene file with fence_area (world frame)'),
+        DeclareLaunchArgument('fence_spawn', default_value='',
+                              description='"x y yaw" of this robot\'s start in that frame; \'\' = SKID_R<index>_X, _Y, _YAW'),
         DeclareLaunchArgument('start', default_value='auto', description='auto (SKID_COOP_CBBA and SKID_GB_COOP on), true, false'),
         OpaqueFunction(function=_node),
     ])
