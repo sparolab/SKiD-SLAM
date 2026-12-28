@@ -18,7 +18,6 @@ rospy = pytest.importorskip('rospy')
 pytest.importorskip('skid_aerial_navigation.msg')
 np = pytest.importorskip('numpy')
 HERE = os.path.dirname(os.path.realpath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
 sys.path.insert(0, os.path.join(HERE, *(['..'] * 4), 'common', 'active_merge', 'python'))
 PathFollower = pytest.importorskip('active_merge.trajectory').PathFollower
 import gbplanner_aerial_bridge as bridge  # noqa: E402

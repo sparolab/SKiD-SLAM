@@ -4,7 +4,6 @@ rospy and nav_msgs to import the adapter; no ROS master.
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_art_nav_adapter_fix.py
 """
 import math
-import os
 import sys
 import threading
 
@@ -13,9 +12,8 @@ import pytest
 sys.dont_write_bytecode = True
 rospy = pytest.importorskip('rospy')
 nav_msgs = pytest.importorskip('nav_msgs.msg')
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
 import art_nav_adapter as adapter  # noqa: E402
-import art_nav_core as core  # noqa: E402
+from skid_exploration import art_nav_core as core
 
 
 class _Pub:

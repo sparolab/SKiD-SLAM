@@ -5,7 +5,6 @@ simulator; a robot that turns and walks as the path follower does stands for the
     python3 -m pytest -p no:cacheprovider ros1/skid_exploration/test/test_art_look_first.py
 """
 import math
-import os
 import sys
 import threading
 
@@ -13,8 +12,7 @@ import numpy as np
 import pytest
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
-import art_nav_core as core  # noqa: E402
+from skid_exploration import art_nav_core as core
 
 HEIGHT, AHEAD = 1.04, 0.25          # the ANYmal D's LiDAR above the ground and ahead of the body centre
 RNG = np.random.default_rng(1)

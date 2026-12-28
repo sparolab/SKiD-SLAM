@@ -1,5 +1,5 @@
 # art_nav_adapter.py, every platform (SKID_NAV=art). Platform values: <platform>/adapter.yaml (loaded after this).
-# Meaning of each value: skid_exploration/scripts/art_nav_core.py (Config) and art_nav_adapter.py.
+# Meaning of each value: skid_exploration/src/skid_exploration/art_nav_core.py (Config) and art_nav_adapter.py.
 rate_hz: 10.0
 
 planner_restart_s: 12.0     # a planning call without an answer for this long: art_planner's process is ended and

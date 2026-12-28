@@ -4,7 +4,6 @@ sensor_msgs to import the adapter; no ROS master.
 
     python3 -m pytest -p no:cacheprovider ros1/skid_exploration/test/test_art_live_obstacles.py
 """
-import os
 import sys
 import threading
 
@@ -12,8 +11,7 @@ import numpy as np
 import pytest
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
-import art_nav_core as core  # noqa: E402
+from skid_exploration import art_nav_core as core
 
 HERE = (0.0, 0.0, 0.0)
 

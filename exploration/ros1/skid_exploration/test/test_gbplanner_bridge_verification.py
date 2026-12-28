@@ -3,7 +3,6 @@
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_gbplanner_bridge_verification.py
 """
-import os
 import sys
 
 import pytest
@@ -11,7 +10,6 @@ import pytest
 sys.dont_write_bytecode = True
 pytest.importorskip('rospy')
 pytest.importorskip('trajectory_msgs')
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
 import gbplanner_robot_bridge as bridge  # noqa: E402
 
 

@@ -1,9 +1,6 @@
 """coop_assign_restart.py (SKID_COOP_AGREED_REGION): one planner restart per new coop assignment. ROS-free."""
-import os
-import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
-from coop_assign_restart import CoopAssignRestart  # noqa: E402
+from skid_exploration.coop_assign_restart import CoopAssignRestart
 
 
 def test_new_key_restarts_once():

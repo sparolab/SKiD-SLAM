@@ -24,6 +24,8 @@ find_package(catkin REQUIRED COMPONENTS
 )
 find_package(gazebo REQUIRED)
 
+catkin_python_setup()   # src/skid_exploration: what the nodes in scripts/ decide, without ROS
+
 catkin_package(
   INCLUDE_DIRS include
   LIBRARIES pose_reference_transform gravity_frame_transform
@@ -90,10 +92,7 @@ endif()
 
 catkin_install_python(PROGRAMS
   scripts/art_nav_adapter.py
-  scripts/art_nav_core.py
   scripts/bievr_odom_relay.py
-  scripts/coop_assign_restart.py
-  scripts/retreat_own_way.py
   scripts/gbplanner_elevation_map.py
   scripts/gbplanner_robot_bridge.py
   scripts/gbplanner_travel_fill.py

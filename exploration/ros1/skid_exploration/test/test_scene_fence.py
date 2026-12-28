@@ -4,7 +4,6 @@ import math
 import os
 import random
 import re
-import sys
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -13,7 +12,6 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.join(HERE, '..')
 ENVS = os.path.join(PKG, '..', '..', 'envs')
-sys.path.insert(0, os.path.join(PKG, 'scripts'))
 import scene_fence  # noqa: E402
 
 SCENE = os.path.join(ENVS, 'gazebo', 'campus', 'ros1')

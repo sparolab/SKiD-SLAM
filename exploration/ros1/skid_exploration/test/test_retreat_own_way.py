@@ -1,9 +1,6 @@
 import math
-import os
-import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
-from retreat_own_way import OwnWay  # noqa: E402
+from skid_exploration.retreat_own_way import OwnWay
 
 
 def flown():

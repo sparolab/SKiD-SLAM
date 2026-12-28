@@ -1,4 +1,4 @@
-"""Logic of the ART navigation adapter (scripts/art_nav_core.py); no ROS needed.
+"""Logic of the ART navigation adapter (src/skid_exploration/art_nav_core.py); no ROS needed.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_art_nav_core.py
 """
@@ -11,8 +11,7 @@ import numpy as np
 import pytest
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
-import art_nav_core as core  # noqa: E402
+from skid_exploration import art_nav_core as core
 
 
 def flat(n=100, res=0.2, cx=0.0, cy=0.0, z=0.0):

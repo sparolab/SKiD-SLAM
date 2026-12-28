@@ -16,7 +16,6 @@ sys.dont_write_bytecode = True
 rospy = pytest.importorskip('rospy')
 pytest.importorskip('skid_aerial_navigation.msg')
 HERE = os.path.dirname(os.path.realpath(__file__))
-sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
 import gbplanner_aerial_bridge as bridge  # noqa: E402
 
 BODY_Z = 2.4

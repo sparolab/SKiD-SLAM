@@ -45,7 +45,6 @@ import json
 import math
 import os
 import signal
-import sys
 import threading
 import xmlrpc.client
 
@@ -58,9 +57,7 @@ from nav_msgs.msg import Odometry, Path
 from nav_msgs.srv import GetPlan
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Empty, Float32MultiArray, Int8, MultiArrayDimension, String
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import art_nav_core as core   # noqa: E402
+from skid_exploration import art_nav_core as core
 
 
 class _NoValidGoal(Exception):

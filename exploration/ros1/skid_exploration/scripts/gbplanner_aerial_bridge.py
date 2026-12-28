@@ -66,11 +66,6 @@ import os
 import sys
 import threading
 
-# catkin's devel relay of this script puts the devel lib dir first on sys.path, where coop_assign_restart.py is a
-# relay too (no class): import the helper from this file's own (source) directory, as art_nav_adapter.py does.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from coop_assign_restart import CoopAssignRestart  # noqa: E402
-from retreat_own_way import OwnWay  # noqa: E402
 import rospy
 from geometry_msgs.msg import Point, PointStamped
 from skid_aerial_navigation.msg import AerialStatus
@@ -79,6 +74,8 @@ from nav_msgs.msg import Odometry, Path
 from std_msgs.msg import Bool, Int8, String
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import MultiDOFJointTrajectory
+from skid_exploration.coop_assign_restart import CoopAssignRestart
+from skid_exploration.retreat_own_way import OwnWay
 
 FREE = 1          # skid_aerial_navigation ObservedMap::State
 AGL_INVALID = 3

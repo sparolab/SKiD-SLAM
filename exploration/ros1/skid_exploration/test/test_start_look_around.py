@@ -3,13 +3,11 @@
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/test_start_look_around.py
 """
 import math
-import os
 import sys
 
 import pytest
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
 from start_look_around import LookAround, yaw_of  # noqa: E402
 
 
