@@ -36,37 +36,37 @@ catkin_package(
 
 include_directories(include ${catkin_INCLUDE_DIRS})
 
-add_library(pose_reference_transform src/pose_reference_transform.cpp)
+add_library(pose_reference_transform src/frames/pose_reference_transform.cpp)
 add_dependencies(pose_reference_transform ${catkin_EXPORTED_TARGETS})
 target_link_libraries(pose_reference_transform ${catkin_LIBRARIES})
 
-add_library(gravity_frame_transform src/gravity_frame_transform.cpp)
+add_library(gravity_frame_transform src/odometry/gravity_frame_transform.cpp)
 add_dependencies(gravity_frame_transform ${catkin_EXPORTED_TARGETS})
 target_link_libraries(gravity_frame_transform ${catkin_LIBRARIES})
 
-# Odometry input/output adapters
-add_executable(fastlio_cloud_filter src/fastlio_cloud_filter.cpp)
+# src/odometry: odometry input/output adapters
+add_executable(fastlio_cloud_filter src/odometry/fastlio_cloud_filter.cpp)
 target_link_libraries(fastlio_cloud_filter ${catkin_LIBRARIES})
-add_executable(aerial_sensor_bridge src/aerial_sensor_bridge.cpp)
+add_executable(aerial_sensor_bridge src/odometry/aerial_sensor_bridge.cpp)
 add_dependencies(aerial_sensor_bridge ${catkin_EXPORTED_TARGETS})
 target_link_libraries(aerial_sensor_bridge ${catkin_LIBRARIES})
-add_executable(aerial_gt_odom_bridge src/aerial_gt_odom_bridge.cpp)
+add_executable(aerial_gt_odom_bridge src/odometry/aerial_gt_odom_bridge.cpp)
 add_dependencies(aerial_gt_odom_bridge ${catkin_EXPORTED_TARGETS})
 target_link_libraries(aerial_gt_odom_bridge ${catkin_LIBRARIES})
-add_executable(fastlio_gravity_adapter src/fastlio_gravity_adapter.cpp)
+add_executable(fastlio_gravity_adapter src/odometry/fastlio_gravity_adapter.cpp)
 add_dependencies(fastlio_gravity_adapter ${catkin_EXPORTED_TARGETS})
 target_link_libraries(fastlio_gravity_adapter gravity_frame_transform ${catkin_LIBRARIES})
 
-# Local frame and AEDE/TARE glue
-add_executable(world_offset_adapter src/world_offset_adapter.cpp)
+# src/frames: local frame and AEDE/TARE glue
+add_executable(world_offset_adapter src/frames/world_offset_adapter.cpp)
 add_dependencies(world_offset_adapter ${catkin_EXPORTED_TARGETS})
 target_link_libraries(world_offset_adapter pose_reference_transform ${catkin_LIBRARIES})
-add_executable(frame_contract_relay src/frame_contract_relay.cpp)
+add_executable(frame_contract_relay src/frames/frame_contract_relay.cpp)
 add_dependencies(frame_contract_relay ${catkin_EXPORTED_TARGETS})
 target_link_libraries(frame_contract_relay ${catkin_LIBRARIES})
-add_executable(twist_stamped_to_twist src/twist_stamped_to_twist.cpp)
+add_executable(twist_stamped_to_twist src/frames/twist_stamped_to_twist.cpp)
 target_link_libraries(twist_stamped_to_twist ${catkin_LIBRARIES})
-add_executable(finite_waypoint_guard src/finite_waypoint_guard.cpp)
+add_executable(finite_waypoint_guard src/frames/finite_waypoint_guard.cpp)
 target_link_libraries(finite_waypoint_guard ${catkin_LIBRARIES})
 
 if(CATKIN_ENABLE_TESTING)

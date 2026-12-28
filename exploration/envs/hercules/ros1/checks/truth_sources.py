@@ -16,7 +16,7 @@ ALLOWED = {
     'scripts/run/scene_runs/gt_logger.py': 'scoring log',
     'envs/hercules/ros1/scripts/hercules_bridge_node.py': 'publishes it',
     'envs/hercules/ros1/scripts/truth_subscribers.py': 'the run-time check',
-    C + 'skid_exploration/src/world_offset_adapter.cpp': 'reads it only with local_origin/use_gazebo_velocity_gate, which is false in the launch (test_launch.py)',
+    C + 'skid_exploration/src/frames/world_offset_adapter.cpp': 'reads it only with local_origin/use_gazebo_velocity_gate, which is false in the launch (test_launch.py)',
     C + 'skid_exploration/scripts/gt_odom_bridge.py': 'odometry "gt" only, not started here (test_launch.py)',
     C + 'skid_exploration/scripts/spawn_three_official_scouts.py': 'Gazebo spawner, not started here',
     C + 'skid_exploration/scripts/anymal_crossing_driver.py': 'Gazebo test, not started here',
