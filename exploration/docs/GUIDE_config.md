@@ -172,6 +172,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_R2_ROBOT` | `auto` | env | the quadruped: `anymal_d`, `anymal_c`, or `auto` = the D, and a stop before the start without its files ([ANYmal D](GUIDE_install.md#anymal-d)) |
 | `SKID_GB_AERIAL_Z_MIN`, `SKID_GB_AERIAL_Z_MAX` | `-6`, `8` | env | drone: height limits of that box, m in the drone's map frame |
 | `SKID_DRONE_MIN_AGL`, `SKID_DRONE_MAX_AGL` | `0.8`, `5.0` | env | drone: body height above observed ground, m |
+| `SKID_RF_MODEL` | `distance_only` | env | the simulated radio model. `distance_only` (free-space loss over the 3D antenna distance) is the only one; any other value is refused before the start. The ray-tracing model `sionna_rt` was removed ([skid_rf_sim](../ros1/skid_rf_sim/README.md)) |
 | `SKID_RELAY_LINK_MODE` | `rssi` | profile | robot-to-robot link: `rssi` (up while the RSSI is above `SKID_RELAY_THRESHOLD_DBM`, default -70 dBm) or `ideal` (every message delivered) |
 | `SKID_WHOLE_TEAM_RENDEZVOUS` | `true` | profile | a robot keeps the anchor guidance until its merge holds the whole team |
 | `SKID_WHOLE_TEAM_MAX_WAIT_S` | `10000` | env | longest wait for the whole team at the anchor, s |
