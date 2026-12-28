@@ -141,6 +141,8 @@ bash docker/run.sh town stop:=60                          # a short start first:
 bash docker/run.sh town                                   # 1000 s simulated: about 2 hours. The other scene: city
 ```
 
+- **Which version:** commit `c9872c1` or later of this branch (28 December 2026, the exploration joined with the ground robots' look at their live scan). `git merge-base --is-ancestor c9872c1 HEAD && echo ok`
+  says `ok` when your clone has it. An image built from an older commit does not have it and must be built again (last point); `docker image inspect -f '{{index .Config.Labels "skid.commit"}}' $SKID_IMAGE` names its commit.
 - **Your own Epic licence** comes first, also when the Unreal image is on the server already ([the simulator's page](../envs/hercules/sim/README.md), step 1).
 - **Is a simulator running already?** `ss -ltn | grep -E ':(4145[123]|12400) '` prints nothing when the ports are free. One simulator runs per machine; agree on times with the others.
 - **Which GPU:** the simulator checks the first one; `export HERC_GPU=1` takes the second (numbers as in `nvidia-smi`). It uses no GPU memory.

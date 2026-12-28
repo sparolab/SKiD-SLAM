@@ -3,7 +3,9 @@
 [← exploration README](../README.md)
 
 - State of this version (28 December 2026): two lines of work were joined, the exploration's own and that of the ground robots which keep clear of what their LiDAR shows
-  (`SKID_ART_LOOK_FIRST`, `SKID_SCOUT_*`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`: on in the mine, indoor and tunnel). It is compiled and unit-tested, and has not yet been started in any scene.
+  (`SKID_ART_LOOK_FIRST`, `SKID_SCOUT_*`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`: on in the mine, indoor and tunnel).
+  The exploration's part was built and tested as a whole before; of the joined version the parts that changed (GBPlanner, local planner, Livox plugin) are compiled and their tests
+  run. It has not yet been started in any scene, and the Scout's body check (`SKID_SCOUT_*`) has no unit test.
 - town, the drone can stay beside a wall. In one run of 1500 s (a version before the lines above were joined) it ran 0.36 m past the end of a path, came within 0.08 m of a
   building and stood there from about 460 s to the end: its own body volume touched a blocked voxel 0.16 to 0.17 m deep, so every new flight was refused, and the way out
   (`SKID_AERIAL_RIM_ESCAPE`, at most 0.15 m) too. Meanwhile it went on winning regions. Two switches act on it, both off by default and being tested:

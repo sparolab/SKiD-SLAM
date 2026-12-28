@@ -21,7 +21,9 @@ A wheeled, a legged and a flying robot start at unknown poses, find each other, 
 - :signal_strength: **Rendezvous**: before the first fusion, the signal strength (RSSI) of a fixed RF anchor guides the robots toward one place.
 - :dart: **Task allocation and exploration**: a consensus-based bundle auction (CBBA) assigns the regions of the fused map; each robot explores with GBPlanner 3 ([gbplanner_ros](https://github.com/ntnu-arl/gbplanner_ros)), with [CUTE-Planner](https://github.com/sparolab/CUTE-Planner) traversability on the Scout and [ART Planner](https://github.com/leggedrobotics/art_planner) navigation on the ANYmal.
 
-Mapping on recorded LiDAR/IMU data (SKiD-SLAM) is in the [root README](../README.md). Exploration runs in Gazebo on ROS 1 Noetic.
+Mapping on recorded LiDAR/IMU data (SKiD-SLAM) is in the [root README](../README.md). Exploration runs in Gazebo on ROS 1 Noetic; the scenes `town` and `city` run in the HERCULES simulator.
+
+**town or city on a shared server without a display, step by step from the clone: [guide](docs/GUIDE_run_all.md#on-a-shared-server-from-the-clone-to-a-run).** What is known not to work yet: [known issues](docs/KNOWN_ISSUES.md).
 
 ______________________________________________________________________
 
