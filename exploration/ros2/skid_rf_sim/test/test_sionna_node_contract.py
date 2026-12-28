@@ -115,12 +115,13 @@ class NodeCallbackTests(unittest.TestCase):
         self.assertEqual(node.model_poses_topic, '/skid/model_poses')
         self.assertIs(node.model_poses_class, TF_MESSAGE)
 
-    def test_opt_in_rt_still_requires_rf_assets(self):
+    def test_removed_rt_model_is_refused_by_name(self):
+        # sionna_rt selected ray tracing until it was removed; with every file there it is still refused.
         node = self.node()
         node.config.update(propagation_model='sionna_rt', scenario='flat_fixed_anchor',
-                           scene_path='/missing/rf.xml', worker_python=sys.executable,
+                           scene_path=__file__, scene_metadata_path=__file__, worker_python=sys.executable,
                            worker_script=str(ROS1_PACKAGE / 'scripts/sionna_rt_worker.py'))
-        with self.assertRaises(ContractError):
+        with self.assertRaisesRegex(ContractError, 'unsupported RF propagation_model: sionna_rt'):
             node._validate_configuration()
 
     def test_unknown_model_poses_type_is_a_configuration_error(self):

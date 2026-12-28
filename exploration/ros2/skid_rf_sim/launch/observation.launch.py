@@ -45,9 +45,7 @@ def _setup(context):
     model = arg('propagation_model')
     config['propagation_model'] = model
     config['distance_min_m'] = float(arg('distance_min_m'))
-    # Sionna is opt-in; its GPU setting cannot enable wall effects.
-    if model == 'sionna_rt' and os.environ.get('SKID_SIONNA_BACKEND', ''):
-        config['backend'] = os.environ['SKID_SIONNA_BACKEND']
+    # distance_only is the only model; the node refuses any other value.
     if model == 'distance_only':
         config['backend'] = 'distance_only'
         config['worker_python'] = '/usr/bin/python3'

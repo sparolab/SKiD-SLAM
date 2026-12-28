@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""ROS 2 snapshot bridge for distance-only RF or opt-in Sionna RT."""
+"""ROS 2 snapshot bridge for the distance-only RF model.
+
+The file, node, topic and message names keep "sionna" from the ray-tracing model that was removed; a rename
+would change the topics every consumer reads."""
 
 import array
 import importlib
 import json
 import math
-import os
 from pathlib import Path
 import select
 import subprocess
@@ -30,10 +32,6 @@ from skid_rf_sim.ipc_contract import (
     expected_directed_links, radios_from_model_states, validate_snapshot)
 from skid_rf_sim.msg import (
     SionnaLinkObservation, SionnaObservationStatus)
-from skid_rf_sim.scene_contract import (
-    validate_campus_scene, validate_flat_fixed_anchor_scene, validate_scene_scenario, validate_aede_scene,
-    GAZEBO_MAPS_SCENARIOS, TRAVEL_SCENARIOS)
-from skid_rf_sim.gazebo_maps_contract import validate_gazebo_maps_scene
 
 TF_MESSAGE_TYPE = "tf2_msgs/msg/TFMessage"
 MODEL_STATES_TYPE = "gazebo_msgs/msg/ModelStates"
@@ -167,36 +165,27 @@ class ObservationNode(object):
 
     def _validate_configuration(self):
         model = self.config.setdefault("propagation_model", "distance_only")
-        if model not in ("distance_only", "sionna_rt"):
+        if model != "distance_only":
+            # sionna_rt (ray tracing) was removed; the scene profile refuses it before a run starts.
             raise ContractError("unsupported RF propagation_model: {}".format(model))
-        if model == "distance_only":
-            # No Sionna environment, RF mesh, materials or visibility queries.
-            self.config["worker_python"] = sys.executable
-            self.config["backend"] = "distance_only"
-            self.config["scene_id"] = self.config["scenario"] + "_distance_only"
-            suffix = ":distance_only_fspl_v1"
-            if not self.config["config_id"].endswith(suffix):
-                self.config["config_id"] += suffix
-            minimum = float(self.config.setdefault("distance_min_m", 1.0))
-            if not math.isfinite(minimum) or minimum <= 0.0:
-                raise ContractError("distance_min_m must be positive")
-        elif os.environ.get("SKID_SIONNA_BACKEND"):
-            self.config["backend"] = os.environ["SKID_SIONNA_BACKEND"]
-        mvsim_scenarios = ("forest", "urban_street")
-        if self.config.get("scenario") not in ("garage", "campus", "flat_fixed_anchor", "tunnel", "indoor") + GAZEBO_MAPS_SCENARIOS + TRAVEL_SCENARIOS + mvsim_scenarios:
+        # No RF mesh, materials or visibility queries.
+        self.config["worker_python"] = sys.executable
+        self.config["backend"] = "distance_only"
+        self.config["scene_id"] = self.config["scenario"] + "_distance_only"
+        suffix = ":distance_only_fspl_v1"
+        if not self.config["config_id"].endswith(suffix):
+            self.config["config_id"] += suffix
+        minimum = float(self.config.setdefault("distance_min_m", 1.0))
+        if not math.isfinite(minimum) or minimum <= 0.0:
+            raise ContractError("distance_min_m must be positive")
+        # A name selects nothing but the scene_id written into the records. One literal tuple: the launch test of
+        # envs/hercules reads the names from this line.
+        if self.config.get("scenario") not in ("garage", "campus", "flat_fixed_anchor", "tunnel", "indoor", "mine", "military_fortress", "small_maze", "travel_hill", "forest", "urban_street"):
             raise ContractError("unsupported Sionna scene scenario")
-        if self.config.get("scenario") in mvsim_scenarios and model != "distance_only":
-            raise ContractError("MVSim scenes currently support distance-only RF")
-        required_paths = ("worker_python", "worker_script")
-        if model == "sionna_rt":
-            required_paths += ("scene_path", "scene_metadata_path")
-        for name in required_paths:
+        for name in ("worker_python", "worker_script"):
             path = Path(self.config.get(name, ""))
             if not path.is_file():
                 raise ContractError("{} does not exist: {}".format(name, path))
-        if model == "sionna_rt" and self.config.get("backend") not in (
-                "llvm_ad_mono_polarized", "cuda_ad_mono_polarized"):
-            raise ContractError("unsupported Sionna backend")
         for name in ("frequency_hz", "update_hz", "max_snapshot_age_s",
                      "max_result_age_s", "status_publish_hz"):
             value = float(self.config.get(name, 0.0))
@@ -205,8 +194,6 @@ class ObservationNode(object):
         self.max_ipc_bytes = int(self.config.get("max_ipc_bytes", 0))
         if self.max_ipc_bytes < 1024:
             raise ContractError("max_ipc_bytes is too small")
-        if model == "sionna_rt":
-            self._validate_rt_scene()
         (self.radio_ids, self.fixed_radio_ids, self.mobile_radio_ids,
          self.radio_source_types) = configured_radios(self.config)
         self.period_ns = int(round(1e9 / float(self.config["update_hz"])))
@@ -229,34 +216,6 @@ class ObservationNode(object):
                     MODEL_STATES_TYPE))
         else:
             self.model_poses_class = TFMessage
-
-    def _validate_rt_scene(self):
-        metadata = json.loads(Path(self.config["scene_metadata_path"])
-                              .read_text(encoding="utf-8"))
-        validate_scene_scenario(self.config["scenario"], metadata)
-        if self.config.get("scenario") == "campus":
-            validate_campus_scene(self.config, metadata)
-        if self.config.get("scenario") == "flat_fixed_anchor":
-            validate_flat_fixed_anchor_scene(self.config, metadata)
-        if self.config.get("scenario") in ("tunnel", "indoor"):
-            validate_aede_scene(self.config, metadata)
-        if self.config.get("scenario") in GAZEBO_MAPS_SCENARIOS + TRAVEL_SCENARIOS:
-            validate_gazebo_maps_scene(self.config, metadata)
-        if metadata.get("scene_id") != self.config.get("scene_id"):
-            raise ContractError("scene metadata identity mismatch")
-        if metadata.get("sionna_from_gazebo_world") != \
-                "identity; metres; right-handed Z-up":
-            raise ContractError("scene coordinate contract mismatch")
-        configured_min = [float(item) for item in
-                          self.config["scene_bounds"]["minimum"]]
-        configured_max = [float(item) for item in
-                          self.config["scene_bounds"]["maximum"]]
-        for actual, configured in zip(metadata["bounds_min_m"], configured_min):
-            if abs(float(actual) - configured) > 1e-5:
-                raise ContractError("scene minimum bound mismatch")
-        for actual, configured in zip(metadata["bounds_max_m"], configured_max):
-            if abs(float(actual) - configured) > 1e-5:
-                raise ContractError("scene maximum bound mismatch")
 
     @staticmethod
     def _point(values):

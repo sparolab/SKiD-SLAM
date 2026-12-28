@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Distance-only/Sionna RT worker with bounded newline JSON on stdin/stdout.
+"""Distance-only RF worker with bounded newline JSON on stdin/stdout.
 
-The distance-only branch uses the standard library and never loads RF geometry.
-Legacy standalone RT validation requests retain their original default.
+Standard library only; no RF geometry is loaded. The file name keeps "sionna_rt" from the ray-tracing model
+that was removed: the node's worker_script parameter and the launch files name this file.
 """
 
 import argparse
-import importlib.metadata
 import json
 import math
 import os
-from pathlib import Path
 import resource
 import sys
 import time
@@ -50,13 +48,9 @@ def finite_vector(value, count, name):
 def validate_init(value):
     if value.get("type") != "init" or value.get("protocol_version") != 1:
         raise ValueError("invalid init message")
-    model = value.setdefault("propagation_model", "sionna_rt")
-    if model not in ("distance_only", "sionna_rt"):
+    if value.get("propagation_model") != "distance_only":
         raise ValueError("unsupported propagation_model")
-    required_strings = ("scene_id", "config_id", "backend")
-    if model == "sionna_rt":
-        required_strings += ("scene_path", "antenna_pattern", "polarization")
-    for key in required_strings:
+    for key in ("scene_id", "config_id", "backend"):
         if not isinstance(value.get(key), str) or not value[key]:
             raise ValueError("{} is required".format(key))
     radios = value.get("radio_ids")
@@ -90,26 +84,12 @@ def validate_init(value):
     frequency_hz = float(value.get("frequency_hz", 0.0))
     if not math.isfinite(frequency_hz) or frequency_hz <= 0.0:
         raise ValueError("frequency_hz must be positive")
-    if model == "distance_only":
-        if value["backend"] != "distance_only":
-            raise ValueError("distance-only backend must be labeled distance_only")
-        minimum = float(value.setdefault("distance_min_m", 1.0))
-        if not math.isfinite(minimum) or minimum <= 0.0:
-            raise ValueError("distance_min_m must be positive")
-    else:
-        if not Path(value["scene_path"]).is_file():
-            raise ValueError("scene file does not exist")
-        if not isinstance(value.get("solver"), dict):
-            raise ValueError("solver config is required")
+    if value["backend"] != "distance_only":
+        raise ValueError("distance-only backend must be labeled distance_only")
+    minimum = float(value.setdefault("distance_min_m", 1.0))
+    if not math.isfinite(minimum) or minimum <= 0.0:
+        raise ValueError("distance_min_m must be positive")
     return value
-
-
-def versions():
-    return {
-        "sionna_version": importlib.metadata.version("sionna-rt"),
-        "mitsuba_version": importlib.metadata.version("mitsuba"),
-        "drjit_version": importlib.metadata.version("drjit"),
-    }
 
 
 def error_links(radio_ids, status, detail):
@@ -164,56 +144,23 @@ def main():
         parser.error("--max-ipc-bytes is too small")
     try:
         init = validate_init(read_object(args.max_ipc_bytes))
-        distance_only = init["propagation_model"] == "distance_only"
         load_start_ns = time.monotonic_ns()
         radio_ids = list(init["radio_ids"])
-        if distance_only:
-            version_fields = {"sionna_version": "", "mitsuba_version": "",
-                              "drjit_version": ""}
-        else:
-            import mitsuba as mi
-            mi.set_variant(init["backend"])
-            if os.environ.get("SKID_SIONNA_THREADS"):
-                import drjit as dr
-                dr.set_thread_count(int(os.environ["SKID_SIONNA_THREADS"]))
-            import numpy as np
-            from sionna.rt import (PathSolver, PlanarArray, Receiver,
-                                   Transmitter, load_scene)
-
-            scene = load_scene(init["scene_path"])
-            scene.frequency = float(init["frequency_hz"])
-            scene.tx_array = PlanarArray(
-                num_rows=1, num_cols=1, pattern=init["antenna_pattern"],
-                polarization=init["polarization"])
-            scene.rx_array = PlanarArray(
-                num_rows=1, num_cols=1, pattern=init["antenna_pattern"],
-                polarization=init["polarization"])
-            for radio_id in radio_ids:
-                installation = init["fixed_radios"].get(radio_id, {})
-                position = installation.get("position", [0.0, 0.0, 1.0])
-                orientation = installation.get("orientation", [0.0, 0.0, 0.0])
-                scene.add(Transmitter(name="tx-" + radio_id,
-                                      position=position, orientation=orientation,
-                                      power_dbm=installation.get("tx_power_dbm", 0.0)))
-                scene.add(Receiver(name="rx-" + radio_id,
-                                   position=position, orientation=orientation))
-            solver_config = init["solver"]
-            solver = PathSolver(deterministic=bool(
-                solver_config.get("deterministic", True)))
-            version_fields = versions()
+        # The message fields are kept; no ray-tracing library is loaded.
+        version_fields = {"sionna_version": "", "mitsuba_version": "",
+                          "drjit_version": ""}
         ready = {
             "type": "ready",
             "protocol_version": 1,
             "backend": init["backend"],
             "propagation_model": init["propagation_model"],
             "frequency_hz": float(init["frequency_hz"]),
-            "distance_min_m": float(init["distance_min_m"]) if distance_only else None,
+            "distance_min_m": float(init["distance_min_m"]),
             "scene_id": init["scene_id"],
             "config_id": init["config_id"],
-            # Infrastructure diagnostics prove actual instantiated devices;
-            # physical positions remain private init/snapshot inputs.
-            "scene_transmitter_names": [] if distance_only else list(scene.transmitters),
-            "scene_receiver_names": [] if distance_only else list(scene.receivers),
+            # No scene is loaded, so no device is instantiated in one.
+            "scene_transmitter_names": [],
+            "scene_receiver_names": [],
             "radio_source_types": dict(init["radio_source_types"]),
             "scene_load_duration_s": (
                 time.monotonic_ns() - load_start_ns) / 1e9,
@@ -268,12 +215,6 @@ def main():
                                   or orientation != fixed["orientation"]
                                   or power != float(fixed["tx_power_dbm"])):
                         raise ValueError("fixed radio installation changed: " + radio_id)
-                    if not distance_only:
-                        scene.get("tx-" + radio_id).position = position
-                        scene.get("tx-" + radio_id).orientation = orientation
-                        scene.get("tx-" + radio_id).power_dbm = power
-                        scene.get("rx-" + radio_id).position = position
-                        scene.get("rx-" + radio_id).orientation = orientation
                 test_delay = float(request.get("test_delay_s", 0.0))
                 if test_delay:
                     if not init.get("enable_test_controls", False):
@@ -281,83 +222,9 @@ def main():
                     if test_delay < 0.0 or test_delay > 10.0:
                         raise ValueError("test delay is out of range")
                     time.sleep(test_delay)
-                if distance_only:
-                    links = distance_only_links(radio_ids, by_id,
-                                                init["frequency_hz"],
-                                                init["distance_min_m"])
-                else:
-                    paths = solver(
-                        scene,
-                        max_depth=int(solver_config["max_depth"]),
-                        max_num_paths_per_src=int(
-                            solver_config["max_num_paths_per_src"]),
-                        samples_per_src=int(solver_config["samples_per_src"]),
-                        synthetic_array=bool(solver_config["synthetic_array"]),
-                        los=bool(solver_config["los"]),
-                        specular_reflection=bool(
-                            solver_config["specular_reflection"]),
-                        diffuse_reflection=bool(
-                            solver_config["diffuse_reflection"]),
-                        refraction=bool(solver_config["refraction"]),
-                        diffraction=bool(solver_config["diffraction"]),
-                        edge_diffraction=bool(solver_config["edge_diffraction"]),
-                        seed=42,
-                    )
-                    mi.Thread.wait_for_tasks()
-                    coefficient_real = np.asarray(paths.a[0])
-                    coefficient_imag = np.asarray(paths.a[1])
-                    valid = np.asarray(paths.valid, dtype=bool).reshape(
-                        len(radio_ids), len(radio_ids), -1)
-                    coefficient_real = coefficient_real.reshape(
-                        len(radio_ids), 1, len(radio_ids), 1, -1)
-                    coefficient_imag = coefficient_imag.reshape(
-                        len(radio_ids), 1, len(radio_ids), 1, -1)
-                    links = []
-                    for tx_index, tx_id in enumerate(radio_ids):
-                        for rx_index, rx_id in enumerate(radio_ids):
-                            if tx_id == rx_id:
-                                continue
-                            mask = valid[rx_index, tx_index, :]
-                            path_count = int(np.count_nonzero(mask))
-                            if path_count == 0:
-                                links.append({
-                                    "tx_id": tx_id, "rx_id": rx_id,
-                                    "path_count": 0,
-                                    "path_gain_linear": None,
-                                    "path_gain_db": None,
-                                    "simulated_rx_power_dbm": None,
-                                    "status": "NO_PATH",
-                                    "detail": "Sionna returned no valid path",
-                                })
-                                continue
-                            real = coefficient_real[
-                                rx_index, 0, tx_index, 0, :][mask]
-                            imag = coefficient_imag[
-                                rx_index, 0, tx_index, 0, :][mask]
-                            # Sionna's unitless absolute channel coefficients are
-                            # deliberately not normalized to unit energy.
-                            path_gain = float(np.sum(real * real + imag * imag))
-                            if not math.isfinite(path_gain) or path_gain <= 0.0:
-                                links.append({
-                                    "tx_id": tx_id, "rx_id": rx_id,
-                                    "path_count": path_count,
-                                    "path_gain_linear": None,
-                                    "path_gain_db": None,
-                                    "simulated_rx_power_dbm": None,
-                                    "status": "COMPUTE_ERROR",
-                                    "detail": "path gain is non-finite or non-positive",
-                                })
-                                continue
-                            gain_db = 10.0 * math.log10(path_gain)
-                            links.append({
-                                "tx_id": tx_id, "rx_id": rx_id,
-                                "path_count": path_count,
-                                "path_gain_linear": path_gain,
-                                "path_gain_db": gain_db,
-                                "simulated_rx_power_dbm": (
-                                    float(by_id[tx_id]["tx_power_dbm"]) + gain_db),
-                                "status": "VALID", "detail": "",
-                            })
+                links = distance_only_links(radio_ids, by_id,
+                                            init["frequency_hz"],
+                                            init["distance_min_m"])
             for link in links:
                 link["tx_source_type"] = init["radio_source_types"][link["tx_id"]]
             end_ns = time.monotonic_ns()

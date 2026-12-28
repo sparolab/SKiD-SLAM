@@ -17,9 +17,7 @@
     <rosparam command="load" file="$(arg config)"/>
     <param name="propagation_model" value="$(arg propagation_model)"/>
     <param name="distance_min_m" type="double" value="$(arg distance_min_m)"/>
-    <!-- Sionna is opt-in; its GPU setting cannot enable wall effects. -->
-    <param if="$(eval arg('propagation_model') == 'sionna_rt' and optenv('SKID_SIONNA_BACKEND', '') != '')"
-           name="backend" value="$(optenv SKID_SIONNA_BACKEND cuda_ad_mono_polarized)"/>
+    <!-- distance_only is the only model; the node refuses any other value. -->
     <param if="$(eval arg('propagation_model') == 'distance_only')"
            name="backend" value="distance_only"/>
     <param if="$(eval arg('propagation_model') == 'distance_only')"

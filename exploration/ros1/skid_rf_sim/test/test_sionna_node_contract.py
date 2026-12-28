@@ -84,12 +84,13 @@ class NodeCallbackTests(unittest.TestCase):
         self.assertTrue(node.config['config_id'].endswith(':distance_only_fspl_v1'))
         self.assertEqual(node._init_message()['propagation_model'], 'distance_only')
 
-    def test_opt_in_rt_still_requires_rf_assets(self):
+    def test_removed_rt_model_is_refused_by_name(self):
+        # sionna_rt selected ray tracing until it was removed; with every file there it is still refused.
         node = self.node()
         node.config.update(propagation_model='sionna_rt', scenario='flat_fixed_anchor',
-                           scene_path='/missing/rf.xml', worker_python=sys.executable,
+                           scene_path=__file__, scene_metadata_path=__file__, worker_python=sys.executable,
                            worker_script=str(PACKAGE / 'scripts/sionna_rt_worker.py'))
-        with self.assertRaises(ContractError):
+        with self.assertRaisesRegex(ContractError, 'unsupported RF propagation_model: sionna_rt'):
             node._validate_configuration()
 
     def test_real_callback_creates_independent_mobile_snapshot(self):

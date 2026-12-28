@@ -26,7 +26,6 @@ catkin_package(
 if(CATKIN_ENABLE_TESTING)
   find_package(rostest REQUIRED)
   catkin_add_nosetests(test/test_ipc_contract.py)
-  catkin_add_nosetests(test/test_campus_scene.py)
   catkin_add_nosetests(test/test_sionna_node_contract.py)
   catkin_add_nosetests(test/test_distance_only_worker.py)
   add_rostest(test/sionna_observation_fault.test)
@@ -36,8 +35,6 @@ endif()
 catkin_install_python(PROGRAMS
   scripts/sionna_observation_node.py
   scripts/sionna_rt_worker.py
-  scripts/convert_aede_scene.py
-  scripts/prepare_campus_fence_slabs.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 
 install(DIRECTORY config launch

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(skid_rf_sim)
-# ROS 2 twin of exploration/ros1/skid_rf_sim. The ROS-free contract modules, the worker and the
+# ROS 2 twin of exploration/ros1/skid_rf_sim. The ROS-free contract module, the worker and the
 # configs are installed from the ROS 1 directory unchanged; only the messages, the node and the launch file are here.
 
 find_package(ament_cmake REQUIRED)
@@ -19,7 +19,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 
 # rosidl already installs the Python package skid_rf_sim (skid_rf_sim.msg) with
 # ament_python_install_package, which refuses a second call for the same name.
-# The contract modules go into that package directory; its empty __init__.py stays.
+# The contract module goes into that package directory; its empty __init__.py stays.
 install(DIRECTORY "${SKID_RF_SIM_ROS1_DIR}/python/skid_rf_sim/"
   DESTINATION "${PYTHON_INSTALL_DIR}/${PROJECT_NAME}"
   PATTERN "__init__.py" EXCLUDE
@@ -44,7 +44,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
   # ROS-free tests of the ROS 1 package, run in place (read-only: no bytecode, pytest cache in the build dir).
-  foreach(_test test_ipc_contract test_campus_scene test_distance_only_worker)
+  foreach(_test test_ipc_contract test_distance_only_worker)
     ament_add_pytest_test(${_test} "${SKID_RF_SIM_ROS1_DIR}/test/${_test}.py"
       ENV PYTHONDONTWRITEBYTECODE=1
       TIMEOUT 120)

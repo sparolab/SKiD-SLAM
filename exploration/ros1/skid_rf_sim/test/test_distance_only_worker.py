@@ -154,6 +154,15 @@ class DistanceOnlyWorkerTests(unittest.TestCase):
         self.init['propagation_model'] = 'distance_typo'
         self.assertEqual(self.start()['type'], 'init_error')
 
+    def test_missing_or_removed_model_is_refused(self):
+        # A request without a model used to mean ray tracing; that model is gone, so nothing is assumed.
+        for model in (None, 'sionna_rt'):
+            self.tearDown()
+            self.init.pop('propagation_model', None)
+            if model:
+                self.init['propagation_model'] = model
+            self.assertEqual(self.start()['type'], 'init_error')
+
 
 if __name__ == '__main__':
     unittest.main()
