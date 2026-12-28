@@ -18,6 +18,15 @@ ros2 launch skid_coop coop_node.launch.py robot:=robot1 index:=1 mates:=robot2,r
 variables with the same defaults, so one profile gives the same node in ROS 1 and ROS 2. It starts the node only
 when `SKID_COOP_CBBA=on` and `SKID_GB_COOP=on`, as ROS 1 does, unless `start:=true`.
 
+```bash
+ros2 launch skid_coop coop_view.launch.py robot:=robot1 mates:=robot2,robot3 log_dir:=/tmp/run
+```
+
+`coop_view.launch.py` is the ROS 1 package's `coop_view.launch`: the same arguments (`robot`, `mates`, `mode`,
+`period_s`, `log_dir`) and `ask_missing` from `SKID_COOP_ASK_MISSING` (default off). With that variable on, start
+both nodes of a robot through their launch files: `coop_node.launch.py` then sends coop_node's terrain to
+`coop/terrain_out`, which only a coop_view with `ask_missing` reads.
+
 ## Differences from ROS 1
 
 | ROS 1 | ROS 2 | Why |
@@ -72,8 +81,12 @@ a fast disk: it is written through the same queued writer as the log.
   `fence_file:=` or without a start pose ends with the reason and starts no node; with the campus file and the pose
   (as an argument, or from `SKID_R1_X`, `_Y`, `_YAW`) the node's start line has the fence's six points; a file of
   four points with a height gives the node four points with their x and y.
+- `test/test_ask_missing_wiring_launch.py`: coop_node and coop_view of one robot, each started by its launch file
+  with `SKID_COOP_ASK_MISSING=on`. In the graph of the running nodes coop_node publishes `coop/terrain_out` and
+  nobody publishes `skid/out/coop_terrain`, and coop_view reads `coop/terrain_out`, has `ask_missing` and publishes
+  `skid/out/coop_parts`. Not covered: a terrain message going through both nodes.
 - `test/test_ask_missing_launch.py`: `ask_missing` (SKID_COOP_ASK_MISSING, default off) in coop_view and the link relay.
-  coop_view of one robot and the relay, started by its launch file with the variable on; the test is the teammate, with
+  coop_view of one robot and the relay, each started by its launch file with the variable on; the test is the teammate, with
   the same `coop_parts.Parts` class, on the teammate's outbox and delivered topics. The robot's map and terrain reach
   the teammate numbered and whole; of three map announcements of the teammate the second is never put on the link, the
   robot asks for it, gets it as a piece, and its planner has every cell; the teammate's terrain comes out on

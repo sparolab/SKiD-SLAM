@@ -60,9 +60,10 @@ packages):
   `test_coop_options_launch.py` (6 tests) pass;
 - `skid_keyframe` has `descriptor_voxel_m` and the launch argument `shared_solid` (the SOLiD settings of
   `SKID_MATCHER=solid`), 22 test results, none failed; nothing passes `shared_solid` yet;
-- `teammate_crop.py` has `whole_body`, `transform_tolerance_s`, `log_name`; `coop_view.py`, the link relay and their
-  launch files have `SKID_COOP_ASK_MISSING` (`test_ask_missing_launch.py`, 3 tests, pass; the link was ideal and the
-  loss made by the test);
+- `teammate_crop.py` has `whole_body`, `transform_tolerance_s`, `log_name`; `coop_view.py`, the link relay and the
+  launch files of coop_node, coop_view and the relay have `SKID_COOP_ASK_MISSING` (`test_ask_missing_launch.py`: the
+  link was ideal and the loss made by the test; `test_ask_missing_wiring_launch.py`: coop_node and coop_view of one
+  robot through their launch files with the variable on);
 - the two timing tests were run five times each, in turn with a build of the node of 2026-12-25: with a load of 43 to
   67 `test_slow_log_launch.py` missed 5 of 5 and `test_coop_node_launch.py` 4 of 5 with the present node, and both
   missed 2 of 2 with the node of 2026-12-25 (its other three rounds do not count). So the misses are not from the

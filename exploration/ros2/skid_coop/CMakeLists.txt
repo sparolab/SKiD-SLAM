@@ -59,6 +59,8 @@ if(BUILD_TESTING)
   add_launch_test(test/test_coop_view_launch.py TIMEOUT 120)
   # SKID_COOP_ASK_MISSING: coop_view's numbered announcements through the link relay, one of them lost
   add_launch_test(test/test_ask_missing_launch.py TIMEOUT 240)
+  # the same variable through coop_node.launch.py and coop_view.launch.py: the terrain goes from one node to the other
+  add_launch_test(test/test_ask_missing_wiring_launch.py TIMEOUT 180)
   # teammate_crop (a teammate body is cut from the cloud, the rest passes) and map_dump (the release opens the dump)
   add_launch_test(test/test_crop_dump_launch.py TIMEOUT 120)
   # QoS of every publisher-subscription pair of the ported nodes, started together (exploration/ros2/QOS.md)

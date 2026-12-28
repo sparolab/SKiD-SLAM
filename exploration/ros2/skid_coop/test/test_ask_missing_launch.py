@@ -1,7 +1,7 @@
 """SKID_COOP_ASK_MISSING in ROS 2: coop_view's numbered announcements through the link relay, wall time.
 
-Started: coop_view of robot1 with ask_missing, teammate robot9, and the link relay through its launch file with
-SKID_COOP_ASK_MISSING=on for robot1 and robot9. robot9 is this test: the ROS 1 package's skid_coop.coop_parts.Parts,
+Started: coop_view of robot1 through coop_view.launch.py, teammate robot9, and the link relay through its launch file,
+both with SKID_COOP_ASK_MISSING=on, for robot1 and robot9. robot9 is this test: the ROS 1 package's skid_coop.coop_parts.Parts,
 the same class the node uses, speaking on robot9's outbox and listening on robot9's delivered topics. So every message
 goes through the relay's routes coop_parts, coop_ask_to_<b> and coop_piece_to_<b>.
 
@@ -25,7 +25,6 @@ import time
 import unittest
 
 import launch
-import launch_ros.actions
 import launch_testing
 import launch_testing.actions
 import launch_testing.asserts
@@ -59,9 +58,11 @@ def generate_test_description():
             os.path.join(get_package_share_directory('skid_link_relay'), 'launch', 'skid_link_relay.launch.py')),
         launch_arguments={'robots': '[%s, %s]' % (NODE, ME), 'link_log': os.path.join(LOG_DIR, 'link_log.csv'),
                           'link_mode': 'ideal', 'use_sim_time': 'false'}.items())
-    view = launch_ros.actions.Node(
-        package='skid_coop', executable='coop_view.py', name='coop_view', namespace=NODE, output='screen',
-        parameters=[{'robot': NODE, 'mates': ME, 'log_dir': LOG_DIR, 'ask_missing': True}])
+    # no ask_missing here: coop_view.launch.py sets it from the variable, as the ROS 1 launch file does
+    view = launch.actions.IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory('skid_coop'), 'launch', 'coop_view.launch.py')),
+        launch_arguments={'robot': NODE, 'mates': ME, 'log_dir': LOG_DIR, 'use_sim_time': 'false'}.items())
     return launch.LaunchDescription([relay, view, launch_testing.actions.ReadyToTest()]), {}
 
 
@@ -229,13 +230,34 @@ class AskMissingTest(unittest.TestCase):
 
 
 class LaunchRemapsTheTerrain(unittest.TestCase):
-    """coop_node.launch.py: as the coop_node block of skid_robot.launch (ROS 1)."""
+    """coop_node.launch.py: as the coop_node block of skid_robot.launch (ROS 1); coop_view.launch.py: as coop_view.launch.
+    The running nodes with the variable on: test_ask_missing_wiring_launch.py."""
 
-    def test_terrain_remap(self):
-        path = os.path.join(get_package_share_directory('skid_coop'), 'launch', 'coop_node.launch.py')
-        spec = importlib.util.spec_from_file_location('coop_node_launch', path)
+    def load(self, name):
+        path = os.path.join(get_package_share_directory('skid_coop'), 'launch', name + '.launch.py')
+        spec = importlib.util.spec_from_file_location(name + '_launch', path)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
+        return mod
+
+    def test_view_parameter(self):
+        mod = self.load('coop_view')
+        before = os.environ.get('SKID_COOP_ASK_MISSING')
+        try:
+            os.environ['SKID_COOP_ASK_MISSING'] = 'on'
+            self.assertIs(mod.view_params('robot2', 'robot1', 'on', '2.0', '').get('ask_missing'), True)
+            for value in ('off', None):  # off and not set: no parameter, the node's default (false)
+                if value is None:
+                    del os.environ['SKID_COOP_ASK_MISSING']
+                else:
+                    os.environ['SKID_COOP_ASK_MISSING'] = value
+                self.assertNotIn('ask_missing', mod.view_params('robot2', 'robot1', 'on', '2.0', ''))
+        finally:
+            if before is not None:
+                os.environ['SKID_COOP_ASK_MISSING'] = before
+
+    def test_terrain_remap(self):
+        mod = self.load('coop_node')
         before = os.environ.get('SKID_COOP_ASK_MISSING')
         try:
             os.environ['SKID_COOP_ASK_MISSING'] = 'on'
