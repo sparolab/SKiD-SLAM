@@ -120,6 +120,35 @@ simulator. Do not use such a run; repeat it at a lower speed. While it runs, the
 **Ending a run early:** Ctrl-C once, then wait up to 2 minutes: the stack writes its last files, then the simulator ends, and the command returns 130. A closed terminal ends the run in the same way. If only
 the display of the stack's output is lost, the command says so and the run goes on.
 
+### On a shared server, from the clone to a run
+
+For a server without a display that you reach with ssh and share with others. Every step is typed on the server's host, not in a container.
+
+```bash
+tmux new -s hercules                      # a closed terminal ends the run; in tmux it goes on. Leave: Ctrl-b d, come back: tmux attach -t hercules
+export SKID_USER=<your name>              # in every terminal, when several people use one account
+export SKID_IMAGE=skid-slam:$SKID_USER    # an image of your own, so that your version does not replace that of somebody else
+export SKID_OUTPUTS=<a folder for results>   # it may lie on a data disk
+findmnt -T .                              # must not say noexec: clone on another disk then
+
+git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git skid-slam-$SKID_USER && cd skid-slam-$SKID_USER
+docker image inspect ghcr.io/epicgames/unreal-engine:dev-slim-5.2.1 > /dev/null && echo "the Unreal image is here"   # else: step 1 and 2 of the simulator's page
+(cd exploration/envs/hercules/sim && ./build.sh)          # the simulator, once: about 20 minutes, 4 GB
+bash docker/run.sh --exploration --build-only             # our image, once: 1 to 1.5 hours the first time, 80 GB free
+
+bash exploration/scripts/run_hercules_host.sh town --check   # names everything that is missing, starts nothing
+bash docker/run.sh town stop:=60                          # a short start first: about 10 minutes
+bash docker/run.sh town                                   # 1000 s simulated: about 2 hours. The other scene: city
+```
+
+- **Your own Epic licence** comes first, also when the Unreal image is on the server already ([the simulator's page](../envs/hercules/sim/README.md), step 1).
+- **Is a simulator running already?** `ss -ltn | grep -E ':(4145[123]|12400) '` prints nothing when the ports are free. One simulator runs per machine; agree on times with the others.
+- **Which GPU:** the simulator checks the first one; `export HERC_GPU=1` takes the second (numbers as in `nvidia-smi`). It uses no GPU memory.
+- **How far is it?** The run prints its folder (`Run: ...`); `launch.log` in it goes on growing, and `fleet4_watch.csv` gets a line about every 20 seconds, with the simulated time in its second column.
+- **Watching:** nothing opens a window. The results are files; look at them on your own computer ([outputs guide](GUIDE_outputs.md)).
+- **Stop:** `tmux attach -t hercules`, Ctrl-C once, then wait up to 2 minutes.
+- **After a `git pull`:** `bash docker/run.sh --exploration --rebuild --build-only`, with the same `SKID_IMAGE`; the simulator is built again only when files below `exploration/envs/hercules/sim` changed.
+
 **Inside the container** the campus's line works too, `roslaunch skid_slam run.launch mode:=exploration config:=town`, but only while a simulator runs; else it names the
 command above.
 

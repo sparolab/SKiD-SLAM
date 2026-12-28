@@ -2,6 +2,8 @@
 
 [← exploration README](../README.md)
 
+- State of this version (28 December 2026): two lines of work were joined, the exploration's own and that of the ground robots which keep clear of what their LiDAR shows
+  (`SKID_ART_LOOK_FIRST`, `SKID_SCOUT_*`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`: on in the mine, indoor and tunnel). It is compiled and unit-tested. It has not yet been started in any scene.
 - The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. This version as a whole has not yet finished a full run
   in any scene; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
 - Standing on the way to a region. GBPlanner's global graph kept an edge that was passable when it was made, while the local graph, made anew on

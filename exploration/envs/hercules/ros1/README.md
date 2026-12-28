@@ -25,7 +25,7 @@ Everything of this simulator is in this folder and in the settings files `hercul
 ## Start
 
 On the host, one command starts the simulator and the stack and ends both: `bash docker/run.sh town` or `city` ([guide](../../../docs/GUIDE_run_all.md#hercules)). The simulator is built once:
-[../sim/README.md](../sim/README.md).
+[../sim/README.md](../sim/README.md). On a shared server without a display, step by step from the clone: [guide](../../../docs/GUIDE_run_all.md#on-a-shared-server-from-the-clone-to-a-run).
 
 The same by hand, for a map or a value of your own: the simulator on the host, then the stack in the exploration container (started with `--network host`), here for the wiring map:
 ```
