@@ -1,22 +1,18 @@
 #!/bin/bash
-# One run of a scene (three robots; four with SKID_FLEET=heterogeneous_four) (ROS 1 Noetic), SKiD-SLAM++.
-# Copied from the source stack (ros1/tools/scene_runs/run_scene.sh) with the same SKID_* variables, slots, STOP,
-# gt_logger and Rerun. Changed: the launch (skidpp_campus campus_three.launch: no merge server, no coop relay, each
-# robot's own RSSI controller), the paths of this repository (exploration/), the workspace (/skidpp_ws), the outputs
-# (/skidpp_outputs) and the scenes (campus, mine, indoor, tunnel). No window is ever opened: the run is headless (X display :98).
+# One run of a scene (three robots; four with SKID_FLEET=heterogeneous_four) (ROS 1 Noetic), SKiD-SLAM++. Headless: no
+# window is ever opened (X display :98). Scenes: campus, mine, indoor, tunnel (campus_three.launch); town and city have
+# envs/hercules/ros1/run_hercules.sh, which uses the settings part of this file.
 #
 #   SKID_CONFIG=skidpp T=10000 DLIM=10000 STOP=900 exploration/scripts/run_scene.sh
 #
+# The options are described in docs/GUIDE_config.md. Below: only those that the guide does not describe, or names only.
+# Accepted and checked further down, but without effect here because their planners and nodes are not in this tree:
+# SKID_TEAM_PLANNER, SKID_HEHA_*, SKID_MTARE_*, SKID_TARE_*, SKID_ART_TARE_*, SKID_ACTIVE_MERGE, SKID_MERGE_SELECTION,
+# SKID_MERGE_RSSI_GATE, SKID_PREMERGE_EXPLORE, SKID_KEYFRAME_RECORDER.
+#
 # SKID_WS       catkin workspace built by exploration/scripts/setup.sh (default /skidpp_ws)
 # SKID_OUTPUTS  run directories (default /skidpp_outputs)
-#
-# Below: the source stack's list of options. Those of the merge server, the coop relay, HEHA, MUI-TARE, M-TARE and TARE
-# have no effect here (their nodes are not launched).
-#
-# SKID_SCENE   campus | tunnel | indoor | mine | military_fortress | travel_hill | small_maze | forest | urban_street
-# SKID_FLEET   heterogeneous (Mine: Scout/OS1, Husky/Avia, drone/Mid-360;
-#             elsewhere ANYmal C/Avia instead of Husky) | scouts | heterogeneous_four (heterogeneous + a second
-#             Scout/OS1 as robot4; campus). The fleet file gives the team size (SKID_ROBOT_COUNT) and each robot's type
+# SKID_SCENE   campus | mine | indoor | tunnel
 # SKID_AFFINITY selected from platforms: heterogeneous=inlier, all Scout=solid
 # T           task time limit passed to the controller, s (default 180)
 # SKID_BATTERY=on|off  (default off) the Scout's battery model (skid_energy): return to the start at a low charge. Its values
@@ -25,19 +21,14 @@
 #             starts when every robot is in the simulator and the ANYmal stands (/skid_exploration/start_s)
 # DLIM        task distance limit, m (scene profile, else 150)
 # BAG=1       record a diagnostic rosbag of $BAG_ROBOT (default robot2)
-# SKID_RERUN=true  live Rerun visualizer (default false = none; ros1/server/skid_rerun/README.md): server map view
+# SKID_RERUN=true  live Rerun visualizer (default false = none; ros1/skid_rerun/README.md): server map view
 #             with the merge animation, a chase view per robot, RSSI and event plots; recording <run folder>/skid.rrd.
-#             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; ros1/setup.sh with
+#             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; scripts/setup/setup_rerun.sh with
 #             SKID_RERUN_ENV), SKID_RERUN_CONNECT a viewer to stream to (default none = record only;
 #             the viewer needs the GPU), SKID_RERUN_CACHE converted
 #             meshes (default /skidpp_outputs/rerun_cache)
 # SKID_DISPLAY   explicit X display override (:98 for headless screenshots)
 # SKID_VGL=0   render Gazebo sensors without VirtualGL
-# SKID_IMU_MODEL=velocities|pose_steps  (default velocities = as before) what the simulated IMU of the LiDAR-inertial
-#                odometry measures from. velocities: the physics engine's, which contain its contact corrections: a Scout
-#                turning on uneven rock is shown up to 33 deg of rotation in 1 s that never happens. pose_steps: the
-#                link's pose at every physics step (skid_hardware/imu_pose_model.h). Same rate, same noise, every robot.
-#                Runs with different values are not comparable. SKID_IMU_FROM_POSE is another, faulty option (KNOWN_ISSUES)
 # SKID_OS1_GPU=true  OS1 GPU ray sensor (default); Livox CSV sensors remain CPU
 # SKID_SIM_RTF_MAX=F  cap the simulation at F x real time (Gazebo's max_update_rate; set_sim_rtf.py writes it when the
 #                    simulator answers, reads it back and writes it again until it has held: one write at start-up
@@ -48,9 +39,6 @@
 #                    RF sample (no receiver pose within its 0.25 s tolerance), so the RSSI guidance has no input. A
 #                    fleet with a CPU Livox sensor runs at 0.13-0.25 x by itself and keeps 10 Hz
 # SKID_RF_MODEL=distance_only  required: only 3D antenna distance changes RSSI
-# SKID_RELAY_LINK_MODE=ideal|rssi  inter-robot link of the relay (default ideal: every message delivered). rssi: a link is up
-#                    while the distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70 dBm, 124.6 m free space);
-#                    held while down, dropped after 30 s; <run folder>/link_drops.csv (every drop), link_state.csv
 # SKID_COOP_IDLE_ROUND=on|off  (default off) a robot with no assignment for 10 s whose map grew since the last
 #                    round starts a CBBA round itself, at most one per 5 s (without it: rounds only on join,
 #                    give-back, a teammate's newer round or parting from a meeting)
@@ -93,55 +81,12 @@
 #             the caller's master, rosout or viewers.
 # SKID_SOLO=robotN  only that robot of the fleet, with its own settings and start pose (campus_three.launch); for short
 #             single-robot comparisons before any merge. Default: the whole fleet
-# SKID_GAZEBO_SEED=N  Gazebo and native TARE selection seed (default 103)
-# SKID_INDEPENDENT_RSSI=true  receiver-local RSSI + TARE (default in small_maze)
-# SKID_REFERENCE_SCENE=mine|campus  copy that scene's experimental settings; small_maze defaults to mine
+# SKID_GAZEBO_SEED=N  Gazebo seed (default 103)
+# SKID_INDEPENDENT_RSSI=true  receiver-local RSSI (needs a TARE planner, so not in this tree)
+# SKID_REFERENCE_SCENE=mine|campus  copy that scene's experimental settings
 # SKID_REG_LOG=0  disable concise live registration output (default: enabled)
-# SKID_MTARE_COOPERATIVE=true  enable the experimental cooperative handoff
-# SKID_TEAM_PLANNER=heha  HEHA (skid_heha) plans the robots in SKID_HEHA_ROBOTS (default robot1,robot2) instead of M-TARE
-# SKID_HEHA_PREMERGE=heha|rssi  with SKID_TEAM_PLANNER=heha: what a HEHA robot does before Commerge aligns it.
-#                            heha (default): its own HEHA (HEHA-Unknown). rssi: our RSSI-gradient rendezvous as in
-#                            the M-TARE condition, HEHA (team) after it (HEHA + Ours). Sets
-#                            SKID_INDEPENDENT_RSSI=false and SKID_MTARE_COOPERATIVE=false. With rssi a HEHA robot may
-#                            also run SKID_R<n>_PLANNER=gbplanner|cute before the merge (configs/heha_ours.env)
-# SKID_HEHA_START_HEIGHT=0.35|<m>  HEHA robots: height tolerance of the start cells, m: the terrain surfaces within 0.3 m
-#                            of a robot at most this far above or below its floor seed its free cells (HEHA's 0.3 m
-#                            cells store a mean height, merges can be ~0.15 m off in z; default 0.35; 0.2 = the
-#                            behaviour before, HEHA's constant)
-# SKID_HEHA_MASK_TEAMMATES=on|off  HEHA robots: drop the scan points on teammates (a box around each teammate whose pose
-#                            is known in the team frame) before the team HEHA maps them, live and in the keyframes
-#                            replayed at the merge (default on; off = the behaviour before)
-# SKID_MTARE_KEEP_DRIVEN_EDGES=on|off  M-TARE: keep the edges of each robot's own driven track (odometry points
-#                            snapped to roadmap nodes within 0.8 m, else a track node every 1.5 m) in its validated
-#                            roadmap; the re-certification of the local horizon no longer erases the route a robot
-#                            drove, so a robot that drove into a pocket can be routed back out (default on; off = the
-#                            behaviour before)
-# SKID_MTARE_CELL_FRONTIER_MIN=tare|<n>  M-TARE: a cell of the shared grid counts as EXPLORING only with at least n
-#                            shared 3-D frontier voxels, else COVERED (tare = the robots' TARE frontier minimum
-#                            kMinAddFrontierPointNum; default tare; 0 = the
-#                            behaviour before: closed only at zero frontier voxels)
-# SKID_MTARE_DEFER_BLACKLIST_COUNT=<n>  M-TARE: after n no-progress deferrals of a cell for a robot (no route progress,
-#                            insufficient observed voxel growth, reschedule for no observation progress / back and
-#                            forth; one per stall episode, 15 s apart), the cell is not given to that robot again;
-#                            other robots can still get it; given back if its frontier count reaches 2 x (then) + 20;
-#                            logged as defer_blacklist (default 3; 0 = the behaviour before)
-# SKID_MTARE_UNASSIGNED_FALLBACK=true|false  M-TARE: a cell a robot's validated roadmap has no node in costs the
-#                            roadmap path to the node nearest its centre + the straight line + kCellToCellDistanceOffset
-#                            (upstream M-TARE's fallback); the robot is routed to that node (default true; false = the
-#                            behaviour before: infinite, never assigned to that robot)
-# SKID_MTARE_DEFER_BLACKLIST_GUARD=true|false  M-TARE: a robot's blacklisted cells are masked only while it keeps another
-#                            reachable cell, else suspended that cycle; checked recovery skips them (default true;
-#                            false = the behaviour before)
-# SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED=on|off  with SKID_HEHA_PREMERGE=rssi: a robot in the team HEHA keeps the rendezvous
-#                            waypoint while its RSSI inlet guides it after its join (SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED:
-#                            until every robot has joined or it reaches the hold level), HEHA's after that (default on;
-#                            off = the behaviour before: HEHA's waypoints from the robot's join on)
-# SKID_TEAM_PLANNER=mui-tare  MUI-TARE baseline (re-implemented): native TARE per robot, AutoMerge-style region
-#                            selection, active verification of an overlap before it is merged, M-TARE after the
-#                            merge. Sets SKID_MERGE_SELECTION=automerge and SKID_MTARE_COOPERATIVE=true, RSSI
-#                            guidance off. Constants: skid_active_merge/config. Compare with SKID_FLEET=scouts.
 # SKID_MERGE_SERVER=commerge|commergepp_inlier|gt  merge server (default commerge). gt: the relative poses from the
-#                            simulator, no registration (the oracle; configs/active_merge_oracle.env). Not with
+#                            simulator, no registration (the oracle). Not with
 #                            SKID_MERGE_VERIFY=on, SKID_ACTIVE_MERGE=on or SKID_MERGE_SELECTION=automerge
 #                            SKiD-SLAM++: gt (and SKID_COOP_FRAMES=gt) is refused: no gt merge node yet (see the
 #                            gt-oracle refusal block below)
@@ -157,7 +102,7 @@
 #                            implies it. Default off = the behaviour before.
 # SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
 #                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
-#                            the selection of closed regions and the hold gate use it (B10_REPLAY.md)
+#                            the selection of closed regions and the hold gate use it
 # SKID_CROSS_LEVEL_GATE=on|off SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a registration
 #                            hypothesis whose robot-frame transform tilts more than 1 deg (the map frames are
 #                            gravity-level, so a true one turns only about the vertical) is dropped before Commerge++'s
@@ -167,25 +112,6 @@
 #                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
 #                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
 #                            flags, held, skip reason (default off; logging only, the selection is unchanged)
-# SKID_MERGE_SELECTION=commerge|automerge  region selection of the merge server (default commerge); automerge:
-#                            AutoMerge-style selection on the SOLiD affinity, the whole selected region exchanged
-# SKID_MERGE_RSSI_GATE=off|on  RSSI gate of the merge server (default off), for both selections: a keyframe pair is
-#                            not a candidate when the robot-to-robot RSSI and the robots' own odometry prove its
-#                            places to be farther apart than 50 m
-# SKID_ACTIVE_MERGE=off|on    MUI-TARE's active merging as a separate choice (default off; on with
-#                            SKID_TEAM_PLANNER=mui-tare): a registration reaches the map merger only when the overlap's
-#                            inner connection is strong enough; a weaker overlap is first verified by driving one robot
-#                            of the pair to it and along the other robot's key poses. Works with both selections
-#                            (commerge: the selected region stands in for the matched sequence, skid_active_merge/README.md)
-# SKID_PREMERGE_EXPLORE=tare|rssi|ours what a robot does before the merge while no active merging drives it (default rssi;
-#                            tare with SKID_TEAM_PLANNER=mui-tare). tare: native TARE without RSSI guidance (sets
-#                            SKID_RSSI_CUE_MIX=false). rssi: TARE under our RSSI-gradient rendezvous as in the
-#                            M-TARE condition; SKID_TEAM_PLANNER=mui-tare SKID_PREMERGE_EXPLORE=rssi is "MUI-TARE + Ours"
-#                            ours (with SKID_MTARE_COOPERATIVE=true and robots on gbplanner/cute): each such robot
-#                            explores with its own planner as in configs/ours.env, TARE runs beside it from the start
-#                            only to hold the map and graph M-TARE's handoff takes over (its waypoints unused), and
-#                            M-TARE plans after the merge ("MUI-TARE + Ours", configs/active_merge_ours.env; tare and rssi
-#                            = the behaviour before)
 # SKID_PLANNER=gbplanner|cute  exploration planner of every ground robot: gbplanner = GBPlanner 3,
 #                            cute = GBPlanner 3 + CUTE traversability. Each such robot explores on its own. No
 #                            default: this tree has no TARE planner (the source stack's default, also the meaning of
@@ -217,9 +143,6 @@
 # SKID_WAIT_MAP_SNAPSHOTS=true  with SKID_WHOLE_TEAM_WAIT=explore: the planner map of a waiting robot is saved at
 #                            wait_start, wait_turn_back and wait_release (<= 12 per robot, <run>/wait_maps; logging only;
 #                            default false = none)
-# SKID_KEYFRAME_RECORDER=on|off  with SKID_KEYFRAME_DUMP=on and no merge pipeline (independent robots without Commerge,
-#                            e.g. HEHA-Oracle): the keyframe adapters run alone and only record the dumps (default on;
-#                            off = the behaviour before: no dumps without the merge pipeline)
 # SKID_GB_COOP=off|on|release  cooperative stage of the GBPlanner 3 / CUTE robots after their frames are joined (default
 #                            off = each explores on its own as before). on: a joined robot counts as gain only what no
 #                            joined teammate knows or hides behind a mapped surface (team map) and no joined teammate
@@ -232,15 +155,6 @@
 #                            achieved on its own odometry since its first motion, stops included, the hold at the RF
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
 #                            or the planner's configured v_max
-# SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (scene default)
-# SKID_COOP_REGION_FENCE=on|off  (default off) with SKID_SCENE_FENCE=on: the region agreement knows the same area: no region
-#                            and no gain outside it, so no robot is given a target its planner may not go to
-# SKID_SCENE_FENCE=on|off  (default off) simulation geofence, Campus with GBPlanner 3 / CUTE robots: the scene's keep-in
-#                            polygon (envs/gazebo/campus/ros1/config/scene_fence.yaml, world frame: the terrain mesh's
-#                            outline 10 m inward) is given to each robot's exploration planner, in that robot's own frame,
-#                            as areas it must not plan into, so no robot leaves the finite terrain model. The simulator
-#                            converts it with the pose it spawned the robot at (scene_fence.py). Only the planners get
-#                            it; mapping, registration, fusion and task allocation do not. SKID_GB_BOUND_XY still applies.
 # SKID_GEOFENCE_CLEAR_START=true  GBPlanner 3 / CUTE with SKID_NAV=art: an edge from the robot's own position may leave a
 #                            geofence area (an untraversable area the bridge reported) that its start box already
 #                            touches; other edges still respect the area, and it stays (default false = the behaviour
@@ -263,14 +177,6 @@
 # SKID_INLIER_GROUND=level|measured|ransac|attitude|guarded  the ground plane InLiER encodes against (default level:
 #                            ground robots at their configured height, the drone level_scan; measured = the ground
 #                            height measured from each robot's own scans, every platform, MEASURED_GROUND_PLAN.md)
-# SKID_ART_TARE_RESET=off|on  ART on a robot that TARE drives: while ART finds no way to TARE's waypoint (UNREACHABLE),
-#                            send TARE's own reset_waypoint input, on entry and then every 10 s, so that TARE replaces a
-#                            waypoint behind an obstacle (default off = the behaviour before; on in the active_merge_unknown
-#                            and active_merge_oracle configs)
-# SKID_ART_TARE_BLOCK=on|off  ART on a robot that TARE drives: when ART gives up on TARE's waypoint (UNREACHABLE, at the
-#                            moments of SKID_ART_TARE_RESET, whether that is on or not), add a disc of
-#                            SKID_ART_TARE_BLOCK_RADIUS_M (default 1.5) m around it to TARE's no-go boundary for the
-#                            rest of the run, so TARE's tour leaves it out (default on; off = the behaviour before)
 # SKID_ANYMAL_NAV_FIX=off|on  ANYmal C with ART (GBPlanner 3 / CUTE bridge and ART adapter): keep the goal until ART
 #                            answers or its time is up, stuck only when the robot did not walk forward, keep a turn in
 #                            place over a goal change, way back also from a short track and after refused goals, the
@@ -286,8 +192,6 @@
 #                            true = the behaviour up to commit 70f0702; never with SKID_NAV=art)
 # SKID_ANYMAL_DIR_DIFF_THRE   ANYmal C, path follower: walks while the path is within this angle (rad) of the heading
 #                            (default 0.25; 0.1 = the value up to commit 70f0702)
-# SKID_ANYMAL_TILT_RELEASE=on|off  (default on) ANYmal C, path follower: it stops while roll or pitch is above 20 deg and 5 s
-#                            after. on: one tilt stops it for 5 s; still tilted then, it moves at half speed until level
 # SKID_ANYMAL_YAW_RATE_GAIN   ANYmal C, path follower: yaw rate per rad of direction error while walking
 #                            (default 1.0; 7.5 = the value up to commit 70f0702)
 # SKID_ANYMAL_WALK_YAW_RATE   ANYmal C: yaw rate limit (rad/s) while the commanded speed is above 0.1 m/s
@@ -299,7 +203,7 @@
 #                            behaviour before; on = one 360 deg turn before the planners start)
 # SKID_ANYMAL_CONTROLLER=champ|tbai  ANYmal C: locomotion controller (default champ). tbai = model-predictive control
 #                            with whole-body control (tbai_ros release_v3.1.0, blind), in an environment of its own
-#                            (SKID_TBAI_ENV, default /opt/tbai; ros1/setup.sh with SKID_TBAI_ENV set). It reads the
+#                            (SKID_TBAI_ENV, default /opt/tbai; scripts/setup_tbai.sh with SKID_TBAI_ENV set). It reads the
 #                            simulator's base state. One ANYmal per run. The roll slow-down
 #                            (SKID_ANYMAL_TILT_SLOW_DEG) is then off by default, and ART's slope limits default
 #                            to this controller's: 10 deg across, 12 deg along, plane radius 0.75 m
@@ -330,13 +234,6 @@
 #                            SKID_AERIAL_BELOW_BAND_MAX_DEFICIT, default 0.6 m) starts a checked vertical climb to
 #                            ground + min_agl + 0.25 m, at most once per 3 s (default off = as before: every start
 #                            refused for as long as the body stays there)
-# SKID_AERIAL_ESCAPE_BY_TIME=on|off  (default off; needs SKID_AERIAL_RIM_ESCAPE=on) the drone's way out of a blocked hover is
-#                            also asked for once per second while it rests there, not only after a refused goal. Refused for
-#                            10 s, it says that it is stuck: it gives its region back and bids on nothing until its body volume
-#                            has been free for 1 s. The end of the run names every such time
-# SKID_AERIAL_EARLY_BRAKING=on|off  (default off) the HERCULES simulator only: its drone answers a command about 0.7 s late, and the
-#                            command makes up for it with the path's acceleration. Refused here: Gazebo's drone uses it already
-# SKID_AERIAL_COMMAND_LOG=on|off  (default off) log only: every set-point and command of the drone, 50 Hz each
 # SKID_AERIAL_INFLIGHT_HEIGHT=on|off  drone flight backend: a flown trajectory is also rechecked against the height
 #                            band at each scan (default off = as before: observed swept-body occupancy only); a
 #                            flight stopped by it is followed by the same below-band climb for 10 s
@@ -344,110 +241,11 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
-# SKID_MEET_DIRECT_RETRY_S=<s>  (default 0 = off) with SKID_MEET_DIRECT: a pair not joined <s> after its direct
-#   registration gets another one without having moved 2 m, at most 5 times in a row; while standing / level keep
-#   it from starting, a "meet_direct" "waiting" event names the reason.
-# SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU (both channels), raw cloud, joint states, tbai state, foot
-#     contacts, GT, TF and /clock to <run>/robot2_sensors.bag until that simulation time. With it what its odometry was given
-#     (gated IMU, gated cloud) and gave, for a replay of it alone, and robot1's drive commands on their way to the wheels.
 # SKID_COOP_IDLE_GAP=on|off  (default off) idle rounds (SKID_COOP_IDLE_ROUND) also keep SKID_COOP_AUCTION_MIN_GAP_S.
-# SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on|off  (default off) no auction before a robot's own merge holds the whole team: a
-#   join of part of the team at the gathering starts none (and so does not delay the whole team's by
-#   SKID_COOP_AUCTION_MIN_GAP_S). If a teammate drops out of the merge before that first auction, it waits for it again.
-#   It does not keep a robot at the anchor: SKID_WHOLE_TEAM_MAX_WAIT_S does.
-# SKID_COOP_FREE_LOCAL=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot exploring freely that follows a
-#   round it did not start bids only on regions within 10 m of itself (pinned, so no teammate drives into them) and does
-#   not travel; farther regions are left to the robots that will travel. A round it starts itself is bid on as before.
-# SKID_MEET_APPROACH=on|off  (default off) with SKID_MEET_MATE_REGISTER_AT=distance|rssi: when a proximity meeting opens,
-#   the two robots agree on a point both can reach and drive there, 2 m short of it each, then register. Refused when the
-#   later arrival is more than 60 s away; given up after that time + 60 s, without a way for 10 s, or without the
-#   teammate's position for 6 s; the same pair again after 300 s (core/include/skid_slam/coop/approach.hpp).
-# Corrections of the region agreement found in recorded runs, each on|off (default off), with
-# SKID_COOP_RELEASE_ON_ARRIVAL=on:
-# SKID_COOP_GIVEBACK_ZONE   a region the robot did not reach in time (past_predicted_arrival, no_progress) is left out of
-#   its own bids for 300 s, 15 m around; a robot left without a region explores freely.
-# SKID_COOP_MEETING_JOIN    the partner's auction counts as the meeting's one auction also when this robot has not closed
-#   the meeting itself yet.
-# SKID_COOP_TARGET_SPACING  no region within 15 m of one a teammate holds with a higher bid.
-# SKID_COOP_HEARD_ONLY      the agreement waits only for teammates heard within 3 s (3 heartbeats).
-# SKID_COOP_CONSUMED_SEEN   a region of which nothing was seen is not given back as "consumed".
-# SKID_COOP_KEEP_TARGET=on|off  (default off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot on its way to its region
-#   keeps it through a round it did not start (pinned to its region nearest the held centre, also past the ANYmal's
-#   first-region limit); a teammate cannot win that region. Its own give-back or natural meeting re-auctions.
-# SKID_COOP_AUCTION_MIN_GAP_S=<s>  (default 0 = off) with SKID_COOP_RELEASE_ON_ARRIVAL: a robot starts no auction
-#   within <s> of the team's last round; a meeting's auction is held until then, stall/exhaustion fire after it.
-# SKID_MEET_MATE_PROXIMITY_M=<m>  (default 0 = off) with SKID_COOP_CBBA: after the join, a joined teammate coming
-#   within <m> m (horizontal; its own pose as received over the robot-robot link, in this robot's frame; never GT)
-#   after the pair was farther apart is a natural meeting (coop_node's fusion_complete, without a new map revision):
-#   one per approach, once either robot of the pair has moved 8 m since the last fusion and
-#   SKID_COOP_AUCTION_MIN_GAP_S has passed; the pair leaves at <m> + 5 m; a teammate position older than 6 s starts
-#   nothing. With it the anchor signals (arrival hold, post-join guidance) no longer arm a meeting. No registration is
-#   asked for and no acceptance check changes. Events mate_proximity_enter / _leave, mate_meeting_held (why).
-# SKID_MEET_MATE_REGISTER=on|off  (default off; only with SKID_MEET_MATE_PROXIMITY_M > 0) the proximity meeting is one
-#   ordered episode per robot: open (mate_meeting_open) -> ONE cross registration episode per teammate at the closest
-#   approach (mate_register_request; the meet_direct path of the robot's own worker with the standing / anchor-level
-#   / one-robot-in-the-map conditions lifted; fit, dense check, level and RSSI gates, PCM, clique 3 / span 10 m or
-#   the graph check exactly as they are; hypotheses of an unjoined pair accumulate over meetings) -> the pose graph
-#   takes what was accepted -> mate_meeting_closed (registered or not, hypotheses added, transform change, time per
-#   stage, timeout) -> the one fusion_complete (pose exchange, one auction). CBBA is not switched off while the
-#   registration runs; nothing steers the robots toward each other.
-# SKID_JOIN_CLOSE=on|off  (default off) while two robots are not in one map, a registration between them counts only if they
-#   are near by the radio level measured between them (that of 30 m in the open, median of 5 samples for 3 s), it does not
-#   put them further apart than that level allows and its keyframes are recent: two places that look the same cannot join two robots that are far apart
-#   (core/commergepp/commergepp_near.py). Use it with SKID_MEET_BEFORE_JOIN=on, which makes the attempts.
-# SKID_MATCHER=inlier|solid  (default inlier) what finds and registers places between robots. solid: SOLiD's descriptor
-#   finds them, KISS-Matcher + small_gicp register the scans of joined keyframes, at meetings too; no InLiER tokens are
-#   sent. The dense check, level gate, anchor-level gate, join rule and PCM are the same (core/commergepp/commergepp_solid.py).
-#   A robot's own loops do not follow it: SKID_INTRA_DESCRIPTOR=inlier|solid (default inlier; flow.env: solid) is a switch of its own.
-# SKID_MEET_BEFORE_JOIN=on|off  (default off; needs SKID_MEET_DIRECT=on or SKID_MEET_MATE_REGISTER=on for the worker's direct
-#   registration, and the merge back end) a teammate that is NOT in the map yet and close by the level this robot measures of
-#   its radio gets a direct registration episode: median of 5 samples >= SKID_MEET_BEFORE_JOIN_DBM (-48; 9.9 m in free space)
-#   for SKID_MEET_BEFORE_JOIN_HOLD_S (3), again every SKID_MEET_BEFORE_JOIN_RETRY_S (30) while it stays close and not joined and one of
-#   the two has moved 2 m.
-#   No standing, no anchor level; fit, dense check, level gate, PCM and join rule as they are.
-# SKID_MEET_MATE_REGISTER_TIMEOUT_S=<s>  (default 60) that fusion_complete comes at the latest <s> after the opening;
-#   the registration is asked for at the latest after half of it.
-# SKID_MEET_MATE_REGISTER_AT=closest|distance|rssi  (default closest = as above; the others only with
-#   SKID_MEET_MATE_REGISTER=on) when the meeting's one request per teammate is made. The meeting still opens by the
-#   positions (SKID_MEET_MATE_PROXIMITY_M). distance: when the teammate is within SKID_MEET_MATE_REGISTER_M. rssi: when
-#   this robot's own radio level of the teammate (the link observations with this robot as the receiver; median of
-#   the last 5, never a position or a distance) is at least SKID_MEET_MATE_REGISTER_DBM. If that does not happen:
-#   when the pair parts again (5 m above the meeting's smallest distance: the registration works on the last 20 m
-#   of both paths, so it is asked while the closest approach is in them), or SKID_MEET_MATE_REGISTER_MAX_WAIT_S after
-#   the opening. mate_register_request why = within_distance | within_rssi | parting | episode_end | max_wait. The
-#   answer is waited for half of SKID_MEET_MATE_REGISTER_TIMEOUT_S after the request, so the auction comes at the
-#   latest MAX_WAIT_S + half of TIMEOUT_S after the opening. A teammate entering the range during the meeting joins
-#   it (mate_meeting_joined). Still one request per teammate, one fusion_complete, one auction; no steering.
-# SKID_MEET_MATE_REGISTER_M=<m>  (default 5) distance: the request is made within this many metres (horizontal).
-# SKID_MEET_MATE_REGISTER_DBM=<dBm>  (default -40, the anchor hold level SKID_ARRIVAL_DBM; 3.9 m in free space at
-#   12 dBm, 2.412 GHz) rssi: the request is made at this level or above.
-# SKID_MEET_MATE_REGISTER_MAX_WAIT_S=<s>  (default 120) distance / rssi: the request is made at the latest <s> after
-#   the opening.
-# SKID_COOP_RELEASE_ON_ARRIVAL=on|off  (default off) with SKID_COOP_CBBA: on arrival within near_region_m the coop
-#                            target and the held region are dropped without a round (phase free_explore); one auction on
-#                            a natural meeting (after the pose update + fresh team map, 30 s at most), stall (own
-#                            map not grown for no_progress_s), frontier exhaustion, or the timer
-#                            SKID_COOP_FREE_EXPLORE_S (seconds, default 0 = off)
-#                            (exhaustion: planner no path 20 s). Phases are logged as steer events "phase:<name>:<reason>".
 # SKID_COOP_TARGET_LOCAL=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA: while a region target is set and
 #                            the global graph knows no place one step closer to it, the local step takes the local
 #                            path ending nearest the target (>= 1 m closer than the robot) instead of the largest
 #                            exploration gain (patches/after_cute/coop_target_local.patch)
-# SKID_COOP_REASSIGN_CLEAR=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA; needs SKID_COOP_AGREED_REGION=on,
-#                            whose region key says what a new assignment is: a new assignment or a withdrawn target
-#                            (give-back, arrival, hold) ends the goal the planner is walking to, so it chooses anew. Off:
-#                            the goal is held until reached or stuck (patches/after_cute/coop_reassign_clear.patch)
-# SKID_AERIAL_BODY_RADIUS_M=<m>  (default empty = 0.55, aerial.yaml) drone: radius of the cylinder the flight layer keeps free, 0.4 to
-#                            1.5. Half-height, escape depth and the tolerance of the path following do not change with it.
-# SKID_COOP_KEEP_HOMING=on|off  (default off) GBPlanner 3 / CUTE with SKID_COOP_CBBA: switching the region agreement on
-#                            does not end the way home of a robot whose planner has sent it home (time budget). Off: the
-#                            goal is cleared, the homing tree computes no other, and the robot stands for good
-#                            (patches/after_cute/coop_keep_homing.patch)
-# SKID_GB_TIME_BUDGET_S=<seconds>  (default empty = time_budget_limit of the robot's gbplanner_config.yaml, 2400 s, aerial
-#                            4800 s) GBPlanner 3 / CUTE: the robot goes home, for good, once the way home at v_homing_max
-#                            takes longer than what is left of it less 20 s. Applies to every robot of the run.
-#                            Side effect: the planner's global step multiplies a frontier's score by (time left - time
-#                            home), so a larger budget weakens its preference for places near home
 # SKID_COOP_GATE_FALLBACK=on|off  GBPlanner 3 / CUTE with SKID_COOP_CBBA: when the gate refuses the coop target, the
 #                            planner's own global step goes to the stored frontier nearest the target by route
 #                            (default off = as before: the planner's own best frontier;
@@ -474,48 +272,6 @@
 # SKID_ART_MAP_STALE=on|off  ART adapter: when the height map has not changed for 10 s while the robot moved, the
 #                            refusal for want of known ground is reported as map_stale, not no_known_ground, and a
 #                            map_stale / map_fresh event is logged (default off = as before)
-# SKID_ART_LIVE_OBSTACLES=on|off  ART adapter: what the scans of the last second show on ground the averaged height map
-#                            has as free, such as a teammate standing on ground seen many times, is closed for ART,
-#                            and the robot stops when it stands in the next metre of its path
-#                            (default off = as before)
-# SKID_ART_LOOK_FIRST=on|off  ART adapter, robots whose LiDAR looks forward only (Livox Avia): after ART has a path the robot
-#                            stands and turns its body until the LiDAR has looked along it, and walks only as far as it has
-#                            looked; a path it cannot look at is given up; needs SKID_ART_LIVE_OBSTACLES=on (default off = as before)
-# SKID_SCOUT_BODY_CHECK_M=<m>  (default empty = off) Scout, local planner: a path is taken only when the body itself, a rectangle,
-#                            turned in place to the path and moved along its first metre, stays this far (0 to 0.3) from everything the
-#                            live scan shows. The path library knows only a circle: its corner touched a robot standing in a 2.4 m gallery
-# SKID_SCOUT_BODY_ROOM_M=<m>  (default empty = off; needs SKID_SCOUT_BODY_CHECK_M, larger than it, at most 1) a path that leaves less
-#                            room than this counts less, down to a fifth; below half of it the Scout drives more slowly (40 % at least)
-# SKID_SCOUT_MATE_AHEAD_S=<s>  (default empty = off; at most 10) Scout, local planner, after the join: a path is not taken when it would
-#                            meet a walking teammate within this time. The two options above know only where a teammate is now: a Scout
-#                            driving at 0.5 m/s touched one that walked across its way
-# SKID_MASK_TEAMMATES_HEIGHT=on|off  (default off) with SKID_MASK_TEAMMATES: the teammates' bodies are also cut out of the scan
-#   that CUTE's height map gets (it reads the raw scan), down to their feet. From the join on only, as SKID_MASK_TEAMMATES.
-# SKID_ROUTE_RECHECK=on|off  (default off) GBPlanner 3 / CUTE, all robots: when a goal makes no progress, the edges of its
-#   route are checked on the map of now; blocked ones are left out and the route is planned anew. With no way left the
-#   region is given back at once ("no_route"). Edges and region come back when the map shows the way free
-#   (patches/after_cute/route_recheck.patch).
-# SKID_GB_EDGE_ENDS_ON_MAP=on|off  (default off) GBPlanner 3 / CUTE, ground robots: the slope check takes the two ends of an edge at
-#   the height of the map. Off: at the height they were stored with, for the robot's own track that of its sensor, which counted as a
-#   slope of 90 deg; the track then has no edge to the ways beside it and routes make long detours
-#   (patches/after_cute/edge_ends_on_map.patch).
-# SKID_LOCAL_NAV_FOLLOW_PATH=off|on|<robots>  (default off; comma list, e.g. robot1) GBPlanner 3 / CUTE, on the way along a global
-#   path: when the robot's own place is the nearest one of the local graph to the target ahead, the robot goes along the global path
-#   itself until that goal ends. Off: it stands until the goal is given up. CUTE hardly samples places the robot has been to, so on
-#   the way back through a narrow lane the local graph may have no place at all (patches/after_cute/local_nav_follow_path.patch).
-# SKID_COOP_NO_MOTION_GIVEBACK=on|off  (default off) coop steer: on the way to its region, a robot that has not got 1 m away
-#   from one place for 60 s gives the region back ("no_motion", its zone avoided). no_progress asks the same of the planned
-#   way, which a new plan can shorten while the robot stands still.
-# SKID_COOP_ASK_MISSING=on|off  (default off) map and terrain announcements carry numbers; a robot asks a teammate for the ones
-#   the link lost while it was down (more than 30 s), and gets them in small pieces (skid_coop/coop_parts.py). For all robots of a run.
-# SKID_COOP_LOG_DROPPED=on|off  (default off) log only: per robot and auction the frontier groups left out before it, with the test
-#   that decided (coop_cbba_<robot>.jsonl, event "dropped_groups").
-# SKID_COOP_IGNORE_EMPTY_OK=on|off  (default off) region agreement: how long the planner has had no path (a free robot asks for an
-#   auction after 20 s, a region goes back after 10 s standing, or 60 s near it) ends only with a path that arrives. Off: also with
-#   an "ok" of the planner that brings none; it sends one every few seconds while it finds nothing, so the 20 s never pass.
-# SKID_ROUTE_NO_WAY_AT_ONCE=on|off  (default off) with SKID_ROUTE_RECHECK: when the check of a route toward the region leaves no
-#   way, the region goes back at that moment. Off: only when the robot is stuck a second time within 1 m, or finds no goal at
-#   all; until then it may turn to another goal and keep the region (patches/after_cute/route_no_way.patch).
 # SKID_COOP_UNREACHABLE_GIVEBACK=on|off  coop steer: give the held region back as "unreachable" after 3 ART goals became
 #                            UNREACHABLE, or after 60 s of GBPlanner no-path, with the robot within R of its centre;
 #                            the robot bids on no region whose centre is within R of it for 300 s (default off = as
@@ -534,28 +290,11 @@
 #                            SKID_RSSI_GBPLANNER / SKID_RSSI_ANCHOR_ESTIMATE act on such a drone as on a ground
 #                            robot; it arrives at the ground robots' horizontal distances (level referred to their
 #                            antenna height) and holds by hovering
-# SKID_TARE_NO_CANDIDATE_RECOVERY=true|false  ground robot on TARE: after SKID_TARE_NO_CANDIDATE_RECOVERY_CYCLES (default
-#                            3) planning cycles in a row without a candidate viewpoint, TARE sends the robot back to the
-#                            most recent point of its own driven track at least SKID_TARE_NO_CANDIDATE_RECOVERY_DIST_M
-#                            (default 1.5) m away, one goal until reached or SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S
-#                            (default 20) s, then the next older point; logged as no_candidate_recovery (default true;
-#                            false = the behaviour before: no waypoint while there is no candidate)
-# SKID_TARE_AERIAL_FOLLOW=continuous|hop  the drone on aerial TARE: continuous = the farthest viewpoint along TARE's
-#                            tour within kLookAheadDistance whose route checks, TARE plans again every cycle while
-#                            it flies, the backend in flight_mode continuous (as SKID_DRONE_FLIGHT for GBPlanner 3)
-#                            (default continuous; hop = the behaviour before: the first viewpoint, ~1 m, no new plan
-#                            until it is observed, each flown rest to rest, ~0.12 m/s). continuous also keeps the
-#                            flown goal on a cycle without a checked target (hop / before: hover waypoint at the
-#                            body) and, when the first viewpoint's check fails, sends the first viewpoint of its
-#                            checked graph route if that checks
-# SKID_TARE_AERIAL_SNAPSHOT_EXPIRED=repin|fail  aerial TARE: a query pinned to a map snapshot the flight backend no
-#                            longer holds is sent once more on the newest one (default repin; fail = the behaviour
-#                            before: the query failed and a route check looked like "no route")
-# SKID_GB_AERIAL_Z_MIN / SKID_GB_AERIAL_Z_MAX  that planner's global box in height, m in <robot>/map (scene default)
 # SKID_DRONE_FLIGHT=hop|continuous  how such a drone flies the planner's path (default continuous). hop: goals 3 m
 #                            apart, each flown rest to rest (0.3 m/s on average at most). continuous: the straight
 #                            stretches of the path, cruising at the backend's speed limit, the next stretch taken
 #                            in flight. The drone on TARE: SKID_TARE_AERIAL_FOLLOW
+#
 # Explicit SKID_* variables override profiles, except the required RF model.
 #
 # Writes $SKID_OUTPUTS/anchor_run_XXXXXX/ and records its path in $SKID_OUTPUTS/LAST_RUN.
