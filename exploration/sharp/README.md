@@ -125,6 +125,10 @@ ______________________________________________________________________
 
 ## :bar_chart: Results
 
+> The results and the film on this page are from before the merge with the restructured SKiD-SLAM++ code (`skid-pp-refactoring`, 2026-12-29).
+> No file that these runs compile changed in the merge and the map fusion program is the same byte for byte, so we expect the same results; that is
+> reasoning, not a new run. The ROS 1 part of this branch belongs to SKiD-SLAM++ and is not started by SKiD-SLAM#.
+
 One rover and two H1s, three runs per simulator (2026-12-26). Position errors are against the simulator's ground truth, which the map fusion does not use.
 The fused errors were scored again on 2026-12-26: before, the tilt of the first robot at its start was ignored, which made them too large.
 
