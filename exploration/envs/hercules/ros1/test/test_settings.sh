@@ -20,12 +20,14 @@ for kv in SKID_R1_PLATFORM=hercules_husky SKID_R1_PLANNER=cute SKID_R2_PLATFORM=
   SKID_R3_LIO_BACKEND=kissimu SKID_R3_PLANNER=gbplanner SKID_RELAY_LINK_MODE=rssi SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on SKID_CROSS_LEVEL_GATE=on; do
   grep -qxF "$kv" "$t/hercules" || { echo "FAIL: $kv is not set"; exit 1; }; done
 # what a map changes against wiring, and nothing else
-declare -A only=([town]='SKID_GB_BOUND_XY=205 SKID_R2_ART_SLOPE_FIT=footprint'
-  [city]='SKID_COOP_REGION_FENCE=on SKID_GB_BOUND_XY=265 SKID_SCENE_FENCE=on')
+declare -A only=([town]='SKID_GB_BOUND_XY=205 SKID_R2_ART_SLOPE_FIT=footprint SKID_AERIAL_EARLY_BRAKING=on SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on'
+  [city]='SKID_COOP_REGION_FENCE=on SKID_GB_BOUND_XY=265 SKID_SCENE_FENCE=on SKID_AERIAL_EARLY_BRAKING=on SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on')
 for m in town city; do
   ( export HERCULES_MAP=$m; resolve "export HERCULES_MAP=$m; source '$HERC/settings.sh'" ) > "$t/$m"
   b=$( (diff "$t/hercules" "$t/$m" || true) | sed -n 's/^> //p' | sort | tr '\n' ' '); w=$(printf '%s\n' ${only[$m]} "SKID_SCENE=hercules_$m" | sort | tr '\n' ' ')
   [ "$b" = "$w" ] || { echo "FAIL: $m differs from wiring in: $b (wanted: $w)"; exit 1; }
+  for k in SKID_AERIAL_EARLY_BRAKING SKID_AERIAL_ESCAPE_BY_TIME SKID_AERIAL_COMMAND_LOG; do   # a run can still switch each of them off
+    resolve "export HERCULES_MAP=$m $k=off; source '$HERC/settings.sh'" > "$t/asked"; grep -qxF "$k=off" "$t/asked" || { echo "FAIL: a run of $m cannot switch $k off"; exit 1; }; done
   echo "ok: $m differs from wiring in $b"
 done
 # the values decided for every map, and a run can still ask for another one
