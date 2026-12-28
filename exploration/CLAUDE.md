@@ -1,6 +1,6 @@
 # SKiD-SLAM++ exploration: hand-over notes
 
-> **Not the version to run yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e whose 100 s starts are not done yet; `skid-slam-pp` stays the version to run until this note is removed.
+> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started once and indoor three times, for 100 s each (29 December 2026). Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
 
 For whoever goes on with this part, people and Claude alike. State: 28 December 2026. The map of the whole repository, its conventions and its rules are in [../CLAUDE.md](../CLAUDE.md);
 this file says what was run, what is not repaired yet, and how a run is judged. It repeats no guide; it links them.
@@ -53,6 +53,21 @@ One run each, so nothing here says how often it goes well. "Version" is the comm
 | mine, 100 s | `fab4e1f` | start check passed (155 points), no dead program, no fall, all three robots moved. The ANYmal looked along its path three times (0.7 to 1.2 s each) and walked on each time; the Scout drove 43 m with its body check on |
 | town, 1000 s | `fab4e1f` with the change of `b526418` | every judged line met. First auction at 413 s. The drone was never stuck, but no wall blocked its start; 0.57 stops for tracking error a minute |
 | city, 1000 s | `fab4e1f` with the change of `b526418` | **missed**: the Go2 stood for 30 s with a region (line 12, limit 20 s). Line 7 says no as well, by a fault of the judging program: the Go2 was on the ground (both in section 4). All other lines met. First auction only at 826 s |
+
+**This branch (the restructured tree)**, 100 s each, 29 December 2026. In every start the start check passed, no program ended before the stop, `coop_node` lived to the stop on all three robots and no robot fell:
+
+| Scene | Commit | Largest error of the ANYmal's odometry | What the judging program says |
+|---|---|---|---|
+| campus | `2adf684b` | 0.04 m | no line failed |
+| mine | `2adf684b` | 0.03 m | no line failed |
+| indoor | `2adf684b` | 2.18 m | **line 11 failed** (limit 2 m) |
+| indoor | `a6b9e1f9` | 1.43 m | no line failed |
+| indoor, again | `2adf684b` | jumped too, but came back: 0.01 m at the end | no line failed |
+| tunnel | `2adf684b` | 2.43 m | **line 11 failed** |
+
+The jump in indoor and tunnel is not from the restructuring: see [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). A run of 100 s does not show most of the other lines.
+
+The rest of this section is about `skid-slam-pp`.
 
 **The present version has run once for 1000 s in town and once in city; in campus and mine it has been started for 100 s each, never longer, and in indoor and tunnel not at all.** In the 100 s of campus and mine no team had joined and no auction had come; no path was blocked and no gallery was narrow, so the new options had nothing hard to decide. The version joins `5f53154` with the ground robots' look at their live scan (`1f0b9a7`). All packages are compiled, the unit tests of the changed parts pass, the settings of all scenes
 resolve. Compared with the runs above:

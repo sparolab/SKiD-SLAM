@@ -124,6 +124,19 @@
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
 - One ANYmal per run (tbai). The Gazebo scenes are `campus`, `mine`, `indoor` and `tunnel`; other simulator: HERCULES.
 - `indoor` and `tunnel`: only the start is checked, a full run is not yet verified.
+- `indoor` and `tunnel`: the ANYmal's odometry (BIEVR-LIO) can jump along the corridor while the robot stands and makes its look-around turn at the start (about 22 to 39 s).
+  Seen in all four indoor runs looked at, on three versions, at about 33 to 34.5 s, and in the one tunnel run at about 36 to 37 s:
+
+  | Run | Version | Error that stayed |
+  |---|---|---|
+  | indoor, 27 December, seed 103 | before the restructuring | 0.65 m |
+  | indoor, 29 December, seed 401 | `2adf684b` | 2.2 m |
+  | indoor, 29 December, seed 401 | `a6b9e1f9` | 1.4 m |
+  | indoor, 29 December, seed 401, again | `2adf684b` | 0.01 m |
+  | tunnel, 29 December, seed 501 | `2adf684b` | about 2.4 m |
+
+  The size differs from run to run, also with the same version and seed. Line 11 of the judging program allows 2 m, so a run can pass it with the jump in it: read the ANYmal's error itself.
+  Campus and mine did not show it (0.04 m and 0.03 m). The cause is open. The last two indoor runs recorded the robot's raw sensors (`SKID_R2_SENSOR_BAG_S`) for a replay.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
