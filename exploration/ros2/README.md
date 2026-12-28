@@ -12,7 +12,7 @@ The mapping part of SKiD-SLAM for ROS 2 is separate, in [`ros2/`](../../ros2) at
 | Energy | `skid_energy` | messages, arbiters, waypoint mux, input gate; the battery model (`ros1/skid_energy_model`) is not ported, its ROS-free core is built for its unit tests only |
 | Robot configurations | `skid_hardware` | configuration files only, no simulator parts |
 | Odometry | `skid_exploration`, `bievr_lio_ros2`, [`setup_odometry_ros2.sh`](../scripts/setup/setup_odometry_ros2.sh) | FAST-LIO, BIEVR-LIO and KISS-IMU run; two limits against ROS 1 are missed, see [skid_exploration](skid_exploration/README.md) |
-| Planner | [`setup_planner_ros2.sh`](../scripts/setup/setup_planner_ros2.sh), [patches/after_cute_ros2](../patches/after_cute_ros2/README.md) | plans on recorded input; one limit against ROS 1 is missed, see [planner_replay](skid_exploration/test/planner_replay/README.md) |
+| Planner | [`setup_planner_ros2.sh`](../scripts/setup/setup_planner_ros2.sh), [patches/after_cute_ros2](../patches/after_cute_ros2/README.md) | all nineteen patches of ROS 1, compiled, 100 gtests pass (2026-12-28). The replay against ROS 1 was made on 2026-12-25 with the first twelve: it plans on recorded input, one limit is missed, see [planner_replay](skid_exploration/test/planner_replay/README.md); the seven patches since were not replayed and not run |
 
 Not ported yet: the terrain and elevation-map nodes, the planner's launch files and robot bridge, the run scripts and an image to run in,
 the simulators and the ground-truth odometry, the battery model (`skid_energy_model`), the rest of `skid_hardware`, and flight control.
@@ -37,8 +37,8 @@ colcon test --base-paths /repo/exploration/ros2 --packages-skip skid_exploration
 
 Checked in that image on 2026-12-28 (one build, 4 cores of a loaded machine):
 
-- the planner tree (19 packages) compiles; the gtests of `gbplanner`, `planner_common` and `adaptive_obb` pass (82 in 8
-  programs);
+- the planner tree (19 packages) compiles; the gtests of `gbplanner`, `planner_common` and `adaptive_obb` pass (100 in 9
+  programs, with all nineteen patches on CUTE-Planner `90b2b31`);
 - the ten packages above compile; of their 716 tests 704 pass and 5 skip (recordings that are not in the repository).
   **Missed:** `skid_coop`'s `test_slow_log_launch.py` (one state line 1.2 s after the one before, allowed 0.9 to 1.1 s;
   missed again when run alone) and `test_coop_node_launch.py` (one gap of 0.7 s, allowed from 0.8 s; passed when run

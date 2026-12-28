@@ -1,11 +1,11 @@
 # after_cute, ROS 2
 
-Eighteen of the nineteen patches of `../after_cute/` for the ROS 2 Jazzy tree of GBPlanner 3 / CUTE-Planner: the same names,
-the same order (`gbplanner_ros`, `gbplanner_ros_aerial`, `adaptive_obb_min_points`, `geofence_root_exit`, `rssi_release`,
+All nineteen patches of `../after_cute/` for the ROS 2 Jazzy tree of GBPlanner 3 / CUTE-Planner: the same names, the same
+order (`gbplanner_ros`, `gbplanner_ros_aerial`, `adaptive_obb_min_points`, `geofence_root_exit`, `rssi_release`,
 `coop_gate_fallback`, `coop_target_strict`, `coop_team_new_only`, `coop_target_local`, `coop_cbba_gate`, `local_nav_log`,
 `coop_reassign_clear`, `coop_target_no_frontier`, `coop_keep_homing`, `route_recheck`, `edge_ends_on_map`,
-`local_nav_follow_path`, and last `pci_cam_pitch_init`), the same parameters, topics, log lines and tests. What each one
-does is in `../README.md`.
+`local_nav_follow_path`, `route_no_way`, and last `pci_cam_pitch_init`), the same parameters, topics, log lines and tests.
+What each one does is in `../README.md`.
 `../../scripts/setup/setup_planner_ros2.sh <workspace>` applies them on top of CUTE's own ROS 2 patch (`--until <patch>` stops after
 one).
 
@@ -21,15 +21,10 @@ The planner replay (`../../ros2/skid_exploration/test/planner_replay/`, made wit
 and feeds it an elevation map made by the ROS 1 terrain nodes, so none of the six files takes part in it; it was not
 run again (its recorded input is not on this machine).
 
-## Not here yet
-
-One patch of `../after_cute/` has no ROS 2 version yet: `route_no_way`. In ROS 1 it comes between `local_nav_follow_path`
-and `pci_cam_pitch_init`. Until then `SKID_ROUTE_NO_WAY_AT_ONCE` does nothing in the ROS 2 planner.
-
 `pci_cam_pitch_init` (2026-12-28): `current_cam_pitch_` of `pci_general` starts at 0, as in ROS 1. The ROS 2 header had the
-same member without a value, and `pci_general.cpp` compares the steps of a path with it in the same way. The series with it
-applies to the pinned tree; `pci_general` was not compiled with it, and the fault was seen in ROS 1 only (there is no ROS 2
-run).
+same member without a value, and `pci_general.cpp` compares the steps of a path with it in the same way. The whole series
+applies to the pinned tree and compiles in the Jazzy image (`../../docker/Dockerfile.jazzy`), `pci_general` with this line
+included; the fault was seen in ROS 1 only (there is no ROS 2 run).
 
 ## What differs from the ROS 1 patches
 
