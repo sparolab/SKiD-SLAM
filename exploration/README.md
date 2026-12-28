@@ -23,7 +23,7 @@ A wheeled, a legged and a flying robot start at unknown poses, find each other, 
 
 Mapping on recorded LiDAR/IMU data (SKiD-SLAM) is in the [root README](../README.md). Exploration runs in Gazebo on ROS 1 Noetic; the scenes `town` and `city` run in the HERCULES simulator.
 
-**town or city on a shared server without a display, step by step from the clone: [guide](docs/GUIDE_run_all.md#on-a-shared-server-from-the-clone-to-a-run).** What is known not to work yet: [known issues](docs/KNOWN_ISSUES.md).
+**town or city on a shared server without a display, step by step from the clone: [guide](docs/GUIDE_run_all.md#on-a-shared-server-from-the-clone-to-a-run).** What is known not to work yet: [known issues](docs/KNOWN_ISSUES.md). Going on with this code: [hand-over notes](CLAUDE.md).
 
 ______________________________________________________________________
 

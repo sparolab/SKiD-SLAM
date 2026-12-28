@@ -7,7 +7,7 @@ Read this before working in the repository. `AGENTS.md` is the step-by-step setu
 | Part | What it is | Where | ROS |
 | --- | --- | --- | --- |
 | **SKiD-SLAM** | Distributed multi-robot LiDAR SLAM on recorded LiDAR/IMU data | `core/`, `ros1/`, `ros2/` | Noetic, Humble |
-| **SKiD-SLAM++** | SKiD-SLAM + a heterogeneous fleet + cooperative exploration in Gazebo | `exploration/` | Noetic |
+| **SKiD-SLAM++** | SKiD-SLAM + a heterogeneous fleet + cooperative exploration in Gazebo and in the HERCULES simulator | `exploration/` | Noetic |
 
 SKiD-SLAM++ lives on branch `skid-slam-pp`. It is unpublished work in progress.
 
@@ -16,6 +16,7 @@ One launch file starts either part:
 ```bash
 roslaunch skid_slam run.launch config:=majang                            # mapping on a bag
 roslaunch skid_slam run.launch mode:=exploration config:=campus          # three robots explore the campus scene (or config:=mine, indoor, tunnel)
+bash docker/run.sh town                                                  # on the host: town or city, starts the HERCULES simulator too
 ```
 
 ## Layout
@@ -25,7 +26,8 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus          # three
 | `core/` | ROS-independent library: map fusion, retrieval, registration, `src/coop/` (regions and the CBBA auction), `src/link/`, `src/intra/`, tests in `core/test/` |
 | `ros1/`, `ros2/` | The `skid_slam` package for each ROS version (native code in both; no compatibility shim) |
 | `exploration/README.md` | Start here for SKiD-SLAM++ |
-| `exploration/configs/` | `flow.env` (settings common to all scenes), profiles `campus.env`, `mine.env`, `indoor.env`, `tunnel.env`, `campus_basic.env` (older flow), `skidpp.env` (base condition); `known_options.txt` lists every option |
+| `exploration/CLAUDE.md` | Hand-over notes: what was run and what that shows, open problems with their causes, how a run is judged |
+| `exploration/configs/` | `flow.env` (settings common to all scenes), profiles `campus.env`, `mine.env`, `indoor.env`, `tunnel.env`, `town.env`, `city.env`, `campus_basic.env` (older flow), `skidpp.env` (base condition); `known_options.txt` lists every option |
 | `exploration/docs/` | `GUIDE_run_all.md` (start here to run), `GUIDE_install.md`, `GUIDE_config.md`, `GUIDE_outputs.md`, `KNOWN_ISSUES.md` |
 | `exploration/envs/` | Gazebo scenes, the HERCULES simulator, robots and the ROS 1 packages (`skid_*`) |
 | `exploration/scripts/` | `setup.sh`, `run_scene.sh`, profile loading, tests (`test_*.sh`) |
@@ -35,7 +37,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus          # three
 
 ## The exploration system in one page
 
-Three robots start at unknown poses, with a range-limited robot-to-robot link and no central server.
+Three robots start at unknown poses, with a range-limited robot-to-robot link and no central server. The table is the fleet of the Gazebo scenes; in town and city robot1 is a Husky and robot2 a Go2.
 
 | Robot | LiDAR | Odometry | Planner |
 | --- | --- | --- | --- |
@@ -43,7 +45,7 @@ Three robots start at unknown poses, with a range-limited robot-to-robot link an
 | robot2 ANYmal D, or C without its files (legged) | Livox Avia | BIEVR-LIO (default) or FAST-LIO | GBPlanner 3 + ART navigation, tbai gait |
 | robot3 drone | two Mid-360 | KISS-IMU | GBPlanner 3 aerial |
 
-1. Each robot runs its own odometry and makes keyframes with SOLiD descriptors for its teammates and InLiER descriptors for its own loops.
+1. Each robot runs its own odometry and makes keyframes with SOLiD descriptors, for its teammates and for its own loops (own loops: KISS-Matcher and small_gicp).
 2. Before the first fusion, the signal strength of a fixed RF anchor guides the robots toward one place.
 3. SOLiD and KISS-Matcher (`SKID_MATCHER=inlier`: InLiER and Commerge++) register overlapping keyframes of two robots that are near by their radio level. A result must pass a dense two-way check, a level gate (tilt of the inter-robot transform at most 1 degree) and PCM.
 4. Each robot's SKiD-SLAM back end optimizes the robot-frame graph and keeps its own estimate of its teammates' frames. There is no merged point cloud; robots exchange keyframe poses, auction messages and coarse explored cells.
