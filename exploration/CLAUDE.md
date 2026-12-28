@@ -96,7 +96,7 @@ So the next runs worth making: mine and campus for 1000 s; town and city again w
 - **Symptom:** after the first auction (city, 1000 s, seed 921) it stood beside the anchor for 30 s with a region, between 831 and 870 s. From 835 to 848 s ART answered `no_solution` for a point 1.5 m ahead, and after 12 s the region's path was given up; the next paths were 0.3 to 0.9 m long,
   and it hardly moved until the way back began at 867 s. The same answer came in a row at 684 to 697 s, before the auction, where standing is not judged.
 - **Cause: not shown.** The map of the scene has nothing but road within 4.7 m of the place, and the nearest teammate, the drone, was 4.85 m away. What ART's height map held there is not recorded.
-- **Place:** `ros1/skid_exploration/scripts/art_nav_adapter.py`; the record is `robot2_art_nav.jsonl`.
+- **Place:** `ros1/skid_exploration/scripts/art/art_nav_adapter.py`; the record is `robot2_art_nav.jsonl`.
 - **Next:** record the height map when ART finds no way, then look at what closes it.
 
 ### Line 7 counts what hangs above a robot (city, judging program)

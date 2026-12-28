@@ -159,7 +159,7 @@ python3 -m pytest exploration/evaluation/test
 The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers:
 
 ```bash
-cd exploration/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_art_*.py
+cd exploration/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/art/test_art_*.py
 ```
 
 ## Layout

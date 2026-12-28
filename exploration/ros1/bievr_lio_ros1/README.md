@@ -31,7 +31,7 @@ and yaml-cpp are the image's.
 
 - `process_topics` with `config/bievr_<sensor>.yaml` and `config/params.yaml`
   (`SKID_BIEVR_SENSOR_CONFIG` / `SKID_BIEVR_PARAMS` name other files),
-- `skid_exploration/scripts/bievr_odom_relay.py`: the gated cloud with a zero per-point time field in, BIEVR-LIO's
+- `skid_exploration/scripts/odometry/bievr_odom_relay.py`: the gated cloud with a zero per-point time field in, BIEVR-LIO's
   pose relative to its first pose out on `/<robot>/lio_core/odometry` (`camera_init -> body`, one pose per gated scan
   with the scan's stamp), and the start check (`EVENT bievr_init_ok`, or `EVENT bievr_init_not_standstill` /
   `EVENT bievr_init_timeout` and exit code 3, which ends the run).
