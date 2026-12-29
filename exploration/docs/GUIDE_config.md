@@ -197,6 +197,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_SCOUT_MATE_AHEAD_S` | `4` | env | the same robot, after the join: a path is not taken when it would meet a walking teammate within this time (s, at most 10); the teammate's motion comes from its announced poses (every 2 s) and from the robot's own scans |
 | `SKID_ART_SLOPE_CROSS_DEG`, `SKID_ART_SLOPE_ALONG_DEG` | empty (10, 12) | env | the ANYmal, with ART: the steepest ground it walks, across and along its way, deg (empty: 10 and 12, the measured limits of its controller). They act on the ANYmal only, like `SKID_ART_SLOPE_FIT_RADIUS_M` and `SKID_ART_SLOPE_START_FREE_MAX_DEG`; the Go2 has its own in `skid_hardware/config/art/hercules_go2/art_planner.yaml`, and a run of town or city that is given one of the four does not start |
 | `SKID_ANYMAL_TILT_RELEASE` | `on` | env | an ANYmal still tilted above 20 deg after its 5 s stop moves at half speed; `off`: it stands until it is level, possibly for ever |
+| `SKID_ART_KEEP_WAY` | `off` | env | ANYmal, Go2: the robot stays on the way it has while that is good, and changes to another one only if it arrives sooner there, turning included; off, it takes almost every answer of ART, one a second ([rule](#when-a-robot-that-art-guides-changes-its-way)). Needs `SKID_ART_LIVE_OBSTACLES=on` |
 | `SKID_MASK_TEAMMATES_HEIGHT` | `on` | env | with `SKID_MASK_TEAMMATES`: teammates are also cut out of the scan that CUTE's height map reads |
 | `SKID_ROUTE_RECHECK` | `on` | env | GBPlanner: when a goal makes no progress, the edges of its route are checked on the present map; blocked ones are left out until the map shows them free, and a region without any way left is given back |
 | `SKID_COOP_IGNORE_EMPTY_OK` | `on` | env | the time a planner has had no path ends only when a path arrives, not with an "ok" that brings none; then a free robot without a frontier asks for an auction after 20 s |
@@ -315,6 +316,66 @@ Most of it comes from the global step, not from the weights: added to that step 
 The simulation is mostly slower than HERCULES (its median is 1 to 45 % above eight of nine recorded arrivals and 4 % below the ninth), and it holds the Husky of city up beside the building for more than 200 s in 42 of 60 runs, HERCULES did in four of six; so it shows which rule is better, not by how much. The weights were picked with an earlier version of that program; the comparison above is made with the last one. The program and its results are not in the repository.
 In HERCULES it was on in six runs. City, 1000 s, seed 921: the team was whole at 423 s and, with the drone's lower limit at 1.7 m, at 486 s; with the option off and the same seed at 825 s and, with 1.7 m, not within 1007 s. City, seed 922, with 1.7 m: 465 s; with the option off the drone hung above a container in that run, so only the Husky can be compared (within 20 m of the anchor at 438 s with the option, at 607 s without). Town, 1000 s, seed 911: 299 s instead of 411 s with the option off, but every judged step was `rising`, so `w_E` stayed at 0.3 and this run shows nothing of its change. Town, stopped at 463 s for another reason: the Husky arrived at 324 instead of 314 s, the Go2 at 458 instead of 395 s. City, 100 s: a start only.
 The global step, which does most in the simulation, has acted in HERCULES only once, in the second of these city runs: 15 m from the anchor it picked a place 5 m away, and nothing shows that it helped. So few runs prove nothing in either direction. Not run in the Gazebo scenes.
+
+### When a robot that ART guides changes its way
+
+ART is asked once a second and answers each time with another way, because it plans with random samples. As a rule the adapter takes each of them that is not the same route (0.15 m); a robot then may turn towards a way
+that is replaced before it has walked on it. With `SKID_ART_KEEP_WAY=on` (default off; needs `SKID_ART_LIVE_OBSTACLES=on`, a start without it is refused) a robot that has a way stays on it while it is good. The rule is the same for the ANYmal and the Go2.
+What comes first is as without the option: the stop for something in the next metre, an answer with something in its next metre (it counts as "no way"), and a look that has begun (`SKID_ART_LOOK_FIRST`). Then, with each answer:
+
+| Checked in this order | The robot |
+|---|---|
+| the way was planned for a goal more than 1 m from the present one | takes the new way |
+| the robot is farther beside the way than the room to the side (below): it slipped, was pushed, or its pose jumped | takes the new way |
+| the ground within 0.35 m of the rest of the way: where it is measured, more than 0.10 m off what ART was given when it planned; or measured then and not any longer | takes the new way |
+| the live scans show something on the rest of the way, on all of it, not only on its next metre | takes the new way (*) |
+| the way is older than 10 s, or less than 1.35 m of it are left | takes the new way (*) |
+| the robot arrives sooner on the new way | takes the new way (*) |
+| none of these | stays |
+
+(*) unless the live scans show something on the new way, farther ahead: then it stays, until 0.35 m are left. A robot without a way starts as without the option. An answer that is not taken is no failure: no nearer target is tried and the goal does not become unreachable.
+The rules for a stuck robot and for a new goal and the published status look at the way that the robot follows.
+
+- **Room.** "On the way" is 0.6 m ahead of and behind the body centre and to the side as much as ART itself keeps from such a place with a new way: the foot's distance from the middle + the 0.4 m that are closed around the place - half the reach that ART allows a foot.
+  That is 0.49 m for the Go2 and 0.60 m for the ANYmal, from ART's own parameters of the robot (`robot/feet`). With the body alone, which is narrower, a robot goes round something too late.
+  Of a new way only the body's own box has to be free, as on its next metre: ART has kept that room itself.
+- **Beside the way.** The path follower leads a robot straight back to the nearest point of its way. Within the room to the side ART has kept the ground free; nobody has planned over what lies farther off, so from there the new way is taken, which begins at the robot. Until that answer, up to a second or two, it walks towards the old way, as without the option.
+  Calculated with the adapter itself, made ground and made answers of ART: a robot that slips 0.9 to 1.4 m sideways, past a step or a bar 0.35 m high that the map has had all the time, walked back over it in 24 of 24 cases without this check; with it, and with the option off, in none of 24.
+- **Ground.** What the scans show and the height map has too is left to the map, so a kept way has to be compared with the map. What ART only assumed (holes, the ground under the robot) is compared once it is measured, because something may stand there; what is only assumed now says nothing.
+  Ground that ART did not know at all is not compared ([KNOWN_ISSUES](KNOWN_ISSUES.md)).
+- **Arriving sooner.** Both ways are stepped with the law and the parameters of the path follower (look-ahead, turning in place, yaw rate, speed up to the slower of `maxSpeed` and `autonomySpeed`). There is no least gain, so the number of changes says little; `deviation_m` in the log tells another route from a slightly better line.
+- **From the end of a way to the goal.** ART is asked for a point at most 5 m ahead, so most ways end short of the goal. The straight piece from there counts only where the map shows neither closed ground nor a wall or an edge on it; ground that nobody has measured counts as free. A way whose piece is not free does not lead to the goal and is slower than any that does.
+  Two ways of which neither leads there are not compared, and the robot stays; two that end within 0.5 m of each other have the same piece before them and are compared whatever lies there.
+- **The same goal.** The goal may creep on, about half a metre at a time; up to 1 m from the one that the way was planned for it counts as the same. One that crept on farther ends the way with the next answer; until then the robot walks on.
+
+Every decision and its reason is in [`robot2_art_nav.jsonl`](GUIDE_outputs.md#answers-of-art).
+
+**What was shown, and what not.** In a simulator it has only run for the first 100 s in the mine and on the campus (Gazebo, one run each, the ANYmal D): the right values reached the node, nothing in the scans stopped the robot, and it did not get stuck. That it helps there is not shown.
+What follows are closed loops of the robot's own nodes (adapter, ART, path follower) with made scans, a made gait and a made scene, the same seeds with the option off and on, `SKID_ART_LIVE_OBSTACLES` on in both. Seeds, counts and limits were fixed before:
+
+| Calculation (seeds) | Option | Contacts | Smallest gap (median) | Stands over 5 s (the longest) | At the goal (mean) |
+|---|---|---|---|---|---|
+| the Go2 crosses a Husky that drives as in a recorded run and does not see it (15) | off | 2 | 0.62 m | 0 (4.6 s) | 22.9 s; 14 of 15 within 30 s |
+| | on | 1 | 0.61 m | **2** (7.3 s) | 20.3 s; all |
+| the Husky stands (8) | off | 0 | 0.63 m | 0 (4.0 s) | 20.0 s; all |
+| | on | 0 | 0.75 m | 0 (3.6 s) | 18.6 s; all |
+| a bar 0.6 m high on the way, which the map learns of when the Go2 is within 3 m (4) | off | 0 | 0.08 m | 0 (2.6 s) | 21.4 s; all |
+| | on | 0 | 0.05 m | 0 (2.7 s) | 20.7 s; all |
+| a wall 4 m wide between the end of the first ways and the goal (4) | off | 0 | 0.28 m | 1 (16.9 s) | 46.1 s |
+| | on | 0 | 0.14 m | 0 (4.7 s) | 35.6 s |
+| the ANYmal D, looking first, in a gallery 2.5 m wide with a side gallery, a bend and two Scouts (10) | off | 0 | legs to a wall 0.19 m | 10 (35.7 s) | 88.4 s for five goals; looks 10.9 s |
+| | on | **1**: legs at a wall's corner for 1.4 s, 0.02 m deep | 0.15 m | 8 (13.0 s) | 85.5 s; looks 10.7 s |
+
+Two of the limits (contacts, long stands and arrivals not worse than off, in each row) were missed, the two in bold; each difference may as well be chance (48 % and 100 %). How they came about, and what else remains: [KNOWN_ISSUES](KNOWN_ISSUES.md). In the gallery all stands over 5 s but one are the turn out of the side gallery.
+
+Other cases, four seeds each: a Husky that comes slowly from the side and stops on the way (it does not see the Go2: 1 contact in both; it waits for it: none), an odometry that jumps three times by 0.1 m beside a standing Husky (no contact), three goals to different sides (all reached), and a goal that creeps on
+(the robot was never stopped for it; it was at the end after 31.5 s, one of the four 5.5 s later than without the option; without it 33.1 s, and one did not get there). In all 35 crossings with a Husky together the Go2 was at the goal after 19.8 instead of 22.8 s, sooner in 27 of them, which chance gives in 0.2 %; contacts (2, off 3) and stands over 5 s (2, off 2) were as frequent.
+
+On the campus and in the mine noise in the height map would hardly end a way: on the maps that ART got there in one run of 1000 s each without the option, the ground within 0.35 m of where the ANYmal then walked was more than 0.10 m off
+what it had been up to 10 s before in 1 of 7032 pairs of maps (calculated).
+
+ART's answers came later than in a run (medians: 0.26 s, in the gallery 0.33 s; 0.14 s in 13 recorded runs of town and city). The rule itself, calculated before it was written into the adapter and with the ANYmal's larger body values, had 0 instead of 5 contacts in 30 crossings, 2 instead of 6 stands over 5 s, and was at the goal
+after 19.1 instead of 22.6 s; the last can hardly be chance (0.2 %), the contacts could be (6 %). The robot did not change its way less often (11.8 instead of 9.3 times), but turned less in place (2.7 instead of 4.5 s).
 
 ### How a registration between robots is judged
 

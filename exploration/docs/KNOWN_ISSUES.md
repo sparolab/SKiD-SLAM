@@ -167,5 +167,25 @@
   - a teammate that crosses in front and stops the robot leaves its place closed for up to 20 s where the ground is not in view again (10 to 20 s
     longer in a made crossing);
   - with every way closed by something the map never gets, the robot may turn to and fro between two ways, as without the option.
+- `SKID_ART_KEEP_WAY` (the ANYmal or the Go2 does not leave a good way of ART without a reason, [rule](GUIDE_config.md#when-a-robot-that-art-guides-changes-its-way); off by default) **has run in a simulator only for the first 100 s in the mine and on the campus** (one run each, the ANYmal D).
+  Checked so far: unit tests; recordings played through the adapter of before and this one (switched off they publish and log the same, byte for byte); 122 closed-loop calculations with made scans, half of them without the option
+  ([numbers](GUIDE_config.md#when-a-robot-that-art-guides-changes-its-way)): the Go2 was sooner at its goal, the ANYmal was not; contacts and long stands were not rarer. What remains:
+  - it changes ways, it does not wait: two robots that meet head-on are not helped by it, and a teammate that drives on without giving way can still touch the robot;
+  - **corners are passed more closely.** Of ART's answers the robot keeps the fastest, and round a corner that is mostly the tightest. Calculated: the Go2's body passed the end of a wall at 0.12 to 0.17 m (0.22 to 0.51 m without the option, 4 calculations each); of the ways that it did not take there 31 of 49 led farther from the wall, 10 nearer.
+    When the ANYmal left a side gallery, its middle came nearer than 0.45 m to the corner in 4 of 10 calculations (in none of 10 without) and its legs touched the corner in 1, 0.02 m deep. The Go2 also touched the end of a wall in 1 of 3 calculations (0 of 3 without) in which the height map lacked the wall's outermost cells.
+    So look at contacts with walls in the first runs. Idea, not written: a faster way counts only when it leaves as much room beside it;
+  - **a standing robot may still turn back.** When a way ends (something on it, another goal), the first answer is taken, however long its way is; and then any gain of time is enough to change again. Both stands over 5 s of the calculated crossings came from this: the Go2 turned towards a way of 40 s by its own estimate and two answers later back to one that was 11.8 s sooner;
+    and it changed the side for a gain of 0.7 s, less than the estimate can tell apart (2 cm and 2 deg of the pose move it by up to 0.9 s). The Husky, which did not see it, then drove into it where it stood. Idea, not written: another route (`deviation_m` over 0.5) only for a gain of more than a second;
+  - it decides when ART answers, once a second, that is after 0.3 to 0.5 m of walking; in between only the stop for the next metre acts;
+  - any gain of time counts, however small, so the robot does not change its line less often: the Go2 before a Husky a fifth more often than without the option, the ANYmal nearly three times as often (55 instead of 20 times in the calculated gallery,
+    34 instead of 13 times in the first 100 s in the mine). Four of five changes for a sooner way were for 0.3 s or less and to nearly the same line;
+  - the time of a way knows neither the looks of `SKID_ART_LOOK_FIRST`, nor a speed that is lowered while the robot walks, nor that the ANYmal turns at most 0.2 rad/s while it walks;
+  - over the last 1.35 m of a way each new one is taken, as without the option;
+  - the 10 s after which any new way is taken run on while the robot looks along its way (`SKID_ART_LOOK_FIRST`), and half a turn for a look takes the ANYmal 9 s: the next answer can then be taken as `old`, and on another line the robot turns and looks again
+    (seen once on the campus: 0.59 m beside, 2 s more);
+  - ground that ART did not know when it planned and that is measured later is not compared, and the live scans leave it to the map as well. ART needs known ground for every foot, so it can only lie beside or between them. On the maps of two runs of 1000 s (campus, mine)
+    such ground came up within 0.35 m of the walked way in 75 of 7032 pairs of maps up to 10 s apart, never more than 0.10 m off;
+  - under a robot that sees no ground close by (the Go2: nothing flat within 3.8 m) ART is given the plane the body stands on. The body sways by 1 deg (standard deviation, city), 0.07 m at 4 m, so the first measurement of such ground can count as a change; the robot then takes the new way, as without the option;
+  - with `footprint_roll_deg` or `footprint_climb_deg` above 0 in a robot's `adapter.yaml` (0 = off in every file here) a way is checked for tilted ground over its first 3 m when it is planned; what comes later is not checked again while the way is kept.
 - Exploration is ROS 1 only.
 - Not verified yet: the GPU build of KISS-IMU's torch.
