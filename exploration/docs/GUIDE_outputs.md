@@ -107,14 +107,15 @@ Each line `plan` in `robot2_art_nav.jsonl` is one call of ART. `ok`, `reason`: w
 | `new` | goes along the new way (`published`) |
 | `keep` | stays on its way |
 | `keep_look` | stays: it is looking along its way (`SKID_ART_LOOK_FIRST`) |
-| `keep_turning` | stays: it is turning round towards its way. Not with `SKID_ART_KEEP_WAY=on`, but for the first way after a robot stood without one |
+| `keep_turning` | stays: it is turning round towards its way. With `SKID_ART_KEEP_WAY=on` only as `no_way`, see below |
 
 Without `SKID_ART_KEEP_WAY` a way is kept when the new one is the same route: `deviation_m`, how far the first 2 m of the new way lie from the present one, is at most 0.15. With it ([rule](GUIDE_config.md#when-a-robot-that-art-guides-changes-its-way)) the line has these fields:
 
 | Field | Meaning |
 |---|---|
-| `why`, with `new` | `no_way`: the robot had none (the line then has no more of these fields). The way it had: `other_goal`; `ground_changed`, `ground_lost`: the height map; `blocked`: the live scans; `old`: more than 10 s; `ends`: less than 1.35 m left. `sooner`: it was good, but the robot arrives sooner on the new one |
+| `why`, with `new` | `no_way`: the robot had none for this goal (of the fields below the line then has at most `deviation_m`, from its way for the goal before). The way it had: `other_goal`; `ground_changed`, `ground_lost`: the height map; `blocked`: the live scans; `old`: more than 10 s; `ends`: less than 1.35 m left. `sooner`: it was good, but the robot arrives sooner on the new one |
 | `why`, with `keep` | `good`: nothing against the way, and the new one is not sooner; `new_blocked`: the live scans show something on the new one, `instead_of` says why it would have been taken; `new_empty`: the new one ends where the robot is |
+| `why`, with `keep`, `keep_turning` | `no_way`: another goal has ended the way it had, but the robot goes on along it as without the option: while the new one is the same route (at most 10 s) or while it is turning round towards it (at most 5 s) |
 | `at` | [x, y] of what is on the way, the ground or the new way that `why` names, in the robot's map |
 | `age_s`, `rest_m` | age of the present way, m of it left |
 | `arrive_s` | [s to the goal on the present way, on the new one], only where that decided; `null`: the way does not lead to the goal |
