@@ -42,7 +42,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `robot2_relevel_status.jsonl` | ANYmal re-level correction (with `SKID_R2_RELEVEL=on`) |
 | `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end` |
 | `stuck_times.txt` | with that switch: when, where and how long the drone was stuck, written at the end; first line: whether the run ended that way |
-| `robot3_aerial_commands.jsonl` | every set-point and command of the drone (with `SKID_AERIAL_COMMAND_LOG=on`), about 100 lines per simulated second |
+| `robot3_aerial_commands.jsonl` | every set-point and command of the drone (with `SKID_AERIAL_COMMAND_LOG=on`, so in every profile but `campus_basic`), about 100 lines per simulated second |
 | `robot3_early_braking.jsonl` | HERCULES, with `SKID_AERIAL_EARLY_BRAKING=on`: per flown path the largest correction and how often the limits held it back |
 | `drone_command_sent.jsonl` | HERCULES, with the same switch: every command as the simulator got it |
 | `keyframes/robot<n>.kfdump` | keyframe points and poses |

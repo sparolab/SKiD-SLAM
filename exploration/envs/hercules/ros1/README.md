@@ -65,14 +65,18 @@ Measured values are from tests in this simulator.
 
 ## What differs from the campus, and why
 
-All common settings are equal (`configs/flow.env`); `test/test_settings.sh` and `test/test_launch.py` check it.
+All common settings are equal (`configs/flow.env`), and so are the functions that act; `test/test_settings.sh` and `test/test_launch.py` check it. Seven settings are new here since 29 December 2026
+and have not run in this simulator yet ([which one acts on which robot](../../../docs/GUIDE_config.md#functions-of-single-robots)); each setting that differs is listed with its reason [there](../../../docs/GUIDE_config.md#what-stays-different-and-why).
 
 - **Sensors.** The IMU is not at the LiDAR: `imu_to_lidar_odometry.py` moves the odometry to the LiDAR, which the rest of the stack expects. A scan is taken at one
   instant (no motion distortion).
 - **Husky.** Body size and heights. `obstacleHeightThre` stays at the campus value 0.15 m although this Husky climbs only 0.07 m: both maps are flat and have nothing lower
   than 1.3 m. It must be lowered before a map with kerbs is used.
+  The body options (`SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`, `SKID_SCOUT_MATE_AHEAD_S`) act on it with its own size (`skid_hardware/config/navigation/hercules_husky.yaml`).
 - **Go2, blind ring.** Its lowest ray meets the ground 3.8 m away (campus ANYmal: about 1.1 m ahead). Ground nearer than 4 m that was never measured is taken as lying on
   the plane the robot stands on (`footprint_radius_m`). A low step nearer than that, never seen from afar, stays unseen.
+- **Go2, what stands in its way.** `SKID_ART_LIVE_OBSTACLES` checks its way against the live scan with its own body (`skid_hardware/config/art/hercules_go2/adapter.yaml`, with the reasons). The look along a path and the
+  turn at the start (`SKID_ART_LOOK_FIRST`, `SKID_ANYMAL_START_LOOK_AROUND`) are for a LiDAR that looks forward only and do nothing here: this one sees all round.
 - **Go2, planner view.** GBPlanner takes only a view symmetric about the horizon; +-22.5 deg is set. Ground 1.1 to 3.8 m from a place can count as unseen there.
 - **Go2, gait.** The rules made for the ANYmal's simulated gait (slower turning while walking, slow-down with body roll) are left out. The stop above 20 deg tilt is kept.
 - **Drone, LiDAR.** The campus drone has one Mid-360 under the body looking down and one on top. The simulator's drone has one on top, -7 .. 52 deg; it would see the ground only
@@ -85,9 +89,9 @@ All common settings are equal (`configs/flow.env`); `test/test_settings.sh` and 
   `HERCULES_DRONE_REGISTRATION_FULL_VIEW=on` (default off) gives the registration all 70 rings (`scripts/registration_view.py`); odometry keeps its 40.
 - **Drone, body.** The flight layer keeps an upright cylinder free. This drone is 0.98 m square and its corners reach 0.69 m from the centre, so the radius is 0.70 m
   (`SKID_AERIAL_BODY_RADIUS_M`, campus drone 0.55 m). With 0.55 m a corner came to 0 to 3 mm from a wall or a car in three of six recorded runs.
-- **Drone, walls.** `SKID_AERIAL_RIM_ESCAPE` and `SKID_AERIAL_RETREAT_OWN_WAY` are on: the way out when the body volume touches a blocked voxel, and the return over its own way.
+- **Drone, walls.** `SKID_AERIAL_RIM_ESCAPE` and `SKID_AERIAL_RETREAT_OWN_WAY` are on: the way out when the body volume touches a blocked voxel, and the return over its own way. With `SKID_AERIAL_ESCAPE_BY_TIME` the way out is also asked for by time. All three are on in the Gazebo scenes too.
 - **Drone, braking.** The simulated drone answers a velocity command about 0.7 s late and runs 0.25 to 0.4 m past the end of a path. `SKID_AERIAL_EARLY_BRAKING=on` (on in town and city, off for other maps)
-  adds the path's acceleration times 0.7 s to the command (`scripts/drone_command.py`); the limits of the tracker hold after it.
+  adds the path's acceleration times 0.7 s to the command (`scripts/drone_command.py`); the limits of the tracker hold after it. This is a value of this drone, not of a map: fitted to the recorded runs it follows 0.75 to 0.80 s late sideways and within 0.1 s in height.
 - **Merging.** SOLiD proposes the places, and only robots that are near by their radio level can join (`SKID_MATCHER`, `SKID_JOIN_CLOSE`, `SKID_MEET_BEFORE_JOIN*`).
 - **Time budget.** `SKID_GB_TIME_BUDGET_S=4800` for all robots: with the 2400 s of the ground robots' planner configuration one of them was sent home for good inside a run of 1700 s.
   The budget also weighs in the planner's own choice of the next frontier (see `docs/GUIDE_config.md`).
