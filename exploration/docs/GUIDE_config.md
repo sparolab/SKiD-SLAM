@@ -421,7 +421,7 @@ edge has dents lists convex pieces that fill them in `keep_out`; its `fence_area
 
 The scene is `campus` (`envs/gazebo/campus/ros1`: world and `campus_three.launch`); its presets are
 `envs/common/ros1/skid_exploration/config/scenes/campus.yaml` (planning box, range limits), the fleet `config/fleets/heterogeneous.yaml` there,
-and the start poses are in `configs/skidpp.env`. No launch file decides anything by the name of the scene; its name stays in `run_scene.sh` where that picks the world, and the mesh of the live viewer stands beside
+and the start poses are in `configs/skidpp.env`. No ROS 1 launch file decides anything by the name of the scene; its name stays in `run_scene.sh` where that picks the world, and the mesh of the live viewer stands beside
 the world in the scene's own launch file.
 
 The profile `mine` runs the flow in the mine
