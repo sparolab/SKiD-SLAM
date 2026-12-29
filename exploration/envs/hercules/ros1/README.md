@@ -65,8 +65,8 @@ Measured values are from tests in this simulator.
 
 ## What differs from the campus, and why
 
-All common settings are equal (`configs/flow.env`), and so are the functions that act; `test/test_settings.sh` and `test/test_launch.py` check it. Nine settings are new here since 29 December 2026
-and have not run in this simulator yet ([which one acts on which robot](../../../docs/GUIDE_config.md#functions-of-single-robots)); each setting that differs is listed with its reason [there](../../../docs/GUIDE_config.md#what-stays-different-and-why).
+All common settings are equal (`configs/flow.env`), and so are the functions that act; `test/test_settings.sh` and `test/test_launch.py` check it. Nine functions of single robots are new here since 29 December 2026
+([which one acts on which robot](../../../docs/GUIDE_config.md#functions-of-single-robots)), and so is the test of the registrations between robots (`SKID_CROSS_CONTRADICTION`); none of them has run in this simulator yet; each setting that differs is listed with its reason [there](../../../docs/GUIDE_config.md#what-stays-different-and-why).
 
 - **Sensors.** The IMU is not at the LiDAR: `imu_to_lidar_odometry.py` moves the odometry to the LiDAR, which the rest of the stack expects. A scan is taken at one
   instant (no motion distortion).
