@@ -15,7 +15,7 @@
 ## Image
 
 ```bash
-git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git
+git clone -b skid-pp-refactoring https://github.com/sparolab/SKiD-SLAM.git
 cd SKiD-SLAM
 SKID_OUTPUTS=<outputs> SKID_ASSETS_DIR=<extra files> bash docker/run.sh --exploration
 ```
@@ -179,7 +179,7 @@ exploration/
 │                 skid_hardware, skid_tbai, skid_rerun, skid_energy (gates in the command path), skid_energy_model (optional battery
 │                 model), aerial/, ...
 ├── ros2/         their ROS 2 port
-├── common/       what both use: rendezvous/ (headers)
+├── common/       what both use, one folder per package: skid_coop, skid_keyframe, skid_link_relay, skid_rendezvous, skid_rerun
 ├── envs/         what belongs to one simulator
 │   ├── gazebo/ros1/   the scenes campus, mine, indoor and tunnel: worlds and launch files
 │   ├── hercules/ros1/ HERCULES scenes town and city: bridge, robots, maps, run_hercules.sh

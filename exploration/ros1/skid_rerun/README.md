@@ -7,7 +7,7 @@ only: it subscribes and publishes nothing. It logs on the timeline `sim` (simula
 
 ## Layout
 
-The replay viewer's layout (`viewer/rerun/skid_rerun_replay.py`), built in `layout.py` of the module (`exploration/common/skid_rerun/python/skid_rerun`). `~layout`
+The layout is built in `layout.py` of the module (`exploration/common/skid_rerun/python/skid_rerun`). `~layout`
 (`SKID_RERUN_LAYOUT`): `columns` (default) = Team map | robot1 / robot2 / robot3 maps stacked | chase views, plots
 row below; `tabs` = Team map and robot maps as tabs on the left, chase views right.
 

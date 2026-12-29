@@ -1,8 +1,8 @@
 # SKiD-SLAM++ exploration: hand-over notes
 
-> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started twice and indoor three times, for 100 s each (29 December 2026); the present state, with the code that ROS 1 and ROS 2 share in `common/`, once each in campus, mine and tunnel. Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
+> **Not the version for counted runs yet** (state: 29 December 2026). This branch, `skid-pp-refactoring`, is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started twice and indoor three times, for 100 s each; with the code that ROS 1 and ROS 2 share in `common/`, once each in campus, mine and tunnel. What was changed since then concerns the mapping mode, the texts and one test; recorded registrations of exploration give the same result before and after. Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp` for results.
 
-For whoever goes on with this part, people and Claude alike. State: 28 December 2026. The map of the whole repository, its conventions and its rules are in [../CLAUDE.md](../CLAUDE.md);
+For whoever goes on with this part, people and Claude alike. State: 29 December 2026. The map of the whole repository, its conventions and its rules are in [../CLAUDE.md](../CLAUDE.md);
 this file says what was run, what is not repaired yet, and how a run is judged. It repeats no guide; it links them.
 
 ## 1. Where things are
@@ -39,7 +39,7 @@ bash exploration/scripts/check_start.sh    # Gazebo scenes, in the container, in
 
 ## 3. What was run, and what that shows
 
-One run each, so nothing here says how often it goes well. "Version" is the commit the run was made with. Only the last four are of the present version: two short starts, and one run of 1000 s each in town and city.
+One run each, so nothing here says how often it goes well. "Version" is the commit the run was made with. Only the last four are of the last version of `skid-slam-pp`: two short starts, and one run of 1000 s each in town and city.
 
 | Scene, length | Version | Result |
 |---|---|---|
@@ -72,7 +72,7 @@ The jump in indoor and tunnel is not from the restructuring: see [KNOWN_ISSUES.m
 
 The rest of this section is about `skid-slam-pp`.
 
-**The present version has run once for 1000 s in town and once in city; in campus and mine it has been started for 100 s each, never longer, and in indoor and tunnel not at all.** In the 100 s of campus and mine no team had joined and no auction had come; no path was blocked and no gallery was narrow, so the new options had nothing hard to decide. The version joins `5f53154` with the ground robots' look at their live scan (`1f0b9a7`). All packages are compiled, the unit tests of the changed parts pass, the settings of all scenes
+**The last version of `skid-slam-pp` has run once for 1000 s in town and once in city; in campus and mine it has been started for 100 s each, never longer, and in indoor and tunnel not at all.** In the 100 s of campus and mine no team had joined and no auction had come; no path was blocked and no gallery was narrow, so the new options had nothing hard to decide. The version joins `5f53154` with the ground robots' look at their live scan (`1f0b9a7`). All packages are compiled, the unit tests of the changed parts pass, the settings of all scenes
 resolve. Compared with the runs above:
 - mine (also indoor, tunnel): the ANYmal turns and looks before it walks, the Scout checks its body and walking teammates, both ground planners judge edges differently. The mine run above does not speak for this;
 - campus: points nearer than 0.3 m are dropped from the ANYmal's LiDAR, nothing else;

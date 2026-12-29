@@ -9,7 +9,7 @@ Read this before working in the repository. `AGENTS.md` is the step-by-step setu
 | **SKiD-SLAM** | Distributed multi-robot LiDAR SLAM on recorded LiDAR/IMU data | `core/`, `ros1/`, `ros2/` | Noetic, Humble |
 | **SKiD-SLAM++** | SKiD-SLAM + a heterogeneous fleet + cooperative exploration in Gazebo and in the HERCULES simulator | `exploration/` | Noetic |
 
-SKiD-SLAM++ lives on branch `skid-slam-pp`. It is unpublished work in progress.
+This branch, `skid-pp-refactoring`, is the restructured SKiD-SLAM++; `skid-slam-pp` holds the version before it, which results come from until this one has its long runs. It is unpublished work in progress.
 
 One launch file starts either part:
 
@@ -58,7 +58,7 @@ Ground truth from the simulator is used for evaluation only. Options that would 
 ## Build, run, test
 
 - Build and run: `exploration/README.md` and `exploration/docs/GUIDE_install.md`. The one-step path is `SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration` (image about 17 GB, 80 GB of free disk for the build, 1 to 1.5 hours the first time).
-- A full run takes hours: 1700 s of simulated time at a capped real-time factor. Do not start one to check a small change; use the tests.
+- A full run takes about 2 hours: 1000 s of simulated time at a capped real-time factor. Do not start one to check a small change; use the tests.
 - Each run writes one folder `anchor_run_XXXXXX/` with JSON-lines logs and a Rerun recording. `exploration/docs/GUIDE_outputs.md` explains every file.
 
 Tests that need no simulation, from the repository root:
@@ -83,7 +83,7 @@ The full list is under "Tests" in `exploration/docs/GUIDE_install.md`.
 
 ## Rules
 
-- SKiD-SLAM++ work goes on branch `skid-slam-pp`. Never commit it to `main`, and never rewrite published history.
+- SKiD-SLAM++ work goes on branch `skid-pp-refactoring`. Never commit it to `main`, and never rewrite published history.
 - Do not push, tag or open a pull request unless the user asks for it.
 - Do not loosen a check to make a run pass (the level gate, the dense check and PCM limits). If a check blocks a run, report it.
 - Do not edit a workspace, script or container that a running simulation is using. Build in a separate checkout.
@@ -93,4 +93,4 @@ The full list is under "Tests" in `exploration/docs/GUIDE_install.md`.
 
 ## Known limits
 
-See `exploration/docs/KNOWN_ISSUES.md`. In short: exploration runs on ROS 1 only; the GPU build has not been verified; a meeting with no accepted registration still runs its auction.
+See `exploration/docs/KNOWN_ISSUES.md`. In short: exploration runs on ROS 1 only (the ROS 2 port is not complete); the GPU build has not been verified; a meeting with no accepted registration still runs its auction.

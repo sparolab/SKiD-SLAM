@@ -34,13 +34,13 @@ stops before it starts and names the command. The ANYmal C of earlier versions i
 ## 1. Get and build (once, 1 to 1.5 hours)
 
 ```bash
-git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM
+git clone -b skid-pp-refactoring https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM
 # results go to the first folder, extra files to the second; in ~/.bashrc, so that every new terminal knows them
 echo 'export SKID_OUTPUTS=$HOME/skid_outputs SKID_ASSETS_DIR=$HOME/skid_assets' >> ~/.bashrc && source ~/.bashrc
 bash docker/run.sh --exploration            # builds the image (17 GB), starts the container, opens a shell in it
 ```
 
-These steps were repeated on 2026-12-27 on a second machine, from a fresh clone with an empty build cache, up to a started campus run.
+These steps were repeated on 2026-12-27 on a second machine, from a fresh clone of `skid-slam-pp` with an empty build cache, up to a started campus run; not yet on this branch.
 
 Submodules need no command of yours, the build fetches them. After a `git pull` the image is still the old one: `docker rm -f skid-exploration-${SKID_USER:-$(id -u)}`, then
 `bash docker/run.sh --exploration --rebuild` (`docker/run.sh` says so when the two differ). Containers and the results volume of the versions before 27 December 2026 are called `skid-exploration` and
@@ -131,7 +131,7 @@ export SKID_IMAGE=skid-slam:$SKID_USER    # an image of your own, so that your v
 export SKID_OUTPUTS=<a folder for results>   # it may lie on a data disk
 findmnt -T .                              # must not say noexec: clone on another disk then
 
-git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git skid-slam-$SKID_USER && cd skid-slam-$SKID_USER
+git clone -b skid-pp-refactoring https://github.com/sparolab/SKiD-SLAM.git skid-slam-$SKID_USER && cd skid-slam-$SKID_USER
 docker image inspect ghcr.io/epicgames/unreal-engine:dev-slim-5.2.1 > /dev/null && echo "the Unreal image is here"   # else: step 1 and 2 of the simulator's page
 (cd exploration/envs/hercules/sim && ./build.sh)          # the simulator, once: about 20 minutes, 4 GB
 bash docker/run.sh --exploration --build-only             # our image, once: 1 to 1.5 hours the first time, 80 GB free

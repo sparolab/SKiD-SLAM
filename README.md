@@ -49,7 +49,7 @@ Choose what you want; the install has the same switch as the run.
 | **Exploration**: SKiD-SLAM++ in Gazebo, three robots (ROS 1) | `bash docker/run.sh --exploration` | `roslaunch skid_slam run.launch mode:=exploration config:=campus` | image about 17 GB, 80 GB of free disk and 1 to 1.5 h for the first build, 24 GB of free memory for a run |
 
 ```bash
-git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git   # exploration is on this branch, not on main
+git clone -b skid-pp-refactoring https://github.com/sparolab/SKiD-SLAM.git   # exploration is on this branch, not on main
 cd SKiD-SLAM
 bash docker/run.sh                 # mapping: builds skid-slam:noetic and opens a shell in it
 bash docker/run.sh --exploration   # exploration: builds skid-slam:exploration, starts it and opens a shell in it

@@ -125,8 +125,7 @@ roughness and step, and the travel map has a line of high cost there. In open te
 tunnel it is a wall: Mine, one Scout, the planning graph never crossed x = 9.4 m (seam at 10.5 m) and
 the robot stayed within 10 m of its start. `gbplanner_travel_fill.py` therefore rolls the height map to start
 index (0, 0) before `heuristic_travel` reads it (`gbplanner/height_map` -> `gbplanner/height_map_unwrapped`).
-The fix for CUTE itself is `integration_20261213/gbcute/cute_heuristic_travel_buffer_seam.patch`; with it the
-roll is not needed.
+A fix in CUTE itself would make the roll unnecessary; it is not in this repository.
 
 ## heuristic_travel.yaml (cute)
 

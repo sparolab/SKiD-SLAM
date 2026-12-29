@@ -11,7 +11,7 @@
 
 ______________________________________________________________________
 
-> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started twice and indoor three times, for 100 s each (29 December 2026); the present state, with the code that ROS 1 and ROS 2 share in `common/`, once each in campus, mine and tunnel. Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
+> **Not the version for counted runs yet** (state: 29 December 2026). This branch, `skid-pp-refactoring`, is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started twice and indoor three times, for 100 s each; with the code that ROS 1 and ROS 2 share in `common/`, once each in campus, mine and tunnel. What was changed since then concerns the mapping mode, the texts and one test; recorded registrations of exploration give the same result before and after. Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp` for results.
 
 A wheeled, a legged and a flying robot start at unknown poses, find each other, fuse their maps without a central server, and divide the unexplored space among themselves:
 
@@ -32,7 +32,7 @@ ______________________________________________________________________
 ## :package: Installation
 
 ```bash
-git clone -b skid-slam-pp https://github.com/sparolab/SKiD-SLAM.git
+git clone -b skid-pp-refactoring https://github.com/sparolab/SKiD-SLAM.git
 cd SKiD-SLAM
 ```
 
