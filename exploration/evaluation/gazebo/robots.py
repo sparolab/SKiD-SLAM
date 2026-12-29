@@ -36,7 +36,7 @@ def apart(A, B):
         for e in (R[0] - R[1], R[1] - R[2]):
             e = e / np.hypot(*e)
             a, b = A @ e, B @ e
-            push = min(push, min(a.max(), b.max()) - max(a.min(), b.min()))
+            push = min(push, a.max() - b.min(), b.max() - a.min())
     return -push if push > 0 else min(to_edges(A, B), to_edges(B, A))
 
 

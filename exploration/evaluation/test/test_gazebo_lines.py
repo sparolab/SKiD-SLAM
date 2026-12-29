@@ -151,7 +151,8 @@ def test_the_mine_has_no_border(tmp_path):
 
 
 @pytest.mark.parametrize('x,y,yaw,want', [(2., 0., 0., 2 - .4625 - .465), (.9, 0., 0., .9 - .4625 - .465), (0., 1., 0., 1 - .35 - .265), (2., 0., 90., 2 - .4625 - .265),
-                                         (2., 2., 0., np.hypot(2 - .4625 - .465, 2 - .35 - .265)), (1., 0., 45., 1 - .4625 - (.465 + .265) / 2 ** .5)])
+                                         (2., 2., 0., np.hypot(2 - .4625 - .465, 2 - .35 - .265)), (1., 0., 45., 1 - .4625 - (.465 + .265) / 2 ** .5),
+                                         (0., 0., 90., -.4625 - .265), (0., 0., 0., -.35 - .265), (.2, 0., 90., .2 - .4625 - .265)])     # across each other, on each other
 def test_the_gap_of_two_outlines(x, y, yaw, want):
     A, B = robots.corners(0, 0, 0, (.4625, .35)), robots.corners(x, y, np.radians(yaw), (.465, .265))
     assert abs(robots.apart(A, B) - want) < 1e-9 and abs(robots.apart(B, A) - want) < 1e-9
