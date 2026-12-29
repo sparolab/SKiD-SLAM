@@ -478,6 +478,17 @@ def test_a_goal_that_jumps(make):
     assert (row['decision'], row['why']) == ('new', 'no_way') and a.path_pub.sent[-2].poses[0].pose.position.x == 0.0
 
 
+def test_a_goal_that_creeps_on_farther_does_not_stop_the_robot(make):
+    """0.6 m at a time, 1.2 m in all since the way was planned: the way ends at the next answer, and the robot walks on until then."""
+    a = make()
+    second(a, 100.0, STRAIGHT)
+    before = len(a.path_pub.sent)
+    assert second(a, 101.0, ROUND, goal=(5.6, 0.0, 0.0))[0]['why'] == 'good'
+    row, _, status = second(a, 102.0, ROUND, goal=(6.2, 0.0, 0.0))
+    assert (row['decision'], row['why']) == ('new', 'other_goal') and status['state'] == 'FOLLOWING'
+    assert all(len(path.poses) > 1 for path in a.path_pub.sent[before:])
+
+
 def test_a_goal_that_jumps_is_compared_with_where_the_way_leads_from_here(make):
     """The way led away from the new goal at first; the robot is past the corner and walks towards it, so it need not stop."""
     a, here = make(), (3.0, 1.0, math.pi / 2)

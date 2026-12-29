@@ -1072,7 +1072,8 @@ class Plan:
         self.points, self.stamp, self.goal_id = points, stamp, goal_id
         self.goal, self.target, self.back, self.clipped = goal, target, back, clipped
         self.length = path_length(points)
-        self.confirmed = stamp              # start of the newest call that ART answered with a path (Navigator.keep; else the stamp)
+        # the newest call that ART answered with a path, its start and its goal: of this way, or of an answer after it (Navigator.keep)
+        self.confirmed, self.confirmed_goal = stamp, goal
         self.given = self.measured = None   # SKID_ART_KEEP_WAY: the map ART was given (Grid), and the measured cells of it alone
 
 
@@ -1196,15 +1197,16 @@ class Navigator:
         """A path that may be followed now: young enough and planned for this goal or one close to it."""
         p = self.plan
         return p is not None and self.goal is not None and 0.0 <= t - p.confirmed <= self.cfg.path_keep_s and \
-            (p.goal_id == self.goal_id or _dist(p.goal, self.goal) <= self.cfg.goal_jump_m or
+            (p.goal_id == self.goal_id or _dist(p.confirmed_goal, self.goal) <= self.cfg.goal_jump_m or
              (self.carry_until is not None and t <= self.carry_until))
 
     def keep(self, way):
         """SKID_ART_KEEP_WAY: ART has just answered (self.plan), but the robot goes on along way, the Plan it follows. The answer counts
         all the same: ART has a path for the goal, so nothing failed, and way may be followed for another path_keep_s (a robot that ART
-        does not answer stops, as without the option). The rules for a stuck robot and for a new goal and the status look at way from
-        now on: it is where the robot goes."""
-        way.confirmed, way.goal_id = self.plan.confirmed, self.plan.goal_id
+        does not answer stops, as without the option). So does the goal of the answer: a goal that creeps on step by step, more than
+        goal_jump_m in all since way was planned, ends way at the next answer (KeepWay.fault) and does not stop the robot before it. The rules
+        for a stuck robot and for a new goal and the status look at way from now on: it is where the robot goes."""
+        way.confirmed, way.confirmed_goal, way.goal_id = self.plan.confirmed, self.plan.confirmed_goal, self.plan.goal_id
         self.plan = way
 
     def plan_current(self, t):
