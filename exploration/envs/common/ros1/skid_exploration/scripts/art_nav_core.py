@@ -849,7 +849,8 @@ class KeepWay:
     over 5 s was turning for ways that were replaced before the robot walked on them.
 
     choose() compares the way the robot follows with the newest answer. The way is good while
-      - the robot is on it, within half_width of it: that strip is what ART kept free. Nobody has planned over the ground between the
+      - the robot is on it, within half_width of it: that strip is what ART kept free of the marks of the scans (an edge or a bar of its
+        height map may lie nearer, 0.2 to 0.4 m beside the way). Nobody has planned over the ground between the
         way and a robot that is farther off, because it slipped, was pushed or its pose jumped, and the follower walks straight back:
         without this it went over a step or a bar 0.35 m high, which the map had all the time, in 24 of 24 calculated slips of 0.9 to 1.4 m;
       - nothing the scans show (LiveObstacles.places) lies within half_length x half_width of the rest of it. half_width is what ART

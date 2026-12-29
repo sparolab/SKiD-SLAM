@@ -514,9 +514,9 @@
 #                            and the robot stops when it stands in the next metre of its path
 #                            (default off = as before)
 # SKID_ART_KEEP_WAY=on|off  ART adapter: a robot that has a way does not take almost every new one of ART (one a second). While
-#                            the rest of its way is free in the scans, with the room ART itself keeps, lies on the ground it was
-#                            planned on and leads to the present goal, it is left only for one on which the robot arrives sooner,
-#                            turning included; needs SKID_ART_LIVE_OBSTACLES=on (default off = as before)
+#                            it is on its way and the rest of that is free in the scans, with the room ART itself keeps, lies on the
+#                            ground it was planned on and leads to the present goal, it is left only for one on which the robot arrives
+#                            sooner, turning included; needs SKID_ART_LIVE_OBSTACLES=on (default off = as before)
 # SKID_ART_LOOK_FIRST=on|off  ART adapter, robots whose LiDAR looks forward only (Livox Avia): after ART has a path the robot
 #                            stands and turns its body until the LiDAR has looked along it, and walks only as far as it has
 #                            looked; a path it cannot look at is given up; needs SKID_ART_LIVE_OBSTACLES=on (default off = as before)

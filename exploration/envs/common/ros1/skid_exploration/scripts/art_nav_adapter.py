@@ -37,9 +37,9 @@ the AEDE pathFollower still drives. This node stands where the AEDE localPlanner
     as far as the LiDAR has looked along it since there is a path there. Where it has not, the robot stands, turns its body
     there and looks before it walks on (core.PathView; events look_start, look_end, look_blocked);
   - keep the way (SKID_ART_KEEP_WAY, off by default, only with live obstacles): in place of "same route" above. A robot that has a way
-    leaves it when it is no longer good (something the scans show anywhere on the rest of it, ground that is not what ART was given, another
-    goal, 10 s old, nearly used up), and a good way only for one on which it arrives sooner (core.KeepWay). Each answer's log entry
-    says why. The stop for something in the next metre and a look that has begun come first, as without it;
+    leaves it when it is no longer good (something the scans show anywhere on the rest of it, ground that is not what ART was given, the
+    robot itself off it, another goal, 10 s old, nearly used up), and a good way only for one on which it arrives sooner (core.KeepWay).
+    Each answer's log entry says why. The stop for something in the next metre and a look that has begun come first, as without it;
   - <log_dir>/<robot>_art_nav.jsonl: every planning call and every change of state.
 
 The pose is /<robot>/state_estimation (the LiDAR pose) moved back by sensor_offset_x to the body centre, as the
