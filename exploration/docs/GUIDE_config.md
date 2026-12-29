@@ -77,6 +77,7 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 |---|---|---|---|
 | `SKID_MATCHER` | `inlier` | `solid` | what finds and registers places between robots |
 | `SKID_JOIN_CLOSE` | `off` | `on` | a pair joins only while it is near by its radio level |
+| `SKID_CROSS_CONTRADICTION` | `off` | `on` | what decides on a registration between two robots: the share of points that it puts where the other robot looked through, instead of the limit on the GICP error ([how](#how-a-registration-between-robots-is-judged)) |
 | `SKID_MEET_BEFORE_JOIN` (`_DBM`, `_HOLD_S`, `_RETRY_S`) | `off` | `on` (-48, 3, 30) | unjoined robots that come close try at once |
 | `SKID_INTRA_DESCRIPTOR` | `inlier` | `solid` | what finds a robot's own loops: SOLiD, or InLiER |
 | `SKID_INTRA_KEYFRAME_S` | `0` | `1` | with SOLiD: a keyframe every so many seconds; 0 = every 1 m or 10 deg |
@@ -269,6 +270,33 @@ Most of it comes from the global step, not from the weights: added to that step 
 The simulation is mostly slower than HERCULES (its median is 1 to 45 % above eight of nine recorded arrivals and 4 % below the ninth), and it holds the Husky of city up beside the building for more than 200 s in 42 of 60 runs, HERCULES did in four of six; so it shows which rule is better, not by how much. The weights were picked with an earlier version of that program; the comparison above is made with the last one. The program and its results are not in the repository.
 In HERCULES it was on in six runs. City, 1000 s, seed 921: the team was whole at 423 s and, with the drone's lower limit at 1.7 m, at 486 s; with the option off and the same seed at 825 s and, with 1.7 m, not within 1007 s. City, seed 922, with 1.7 m: 465 s; with the option off the drone hung above a container in that run, so only the Husky can be compared (within 20 m of the anchor at 438 s with the option, at 607 s without). Town, 1000 s, seed 911: 299 s instead of 411 s with the option off, but every judged step was `rising`, so `w_E` stayed at 0.3 and this run shows nothing of its change. Town, stopped at 463 s for another reason: the Husky arrived at 324 instead of 314 s, the Go2 at 458 instead of 395 s. City, 100 s: a start only.
 The global step, which does most in the simulation, has acted in HERCULES only once, in the second of these city runs: 15 m from the anchor it picked a place 5 m away, and nothing shows that it helped. So few runs prove nothing in either direction. Not run in the Gazebo scenes.
+
+### How a registration between robots is judged
+
+`SKID_CROSS_CONTRADICTION` (`on` in `flow.env`, so in every scene; `off` by default without a profile) changes one test of the dense check. After GICP the two maps lie on
+each other as registered. One robot's points that stand more than 0.3 m above the ground around them (one per cube of 0.4 m, from 3 m on from its own LiDAR) are looked up in each scan of the other robot that was used, 1 to 60 m from that LiDAR, and the other way round:
+
+| The beams of that scan in that direction (1 deg, the cell and its eight neighbours) | The scan says |
+|---|---|
+| one of them ended within 0.5 m + 1 % of the range of the point | it agrees |
+| all of them went farther than that | it **contradicts**: this place was seen empty |
+| they ended before it, or fewer than four of the nine cells have one | nothing: hidden, or outside the field of view |
+
+For each point the majority of the scans that say something counts, a tie as agreeing; a point about which none says anything is not compared.
+The registration passes with **less than 5 % contradicting points in both directions**. With fewer than 500 compared points in one direction the earlier limit (GICP error per inlier at most 0.5 both ways) must hold as well.
+The other tests stay as they are: convergence, 100 inliers, the two-way closure of 0.5 m and 0.1 rad, the level gate, the radio rule before a join, PCM. A robot's own loops are judged as before.
+
+Why not the error: it is a mean, and a few points make it. Where one robot sees a surface that the other does not, its points are paired with another surface up to 2 m away. Right registrations were refused for that, and wrong ones can lie lower, so no value
+of the limit parts them.
+
+When no other test has refused the registration, `guided_registration` in `skid_merge/events_robot<n>.jsonl` also has `contradiction` (the two shares: the source's points in the target's scans, then the target's in the source's), `compared` (the points behind them) and `contradiction_seconds`; `reason` is `contradiction` when this test refused it.
+
+**What was shown, and what not:** made registrations of 19 recordings, and 21 recordings of town, city, mine, large mine, tunnel and campus (one of campus) replayed through the robots' own merge code: more right ones pass, fewer wrong ones ([numbers](../CLAUDE.md#4-not-repaired-yet)). No run with it has been made.
+
+What it cannot tell:
+- two places that look alike but for something small (a made-up street with one crate of 3 x 2 x 2 m: 1.5 %);
+- a teammate's body from a building: where the teammate stood, its own scans of another time see an empty place, and that counts as a contradiction although the registration is right. It matters in small rooms and narrow corridors: of 1009 right made registrations in two indoor recordings 787 pass, 859 with the earlier limit;
+- a small error: of made registrations that are 0.5 to 2 m off more pass than with the earlier limit (40 instead of 15 of 68).
 
 ### A robot's own loops
 

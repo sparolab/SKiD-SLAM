@@ -163,6 +163,11 @@
 #                            gravity-level, so a true one turns only about the vertical) is dropped before Commerge++'s
 #                            pool and the SKiD back end's PCM ("level_rejected" event). Default off = the behaviour
 #                            before.
+# SKID_CROSS_CONTRADICTION=on|off SKiD-SLAM++ merge worker (core/commergepp/commergepp_contradiction.py): in the dense check of a
+#                            registration between robots, the share of points that one robot puts where the other one looked
+#                            through (less than 5 % in both directions) decides instead of the limit on the GICP error per inlier
+#                            (0.5); with fewer than 500 compared points in one direction that limit must hold as well. All other
+#                            checks stay. Default off = the limit alone, as before.
 # SKID_HOLD_TILE_LOG=on|off    SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a "hold_tile" event in
 #                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
 #                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
@@ -862,6 +867,10 @@ esac
 case "${SKID_CROSS_LEVEL_GATE:=off}" in
   on|off) export SKID_CROSS_LEVEL_GATE ;;
   *) echo 'SKID_CROSS_LEVEL_GATE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_CROSS_CONTRADICTION:=off}" in
+  on|off) export SKID_CROSS_CONTRADICTION ;;
+  *) echo 'SKID_CROSS_CONTRADICTION must be on or off.' >&2; exit 2 ;;
 esac
 # SKID_INTRA_LOOP=on|off (default off): intra-robot loop closing (skid_intra node beside each robot's odometry:
 # InLiER candidates + SOLiD's LoopCloser GICP + iSAM2) on SKID_INTRA_ROBOTS (comma list, default all); skid_merge

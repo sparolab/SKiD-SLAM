@@ -330,6 +330,16 @@ class Worker:
             params.max_error_per_inlier = float(os.environ.get("SKID_COMMERGEPP_GUIDED_MAX_ERROR", params.max_error_per_inlier))
             params.reach_m = float(os.environ.get("SKID_COMMERGEPP_GUIDED_REACH_M", params.reach_m))
             self.guided = commergepp_guided.Guided(self, params)
+        # SKID_CROSS_CONTRADICTION = on | off (default off): commergepp_contradiction.py (in the dense check the share of points that
+        # one robot puts where the other looked through takes the place of the limit on the error per inlier)
+        value = os.environ.get("SKID_CROSS_CONTRADICTION", "") or "off"
+        if value not in ("on", "off"):
+            raise ValueError("SKID_CROSS_CONTRADICTION must be on or off")
+        if value == "on":
+            if self.guided is None:
+                raise ValueError("SKID_CROSS_CONTRADICTION=on needs SKID_COMMERGEPP_GUIDED=on (the dense check)")
+            import commergepp_contradiction
+            self.guided.contradiction = commergepp_contradiction.Contradiction()
         # SKID_MEET_DIRECT = on | off (default off): commergepp_meet.py (at a meeting -- both standing near the anchor --
         # anchors from the last 20 m of own keyframes replace the region selection; registration, the guided dense
         # check, PCM and the join rule as today). Needs SKID_COMMERGEPP_GUIDED=on.
@@ -381,7 +391,10 @@ class Worker:
                  guided=None if self.guided is None else {k: getattr(self.guided.p, k) for k in (
                      "step_m", "half_m", "nearest", "reach_m", "max_anchors", "max_rounds", "grow", "dense_keyframes",
                      "voxel_m", "correspondence_m", "min_range_m", "min_inliers", "max_error_per_inlier", "max_closure_m",
-                     "max_closure_rad")})
+                     "max_closure_rad")},
+                 contradiction=None if self.guided is None or self.guided.contradiction is None else {
+                     k: getattr(self.guided.contradiction.p, k) for k in (
+                         "max_share", "min_compared", "delta_m", "grow", "cell_deg", "min_cells", "ground_m", "voxel_m")})
 
     def log_tile(self, this, p, box, aff, cc, left, still):
         import commergepp.selection as selection

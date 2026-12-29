@@ -147,6 +147,12 @@ cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctes
 cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
 ```
 
+The merge worker (plain scripts, in the exploration container, with the worker's own Python): places by SOLiD, the level gate, the rules before a join, and what decides on a registration between two robots:
+
+```bash
+for t in core/commergepp/test_*.py; do /opt/skidpp_commergepp/bin/python "$t" || break; done
+```
+
 The programs that judge a run (pytest, no ROS, two minutes):
 
 ```bash
