@@ -21,7 +21,8 @@ Every setting that is the same in all scenes, above all which functions act, is 
 what belongs to its place or simulator ([what, and why](#what-stays-different-and-why)). Its own lines win over the base. Below both lies the
 **base condition**, `configs/skidpp.env` (planners, start poses, merge), for what neither sets. `NAME=VALUE` is fixed and
 `NAME?=VALUE` is a default that the calling environment overrides. To change a fixed value, copy the profile to
-`configs/<name>.env`, set the value there and pass `config:=<name>`. `scripts/test_flow_profile.sh` checks that no common setting is
+`configs/<name>.env`, set the value there and pass `config:=<name>`. The copy also takes what is new in `flow.env`: a copy of `campus_basic` made before
+30 December 2026 needs its last block (the functions of single robots, off), else it runs with them. `scripts/test_flow_profile.sh` checks that no common setting is
 written in a scene file.
 
 ```bash

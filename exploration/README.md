@@ -56,8 +56,8 @@ docker run -d --name skid-env --init --shm-size 2g \
   -v <repo>:/opt/skid-slam -v <outputs>:/skidpp_outputs skid-slam:exploration-env
 docker exec -it skid-env bash
 git submodule update --init                             # inside, once per checkout
-bash exploration/scripts/setup.sh --env campus-ros1     # inside, once per checkout: submodules, patches, links
-skid-build-ws                                           # inside: catkin build of /skidpp_ws
+bash exploration/scripts/setup.sh --env campus-ros1     # inside, again after every git pull: submodules, patches, links
+skid-build-ws                                           # inside, again after every git pull: catkin build of /skidpp_ws
 ```
 
 </details>

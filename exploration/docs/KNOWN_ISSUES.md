@@ -198,5 +198,7 @@
     such ground came up within 0.35 m of the walked way in 75 of 7032 pairs of maps up to 10 s apart, never more than 0.10 m off;
   - under a robot that sees no ground close by (the Go2: nothing flat within 3.8 m) ART is given the plane the body stands on. The body sways by 1 deg (standard deviation, city), 0.07 m at 4 m, so the first measurement of such ground can count as a change; the robot then takes the new way, as without the option;
   - with `footprint_roll_deg` or `footprint_climb_deg` above 0 in a robot's `adapter.yaml` (0 = off in every file here) a way is checked for tilted ground over its first 3 m when it is planned; what comes later is not checked again while the way is kept.
+- `SKID_ART_LIVE_OBSTACLES` on a Scout that walks with ART (robot2 of `SKID_FLEET=scouts`): it has no body box of its own, so the ANYmal's holds, and what stands up to 0.14 m ahead of its front counts as the robot itself.
+  Calculated: a block 0.9 m high that came to 0.05 to 0.13 m ahead of it was not marked; one 0.45 m high was, because the LiDAR sees its top farther back. Another Scout is lower still.
 - Exploration is ROS 1 only.
 - Not verified yet: the GPU build of KISS-IMU's torch.
