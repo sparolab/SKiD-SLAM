@@ -1,0 +1,831 @@
+diff --git a/gbplanner/CMakeLists.txt b/gbplanner/CMakeLists.txt
+index 99ad9fd..4cff66b 100644
+--- a/gbplanner/CMakeLists.txt
++++ b/gbplanner/CMakeLists.txt
+@@ -33,6 +33,8 @@ if(CATKIN_ENABLE_TESTING)
+   # ROS-free logic of the RSSI guidance (PlanningParams/rssi_enable).
+   catkin_add_gtest(test_rssi_guidance test/test_rssi_guidance.cpp)
+   catkin_add_gtest(test_rssi_guidance_aerial test/test_rssi_guidance_aerial.cpp)
++  # ROS-free weights of exploration and RSSI guidance (PlanningParams/rssi_adaptive).
++  catkin_add_gtest(test_rssi_adaptive test/test_rssi_adaptive.cpp)
+ endif()
+ 
+ cs_install()
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index d001fa8..22e3e6a 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -41,6 +41,7 @@
+ 
+ #include "adaptive_obb/adaptive_obb.h"
+ #include "gbplanner/gbplanner_rviz.h"
++#include "gbplanner/rssi_adaptive.h"
+ #include "gbplanner/rssi_guidance.h"
+ #include "gbplanner/coop_team.h"
+ #include "gbplanner/local_nav.h"
+@@ -324,6 +325,7 @@ class Rrg {
+ 
+   void setLocalNavGoal(Eigen::Vector3d goal, local_nav::Why why = local_nav::Why::kExternal) {
+     localNavGoalNote(goal, why);   // log only
++    rssi_mark_due_ = true;         // rssi_adaptive: what the robot drives to this goal is not judged
+     local_navigation_goal_ = goal;
+     local_navigation_goal_set_ = true;
+     local_goal_distance_reached_ = std::numeric_limits<double>::max();
+@@ -520,6 +522,37 @@ class Rrg {
+   // The robot's own track (from the odometry), for the no-way-back rule.
+   void rssiTrailUpdate(const StateVec& state);
+ 
++  // Adaptive weights (PlanningParams/rssi_adaptive; false = planner unchanged). See rssi_adaptive.h. On the robot's first way
++  // to the anchor, while there is a fresh cue or target, the local step (rssiSelectPath) and the global step rank by
++  //   U = w_E * exploration + (1 - w_E) * expected level - w_C * travel,
++  // with w_E chosen at every local step from what the RSSI guidance has achieved over the last two steps driven:
++  //   - rssi_weight_max and the support factor of the weight are not used, rssi_frontier_lambda only without a certain target;
++  //   - the global step is run when the robot has gone over known ground without a gain of level, and it chooses among all
++  //     stored frontiers, not only among those closer to the anchor in a straight line; places tried since the last new best
++  //     level come last;
++  //   - known places without a frontier are gone to only when they are closer to the anchor than the robot has ever been, and
++  //     the whole-team go-to (rssi_whole_team) only until the guidance is judged to achieve nothing.
++  // It ends for good when the robot has reached the hold level: from then on the way to the anchor is known.
++  // rssi_level_topic (Vector3Stamped, from the inlet): x = level [dBm], y = hold level, z = 1 once that was reached, stamp = time
++  // of the RF measurement; older than rssi_validity_s it counts as not known. Without it nothing is judged and w_E stays at
++  // its first value. rssi_adaptive_weights: "rising,stalled,repeating,travel".
++  void rssiLevelCallback(const geometry_msgs::Vector3Stamped& msg);
++  void rssiAdapt(double now);                    // the judgement of this local step
++  void rssiAdaptiveForce(double now, double dist);
++  std::vector<double> rssiUtilities(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot);
++  void rssiGlobalChosen(const Vertex* chosen, const std::vector<Vertex*>& candidates, const std::vector<double>& utilities,
++                        const ShortestPathsReport& from_robot);
++  bool rssi_adaptive_ = false;                   // the option
++  bool rssi_adaptive_now_ = false;               // it is in force in this step
++  bool rssi_mark_due_ = false, rssi_level_reached_ = false;
++  double rssi_level_ = std::numeric_limits<double>::quiet_NaN(), rssi_level_stamp_ = -1;
++  double rssi_w_explore_ = 0.3;                  // w_E of this step
++  rssi_adaptive::Weights rssi_weights_;
++  rssi_adaptive::Monitor rssi_monitor_;
++  rssi_adaptive::Judgement rssi_judgement_;
++  std::vector<rssi_adaptive::Goal> rssi_tried_;  // goals of the global step since the last new best level
++  ros::Subscriber rssi_level_sub_;
++
+   // Cooperative stage (PlanningParams/coop_enable; false = planner unchanged). See coop_team.h.
+   //   out: gbplanner/coop/known   the cells of this robot's map that have become known (PointCloud2 of cell
+   //                               centres in the robot's frame, |intensity| = cell size, intensity < 0: the map
+diff --git a/gbplanner/include/gbplanner/rssi_adaptive.h b/gbplanner/include/gbplanner/rssi_adaptive.h
+new file mode 100644
+index 0000000..a638d62
+--- /dev/null
++++ b/gbplanner/include/gbplanner/rssi_adaptive.h
+@@ -0,0 +1,180 @@
++#pragma once
++
++// Weights of exploration and RSSI guidance that follow what the guidance achieves (PlanningParams/rssi_adaptive,
++// SKID_RSSI_ADAPTIVE; default off = rssi_guidance.h alone).
++//
++//   U(path) = w_E * G_exp + w_R * G_rssi - w_C * C_travel,     w_E + w_R = 1
++//
++//   G_exp      the planner's own gain, divided by the largest one among the candidates
++//   G_rssi     the level expected along the path: 1 = the rise of a straight drive to the anchor, 0.5 = none, 0 = straight away
++//   C_travel   the time a local path takes, or the length of the way to a goal of the global step, divided by the longest one
++//
++// The cue knows no walls. While the level rises, following it is right; behind a building the same weight holds the robot
++// where the level was best. So w_E is chosen at every planning step from the last window_m metres driven (Monitor):
++//
++//   effect = (best level of the window - best level before it) / (the rise a straight drive of window_m would have brought)
++//   repeat = the share of the window within radius_m of the robot's own earlier track
++//
++//   rising     effect >= 0.5                       the level goes on beating its best: the signal leads
++//   repeating  effect < 0.5 and repeat >= 0.5      the same ways again without a gain: exploration has its largest weight
++//   stalled    neither                             in between
++//
++// "Best" is the best of the whole way, not the level a moment ago: driving to and fro makes the level rise half of the time.
++// The same weights choose the goal of the global step (Utilities), where places tried since the last new best level come last.
++// Window and radius are the planner's own lengths (two steps, half a step); nothing here belongs to a scene.
++// ROS-free; tested by test/test_rssi_adaptive.cpp.
++
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <limits>
++#include <string>
++#include <vector>
++
++namespace rssi_adaptive {
++
++enum class State { kUnknown, kRising, kStalled, kRepeating };
++
++inline const char* Name(State s) {
++  return s == State::kRising ? "rising" : s == State::kStalled ? "stalled" : s == State::kRepeating ? "repeating" : "unknown";
++}
++
++// The w_E are the best of 26 sets in a 2D simulation of the planner's rules on 720 made worlds; w_C hardly matters there. With a
++// w_E of 0 behind an obstacle (the rules before) the robot stays there; with 0.8 it leaves the anchor's side for what is largest.
++struct Weights {
++  double rising = 0.3, stalled = 0.4, repeating = 0.5;   // w_E; w_R is the rest
++  double travel = 0.1;                                   // w_C
++  // Before the first judgement nothing speaks against the signal yet.
++  double Explore(State s) const { return s == State::kRepeating ? repeating : s == State::kStalled ? stalled : rising; }
++};
++
++// "rising,stalled,repeating,travel", each in [0, 1]. False: not that, and `out` keeps its values.
++inline bool ParseWeights(const std::string& text, Weights* out) {
++  Weights w;
++  char rest = 0;
++  if (std::sscanf(text.c_str(), "%lf,%lf,%lf,%lf%c", &w.rising, &w.stalled, &w.repeating, &w.travel, &rest) != 4) return false;
++  for (const double x : {w.rising, w.stalled, w.repeating, w.travel}) if (!(x >= 0 && x <= 1)) return false;
++  *out = w;
++  return true;
++}
++
++struct Judgement {
++  State state = State::kUnknown;
++  bool judged = false;   // the last window could be judged; otherwise `state` is the one of the last window that could
++  double effect = std::numeric_limits<double>::quiet_NaN(), repeat = std::numeric_limits<double>::quiet_NaN();
++};
++
++class Monitor {
++ public:
++  explicit Monitor(double window_m = 12., double radius_m = 3.) : window_(window_m), radius_(radius_m) {}
++
++  // Position and level [dBm] (not finite: not known); kept once per half metre driven.
++  void Add(double x, double y, double level) {
++    if (!std::isfinite(x) || !std::isfinite(y)) return;
++    Point p{0, x, y, level, false};
++    if (!track_.empty()) {
++      const double ds = std::hypot(x - track_.back().x, y - track_.back().y);
++      if (ds < .5) return;
++      p.s = track_.back().s + ds;
++      for (const Point& q : track_) {   // the track just behind the robot does not count
++        if (q.s >= p.s - 2. * radius_) break;
++        if (std::hypot(q.x - x, q.y - y) < radius_) { p.repeated = true; break; }
++      }
++    }
++    track_.push_back(p);
++  }
++
++  // What the robot drives from here on is judged. After a global path, which leads over known ground, and after a step that a
++  // judgement has forced: the next one needs a new window.
++  void Mark() { mark_ = Driven(); }
++  double Driven() const { return track_.empty() ? 0. : track_.back().s; }
++  double SinceMark() const { return Driven() - mark_; }
++
++  // The level rise [dB] of a straight drive of `metres` that ends `distance` from the anchor (free space, 20 dB per decade).
++  static double Rise(double distance, double metres) {
++    const double d = std::max(1., distance);
++    return 20. * std::log10((d + metres) / d);
++  }
++
++  // distance: to the estimate of the anchor; <= 0 when there is none (nothing is judged).
++  Judgement Judge(double distance) {
++    Judgement j;
++    j.state = state_;
++    if (!(distance > 0) || SinceMark() < window_) return j;
++    const double from = Driven() - window_, none = -std::numeric_limits<double>::infinity();
++    double now = none, before = none;
++    int points = 0, repeated = 0;
++    for (const Point& p : track_) {
++      double& best = p.s > from ? now : before;
++      if (std::isfinite(p.level)) best = std::max(best, p.level);
++      if (p.s > from) { ++points; repeated += p.repeated; }
++    }
++    if (!std::isfinite(now) || !std::isfinite(before)) return j;
++    j.judged = true;
++    j.effect = (now - before) / Rise(distance, window_);
++    j.repeat = static_cast<double>(repeated) / points;
++    j.state = state_ = j.effect >= .5 ? State::kRising : j.repeat >= .5 ? State::kRepeating : State::kStalled;
++    return j;
++  }
++
++  // The smallest distance to (x, y) the robot has had: a known place farther than this offers no better level.
++  double Closest(double x, double y) const {
++    double best = std::numeric_limits<double>::infinity();
++    for (const Point& p : track_) best = std::min(best, std::hypot(p.x - x, p.y - y));
++    return best;
++  }
++
++ private:
++  struct Point { double s, x, y, level; bool repeated; };
++  double window_, radius_, mark_ = 0;
++  std::vector<Point> track_;
++  State state_ = State::kUnknown;
++};
++
++// A candidate of the global step: a stored frontier, or a known place offered for its nearness to the anchor.
++struct Place {
++  double x = 0, y = 0;
++  double gain = 0;          // the planner's own gain, route discount included; 0 where there is nothing to explore
++  double route_m = 0;       // along the graph
++  double remaining_m = 0;   // straight from the place to the estimate of the anchor
++  bool out = false;         // another rule excludes it
++};
++
++struct Goal { double x, y; };
++
++inline bool Near(const Place& p, const std::vector<Goal>& goals, double radius) {
++  for (const Goal& g : goals) if (std::hypot(g.x - p.x, g.y - p.y) < radius) return true;
++  return false;
++}
++
++// U of every place, moved into (0, 1]; places near a goal tried before come after all others; 0: excluded.
++// own_m: from the robot to the estimate of the anchor.
++inline std::vector<double> Utilities(const std::vector<Place>& places, double own_m, double explore, double travel,
++                                     const std::vector<Goal>& tried, double radius) {
++  std::vector<bool> old(places.size());
++  bool fresh = false;
++  for (std::size_t i = 0; i < places.size(); ++i) {
++    old[i] = Near(places[i], tried, radius);
++    fresh = fresh || (!places[i].out && !old[i]);
++  }
++  double gain_max = 0, route_max = 0;
++  for (std::size_t i = 0; i < places.size(); ++i) {
++    if (places[i].out || (fresh && old[i])) continue;
++    gain_max = std::max(gain_max, places[i].gain);
++    route_max = std::max(route_max, places[i].route_m);
++  }
++  std::vector<double> u(places.size(), 0.);
++  for (std::size_t i = 0; i < places.size(); ++i) {
++    const Place& p = places[i];
++    if (p.out) continue;
++    const double exploration = gain_max > 0 ? std::min(1., std::max(0., p.gain) / gain_max) : 0.;
++    const double advance = (own_m - p.remaining_m) / std::max(1., p.route_m);
++    const double level = .5 * (1. + std::max(-1., std::min(1., advance)));
++    const double cost = route_max > 0 ? std::min(1., p.route_m / route_max) : 0.;
++    const double value = explore * exploration + (1. - explore) * level - travel * cost;
++    u[i] = std::max(1e-6, (value + travel) / (1. + travel)) * (fresh && old[i] ? 1e-3 : 1.);
++  }
++  return u;
++}
++
++}  // namespace rssi_adaptive
+diff --git a/gbplanner/include/gbplanner/rssi_guidance.h b/gbplanner/include/gbplanner/rssi_guidance.h
+index 34e70cd..93f1e2a 100644
+--- a/gbplanner/include/gbplanner/rssi_guidance.h
++++ b/gbplanner/include/gbplanner/rssi_guidance.h
+@@ -48,6 +48,7 @@
+ #include <array>
+ #include <cmath>
+ #include <deque>
++#include <limits>
+ #include <vector>
+ 
+ namespace rssi_guidance {
+@@ -184,6 +185,7 @@ struct Candidate {
+   double dx = 0, dy = 0;  // planar displacement of the executed prefix
+   bool revisit = false;   // the prefix ends on the robot's recent track
+   bool toward = false;    // whole-team rendezvous only: the prefix leads toward the anchor (Toward below)
++  double travel_s = 0;    // time to drive the path, the turn before it included; used with a travel weight only
+ };
+ 
+ // Whole-team rendezvous (PlanningParams/rssi_whole_team): a prefix "leads toward the anchor" when it advances along
+@@ -206,8 +208,11 @@ struct Selection {
+   int toward_overrides = 0;  // keep_toward: candidates eligible only because they lead toward the anchor
+ };
+ 
++// travel_weight >= 0 (rssi_adaptive.h): the weight of the RSSI term is weight_max * signal, whether a path advances along the
++// cue or not, and the score loses travel_weight * travel_s / (the longest one). < 0 (default): as described above.
+ inline Selection Select(const std::vector<Candidate>& candidates, double signal, double progress_reference,
+-                        double weight_max, double ascent_signal = 2., bool keep_toward = false) {
++                        double weight_max, double ascent_signal = 2., bool keep_toward = false,
++                        double travel_weight = -1.) {
+   Selection s;
+   s.signal = std::isfinite(signal) ? std::max(0., std::min(1., signal)) : 0.;
+   auto finish = [&s, &candidates]() {
+@@ -234,7 +239,8 @@ inline Selection Select(const std::vector<Candidate>& candidates, double signal,
+     }
+     s.native_id = -1; s.support = 0;   // nothing advances along the cue: the ordinary mix decides
+   }
+-  double native_max = 0, gain_max = 0;
++  const bool with_travel = travel_weight >= 0;
++  double native_max = 0, gain_max = 0, travel_max = 0;
+   bool any_frontier = false;
+   for (const auto& c : candidates) {
+     if (c.gain > native_max) { native_max = c.gain; s.native_id = c.id; }   // the planner's rule: first strict maximum
+@@ -250,18 +256,20 @@ inline Selection Select(const std::vector<Candidate>& candidates, double signal,
+     ++s.eligible;
+     if (keep_toward && c.toward && any_frontier && !(c.frontier && c.gain > 0)) ++s.toward_overrides;
+     gain_max = std::max(gain_max, c.gain);
++    travel_max = std::max(travel_max, c.travel_s);
+     if (c.revisit) { ++s.revisits; continue; }
+     s.support = std::max(s.support, UphillSupport(c.metrics, progress_reference));
+   }
+-  s.q = Weight(s.signal, s.support, weight_max);
+-  if (!(s.q > 0)) return finish();
+-  double best = -1;
++  s.q = Weight(s.signal, with_travel ? 1. : s.support, weight_max);
++  if (!(s.q > 0) && !(with_travel && any_frontier)) return finish();
++  double best = -std::numeric_limits<double>::infinity();
+   for (const auto& c : candidates) {
+     if (!eligible(c)) continue;
+     // Gain that reaches no frontier is what the planner itself calls a low-gain round: it does not count.
+     const double native = any_frontier && gain_max > 0 ? std::max(0., c.gain) / gain_max : 0.;
+     const double cost = c.revisit ? .5 : RssiCost(c.metrics, progress_reference);
+-    const double score = (1. - s.q) * native + s.q * (1. - cost);
++    double score = (1. - s.q) * native + s.q * (1. - cost);
++    if (with_travel && travel_max > 0) score -= travel_weight * c.travel_s / travel_max;
+     if (score > best) { best = score; s.id = c.id; s.cost = cost; }
+   }
+   // Without a frontier only a path that advances along the cue is worth driving.
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 61a3a7a..31786fe 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -2705,6 +2705,8 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
+         bool path_frontier = false;   // the planner's own frontier flag, for this path
+         for (const Vertex* v : path) path_frontier = path_frontier || (v->vol_gain.is_frontier && !v->is_hanging);
+         rssi_candidates.push_back(rssiCandidate(id, path_gain, path_list, path_frontier));
++        rssi_candidates.back().travel_s =   // rssi_adaptive: the turn before the path included
++            path_length / (turn_speed_ > 0 ? turn_speed_ : std::max(0.05, planning_params_.v_max)) / turn_factor;
+       }
+ 
+       if (path_gain > best_gain) {
+@@ -4506,6 +4508,20 @@ bool Rrg::loadParams(bool shared_params) {
+     if (rssi_revisit_radius_ < 0) rssi_revisit_radius_ = step / 2.0;
+     if (rssi_revisit_window_s_ < 0) rssi_revisit_window_s_ = 20.0 * step / speed;
+   }
++  if (!ros::param::get(rssi_ns + "/rssi_adaptive", rssi_adaptive_)) rssi_adaptive_ = false;
++  if (rssi_enable_ && rssi_adaptive_ && rssi_level_sub_.getTopic().empty()) {
++    std::string topic, weights;
++    if (!ros::param::get(rssi_ns + "/rssi_level_topic", topic) || topic.empty()) topic = "rssi_guidance/level";
++    if (ros::param::get(rssi_ns + "/rssi_adaptive_weights", weights) && !weights.empty() &&
++        !rssi_adaptive::ParseWeights(weights, &rssi_weights_))
++      ROS_ERROR("[Rrg] rssi_adaptive_weights '%s' is not four numbers from 0 to 1; the defaults stay", weights.c_str());
++    rssi_monitor_ = rssi_adaptive::Monitor(2.0 * planning_params_.traverse_length_max, rssi_revisit_radius_);
++    rssi_level_sub_ = nh_.subscribe(topic, 5, &Rrg::rssiLevelCallback, this);
++    ROS_INFO("[Rrg] RSSI adaptive weights: exploration %.2f rising, %.2f stalled, %.2f repeating, travel %.2f; judged over "
++             "%.1f m, own track within %.1f m; level from %s", rssi_weights_.rising, rssi_weights_.stalled,
++             rssi_weights_.repeating, rssi_weights_.travel, 2.0 * planning_params_.traverse_length_max, rssi_revisit_radius_,
++             rssi_level_sub_.getTopic().c_str());
++  }
+   if (!ros::param::get(rssi_ns + "/rssi_whole_team", rssi_whole_team_)) rssi_whole_team_ = false;
+   if (!ros::param::get(rssi_ns + "/rssi_release_fix", rssi_release_fix_)) rssi_release_fix_ = false;
+   // Turn cost of a local path (turn_cost.h). The heading mode follows the robot: aerial = free (its flight backend
+@@ -9522,6 +9538,7 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+   }
+ 
+   // Compute exploration gain.
++  const std::vector<double> rssi_u = rssiUtilities(feasible_global_frontiers, frontier_graph_rep);
+   std::unordered_map<int, double> frontier_exp_gain;
+   for (int i = 0; i < feasible_global_frontiers.size(); ++i) {
+     Vertex* f = feasible_global_frontiers[i];
+@@ -9564,9 +9581,10 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+       exp_gain = f->vol_gain.gain *
+                         exp(-kGDistancePenalty * current_to_frontier_distance);
+     }
++    if (!rssi_u.empty()) exp_gain = rssi_u[i];   // rssi_adaptive; the team's rules are in it
+     exp_gain *= time_spare;
+-    if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
+-    if (coop_enable_) exp_gain *= coopFrontierFactor(f);
++    if (rssi_enable_ && rssi_u.empty()) exp_gain *= rssiFrontierFactor(f);
++    if (coop_enable_ && rssi_u.empty()) exp_gain *= coopFrontierFactor(f);
+     if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
+     else if (coop_fallback_vertex_ >= 0) exp_gain = (f->id == coop_fallback_vertex_) ? 1.0 : 0.0;
+     frontier_exp_gain[f->id] = exp_gain;
+@@ -9576,6 +9594,8 @@ std::vector<geometry_msgs::Pose> Rrg::calculateGlobalPath()
+     }
+   }
+ 
++  if (!rssi_u.empty()) rssiGlobalChosen(best_frontier, feasible_global_frontiers, rssi_u, frontier_graph_rep);
++
+   // Rank from the best one.
+   // Sort into descending order.
+   std::sort(feasible_global_frontiers.begin(),
+@@ -9929,6 +9949,7 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+     }
+ 
+     // Compute exploration gain.
++    const std::vector<double> rssi_u = rssiUtilities(feasible_global_frontiers, frontier_graph_rep);
+     std::unordered_map<int, double> frontier_exp_gain;
+     for (int i = 0; i < feasible_global_frontiers.size(); ++i) {
+       Vertex* f = feasible_global_frontiers[i];
+@@ -9971,9 +9992,10 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+         exp_gain = f->vol_gain.gain *
+                           exp(-kGDistancePenalty * current_to_frontier_distance);
+       }
++      if (!rssi_u.empty()) exp_gain = rssi_u[i];   // rssi_adaptive; the team's rules are in it
+       if (!ignore_time) exp_gain *= time_spare;
+-      if (rssi_enable_) exp_gain *= rssiFrontierFactor(f);
+-    if (coop_enable_) exp_gain *= coopFrontierFactor(f);
++      if (rssi_enable_ && rssi_u.empty()) exp_gain *= rssiFrontierFactor(f);
++    if (coop_enable_ && rssi_u.empty()) exp_gain *= coopFrontierFactor(f);
+     if (coop_cbba_ && coop_forced_now_) exp_gain = (f->id == coop_target_vertex_) ? 1.0 : 0.0;
+     else if (coop_fallback_vertex_ >= 0) exp_gain = (f->id == coop_fallback_vertex_) ? 1.0 : 0.0;
+       frontier_exp_gain[f->id] = exp_gain;
+@@ -9983,6 +10005,8 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+       }
+     }
+ 
++    if (!rssi_u.empty()) rssiGlobalChosen(best_frontier, feasible_global_frontiers, rssi_u, frontier_graph_rep);
++
+     // Rank from the best one.
+     // Sort into descending order.
+     std::sort(feasible_global_frontiers.begin(),
+@@ -10327,6 +10351,7 @@ void Rrg::rssiPrepare() {
+   rssi_guide_ = rssi_cue_;
+   rssi_force_global_ = false;
+   rssi_forced_now_ = false;
++  if (rssi_adaptive_) rssiAdapt(now);
+   if (!rssiTargetFresh(now)) { rssi_target_best_ = -1; return; }
+   const double dx = rssi_target_x_ - current_state_[0], dy = rssi_target_y_ - current_state_[1];
+   const double dist = std::hypot(dx, dy);
+@@ -10340,6 +10365,7 @@ void Rrg::rssiPrepare() {
+   const double full = 3.0;
+   rssi_guide_ = rssi_guidance::MakeCue(dx / dist, dy / dist, std::max(0.5, std::min(full, 0.5 * dist)), now);
+   if (!rssiTargetCertain()) return;   // no watchdog on an uncertain estimate
++  if (rssi_adaptive_now_) { rssiAdaptiveForce(now, dist); return; }
+   if (rssi_target_best_ < 0 || dist < rssi_target_best_ - rssi_target_progress_m_) {
+     rssi_target_best_ = dist;
+     rssi_target_progress_stamp_ = now;
+@@ -10366,11 +10392,113 @@ void Rrg::rssiPrepare() {
+   }
+ }
+ 
++void Rrg::rssiLevelCallback(const geometry_msgs::Vector3Stamped& msg) {
++  if (!std::isfinite(msg.vector.x) || msg.header.stamp.toSec() < rssi_level_stamp_) return;
++  rssi_level_ = msg.vector.x;
++  rssi_level_stamp_ = msg.header.stamp.toSec();
++  if (msg.vector.z > 0.5 && !rssi_level_reached_) {
++    rssi_level_reached_ = true;
++    if (rssi_adaptive_) ROS_INFO("[Rrg] RSSI adaptive weights: hold level %.0f dBm reached, they end here", msg.vector.y);
++  }
++}
++
++void Rrg::rssiAdapt(double now) {
++  const bool target = rssiTargetFresh(now);
++  rssi_adaptive_now_ = !rssi_level_reached_ &&
++                       (target || rssi_guidance::Signal(rssi_cue_, now, rssi_validity_s_) > 0);
++  rssi_judgement_ = rssi_adaptive::Judgement();
++  if (!rssi_adaptive_now_) return;
++  if (rssi_mark_due_) {   // the robot comes from a global path: window and progress watchdog start here
++    rssi_mark_due_ = false;
++    rssi_monitor_.Mark();
++    rssi_target_best_ = -1;
++  }
++  const double dist = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++  rssi_judgement_ = rssi_monitor_.Judge(target && rssiTargetCertain() ? dist : 0.0);
++  if (rssi_judgement_.state == rssi_adaptive::State::kRising) rssi_tried_.clear();
++  rssi_w_explore_ = rssi_weights_.Explore(rssi_judgement_.state);
++}
++
++// The global step when the last window went over known ground without a gain of level. The progress watchdog (as in
++// rssiPrepare) acts only while no window can be judged, as when the robot hardly moves. Never without a stored frontier: the
++// step would find no goal.
++void Rrg::rssiAdaptiveForce(double now, double dist) {
++  bool late = false;
++  if (rssi_target_best_ < 0 || dist < rssi_target_best_ - rssi_target_progress_m_ ||
++      now - rssi_target_progress_stamp_ > rssi_target_patience_s_) {
++    late = rssi_target_best_ >= 0 && dist >= rssi_target_best_ - rssi_target_progress_m_;
++    rssi_target_best_ = dist;
++    rssi_target_progress_stamp_ = now;
++  }
++  const bool repeating = rssi_judgement_.judged && rssi_judgement_.state == rssi_adaptive::State::kRepeating;
++  if (!repeating && !(late && !rssi_judgement_.judged)) return;
++  for (const auto& item : global_graph_->vertices_map_) {
++    if (!item.second || item.second->type != VertexType::kFrontier) continue;
++    rssi_force_global_ = true;
++    ++rssi_forced_globals_;
++    rssi_monitor_.Mark();   // whatever comes of the step, the next one needs a new window
++    ROS_WARN("[Rrg] RSSI target (%.1f, %.1f): %.0f m away, %s: global step over all stored frontiers (%d)", rssi_target_x_,
++             rssi_target_y_, dist, repeating ? "known ground again without a better level" : "no progress",
++             rssi_forced_globals_);
++    return;
++  }
++}
++
++// The global step under the adaptive weights: U of every candidate, in their order. Empty: the ordinary ranking decides.
++std::vector<double> Rrg::rssiUtilities(const std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
++  if (!rssi_adaptive_now_ || !rssiTargetFresh(ros::Time::now().toSec()) || !rssiTargetCertain() ||
++      (coop_cbba_ && coop_forced_now_) || coop_fallback_vertex_ >= 0) return {};
++  std::vector<rssi_adaptive::Place> places;
++  for (const Vertex* v : candidates) {
++    rssi_adaptive::Place p;
++    p.x = v->state[0]; p.y = v->state[1];
++    p.route_m = global_graph_->getShortestDistance(v->id, from_robot);
++    p.remaining_m = std::hypot(p.x - rssi_target_x_, p.y - rssi_target_y_);
++    const double team = coop_enable_ ? coopFrontierFactor(v) : 1.0;
++    if (v->type == VertexType::kFrontier) p.gain = team * v->vol_gain.gain * std::exp(-0.01 * p.route_m);   // kGDistancePenalty
++    p.out = !(team > 0) || p.route_m <= planning_params_.local_navigation_reaching_radius;   // a teammate's, or reached already
++    places.push_back(p);
++  }
++  return rssi_adaptive::Utilities(places, std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]),
++                                  rssi_w_explore_, rssi_weights_.travel, rssi_tried_, rssi_revisit_radius_);
++}
++
++void Rrg::rssiGlobalChosen(const Vertex* chosen, const std::vector<Vertex*>& candidates, const std::vector<double>& utilities,
++                           const ShortestPathsReport& from_robot) {
++  if (!chosen) return;
++  rssi_tried_.push_back({chosen->state[0], chosen->state[1]});
++  std::vector<std::size_t> order(candidates.size());
++  for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
++  std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return utilities[a] > utilities[b]; });
++  if (order.size() > 8) order.resize(8);
++  std::string text = "{\"schema\":\"gbplanner_rssi_global_v1\",\"stamp_s\":" + local_nav::Num(ros::Time::now().toSec()) +
++                     ",\"forced\":" + (rssi_forced_now_ ? "true" : "false") + ",\"state\":\"" +
++                     rssi_adaptive::Name(rssi_judgement_.state) + "\",\"w_explore\":" + local_nav::Num(rssi_w_explore_) +
++                     ",\"target\":[" + local_nav::Num(rssi_target_x_) + "," + local_nav::Num(rssi_target_y_) +
++                     "],\"candidates\":" + std::to_string(candidates.size()) + ",\"tried\":" +
++                     std::to_string(rssi_tried_.size() - 1) + ",\"chosen\":" + std::to_string(chosen->id) +
++                     ",\"best\":[";   // the best of the list: [id, x, y, gain, route m, straight to the target m, utility]
++  for (std::size_t k = 0; k < order.size(); ++k) {
++    const Vertex* v = candidates[order[k]];
++    text += std::string(k ? "," : "") + "[" + std::to_string(v->id) + "," + local_nav::Num(v->state[0]) + "," +
++            local_nav::Num(v->state[1]) + "," + local_nav::Num(v->type == VertexType::kFrontier ? v->vol_gain.gain : 0.0) + "," +
++            local_nav::Num(global_graph_->getShortestDistance(v->id, from_robot)) + "," +
++            local_nav::Num(std::hypot(v->state[0] - rssi_target_x_, v->state[1] - rssi_target_y_)) + "," +
++            local_nav::Num(utilities[order[k]], 4) + "]";
++  }
++  std_msgs::String out;
++  out.data = text + "]}";
++  if (rssi_status_pub_) rssi_status_pub_.publish(out);
++  ROS_INFO("[Rrg] RSSI adaptive weights: global step to %d at (%.1f, %.1f), %s, exploration %.2f, %zu candidates", chosen->id,
++           chosen->state[0], chosen->state[1], rssi_adaptive::Name(rssi_judgement_.state), rssi_w_explore_, candidates.size());
++}
++
+ void Rrg::rssiAddTargetVertex(std::vector<Vertex*>& candidates, const ShortestPathsReport& from_robot) {
+   if (!rssiTargetFresh(ros::Time::now().toSec()) || !rssiTargetCertain() || !from_robot.status) return;
+   const double own = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
+   Vertex* best = NULL;
+   double best_remaining = own - planning_params_.traverse_length_max;   // worth a move only if clearly closer
++  if (rssi_adaptive_now_) best_remaining = std::min(best_remaining, rssi_monitor_.Closest(rssi_target_x_, rssi_target_y_));
+   for (const auto& item : global_graph_->vertices_map_) {
+     Vertex* v = item.second;
+     if (!v || from_robot.distance_map.count(v->id) == 0) continue;
+@@ -10389,6 +10517,7 @@ const Vertex* Rrg::rssiNearestGraphVertex(double now) {
+   const double own = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
+   const Vertex* best = NULL;
+   double best_remaining = own - 0.5 * planning_params_.traverse_length_max;   // clearly closer: half a step
++  if (rssi_adaptive_now_) best_remaining = std::min(best_remaining, rssi_monitor_.Closest(rssi_target_x_, rssi_target_y_));
+   for (const auto& item : local_graph_->vertices_map_) {
+     const Vertex* v = item.second;
+     if (!v || local_graph_rep_.distance_map.count(v->id) == 0) continue;
+@@ -11029,6 +11158,9 @@ bool Rrg::coopAnchorExempt(const StateVec& state) {
+ void Rrg::rssiTrailUpdate(const StateVec& state) {
+   const double now = ros::Time::now().toSec();
+   if (!rssi_trail_.empty() && now < rssi_trail_.back().stamp) rssi_trail_.clear();
++  if (rssi_adaptive_)
++    rssi_monitor_.Add(state[0], state[1], now - rssi_level_stamp_ <= rssi_validity_s_
++                                              ? rssi_level_ : std::numeric_limits<double>::quiet_NaN());
+   if (rssi_trail_.empty() || std::hypot(state[0] - rssi_trail_.back().x, state[1] - rssi_trail_.back().y) >= 0.5)
+     rssi_trail_.push_back({state[0], state[1], now});
+   while (!rssi_trail_.empty() && now - rssi_trail_.front().stamp > rssi_revisit_window_s_) rssi_trail_.pop_front();
+@@ -11064,7 +11196,9 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+   const double signal = rssi_guidance::Signal(rssi_guide_, now, rssi_validity_s_);
+   const bool whole_team = rssiWholeTeamActive();
+   rssi_guidance::Selection s = rssi_guidance::Select(candidates, signal, rssi_guide_.progress_reference,
+-                                                     rssi_weight_max_, rssi_ascent_signal_, whole_team);
++                                                     rssi_adaptive_now_ ? 1.0 - rssi_w_explore_ : rssi_weight_max_,
++                                                     rssi_ascent_signal_, whole_team,
++                                                     rssi_adaptive_now_ ? rssi_weights_.travel : -1.0);
+   // No path reaches a frontier and there is a certain estimate of where the source is: "towards the source" is
+   // then the route through the planner's own graph to the graph vertex nearest to the estimate, not the straight
+   // line (which a wall can close). Where the graph knows no vertex clearly closer than the robot, or only one
+@@ -11091,8 +11225,10 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+   // the estimate, when the global graph knows a place clearly closer (as the progress watchdog in rssiPrepare). Not
+   // during the strong-signal ascent, which already ranks by progress alone.
+   bool whole_team_goto = false, whole_team_global = false;
++  const bool achieves_nothing = rssi_adaptive_now_ && (rssi_judgement_.state == rssi_adaptive::State::kStalled ||
++                                                       rssi_judgement_.state == rssi_adaptive::State::kRepeating);
+   if (whole_team && !s.ascent && !s.rescued && !(s.active && s.cost < .5) && rssiTargetFresh(now) &&
+-      rssiTargetCertain()) {
++      rssiTargetCertain() && !achieves_nothing) {
+     const Vertex* goal = rssiNearestGraphVertex(now);
+     if (goal) {
+       s.active = s.rescued = true;
+@@ -11149,11 +11285,11 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+   }
+   rssi_step_limit_ = s.active && s.ascent ? std::max(0.5, rssi_ascent_step_m_) : 0.0;
+   if (s.active) {
+-    best_gain = s.score;
++    best_gain = rssi_adaptive_now_ ? std::max(1e-6, s.score) : s.score;   // with the travel term a score can be negative
+     best_path_id = s.id;
+   }
+   if (rssi_status_pub_) {
+-    char text[1024];
++    char text[1400];
+     int n = std::snprintf(text, sizeof(text),
+                   "{\"schema\":\"gbplanner_rssi_status_v1\",\"stamp_s\":%.3f,\"candidates\":%d,\"eligible\":%d,"
+                   "\"cue_age_s\":%.3f,\"signal\":%.4f,\"support\":%.4f,\"q\":%.4f,\"active\":%s,"
+@@ -11164,6 +11300,17 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+                   s.signal, s.support, s.q, s.active ? "true" : "false", s.changed ? "true" : "false",
+                   s.rescued ? "true" : "false", s.id, s.native_id, s.cost, rssi_guide_.gx, rssi_guide_.gy,
+                   s.ascent ? "true" : "false", s.revisits, s.sel_dx, s.sel_dy, s.nat_dx, s.nat_dy);
++    if (rssi_adaptive_ && n > 1 && n < static_cast<int>(sizeof(text))) {   // appended as below, only with the option
++      const rssi_adaptive::Judgement& j = rssi_judgement_;
++      n = n - 1 + std::snprintf(text + n - 1, sizeof(text) - (n - 1),
++                    ",\"adaptive\":{\"on\":%s,\"state\":\"%s\",\"judged\":%s,\"effect\":%s,\"repeat\":%s,\"w_explore\":%.3f,"
++                    "\"w_travel\":%.3f,\"level_dbm\":%s,\"reached\":%s,\"driven_m\":%.1f,\"since_mark_m\":%.1f,\"tried\":%zu,"
++                    "\"force_global\":%s}}",
++                    rssi_adaptive_now_ ? "true" : "false", rssi_adaptive::Name(j.state), j.judged ? "true" : "false",
++                    local_nav::Num(j.effect).c_str(), local_nav::Num(j.repeat).c_str(), rssi_w_explore_, rssi_weights_.travel,
++                    local_nav::Num(rssi_level_).c_str(), rssi_level_reached_ ? "true" : "false", rssi_monitor_.Driven(),
++                    rssi_monitor_.SinceMark(), rssi_tried_.size(), rssi_force_global_ ? "true" : "false");
++    }
+     if (rssi_whole_team_ && n > 1 && n < static_cast<int>(sizeof(text))) {
+       // Whole-team rendezvous: appended inside the object, only with the option (the line is unchanged without it).
+       std::snprintf(text + n - 1, sizeof(text) - (n - 1),
+diff --git a/gbplanner/test/test_rssi_adaptive.cpp b/gbplanner/test/test_rssi_adaptive.cpp
+new file mode 100644
+index 0000000..be862b0
+--- /dev/null
++++ b/gbplanner/test/test_rssi_adaptive.cpp
+@@ -0,0 +1,203 @@
++// Unit test of gbplanner/rssi_adaptive.h and of the travel term of gbplanner/rssi_guidance.h (ROS-free).
++#include "gbplanner/rssi_adaptive.h"
++#include "gbplanner/rssi_guidance.h"
++
++#include <gtest/gtest.h>
++
++using namespace rssi_adaptive;
++
++namespace {
++constexpr double kAnchorX = 100, kAnchorY = 0;
++double LevelAt(double x, double y) { return -27. - 20. * std::log10(std::max(1., std::hypot(x - kAnchorX, y - kAnchorY))); }
++double ToAnchor(double x, double y) { return std::hypot(x - kAnchorX, y - kAnchorY); }
++
++// Drives in a straight line from the robot's place (x, y) and judges at the end.
++struct Drive {
++  Monitor monitor;
++  double x = 0, y = 0;
++  explicit Drive(const Monitor& m = Monitor()) : monitor(m) { monitor.Add(0, 0, LevelAt(0, 0)); }
++  void To(double tx, double ty) {
++    const double length = std::hypot(tx - x, ty - y), sx = x, sy = y;
++    const int n = static_cast<int>(std::ceil(length / .1));
++    for (int i = 1; i <= n; ++i) {
++      x = sx + (tx - sx) * i / n; y = sy + (ty - sy) * i / n;
++      monitor.Add(x, y, LevelAt(x, y));
++    }
++  }
++  Judgement Judge() { return monitor.Judge(ToAnchor(x, y)); }
++};
++}  // namespace
++
++TEST(RssiAdaptive, NothingIsJudgedBeforeOneWindow) {
++  Drive d;
++  EXPECT_FALSE(d.Judge().judged);
++  EXPECT_EQ(d.Judge().state, State::kUnknown);
++  d.To(11, 0);
++  EXPECT_FALSE(d.Judge().judged);
++  d.To(14, 0);
++  EXPECT_TRUE(d.Judge().judged);
++}
++
++TEST(RssiAdaptive, AStraightDriveToTheAnchorIsRising) {
++  Drive d;
++  d.To(40, 0);
++  const Judgement j = d.Judge();
++  ASSERT_TRUE(j.judged);
++  EXPECT_NEAR(j.effect, 1., .1);
++  EXPECT_DOUBLE_EQ(j.repeat, 0.);
++  EXPECT_EQ(j.state, State::kRising);
++}
++
++TEST(RssiAdaptive, NewGroundWithoutABetterLevelIsStalled) {
++  Drive d;
++  d.To(40, 0);
++  d.To(40, 30);   // sideways: farther from the anchor, but new ground
++  const Judgement j = d.Judge();
++  ASSERT_TRUE(j.judged);
++  EXPECT_LT(j.effect, 0.);
++  EXPECT_LT(j.repeat, .5);
++  EXPECT_EQ(j.state, State::kStalled);
++}
++
++TEST(RssiAdaptive, ToAndFroIsRepeatingAlthoughTheLevelRisesHalfOfTheTime) {
++  Drive d;
++  d.To(40, 0);
++  d.To(20, 0);
++  EXPECT_EQ(d.Judge().state, State::kRepeating);
++  d.To(39, 0);    // toward the anchor again: the level rises, but it is not better than it has been
++  const Judgement j = d.Judge();
++  EXPECT_LT(j.effect, .1);
++  EXPECT_GE(j.repeat, .5);
++  EXPECT_EQ(j.state, State::kRepeating);
++  d.To(60, 0);    // on and past the best place
++  EXPECT_EQ(d.Judge().state, State::kRising);
++}
++
++TEST(RssiAdaptive, AfterAGlobalPathANewWindowIsNeededAndTheStateStays) {
++  Drive d;
++  d.To(40, 0);
++  d.To(20, 0);
++  ASSERT_EQ(d.Judge().state, State::kRepeating);
++  d.monitor.Mark();
++  EXPECT_FALSE(d.Judge().judged);
++  EXPECT_EQ(d.Judge().state, State::kRepeating);
++  d.To(20, 11);
++  EXPECT_FALSE(d.Judge().judged);
++  EXPECT_NEAR(d.monitor.SinceMark(), 11., .6);
++  d.To(20, 20);
++  EXPECT_TRUE(d.Judge().judged);
++  EXPECT_EQ(d.Judge().state, State::kStalled);
++}
++
++TEST(RssiAdaptive, WithoutALevelOrAnEstimateNothingIsJudged) {
++  Monitor m;
++  for (double x = 0; x < 40; x += .5) m.Add(x, 0, std::numeric_limits<double>::quiet_NaN());
++  EXPECT_FALSE(m.Judge(60).judged);
++  Drive d;
++  d.To(40, 0);
++  EXPECT_FALSE(d.monitor.Judge(0).judged);    // no estimate of the anchor
++  d.monitor.Add(std::nan(""), 0, -50);         // not a place: ignored
++  EXPECT_NEAR(d.monitor.Driven(), 40., .6);
++}
++
++TEST(RssiAdaptive, ClosestIsTheBestOfTheWholeWay) {
++  Drive d;
++  EXPECT_NEAR(d.monitor.Closest(kAnchorX, kAnchorY), 100., 1e-9);
++  d.To(40, 0);
++  d.To(0, 0);
++  EXPECT_NEAR(d.monitor.Closest(kAnchorX, kAnchorY), 60., .6);
++}
++
++TEST(RssiAdaptive, WeightsFollowTheState) {
++  Weights w;
++  EXPECT_LT(w.Explore(State::kRising), w.Explore(State::kStalled));
++  EXPECT_LT(w.Explore(State::kStalled), w.Explore(State::kRepeating));
++  EXPECT_DOUBLE_EQ(w.Explore(State::kUnknown), w.Explore(State::kRising));
++  ASSERT_TRUE(ParseWeights("0.3,0.5,0.8,0.05", &w));
++  EXPECT_DOUBLE_EQ(w.Explore(State::kRising), .3);
++  EXPECT_DOUBLE_EQ(w.Explore(State::kStalled), .5);
++  EXPECT_DOUBLE_EQ(w.Explore(State::kRepeating), .8);
++  EXPECT_DOUBLE_EQ(w.travel, .05);
++  for (const char* bad : {"", "0.3", "0.3,0.5,0.8", "0.3,0.5,0.8,0.1,1", "0.3,0.5,1.8,0.1", "0.3,-0.1,0.8,0.1", "a,b,c,d", "0.3,0.5,nan,0.1"})
++    EXPECT_FALSE(ParseWeights(bad, &w)) << bad;
++  EXPECT_DOUBLE_EQ(w.repeating, .8);           // a refused text changes nothing
++}
++
++namespace {
++// Behind a building: a small rest of unknown space on the anchor's side, a large unexplored street that first leads away.
++std::vector<Place> Fork() {
++  Place nook, street;
++  nook.x = 10; nook.gain = 5; nook.route_m = 10; nook.remaining_m = 60;
++  street.y = 40; street.gain = 100; street.route_m = 40; street.remaining_m = 72;
++  return {nook, street};
++}
++}  // namespace
++
++TEST(RssiAdaptive, MoreExplorationTurnsTheGlobalStepToTheUnexploredStreet) {
++  const auto signal = Utilities(Fork(), 70, .0, .1, {}, 3), balanced = Utilities(Fork(), 70, .5, .1, {}, 3);
++  EXPECT_GT(signal[0], signal[1]);
++  EXPECT_GT(balanced[1], balanced[0]);
++  for (const auto& u : {signal, balanced}) for (double x : u) { EXPECT_GT(x, 0.); EXPECT_LE(x, 1.); }
++}
++
++TEST(RssiAdaptive, PlacesTriedBeforeComeLastButStayAvailable) {
++  const auto u = Utilities(Fork(), 70, .5, .1, {{0, 41}}, 3);   // the street was tried
++  EXPECT_GT(u[0], u[1]);
++  EXPECT_GT(u[1], 0.);
++  const auto all = Utilities(Fork(), 70, .5, .1, {{0, 41}, {10, 1}}, 3);   // everything was: the ordinary order again
++  EXPECT_GT(all[1], all[0]);
++}
++
++TEST(RssiAdaptive, AnExcludedPlaceIsNeverChosenAndSetsNoScale) {
++  std::vector<Place> p = Fork();
++  p[1].out = true;
++  const auto u = Utilities(p, 70, .5, .1, {}, 3);
++  EXPECT_DOUBLE_EQ(u[1], 0.);
++  EXPECT_GT(u[0], .5);                         // its gain is the largest that is left
++}
++
++TEST(RssiAdaptive, TheNearerOfTwoEqualPlacesIsTaken) {
++  Place near, far;
++  near.gain = far.gain = 10; near.route_m = 10; far.route_m = 40; near.remaining_m = far.remaining_m = 70;
++  const auto u = Utilities({far, near}, 70, .5, .1, {}, 3);
++  EXPECT_GT(u[1], u[0]);
++}
++
++namespace {
++rssi_guidance::Candidate Path(int id, double gain, double dx, double dy, double travel_s, bool frontier = true) {
++  rssi_guidance::Candidate c;
++  c.id = id; c.gain = gain; c.frontier = frontier; c.travel_s = travel_s;
++  c.metrics = rssi_guidance::Evaluate({{0, 0, 0}, {dx, dy, 0}}, 1, 0);   // the anchor lies in +x
++  return c;
++}
++}  // namespace
++
++TEST(RssiAdaptive, LocalStepMixesWithTheGivenShares) {
++  // Toward the anchor little is unknown, sideways much is.
++  const std::vector<rssi_guidance::Candidate> c{Path(1, 1., 6, 0, 13), Path(2, 10., 0, 6, 13)};
++  // U1 = w * 0.1 + (1 - w) * 1, U2 = w * 1 + (1 - w) * 0.5: equal at w = 5 / 14
++  EXPECT_EQ(rssi_guidance::Select(c, 1., 3., 1. - .3, 2., false, .1).id, 1);
++  EXPECT_EQ(rssi_guidance::Select(c, 1., 3., 1. - .4, 2., false, .1).id, 2);
++  const auto s = rssi_guidance::Select(c, 1., 3., .7, 2., false, 0.);
++  EXPECT_TRUE(s.active);
++  EXPECT_NEAR(s.q, .7, 1e-12);
++  EXPECT_NEAR(s.score, .3 * .1 + .7, 1e-12);
++}
++
++TEST(RssiAdaptive, TheWeightOfTheSignalDoesNotDependOnWhetherAPathAdvances) {
++  // Every path leads sideways or away: before, the RSSI term vanished and the planner's own order (3) stood.
++  const std::vector<rssi_guidance::Candidate> c{Path(1, 9., 0, 6, 13), Path(3, 10., -6, 0, 13)};
++  EXPECT_FALSE(rssi_guidance::Select(c, 1., 3., .7).active);
++  const auto s = rssi_guidance::Select(c, 1., 3., .7, 2., false, .1);
++  EXPECT_TRUE(s.active);
++  EXPECT_NEAR(s.q, .7, 1e-12);
++  EXPECT_EQ(s.id, 1);
++}
++
++TEST(RssiAdaptive, TheTravelTermBreaksATie) {
++  const std::vector<rssi_guidance::Candidate> c{Path(1, 10., 0, 6, 30), Path(2, 10., 0, -6, 13)};
++  EXPECT_EQ(rssi_guidance::Select(c, 1., 3., .5, 2., false, .1).id, 2);
++  EXPECT_EQ(rssi_guidance::Select(c, 1., 3., .5, 2., false, 0.).id, 1);   // without it the first one stays
++  // A weight of 0 for the signal leaves exploration and travel.
++  EXPECT_EQ(rssi_guidance::Select(c, 0., 3., .5, 2., false, .1).id, 2);
++}

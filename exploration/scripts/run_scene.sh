@@ -344,6 +344,14 @@
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
 #                            flown to its end; patches/after_cute/rssi_release.patch)
+# SKID_RSSI_ADAPTIVE=on|off  needs SKID_RSSI_GBPLANNER and SKID_RSSI_ANCHOR_ESTIMATE: until a robot has reached the anchor's hold level once,
+#                            its paths and the goals of its global step are ranked by w_E * exploration + (1 - w_E) * expected
+#                            rise of the level - w_C * travel, and w_E follows what the guidance has achieved over the last
+#                            12 m driven: little while the level goes on beating its best, more when it does not, most when the
+#                            robot goes over its own track again; then the global step is run too and may lead away from the
+#                            anchor (default off = as before: SKID_RSSI_GB_WEIGHT_MAX and _FRONTIER_LAMBDA, with which
+#                            exploration may count for nothing; patches/after_cute/rssi_adaptive.patch)
+# SKID_RSSI_ADAPTIVE_WEIGHTS=<w_E rising>,<stalled>,<repeating>,<w_C>  its weights, each 0 to 1 (default empty = 0.3,0.4,0.5,0.1)
 # SKID_MEET_DIRECT_RETRY_S=<s>  (default 0 = off) with SKID_MEET_DIRECT: a pair not joined <s> after its direct
 #   registration gets another one without having moved 2 m, at most 5 times in a row; while standing / level keep
 #   it from starting, a "meet_direct" "waiting" event names the reason.
@@ -1211,6 +1219,20 @@ case "${SKID_RSSI_RELEASE_FIX:=off}" in
   on|off) export SKID_RSSI_RELEASE_FIX ;;
   *) echo 'SKID_RSSI_RELEASE_FIX must be on or off.' >&2; exit 2 ;;
 esac
+# >>> rssi adaptive
+case "${SKID_RSSI_ADAPTIVE:=off}" in
+  off) export SKID_RSSI_ADAPTIVE ;;
+  on)
+    if [ "${SKID_RSSI_GBPLANNER:-false}" != true ] || [ "${SKID_RSSI_ANCHOR_ESTIMATE:-false}" != true ]; then
+      echo 'SKID_RSSI_ADAPTIVE=on needs SKID_RSSI_GBPLANNER=true and SKID_RSSI_ANCHOR_ESTIMATE=true.' >&2; exit 2
+    fi
+    export SKID_RSSI_ADAPTIVE ;;
+  *) echo 'SKID_RSSI_ADAPTIVE must be on or off.' >&2; exit 2 ;;
+esac
+[[ "${SKID_RSSI_ADAPTIVE_WEIGHTS:=}" =~ ^((0(\.[0-9]+)?|1(\.0+)?),){3}(0(\.[0-9]+)?|1(\.0+)?)$ || -z "$SKID_RSSI_ADAPTIVE_WEIGHTS" ]] || {
+  echo 'SKID_RSSI_ADAPTIVE_WEIGHTS must be four numbers from 0 to 1 with commas between them (w_E rising, stalled, repeating, w_C), or empty.' >&2; exit 2; }
+export SKID_RSSI_ADAPTIVE_WEIGHTS
+# <<< rssi adaptive
 case "${SKID_COOP_GATE_FALLBACK:=off}" in
   on|off) export SKID_COOP_GATE_FALLBACK ;;
   *) echo 'SKID_COOP_GATE_FALLBACK must be on or off.' >&2; exit 2 ;;

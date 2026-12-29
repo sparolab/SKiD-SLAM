@@ -35,7 +35,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings; `dropped_groups` (log only): the frontier groups left out before an auction, `small_gain` or `few_cells`, with size, place (robot's own frame) and way, the largest first and at most 60, beside the full number per reason and the number of frontier cells without a way |
 | `coop_status_robot<n>.jsonl` | cooperative steering status, and the planner's [local navigation](#local-navigation-of-gbplanner) |
 | `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages. With `SKID_COOP_ASK_MISSING=on` map and terrain go as `coop_parts`, requests and confirmations as `coop_ask_to_robot<n>`, answers as `coop_piece_to_robot<n>` |
-| `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions |
+| `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions; with `SKID_RSSI_ADAPTIVE=on` also the [weights of the radio guidance](#weights-of-the-radio-guidance) |
 | `gt_lio_diag.jsonl` | simulator pose and odometry of each robot over time (evaluation only) |
 | `robot2_art_nav.jsonl`, `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal navigation and controller |
 | `robot<n>_lio_force.jsonl` | per odometry pose: stamp `t`, mean accelerometer reading `f` since the pose before, its samples `n`, attitude `q` (with `SKID_LIO_FORCE_LOG=on`); `q` applied to `f` of a standing robot points up, the angle to it is the odometry's tilt error |
@@ -50,6 +50,25 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `scan_health.txt` | scans the merge asked for and received, written at the end |
 | `stop.log` | messages of the end of the run (stopping its processes, packing the logs) |
 | `skid.rrd` | Rerun recording |
+
+## Weights of the radio guidance
+
+With `SKID_RSSI_ADAPTIVE=on` ([what it does](GUIDE_config.md#weights-that-follow-what-the-radio-guidance-achieves)) every `planner_step` line of `robot<n>_rssi_inlet.jsonl` has the block `step.adaptive`:
+
+| Field | Meaning |
+|---|---|
+| `on` | the weights act in this step: there is a fresh cue or a fresh estimate of the anchor, and the hold level has never been reached |
+| `state`, `judged` | `rising`, `stalled`, `repeating` or `unknown`. `judged` false: less than 12 m driven since the start, the last goal of the local navigation or the last step this rule has called for, or no certain estimate of the anchor, or no level known; the state is then the one before. `unknown`: nothing judged yet, or `on` is false; the weights are then those of `rising` |
+| `effect`, `repeat` | what the state was judged from (`null` when not judged) |
+| `w_explore`, `w_travel` | the weights of this step while `on` is true; the radio guidance has `step.q` = (1 - `w_explore`) x `step.signal` (1 in the ascent close to the anchor) |
+| `level_dbm`, `reached` | the newest level the planner has; whether the hold level has been reached, which ends the weights for good |
+| `driven_m`, `since_mark_m` | m driven in all, and since judging began anew |
+| `tried` | goals of global steps since the last rise |
+| `force_global` | a global step is called for now, by this rule or by the whole-team rule (then `step.whole_team.goto_global` is true) |
+
+Each global step under these weights writes one `planner_global` line, with the state and `w_explore` it was made with, whether one of these two rules had called for it (`forced`), the number of `candidates`, the vertex `chosen`, and in `best` the
+eight best candidates: `[vertex, x, y, gain, way along the graph (m), straight way from there to the estimate of the anchor (m), rank]`, places in the robot's own frame.
+The rank is (U + `w_travel`) / (1 + `w_travel`), times 0.001 for a place tried before and 0 for one left out; the choice also weighs the time left, so the chosen vertex need not be the first.
 
 ## Local navigation of GBPlanner
 
@@ -76,7 +95,7 @@ iteration aims at a point about 10 m along the graph's shortest path. `coop_stat
 `local_nav_end` has the same goal fields and the `reason` the goal ended: `reached`, `stuck`, `replaced` (a new goal
 was set), `cbba_enabled` (the region agreement was switched on) and, with `SKID_COOP_REASSIGN_CLEAR=on`,
 `new_assignment` or `target_withdrawn`. After a goal ended that way one `no_goal` iteration follows before the
-planner chooses anew. Checked with the planner node alone on a synthetic map, not in a simulation yet.
+planner chooses anew. Written in the 1000 s runs in town and city since 28 December; `new_assignment` and `target_withdrawn` have not come up there (their option is off).
 
 ## Evaluation tools
 

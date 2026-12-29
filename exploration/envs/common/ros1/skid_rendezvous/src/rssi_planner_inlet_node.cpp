@@ -34,8 +34,13 @@
 //      arrival messages come from skid_merge (/<robot>/skid/mate_anchor_level, from the keyframes the link
 //      delivers). Events wait_* in the log.
 //
+//   7. with planner_level (SKID_RSSI_ADAPTIVE, default false = none of this): the level itself goes to the planner, which
+//      weighs exploration against the cue by what the cue has brought (gbplanner/rssi_adaptive.h):
+//      /<robot>/gbplanner/rssi_level (Vector3Stamped: x = the median of the last five samples [dBm], y = the hold level,
+//      z = 1 from the first time it was reached on, stamp = time of the newest sample).
+//
 //   log  <log_dir>/<robot>_rssi_inlet.jsonl: judge transitions, a state line per second, and the planner's
-//        own report of every local planning step (/<robot>/gbplanner/rssi_status).
+//        own report of every local planning step and, with 7., of every global one (/<robot>/gbplanner/rssi_status).
 //
 // TARE's headers are compiled in unchanged (rf_arrival_state.h, rssi_viewpoint_scoring.h): one judge and one
 // cue contract for every planner.
@@ -169,6 +174,8 @@ class RssiPlannerInlet {
     // (SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED) follows it.
     guidance_pub_ = n_.advertise<std_msgs::Bool>(ns + "/rssi_post_join_guidance", 1, true);
     retreat_pub_ = n_.advertise<geometry_msgs::PointStamped>(ns + "/rf_arrival_retreat", 1);
+    p_.param("planner_level", planner_level_, false);
+    if (planner_level_) level_pub_ = n_.advertise<geometry_msgs::Vector3Stamped>(ns + "/gbplanner/rssi_level", 5);
     if (target_enabled_) {
       target_pub_ = n_.advertise<geometry_msgs::PointStamped>(ns + "/gbplanner/rssi_target", 1);
       subs_.push_back(n_.subscribe(ns + "/rssi_anchor_estimate", 2, &RssiPlannerInlet::OnAnchorEstimate, this));
@@ -362,6 +369,17 @@ class RssiPlannerInlet {
     arrival_.AddSample(level, stamp);
     levels_.push_back(level);
     while (levels_.size() > 5) levels_.pop_front();
+    if (planner_level_) {
+      const double median = Level();
+      level_reached_ = level_reached_ || (std::isfinite(hold_dbm_) && median >= hold_dbm_);
+      geometry_msgs::Vector3Stamped out;
+      out.header.frame_id = frame_;
+      out.header.stamp.fromSec(stamp);
+      out.vector.x = median;
+      out.vector.y = hold_dbm_;
+      out.vector.z = level_reached_ ? 1. : 0.;
+      level_pub_.publish(out);
+    }
   }
 
   void OnOdometry(const nav_msgs::Odometry::ConstPtr& message) {
@@ -523,7 +541,17 @@ class RssiPlannerInlet {
 
   void OnPlannerStatus(const std_msgs::String::ConstPtr& message) {
     Json::Value value;
-    if (!Parse(message->data, &value) || value["schema"] != "gbplanner_rssi_status_v1") return;
+    if (!Parse(message->data, &value)) return;
+    if (value["schema"] == "gbplanner_rssi_global_v1") {   // the goal of a global step under the adaptive weights
+      Json::Value event;
+      event["event"] = "planner_global";
+      event["step"] = value;
+      event["pose"] = Point(x_, y_);
+      event["rssi_dbm"] = Number(Level());
+      Log(event, ros::Time::now().toSec());
+      return;
+    }
+    if (value["schema"] != "gbplanner_rssi_status_v1") return;
     ++steps_;
     if (value["active"].asBool()) ++steps_active_;
     if (value["changed"].asBool()) ++steps_changed_;
@@ -772,6 +800,8 @@ class RssiPlannerInlet {
   int steps_ = 0, steps_active_ = 0, steps_changed_ = 0, steps_rescued_ = 0;
   double last_state_log_ = -1e9;
   std::ofstream log_;
+  bool planner_level_ = false, level_reached_ = false;
+  ros::Publisher level_pub_;
   ros::Publisher cue_pub_, guidance_active_pub_, hold_pub_, retreat_pub_, target_pub_, guidance_pub_;
   bool guidance_active_sent_ = false;
   void PublishPostJoinGuidance() {

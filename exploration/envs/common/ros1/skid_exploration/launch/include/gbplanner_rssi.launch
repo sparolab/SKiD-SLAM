@@ -36,6 +36,10 @@
   <param name="$(arg planner_node)/PlanningParams/rssi_whole_team_topic" value="/$(arg robot)/rssi_post_join_guidance"/>
   <!-- SKID_RSSI_RELEASE_FIX: as in gbplanner.launch -->
   <param name="$(arg planner_node)/PlanningParams/rssi_release_fix" type="bool" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
+  <!-- SKID_RSSI_ADAPTIVE, SKID_RSSI_ADAPTIVE_WEIGHTS: as in gbplanner.launch -->
+  <param name="$(arg planner_node)/PlanningParams/rssi_adaptive" type="bool" value="$(eval optenv('SKID_RSSI_ADAPTIVE', 'off') == 'on')"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_adaptive_weights" type="str" value="$(optenv SKID_RSSI_ADAPTIVE_WEIGHTS)"/>
+  <param name="$(arg planner_node)/PlanningParams/rssi_level_topic" value="/$(arg robot)/gbplanner/rssi_level"/>
 
   <node pkg="skid_rendezvous" type="rssi_planner_inlet_node" name="rssi_planner_inlet"
         output="screen" required="true">
@@ -45,6 +49,7 @@
     <param name="rssi_source_id" value="anchor_1"/>
   <param name="independent_rssi" value="$(arg independent_rssi)"/>
   <param name="target_enabled" value="$(arg rssi_target)"/>
+    <param name="planner_level" type="bool" value="$(eval optenv('SKID_RSSI_ADAPTIVE', 'off') == 'on')"/>
   <param name="fixed_target_enabled" value="$(eval str(optenv('SKID_RSSI_FIXED_TARGET', 'false')).lower() == 'true')"/>
   <param name="fixed_target_x" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_X' % ({'robot1': '1', 'robot2': '2', 'robot3': '3', 'robot4': '4'}.get(arg('robot'), '')), '0.0')))"/>
   <param name="fixed_target_y" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_Y' % ({'robot1': '1', 'robot2': '2', 'robot3': '3', 'robot4': '4'}.get(arg('robot'), '')), '0.0')))"/>

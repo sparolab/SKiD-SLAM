@@ -175,6 +175,8 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_RELAY_LINK_MODE` | `rssi` | profile | robot-to-robot link: `rssi` (up while the RSSI is above `SKID_RELAY_THRESHOLD_DBM`, default -70 dBm) or `ideal` (every message delivered) |
 | `SKID_WHOLE_TEAM_RENDEZVOUS` | `true` | profile | a robot keeps the anchor guidance until its merge holds the whole team |
 | `SKID_WHOLE_TEAM_MAX_WAIT_S` | `10000` | env | longest wait for the whole team at the anchor, s |
+| `SKID_RSSI_ADAPTIVE` | `off` | env | GBPlanner 3 / CUTE: on the first way to the anchor the weights of exploration and radio guidance follow [what the guidance has achieved](#weights-that-follow-what-the-radio-guidance-achieves). Needs `SKID_RSSI_GBPLANNER=true` and `SKID_RSSI_ANCHOR_ESTIMATE=true` (both on in every profile) and is refused without them |
+| `SKID_RSSI_ADAPTIVE_WEIGHTS` | empty | env | its weights, four numbers from 0 to 1 with commas between them (empty: `0.3,0.4,0.5,0.1`) |
 | `SKID_MEET_DIRECT` | `on` | profile | registration at a meeting on the last keyframes of the arriving robot |
 | `SKID_CROSS_LEVEL_GATE` | `on` | profile | drop a registration whose transform tilts more than 1 deg |
 | `SKID_INTRA_LOOP` | `on` | profile | intra-robot loop closing |
@@ -221,6 +223,50 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_RERUN` | `true` | env or `rerun:=` | record `skid.rrd` |
 | `SKID_R2_SENSOR_BAG_S` | `0` | env | log only, Gazebo: until this simulated time (s) the ANYmal's raw sensors, what its odometry was given and gave, and the Scout's drive commands go to `robot2_sensors.bag`; about 3 MB per simulated second |
 | `SKID_OUTPUTS` | `/skidpp_outputs` | env or `output_dir:=` | where run folders go |
+
+### Weights that follow what the radio guidance achieves
+
+The guidance toward the anchor knows no walls. Behind a building it keeps a robot where the signal is strongest, and the ordinary rule can give exploration no weight at all there.
+With `SKID_RSSI_ADAPTIVE=on` (default off, on in no profile) a robot on its first way to the anchor ranks its local paths and the goals of its global step by
+
+```
+U = w_E * exploration + (1 - w_E) * expected level - w_C * travel
+```
+
+- exploration: the planner's own gain, divided by the largest one among the candidates;
+- expected level: 1 for the rise of a straight drive to the anchor, 0.5 for none, 0 for a drive straight away from it. In a local step its weight is (1 - w_E) x `signal`, how certain and fresh the cue is, and exploration has the rest: the formula is exact when `signal` is 1, as it is after the first minute or so;
+- travel: for a local path the time it takes, for the ground robots with the turn before it; for a goal of the global step the way along the graph. Both divided by the longest one among the candidates.
+
+Not ranked by U: the last metres at a strong signal, a step in which no path reaches a frontier, the go-to of the whole-team rule while the level rises, a region target, and a global step without a certain estimate of the anchor.
+
+`w_E` is chosen anew at every local step from the last 12 m driven (two steps of the planner). `effect` is how far the best level of these 12 m lies above the best one before them, divided by the rise that
+12 m straight to the anchor would have brought. `repeat` is the share of these 12 m that lies within 3 m of the robot's own earlier way.
+
+| State | When | `w_E` |
+|---|---|---|
+| rising | `effect` at least 0.5; also until the first judgement, which needs 12 m driven and a certain estimate of the anchor (the log then says `unknown`) | 0.3 |
+| stalled | `effect` below 0.5, `repeat` below 0.5 | 0.4 |
+| repeating | `effect` below 0.5, `repeat` at least 0.5 | 0.5, and the next step is a global one among all stored frontiers, also those farther from the anchor; places tried since the last rise come last |
+
+`w_C` is 0.1. `SKID_RSSI_ADAPTIVE_WEIGHTS=<rising>,<stalled>,<repeating>,<w_C>` sets other values. While this acts, `SKID_RSSI_GB_WEIGHT_MAX` does nothing, and `SKID_RSSI_GB_FRONTIER_LAMBDA` weighs the goals of a global step only as long as
+there is no certain estimate of the anchor. The ordinary rule that sends a robot to a known place nearer to the anchor after 96 s (drone: 80 s) without 6 m of progress does not act; only while nothing can be judged such a wait calls the global step above.
+It ends for good when the robot has reached the hold level of the anchor (`SKID_ARRIVAL_DBM`) once. Every judgement is in [`robot<n>_rssi_inlet.jsonl`](GUIDE_outputs.md#weights-of-the-radio-guidance).
+
+**Where the values come from.** From a simulation in 2D with one robot that follows the planner's rules; it is not the planner itself, and like the simulators here it has no walls in the radio.
+26 sets of weights were tried on 720 made maps, and the chosen one was then compared on 720 others (limit 1500 s; a run that did not arrive counts 1500 s):
+
+| Did not arrive, mean time | never sent away | sent after 96 s | global step when repeating |
+|---|---|---|---|
+| weights as with the option off | 31.7 %, 862 s | **34.7 %, 885 s** (option off) | 16.0 %, 778 s |
+| `w_E` always 0.4 | 33.1 %, 874 s | 35.7 %, 899 s | 18.2 %, 808 s |
+| `w_E` 0.3, 0.5, 0.8 | not run | not run | 24.0 %, 859 s |
+| `w_E` 0.3, 0.4, 0.5 (default) | 26.5 %, 828 s | 29.4 %, 862 s | **15.0 %, 774 s** (option on) |
+
+Most of it comes from the global step, not from the weights: added to that step they change 16.0 to 15.0 %, a difference that chance gives as well. And a lower maximum does as much as weights that follow the state: with the option off and `SKID_RSSI_GB_WEIGHT_MAX` 0.85 or 0.7 instead of the 1.0 of all profiles 31.9 % and 29.7 % did not arrive (865 and 869 s), against 29.4 % for the weights without the global step. No setting switches the two parts one by one. On the maps of town and city (60 runs per robot) the Husky in city arrived in all
+60 runs instead of 44, after 630 s on average instead of 984 s; the other five were between 59 s faster and 19 s slower. All robots were computed with the Husky's speed and sensor range (0.46 m/s, 20 m), so those are not times of a Go2 or a drone. The gain is in arriving at all: on the maps where both rules arrive they are equally fast (538 and 548 s).
+The simulation is mostly slower than HERCULES (its median is 1 to 45 % above eight of nine recorded arrivals and 4 % below the ninth), and it holds the Husky of city up beside the building for more than 200 s in 42 of 60 runs, HERCULES did in four of six; so it shows which rule is better, not by how much. The weights were picked with an earlier version of that program; the comparison above is made with the last one. The program and its results are not in the repository.
+In HERCULES it was on in six runs. City, 1000 s, seed 921: the team was whole at 423 s and, with the drone's lower limit at 1.7 m, at 486 s; with the option off and the same seed at 825 s and, with 1.7 m, not within 1007 s. City, seed 922, with 1.7 m: 465 s; with the option off the drone hung above a container in that run, so only the Husky can be compared (within 20 m of the anchor at 438 s with the option, at 607 s without). Town, 1000 s, seed 911: 299 s instead of 411 s with the option off, but every judged step was `rising`, so `w_E` stayed at 0.3 and this run shows nothing of its change. Town, stopped at 463 s for another reason: the Husky arrived at 324 instead of 314 s, the Go2 at 458 instead of 395 s. City, 100 s: a start only.
+The global step, which does most in the simulation, has acted in HERCULES only once, in the second of these city runs: 15 m from the anchor it picked a place 5 m away, and nothing shows that it helped. So few runs prove nothing in either direction. Not run in the Gazebo scenes.
 
 ### A robot's own loops
 

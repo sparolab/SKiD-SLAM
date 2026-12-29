@@ -135,7 +135,8 @@ done
 #    before it runs and go on again after it.
 #    After those: coop_team_new_only, coop_target_local, coop_cbba_gate, local_nav_log (log only), coop_reassign_clear,
 #    coop_target_no_frontier, coop_keep_homing, route_recheck (PlanningParams/route_recheck),
-#    edge_ends_on_map (PlanningParams/edge_ends_on_map), local_nav_follow_path, route_no_way, pci_cam_pitch_init (no option).
+#    edge_ends_on_map (PlanningParams/edge_ends_on_map), local_nav_follow_path, route_no_way, pci_cam_pitch_init (no option),
+#    rssi_adaptive (PlanningParams/rssi_adaptive).
 #    A stamp in the fork's git folder records which patch versions are on; if they all match, nothing is touched.
 if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb="$third/CUTE-Planner/ros1/thirdparty/gbplanner_ros"
@@ -158,8 +159,9 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb_lnf="$patches/after_cute/local_nav_follow_path.patch"   # the global path itself when the own place is the nearest
   gb_rnw="$patches/after_cute/route_no_way.patch"   # ... and no way left is told at once
   gb_pcp="$patches/after_cute/pci_cam_pitch_init.patch"   # the camera pitch PCI compares with starts at 0
+  gb_rad="$patches/after_cute/rssi_adaptive.patch"   # exploration and RSSI guidance weighed by what the guidance achieves
   want="$(cat "$third/CUTE-Planner/ros1/patches/gbplanner_ros.patch" "$gb_rssi" "$gb_aerial" "$gb_obb" "$gb_geo" \
-          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" "$gb_gate" "$gb_lnl" "$gb_rcl" "$gb_tnf" "$gb_khm" "$gb_rrc" "$gb_eom" "$gb_lnf" "$gb_rnw" "$gb_pcp" | sha256sum | cut -c1-16)"
+          "$gb_rel" "$gb_gfb" "$gb_cts" "$gb_tno" "$gb_ctl" "$gb_gate" "$gb_lnl" "$gb_rcl" "$gb_tnf" "$gb_khm" "$gb_rrc" "$gb_eom" "$gb_lnf" "$gb_rnw" "$gb_pcp" "$gb_rad" | sha256sum | cut -c1-16)"
   # The planner tree must be a git repository of its own. In a plain copy of it (no .git inside), `git -C "$gb"
   # apply` runs in CUTE-Planner's repository, where the patches' paths do not exist, and skips every patch without
   # a word or an error. Such a tree is not touched: either its patches were applied by hand
@@ -181,11 +183,14 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   if [[ "${cute_plain_copy:-0}" == 1 ]]; then
     :
   elif [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
-     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_pcp" 2>/dev/null; then
+     git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rad" 2>/dev/null; then
     echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box + geofence root exit + RSSI release + gate fallback + target strict" \
          "patches already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
+      if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rad" 2>/dev/null; then
+        git -C "$gb" apply --directory=ros1 --reverse "$gb_rad"
+      fi
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_pcp" 2>/dev/null; then
         git -C "$gb" apply --directory=ros1 --reverse "$gb_pcp"
       fi
@@ -275,6 +280,7 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     gb_apply "$gb_lnf" "local navigation follow path patch"
     gb_apply "$gb_rnw" "route no way patch"
     gb_apply "$gb_pcp" "PCI camera pitch patch"
+    gb_apply "$gb_rad" "RSSI adaptive weights patch"
     echo "$want" > "$(git -C "$gb" rev-parse --absolute-git-dir)/skidpp_patches"
   fi
 fi

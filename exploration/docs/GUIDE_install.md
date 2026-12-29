@@ -132,6 +132,7 @@ bash exploration/scripts/test_anymal_choice.sh             # ANYmal D or C
 bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
 bash exploration/scripts/test_aerial_body_radius.sh        # SKID_AERIAL_BODY_RADIUS_M
 bash exploration/scripts/test_run_scene_fence.sh           # simulation geofence option
+bash exploration/scripts/test_run_scene_rssi_adaptive.sh   # adaptive weights of the radio guidance: what they need, their values
 bash exploration/scripts/test_intra_4dof.sh                # 4-DoF intra-loop option
 bash exploration/scripts/test_intra_own_loops.sh           # a robot's own loops: options, launch parameters, profiles
 bash exploration/scripts/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
