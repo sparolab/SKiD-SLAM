@@ -468,7 +468,7 @@ def test_the_bar_on_ground_that_was_assumed(make):
 
 
 def test_a_command_that_comes_while_it_decides_tells_the_speed(make):
-    """Commands come on another thread, up to 100 in a second: the newest one is often younger than the moment the answer counts from.
+    """Commands come on another thread, 50 in a second: the newest one is often younger than the moment the answer counts from.
     A robot that walks and is taken for a standing one leaves a way straight ahead for one that begins with a turn."""
     def arrives(command):
         a = make()

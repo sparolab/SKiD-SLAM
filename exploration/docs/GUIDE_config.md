@@ -296,22 +296,32 @@ The rules for a stuck robot and for a new goal and the published status look at 
 - **Arriving sooner.** Both ways are stepped with the law and the parameters of the path follower (look-ahead, turning in place, yaw rate, speed up to the slower of `maxSpeed` and `autonomySpeed`). There is no least gain, so the number of changes says little; `deviation_m` in the log tells another route from a slightly better line.
 - **From the end of a way to the goal.** ART is asked for a point at most 5 m ahead, so most ways end short of the goal. The straight piece from there counts only where the map shows neither closed ground nor a wall or an edge on it; ground that nobody has measured counts as free. A way whose piece is not free does not lead to the goal and is slower than any that does.
   Two ways of which neither leads there are not compared, and the robot stays; two that end within 0.5 m of each other have the same piece before them and are compared whatever lies there.
-- **The same goal.** The goal may creep on, about half a metre at a time; up to 1 m from the one that the way was planned for it counts as the same.
+- **The same goal.** The goal may creep on, about half a metre at a time; up to 1 m from the one that the way was planned for it counts as the same. One that crept on farther ends the way with the next answer; until then the robot walks on.
 
 Every decision and its reason is in [`robot2_art_nav.jsonl`](GUIDE_outputs.md#answers-of-art).
 
-**What was shown, and what not.** It has not run in a simulator yet. Closed loops of the robot's own nodes (adapter, ART, path follower) with made scans, a made gait and a made scene, the same seeds with the option off and on, `SKID_ART_LIVE_OBSTACLES` on in both:
+**What was shown, and what not.** It has not run in a simulator yet. Closed loops of the robot's own nodes (adapter, ART, path follower) with made scans, a made gait and a made scene, the same seeds with the option off and on, `SKID_ART_LIVE_OBSTACLES` on in both. Seeds, counts and limits were fixed before:
 
-| Calculation (seeds) | off | on |
-|---|---|---|
-| the Go2 crosses a Husky that drives (3) | no contact, smallest gap 0.57 m (median), at the goal after 19.3 s | no contact, 0.58 m, 19.4 s |
-| the Go2 goes round a Husky that stops in front of it and stays there (3) | no contact, 0.65 m; at the goal within 30 s in 2 of 3, on average after 22.5 s (30.4 s for the one that was not); longest stand 5.6 s | no contact, 0.65 m; in 3 of 3, after 18.4 s; longest stand 2.6 s |
-| a bar 0.6 m high on the way, which the map learns of when the Go2 is within 3 m (2) | touched in both, for 2.1 and 2.7 s; 24.6 s | touched in none, 0.12 m; 21.4 s |
-| a wall 4 m wide between the end of the first ways and the goal (2) | not touched, 0.28 m; 38.6 s | not touched, 0.26 m; 37.0 s |
-| the ANYmal D, looking first, in a gallery 2.5 m wide with a side gallery, a bend and two Scouts (3) | no contact, legs 0.08 m from a wall at the nearest; 82.9 s for five goals, looks of 12.3 s in all | no contact, 0.04 m; 82.6 s, 9.9 s |
+| Calculation (seeds) | Option | Contacts | Smallest gap (median) | Stands over 5 s (the longest) | At the goal (mean) |
+|---|---|---|---|---|---|
+| the Go2 crosses a Husky that drives as in a recorded run and does not see it (15) | off | 2 | 0.62 m | 0 (4.6 s) | 22.9 s; 14 of 15 within 30 s |
+| | on | 1 | 0.61 m | **2** (7.3 s) | 20.3 s; all |
+| the Husky stands (8) | off | 0 | 0.63 m | 0 (4.0 s) | 20.0 s; all |
+| | on | 0 | 0.75 m | 0 (3.6 s) | 18.6 s; all |
+| a bar 0.6 m high on the way, which the map learns of when the Go2 is within 3 m (4) | off | 0 | 0.08 m | 0 (2.6 s) | 21.4 s; all |
+| | on | 0 | 0.05 m | 0 (2.7 s) | 20.7 s; all |
+| a wall 4 m wide between the end of the first ways and the goal (4) | off | 0 | 0.28 m | 1 (16.9 s) | 46.1 s |
+| | on | 0 | 0.14 m | 0 (4.7 s) | 35.6 s |
+| the ANYmal D, looking first, in a gallery 2.5 m wide with a side gallery, a bend and two Scouts (10) | off | 0 | legs to a wall 0.19 m | 10 (35.7 s) | 88.4 s for five goals; looks 10.9 s |
+| | on | **1**: legs at a wall's corner for 1.4 s, 0.02 m deep | 0.15 m | 8 (13.0 s) | 85.5 s; looks 10.7 s |
 
-These few show that the program decides as described, not that it helps. ART's answers came later in them than in a run (medians: 0.26 s, in the gallery 0.31 s; 0.14 s in 13 recorded runs of town and city). The rule itself, calculated before it was written into the adapter and with the ANYmal's larger body values, had 0 instead of 5 contacts in 30 crossings, 2 instead of 6 stands over 5 s, and was at the goal
-after 19.1 instead of 22.6 s; the last can hardly be chance (0.2 %), the contacts could be (6 %). The robot did not change its way less often (11.8 instead of 9.3 times), but turned less in place (2.7 instead of 4.5 s). What remains, above all at corners: [KNOWN_ISSUES](KNOWN_ISSUES.md).
+Two of the limits (contacts, long stands and arrivals not worse than off, in each row) were missed, the two in bold; each difference may as well be chance (48 % and 100 %). How they came about, and what else remains: [KNOWN_ISSUES](KNOWN_ISSUES.md). In the gallery all stands over 5 s but one are the turn out of the side gallery.
+
+Other cases, four seeds each: a Husky that comes slowly from the side and stops on the way (it does not see the Go2: 1 contact in both; it waits for it: none), an odometry that jumps three times by 0.1 m beside a standing Husky (no contact), three goals to different sides (all reached), and a goal that creeps on
+(the robot was never stopped for it; it was at the end after 31.5 s, one of the four 5.5 s later than without the option; without it 33.1 s, and one did not get there). In all 35 crossings with a Husky together the Go2 was at the goal after 19.8 instead of 22.8 s, sooner in 27 of them, which chance gives in 0.2 %; contacts (2, off 3) and stands over 5 s (2, off 2) were as frequent.
+
+ART's answers came later than in a run (medians: 0.26 s, in the gallery 0.33 s; 0.14 s in 13 recorded runs of town and city). The rule itself, calculated before it was written into the adapter and with the ANYmal's larger body values, had 0 instead of 5 contacts in 30 crossings, 2 instead of 6 stands over 5 s, and was at the goal
+after 19.1 instead of 22.6 s; the last can hardly be chance (0.2 %), the contacts could be (6 %). The robot did not change its way less often (11.8 instead of 9.3 times), but turned less in place (2.7 instead of 4.5 s).
 
 ### How a registration between robots is judged
 
