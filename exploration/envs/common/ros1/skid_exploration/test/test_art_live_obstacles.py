@@ -173,5 +173,59 @@ def test_adapter_reads_the_scan(sim_time):
     assert abs(x - 1.2) < 0.4 and abs(y) < 0.2
 
 
+class _Pub:
+    def __init__(self):
+        self.sent = []
+
+    def publish(self, message):
+        self.sent.append(message)
+
+
+def _maps(live, *scans):
+    """The maps that go to ART, one a second: the heights are flat every time, scans are what the LiDAR shows in each second."""
+    a = _adapter(live)
+    a.nav, a.map_watch, a.map_pub, a.event = core.Navigator(core.Config()), None, _Pub(), lambda name, **fields: None
+    a.sensor_height, a.hole_cells, a.footprint, a.max_slope, a.slope_span = 0.0, 2, 4.0, 0.0, 0.4
+    a.open_ahead, a.open_side, a.live_close = 0.7, 0.65, 0.4
+    grid = flat()
+    message = adapter.GridMap()
+    message.info.header.frame_id, message.info.resolution, message.layers = a.map_frame, grid.res, ['elevation']
+    data = adapter.Float32MultiArray()
+    data.layout.dim = [adapter.MultiArrayDimension('column_index', grid.ny, grid.nx * grid.ny),
+                       adapter.MultiArrayDimension('row_index', grid.nx, grid.nx)]
+    data.data = core.array_to_layer(grid.z)
+    message.data = [data]
+    for k, points in enumerate(scans):
+        rospy.rostime._set_rostime(rospy.Time(100.0 + 2.0 * k))
+        if live is not None:
+            live.scans = [(rospy.get_time(), points)]
+        a.convert(message)
+    return a.map_pub.sent
+
+
+def _waiting(maps):
+    """What ART holds when all these maps come between two of its calls (PlannerRos::mapCallback with GridMapRosConverter::fromMessage):
+    each goes into the one that waits, whose layers are emptied (NaN) first but stay."""
+    held = {}
+    for one in maps:
+        held = {name: np.full(100 * 100, np.nan) for name in held}
+        held.update({name: np.array(data.data) for name, data in zip(one.layers, one.data)})
+    return held
+
+
+def test_the_map_after_the_last_closed_cell_is_open_for_art(sim_time):
+    ground = box(2.0, 0.0, 1.5, 1.3, height=0.0)
+    maps = _maps(core.LiveObstacles(), ground, box(2.0, 0.0), ground)
+    assert [one.layers for one in maps] == [['elevation', 'traversability']] * 3
+    closed = [int((np.array(one.data[1].data) < 0.5).sum()) for one in maps]
+    assert closed[0] == 0 and closed[1] > 20 and closed[2] == 0
+    for k in range(1, 4):                                    # one, two or three maps wait for ART's next call
+        assert (_waiting(maps[-k:])['traversability'] == 1.0).all()
+
+
+def test_switched_off_art_gets_the_heights_alone(sim_time):
+    assert [one.layers for one in _maps(None, None, None)] == [['elevation']] * 2
+
+
 def test_switched_off_nothing_is_checked():
     assert adapter.Adapter.live is None and _adapter(None).live_block(WAY, (0.0,) * 6) is None

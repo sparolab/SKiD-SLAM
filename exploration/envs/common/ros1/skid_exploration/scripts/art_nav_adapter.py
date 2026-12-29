@@ -406,7 +406,10 @@ class Adapter:
                 self.live_seen = bool(len(places))
                 self.event('live_obstacle' if self.live_seen else 'live_clear', cells=len(places),
                            at=[round(float(v), 2) for v in places.mean(axis=0)] if self.live_seen else None)
-        if self.max_slope > 0.0 or blocks:
+        # With SKID_ART_LIVE_OBSTACLES the layer is always there, open everywhere when nothing is closed. ART puts a map into the one
+        # that still waits for its next call, where a layer that the newer map lacks stays without a value, and that counts as
+        # closed: when the last closed cell was given up, the next answer was mostly "no_valid_goal" (18 of 24 times on the campus).
+        if self.max_slope > 0.0 or blocks or self.live is not None:
             # ART's own layer for ground a robot cannot walk on (its threshold: planner/traversability_thres)
             passable, counts['closed'] = core.slope_traversability(
                 grid, self.max_slope, self.slope_span, None if pose is None else (pose[0], pose[1], pose[5]),
