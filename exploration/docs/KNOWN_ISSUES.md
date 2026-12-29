@@ -125,7 +125,7 @@
 - One ANYmal per run (tbai). The Gazebo scenes are `campus`, `mine`, `indoor` and `tunnel`; other simulator: HERCULES.
 - `indoor` and `tunnel`: only the start is checked, a full run is not yet verified.
 - `indoor` and `tunnel`: the ANYmal's odometry (BIEVR-LIO) can jump along the corridor while the robot stands and makes its look-around turn at the start (about 22 to 39 s).
-  Seen in all four indoor runs looked at, on three versions, at about 33 to 34.5 s, and in the one tunnel run at about 36 to 37 s:
+  Seen in all four indoor runs looked at, on three versions, at about 33 to 34.5 s, and in both tunnel runs at about 36 to 37 s:
 
   | Run | Version | Error that stayed |
   |---|---|---|
@@ -134,6 +134,7 @@
   | indoor, 29 December, seed 401 | `a6b9e1f9` | 1.4 m |
   | indoor, 29 December, seed 401, again | `2adf684b` | 0.01 m |
   | tunnel, 29 December, seed 501 | `2adf684b` | about 2.4 m |
+  | tunnel, 29 December, seed 501, again | `7e39663b` | 0.13 m; up to 0.65 m during the turn |
 
   The size differs from run to run, also with the same version and seed. Line 11 of the judging program allows 2 m, so a run can pass it with the jump in it: read the ANYmal's error itself.
   Campus and mine did not show it in two starts each (at most 0.05 m).
