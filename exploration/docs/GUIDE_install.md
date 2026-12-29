@@ -131,6 +131,7 @@ bash exploration/scripts/test_check_start_fence.sh         # the start check fin
 bash exploration/scripts/test_check_start_ask_missing.sh   # ... robots and relay that are not set alike for lost map parts
 bash exploration/scripts/test_check_start_functions.sh     # ... each function, size and limit of a robot that is not as decided, in Gazebo and in HERCULES
 bash exploration/scripts/test_run_scene_body_options.sh    # the body options of the local planner: off, values, what they need
+bash exploration/scripts/test_body_check.sh                # ... and the calculation behind them, with the bodies of the Scout and the Husky (needs g++)
 bash exploration/scripts/test_anymal_choice.sh             # ANYmal D or C
 bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
 bash exploration/scripts/test_aerial_body_radius.sh        # SKID_AERIAL_BODY_RADIUS_M
