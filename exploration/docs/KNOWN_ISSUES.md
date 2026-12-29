@@ -138,12 +138,13 @@
 
   The size differs from run to run, also with the same version and seed. Line 11 of the judging program allows 2 m, so a run can pass it with the jump in it: read the ANYmal's error itself.
   Campus and mine did not show it in two starts each (at most 0.05 m).
-  The last two indoor runs recorded the robot's raw sensors (`SKID_R2_SENSOR_BAG_S`). What their replay on 29 December shows:
-  - BIEVR-LIO alone, given the recorded IMU and scans, jumps in the same way: ten repeats at two speeds leave 1.43 m for the one recording and 0.01 to 0.02 m for the other, as in the runs. No other node and no load of the machine is needed.
-  - The jumps go with scans in which almost no surface holds the position along the corridor (the robot looks straight at a side wall): 26 of the 27 steps above 8 cm fall there, none where such surfaces are there in plenty. The scans are not short of points (7,800 to 10,000) and have no gap in time.
-  - FAST-LIO on the same input drifts by up to 0.30 m in the same places and comes back to 0.02 m. Two recordings do not show that it is better in general.
+  Two indoor runs, one in the tunnel and one in the mine recorded the robot's raw sensors (`SKID_R2_SENSOR_BAG_S`). What their replay on 29 December shows:
+  - BIEVR-LIO alone, given the recorded IMU and scans, gives in every repeat (ten for each recording, at two speeds) what it gave in the run, to about 2 cm. No other node and no load of the machine is needed.
+  - The jumps go with scans in which no surface holds the position in one direction, along or across: the robot looks straight at a flat surface that fills the view. 27 of the 43 steps above 8 cm fall in the 73 scans with the least hold, among them the largest (0.67 m).
+    In the mine no scan is that bare, and nothing jumps. The scans are not short of points (6,300 to 10,000) and have no gap in time.
+  - FAST-LIO on the same input leaves 0.02 m or less in indoor and in the tunnel, but in the mine it drifts more than BIEVR-LIO (up to 0.37 m and 3.5 degrees during the turn; BIEVR-LIO 0.04 m). Neither is better everywhere.
 
-  Open: why one input leaves an offset and the other does not, what in BIEVR-LIO makes a jump of it, and whether the jump in the tunnel goes with the same thing.
+  Open: the large jump in the tunnel, which comes at a part of the turn where the walls do hold the position; why one input leaves an offset and a like one does not; and what in BIEVR-LIO makes a jump of it. Four recordings are the whole basis.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
