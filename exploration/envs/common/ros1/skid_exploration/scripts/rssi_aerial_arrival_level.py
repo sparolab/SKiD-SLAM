@@ -17,7 +17,8 @@ that every robot arrives at the same horizontal distances. With the free-space d
     out  = P0 - 10 log10(max(r^2 + dh_ref^2, d_min^2))   level at the reference antenna height at that distance
 
 Information used: the received level; the drone's height above the ground it has measured under itself (the
-flight backend's status; the last measured ground height while the ground below is not observed); and the radio
+flight backend's status; the last measured ground height while the ground below is not observed; with
+SKID_DRONE_NEARBY_GROUND=on the ground around it, never the roof of a car that it is above); and the radio
 set-up every robot is configured with: transmit power and frequency (P0, the level at 1 m), the mounting height
 of the anchor's antenna above its floor, the antenna heights of the robots. The anchor's position is not used
 and not read. Assumed: free space, and the ground under the drone at the height of the anchor's floor.
@@ -103,9 +104,10 @@ class ArrivalLevel:
         if not math.isfinite(z):
             return
         self.body_z, self.status_stamp = z, msg.header.stamp
-        self.ground_fresh = bool(msg.ground_known) and math.isfinite(msg.ground_height)
+        known, ground = (msg.range_known, msg.range_ground) if msg.nearby_ground else (msg.ground_known, msg.ground_height)
+        self.ground_fresh = bool(known) and math.isfinite(ground)
         if self.ground_fresh:
-            self.ground = msg.ground_height
+            self.ground = ground
 
     def on_sample(self, msg):
         try:

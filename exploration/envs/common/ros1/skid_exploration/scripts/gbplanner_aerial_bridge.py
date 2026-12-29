@@ -20,6 +20,8 @@ it does for TARE. This node stands where gbplanner_robot_bridge.py stands for a 
     has observed free inside its height band: where the backend knows the ground and the path point is outside
     SKID_DRONE_MIN_AGL..SKID_DRONE_MAX_AGL above it, the height of the goal is moved into the band; a goal in
     space the backend has not observed is replaced by a nearer one on the path (hop_m / 2, / 4),
+  - with SKID_DRONE_NEARBY_GROUND=on (a switch of the backend, which says so in its status) takes the heights a goal may
+    have from the backend's answer: over a car or a container they count from the ground it stands on (goal_heights),
   - gives the path back to the planner (PCI stop + automatic planning again) when no point of it can be flown
     for reject_restart_s, when the end of the path is reached and no new path came for end_wait_s (the end was
     moved in height, so PCI does not see it reached), when neither a new path nor any motion was seen for
@@ -102,6 +104,10 @@ def yaw_of(q):
 
 
 class AerialBridge:
+    # SKID_DRONE_NEARBY_GROUND, as the backend says it in its status: its height ranges count (goal_heights), and a height
+    # outside the range keeps no planner from starting, because the backend then climbs or descends by itself.
+    nearby_ground = False
+
     def __init__(self):
         gp = rospy.get_param
         self.robot = gp('~robot')
@@ -357,8 +363,8 @@ class AerialBridge:
             self.odom_pub.publish(msg)
 
     def on_aerial_status(self, msg):
-        self.status = msg
-        if msg.ground_known and math.isfinite(msg.ground_height):
+        self.status, self.nearby_ground = msg, msg.nearby_ground
+        if msg.ground_known and math.isfinite(msg.ground_height) and not msg.over_top:   # the roof of a car is no ground
             self.last_ground = (msg.body_position.x, msg.body_position.y, msg.ground_height)
             self.last_ground_at = msg.header.stamp
 
@@ -545,7 +551,7 @@ class AerialBridge:
         status = self.status
         if status is None or (now - status.header.stamp).to_sec() > 2.0:
             return False
-        if not status.map_ready or status.body_state != FREE:
+        if not status.map_ready or not (status.body_state == FREE or self.only_height_wrong(status)):
             return False
         if not self.airborne:
             self.airborne = True
@@ -554,6 +560,70 @@ class AerialBridge:
                        body=[round(status.body_position.x, 2), round(status.body_position.y, 2),
                              round(status.body_position.z, 2)])
         return True
+
+    def only_height_wrong(self, status):
+        """The body volume is free and only its height is outside the backend's range (SKID_DRONE_NEARBY_GROUND=on)."""
+        return self.nearby_ground and status.body_state == AGL_INVALID and status.body_volume_state == FREE
+
+    def goal_heights(self, c, k, answer, now):
+        """SKID_DRONE_NEARBY_GROUND: the heights to try for a goal at candidate c (number k of the backend's answer), the best
+        one first, each with whether the space below it must be observed free.
+
+        The backend gives the range of body heights at each place: min_agl .. max_agl above the nearby ground, and min_agl
+        above a top that stands on it. A goal keeps agl_margin_m to both ends (over a surface nobody has measured
+        unknown_ground_margin_m more to the lower one), and ground_cap counts from the nearby ground too, so that the drone comes
+        down again behind an object. Where that place is not free, the exception of ground_cap_stale lifts the cap up
+        to max_agl, no farther. An object that is seen from the side only has no measured top, so such a goal needs
+        min_agl observed free below it; if the planner's height has not, the highest one is tried."""
+        margin, heights = self.agl_margin, []
+        if answer.range_known[k]:
+            lowest, highest = answer.lowest_body_height[k], answer.highest_body_height[k]
+            low, high = lowest + margin, highest - margin
+            if not answer.surface_measured[k]:
+                low += self.unknown_ground_margin
+            if low > high:                      # a high top leaves less than the margins: the middle of what is left
+                low = high = 0.5 * (lowest + highest)
+            if lowest <= highest:               # else no height is allowed over this top
+                cap = max(low, min(high, answer.range_ground[k] + self.cap_agl - margin))
+                heights.append((min(max(c[2], low), cap), False))
+                if cap < high and self.cap_stale(c, now):
+                    heights += [(z, True) for z in (min(max(c[2], low), high), high) if z > cap + 0.02]
+        else:
+            # No ground is known within 6 m of it: the ground last measured under the body stands in, as without the switch.
+            low, high, ground = -math.inf, math.inf, self.last_ground
+            if ground is not None:
+                capped = self.ground_cap and not self.cap_stale(c, now)
+                near = math.hypot(c[0] - ground[0], c[1] - ground[1]) <= self.unknown_ground_range
+                if self.height_floor and (capped or near):
+                    low = ground[2] + self.min_agl + margin + self.unknown_ground_margin
+                if capped:
+                    high = max(low, ground[2] + self.cap_agl - margin)
+            heights.append((min(max(c[2], low), high), False))
+        if answer.height_exception:             # outside the range, and neither a climb nor a descent is free: out at this height
+            heights.append((answer.current_body_height, False))
+        return heights
+
+    def flyable_in_range(self, candidates, answer, now):
+        """flyable() with SKID_DRONE_NEARBY_GROUND=on: the first candidate, at the first of its goal_heights(), that is free."""
+        places = [(k, z, below) for k, c in enumerate(candidates) for z, below in self.goal_heights(c, k, answer, now)]
+        tried = []
+        if places:
+            try:
+                there = self.state_srv(header=rospy.Header(frame_id=self.frame, stamp=now), snapshot_id=answer.snapshot_id,
+                                       positions=[Point(candidates[k][0], candidates[k][1], z) for k, z, _ in places])
+            except (rospy.ROSException, rospy.ServiceException) as error:
+                self.event('query_state_failed', message=str(error))
+                return None, 'query_failed'
+            if not there.snapshot_valid or len(there.state) != len(places):
+                return None, 'no_snapshot'
+            for (k, z, below), state, free_below in zip(places, there.state, there.free_below):
+                if state == FREE and (free_below or not below):
+                    c = candidates[k]
+                    moved = abs(z - c[2]) > 0.02 or answer.state[k] != FREE
+                    why = 'free_over_object' if below else 'free_after_height_move' if moved else 'free'
+                    return ((c[0], c[1], z) if moved else c, k, moved), why
+                tried.append('%d:%.2f:%s' % (k, z, 'not_free_below' if state == FREE else int(state)))
+        return None, 'states=' + ','.join(str(int(s)) for s in answer.state) + ';tried=' + ','.join(tried)
 
     def flyable(self, candidates):
         """The first candidate (farthest first) whose body volume the backend has observed free inside its height
@@ -568,8 +638,10 @@ class AerialBridge:
             return None, 'query_failed'
         if not answer.snapshot_valid or len(answer.state) != len(candidates):
             return None, 'no_snapshot'
-        moved, raised, unmeasured, capped = {}, set(), set(), set()
         now = rospy.Time.now()
+        if self.nearby_ground:
+            return self.flyable_in_range(candidates, answer, now)
+        moved, raised, unmeasured, capped = {}, set(), set(), set()
         for i, c in enumerate(candidates):
             known = answer.ground_known[i] and math.isfinite(answer.ground_height[i])
             if answer.state[i] == AGL_INVALID and known:

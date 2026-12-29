@@ -209,13 +209,14 @@ body goal on `/<robot>/way_point`, its own route through the space it has observ
   straight stretch ahead and the next one is handed over in flight ("Flight mode" below);
 - the goal is checked first: `aerial_navigation/query_state` says whether the backend has observed the body volume
   at the goal free and inside the height band. Outside the band over measured ground the goal's height is moved
-  into it; in unobserved space a nearer path point is taken (`hop_m` / 2, / 4); if no point can be flown for
+  into it (with `SKID_DRONE_NEARBY_GROUND=on` the answer itself gives the heights allowed at each place, also over a car or a
+  container: `goal_heights`); in unobserved space a nearer path point is taken (`hop_m` / 2, / 4); if no point can be flown for
   `reject_restart_s` the path is given back to the planner (PCI stop + automatic planning);
 - the same restart at the end of a path whose end was moved in height (`end_wait_s`), after `stall_s` without motion
   and `planner_retry_s` after a failed planning call;
 - start: the simulated drone is spawned hovering (`SKID_DRONE_ALT`) and holds; there is no take-off from the ground.
   Planning is requested when the fleet controller has released the robot, the backend reports its map ready and
-  the body in observed free space, and `start_delay_s` has passed. PCI's own take-off motion (`init_motion_enable`)
+  the body in observed free space (with `SKID_DRONE_NEARBY_GROUND=on` also while only its height is wrong), and `start_delay_s` has passed. PCI's own take-off motion (`init_motion_enable`)
   is off;
 - the waypoint goes out where TARE's aerial waypoint does (`/<robot>/way_point_raw`, frame `<robot>/map`, body
   centre), so the mux, the stop arbitration and the guard in front of `/<robot>/way_point` stay in the chain.
