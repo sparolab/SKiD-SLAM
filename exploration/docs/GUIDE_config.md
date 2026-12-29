@@ -107,7 +107,7 @@ a robot that it is not for. **Bold**: newly on there. In mine, tunnel and indoor
 | Function | campus | mine, tunnel, indoor | town, city | In recordings before (mostly older versions) |
 |---|---|---|---|---|
 | `SKID_ART_LIVE_OBSTACLES`: the robot that walks with ART goes round what its live scan shows | **ANYmal** | ANYmal | **Go2** | on in 48 runs of mine, tunnel and indoor; it marked something in 12 of them, 264 times, and stopped the ANYmal 8 times |
-| `SKID_ART_LOOK_FIRST`: it looks along a path before it walks on it | **ANYmal** | ANYmal | nothing: the Go2's LiDAR sees all round | one run of 1007 s in the mine: 55 looks, 108 s together, the longest 9.6 s, no path given up; one of 100 s there: 3 looks |
+| `SKID_ART_LOOK_FIRST`: it looks along a path before it walks on it | **ANYmal** | ANYmal | nothing: the Go2's LiDAR sees all round | one run of 1007 s in the mine: 55 looks, 108 s together, the longest 9.6 s, no path given up; one of 100 s there: 4 looks |
 | `SKID_ANYMAL_START_LOOK_AROUND`: it turns once before the planners start | **ANYmal** | ANYmal | nothing, as above | 33 turns of 17 to 19 s, one of them on the campus |
 | `SKID_GB_EDGE_ENDS_ON_MAP`: both ends of an edge are judged on the map | **Scout, ANYmal** | Scout, ANYmal | **Husky, Go2** | on in 5 runs; the logs do not tell where it decided. Replayed in the mine: of 552 edges beside a robot's own track 315 instead of 5 are admitted |
 | `SKID_LOCAL_NAV_FOLLOW_PATH`: robot1 goes along the global path itself | **Scout** | Scout | **Husky** | on in 3 runs, acted once (mine) |
