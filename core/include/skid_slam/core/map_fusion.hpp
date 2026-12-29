@@ -126,7 +126,7 @@ struct MapFusionConfig
     int min_kiss_inliers = 0;         // reject the loop when KISS-Matcher keeps fewer final inliers
 
     // pcm
-    bool use_pcm = true;
+    bool use_pcm = true;  // false: every verified loop is used; nothing protects the back end from wrong ones
     int pcm_start_threshold = 2;
     float pcm_threshold = 5.0;
     // > 0: two loops are consistent only if, besides pcm_threshold, the rotation of their residual is below this

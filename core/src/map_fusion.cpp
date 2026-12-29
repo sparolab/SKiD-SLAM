@@ -121,6 +121,7 @@ struct MapFusion::Impl
 
     std::pair<int, int> _initial_loop{-1, 0};
     int _id_bin_last = 0;
+    std::set<std::pair<int, int>> _constraints_sent;   // keyframe pairs
 
     LoopConstraint _loop_info;
 
@@ -366,7 +367,8 @@ struct MapFusion::Impl
             auto& pq = _pose_queue[other];
             bool touched = false;
             for (size_t k = 0; k < loops.size() && k < pq.size(); ++k) {
-                const auto& [id_from, id_target, rel] = loops[k];
+                const auto [id_from, id_target] = ownAndOther(loops[k]);
+                const gtsam::Pose3& rel = std::get<2>(loops[k]);
                 if (!moved.count(id_from) && !moved.count(id_target))
                     continue;
                 const gtsam::Pose3 pose_from = toPose3(_bin_with_id.at(id_from).pose);
@@ -746,6 +748,14 @@ struct MapFusion::Impl
         return true;
     }
 
+    // A loop of _loop_queue holds the other robot's keyframe in the frame of this robot's keyframe. addInterRobotLoop
+    // stores this robot's keyframe as id_0, getInitialGuess as id_1. Returns {this robot's keyframe, the other's}.
+    std::pair<int, int> ownAndOther(const std::tuple<int, int, gtsam::Pose3>& loop) const
+    {
+        const auto& [id_0, id_1, pose] = loop;
+        return _bin_with_id.at(id_0).robotname == _robot_id ? std::make_pair(id_0, id_1) : std::make_pair(id_1, id_0);
+    }
+
     Eigen::MatrixXi computePCMMatrix(const std::vector<std::tuple<int, int, gtsam::Pose3>>& loop_queue_this)
     {
         Eigen::MatrixXi PCMMat;
@@ -754,12 +764,14 @@ struct MapFusion::Impl
         gtsam::Pose3 z_aj_bk, z_ai_bl;
 
         for (unsigned int i = 0; i < loop_queue_this.size(); i++) {
-            std::tie(id_0, id_1, z_aj_bk) = loop_queue_this[i];
+            std::tie(id_0, id_1) = ownAndOther(loop_queue_this[i]);
+            z_aj_bk = std::get<2>(loop_queue_this[i]);
             gtsam::Pose3 t_aj = toPose3(_bin_with_id.at(id_0).pose);
             gtsam::Pose3 t_bk = toPose3(_bin_with_id.at(id_1).pose);
 
             for (unsigned int j = i + 1; j < loop_queue_this.size(); j++) {
-                std::tie(id_0, id_1, z_ai_bl) = loop_queue_this[j];
+                std::tie(id_0, id_1) = ownAndOther(loop_queue_this[j]);
+                z_ai_bl = std::get<2>(loop_queue_this[j]);
                 gtsam::Pose3 t_ai = toPose3(_bin_with_id.at(id_0).pose);
                 gtsam::Pose3 t_bl = toPose3(_bin_with_id.at(id_1).pose);
                 double rotation = 0;
@@ -1103,25 +1115,31 @@ struct MapFusion::Impl
         sendGlobalLoopMessage();
     }
 
-    // Converts pairs of inter-robot loops into intra-robot loop constraints for the SLAM back-end.
+    // Converts pairs of inter-robot loops into intra-robot loop constraints for the SLAM back-end, which adds them as plain
+    // factors: only loops that PCM holds now are used. A constraint stays in the back end when PCM drops its loop later.
+    // With PCM off every verified loop counts as held, and nothing protects the back end.
     void sendGlobalLoopMessage()
     {
-        const auto& loop_list = _loop_queue[_robot_this_th];
-        int len_loop_list = loop_list.size() - 1;
-        int id_bin_this = std::get<1>(loop_list[len_loop_list]);
-
-        if (_initial_loop.first == -1) {
-            _initial_loop.first = _robot_this_th;
-            _initial_loop.second = len_loop_list;
-            _id_bin_last = id_bin_this;
+        const auto accepted = [this](int robot, int loop) {
+            const auto it = _loop_accept_queue.find(robot);
+            return it != _loop_accept_queue.end() && std::binary_search(it->second.begin(), it->second.end(), loop);
+        };
+        // The newest held loop (ascending indices) against a reference among the held ones.
+        const auto it = _loop_accept_queue.find(_robot_this_th);
+        if (it == _loop_accept_queue.end() || it->second.size() < 2)
             return;
+        const int loop_this = it->second.back();
+        if (_initial_loop.first == -1 || !accepted(_initial_loop.first, _initial_loop.second)) {
+            _initial_loop = {_robot_this_th, it->second.front()};
+            _id_bin_last = ownAndOther(_loop_queue[_robot_this_th][_initial_loop.second]).first;
         }
 
+        const int id_bin_this = ownAndOther(_loop_queue[_robot_this_th][loop_this]).first;
         if (!isFarEnough(id_bin_this, _id_bin_last))
             return;
 
-        sendLoopThis(_robot_this_th, _initial_loop.first, len_loop_list, _initial_loop.second);
-        sendLoopThat(_robot_this_th, _initial_loop.first, len_loop_list, _initial_loop.second);
+        sendLoopThis(_robot_this_th, _initial_loop.first, loop_this, _initial_loop.second);
+        sendLoopThat(_robot_this_th, _initial_loop.first, loop_this, _initial_loop.second);
 
         _id_bin_last = id_bin_this;
     }
@@ -1135,8 +1153,8 @@ struct MapFusion::Impl
     {
         const auto& loop_this = _loop_queue[robot_id_this][id_loop_this];
         const auto& loop_that = _loop_queue[robot_id_that][id_loop_that];
-        int id_bin_this = std::get<1>(loop_this);
-        int id_bin_last = std::get<1>(loop_that);
+        int id_bin_this = ownAndOther(loop_this).first;
+        int id_bin_last = ownAndOther(loop_that).first;
 
         const auto& pose_this = _pose_queue[robot_id_this][id_loop_this];
         const auto& pose_that = _pose_queue[robot_id_that][id_loop_that];
@@ -1154,6 +1172,8 @@ struct MapFusion::Impl
         }
 
         float intensity = (std::get<2>(pose_this) + std::get<2>(pose_that)) / 2.0;
+        if (!isNewConstraint(id_bin_last, id_bin_this))
+            return;
         updateLoopInfo(id_bin_last, id_bin_this, pose_to_that, pose_to_this, intensity);
         if (callbacks.local_loop) callbacks.local_loop(_loop_info);
     }
@@ -1164,8 +1184,8 @@ struct MapFusion::Impl
             return;
         const auto& loop_this = _loop_queue[robot_id_this][id_loop_this];
         const auto& loop_that = _loop_queue[robot_id_this][id_loop_that];
-        int id_bin_this = std::get<0>(loop_this);
-        int id_bin_last = std::get<0>(loop_that);
+        int id_bin_this = ownAndOther(loop_this).second;
+        int id_bin_last = ownAndOther(loop_that).second;
 
         const auto& pose_this = _pose_queue[robot_id_this][id_loop_this];
         const auto& pose_that = _pose_queue[robot_id_this][id_loop_that];
@@ -1173,8 +1193,16 @@ struct MapFusion::Impl
         gtsam::Pose3 pose_to_that = std::get<0>(pose_that) * std::get<2>(loop_that);
 
         float intensity = (std::get<2>(pose_this) + std::get<2>(pose_that)) / 2.0;
+        if (!isNewConstraint(id_bin_last, id_bin_this))
+            return;
         updateLoopInfo(id_bin_last, id_bin_this, pose_to_that, pose_to_this, intensity);
         if (callbacks.global_loop) callbacks.global_loop(_loop_info);
+    }
+
+    // Two different keyframes that no earlier constraint has tied together (several loops can share a keyframe).
+    bool isNewConstraint(int id_0, int id_1)
+    {
+        return id_0 != id_1 && _constraints_sent.insert(std::minmax(id_0, id_1)).second;
     }
 
     void updateLoopInfo(int id_bin_last, int id_bin_this, const gtsam::Pose3& pose_to_last,

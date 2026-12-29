@@ -1,8 +1,13 @@
-// The default configuration (SOLiD + KISS-Matcher/small_gicp + asymmetric matching) must give exactly what
-// SKiD-SLAM main (245831a) gave: the transcript of every callback on the synthetic pair is compared with the one
-// recorded from that version (data/default_pair_golden.txt).
+// The default configuration (SOLiD + KISS-Matcher/small_gicp + asymmetric matching) must keep its behaviour: the
+// transcript of every callback on the synthetic pair is compared with a recorded one (data/default_pair_golden.txt).
 //
-// Re-record (only from SKiD-SLAM main's map_fusion.cpp): SKID_RECORD_GOLDEN=1 ./skid_core_tests
+// First recorded from SKiD-SLAM main (245831a). Recorded again on 2026-12-29 with PCM's direction corrected and the back
+// end's constraints made from held loops only (see test_pcm_direction.cpp): the version before compared a loop with the
+// inverse of another one, so PCM held 25 of this pair's 50 loops, all of them right; now it holds 50 of 50, and more
+// transforms and loop constraints follow from that.
+// Recorded in the ROS Noetic image; other PCL and Eigen versions differ in the last digits.
+//
+// Re-record (only for an intended change of behaviour): SKID_RECORD_GOLDEN=1 ./skid_core_tests
 #include <gtest/gtest.h>
 
 #include <cstdlib>

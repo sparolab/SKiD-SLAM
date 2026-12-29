@@ -163,11 +163,11 @@ So the next runs worth making: mine and campus for 1000 s; town and city again w
 - `SKID_ART_LOOK_FIRST`, `SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`, `SKID_SCOUT_MATE_AHEAD_S`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`. Unit tests, recorded scans, closed loops with made scans, and one start of 100 s in the mine, in which all of them had reached their nodes; what is known to
   remain is in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md). The Scout's body check (`body_check.h` in `patches/aede.patch`) has no unit test in the repository.
 
-### Map fusion, mapping mode only: two faults with repairs that are not in the repository
-Both are in `../core/src/map_fusion.cpp`. As read in the code, exploration is not affected: it stores its registrations the right way round, and its merge node does not pass these constraints on.
-- **Direction.** A match that the fusion finds by its own search is stored as (teammate, own), while the consistency check (PCM) reads it as (own, teammate). With sensors mounted alike the error stays hidden.
-- **Constraints from refused matches.** A pair of matches goes into the robot's own path graph without asking whether PCM accepted them, so one wrong match can bend the path.
-- The team has patches for both, with 8 unit tests. Not shown: any run with them, and their tests on the present version.
+### Map fusion, mapping mode only: two faults, repaired on 29 December 2026
+Both were in `../core/src/map_fusion.cpp`, in every version before. Exploration was not affected: it stores its registrations the right way round, and its merge node does not pass these constraints on.
+- **Direction.** A match that the fusion finds by its own search is stored as (teammate, own), while the consistency check (PCM) read it as (own, teammate) and threw out right matches. `ownAndOther()` now gives this robot's keyframe first for both kinds.
+- **Constraints from refused matches.** A pair of matches went into the robot's own path graph without asking whether PCM accepted them. Now only matches that PCM holds at that moment are used, and no pair of keyframes is sent twice. A constraint stays in the path graph when PCM drops its match later.
+- Tests: `../core/test/test_pcm_direction.cpp` (8), and the recorded reference `../core/test/data/default_pair_golden.txt`, which changed with the repair.
 
 ## 5. How a run was judged
 

@@ -11,163 +11,218 @@ log [jackal1] PCM: 3 / 3 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 3 loops: x 2.99 y -2.00 z -0.00 yaw 22.92 deg
 robot_transform jackal0 2.98546 -2.00165 -0.00025 0.00003 -0.00002 0.40004 0
 log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4675)
-log [jackal1] PCM: 3 / 4 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000064, overlap 0.98, kiss 1, inliers 4638)
-log [jackal1] PCM: 4 / 5 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 4 loops: x 2.99 y -2.00 z -0.00 yaw 22.93 deg
-map_transform 2.98629 -2.00207 -0.00025 0.00002 -0.00002 0.40013 1
-robot_transform jackal0 2.98629 -2.00207 -0.00025 0.00002 -0.00002 0.40013 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4414)
-log [jackal1] PCM: 5 / 6 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 5 loops: x 3.00 y -2.00 z -0.00 yaw 22.94 deg
-robot_transform jackal0 2.99635 -2.00308 -0.00017 0.00002 -0.00001 0.40033 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000039, overlap 0.98, kiss 1, inliers 4417)
-log [jackal1] PCM: 6 / 7 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 6 loops: x 3.00 y -2.00 z -0.00 yaw 22.94 deg
-map_transform 2.99644 -2.00310 -0.00016 0.00002 -0.00001 0.40034 1
-robot_transform jackal0 2.99644 -2.00310 -0.00016 0.00002 -0.00001 0.40034 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4560)
-log [jackal1] PCM: 7 / 8 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 7 loops: x 3.00 y -2.00 z -0.00 yaw 22.94 deg
-robot_transform jackal0 2.99924 -2.00352 -0.00011 0.00003 0.00000 0.40037 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000029, overlap 0.98, kiss 1, inliers 4408)
-log [jackal1] PCM: 8 / 9 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 8 loops: x 3.00 y -2.00 z -0.00 yaw 22.94 deg
-map_transform 2.99926 -2.00352 -0.00011 0.00003 0.00000 0.40037 1
-robot_transform jackal0 2.99926 -2.00352 -0.00011 0.00003 0.00000 0.40037 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4442)
-log [jackal1] PCM: 8 / 10 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000154, overlap 0.97, kiss 1, inliers 4251)
-log [jackal1] PCM: 9 / 11 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 9 loops: x 3.00 y -2.00 z -0.00 yaw 22.94 deg
-robot_transform jackal0 2.99926 -2.00351 -0.00011 0.00003 0.00000 0.40037 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000012, overlap 0.99, kiss 1, inliers 4330)
-log [jackal1] PCM: 10 / 12 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 10 loops: x 3.00 y -2.00 z -0.00 yaw 22.94 deg
-map_transform 2.99916 -2.00332 -0.00011 0.00003 0.00000 0.40034 1
-robot_transform jackal0 2.99916 -2.00332 -0.00011 0.00003 0.00000 0.40034 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000116, overlap 0.97, kiss 1, inliers 4152)
-log [jackal1] PCM: 11 / 13 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 11 loops: x 3.00 y -2.00 z -0.00 yaw 22.94 deg
-robot_transform jackal0 2.99916 -2.00330 -0.00011 0.00003 0.00000 0.40034 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4403)
-log [jackal1] PCM: 12 / 14 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 12 loops: x 3.00 y -2.00 z -0.00 yaw 22.93 deg
-map_transform 2.99860 -2.00205 -0.00013 0.00002 -0.00000 0.40018 1
-robot_transform jackal0 2.99860 -2.00205 -0.00013 0.00002 -0.00000 0.40018 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000071, overlap 0.97, kiss 1, inliers 4396)
-log [jackal1] PCM: 13 / 15 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 13 loops: x 3.00 y -2.00 z -0.00 yaw 22.93 deg
-robot_transform jackal0 2.99860 -2.00205 -0.00013 0.00002 -0.00000 0.40018 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000009, overlap 1.00, kiss 1, inliers 4537)
-log [jackal1] PCM: 14 / 16 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 14 loops: x 3.00 y -2.00 z -0.00 yaw 22.93 deg
-map_transform 2.99859 -2.00203 -0.00013 0.00003 -0.00000 0.40017 1
-robot_transform jackal0 2.99859 -2.00203 -0.00013 0.00003 -0.00000 0.40017 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000536, overlap 0.95, kiss 1, inliers 4190)
-log [jackal1] PCM: 14 / 17 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4498)
-log [jackal1] PCM: 15 / 18 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 15 loops: x 3.00 y -2.00 z -0.00 yaw 22.93 deg
-robot_transform jackal0 2.99851 -2.00168 -0.00013 0.00004 -0.00000 0.40013 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000044, overlap 0.98, kiss 1, inliers 4349)
-log [jackal1] PCM: 16 / 19 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 16 loops: x 3.00 y -2.00 z -0.00 yaw 22.93 deg
-map_transform 2.99851 -2.00168 -0.00013 0.00004 -0.00000 0.40013 1
-robot_transform jackal0 2.99851 -2.00168 -0.00013 0.00004 -0.00000 0.40013 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000002, overlap 1.00, kiss 1, inliers 4530)
-log [jackal1] PCM: 17 / 20 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 17 loops: x 3.00 y -2.00 z -0.00 yaw 22.93 deg
-robot_transform jackal0 2.99855 -2.00167 -0.00013 0.00004 -0.00000 0.40013 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.015853, overlap 0.89, kiss 1, inliers 3829)
-log [jackal1] PCM: 17 / 21 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4500)
-log [jackal1] PCM: 18 / 22 loops with jackal0 are consistent
+log [jackal1] PCM: 4 / 4 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 4 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99852 -2.00033 -0.00002 0.00000 -0.00000 0.40000 1
+robot_transform jackal0 2.99852 -2.00033 -0.00002 0.00000 -0.00000 0.40000 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000064, overlap 0.98, kiss 1, inliers 4886)
+log [jackal1] PCM: 5 / 5 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 5 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99852 -2.00033 -0.00002 0.00000 -0.00000 0.40000 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4939)
+log [jackal1] PCM: 6 / 6 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 6 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99855 -2.00033 -0.00005 0.00000 -0.00001 0.40000 1
+robot_transform jackal0 2.99855 -2.00033 -0.00005 0.00000 -0.00001 0.40000 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000039, overlap 0.98, kiss 1, inliers 4926)
+log [jackal1] PCM: 7 / 7 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 7 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99855 -2.00033 -0.00005 0.00000 -0.00001 0.40000 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4947)
+log [jackal1] PCM: 8 / 8 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 8 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99873 -2.00047 -0.00005 -0.00000 -0.00001 0.40003 1
+robot_transform jackal0 2.99873 -2.00047 -0.00005 -0.00000 -0.00001 0.40003 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000030, overlap 0.98, kiss 1, inliers 4735)
+log [jackal1] PCM: 9 / 9 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 9 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99874 -2.00048 -0.00005 -0.00000 -0.00001 0.40003 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4786)
+log [jackal1] PCM: 10 / 10 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 10 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99906 -2.00067 -0.00001 0.00001 0.00000 0.40006 1
+robot_transform jackal0 2.99906 -2.00067 -0.00001 0.00001 0.00000 0.40006 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000153, overlap 0.97, kiss 1, inliers 4605)
+log [jackal1] PCM: 11 / 11 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 11 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99906 -2.00067 -0.00001 0.00001 0.00000 0.40006 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000012, overlap 0.99, kiss 1, inliers 4626)
+log [jackal1] PCM: 12 / 12 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 12 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99905 -2.00067 -0.00001 0.00001 0.00000 0.40006 1
+robot_transform jackal0 2.99905 -2.00067 -0.00001 0.00001 0.00000 0.40006 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000114, overlap 0.97, kiss 1, inliers 4550)
+log [jackal1] PCM: 13 / 13 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 13 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99905 -2.00067 -0.00001 0.00001 0.00000 0.40006 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4656)
+log [jackal1] PCM: 14 / 14 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 14 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99897 -2.00059 -0.00001 0.00001 0.00000 0.40005 1
+robot_transform jackal0 2.99897 -2.00059 -0.00001 0.00001 0.00000 0.40005 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000059, overlap 0.97, kiss 1, inliers 4500)
+log [jackal1] PCM: 15 / 15 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 15 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99897 -2.00059 -0.00001 0.00001 0.00000 0.40005 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000005, overlap 1.00, kiss 1, inliers 4639)
+log [jackal1] PCM: 16 / 16 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 16 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99897 -2.00059 -0.00001 0.00001 0.00000 0.40005 1
+robot_transform jackal0 2.99897 -2.00059 -0.00001 0.00001 0.00000 0.40005 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000549, overlap 0.95, kiss 1, inliers 4288)
+log [jackal1] PCM: 17 / 17 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 17 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99897 -2.00059 -0.00001 0.00001 0.00000 0.40005 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4588)
+log [jackal1] PCM: 18 / 18 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 18 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-map_transform 2.99834 -2.00122 -0.00014 0.00004 -0.00000 0.40008 1
-robot_transform jackal0 2.99834 -2.00122 -0.00014 0.00004 -0.00000 0.40008 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.025494, overlap 0.87, kiss 1, inliers 3790)
-log [jackal1] PCM: 18 / 23 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4505)
-log [jackal1] PCM: 18 / 24 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000028, overlap 0.98, kiss 1, inliers 4256)
-log [jackal1] PCM: 18 / 25 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4482)
-log [jackal1] PCM: 18 / 26 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000030, overlap 0.98, kiss 1, inliers 4236)
-log [jackal1] PCM: 18 / 27 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4517)
-log [jackal1] PCM: 18 / 28 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000027, overlap 0.98, kiss 1, inliers 4213)
-log [jackal1] PCM: 18 / 29 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 18 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-robot_transform jackal0 2.99842 -2.00111 -0.00020 0.00003 -0.00001 0.40007 0
-local_loop jackal1 5 19 20.35065 -7.90728 -0.00002 -0.00001 0.00001 -0.01614 0 1.47377e-05
-global_loop jackal0 5 18 18.34597 -8.74612 -0.00000 0.00001 -0.00001 -0.26144 0 1.47377e-05
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4506)
-log [jackal1] PCM: 19 / 30 loops with jackal0 are consistent
+map_transform 2.99888 -2.00049 -0.00002 0.00002 0.00000 0.40004 1
+robot_transform jackal0 2.99888 -2.00049 -0.00002 0.00002 0.00000 0.40004 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000041, overlap 0.98, kiss 1, inliers 4451)
+log [jackal1] PCM: 19 / 19 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 19 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-map_transform 2.99845 -2.00106 -0.00015 0.00002 -0.00000 0.40006 1
-robot_transform jackal0 2.99845 -2.00106 -0.00015 0.00002 -0.00000 0.40006 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000027, overlap 0.98, kiss 1, inliers 4358)
-log [jackal1] PCM: 20 / 31 loops with jackal0 are consistent
+robot_transform jackal0 2.99888 -2.00049 -0.00002 0.00002 0.00000 0.40004 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000002, overlap 1.00, kiss 1, inliers 4724)
+log [jackal1] PCM: 20 / 20 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 20 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-robot_transform jackal0 2.99845 -2.00106 -0.00015 0.00002 -0.00000 0.40006 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4420)
-log [jackal1] PCM: 20 / 32 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 20 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-map_transform 2.99848 -2.00098 -0.00009 0.00002 0.00000 0.40005 1
-robot_transform jackal0 2.99848 -2.00098 -0.00009 0.00002 0.00000 0.40005 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000025, overlap 0.98, kiss 1, inliers 4208)
-log [jackal1] PCM: 20 / 33 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4402)
-log [jackal1] PCM: 21 / 34 loops with jackal0 are consistent
+map_transform 2.99887 -2.00049 -0.00002 0.00002 0.00000 0.40004 1
+robot_transform jackal0 2.99887 -2.00049 -0.00002 0.00002 0.00000 0.40004 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.016095, overlap 0.89, kiss 1, inliers 3923)
+log [jackal1] PCM: 21 / 21 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 21 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-robot_transform jackal0 2.99852 -2.00089 -0.00013 0.00002 -0.00000 0.40005 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.038291, overlap 0.77, kiss 1, inliers 3235)
-log [jackal1] PCM: 21 / 35 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4376)
-log [jackal1] PCM: 21 / 36 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.029464, overlap 0.85, kiss 1, inliers 3613)
-log [jackal1] PCM: 21 / 37 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4502)
-log [jackal1] PCM: 21 / 38 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.030143, overlap 0.84, kiss 1, inliers 3464)
-log [jackal1] PCM: 21 / 39 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4328)
-log [jackal1] PCM: 21 / 40 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 21 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-map_transform 2.99859 -2.00065 -0.00012 0.00002 -0.00000 0.40003 1
-robot_transform jackal0 2.99859 -2.00065 -0.00012 0.00002 -0.00000 0.40003 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000011, overlap 0.99, kiss 1, inliers 3899)
-log [jackal1] PCM: 21 / 41 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4142)
-log [jackal1] PCM: 21 / 42 loops with jackal0 are consistent
-log [jackal1] frame transform to jackal0 from 21 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-robot_transform jackal0 2.99904 -2.00035 -0.00009 0.00002 0.00000 0.40002 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000006, overlap 1.00, kiss 1, inliers 3714)
-log [jackal1] PCM: 21 / 43 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000002, overlap 1.00, kiss 1, inliers 3991)
-log [jackal1] PCM: 22 / 44 loops with jackal0 are consistent
+robot_transform jackal0 2.99887 -2.00049 -0.00002 0.00002 0.00000 0.40004 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4543)
+log [jackal1] PCM: 22 / 22 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 22 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-map_transform 2.99906 -2.00035 -0.00009 0.00002 0.00000 0.40002 1
-robot_transform jackal0 2.99906 -2.00035 -0.00009 0.00002 0.00000 0.40002 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000002, overlap 1.00, kiss 1, inliers 3573)
-log [jackal1] PCM: 22 / 45 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 3855)
-log [jackal1] PCM: 23 / 46 loops with jackal0 are consistent
+map_transform 2.99874 -2.00036 -0.00003 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99874 -2.00036 -0.00003 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.025499, overlap 0.87, kiss 1, inliers 3841)
+log [jackal1] PCM: 23 / 23 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 23 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-robot_transform jackal0 2.99910 -2.00035 -0.00011 0.00002 -0.00000 0.40002 0
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 3604)
-log [jackal1] PCM: 23 / 47 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 3886)
-log [jackal1] PCM: 24 / 48 loops with jackal0 are consistent
+robot_transform jackal0 2.99874 -2.00036 -0.00003 0.00002 0.00000 0.40002 0
+local_loop jackal1 5 16 16.00514 -7.03056 -0.00040 -0.00001 0.00001 -0.36728 0 0.0127695
+global_loop jackal0 4 10 8.49663 -3.05192 0.00034 0.00001 -0.00001 -0.64485 0 0.0127695
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4584)
+log [jackal1] PCM: 24 / 24 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 24 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-map_transform 2.99913 -2.00035 -0.00013 0.00003 -0.00000 0.40002 1
-robot_transform jackal0 2.99913 -2.00035 -0.00013 0.00003 -0.00000 0.40002 1
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 3631)
-log [jackal1] PCM: 24 / 49 loops with jackal0 are consistent
-log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 3561)
-log [jackal1] PCM: 25 / 50 loops with jackal0 are consistent
+map_transform 2.99873 -2.00036 -0.00002 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99873 -2.00036 -0.00002 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000028, overlap 0.98, kiss 1, inliers 4406)
+log [jackal1] PCM: 25 / 25 loops with jackal0 are consistent
 log [jackal1] frame transform to jackal0 from 25 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
-robot_transform jackal0 2.99915 -2.00035 -0.00014 0.00003 -0.00000 0.40002 0
+robot_transform jackal0 2.99873 -2.00036 -0.00002 0.00002 0.00000 0.40002 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4558)
+log [jackal1] PCM: 26 / 26 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 26 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99877 -2.00039 -0.00002 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99877 -2.00039 -0.00002 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000030, overlap 0.98, kiss 1, inliers 4377)
+log [jackal1] PCM: 27 / 27 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 27 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99877 -2.00039 -0.00002 0.00002 0.00000 0.40002 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4583)
+log [jackal1] PCM: 28 / 28 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 28 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99879 -2.00042 -0.00002 0.00002 0.00000 0.40003 1
+robot_transform jackal0 2.99879 -2.00042 -0.00002 0.00002 0.00000 0.40003 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000027, overlap 0.98, kiss 1, inliers 4298)
+log [jackal1] PCM: 29 / 29 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 29 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99879 -2.00042 -0.00002 0.00002 0.00000 0.40003 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4513)
+log [jackal1] PCM: 30 / 30 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 30 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99879 -2.00042 -0.00001 0.00002 0.00000 0.40003 1
+robot_transform jackal0 2.99879 -2.00042 -0.00001 0.00002 0.00000 0.40003 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000027, overlap 0.98, kiss 1, inliers 4336)
+log [jackal1] PCM: 31 / 31 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 31 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99879 -2.00042 -0.00000 0.00002 0.00000 0.40003 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4419)
+log [jackal1] PCM: 32 / 32 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 32 loops: x 3.00 y -2.00 z 0.00 yaw 22.92 deg
+map_transform 2.99878 -2.00042 0.00001 0.00002 0.00001 0.40003 1
+robot_transform jackal0 2.99878 -2.00042 0.00001 0.00002 0.00001 0.40003 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000025, overlap 0.98, kiss 1, inliers 4154)
+log [jackal1] PCM: 33 / 33 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 33 loops: x 3.00 y -2.00 z 0.00 yaw 22.92 deg
+robot_transform jackal0 2.99879 -2.00042 0.00001 0.00002 0.00001 0.40003 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4386)
+log [jackal1] PCM: 34 / 34 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 34 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99878 -2.00040 -0.00002 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99878 -2.00040 -0.00002 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.038282, overlap 0.77, kiss 1, inliers 3203)
+log [jackal1] PCM: 35 / 35 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 35 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99878 -2.00040 -0.00002 0.00002 0.00000 0.40002 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4367)
+log [jackal1] PCM: 36 / 36 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 36 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99882 -2.00041 -0.00003 0.00002 0.00000 0.40003 1
+robot_transform jackal0 2.99882 -2.00041 -0.00003 0.00002 0.00000 0.40003 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.029440, overlap 0.85, kiss 1, inliers 3592)
+log [jackal1] PCM: 37 / 37 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 37 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99882 -2.00041 -0.00003 0.00002 0.00000 0.40003 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4469)
+log [jackal1] PCM: 38 / 38 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 38 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99885 -2.00043 -0.00002 0.00002 0.00000 0.40003 1
+robot_transform jackal0 2.99885 -2.00043 -0.00002 0.00002 0.00000 0.40003 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.030118, overlap 0.84, kiss 1, inliers 3440)
+log [jackal1] PCM: 39 / 39 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 39 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99885 -2.00043 -0.00002 0.00002 0.00000 0.40003 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 4269)
+log [jackal1] PCM: 40 / 40 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 40 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99886 -2.00040 -0.00004 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99886 -2.00040 -0.00004 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000011, overlap 0.99, kiss 1, inliers 3885)
+log [jackal1] PCM: 41 / 41 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 41 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99886 -2.00040 -0.00004 0.00002 0.00000 0.40002 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 4144)
+log [jackal1] PCM: 42 / 42 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 42 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99890 -2.00040 -0.00005 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99890 -2.00040 -0.00005 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000006, overlap 1.00, kiss 1, inliers 3720)
+log [jackal1] PCM: 43 / 43 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 43 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99890 -2.00040 -0.00005 0.00002 0.00000 0.40002 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000002, overlap 1.00, kiss 1, inliers 4006)
+log [jackal1] PCM: 44 / 44 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 44 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99892 -2.00040 -0.00005 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99892 -2.00040 -0.00005 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000002, overlap 1.00, kiss 1, inliers 3580)
+log [jackal1] PCM: 45 / 45 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 45 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99892 -2.00039 -0.00005 0.00002 0.00000 0.40002 0
+local_loop jackal1 5 27 32.63604 -4.46998 -0.00064 0.00000 0.00001 0.29637 0 2.07129e-05
+global_loop jackal0 4 26 31.36617 -10.42139 0.00062 -0.00000 -0.00001 0.19039 0 2.07129e-05
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 3889)
+log [jackal1] PCM: 46 / 46 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 46 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99897 -2.00039 -0.00005 0.00002 0.00000 0.40002 1
+robot_transform jackal0 2.99897 -2.00039 -0.00005 0.00002 0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 3604)
+log [jackal1] PCM: 47 / 47 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 47 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99897 -2.00039 -0.00005 0.00002 0.00000 0.40002 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 3915)
+log [jackal1] PCM: 48 / 48 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 48 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99902 -2.00038 -0.00006 0.00002 -0.00000 0.40002 1
+robot_transform jackal0 2.99902 -2.00038 -0.00006 0.00002 -0.00000 0.40002 1
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000001, overlap 1.00, kiss 1, inliers 3640)
+log [jackal1] PCM: 49 / 49 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 49 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+robot_transform jackal0 2.99903 -2.00037 -0.00006 0.00002 -0.00000 0.40002 0
+log [jackal1] loop jackal1 <-> jackal0 verified (fitness 0.000000, overlap 1.00, kiss 1, inliers 3568)
+log [jackal1] PCM: 50 / 50 loops with jackal0 are consistent
+log [jackal1] frame transform to jackal0 from 50 loops: x 3.00 y -2.00 z -0.00 yaw 22.92 deg
+map_transform 2.99906 -2.00036 -0.00007 0.00002 -0.00000 0.40002 1
+robot_transform jackal0 2.99906 -2.00036 -0.00007 0.00002 -0.00000 0.40002 1
