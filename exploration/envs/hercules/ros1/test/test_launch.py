@@ -28,7 +28,8 @@ def run(tmp_path_factory):
     ('/robot2/world_offset_adapter/sensor_offset_z', 0.15), ('/robot3/world_offset_adapter/sensor_offset_z', 0.15),
     ('/robot3/fastlio_cloud_filter/input_topic', '/robot3/odometry_lidar/points'), ('/robot3/fastlio_cloud_filter/mount_roll_rad', 0.0),
     ('/robot3/fastlio_cloud_filter/stationary_check', 'variation'), ('/robot3/aerial_navigation/sensor_to_body_z', -0.15),
-    ('/robot3/aerial_navigation/use_upper_lidar', False), ('/robot3/aerial_navigation/min_agl', 0.8),
+    ('/robot3/aerial_navigation/use_upper_lidar', False), ('/robot3/aerial_navigation/min_agl', 1.7),
+    ('/robot3/gbplanner_aerial_bridge/min_agl', 1.7), ('/robot3/gbplanner_aerial_bridge/unknown_ground_range_m', 10.0), ('/robot3/drone_command/climb_m', 2.1),
     ('/robot2/art_nav_adapter/anymal_nav_fix', True), ('/robot2/gbplanner_robot_bridge/anymal_nav_fix', True), ('/robot2/pathFollower/maxSpeed', 0.5),
     ('/robot2/art_planner/planner/slope/max_cross_deg', 10.0), ('/robot2/art_planner/planner/slope/max_along_deg', 12.0),
     # limits of the map registration: the campus ones

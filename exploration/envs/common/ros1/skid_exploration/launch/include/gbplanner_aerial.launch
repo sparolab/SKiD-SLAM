@@ -211,6 +211,9 @@
     <param name="log_dir" value="$(arg log_dir)"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>
     <param if="$(arg goal_height_floor)" name="goal_height_floor" value="true"/>
+    <!-- SKID_DRONE_FLOOR_RANGE_M (default empty = the node's 6 m): over unmeasured ground a goal is kept above the lower limit
+         as far as this from the place where the ground was last measured under the body; goals can lie 8 m away -->
+    <param name="unknown_ground_range_m" type="double" value="$(eval float(optenv('SKID_DRONE_FLOOR_RANGE_M', '') or 6.0))"/>
     <!-- SKID_AERIAL_RETREAT_OWN_WAY=on|off (default off = as before): when the arrival point is not flyable any more, the
          return goes to the nearest flyable point of the own flown way (retreat_own_way.py) -->
     <param name="retreat_own_way" type="bool" value="$(eval optenv('SKID_AERIAL_RETREAT_OWN_WAY', 'off') == 'on')"/>

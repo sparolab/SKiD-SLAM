@@ -99,7 +99,7 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 
 Per scene: `SKID_SCENE_FENCE` and `SKID_COOP_REGION_FENCE` (`campus`: on; the others are closed), `SKID_GB_BOUND_XY` (campus 150, mine 335, indoor 135, tunnel 325),
 `SKID_R2_MAX_SPEED` (campus 0.5, others the platform's 0.3), `SKID_MEET_DIRECT_RETRY_S` (campus 0, others 30), `SKID_ART_LIVE_OBSTACLES`, `SKID_ART_LOOK_FIRST`, `SKID_SCOUT_BODY_CHECK_M` (0.10 m), `SKID_SCOUT_BODY_ROOM_M` (0.3 m), `SKID_SCOUT_MATE_AHEAD_S` (4 s), `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH` (robot1) and the ANYmal's look around
-at the start (not campus), the ART slope limits (mine), the drone's height band (indoor, tunnel), the drone's body radius (HERCULES: 0.70 m).
+at the start (not campus), the ART slope limits (mine), the drone's height band (indoor, tunnel, town, city), the drone's body radius (HERCULES: 0.70 m).
 
 ## Robots and odometry
 
@@ -171,7 +171,8 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_COOP_REGION_FENCE` | `on` | env | needs `SKID_SCENE_FENCE=on`: the region agreement makes no region and counts no gain outside that area |
 | `SKID_R2_ROBOT` | `auto` | env | the quadruped: `anymal_d`, `anymal_c`, or `auto` = the D, and a stop before the start without its files ([ANYmal D](GUIDE_install.md#anymal-d)) |
 | `SKID_GB_AERIAL_Z_MIN`, `SKID_GB_AERIAL_Z_MAX` | `-6`, `8` | env | drone: height limits of that box, m in the drone's map frame |
-| `SKID_DRONE_MIN_AGL`, `SKID_DRONE_MAX_AGL` | `0.8`, `5.0` | env | drone: body height above observed ground, m |
+| `SKID_DRONE_MIN_AGL`, `SKID_DRONE_MAX_AGL` | `0.8`, `5.0`; `1.7`, `5.0` in town and city | env | drone: height of its body frame above observed ground, m. In town and city it stays above what the Go2's ground map takes in near the Go2 (up to 1.3 m above the ground when the Go2 stands level): lower, its body stays in that map as a hill that is not there ([why 1.7 m](../envs/hercules/ros1/README.md)) |
+| `SKID_DRONE_FLOOR_RANGE_M` | empty; `10` in town and city | env | drone: over ground that was not measured, a goal is kept above the lower limit up to this far from the last measured ground, m (empty: 6). Acts with the radio guidance (`SKID_RSSI_GBPLANNER`, on in every profile). Meant for level ground: over ground that falls the goal ends up higher than needed, over ground that rises it can still be too low |
 | `SKID_RELAY_LINK_MODE` | `rssi` | profile | robot-to-robot link: `rssi` (up while the RSSI is above `SKID_RELAY_THRESHOLD_DBM`, default -70 dBm) or `ideal` (every message delivered) |
 | `SKID_WHOLE_TEAM_RENDEZVOUS` | `true` | profile | a robot keeps the anchor guidance until its merge holds the whole team |
 | `SKID_WHOLE_TEAM_MAX_WAIT_S` | `10000` | env | longest wait for the whole team at the anchor, s |
@@ -211,6 +212,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_MEET_DIRECT_RETRY_S` | `0` | env | retry the meeting registration of an unjoined pair after this long, s (0 = off) |
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `on`, `on` | env | drone: climb back into the height band; recheck the band in flight |
+| `SKID_AERIAL_BELOW_BAND_MAX_DEFICIT` | `0.6` | env | drone: a climb back into the band is offered only when at most this much height is missing (m); whether it starts depends on how still the drone hangs. Set when the lower limit was 0.8 m; with the 1.7 m of town and city the drone can [stay above a car](KNOWN_ISSUES.md) |
 | `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH` | `on`, `0.15` | env | drone: a short flight away from an occupied or unseen voxel at the rim of the hovering body, which would refuse every start; not offered when the voxel is deeper in the body than this (m) |
 | `SKID_AERIAL_ESCAPE_BY_TIME` | `off`; `on` in town and city | env | drone: that way out is also asked for once per second while it rests beside a wall, not only after a refused goal. Refused for 10 s, the drone is stuck: it gives its region back and bids on nothing until its body volume has been free for 1 s; the end of the run names every such time |
 | `SKID_AERIAL_COMMAND_LOG` | `off`; `on` in town and city | env | log only: every set-point and command of the drone (`robot3_aerial_commands.jsonl`; HERCULES also `drone_command_sent.jsonl`) |
@@ -305,7 +307,7 @@ and drone maps, so those keep six degrees of freedom. What it relies on and what
   still tilt.
 
 Horizontal position is corrected as well as with six degrees of freedom (within 5 mm rms on recorded runs, replayed
-offline). Not tested in a full run yet.
+offline). It was on for the Go2 in the runs of 1000 s in town and city; no run compares it with six degrees of freedom.
 
 ## Mission box
 

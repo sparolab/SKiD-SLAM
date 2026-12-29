@@ -88,7 +88,10 @@
       <!-- SKID_AERIAL_EARLY_BRAKING=on|off (default off: no parameter is set), this simulator only: the command leads by the drone's lag -->
       <param if="$(eval optenv('SKID_AERIAL_EARLY_BRAKING', 'off') == 'on')" name="early_braking" type="bool" value="true"/>
       <param if="$(eval optenv('SKID_AERIAL_COMMAND_LOG', 'off') == 'on')" name="sent_log" type="bool" value="true"/>
-      <param name="climb_m" value="1.8"/>      <!-- body 0.19 m above ground when standing -> 2.0 m, the campus start height and nominal_agl -->
+      <!-- body 0.19 m above ground when standing -> 2.0 m, the campus start height and nominal_agl; with a higher lower limit of the flight
+           layer (SKID_DRONE_MIN_AGL) 0.6 m above it: nothing is started from below the limit, and in one of 11 recorded runs the drone hung
+           0.5 m too low after the climb -->
+      <param name="climb_m" type="double" value="$(eval float(optenv('SKID_DRONE_MIN_AGL', '') or 0.8) + 0.4 if float(optenv('SKID_DRONE_MIN_AGL', '') or 0.8) > 1.4 else 1.8)"/>
     </node>
   </group>
 

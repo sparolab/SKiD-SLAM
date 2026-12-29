@@ -316,6 +316,8 @@
 # SKID_TBAI_FALL_LOG          tbai: file with one JSON line per fall (default <run folder>/tbai_falls.jsonl). A fall is
 #                            recovered (nodes restarted, robot set upright where it lies) and stays a fall
 # SKID_DRONE_MIN_AGL / SKID_DRONE_MAX_AGL  BODY height above observed ground, default 0.8 / 5.0 m
+# SKID_DRONE_FLOOR_RANGE_M=<m>  GBPlanner aerial bridge: over unmeasured ground a goal is kept above the lower limit (plus margins)
+#                            as far as this from the place where the ground was last measured under the body (default empty = 6 m)
 # SKID_TF_TREE_FIX=on|off  world_offset_adapter's <robot>/map -> X on /tf: X = the URDF frame the sensor offset is
 #                            measured from (ANYmal C base, aerial drone drone_body, else base_link), so each robot has
 #                            one tree map -> ... -> velodyne (default off = as before: X = base_link; ANYmal C's
@@ -1212,6 +1214,9 @@ for v in SKID_DRONE_GROUND_CAP_STALE SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_IN
     *) echo "$v must be on or off." >&2; exit 2 ;;
   esac
 done
+[[ "${SKID_DRONE_FLOOR_RANGE_M:=}" =~ ^([0-9]*\.?[0-9]+)?$ ]] || {
+  echo 'SKID_DRONE_FLOOR_RANGE_M must be a number (m), or empty.' >&2; exit 2; }
+export SKID_DRONE_FLOOR_RANGE_M
 [[ "${SKID_AERIAL_BELOW_BAND_MAX_DEFICIT:=0.6}" =~ ^[0-9]*\.?[0-9]+$ ]] || {
   echo 'SKID_AERIAL_BELOW_BAND_MAX_DEFICIT must be a number > 0 (m).' >&2; exit 2; }
 export SKID_AERIAL_BELOW_BAND_MAX_DEFICIT
