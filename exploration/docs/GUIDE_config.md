@@ -305,11 +305,12 @@ Every decision and its reason is in [`robot2_art_nav.jsonl`](GUIDE_outputs.md#an
 | Calculation (seeds) | off | on |
 |---|---|---|
 | the Go2 crosses a Husky that drives (3) | no contact, smallest gap 0.57 m (median), at the goal after 19.3 s | no contact, 0.58 m, 19.4 s |
+| the Go2 goes round a Husky that stops in front of it and stays there (3) | no contact, 0.65 m; at the goal within 30 s in 2 of 3, on average after 22.5 s (30.4 s for the one that was not); longest stand 5.6 s | no contact, 0.65 m; in 3 of 3, after 18.4 s; longest stand 2.6 s |
 | a bar 0.6 m high on the way, which the map learns of when the Go2 is within 3 m (2) | touched in both, for 2.1 and 2.7 s; 24.6 s | touched in none, 0.12 m; 21.4 s |
 | a wall 4 m wide between the end of the first ways and the goal (2) | not touched, 0.28 m; 38.6 s | not touched, 0.26 m; 37.0 s |
 | the ANYmal D, looking first, in a gallery 2.5 m wide with a side gallery, a bend and two Scouts (3) | no contact, legs 0.08 m from a wall at the nearest; 82.9 s for five goals, looks of 12.3 s in all | no contact, 0.04 m; 82.6 s, 9.9 s |
 
-These few show that the program decides as described, not that it helps. The rule itself, calculated before it was written into the adapter and with the ANYmal's larger body values, had 0 instead of 5 contacts in 30 crossings, 2 instead of 6 stands over 5 s, and was at the goal
+These few show that the program decides as described, not that it helps. ART's answers came later in them than in a run (medians: 0.26 s, in the gallery 0.31 s; 0.14 s in 13 recorded runs of town and city). The rule itself, calculated before it was written into the adapter and with the ANYmal's larger body values, had 0 instead of 5 contacts in 30 crossings, 2 instead of 6 stands over 5 s, and was at the goal
 after 19.1 instead of 22.6 s; the last can hardly be chance (0.2 %), the contacts could be (6 %). The robot did not change its way less often (11.8 instead of 9.3 times), but turned less in place (2.7 instead of 4.5 s). What remains, above all at corners: [KNOWN_ISSUES](KNOWN_ISSUES.md).
 
 ### How a registration between robots is judged
