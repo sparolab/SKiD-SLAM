@@ -297,8 +297,23 @@ A range narrower than 0.5 m (a top 2.8 to 3.3 m high with 1.7 and 5.0 m) is ente
 - Beside a lower yard the ordinary ground can count as a top for the last 6 m: the lowest height is then the same, the highest one counts from the yard.
 - A step down of more than 0.35 m (the edge of a very wide roof, of a road above a yard) is noticed only when the lower ground is measured straight below, which
   takes a body no higher than about 3.7 m above it (3.3 m in HERCULES). A drone that leaves the edge higher up has its limits counted from the upper level for 6 m, and
-  then no range is known and the rule for unknown ground holds, as without the switch. Calculated: 5.1 m above the road behind a plate of 22 x 8 m, 2.8 m high, and
-  5.1 m above a yard 1.5 m lower than the road behind a van, for as long as the paths kept that height.
+  then no range is known and the rule for unknown ground holds, as without the switch: there is no upper limit until it comes lower by itself, although the ground beside it
+  is measured, because a new ground only begins straight below. Calculated: 5.1 m above the road behind a plate of 22 x 8 m, 2.8 m high, and
+  5.1 m above a yard 1.5 m lower than the road behind a van, for as long as the paths kept that height. In a run on the campus (seed 701), after 11 m over
+  rock up to 3.2 m higher than the ground before it: no range for 127 s, for 93.5 s of them more than 5.0 m above the terrain, 6.4 m at most. The radio record shows such times
+  (`ground_measured_now` false in `*_rf_arrival_level.jsonl`).
+- A crest is such an edge too: behind it the ground is remembered from its side. In another run on the campus (1000 s, same seed) the drone was more than 5.0 m above the terrain
+  straight below it for 20.5 s, at most 5.8 m where its own count said 5.3 m, and still 5.2 m after it had come down by itself (true poses over the triangles of the scene;
+  without the switch, same seed: 83 s, at most 7.1 m).
+- Remembered ground is right in the median and wrong beside edges. Replayed over the terrain of the campus with the true poses of three flights, that below the body was within
+  0.02 m in the median, but 7 to 15 % of it more than 0.3 m off, 3.9 m at most (of measured ground up to 2 %). In the two runs named above 19 heights were refused, 5 of them rightly
+  (5.0 to 6.1 m above the terrain) and 14 wrongly (0.8 to 4.8 m); the drone then stops and plans again. Once the ground counted 2.1 m too low, the goal was put 1.7 m lower for it, and
+  the way over the rough ground there cost about 30 s.
+- In a narrow gap between two tops of the same height the tops count, although the ground in it is measured straight below, because the plane fitted to one roof reaches over
+  to the other. Calculated for two objects 2.4 m high (limits 1.7 to 5.0 m), flown between at 2.9 m: refused in 39 of 48 scans in a gap of 1.6 m, in 23 of 48 at 2.0 m, in none
+  from 2.4 m on; without the switch in none. The lowest height is then that above the tops, so there is no way through such a gap where they are higher than `max_agl` - `min_agl`.
+- A top stays where nothing is seen any more. Calculated: under a drone that hovers 3.5 or 4.7 m high, the roof of a car or a van that has driven away counts for as long as
+  it hovers there (30 s); where it sees the road, the top is gone after 1.2 to 2.4 s. An ANYmal (0.9 m high) and a Scout, below or beside it, never counted as a top.
 - A map that is started anew (a new `aerial/origin`) above a roof knows no other ground: the roof is the ground until the road is measured straight below.
 
 Tests: `aerial_nearby_ground_test`, `aerial_height_watch_test` (gtest), `test/nearby_ground_node_test.py` (the built node above a made van).

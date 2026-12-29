@@ -88,9 +88,9 @@ TEST(NearbyGround, OrdinaryGroundIsAsWithoutTheSwitch) {
   }
 }
 
-// A van 2.8 m high and a container 2.4 m high, as those above which two runs ended.
+// A van 2.8 m high and a container 2.4 m high, as those above which two runs ended, and a plate of 0.6 m.
 TEST(NearbyGround, OverAVanAndAContainerHeightsCountFromTheRoad) {
-  for(double height:{2.8,2.4}) {
+  for(double height:{2.8,2.4,.6}) {
     const Scene scene=object(height);
     ObservedMap off(config(false)),on(config());Drone drone{scene,{&off,&on},false};
     drone.body=Vec(-7,0,3.);drone.hover(5);
@@ -102,9 +102,10 @@ TEST(NearbyGround, OverAVanAndAContainerHeightsCountFromTheRoad) {
     const auto range=on.heightRange(drone.body);
     EXPECT_TRUE(range.over_top);EXPECT_NEAR(range.below,height,.08);
     EXPECT_NEAR(range.low(),height+kMin,.12);EXPECT_NEAR(range.high(),kMax,.1);
+    EXPECT_DOUBLE_EQ(on.heightReference(drone.body).z,range.low());              // the nominal height lies below the range here
     EXPECT_EQ(on.bodyState(drone.body),ObservedMap::FREE);
     EXPECT_EQ(on.bodyState(Vec(2.5,0,height+1.4)),ObservedMap::AGL_INVALID);     // nearer than min_agl to the top
-    EXPECT_NEAR(off.ground(drone.body).z,height,.08);                            // today the top is the ground
+    if(height>1.)EXPECT_NEAR(off.ground(drone.body).z,height,.08);               // today the top is the ground
     // Behind it the road counts: what was a permitted height above the roof is too high there, and the drone comes down.
     drone.fly(Vec(9,0,height+1.9),checks);
     const auto behind=on.heightRange(drone.body);
@@ -128,6 +129,19 @@ TEST(NearbyGround, OverATopThatIsTooHighNoHeightIsAllowed) {
   for(double z:{4.,4.9,5.3,6.})EXPECT_FALSE(map.segmentFree(Vec(-2.5,0,4.9),Vec(2.5,0,z)))<<z;
   // Neither a climb nor a descent leads into a range that is empty.
   for(bool descend:{false,true})EXPECT_STREQ(PlanBelowBandClimb(map,drone.body,10.,.25,descend).why,"no_height_allowed_over_this_top");
+  bool legal=false;                                                                    // and one that has begun does not go on
+  EXPECT_FALSE(AglRecoveryStep(map,drone.body,drone.body,drone.body-Vec(0,0,.1),1e3,legal,true));
+}
+
+TEST(NearbyGround, WhereACarHasDrivenAwayTheRoadCountsAgain) {
+  Scene scene=object(1.8);
+  ObservedMap map(config());Drone drone{scene,{&map},false};
+  drone.body=Vec(-2.5,0,3.);drone.hover(20);
+  const Vec place(1.,0,3.);
+  EXPECT_TRUE(map.heightRange(place).over_top);EXPECT_NEAR(map.heightRange(place).low(),1.8+kMin,.12);
+  scene.boxes.clear();                                 // the returns from its roof count for 3 s; the drone moves, so that these few rays reach every place
+  drone.fly(Vec(-1.5,0,3.));drone.fly(Vec(-2.5,0,3.));drone.fly(Vec(-1.5,0,3.));drone.fly(Vec(-2.5,0,3.));
+  EXPECT_FALSE(map.heightRange(place).over_top);EXPECT_NEAR(map.heightRange(place).low(),kMin,.1);
 }
 
 TEST(NearbyGround, ARampIsGround) {
@@ -157,14 +171,29 @@ TEST(NearbyGround, ATerraceBecomesGroundOnceNoLowerGroundIsWithinSixMetres) {
   EXPECT_FALSE(range.over_top);EXPECT_NEAR(range.ground,1.2,.1);EXPECT_NEAR(range.high(),1.2+kMax,.1);
 }
 
+TEST(NearbyGround, ATerraceWithARampBesideTheWayIsGroundAtOnce) {
+  const Scene scene{{{Vec(1.3,.75,0),Vec(7.6,5,0),.44},{Vec(7.6,-20,0),Vec(40,20,2.77)}}};
+  ObservedMap map(config());Drone drone{scene,{&map},false};
+  drone.body=Vec(-6.7,-.6,4.4);drone.hover(3);drone.fly(Vec(.3,-.6,4.4));drone.fly(Vec(7.6,-1.2,5.5));
+  drone.fly(Vec(10,-1.2,5.5),[&]{
+    const auto range=map.heightRange(drone.body);
+    EXPECT_FALSE(range.over_top)<<drone.body.x();EXPECT_NEAR(range.ground,2.77,.1)<<drone.body.x();
+  });
+}
+
 TEST(NearbyGround, ALowerYardBehindIsTheGroundOnceItIsMeasuredStraightBelow) {
   const Scene scene{{{Vec(-60,-30,-1.5),Vec(0,30,0)}},-1.5};
   ObservedMap map(config());Drone drone{scene,{&map},false};
   drone.body=Vec(-6,0,2.);drone.hover(5);
   EXPECT_NEAR(map.heightRange(drone.body).ground,0.,.1);
   double changes=-1.;
-  drone.fly(Vec(6,0,2.),[&]{const auto r=map.heightRange(drone.body);if(changes<0&&r.known&&r.ground<-1.)changes=drone.body.x();});
-  EXPECT_GT(changes,0.);EXPECT_LT(changes,4.);
+  const auto look=[&]{const auto r=map.heightRange(drone.body);if(changes<0&&r.known&&r.ground<-1.)changes=drone.body.x();};
+  drone.fly(Vec(3,0,2.),look);
+  EXPECT_GT(changes,0.);EXPECT_LT(changes,3.);
+  // The road behind now stands on the yard: the lowest height over it is the same, the highest one counts from the yard.
+  const auto road=map.heightRange(Vec(-1.5,0,2.));
+  EXPECT_TRUE(road.over_top);EXPECT_NEAR(road.low(),kMin,.1);EXPECT_NEAR(road.high(),-1.5+kMax,.1);
+  drone.fly(Vec(6,0,2.));
   const auto range=map.heightRange(drone.body);
   EXPECT_FALSE(range.over_top);EXPECT_NEAR(range.ground,-1.5,.1);
 }
@@ -207,6 +236,21 @@ TEST(NearbyGround, WhereNothingIsMeasuredTheGroundWithinSixMetresStandsIn) {
   EXPECT_EQ(on.bodyState(Vec(0,0,4.5)),ObservedMap::FREE);
   EXPECT_EQ(on.bodyState(Vec(0,0,5.3)),ObservedMap::AGL_INVALID);
   EXPECT_FALSE(on.heightRange(Vec(13,0,4.5)).known);                                   // more than 6 m from any remembered ground
+  // Without the permission to fly over unknown ground it does not stand in.
+  MapConfig strict=config();strict.allow_unknown_ground=false;
+  ObservedMap none(strict);Drone other{scene,{&none},false};
+  other.body=Vec(0,0,3.);other.hover(20);EXPECT_TRUE(none.heightRange(other.body).measured);
+  other.fly(Vec(0,0,4.5));other.hover(45);EXPECT_FALSE(none.heightRange(other.body).known);
+}
+
+// A slope that ends above a drop: the ground remembered at its end goes on rising for 3 m only.
+TEST(NearbyGround, AFittedPlaneIsExtendedByThreeMetres) {
+  const Scene scene{{{Vec(-20,-20,-6),Vec(0,20,-6),.3}},-40.};
+  ObservedMap map(config());Drone drone{scene,{&map},false};
+  drone.body=Vec(-5,0,1.);drone.hover(5);drone.fly(Vec(0,0,2.5));drone.fly(Vec(4.5,0,2.5));
+  const auto range=map.heightRange(drone.body);
+  ASSERT_TRUE(range.known);EXPECT_FALSE(range.measured);
+  EXPECT_NEAR(range.ground,.3*2.7,.1);                                                 // the last place has its centre at x -0.3
 }
 
 TEST(NearbyGround, ClimbsFromAboveARoofAndLeavesAlongAPathWhereItCannot) {
@@ -232,6 +276,19 @@ TEST(NearbyGround, ClimbsFromAboveARoofAndLeavesAlongAPathWhereItCannot) {
   }
 }
 
+TEST(NearbyGround, TheLargestClimbGrowsWithTheLowerLimitOnlyWithTheSwitch) {
+  MapConfig campus=config();campus.min_agl=.8;
+  EXPECT_DOUBLE_EQ(DefaultMaximumClimb(config()),1.45);EXPECT_DOUBLE_EQ(DefaultMaximumClimb(campus),.6);
+  EXPECT_DOUBLE_EQ(DefaultMaximumClimb(config(false)),.6);
+}
+
+TEST(NearbyGround, ANarrowRangeIsEnteredToItsMiddle) {
+  HeightRange range;range.known=range.over_top=true;range.ground=1.;range.lowest=4.7;range.highest=5.;                 // over a top of 3 m
+  for(bool descend:{false,true})EXPECT_NEAR(AglRecoveryHeight(range,.25,descend),5.85,1e-9);
+  range.lowest=4.1;
+  EXPECT_NEAR(AglRecoveryHeight(range,.25,false),5.35,1e-9);EXPECT_NEAR(AglRecoveryHeight(range,.25,true),5.75,1e-9);
+}
+
 TEST(NearbyGround, DescendsIntoTheRangeFromAboveIt) {
   const Scene scene;
   ObservedMap map(config());Drone drone{scene,{&map}};
@@ -255,13 +312,16 @@ TEST(NearbyGround, TheWayOutGetsNowhereFartherOutside) {
   PathHeights out(3.7);out.under=.8;out.body_z=3.7;
   EXPECT_FALSE(PathHeights(3.7).permit(range,3.7));
   EXPECT_TRUE(out.permit(range,3.7));EXPECT_TRUE(out.permit(range,4.8));EXPECT_TRUE(out.permit(range,4.2));
-  EXPECT_FALSE(out.permit(range,3.6));                       // lower than the body, so nearer to the top
+  EXPECT_FALSE(out.permit(range,3.6));                       // nearer to the top
   EXPECT_FALSE(out.permit(range,5.2));                       // too low is no reason to be too high
   range.lowest=4.9;EXPECT_FALSE(out.permit(range,3.7));      // a higher top on the way
+  range.lowest=4.2;EXPECT_TRUE(out.permit(range,3.7));EXPECT_FALSE(out.permit(range,3.5));       // a lower one is no reason to sink
   range.lowest=1.7;EXPECT_TRUE(out.permit(range,3.7));       // past it
   PathHeights down(5.6);down.over=.6;down.body_z=5.6;
   EXPECT_TRUE(down.permit(range,5.6));EXPECT_TRUE(down.permit(range,5.2));
   EXPECT_FALSE(down.permit(range,5.7));EXPECT_FALSE(down.permit(range,1.5));
+  range.highest=5.4;EXPECT_TRUE(down.permit(range,5.6));EXPECT_FALSE(down.permit(range,5.8));    // nor higher ground one to climb
+  range.highest=4.7;EXPECT_TRUE(down.permit(range,5.3));EXPECT_FALSE(down.permit(range,5.5));    // lower ground on the way
 }
 
 TEST(NearbyGround, GoalsAndPathsComeDownBehindAnObject) {
@@ -304,6 +364,14 @@ TEST(NearbyGround, TheSharedMapIsUsedButNotRemembered) {
   EXPECT_NEAR(map.heightRange(drone.body).ground,0.,.1);
   map.replaceSharedTerrain({},{},std::numeric_limits<double>::quiet_NaN());drone.hover(5);
   for(double x=-5;x<=5;x+=.5) {const auto range=map.heightRange(Vec(x,0,2.5));if(range.known)EXPECT_NEAR(range.ground,0.,.1)<<x;}
+  // The same where only the others see the ground straight below, 17 cm off: from 4.5 m the drone does not.
+  ObservedMap high(config());Drone above{scene,{&high},false};
+  above.body=Vec(0,0,3.);above.hover(20);above.fly(Vec(0,0,4.5));above.hover(45);
+  shared.clear();for(double x=-1.6;x<=1.6;x+=.2)for(double y=-1.6;y<=1.6;y+=.2)shared.push_back(Vec(x,y,.17));
+  high.replaceSharedTerrain(shared,{},above.t);above.hover(5);
+  EXPECT_NEAR(high.heightRange(above.body).ground,.17,.03);
+  high.replaceSharedTerrain({},{},std::numeric_limits<double>::quiet_NaN());above.hover(5);
+  EXPECT_NEAR(high.heightRange(above.body).ground,0.,.05);
 }
 
 TEST(NearbyGround, TheSameScansGiveTheSameMap) {
