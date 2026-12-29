@@ -60,3 +60,15 @@ target_include_directories(skid_core PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include ${
 target_link_libraries(skid_core
   PUBLIC solid::core ${PCL_LIBRARIES} gtsam
   PRIVATE kiss_matcher::kiss_matcher_core small_gicp fast_max_clique_finder)
+
+# Unit tests (gtest), OFF by default: cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON; run: ctest -j1 (one process per
+# test: KISS-Matcher keeps memory of every registration, about 7.5 GB over one synthetic pair run)
+option(SKID_CORE_BUILD_TESTS "Build the skid_core unit tests" OFF)
+if(SKID_CORE_BUILD_TESTS)
+  find_package(GTest REQUIRED)
+  add_executable(skid_core_tests test/single_thread.cpp test/test_pcm_direction.cpp)
+  target_link_libraries(skid_core_tests PRIVATE skid_core GTest::GTest GTest::Main tbb pthread)
+  enable_testing()
+  include(GoogleTest)
+  gtest_discover_tests(skid_core_tests DISCOVERY_TIMEOUT 60)
+endif()
