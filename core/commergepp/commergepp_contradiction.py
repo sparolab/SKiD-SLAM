@@ -81,7 +81,9 @@ class Beams:
 
     def cell(self, q, r):
         d = self.p.cell_deg
-        a = (np.degrees(np.arctan2(q[:, 1], q[:, 0])) // d).astype(np.int64) % self.na
+        # Copies: numpy has a second arctan2 that differs in the last bit, and takes it when the result comes to lie right behind
+        # an array whose columns it is given.  A beam on the border of a cell then changes its cell from one call to the next.
+        a = (np.degrees(np.arctan2(q[:, 1].copy(), q[:, 0].copy())) // d).astype(np.int64) % self.na
         e = ((np.degrees(np.arcsin(np.clip(q[:, 2] / r, -1.0, 1.0))) + 90.0) // d).astype(np.int64)
         return a, np.clip(e, 0, self.ne - 1)
 

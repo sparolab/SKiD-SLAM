@@ -135,6 +135,29 @@ def test_a_stray_far_return():
         assert share(a, B, H) == share(A, B, H) and share(B, a, inv(H)) == share(B, A, inv(H)), far
 
 
+def test_the_same_counts_wherever_numpy_puts_a_result():
+    """The result of every arctan2 as near behind the array of its input as malloc can put it, which it does now and then.  (Shows a
+    difference only where numpy has the two codes, on processors with AVX-512.)"""
+    class Near:
+        def __getattr__(self, name):
+            return getattr(np, name)
+
+        def arctan2(self, y, x):
+            n, width = len(y), y.strides[0] // y.itemsize        # width 3: columns of an (n, 3) array, 1: arrays of their own
+            room = np.empty((width + 1) * n + 1)                 # 8 bytes lie between two blocks at the least
+            block = room[:width * n].reshape(n, width)
+            block[:, width // 2] = y
+            if width > 1:
+                block[:, 0], x = x, block[:, 0]
+            return np.arctan2(block[:, width // 2], x, out=room[width * n + 1:])
+    want = cc.Contradiction().count(A, B, H)
+    cc.np = Near()
+    try:
+        assert cc.Contradiction().count(A, B, H) == want
+    finally:
+        cc.np = np
+
+
 def result(failed, **more):
     return dict(dict(H=H, failed=failed, accepted=not failed), **more)
 
