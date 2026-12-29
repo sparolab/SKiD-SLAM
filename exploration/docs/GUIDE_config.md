@@ -301,7 +301,13 @@ Not ranked by U: the last metres at a strong signal, a step in which no path rea
 
 `w_C` is 0.1. `SKID_RSSI_ADAPTIVE_WEIGHTS=<rising>,<stalled>,<repeating>,<w_C>` sets other values. While this acts, `SKID_RSSI_GB_WEIGHT_MAX` does nothing, and `SKID_RSSI_GB_FRONTIER_LAMBDA` weighs the goals of a global step only as long as
 there is no certain estimate of the anchor. The ordinary rule that sends a robot to a known place nearer to the anchor after 96 s (drone: 80 s) without 6 m of progress does not act; only while nothing can be judged such a wait calls the global step above.
+So a robot that is held at one place after at least 12 m of ordinary driving gets no global step from it, however long it stands: the same last 12 m are judged again at every step (calculated with the planner's own functions: none in 1200 s, 12 without the option; in the six runs of HERCULES with it the longest such wait was 18 s).
+While only a part of the team has joined, a global step is also called when no path leads toward the anchor and the graph knows a place at least 6 m nearer to it than the robot is, with this option: than the robot has ever been.
 It ends for good when the robot has reached the hold level of the anchor (`SKID_ARRIVAL_DBM`) once. Every judgement is in [`robot<n>_rssi_inlet.jsonl`](GUIDE_outputs.md#weights-of-the-radio-guidance).
+
+**Corrected on 30 December 2026.** Before, the places tried were forgotten at every step while the last judgement was "rising", also when nothing new had been judged; and the rule for a part of the team also counted places where the robot had been. Each can send a robot from frontier to frontier without end.
+Shown with the planner's own functions in a made world with a dead end: the way out was never tried in 3120 s and is now after 734 s, and the anchor was not reached in 3050 s and is now after 758 s. In the simulation below it never came up by itself: the 720 maps and 360 runs on maps of town and city go exactly as before, so the numbers stand.
+Not seen in a run of HERCULES. All runs with the option were made before the correction.
 
 **Where the values come from.** From a simulation in 2D with one robot that follows the planner's rules; it is not the planner itself, and like the simulators here it has no walls in the radio.
 26 sets of weights were tried on 720 made maps, and the chosen one was then compared on 720 others (limit 1500 s; a run that did not arrive counts 1500 s):

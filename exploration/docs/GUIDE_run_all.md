@@ -85,7 +85,7 @@ bash exploration/scripts/check_start.sh
 ```
 
 It asks the running programs, compares the settings of the run (`scene_profile_env.txt`) as well, and prints one line per point: `ok` or `FAIL`. It also says which ANYmal is running.
-A setting that you changed for this run is a FAIL there, unless you name it, one `--require` for each: `bash exploration/scripts/check_start.sh --require SKID_RSSI_ADAPTIVE=on`. Of `SKID_RSSI_ADAPTIVE` and `SKID_MEET_DIRECT_RETRY_S`
+A setting of the lists in `scripts/start_check/` that you changed for this run is a FAIL there, unless you name it (one that is in neither list is compared only when you name it), one `--require` for each: `bash exploration/scripts/check_start.sh --require SKID_RSSI_ADAPTIVE=on`. Of `SKID_RSSI_ADAPTIVE` and `SKID_MEET_DIRECT_RETRY_S`
 only the settings of the run are compared; that the planners have the first one shows in the block `step.adaptive` of `robot<n>_rssi_inlet.jsonl`.
 It compares robots 1 to 3; a fourth robot is not compared. For town and city, on the host while the run is going (name of their container: [several people](#several-people-on-one-machine)):
 

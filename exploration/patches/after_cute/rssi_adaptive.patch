@@ -71,10 +71,10 @@ index d001fa8..22e3e6a 100644
    //                               centres in the robot's frame, |intensity| = cell size, intensity < 0: the map
 diff --git a/gbplanner/include/gbplanner/rssi_adaptive.h b/gbplanner/include/gbplanner/rssi_adaptive.h
 new file mode 100644
-index 0000000..a638d62
+index 0000000..9d45304
 --- /dev/null
 +++ b/gbplanner/include/gbplanner/rssi_adaptive.h
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,184 @@
 +#pragma once
 +
 +// Weights of exploration and RSSI guidance that follow what the guidance achieves (PlanningParams/rssi_adaptive,
@@ -140,6 +140,10 @@ index 0000000..a638d62
 +  bool judged = false;   // the last window could be judged; otherwise `state` is the one of the last window that could
 +  double effect = std::numeric_limits<double>::quiet_NaN(), repeat = std::numeric_limits<double>::quiet_NaN();
 +};
++
++// The level has just beaten its best: the goals of the global step tried before no longer count. Not whenever the state is "rising":
++// after a global path nothing is judged for one window, and the state is still the one from before that path.
++inline bool NewBest(const Judgement& j) { return j.judged && j.state == State::kRising; }
 +
 +class Monitor {
 + public:
@@ -324,7 +328,7 @@ index 34e70cd..93f1e2a 100644
    }
    // Without a frontier only a path that advances along the cue is worth driving.
 diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
-index 61a3a7a..31786fe 100644
+index 61a3a7a..3735e64 100644
 --- a/gbplanner/src/rrg.cpp
 +++ b/gbplanner/src/rrg.cpp
 @@ -2705,6 +2705,8 @@ Rrg::GraphStatus Rrg::coopEvaluateGraph() {
@@ -460,7 +464,7 @@ index 61a3a7a..31786fe 100644
 +  }
 +  const double dist = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
 +  rssi_judgement_ = rssi_monitor_.Judge(target && rssiTargetCertain() ? dist : 0.0);
-+  if (rssi_judgement_.state == rssi_adaptive::State::kRising) rssi_tried_.clear();
++  if (rssi_adaptive::NewBest(rssi_judgement_)) rssi_tried_.clear();
 +  rssi_w_explore_ = rssi_weights_.Explore(rssi_judgement_.state);
 +}
 +
@@ -588,7 +592,19 @@ index 61a3a7a..31786fe 100644
      const Vertex* goal = rssiNearestGraphVertex(now);
      if (goal) {
        s.active = s.rescued = true;
-@@ -11149,11 +11285,11 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+@@ -11103,7 +11239,10 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+       s.sel_dy = goal->state[1] - current_state_[1];
+       whole_team_goto = true;
+     } else if (planning_params_.auto_global_planner_enable) {
+-      const double dist = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++      double dist = std::hypot(rssi_target_x_ - current_state_[0], rssi_target_y_ - current_state_[1]);
++      // Adaptive weights: closer than the robot has ever been, not only than it is now. A place where it has been is not offered to
++      // that step (rssiAddTargetVertex): it would call for it again at every local step, and the robot would explore nowhere.
++      if (rssi_adaptive_now_) dist = std::min(dist, rssi_monitor_.Closest(rssi_target_x_, rssi_target_y_));
+       for (const auto& item : global_graph_->vertices_map_) {
+         const Vertex* v = item.second;
+         if (v && std::hypot(v->state[0] - rssi_target_x_, v->state[1] - rssi_target_y_) <
+@@ -11149,11 +11288,11 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
    }
    rssi_step_limit_ = s.active && s.ascent ? std::max(0.5, rssi_ascent_step_m_) : 0.0;
    if (s.active) {
@@ -602,7 +618,7 @@ index 61a3a7a..31786fe 100644
      int n = std::snprintf(text, sizeof(text),
                    "{\"schema\":\"gbplanner_rssi_status_v1\",\"stamp_s\":%.3f,\"candidates\":%d,\"eligible\":%d,"
                    "\"cue_age_s\":%.3f,\"signal\":%.4f,\"support\":%.4f,\"q\":%.4f,\"active\":%s,"
-@@ -11164,6 +11300,17 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
+@@ -11164,6 +11303,17 @@ bool Rrg::rssiSelectPath(const std::vector<rssi_guidance::Candidate>& candidates
                    s.signal, s.support, s.q, s.active ? "true" : "false", s.changed ? "true" : "false",
                    s.rescued ? "true" : "false", s.id, s.native_id, s.cost, rssi_guide_.gx, rssi_guide_.gy,
                    s.ascent ? "true" : "false", s.revisits, s.sel_dx, s.sel_dy, s.nat_dx, s.nat_dy);
@@ -622,10 +638,10 @@ index 61a3a7a..31786fe 100644
        std::snprintf(text + n - 1, sizeof(text) - (n - 1),
 diff --git a/gbplanner/test/test_rssi_adaptive.cpp b/gbplanner/test/test_rssi_adaptive.cpp
 new file mode 100644
-index 0000000..be862b0
+index 0000000..c29065c
 --- /dev/null
 +++ b/gbplanner/test/test_rssi_adaptive.cpp
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,218 @@
 +// Unit test of gbplanner/rssi_adaptive.h and of the travel term of gbplanner/rssi_guidance.h (ROS-free).
 +#include "gbplanner/rssi_adaptive.h"
 +#include "gbplanner/rssi_guidance.h"
@@ -715,6 +731,21 @@ index 0000000..be862b0
 +  d.To(20, 20);
 +  EXPECT_TRUE(d.Judge().judged);
 +  EXPECT_EQ(d.Judge().state, State::kStalled);
++}
++
++TEST(RssiAdaptive, TheGoalsTriedAreForgottenOnlyWhenANewWindowIsRising) {
++  Drive d;
++  EXPECT_FALSE(NewBest(d.Judge()));
++  d.To(40, 0);
++  EXPECT_TRUE(NewBest(d.Judge()));
++  d.monitor.Mark();                           // back from a global path: still "rising", but nothing new was judged
++  EXPECT_EQ(d.Judge().state, State::kRising);
++  EXPECT_FALSE(NewBest(d.Judge()));
++  d.To(40, 20);
++  EXPECT_TRUE(d.Judge().judged);
++  EXPECT_FALSE(NewBest(d.Judge()));
++  d.To(80, 0);
++  EXPECT_TRUE(NewBest(d.Judge()));
 +}
 +
 +TEST(RssiAdaptive, WithoutALevelOrAnEstimateNothingIsJudged) {
