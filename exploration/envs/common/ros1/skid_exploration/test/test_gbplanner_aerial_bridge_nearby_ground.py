@@ -235,6 +235,29 @@ def test_the_last_measured_ground_is_never_a_roof():
     assert b.last_ground == (6.0, 0.0, 0.1) and b.last_ground_at == rospy.Time.from_sec(99.9)
 
 
+def test_while_the_way_back_is_blocked_one_line_is_written_and_not_one_at_every_small_movement():
+    layer = FlightLayer(blocked=(-10.0, 10.0))
+    b = make(layer)
+    b.status, b.goal, b.continuous, b.own_way, b.retreating, b.stats = None, None, True, None, False, {}
+    lines = lambda: [f['why'] for n, f in b.events if n == 'rf_arrival_retreat_not_flyable']  # noqa: E731
+    for k in range(5):                                   # it drifts up by 3 cm between two looks, and its own height is among those asked
+        layer.body = (0.0, 0.0, 3.0 + 0.03 * k)
+        b.fly_retreat(rospy.Time.from_sec(100.0), layer.body + (0.0,), (2.0, 0.0, 2.4))
+    assert len(lines()) == 1 and lines()[0].startswith('states=2,2;tried=')
+    b.fly_retreat(rospy.Time.from_sec(100.0), layer.body + (0.0,), (2.0, 0.0, 9.0))
+    assert len(lines()) == 2 and lines()[1].startswith('states=3,2;tried=')               # another reason is a new line
+    assert bridge.AerialBridge.without_heights('states=2,2;tried=0:2.40:2,1:3.00:2;own_way states=3;tried=0:2.70:1') == 'states=2,2;own_way states=3'
+    assert bridge.AerialBridge.without_heights('states=2;own_way no_nearer_point') == 'states=2;own_way no_nearer_point'
+
+
+def test_the_same_for_the_drive_of_a_merge_verification():
+    b = make(FlightLayer())
+    b.verify_blocked, b.verify_idle, b.reject_restart = None, None, 30.0
+    for why in ('states=2;tried=0:2.40:2', 'states=2;tried=0:2.43:2', 'states=3;tried=0:2.43:2'):
+        b.verification_blocked(rospy.Time.from_sec(100.0), (0.0, 0.0, 3.0, 0.0), (2.0, 0.0, 2.4), why)
+    assert [f['why'] for _, f in b.events] == ['states=2;tried=0:2.40:2', 'states=3;tried=0:2.43:2']
+
+
 @pytest.mark.parametrize('nearby,ground', [(True, 0.0), (False, 2.8)])
 def test_the_arrival_level_counts_the_height_from_the_ground_a_car_stands_on(nearby, ground):
     a = arrival.ArrivalLevel.__new__(arrival.ArrivalLevel)

@@ -65,6 +65,7 @@ round); the waypoint is not relabelled (TARE's aerial waypoint is already in <ro
 import json
 import math
 import os
+import re
 import sys
 import threading
 
@@ -624,6 +625,12 @@ class AerialBridge:
                     return ((c[0], c[1], z) if moved else c, k, moved), why
                 tried.append('%d:%.2f:%s' % (k, z, 'not_free_below' if state == FREE else int(state)))
         return None, 'states=' + ','.join(str(int(s)) for s in answer.state) + ';tried=' + ','.join(tried)
+
+    @staticmethod
+    def without_heights(why):
+        """The reason of flyable() without the heights that were tried. They move with the drone; a record that is written when its reason
+        changes would be written at every small movement."""
+        return re.sub(r';tried=[^;]*', '', why)
 
     def flyable(self, candidates):
         """The first candidate (farthest first) whose body volume the backend has observed free inside its height
@@ -1187,8 +1194,8 @@ class AerialBridge:
             else:
                 why += ';own_way no_nearer_point'
         if choice is None:
-            if self.retreat_refused != why:
-                self.retreat_refused = why
+            if self.retreat_refused != self.without_heights(why):
+                self.retreat_refused = self.without_heights(why)
                 self.event('rf_arrival_retreat_not_flyable', why=why, target=[round(v, 3) for v in target],
                            pose=[round(v, 3) for v in pose])
             return
@@ -1297,10 +1304,10 @@ class AerialBridge:
     def verification_blocked(self, now, pose, goal, why):
         """No goal of the drive is flown: after reject_restart_s (the time after which a planner's path is given
         back) the server is told, once per goal, and ends the drive."""
-        if self.verify_blocked is None or self.verify_blocked[1] != why:
+        if self.verify_blocked is None or self.verify_blocked[1] != self.without_heights(why):
             if self.verify_blocked is None:
                 self.verify_idle = now
-            self.verify_blocked = (now, why)
+            self.verify_blocked = (now, self.without_heights(why))
             self.event('merge_verification_goal_not_flown', why=why, pose=[round(v, 3) for v in pose],
                        server_goal=[round(v, 3) for v in goal[:2]])
         if (now - self.verify_idle).to_sec() > self.reject_restart and self.verification.unreachable(goal):
