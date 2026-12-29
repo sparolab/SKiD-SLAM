@@ -153,8 +153,6 @@
   - in the mapping nodes (`mapFusion`, ROS 1 and ROS 2) a robot that is not tied to the first one publishes no
     `trans_map`; its `map` -> `odom` transform stays the identity until then, as before its first join.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
-- The summary of the scans at the end of a run (`scan_health.txt`; in the Gazebo scenes also on the terminal) breaks off with `KeyError: 'guided'` when a robot has asked for scans but registered none yet, as in a short start.
-  The run and its other files are not affected. Not repaired yet.
 - One ANYmal per run (tbai). The Gazebo scenes are `campus`, `mine`, `indoor` and `tunnel`; other simulator: HERCULES.
 - `indoor` and `tunnel`: only the start is checked, and that with an earlier version than the present one; a full run is not yet verified.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
