@@ -237,7 +237,8 @@
 #                            achieved on its own odometry since its first motion, stops included, the hold at the RF
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
 #                            or the planner's configured v_max
-# SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (scene default)
+# SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (default: the
+#                            scene's, skid_exploration/config/scenes/<scene>.yaml; without one there +-1000 / +-30)
 # SKID_COOP_REGION_FENCE=on|off  (default off) with SKID_SCENE_FENCE=on: the region agreement knows the same area: no region
 #                            and no gain outside it, so no robot is given a target its planner may not go to
 # SKID_SCENE_FENCE=on|off  (default off) simulation geofence, Campus with GBPlanner 3 / CUTE robots: the scene's keep-in
@@ -261,7 +262,11 @@
 # SKID_ART_SLOPE_CROSS_DEG / SKID_ART_SLOPE_ALONG_DEG  ART: a motion is invalid where the terrain tilts across it /
 #                            rises or falls along it by more than this (deg). Default: the platform's
 #                            config/art/<platform>/art_planner.yaml, 0 on every platform = no limit, the
-#                            behaviour up to main 6666dcc (measured for the CHAMP gait of the ANYmal C: 4 / 4)
+#                            behaviour up to main 6666dcc (measured for the CHAMP gait of the ANYmal C: 4 / 4);
+#                            under tbai 10 / 12 (SKID_ANYMAL_CONTROLLER below).
+#                            These two, SKID_ART_SLOPE_FIT_RADIUS_M and SKID_ART_SLOPE_START_FREE_MAX_DEG act on the
+#                            ANYmal only: a limit belongs to the robot it was measured with. Another robot keeps its
+#                            file's (the Go2: config/art/hercules_go2/art_planner.yaml; its runs refuse these options)
 # SKID_ART_TBAI_GEOMETRY=measured|config  ART on an ANYmal C under tbai: its LiDAR 1.00 m above the ground and its
 #                            feet 0.55 m below the body origin, measured under tbai (default measured; config = the
 #                            platform's files, 0.88 m and 0.43 m measured under CHAMP, the behaviour before)
@@ -280,7 +285,7 @@
 #                            answers or its time is up, stuck only when the robot did not walk forward, keep a turn in
 #                            place over a goal change, way back also from a short track and after refused goals, the
 #                            turn to the goal ends at dirDiffThre (default off = the behaviour before)
-# SKID_ART_SLOPE_FIT_RADIUS_M ART: radius (m) of the terrain plane the two limits are judged on (default: the
+# SKID_ART_SLOPE_FIT_RADIUS_M ART, ANYmal: radius (m) of the terrain plane the two limits are judged on (default: the
 #                            platform's file; ANYmal C 1.3, the radius that goes with limits of 4 degrees)
 # SKID_ART_SLOPE_FIT=all|footprint  ART: how the terrain plane is fitted beside a wall (default all = one plane over all
 #                            cells in the radius, the behaviour before; footprint = grown from the cells under the robot,
@@ -299,9 +304,10 @@
 #                            (default 0.2; 0 = no limit, the behaviour up to commit 70f0702)
 # SKID_ANYMAL_MAX_LINEAR_VEL_X=<m/s>  CHAMP-only forward gait limit override (default 0.3; reference unchanged).
 #                            Use for speed experiments; ignored by tbai.
-# SKID_ANYMAL_START_LOOK_AROUND=on|off  ANYmal C: one turn in place (360 deg) after the controller first releases it,
-#                            before any planner may move it; the planners start after it (default off = the
-#                            behaviour before; on = one 360 deg turn before the planners start)
+# SKID_ANYMAL_START_LOOK_AROUND=on|off  a walking robot whose LiDAR looks forward only (ANYmal C and D with the Avia): one
+#                            turn in place (360 deg) after the controller first releases it, before any planner may move
+#                            it; the planners start after it (default off = the behaviour before; on = one 360 deg turn
+#                            before the planners start). Nothing on a robot whose LiDAR sees all round (Go2)
 # SKID_ANYMAL_CONTROLLER=champ|tbai  ANYmal C: locomotion controller (default champ). tbai = model-predictive control
 #                            with whole-body control (tbai_ros release_v3.1.0, blind), in an environment of its own
 #                            (SKID_TBAI_ENV, default /opt/tbai; ros1/setup.sh with SKID_TBAI_ENV set). It reads the
@@ -496,13 +502,15 @@
 # SKID_ART_LOOK_FIRST=on|off  ART adapter, robots whose LiDAR looks forward only (Livox Avia): after ART has a path the robot
 #                            stands and turns its body until the LiDAR has looked along it, and walks only as far as it has
 #                            looked; a path it cannot look at is given up; needs SKID_ART_LIVE_OBSTACLES=on (default off = as before)
-# SKID_SCOUT_BODY_CHECK_M=<m>  (default empty = off) Scout, local planner: a path is taken only when the body itself, a rectangle,
+# SKID_SCOUT_BODY_CHECK_M=<m>|off  (default off) the robot that drives the AEDE local planner's path (Scout, Husky; not one with ART,
+#                            not a drone): a path is taken only when the body itself, the rectangle of config/navigation/<platform>.yaml,
 #                            turned in place to the path and moved along its first metre, stays this far (0 to 0.3) from everything the
 #                            live scan shows. The path library knows only a circle: its corner touched a robot standing in a 2.4 m gallery
-# SKID_SCOUT_BODY_ROOM_M=<m>  (default empty = off; needs SKID_SCOUT_BODY_CHECK_M, larger than it, at most 1) a path that leaves less
-#                            room than this counts less, down to a fifth; below half of it the Scout drives more slowly (40 % at least)
-# SKID_SCOUT_MATE_AHEAD_S=<s>  (default empty = off; at most 10) Scout, local planner, after the join: a path is not taken when it would
-#                            meet a walking teammate within this time. The two options above know only where a teammate is now: a Scout
+# SKID_SCOUT_BODY_ROOM_M=<m>|off  (default off; needs SKID_SCOUT_BODY_CHECK_M, larger than it, at most 1) the same robot: a path that
+#                            leaves less room than this counts less, down to a fifth; below half of it the robot drives more slowly (40 %
+#                            at least)
+# SKID_SCOUT_MATE_AHEAD_S=<s>|off  (default off; at most 10) the same robot, after the join: a path is not taken when it would meet a
+#                            walking teammate within this time. The two options above know only where a teammate is now: a Scout
 #                            driving at 0.5 m/s touched one that walked across its way
 # SKID_MASK_TEAMMATES_HEIGHT=on|off  (default off) with SKID_MASK_TEAMMATES: the teammates' bodies are also cut out of the scan
 #   that CUTE's height map gets (it reads the raw scan), down to their feet. From the join on only, as SKID_MASK_TEAMMATES.
@@ -566,7 +574,8 @@
 # SKID_TARE_AERIAL_SNAPSHOT_EXPIRED=repin|fail  aerial TARE: a query pinned to a map snapshot the flight backend no
 #                            longer holds is sent once more on the newest one (default repin; fail = the behaviour
 #                            before: the query failed and a route check looked like "no route")
-# SKID_GB_AERIAL_Z_MIN / SKID_GB_AERIAL_Z_MAX  that planner's global box in height, m in <robot>/map (scene default)
+# SKID_GB_AERIAL_Z_MIN / SKID_GB_AERIAL_Z_MAX  that planner's global box in height, m in <robot>/map (default: the scene's, as
+#                            SKID_GB_BOUND_XY; without one there -10 / +10)
 # SKID_DRONE_FLIGHT=hop|continuous  how such a drone flies the planner's path (default continuous). hop: goals 3 m
 #                            apart, each flown rest to rest (0.3 m/s on average at most). continuous: the straight
 #                            stretches of the path, cruising at the backend's speed limit, the next stretch taken
@@ -1316,18 +1325,22 @@ case "${SKID_ART_LOOK_FIRST:=off}" in
 esac
 [[ "$SKID_ART_LOOK_FIRST" == off || "$SKID_ART_LIVE_OBSTACLES" == on ]] || {
   echo 'SKID_ART_LOOK_FIRST=on needs SKID_ART_LIVE_OBSTACLES=on (the look passes over what is lower than 0.4 m).' >&2; exit 2; }
+# >>> body options (test: scripts/test_run_scene_body_options.sh runs this block alone)
+# off is the empty value; a profile's NAME?=VALUE line puts its default in the place of an empty value, but not of off
+for v in SKID_SCOUT_BODY_CHECK_M SKID_SCOUT_BODY_ROOM_M SKID_SCOUT_MATE_AHEAD_S; do [[ "${!v:-}" != off ]] || export "$v="; done
 [[ -z "${SKID_SCOUT_BODY_CHECK_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_CHECK_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
     awk -v r="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r <= 0.3) }'; } || {
-  echo 'SKID_SCOUT_BODY_CHECK_M must be 0 to 0.3 (m), or empty (off).' >&2; exit 2; }
+  echo 'SKID_SCOUT_BODY_CHECK_M must be 0 to 0.3 (m), or off.' >&2; exit 2; }
 export SKID_SCOUT_BODY_CHECK_M
 [[ -z "${SKID_SCOUT_BODY_ROOM_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_ROOM_M" =~ ^[0-9]+(\.[0-9]+)?$ && -n "$SKID_SCOUT_BODY_CHECK_M" ]] &&
     awk -v r="$SKID_SCOUT_BODY_ROOM_M" -v m="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r > m && r <= 1) }'; } || {
-  echo 'SKID_SCOUT_BODY_ROOM_M must be larger than SKID_SCOUT_BODY_CHECK_M (which it needs) and at most 1 (m), or empty (off).' >&2; exit 2; }
+  echo "SKID_SCOUT_BODY_ROOM_M=$SKID_SCOUT_BODY_ROOM_M must be larger than SKID_SCOUT_BODY_CHECK_M (which it needs, now '${SKID_SCOUT_BODY_CHECK_M:-off}') and at most 1 (m), or off. Without the body check both are off." >&2; exit 2; }
 export SKID_SCOUT_BODY_ROOM_M
 [[ -z "${SKID_SCOUT_MATE_AHEAD_S:=}" ]] || { [[ "$SKID_SCOUT_MATE_AHEAD_S" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
     awk -v r="$SKID_SCOUT_MATE_AHEAD_S" 'BEGIN { exit !(r > 0 && r <= 10) }'; } || {
-  echo 'SKID_SCOUT_MATE_AHEAD_S must be above 0 and at most 10 (s), or empty (off).' >&2; exit 2; }
+  echo 'SKID_SCOUT_MATE_AHEAD_S must be above 0 and at most 10 (s), or off.' >&2; exit 2; }
 export SKID_SCOUT_MATE_AHEAD_S
+# <<< body options
 case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
   on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;
   *) echo 'SKID_COOP_NO_MOTION_GIVEBACK must be on or off.' >&2; exit 2 ;;

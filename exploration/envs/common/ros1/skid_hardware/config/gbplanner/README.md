@@ -52,13 +52,13 @@ them. The two variants of a platform differ in `cute_enable` only. The behaviour
 | height mapping `map_publish_rate` | 15 Hz | 5 Hz | three robots; every map passes a Python node |
 | traversability `detrend`, `slope_crit_deg`, `slope_weight` (all), `roughness_crit`, `roughness_weight`, `step_crit` (Scout, Husky) | false, 20 deg, 0.5, 0.15, 0.7, 0.2 | true, 30 deg, 0.4, 0.2, 0.6, 0.3 | see "heuristic_travel.yaml" below |
 
-## Set by gbplanner.launch (they depend on the robot name or the scene)
+## Set by gbplanner.launch (they depend on the robot name or are settings)
 
 | Parameter | cute_smb | Launch value |
 |---|---|---|
 | `PlanningParams/global_frame_id`, voxblox `world_frame`, PCI `world_frame_id` | world | `<robot>/map` |
 | `PlanningParams/cute_travel_map_topic` | /travel_map | `/<robot>/gbplanner/travel_map` |
-| `BoundedSpaceParams/Global` | +-1000, +-1000, +-30 m | Campus +-460, +-460, +-65 m; Mine +-335, +-335, +-20 m; other scenes unchanged (`SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z`) |
+| `BoundedSpaceParams/Global` | +-1000, +-1000, +-30 m | `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z`: a scene gives its own numbers in `skid_exploration/config/scenes/<scene>.yaml` (Campus 460, 65; Mine 335, 20) or its run profile; without them unchanged |
 | voxblox `update_mesh_every_n_sec` | 0.5 | 0 (the planner launch's `visualize` argument is false: runs are headless); the mesh is only drawn |
 | height mapping topics and frames | /velodyne_points, base_link, odom | `/<robot>/fastlio/points`, `<robot>/base_link`, `<robot>/map` |
 
@@ -187,7 +187,7 @@ configuration's (`gbplanner/config/uav/gzc/cave_exploration/main_tree.xml`), use
 | sensor `max_range`, voxblox `max_ray_length_m` | 15 m, 20 m | 16 m, 16 m | the range the flight backend maps to (`aerial.yaml`, `max_ray_length`): planner and backend then know the same space |
 | sensor `frontier_percentage_threshold` | 0.1 | 0.0027 | 65 m of unknown ray length, as on the ground platforms ("Frontier threshold") |
 | `BoundedSpaceParams/Local` | +-15 m | +-12, +-12, +-1.5 m | inside the mapped range; small steps in height, see "Height" below |
-| `BoundedSpaceParams/Global` | -1 .. 1000 m in x, +-1000 m | set by the launch file per scene | horizontal as for the ground robots; height `SKID_GB_AERIAL_Z_MIN` / `_MAX` (Campus -6 .. +8 m, Mine +-20 m, m in `<robot>/map`, whose origin is the body centre at start) |
+| `BoundedSpaceParams/Global` | -1 .. 1000 m in x, +-1000 m | settings of the scene | horizontal as for the ground robots; height `SKID_GB_AERIAL_Z_MIN` / `_MAX`, m in `<robot>/map`, whose origin is the body centre at start (Campus -6 .. +8 m, Mine +-20 m in the same scene files; without them +-10 m) |
 | `PlanningParams/v_max`, `v_homing_max`, `yaw_rate_max` | 2.0, 2.0, 0.8 | 0.6, 0.6, 0.6 | the drone's limits (`skid_aerial_control/config/tracker.yaml`, `aerial.yaml`) |
 | `PlanningParams/traverse_length_max` | 12 m | 6 m | chosen for hop flight (a stop at each goal, about 0.25 m/s on average: 6 m is 20 to 30 s between two planning steps); kept for continuous flight, where a path lasts about 10 s ("Flight mode") |
 | `geofence_checking_enable` | true | false | no geofence |

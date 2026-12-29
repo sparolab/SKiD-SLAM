@@ -46,6 +46,11 @@
        A drone keeps its own navigation. -->
   <arg name="nav" default="$(eval 'default' if arg('platform') == 'drone' else optenv('SKID_' + arg('robot').replace('robot', 'R') + '_NAV', optenv('SKID_NAV', 'default')))"/>
   <arg name="art" value="$(eval arg('nav') == 'art')"/>
+  <!-- What a robot is, for the functions that depend on it and not on one platform's name: does it walk; does its LiDAR look
+       forward only (Livox Avia, about 70 degrees across); does it drive the AEDE local planner's path (not ART's, not a drone). -->
+  <arg name="walks" value="$(eval arg('platform') in ['go1', 'anymal_c', 'hercules_go2'])"/>
+  <arg name="looks_forward_only" value="$(eval arg('effective_lidar_type') == 'avia')"/>
+  <arg name="local_planner_drives" value="$(eval arg('platform') != 'drone' and not arg('art'))"/>
   <!-- The q-tour currently supports ground robots only. Keep the original
        gradient-only aerial planner and all legacy defaults unchanged. -->
   <!-- SKID_MERGE_VERIFY=on (active verification of the Commerge++ merge server, skid_keyframe): the server node
@@ -56,11 +61,12 @@
   <arg name="merge_verify" value="$(eval optenv('SKID_MERGE_VERIFY', 'off') == 'on' and not arg('independent_rssi') and not arg('drone_gbplanner'))"/>
   <arg name="nominal_waypoint_topic" default="$(eval 'way_point_raw' if arg('independent_rssi') else 'merge_verification/nominal_waypoint' if arg('merge_verify') else 'gradient_nominal_waypoint')"/>
   <arg name="gradient_stop_owner" default="true"/>
-  <!-- SKID_ANYMAL_START_LOOK_AROUND=on|off (default off = the behaviour before; on = one 360 degree turn before the planners start): the ANYmal C (forward Avia,
-       about 70 degrees across) turns once in place after the controller first releases it, before any planner may
-       move it; the planners' start signal follows after the turn (scripts/start_look_around.py), whichever planner
-       drives the robot. -->
-  <arg name="start_look_around" value="$(eval {'on': True, 'off': False}[optenv('SKID_ANYMAL_START_LOOK_AROUND', 'off')] and arg('platform') == 'anymal_c' and not arg('aerial_mode'))"/>
+  <!-- SKID_ANYMAL_START_LOOK_AROUND=on|off (default off = the behaviour before; on = one 360 degree turn before the planners start): a
+       walking robot whose LiDAR looks forward only (the ANYmal C and D with the Avia) turns once in place after the controller
+       first releases it, before any planner may move it; the planners' start signal follows after the turn
+       (scripts/start_look_around.py), whichever planner drives the robot. A robot whose LiDAR sees all round (the Go2) has
+       nothing to turn for. -->
+  <arg name="start_look_around" value="$(eval {'on': True, 'off': False}[optenv('SKID_ANYMAL_START_LOOK_AROUND', 'off')] and arg('walks') and arg('looks_forward_only'))"/>
   <arg name="start_topic" value="$(eval '/' + arg('robot') + ('/start_exploration_look_around' if arg('start_look_around') else '/start_exploration'))"/>
   <arg name="go1_sensor_height_m" value="0.12"/>
   <!-- LiDAR origin above the Gazebo model origin (go1: trunk + 0.12, 0.15 ahead). -->
@@ -437,15 +443,16 @@
       <param name="useTerrainAnalysis" type="bool" value="true"/>
       <param name="checkObstacle" type="bool" value="true"/>
       <param name="checkRotObstacle" type="bool" value="false"/>
-      <!-- Scout: SKID_SCOUT_BODY_CHECK_M (m, default empty = off): a path is taken only when the body itself, turned to it and moved
-           along its first metre, stays this far from everything the live scan shows (patches/aede.patch, body_check.h). -->
-      <param name="bodyCheckMargin" type="double" value="$(eval float(optenv('SKID_SCOUT_BODY_CHECK_M', '') or -1) if arg('platform') == 'scout' else -1.0)"/>
+      <!-- The robot that drives this planner's path (Scout, Husky): SKID_SCOUT_BODY_CHECK_M (m, default empty = off): a path is taken
+           only when the body itself (vehicleLength x vehicleWidth of config/navigation/<platform>.yaml), turned to it and moved along
+           its first metre, stays this far from everything the live scan shows (patches/aede.patch, body_check.h). -->
+      <param name="bodyCheckMargin" type="double" value="$(eval float(optenv('SKID_SCOUT_BODY_CHECK_M', '') or -1) if arg('local_planner_drives') else -1.0)"/>
       <!-- SKID_SCOUT_BODY_ROOM_M (m, default empty = off): with less room than this a path counts less; below half of it the
            follower drives more slowly (path_speed_factor). -->
-      <param name="bodyCheckRoom" type="double" value="$(eval float(optenv('SKID_SCOUT_BODY_ROOM_M', '') or -1) if arg('platform') == 'scout' else -1.0)"/>
+      <param name="bodyCheckRoom" type="double" value="$(eval float(optenv('SKID_SCOUT_BODY_ROOM_M', '') or -1) if arg('local_planner_drives') else -1.0)"/>
       <!-- SKID_SCOUT_MATE_AHEAD_S (s, default empty = off): a path is not taken when it meets a walking teammate within this
            time; its pose comes over the link after the join (coop/mate), its motion from two poses and from the scans. -->
-      <param name="bodyCheckMateAhead" type="double" value="$(eval float(optenv('SKID_SCOUT_MATE_AHEAD_S', '') or -1) if arg('platform') == 'scout' else -1.0)"/>
+      <param name="bodyCheckMateAhead" type="double" value="$(eval float(optenv('SKID_SCOUT_MATE_AHEAD_S', '') or -1) if arg('local_planner_drives') else -1.0)"/>
       <param name="adjacentRange" type="double" value="4.25"/>
       <param name="groundHeightThre" type="double" value="0.1"/>
       <param name="costHeightThre" type="double" value="0.1"/>
@@ -607,7 +614,6 @@
       <arg name="max_speed" value="$(arg max_speed)"/>
       <arg name="platform" value="$(arg platform)"/>
       <arg name="planner" value="$(arg planner)"/>
-      <arg name="scenario" value="$(arg scenario)"/>
       <arg name="log_dir" value="$(arg log_dir)"/>
       <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
       <arg name="map_frame" value="$(arg map_frame)"/>
@@ -625,8 +631,9 @@
       <arg name="log_dir" value="$(arg log_dir)"/>
       <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
       <arg name="map_frame" value="$(arg map_frame)"/>
-      <arg name="forward_lidar" value="$(eval arg('platform') in ['anymal_c', 'husky'] and arg('effective_lidar_type') == 'avia')"/>
-      <!-- Slope limits of the walking controller (art_nav.launch; SKID_ART_SLOPE_* set them for one run).
+      <arg name="forward_lidar" value="$(arg looks_forward_only)"/>
+      <!-- Slope limits of the walking controller. SKID_ART_SLOPE_CROSS_DEG, _ALONG_DEG, _FIT_RADIUS_M and _START_FREE_MAX_DEG set them
+           for the ANYmal, the robot they were measured with; every other platform keeps those of its own file (config/art/<platform>).
            ANYmal C under tbai (SKID_ANYMAL_CONTROLLER=tbai): 10 degrees across a motion, 12 along it, terrain
            plane over 0.75 m. Measured on our 55 kg model: cross slopes of 8 and 10 degrees walked in both
            directions at 0.3 and 0.5 m/s (10 legs of 14 m) and up to 15 degrees on the Campus bank (3 passes),
@@ -640,10 +647,10 @@
            15 degrees across and along, the steepest ground walked in those tests; without it the robot
            left such ground over 36 to 54 degrees and fell (in one run, 622 s and 753 s).
            CHAMP: the platform's file (0 / 0 = no limit; measured 4 / 4 with 1.3 m). -->
-      <arg name="slope_cross_deg" value="$(eval optenv('SKID_ART_SLOPE_CROSS_DEG', '10' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
-      <arg name="slope_along_deg" value="$(eval optenv('SKID_ART_SLOPE_ALONG_DEG', '12' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
-      <arg name="slope_fit_radius_m" value="$(eval optenv('SKID_ART_SLOPE_FIT_RADIUS_M', '0.75' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
-      <arg name="slope_start_free_max_deg" value="$(eval optenv('SKID_ART_SLOPE_START_FREE_MAX_DEG', '15' if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else ''))"/>
+      <arg name="slope_cross_deg" value="$(eval optenv('SKID_ART_SLOPE_CROSS_DEG', '10' if optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else '') if arg('platform') == 'anymal_c' else '')"/>
+      <arg name="slope_along_deg" value="$(eval optenv('SKID_ART_SLOPE_ALONG_DEG', '12' if optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else '') if arg('platform') == 'anymal_c' else '')"/>
+      <arg name="slope_fit_radius_m" value="$(eval optenv('SKID_ART_SLOPE_FIT_RADIUS_M', '0.75' if optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else '') if arg('platform') == 'anymal_c' else '')"/>
+      <arg name="slope_start_free_max_deg" value="$(eval optenv('SKID_ART_SLOPE_START_FREE_MAX_DEG', '15' if optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else '') if arg('platform') == 'anymal_c' else '')"/>
       <!-- Geometry of the ANYmal C under tbai (SKID_ART_TBAI_GEOMETRY, default measured; config = the platform's
            files, measured under CHAMP: LiDAR 0.88 m above the ground, feet 0.43 m below the body origin, the
            behaviour before). tbai stands taller, measured 2026-12-16: the LiDAR 1.00 m above the ground its own
@@ -719,7 +726,6 @@
     <include file="$(find skid_exploration)/launch/include/gbplanner_aerial.launch">
       <arg name="robot" value="$(arg robot)"/>
       <arg name="platform" value="$(arg platform)"/>
-      <arg name="scenario" value="$(arg scenario)"/>
       <arg name="log_dir" value="$(arg log_dir)"/>
       <arg name="map_frame" value="$(arg map_frame)"/>
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>

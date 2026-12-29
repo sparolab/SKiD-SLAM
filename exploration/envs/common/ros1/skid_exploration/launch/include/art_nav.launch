@@ -26,18 +26,20 @@
   <arg name="sensor_offset_x" default="0.0"/> <!-- LiDAR ahead of the body centre, m -->
   <arg name="map_frame" default="$(arg robot)/map"/>
   <!-- true for a LiDAR that looks forward only (Livox Avia): without a path the adapter turns the robot to the
-       goal. robot.launch sets it where the path follower's waypoint observation would be on. -->
+       goal, and with SKID_ART_LOOK_FIRST along its path. robot.launch sets it from the LiDAR, on any platform. -->
   <arg name="forward_lidar" default="false"/>
   <arg name="config_folder" default="$(find skid_hardware)/config/art"/>
   <!-- Slope limits of a motion in ART, degrees, and the radius of the terrain plane they are judged on, m
        (config/art/art_planner.yaml, planner/slope). Empty: the platform's values (0 / 0 = no limit, ART as
        before, on every platform; the radius of the ANYmal C is 1.3 m). They belong to the walking controller:
        a launch file that starts a controller passes that controller's limits and the radius that goes with them
-       (config/art/anymal_c/art_planner.yaml has the measured numbers of the CHAMP gait and the radius table). -->
-  <arg name="slope_cross_deg" default="$(optenv SKID_ART_SLOPE_CROSS_DEG)"/>
-  <arg name="slope_along_deg" default="$(optenv SKID_ART_SLOPE_ALONG_DEG)"/>
-  <arg name="slope_fit_radius_m" default="$(optenv SKID_ART_SLOPE_FIT_RADIUS_M)"/>
-  <arg name="slope_start_free_max_deg" default="$(optenv SKID_ART_SLOPE_START_FREE_MAX_DEG)"/>
+       (config/art/anymal_c/art_planner.yaml has the measured numbers of the CHAMP gait and the radius table).
+       robot.launch does so for the ANYmal, also with the SKID_ART_SLOPE_* options; they are not read here, where
+       they would replace another robot's own limits. -->
+  <arg name="slope_cross_deg" default=""/>
+  <arg name="slope_along_deg" default=""/>
+  <arg name="slope_fit_radius_m" default=""/>
+  <arg name="slope_start_free_max_deg" default=""/>
   <arg name="slope_fit" default="$(eval optenv('SKID_R' + arg('robot')[-1] + '_ART_SLOPE_FIT', optenv('SKID_ART_SLOPE_FIT', 'all')) or 'all')"/>
   <!-- The robot's geometry where it depends on the walking controller: the LiDAR above the ground (the adapter's
        sensor_height_m) and the feet below the body origin (ART's robot/feet/offset/z), m. Empty: the platform's

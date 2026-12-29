@@ -85,7 +85,13 @@ bash exploration/scripts/check_start.sh
 ```
 
 It asks the running programs, not the files, and prints one line per point: `ok` or `FAIL`. It also says which ANYmal is running.
-It compares robots 1 to 3; a fourth robot is not compared. It is for the Gazebo scenes, not for town and city.
+It compares robots 1 to 3; a fourth robot is not compared. For town and city, on the host while the run is going (name of their container: [several people](#several-people-on-one-machine)):
+
+```bash
+docker exec skid-hercules-${SKID_USER:-$(id -u)} bash /opt/skid-slam/exploration/scripts/check_start.sh
+```
+
+The lists for town and city were checked against what their start scripts hand to the nodes, not yet beside a running simulator.
 
 ## 5. Results
 

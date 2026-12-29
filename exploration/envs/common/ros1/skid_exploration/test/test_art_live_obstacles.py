@@ -10,12 +10,14 @@ import threading
 
 import numpy as np
 import pytest
+import yaml
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'scripts'))
 import art_nav_core as core  # noqa: E402
 
 HERE = (0.0, 0.0, 0.0)
+ART = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'skid_hardware', 'config', 'art')
 
 
 def box(x, y, length=0.9, width=0.7, height=0.7, step=0.05):
@@ -120,6 +122,32 @@ def test_a_place_that_stopped_the_robot_is_closed_for_a_while():
 def test_way_blocked(at, path, blocked):
     found = core.way_blocked(path, HERE, places(box(*at)), 1.0, 0.6, 0.35)
     assert (found is not None) == blocked
+
+
+def own_boxes(platform):
+    """The boxes of this check in a platform's own file."""
+    values = yaml.safe_load(open(os.path.join(ART, platform, 'adapter.yaml')))
+    return {k[len('live_'):]: v for k, v in values.items() if k.startswith('live_')}
+
+
+def test_the_go2_sees_what_stands_close_ahead_of_it():
+    """The Go2 with its legs is 0.70 x 0.31 m. A post 0.45 m ahead of its centre, 0.10 m before its nose, lies inside the ANYmal's box and would
+    be left out of the scans as the robot itself, as the wall was in run 17OF6Y at 477 s."""
+    itself, post = box(0.0, 0.0, 0.70, 0.31, height=0.35, step=0.02), box(0.5, 0.0, 0.1, 0.6, step=0.02)
+    for boxes, seen in ((own_boxes('hercules_go2'), True), ({}, False)):
+        live = core.LiveObstacles(**boxes)
+        live.add(0.0, itself, HERE)
+        assert len(live.update(0.0, flat())) == 0            # its own points are no obstacle
+        live.add(0.1, post, HERE)
+        found = core.way_blocked([(0.0, 0.0), (4.0, 0.0)], HERE, live.update(0.1, flat()), 1.0, live.half_length, live.half_width)
+        assert (found is not None) is seen
+
+
+def test_the_go2_keeps_its_body_and_the_corner_of_a_cell_clear():
+    b = own_boxes('hercules_go2')
+    assert 0.35 <= b['own_half_length'] <= 0.37 and 0.155 <= b['own_half_width'] <= 0.175
+    corner = 0.2 * np.sqrt(0.5)                              # from the centre of a 0.2 m cell, which is what way_blocked compares
+    assert b['half_length'] >= 0.35 + corner + 0.05 and b['half_width'] >= 0.155 + corner + 0.05
 
 
 def test_drop_path_stands_and_asks_again():

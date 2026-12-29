@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Start-up look-around of the ANYmal C (SKID_ANYMAL_START_LOOK_AROUND=on, default on; off = the behaviour before).
+"""Start-up look-around of a walking robot whose LiDAR looks forward only (SKID_ANYMAL_START_LOOK_AROUND=on, default off = the
+behaviour before; robot.launch starts it for the ANYmal C and D with the Avia, not for a robot that sees all round).
 
-The ANYmal C carries the forward Livox Avia (about 70 degrees across) with its sensor 1 m above the ground: at the
+The ANYmal carries the forward Livox Avia (about 70 degrees across) with its sensor 1 m above the ground: at the
 start it has seen almost nothing around it, and a planner that starts then dithers (GBPlanner 3 formed graphs of 1 to 3
 vertices and paths below 1 m for about 100 s). This node turns the robot once in place before any planner may move
 it. It is a platform initialisation, below every planner (TARE, GBPlanner 3 / CUTE, HEHA), not part of a method:

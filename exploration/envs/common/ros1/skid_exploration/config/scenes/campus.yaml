@@ -9,6 +9,13 @@ SKID_NODECAY_DIS: 0.0
 SKID_DECAY_TIME: 1.0
 # Task
 DLIM: 80
+# Planning box around each robot's start (launch/include/gbplanner.launch, gbplanner_aerial.launch), m: the diagonal of the
+# model, 336 x 311 x 62 m. The drone, under open sky, 2 to 3 m above the ground at its start: what it may fly in and a relief of a
+# few metres. A profile whose fence is smaller takes less (configs/campus.env)
+SKID_GB_BOUND_XY: 460
+SKID_GB_BOUND_Z: 65
+SKID_GB_AERIAL_Z_MIN: -6
+SKID_GB_AERIAL_Z_MAX: 8
 # Start poses near the anchor (x, y, z, yaw): the ones the Campus runs use, the same values as configs/skidpp.env.
 # (Before, this file gave robot2 the pose that skidpp.env gives robot3, -22.17 / -4.58, and nothing for robots 1
 # and 3; skidpp.env overrode it in every run.)

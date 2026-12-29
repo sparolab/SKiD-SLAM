@@ -1,7 +1,8 @@
 """SKID_RERUN=true: the live Rerun visualizer (display only; README.md). ROS 2 twin of the ROS 1 rerun.launch.
 
-The same arguments and environment defaults. scene_mesh and scene_pose default to 'auto': the ROS 1 per-scenario
-defaults (an AEDE scene's mesh from the vehicle_simulator package, its pose), resolved when the launch runs; an empty
+The same environment defaults, and the arguments robot_count, log_dir, scene_mesh and scene_pose. In ROS 1 the scene's own
+launch file gives the last two; ROS 2 has no such file, so here they default to 'auto': an AEDE scene's mesh from the
+vehicle_simulator package and its pose, by the name in the argument scenario, resolved when the launch runs; an empty
 scene_mesh means no scene mesh, as in ROS 1. Simulated time: set use_sim_time from the including launch file
 (SetParameter(name='use_sim_time', value=True)).
 """

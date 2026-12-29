@@ -1,2 +1,5 @@
 # art_nav_adapter.py: Clearpath Husky, Livox Avia (forward) at the body centre.
 sensor_height_m: 0.62
+# SKID_ART_LIVE_OBSTACLES: no boxes of its own, the ANYmal's hold (half 0.60 x 0.35 m; skid_exploration/scripts/art_nav_core.py, LiveObstacles).
+# This body is 0.99 x 0.69 m, so up to 0.10 m ahead of it counts as the robot itself. Never run with ART: give it live_own_half_length and
+# live_own_half_width (hercules_go2/adapter.yaml shows how) before the check is used on it.
