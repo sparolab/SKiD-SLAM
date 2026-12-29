@@ -37,9 +37,10 @@ grep -qxF SKID_MATCHER=inlier /tmp/fp_$$_env && grep -qxF SKID_GB_BOUND_XY=80 /t
 grep -qxF SKID_MEET=periodic /tmp/fp_$$_env || bad "a fixed line of the base is overridden by the caller"
 # the former name campus_flow still works, with a notice (the wrong stop ends the script before anything can start)
 said=$(bash "$here/run_run13.sh" x no-number "" campus_flow 2>&1 || true); grep -q 'campus_flow is now called campus' <<< "$said" || bad "no notice for the former name campus_flow"
-# the check of a running simulation has a list of its own (start_check/): the profiles give those values
+# the check of a running simulation has a list of its own (start_check/): the profiles give those values, and where a profile is silent the scene's
+# presets (skid_exploration/config/scenes/<scene>.yaml, read by run_scene.sh after it)
 for p in campus mine indoor tunnel; do while IFS= read -r l; do
-    k=${l%%=*}; w=${l#*=}; u=$(sed -n "s/^$k=//p" /tmp/fp_$$_$p)
+    k=${l%%=*}; w=${l#*=}; u=$(sed -n "s/^$k=//p" /tmp/fp_$$_$p); [ -n "$u" ] || u=$(sed -nE "s/^$k: *([^ #]+).*/\1/p" "$here/../envs/common/ros1/skid_exploration/config/scenes/$p.yaml")
     if [ "$k" = SKID_R2_ROBOT ]; then [ "$u" = auto ] || bad "$p: SKID_R2_ROBOT=$u"
     elif [ "$u" != "$w" ] && ! { [ -z "$u" ] && [[ "$w" =~ ^(off|all)$ ]]; }; then bad "$p gives $k=$u, decided $w"; fi
   done < <(grep -h '^SKID' "$here/start_check/common.env" "$here/start_check/$p.env"); done

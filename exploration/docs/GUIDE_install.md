@@ -127,7 +127,9 @@ bash exploration/scripts/test_docker_run.sh                # one command per sce
 bash exploration/scripts/test_no_run_started.sh            # no test of this list starts a simulation
 bash exploration/scripts/test_stale_display.sh             # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
 bash exploration/scripts/test_sensor_bag_end.sh           # what waits to end the ANYmal's sensor recording ends with the run
-bash exploration/scripts/test_check_start_fence.sh         # the start check finds a missing or wrong fence, and no false one
+bash exploration/scripts/test_check_start_fence.sh         # the start check finds a missing or wrong fence, and no false one, in every scene (2 minutes)
+bash exploration/scripts/test_check_start_ask_missing.sh   # ... robots and relay that are not set alike for lost map parts
+bash exploration/scripts/test_check_start_functions.sh     # ... each function, size and limit of a robot that is not as decided, in Gazebo and in HERCULES
 bash exploration/scripts/test_run_scene_body_options.sh    # the body options of the local planner: off, values, what they need
 bash exploration/scripts/test_anymal_choice.sh             # ANYmal D or C
 bash exploration/scripts/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
