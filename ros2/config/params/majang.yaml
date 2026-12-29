@@ -143,6 +143,6 @@
         min_kiss_inliers: 0               # reject loops with fewer KISS-Matcher final inliers
 
       pcm:                                # pairwise consistency maximization
-        enable: true
+        enable: true                  # false: every verified loop is used; nothing protects the back end from wrong ones
         start_threshold: 2             # 5 for best accuracy, 2 for harsh environments
         threshold: 10
