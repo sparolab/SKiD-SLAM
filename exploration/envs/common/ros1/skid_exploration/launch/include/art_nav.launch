@@ -26,7 +26,8 @@
   <arg name="sensor_offset_x" default="0.0"/> <!-- LiDAR ahead of the body centre, m -->
   <arg name="map_frame" default="$(arg robot)/map"/>
   <!-- true for a LiDAR that looks forward only (Livox Avia): without a path the adapter turns the robot to the
-       goal, and with SKID_ART_LOOK_FIRST along its path. robot.launch sets it from the LiDAR, on any platform. -->
+       goal, and with SKID_ART_LOOK_FIRST along its path. robot.launch sets it from the LiDAR, for a robot whose path
+       follower never drives backward (twoWayDrive false). -->
   <arg name="forward_lidar" default="false"/>
   <arg name="config_folder" default="$(find skid_hardware)/config/art"/>
   <!-- Slope limits of a motion in ART, degrees, and the radius of the terrain plane they are judged on, m

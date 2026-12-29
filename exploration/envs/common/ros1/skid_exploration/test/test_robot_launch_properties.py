@@ -1,6 +1,7 @@
 """robot.launch binds a function to what a robot is, not to one platform's name: the body options to the robot that drives the AEDE local planner's
-path, the start turn to a walking robot whose LiDAR looks forward only. ART's slope options act on the ANYmal alone, and no launch file decides by
-the name of the scene. Loaded with roslaunch's own XML loader (nothing is started). Needs the built workspace on ROS_PACKAGE_PATH.
+path, the start turn to a walking robot whose LiDAR looks forward only. A robot is turned to a goal it has no path to only where its LiDAR looks forward
+and its path follower never drives backward. ART's slope options act on the ANYmal alone, and no launch file decides by the name of the scene. Loaded
+with roslaunch's own XML loader (nothing is started). Needs the built workspace on ROS_PACKAGE_PATH.
 
     python3 -m pytest -p no:cacheprovider test_robot_launch_properties.py   (in this folder)
 """
@@ -73,6 +74,17 @@ def test_the_start_turn_is_for_a_walking_robot_that_sees_forward_only(monkeypatc
         assert params['/%s/cmd_vel_bridge/input_topic' % robot] == '/%s/cmd_vel_stamped%s' % (robot, '_look_around' if turns else '')
     for value in ({}, {'SKID_ANYMAL_START_LOOK_AROUND': 'off'}):
         assert '/%s/start_look_around' % robot not in load(monkeypatch, robot, platform, lidar, dict(env, **value))[1]
+
+
+@pytest.mark.parametrize('platform,lidar,turned', [
+    ('anymal_c', 'avia', True), ('husky', 'avia', True), ('scout', 'avia', False),                          # the Scout drives both ways
+    ('anymal_c', 'os1', False), ('husky', 'os1', False), ('scout', 'os1', False), ('hercules_go2', 'mid360', False)])
+def test_only_a_robot_that_never_drives_backward_is_turned_to_look(monkeypatch, platform, lidar, turned):
+    # the look to a goal behind the robot is a short path that begins behind it: a follower that may drive backward follows it backward, unseen
+    for value in ({}, {'SKID_ART_LOOK_FIRST': 'on'}):
+        params, _ = load(monkeypatch, 'robot2', platform, lidar, dict(WALKER, **value))
+        assert params['/robot2/art_nav_adapter/look_at_goal'] is turned
+        assert not (turned and params['/robot2/pathFollower/twoWayDrive'])
 
 
 def limits(params):

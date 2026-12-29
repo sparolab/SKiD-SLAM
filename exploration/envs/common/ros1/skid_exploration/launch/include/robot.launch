@@ -631,7 +631,9 @@
       <arg name="log_dir" value="$(arg log_dir)"/>
       <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
       <arg name="map_frame" value="$(arg map_frame)"/>
-      <arg name="forward_lidar" value="$(arg looks_forward_only)"/>
+      <!-- Not for a robot whose path follower may drive backward (twoWayDrive above): it follows a look to the rear backward, where this
+           LiDAR sees nothing, and never turns to it. -->
+      <arg name="forward_lidar" value="$(eval arg('looks_forward_only') and arg('platform') in ['anymal_c', 'husky'])"/>
       <!-- Slope limits of the walking controller. SKID_ART_SLOPE_CROSS_DEG, _ALONG_DEG, _FIT_RADIUS_M and _START_FREE_MAX_DEG set them
            for the ANYmal, the robot they were measured with; every other platform keeps those of its own file (config/art/<platform>).
            ANYmal C under tbai (SKID_ANYMAL_CONTROLLER=tbai): 10 degrees across a motion, 12 along it, terrain
