@@ -320,7 +320,7 @@ With it the drone's map keeps two heights, the surface straight below and the gr
 It is one rule for the flight layer, the GBPlanner bridge and the radio arrival ([where it is in the code](../envs/common/ros1/aerial/skid_aerial_navigation/README.md#heights-over-objects-skid_drone_nearby_ground)). All limits are the scene's own; nothing depends on the scene's name.
 
 **What was shown, and what not.** No run in a simulator has been made with it. With the switch off the drone's map answers as before, bit by bit (made scans along the recorded poses of two flights, 30 s each).
-With it the drone's own flight node and bridge flew in a made world, one calculation for each line. Made are the scans (from the boxes of a recorded or of an invented place), the error of the odometry (as recorded), the lag of the HERCULES drone and, in place of the planner, a path that always leads straight on:
+The drone's own flight node and bridge flew in a made world, each place once with the switch and some once without it. Made are the scans (from the boxes of a recorded or of an invented place), the error of the odometry (as recorded), the lag of the HERCULES drone and, in place of the planner, a path that always leads straight on:
 
 | Place | What the drone did (its height above the ground straight below it) |
 |---|---|
@@ -331,7 +331,8 @@ With it the drone's own flight node and bridge flew in a made world, one calcula
 | a robot 0.6 or 0.4 m high where it comes down behind a van | 2.3 m above the ground there, no contact |
 | a kiosk 3.6 m high | no goal above it, no contact; it waited in front of it (53 s to the end) |
 | a yard 1.5 m lower behind a van; a plate of 22 x 8 m, 2.8 m high | over both. Behind them it stayed up to 5.15 m above the lower ground, which its LiDAR cannot measure from more than 3.3 m |
-| two steps of 1.5 and 1.4 m up (limits of campus); a tunnel (0.8 to 2.4 m) with rubble 0.9 m high across it and a wagon 1.9 m high on one side | up the steps; over the rubble and past the wagon; never outside its limits |
+| two steps up, 1.5 and 1.4 m (limits of campus); a tunnel (0.8 to 2.4 m) with rubble 0.9 m high across it and a wagon 1.9 m high on one side | up the steps; over the rubble and past the wagon; never outside its limits. Without the switch it stood in front of the second step and of the wagon to the end (50 and 60 s) |
+| two steps down, 1.4 and 1.5 m; a slope of 0.3; level ground with two cars 1.5 m high (limits of campus) | as without the switch, but lower behind the steps (4.9 instead of 5.2 m above the lowest ground), and 3 s slower over the cars |
 
 The real planner does not know these limits either, and it does not always lead straight on: that is the largest gap in this. The remembered ground costs 2 to 2.5 ms of CPU per scan in the median (calculated from the same scans).
 
