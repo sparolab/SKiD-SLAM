@@ -4,6 +4,13 @@
 #include <cmath>
 
 namespace skid_aerial {
+// The ground that goals and path shapes count from: what the height range at p counts from (over a car that is the road
+// beside it), so that a path comes down again behind it.
+inline Ground pathGround(const ObservedMap& map,const Vec& p) {
+  if(!map.config().nearby_ground)return map.ground(p);
+  const auto range=map.heightRange(p);
+  Ground g;g.known=range.known;g.z=range.ground;return g;
+}
 // A geometric preference, constructed before polynomial optimization. Ground
 // and snapshot BODY height are used per position, without inventing terrain.
 struct GroundFollowingProfile {
@@ -23,7 +30,7 @@ struct GroundFollowingProfile {
     return nominal_agl+(start_agl-nominal_agl)*fade(along)+(goal_agl-nominal_agl)*fade(length-along);
   }
   double desiredHeight(const ObservedMap& map,const Vec& p) const {
-    const auto g=map.ground(p);
+    const auto g=pathGround(map,p);
     if(g.known)return g.z+desiredAGL(p);
     if(!map.config().allow_unknown_ground)return std::numeric_limits<double>::quiet_NaN();
     if(!map.config().allow_unknown_ground_vertical_motion)return current_height;
@@ -43,7 +50,7 @@ struct GroundFollowingProfile {
 inline bool pathHasKnownGround(const ObservedMap& map,const Vec& a,const Vec& b) {
   if(!a.allFinite()||!b.allFinite())return false;
   const int count=std::max(1,static_cast<int>(std::ceil((b-a).head<2>().norm()/.10)));
-  for(int i=0;i<=count;++i)if(map.ground(a+(b-a)*(double(i)/count)).known)return true;
+  for(int i=0;i<=count;++i)if(pathGround(map,a+(b-a)*(double(i)/count)).known)return true;
   return false;
 }
 
@@ -57,7 +64,7 @@ inline bool groundFollowingPath(const ObservedMap& map,const Vec& a,const Vec& b
                                 std::vector<Vec>& out,GroundFollowingProfile& profile) {
   out.clear();
   if(!a.allFinite()||!b.allFinite()||map.bodyState(a)!=ObservedMap::FREE||map.bodyState(b)!=ObservedMap::FREE)return false;
-  const auto ga=map.ground(a),gb=map.ground(b);
+  const auto ga=pathGround(map,a),gb=pathGround(map,b);
   if((b-a).head<2>().norm()<.05)return false;
   // Cruise at the selected terrain-relative layer. TARE prefers nominal AGL
   // among feasible layers; a higher fallback goal must not cause a needless
@@ -73,7 +80,7 @@ inline bool groundFollowingPath(const ObservedMap& map,const Vec& a,const Vec& b
     Vec p=a+(b-a)*(double(i)/count);
     p.z()=profile.desiredHeight(map,p);
     if(!p.allFinite())return false;
-    samples.push_back(p);known.push_back(map.ground(p).known);
+    samples.push_back(p);known.push_back(pathGround(map,p).known);
   }
   samples.push_back(b);known.push_back(gb.known);
   const bool any_known=std::any_of(known.begin(),known.end(),[](bool v){return v;});

@@ -93,6 +93,10 @@ service changes, build the producer and consumers together:
 catkin build skid_aerial_navigation tare_planner skid_msgs -j2 -p1
 ```
 
+The same holds after a change of `nearby_ground` and the range fields of these two (the consumers are the GBPlanner
+bridge and `rssi_aerial_arrival_level.py` in `skid_exploration`, `skid_rendezvous`, TARE and `skid_tare`; on ROS 2
+`ros2/skid_aerial_navigation/msg/AerialStatus.msg` is a copy that must stay the same).
+
 Nominal AGL is a soft route preference. TARE first checks the measured ground
 plus 2 m surface (one XY ground query and one nominal-height state batch).
 Columns without a usable surface route, or whose nominal view is already
@@ -148,7 +152,8 @@ hull. No cache cell or plane extends beyond measured support. This avoids false
 UNKNOWN seams where an actual-body fit covers only part of its cache cell.
 Isolated elevated tops with observed conflicting surrounding floor
 are rejected. A platform larger than all observed support remains geometrically
-ambiguous; this is not semantic ground classification. No intensity field,
+ambiguous; this is not semantic ground classification ("Heights over objects" below
+adds a memory of the ground around the drone to it). No intensity field,
 fixed zero-height, spawn coordinate or Gazebo truth supplies terrain. The
 unknown-ground flight-height fallback is separate from this ground estimator.
 
@@ -245,6 +250,56 @@ accepted trajectory is still checked against the live map.
 partial build (only this package) left them with the old layout: the drone's map read UNKNOWN everywhere and the
 drone never moved. Build this package and those three together (on ROS 2 the same packages, `ros2/README.md`).
 
+## Heights over objects (`SKID_DRONE_NEARBY_GROUND`)
+
+`nearby_ground` (default false; then nothing of this section acts) makes one function, `ObservedMap::heightRange(p)`, the only
+source of the heights that a body may have at a place. The start check, the choice and the check of goals, the A* nodes, the
+trajectory, its recheck in flight, `QueryState` and `AerialStatus` use it, and through these two the GBPlanner bridge and the radio arrival.
+
+**Two heights.** `ground(p)` is as before the surface straight below, a roof included. `NearbyGround` (`nearby_ground.cpp`) remembers
+beside it the ground around the drone: 0.6 m places with their fitted planes.
+
+- A surface joins it when it is measured straight below the body and is not higher than what is remembered (the ring check of
+  the ground fit still decides whether it is a surface at all), or when it continues what is remembered: its own place within
+  0.25 m, or a neighbouring one within the step that the slope limit allows (0.35 m). So a ramp leads up to a floor, and the
+  ground beside a car is known before the drone comes down there. What stands higher is remembered as a *top*.
+- A place without returns keeps its last value while it lies within 6 m of the body (`NearbyGround::kRange`). A fitted plane is extended by
+  at most 3 m. Where nothing was ever measured, the nearest remembered ground within 6 m stands in.
+- When no ground is left within 6 m, the surface straight below becomes the ground: a terrace, or a very wide roof.
+- Work per scan: at most 20 fits (`kNearbyFits`), and the search goes on at the next scan where this one stopped. The number is fixed,
+  not a time, so a replay gives the same map on every machine. A place is measured again at most once a second.
+
+**The range.** `lowest = max(ground, top) + min_agl`, `highest = ground + max_agl`. The upper limit never moves: over a top so high that
+`lowest > highest` no height is allowed, so there is no goal and no path. Where neither ground nor surface is known the rule for unknown ground above holds.
+
+**Outside the range.** A drone at rest with a free body volume is asked once a second (`height_watch.h`), without any goal, not before its
+first goal has come, and never during an external stop or a radio arrival hold:
+
+1. too low: straight up into the range, 0.25 m inside it, at most `below_band_climb_maximum_deficit` (default the larger of 0.6 m and
+   `min_agl` - 0.25 m); too high: straight down, the same way, without a greatest length. The whole column must have been observed free
+   (`agl_recovery.h`). It is planned from rest, and an attempt that failed only because the drone still moved is repeated at the next tick;
+2. neither is offered: a goal may be flown along a path that is nowhere farther outside the range than the body is (`PathHeights`,
+   3 cm of tolerance). Every other check stays.
+
+A range narrower than 0.5 m (a top 2.8 to 3.3 m high with 1.7 and 5.0 m) is entered to its middle. The recheck in flight always looks at the range as well.
+
+**What the messages say.** `AerialStatus`: `nearby_ground` (the switch), `range_known`, `range_ground`, `lowest_body_height`,
+`highest_body_height`, `over_top`, `body_volume_state` (the body volume without the height rule). `QueryState`: the same per position, `surface_measured`,
+`free_below` (observed free down to `min_agl` below) and `height_exception` (case 2 is in force). With the switch off they are empty or false, and the old fields never change their meaning.
+
+**Limits that are known.** The rule knows heights, not things.
+
+- An edge higher than `max_agl` - `min_agl` cannot be flown up unless measured ground leads up to it, and out of a pit deeper than that
+  the drone does not come by itself.
+- Beside a lower yard the ordinary ground can count as a top for the last 6 m: the lowest height is then the same, the highest one counts from the yard.
+- A step down of more than 0.35 m (the edge of a very wide roof, of a road above a yard) is noticed only when the lower ground is measured straight below, which
+  takes a body no higher than about 3.7 m above it (3.3 m in HERCULES). A drone that leaves the edge higher up has its limits counted from the upper level for 6 m, and
+  then no range is known and the rule for unknown ground holds, as without the switch. Calculated: 5.1 m above the road behind a plate of 22 x 8 m, 2.8 m high, and
+  5.1 m above a yard 1.5 m lower than the road behind a van, for as long as the paths kept that height.
+- A map that is started anew (a new `aerial/origin`) above a roof knows no other ground: the roof is the ground until the road is measured straight below.
+
+Tests: `aerial_nearby_ground_test`, `aerial_height_watch_test` (gtest), `test/nearby_ground_node_test.py` (the built node above a made van).
+
 ## Settings
 
 | Variable | Parameter | Meaning |
@@ -252,6 +307,8 @@ drone never moved. Build this package and those three together (on ROS 2 the sam
 | `SKID_DRONE_MIN_AGL`, `SKID_DRONE_MAX_AGL` | `min_agl`, `max_agl` | height band of the body above measured ground, m (default 0.8 / 5.0) |
 | `SKID_AERIAL_PLANNING_CLEARANCE_MARGIN` | `planning_clearance_margin` | extra body clearance in planning only, m (default 0 = as before) |
 | `SKID_AERIAL_MIN_AGL_RECOVERY` | `min_agl_recovery_enabled` | when TARE publishes a hover because it has no observed route, a drone below its minimum height by at most `min_agl_recovery_maximum_deficit` (0.10 m) climbs back with `min_agl_recovery_clearance` (0.25 m); not during an RF arrival hold (default `false`; the Campus reference condition `true`) |
+| `SKID_DRONE_NEARBY_GROUND` | `nearby_ground` | `on`: heights over objects as above (default `off` = as before) |
+| `SKID_AERIAL_BELOW_BAND_MAX_DEFICIT` | `below_band_climb_maximum_deficit` | the largest climb back into the band, m (default empty: 0.6, with `nearby_ground` the larger of 0.6 and `min_agl` - 0.25) |
 | `SKID_DRONE_FLIGHT` | `flight_mode` | `hop` or `continuous`, above (set by `robot.launch` for the drone on GBPlanner 3) |
 
 Test variable: `SKID_RAY_CAPTURE_PATH`, a file of captured rays (six numbers per ray: start, end) that

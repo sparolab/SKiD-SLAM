@@ -29,3 +29,16 @@ time lower_scan_stamp
 time upper_scan_stamp
 uint64 lower_integrated_scans
 uint64 upper_integrated_scans
+# SKID_DRONE_NEARBY_GROUND=on; false: the fields below are empty. ground_known, ground_height and agl speak of the surface
+# measured straight below in any case, and that can be a top (the roof of a car). What counts with the switch on is the
+# range: the ground it counts from (over a top the ground it stands on; where nothing is measured below, the nearest
+# ground within 6 m that the map remembers) and the BODY heights allowed here, in map z. The lowest above the highest
+# means that no height is allowed here.
+bool nearby_ground
+bool range_known
+float64 range_ground
+float64 lowest_body_height
+float64 highest_body_height
+bool over_top
+# body_state without the height, which comes first there: 1 together with body_state 3 says that only the height is wrong.
+uint8 body_volume_state
