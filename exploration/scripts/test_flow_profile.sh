@@ -44,6 +44,12 @@ for kv in $functions; do k=${kv%%=*}; w=off; [ $k != SKID_MEET_DIRECT_RETRY_S ] 
   resolve campus "$k=$w" > /tmp/fp_$$_one; [ "$(diff /tmp/fp_$$_campus /tmp/fp_$$_one | grep '^>')" = "> $k=$w" ] || bad "the caller cannot switch off $k alone"; done
 d=$(diff /tmp/fp_$$_campus /tmp/fp_$$_campus_basic | sed -nE 's/^[<>] ([A-Z0-9_]+)=.*/\1/p' | sort -u || true)
 [ "$d" = "$( (tr ' ' '\n' <<< "$later"; echo "$off"; printf '%s\n' SKID_COOP_REGION_FENCE SKID_GB_BOUND_XY SKID_R2_MAX_SPEED SKID_SCENE_FENCE) | sort)" ] || bad "campus_basic and campus differ in: $d"
+# none is forgotten: every switch in flow.env's part of the functions is in the list above, so campus_basic.env has it off, and the start check asks for each
+part=$(sed -n '/^# Functions of single robots/,/^# No way home inside a run/p' "$c/flow.env" | sed -nE 's/^([A-Z][A-Z0-9_]*)\??=.*/\1/p')
+[ -n "$part" ] || bad "flow.env: its part with the functions of single robots is not found"
+for k in $part; do case "$k" in SKID_AERIAL_RIM_ESCAPE|SKID_AERIAL_RETREAT_OWN_WAY) continue ;; esac   # campus_basic has these two on
+  grep -qx "$k" <<< "$off" || bad "$k is new among the functions in flow.env: it belongs into this test, campus_basic.env (off), start_check/common.env and check_start.sh too"; done
+for k in $off; do grep -q "^$k=" "$here/start_check/common.env" || bad "start_check/common.env does not ask for $k"; done
 grep -qxF SKID_R2_MAX_SPEED=0.5 /tmp/fp_$$_campus && grep -qxF SKID_R2_MAX_SPEED= /tmp/fp_$$_mine || bad "a profile's own ?= line does not win over the base"
 resolve campus SKID_MATCHER=inlier SKID_GB_BOUND_XY=80 SKID_MEET=off > /tmp/fp_$$_env
 grep -qxF SKID_MATCHER=inlier /tmp/fp_$$_env && grep -qxF SKID_GB_BOUND_XY=80 /tmp/fp_$$_env || bad "the caller's value does not win over a ?= line"

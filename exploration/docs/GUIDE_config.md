@@ -141,7 +141,7 @@ To run without one, give it as `off` from outside (`SKID_MEET_DIRECT_RETRY_S=0`)
 | robots, LiDARs and their extrinsics | Scout, ANYmal D, drone | same | same | same | Husky, Go2, drone | the simulators have other robots; more in [their README](../envs/hercules/ros1/README.md) |
 | `SKID_SIM_RTF_MAX`, `SKID_RERUN` | 0.2, `true` | same | same | same | 0, `false` | HERCULES limits its own speed |
 
-A scene file that names one of the common settings instead fails `scripts/test_flow_profile.sh`.
+A scene file that names one of the common settings instead fails `scripts/test_flow_profile.sh`; so does a new function in `flow.env` that `campus_basic.env` does not switch off or the start check does not ask for.
 
 ## Robots and odometry
 
