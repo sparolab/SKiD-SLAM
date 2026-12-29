@@ -27,8 +27,9 @@ def pose(yaw, x, y, z):
 
 def cast(T, boxes, low=-25, high=25, step=0.8, reach=50.0):
     """A scan (sensor frame) from ``T``: where the beams from ``low`` to ``high`` deg first meet the ground z = 0 or a box
-    (x0, x1, y0, y1, z0, z1)."""
-    a, e = np.radians(np.meshgrid(np.arange(0, 360, step), np.arange(low, high, step)))
+    (x0, x1, y0, y1, z0, z1).  The 0.3 deg keep every beam off the border of an angle cell: there the last bit of an angle
+    decides, and numpy's arctan2 gives one of two, by where the arrays lie in memory."""
+    a, e = np.radians(np.meshgrid(np.arange(0.3, 360, step), np.arange(low + 0.3, high, step)))
     d = np.stack([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)], -1).reshape(-1, 3)
     w, p = d @ T[:3, :3].T, T[:3, 3]
     w = np.where(np.abs(w) < 1e-9, 1e-9, w)
