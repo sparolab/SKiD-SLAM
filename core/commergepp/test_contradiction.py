@@ -25,11 +25,11 @@ def pose(yaw, x, y, z):
     return T
 
 
-def cast(T, boxes, low=-25, high=25, step=0.8, reach=50.0):
+def cast(T, boxes, low=-25, high=25, step=0.8, reach=50.0, off=0.3):
     """A scan (sensor frame) from ``T``: where the beams from ``low`` to ``high`` deg first meet the ground z = 0 or a box
-    (x0, x1, y0, y1, z0, z1).  The 0.3 deg keep every beam off the border of an angle cell: there the last bit of an angle
+    (x0, x1, y0, y1, z0, z1).  The ``off`` deg keep every beam off the border of an angle cell: there the last bit of an angle
     decides, and numpy's arctan2 gives one of two, by where the arrays lie in memory."""
-    a, e = np.radians(np.meshgrid(np.arange(0.3, 360, step), np.arange(low + 0.3, high, step)))
+    a, e = np.radians(np.meshgrid(np.arange(off, 360, step), np.arange(low + off, high, step)))
     d = np.stack([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)], -1).reshape(-1, 3)
     w, p = d @ T[:3, :3].T, T[:3, 3]
     w = np.where(np.abs(w) < 1e-9, 1e-9, w)
@@ -136,8 +136,8 @@ def test_a_stray_far_return():
 
 
 def test_the_same_counts_wherever_numpy_puts_a_result():
-    """The result of every arctan2 as near behind the array of its input as malloc can put it, which it does now and then.  (Shows a
-    difference only where numpy has the two codes, on processors with AVX-512.)"""
+    """The result of every arctan2 as near behind the array of its input as malloc can put it, which it does now and then.  The beams
+    lie on the borders of the cells.  (Shows a difference only where numpy has the two codes, on processors with AVX-512.)"""
     class Near:
         def __getattr__(self, name):
             return getattr(np, name)
@@ -150,10 +150,12 @@ def test_the_same_counts_wherever_numpy_puts_a_result():
             if width > 1:
                 block[:, 0], x = x, block[:, 0]
             return np.arctan2(block[:, width // 2], x, out=room[width * n + 1:])
-    want = cc.Contradiction().count(A, B, H)
+    a = side(MAP_A, [(0, -2 + i, 0.5, 0.6) for i in range(4)], off=0)
+    b = side(MAP_B, [(90, 1.0, -6 + i, 0.9) for i in range(4)], off=0)
+    want = cc.Contradiction().count(a, b, H)
     cc.np = Near()
     try:
-        assert cc.Contradiction().count(A, B, H) == want
+        assert cc.Contradiction().count(a, b, H) == want
     finally:
         cc.np = np
 
