@@ -16,3 +16,12 @@ footprint_half_length_m: 0.19
 footprint_half_width_m: 0.14
 open_ahead_m: 0.7               # foot 0.19 + reach 0.1 + margin 0.2 + one cell 0.2
 open_side_m: 0.65
+# Live obstacle check (SKID_ART_LIVE_OBSTACLES): two boxes about the body centre, half sizes. Without these lines the ANYmal's hold, 0.60 x 0.35 m.
+# Own points: what lies in this box is the robot itself and is left out of the scans. The body with its legs is 0.70 x 0.31 m: half of it
+# and 1 cm. A larger box deletes a wall close ahead: the ANYmal D walked into one that way (run 17OF6Y, 477 s).
+live_own_half_length: 0.36
+live_own_half_width: 0.17
+# Kept clear: no occupied cell may lie in this box on the next metre of a path. Half the body + 0.14 m, half the diagonal of a 0.2 m cell (a
+# cell counts by its centre, what is in it may stand in the nearest corner) + 0.05 m for the following of the path = 0.54 and 0.345 m.
+live_half_length: 0.55
+live_half_width: 0.35

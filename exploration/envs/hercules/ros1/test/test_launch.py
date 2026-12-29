@@ -32,6 +32,10 @@ def run(tmp_path_factory):
     ('/robot3/gbplanner_aerial_bridge/min_agl', 1.7), ('/robot3/gbplanner_aerial_bridge/unknown_ground_range_m', 10.0), ('/robot3/drone_command/climb_m', 2.1),
     ('/robot2/art_nav_adapter/anymal_nav_fix', True), ('/robot2/gbplanner_robot_bridge/anymal_nav_fix', True), ('/robot2/pathFollower/maxSpeed', 0.5),
     ('/robot2/art_planner/planner/slope/max_cross_deg', 10.0), ('/robot2/art_planner/planner/slope/max_along_deg', 12.0),
+    # the bodies that are kept clear of what the live scan shows: the Husky's along the local planner's path, the Go2's in the check of ART's path
+    ('/robot1/localPlanner/vehicleLength', 0.99), ('/robot1/localPlanner/vehicleWidth', 0.67),
+    ('/robot2/art_nav_adapter/live_own_half_length', 0.36), ('/robot2/art_nav_adapter/live_own_half_width', 0.17),
+    ('/robot2/art_nav_adapter/live_half_length', 0.55), ('/robot2/art_nav_adapter/live_half_width', 0.35),
     # limits of the map registration: the campus ones
     ('/robot1/skid_merge/pcm_max_rotation_deg', 3.3), ('/robot2/skid_intra/icp_max_fitness', 0.3), ('/robot2/skid_intra/max_loop_dist', 10.0)])
 def test_value(run, key, value):
