@@ -124,6 +124,12 @@ def test_something_in_the_way_far_ahead():
     assert (decision, why) == ('new', 'blocked') and abs(out['at'][0] - 3.6) < 0.2
 
 
+@pytest.mark.parametrize('x, why', [(5.58, 'blocked'), (5.65, 'good')])
+def test_something_beyond_the_end_of_the_way(x, why):
+    """0.6 m ahead of the body's middle at the end of it; the new way, which ends there too, needs 0.55 m, the body's own box."""
+    assert choose(plan(STRAIGHT), plan(ROUND), marks((x, -0.1), (x, 0.1)))[:2] == ({'good': 'keep', 'blocked': 'new'}[why], why)
+
+
 def test_what_lies_behind_the_robot_on_its_way_does_not_count():
     assert choose(plan(STRAIGHT), plan(ROUND), thing(1.0, 0.0), pose=(2.5, 0.0, 0.0))[1] == 'good'
 
@@ -169,6 +175,13 @@ def test_assumed_ground_says_nothing_until_it_is_measured():
     assert choose(way, new, now=ground(1.0, 3.0, -0.6, 0.6, 0.75))[1] == 'ground_changed'   # an object stands there
 
 
+def test_ground_that_art_did_not_know_is_not_compared():
+    """ART keeps its feet off unknown ground, so what is measured there later lies beside them (KNOWN_ISSUES)."""
+    then, now = ground(3.0, 3.4, -0.3, 0.3, np.nan), ground(3.0, 3.4, -0.3, 0.3, 0.6)
+    assert choose(plan(STRAIGHT, given=then), plan(ROUND), now=now)[1] == 'good'
+    assert choose(plan(STRAIGHT, given=flat(), measured=then), plan(ROUND), now=now)[1] == 'ground_changed'     # assumed: it is
+
+
 def test_the_map_window_moves_with_the_robot():
     moved = core.Grid(np.zeros((100, 100), np.float32), 0.2, 2.0, 0.4)
     assert core.ground_change(STRAIGHT, flat(), flat(), moved, 0.35, 0.1) is None
@@ -184,6 +197,20 @@ def test_the_map_window_moves_with_the_robot():
 def test_a_new_way_that_is_blocked_farther_ahead_is_not_taken(way, t, instead_of):
     decision, why, out = choose(plan(way), plan(STRAIGHT), marks((2.4, 0.0), (2.6, 0.0)), t=t)
     assert (decision, why, out['instead_of']) == ('keep', 'new_blocked', instead_of) and out['at'] == [2.5, 0.0]
+
+
+def test_a_new_way_beside_something_is_judged_with_the_body_alone():
+    """0.42 m to the side: the body (0.35 m) passes. ART keeps more room; the scans may be newer than the map it planned on."""
+    live = marks((2.4, -0.42), (2.6, -0.42))
+    assert choose(plan(ROUND), plan(STRAIGHT), live)[:2] == ('new', 'sooner') and choose(plan(STRAIGHT), plan(ROUND), live)[1] == 'blocked'
+
+
+def test_changed_ground_comes_before_what_the_scans_show():
+    """Something on both ways: the robot stays. If the ground under its way has changed as well, it may not."""
+    live = marks((2.4, 1.6), (2.6, 1.6), (4.0, -0.1), (4.0, 0.1))
+    decision, why, out = choose(plan(STRAIGHT), plan(ROUND), live)
+    assert (decision, why, out['instead_of']) == ('keep', 'new_blocked', 'blocked')
+    assert choose(plan(STRAIGHT), plan(ROUND), live, now=ground(3.0, 3.4, -0.3, 0.3, 0.6))[:2] == ('new', 'ground_changed')
 
 
 def test_it_is_taken_if_the_ground_of_now_changed_or_the_goal_is_another_or_the_way_is_used_up():
@@ -436,7 +463,7 @@ def test_the_robot_goes_on_along_its_way(make):
     assert (row['decision'], row['why'], row['published']) == ('new', 'no_way', True)
     way, shown = a.nav.plan, len(a.map_path_pub.sent)
     for k in range(1, 5):
-        pose = (0.5 * k, 0.05, 0.0)
+        pose = (0.5 * k, 0.05, 0.2)
         row, sent, status = second(a, 100.0 + k, [(0.5 * k, 0.05), (2.5, 1.6), (5.0, 0.0)], pose)
         assert (row['decision'], row['why'], row['published']) == ('keep', 'good', False)
         assert row['age_s'] == k and row['rest_m'] == pytest.approx(5.0 - 0.5 * k, abs=0.01) and row['arrive_s'][0] < row['arrive_s'][1]
@@ -465,6 +492,24 @@ def test_the_bar_on_ground_that_was_assumed(make):
     assert second(a, 101.0, ROUND, now=unseen)[0]['why'] == 'good'
     unseen.z[unseen.index(3.0, 0.0)] = 0.6
     assert second(a, 102.0, ROUND, now=unseen)[0]['why'] == 'ground_changed'
+
+
+def test_the_bar_that_the_map_learns_of_while_art_plans(make):
+    """The way was planned on the map of the call. Compared with that of its answer the bar would be nothing new."""
+    a, bar = make(), ground(2.8, 3.2, -0.8, 0.8, 0.6)
+    a.plan_srv.wait_for_service = lambda timeout=None: a.convert(height_map(bar, 100.1))
+    second(a, 100.0, STRAIGHT)
+    del a.plan_srv.wait_for_service
+    assert a.grid.height(3.0, 0.0) == pytest.approx(0.6) and a.nav.plan.given.height(3.0, 0.0) == 0.0
+    assert second(a, 101.0, ROUND, now=bar)[0]['why'] == 'ground_changed'
+
+
+def test_one_lost_cell_is_enough_also_where_art_gets_it_filled_in(make):
+    a, hole = make(), flat()
+    second(a, 100.0, STRAIGHT)
+    hole.z[hole.index(3.1, 0.1)] = np.nan
+    row, _, _ = second(a, 101.0, ROUND, now=hole)
+    assert a.grid.height(3.1, 0.1) == 0.0 and (row['decision'], row['why'], row['at']) == ('new', 'ground_lost', [3.1, 0.1])
 
 
 def test_a_command_that_comes_while_it_decides_tells_the_speed(make):
@@ -510,6 +555,21 @@ def test_a_goal_that_jumps_is_compared_with_where_the_way_leads_from_here(make):
     before = len(a.path_pub.sent)
     row, _, _ = second(a, 101.0, [(3.0, 1.0), (3.0, 6.0)], here, goal=(3.0, 9.0, 0.0))
     assert row['why'] == 'other_goal' and all(len(path.poses) > 1 for path in a.path_pub.sent[before:])     # no stop
+
+
+def test_a_turn_for_the_goal_before_goes_on_as_without_the_option(make):
+    """SKID_ANYMAL_NAV_FIX: a new goal behind the robot on the other side. It turns on along the way of the goal before, for path_keep_s; that
+    is not the way that ART has answered with, so there is nothing to judge."""
+    a, (left, right) = make(), [([(0.0, 0.0), (-1.0, y), (-5.0, y)], (-5.0, y, 0.0)) for y in (3.0, -3.0)]
+    a.nav_fix = True
+    second(a, 100.0, left[0], goal=left[1])
+    before = a.following
+    for t in (101.0, 102.0, 103.0):
+        row, _, _ = second(a, t, right[0], goal=right[1])
+        assert (row['decision'], row['why'], row['published']) == ('keep_turning', 'no_way', False)
+        assert a.following is before and a.nav.plan is not before['plan']
+    row, _, _ = second(a, 105.5, right[0], goal=right[1])
+    assert (row['decision'], row['why']) == ('new', 'no_way') and a.following['plan'] is a.nav.plan
 
 
 def test_what_the_scans_show_between_the_end_of_the_way_and_the_goal(make):
@@ -579,7 +639,8 @@ def test_the_adapter_takes_the_robot_s_own_values(make, monkeypatch):
     monkeypatch.setattr(adapter.rospy, 'get_param', lambda name: values[name])
     monkeypatch.setattr(adapter.rospy, 'has_param', lambda name: name in values)
     a = make()
-    a.planner_node = '/robot2/art_planner'
+    a.planner_node, a.nav.cfg.goal_jump_m, a.nav.cfg.reach_m, a.live.flat = '/robot2/art_planner', 0.8, 0.4, 0.2
     keep = a.make_keep_way()
+    assert (keep.goal_jump, keep.reach, keep.flat) == (0.8, 0.4, 0.2)
     assert keep.half_width == pytest.approx(0.60) and (keep.half_length, keep.left, keep.keep) == (0.6, 1.35, 10.0)
     assert (keep.follower.speed, keep.follower.yaw_rate) == (0.3, math.radians(20)) and keep.follower.look_ahead == 0.5
