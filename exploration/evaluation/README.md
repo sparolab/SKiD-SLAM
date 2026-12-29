@@ -33,7 +33,9 @@ It finds out the simulator and the scene by itself, changes nothing, and needs n
 
 **Exit 0 does not mean that all 14 lines passed.** Line 13 is always read by hand, and line 8 is not measured in Gazebo. The last line of the output names what was not decided, for example `no line failed; by hand: 13; not measured: 8`.
 
-What stands below the 14 lines (lost map parts, the drone) is a report and does not change the exit code.
+What stands below the 14 lines (robots, lost map parts, the drone) is a report and does not change the exit code.
+
+**Contact between robots** is only reported, below the word "robots": the smallest gap of each pair, and for how long two robots overlapped. In Gazebo these are outlines seen from above (`gazebo/robots.py`, truth at 2 Hz); an overlap of a few centimetres may be a near miss or a touch.
 
 ## Limits that the lines do not spell out
 
@@ -79,6 +81,6 @@ In mine and campus, lines 4 and 9 look the way the old program looked by which t
 |---|---|
 | `common/records.py` | reads the run folder; the interface of all programs stands at its top |
 | `common/` | lines that both simulators answer from the same records: links, gathering and first auction, registrations, frames, corrected position, standing, falls, lost map parts |
-| `gazebo/` | the mesh reader, contacts, and `judge.py`: which program answers which line |
+| `gazebo/` | the mesh reader, contacts, the gaps between robots, and `judge.py`: which program answers which line |
 | `hercules/` | delay, contacts with boxes, the city's border, the drone's report, and its `judge.py` |
 | `test/` | one run that passes, one that fails its line and one with a record missing, for each program: `python3 -m pytest exploration/evaluation/test` |
