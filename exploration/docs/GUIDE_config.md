@@ -353,7 +353,7 @@ The rules for a stuck robot and for a new goal and the published status look at 
 Every decision and its reason is in [`robot2_art_nav.jsonl`](GUIDE_outputs.md#answers-of-art).
 
 **What was shown, and what not.** In a simulator one run of 1000 s on the campus and the first 100 s in the mine and on the campus are judged (Gazebo, the ANYmal D): the right values reached the node, nothing in the scans stopped the robot, and it did not get stuck; in the long run it stood for 2 s with a region (limit 20 s), and its outline came no nearer than 0.40 m to a wall or an object. That it helps there is not shown.
-What follows are closed loops of the robot's own nodes (adapter, ART, path follower) with made scans, a made gait and a made scene, the same seeds with the option off and on, `SKID_ART_LIVE_OBSTACLES` on in both. Seeds, counts and limits were fixed before:
+What follows are closed loops of the robot's own nodes (adapter, ART, path follower) with made scans, a made gait and a made scene, the same seeds with the option off and on, `SKID_ART_LIVE_OBSTACLES` on in both. Seeds, counts and limits were fixed before. They were made before the correction of 30 December 2026, by which ART's first answer after the last closed cell is no longer lost (it was in about half the cases, with the option as often as without):
 
 | Calculation (seeds) | Option | Contacts | Smallest gap (median) | Stands over 5 s (the longest) | At the goal (mean) |
 |---|---|---|---|---|---|
