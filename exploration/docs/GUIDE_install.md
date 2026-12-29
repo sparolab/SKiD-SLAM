@@ -136,6 +136,7 @@ bash exploration/scripts/test/test_intra_4dof.sh                  # 4-DoF intra-
 bash exploration/scripts/test/test_intra_own_loops.sh             # a robot's own loops: options, launch parameters, profiles
 bash exploration/scripts/test/test_coop_reassign_clear.sh         # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
 bash exploration/scripts/test/test_gbplanner_patches.sh           # GBPlanner's patches apply in setup.sh's order
+bash exploration/scripts/test/test_planner_ros2_pin.sh            # ROS 2 planner script: the submodule's commit, setup.sh's patch order
 bash exploration/scripts/test/test_run_scene_first_auction.sh     # first auction with the whole team only
 bash exploration/scripts/test/test_check_start_ask_missing.sh     # the start check compares SKID_COOP_ASK_MISSING with the decided value
 python3 exploration/scripts/test/test_paths.py                    # every path that a script, launch file or CMakeLists.txt works out from its own place is there
@@ -147,7 +148,7 @@ Core library (gtest) and the cooperative logic (pytest):
 
 ```bash
 cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build -j1
-cd exploration/ros1/skid_coop && python3 -m pytest test
+cd exploration/common/skid_coop && python3 -m pytest test
 ```
 
 The programs that judge a run (pytest, no ROS, two minutes):
@@ -169,7 +170,7 @@ exploration/
 ├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env), base condition
 │                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
-├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh
+├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh; Dockerfile.jazzy (ROS 2 build dependencies only)
 ├── ros1/         our ROS 1 packages: skid_exploration, skid_coop, skid_rendezvous, skid_keyframe, skid_link_relay, skid_rf_sim,
 │                 skid_hardware, skid_tbai, skid_rerun, skid_energy (gates in the command path), skid_energy_model (optional battery
 │                 model), aerial/, ...

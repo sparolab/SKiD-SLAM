@@ -11,7 +11,7 @@ C = 'ros1/'
 ALLOWED = {
     C + 'skid_rf_sim/scripts/sionna_observation_node.py': 'radio simulation',
     C + 'skid_link_relay/src/skid_link_relay_node.cpp': 'radio simulation (link relay)',
-    C + 'skid_link_relay/include/skid_link_relay/positions.hpp': 'radio simulation (comment)',
+    'common/skid_link_relay/include/skid_link_relay/positions.hpp': 'radio simulation (comment)',
     C + 'skid_rerun/scripts/skid_rerun_logger.py': 'display only',
     'scripts/run/scene_runs/gt_logger.py': 'scoring log',
     'envs/hercules/ros1/scripts/hercules_bridge_node.py': 'publishes it',
@@ -25,7 +25,7 @@ ALLOWED = {
     C + 'skid_hardware/urdf/drone.urdf.xacro': 'Gazebo model, not used here',
 }
 found = set()
-for top in ('ros1', 'envs/hercules', 'scripts/run/scene_runs'):
+for top in ('ros1', 'common', 'envs/hercules', 'scripts/run/scene_runs'):
     for folder, dirs, files in os.walk(os.path.join(ROOT, top)):
         dirs[:] = [d for d in dirs if d not in ('test', '__pycache__', 'checks')]
         for f in files:

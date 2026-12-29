@@ -1,6 +1,6 @@
 # SKiD-SLAM++ exploration: hand-over notes
 
-> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started once and indoor three times, for 100 s each (29 December 2026). Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
+> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus and mine were started twice, tunnel once and indoor three times, for 100 s each (29 December 2026); the present state, with the code that ROS 1 and ROS 2 share in `common/`, once each in campus and mine. Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
 
 For whoever goes on with this part, people and Claude alike. State: 28 December 2026. The map of the whole repository, its conventions and its rules are in [../CLAUDE.md](../CLAUDE.md);
 this file says what was run, what is not repaired yet, and how a run is judged. It repeats no guide; it links them.
@@ -64,6 +64,8 @@ One run each, so nothing here says how often it goes well. "Version" is the comm
 | indoor | `a6b9e1f9` | 1.43 m | no line failed |
 | indoor, again | `2adf684b` | jumped too, but came back: 0.01 m at the end | no line failed |
 | tunnel | `2adf684b` | 2.43 m | **line 11 failed** |
+| campus | `7e39663b` | 0.05 m | no line failed |
+| mine | `7e39663b` | 0.03 m | no line failed |
 
 The jump in indoor and tunnel is not from the restructuring: see [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). A run of 100 s does not show most of the other lines.
 
@@ -132,7 +134,7 @@ So the next runs worth making: mine and campus for 1000 s; town and city again w
 ### Map parts lost while a radio link is down (all scenes)
 - **Symptom:** a robot takes ground for new that a teammate has mapped. Lost for good by the end of a 1500 s run, of all announced map cells: mine 8 %, town 30 %, city 33 %, campus 40 %.
 - **Cause, shown:** the relay keeps a message for 30 s while the link is down (`max_queue_delay_s`, `../core/include/skid_slam/link/link_model.hpp`), then drops it; map and terrain announcements are not sent again.
-- **Tried:** `SKID_COOP_ASK_MISSING=on` (default off; `ros1/skid_coop/src/skid_coop/coop_parts.py`): announcements carry numbers, and the receiver asks for missing ones in pieces of at most 4096 cells. Campus, 1000 s:
+- **Tried:** `SKID_COOP_ASK_MISSING=on` (default off; `common/skid_coop/python/skid_coop/coop_parts.py`): announcements carry numbers, and the receiver asks for missing ones in pieces of at most 4096 cells. Campus, 1000 s:
   all 225,513 lost cells came back. Town, until 684 s: 146,104 of 173,685; the rest could not have come yet, the link had not come up again for long enough.
 - **Why it is off:** one limit set beforehand is missed. A piece must take at most 50 ms in the planner; it took 60 ms (campus) and 63 ms (city) in stress tests with copied, larger maps on a slow core. On the maps as recorded: 6 ms at most.
 - **Cause of the 60 ms, shown:** the planner's table of a teammate's cells (`cells_` in GBPlanner's `coop_team.h`) grows from 1.4 to 2.9 million places at that moment, and every entry is moved. The largest table of a real run had about 355,000 cells.

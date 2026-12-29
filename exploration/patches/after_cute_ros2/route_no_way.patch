@@ -1,0 +1,85 @@
+diff --git a/gbplanner/include/gbplanner/route_recheck.h b/gbplanner/include/gbplanner/route_recheck.h
+index 0acbe5b..3d1470e 100644
+--- a/gbplanner/include/gbplanner/route_recheck.h
++++ b/gbplanner/include/gbplanner/route_recheck.h
+@@ -151,6 +151,16 @@ class NoRoute {
+   double x_ = 0, y_ = 0, stuck_s_ = 0, since_ = 0;
+ };
+ 
++// Why the word "no way" goes to the region agreement when a goal has ended without progress, or nullptr. at_once
++// (PlanningParams/route_no_way_at_once, SKID_ROUTE_NO_WAY_AT_ONCE, default off): when the route of a goal toward the region was
++// checked to its end and none is left. Without it only a robot stuck a second time in one place says so; the mine's Scout
++// was not: it took another goal, kept the region and stood for 50 s. checked: there was a route to check. toward_region:
++// a goal of another kind (fallback, home, the planner's own) says nothing about the region.
++inline const char* NoWay(const Result& r, bool checked, bool toward_region, bool stuck_twice, bool at_once) {
++  if (at_once && checked && toward_region && !r.route && !r.undecided) return "no_way_left";
++  return stuck_twice ? "stuck_twice" : nullptr;
++}
++
+ }  // namespace route_recheck
+ 
+ #endif  // GBPLANNER_ROUTE_RECHECK_H_
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 7b68458..adda184 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -742,6 +742,7 @@ class Rrg {
+ 
+   // route_recheck (route_recheck.h): blocked edges of a route without progress are taken out of the global graph.
+   bool route_recheck_ = false;
++  bool route_no_way_at_once_ = false;   // PlanningParams/route_no_way_at_once
+   // PlanningParams/edge_ends_on_map (default false): the two ends of a ground edge are judged at the height of the map,
+   // like the points between them (getProjectedEdgeStatusEleMap).
+   bool edge_ends_on_map_ = false;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 92ea8f3..4bfb343 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -3407,7 +3407,10 @@ bool Rrg::routeRecheck(const local_nav::Round& nav) {
+                std::to_string(route_closed_.Size()) + ",\"most_times\":" + std::to_string(most) + ",\"route_left\":" +
+                (r.route ? "true" : r.undecided ? "null" : "false") + ",\"edges\":" + at + "],\"way\":" + way + "]}");
+   if ((r.route || (r.undecided && r.path.size() > 1)) && !r.closed.empty()) return true;
+-  if (route_none_.Stuck(current_state_[0], current_state_[1], now)) routeNoWay("stuck_twice");
++  const bool twice = route_none_.Stuck(current_state_[0], current_state_[1], now);
++  const char* word = route_recheck::NoWay(r, nav.path_vertices > 1, local_nav_goal_.why == local_nav::Why::kCoopTarget, twice,
++                                          route_no_way_at_once_);
++  if (word) routeNoWay(word);
+   return false;
+ }
+ 
+@@ -4549,6 +4552,7 @@ bool Rrg::loadParams(bool shared_params) {
+   if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   if (!ros::param::get(rssi_ns + "/route_recheck", route_recheck_)) route_recheck_ = false;
++  if (!ros::param::get(rssi_ns + "/route_no_way_at_once", route_no_way_at_once_)) route_no_way_at_once_ = false;
+   if (!ros::param::get(rssi_ns + "/edge_ends_on_map", edge_ends_on_map_)) edge_ends_on_map_ = false;
+   if (!ros::param::get(rssi_ns + "/local_nav_follow_path", local_nav_follow_path_)) local_nav_follow_path_ = false;
+   if (local_nav_follow_path_)
+diff --git a/gbplanner/test/test_route_recheck.cpp b/gbplanner/test/test_route_recheck.cpp
+index 11819da..226d79c 100644
+--- a/gbplanner/test/test_route_recheck.cpp
++++ b/gbplanner/test/test_route_recheck.cpp
+@@ -161,6 +161,23 @@ TEST(RouteRecheck, TheLoopEnds) {
+   EXPECT_EQ(r.closed.size(), 50u);
+ }
+ 
++TEST(RouteRecheckNoRoute, SaidAtOnceOnlyForTheRegionAndOnlyWhenSure) {
++  G g = Mine();
++  const Result clean = g.Run(2, 4);
++  g.bad.insert(G::K(2, 3));
++  const Result none = g.Run(2, 4);
++  ASSERT_FALSE(none.route);
++  EXPECT_STREQ(NoWay(none, true, true, false, true), "no_way_left");
++  EXPECT_EQ(NoWay(none, true, true, false, false), nullptr);       // switch off: as before
++  EXPECT_EQ(NoWay(none, true, false, false, true), nullptr);       // fallback, home, the planner's own goal
++  EXPECT_EQ(NoWay(Result(), false, true, false, true), nullptr);   // there was no route to check
++  EXPECT_EQ(NoWay(clean, true, true, false, true), nullptr);       // a way is left
++  Result undecided;
++  undecided.undecided = true;
++  EXPECT_EQ(NoWay(undecided, true, true, false, true), nullptr);
++  for (bool on : {false, true}) EXPECT_STREQ(NoWay(clean, true, false, true, on), "stuck_twice");   // as before
++}
++
+ TEST(RouteRecheckNoRoute, SecondTimeInOnePlace) {
+   NoRoute n;
+   EXPECT_FALSE(n.Stuck(0, 0, 10));

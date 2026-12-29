@@ -1,0 +1,56 @@
+# Build environment of the ROS 2 (Jazzy) exploration packages: dependencies only. Work in progress, as exploration/ros2
+# itself: there is no ROS 2 run yet, and no source of this repository is in the image.
+#
+#   docker build -f exploration/docker/Dockerfile.jazzy -t skidpp-ros2:dev exploration/docker
+#
+# What compiles and tests in it, with the repository mounted read-only and a colcon workspace outside it:
+#   - the planner: exploration/scripts/setup/setup_planner_ros2.sh <workspace>, then
+#       colcon build --packages-up-to gbplanner pci_general height_mapping terrain_travel \
+#         --cmake-args -DCMAKE_BUILD_TYPE=Release
+#   - exploration/ros2: skid_msgs, skid_rf_sim, skid_aerial_navigation, skid_hardware, skid_energy, skid_link_relay,
+#     skid_keyframe, skid_rendezvous, skid_coop, skid_rerun (colcon build --base-paths <repository>/exploration/ros2
+#     --packages-up-to ..., colcon test). skid_keyframe needs the submodules thirdparty/SOLiD and thirdparty/InLiER.
+#   - skid_exploration's tests that need no odometry backend (pytest)
+# Not in it: Livox-SDK2 and the odometry backends themselves (exploration/scripts/setup/setup_odometry_ros2.sh names what
+# they need beyond this image), KISS-IMU's Python packages (kiss_pydeps312.txt), the Rerun SDK, rviz2, GTSAM and the
+# mapping package of ros2/ (docker/Dockerfile.humble), a simulator.
+#
+# Pinned: the base image, by digest (ros:jazzy-ros-base as pulled for the checked build of 2026-12-28).
+# Not pinned: every apt package below. Their versions are those of the Ubuntu 24.04 and ROS 2 Jazzy archives on the day
+# of the build, and Jazzy is still synced, so a later build can differ from the checked one (docker/Dockerfile.noetic
+# pins its apt packages by version; this file does not yet). The image has no user of its own: it runs as root unless
+# started with --user, and a workspace it writes as root belongs to root.
+ARG BASE=ros:jazzy-ros-base@sha256:72ddfbf080e5aa3f12270626523dbfd8f38a2becb494ef19d40850196bf33adb
+FROM ${BASE}
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ENV DEBIAN_FRONTEND=noninteractive
+
+# 1. GBPlanner 3 / CUTE-Planner (ROS 2 tree): voxblox (protobuf, glog, gflags), grid_map, PCL, BehaviorTree.CPP.
+# 2. our packages: jsoncpp (skid_rendezvous), zlib and PCL (skid_keyframe), launch_testing, numpy / scipy / yaml.
+# 3. what the odometry backends take from apt (Ceres, TBB, yaml-cpp, pcl_ros); the backends are not built here.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git patch pkg-config \
+      libeigen3-dev libgflags-dev libgoogle-glog-dev libprotobuf-dev protobuf-compiler \
+      libpcl-dev libopencv-dev libjsoncpp-dev zlib1g-dev libtbb-dev libyaml-cpp-dev libceres-dev \
+      python3-numpy python3-scipy python3-yaml python3-pytest \
+      ros-jazzy-behaviortree-cpp ros-jazzy-eigen3-cmake-module \
+      ros-jazzy-grid-map-core ros-jazzy-grid-map-cv ros-jazzy-grid-map-msgs ros-jazzy-grid-map-ros \
+      ros-jazzy-interactive-markers ros-jazzy-message-filters \
+      ros-jazzy-pcl-conversions ros-jazzy-pcl-ros ros-jazzy-rosbag2-cpp \
+      ros-jazzy-tf2-eigen ros-jazzy-tf2-geometry-msgs ros-jazzy-tf2-msgs ros-jazzy-tf2-ros \
+      ros-jazzy-geometry-msgs ros-jazzy-nav-msgs ros-jazzy-sensor-msgs ros-jazzy-sensor-msgs-py \
+      ros-jazzy-std-srvs ros-jazzy-trajectory-msgs ros-jazzy-visualization-msgs ros-jazzy-rosgraph-msgs \
+      ros-jazzy-ament-cmake-gtest ros-jazzy-ament-cmake-pytest ros-jazzy-ament-cmake-python \
+      ros-jazzy-launch-testing ros-jazzy-launch-testing-ament-cmake ros-jazzy-launch-testing-ros \
+      ros-jazzy-rmw-fastrtps-cpp \
+    && rm -rf /var/lib/apt/lists/*
+
+# InLiER (thirdparty/InLiER, built inside skid_keyframe) takes a system nanoflann first; without one it fetches its own,
+# whose "uninstall" target collides with ament's.
+RUN apt-get update && apt-get install -y --no-install-recommends libnanoflann-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# A workspace outside the mounted repository; the repository itself can stay read-only.
+WORKDIR /ws
+CMD ["bash"]

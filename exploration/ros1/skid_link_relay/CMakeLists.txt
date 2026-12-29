@@ -14,6 +14,11 @@ catkin_package()
 get_filename_component(SKID_PACKAGE_REAL "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../.." ABSOLUTE)
 set(SKID_CORE "${SKID_REPO_ROOT}/core")
+# Routing, the hold of new topics and the positions (no ROS): one copy for ROS 1 and ROS 2, with their two gtests
+set(SKID_COMMON "${SKID_REPO_ROOT}/exploration/common/skid_link_relay")
+if(NOT EXISTS "${SKID_COMMON}/include/skid_link_relay/relay.hpp")
+  message(FATAL_ERROR "skid_link_relay's headers not found under ${SKID_COMMON}")
+endif()
 if(NOT EXISTS "${SKID_CORE}/src/link/link_model.cpp")
   message(FATAL_ERROR "SKiD core link model not found under ${SKID_CORE}")
 endif()
@@ -23,19 +28,19 @@ target_include_directories(skid_link_model PUBLIC "${SKID_CORE}/include" ${EIGEN
 set_target_properties(skid_link_model PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_executable(skid_link_relay_node src/skid_link_relay_node.cpp)
-target_include_directories(skid_link_relay_node PRIVATE include ${catkin_INCLUDE_DIRS})
+target_include_directories(skid_link_relay_node PRIVATE "${SKID_COMMON}/include" ${catkin_INCLUDE_DIRS})
 target_link_libraries(skid_link_relay_node PRIVATE skid_link_model ${catkin_LIBRARIES})
 install(TARGETS skid_link_relay_node RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(DIRECTORY launch DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
 
 if(CATKIN_ENABLE_TESTING)
   # Routing and link_log.csv without ROS
-  catkin_add_gtest(relay_core_test test/relay_core_test.cpp)
-  target_include_directories(relay_core_test PRIVATE include)
+  catkin_add_gtest(relay_core_test "${SKID_COMMON}/test/relay_core_test.cpp")
+  target_include_directories(relay_core_test PRIVATE "${SKID_COMMON}/include")
   target_link_libraries(relay_core_test skid_link_model)
   # rssi link mode: positions, drops and link state, two robots driving apart
-  catkin_add_gtest(relay_rssi_test test/relay_rssi_test.cpp)
-  target_include_directories(relay_rssi_test PRIVATE include)
+  catkin_add_gtest(relay_rssi_test "${SKID_COMMON}/test/relay_rssi_test.cpp")
+  target_include_directories(relay_rssi_test PRIVATE "${SKID_COMMON}/include")
   target_link_libraries(relay_rssi_test skid_link_model)
   # Three fake robots through the node
   find_package(rostest REQUIRED)

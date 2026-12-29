@@ -6,7 +6,7 @@ from collections import deque
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'python'))
 from skid_coop import coop_parts as P  # noqa: E402
 
 HOLD_S = 30.0

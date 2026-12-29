@@ -65,6 +65,10 @@ S is 0 (KISS-IMU: 2e-9 m), so the limits are 0.05 m and 0.20 deg.
 | BIEVR-LIO | 0.004 m / 0.034 m | 0.030 / **0.479 deg** | position met, **rotation not met**: 6 of 5959 scans over 0.20 deg | 0.117 / 0.124 m |
 | KISS-IMU | 3e-10 m / 9e-9 m | 6e-10 / 2e-9 deg | met | 0.422 / 0.422 m |
 
+The FAST-LIO row was measured with the Avia values both sides had then (`acc_cov`, `gyr_cov` 0.1, filter sizes 0.5 m).
+Since 2026-12-28 both files have 0.001 and 0.25 m (`test_lio_config_parity.py`); the comparison was not made again with
+them (the recorded input was not at hand).
+
 The two errors of FAST-LIO in ROS 1 are of two runs with the same trajectory, whose first published pose differs by one scan
 (the error is aligned at the first pose). ROS 2 repeats itself exactly as well.
 

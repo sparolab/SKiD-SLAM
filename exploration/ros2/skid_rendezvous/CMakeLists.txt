@@ -2,8 +2,8 @@
 # exploration/ros1/skid_rendezvous: the same library and nodes (rssi_gradient_policy,
 # rssi_gradient_exploration_node, rssi_planner_inlet_node) with the same names, topics and parameters.
 #
-# The ROS 1 package's ROS-free sources, headers and tests are compiled in place (SKID_RENDEZVOUS_ROS1_DIR), not
-# copied. Only the files that include ROS 1 messages have ROS 2 copies here: active_merge_policy.hpp/.cpp and
+# The ROS-free sources, headers and tests are one copy for ROS 1 and ROS 2 in exploration/common/skid_rendezvous
+# (SKID_COMMON). Only the files that include ROS 1 messages have ROS 2 copies here: active_merge_policy.hpp/.cpp and
 # own_merge_check.hpp (the merge messages, skid_msgs) and test_active_merge_policy.cpp. include/ comes BEFORE the ROS 1
 # include directory, so the ROS 1 fleet_merge_evidence.hpp (read in place) includes the ROS 2 active_merge_policy.hpp.
 cmake_minimum_required(VERSION 3.16)
@@ -30,24 +30,26 @@ pkg_check_modules(JSONCPP REQUIRED jsoncpp)
 
 get_filename_component(SKID_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 set(SKID_RENDEZVOUS_ROS1_DIR "${SKID_REPO_ROOT}/exploration/ros1/skid_rendezvous")
+set(SKID_COMMON "${SKID_REPO_ROOT}/exploration/common/skid_rendezvous")
 # TARE's arrival judge and cue contract (header only), as the ROS 1 package reads them
-set(SKIDPP_RENDEZVOUS_INCLUDE "${SKID_REPO_ROOT}/exploration/common/rendezvous/include")
-foreach(required "${SKID_RENDEZVOUS_ROS1_DIR}/src/rssi_gradient.cpp"
+set(SKIDPP_RENDEZVOUS_INCLUDE "${SKID_COMMON}/include")
+foreach(required "${SKID_COMMON}/src/rssi_gradient.cpp"
                  "${SKIDPP_RENDEZVOUS_INCLUDE}/local_coverage_planner/rf_arrival_state.h")
   if(NOT EXISTS "${required}")
     message(FATAL_ERROR "skid_rendezvous: ${required} not found")
   endif()
 endforeach()
 
-# The ROS 1 rssi_gradient_policy: three ROS-free sources in place, the active-merge policy from its ROS 2 copy
+# The ROS 1 rssi_gradient_policy: the three common ROS-free sources, the active-merge policy from its ROS 2 copy
 add_library(rssi_gradient_policy
-  ${SKID_RENDEZVOUS_ROS1_DIR}/src/rssi_gradient.cpp
-  ${SKID_RENDEZVOUS_ROS1_DIR}/src/rssi_grid.cpp
-  ${SKID_RENDEZVOUS_ROS1_DIR}/src/gradient_paths.cpp
+  ${SKID_COMMON}/src/rssi_gradient.cpp
+  ${SKID_COMMON}/src/rssi_grid.cpp
+  ${SKID_COMMON}/src/gradient_paths.cpp
   src/active_merge_policy.cpp)
 set_target_properties(rssi_gradient_policy PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rssi_gradient_policy BEFORE PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${SKID_COMMON}/include
   ${SKID_RENDEZVOUS_ROS1_DIR}/include
   ${JSONCPP_INCLUDE_DIRS})
 target_link_libraries(rssi_gradient_policy Eigen3::Eigen ${JSONCPP_LIBRARIES})
@@ -58,12 +60,11 @@ target_link_libraries(rssi_gradient_exploration_node rssi_gradient_policy)
 ament_target_dependencies(rssi_gradient_exploration_node rclcpp geometry_msgs nav_msgs sensor_msgs std_msgs
   visualization_msgs skid_msgs skid_rf_sim skid_aerial_navigation)
 
-# RSSI inlet of a GBPlanner 3 / CUTE robot: the ROS 1 package's wait_excursion.hpp / whole_team_hold.hpp and TARE's
+# RSSI inlet of a GBPlanner 3 / CUTE robot: the common wait_excursion.hpp / whole_team_hold.hpp and TARE's
 # two headers, all header only; no policy library (as in ROS 1)
 add_executable(rssi_planner_inlet_node src/rssi_planner_inlet_node.cpp)
 target_include_directories(rssi_planner_inlet_node BEFORE PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
-  ${SKID_RENDEZVOUS_ROS1_DIR}/include
   "${SKIDPP_RENDEZVOUS_INCLUDE}"
   ${JSONCPP_INCLUDE_DIRS})
 target_link_libraries(rssi_planner_inlet_node ${JSONCPP_LIBRARIES})
@@ -78,11 +79,11 @@ install(TARGETS rssi_gradient_exploration_node rssi_planner_inlet_node RUNTIME D
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
-  # The ROS 1 package's ROS-free gtests, in place (ament_add_gtest links gtest_main; none has its own main)
+  # The common ROS-free gtests (ament_add_gtest links gtest_main; none has its own main)
   foreach(test_name test_rssi_gradient test_rssi_grid test_rssi_viewpoint_cue test_gradient_paths
                     test_experiment_controls test_controller_log_guard test_rssi_anchor_fit test_whole_team_hold
                     test_wait_excursion)
-    ament_add_gtest(${test_name} ${SKID_RENDEZVOUS_ROS1_DIR}/test/${test_name}.cpp)
+    ament_add_gtest(${test_name} ${SKID_COMMON}/test/${test_name}.cpp)
     target_link_libraries(${test_name} rssi_gradient_policy)
   endforeach()
   # Its ROS 2 copy: the same tests on the ROS 2 merge messages. The recorded-run replays skip unless

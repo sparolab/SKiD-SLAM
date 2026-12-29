@@ -4,6 +4,10 @@ robots: the robot namespaces as a YAML list. SKID_RELAY_LINK_MODE=ideal|rssi (de
 at once). rssi: a directed link is up while the RF sim's distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default
 -70); positions from model_poses_topic (tf2_msgs/TFMessage), radio settings from the RF sim node's parameters;
 link_drops.csv and link_state.csv beside link_log.csv.
+
+The values are checked as ROS 1's run script (scripts/run_scene.sh) checks them before a run, with its sentences:
+link_mode must be ideal or rssi, rssi needs SKID_RF_MODEL=distance_only, and SKID_COOP_ASK_MISSING must be on or off
+(another word, e.g. true, is refused and not taken as off).
 """
 import os
 
@@ -14,8 +18,26 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
+def switch(name, environ=os.environ):
+    """on or off (not set: off); any other word is refused."""
+    value = environ.get(name, 'off')
+    if value not in ('on', 'off'):
+        raise RuntimeError('skid_link_relay.launch.py: %s must be on or off.' % name)
+    return value == 'on'
+
+
+def check_link_mode(link_mode, environ=os.environ):
+    if link_mode not in ('ideal', 'rssi'):
+        raise RuntimeError('skid_link_relay.launch.py: SKID_RELAY_LINK_MODE must be ideal or rssi.')
+    if link_mode == 'rssi' and environ.get('SKID_RF_MODEL', 'distance_only') != 'distance_only':
+        raise RuntimeError('skid_link_relay.launch.py: SKID_RELAY_LINK_MODE=rssi computes the distance_only RSSI; '
+                           'SKID_RF_MODEL must be distance_only.')
+
+
 def _relay(context):
     lc = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
+    check_link_mode(lc('link_mode'))
+    ask_missing = switch('SKID_COOP_ASK_MISSING')
     robots = yaml.safe_load(lc('robots'))
     params = {
         'robots': [str(r) for r in robots],
@@ -28,6 +50,9 @@ def _relay(context):
     if params['link_mode'] == 'rssi':
         params['threshold_dbm'] = float(lc('threshold_dbm'))
         params['model_poses_topic'] = lc('model_poses_topic')
+    # SKID_COOP_ASK_MISSING=on|off (default off: no parameter is set): the numbered announcements and requests of coop_view
+    if ask_missing:
+        params['ask_missing'] = True
     return [Node(package='skid_link_relay', executable='skid_link_relay_node', name='skid_link_relay',
                  output='screen', parameters=[params], on_exit=Shutdown())]  # required="true"
 

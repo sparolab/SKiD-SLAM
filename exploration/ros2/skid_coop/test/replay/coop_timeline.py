@@ -27,8 +27,8 @@ import sys
 
 import numpy as np
 
-_ROS1_COOP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'ros1',
-                          'skid_coop', 'src')
+_ROS1_COOP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'common',
+                          'skid_coop', 'python')
 sys.path.insert(0, os.path.abspath(_ROS1_COOP))
 from skid_coop import coop_logic as C  # noqa: E402
 

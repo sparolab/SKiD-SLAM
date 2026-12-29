@@ -3,12 +3,17 @@
 ROS 2 Jazzy port of `exploration/ros1/skid_link_relay`: one relay per simulation forwards every
 `/<a>/skid/out/<name>` to `/<b>/skid/link/<a>/<name>` through SKiD core's `LinkModel` and writes `link_log.csv`
 (and, with `link_mode:=rssi`, `link_drops.csv` and `link_state.csv` beside it). Routing, the hold of new topics and
-the log rows are the ROS 1 package's ROS-free headers (`include/skid_link_relay/{relay,hold,positions}.hpp`), read
+the log rows are ROS-free headers (`exploration/common/skid_link_relay/include/skid_link_relay/{relay,hold,positions}.hpp`), one copy for ROS 1 and ROS 2, read
 from that directory.
 
 ```bash
 ros2 launch skid_link_relay skid_link_relay.launch.py robots:="[robot1, robot2, robot3]"
 ```
+
+With `SKID_COOP_ASK_MISSING=on` the launch file sets the parameter `ask_missing` (default false), and the relay also
+forwards coop_view's numbered announcements and requests: `coop_parts` to every teammate, `coop_ask_to_<b>` and
+`coop_piece_to_<b>` to b only (`routes()` of the common header). Every robot's coop_view and the relay need the same
+setting. Tested with coop_view in `skid_coop`'s `test_ask_missing_launch.py`.
 
 ## Bytes in link_log.csv: not comparable between ROS 1 and ROS 2
 
@@ -45,7 +50,7 @@ ROS 1 files have no comment line.
 
 ## Checks
 
-`colcon test --packages-select skid_link_relay`: the ROS 1 package's ROS-free gtests (`relay_core_test`,
+`colcon test --packages-select skid_link_relay`: the ROS-free gtests of the common folder (`relay_core_test`,
 `relay_rssi_test`) on the same headers, and two launch tests (`test_relay_launch.py`: fan-out, nothing else
 forwarded, `link_log.csv` with its comment line and the CDR sizes; `test_burst_launch.py`: a burst on a new topic
 arrives whole).

@@ -7,7 +7,7 @@ only: it subscribes and publishes nothing. It logs on the timeline `sim` (simula
 
 ## Layout
 
-The replay viewer's layout (`viewer/rerun/skid_rerun_replay.py`), built in `python/skid_rerun/layout.py`. `~layout`
+The replay viewer's layout (`viewer/rerun/skid_rerun_replay.py`), built in `layout.py` of the module (`exploration/common/skid_rerun/python/skid_rerun`). `~layout`
 (`SKID_RERUN_LAYOUT`): `columns` (default) = Team map | robot1 / robot2 / robot3 maps stacked | chase views, plots
 row below; `tabs` = Team map and robot maps as tabs on the left, chase views right.
 
@@ -38,7 +38,7 @@ SKID_RERUN=true SKID_RERUN_PYTHON=/opt/skid_rerun/python SKID_CONFIG=skidpp STOP
 | `SKID_RERUN_SCENE_MESH` | another scene mesh for the chase views (default the scene's own: AEDE `campus`, `tunnel`, `indoor`, and `mine`; none elsewhere) |
 
 Meshes: Rerun does not read COLLADA. Every mesh a URDF names is converted once with trimesh to `.glb` in
-`SKID_RERUN_CACHE`, keyed by file name, size, modification time and scale (`python/skid_rerun/models.py`); later
+`SKID_RERUN_CACHE`, keyed by file name, size, modification time and scale (`models.py` of the module); later
 runs read the cache. The scene mesh (Campus: a 400 MB `.dae`) is decimated by vertex clustering (0.6 m cells, no
 textures) in a background thread: about 3 minutes and 20 GB of memory the first time (Campus, 0.76 M faces, 27 MB), then nothing.
 `mine` is closed, so its mesh is shown without the ceiling and with walls up to 2.5 m (`~scene_mesh_cut_m`;
@@ -88,7 +88,8 @@ empty (the recording only) and open the `.rrd` afterwards. Rate limits that keep
 
 ## Tests
 
-The modules of `python/skid_rerun` need only numpy and run with the system Python:
+The modules of `skid_rerun` are in `exploration/common/skid_rerun/python/skid_rerun`, one copy for ROS 1 and ROS 2,
+with their tests in `exploration/common/skid_rerun/test`. They need only numpy and run with the system Python:
 `frames.py` (transforms, the merge animation), `colors.py` (robot and group colours), `models.py` (URDF, mesh cache,
 decimation), `grids.py` (grid maps, voxels, point clouds), `tf_tree.py`, `team.py` (Team map placement from one
 robot's merge state, merge events), `markers.py` (GBPlanner MarkerArrays, frontiers). `test_layout.py` needs

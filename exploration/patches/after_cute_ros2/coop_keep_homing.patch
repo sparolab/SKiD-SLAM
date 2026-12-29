@@ -1,0 +1,80 @@
+diff --git a/gbplanner/include/gbplanner/local_nav.h b/gbplanner/include/gbplanner/local_nav.h
+index d210202..5dd9416 100644
+--- a/gbplanner/include/gbplanner/local_nav.h
++++ b/gbplanner/include/gbplanner/local_nav.h
+@@ -163,6 +163,12 @@ inline bool Ends(Change c, const Goal& g, const std::string& key) {
+   return c == Change::kWithdrawn && FromTarget(g.why);
+ }
+ 
++// PlanningParams/coop_keep_homing (SKID_COOP_KEEP_HOMING; default false = every goal ends): does the region agreement,
++// when it is switched on, end this goal? It drops the goal of the meeting before it, and the exploration's tree then
++// chooses anew. The homing tree never does: it computes its goal once and only walks to it, so without the goal it
++// returns an empty path for good and the robot stands.
++inline bool EndsAtActivation(const Goal& g, bool keep_homing) { return !(keep_homing && g.why == Why::kHoming); }
++
+ }  // namespace local_nav
+ 
+ #endif  // GBPLANNER_LOCAL_NAV_H_
+diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
+index 65e2b96..6e600a2 100644
+--- a/gbplanner/include/gbplanner/rrg.h
++++ b/gbplanner/include/gbplanner/rrg.h
+@@ -585,6 +585,9 @@ class Rrg {
+   // target ends the local navigation goal chosen before it (local_nav::AssignmentWatch, local_nav::Ends).
+   bool coop_reassign_clear_ = false;
+   local_nav::AssignmentWatch coop_assignment_watch_;
++  // PlanningParams/coop_keep_homing (SKID_COOP_KEEP_HOMING, default false): the region agreement does not end the way
++  // home when it is switched on (local_nav::EndsAtActivation).
++  bool coop_keep_homing_ = false;
+   // Global step: which of the reachable stored frontiers are this robot's; none = this robot helps.
+   void coopBeginGlobal(const std::vector<Vertex*>& frontiers);
+   bool coop_enable_ = false;
+diff --git a/gbplanner/src/rrg.cpp b/gbplanner/src/rrg.cpp
+index 1ca560d..26c7cb0 100644
+--- a/gbplanner/src/rrg.cpp
++++ b/gbplanner/src/rrg.cpp
+@@ -4302,6 +4302,8 @@ bool Rrg::loadParams(bool shared_params) {
+   if (coop_target_local_) ROS_INFO("[Rrg] coop target local: the local step goes toward a set coop target (least progress %.1f m)", coop_target_local_min_m_);
+   if (!ros::param::get(rssi_ns + "/coop_reassign_clear", coop_reassign_clear_)) coop_reassign_clear_ = false;
+   if (coop_reassign_clear_) ROS_INFO("[Rrg] coop reassign clear: a new assignment or a withdrawn target ends the local navigation goal");
++  if (!ros::param::get(rssi_ns + "/coop_keep_homing", coop_keep_homing_)) coop_keep_homing_ = false;
++  if (coop_keep_homing_) ROS_INFO("[Rrg] coop keep homing: switching the region agreement on does not end the way home");
+   if (!ros::param::get(rssi_ns + "/coop_target_strict", coop_target_strict_)) coop_target_strict_ = false;
+   if (coop_target_strict_) ROS_INFO("[Rrg] coop target strict: a fresh target forces the step whenever any place is closer; every refusal is logged");
+   coop_gate_fallback_ = coop_gate_fallback_ && coop_cbba_;
+@@ -10320,8 +10322,12 @@ void Rrg::coopCbbaEnabledCallback(const std_msgs::msg::Bool& msg) {
+     // Drop the pre-fusion meeting goal before the first post-fusion CBBA
+     // planning request; otherwise a stale local path could keep steering to
+     // the RF anchor after the assignment layer has been released.
+-    localNavEnd("cbba_enabled");
+-    local_navigation_goal_set_ = false;
++    if (local_nav::EndsAtActivation(local_nav_goal_, coop_keep_homing_)) {
++      localNavEnd("cbba_enabled");
++      local_navigation_goal_set_ = false;
++    } else if (local_navigation_goal_set_) {
++      ROS_INFO("[Rrg] coop keep homing: the way home goes on");
++    }
+     best_vertex_ = NULL;
+   }
+   coop_forced_now_ = false;
+diff --git a/gbplanner/test/test_local_nav.cpp b/gbplanner/test/test_local_nav.cpp
+index d367418..42d0ed9 100644
+--- a/gbplanner/test/test_local_nav.cpp
++++ b/gbplanner/test/test_local_nav.cpp
+@@ -150,6 +150,16 @@ TEST(LocalNavReassign, AGoalChosenUnderTheNewKeyStays) {
+   EXPECT_TRUE(EndsFor(Change::kWithdrawn, Why::kCoopTarget, "b"));
+ }
+ 
++// ---- coop_keep_homing ----------------------------------------------------------------------------------------------
++TEST(LocalNavActivation, OnlyTheWayHomeStaysAndOnlyWithTheSwitch) {
++  local_nav::Goal g;
++  for (Why why : {Why::kPlanner, Why::kCoopTarget, Why::kGateFallback, Why::kRssi, Why::kHoming, Why::kExternal}) {
++    g.why = why;
++    EXPECT_TRUE(local_nav::EndsAtActivation(g, false)) << local_nav::Name(why);
++    EXPECT_EQ(local_nav::EndsAtActivation(g, true), why != Why::kHoming) << local_nav::Name(why);
++  }
++}
++
+ int main(int argc, char** argv) {
+   testing::InitGoogleTest(&argc, argv);
+   return RUN_ALL_TESTS();

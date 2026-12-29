@@ -13,16 +13,17 @@ The ROS 1 README and header comments describe the behaviour. It is unchanged her
 
 ## What is shared with ROS 1
 
-These files are compiled in place from the ROS 1 package (`SKID_RENDEZVOUS_ROS1_DIR` in `CMakeLists.txt`). They
-are not copied:
+These files are one copy for ROS 1 and ROS 2 in `exploration/common/skid_rendezvous` (`SKID_COMMON` in
+`CMakeLists.txt`), compiled from there by both packages:
 
 - `src/rssi_gradient.cpp`, `src/rssi_grid.cpp`, `src/gradient_paths.cpp` (ROS-free);
-- every header in `include/skid_rendezvous/` except `active_merge_policy.hpp` and `own_merge_check.hpp`;
+- every header in its `include/skid_rendezvous/` (the ROS 1 package keeps `active_merge_policy.hpp`,
+  `own_merge_check.hpp` and `fleet_merge_evidence.hpp`; the last is read in place from there);
 - the ROS-free gtests `test_rssi_gradient`, `test_rssi_grid`, `test_rssi_viewpoint_cue`, `test_gradient_paths`,
   `test_experiment_controls`, `test_controller_log_guard`, `test_rssi_anchor_fit`, `test_whole_team_hold`,
   `test_wait_excursion`.
 
-TARE's `rf_arrival_state.h` and `rssi_viewpoint_scoring.h` are read from `exploration/common/rendezvous/include`,
+TARE's `rf_arrival_state.h` and `rssi_viewpoint_scoring.h` are read from `exploration/common/skid_rendezvous/include`,
 the same path the ROS 1 package uses.
 
 This package has its own ROS 2 copies of the files that use ROS 1 messages or `ros::Time`:
@@ -58,7 +59,7 @@ This package has its own ROS 2 copies of the files that use ROS 1 messages or `r
 | `ROS_WARN`, `ROS_WARN_STREAM`, `ROS_WARN_THROTTLE(30, ...)` | `RCLCPP_WARN`, `RCLCPP_WARN_STREAM`, `RCLCPP_WARN_THROTTLE(logger, clock, 30000, ...)` | ROS 2 logging. The throttle uses the node clock. |
 | Exception in the constructor (for example `enabled` false, `log_dir` empty): `ROS_FATAL`, exit code 1 | `RCLCPP_FATAL`, exit code 1 | Same behaviour |
 | `skid_msgs/Commerge*`, `skid_msgs/PoseReferenceStatus`, `skid_rf_sim/SionnaLinkObservation`, `skid_aerial_navigation/AerialStatus` (ROS 1) | The ROS 2 messages of `skid_msgs`, `skid_rf_sim` and `skid_aerial_navigation` (`exploration/ros2/`) | The same messages. `time` is `builtin_interfaces/Time`. `skid_aerial_navigation` (ROS 2) contains only the messages. |
-| `install(DIRECTORY include/...)` | Headers not installed | There is no ROS 2 consumer yet. `skid_coop` reads `wait_excursion.hpp` from the ROS 1 directory. |
+| `install(DIRECTORY include/...)` | Headers not installed | There is no ROS 2 consumer yet. `skid_coop` reads `wait_excursion.hpp` from the common directory. |
 
 ## Not ported
 
@@ -78,7 +79,7 @@ colcon test --packages-select skid_aerial_navigation skid_rendezvous && colcon t
 
 | Test | What it checks |
 | --- | --- |
-| 9 ROS 1 gtests, compiled in place | As in ROS 1: gradient estimation, the RSSI grid, the viewpoint cue, gradient paths, experiment controls, the controller log guard, the anchor fit, the whole-team hold, the wait excursion |
+| 9 common gtests | As in ROS 1: gradient estimation, the RSSI grid, the viewpoint cue, gradient paths, experiment controls, the controller log guard, the anchor fit, the whole-team hold, the wait excursion |
 | `test_active_merge_policy` (ROS 2 copy) | The ROS 1 tests of the active-merge policy and the fleet merge evidence on ROS 2 messages. The two recorded-run replays are skipped unless `ACTIVE_MERGE_REPLAY_ROOT` / `ACTIVE_MERGE_CAMPUS_REPLAY_RUN` are set, as in ROS 1. |
 | `test_rssi_gradient_exploration_launch.py` | Independent mission of `robot1` with anchor `anchor_1`, using a synthetic origin, odometry and link observations. Checks: `controller_started` in the log; an admitted RF record (`actual_directed_RF`, `history_admitted`); `rf_arrival_sample`; `start_exploration` true; and, after a record with the wrong source type, `RF_source_contract_failed` with `start_exploration` false. |
 | `test_rssi_planner_inlet_launch.py` | Inlet of `robot1` in fleet mode. Checks: a usable cue is forwarded as `gbplanner/rssi_cue` (direction × confidence, z = progress reference, RF stamp) with `rssi_guidance_active` true; three samples above `rf_arrival_hold_dbm` give `rf_arrival_hold` true and a `hold ON` transition in the log; `gradient_only_premerge_active` false withdraws the cue and releases the hold. |

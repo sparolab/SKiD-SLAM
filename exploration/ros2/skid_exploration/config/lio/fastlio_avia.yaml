@@ -20,8 +20,10 @@
       scan_line: 64
       blind: 0.5
     mapping:
-      acc_cov: 0.1
-      gyr_cov: 0.1
+      # 0.001 and, below, 0.25 m, as the ROS 1 file since 2026-12-28 (its comments say why); the other sensor files keep
+      # FAST-LIO's 0.1 and 0.5 m
+      acc_cov: 0.001
+      gyr_cov: 0.001
       b_acc_cov: 0.0001
       b_gyr_cov: 0.0001
       fov_degree: 80.0
@@ -40,7 +42,7 @@
     feature_extract_enable: false
     point_filter_num: 2
     max_iteration: 3
-    filter_size_surf: 0.5
-    filter_size_map: 0.5
+    filter_size_surf: 0.25
+    filter_size_map: 0.25
     cube_side_length: 1000.0
     runtime_pos_log_enable: false

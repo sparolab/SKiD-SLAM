@@ -24,6 +24,7 @@ find_package(ZLIB REQUIRED)
 get_filename_component(SKID_PACKAGE_REAL "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(SKID_REPO_ROOT "${SKID_PACKAGE_REAL}/../../.." ABSOLUTE)
 set(SKID_KEYFRAME_ROS1 "${SKID_REPO_ROOT}/exploration/ros1/skid_keyframe")
+set(SKID_COMMON "${SKID_REPO_ROOT}/exploration/common/skid_keyframe")
 set(SKID_THIRDPARTY "${SKID_REPO_ROOT}/thirdparty")
 foreach(_dep SOLiD InLiER)
   if(NOT EXISTS "${SKID_THIRDPARTY}/${_dep}/README.md")
@@ -39,10 +40,10 @@ add_subdirectory("${SKID_THIRDPARTY}/SOLiD/cpp" solid EXCLUDE_FROM_ALL)
 add_subdirectory("${SKID_THIRDPARTY}/InLiER/cpp/inlier_core" inlier EXCLUDE_FROM_ALL)
 set_target_properties(inlier_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# This package's include/ first: skid_keyframe/ros2/*.hpp; then the ROS 1 package's ROS-free headers.
+# This package's include/ first: skid_keyframe/ros2/*.hpp; then the ROS-free headers, one copy for ROS 1 and ROS 2.
 set(SKID_KEYFRAME_INCLUDES
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
-  "${SKID_KEYFRAME_ROS1}/include"
+  "${SKID_COMMON}/include"
   "${SKID_REPO_ROOT}/core/include")
 set(ros_deps rclcpp builtin_interfaces std_msgs sensor_msgs nav_msgs geometry_msgs message_filters skid_msgs)
 
@@ -65,12 +66,13 @@ if(BUILD_TESTING)
   target_include_directories(test_scan_match PRIVATE ${SKID_KEYFRAME_INCLUDES})
   ament_target_dependencies(test_scan_match std_msgs sensor_msgs geometry_msgs builtin_interfaces skid_msgs)
   target_link_libraries(test_scan_match Eigen3::Eigen)
-  # InLiER's measured ground (ROS 1 test file, ROS-free, used unchanged).
-  ament_add_gtest(test_inlier_ground "${SKID_KEYFRAME_ROS1}/test/test_inlier_ground.cpp")
-  target_include_directories(test_inlier_ground PRIVATE "${SKID_KEYFRAME_ROS1}/include")
+  # InLiER's measured ground (the common test file, ROS-free).
+  ament_add_gtest(test_inlier_ground "${SKID_COMMON}/test/test_inlier_ground.cpp")
+  target_include_directories(test_inlier_ground PRIVATE "${SKID_COMMON}/include")
   target_link_libraries(test_inlier_ground inlier_core Eigen3::Eigen)
   # The adapter started by its launch file turns synchronized clouds and odometry into descriptors and serves a scan.
   add_launch_test(test/test_adapter_launch.py TIMEOUT 120)
+  add_launch_test(test/test_shared_solid_launch.py TIMEOUT 180)
 endif()
 
 ament_package()

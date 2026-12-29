@@ -125,6 +125,33 @@ class RelayTest(unittest.TestCase):
             node.destroy_subscription(s)
 
 
+class LaunchFileValues(unittest.TestCase):
+    """skid_link_relay.launch.py refuses what ROS 1's run script refuses, with its sentences."""
+
+    def test_values(self):
+        import importlib.util
+        from ament_index_python.packages import get_package_share_directory
+        path = os.path.join(get_package_share_directory('skid_link_relay'), 'launch', 'skid_link_relay.launch.py')
+        spec = importlib.util.spec_from_file_location('relay_launch', path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertIs(mod.switch('SKID_COOP_ASK_MISSING', {}), False)
+        self.assertIs(mod.switch('SKID_COOP_ASK_MISSING', {'SKID_COOP_ASK_MISSING': 'off'}), False)
+        self.assertIs(mod.switch('SKID_COOP_ASK_MISSING', {'SKID_COOP_ASK_MISSING': 'on'}), True)
+        for value in ('true', 'ON', '1', ''):
+            with self.assertRaisesRegex(RuntimeError, 'SKID_COOP_ASK_MISSING must be on or off[.]$', msg=value):
+                mod.switch('SKID_COOP_ASK_MISSING', {'SKID_COOP_ASK_MISSING': value})
+        mod.check_link_mode('ideal', {})
+        mod.check_link_mode('rssi', {})
+        mod.check_link_mode('rssi', {'SKID_RF_MODEL': 'distance_only'})
+        mod.check_link_mode('ideal', {'SKID_RF_MODEL': 'sionna'})
+        for value in ('RSSI', 'on', ''):
+            with self.assertRaisesRegex(RuntimeError, 'SKID_RELAY_LINK_MODE must be ideal or rssi[.]$', msg=value):
+                mod.check_link_mode(value, {})
+        with self.assertRaisesRegex(RuntimeError, 'SKID_RF_MODEL must be distance_only[.]$'):
+            mod.check_link_mode('rssi', {'SKID_RF_MODEL': 'sionna'})
+
+
 @launch_testing.post_shutdown_test()
 class RelayExit(unittest.TestCase):
     def test_exit_code(self, proc_info):
