@@ -113,12 +113,13 @@ Without `SKID_ART_KEEP_WAY` a way is kept when the new one is the same route: `d
 
 | Field | Meaning |
 |---|---|
-| `why`, with `new` | `no_way`: the robot had none for this goal (of the fields below the line then has at most `deviation_m`, from its way for the goal before). The way it had: `other_goal`; `ground_changed`, `ground_lost`: the height map; `blocked`: the live scans; `old`: more than 10 s; `ends`: less than 1.35 m left. `sooner`: it was good, but the robot arrives sooner on the new one |
+| `why`, with `new` | `no_way`: the robot had none for this goal (of the fields below the line then has at most `deviation_m`, from its way for the goal before). The way it had: `other_goal`; `off_way`: the robot is farther beside it than `half_width` (below); `ground_changed`, `ground_lost`: the height map; `blocked`: the live scans; `old`: more than 10 s; `ends`: less than 1.35 m left. `sooner`: it was good, but the robot arrives sooner on the new one |
 | `why`, with `keep` | `good`: nothing against the way, and the new one is not sooner; `new_blocked`: the live scans show something on the new one, `instead_of` says why it would have been taken; `new_empty`: the new one ends where the robot is |
 | `why`, with `keep`, `keep_turning` | `no_way`: another goal has ended the way it had, but the robot goes on along it as without the option: while the new one is the same route (at most 10 s) or while it is turning round towards it (at most 5 s) |
 | `at` | [x, y] of what is on the way, the ground or the new way that `why` names, in the robot's map |
 | `age_s`, `rest_m` | age of the present way, m of it left |
 | `arrive_s` | [s to the goal on the present way, on the new one], only where that decided; `null`: the way does not lead to the goal |
+| `off_way_m` | how far the robot is from the present way |
 | `deviation_m` | as above |
 
 The line `adapter_started` at the top has the values in force under `keep_way`: the room to the side (`half_width`) and the path follower's parameters; `null` when the option is off.

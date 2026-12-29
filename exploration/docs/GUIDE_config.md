@@ -281,6 +281,7 @@ What comes first is as without the option: the stop for something in the next me
 | Checked in this order | The robot |
 |---|---|
 | the way was planned for a goal more than 1 m from the present one | takes the new way |
+| the robot is farther beside the way than the room to the side (below): it slipped, was pushed, or its pose jumped | takes the new way |
 | the ground within 0.35 m of the rest of the way: where it is measured, more than 0.10 m off what ART was given when it planned; or measured then and not any longer | takes the new way |
 | the live scans show something on the rest of the way, on all of it, not only on its next metre | takes the new way (*) |
 | the way is older than 10 s, or less than 1.35 m of it are left | takes the new way (*) |
@@ -293,6 +294,8 @@ The rules for a stuck robot and for a new goal and the published status look at 
 - **Room.** "On the way" is 0.6 m ahead of and behind the body centre and to the side as much as ART itself keeps from such a place with a new way: the foot's distance from the middle + the 0.4 m that are closed around the place - half the reach that ART allows a foot.
   That is 0.49 m for the Go2 and 0.60 m for the ANYmal, from ART's own parameters of the robot (`robot/feet`). With the body alone, which is narrower, a robot goes round something too late.
   Of a new way only the body's own box has to be free, as on its next metre: ART has kept that room itself.
+- **Beside the way.** The path follower leads a robot straight back to the nearest point of its way. Within the room to the side ART has kept the ground free; nobody has planned over what lies farther off, so from there the new way is taken, which begins at the robot. Until that answer, up to a second or two, it walks towards the old way, as without the option.
+  Calculated with the adapter itself, made ground and made answers of ART: a robot that slips 0.9 to 1.4 m sideways, past a step or a bar 0.35 m high that the map has had all the time, walked back over it in 24 of 24 cases without this check; with it, and with the option off, in none of 24.
 - **Ground.** What the scans show and the height map has too is left to the map, so a kept way has to be compared with the map. What ART only assumed (holes, the ground under the robot) is compared once it is measured, because something may stand there; what is only assumed now says nothing.
   Ground that ART did not know at all is not compared ([KNOWN_ISSUES](KNOWN_ISSUES.md)).
 - **Arriving sooner.** Both ways are stepped with the law and the parameters of the path follower (look-ahead, turning in place, yaw rate, speed up to the slower of `maxSpeed` and `autonomySpeed`). There is no least gain, so the number of changes says little; `deviation_m` in the log tells another route from a slightly better line.

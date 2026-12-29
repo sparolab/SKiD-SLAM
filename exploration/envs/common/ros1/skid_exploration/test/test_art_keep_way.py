@@ -147,6 +147,17 @@ def test_a_way_becomes_old_and_ends():
     assert choose(plan(STRAIGHT), plan([(3.7, 0.0), (4.2, 0.6), (5.0, 0.0)]), pose=(3.7, 0.0, 0.0))[:2] == ('new', 'ends')
 
 
+@pytest.mark.parametrize('margin, off, why', [(0.49, 0.45, 'good'), (0.49, 0.55, 'off_way'), (0.60, 0.55, 'good'), (0.60, 0.65, 'off_way')])
+def test_a_robot_that_was_moved_off_its_way_takes_the_new_one(margin, off, why):
+    """It slipped or was pushed to the side. It walks back to its way from within the strip that ART kept free, not from farther off."""
+    here = (1.0, -off, 0.0)
+    way, new = plan(STRAIGHT), plan([here[:2], (-2.8, -off), (-2.8, 0.0), (5.0, 0.0)])       # round something: a much later arrival
+    decision, reason, out = choose(way, new, pose=here, margin=margin)
+    assert (decision, reason, out['off_way_m']) == ({'good': 'keep', 'off_way': 'new'}[why], why, off)
+    if why == 'off_way':                        # also a way with something farther ahead, for which no other way would be left
+        assert choose(way, new, marks((-1.4, -off), (-1.6, -off)), pose=here, margin=margin)[:2] == ('new', 'off_way')
+
+
 # ------------------------------------------------------------------------------------------- the ground under it
 def test_ground_learnt_late_ends_the_way():
     """A bar 0.6 m high that the map did not have when the way was planned; the scans' marks leave it to the map."""
@@ -502,6 +513,16 @@ def test_the_bar_that_the_map_learns_of_while_art_plans(make):
     del a.plan_srv.wait_for_service
     assert a.grid.height(3.0, 0.0) == pytest.approx(0.6) and a.nav.plan.given.height(3.0, 0.0) == 0.0
     assert second(a, 101.0, ROUND, now=bar)[0]['why'] == 'ground_changed'
+
+
+def test_a_robot_that_slipped_down_a_step_does_not_walk_back_over_it(make):
+    """The step beside the way was in the map from the start, so no ground has changed. ART leads round its end, behind the robot."""
+    a, step, here = make(), ground(-2.0, 9.0, -9.0, -0.5, -0.35), (1.0, -0.9, 0.0)
+    second(a, 100.0, STRAIGHT, now=step)
+    assert second(a, 101.0, ROUND, (0.5, 0.0, 0.0), now=step)[0]['why'] == 'good'
+    row, sent, _ = second(a, 102.0, [here[:2], (-2.8, -0.9), (-2.8, 0.0), (5.0, 0.0)], here, now=step)
+    assert (row['decision'], row['why'], row['published'], row['off_way_m']) == ('new', 'off_way', True, 0.9)
+    assert leads_to(sent[0], here) == pytest.approx((-2.8, -0.7), abs=0.25)                  # 4 m along the way of ART
 
 
 def test_one_lost_cell_is_enough_also_where_art_gets_it_filled_in(make):

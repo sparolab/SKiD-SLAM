@@ -849,6 +849,9 @@ class KeepWay:
     over 5 s was turning for ways that were replaced before the robot walked on them.
 
     choose() compares the way the robot follows with the newest answer. The way is good while
+      - the robot is on it, within half_width of it: that strip is what ART kept free. Nobody has planned over the ground between the
+        way and a robot that is farther off, because it slipped, was pushed or its pose jumped, and the follower walks straight back:
+        without this it went over a step or a bar 0.35 m high, which the map had all the time, in 24 of 24 calculated slips of 0.9 to 1.4 m;
       - nothing the scans show (LiveObstacles.places) lies within half_length x half_width of the rest of it. half_width is what ART
         keeps for a new way (planner_margin): with the body's box alone, which is narrower, the robot went round a standing Husky too
         late and touched it in 1 of 10 calculated crossings;
@@ -860,8 +863,8 @@ class KeepWay:
     Otherwise the new way is taken at once. A good way is left only if the robot arrives sooner on the new one, turning included (arrivals).
 
     A new way that is blocked farther ahead (its next metre is checked before, in the adapter) is not taken: it would be left again
-    with the next answer. It is taken all the same where the way of now leads to another goal or over ground that has changed, for which
-    no other check would stop the robot, and where the robot stands at the end of its way."""
+    with the next answer. It is taken all the same where the way of now leads to another goal or over ground that has changed, or where the
+    robot is off it, for which no other check would stop the robot, and where the robot stands at the end of its way."""
 
     def __init__(self, follower, half_width, half_length=0.6, ground_near_m=0.35, ground_change_m=0.10, keep_s=10.0, left_m=1.35,
                  goal_jump_m=1.0, reach_m=0.35, same_end_m=0.5, flat_m=0.3, compare_m=2.0):
@@ -871,10 +874,13 @@ class KeepWay:
         self.same_end = same_end_m      # ART takes any place this near to the target it is asked for (goal_radius)
         self.flat, self.compare = flat_m, compare_m
 
-    def fault(self, t, pose, goal, way, rest, places, ground):
-        """(why the robot may not stay on way (Plan; rest: of its points, from the robot on), the place (x, y) or None), or (None, None)."""
+    def fault(self, t, pose, goal, way, rest, off, places, ground):
+        """(why the robot may not stay on way (Plan; rest: of its points, from the robot on, which is off m beside it), the place (x, y) or
+        None), or (None, None)."""
         if _dist(way.goal, goal) > self.goal_jump:
             return 'other_goal', None
+        if off > self.half_width:
+            return 'off_way', None
         change = ground_change(rest, way.given, way.measured, ground, self.ground_near, self.ground_change)
         if change is not None:
             return change
@@ -900,9 +906,10 @@ class KeepWay:
         (Plan). live: LiveObstacles; ground: the measured cells of now (Grid); passable: the layer that closes cells for ART. Returns a
         dict for the log: decision 'keep' or 'new'; why: 'good' (not left: the new way is not sooner), 'new_blocked' (the new way is not
         taken: instead_of says what for), 'new_empty' (it has no length from here), 'blocked', 'ground_changed', 'ground_lost',
-        'other_goal', 'old', 'ends', 'sooner'; at: the place of it; age_s and rest_m of the way; arrive_s [on the way, on the new one];
-        deviation_m: how far the first compare_m of the new way lie from it, which tells a new route from a slightly better line."""
-        rest = trim_to_robot(polyline(way.points), pose)[0]
+        'other_goal', 'off_way', 'old', 'ends', 'sooner'; at: the place of it; age_s and rest_m of the way; off_way_m: how far the robot is
+        from it; arrive_s [on the way, on the new one]; deviation_m: how far the first compare_m of the new way lie from it, which tells a
+        new route from a slightly better line."""
+        rest, off = trim_to_robot(polyline(way.points), pose)
         after = trim_to_robot(polyline(new.points), pose)[0]
         left = path_length(rest)
         out = dict(decision='new', why='ends', age_s=round(t - way.stamp, 1), rest_m=round(left, 2))
@@ -911,7 +918,8 @@ class KeepWay:
         if left <= self.reach:
             return out
         out['deviation_m'] = round(path_deviation(resample(after, 0.1, self.compare), rest, self.compare), 2)
-        why, at = self.fault(t, pose, goal, way, rest, live.places(), ground)
+        out['off_way_m'] = round(off, 2)
+        why, at = self.fault(t, pose, goal, way, rest, off, live.places(), ground)
         if why is None:
             arrive = self.arrivals(pose, speed, goal, rest, after, ground, passable)
             out['arrive_s'] = [None if s is None else round(s, 1) for s in arrive]
@@ -919,7 +927,7 @@ class KeepWay:
                 why = 'sooner'
         if why is None:
             return dict(out, decision='keep', why='good')
-        if why not in ('other_goal', 'ground_changed', 'ground_lost'):
+        if why not in ('other_goal', 'off_way', 'ground_changed', 'ground_lost'):
             blocked = way_blocked(new.points, pose, live.places(), float('inf'), live.half_length, live.half_width)
             if blocked is not None:
                 return dict(out, decision='keep', why='new_blocked', instead_of=why, at=[round(v, 2) for v in blocked])
