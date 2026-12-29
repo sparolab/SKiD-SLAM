@@ -40,7 +40,7 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `robot2_art_nav.jsonl`, `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal navigation and controller |
 | `robot<n>_lio_force.jsonl` | per odometry pose: stamp `t`, mean accelerometer reading `f` since the pose before, its samples `n`, attitude `q` (with `SKID_LIO_FORCE_LOG=on`); `q` applied to `f` of a standing robot points up, the angle to it is the odometry's tilt error |
 | `robot2_relevel_status.jsonl` | ANYmal re-level correction (with `SKID_R2_RELEVEL=on`) |
-| `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end` |
+| `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end`; with `SKID_DRONE_NEARBY_GROUND=on` `nearby_ground_on` at the start, and for the way back into the height range `below_band_climb_*` (up), `above_band_descent_*` (down), each `attempt`, `refused`, `started`, `done`, and `height_way_out` (along a path). `range=<lowest>..<highest>;over_top=1` in their reasons: body heights allowed there, and that something stands below |
 | `stuck_times.txt` | with that switch: when, where and how long the drone was stuck, written at the end; first line: whether the run ended that way |
 | `robot3_aerial_commands.jsonl` | every set-point and command of the drone (with `SKID_AERIAL_COMMAND_LOG=on`), about 100 lines per simulated second |
 | `robot3_early_braking.jsonl` | HERCULES, with `SKID_AERIAL_EARLY_BRAKING=on`: per flown path the largest correction and how often the limits held it back |

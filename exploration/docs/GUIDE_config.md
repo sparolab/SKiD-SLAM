@@ -213,7 +213,8 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_MEET_DIRECT_RETRY_S` | `0` | env | retry the meeting registration of an unjoined pair after this long, s (0 = off) |
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `on`, `on` | env | drone: climb back into the height band; recheck the band in flight |
-| `SKID_AERIAL_BELOW_BAND_MAX_DEFICIT` | `0.6` | env | drone: a climb back into the band is offered only when at most this much height is missing (m); whether it starts depends on how still the drone hangs. Set when the lower limit was 0.8 m; with the 1.7 m of town and city the drone can [stay above a car](KNOWN_ISSUES.md) |
+| `SKID_AERIAL_BELOW_BAND_MAX_DEFICIT` | empty | env | drone: a climb back into the band is offered only when at most this much height is missing (m); empty: 0.6, with `SKID_DRONE_NEARBY_GROUND=on` the larger of 0.6 and `SKID_DRONE_MIN_AGL` - 0.25. Without that switch it depends on how still the drone hangs whether an offered climb starts, and with the 1.7 m of town and city the drone can [stay above a car](KNOWN_ISSUES.md) |
+| `SKID_DRONE_NEARBY_GROUND` | `off` | env | drone: over a car, a container or a roof its heights count from the ground that the object stands on, which the map remembers around the drone, and its lower limit also holds above the top; at rest outside its height range it goes back by itself ([how](#heights-of-the-drone-over-objects)). Calculated with the real programs, not flown in a simulator yet |
 | `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH` | `on`, `0.15` | env | drone: a short flight away from an occupied or unseen voxel at the rim of the hovering body, which would refuse every start; not offered when the voxel is deeper in the body than this (m) |
 | `SKID_AERIAL_ESCAPE_BY_TIME` | `off`; `on` in town and city | env | drone: that way out is also asked for once per second while it rests beside a wall, not only after a refused goal. Refused for 10 s, the drone is stuck: it gives its region back and bids on nothing until its body volume has been free for 1 s; the end of the run names every such time |
 | `SKID_AERIAL_COMMAND_LOG` | `off`; `on` in town and city | env | log only: every set-point and command of the drone (`robot3_aerial_commands.jsonl`; HERCULES also `drone_command_sent.jsonl`) |
@@ -297,6 +298,42 @@ What it cannot tell:
 - two places that look alike but for something small (a made-up street with one crate of 3 x 2 x 2 m: 1.5 %);
 - a teammate's body from a building: where the teammate stood, its own scans of another time see an empty place, and that counts as a contradiction although the registration is right. It matters in small rooms and narrow corridors: of 1009 right made registrations in two indoor recordings 787 pass, 859 with the earlier limit;
 - a small error: of made registrations that are 0.5 to 2 m off more pass than with the earlier limit (40 instead of 15 of 68).
+
+### Heights of the drone over objects
+
+`SKID_DRONE_NEARBY_GROUND=on` (default `off`) changes what the drone's heights count from. Without it that is the surface measured straight below, also the roof of a car: 0.7 m above a van the drone is then below its lower limit, every goal is refused, and it stays there.
+With it the drone's map keeps two heights, the surface straight below and the ground around the drone. What is higher than that ground by more than 0.25 m and not joined to it by measured ground is a top.
+
+| Below the drone | Lowest height of its body | Highest |
+|---|---|---|
+| ground | ground + `SKID_DRONE_MIN_AGL` | ground + `SKID_DRONE_MAX_AGL` |
+| a top | top + `SKID_DRONE_MIN_AGL` | the ground it stands on + `SKID_DRONE_MAX_AGL` |
+| a top higher than the difference of the two (3.3 m in town and city) | none: no goal and no path above it | |
+
+- **The ground around** is taken from every scan and kept where no scan reaches it, up to 6 m from the drone. A ramp leads to a new ground, and so do 6 m without any sight of the old one (a terrace, a very wide roof).
+- **Goals** keep 0.3 m to both ends of that range and, with `SKID_DRONE_GROUND_CAP`, stay at most 3.0 m (HERCULES; 3.4 m in Gazebo) above the ground around, so behind an object the drone comes down again. Where such a goal is not free, `SKID_DRONE_GROUND_CAP_STALE` lifts it after 5 s or 5 m
+  as before, but now no higher than 0.3 m below the upper limit, and only if the space below it was observed free. Where no ground is known, everything is as without the switch.
+- **Outside the range** (at rest, body volume free) the drone goes back by itself, asked for once a second: straight up by at most `SKID_AERIAL_BELOW_BAND_MAX_DEFICIT`, or straight down, to 0.25 m inside the range, through space observed free. Where neither is free it may leave along a path that gets nowhere farther outside.
+  Its planner may start while only the height is wrong; without the switch a planner that was stopped above a car stays off.
+- `SKID_AERIAL_BELOW_BAND_CLIMB` and `SKID_AERIAL_INFLIGHT_HEIGHT` are not asked while the switch is on: the way back and the check of the height in flight always act.
+
+It is one rule for the flight layer, the GBPlanner bridge and the radio arrival ([where it is in the code](../envs/common/ros1/aerial/skid_aerial_navigation/README.md#heights-over-objects-skid_drone_nearby_ground)). All limits are the scene's own; nothing depends on the scene's name.
+
+**What was shown, and what not.** No run in a simulator has been made with it. With the switch off the drone's map answers as before, bit by bit (made scans along the recorded poses of two flights, 30 s each).
+With it the drone's own flight node and bridge flew in a made world, one calculation for each line. Made are the scans (from the boxes of a recorded or of an invented place), the error of the odometry (as recorded), the lag of the HERCULES drone and, in place of the planner, a path that always leads straight on:
+
+| Place | What the drone did (its height above the ground straight below it) |
+|---|---|
+| the parked van of the town run, 2.8 m high | without the switch it hung 0.7 m above the roof to the end (32 s). With it: over the van at 4.75 m at most, 3.0 m behind it |
+| the container of the city run, 2.4 m high | without the switch it hung 0.6 m above the roof to the end (45 s). With it: over the container at 4.43 m at most, 3.0 m behind it |
+| begun 0.7 m above a van, above the first of three vans, and 0.9 m above that container | it climbed 1.0 to 1.2 m by itself, beginning after 1.2 to 1.7 s (above the container stopped once for tracking error and asked for again), and flew on |
+| the map started anew above a van | left the roof along a path, because the way up had not been observed yet; 3.0 m behind it |
+| a robot 0.6 or 0.4 m high where it comes down behind a van | 2.3 m above the ground there, no contact |
+| a kiosk 3.6 m high | no goal above it, no contact; it waited in front of it (53 s to the end) |
+| a yard 1.5 m lower behind a van; a plate of 22 x 8 m, 2.8 m high | over both. Behind them it stayed up to 5.15 m above the lower ground, which its LiDAR cannot measure from more than 3.3 m |
+| two steps of 1.5 and 1.4 m up (limits of campus); a tunnel (0.8 to 2.4 m) with rubble 0.9 m high across it and a wagon 1.9 m high on one side | up the steps; over the rubble and past the wagon; never outside its limits |
+
+The real planner does not know these limits either, and it does not always lead straight on: that is the largest gap in this. The remembered ground costs 2 to 2.5 ms of CPU per scan in the median (calculated from the same scans).
 
 ### A robot's own loops
 

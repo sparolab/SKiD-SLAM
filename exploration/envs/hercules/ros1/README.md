@@ -103,6 +103,7 @@ All common settings are equal (`configs/flow.env`); `test/test_settings.sh` and 
   Goals are kept above the limit up to 10 m from the last measured ground (`SKID_DRONE_FLOOR_RANGE_M`, else 6 m), because most of the drone's goals lie up to 8 m away (53 of 1,308 farther, at most 10.9 m, in the eleven runs before) and the ground here is level.
   The price: where the drone measures a car or a roof as ground it is below its limit and every goal is refused. A climb by itself is offered only when at most 0.6 m is missing (`SKID_AERIAL_BELOW_BAND_MAX_DEFICIT`), and then it does not always start; with more missing the drone stays there. This has happened: town, seed 911, above a parked van 2.8 m high from 94 s until the run was stopped at 463 s, with 0.92 to 0.98 m missing. And in the fourth city run, above a container 2.4 m high from 92 s to the end, with 0.78 to 0.80 m missing.
   Earlier runs had eleven such places in 6 of 11 runs; at the heights flown there, nine lie below 1.7 m and six of them by more than 0.6 m (calculated).
+  `SKID_DRONE_NEARBY_GROUND=on` (default `off`) is written against this: heights over a car count from the road beside it, and the drone climbs or descends back into its range by itself ([how, and what was calculated](../../../docs/GUIDE_config.md#heights-of-the-drone-over-objects)). Not flown yet.
 - **Radio.** Antennas of the ground robots at 0.90 m above ground, as the campus Scout's, so that the arrival levels mean the same distances.
 
 ## Ground truth
