@@ -614,7 +614,6 @@
       <arg name="max_speed" value="$(arg max_speed)"/>
       <arg name="platform" value="$(arg platform)"/>
       <arg name="planner" value="$(arg planner)"/>
-      <arg name="scenario" value="$(arg scenario)"/>
       <arg name="log_dir" value="$(arg log_dir)"/>
       <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
       <arg name="map_frame" value="$(arg map_frame)"/>
@@ -727,7 +726,6 @@
     <include file="$(find skid_exploration)/launch/include/gbplanner_aerial.launch">
       <arg name="robot" value="$(arg robot)"/>
       <arg name="platform" value="$(arg platform)"/>
-      <arg name="scenario" value="$(arg scenario)"/>
       <arg name="log_dir" value="$(arg log_dir)"/>
       <arg name="map_frame" value="$(arg map_frame)"/>
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>

@@ -1,9 +1,11 @@
 """robot.launch binds a function to what a robot is, not to one platform's name: the body options to the robot that drives the AEDE local planner's
-path, the start turn to a walking robot whose LiDAR looks forward only. ART's slope options act on the ANYmal alone.
-Loaded with roslaunch's own XML loader (nothing is started). Needs the built workspace on ROS_PACKAGE_PATH.
+path, the start turn to a walking robot whose LiDAR looks forward only. ART's slope options act on the ANYmal alone, and no launch file decides by
+the name of the scene. Loaded with roslaunch's own XML loader (nothing is started). Needs the built workspace on ROS_PACKAGE_PATH.
 
     python3 -m pytest -p no:cacheprovider test_robot_launch_properties.py   (in this folder)
 """
+import glob
+import importlib.util
 import os
 import sys
 
@@ -16,6 +18,7 @@ import roslaunch.config  # noqa: E402
 import roslaunch.xmlloader  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+ENVS = os.path.join(HERE, '..', '..', '..', '..')
 HARDWARE = os.path.join(HERE, '..', '..', 'skid_hardware', 'config')
 BODY = {'SKID_SCOUT_BODY_CHECK_M': '0.10', 'SKID_SCOUT_BODY_ROOM_M': '0.3', 'SKID_SCOUT_MATE_AHEAD_S': '4'}
 TURN = {'SKID_ANYMAL_START_LOOK_AROUND': 'on'}
@@ -84,3 +87,38 @@ def test_the_slope_options_are_the_anymals(monkeypatch, platform, lidar):
     assert limits(load(monkeypatch, 'robot2', platform, lidar, dict(WALKER, **SLOPE))[0]) == own
     if platform == 'hercules_go2':
         assert own == [10.0, 12.0, 0.75, 15.0]                  # its file, equal to the ANYmal's by its own measurement
+
+
+def boxes(monkeypatch, scenario, env):
+    g = load(monkeypatch, 'robot1', 'scout', 'os1', dict(env, SKID_R1_PLANNER='cute'), scenario)[0]
+    a = load(monkeypatch, 'robot3', 'drone', 'mid360', dict(env, SKID_R3_PLANNER='gbplanner'), scenario)[0]
+    return [d[r + '/gbplanner_node/BoundedSpaceParams/Global/' + k] for d, r in ((g, '/robot1'), (a, '/robot3')) for k in ('min_val', 'max_val')]
+
+
+@pytest.mark.parametrize('scenario', ['campus', 'mine', 'tunnel', 'hercules_town'])
+def test_the_planning_box_comes_from_the_settings_and_not_from_the_scenes_name(monkeypatch, scenario):
+    assert boxes(monkeypatch, scenario, {}) == [[-1000.0, -1000.0, -30.0], [1000.0, 1000.0, 30.0], [-1000.0, -1000.0, -10.0], [1000.0, 1000.0, 10.0]]
+    given = {'SKID_GB_BOUND_XY': '460', 'SKID_GB_BOUND_Z': '65', 'SKID_GB_AERIAL_Z_MIN': '-6', 'SKID_GB_AERIAL_Z_MAX': '8'}
+    assert boxes(monkeypatch, scenario, given) == [[-460.0, -460.0, -65.0], [460.0, 460.0, 65.0], [-460.0, -460.0, -6.0], [460.0, 460.0, 8.0]]
+
+
+def test_no_launch_file_decides_by_the_scenes_name():
+    files = [f for f in glob.glob(os.path.join(ENVS, '**', '*.launch'), recursive=True) if '/thirdparty/' not in f]
+    assert len(files) > 20
+    assert not [f for f in files if "arg('scenario')" in open(f).read() or 'arg("scenario")' in open(f).read()]
+
+
+def scene_settings(scene, **env):
+    path = os.path.join(HERE, '..', 'scripts', 'load_scene_profile.py')
+    spec = importlib.util.spec_from_file_location('load_scene_profile', path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    p = m.load_profile(scene, dict({'SKID_PLANNER': 'gbplanner', 'SKID_R3_PLANNER': 'gbplanner', 'SKID_DRONE_MODE': 'aerial'}, **env))
+    return [p.get(k) for k in ('SKID_GB_BOUND_XY', 'SKID_GB_BOUND_Z', 'SKID_GB_AERIAL_Z_MIN', 'SKID_GB_AERIAL_Z_MAX')]
+
+
+def test_a_scenes_box_is_in_its_own_file():
+    assert scene_settings('campus') == [460, 65, -6, 8]
+    assert scene_settings('mine') == [335, 20, -20, 20]
+    assert scene_settings('tunnel') == scene_settings('indoor') == [None] * 4                       # their run profile's, else the launch files' +-1000 m
+    assert scene_settings('campus', SKID_REFERENCE_SCENE='mine') == [460, 65, -6, 8]                # the settings of another scene, the place stays

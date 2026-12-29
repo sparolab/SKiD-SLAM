@@ -113,6 +113,6 @@
   <group if="$(eval arg('run3') and not arg('solid'))"><param name="/robot3/official_keyframe_adapter/fov_up" type="double" value="52.0"/><param name="/robot3/official_keyframe_adapter/fov_down" type="double" value="$(eval -52.4 if arg('drone_registration_full_view') else -7.0)"/></group>
 
   <include if="$(eval optenv('SKID_RERUN', 'false') == 'true')" file="$(find skid_rerun)/launch/rerun.launch">
-    <arg name="scenario" value="$(arg scenario)"/><arg name="robot_count" value="3"/><arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="robot_count" value="3"/><arg name="log_dir" value="$(arg log_dir)"/>
   </include>
 </launch>

@@ -237,7 +237,8 @@
 #                            achieved on its own odometry since its first motion, stops included, the hold at the RF
 #                            source left out (default; the planner's v_max until one planner horizon is travelled),
 #                            or the planner's configured v_max
-# SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (scene default)
+# SKID_GB_BOUND_XY / SKID_GB_BOUND_Z  GBPlanner's global box around each robot's start, half extents in m (default: the
+#                            scene's, skid_exploration/config/scenes/<scene>.yaml; without one there +-1000 / +-30)
 # SKID_COOP_REGION_FENCE=on|off  (default off) with SKID_SCENE_FENCE=on: the region agreement knows the same area: no region
 #                            and no gain outside it, so no robot is given a target its planner may not go to
 # SKID_SCENE_FENCE=on|off  (default off) simulation geofence, Campus with GBPlanner 3 / CUTE robots: the scene's keep-in
@@ -573,7 +574,8 @@
 # SKID_TARE_AERIAL_SNAPSHOT_EXPIRED=repin|fail  aerial TARE: a query pinned to a map snapshot the flight backend no
 #                            longer holds is sent once more on the newest one (default repin; fail = the behaviour
 #                            before: the query failed and a route check looked like "no route")
-# SKID_GB_AERIAL_Z_MIN / SKID_GB_AERIAL_Z_MAX  that planner's global box in height, m in <robot>/map (scene default)
+# SKID_GB_AERIAL_Z_MIN / SKID_GB_AERIAL_Z_MAX  that planner's global box in height, m in <robot>/map (default: the scene's, as
+#                            SKID_GB_BOUND_XY; without one there -10 / +10)
 # SKID_DRONE_FLIGHT=hop|continuous  how such a drone flies the planner's path (default continuous). hop: goals 3 m
 #                            apart, each flown rest to rest (0.3 m/s on average at most). continuous: the straight
 #                            stretches of the path, cruising at the backend's speed limit, the next stretch taken
@@ -1323,11 +1325,11 @@ case "${SKID_ART_LOOK_FIRST:=off}" in
 esac
 [[ "$SKID_ART_LOOK_FIRST" == off || "$SKID_ART_LIVE_OBSTACLES" == on ]] || {
   echo 'SKID_ART_LOOK_FIRST=on needs SKID_ART_LIVE_OBSTACLES=on (the look passes over what is lower than 0.4 m).' >&2; exit 2; }
-[[ -z "${SKID_SCOUT_BODY_CHECK_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_CHECK_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
-    awk -v r="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r <= 0.3) }'; } || {
 # >>> body options (test: scripts/test_run_scene_body_options.sh runs this block alone)
 # off is the empty value; a profile's NAME?=VALUE line puts its default in the place of an empty value, but not of off
 for v in SKID_SCOUT_BODY_CHECK_M SKID_SCOUT_BODY_ROOM_M SKID_SCOUT_MATE_AHEAD_S; do [[ "${!v:-}" != off ]] || export "$v="; done
+[[ -z "${SKID_SCOUT_BODY_CHECK_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_CHECK_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
+    awk -v r="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r <= 0.3) }'; } || {
   echo 'SKID_SCOUT_BODY_CHECK_M must be 0 to 0.3 (m), or off.' >&2; exit 2; }
 export SKID_SCOUT_BODY_CHECK_M
 [[ -z "${SKID_SCOUT_BODY_ROOM_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_ROOM_M" =~ ^[0-9]+(\.[0-9]+)?$ && -n "$SKID_SCOUT_BODY_CHECK_M" ]] &&
@@ -1338,9 +1340,9 @@ export SKID_SCOUT_BODY_ROOM_M
     awk -v r="$SKID_SCOUT_MATE_AHEAD_S" 'BEGIN { exit !(r > 0 && r <= 10) }'; } || {
   echo 'SKID_SCOUT_MATE_AHEAD_S must be above 0 and at most 10 (s), or off.' >&2; exit 2; }
 export SKID_SCOUT_MATE_AHEAD_S
+# <<< body options
 case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
   on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;
-# <<< body options
   *) echo 'SKID_COOP_NO_MOTION_GIVEBACK must be on or off.' >&2; exit 2 ;;
 esac
 case "${SKID_ROUTE_RECHECK:=off}" in

@@ -168,7 +168,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_BATTERY` | `off` | env | the Scout's battery model: return to the start at a low charge (provisional values) |
 | `SKID_FLEET` | `heterogeneous` | env | the team: `heterogeneous`, `scouts` or `heterogeneous_four` |
 | `SKID_SOLO` | empty | env | `robot1` / `robot2` / `robot3`: launch only that robot |
-| `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z` | `150`, `65` | env | mission box: half extents of GBPlanner's global box around each robot's start, m |
+| `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z` | `150`, `65` | env | mission box: half extents of GBPlanner's global box around each robot's start, m ([where a scene's numbers are](#mission-box)) |
 | `SKID_SCENE_FENCE` | `on` | env | [simulation geofence](#simulation-geofence): the planners keep the robots on the terrain mesh |
 | `SKID_COOP_REGION_FENCE` | `on` | env | needs `SKID_SCENE_FENCE=on`: the region agreement makes no region and counts no gain outside that area |
 | `SKID_R2_ROBOT` | `auto` | env | the quadruped: `anymal_d`, `anymal_c`, or `auto` = the D, and a stop before the start without its files ([ANYmal D](GUIDE_install.md#anymal-d)) |
@@ -348,6 +348,9 @@ SKID_GB_BOUND_XY=<m> SKID_GB_AERIAL_Z_MIN=<m> SKID_GB_AERIAL_Z_MAX=<m> \
   roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
 
+A scene's numbers are in its files, not in the launch files: the run profile first, then the scene's presets (`skid_exploration/config/scenes/<scene>.yaml`: campus 460, 65, -6 .. 8 m; mine 335, 20, -20 .. 20 m), which
+every start of the scene reads, also one without a profile. A scene that names none gets +-1000 m, +-30 m and -10 .. 10 m. town and city have all four numbers in `envs/hercules/ros1/config` (`run.env` and the map's file).
+
 ### Simulation geofence
 
 The mission box is centred on each robot's start, so it does not follow the edge of the scene. The campus terrain is
@@ -373,9 +376,10 @@ edge has dents lists convex pieces that fill them in `keep_out`; its `fence_area
 
 ## Scene and environment files
 
-The scene is `campus` (`envs/gazebo/campus/ros1`: world and `campus_three.launch`); its scene profile is
-`envs/common/ros1/skid_exploration/config/scenes/campus.yaml`, the fleet `config/fleets/heterogeneous.yaml` there,
-and the start poses are in `configs/skidpp.env`.
+The scene is `campus` (`envs/gazebo/campus/ros1`: world and `campus_three.launch`); its presets are
+`envs/common/ros1/skid_exploration/config/scenes/campus.yaml` (planning box, range limits), the fleet `config/fleets/heterogeneous.yaml` there,
+and the start poses are in `configs/skidpp.env`. No launch file decides anything by the name of the scene; its name stays in `run_scene.sh` where that picks the world, and the mesh of the live viewer stands beside
+the world in the scene's own launch file.
 
 The profile `mine` runs the flow in the mine
 ([README](../envs/gazebo/mine/ros1/README.md): map files, start poses, anchor), `indoor` and `tunnel` in the AEDE scenes
