@@ -106,15 +106,15 @@ a robot that it is not for. **Bold**: newly on there. In mine, tunnel and indoor
 
 | Function | campus | mine, tunnel, indoor | town, city | In recordings before (mostly older versions) |
 |---|---|---|---|---|
-| `SKID_ART_LIVE_OBSTACLES`: the robot that walks with ART goes round what its live scan shows | **ANYmal** | ANYmal | **Go2** | on in 48 runs of mine, tunnel and indoor; it marked something in 12 of them, 264 times, and stopped the ANYmal 8 times |
+| `SKID_ART_LIVE_OBSTACLES`: the robot that walks with ART goes round what its live scan shows | **ANYmal** | ANYmal | **Go2** | on in 50 runs of mine, tunnel and indoor; it marked something in 14 of them, 287 times, and stopped the ANYmal 8 times |
 | `SKID_ART_LOOK_FIRST`: it looks along a path before it walks on it | **ANYmal** | ANYmal | nothing: the Go2's LiDAR sees all round | two runs of 1007 s in the mine: 55 and 58 looks, 108 and 126 s together, the longest 9.6 s, no path given up; two of 100 s there: 3 and 5 looks. On the campus it may make the ANYmal stand too long ([known issues](KNOWN_ISSUES.md)) |
-| `SKID_ANYMAL_START_LOOK_AROUND`: it turns once before the planners start | **ANYmal** | ANYmal | nothing, as above | 33 turns of 17 to 19 s, one of them on the campus |
-| `SKID_GB_EDGE_ENDS_ON_MAP`: both ends of an edge are judged on the map | **Scout, ANYmal** | Scout, ANYmal | **Husky, Go2** | on in 5 runs; the logs do not tell where it decided. Replayed in the mine: of 552 edges beside a robot's own track 315 instead of 5 are admitted |
-| `SKID_LOCAL_NAV_FOLLOW_PATH`: robot1 goes along the global path itself | **Scout** | Scout | **Husky** | on in 3 runs, acted once (mine) |
-| `SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`: its body, not a circle, clears what the scan shows | **Scout** | Scout | **Husky** | on in 6 and 5 runs; the logs do not tell where it decided |
-| `SKID_SCOUT_MATE_AHEAD_S`: it does not drive into the way of a walking teammate | **Scout** | Scout | **Husky** | on in 3 runs; the logs do not tell where it decided |
-| `SKID_MEET_DIRECT_RETRY_S`: a pair that did not join registers again without having moved | **all** | all | **all** | on in 51 runs, 10 of them with a registration at a meeting; repeated in 3, no join came of it. `SKID_MEET_BEFORE_JOIN` repeats every 30 s as well, once one of the two has moved 2 m |
-| `SKID_AERIAL_ESCAPE_BY_TIME`: the drone asks for its way out by time too, and a stuck drone gives its region back and bids on nothing | **drone** | **drone** | drone | on in 13 runs of town and city; a way out was tried in 3. In five Gazebo runs of 528 to 1007 s with the ordinary way out (`SKID_AERIAL_RIM_ESCAPE`) the drone never tried one |
+| `SKID_ANYMAL_START_LOOK_AROUND`: it turns once before the planners start | **ANYmal** | ANYmal | nothing, as above | 35 turns of 17 to 19 s, one of them on the campus |
+| `SKID_GB_EDGE_ENDS_ON_MAP`: both ends of an edge are judged on the map | **Scout, ANYmal** | Scout, ANYmal | **Husky, Go2** | on in 7 runs; the logs do not tell where it decided. Replayed in the mine: of 552 edges beside a robot's own track 315 instead of 5 are admitted |
+| `SKID_LOCAL_NAV_FOLLOW_PATH`: robot1 goes along the global path itself | **Scout** | Scout | **Husky** | on in 5 runs, acted three times in two of them (mine) |
+| `SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`: its body, not a circle, clears what the scan shows | **Scout** | Scout | **Husky** | on in 8 and 7 runs; the logs do not tell where it decided |
+| `SKID_SCOUT_MATE_AHEAD_S`: it does not drive into the way of a walking teammate | **Scout** | Scout | **Husky** | on in 5 runs; the logs do not tell where it decided |
+| `SKID_MEET_DIRECT_RETRY_S`: a pair that did not join registers again without having moved | **all** | all | **all** | on in 53 runs, 11 of them with a registration at a meeting; repeated in 3, no join came of it. `SKID_MEET_BEFORE_JOIN` repeats every 30 s as well, once one of the two has moved 2 m |
+| `SKID_AERIAL_ESCAPE_BY_TIME`: the drone asks for its way out by time too, and a stuck drone gives its region back and bids on nothing | **drone** | **drone** | drone | on in 13 runs of town and city; a way out was tried in 3. In seven Gazebo runs of 528 to 1007 s with the ordinary way out (`SKID_AERIAL_RIM_ESCAPE`) the drone never tried one |
 | `SKID_AERIAL_COMMAND_LOG`: a log, no robot does anything else | **drone** | **drone** | drone | on in the same 13 runs |
 
 **None of the functions in bold has run where it is bold** (but for that one turn on the campus); that they reach the robots named here is checked by comparing all node parameters of the start scripts, without a simulation. What a run shows of them is in
