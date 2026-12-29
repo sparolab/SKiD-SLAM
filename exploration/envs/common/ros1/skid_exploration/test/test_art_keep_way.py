@@ -467,6 +467,20 @@ def test_the_bar_on_ground_that_was_assumed(make):
     assert second(a, 102.0, ROUND, now=unseen)[0]['why'] == 'ground_changed'
 
 
+def test_a_command_that_comes_while_it_decides_tells_the_speed(make):
+    """Commands come on another thread, up to 100 in a second: the newest one is often younger than the moment the answer counts from.
+    A robot that walks and is taken for a standing one leaves a way straight ahead for one that begins with a turn."""
+    def arrives(command):
+        a = make()
+        second(a, 100.0, STRAIGHT)
+        a.command = command
+        return second(a, 101.0, STRAIGHT, (0.5, 0.0, 0.0))[0]['arrive_s'][0]
+    standing = arrives(None)
+    for at in (100.9, 101.0, 101.02):
+        assert arrives((rospy.Time(at), 0.5)) == pytest.approx(standing - 0.8, abs=0.11)      # 0.5 m/s are there already, at 0.3 m/s2
+    assert arrives((rospy.Time(99.9), 0.5)) == standing                                       # too old to say anything
+
+
 def test_a_goal_that_jumps(make):
     a = make()
     second(a, 100.0, STRAIGHT)

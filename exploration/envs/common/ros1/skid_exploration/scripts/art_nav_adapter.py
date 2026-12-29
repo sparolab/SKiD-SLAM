@@ -747,7 +747,8 @@ class Adapter:
             choice = dict(decision='keep_look')     # it is looking along that way: a way to the other side now would turn it back
         else:
             passable, _ = core.slope_traversability(self.grid, self.max_slope, self.slope_span, blocks=self.closed_places(t))
-            speed = self.command[1] if self.command is not None and 0.0 <= t - self.command[0].to_sec() < 1.0 else 0.0
+            # the newest command may have come after t was taken: it says just as well how fast the robot walks
+            speed = self.command[1] if self.command is not None and abs(t - self.command[0].to_sec()) < 1.0 else 0.0
             choice = self.keep_way.choose(t, here, speed, self.nav.goal, followed, self.nav.plan, self.live, self.measured, passable)
         if choice['decision'] != 'new':
             self.nav.keep(followed)
