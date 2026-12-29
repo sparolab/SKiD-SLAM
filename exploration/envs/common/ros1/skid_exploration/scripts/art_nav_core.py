@@ -1,9 +1,10 @@
 """Logic of the ART navigation adapter (art_nav_adapter.py), without ROS.
 
-Three parts, each tested in test/test_art_nav_core.py:
+Its parts, tested in test/test_art_nav_core.py and, for the options, in the test_art_*.py beside it:
 
   grid maps    conversion of a grid_map layer, hole filling and the fill under the robot
   geometry     goal clipping to the map window, targets short of the goal, ART path -> follower path
+  KeepWay      SKID_ART_KEEP_WAY: whether the robot stays on its way or takes the one ART has just answered with
   Navigator    which target to plan for, when a path is valid, and the state published on
                /<robot>/planner_adapter/status (IDLE, PLANNING, FOLLOWING, REACHED, UNREACHABLE, HOLD)
 
@@ -752,6 +753,180 @@ def look_path(bearing, length_m):
     return [(0.0, 0.0), (length_m * math.cos(bearing), length_m * math.sin(bearing))]
 
 
+# ------------------------------------------------------------------------------------------------ keep the way
+def planner_margin(foot_y, reach_y, close_m):
+    """How far (m) to the side of a new path ART itself keeps the marks of LiveObstacles, from its own parameters robot/feet and the
+    radius close_m that is closed for it round each mark: a foot stands foot_y beside the middle and needs open ground somewhere in
+    a box reach_y wide, so the outer half of that box may be closed. Go2: 0.14 + 0.4 - 0.05 = 0.49 m, ANYmal: 0.30 + 0.4 - 0.10 = 0.60 m."""
+    return abs(foot_y) + close_m - 0.5 * abs(reach_y)
+
+
+def ground_change(way, given, measured, now, near_m, change_m):
+    """What the height map has learnt about the ground within near_m of way (N x 2, map frame) since ART planned it: ('ground_changed',
+    (x, y)) where it is more than change_m off, ('ground_lost', (x, y)) where it was measured and is not any longer, or None.
+    given: the map ART got then (Grid: measured cells, filled holes, the ground assumed under the robot), measured: the measured cells of
+    it alone, now: the measured cells of now. What is only assumed now says nothing. What was assumed then does: ART planned over it, so a
+    step or an object that is found there is a change."""
+    way = resample(polyline(way), 0.1, float('inf'))
+    if len(way) < 2:
+        return None
+    x, y = np.broadcast_arrays(*now.centres())
+    box = (x >= way[:, 0].min() - near_m) & (x <= way[:, 0].max() + near_m) & \
+          (y >= way[:, 1].min() - near_m) & (y <= way[:, 1].max() + near_m)
+    x, y, z = x[box], y[box], now.z[box]
+    near = (np.hypot(x[:, None] - way[None, :, 0], y[:, None] - way[None, :, 1]) <= near_m).any(axis=1)
+    x, y, z = x[near], y[near], z[near]
+    i, j = np.floor((x - given.x0) / given.res).astype(int), np.floor((y - given.y0) / given.res).astype(int)
+    inside = (i >= 0) & (i < given.nx) & (j >= 0) & (j < given.ny)      # the window has moved with the robot since
+    x, y, z, i, j = x[inside], y[inside], z[inside], i[inside], j[inside]
+    off = np.abs(z - given.z[i, j])
+    off = np.where(np.isfinite(off), off, 0.0)
+    if len(off) and off.max() > change_m:
+        k = int(off.argmax())
+        return 'ground_changed', (float(x[k]), float(y[k]))
+    lost = np.nonzero(np.isfinite(measured.z[i, j]) & ~np.isfinite(z))[0]
+    return ('ground_lost', (float(x[lost[0]]), float(y[lost[0]]))) if len(lost) else None
+
+
+def straight_free(start, end, ground, passable, flat_m):
+    """False if the map shows something on the straight line from start to end (x, y): a cell that is closed for ART (passable, the layer
+    of slope_traversability, 0 = closed) or a wall or an edge (measured cells more than flat_m apart in height among a cell of the line and
+    its eight neighbours, as in LiveObstacles). Ground nobody has measured and the part outside the map window count as free: the goals
+    of an exploration planner lie at the edge of the known ground, and the adapter approaches them too."""
+    steps = max(1, int(math.ceil(_dist(start, end) / (0.5 * ground.res))))
+    cells = {ground.index(start[0] + (end[0] - start[0]) * k / steps, start[1] + (end[1] - start[1]) * k / steps)
+             for k in range(steps + 1)}
+    for i, j in cells - {None}:
+        near = ground.z[max(i - 1, 0):i + 2, max(j - 1, 0):j + 2]
+        near = near[np.isfinite(near)]
+        if passable[i, j] <= 0.0 or (len(near) and float(near.max() - near.min()) > flat_m):
+            return False
+    return True
+
+
+class Follower:
+    """The AEDE path follower (pathFollower.cpp) as far as it says how long a way takes: it heads for the first point of the way
+    that is lookAheadDis or more from it, turns in place while that lies more than dirDiffThre off its heading and walks otherwise.
+    The values are its own parameters under their own names; the defaults are those of the program, for a parameter that is not set."""
+    PARAMETERS = ('lookAheadDis', 'dirDiffThre', 'maxYawRate', 'yawRateGain', 'stopYawRateGain', 'maxAccel', 'maxSpeed',
+                  'autonomySpeed')
+
+    def __init__(self, lookAheadDis=0.5, dirDiffThre=0.1, maxYawRate=45.0, yawRateGain=7.5, stopYawRateGain=7.5, maxAccel=1.0,
+                 maxSpeed=1.0, autonomySpeed=1.0):
+        self.look_ahead, self.turn_in_place, self.yaw_rate = lookAheadDis, dirDiffThre, math.radians(maxYawRate)
+        self.gain, self.stop_gain, self.accel = yawRateGain, stopYawRateGain, maxAccel
+        self.speed = max(0.05, min(autonomySpeed, maxSpeed))
+
+    def arrival_s(self, way, pose, speed=0.0, step_s=0.05, limit_s=150.0):
+        """Seconds until the robot, now at pose (x, y, yaw) and walking at speed, is at the end of way (N x 2, map frame, from the
+        robot's place on). Stepped as the follower steps it, because adding up lengths and corners is too rough: it put 82 % of the pairs
+        of recorded ways in the right order, stepping all of them (pairs more than 2 s apart, against a model of the follower)."""
+        points = resample(polyline(way), 0.1, float('inf')).tolist()
+        if len(points) < 2:
+            return 0.0
+        (x, y, yaw), t, k, last = pose, 0.0, 0, len(points) - 1
+        while t < limit_s:
+            while k < last and _dist(points[k], (x, y)) < self.look_ahead:
+                k += 1
+            if k == last and _dist(points[k], (x, y)) < self.look_ahead:
+                break
+            off = math.atan2(points[k][1] - y, points[k][0] - x) - yaw
+            off = math.atan2(math.sin(off), math.cos(off))
+            gain = self.stop_gain if speed < 0.02 * self.accel else self.gain
+            yaw += max(-self.yaw_rate, min(self.yaw_rate, gain * off)) * step_s
+            walk = abs(off) < self.turn_in_place
+            speed = min(self.speed, speed + self.accel * step_s) if walk else max(0.0, speed - self.accel * step_s)
+            x, y, t = x + speed * math.cos(yaw) * step_s, y + speed * math.sin(yaw) * step_s, t + step_s
+        return t + _dist(points[last], (x, y)) / self.speed
+
+
+class KeepWay:
+    """SKID_ART_KEEP_WAY: a robot that follows a way does not leave it without a reason.
+
+    ART answers once a second, each time with another way (a sampling planner), and without this rule the adapter takes almost every one:
+    in 61 calculated crossings with a Husky (live obstacles on) the way was changed 535 times, 411 times although the old one stayed
+    free for the next 10 s. A way that begins behind the robot costs a turn in place of up to 9 s; most of the time of the nine stands
+    over 5 s was turning for ways that were replaced before the robot walked on them.
+
+    choose() compares the way the robot follows with the newest answer. The way is good while
+      - nothing the scans show (LiveObstacles.places) lies within half_length x half_width of the rest of it. half_width is what ART
+        keeps for a new way (planner_margin): with the body's box alone, which is narrower, the robot went round a standing Husky too
+        late and touched it in 1 of 10 calculated crossings;
+      - the ground within ground_near_m of the rest is, where it is measured, within ground_change_m of what ART was given, and none
+        of it was lost (ground_change). The marks of the scans leave out what the height map has (LiveObstacles), so without this a robot that
+        keeps its way walks into what the map learns late: across a bar 0.6 m high in 4 of 4 calculated trials;
+      - it was planned for this goal or for one within goal_jump_m of it (as in Navigator.plan_valid), at most keep_s ago, and
+        left_m of it are left: the follower slows down over the last 0.85 m, and in the second until the next answer it walks 0.5 m.
+    Otherwise the new way is taken at once. A good way is left only if the robot arrives sooner on the new one, turning included (arrivals).
+
+    A new way that is blocked farther ahead (its next metre is checked before, in the adapter) is not taken: it would be left again
+    with the next answer. It is taken all the same where the way of now leads to another goal or over ground that has changed, for which
+    no other check would stop the robot, and where the robot stands at the end of its way."""
+
+    def __init__(self, follower, half_width, half_length=0.6, ground_near_m=0.35, ground_change_m=0.10, keep_s=10.0, left_m=1.35,
+                 goal_jump_m=1.0, reach_m=0.35, same_end_m=0.5, flat_m=0.3, compare_m=2.0):
+        self.follower, self.half_width, self.half_length = follower, half_width, half_length
+        self.ground_near, self.ground_change = ground_near_m, ground_change_m       # the latter: ART's reach of a foot, z
+        self.keep, self.left, self.goal_jump, self.reach = keep_s, left_m, goal_jump_m, reach_m
+        self.same_end = same_end_m      # ART takes any place this near to the target it is asked for (goal_radius)
+        self.flat, self.compare = flat_m, compare_m
+
+    def fault(self, t, pose, goal, way, rest, places, ground):
+        """(why the robot may not stay on way (Plan; rest: of its points, from the robot on), the place (x, y) or None), or (None, None)."""
+        if _dist(way.goal, goal) > self.goal_jump:
+            return 'other_goal', None
+        change = ground_change(rest, way.given, way.measured, ground, self.ground_near, self.ground_change)
+        if change is not None:
+            return change
+        at = way_blocked(way.points, pose, places, float('inf'), self.half_length, self.half_width)
+        if at is not None:
+            return 'blocked', at
+        if t - way.stamp > self.keep:
+            return 'old', None
+        return ('ends' if path_length(rest) < self.left else None), None
+
+    def arrivals(self, pose, speed, goal, rest, new, ground, passable):
+        """Seconds until the robot is at the goal along rest and along new (N x 2 each, from the robot on). Most ways end short of the
+        goal: ART is asked for a point at most target_max_m ahead. Nobody has planned the straight piece from there to the goal, so it
+        counts only where the map shows nothing on it (straight_free); else that way does not lead to the goal: None. Two ways that end at
+        the same place have the same piece before them and can be compared whatever lies there: a goal beside a wall, a robot that turns."""
+        same = _dist(rest[-1], new[-1]) <= self.same_end
+        return [self.follower.arrival_s(np.vstack([way, goal[:2]]), pose, speed)
+                if same or _dist(way[-1], goal) <= self.reach or straight_free(way[-1], goal, ground, passable, self.flat) else None
+                for way in (rest, new)]
+
+    def choose(self, t, pose, speed, goal, way, new, live, ground, passable):
+        """What the robot at pose (x, y, yaw), walking at speed, does when ART answers with the way new (Plan) while it follows way
+        (Plan). live: LiveObstacles; ground: the measured cells of now (Grid); passable: the layer that closes cells for ART. Returns a
+        dict for the log: decision 'keep' or 'new'; why: 'good' (not left: the new way is not sooner), 'new_blocked' (the new way is not
+        taken: instead_of says what for), 'new_empty' (it has no length from here), 'blocked', 'ground_changed', 'ground_lost',
+        'other_goal', 'old', 'ends', 'sooner'; at: the place of it; age_s and rest_m of the way; arrive_s [on the way, on the new one];
+        deviation_m: how far the first compare_m of the new way lie from it, which tells a new route from a slightly better line."""
+        rest = trim_to_robot(polyline(way.points), pose)[0]
+        after = trim_to_robot(polyline(new.points), pose)[0]
+        left = path_length(rest)
+        out = dict(decision='new', why='ends', age_s=round(t - way.stamp, 1), rest_m=round(left, 2))
+        if path_length(after) < 1e-3:
+            return dict(out, decision='keep', why='new_empty')
+        if left <= self.reach:
+            return out
+        out['deviation_m'] = round(path_deviation(resample(after, 0.1, self.compare), rest, self.compare), 2)
+        why, at = self.fault(t, pose, goal, way, rest, live.places(), ground)
+        if why is None:
+            arrive = self.arrivals(pose, speed, goal, rest, after, ground, passable)
+            out['arrive_s'] = [None if s is None else round(s, 1) for s in arrive]
+            if arrive[1] is not None and (arrive[0] is None or arrive[1] < arrive[0]):
+                why = 'sooner'
+        if why is None:
+            return dict(out, decision='keep', why='good')
+        if why not in ('other_goal', 'ground_changed', 'ground_lost'):
+            blocked = way_blocked(new.points, pose, live.places(), float('inf'), live.half_length, live.half_width)
+            if blocked is not None:
+                return dict(out, decision='keep', why='new_blocked', instead_of=why, at=[round(v, 2) for v in blocked])
+        out['why'] = why
+        return out if at is None else dict(out, at=[round(v, 2) for v in at])
+
+
 # ------------------------------------------------------------------------------------------------ navigator
 class ResetPacer:
     """When to ask the exploration planner for a new waypoint (SKID_ART_TARE_RESET): on entering UNREACHABLE and then
@@ -897,6 +1072,8 @@ class Plan:
         self.points, self.stamp, self.goal_id = points, stamp, goal_id
         self.goal, self.target, self.back, self.clipped = goal, target, back, clipped
         self.length = path_length(points)
+        self.confirmed = stamp              # start of the newest call that ART answered with a path (Navigator.keep; else the stamp)
+        self.given = self.measured = None   # SKID_ART_KEEP_WAY: the map ART was given (Grid), and the measured cells of it alone
 
 
 def _dist(a, b):
@@ -913,7 +1090,7 @@ class Navigator:
         self.goal_since = None
         self.goal_seen = None
         self.stop = 0
-        self.plan = None            # the newest successful plan
+        self.plan = None            # the newest successful plan; with SKID_ART_KEEP_WAY the one the robot follows (keep)
         self.inflight = None        # request being planned
         self.next_plan = 0.0
         self.back = 0.0             # metres short of the goal currently asked for
@@ -951,7 +1128,8 @@ class Navigator:
         self._unseen = None         # not_seen: where the first such path was given up, for which goal, when, how many since
 
     # ------------------------------------------------------------------ inputs
-    def set_goal(self, t, goal):
+    def set_goal(self, t, goal, robot=None):
+        """A goal as it comes in. robot: its place, with SKID_ART_KEEP_WAY only (_leads_towards). True if it is a new one."""
         goal = (float(goal[0]), float(goal[1]), float(goal[2]) if len(goal) > 2 else 0.0)
         if not all(math.isfinite(v) for v in goal):
             return False
@@ -973,7 +1151,7 @@ class Navigator:
                 # the robot walks on along the old path while that leads towards the new goal, until ART has a
                 # path for the new goal (measured without: the robot stood 19 % of a run waiting for it).
                 if self.cfg.goal_switch_keep_s > 0.0 and self.plan_valid(t) and \
-                        self._leads_towards(self.plan, goal):
+                        self._leads_towards(self.plan, goal, robot):
                     self.carry_until = t + self.cfg.goal_switch_keep_s
                 else:
                     self.plan, self.carry_until = None, None
@@ -987,10 +1165,10 @@ class Navigator:
         self.goal_seen = t
         return new
 
-    def _leads_towards(self, plan, goal):
+    def _leads_towards(self, plan, goal, robot=None):
         """True if goal lies within goal_switch_angle_rad of where plan leads (its direction over the first 2 m,
-        seen from its start)."""
-        points = plan.points
+        seen from its start or, with robot, from the robot's place on it: a way that is kept began behind the robot)."""
+        points = plan.points if robot is None else trim_to_robot(plan.points, robot)[0]
         if len(points) < 2:
             return False
         x0, y0 = float(points[0][0]), float(points[0][1])
@@ -1017,9 +1195,17 @@ class Navigator:
     def plan_valid(self, t):
         """A path that may be followed now: young enough and planned for this goal or one close to it."""
         p = self.plan
-        return p is not None and self.goal is not None and 0.0 <= t - p.stamp <= self.cfg.path_keep_s and \
+        return p is not None and self.goal is not None and 0.0 <= t - p.confirmed <= self.cfg.path_keep_s and \
             (p.goal_id == self.goal_id or _dist(p.goal, self.goal) <= self.cfg.goal_jump_m or
              (self.carry_until is not None and t <= self.carry_until))
+
+    def keep(self, way):
+        """SKID_ART_KEEP_WAY: ART has just answered (self.plan), but the robot goes on along way, the Plan it follows. The answer counts
+        all the same: ART has a path for the goal, so nothing failed, and way may be followed for another path_keep_s (a robot that ART
+        does not answer stops, as without the option). The rules for a stuck robot and for a new goal and the status look at way from
+        now on: it is where the robot goes."""
+        way.confirmed, way.goal_id = self.plan.confirmed, self.plan.goal_id
+        self.plan = way
 
     def plan_current(self, t):
         return self.plan_valid(t) and self.plan.goal_id == self.goal_id
@@ -1217,6 +1403,7 @@ class Navigator:
         self.plan = Plan(path, request['t'], request['goal_id'], request['goal'], request['target'],
                          request['back'], request['clipped'])
         self.plan.refused = request.get('refused', request['back'])
+        self.plan.given, self.plan.measured = grid, request.get('measured')
         backed_off = self.cfg.goal_side_timer and self.plan.refused > 0.0
         if request['goal_id'] == self.goal_id and backed_off:
             # goal_side_timer: a path to a back-off target, followed, but the goal's no-path time and fail count go on
