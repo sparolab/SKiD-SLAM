@@ -29,7 +29,8 @@ robot:
 
 # Slope limits of a motion, relative to its direction (art_planner.yaml). They are the limits of the walking
 # controller, and a controller passes its own (arguments slope_cross_deg, slope_along_deg, slope_fit_radius_m of
-# art_nav.launch; for one run SKID_ART_SLOPE_CROSS_DEG, SKID_ART_SLOPE_ALONG_DEG, SKID_ART_SLOPE_FIT_RADIUS_M).
+# art_nav.launch; for one run SKID_ART_SLOPE_CROSS_DEG, SKID_ART_SLOPE_ALONG_DEG, SKID_ART_SLOPE_FIT_RADIUS_M, which
+# robot.launch gives to this platform only).
 # Here: 0 / 0 = no limit, the behaviour before.
 #
 # Measured for CHAMP's open-loop trot on Campus (ART notes NOTES_slope.md, crossing test and climb tables): 4 / 4.

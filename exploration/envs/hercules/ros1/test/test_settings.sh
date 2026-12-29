@@ -7,7 +7,8 @@ HERC=$(cd "$(dirname "$0")/.." && pwd); ROOT=$(cd "$HERC/../../.." && pwd); t=$(
 mkdir -p "$t"/ws/devel/lib/{fast_lio,bievr_lio_ros1} "$t/ws/src/kiss_imu_ros1" "$t/kiss/configs/sim" "$t/kiss/kiss_imu_ros1/scripts" "$t/py"
 cp /bin/true "$t/ws/devel/lib/fast_lio/fastlio_mapping"; cp /bin/true "$t/ws/devel/lib/bievr_lio_ros1/process_topics"
 touch "$t/kiss/configs/sim/mid360.yaml" "$t/kiss/kiss_imu_ros1/scripts/kiss_imu_node.py"
-resolve() { env -i PATH="$PATH" ROOT="$ROOT" SKID_WS="$t/ws" KISS_IMU_ROOT="$t/kiss" SKID_KISSIMU_PYTHONPATH="$t/py" SKID_RERUN_PYTHON=/bin/true bash --norc -uc "$1; hercules_settings 2>/dev/null; env | grep '^SKID_' | sort"; }
+clean() { env -i PATH="$PATH" ROOT="$ROOT" SKID_WS="$t/ws" KISS_IMU_ROOT="$t/kiss" SKID_KISSIMU_PYTHONPATH="$t/py" SKID_RERUN_PYTHON=/bin/true bash --norc -uc "$1"; }
+resolve() { clean "$1; hercules_settings 2>/dev/null; env | grep '^SKID_' | sort"; }
 resolve "source '$HERC/settings.sh'" > "$t/hercules"
 # the campus: the same steps without run.env and robots.env, start poses kept out of the comparison
 sed -e 's#load_profile "$env/run.env"#load_profile "$ROOT/configs/campus.env"#' -e 's#load_profile "$env/robots.env" || return 2#:#' "$HERC/settings.sh" > "$t/campus.sh"
@@ -37,4 +38,8 @@ for kv in SKID_COOP_NO_MOTION_GIVEBACK=on SKID_ROUTE_RECHECK=on SKID_ROUTE_NO_WA
   grep -qxF "$kv" "$t/hercules" || { echo "FAIL: $kv is not the default"; exit 1; }; done
 for kv in SKID_MATCHER=inlier SKID_CROSS_CONTRADICTION=off SKID_AERIAL_BODY_RADIUS_M=0.55 SKID_DRONE_MIN_AGL=0.8 SKID_DRONE_FLOOR_RANGE_M=6 SKID_GB_TIME_BUDGET_S=2400 SKID_SCENE_FENCE=on SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on SKID_AERIAL_EARLY_BRAKING=on; do
   resolve "export $kv; source '$HERC/settings.sh'" > "$t/asked"; grep -qxF "$kv" "$t/asked" || { echo "FAIL: a run cannot set $kv"; exit 1; }; done
+# the slope options hold the ANYmal's limits, the Go2 has its own: a run that asks for them is refused and says so
+for k in SKID_ART_SLOPE_CROSS_DEG SKID_ART_SLOPE_ALONG_DEG SKID_ART_SLOPE_FIT_RADIUS_M SKID_ART_SLOPE_START_FREE_MAX_DEG; do
+  rc=0; said=$(clean "export $k=14; source '$HERC/settings.sh'; hercules_settings" 2>&1 > /dev/null) || rc=$?
+  [ "$rc" = 2 ] && grep -q "$k=14.*ANYmal" <<< "$said" || { echo "FAIL: $k is not refused (code $rc): $said"; exit 1; }; done
 echo "ok: $(wc -l < "$t/hercules") settings, different from the campus: $(echo $got)"
