@@ -652,10 +652,11 @@ class GradientExplorationNode {
   bool freshNavigationMap(const Robot& s,double t) const {
     if(!s.aerial_mode)return freshTerrain(s,t);
     const auto& m=s.aerial_status;
+    // SKID_DRONE_NEARBY_GROUND: the ground its heights count from is enough; from high above a car nothing is measured straight below.
+    const bool ground=m.nearby_ground ? m.range_known && std::isfinite(m.range_ground) : m.ground_known && std::isfinite(m.ground_height);
     const double scan=m.last_scan_stamp.toSec(), receipt=s.aerial_status_receipt;
     return s.origin_valid && m.header.frame_id==s.frame && m.origin_epoch==s.origin.origin_epoch &&
-      m.origin_source_stamp.toSec()==s.origin.origin_source_stamp_s && m.map_ready && m.body_state==1 && m.ground_known &&
-      std::isfinite(m.ground_height) && m.map_revision>0 &&
+      m.origin_source_stamp.toSec()==s.origin.origin_source_stamp_s && m.map_ready && m.body_state==1 && ground && m.map_revision>0 &&
       scan>=s.origin.origin_source_stamp_s && t>=scan && t-scan<=1.5 &&
       receipt>0 && t>=receipt && t-receipt<=1.5;
   }

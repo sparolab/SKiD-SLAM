@@ -45,7 +45,7 @@ public:
   void init(ros::NodeHandle& nh, const EDTEnvironment::Ptr& env);
   void reset();
   int search(const Eigen::Vector3d& start_pt, const Eigen::Vector3d& end_pt,
-             bool keep_height = false, double current_height = std::numeric_limits<double>::quiet_NaN());
+             bool keep_height = false, const skid_aerial::PathHeights& heights = skid_aerial::PathHeights());
   void setResolution(const double& res);
   static double pathLength(const vector<Eigen::Vector3d>& path);
 

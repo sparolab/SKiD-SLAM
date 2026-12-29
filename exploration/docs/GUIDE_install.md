@@ -176,6 +176,15 @@ The settings and launch files of town and city (in the same container, without t
 cd exploration/envs/hercules/ros1/test && bash test_settings.sh && python3 -m pytest -p no:cacheprovider test_launch.py
 ```
 
+The drone's flight layer and what stands between it and the planner, in the exploration container with the workspace sourced (the first command builds the tests, the image has none):
+
+```bash
+catkin build skid_aerial_navigation --no-deps --catkin-make-args all tests
+for t in devel/lib/skid_aerial_navigation/aerial_*_test; do $t || break; done      # in the workspace; one of them needs a file and is skipped
+cd exploration/envs/common/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_gbplanner_aerial_bridge_*.py test/test_drone_nearby_ground_switch.py
+python3 exploration/envs/common/ros1/aerial/skid_aerial_navigation/test/nearby_ground_node_test.py    # the built node above a made van, own roscore, three minutes
+```
+
 ## Layout
 
 ```

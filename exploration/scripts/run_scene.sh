@@ -337,12 +337,25 @@
 #                            still measure (3.68 m body AGL), also over unmeasured ground (default off = as before)
 # SKID_DRONE_GROUND_CAP_STALE=on|off  with SKID_DRONE_GROUND_CAP=on: a goal over unmeasured ground is not capped when
 #                            the ground last measured under the body is older than 5 s or farther than 5 m from the
-#                            goal; the planner's height is sent (default off = as before: capped on that old ground)
+#                            goal; the planner's height is sent (default off = as before: capped on that old ground).
+#                            With SKID_DRONE_NEARBY_GROUND=on where a ground is known around the drone: a goal whose capped height
+#                            is not free may then be up to 0.3 m below SKID_DRONE_MAX_AGL, over space observed free below it
+# SKID_DRONE_NEARBY_GROUND=on|off  drone: above a car, a container or a roof the body heights count from the ground it stands on,
+#                            which the drone's map remembers within 6 m around the body, and SKID_DRONE_MIN_AGL also holds
+#                            above the top. A top too high for both limits allows no height: no goal and no path above it. A drone
+#                            at rest outside its height range is taken back into it, straight up or straight down, asked for
+#                            once a second; where neither is free it may leave along a path that gets no farther outside; its planner
+#                            may start while only the height is wrong. The same rule in the flight layer, the GBPlanner aerial
+#                            bridge and the radio arrival (default off = as before: heights count from the surface measured
+#                            straight below, also a roof; docs in envs/common/ros1/aerial/skid_aerial_navigation/README.md)
 # SKID_AERIAL_BELOW_BAND_CLIMB=on|off  drone flight backend: a goal refused because the body rests below the height
 #                            band (body volume observed free, ground measured, 0 < min_agl - AGL <=
-#                            SKID_AERIAL_BELOW_BAND_MAX_DEFICIT, default 0.6 m) starts a checked vertical climb to
+#                            SKID_AERIAL_BELOW_BAND_MAX_DEFICIT) starts a checked vertical climb to
 #                            ground + min_agl + 0.25 m, at most once per 3 s (default off = as before: every start
-#                            refused for as long as the body stays there)
+#                            refused for as long as the body stays there). With SKID_DRONE_NEARBY_GROUND=on the climb is asked
+#                            for by time instead, whatever this switch says
+# SKID_AERIAL_BELOW_BAND_MAX_DEFICIT=<m>  the longest such climb (default empty = 0.6 m; with SKID_DRONE_NEARBY_GROUND=on the
+#                            larger of 0.6 m and SKID_DRONE_MIN_AGL - 0.25 m). A value given here holds in both cases
 # SKID_AERIAL_ESCAPE_BY_TIME=on|off  (default off; needs SKID_AERIAL_RIM_ESCAPE=on) the drone's way out of a blocked hover is
 #                            also asked for once per second while it rests there, not only after a refused goal. Refused for
 #                            10 s, it says that it is stuck: it gives its region back and bids on nothing until its body volume
@@ -352,7 +365,8 @@
 # SKID_AERIAL_COMMAND_LOG=on|off  (default off) log only: every set-point and command of the drone, 50 Hz each
 # SKID_AERIAL_INFLIGHT_HEIGHT=on|off  drone flight backend: a flown trajectory is also rechecked against the height
 #                            band at each scan (default off = as before: observed swept-body occupancy only); a
-#                            flight stopped by it is followed by the same below-band climb for 10 s
+#                            flight stopped by it is followed by the same below-band climb for 10 s. With
+#                            SKID_DRONE_NEARBY_GROUND=on it always is, and the climb is asked for by time
 # SKID_RSSI_RELEASE_FIX=on|off  GBPlanner 3 / CUTE with SKID_WHOLE_TEAM_RENDEZVOUS: at the whole-team release the
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
@@ -1226,7 +1240,7 @@ case "${SKID_DRONE_GROUND_CAP:=off}" in
   on|off) export SKID_DRONE_GROUND_CAP ;;
   *) echo 'SKID_DRONE_GROUND_CAP must be on or off.' >&2; exit 2 ;;
 esac
-for v in SKID_DRONE_GROUND_CAP_STALE SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT; do
+for v in SKID_DRONE_GROUND_CAP_STALE SKID_DRONE_NEARBY_GROUND SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT; do
   case "${!v:-off}" in
     on|off) export "$v=${!v:-off}" ;;
     *) echo "$v must be on or off." >&2; exit 2 ;;
@@ -1235,8 +1249,8 @@ done
 [[ "${SKID_DRONE_FLOOR_RANGE_M:=}" =~ ^([0-9]*\.?[0-9]+)?$ ]] || {
   echo 'SKID_DRONE_FLOOR_RANGE_M must be a number (m), or empty.' >&2; exit 2; }
 export SKID_DRONE_FLOOR_RANGE_M
-[[ "${SKID_AERIAL_BELOW_BAND_MAX_DEFICIT:=0.6}" =~ ^[0-9]*\.?[0-9]+$ ]] || {
-  echo 'SKID_AERIAL_BELOW_BAND_MAX_DEFICIT must be a number > 0 (m).' >&2; exit 2; }
+[[ "${SKID_AERIAL_BELOW_BAND_MAX_DEFICIT:=}" =~ ^([0-9]*\.?[0-9]+)?$ ]] || {
+  echo 'SKID_AERIAL_BELOW_BAND_MAX_DEFICIT must be a number > 0 (m), or empty.' >&2; exit 2; }
 export SKID_AERIAL_BELOW_BAND_MAX_DEFICIT
 case "${SKID_RSSI_RELEASE_FIX:=off}" in
   on|off) export SKID_RSSI_RELEASE_FIX ;;
