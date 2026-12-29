@@ -276,6 +276,25 @@ TEST(NearbyGround, GoalsAndPathsComeDownBehindAnObject) {
   for(size_t i=1;i<path.size();++i)EXPECT_LE(path[i].z(),path[i-1].z()+.05);
 }
 
+// A level floor and a slope beside it, both cut off at x 0 above a drop: ahead of the edge the nearest remembered patch changes from the one to the other,
+// and the height that is remembered there by more than a metre.
+TEST(NearbyGround, APathMakesNoStepWhereRememberedPatchesDisagree) {
+  const Scene scene{{{Vec(-12,-8,-4),Vec(0,0,0)},{Vec(-12,0,-6),Vec(0,8,-6),.5}},-30.};
+  MapConfig low=config();low.min_agl=.8;                                               // leaves room for a path with a step
+  ObservedMap map(low);Drone drone{scene,{&map},false};
+  drone.body=Vec(-5,-1.2,3.);drone.hover(3);drone.fly(Vec(0,-1.2,3.));
+  drone.space=true;drone.azimuths=240;drone.fly(Vec(1.4,-.8,3.));drone.fly(Vec(.4,-1.2,3.2));
+  const Vec goal(4.4,1.2,3.9),along=goal-drone.body;
+  double step=0;
+  for(double u=.01;u<=1.;u+=.01)step=std::max(step,std::abs(pathGround(map,drone.body+u*along).z-pathGround(map,drone.body+(u-.01)*along).z));
+  ASSERT_GT(step,1.);                                                                  // what the path has to cope with
+  std::vector<Vec> path;GroundFollowingProfile profile;
+  ASSERT_TRUE(groundFollowingPath(map,drone.body,goal,path,profile));
+  EXPECT_TRUE(profile.uses_unknown_ground);
+  for(size_t i=1;i<path.size();++i)
+    EXPECT_LE(std::abs(path[i].z()-path[i-1].z()),.65*(path[i]-path[i-1]).head<2>().norm()+1e-6)<<path[i].transpose();
+}
+
 TEST(NearbyGround, TheSharedMapIsUsedButNotRemembered) {
   const Scene scene;
   ObservedMap map(config());Drone drone{scene,{&map}};

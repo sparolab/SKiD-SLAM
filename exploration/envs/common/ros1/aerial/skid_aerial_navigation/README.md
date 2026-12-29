@@ -265,6 +265,8 @@ beside it the ground around the drone: 0.6 m places with their fitted planes.
   ground beside a car is known before the drone comes down there. What stands higher is remembered as a *top*.
 - A place without returns keeps its last value while it lies within 6 m of the body (`NearbyGround::kRange`). A fitted plane is extended by
   at most 3 m. Where nothing was ever measured, the nearest remembered ground within 6 m stands in.
+- These places do not make one surface: where the nearest one changes, the height can jump by a metre. They shape a path only while it stays inside the
+  gradient that holds over unknown ground (0.65). A steeper one is shaped as without the switch, but over a top it still counts from the ground beside it. The range holds for both.
 - When no ground is left within 6 m, the surface straight below becomes the ground: a terrace, or a very wide roof.
 - Work per scan: at most 20 fits (`kNearbyFits`), and the search goes on at the next scan where this one stopped. The number is fixed,
   not a time, so a replay gives the same map on every machine. A place is measured again at most once a second.
