@@ -1,11 +1,13 @@
-"""When a robot that ART guides leaves its way for a new one (core.KeepWay): first the rule alone, then what the Navigator makes of
-an answer that is not taken.
+"""SKID_ART_KEEP_WAY in art_nav_adapter.py: a robot that ART guides does not leave its way without a reason (core.KeepWay). First the
+rule alone, then what the Navigator makes of an answer that is not taken, then the adapter's own on_goal, convert, step and plan
+with an ART that answers with given ways. The adapter tests need rospy, nav_msgs and grid_map_msgs to import it; no ROS master.
 
     python3 -m pytest -p no:cacheprovider envs/common/ros1/skid_exploration/test/test_art_keep_way.py
 """
 import math
 import os
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -323,3 +325,236 @@ def test_a_new_goal_is_compared_with_where_the_way_leads_from_the_robot_on():
         answer(nav, 0.5, corner)
         nav.set_goal(1.0, (3.0, 9.0, 0.0), robot)
         assert (nav.plan is not None) == carried
+
+
+# ------------------------------------------------------------------------------------------- the adapter
+rospy = pytest.importorskip('rospy')
+nav_msgs = pytest.importorskip('nav_msgs.msg')
+pytest.importorskip('grid_map_msgs.msg')
+import art_nav_adapter as adapter  # noqa: E402
+
+HEIGHT = 0.467
+
+
+class _Pub:
+    def __init__(self):
+        self.sent = []
+
+    def publish(self, msg):
+        self.sent.append(msg)
+
+
+class _Art:
+    """ART's plan service: answers with points (map frame)."""
+    points = None
+
+    def wait_for_service(self, timeout=None):
+        pass
+
+    def __call__(self, start, goal, tolerance):
+        out = type('Answer', (), {})()
+        out.plan = nav_msgs.Path()
+        for x, y in self.points:
+            p = adapter.PoseStamped()
+            p.pose.position.x, p.pose.position.y = x, y
+            out.plan.poses.append(p)
+        return out
+
+
+@pytest.fixture
+def make():
+    """make(keep_way=True, view=None): an adapter with everything on_goal, convert, step and plan use."""
+    def build(keep_way=True, view=None):
+        a = adapter.Adapter.__new__(adapter.Adapter)
+        a.robot, a.map_frame, a.lock = 'robot2', 'robot2/map', threading.RLock()
+        a.nav = core.Navigator(core.Config(target_max_m=5.0, goal_switch_keep_s=4.0))
+        a.keep_way, a.live, a.view = rule() if keep_way else None, marks(), view
+        a.live_close, a.live_ahead, a.live_block_s, a.look_block_s = CLOSE, 1.0, 2.0, 20.0
+        a.nav_fix, a.goal_fix, a.map_watch, a.look_at_goal, a.look_length = False, False, None, False, 0.3
+        a.path_cut, a.path_step, a.normal_radius, a.keep_corridor, a.keep_max, a.keep_ahead = 4.0, 0.1, 0.5, 0.15, 10.0, 2.0
+        a.sensor_height, a.hole_cells, a.footprint, a.max_slope, a.slope_span = HEIGHT, 2, 4.0, 0.0, 0.4
+        a.open_ahead, a.open_side, a.stuck_cmd, a.restart_s = 0.7, 0.65, 0.1, 0.0
+        a.planner_failures = a.planner_restarts = 0
+        a.pending = a.turned = a.following = a.command = a.last_look = a.last_stop_path = a.last_state = a.last_status = None
+        a.reset_pub = a.block_pub = None
+        a.failure_dir = a.refusal_dir = ''
+        a.wake, a.plan_srv = threading.Event(), _Art()
+        a.path_pub, a.map_pub, a.status_pub, a.target_pub, a.map_path_pub = (_Pub() for _ in range(5))
+        a.events = []
+        a.event = lambda name, **fields: a.events.append((name, fields))
+        return a
+    rospy.rostime.set_rostime_initialized(True)
+    yield build
+    rospy.rostime.set_rostime_initialized(False)
+
+
+def height_map(grid, t):
+    out = adapter.GridMap()
+    out.info.header.stamp, out.info.header.frame_id, out.info.resolution = rospy.Time(t), 'robot2/map', grid.res
+    out.info.pose.position.x, out.info.pose.position.y = grid.cx, grid.cy
+    out.layers = ['elevation']
+    data = adapter.Float32MultiArray()
+    data.layout.dim = [adapter.MultiArrayDimension('column_index', grid.ny, grid.nx * grid.ny),
+                       adapter.MultiArrayDimension('row_index', grid.nx, grid.nx)]
+    data.data = core.array_to_layer(grid.z)
+    out.data = [data]
+    return out
+
+
+def second(a, t, points, pose=HERE, goal=GOAL, now=None, live=None):
+    """One second of the adapter: the goal, the pose, the map, its step, which asks ART, ART's answer (points), and a step after it.
+    Returns the log entry of the answer, the paths that went to the follower, and the status."""
+    rospy.rostime._set_rostime(rospy.Time(t))
+    a.pose, a.pose_stamp = (pose[0], pose[1], HEIGHT, 0.0, 0.0, pose[2]), rospy.Time(t)
+    if live is not None:
+        a.live.cells = {k: [t, t, *v[2:]] for k, v in live.cells.items()}
+    message = adapter.PointStamped()
+    message.header.frame_id = a.map_frame
+    message.point.x, message.point.y, message.point.z = goal
+    a.on_goal(message)
+    a.convert(height_map(now or flat(), t))
+    a.step()
+    request, a.pending, sent = a.pending, None, len(a.path_pub.sent)
+    assert request is not None
+    a.plan_srv.points = points
+    a.plan(request)
+    row = [fields for name, fields in a.events if name == 'plan'][-1]
+    rospy.rostime._set_rostime(rospy.Time(t + 0.1))
+    a.step()
+    return row, a.path_pub.sent[sent:], a.nav.status(t + 0.1, pose)
+
+
+def leads_to(path, pose=HERE):
+    """Where a path of the follower (body frame) ends, in the map frame."""
+    p, c, s = path.poses[-1].pose.position, math.cos(pose[2]), math.sin(pose[2])
+    return pose[0] + c * p.x - s * p.y, pose[1] + s * p.x + c * p.y
+
+
+def test_the_robot_goes_on_along_its_way(make):
+    a = make()
+    row, sent, _ = second(a, 100.0, STRAIGHT)
+    assert (row['decision'], row['why'], row['published']) == ('new', 'no_way', True)
+    way, shown = a.nav.plan, len(a.map_path_pub.sent)
+    for k in range(1, 5):
+        pose = (0.5 * k, 0.05, 0.0)
+        row, sent, status = second(a, 100.0 + k, [(0.5 * k, 0.05), (2.5, 1.6), (5.0, 0.0)], pose)
+        assert (row['decision'], row['why'], row['published']) == ('keep', 'good', False)
+        assert row['age_s'] == k and row['rest_m'] == pytest.approx(5.0 - 0.5 * k, abs=0.01) and row['arrive_s'][0] < row['arrive_s'][1]
+        assert a.nav.plan is way and a.following['plan'] is way
+        assert len(sent) == 1 and sent[0].header.stamp == rospy.Time(100.0 + k)              # the way from here, with the new stamp
+        assert leads_to(sent[0], pose) == pytest.approx((min(5.0, 0.5 * k + 4.0), 0.0), abs=0.02)
+        assert (status['state'], status['fails'], status['path_age_s']) == ('FOLLOWING', 0, pytest.approx(k + 0.1))
+    assert len(a.map_path_pub.sent) == shown                                                # planner_adapter/path: the way it follows
+
+
+def test_it_leaves_the_way_at_the_next_answer_after_the_map_has_learnt_of_a_bar(make):
+    a, bar = make(), ground(2.8, 3.2, -0.8, 0.8, 0.6)
+    second(a, 100.0, STRAIGHT)
+    assert second(a, 101.0, ROUND)[0]['why'] == 'good'
+    row, sent, _ = second(a, 102.0, ROUND, now=bar)
+    assert (row['decision'], row['why'], row['published']) == ('new', 'ground_changed', True)
+    assert a.nav.plan.points.tolist() == core.polyline(ROUND).tolist() and a.following['plan'] is a.nav.plan
+    assert second(a, 103.0, [(0.0, 0.0), (2.5, -1.8), (5.0, 0.0)], now=bar)[0]['why'] == 'good'      # and stays on the new one
+
+
+def test_the_bar_on_ground_that_was_assumed(make):
+    """Nobody had measured the ground there, so the scans leave no mark on it; ART was given the plane under the robot."""
+    a, unseen = make(), ground(1.0, 3.8, -1.0, 1.0, np.nan)
+    second(a, 100.0, STRAIGHT, now=unseen)
+    assert a.nav.plan.given.height(3.0, 0.0) == pytest.approx(0.0, abs=0.01) and math.isnan(a.nav.plan.measured.height(3.0, 0.0))
+    assert second(a, 101.0, ROUND, now=unseen)[0]['why'] == 'good'
+    unseen.z[unseen.index(3.0, 0.0)] = 0.6
+    assert second(a, 102.0, ROUND, now=unseen)[0]['why'] == 'ground_changed'
+
+
+def test_a_goal_that_jumps(make):
+    a = make()
+    second(a, 100.0, STRAIGHT)
+    assert second(a, 101.0, ROUND, goal=(5.5, 0.0, 0.0))[0]['why'] == 'good'                 # it creeps on: the way stays
+    assert a.nav.plan.goal_id == a.nav.goal_id == 2 and a.following['goal_id'] == 2
+    row, _, status = second(a, 102.0, ROUND, goal=(8.0, 1.0, 0.0))                           # ahead: the way was good until this answer
+    assert (row['decision'], row['why']) == ('new', 'other_goal') and status['state'] == 'FOLLOWING'
+    row, _, _ = second(a, 103.0, [(0.0, 0.0), (-5.0, 0.0)], goal=(-8.0, 0.0, 0.0))           # behind: stopped, then as a robot without a way
+    assert (row['decision'], row['why']) == ('new', 'no_way') and a.path_pub.sent[-2].poses[0].pose.position.x == 0.0
+
+
+def test_a_goal_that_jumps_is_compared_with_where_the_way_leads_from_here(make):
+    """The way led away from the new goal at first; the robot is past the corner and walks towards it, so it need not stop."""
+    a, here = make(), (3.0, 1.0, math.pi / 2)
+    second(a, 100.0, [(0.0, 0.0), (3.0, 0.0), (3.0, 5.0)], goal=(3.0, 5.0, 0.0))
+    before = len(a.path_pub.sent)
+    row, _, _ = second(a, 101.0, [(3.0, 1.0), (3.0, 6.0)], here, goal=(3.0, 9.0, 0.0))
+    assert row['why'] == 'other_goal' and all(len(path.poses) > 1 for path in a.path_pub.sent[before:])     # no stop
+
+
+def test_what_the_scans_show_between_the_end_of_the_way_and_the_goal(make):
+    a, live = make(), marks(*[(3.2, 0.2 * k) for k in range(-8, 9)])
+    second(a, 100.0, TO_WALL, goal=BEHIND)
+    row, _, _ = second(a, 101.0, ROUND_WALL, goal=BEHIND, live=live)
+    assert (row['decision'], row['why'], row['arrive_s'][0]) == ('new', 'sooner', None)
+
+
+def test_a_new_way_with_something_in_its_next_metre_is_a_failure_as_before(make):
+    a = make()
+    second(a, 100.0, STRAIGHT)
+    way, beside = a.nav.plan, [(0.0, 0.0), (0.0, 5.0)]
+    row, sent, _ = second(a, 101.0, beside, live=thing(0.0, 0.9))
+    assert not row['ok'] and 'live_blocked' in row and 'decision' not in row
+    assert a.nav.fails == 1 and a.nav.plan is way and a.following['plan'] is way             # it goes on along the good one
+
+
+def test_a_new_way_that_is_blocked_farther_ahead_is_not_a_failure(make):
+    a = make()
+    second(a, 100.0, ROUND)
+    row, _, status = second(a, 101.0, STRAIGHT, live=marks((2.4, 0.0), (2.6, 0.0)))
+    assert (row['decision'], row['why'], row['instead_of']) == ('keep', 'new_blocked', 'sooner')
+    assert (status['state'], status['fails'], a.nav.back, status['unreachable']) == ('FOLLOWING', 0, 0.0, False)
+
+
+def test_the_stop_for_the_next_metre_comes_first(make):
+    a = make()
+    second(a, 100.0, STRAIGHT)
+    second(a, 101.0, ROUND)
+    a.live.cells = {k: [101.5, 101.5, *v[2:]] for k, v in thing(1.0, 0.0).cells.items()}
+    rospy.rostime._set_rostime(rospy.Time(101.5))
+    a.step()
+    assert a.events[-2][0] == 'live_stop' and a.nav.plan is None and a.following is None and len(a.path_pub.sent[-1].poses) == 1
+    row, _, _ = second(a, 102.0, ROUND, live=thing(3.5, -1.0))                               # it starts as without the option
+    assert (row['decision'], row['why']) == ('new', 'no_way')
+
+
+def test_a_look_is_finished_first(make):
+    """The way leads to the left of the robot: it stands and turns there (core.PathView) while the ground under the way changes."""
+    a, left, bar = make(view=core.PathView(1.04, 0.25)), (0.0, 5.0, 0.0), ground(-1.0, 1.0, 3.0, 3.4, 0.6)
+    second(a, 100.0, [(0.0, 0.0), (0.0, 5.0)], goal=left)
+    way = a.nav.plan
+    assert a.looking is not None and a.following['plan'] is way
+    row, _, _ = second(a, 101.0, [(0.0, 0.0), (0.0, -1.0), (3.0, 0.0), (0.0, 5.0)], goal=left, now=bar)
+    assert row['decision'] == 'keep_look' and 'why' not in row and not row['published']
+    assert a.nav.plan is way and a.following['stamp'] == rospy.Time(101.0)
+    a.looking, a.view.decide = None, lambda t, pose: ('walk', 4.0)                           # it has looked: now the ground counts
+    row, _, _ = second(a, 102.0, [(0.0, 0.0), (2.0, 2.5), (0.0, 5.0)], goal=left, now=bar)
+    assert (row['decision'], row['why']) == ('new', 'ground_changed')
+
+
+def test_switched_off_it_decides_as_before(make):
+    assert adapter.Adapter.keep_way is None
+    a = make(keep_way=False)
+    row, _, _ = second(a, 100.0, STRAIGHT)
+    assert row['decision'] == 'new' and not {'why', 'arrive_s', 'rest_m'} & set(row)
+    row, _, _ = second(a, 101.0, [(0.0, 0.0), (5.0, 0.1)])
+    assert row['decision'] == 'keep' and row['deviation_m'] < 0.15 and a.nav.plan is not a.following['plan']
+    row, _, _ = second(a, 102.0, ROUND)
+    assert row['decision'] == 'new' and not {'why', 'arrive_s', 'rest_m'} & set(row)
+
+
+def test_the_adapter_takes_the_robot_s_own_values(make, monkeypatch):
+    values = {'/robot2/art_planner/robot/feet/offset/y': 0.3, '/robot2/art_planner/robot/feet/reach/y': 0.2,
+              '/robot2/pathFollower/maxSpeed': 0.3, '/robot2/pathFollower/autonomySpeed': 0.3, '/robot2/pathFollower/maxYawRate': 20}
+    monkeypatch.setattr(adapter.rospy, 'get_param', lambda name: values[name])
+    monkeypatch.setattr(adapter.rospy, 'has_param', lambda name: name in values)
+    a = make()
+    a.planner_node = '/robot2/art_planner'
+    keep = a.make_keep_way()
+    assert keep.half_width == pytest.approx(0.60) and (keep.half_length, keep.left, keep.keep) == (0.6, 1.35, 10.0)
+    assert (keep.follower.speed, keep.follower.yaw_rate) == (0.3, math.radians(20)) and keep.follower.look_ahead == 0.5
