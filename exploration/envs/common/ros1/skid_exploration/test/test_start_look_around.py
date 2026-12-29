@@ -1,6 +1,6 @@
 """The ANYmal C's start-up look-around (scripts/start_look_around.py, SKID_ANYMAL_START_LOOK_AROUND=on). No ROS.
 
-    python3 -m pytest -p no:cacheprovider ros1/server/skid_exploration/test/test_start_look_around.py
+    python3 -m pytest -p no:cacheprovider test_start_look_around.py   (in this folder)
 """
 import math
 import os

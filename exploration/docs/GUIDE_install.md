@@ -124,6 +124,8 @@ bash exploration/scripts/test_run_scene_meet_register_at.sh  # when the proximit
 bash exploration/scripts/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
 bash exploration/scripts/test_flow_profile.sh              # common settings only in flow.env; short and long names; campus_basic
 bash exploration/scripts/test_docker_run.sh                # one command per scene from the host, and the settings it passes on
+python3 exploration/scripts/test_run_hercules_host.py       # ... town and city from one command, with stand-ins for docker and the simulator (3 minutes)
+python3 exploration/scripts/test_stop_closed_terminal.py    # Ctrl-C while the terminal closes leaves no process and no lock (45 s)
 bash exploration/scripts/test_no_run_started.sh            # no test of this list starts a simulation
 bash exploration/scripts/test_stale_display.sh             # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
 bash exploration/scripts/test_sensor_bag_end.sh           # what waits to end the ANYmal's sensor recording ends with the run
@@ -165,25 +167,25 @@ The programs that judge a run (pytest, no ROS, two minutes):
 python3 -m pytest exploration/evaluation/test
 ```
 
-The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers. And which robot gets which function,
+The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers; and the turn at the start. And which robot gets which function,
 size and limit from the launch files:
 
 ```bash
-cd exploration/envs/common/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_art_*.py test/test_robot_launch_properties.py
+cd exploration/envs/common/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_art_*.py test/test_start_look_around.py test/test_robot_launch_*.py
 ```
 
-The settings and launch files of town and city (in the same container, without the simulator):
+The settings, launch files and bridge of town and city (in the same container, without the simulator):
 
 ```bash
-cd exploration/envs/hercules/ros1/test && bash test_settings.sh && python3 -m pytest -p no:cacheprovider test_launch.py
+cd exploration/envs/hercules/ros1/test && bash test_settings.sh && python3 -m pytest -p no:cacheprovider test_launch.py test_bridge.py test_chain_nodes.py
 ```
 
 The drone's flight layer and what stands between it and the planner, in the exploration container with the workspace sourced (the first command builds the tests, the image has none):
 
 ```bash
-catkin build skid_aerial_navigation --no-deps --catkin-make-args all tests
-for t in devel/lib/skid_aerial_navigation/aerial_*_test; do $t || break; done      # in the workspace; one of them needs a file and is skipped
-cd exploration/envs/common/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_gbplanner_aerial_bridge_*.py test/test_drone_nearby_ground_switch.py
+(cd /skidpp_ws && catkin build skid_aerial_navigation --no-deps --catkin-make-args all tests)
+for t in /skidpp_ws/devel/lib/skid_aerial_navigation/aerial_*_test; do $t || break; done      # one of them needs a file and is skipped
+(cd exploration/envs/common/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/test_gbplanner_aerial_bridge_*.py test/test_drone_*.py)
 python3 exploration/envs/common/ros1/aerial/skid_aerial_navigation/test/nearby_ground_node_test.py    # the built node above a made van, own roscore, three minutes
 ```
 
@@ -191,7 +193,7 @@ python3 exploration/envs/common/ros1/aerial/skid_aerial_navigation/test/nearby_g
 
 ```
 exploration/
-├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env), base condition
+├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env; town.env, city.env for HERCULES), base condition
 │                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
 ├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh

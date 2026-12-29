@@ -8,6 +8,8 @@ One command judges a finished run by the 14 lines of [CLAUDE.md, section 5](../C
 python3 exploration/evaluation/judge_run.py <run folder>
 ```
 
+Type it in the exploration container (a host may lack numpy or scipy), where the runs lie in `/skidpp_outputs`. After town or city, whose container is gone, `bash docker/run.sh --exploration` with the same `SKID_OUTPUTS` opens one.
+
 It is for runs that have ended: `exit_reason.txt`, written at the stop, must be there. Without it nothing is judged, and the exit code is 2. A run that ended before 1000 s is judged, but a line about the whole run is then "not shown", unless it has failed already.
 
 `--length` sets the seconds from which a run counts as whole. For a short start leave it at its default: with `--length 100` a run of 100 s counts as whole, and everything that has not happened yet, such as the meeting, becomes a NO.

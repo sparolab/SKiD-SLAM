@@ -42,7 +42,7 @@ Three robots start at unknown poses, with a range-limited robot-to-robot link an
 | Robot | LiDAR | Odometry | Planner |
 | --- | --- | --- | --- |
 | robot1 Scout (wheeled) | OS1 | FAST-LIO | GBPlanner 3 + CUTE traversability |
-| robot2 ANYmal D, or C without its files (legged) | Livox Avia | BIEVR-LIO (default) or FAST-LIO | GBPlanner 3 + ART navigation, tbai gait |
+| robot2 ANYmal D (legged; its files are fetched once) | Livox Avia | BIEVR-LIO (default) or FAST-LIO | GBPlanner 3 + ART navigation, tbai gait |
 | robot3 drone | two Mid-360 | KISS-IMU | GBPlanner 3 aerial |
 
 1. Each robot runs its own odometry and makes keyframes with SOLiD descriptors, for its teammates and for its own loops (own loops: KISS-Matcher and small_gicp).
@@ -57,8 +57,8 @@ Ground truth from the simulator is used for evaluation only. Options that would 
 ## Build, run, test
 
 - Build and run: `exploration/README.md` and `exploration/docs/GUIDE_install.md`. The one-step path is `SKID_OUTPUTS=<outputs> bash docker/run.sh --exploration` (image about 17 GB, 80 GB of free disk for the build, 1 to 1.5 hours the first time).
-- A full run takes hours: 1700 s of simulated time at a capped real-time factor. Do not start one to check a small change; use the tests.
-- Each run writes one folder `anchor_run_XXXXXX/` with JSON-lines logs and a Rerun recording. `exploration/docs/GUIDE_outputs.md` explains every file.
+- A full run takes hours: 1000 s of simulated time at a capped real-time factor. Do not start one to check a small change; use the tests.
+- Each run writes one folder (`anchor_run_XXXXXX/`, in town and city `hercules_run_XXXXXX/`) with JSON-lines logs and, in the Gazebo scenes, a Rerun recording. `exploration/docs/GUIDE_outputs.md` explains the main files.
 
 Tests that need no simulation, from the repository root:
 
@@ -70,7 +70,7 @@ cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctes
 cd exploration/envs/common/ros1/skid_coop && python3 -m pytest test
 ```
 
-The full list is under "Tests" in `exploration/docs/GUIDE_install.md`.
+The list is under "Tests" in `exploration/docs/GUIDE_install.md`; the packages have more in their `test/` folders.
 
 ## Conventions
 

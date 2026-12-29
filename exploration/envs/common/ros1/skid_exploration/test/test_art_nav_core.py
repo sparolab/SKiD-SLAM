@@ -1,6 +1,6 @@
 """Logic of the ART navigation adapter (scripts/art_nav_core.py); no ROS needed.
 
-    python3 -m pytest -p no:cacheprovider ros1/server/skid_exploration/test/test_art_nav_core.py
+    python3 -m pytest -p no:cacheprovider test_art_nav_core.py   (in this folder)
 """
 import json
 import math

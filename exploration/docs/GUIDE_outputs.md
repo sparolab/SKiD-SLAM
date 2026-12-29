@@ -2,12 +2,12 @@
 
 [← exploration README](../README.md)
 
-Each run writes one folder `anchor_run_XXXXXX/` below `/skidpp_outputs` in the container (`<outputs>` on the host,
-or the docker volume `skid-exploration-outputs-<your user number>`); the file `LAST_RUN_<slot>` there holds the path of the latest run.
+Each run writes one folder `anchor_run_XXXXXX/` (town and city: `hercules_run_XXXXXX/`) below `/skidpp_outputs` in the container (`<outputs>` on the host,
+or the docker volume `skid-exploration-outputs-<your user number>`); the file `LAST_RUN_<slot>` there (town and city: `LAST_RUN_HERCULES`) holds the path of the latest run.
 
 ## Viewing a run
 
-The run records `<run folder>/skid.rrd` for [Rerun](https://rerun.io): a team map placed by one
+In the Gazebo scenes the run records `<run folder>/skid.rrd` for [Rerun](https://rerun.io): a team map placed by one
 robot's own merge, each robot's own map with its planner graph and frontiers, a chase view per robot, and RSSI and
 event plots. Open it on the host with a viewer of the same version as the logger (0.46.1); the viewer needs a GPU:
 
@@ -25,10 +25,11 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | File | Content |
 |---|---|
 | `scene_profile_env.txt`, `runtime_env.txt` | every `SKID_*` setting and the ports of the run, as launched |
+| `hub.json` | town and city: the simulator's whole configuration, with the `seed` of the run; `SKID_GAZEBO_SEED` in `scene_profile_env.txt` is not that seed |
 | `exit_reason.txt` | why and at which simulated time the run ended, and the simulated time of its start (`run_start_sim_s`: every robot in the simulator, the ANYmal standing). Times in the other files are simulated times, not times since the start |
 | `launch.log` | roslaunch output |
 | `ros_logs/` | every node's log |
-| `registration.log` | registration requests, approvals, rejections and map joins, as they happen |
+| `registration.log` | stays at zero: it reads the log of an earlier merge program that is not in this repository. The registrations are the `guided_registration` lines of `skid_merge/events_robot<n>.jsonl` |
 | `skid_merge/events_robot<n>.jsonl` | merge events of each robot: candidates, verdicts, joins, keyframes. `guided_registration`: one registration in the dense check, with what it was judged by and `reason` ([how](GUIDE_config.md#how-a-registration-between-robots-is-judged)) |
 | `skid_intra/intra_robot<n>.jsonl` | intra-robot loop closing: every candidate and verdict; an accepted loop also has its rotation against the raw odometry, `turn_vs_odom_deg` [roll, pitch, yaw] and `tilt_vs_odom_deg` (logging only; not in logs of earlier versions). `ms`: time of the registration, `since_came_ms`: since the keyframe came, `waiting`: keyframes behind it; `unanswered`: registrations so far for which the registration process gave no answer (should be 0); `candidate_given_up`: a place that was not registered because a newer keyframe had one |
 | `skid_merge/fusion_robot<n>.jsonl` | the robot-frame graph after each optimisation (`frames`: this robot and the robots that registrations tie to it, directly or through others; `edges`: every estimate in the graph, also those of robots not tied to it yet); `pcm`: a registration given to PCM; `cross_dropped`: a registration between joined robots not given to PCM (`reason`: `graph_chi2` = Commerge++ rejected it against its graph, `no_verdict` = no verdict came) |
@@ -38,14 +39,16 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions; with `SKID_RSSI_ADAPTIVE=on` also the [weights of the radio guidance](#weights-of-the-radio-guidance) |
 | `gt_lio_diag.jsonl` | simulator pose and odometry of each robot over time (evaluation only) |
 | `robot2_art_nav.jsonl` | the robot that ART guides (ANYmal, Go2): goals, every [answer of ART](#answers-of-art) and what became of it, stops, looks |
+| `robot2_start_look_around.jsonl` | the ANYmal's turn before the planners start (with `SKID_ANYMAL_START_LOOK_AROUND=on`): `start_look_around` (`yaw_rate`, `turn_deg`), `start_look_around_done` (`turned_deg`, `duration_s`, `timed_out`) |
+| `robot<n>_gbplanner_waypoints.jsonl` | between planner and robot: each `path` of the planner and the points sent on from it (`waypoint`, for the drone `goal`); `no_flyable_point`: the drone waits, with `why` |
 | `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal controller |
 | `robot<n>_lio_force.jsonl` | per odometry pose: stamp `t`, mean accelerometer reading `f` since the pose before, its samples `n`, attitude `q` (with `SKID_LIO_FORCE_LOG=on`); `q` applied to `f` of a standing robot points up, the angle to it is the odometry's tilt error |
 | `robot2_relevel_status.jsonl` | ANYmal re-level correction (with `SKID_R2_RELEVEL=on`) |
-| `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end`; with `SKID_DRONE_NEARBY_GROUND=on` `nearby_ground_on` at the start, and for the way back into the height range `below_band_climb_*` (up), `above_band_descent_*` (down), each `attempt`, `refused`, `started`, `done`, and `height_way_out` (along a path). `range=<lowest>..<highest>;over_top=1` in their reasons: body heights allowed there, and that something stands below |
-| `stuck_times.txt` | with that switch: when, where and how long the drone was stuck, written at the end; first line: whether the run ended that way |
+| `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end`; with `SKID_DRONE_NEARBY_GROUND=on` `nearby_ground_on` at the start, and for the way back into the height range `below_band_climb_*` (up), `above_band_descent_*` (down), each `attempt`, `refused`, `started`, `done`, and `height_way_out` (along a path). In the reason of an `attempt`, and of a `refused` that found no way, `range=<lowest>..<highest>;over_top=1`: body heights allowed there, and that something stands below |
+| `stuck_times.txt` | with `SKID_AERIAL_ESCAPE_BY_TIME=on`: when, where and how long the drone was stuck, written at the end; first line: whether the run ended that way |
 | `robot3_aerial_commands.jsonl` | every set-point and command of the drone (with `SKID_AERIAL_COMMAND_LOG=on`, so in every profile but `campus_basic`), about 100 lines per simulated second |
 | `robot3_early_braking.jsonl` | HERCULES, with `SKID_AERIAL_EARLY_BRAKING=on`: per flown path the largest correction and how often the limits held it back |
-| `drone_command_sent.jsonl` | HERCULES, with the same switch: every command as the simulator got it |
+| `drone_command_sent.jsonl` | HERCULES, with `SKID_AERIAL_COMMAND_LOG=on`: every command as the simulator got it |
 | `keyframes/robot<n>.kfdump` | keyframe points and poses |
 | `sim_rtf.log` | the simulation speed cap |
 | `scan_health.txt` | scans the merge asked for and received, written at the end |
@@ -89,6 +92,7 @@ iteration aims at a point about 10 m along the graph's shortest path. `coop_stat
 | `path_m`, `path_vertices` | length of the whole path; 0 vertices = the graph does not connect the two |
 | `mid`, `mid_along_m`, `mid_goal_m` | the intermediate target, how far along the path it lies, its distance from the goal |
 | `away` | the intermediate target is farther from the goal than the robot is |
+| `follow` | `true`: the robot goes along the global path itself (`SKID_LOCAL_NAV_FOLLOW_PATH`); written only then |
 | `chosen`, `chosen_goal_m` | end of the local path taken toward it, and its distance from the goal |
 | `fails` | iterations so far that did not come closer to the goal than ever before; at 5 the goal is given up |
 | `status` | `ok`, `reached`, `stuck`, `no_path`, `graph_failed` (no local graph: nothing was chosen), `no_goal` |
@@ -129,7 +133,7 @@ The line `adapter_started` at the top has the values in force under `keep_way`: 
 None of these touches a running simulation. Ground truth from the simulator is used for evaluation only.
 
 ```bash
-python3 exploration/scripts/scene_runs/registration_watch.py <run folder>   # registration summary
+python3 exploration/evaluation/judge_run.py <run folder>                    # judges a finished run by the 14 pass lines, reports the gaps between the robots
 python3 exploration/scripts/scene_runs/scan_health.py <run folder>          # scan health of the merge
 python3 core/tools/replay/merge_eval.py <run folder> --merge <run folder>/skid_merge   # merge error against ground truth (CSV)
 python3 exploration/tools/explored_volume/scan_volume.py <run folder> --times 300 600 900 --out e.csv   # explored volume

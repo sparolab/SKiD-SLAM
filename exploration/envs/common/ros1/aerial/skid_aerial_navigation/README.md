@@ -281,13 +281,14 @@ first goal has come, and never during an external stop or a radio arrival hold:
    `min_agl` - 0.25 m); too high: straight down, the same way, without a greatest length. The whole column must have been observed free
    (`agl_recovery.h`). It is planned from rest, and an attempt that failed only because the drone still moved is repeated at the next tick;
 2. neither is offered: a goal may be flown along a path that is nowhere farther outside the range than the body is (`PathHeights`,
-   3 cm of tolerance). Every other check stays.
+   3 cm of tolerance, and at most 5 cm below a body that is too low or above one that is too high). Every other check stays.
 
 A range narrower than 0.5 m (a top 2.8 to 3.3 m high with 1.7 and 5.0 m) is entered to its middle. The recheck in flight always looks at the range as well.
 
 **What the messages say.** `AerialStatus`: `nearby_ground` (the switch), `range_known`, `range_ground`, `lowest_body_height`,
 `highest_body_height`, `over_top`, `body_volume_state` (the body volume without the height rule). `QueryState`: the same per position, `surface_measured`,
-`free_below` (observed free down to `min_agl` below) and `height_exception` (case 2 is in force). With the switch off they are empty or false, and the old fields never change their meaning.
+`free_below` (observed free down to `min_agl` below) and `height_exception` (case 2 is in force). With the switch off they are empty or false.
+`ground_known`, `ground_height` and `agl` keep their meaning; the states and the reference height follow the range when the switch is on.
 
 **Limits that are known.** The rule knows heights, not things.
 

@@ -55,4 +55,9 @@ wrong town "$OTHERS
 toggle('/robot3/registration_view')" 'every function, size and limit set differently' 19
 wrong mine "P['/robot2/gbplanner_node/PlanningParams/edge_ends_on_map']^=True; P['/robot2/art_planner/planner/slope/max_along_deg']=12.5" "robot2's planner and slope limit alone" 2 robot2
 wrong city "[N.remove(n) for n in ('/hercules_bridge','/start_signal','/robot3/drone_command')]" 'the nodes to the simulator missing' 3 'is not running'
+# adaptive VALUE REQUIRED(or '') WANTED: no node is asked for SKID_RSSI_ADAPTIVE, only the run's settings are compared; on without --require is found
+adaptive() { state mine ''; [ "$1" = none ] || echo "SKID_RSSI_ADAPTIVE=$1" >> "$t/scene_profile_env.txt"
+  o=$(SKID_ROS_SETUP=/dev/null PATH="$t:$PATH" bash "$here/check_start.sh" ${2:+--require "SKID_RSSI_ADAPTIVE=$2"} "$t" 2>/dev/null | grep 'setting SKID_RSSI_ADAPTIVE')
+  [ "${o%% *}" = "$3" ] && echo "ok: SKID_RSSI_ADAPTIVE $1${2:+ with --require $2} gives $3" || { echo "FAIL: SKID_RSSI_ADAPTIVE $1${2:+ with --require $2}: '$o'"; fail=1; }; }
+adaptive none '' ok; adaptive off '' ok; adaptive on '' FAIL; adaptive on on ok; adaptive off on FAIL
 exit $fail

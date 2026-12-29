@@ -2,7 +2,7 @@
 parameter way_back_robots: all (default) or art, the behaviour before). Needs rospy to import the bridge; no ROS
 master.
 
-    python3 -m pytest -p no:cacheprovider ros1/server/skid_exploration/test/test_gbplanner_bridge_way_back.py
+    python3 -m pytest -p no:cacheprovider test_gbplanner_bridge_way_back.py   (in this folder)
 """
 import os
 import sys

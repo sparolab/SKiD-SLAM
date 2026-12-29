@@ -1,7 +1,7 @@
 """When the merge server's verification drive replaces the planner in gbplanner_robot_bridge.py
 (~merge_verification, SKID_MERGE_VERIFY=on). Needs rospy to import the bridge; no ROS master.
 
-    python3 -m pytest -p no:cacheprovider ros1/server/skid_exploration/test/test_gbplanner_bridge_verification.py
+    python3 -m pytest -p no:cacheprovider test_gbplanner_bridge_verification.py   (in this folder)
 """
 import os
 import sys
