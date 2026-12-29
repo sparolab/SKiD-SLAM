@@ -1,6 +1,6 @@
 # Exploration on ROS 2 (Jazzy): work in progress
 
-Native ROS 2 ports of the ROS 1 exploration packages, with the same package names. **There is no complete ROS 2 run yet.**
+Native ROS 2 ports of the ROS 1 exploration packages, with the same package names. **No scene has been run with ROS 2 yet, in no simulator:** what stands below was compiled and tested, and in part compared with ROS 1 on recorded input.
 To run the exploration stack, use the ROS 1 version ([exploration/README.md](../README.md)).
 The mapping part of SKiD-SLAM for ROS 2 is separate, in [`ros2/`](../../ros2) at the root.
 

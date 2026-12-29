@@ -1,6 +1,6 @@
 # SKiD-SLAM++ exploration: hand-over notes
 
-> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started once and indoor three times, for 100 s each (29 December 2026). Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
+> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus and mine were started twice, tunnel once and indoor three times, for 100 s each (29 December 2026); the present state, with the code that ROS 1 and ROS 2 share in `common/`, once each in campus and mine. Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
 
 For whoever goes on with this part, people and Claude alike. State: 28 December 2026. The map of the whole repository, its conventions and its rules are in [../CLAUDE.md](../CLAUDE.md);
 this file says what was run, what is not repaired yet, and how a run is judged. It repeats no guide; it links them.
@@ -64,6 +64,8 @@ One run each, so nothing here says how often it goes well. "Version" is the comm
 | indoor | `a6b9e1f9` | 1.43 m | no line failed |
 | indoor, again | `2adf684b` | jumped too, but came back: 0.01 m at the end | no line failed |
 | tunnel | `2adf684b` | 2.43 m | **line 11 failed** |
+| campus | `7e39663b` | 0.05 m | no line failed |
+| mine | `7e39663b` | 0.03 m | no line failed |
 
 The jump in indoor and tunnel is not from the restructuring: see [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). A run of 100 s does not show most of the other lines.
 

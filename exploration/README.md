@@ -11,7 +11,7 @@
 
 ______________________________________________________________________
 
-> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus, mine and tunnel were started once and indoor three times, for 100 s each (29 December 2026). Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
+> **Not the version for counted runs yet.** This branch is a restructuring of `skid-slam-pp` at 8ca989e. On it, campus and mine were started twice, tunnel once and indoor three times, for 100 s each (29 December 2026); the present state, with the code that ROS 1 and ROS 2 share in `common/`, once each in campus and mine. Town and city were not started, there is no longer run, and no image was built from it. Until then use `skid-slam-pp`.
 
 A wheeled, a legged and a flying robot start at unknown poses, find each other, fuse their maps without a central server, and divide the unexplored space among themselves:
 

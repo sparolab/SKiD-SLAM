@@ -136,7 +136,13 @@
   | tunnel, 29 December, seed 501 | `2adf684b` | about 2.4 m |
 
   The size differs from run to run, also with the same version and seed. Line 11 of the judging program allows 2 m, so a run can pass it with the jump in it: read the ANYmal's error itself.
-  Campus and mine did not show it (0.04 m and 0.03 m). The cause is open. The last two indoor runs recorded the robot's raw sensors (`SKID_R2_SENSOR_BAG_S`) for a replay.
+  Campus and mine did not show it in two starts each (at most 0.05 m).
+  The last two indoor runs recorded the robot's raw sensors (`SKID_R2_SENSOR_BAG_S`). What their replay on 29 December shows:
+  - BIEVR-LIO alone, given the recorded IMU and scans, jumps in the same way: ten repeats at two speeds leave 1.43 m for the one recording and 0.01 to 0.02 m for the other, as in the runs. No other node and no load of the machine is needed.
+  - The jumps go with scans in which almost no surface holds the position along the corridor (the robot looks straight at a side wall): 26 of the 27 steps above 8 cm fall there, none where such surfaces are there in plenty. The scans are not short of points (7,800 to 10,000) and have no gap in time.
+  - FAST-LIO on the same input drifts by up to 0.30 m in the same places and comes back to 0.02 m. Two recordings do not show that it is better in general.
+
+  Open: why one input leaves an offset and the other does not, what in BIEVR-LIO makes a jump of it, and whether the jump in the tunnel goes with the same thing.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
