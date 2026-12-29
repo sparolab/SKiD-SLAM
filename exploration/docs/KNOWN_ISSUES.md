@@ -2,27 +2,38 @@
 
 [← exploration README](../README.md)
 
-- State of this version (28 December 2026): two lines of work were joined, the exploration's own and that of the ground robots which keep clear of what their LiDAR shows
+- State of this version (29 December 2026): two lines of work were joined, the exploration's own and that of the ground robots which keep clear of what their LiDAR shows
   (`SKID_ART_LOOK_FIRST`, `SKID_SCOUT_*`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`: on in the mine, indoor and tunnel).
   The exploration's part was built and tested as a whole before; of the joined version the parts that changed (GBPlanner, local planner, Livox plugin) are compiled and
-  their unit tests pass. It has run once for 1000 s in town (every judged line met) and once in city (two lines say no: one missed, one by a fault of the judging program, see below), and has been started in campus and mine
+  their unit tests pass. It has run twice for 1000 s in town (every judged line met) and six times in city with different settings (two runs met every judged line, in one the Go2 and in one the drone stood too long, in two the team never met, see below), and has been started in campus and mine
   for 100 s each, without a fault before the stop; not yet for longer there, and not in indoor and tunnel. The Scout's body check (`SKID_SCOUT_*`) brings no unit test.
 - town, the drone can stay beside a wall. In one run of 1500 s (a version before the lines above were joined) it ran 0.36 m past the end of a path, came within 0.08 m of a
   building and stood there from about 460 s to the end: its own body volume touched a blocked voxel 0.16 to 0.17 m deep, so every new flight was refused, and the way out
   (`SKID_AERIAL_RIM_ESCAPE`, at most 0.15 m) too. Meanwhile it went on winning regions. Two switches act on it, on in town and city since 28 December (off in the Gazebo
-  scenes). In one run of 1000 s each in town and city the drone was never stuck, but no wall blocked its start either, so the way out is still not shown in flight:
-  `SKID_AERIAL_EARLY_BRAKING` (HERCULES only) is meant to keep it from running past (city: 0.15 m at most at 21 path ends; town had too few to judge); `SKID_AERIAL_ESCAPE_BY_TIME` asks for the way out again after a while. At that depth it is
+  scenes):
+  `SKID_AERIAL_EARLY_BRAKING` (HERCULES only) is meant to keep it from running past (five city runs: 0.15 m at most at 76 path ends; town had too few to judge); `SKID_AERIAL_ESCAPE_BY_TIME` asks for the way out again after a while. At that depth it is
   still refused, but the drone then says that it is stuck and bids for no region.
+  In two runs of 1000 s in town and six in city no wall held the drone for good. A wall blocked its start in three of the city runs. In one, twice: once it flew on by itself (925.6 to 926.0 s), once a voxel 0.09 m deep was in the way and `SKID_AERIAL_RIM_ESCAPE` took it out (956.2 to 960.3 s, the way out itself 2.3 s). In the second the same way out, asked for by time, took it out at 106.7 to 108.5 s and at 768.0 to 770.2 s (voxels 0.07 and 0.02 m deep). In the third it flew on by itself (77.8 to 80.4 s). A deeper one has not come up in these runs.
 - city, the team may meet late. In one run of 1500 s (a version before the lines above were joined) the Husky drove about 60 to 80 m away from the meeting point from about 120 to 800 s and
-  reached it at 957 s; the first auction of all three came at 964 s. In the run of 1000 s of this version it reached it at 822 s, and the auction came at 826 s. A run of 1000 s may have hardly any auction, or none.
-- city, the Go2 can stand on open road. In the run of 1000 s it stood for 30 s with a region beside the meeting point, more than the 20 s allowed: its local planner (ART) found no way to a point 1.5 m ahead.
-  The cause is not known. Not repaired yet.
+  reached it at 957 s; the first auction of all three came at 964 s. In three runs of 1000 s of this version with the ordinary weights it reached it at 822 s, with the auction at 826 s, and not at all (both with seed 921), and at 635 s (seed 922; no auction, because the drone hung above a container). A run of 1000 s may have hardly any auction, or none.
+  The simulated radio knows no walls: beside a building the signal holds the robot where it is strongest. Also, the rule that sends a robot to a known place nearer to the anchor after 96 s without progress turned the Husky back four times on a road that leads out. `SKID_RSSI_ADAPTIVE=on` (default off) changes the weights and takes the place of that rule (two runs with that seed: auction at 425 and 487 s, one with seed 922: 467 s; in town one run with the auction at 303 instead of 413 s, and one, stopped at 463 s, without an earlier arrival), see [how](GUIDE_config.md#weights-that-follow-what-the-radio-guidance-achieves).
+- city, the Go2 stood on open road. In the first city run of 1000 s of this version (the drone's lower limit was 0.8 m) it stood for 30 s with a region beside the meeting point, more than the 20 s allowed: its local planner (ART) found no way to a point 1.5 m ahead.
+  The drone had flown beside it at 1.1 to 1.3 m, and by recomputation its body had stayed in the Go2's height map as a hill in the ring that the Go2's LiDAR does not see (for these 30 s strongly supported, not reproduced; for 684 to 697 s of the same run reproduced).
+  In town and city the drone's lower limit is now 1.7 m above measured ground (`SKID_DRONE_MIN_AGL`); recomputed, no map of that run then has such a hill within 3 m of the Go2. In three runs of 1000 s in city with it the drone never flew low enough beside the Go2 to leave one. In the first no path request of the Go2 failed after the start, but the team never met; in the second the Go2 stood with a region for 3 s in all, and 16 of its 877 requests after the start failed, all between parked cars or beside a lamp, where the drone had never been; in the third 3 of 886, again where the drone had never been. A robot on the ground that passes close to the Go2 can still leave one, and so can the drone in the Gazebo scenes, where its limit is 0.8 m.
+- town and city, the drone may stay where it is above a car or a roof. It measures that as ground, is then below its lower limit, and every goal is refused. A climb by itself is offered only when at most 0.6 m is missing (`SKID_AERIAL_BELOW_BAND_MAX_DEFICIT`), and an offered one is refused when the drone's measured movement would bend it by 1 cm or let it sink at first: of 17 offered in all recorded runs one was flown.
+  Seen twice with the present limit of 1.7 m (in two other city runs goals were refused for 0.6 s and, on and off, for 6 s, and the drone flew on by itself). In town the drone hung from 94 s until the run was stopped at 463 s, about 0.7 m above the roof of a parked van 2.8 m high, with 0.92 to 0.98 m missing. After 30 s its planner is stopped and starts again only once the drone is inside its band; without the planner no goal comes, and without a goal the climb is not asked for again.
+  In a city run with seed 922 and `SKID_RSSI_ADAPTIVE` off (not the third run named above) it hung from 92 s to the end at 1007 s, 0.9 m above a container 2.4 m high, with 0.78 to 0.80 m missing, in the same way.
+  At the heights flown in eleven earlier runs nine such places lie below 1.7 m, six of them by more than 0.6 m. By recomputation a value of 1.5 m alone would have led to a climb at 4 of the 12 attempts above the van, the first about 15 s after the stop, and together with a climb planned from rest at 9 of them; above the container of the city run at 5 and 9 of 12 ([numbers](../CLAUDE.md#4-not-repaired-yet)). Neither is set or flown. Not repaired yet. The limit of 1.7 m is in force by default in town and city, because a lower drone leaves a hill in the Go2's ground map (the point above); `SKID_DRONE_MIN_AGL=0.8 SKID_DRONE_FLOOR_RANGE_M=6` gives the earlier behaviour back.
+- town and city, the drone may wait in front of something that it may not fly over. Its goals are kept at most 3.0 m above the measured ground (`SKID_DRONE_GROUND_CAP`; not over unmeasured ground more than 5 m from the last measured one), its planner does not know that and plans up to 6 m above the start; a path over a high object then has no point that can be flown to. Seen in three runs, with the lower limit at 0.8 m as well: 34 s in town, 35 s in town (when the limit no longer held, the drone was led above the van where it then hung), 72 s in city in front of two containers on top of each other, until it was given another region ([more](../CLAUDE.md#4-not-repaired-yet)). Not repaired.
+- town and city, the Go2 does not see a teammate that has just come onto ground it has seen many times. ART plans on a height map averaged over all scans, and nothing else that steers the Go2 sees a teammate there (GBPlanner's scan has teammates cut out, `SKID_MASK_TEAMMATES`): `SKID_ART_LIVE_OBSTACLES` is on in mine, indoor and tunnel and off in campus, town and city. In one of nine long runs (city, seed 922) the Go2 walked for 3.3 s through the Husky, which had come toward it and just stopped; HERCULES lets robots pass through each other, and the judging program reports it without judging it.
+  By calculation the option would lead the Go2 round a Husky that stands (closed loop of the robot's own nodes: contact in 0 of 15 with it, in 3 of 15 without), but it is no guarantee against one that drives and does not give way (5 of 30, without it 11 of 30), and the Go2 then stood for more than 5 s in 5 of 30. On the ways walked in the nine runs nothing but the Husky closes the way ([more](../CLAUDE.md#4-not-repaired-yet)). Not switched on yet.
+- city, a right registration between robots is often refused. The check allows a mean GICP error per inlier of 0.5; a few points that are paired with another surface, 1.4 m away in the median, raise it. In five runs of 1000 s 132 of 333 registrations were refused for this alone, and replayed with the ground truth beside them all of these (129) were right. In replays with the check proposed below in place of this limit the team of one run becomes whole about 50 s earlier (435 instead of 485 s), in the others 0 to 13 s. The limit is not to be raised: wrong ones have the same errors. A check by what each robot saw through is proposed, not in the repository ([more](../CLAUDE.md#4-not-repaired-yet)).
 - city, the judging program can say that a robot is off the floor when it only passes below something, such as a billboard 13 m above the road: line 7 leaves out the height of a box.
   Look at the robot's height in `gt_lio_diag.jsonl` before you believe that line. Not repaired yet.
 - Gazebo scenes: when a run is closed, `gzserver` can end with a segmentation fault some seconds after the stop, in about four of ten runs seen so far; the kernel log names it. In the
   one full-length run checked in detail, the records used for the evaluation were not affected. None was seen while a run was going on. The cause is not known. Not repaired yet.
-- The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. This version as a whole has finished a run of 1000 s
-  in town and city only, one each; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
+- The settings in `configs/flow.env` were chosen in single simulated runs of parts of them. This version as a whole has finished runs of 1000 s
+  in town and city only, two and six; results of earlier runs are not comparable with it (other IMU model, matcher and quadruped).
 - Standing on the way to a region. GBPlanner's global graph kept an edge that was passable when it was made, while the local graph, made anew on
   the current map, found no way along it: the Scout stood for up to 176 s of one run in the mine. Five settings in `flow.env` act on it:
   - `SKID_ROUTE_RECHECK`: the edges of a route without progress are checked on the present map; without a way left the region goes back.
@@ -34,8 +45,9 @@
     free robot asks for an auction earlier. Replayed on recorded runs, few of these auctions gave the robot a region.
   - `SKID_MASK_TEAMMATES_HEIGHT`: a teammate that walks by leaves no obstacle in CUTE's height map; one had closed a way for three minutes.
   - `SKID_COOP_NO_MOTION_GIVEBACK`: the region goes back after 60 s without 1 m of motion. It does not make the robot move.
-  Seen live so far: 350 s in the mine. The mask cut the ANYmal and the drone out of the Scout's scan, and no robot stood with a region; the route
-  recheck had nothing to do and no region went back for lack of motion. The effect of these two is shown by the replay only.
+  Seen live: 350 s in the mine. The mask cut the ANYmal and the drone out of the Scout's scan, and no robot stood with a region. In the runs of 1000 s in town and city
+  the route recheck acted twice, both times for the Go2 (city, 851 and 863 s): no way was left, and the region went back at once. No region went back for lack of motion in these runs;
+  that one is shown by the replay only.
   Open: at one place of the mine the Scout's wheels are held although its way is free (the 59 s above); nothing here acts on that.
 - A robot's own loops do not repair every slip of its odometry. A loop is taken only when it fits the path known at that moment to 2 m, so once a
   slip has moved the path further than that, right loops are refused too, and it stays. Replayed recordings, mean error after the slip:
@@ -59,7 +71,7 @@
   gathering: `coop_node` switches it off when the anchor hold or the post-join guidance is released after a join,
   or at the first fusion of a natural meeting (event `meet_disabled_after_first_release` in
   `coop_cbba_robot<n>.jsonl`). There is no second scheduled meeting, and `SKID_MEET_MAX_GAP_S` has no effect after
-  that. Not verified by a run for the default profile.
+  that. Seen so for all three robots in the six runs of 1000 s in town and city in which the team met; not looked at in the Gazebo scenes.
 - Without a [mission box](GUIDE_config.md#mission-box) nothing keeps a robot inside the area of interest. This
   matters most for the drone: over empty space its LiDAR odometry diverges. `campus` sets a 150 m box.
 - Keyframes sent while a robot-to-robot link is down are held for 30 s and then dropped; the teammate never
@@ -90,12 +102,13 @@
 - From 2026-12-22 to 2026-12-24 the region agreement knew only the last 2 s of each teammate's map: regions that a
   teammate had mapped were auctioned again (in a campus run the ANYmal won three that were 96 to 100 % mapped by its
   teammates), and ways through ground that only a teammate had seen were missing. The whole map is kept now, as before.
-  Auctions and explored areas of runs in between are not comparable with later ones. The fix has not been used in a
-  simulation yet.
+  Auctions and explored areas of runs in between are not comparable with later ones. The fix is in every run since
+  `a9171fa` (27 December).
 - Until 2026-12-25 a robot whose own map held no frontier stood still when it was given a region: the planner's global
   step ended before it looked for the way to the region, and the region was given back only after a minute or more. Seen
   for 328 s of a campus run with a small mission box and for 58 s in the mine, not in two campus runs with the 150 m
-  box. The step no longer needs a frontier (`coop_target_no_frontier.patch`); not used in a simulation yet.
+  box. The step no longer needs a frontier (`coop_target_no_frontier.patch`). It is in every run since `a9171fa`; whether
+  the case came up in them has not been looked at.
 - A registration between two robots that are already joined is given to PCM only when Commerge++'s graph check accepts
   it (`cross_dropped` in `skid_merge/fusion_robot<n>.jsonl` lists the others). Before, a rejected one was used too, and
   two of them that agreed with each other could move a robot's frame by tens of metres. In six logged
@@ -117,7 +130,7 @@
     `trans_map`; its `map` -> `odom` transform stays the identity until then, as before its first join.
 - `coop_node` may exit with a segmentation fault when the run shuts down; the outputs are not affected.
 - One ANYmal per run (tbai). The Gazebo scenes are `campus`, `mine`, `indoor` and `tunnel`; other simulator: HERCULES.
-- `indoor` and `tunnel`: only the start is checked, a full run is not yet verified.
+- `indoor` and `tunnel`: only the start is checked, and that with an earlier version than the present one; a full run is not yet verified.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
