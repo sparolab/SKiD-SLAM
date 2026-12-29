@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The lines of check_start.sh about the functions that act on one kind of robot (body options, look first, start turn, live obstacles, edge ends, way along
-# the global path, the drone's way out by time and its log) and about the sizes and limits of a robot, in Gazebo and in HERCULES. With stand-ins for
+# the global path, the way that is kept, the drone's way out by time, its log and its heights over objects) and about the sizes and limits of a robot, in Gazebo and in HERCULES. With stand-ins for
 # rosparam and rosnode (no ROS, nothing is started): a start as decided in start_check/ gives no FAIL, one that is not gives one for each line.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); t=$(mktemp -d); trap 'rm -r "$t"' EXIT; fail=0
@@ -21,9 +21,11 @@ for k,o in (('Margin','SKID_SCOUT_BODY_CHECK_M'),('Room','SKID_SCOUT_BODY_ROOM_M
 for r in ('robot1','robot2'):
     P['/%s/gbplanner_node/PlanningParams/edge_ends_on_map'%r]=on('SKID_GB_EDGE_ENDS_ON_MAP'); P['/%s/gbplanner_node/PlanningParams/local_nav_follow_path'%r]=r in follow
 P['/robot2/art_nav_adapter/live_obstacles']=on('SKID_ART_LIVE_OBSTACLES'); P['/robot2/art_nav_adapter/look_first']=on('SKID_ART_LOOK_FIRST'); P['/robot2/art_nav_adapter/look_at_goal']=ahead
+P['/robot2/art_nav_adapter/keep_way']=on('SKID_ART_KEEP_WAY')
 if ahead and on('SKID_ANYMAL_START_LOOK_AROUND'): N.append('/robot2/start_look_around')
 S='/robot2/art_planner/planner/slope/max_'; P[S+'cross_deg']=number('SKID_ART_SLOPE_CROSS_DEG',10.0); P[S+'along_deg']=number('SKID_ART_SLOPE_ALONG_DEG',12.0)
 A='/robot3/aerial_navigation/'; P[A+'escape_by_time_enabled']=P['/robot3/coop_node/stuck_word']=on('SKID_AERIAL_ESCAPE_BY_TIME')
+P[A+'nearby_ground']=on('SKID_DRONE_NEARBY_GROUND')
 P[A+'body_radius']=number('SKID_AERIAL_BODY_RADIUS_M',0.55); P[A+'min_agl']=number('SKID_DRONE_MIN_AGL',0.8)
 if on('SKID_AERIAL_COMMAND_LOG'): N.append('/robot3/aerial_command_log')
 if hercules:
@@ -36,7 +38,7 @@ for k,v in P.items(): open(t+'/ros/'+k.replace('/','~'),'w').write(('true' if v 
 open(t+'/scene_profile_env.txt','w').write('SKID_SCENE=%s\nSKID_R1_NAV=direct\nSKID_R2_NAV=art\nSKID_R2_ROBOT=anymal_d\nSKID_R2_LIDAR=%s\n'%('hercules_'*hercules+scene,'avia' if ahead else 'mid360')); open(t+'/runtime_env.txt','w').write('ROS_MASTER_URI=http://127.0.0.1:1\n')
 P
 }
-ABOUT='local planner|edge ends|global path itself|live obstacles|looks along|turns once|escape by time|is stuck|commands recorded|body radius|lowest flight|slope limits|command leads|all its rings|(/hercules_bridge|/start_signal|/robot3/drone_command) is not'
+ABOUT='local planner|edge ends|global path itself|live obstacles|keeps its way|looks along|turns once|escape by time|is stuck|counts its height|commands recorded|body radius|lowest flight|slope limits|command leads|all its rings|(/hercules_bridge|/start_signal|/robot3/drone_command) is not'
 lines() { local r=() x; for x in "$@"; do r+=(--require "$x"); done; SKID_ROS_SETUP=/dev/null PATH="$t:$PATH" bash "$here/check_start.sh" "${r[@]}" "$t" 2>/dev/null | grep -E "$ABOUT" | grep -v ' setting '; }
 right() { state "$1" "" "${@:4}"; o=$(lines "${@:4}"); [ "$(grep -c '^ok' <<< "$o")" = "$2" ] && ! grep -q '^FAIL' <<< "$o" && echo "ok: $1, $3" || { echo "FAIL: $1, $3:"; echo "$o"; fail=1; }; }
 # wrong SCENE CHANGE WHAT NUMBER [TEXT]: so many FAIL lines, all of them with this text
@@ -44,13 +46,13 @@ wrong() { state "$1" "$2"; o=$(lines | grep '^FAIL'); [ "$(grep -c . <<< "$o")" 
 OTHERS="P.update({k: (not v) if isinstance(v,bool) else v+1.5 for k,v in P.items() if not k.endswith('look_at_goal')})
 for n in ('/robot2/start_look_around','/robot3/aerial_command_log'): toggle(n)"
 OFF=(SKID_SCOUT_BODY_CHECK_M=off SKID_SCOUT_BODY_ROOM_M=off SKID_SCOUT_MATE_AHEAD_S=off SKID_GB_EDGE_ENDS_ON_MAP=off SKID_LOCAL_NAV_FOLLOW_PATH=off SKID_ART_LIVE_OBSTACLES=off
-  SKID_ART_LOOK_FIRST=off SKID_ANYMAL_START_LOOK_AROUND=off SKID_AERIAL_ESCAPE_BY_TIME=off SKID_AERIAL_COMMAND_LOG=off)
-right mine 16 'as decided'; right town 18 'as decided'
-right mine 16 'every function off and decided so' "${OFF[@]}"; right town 18 'the functions off and decided so' "${OFF[@]}"
-wrong mine "$OTHERS" 'every function, size and limit set differently' 16
+  SKID_ART_LOOK_FIRST=off SKID_ART_KEEP_WAY=off SKID_ANYMAL_START_LOOK_AROUND=off SKID_AERIAL_ESCAPE_BY_TIME=off SKID_AERIAL_COMMAND_LOG=off SKID_DRONE_NEARBY_GROUND=off)
+right mine 18 'as decided'; right town 20 'as decided'
+right mine 18 'every function off and decided so' "${OFF[@]}"; right town 20 'the functions off and decided so' "${OFF[@]}"
+wrong mine "$OTHERS" 'every function, size and limit set differently' 18
 # the Go2 sees all round: that look_first is set differently changes nothing on it, and a start turn is wrong
 wrong town "$OTHERS
-toggle('/robot3/registration_view')" 'every function, size and limit set differently' 17
+toggle('/robot3/registration_view')" 'every function, size and limit set differently' 19
 wrong mine "P['/robot2/gbplanner_node/PlanningParams/edge_ends_on_map']^=True; P['/robot2/art_planner/planner/slope/max_along_deg']=12.5" "robot2's planner and slope limit alone" 2 robot2
 wrong city "[N.remove(n) for n in ('/hercules_bridge','/start_signal','/robot3/drone_command')]" 'the nodes to the simulator missing' 3 'is not running'
 exit $fail

@@ -66,7 +66,7 @@ Stages 5-7 are behind switches: on in `flow.env`, off in the profile `campus_bas
 | `SKID_COOP_GIVEBACK_ZONE`, `SKID_COOP_MEETING_JOIN`, `SKID_COOP_TARGET_SPACING`, `SKID_COOP_HEARD_ONLY`, `SKID_COOP_CONSUMED_SEEN` | `on` | `off` | details of the region agreement ([switches](#switches)) |
 | `SKID_MEET_MATE_REGISTER_AT` | `distance` | `closest` | when a proximity meeting registers |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT`, `SKID_DRONE_GROUND_CAP_STALE` | `on` | `off` | drone: recovery when its body is below the height band |
-| the eleven of [Functions of single robots](#functions-of-single-robots) | on | `off` (`SKID_MEET_DIRECT_RETRY_S`: `0`) | what one robot sees, looks at and drives |
+| the thirteen of [Functions of single robots](#functions-of-single-robots) | on | `off` (`SKID_MEET_DIRECT_RETRY_S`: `0`) | what one robot sees, looks at and drives |
 
 Every other common setting is the same in all profiles, and each of these is still overridable from the environment.
 
@@ -102,12 +102,13 @@ Script default = what `run_scene.sh` uses without a profile; the earlier behavio
 ### Functions of single robots
 
 On in every scene since 29 December 2026, in `flow.env`. Each one asks what a robot is (its LiDAR looks forward only, it walks with ART, it drives the local planner's path), not which scene it is in or what it is called, and does nothing on
-a robot that it is not for. **Bold**: newly on there. In mine, tunnel and indoor only the last two are new.
+a robot that it is not for. **Bold**: newly on there. In mine, tunnel and indoor only `SKID_ART_KEEP_WAY` and the last three are new.
 
 | Function | campus | mine, tunnel, indoor | town, city | In recordings before (mostly older versions) |
 |---|---|---|---|---|
 | `SKID_ART_LIVE_OBSTACLES`: the robot that walks with ART goes round what its live scan shows | **ANYmal** | ANYmal | **Go2** | on in 50 runs of mine, tunnel and indoor; it marked something in 14 of them, 287 times, and stopped the ANYmal 8 times |
 | `SKID_ART_LOOK_FIRST`: it looks along a path before it walks on it | **ANYmal** | ANYmal | nothing: the Go2's LiDAR sees all round | two runs of 1007 s in the mine: 55 and 58 looks, 108 and 126 s together, the longest 9.6 s, no path given up; two of 100 s there: 3 and 5 looks. On the campus it may make the ANYmal stand too long ([known issues](KNOWN_ISSUES.md)) |
+| `SKID_ART_KEEP_WAY`: it stays on the way it has while that is good ([rule](#when-a-robot-that-art-guides-changes-its-way)) | **ANYmal** | **ANYmal** | **Go2** | none |
 | `SKID_ANYMAL_START_LOOK_AROUND`: it turns once before the planners start | **ANYmal** | ANYmal | nothing, as above | 35 turns of 17 to 19 s, one of them on the campus |
 | `SKID_GB_EDGE_ENDS_ON_MAP`: both ends of an edge are judged on the map | **Scout, ANYmal** | Scout, ANYmal | **Husky, Go2** | on in 7 runs; the logs do not tell where it decided. Replayed in the mine: of 552 edges beside a robot's own track 315 instead of 5 are admitted |
 | `SKID_LOCAL_NAV_FOLLOW_PATH`: robot1 goes along the global path itself | **Scout** | Scout | **Husky** | on in 5 runs, acted three times in two of them (mine) |
@@ -116,12 +117,13 @@ a robot that it is not for. **Bold**: newly on there. In mine, tunnel and indoor
 | `SKID_MEET_DIRECT_RETRY_S`: a pair that did not join registers again without having moved | **all** | all | **all** | on in 53 runs, 11 of them with a registration at a meeting; repeated in 3, no join came of it. `SKID_MEET_BEFORE_JOIN` repeats every 30 s as well, once one of the two has moved 2 m |
 | `SKID_AERIAL_ESCAPE_BY_TIME`: the drone asks for its way out by time too, and a stuck drone gives its region back and bids on nothing | **drone** | **drone** | drone | on in 13 runs of town and city; a way out was tried in 3. In seven Gazebo runs of 528 to 1007 s with the ordinary way out (`SKID_AERIAL_RIM_ESCAPE`) the drone never tried one |
 | `SKID_AERIAL_COMMAND_LOG`: a log, no robot does anything else | **drone** | **drone** | drone | on in the same 13 runs |
+| `SKID_DRONE_NEARBY_GROUND`: over a car, a container or a roof its heights count from the ground that the object stands on ([how](#heights-of-the-drone-over-objects)) | **drone** | **drone** | **drone** | none |
 
 **None of the functions in bold has run where it is bold** (but for that one turn on the campus); that they reach the robots named here is checked by comparing all node parameters of the start scripts, without a simulation. What a run shows of them is in
-`robot2_art_nav.jsonl` (events `live_*`, `look_*`), `robot2_start_look_around.jsonl`, `coop_status_robot1.jsonl` (`follow`), `skid_merge/events_robot<n>.jsonl` (`retries`) and `robot3_aerial_events.jsonl` (`rim_escape_*`).
+`robot2_art_nav.jsonl` (events `live_*`, `look_*`; `why` of each `plan`), `robot2_start_look_around.jsonl`, `coop_status_robot1.jsonl` (`follow`), `skid_merge/events_robot<n>.jsonl` (`retries`) and `robot3_aerial_events.jsonl` (`rim_escape_*`, `nearby_ground_on`, `below_band_climb_*`, `above_band_descent_*`).
 
-To run without one, give it as `off` from outside (`SKID_MEET_DIRECT_RETRY_S=0`), for example `SKID_LOCAL_NAV_FOLLOW_PATH=off bash docker/run.sh campus`. Three need another one, so that one cannot go off alone and the start is refused:
-`SKID_ART_LOOK_FIRST` needs `SKID_ART_LIVE_OBSTACLES`, `SKID_SCOUT_BODY_ROOM_M` needs `SKID_SCOUT_BODY_CHECK_M`, `SKID_AERIAL_ESCAPE_BY_TIME` needs `SKID_AERIAL_RIM_ESCAPE`.
+To run without one, give it as `off` from outside (`SKID_MEET_DIRECT_RETRY_S=0`), for example `SKID_LOCAL_NAV_FOLLOW_PATH=off bash docker/run.sh campus`. Four need another one, so that one cannot go off alone and the start is refused:
+`SKID_ART_LOOK_FIRST` and `SKID_ART_KEEP_WAY` need `SKID_ART_LIVE_OBSTACLES`, `SKID_SCOUT_BODY_ROOM_M` needs `SKID_SCOUT_BODY_CHECK_M`, `SKID_AERIAL_ESCAPE_BY_TIME` needs `SKID_AERIAL_RIM_ESCAPE`.
 
 ### What stays different, and why
 
@@ -197,7 +199,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_SCOUT_MATE_AHEAD_S` | `4` | env | the same robot, after the join: a path is not taken when it would meet a walking teammate within this time (s, at most 10); the teammate's motion comes from its announced poses (every 2 s) and from the robot's own scans |
 | `SKID_ART_SLOPE_CROSS_DEG`, `SKID_ART_SLOPE_ALONG_DEG` | empty (10, 12) | env | the ANYmal, with ART: the steepest ground it walks, across and along its way, deg (empty: 10 and 12, the measured limits of its controller). They act on the ANYmal only, like `SKID_ART_SLOPE_FIT_RADIUS_M` and `SKID_ART_SLOPE_START_FREE_MAX_DEG`; the Go2 has its own in `skid_hardware/config/art/hercules_go2/art_planner.yaml`, and a run of town or city that is given one of the four does not start |
 | `SKID_ANYMAL_TILT_RELEASE` | `on` | env | an ANYmal still tilted above 20 deg after its 5 s stop moves at half speed; `off`: it stands until it is level, possibly for ever |
-| `SKID_ART_KEEP_WAY` | `off` | env | ANYmal, Go2: the robot stays on the way it has while that is good, and changes to another one only if it arrives sooner there, turning included; off, it takes almost every answer of ART, one a second ([rule](#when-a-robot-that-art-guides-changes-its-way)). Needs `SKID_ART_LIVE_OBSTACLES=on` |
+| `SKID_ART_KEEP_WAY` | `on` | env | ANYmal, Go2: the robot stays on the way it has while that is good, and changes to another one only if it arrives sooner there, turning included; off, it takes almost every answer of ART, one a second ([rule](#when-a-robot-that-art-guides-changes-its-way)). Needs `SKID_ART_LIVE_OBSTACLES=on` |
 | `SKID_MASK_TEAMMATES_HEIGHT` | `on` | env | with `SKID_MASK_TEAMMATES`: teammates are also cut out of the scan that CUTE's height map reads |
 | `SKID_ROUTE_RECHECK` | `on` | env | GBPlanner: when a goal makes no progress, the edges of its route are checked on the present map; blocked ones are left out until the map shows them free, and a region without any way left is given back |
 | `SKID_COOP_IGNORE_EMPTY_OK` | `on` | env | the time a planner has had no path ends only when a path arrives, not with an "ok" that brings none; then a free robot without a frontier asks for an auction after 20 s |
@@ -259,7 +261,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `on`, `on` | env | drone: climb back into the height band; recheck the band in flight |
 | `SKID_AERIAL_BELOW_BAND_MAX_DEFICIT` | empty | env | drone: a climb back into the band is offered only when at most this much height is missing (m); empty: 0.6, with `SKID_DRONE_NEARBY_GROUND=on` the larger of 0.6 and `SKID_DRONE_MIN_AGL` - 0.25. Without that switch it depends on how still the drone hangs whether an offered climb starts, and with the 1.7 m of town and city the drone can [stay above a car](KNOWN_ISSUES.md) |
-| `SKID_DRONE_NEARBY_GROUND` | `off` | env | drone: over a car, a container or a roof its heights count from the ground that the object stands on, which the map remembers around the drone, and its lower limit also holds above the top; at rest outside its height range it goes back by itself ([how](#heights-of-the-drone-over-objects)). Calculated with the real programs, not flown in a simulator yet |
+| `SKID_DRONE_NEARBY_GROUND` | `on` | env | drone: over a car, a container or a roof its heights count from the ground that the object stands on, which the map remembers around the drone, and its lower limit also holds above the top; at rest outside its height range it goes back by itself ([how](#heights-of-the-drone-over-objects)). Calculated with the real programs, not flown in a simulator yet |
 | `SKID_AERIAL_RIM_ESCAPE`, `SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH` | `on`, `0.15` | env | drone: a short flight away from an occupied or unseen voxel at the rim of the hovering body, which would refuse every start; not offered when the voxel is deeper in the body than this (m) |
 | `SKID_AERIAL_ESCAPE_BY_TIME` | `on` | env | drone: that way out is also asked for once per second while it rests beside a wall, not only after a refused goal. Refused for 10 s, the drone is stuck: it gives its region back and bids on nothing until its body volume has been free for 1 s; the end of the run names every such time |
 | `SKID_AERIAL_COMMAND_LOG` | `on` | env | log only: every set-point and command of the drone (`robot3_aerial_commands.jsonl`; HERCULES also `drone_command_sent.jsonl`) |
@@ -320,7 +322,7 @@ The global step, which does most in the simulation, has acted in HERCULES only o
 ### When a robot that ART guides changes its way
 
 ART is asked once a second and answers each time with another way, because it plans with random samples. As a rule the adapter takes each of them that is not the same route (0.15 m); a robot then may turn towards a way
-that is replaced before it has walked on it. With `SKID_ART_KEEP_WAY=on` (default off; needs `SKID_ART_LIVE_OBSTACLES=on`, a start without it is refused) a robot that has a way stays on it while it is good. The rule is the same for the ANYmal and the Go2.
+that is replaced before it has walked on it. With `SKID_ART_KEEP_WAY=on` (so in every scene; needs `SKID_ART_LIVE_OBSTACLES=on`, a start without it is refused) a robot that has a way stays on it while it is good. The rule is the same for the ANYmal and the Go2.
 What comes first is as without the option: the stop for something in the next metre, an answer with something in its next metre (it counts as "no way"), and a look that has begun (`SKID_ART_LOOK_FIRST`). Then, with each answer:
 
 | Checked in this order | The robot |
@@ -406,7 +408,7 @@ What it cannot tell:
 
 ### Heights of the drone over objects
 
-`SKID_DRONE_NEARBY_GROUND=on` (default `off`) changes what the drone's heights count from. Without it that is the surface measured straight below, also the roof of a car: 0.7 m above a van the drone is then below its lower limit, every goal is refused, and it stays there.
+`SKID_DRONE_NEARBY_GROUND=on` (so in every scene) changes what the drone's heights count from. Without it that is the surface measured straight below, also the roof of a car: 0.7 m above a van the drone is then below its lower limit, every goal is refused, and it stays there.
 With it the drone's map keeps two heights, the surface straight below and the ground around the drone. What is higher than that ground by more than 0.25 m and not joined to it by measured ground is a top.
 
 | Below the drone | Lowest height of its body | Highest |

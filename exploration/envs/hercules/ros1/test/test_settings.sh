@@ -21,8 +21,8 @@ for kv in SKID_R1_PLATFORM=hercules_husky SKID_R1_PLANNER=cute SKID_R2_PLATFORM=
   SKID_R3_LIO_BACKEND=kissimu SKID_R3_PLANNER=gbplanner SKID_RELAY_LINK_MODE=rssi SKID_COOP_FIRST_AUCTION_WHOLE_TEAM=on SKID_CROSS_LEVEL_GATE=on; do
   grep -qxF "$kv" "$t/hercules" || { echo "FAIL: $kv is not set"; exit 1; }; done
 # the functions of single robots, as in the Gazebo scenes (configs/flow.env)
-functions='SKID_MEET_DIRECT_RETRY_S=30 SKID_ART_LIVE_OBSTACLES=on SKID_ART_LOOK_FIRST=on SKID_ANYMAL_START_LOOK_AROUND=on SKID_GB_EDGE_ENDS_ON_MAP=on SKID_LOCAL_NAV_FOLLOW_PATH=robot1
-  SKID_SCOUT_BODY_CHECK_M=0.10 SKID_SCOUT_BODY_ROOM_M=0.3 SKID_SCOUT_MATE_AHEAD_S=4 SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on'
+functions='SKID_MEET_DIRECT_RETRY_S=30 SKID_ART_LIVE_OBSTACLES=on SKID_ART_LOOK_FIRST=on SKID_ART_KEEP_WAY=on SKID_ANYMAL_START_LOOK_AROUND=on SKID_GB_EDGE_ENDS_ON_MAP=on SKID_LOCAL_NAV_FOLLOW_PATH=robot1
+  SKID_SCOUT_BODY_CHECK_M=0.10 SKID_SCOUT_BODY_ROOM_M=0.3 SKID_SCOUT_MATE_AHEAD_S=4 SKID_AERIAL_ESCAPE_BY_TIME=on SKID_AERIAL_COMMAND_LOG=on SKID_DRONE_NEARBY_GROUND=on'
 for kv in $functions; do for f in hercules campus; do grep -qxF "$kv" "$t/$f" || { echo "FAIL: $f: not $kv"; exit 1; }; done; done
 # what a map changes against wiring, and nothing else
 declare -A only=([town]='SKID_GB_BOUND_XY=205 SKID_R2_ART_SLOPE_FIT=footprint SKID_AERIAL_EARLY_BRAKING=on'
