@@ -49,6 +49,16 @@ OFF=(SKID_SCOUT_BODY_CHECK_M=off SKID_SCOUT_BODY_ROOM_M=off SKID_SCOUT_MATE_AHEA
   SKID_ART_LOOK_FIRST=off SKID_ART_KEEP_WAY=off SKID_ANYMAL_START_LOOK_AROUND=off SKID_AERIAL_ESCAPE_BY_TIME=off SKID_AERIAL_COMMAND_LOG=off SKID_DRONE_NEARBY_GROUND=off)
 right mine 18 'as decided'; right town 20 'as decided'
 right mine 18 'every function off and decided so' "${OFF[@]}"; right town 20 'the functions off and decided so' "${OFF[@]}"
+# named WANTED WHAT NAME=VALUE...: the lines about the settings of a run that was started with these values (as run_scene.sh hands them on: off is 0 for the retry of
+# a meeting and nothing for a body option), with each of the thirteen functions named to the check as off
+ALL=(SKID_MEET_DIRECT_RETRY_S=off "${OFF[@]}"); ONE="setting ($(IFS='|'; echo "${ALL[*]%%=*}"))[= ]"
+BLOCKS=$(sed -n '/^# >>> meet direct retry/,/^# <<< meet direct retry/p; /^# >>> body options/,/^# <<< body options/p' "$here/run_scene.sh")
+named() { state mine ''; env -i PATH="$PATH" "${@:3}" bash -c "$BLOCKS"$'\nenv' | grep '^SKID_' >> "$t/scene_profile_env.txt"; r=(); for x in "${ALL[@]}"; do r+=(--require "$x"); done
+  o=$(SKID_ROS_SETUP=/dev/null PATH="$t:$PATH" bash "$here/check_start.sh" "${r[@]}" "$t" 2>/dev/null | grep -E "$ONE")
+  [ "$(grep -c "^$1 " <<< "$o")" = 13 ] && [ "$(wc -l <<< "$o")" = 13 ] && echo "ok: $2 gives $1" || { echo "FAIL: $2: wanted $1 13 times"; echo "$o"; fail=1; }; }
+named ok 'each function off in the run and named as off' "${ALL[@]}"
+named FAIL 'each function on in the run and named as off' $(grep -E "^($(IFS='|'; echo "${ALL[*]%%=*}"))=" "$here/start_check/common.env")
+timeout 20 bash "$here/check_start.sh" --require 2>/dev/null; [ $? = 2 ] && echo 'ok: --require without a value ends' || { echo 'FAIL: --require without a value does not end'; fail=1; }
 wrong mine "$OTHERS" 'every function, size and limit set differently' 18
 # the Go2 sees all round: that look_first is set differently changes nothing on it, and a start turn is wrong
 wrong town "$OTHERS

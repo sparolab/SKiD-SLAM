@@ -4,7 +4,7 @@
 # Compares what the RUNNING nodes got, and the run's effective settings, with the decided values in start_check/. Reads parameters, /proc and
 # the run's files; subscribes to no topic and changes nothing. --require replaces one decided value. Exit 0: START OK.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); strict=()
-while [ "${1:-}" = --require ]; do strict+=("$2"); shift 2; done
+while [ "${1:-}" = --require ]; do [ $# -gt 1 ] || { echo "check_start.sh: --require needs NAME=VALUE behind it" >&2; exit 2; }; strict+=("$2"); shift 2; done
 source "${SKID_ROS_SETUP:-/opt/ros/noetic/setup.bash}"; export ROS_IP=127.0.0.1
 master(){ sed -n 's/^ROS_MASTER_URI=//p' "$1/runtime_env.txt" 2>/dev/null; }
 newest=$(ls -t "${SKID_OUTPUTS:-/skidpp_outputs}"/LAST_RUN* 2>/dev/null); R=${1:-}
@@ -19,7 +19,8 @@ scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); P=${scene#hercul
 case "$scene" in campus|mine|indoor|tunnel) sim=gazebo ;; hercules_town|hercules_city) sim=hercules ;; *) echo "check_start.sh: no list for the scene '$scene'" >&2; exit 2 ;; esac
 # a line of the scene's list replaces the common one
 W=$(awk -F= '/^(SKID|HERCULES)_/ { if (!($1 in v)) o[++n] = $1; v[$1] = $0 } END { for (i = 1; i <= n; i++) print v[o[i]] }' "$here/start_check/common.env" "$here/start_check/$P.env")
-for x in "${strict[@]}"; do W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
+# run_scene.sh hands the word off on as 0 for SKID_MEET_DIRECT_RETRY_S, so that is what a run without it has in its settings
+for x in "${strict[@]}"; do [ "$x" != SKID_MEET_DIRECT_RETRY_S=off ] || x=SKID_MEET_DIRECT_RETRY_S=0; W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
 used(){ grep "^$1=" "$R/scene_profile_env.txt" | cut -d= -f2-; }
 echo "run $R, compared with scripts/start_check/common.env and $P.env"
 opt(){ grep "^$1=" <<< "$W" | tail -1 | cut -d= -f2-; }; tf(){ [ "$(opt $1)" = on ] && echo true || echo false; }
