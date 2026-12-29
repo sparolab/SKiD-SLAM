@@ -186,6 +186,8 @@
   - any gain of time counts, however small, so the robot does not change its line less often: the Go2 on its way past a Husky more than a third more often than without the option (12.5 instead of 9.1 new ways a crossing, 11.0 instead of 7.8 when the Husky stands), the ANYmal nearly three times as often (55 instead of 20 times in the calculated gallery,
     34 instead of 13 times in the first 100 s in the mine). Four of five changes for a sooner way were for 0.3 s or less and to nearly the same line;
   - the time of a way knows neither the looks of `SKID_ART_LOOK_FIRST`, nor a speed that is lowered while the robot walks, nor that the ANYmal turns at most 0.2 rad/s while it walks;
+    and it counts a turn for a way that begins behind the robot also where the path follower drives backward instead (`twoWayDrive`: a Scout with ART, as robot2 of `SKID_FLEET=scouts`, or an ANYmal with the OS1; not the robots of the usual teams).
+    Calculated with the real path follower: a Scout stayed on a way of 17 s, reckoned 18 s, although the new one took 13 s, reckoned 23 s;
   - over the last 1.35 m of a way each new one is taken, as without the option;
   - an answer of ART that comes while the adapter sends a stop can be overtaken by that stop; the robot then stands until the next answer at most, as without the option;
   - the 10 s after which any new way is taken run on while the robot looks along its way (`SKID_ART_LOOK_FIRST`), and half a turn for a look takes the ANYmal 9 s: the next answer can then be taken as `old`, and on another line the robot turns and looks again
