@@ -171,7 +171,7 @@ struct HeightRange {
 };
 // What a path is judged with besides the range. `current`: the BODY height that stands in where no ground is known.
 // The rest is the way out from a place that no climb and no descent leads away from (ObservedMap::heightException):
-// nowhere farther outside the range than the body is, nor lower than it if it is too low, nor higher if too high.
+// nowhere farther outside the range than the body is (to 3 cm), nor lower than it if it is too low, nor higher if too high (to 5 cm).
 struct PathHeights {
   double current = std::numeric_limits<double>::quiet_NaN();
   double under = 0, over = 0, body_z = std::numeric_limits<double>::quiet_NaN();

@@ -32,5 +32,5 @@ float64[] highest_body_height
 bool[] surface_measured
 bool[] free_below
 # The body is outside its range now and neither a climb nor a descent into it is free: state is then FREE also where a
-# way out may lead, which is nowhere farther outside the range than the body is.
+# way out may lead, which is nowhere farther outside the range than the body is (to 3 cm).
 bool height_exception

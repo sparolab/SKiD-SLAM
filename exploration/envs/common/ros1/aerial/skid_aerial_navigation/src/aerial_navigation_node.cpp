@@ -626,7 +626,7 @@ class AerialNavigation {
   }
   // What a path that starts at the body may use besides the height range there: nothing, unless the body is outside its
   // range with its volume free, and neither the climb nor the descent that heightTick asks for is offered. Then a planned path
-  // may leave: nowhere farther outside than the body, nor lower than it if it is too low, nor higher if too high.
+  // may leave: nowhere farther outside than the body (to 3 cm), nor lower than it if it is too low, nor higher if too high (to 5 cm).
   PathHeights pathHeights(const ObservedMap& map,const Vec& body) const {
     const PathHeights normal(map.center().z());
     if(!config_.nearby_ground||map.bodyCollisionState(body)!=ObservedMap::FREE)return normal;
@@ -907,7 +907,7 @@ class AerialNavigation {
   }
   // SKID_DRONE_NEARBY_GROUND: at rest outside its height range the drone flies nothing any more, whatever goal comes. The way back
   // into the range, straight up or straight down, is asked for by time. While neither is free, a goal may be flown along a
-  // path that gets no farther outside (pathHeights).
+  // path that gets no farther outside (to 3 cm, pathHeights).
   void heightTick(const ros::TimerEvent&) {
     HeightWatchInput in;const ros::Time now=ros::Time::now();in.now=now.toSec();Vec body=Vec::Zero();double yaw=0.;bool descend=false;
     {

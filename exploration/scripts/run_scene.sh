@@ -25,9 +25,9 @@
 #             starts when every robot is in the simulator and the ANYmal stands (/skid_exploration/start_s)
 # DLIM        task distance limit, m (scene profile, else 150)
 # BAG=1       record a diagnostic rosbag of $BAG_ROBOT (default robot2)
-# SKID_RERUN=true  live Rerun visualizer (default false = none; ros1/server/skid_rerun/README.md): server map view
+# SKID_RERUN=true  live Rerun visualizer (default false = none; envs/common/ros1/skid_rerun/README.md): server map view
 #             with the merge animation, a chase view per robot, RSSI and event plots; recording <run folder>/skid.rrd.
-#             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; ros1/setup.sh with
+#             SKID_RERUN_PYTHON its interpreter (default /opt/skid_rerun/bin/python; scripts/setup_rerun.sh with
 #             SKID_RERUN_ENV), SKID_RERUN_CONNECT a viewer to stream to (default none = record only;
 #             the viewer needs the GPU), SKID_RERUN_CACHE converted
 #             meshes (default /skidpp_outputs/rerun_cache)
@@ -344,7 +344,7 @@
 #                            which the drone's map remembers within 6 m around the body, and SKID_DRONE_MIN_AGL also holds
 #                            above the top. A top too high for both limits allows no height: no goal and no path above it. A drone
 #                            at rest outside its height range is taken back into it, straight up or straight down, asked for
-#                            once a second; where neither is free it may leave along a path that gets no farther outside; its planner
+#                            once a second; where neither is free it may leave along a path that gets no farther outside (to 3 cm); its planner
 #                            may start while only the height is wrong. The same rule in the flight layer, the GBPlanner aerial
 #                            bridge and the radio arrival (default off = as before: heights count from the surface measured
 #                            straight below, also a roof; docs in envs/common/ros1/aerial/skid_aerial_navigation/README.md)
