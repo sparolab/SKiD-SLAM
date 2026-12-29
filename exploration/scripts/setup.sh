@@ -343,5 +343,6 @@ if [[ -n "${SKIDPP_WS:-}" ]]; then
        -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON -DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON >/dev/null)
   fi
   # SKID_MERGE_NODE=ON: skid_slam depends on skid_msgs / skid_rf_sim for its skid_merge node (package.xml condition)
-  echo "Workspace ready: cd $SKIDPP_WS && SKID_MERGE_NODE=ON catkin build"
+  echo "Workspace ready: skid-build-ws, or without it: cd $SKIDPP_WS && SKID_MERGE_NODE=ON catkin build"
+  echo "(if fast_lio stops at fast_lio/Pose6D.h in the first build, build once more; skid-build-ws does this itself)"
 fi

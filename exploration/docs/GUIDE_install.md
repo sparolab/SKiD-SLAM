@@ -83,6 +83,10 @@ bash exploration/scripts/setup.sh --env campus-ros1     # inside, once per check
 skid-build-ws                                           # inside: catkin build of /skidpp_ws (JOBS=<n>, default 4)
 ```
 
+FAST-LIO (third party) does not wait for its own generated header, so a first parallel build can stop at
+`fast_lio/Pose6D.h: No such file or directory`. `skid-build-ws` then builds once more by itself; with a plain
+`catkin build`, run it a second time.
+
 ## Third-party parts
 
 All are fetched at pinned commits by the image build; none is copied into this repository except as patches
