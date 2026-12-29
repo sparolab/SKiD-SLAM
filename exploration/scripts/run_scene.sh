@@ -379,7 +379,7 @@
 #                            anchor (default off = as before: SKID_RSSI_GB_WEIGHT_MAX and _FRONTIER_LAMBDA, with which
 #                            exploration may count for nothing; patches/after_cute/rssi_adaptive.patch)
 # SKID_RSSI_ADAPTIVE_WEIGHTS=<w_E rising>,<stalled>,<repeating>,<w_C>  its weights, each 0 to 1 (default empty = 0.3,0.4,0.5,0.1)
-# SKID_MEET_DIRECT_RETRY_S=<s>  (default 0 = off) with SKID_MEET_DIRECT: a pair not joined <s> after its direct
+# SKID_MEET_DIRECT_RETRY_S=<s>|off  (default 0 = off) with SKID_MEET_DIRECT: a pair not joined <s> after its direct
 #   registration gets another one without having moved 2 m, at most 5 times in a row; while standing / level keep
 #   it from starting, a "meet_direct" "waiting" event names the reason.
 # SKID_R2_SENSOR_BAG_S=<sim s>  (default 0 = off) record robot2's IMU (both channels), raw cloud, joint states, tbai state, foot
@@ -887,6 +887,12 @@ case "${SKID_MEET_DIRECT:=off}" in
   on|off) export SKID_MEET_DIRECT ;;
   *) echo 'SKID_MEET_DIRECT must be on or off.' >&2; exit 2 ;;
 esac
+# >>> meet direct retry: the merge worker reads this as a number and would end at its start with any other word, and with it all registration between robots
+[ "${SKID_MEET_DIRECT_RETRY_S:-off}" != off ] || SKID_MEET_DIRECT_RETRY_S=0
+[[ "$SKID_MEET_DIRECT_RETRY_S" =~ ^[0-9]+(\.[0-9]+)?$ ]] || {
+  echo 'SKID_MEET_DIRECT_RETRY_S must be a number of seconds, or 0 or off (no retry).' >&2; exit 2; }
+export SKID_MEET_DIRECT_RETRY_S
+# <<< meet direct retry
 case "${SKID_MATE_ARRIVAL_LEVEL:=off}" in
   on|off) export SKID_MATE_ARRIVAL_LEVEL ;;
   *) echo 'SKID_MATE_ARRIVAL_LEVEL must be on or off.' >&2; exit 2 ;;

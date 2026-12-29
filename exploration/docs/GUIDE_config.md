@@ -66,7 +66,7 @@ Stages 5-7 are behind switches: on in `flow.env`, off in the profile `campus_bas
 | `SKID_COOP_GIVEBACK_ZONE`, `SKID_COOP_MEETING_JOIN`, `SKID_COOP_TARGET_SPACING`, `SKID_COOP_HEARD_ONLY`, `SKID_COOP_CONSUMED_SEEN` | `on` | `off` | details of the region agreement ([switches](#switches)) |
 | `SKID_MEET_MATE_REGISTER_AT` | `distance` | `closest` | when a proximity meeting registers |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT`, `SKID_DRONE_GROUND_CAP_STALE` | `on` | `off` | drone: recovery when its body is below the height band |
-| the thirteen of [Functions of single robots](#functions-of-single-robots) | on | `off` (`SKID_MEET_DIRECT_RETRY_S`: `0`) | what one robot sees, looks at and drives |
+| the thirteen of [Functions of single robots](#functions-of-single-robots) | on | `off` | what one robot sees, looks at and drives |
 
 Every other common setting is the same in all profiles, and each of these is still overridable from the environment.
 
@@ -122,7 +122,7 @@ a robot that it is not for. **Bold**: newly on there. In mine, tunnel and indoor
 **None of the functions in bold has run where it is bold** (but for that one turn on the campus); that they reach the robots named here is checked by comparing all node parameters of the start scripts, without a simulation. What a run shows of them is in
 `robot2_art_nav.jsonl` (events `live_*`, `look_*`; `why` of each `plan`), `robot2_start_look_around.jsonl`, `coop_status_robot1.jsonl` (`follow`), `skid_merge/events_robot<n>.jsonl` (`retries`) and `robot3_aerial_events.jsonl` (`rim_escape_*`, `nearby_ground_on`, `below_band_climb_*`, `above_band_descent_*`).
 
-To run without one, give it as `off` from outside (`SKID_MEET_DIRECT_RETRY_S=0`), for example `SKID_LOCAL_NAV_FOLLOW_PATH=off bash docker/run.sh campus`. Four need another one, so that one cannot go off alone and the start is refused:
+To run without one, give it as `off` from outside, for example `SKID_LOCAL_NAV_FOLLOW_PATH=off bash docker/run.sh campus`. Four need another one, so that one cannot go off alone and the start is refused:
 `SKID_ART_LOOK_FIRST` and `SKID_ART_KEEP_WAY` need `SKID_ART_LIVE_OBSTACLES`, `SKID_SCOUT_BODY_ROOM_M` needs `SKID_SCOUT_BODY_CHECK_M`, `SKID_AERIAL_ESCAPE_BY_TIME` needs `SKID_AERIAL_RIM_ESCAPE`.
 
 ### What stays different, and why
@@ -257,7 +257,7 @@ name, and a run warns about any `SKID_*` variable that is not in it. The switche
 | `SKID_JOIN_CLOSE` | `on` | env | before a join, a registration counts only with a teammate near by its radio level |
 | `SKID_MATCHER` | `solid` | env | what finds and registers places between robots; `solid`: SOLiD finds them, KISS-Matcher + small_gicp register the scans, no InLiER tokens; the later checks are the same |
 | `SKID_MEET_BEFORE_JOIN` | `on` | env | a teammate not in the map yet and close by its radio level (`SKID_MEET_BEFORE_JOIN_DBM`, -48 dBm) gets a direct registration every 30 s until it is joined; checks unchanged |
-| `SKID_MEET_DIRECT_RETRY_S` | `30` | env | retry the meeting registration of an unjoined pair after this long, s (0 = off) |
+| `SKID_MEET_DIRECT_RETRY_S` | `30` | env | retry the meeting registration of an unjoined pair after this long, s (`0` or `off`: no retry) |
 | `SKID_DRONE_GROUND_CAP` | `on` | profile | drone goals no higher than the ground its LiDAR can still measure |
 | `SKID_AERIAL_BELOW_BAND_CLIMB`, `SKID_AERIAL_INFLIGHT_HEIGHT` | `on`, `on` | env | drone: climb back into the height band; recheck the band in flight |
 | `SKID_AERIAL_BELOW_BAND_MAX_DEFICIT` | empty | env | drone: a climb back into the band is offered only when at most this much height is missing (m); empty: 0.6, with `SKID_DRONE_NEARBY_GROUND=on` the larger of 0.6 and `SKID_DRONE_MIN_AGL` - 0.25. Without that switch it depends on how still the drone hangs whether an offered climb starts, and with the 1.7 m of town and city the drone can [stay above a car](KNOWN_ISSUES.md) |
