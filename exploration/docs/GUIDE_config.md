@@ -426,7 +426,7 @@ With it the drone's map keeps two heights, the surface straight below and the gr
 
 It is one rule for the flight layer, the GBPlanner bridge and the radio arrival ([where it is in the code](../envs/common/ros1/aerial/skid_aerial_navigation/README.md#heights-over-objects-skid_drone_nearby_ground)). All limits are the scene's own; nothing depends on the scene's name.
 
-**What was shown, and what not.** No run in a simulator has been made with it. With the switch off the drone's map answers as before, bit by bit (made scans along the recorded poses of six flights, 16 to 32 s each), and so does the GBPlanner bridge (600 made scenarios of 90 s).
+**What was shown, and what not.** In a simulator only the first 100 s of one start each on the campus and in the mine are judged; no climb, descent or refused goal came up there, so what it is for is not shown. With the switch off the drone's map answers as before, bit by bit (made scans along the recorded poses of six flights, 16 to 32 s each), and so does the GBPlanner bridge (600 made scenarios of 90 s).
 The drone's own flight node and bridge flew in a made world, each place once with the switch and some once without it. Made are the scans (from the boxes of a recorded or of an invented place, in the last row from the real shape of the scene), the error of the odometry (as recorded), the lag of the HERCULES drone and, in place of the planner, a path that always leads straight on:
 
 | Place | What the drone did (its height above the ground straight below it) |
