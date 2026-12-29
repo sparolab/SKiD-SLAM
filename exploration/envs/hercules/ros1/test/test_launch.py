@@ -3,6 +3,7 @@ import os
 import subprocess
 
 import pytest
+import yaml
 
 roslaunch = pytest.importorskip('roslaunch')
 import roslaunch.config  # noqa: E402
@@ -53,6 +54,14 @@ def loaded(log_dir):
     ('/robot1/skid_merge/pcm_max_rotation_deg', 3.3), ('/robot2/skid_intra/icp_max_fitness', 0.3), ('/robot2/skid_intra/max_loop_dist', 10.0)])
 def test_value(run, key, value):
     assert run[0][key] == value
+
+
+def test_the_drones_goals_of_the_goal_test_lie_in_its_height_range(run):
+    """goal_test.py sends them as the file gives them, and the flight layer refuses one outside this range until the time for it is up."""
+    with open(os.path.join(HERC, 'config', 'goals_wiring.yaml')) as f:
+        heights = [g[2] for g in yaml.safe_load(f)['robot3']]
+    low, high = (run[0]['/robot3/aerial_navigation/' + k] for k in ('min_agl', 'max_agl'))
+    assert len(heights) == 10 and all(low < h < high for h in heights), (low, high, heights)
 
 
 def test_every_odometry_goes_to_the_lidar_and_none_is_ground_truth(run):
