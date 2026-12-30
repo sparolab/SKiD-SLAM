@@ -148,6 +148,22 @@ def test_the_body_turns_with_the_robot(node):
     assert (0.1, 0.3) in cells and (0.1, -0.3) in cells and (0.5, 0.1) not in cells
 
 
+def test_one_pose_leaves_no_hole_under_a_turned_body(node):
+    """After a jump of the odometry the robot has one pose only."""
+    res, rng = fill.STOOD_RES_M, np.random.RandomState(2)
+    poses = [(0.0, 0.0, math.radians(30))] + [tuple(rng.uniform(-3, 3, 3)) for _ in range(100)]
+    for x, y, yaw in poses:
+        n = node()
+        at(n, x, y, yaw)
+        expected = set()
+        for i in range(int(math.floor((x - 1) / res)), int(math.floor((x + 1) / res)) + 1):
+            for j in range(int(math.floor((y - 1) / res)), int(math.floor((y + 1) / res)) + 1):
+                dx, dy = (i + 0.5) * res - x, (j + 0.5) * res - y
+                if abs(math.cos(yaw) * dx + math.sin(yaw) * dy) <= 0.4625 and abs(math.cos(yaw) * dy - math.sin(yaw) * dx) <= 0.35:
+                    expected.add((i, j))
+        assert n.stood == expected and 230 < len(expected) < 290          # 0.925 x 0.70 m are 259 cells
+
+
 def test_the_lidar_ahead_of_the_middle_is_taken_into_account(node):
     n = node(ANYMAL)
     drive(n, -5.0, 0.25)                                      # the body's middle ends at 0

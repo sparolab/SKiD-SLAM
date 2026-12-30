@@ -79,13 +79,14 @@ class TravelFill:
         self.pose = p
 
     def stand(self, x, y, yaw):
-        """Remember the cells that the body covers at this place."""
-        u = np.arange(-self.half_length, self.half_length + 0.5 * STOOD_RES_M, STOOD_RES_M)[:, None]
-        v = np.arange(-self.half_width, self.half_width + 0.5 * STOOD_RES_M, STOOD_RES_M)[None, :]
+        """Remember the cells whose middle the body covers at this place."""
+        reach = math.hypot(self.half_length, self.half_width)
+        i = np.arange(math.floor((x - reach) / STOOD_RES_M), math.floor((x + reach) / STOOD_RES_M) + 1)
+        j = np.arange(math.floor((y - reach) / STOOD_RES_M), math.floor((y + reach) / STOOD_RES_M) + 1)
+        dx, dy = ((i + 0.5) * STOOD_RES_M - x)[:, None], ((j + 0.5) * STOOD_RES_M - y)[None, :]
         c, s = math.cos(yaw), math.sin(yaw)
-        i = np.floor((x + c * u - s * v) / STOOD_RES_M).astype(int).ravel().tolist()
-        j = np.floor((y + s * u + c * v) / STOOD_RES_M).astype(int).ravel().tolist()
-        self.stood.update(zip(i, j))
+        a, b = np.nonzero((np.abs(c * dx + s * dy) <= self.half_length) & (np.abs(c * dy - s * dx) <= self.half_width))
+        self.stood.update(zip(i[a].tolist(), j[b].tolist()))
 
     def on_height(self, msg):
         try:
