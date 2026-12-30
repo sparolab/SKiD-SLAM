@@ -6,7 +6,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); bad=0; A=${SKID_ASSETS_DIR:-/opt/skid_assets}; O=${SKID_OUTPUTS:-/skidpp_outputs}; G=exploration/docs/GUIDE_run_all.md
 no() { echo "MISSING $1: $2" >&2; bad=1; }
-[ -s "${SKID_WS:-/skidpp_ws}/devel/setup.bash" ] || no "the built workspace ${SKID_WS:-/skidpp_ws}" "start inside the exploration image: bash docker/run.sh --exploration ($G, step 1)"
+[ -s "${SKID_WS:-/skidpp_ws}/devel/setup.bash" ] || no "the built workspace ${SKID_WS:-/skidpp_ws}" "start the run on the host: ./skid run <scene> ($G, step 1)"
 free=$(df -BG --output=avail "$O" 2>/dev/null | tail -1 | tr -dc 0-9)
 [ "${free:-0}" -ge "${SKID_MIN_DISK_GB:-5}" ] || no "disk space" "${free:-0} GB free in $O, a run needs ${SKID_MIN_DISK_GB:-5} GB ($G, step 1, SKID_OUTPUTS)"
 mem=$(awk '/^MemAvailable/{print int($2/1048576)}' /proc/meminfo)

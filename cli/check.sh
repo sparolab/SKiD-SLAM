@@ -18,11 +18,11 @@ script=exploration/scripts/check_start.sh
 if [[ $in_container == 1 ]]; then exec bash "$skid_root/$script" "${require[@]}" ${wanted:+"$wanted"}; fi
 
 host_folders; need_docker
-source "$exploration/scripts/run/host_settings.sh"; host_names || exit 2
+source "$skid_root/cli/lib/container.sh"; host_names || exit 2
 [[ -z "$wanted" ]] || wanted=$(run_folder "$wanted")
 found=0; status=0
 for name in "$gazebo_name" "$hercules_name"; do
-  [[ -n "$(docker ps -q -f "name=^$name\$")" ]] || continue
+  is_running "$name" || continue
   found=1; status=0
   docker exec "$name" bash "/opt/skid-slam/$script" "${require[@]}" ${wanted:+"$wanted"} && exit 0 || status=$?
   [[ $status == 2 ]] || exit "$status"   # 2: no run in this container, look into the other one

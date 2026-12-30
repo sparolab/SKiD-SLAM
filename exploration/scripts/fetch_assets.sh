@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Get the files of the runs that are not in this repository, from their public origin, into one folder: SKID_ASSETS_DIR
-# (default /opt/skid_assets, where docker/run.sh mounts the host folder of that name). Run it in the exploration container.
+# (default /opt/skid_assets, where ./skid mounts the host folder of that name). Run it in the exploration container.
 #   bash exploration/scripts/fetch_assets.sh mine        the mine scene (about 110 MB to download, 270 MB on disk)
 #   bash exploration/scripts/fetch_assets.sh anymal_d    ANYmal D: model and policy, and its controller built for them (about 2 minutes)
 #   bash exploration/scripts/fetch_assets.sh check       what is there and what is missing, per scene; downloads nothing
@@ -36,7 +36,7 @@ fetch() {   # all files of one set
 
 case "${1:-}" in
   check) check; exit 0 ;;
-  mine|anymal_d) mkdir -p "$A" 2>/dev/null; [ -w "$A" ] || die "$A is not a writable folder. Start the container with SKID_ASSETS_DIR=<host folder> (docker/run.sh), or set SKID_ASSETS_DIR here" ;;
+  mine|anymal_d) mkdir -p "$A" 2>/dev/null; [ -w "$A" ] || die "$A is not a writable folder. Start the container with SKID_ASSETS_DIR=<host folder> (./skid does it), or set SKID_ASSETS_DIR here" ;;
   *) sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 # The ANYmal D's controller is built and started in this folder. On a disk mounted noexec that fails late, so ask first.

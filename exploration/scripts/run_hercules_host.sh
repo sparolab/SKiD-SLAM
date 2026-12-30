@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # town and city from one command on the host: the HERCULES simulator (its own image) together with the SLAM and
 # exploration stack (image skid-slam:exploration).
-# Called by docker/run.sh; can be called alone.
+# Called by ./skid run town | city.
 #   run_hercules_host.sh town|city [stop:=<simulated s>] [seed:=<n>] [other run.launch arguments]
-#   --check         only the checks          --before-image   the checks without the stack's image (docker/run.sh, before it builds one)
+#   --check         only the checks          --before-image   the checks without the stack's image (before one is built)
 #   --dry-run       print the commands
 # Order: checks; simulator, until its READY file or its end; stack, the same roslaunch line as for the campus; at the end, at Ctrl-C or
 # when the simulator dies: first the stack, then the simulator. Only what was started here is ended.
@@ -11,7 +11,7 @@
 #   HERC_LAUNCH      the simulator's start script (default envs/hercules/sim/launch.sh); HERC_HOME, HERC_CONTAINER, HERC_IMAGE are its own
 #   HERC_OUT         host folder for the simulator's results (default ~/.cache/skid-hercules/<SKID_USER>)
 #   HERCULES_MAX_RTF, HERCULES_PRESET, ... replace the lines with ?= in configs/<scene>.env
-#   SKID_IMAGE, SKID_OUTPUTS as for docker/run.sh; SKID_USER, SKID_CONTAINER too; the container is
+#   SKID_IMAGE, SKID_OUTPUTS as for ./skid run; SKID_USER, SKID_CONTAINER too; the container is
 #                    <SKID_CONTAINER>-hercules, or skid-hercules-<SKID_USER>, and the simulator's (HERC_CONTAINER) hercules-sim-<SKID_USER>
 #   HERCULES_READY_TIMEOUT_S (default 300)
 # Exit: 0 the run ended by itself at its stop time; 1 it ended otherwise; 2 something is missing; 130 Ctrl-C; 143 TERM or a closed terminal
@@ -47,8 +47,8 @@ if ! command -v docker > /dev/null; then no docker "install Docker ($G)"
 elif ! docker info > /dev/null 2>&1; then no "access to docker" "the daemon does not answer this user ($G)"
 else
   if [[ $image_too == 0 ]]; then :
-  elif ! docker image inspect "$image" > /dev/null 2>&1; then no "the image $image" "bash docker/run.sh --exploration --build-only ($G, step 1)"
-  elif ! docker run --rm --entrypoint test "$image" -s "/opt/skid-slam/exploration/configs/$scene.env"; then no "the scene $scene in the image $image" "it was built before this version: bash docker/run.sh --exploration --rebuild --build-only"
+  elif ! docker image inspect "$image" > /dev/null 2>&1; then no "the image $image" "./skid setup $scene"
+  elif ! docker run --rm --entrypoint test "$image" -s "/opt/skid-slam/exploration/configs/$scene.env"; then no "the scene $scene in the image $image" "it was built before this version: ./skid setup --rebuild"
   elif [[ -n "${SKID_OUTPUTS:-}" ]] && ! { mkdir -p "$SKID_OUTPUTS" && docker run --rm -v "$(realpath -m "$SKID_OUTPUTS"):/o" --entrypoint test "$image" -w /o; }; then   # an image built by another user of this machine
     no "write access to $SKID_OUTPUTS" "the image's user (uid $(docker run --rm --entrypoint id "$image" -u 2> /dev/null)) cannot write there, you are uid $(id -u): build the image yourself under another name (SKID_IMAGE=<name>), or use a folder it can write to"; fi
   if [[ -n "$(docker ps -aq -f "name=^${name}\$")" ]]; then who=0; yours "$name" || who=$?

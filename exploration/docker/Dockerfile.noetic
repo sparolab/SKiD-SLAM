@@ -4,7 +4,7 @@
 #   exploration (default, last stage)  everything a run needs, built in: the repository at /opt/skid-slam, its catkin
 #       workspace in /skidpp_ws, KISS-IMU's Python dependencies, the tbai
 #       controller, the Commerge++ and Rerun Python environments, the ANYmal C model, the AEDE scenes.
-#       Use `docker/run.sh --exploration` (it makes the build context and builds stage by stage). By hand:
+#       Use `./skid setup` (it makes the build context and builds stage by stage). By hand:
 #         git bundle create /tmp/ctx/skid-slam.bundle HEAD
 #         docker build -f exploration/docker/Dockerfile.noetic -t skid-slam:exploration /tmp/ctx
 #       Without a bundle in the context the source is cloned from SKID_REPO at SKID_REF.
@@ -130,7 +130,7 @@ ARG SKID_REF=skid-slam-pp
 USER root
 RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/skid-slam
 USER ${USERNAME}
-# The context is only read for skid-slam.bundle (git bundle of the commit to build; docker/run.sh makes it from
+# The context is only read for skid-slam.bundle (git bundle of the commit to build; ./skid setup makes it from
 # the local checkout, so unpushed commits and git worktrees work). No bundle: clone SKID_REF from SKID_REPO.
 # --checkout: exploration's submodules are `update = none` in .gitmodules. ART Planner without its LFS file.
 # --depth 1: only the pinned commit of each submodule (their histories are about 1.2 GB); a server that refuses to

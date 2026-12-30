@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""town and city from one command (scripts/run_hercules_host.sh, docker/run.sh): what is started, in which order, and that only that is ended.
+"""town and city from one command (./skid run town, scripts/run_hercules_host.sh): what is started, in which order, and that only that is ended.
 No docker, no simulator: a stand-in for the simulator's launch.sh with its agreed interface (--check, --version, READY in --out, TERM ends it) and a
 stand-in for docker write what they are asked to a log.   python3 exploration/scripts/test/test_run_hercules_host.py"""
 import os
@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -100,7 +101,7 @@ def run(scene='town', words=(), sig=None, after=0., group=False, kill_viewer=Fal
             f.write(text)
         os.chmod(t + '/' + name, 0o755)
     e = {k: v for k, v in os.environ.items() if not k.startswith(('SKID_', 'HERC'))}
-    e.update(T=t, PATH=t + '/bin:' + e['PATH'], HERC_LAUNCH=t + '/launch.sh', HERC_OUT=t + '/sim', SKID_OUTPUTS=t + '/out', SKID_MIN_DISK_GB='0')
+    e.update(T=t, skid_in_container='0', PATH=t + '/bin:' + e['PATH'], HERC_LAUNCH=t + '/launch.sh', HERC_OUT=t + '/sim', SKID_OUTPUTS=t + '/out', SKID_MIN_DISK_GB='0')
     e.update({k: str(v) for k, v in env.items()})
     e['PATH'] = e.pop('PATH_FIRST', t + '/bin') + ':' + e['PATH']
     p = subprocess.Popen(['bash', os.path.join(REPO, entry[0]), *entry[1:], *([scene] if scene else []), *words], env=e, stdout=subprocess.PIPE,
@@ -331,7 +332,7 @@ def test_two_people_do_not_touch_each_other():
 
 
 def test_town_beside_the_container_of_the_gazebo_scenes():
-    for env in (dict(SKID_CONTAINER='mine'), {}):   # it stays after docker/run.sh campus, and a run may go on in it
+    for env in (dict(SKID_CONTAINER='mine'), {}):   # it stays after ./skid run campus, and a run may go on in it
         gazebo = env.get('SKID_CONTAINER') or 'skid-exploration-%d' % os.getuid()
         code, out, log = run(OTHERS=gazebo, OTHER=str(os.getuid()), **env)
         assert code == 0, out
@@ -346,23 +347,31 @@ def test_wrong_words():
         assert not log
 
 
-def test_docker_run_sh_hands_over():
-    code, out, log = run('town', ('stop:=300',), entry=('docker/run.sh',))
+def test_skid_run_hands_over():
+    code, out, log = run('town', ('stop:=300',), entry=('skid', 'run'))
     assert code == 0, out
-    assert [x for x in log if x == 'sim check'] == ['sim check'] * 2   # before an image would be built, and right before the start
+    assert [x for x in log if x == 'sim check'] == ['sim check']
     order(log, 'sim start', 'docker run', 'config:=town stop:=300 seed:=911', 'sim TERM', 'docker stop')
-    code, out, log = run('town', ('--dry-run',), entry=('docker/run.sh',))
+    code, out, log = run('town', ('--dry-run',), entry=('skid', 'run'))
     assert code == 0 and '+ docker run' in out, out
     none(log, 'sim start', 'docker run')
 
 
+def main():
+    """without a name: every test, each in a process of its own, six at a time; with names: these, one after the other"""
+    tests = {n: f for n, f in globals().items() if n.startswith('test_')}
+    if len(sys.argv) > 1:
+        for name in sys.argv[1:]:
+            tests[name]()
+        return 0
+
+    def one(name):
+        p = subprocess.run([sys.executable, os.path.abspath(__file__), name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        print('ok ' + name if p.returncode == 0 else 'FAIL %s\n%s' % (name, p.stdout), flush=True)
+        return p.returncode != 0
+    with ThreadPoolExecutor(6) as pool:
+        return int(any(list(pool.map(one, sorted(tests)))))
+
+
 if __name__ == '__main__':
-    bad = 0
-    for name, test in sorted((n, f) for n, f in globals().items() if n.startswith('test_')):
-        try:
-            test()
-            print('ok', name)
-        except (AssertionError, StopIteration, subprocess.TimeoutExpired) as e:
-            bad = 1
-            print('FAIL', name, repr(e)[:1500])
-    sys.exit(bad)
+    sys.exit(main())

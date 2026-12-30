@@ -1,7 +1,7 @@
 # Shared by the commands of `skid`; sourced, never run.
 scenes=(campus mine indoor tunnel town city)
 exploration=$skid_root/exploration
-in_container=0; [[ ! -d /skidpp_ws/devel ]] || in_container=1
+in_container=${skid_in_container:-$([[ -d /skidpp_ws/devel ]] && echo 1 || echo 0)}   # the tests set skid_in_container=0 to see what the host does
 
 die() { echo "skid: $*" >&2; exit 2; }
 
@@ -13,7 +13,7 @@ is_hercules() { [[ $1 == town || $1 == city ]]; }   # scenes of the HERCULES sim
 
 # Folders on the host. Both can be set beforehand; without that they lie in one folder of the home directory.
 host_folders() {
-  export SKID_OUTPUTS=${SKID_OUTPUTS:-$HOME/skid_slam_data/outputs}
+  export SKID_OUTPUTS=${SKID_OUTPUTS:-$HOME/skid_slam_data/outputs${SKID_USER:+_$SKID_USER}}   # people who share an account keep their results apart
   export SKID_ASSETS_DIR=${SKID_ASSETS_DIR:-$HOME/skid_slam_data/assets}
 }
 
@@ -22,8 +22,8 @@ need_docker() {
   docker info > /dev/null 2>&1 || die "Docker does not answer this user: start its service, or join the group docker"
 }
 
-exploration_image() { echo "${SKID_IMAGE:-skid-slam:exploration}"; }
-have_image() { docker image inspect "$1" > /dev/null 2>&1; }
+time_zone() { local z=${TZ:-$(readlink /etc/localtime || true)}; z=${z#*zoneinfo/}; echo "${z:-UTC}"; }
+source "$skid_root/cli/lib/image.sh"
 
 show() { printf '+ '; printf '%q ' "$@"; echo; }
 run() { show "$@"; [[ ${dry:-0} == 1 ]] || "$@"; }
@@ -33,7 +33,7 @@ run() { show "$@"; [[ ${dry:-0} == 1 ]] || "$@"; }
 in_stack() {
   if [[ $in_container == 1 ]]; then "$@"; return; fi
   local tty=(); [[ ! -t 0 || ! -t 1 ]] || tty=(-it)
-  have_image "$(exploration_image)" || die "there is no image $(exploration_image) yet. Type: ./skid setup campus"
+  need_image "$(exploration_image)" campus
   mkdir -p "$SKID_OUTPUTS" "$SKID_ASSETS_DIR"
   # bash -i reads ~/.bashrc, which sources the workspace.
   docker run --rm --init "${tty[@]}" -v "$(realpath "$SKID_OUTPUTS"):/skidpp_outputs" \

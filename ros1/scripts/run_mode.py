@@ -123,14 +123,14 @@ def hercules_simulator_answers(port):
 
 def hercules_command(args, root, values, env):
     """The run of a profile with SKID_SIMULATOR=hercules: its simulator runs outside this container, in an image of its
-    own, and is started on the host (docker/run.sh <scene>). Here the stack only connects to it."""
+    own, and is started on the host (./skid run <scene>). Here the stack only connects to it."""
     port = int(os.environ.get('HERCULES_PORT') or 41451)
     if not hercules_simulator_answers(port):
         fail('mode:=exploration config:=%s: no HERCULES simulator answers on 127.0.0.1:%d. It runs in an image of its own. '
-             'On the host, this one command starts it and the stack: bash docker/run.sh %s' % (args.config, port, args.config))
+             'On the host, this one command starts it and the stack: ./skid run %s' % (args.config, port, args.config))
     if args.seed and not os.environ.get('HERCULES_STARTED_BY_HOST'):
         fail('mode:=exploration config:=%s: seed:= belongs to the simulator, which runs already. Give it on the host: '
-             'bash docker/run.sh %s seed:=%s' % (args.config, args.config, args.seed))
+             './skid run %s --seed %s' % (args.config, args.config, args.seed))
     home = os.path.join(root, 'envs', 'hercules', 'ros1')
     env['MAP'] = os.path.join(home, 'maps', values['HERCULES_SCENE_MAP'] + '.json')
     env['STOP'] = args.stop or values['SKID_STOP_S']
