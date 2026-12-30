@@ -43,7 +43,7 @@ The patches in `after_cute/` go onto the `gbplanner_ros/ros1` tree of CUTE-Plann
 | `local_nav_follow_path` | `SKID_LOCAL_NAV_FOLLOW_PATH`, default off | When the robot's own place is the nearest one to the next local target, it follows the global path itself instead of standing |
 | `route_no_way` | `SKID_ROUTE_NO_WAY_AT_ONCE`, default off | The region goes back at the first check that finds no way, not only when the robot is stuck again at the same place |
 | `pci_cam_pitch_init` | always on | The camera pitch that the planner's interface compares with starts at 0. Upstream never sets it, and with a random value the robot stands after its first path |
-| `rssi_adaptive` | `SKID_RSSI_ADAPTIVE`, default off | The weights of exploration and radio guidance follow what the guidance has achieved ([rule](../docs/GUIDE_config.md)) |
+| `rssi_adaptive` | `SKID_RSSI_ADAPTIVE`, default off, on in `configs/flow.env` | The weights of exploration and radio guidance follow what the guidance has achieved ([rule](../docs/GUIDE_config.md)) |
 
 `after_cute_ros2/` holds the same patches for the ROS 2 tree, without `rssi_adaptive` ([details](after_cute_ros2/README.md)).
 

@@ -213,14 +213,14 @@ The polygon runs 10 m inside that edge ([`scene_fence.yaml`](../envs/gazebo/ros1
 
 | Setting | Default | What it does |
 |---|---|---|
-| `SKID_RSSI_ADAPTIVE` | `off` | change the weights of exploration and signal by what the guidance has achieved (below) |
+| `SKID_RSSI_ADAPTIVE` | `on` | change the weights of exploration and signal by what the guidance has achieved (below) |
 | `SKID_WHOLE_TEAM_MAX_WAIT_S` | `10000` | longest wait at the anchor for the whole team, s. The default is longer than any run, so the robots always wait. `campus_basic` has 200 |
 
 `SKID_RSSI_GB_WEIGHT_MAX` (1.0, fixed by the profile) is the largest weight that the signal can get against exploration. At 1.0 a clear signal can leave exploration no weight at all.
 
 ### Weights that follow what the radio guidance achieves
 
-The guidance knows no walls. Behind a building it can hold a robot where the signal is strongest. With `SKID_RSSI_ADAPTIVE=on`, a robot on its first way to the anchor ranks its local paths and the goals of its global steps by
+The guidance knows no walls. Behind a building it can hold a robot where the signal is strongest. With `SKID_RSSI_ADAPTIVE=on`, the default, a robot on its first way to the anchor ranks its local paths and the goals of its global steps by
 
 ```
 U = w_E * exploration + (1 - w_E) * expected level - w_C * travel
@@ -247,7 +247,7 @@ U = w_E * exploration + (1 - w_E) * expected level - w_C * travel
 
 Every judgement is written to [`robot<n>_rssi_inlet.jsonl`](GUIDE_outputs.md#weights-of-the-radio-guidance).
 
-State: off in every profile. It ran in a few HERCULES runs and in no Gazebo run; these do not show how much it helps. Two weak points are in the [known issues](KNOWN_ISSUES.md).
+State: on in every scene, off in `campus_basic` and with a [method to compare with](#methods-to-compare-with). It ran in a few HERCULES runs and in no Gazebo run; these do not show how much it helps. `SKID_RSSI_ADAPTIVE=off` gives fixed weights. Two weak points are in the [known issues](KNOWN_ISSUES.md).
 
 ## Joining maps
 

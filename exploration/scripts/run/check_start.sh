@@ -43,7 +43,7 @@ bl_nodes(){ case "$(used SKID_R$1_PLANNER)" in mgg) echo "mggplanner_node pci_ge
 # coop_node, the switches the profiles turn off with it are decided off, our planners take no RSSI cue, and the run is in the fleet
 # mode, where the RSSI node of a robot only passes its planner's waypoint on.
 BL=; for r in 1 2 3; do [ -z "$(bl_nodes $r)" ] || BL=1; done
-if [ -n "$BL" ]; then for k in SKID_COOP_RELEASE_ON_ARRIVAL SKID_COOP_GIVEBACK_ZONE SKID_COOP_MEETING_JOIN SKID_COOP_TARGET_SPACING SKID_COOP_HEARD_ONLY SKID_COOP_CONSUMED_SEEN SKID_COOP_REGION_FENCE; do W=$(grep -v "^$k=" <<< "$W"; echo "$k=off"); done
+if [ -n "$BL" ]; then for k in SKID_COOP_RELEASE_ON_ARRIVAL SKID_COOP_GIVEBACK_ZONE SKID_COOP_MEETING_JOIN SKID_COOP_TARGET_SPACING SKID_COOP_HEARD_ONLY SKID_COOP_CONSUMED_SEEN SKID_COOP_REGION_FENCE SKID_RSSI_ADAPTIVE; do W=$(grep -v "^$k=" <<< "$W"; echo "$k=off"); done
   is 'baseline run: our cooperative stage' "$(used SKID_GB_COOP)" off; is 'baseline run: RSSI cues for our planners' "$(used SKID_RSSI_GBPLANNER)" false; is 'baseline run: fleet mode, not the independent one' "$(used SKID_INDEPENDENT_RSSI)" false; fi
 for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes $r); K=$(used SKID_R${r}_PLANNER); run /robot$r/skid_merge; run /robot$r/skid_intra
   if [ -n "$B" ]; then for n in $B; do run /robot$r/$n; done

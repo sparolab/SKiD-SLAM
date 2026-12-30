@@ -98,7 +98,7 @@ About five minutes after the start, in a second terminal:
 It asks the running nodes for their settings and prints `ok` or `FAIL` for each point. The last line is `START OK` when the run is the one that its scene describes. A setting that you changed on purpose counts as a FAIL unless you name it:
 
 ```bash
-./skid check --require SKID_RSSI_ADAPTIVE=on
+./skid check --require SKID_RSSI_ADAPTIVE=off
 ```
 
 It looks at robots 1 to 3. The lists for town and city have not been tried beside a running simulator.

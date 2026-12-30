@@ -401,7 +401,7 @@ SKID_ROBOT_GRAPH_NOISE	advanced	marginal	marginal|constant, fixed by the profile
 SKID_ROS_SETUP	internal	/opt/ros/noetic/setup.bash	file	ROS set-up file that the start check reads.
 SKID_ROUTE_NO_WAY_AT_ONCE	advanced	on	on|off	With SKID_ROUTE_RECHECK: a region without any way left goes back at the first check that finds none.
 SKID_ROUTE_RECHECK	advanced	on	on|off	When a goal makes no progress, the edges of its route are checked on the present map and blocked ones left out.
-SKID_RSSI_ADAPTIVE	user	off	on|off	On the first way to the anchor, the weights of exploration and signal follow what the guidance has achieved.
+SKID_RSSI_ADAPTIVE	user	on	on|off	On the first way to the anchor, the weights of exploration and signal follow what the guidance has achieved.
 SKID_RSSI_ADAPTIVE_WEIGHTS	advanced		four numbers, 0 to 1	Weights for SKID_RSSI_ADAPTIVE: rising, stalled, repeating, travel. Empty: 0.3,0.4,0.5,0.1.
 SKID_RSSI_AERIAL_BOOTSTRAP_M	advanced	2.0	m, 0 = none, fixed by the profile	Drone: a first short flight forward that gives the anchor estimate its first samples.
 SKID_RSSI_ANCHOR_ESTIMATE	advanced	true	true|false, fixed by the profile	Each robot estimates the place of the anchor from its own signal samples and steers to it.

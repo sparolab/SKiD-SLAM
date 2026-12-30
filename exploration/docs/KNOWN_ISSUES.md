@@ -129,16 +129,19 @@ runs, 3.6 % in one with other work on the machine; the Scout's position was as g
 - **Cause:** the simulated radio knows no walls (`SKID_RF_MODEL=distance_only`), so the signal points straight through the
   building. A rule that sends a robot back to a known place nearer to the anchor after 96 s without progress (drone: 80 s)
   can turn it around on a road that leads out.
-- **Do:** `SKID_RSSI_ADAPTIVE=on` changes the weights and replaces that rule. In city the whole team was joined after 423 to 486 s
+- **State:** `SKID_RSSI_ADAPTIVE=on`, the default, changes the weights and replaces that rule. In city the whole team was joined after 423 to 486 s
   in three runs with it. That is too few to call it better.
 
-### With `SKID_RSSI_ADAPTIVE=on` a robot may wait or wander
+### On the way to the anchor a robot may wait or wander
+
+With `SKID_RSSI_ADAPTIVE=on`, the default:
 
 - A robot that is held at one place after at least 12 m of driving gets no global step from the rule, however long it stands.
 - While only part of the team has joined, a robot can go from frontier to frontier when a known place nearer to the
   anchor cannot be reached.
 
-Both are calculated in made-up worlds and were not seen in a run.
+Both are calculated in made-up worlds and were not seen in a run. The setting has not run in a Gazebo scene yet.
+`SKID_RSSI_ADAPTIVE=off` goes back to fixed weights.
 
 ### A robot loses its region when a meeting ends
 
