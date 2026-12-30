@@ -28,6 +28,8 @@
       <param name="below_band_climb_enabled" type="bool" value="$(eval optenv('SKID_AERIAL_BELOW_BAND_CLIMB', 'off') == 'on')"/>
       <param if="$(eval optenv('SKID_AERIAL_BELOW_BAND_MAX_DEFICIT', '') != '')" name="below_band_climb_maximum_deficit" type="double" value="$(optenv SKID_AERIAL_BELOW_BAND_MAX_DEFICIT 0.6)"/>
       <param name="below_band_climb_period" type="double" value="3.0"/>
+      <!-- SKID_DRONE_LOCAL_TIMING=on|off (default off = as before): cruise_profile.h MakeLocalTrajectory. -->
+      <param name="local_timing" type="bool" value="$(eval optenv('SKID_DRONE_LOCAL_TIMING', 'off') == 'on')"/>
       <!-- SKID_AERIAL_RIM_ESCAPE=on|off (default off = as before): a goal refused because the body volume of the hovering
            drone touches a blocked voxel starts one short straight flight that never comes nearer to any blocked voxel and
            ends where the body is observed free; not offered when a blocked voxel lies deeper in the body than the maximum

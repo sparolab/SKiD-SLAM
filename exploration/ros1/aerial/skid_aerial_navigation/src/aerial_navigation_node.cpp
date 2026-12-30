@@ -137,6 +137,7 @@ class AerialNavigation {
   bool origin_valid_=false;
   bool use_upper_lidar_=true;
   bool use_gt_odometry_twist_=false;
+  bool local_timing_=false;   // SKID_DRONE_LOCAL_TIMING: cruise_profile.h MakeLocalTrajectory
   bool agl_recovery_enabled_=false;
   std::atomic<bool> agl_recovery_rf_hold_{true};
   double agl_recovery_maximum_deficit_=.10,agl_recovery_clearance_=.25;
@@ -251,6 +252,7 @@ class AerialNavigation {
     std::string flight_mode;pnh_.param<std::string>("flight_mode",flight_mode,"hop");
     if(flight_mode!="hop"&&flight_mode!="continuous")throw std::invalid_argument("flight_mode must be hop or continuous");
     continuous_=flight_mode=="continuous";
+    pnh_.param("local_timing",local_timing_,false);
     pnh_.param("retarget_lead",retarget_lead_,1.);
     if(!std::isfinite(retarget_lead_)||retarget_lead_<=0.)throw std::invalid_argument("retarget_lead must be positive");
     pnh_.param("planning_clearance_margin",planning_clearance_margin_,0.);
@@ -1153,8 +1155,11 @@ class AerialNavigation {
     if(continuous_&&!agl_recovery) {
       const double yaw_time=std::max(1.875*std::abs(yaw_delta)/max_yaw_rate_,std::sqrt(5.8*std::abs(yaw_delta)/max_yaw_acc_));
       std::string cruise_reason="no_cruise_polynomial_inside_limits",cruise_detail;
-      if(cruise::MakeTrajectory(pts,velocity,acceleration,max_speed_,max_acc_,yaw_time,traj,duration))
+      for(auto& timed:cruise::MakeTrajectories(pts,velocity,acceleration,max_speed_,max_acc_,yaw_time,local_timing_)) {
+        traj=timed.traj;duration=timed.duration;
         valid=trajectoryValid(*planning->map,traj,0,duration,cruise_reason,cruise_detail,surface,heights,true,false);
+        if(valid)break;
+      }
       event("time_allocation",valid?"cruise":"rest_to_rest_after_"+cruise_reason,id);
       if(!valid&&!cruise_detail.empty())event("cruise_validation_detail",cruise_detail,id);
     }
@@ -1273,19 +1278,19 @@ class AerialNavigation {
     const double yaw_delta=wrap(goal_yaw-yaw);
     fast_planner::PolynomialTraj traj;double duration=0;bool valid=false;
     double minimum=std::max(1.875*std::abs(yaw_delta)/max_yaw_rate_,std::sqrt(5.8*std::abs(yaw_delta)/max_yaw_acc_));
-    for(int attempt=0;attempt<4&&!valid;++attempt) {
-      if(!cruise::MakeTrajectory(pts,velocity,acceleration,max_speed_,max_acc_,minimum,traj,duration)){reason="no_cruise_polynomial_inside_limits";break;}
+    valid=cruise::PlanInFlight([&](double at_least){return cruise::MakeTrajectories(pts,velocity,acceleration,max_speed_,max_acc_,at_least,local_timing_);},
       // The heading starts with the rate it has: its rate and acceleration over the flight stay inside their
       // limits, or the flight is given more time.
-      double peak_rate=0,peak_acc=0;
-      for(double t=0;t<=duration;t+=.05) {
-        double y,r,a;yawSample(yaw,yaw_delta,yaw_rate,yaw_acc,duration,t,y,r,a);
-        peak_rate=std::max(peak_rate,std::abs(r));peak_acc=std::max(peak_acc,std::abs(a));
-      }
-      if(peak_rate>max_yaw_rate_*1.001||peak_acc>max_yaw_acc_*1.001){reason="heading_limits";minimum=duration*1.3;continue;}
-      valid=trajectoryValid(*planning->map,traj,0,duration,reason,detail,surface,heights,true,false);
-      if(!valid)break;
-    }
+      [&](double whole) {
+        double peak_rate=0,peak_acc=0;
+        for(double t=0;t<=whole;t+=.05) {
+          double y,r,a;yawSample(yaw,yaw_delta,yaw_rate,yaw_acc,whole,t,y,r,a);
+          peak_rate=std::max(peak_rate,std::abs(r));peak_acc=std::max(peak_acc,std::abs(a));
+        }
+        return peak_rate<=max_yaw_rate_*1.001&&peak_acc<=max_yaw_acc_*1.001;
+      },
+      [&](fast_planner::PolynomialTraj& candidate,double whole){return trajectoryValid(*planning->map,candidate,0,whole,reason,detail,surface,heights,true,false);},
+      minimum,traj,duration,reason);
     if(!valid){refuse("trajectory_"+reason,id);if(!detail.empty())event("trajectory_validation_detail",detail,id);return;}
     {
       std::lock_guard<std::mutex> m(map_mutex_);

@@ -321,6 +321,9 @@
 #                            apart, each flown rest to rest (0.3 m/s on average at most). continuous: the straight
 #                            stretches of the path, cruising at the backend's speed limit, the next stretch taken
 #                            in flight. The drone on TARE: SKID_TARE_AERIAL_FOLLOW
+# SKID_DRONE_LOCAL_TIMING=on|off  (default off = as before) continuous flight: where a route bends sharply only the pieces
+#                            around the bend are given more time, not the whole flight; the shorter of the two that the
+#                            checks allow is flown
 #
 # Explicit SKID_* variables override profiles, except the required RF model.
 #
@@ -974,7 +977,7 @@ case "${SKID_DRONE_GROUND_CAP:=off}" in
   on|off) export SKID_DRONE_GROUND_CAP ;;
   *) echo 'SKID_DRONE_GROUND_CAP must be on or off.' >&2; exit 2 ;;
 esac
-for v in SKID_DRONE_GROUND_CAP_STALE SKID_DRONE_NEARBY_GROUND SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT; do
+for v in SKID_DRONE_GROUND_CAP_STALE SKID_DRONE_NEARBY_GROUND SKID_DRONE_LOCAL_TIMING SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT; do
   case "${!v:-off}" in
     on|off) export "$v=${!v:-off}" ;;
     *) echo "$v must be on or off." >&2; exit 2 ;;

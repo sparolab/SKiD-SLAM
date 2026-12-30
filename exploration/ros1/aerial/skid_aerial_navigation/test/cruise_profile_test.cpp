@@ -122,6 +122,134 @@ TEST(CruiseProfile, YawTimeStretchesTheFlight) {
   EXPECT_NEAR(f.duration, 9., 1e-6);
 }
 
+// SKID_DRONE_LOCAL_TIMING: a new goal taken in flight at a right angle, two route points close together (the bend).
+TEST(CruiseProfile, OneSharpBendDoesNotSlowTheWholeFlight) {
+  const V3 s(23.33, 16.04, 2.83), g(27.466, 10.745, 2.372), v(.587 * std::cos(.6), .587 * std::sin(.6), 0);
+  std::srand(3);
+  auto u = [] { return 2. * std::rand() / RAND_MAX - 1.; };
+  int slow_whole = 0, slow_local = 0, refused_whole = 0, refused_local = 0, n = 200;
+  double longest_whole = 0, longest_local = 0;
+  for (int i = 0; i < n; ++i) {
+    std::vector<double> at{.5 * (u() + 1.), .5 * (u() + 1.)};
+    std::sort(at.begin(), at.end());
+    std::vector<V3> route{s};
+    for (double x : at) route.push_back(s + (g - s) * x + V3(.3 * u(), .3 * u(), .15 * u()));
+    route.push_back(g);
+    double length = 0;
+    for (std::size_t k = 1; k < route.size(); ++k) length += (route[k] - route[k - 1]).norm();
+    const auto whole = cruise::MakeTrajectories(route, v, V3::Zero(), kV, kA, 0, false);
+    auto both = cruise::MakeTrajectories(route, v, V3::Zero(), kV, kA, 0, true);
+    ASSERT_LE(whole.size(), 1u);
+    refused_whole += whole.empty();
+    refused_local += both.empty();
+    if (!whole.empty()) {
+      slow_whole += whole[0].duration > 2. * (length / kV + 2.4);
+      longest_whole = std::max(longest_whole, whole[0].duration);
+      ASSERT_FALSE(both.empty());
+      EXPECT_LE(both[0].duration, whole[0].duration + 1e-9);        // never a longer flight than before
+    }
+    if (both.empty()) continue;
+    if (both.size() == 2) { EXPECT_LE(both[0].duration, both[1].duration); }
+    slow_local += both[0].duration > 2. * (length / kV + 2.4);
+    longest_local = std::max(longest_local, both[0].duration);
+    const auto peaks = cruise::MeasurePeaks(both[0].traj, .005);
+    EXPECT_LE(peaks.speed, kV * 1.002);
+    EXPECT_LE(peaks.acceleration, kA * 1.01);
+    EXPECT_LT((both[0].traj.evaluate(0, 0) - s).norm(), 1e-6);
+    EXPECT_LT((both[0].traj.evaluate(0, 1) - v).norm(), 1e-6);
+    EXPECT_LT((both[0].traj.evaluate(both[0].duration, 0) - g).norm(), 1e-6);
+    EXPECT_LT(both[0].traj.evaluate(both[0].duration, 1).norm(), 1e-6);
+  }
+  std::printf("%d routes: whole flight slowed: %d refused, %d twice too long, longest %.1f s; local: %d, %d, %.1f s\n", n,
+              refused_whole, slow_whole, longest_whole, refused_local, slow_local, longest_local);
+  EXPECT_GT(slow_whole, 0);
+  EXPECT_EQ(slow_local, 0);
+  EXPECT_LE(refused_local, refused_whole);
+}
+
+// The loop of a goal taken in flight as it stood before SKID_DRONE_LOCAL_TIMING (aerial_navigation_node.cpp, retarget), kept here
+// as the reference: with the switch off the new one has to ask the same questions in the same order and end the same way.
+template <class Heading, class Check>
+bool LoopBefore(const std::vector<V3>& pts, const V3& v, const V3& a, const Heading& heading, const Check& check, double minimum,
+                fast_planner::PolynomialTraj& traj, double& duration, std::string& reason) {
+  bool valid = false;
+  for (int attempt = 0; attempt < 4 && !valid; ++attempt) {
+    if (!cruise::MakeTrajectory(pts, v, a, kV, kA, minimum, traj, duration)) { reason = "no_cruise_polynomial_inside_limits"; break; }
+    if (!heading(duration)) { reason = "heading_limits"; minimum = duration * 1.3; continue; }
+    valid = check(traj, duration);
+    if (!valid) break;
+  }
+  return valid;
+}
+
+TEST(CruiseProfile, WithoutLocalTimingEveryFlightIsTheOneBefore) {
+  std::srand(11);
+  auto u = [] { return 2. * std::rand() / RAND_MAX - 1.; };
+  int made = 0, flown = 0, retried = 0, refused = 0, impossible = 0;
+  for (int i = 0; i < 2000; ++i) {
+    std::vector<V3> route{V3(0, 0, 2)};
+    const int points = 1 + std::rand() % 5;
+    for (int k = 0; k < points; ++k) route.push_back(route.back() + V3(2.5 * u(), 2.5 * u(), .4 * u()));
+    const V3 v = (i % 4 ? 1.05 : 0.) * kV * V3(u(), u(), .2 * u()), a = (i % 3 ? .3 : 0.) * kA * V3(u(), u(), 0);
+    const double minimum = i % 2 ? 0. : 6. * (1. + u());
+    // the flight begun from rest or on the way: what MakeTrajectory gives, and nothing else
+    fast_planner::PolynomialTraj before;
+    double duration_before = 0;
+    const bool possible = cruise::MakeTrajectory(route, v, a, kV, kA, minimum, before, duration_before);
+    const auto now = cruise::MakeTrajectories(route, v, a, kV, kA, minimum, false);
+    ASSERT_EQ(now.size(), possible ? 1u : 0u);
+    auto same = [](fast_planner::PolynomialTraj x, double dx, fast_planner::PolynomialTraj y, double dy) {
+      if (dx != dy) return false;
+      for (int k = 0; k <= 50; ++k)
+        for (int d = 0; d < 3; ++d)
+          if ((x.evaluate(dx * k / 50, d) - y.evaluate(dy * k / 50, d)).norm() != 0) return false;
+      return true;
+    };
+    if (possible) { ++made; ASSERT_TRUE(same(before, duration_before, now[0].traj, now[0].duration)) << i; }
+    // the loop: a heading that needs some time, and a check that lets some flights pass
+    const double needs = 14. * (1. + u()), limit = 60. * (1. + u());
+    std::vector<double> asked[2];
+    auto heading = [&](int n) { return [&, n](double d) { asked[n].push_back(d); return d >= needs; }; };
+    std::string reason[2];
+    auto check = [&](int n) { return [&, n](fast_planner::PolynomialTraj&, double d) { asked[n].push_back(-d); if (d < limit) return true; reason[n] = "refused"; return false; }; };
+    fast_planner::PolynomialTraj traj[2];
+    double duration[2] = {0, 0};
+    const bool first = LoopBefore(route, v, a, heading(0), check(0), minimum, traj[0], duration[0], reason[0]);
+    const bool second = cruise::PlanInFlight([&](double at_least) { return cruise::MakeTrajectories(route, v, a, kV, kA, at_least, false); },
+                                             heading(1), check(1), minimum, traj[1], duration[1], reason[1]);
+    ASSERT_EQ(first, second) << i;
+    ASSERT_EQ(asked[0], asked[1]) << i;
+    ASSERT_EQ(reason[0], reason[1]) << i;
+    if (first) { ++flown; ASSERT_TRUE(same(traj[0], duration[0], traj[1], duration[1])) << i; }
+    retried += asked[0].size() > 2;
+    refused += reason[0] == "refused";
+    impossible += !possible;
+  }
+  std::printf("%d routes possible, %d not; in the loop %d flown, %d of all asked again for the heading, %d refused by the check\n", made, impossible, flown, retried, refused);
+  EXPECT_GT(flown, 300); EXPECT_GT(retried, 300); EXPECT_GT(refused, 50); EXPECT_GT(impossible, 20);   // every way through the loop was taken
+}
+
+// With it on: the shorter flight first, the other one when the check or the heading refuses the first.
+TEST(CruiseProfile, TheSecondPolynomialIsTriedWhenTheFirstIsRefused) {
+  std::vector<double> given, checked;
+  auto make = [&](double at_least) {
+    given.push_back(at_least);
+    std::vector<cruise::Timed> two(2);
+    two[0].duration = std::max(5., at_least); two[1].duration = std::max(8., at_least);
+    return two;
+  };
+  fast_planner::PolynomialTraj traj; double duration = 0; std::string reason;
+  auto from = [&](double limit) { return [&, limit](fast_planner::PolynomialTraj&, double d) { checked.push_back(d); return d >= limit; }; };
+  EXPECT_TRUE(cruise::PlanInFlight(make, [](double) { return true; }, from(6.), 0., traj, duration, reason));
+  EXPECT_EQ(duration, 8.); EXPECT_EQ(checked, (std::vector<double>{5., 8.})); EXPECT_EQ(given.size(), 1u);
+  given.clear();
+  EXPECT_TRUE(cruise::PlanInFlight(make, [](double d) { return d > 9.; }, from(0.), 0., traj, duration, reason));
+  EXPECT_EQ(given, (std::vector<double>{0., 5. * 1.3, 5. * 1.3 * 1.3, 5. * 1.3 * 1.3 * 1.3})) << "1.3 times the first duration that is too short";
+  given.clear(); reason.clear();
+  EXPECT_FALSE(cruise::PlanInFlight(make, [](double) { return true; }, from(100.), 0., traj, duration, reason));
+  EXPECT_EQ(given.size(), 1u);
+}
+
 int main(int argc, char** argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

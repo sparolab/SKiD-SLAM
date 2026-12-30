@@ -21,6 +21,7 @@
 #include <Eigen/Core>
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace skid_aerial {
@@ -230,6 +231,97 @@ inline bool MakeTrajectory(const std::vector<V3>& route, const V3& v0, const V3&
     if (peaks.speed <= v_max && peaks.acceleration <= a_max) return true;
     v_plan *= std::min(1., v_max / peaks.speed) * .998;
     a_plan *= std::min(1., a_max / peaks.acceleration) * .998;
+  }
+  return false;
+}
+
+// SKID_DRONE_LOCAL_TIMING: MakeTrajectory lowers the limits of the whole flight by the ratio of the one worst peak, so a
+// short peak where the route bends makes all of it slow (6.8 m in 59.8 s, in a wide swing). Here only the pieces with a
+// peak above a limit, and by less the ones next to them, are given more time; the points stay. False when that finds
+// no polynomial inside the limits.
+inline bool MakeLocalTrajectory(const std::vector<V3>& route, const V3& v0, const V3& a0, double v_max, double a_max,
+                                double min_duration, fast_planner::PolynomialTraj& traj, double& duration,
+                                int max_iterations = 40) {
+  if (route.size() < 2 || !v0.allFinite() || !a0.allFinite()) return false;
+  if (v0.norm() > v_max * 1.001 || a0.norm() > a_max * 1.001) return false;
+  const Blend blend = MakeBlend(route, v0, v_max, a_max);
+  if (!blend.valid) return false;
+  const Schedule schedule = MakeSchedule(blend.route, blend.speed, v_max, a_max);
+  if (!schedule.valid) return false;
+  const int lead = blend.used ? 1 : 0, pieces = static_cast<int>(schedule.times.size()) + lead;
+  Eigen::MatrixXd positions(pieces + 1, 3);
+  Eigen::VectorXd times(pieces);
+  if (blend.used) { positions.row(0) = route.front(); times[0] = blend.time; }
+  for (std::size_t i = 0; i < schedule.points.size(); ++i) positions.row(i + lead) = schedule.points[i];
+  for (std::size_t i = 0; i < schedule.times.size(); ++i) times[i + lead] = schedule.times[i];
+  if (min_duration > times.sum()) times *= min_duration / times.sum();
+  const double longest = 3. * times.sum();          // more time does not help: given up
+  for (int iteration = 0; iteration < max_iterations; ++iteration) {
+    traj.reset();
+    fast_planner::PolynomialTraj::waypointsTraj(positions, v0, V3::Zero(), a0, V3::Zero(), times, traj);
+    duration = traj.getTotalTime();
+    const Peaks peaks = MeasurePeaks(traj);
+    if (!std::isfinite(peaks.speed) || !std::isfinite(peaks.acceleration)) return false;
+    if (peaks.speed <= v_max && peaks.acceleration <= a_max) return true;
+    std::vector<double> factor(pieces, 1.);
+    double begin = 0.;
+    for (int i = 0; i < pieces; ++i) {
+      double excess = 1.;
+      const int samples = std::max(2, static_cast<int>(std::ceil(times[i] / .02)));
+      for (int j = 0; j <= samples; ++j) {
+        const double at = std::min(duration, begin + times[i] * j / samples);
+        excess = std::max({excess, traj.evaluate(at, 1).norm() / v_max, std::sqrt(traj.evaluate(at, 2).norm() / a_max)});
+      }
+      begin += times[i];
+      if (excess <= 1.) continue;
+      excess = std::min(1.5, excess * 1.005);
+      factor[i] = std::max(factor[i], excess);
+      if (i > 0) factor[i - 1] = std::max(factor[i - 1], std::sqrt(excess));
+      if (i + 1 < pieces) factor[i + 1] = std::max(factor[i + 1], std::sqrt(excess));
+    }
+    for (int i = 0; i < pieces; ++i) times[i] *= factor[i];
+    if (times.sum() > longest) return false;
+  }
+  return false;
+}
+
+struct Timed { fast_planner::PolynomialTraj traj; double duration = 0; };
+
+// The polynomials to try for a route, the shortest flight first: MakeTrajectory's, and with `local` also
+// MakeLocalTrajectory's. The caller checks the swept volume, so it takes the next one when the first is refused.
+inline std::vector<Timed> MakeTrajectories(const std::vector<V3>& route, const V3& v0, const V3& a0, double v_max,
+                                           double a_max, double min_duration, bool local) {
+  std::vector<Timed> out;
+  Timed whole, piecewise;
+  if (MakeTrajectory(route, v0, a0, v_max, a_max, min_duration, whole.traj, whole.duration)) out.push_back(whole);
+  if (local && MakeLocalTrajectory(route, v0, a0, v_max, a_max, min_duration, piecewise.traj, piecewise.duration))
+    out.insert(!out.empty() && out.front().duration <= piecewise.duration ? out.end() : out.begin(), piecewise);
+  return out;
+}
+
+// The flight to a goal taken in flight: `make(minimum)` gives the polynomials to try, `heading(duration)` says whether the
+// heading keeps its limits over that time, `check(traj, duration)` whether the flight is allowed (it sets `reason`). When the
+// heading needs more time and nothing else is allowed, all is made again for 1.3 times the first such duration, at most three
+// times. With one polynomial per call this is the loop as it was before SKID_DRONE_LOCAL_TIMING.
+template <class Make, class Heading, class Check>
+bool PlanInFlight(const Make& make, const Heading& heading, const Check& check, double minimum, fast_planner::PolynomialTraj& traj,
+                  double& duration, std::string& reason) {
+  for (int attempt = 0; attempt < 4; ++attempt) {
+    std::vector<Timed> candidates = make(minimum);
+    if (candidates.empty()) { reason = "no_cruise_polynomial_inside_limits"; return false; }
+    double longer = 0;
+    for (Timed& timed : candidates) {
+      traj = timed.traj;
+      duration = timed.duration;
+      if (!heading(duration)) {
+        reason = "heading_limits";
+        if (longer == 0) longer = duration * 1.3;
+        continue;
+      }
+      if (check(traj, duration)) return true;
+    }
+    if (longer == 0) return false;
+    minimum = longer;
   }
   return false;
 }
