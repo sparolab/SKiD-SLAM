@@ -89,6 +89,15 @@ repository (ground-truth odometry, an ideal link). Runs here: `../README.md`.
   fix (Fixes to upstream). The ANYmal's Avia (0.88 m, -38.6 deg: ground from 1.10 m) has no ring. Paper: "MGG uses
   the same robot and sensor geometry and the same unseen-ground rule as GBPlanner 3 (footprint fill and hole
   filling of the elevation map)."
+  `SKID_MGG_FILL_START_ONLY` (default `scout`; `off` = all of the above all run long;
+  or the robots it holds for, by comma, e.g. `robot1`) ends this filling for a Scout after the first 2 m it drives
+  (`PlanningParams/footprint_ground_start_m`): from then on only ground its body has stood on is filled
+  (`footprint_body_length` x `_width`), neither the radius nor the `fill_holes` step. The filling and this limit are both
+  this repository's, not upstream's: upstream has no filling at all. Reason: MGG has no second map that would stop a way
+  over filled ground, and the Scout's local planner takes unseen ground as free (`SKID_TERRAIN_NO_DATA_OBSTACLE=false`);
+  at the edge of a ditch that ground is not there. An ANYmal keeps the filling all run long. So the sentence for the paper
+  above holds for the ANYmal, and for the Scout in its first 2 m. gtest `test_footprint_ground`. Not run in a simulator yet:
+  recorded scans of one campus run were played to the planner (first path at the same place as before).
 
   | MGG parameter (ours) | MGG upstream (SMB) | Value here (Scout / ANYmal C) | GBPlanner 3 source |
   |---|---|---|---|
@@ -101,6 +110,9 @@ repository (ground-truth odometry, an ideal link). Runs here: `../README.md`.
   | `PlanningParams/interpolate_projection_distance` | false | false | same |
   | `PlanningParams/footprint_ground_radius` | 0 (no such rule) | 1.5 / 1.8 | `footprint_radius_m` of `skid_bridge.yaml` (`gbplanner_elevation_map.py`) |
   | `SensorParams` (OS1 / AVIA model, `frontier_percentage_threshold`) | VLP16 | OS1 360 x 45 deg / AVIA 70.4 x 77.2 deg | `SensorParams/OS1`, `AVIA` |
+
+  LiDAR: the ANYmal's looks only forward (the AVIA row above), the same for every method; upstream's looks all round. MGG
+  does not take unseen ground as free: an edge over it is inadmissible (above), but for the filled ground round the robot.
 
   Start: the bridge and its `skid_bridge.yaml` are GBPlanner 3's for the platform, so MGG gets the same start
   procedure (`start_forward_m` Scout 0 / ANYmal C 3 m; the ANYmal look-around `SKID_ANYMAL_START_LOOK_AROUND`, off by

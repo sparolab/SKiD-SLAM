@@ -34,6 +34,7 @@ if(CATKIN_ENABLE_TESTING)
   # MGGPlanner's seeded samplers (PlanningParams/seed): needs the parameter server
   add_rostest_gtest(test_seed test/test_seed.test test/test_seed.cpp)
   target_link_libraries(test_seed ${catkin_LIBRARIES})
+  catkin_add_nosetests(test/test_mgg_body.py)
   catkin_add_nosetests(test/test_mgg_frames.py)
   catkin_add_nosetests(test/test_mgg_link.py)
 endif()

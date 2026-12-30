@@ -29,7 +29,7 @@ What differs from the 14 lines, and why:
 |---|---|---|
 | Standing | from the robot's first goal to the end, split into "with a goal" (the newest goal is at most 5 s old and more than 0.5 m from the robot) and "without a goal". The sum does not depend on the two numbers. Our written waits are named beside it | 12: from the first auction, only with a region or after a refusal by the flight layer |
 | Frames between robots | every 10 s from the first frame a robot held of a teammate to the end | 9: from the first auction |
-| Exchange | ours: keyframes on every directed link. MGGPlanner: its graphs between every two robots it plans. HEHA: scans up and goals down between each robot and the server | 1: keyframes |
+| Exchange | ours: keyframes on every directed link. MGGPlanner: its graphs between every two robots it plans. HEHA: scans up and goals down between each robot and the server. M-TARE: exploration information and positions between every two robots it plans. MUI-TARE: each robot's state up to the server and the merge stage's word down (a plan follows only after two maps were merged). TARE alone, and an ideal link: nothing over the link | 1: keyframes |
 | Frames given (`SKID_MGG_FRAMES` / `SKID_HEHA_FRAMES` = `gt`) | registrations and frames between robots do not apply; the corrected position is judged as always | - |
 
 The two numbers of "a goal" (5 s, 0.5 m) were fixed on 28 December 2026, before any baseline was run in this stack,
@@ -42,7 +42,8 @@ to its own maximum range, inside the campus box, per robot and as the team's uni
 limits wherever the number stands, with the script's md5.
 
 Goals are read from `<robot>_gbplanner_waypoints.jsonl` (our bridges, MGGPlanner behind the same bridge) or
-`<robot>_heha_bridge.jsonl` (HEHA).
+`<robot>_heha_bridge.jsonl` (HEHA), and for TARE, M-TARE and MUI-TARE from `<robot>_lookahead.jsonl`: the planner's
+own waypoint, x and y, at most one a second.
 
 Not here: the explored space (the tool above), line 8 (not measured in Gazebo; the real-time factor is printed),
 HERCULES runs, and whether a planner sends its robot home at the end (read `launch.log`).

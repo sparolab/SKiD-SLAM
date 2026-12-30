@@ -105,6 +105,14 @@ for r in 1 2; do
   has "robot$r: graphs by the relay" "^ok   robot$r baseline graphs travel by = relay"
   has "robot$r: the relay carries them" "^ok   the link relay carries robot$r's graphs"
 done
+W="baseline fills never-seen ground only in the first"; S="P['/robot1/mggplanner_node/PlanningParams/footprint_ground_start_m']=2.0"
+fill() { state "mgg mgg gbplanner" relay "${2:-pass}; extra+=['SKID_R1_PLATFORM=scout','SKID_R2_PLATFORM=anymal_c','SKID_MGG_FILL_START_ONLY=$1']"; o=$(out); }
+fill scout "$S"; has "ground filled only at the start, for a Scout: it has it" "^ok   robot1 $W.*= 2.0"; has "ground filled only at the start, for a Scout: the ANYmal has not" "^ok   robot2 $W.*= 0"
+fill scout; has "decided for a Scout and not there: named" "^FAIL robot1 $W"
+fill off; has "the filling all run long, as before" "^ok   robot1 $W.*= 0"
+fill off "$S"; has "the start only, though decided off: named" "^FAIL robot1 $W"
+fill robot2; has "decided for robot2 and not there: named" "^FAIL robot2 $W"; has "decided for robot2: robot1 has not" "^ok   robot1 $W.*= 0"
+state "mgg mgg gbplanner" relay ''; o=$(out)
 has "robot2 (ART) on the baseline: the fence switch is the fence's" "^ok   robot2 planner checks the fence = true"
 has "robot3 on our planner: its planner's lines are there" "robot3 coop_keep_homing"
 hasnot "robot3 on our planner: its planner is found, the auction is not asked for" "^FAIL /robot3/\(coop_node\|gbplanner_node\) is not running"
@@ -262,6 +270,12 @@ state "tare tare gbplanner" relay "$MU
 T['/robot1/sensor_coverage_planner/exploration_finish'][0].clear()"; started; o=$(out); has "MUI-TARE: an end flag nobody gives is named" "^FAIL robot1 end-of-exploration flag: from the planner / to the log = '0/1'"
 state "tare tare gbplanner" relay "$MU
 N.append('/robot1/gbplanner_node')"; started; o=$(out); has "MUI-TARE: our planner beside it is named" "^FAIL /robot1/gbplanner_node runs beside the baseline planner"
+# the mine: upstream has no file of that name, run_scene.sh names tunnel's (SKID_TARE_ENVIRONMENT)
+mine() { state "tare tare gbplanner" relay "$1
+extra.append('SKID_TARE_ENVIRONMENT=tunnel')
+for r in (1,2): P['/robot%d/sensor_coverage_planner/tare_planner_node/config_environment'%r]='$2'"; sed -i 's/^SKID_SCENE=.*/SKID_SCENE=mine/' "$t/scene_profile_env.txt"; started; o=$(out); }
+mine "$MU" tunnel; has "MUI-TARE in the mine: the file the run names" "^ok   robot2 MUI-TARE planner: source, environment file, package = upstream tunnel 1"
+mine "$MU" campus; has "MUI-TARE in the mine: another file is named" "^FAIL robot2 MUI-TARE planner: source, environment file, package"
 # Every baseline planner: a waypoint the environment's frame relay refused (another frame name than its line takes) fails the
 # start; TARE family: the first waypoint after the relay is said, none yet is a warning; the merge stage's start line is read
 # from the node's own log file (a Python node's lines are not in launch.log during a run).

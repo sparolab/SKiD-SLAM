@@ -42,6 +42,10 @@ planner plans alone.
 
 - TARE runs on the robots, not on the server: the paper's server holds each agent's local planner; here the server
   holds the global planner only, and what crosses the link is small (cells, roadmap, route).
+- LiDAR: the ANYmal's looks only forward (Avia, 70.4 x 77.2 deg), the same for every method; upstream TARE was made for
+  one that looks all round. TARE takes what no scan has shown as free, so it can set the ANYmal a goal inside a building
+  that it has seen from one side only (seen with M-TARE, whose planner has the same rule: `../skid_mtare/README.md`). In
+  the one run looked at (Campus, 400 s) MUI-TARE set none. Nothing is changed for it.
 - Cells are TARE's of upstream's `campus.yaml` etc. (9.6 x 9.6 x 3 m in campus), not the paper's 10 x 10 x 5 m.
 - Sub-map lattice: the first member's cells; another member's cell belongs to the subspace that holds its centre.
   A subspace is covered if any member reports it covered, else exploring if any reports it exploring.

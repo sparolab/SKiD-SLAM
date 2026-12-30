@@ -29,6 +29,7 @@ skid_heha/
 | | How HEHA gets it | Same as our planners? |
 |---|---|---|
 | Odometry, scans | each robot's bridge reads `/<robot>/state_estimation` and `/<robot>/registered_scan` and sends them in the team frame (every scan, as it comes) | the robot's own odometry backend. HEHA's map only accumulates: nothing re-registers it when odometry drifts or a transform changes |
+| LiDAR | the robot's own: the Scout's looks all round (OS1, 360 x 45 deg), the ANYmal's only forward (Avia, 70.4 x 77.2 deg). HEHA's own simulator gives every robot one that looks all round (360 x 90 deg). Ground HEHA has not seen is unknown to it, not free; its goals are free cells beside unknown ones | yes: the same LiDARs for every method |
 | Goals | HEHA's waypoint (every 0.2 s) into `/<robot>/way_point_raw_frame_raw`; AEDE local planner (Scout) or ART (ANYmal) | yes |
 | Speed | `SKID_HEHA_SPEED=env` (default): HEHA's speed of a robot is the run's `SKID_R<n>_MAX_SPEED` where one is set (campus: the ANYmal 0.5 m/s), else its file's (0.5 and 0.3 m/s). `config`: the file's for every robot | env: yes |
 | Body | HEHA's own file (`config/<scene>.yaml`: radius, step height, stairs) | its own model |
@@ -95,6 +96,6 @@ made-up scene (one robot, 40 s, no simulator) the two campus files cost the same
 - Which conditions a comparison uses (frames given or merged, the link, the odometry, where the server is) is not
   decided here: `configs/campus_heha.env` holds one choice of them; the others are options.
 - Our rendezvous before the merge with the team HEHA after it (`premerge=rssi` in the bridge) is not connected: `run_scene.sh` refuses `SKID_HEHA_PREMERGE=rssi`.
-- Only the campus scene has a parameter file.
+- The mine has no parameter file (campus, indoor and tunnel have one): `run_scene.sh` refuses HEHA there.
 - A robot whose transform to the server changes after its join (the merging node improves it) sends its later
   scans with the new transform; what HEHA already mapped stays where it was put.

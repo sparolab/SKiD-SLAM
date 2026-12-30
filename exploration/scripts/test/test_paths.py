@@ -13,7 +13,7 @@ ARGS = [a for a in sys.argv[1:] if a != '--list']
 REPO = os.path.realpath(ARGS[0] if ARGS else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 OURS = ('exploration/', 'core/', 'ros1/', 'ros2/', 'docker/', 'scripts/', 'viewer/')
 # not in a clone: submodules (and what is patched into them), what setup, a build or a run writes; and names that code tests for because they may be absent
-MADE = re.compile(r'thirdparty\b|/generated\b|/patches/tbai|/build\b|/devel\b|/artifacts|__pycache__|\.gbplanner_anymal_c|\.exploration_context|/pydeps')
+MADE = re.compile(r'thirdparty(/|$)|/generated\b|/patches/tbai|/build\b|/devel\b|/artifacts|__pycache__|\.gbplanner_anymal_c|\.exploration_context|/pydeps')
 ABSENT = re.compile(r'/config/gbplanner/\*/tare|/docs/a\.md|/ros1/b\.sh|/test_c\.sh')   # a planner that load_scene_profile.py refuses; three files that test_docker_run.sh makes up
 WORD = re.compile(r'(?<![\w./$}*-])((?:exploration|core|envs|configs|patches|ros1|scripts)/[\w./-]*\w)(?![\w*${%<\[]|/[*${%<])')
 

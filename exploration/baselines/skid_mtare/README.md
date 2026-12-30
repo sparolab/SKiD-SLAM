@@ -64,6 +64,7 @@ from `<robot>_mtare_cycle.jsonl` (the planner's own flags, each planning cycle) 
 |---|---|---|
 | World frame | the scene's in x, y and heading, from the given start poses; in z the height above the ground under the start points, taken as level (above) | one frame from its own simulator |
 | Odometry | this stack's LIO of each robot | its simulator's state estimation |
+| LiDAR | the Scout's looks all round (OS1, 360 x 45 deg), the ANYmal's only forward (Avia, 70.4 x 77.2 deg), the same for every method. M-TARE takes what no scan has shown as free: it can set the ANYmal a goal inside a building that it has seen from one side only. In two Campus runs of 400 and 294 s 4 of 63 and 3 of 37 of the ANYmal's goals lay in one. Replayed with a 360 deg scan the planner had no such viewpoint, except once the robot stood at the wall: there upstream's own heights and terrain memory gave them too (one of two replays). Nothing is changed for it | made for a LiDAR that looks all round |
 | Robots | a Scout and an ANYmal (legged, slower); the planners are told nothing of that: `kHeterogeneous` false and `kRobotSpeed` as in upstream's file (the routing does not know the ANYmal is slower) | identical wheeled robots |
 | Third robot | the drone flies GBPlanner 3 alone; M-TARE does not know what it has covered, and the drone is no hop for M-TARE's messages | every robot runs M-TARE |
 | Link | `relay` (above) or `ideal` | within a distance, over several hops (`kTestID`) |

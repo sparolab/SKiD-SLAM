@@ -264,11 +264,12 @@ SKID_MERGE_RSSI_GATE	internal	off	on|off	Checked at the start of a run; no node 
 SKID_MERGE_SELECTION	internal	commerge	commerge|automerge	Checked at the start of a run; no node of this repository acts on it.
 SKID_MERGE_SERVER	internal	skid	skid	Every robot merges by itself; a central server and gt (true poses) are refused or not part of this repository.
 SKID_MERGE_VERIFY	internal	off	on|off	Drive along a teammate's track to verify a merge; needs a central merge server, which this repository does not have.
+SKID_MGG_FILL_START_ONLY	advanced	scout	scout|off|robot names	MGGPlanner: ground the LiDAR never saw counts as ground only in the first 2 m, for a Scout or the robots named; off = all run long.
 SKID_MGG_FRAMES	advanced	merge	merge|gt|offsets	MGGPlanner: a teammate's graph is placed by the map merge, the simulator's poses, or upstream's fixed table.
 SKID_MGG_LINK	advanced	relay	relay|ideal|rssi	MGGPlanner: graphs travel through the simulated radio link, always arrive, or arrive above SKID_MGG_LINK_MIN_DBM.
 SKID_MGG_LINK_MIN_DBM	advanced	-70	dBm	MGGPlanner with SKID_MGG_LINK=rssi: level below which a graph is lost.
 SKID_MGG_PLANNER_STATUS	advanced	off	on|off	MGGPlanner: the bridge hears the planner's result and asks again at once after a failed call.
-SKID_MGG_REAL	internal		-	TODO
+SKID_MGG_REAL	internal		path	Set by the build of skid_mgg: its folder with links resolved. Not a setting of a run.
 SKID_MGG_ROBOTS	internal		robot names	Robots of MGGPlanner's team; run_scene.sh derives it from SKID_R<n>_PLANNER=mgg.
 SKID_MGG_SEED	advanced	run	run|random|number	MGGPlanner: seed of its samplers; run takes the seed of the simulator.
 SKID_MIN_DISK_GB	advanced	5	GB	Free space a run asks for where its results go; 10 in town and city.

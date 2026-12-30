@@ -43,8 +43,12 @@ DROP_S = 5.0
 METHOD_PROGRAMS = ('gbplanner', 'mggplanner', 'mgg_', 'pci_general', 'heha', 'planner_node', 'mapping_node', 'waypoint_converter',
                    'cute', 'tare', 'coop', 'rssi_inlet')
 GOAL_LOGS = ('%s_gbplanner_waypoints.jsonl', '%s_heha_bridge.jsonl')   # our bridges and MGGPlanner; HEHA
+TARE_LOG = '%s_lookahead.jsonl'                                        # TARE, M-TARE, MUI-TARE: at most one line a second
+TITLE = {'ours': 'our method', 'mgg': 'baseline MGGPlanner', 'heha': 'baseline HEHA', 'tare': 'baseline TARE (each robot alone)',
+         'mtare': 'baseline M-TARE', 'muitare': 'baseline MUI-TARE'}
 # what each method sends over the link beside the environment's own names; for HEHA the names end in the receiver
-OWN_NAMES = {'mgg': ('mgg_graph',), 'heha': ('heha_odom_to_', 'heha_scan_to_', 'heha_wp_to_')}
+OWN_NAMES = {'mgg': ('mgg_graph',), 'heha': ('heha_odom_to_', 'heha_scan_to_', 'heha_wp_to_'),
+             'mtare': ('mtare_exploration_info', 'mtare_position'), 'muitare': ('muitare_state_to_', 'muitare_active_to_', 'muitare_plan_to_')}
 
 
 def evaluation(folder):
@@ -61,21 +65,30 @@ def evaluation(folder):
 
 
 def method_of(env, robots):
-    """('ours' | 'mgg' | 'heha', {robot: planner}, how the frames between robots are known: 'merge' | 'gt' | 'offsets')"""
+    """('ours' | 'mgg' | 'heha' | 'tare' | 'mtare' | 'muitare', {robot: planner}, how the frames between robots are known: 'merge' | 'gt' |
+    'offsets'). The TARE family has one planner name, tare; SKID_BASELINE_TEAM says which of the three it is. M-TARE's planners take the
+    teammates' places from the start poses; the environment's own frames between robots are judged for it as for every method."""
     planner = {r: env.get('SKID_R%s_PLANNER' % r[5:], env.get('SKID_PLANNER', '')) for r in robots}
     for name in ('mgg', 'heha'):
         if name in planner.values():
             return name, planner, env.get('SKID_%s_FRAMES' % name.upper(), 'merge')
+    if 'tare' in planner.values():
+        team = env.get('SKID_BASELINE_TEAM', 'off')
+        return team if team in ('mtare', 'muitare') else 'tare', planner, 'merge'
     return 'ours', planner, 'merge'
 
 
 def goals(run, r):
-    """[(t, goal xyz, pose xyz)] in the robot's own map, from the log of whatever gave its goals"""
+    """[(t, goal xyz, pose xyz)] in the robot's own map, from the log of whatever gave its goals. The TARE family's record has x and y only
+    (z is 0 here for both), in the planner's frame: the robot's own map, for M-TARE the scene's"""
     out = []
     for name in GOAL_LOGS:
         for e in run.jl(name % r):
             if e.get('event') == 'waypoint' and e.get('wp') and e.get('pose'):
                 out.append((e['sim_s'], e['wp'][:3], e['pose'][:3]))
+    for e in run.jl(TARE_LOG % r):
+        if e.get('waypoint') and e.get('robot'):
+            out.append((e['t'], e['waypoint'][:2] + [0.], e['robot'][:2] + [0.]))
     return sorted(out)
 
 
@@ -159,6 +172,17 @@ def exchanged(run, method, env):
                 ok = (r, server, 'heha_scan_to_' + server) in got and (server, r, 'heha_wp_to_' + r) in got
                 out.append(('%s and the server %s: scans up, goals down' % (run.name.get(r, r), run.name.get(server, server)), ok))
         return out
+    if method in ('tare', 'mtare', 'muitare'):
+        team = [r for r in env.get('SKID_BASELINE_TEAM_ROBOTS', '').split(',') if r]
+        if method == 'tare' or env.get('SKID_BASELINE_TEAM_LINK') != 'relay':
+            return []           # nothing of the method goes over the link
+        if method == 'mtare':
+            return [('%s to %s: %s' % (run.name.get(a, a), run.name.get(b, b), n), (a, b, n) in got)
+                    for a, b in itertools.permutations(team, 2) for n in OWN_NAMES['mtare']]
+        server = env.get('SKID_BASELINE_TEAM_SERVER', team[0] if team else '')
+        # the plan itself is sent only after two maps were merged: not asked here, its bytes are in the method's own
+        return [('%s and the server %s: its state up, the merge stage\'s word down' % (run.name.get(r, r), run.name.get(server, server)),
+                 (r, server, 'muitare_state_to_' + server) in got and (server, r, 'muitare_active_to_' + r) in got) for r in team if r != server]
     name = 'mgg_graph' if method == 'mgg' else 'keyframe'
     robots = [r for r in env.get('SKID_MGG_ROBOTS', '').split(',') if r] if method == 'mgg' else run.robots
     return [('%s to %s: %s' % (run.name.get(a, a), run.name.get(b, b), name), (a, b, name) in got) for a, b in itertools.permutations(robots, 2)]
@@ -168,18 +192,19 @@ def outside_goals(E, run, r, polygon):
     """(goals outside the border, goals): each goal brought into the world with the robot's odometry frame"""
     P = np.asarray(polygon, float)
     d, n, G = np.roll(P, -1, 0) - P, 0, goals(run, r)
+    in_scene = method_of(run.env, run.robots)[0] == 'mtare' and run.has(TARE_LOG % r)      # its planners' shared frame is the scene's
     for _, wp, _ in G:
-        w = (run.W[r] @ np.r_[wp, 1.0])[:2]
+        w = np.asarray(wp[:2]) if in_scene else (run.W[r] @ np.r_[wp, 1.0])[:2]
         n += bool(((d[:, 0] * (w[1] - P[:, 1]) - d[:, 1] * (w[0] - P[:, 0])) / np.linalg.norm(d, axis=1)).min() <= 0)
     return n, len(G)
 
 
-def died(run):
-    """(programs of the environment, programs of a method) that died, by launch.log; as evaluation/common/health.py finds them"""
-    log = re.sub(r'\x1b\[[0-9;]*m', '', run.text('launch.log'))
-    names = sorted(set(re.findall(r'\[([\w/.\-]+)\] process has died', log)))
+def died(E, run):
+    """(programs of the environment, programs of a method) that died before the stop, and those that died while the run closed (named only);
+    as evaluation/common/health.py finds them"""
+    names, closing = E['health'].died(run)
     mine = [n for n in names if any(k in n for k in METHOD_PROGRAMS)]
-    return [n for n in names if n not in mine], mine
+    return [n for n in names if n not in mine], mine, closing
 
 
 def machine(run):
@@ -217,12 +242,12 @@ def collect(E, run, options):
     out = dict(run=run.path, scene=run.scene, method=method, planners=planner, frames=frames, simulated_s=run.end, start_s=run.start,
                length_s=run.end - run.start, as_long_as_needed=whole, names=run.name)
     # 1. valid?
-    environment, of_method = died(run)
+    environment, of_method, closing = died(E, run)
     check = run.text('check_start.txt') if run.has('check_start.txt') else None
     out['valid'] = dict(
         ended=run.exit.get('reason', 'not recorded'), speed=tried(8, E['judge'].speed, run, options)[0]['value'], speed_cap=run.exit.get('sim_rtf_cap', ''),
         start_check=None if check is None else dict(ok='START OK' in check, fails=len(re.findall(r'^FAIL', check, re.M))),
-        environment_programs_died=environment, machine=machine(run))
+        environment_programs_died=environment, died_while_closing=closing, machine=machine(run))
     # 2. results
     out['method_programs_died'] = of_method
     out['distance_m'] = {r: distance_travelled(run, r) for r in run.robots}
@@ -257,7 +282,7 @@ def collect(E, run, options):
 def say(E, run, A, out=print):
     name = run.name
     rows = lambda key: ['      %s%s' % ('' if x['answer'] in ('yes', '') else '[%s] ' % x['answer'], E['judge_run'].text(x)) for x in A['rows'][key]]
-    out('%s in %s, %s; planners: %s' % (', '.join(name[r] for r in run.robots), A['scene'], {'ours': 'our method', 'mgg': 'baseline MGGPlanner', 'heha': 'baseline HEHA'}[A['method']],
+    out('%s in %s, %s; planners: %s' % (', '.join(name[r] for r in run.robots), A['scene'], TITLE[A['method']],
                                         ', '.join('%s %s' % (name[r], A['planners'][r]) for r in run.robots)))
     out('')
     out('1. Is the run valid? (machine and environment only; a person decides)')
@@ -268,6 +293,8 @@ def say(E, run, A, out=print):
     out('   start check: %s' % ('no record' if v['start_check'] is None else 'ok' if v['start_check']['ok'] and not v['start_check']['fails'] else
                                 '%d FAIL lines%s' % (v['start_check']['fails'], '' if v['start_check']['ok'] else ', no START OK')))
     out('   programs of the environment that died: %s' % (', '.join(v['environment_programs_died']) or 'none'))
+    if v['died_while_closing']:
+        out('   died while the run closed (does not count): %s' % ', '.join(v['died_while_closing']))
     out('   machine: %s' % ('; '.join(v['machine']) or 'no record in the run folder'))
     out('')
     out('2. Results (the same for every method)')
@@ -312,7 +339,7 @@ def say(E, run, A, out=print):
         out('      no record')
     else:
         missing = [what for what, ok in A['exchanged'] if not ok]
-        out('      exchanged what the method needs: %s' % ('yes, %d ways' % len(A['exchanged']) if not missing else 'NOT ' + '; '.join(missing)))
+        out('      exchanged what the method needs: %s' % ('nothing of it goes over the link' if not A['exchanged'] else 'yes, %d ways' % len(A['exchanged']) if not missing else 'NOT ' + '; '.join(missing)))
         for log, names in A['link'].items():
             own = OWN_NAMES.get(A['method'], ())
             mine = [v for k, v in names.items() if any(k.startswith(o) for o in own)]

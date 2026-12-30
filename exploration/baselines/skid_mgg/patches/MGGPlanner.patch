@@ -315,7 +315,7 @@ index caccddd..9b12c46 100644
    bool sampleVertex(Vertex& vertex);
    bool sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
                      Vertex& vertex);
-+  // the source stack: ground after GBPlanner 3's fill_holes passes (ground_hole_fill.h); false if none.
++  // this repository: ground after GBPlanner 3's fill_holes passes (ground_hole_fill.h); false if none.
 +  bool filledGroundAt(const Eigen::Vector3d& sample, double& ground_z);
 +
    double projectSample(Eigen::Vector3d& sample,
@@ -333,7 +333,7 @@ index caccddd..9b12c46 100644
  
 -  void updateNeighbourGraph(const planner_msgs::Graph& graph_msg);
 +  void updateNeighbourGraph(const mgg_planner_msgs::Graph& graph_msg);
-+  // the source stack: state of a teammate's vertex in this robot's frame (teammate_frames: offsets = upstream table,
++  // this repository: state of a teammate's vertex in this robot's frame (teammate_frames: offsets = upstream table,
 +  // transforms = the teammate's SE(3) transform); false when no transform is known for that teammate.
 +  bool toLocal(const mgg_planner_msgs::Vertex& v, StateVec& state);
 +  void teammateTransformsCallback(const tf2_msgs::TFMessage& msg);
@@ -344,7 +344,7 @@ index caccddd..9b12c46 100644
    uint32_t robot_id_ = 0;
  
    std::vector<std::vector<double>> init_offsets_;
-+  // the source stack (teammate_frames = transforms): T_self_from_teammate per teammate id, and the teammate's vertex
++  // this repository (teammate_frames = transforms): T_self_from_teammate per teammate id, and the teammate's vertex
 +  // states as received (its own frame), by teammate id and its vertex id, to place them again.
 +  std::unordered_map<int, Eigen::Isometry3d, std::hash<int>, std::equal_to<int>,
 +                     Eigen::aligned_allocator<std::pair<const int, Eigen::Isometry3d>>>
@@ -353,7 +353,7 @@ index caccddd..9b12c46 100644
 +                                             Eigen::aligned_allocator<std::pair<const int, StateVec>>>>
 +      teammate_raw_states_;
 +  ros::Subscriber teammate_transforms_subscriber_;
-+  // the source stack (footprint_ground_radius > 0): the places this robot has stood on, with their ground height.
++  // this repository (footprint_ground_radius > 0): the places this robot has stood on, with their ground height.
 +  mgg_ground::FootprintGround footprint_ground_;
  
    ros::NodeHandle nh_;
@@ -556,7 +556,7 @@ index 028b663..5eb5ec8 100644
        p1.x = v_map[id]->state[0];
        p1.y = v_map[id]->state[1];
 diff --git a/mggplanner/src/rrg.cpp b/mggplanner/src/rrg.cpp
-index 773204d..974f52a 100644
+index 773204d..c8d1c3e 100644
 --- a/mggplanner/src/rrg.cpp
 +++ b/mggplanner/src/rrg.cpp
 @@ -1,4 +1,5 @@
@@ -601,7 +601,7 @@ index 773204d..974f52a 100644
    if(global_graph_->vertices_map_.size() < 2 ||  graph_msg.vertices.size() < 2){
      return;
    }
-+  // the source stack: without a transform the teammate is absent (its graph is dropped until one arrives).
++  // this repository: without a transform the teammate is absent (its graph is dropped until one arrives).
 +  if (planning_params_.teammate_frames == "transforms" &&
 +      !teammate_transforms_.count(graph_msg.vertices[0].robot_id)) {
 +    ROS_INFO_THROTTLE(30.0, "[%i] graph of robot %i dropped: no transform to it yet", robot_id_,
@@ -711,7 +711,7 @@ index 773204d..974f52a 100644
          sample(0) = start(0);
          sample(1) = start(1);
 -        return ray_len;
-+        // the source stack fix (mgg_planner_common/projection_ray.h): the distance from the sample, not from the side ray's
++        // this repository's fix (mgg_planner_common/projection_ray.h): the distance from the sample, not from the side ray's
 +        // raised start; upstream put every side-ray projection delta(2) = 0.5 m below the ground.
 +        return mgg_ground::groundDistanceFromSample(start(2), end_voxel(2), delta(2));
        } else if (vs == MapManager::VoxelStatus::kUnknown) {
@@ -721,15 +721,15 @@ index 773204d..974f52a 100644
    }
  
    if (unknown_count >= extra_samples.size()) {
-+    // the source stack: ground never measured near a place the robot has stood on (footprint_ground_radius).
++    // this repository: ground never measured near a place the robot has stood on (footprint_ground_radius).
 +    double ground_z;
 +    if (footprint_ground_.groundAt(sample(0), sample(1), ground_z) && sample(2) >= ground_z) {
 +      voxel_status = MapManager::VoxelStatus::kOccupied;
 +      return sample(2) - ground_z;
 +    }
-+    // the source stack: then GBPlanner 3's fill_holes over the measured and footprint ground (ground_hole_fill.h): closes the
++    // this repository: then GBPlanner 3's fill_holes over the measured and footprint ground (ground_hole_fill.h): closes the
 +    // ring between the footprint and the first ground the LiDAR measures.
-+    if (footprint_ground_.enabled() && filledGroundAt(sample, ground_z) && sample(2) >= ground_z) {
++    if (footprint_ground_.filling() && filledGroundAt(sample, ground_z) && sample(2) >= ground_z) {
 +      voxel_status = MapManager::VoxelStatus::kOccupied;
 +      return sample(2) - ground_z;
 +    }
@@ -740,7 +740,7 @@ index 773204d..974f52a 100644
    return -1.0;
  }
  
-+// the source stack: the ground of the 0.4 m cell under (x, y) as GBPlanner 3's elevation map has it before fill_holes: the
++// this repository: the ground of the 0.4 m cell under (x, y) as GBPlanner 3's elevation map has it before fill_holes: the
 +// measured ground (the first occupied voxel straight down from the sample height, within projectSample's 5 m), else
 +// the footprint ground; then the fill passes (ground_hole_fill.h).
 +bool Rrg::filledGroundAt(const Eigen::Vector3d& sample, double& ground_z) {
@@ -792,7 +792,7 @@ index 773204d..974f52a 100644
    world_frame_ = planning_params_.global_frame_id;
    robot_id_ = planning_params_.robot_id;
    ROS_WARN("LOADING ROBOT ID %u",robot_id_);
-+  // the source stack: seeds of the samplers and of rand() (PlanningParams/seed; -1 = std::random_device, upstream).
++  // this repository: seeds of the samplers and of rand() (PlanningParams/seed; -1 = std::random_device, upstream).
 +  setPlannerRandomSeed(planning_params_.seed, robot_id_);
 +  if (planning_params_.seed >= 0) srand(nextPlannerRandomSeed());
 +  ROS_WARN("random seed %lld (stream %u), teammate frames: %s", planning_params_.seed, robot_id_,
@@ -852,19 +852,26 @@ index 773204d..974f52a 100644
  
    // Extract path.
    double traverse_length = 0;
-@@ -5168,6 +5261,11 @@ void Rrg::setState(StateVec& state) {
+@@ -5168,6 +5261,18 @@ void Rrg::setState(StateVec& state) {
    }
    current_state_ = state;
    odometry_ready = true;
 +  if (planning_params_.footprint_ground_radius > 0.0) {
-+    if (!footprint_ground_.enabled())
++    if (!footprint_ground_.enabled()) {
 +      footprint_ground_.configure(planning_params_.footprint_ground_radius);
-+    footprint_ground_.add(state[0], state[1], state[2] - planning_params_.robot_height);
++      footprint_ground_.onlyAtStart(planning_params_.footprint_ground_start_m, planning_params_.footprint_body_length,
++                                    planning_params_.footprint_body_width);
++    }
++    const bool filling = footprint_ground_.filling();
++    footprint_ground_.add(state[0], state[1], state[2] - planning_params_.robot_height, state[3]);
++    if (filling && !footprint_ground_.filling())
++      ROS_INFO("footprint ground: %.1f m driven, only ground the body has stood on is filled from now on",
++               footprint_ground_.driven());
 +  }
    // Clear free space based on current voxel size.
    if (planner_trigger_count_ < planning_params_.augment_free_voxels_time) {
      map_manager_->augmentFreeBox(
-@@ -5965,7 +6063,8 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+@@ -5965,7 +6070,8 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
  }
  
  void Rrg::addGeofenceAreas(const geometry_msgs::PolygonStamped& polygon_msgs) {
@@ -887,16 +894,20 @@ index bc331b0..358ae8e 100644
  
 diff --git a/planner_common/include/mgg_planner_common/footprint_ground.h b/planner_common/include/mgg_planner_common/footprint_ground.h
 new file mode 100644
-index 0000000..9917cab
+index 0000000..314bf79
 --- /dev/null
 +++ b/planner_common/include/mgg_planner_common/footprint_ground.h
-@@ -0,0 +1,86 @@
-+// the source stack: the ground under the robot for a ground robot's sample projection (PlanningParams/
+@@ -0,0 +1,140 @@
++// this repository: the ground under the robot for a ground robot's sample projection (PlanningParams/
 +// footprint_ground_radius > 0). The LiDAR never sees the ground near the robot (Scout OS1 +-22.5 deg at 0.75 m:
 +// nearer than 1.8 m), so every projection ray from there ends in unknown space and no edge can leave the root
 +// vertex. The robot stands there: where all rays are unknown, a point within the radius of a place the robot has
 +// been gets the ground height of that place (odometry height - robot_height). The same rule as the elevation map
-+// the source stack gives GBPlanner 3 (skid_exploration/scripts/gbplanner_elevation_map.py, footprint_radius_m).
++// this repository gives GBPlanner 3 (skid_exploration/scripts/gbplanner_elevation_map.py, footprint_radius_m).
++// With onlyAtStart (PlanningParams/footprint_ground_start_m > 0) the radius holds only until the robot has driven that
++// far; afterwards only ground its body has stood on. The way adds up in steps of 0.1 m; a jump of over 1 m is no way
++// and forgets the places; a cell of 0.05 m counts as stood on by its middle.
++// Off (0): the radius holds all run long.
 +#ifndef MGG_FOOTPRINT_GROUND_H_
 +#define MGG_FOOTPRINT_GROUND_H_
 +
@@ -923,11 +934,22 @@ index 0000000..9917cab
 +    has_last_ = false;
 +  }
 +
-+  bool enabled() const { return radius_ > 0.0; }
++  // start_m: way after which the radius ends (<= 0: never); length, width: the body around the odometry's origin.
++  void onlyAtStart(double start_m, double length, double width) {
++    start_m_ = start_m;
++    half_length_ = 0.5 * length;
++    half_width_ = 0.5 * width;
++  }
 +
-+  // A place the robot stands on: (x, y) and the ground height there.
-+  void add(double x, double y, double ground_z) {
++  bool enabled() const { return radius_ > 0.0; }
++  // The radius holds, and with it the fill passes of ground_hole_fill.h.
++  bool filling() const { return enabled() && (start_m_ <= 0.0 || driven_ < start_m_); }
++  double driven() const { return driven_; }   // counted only with onlyAtStart
++
++  // A place the robot stands on: (x, y), the ground height there and the heading (used only with onlyAtStart).
++  void add(double x, double y, double ground_z, double yaw = 0.0) {
 +    if (!enabled()) return;
++    if (start_m_ > 0.0) stand(x, y, ground_z, yaw);
 +    if (has_last_ && std::hypot(x - last_.x(), y - last_.y()) < spacing_ && std::abs(ground_z - last_.z()) < spacing_)
 +      return;
 +    last_ = Eigen::Vector3d(x, y, ground_z);
@@ -938,6 +960,14 @@ index 0000000..9917cab
 +  // Ground height of the nearest stored place within the radius of (x, y); false if there is none.
 +  bool groundAt(double x, double y, double& ground_z) const {
 +    if (!enabled()) return false;
++    if (start_m_ > 0.0) {
++      auto it = stood_.find(key(stoodIndex(x), stoodIndex(y)));
++      if (it != stood_.end()) {
++        ground_z = it->second;
++        return true;
++      }
++      if (!filling()) return false;
++    }
 +    const int64_t ix = index(x), iy = index(y);
 +    double best = radius_;
 +    bool found = false;
@@ -965,6 +995,33 @@ index 0000000..9917cab
 +  }
 +
 + private:
++  static constexpr double kStep = 0.1, kJump = 1.0, kStoodCell = 0.05;
++
++  void stand(double x, double y, double ground_z, double yaw) {
++    if (!has_at_ || std::hypot(x - at_.x(), y - at_.y()) > kJump) {
++      stood_.clear();   // after a jump these places lie elsewhere in the map
++      cells_.clear();
++      has_last_ = false;
++      step_from_ = Eigen::Vector2d(x, y);
++      has_at_ = true;
++    }
++    at_ = Eigen::Vector2d(x, y);
++    const double step = (at_ - step_from_).norm();
++    if (step >= kStep) {
++      driven_ += step;
++      step_from_ = at_;
++    }
++    const double reach = std::hypot(half_length_, half_width_), c = std::cos(yaw), s = std::sin(yaw);
++    for (int64_t i = stoodIndex(x - reach); i <= stoodIndex(x + reach); ++i) {
++      for (int64_t j = stoodIndex(y - reach); j <= stoodIndex(y + reach); ++j) {
++        const double dx = (i + 0.5) * kStoodCell - x, dy = (j + 0.5) * kStoodCell - y;
++        if (std::abs(c * dx + s * dy) <= half_length_ && std::abs(c * dy - s * dx) <= half_width_)
++          stood_[key(i, j)] = ground_z;
++      }
++    }
++  }
++
++  static int64_t stoodIndex(double v) { return static_cast<int64_t>(std::floor(v / kStoodCell)); }
 +  int64_t index(double v) const { return static_cast<int64_t>(std::floor(v / cell_)); }
 +  static int64_t key(int64_t ix, int64_t iy) { return (ix << 32) ^ (iy & 0xffffffffLL); }
 +
@@ -972,6 +1029,10 @@ index 0000000..9917cab
 +  bool has_last_ = false;
 +  Eigen::Vector3d last_ = Eigen::Vector3d::Zero();
 +  std::unordered_map<int64_t, std::vector<Eigen::Vector3d>> cells_;
++  double start_m_ = 0.0, half_length_ = 0.0, half_width_ = 0.0, driven_ = 0.0;   // onlyAtStart
++  bool has_at_ = false;
++  Eigen::Vector2d at_ = Eigen::Vector2d::Zero(), step_from_ = Eigen::Vector2d::Zero();
++  std::unordered_map<int64_t, double> stood_;   // cells (kStoodCell) the body has covered, with the ground height
 +};
 +
 +}  // namespace mgg_ground
@@ -1067,7 +1128,7 @@ index 340166b..2cdb2b3 100644
    void addEdge(Vertex* v, Vertex* u, double weight);
    void addNeighbourEdge(Vertex* v, Vertex* u, double weight);
    void removeEdge(Vertex* v, Vertex* u);
-+  // the source stack: the kd-tree is insert-only; after vertices were moved it is built again from all vertices.
++  // this repository: the kd-tree is insert-only; after vertices were moved it is built again from all vertices.
 +  void rebuildKdTree();
  
    int getNumVertices() { return graph_->getNumVertices(); }
@@ -1092,11 +1153,11 @@ index 340166b..2cdb2b3 100644
    void loadGraph(const std::string& path);
 diff --git a/planner_common/include/mgg_planner_common/ground_hole_fill.h b/planner_common/include/mgg_planner_common/ground_hole_fill.h
 new file mode 100644
-index 0000000..711dcdd
+index 0000000..83df8f6
 --- /dev/null
 +++ b/planner_common/include/mgg_planner_common/ground_hole_fill.h
 @@ -0,0 +1,97 @@
-+// the source stack: the second step of the ground the source stack gives GBPlanner 3, for MGG's sample projection
++// this repository: the second step of the ground this repository gives GBPlanner 3, for MGG's sample projection
 +// (PlanningParams/footprint_ground_radius > 0). GBPlanner 3's elevation map
 +// (skid_exploration/scripts/gbplanner_elevation_map.py) takes, per 0.4 m cell, the measured ground, else the
 +// footprint ground (footprint_ground.h here), and then runs fill_holes(elevation, iterations=3): in each pass every
@@ -1232,33 +1293,36 @@ similarity index 100%
 rename from planner_common/include/planner_common/neighbour_graph_manager.h
 rename to planner_common/include/mgg_planner_common/neighbour_graph_manager.h
 diff --git a/planner_common/include/planner_common/params.h b/planner_common/include/mgg_planner_common/params.h
-similarity index 92%
+similarity index 90%
 rename from planner_common/include/planner_common/params.h
 rename to planner_common/include/mgg_planner_common/params.h
-index 39c0918..480fe60 100644
+index 39c0918..fbf382a 100644
 --- a/planner_common/include/planner_common/params.h
 +++ b/planner_common/include/mgg_planner_common/params.h
-@@ -262,6 +262,19 @@ struct PlanningParams {
+@@ -262,6 +262,22 @@ struct PlanningParams {
    // robot id of the robot running the planner. 
    uint32_t robot_id;
    uint32_t sim;
-+  // the source stack: seed of the samplers and of rand() (-1: std::random_device, upstream).
++  // this repository: seed of the samplers and of rand() (-1: std::random_device, upstream).
 +  long long seed;
-+  // the source stack: where a teammate's graph is placed. offsets (upstream): the init_offsets_ table (sim: zeros).
++  // this repository: where a teammate's graph is placed. offsets (upstream): the init_offsets_ table (sim: zeros).
 +  // transforms: the teammate's SE(3) transform on the topic teammate_transforms (tf2_msgs/TFMessage, child
 +  // frame robot<id>/map); a graph from a teammate without one is dropped.
 +  std::string teammate_frames;
 +  // transforms: a teammate's vertices are placed again when its transform moves by more than these.
 +  double teammate_replace_m;
 +  double teammate_replace_deg;
-+  // the source stack: ground robot; where every projection ray of a point ends in unknown space, a point within this radius
++  // this repository: ground robot; where every projection ray of a point ends in unknown space, a point within this radius
 +  // of a place the robot has stood on gets that place's ground height (odometry height - robot_height); the LiDAR
 +  // never sees the ground under the robot (mgg_planner_common/footprint_ground.h). 0 = upstream (off).
 +  double footprint_ground_radius;
++  // this repository: way (m) after which only ground the body (length x width) has stood on is filled, no radius and no
++  // fill passes any more. 0 = the radius all run long.
++  double footprint_ground_start_m, footprint_body_length, footprint_body_width;
    // Common
    std::string global_frame_id;
    bool freespace_cloud_enable;
-@@ -287,6 +300,9 @@ struct PlanningParams {
+@@ -287,6 +303,9 @@ struct PlanningParams {
    bool build_grid_local_graph;
    bool use_current_state;
    bool geofence_checking_enable;
@@ -1274,7 +1338,7 @@ index 0000000..1961d40
 --- /dev/null
 +++ b/planner_common/include/mgg_planner_common/projection_ray.h
 @@ -0,0 +1,19 @@
-+// the source stack fix to MGGPlanner's Rrg::projectSample: the ground distance a projection ray returns. The callers move the
++// this repository's fix to MGGPlanner's Rrg::projectSample: the ground distance a projection ray returns. The callers move the
 +// sample to sample.z - (distance - max_ground_height), so the distance must be measured from the SAMPLE's height.
 +// The four side rays start delta_z (0.5 m) above the sample; upstream returned |start.z - hit.z| from that raised
 +// start, which put every side-ray projection delta_z below the ground.
@@ -1307,7 +1371,7 @@ index 5e0d029..2b5bbb9 100644
 -#include "planner_common/params.h"
 +#include "mgg_planner_common/params.h"
 +
-+// Seeds of every sampler of the process (the source stack: PlanningParams/seed). seed < 0: each sampler is seeded from
++// Seeds of every sampler of the process (this repository: PlanningParams/seed). seed < 0: each sampler is seeded from
 +// std::random_device whenever it is reset (upstream). seed >= 0: the seeds come from one generator seeded with
 +// (seed, stream), so a run with the same seed and stream (the robot id) draws the same seeds in the same order.
 +void setPlannerRandomSeed(long long seed, int stream);
@@ -1321,7 +1385,7 @@ index 0000000..9a8d957
 --- /dev/null
 +++ b/planner_common/include/mgg_planner_common/ray_start_grid.h
 @@ -0,0 +1,16 @@
-+// the source stack (MGGPlanner.patch): the size of getScanStatus's ray start grid (voxblox_alt_impl.cpp, RAY_CAST_METHOD 1).
++// this repository (MGGPlanner.patch): the size of getScanStatus's ray start grid (voxblox_alt_impl.cpp, RAY_CAST_METHOD 1).
 +// The grid is indexed starting_points(x, y) with x in [0, width) and y in [0, height) of the sensor's ray grid, and
 +// the loop also writes (x + 1, y), (x, y - 1) and (x + 1, y - 1) with x + 1 up to width. Upstream allocated it as
 +// (height, width): for a ray grid that is not wide and flat (Livox Avia 70.4 x 77.2 deg at 5 deg: 15 x 16 rays) the
@@ -1343,7 +1407,7 @@ index 0000000..7f97299
 --- /dev/null
 +++ b/planner_common/include/mgg_planner_common/teammate_frames.h
 @@ -0,0 +1,49 @@
-+// the source stack: placing a teammate's graph vertices in this robot's frame with a full SE(3) transform
++// this repository: placing a teammate's graph vertices in this robot's frame with a full SE(3) transform
 +// (PlanningParams/teammate_frames = transforms), instead of upstream's fixed x/y offsets per robot id.
 +#ifndef MGG_TEAMMATE_FRAMES_H_
 +#define MGG_TEAMMATE_FRAMES_H_
@@ -1554,7 +1618,7 @@ index 8cb8c67..c065632 100644
    ros::serialization::deserialize(stream_in, graph_msg);
  
 diff --git a/planner_common/src/params.cpp b/planner_common/src/params.cpp
-index 97863b9..f32dfe5 100644
+index 97863b9..257d661 100644
 --- a/planner_common/src/params.cpp
 +++ b/planner_common/src/params.cpp
 @@ -1,4 +1,4 @@
@@ -1563,7 +1627,7 @@ index 97863b9..f32dfe5 100644
  
  bool SensorParamsBase::loadParams(std::string ns) {
    ROSPARAM_INFO("Loading: " + ns);
-@@ -776,6 +776,22 @@ bool PlanningParams::loadParams(std::string ns) {
+@@ -776,6 +776,26 @@ bool PlanningParams::loadParams(std::string ns) {
    ros::param::get(param_name, param_sim);
    sim = param_sim;
  
@@ -1582,11 +1646,15 @@ index 97863b9..f32dfe5 100644
 +  ros::param::get(ns + "/teammate_replace_deg", teammate_replace_deg);
 +  footprint_ground_radius = 0.0;
 +  ros::param::get(ns + "/footprint_ground_radius", footprint_ground_radius);
++  footprint_ground_start_m = footprint_body_length = footprint_body_width = 0.0;
++  ros::param::get(ns + "/footprint_ground_start_m", footprint_ground_start_m);
++  ros::param::get(ns + "/footprint_body_length", footprint_body_length);
++  ros::param::get(ns + "/footprint_body_width", footprint_body_width);
 +
    std::string parse_str;
    param_name = ns + "/type";
    ros::param::get(param_name, parse_str);
-@@ -1014,6 +1030,8 @@ bool PlanningParams::loadParams(std::string ns) {
+@@ -1014,6 +1034,8 @@ bool PlanningParams::loadParams(std::string ns) {
      geofence_checking_enable = false;
      ROSPARAM_WARN(param_name, "False");
    }
@@ -1678,7 +1746,7 @@ index 78d8a55..b2d7d21 100644
 -                       // the raycasting should begin
 -  starting_points.setZero();
 +  // This will store the distance along the ray from where the raycasting should begin.
-+  // the source stack: indexed (x, y) below, so (width + 1) x height (mgg_planner_common/ray_start_grid.h); was (height, width).
++  // this repository: indexed (x, y) below, so (width + 1) x height (mgg_planner_common/ray_start_grid.h); was (height, width).
 +  Eigen::MatrixXd starting_points = mgg_raycast::rayStartGrid(width, height);
  
    const float voxel_size = sdf_layer_->voxel_size();
@@ -1692,7 +1760,7 @@ index 78d8a55..b2d7d21 100644
 -                       // the raycasting should begin
 -  starting_points.setZero();
 +  // This will store the distance along the ray from where the raycasting should begin.
-+  // the source stack: indexed (x, y) below, so (width + 1) x height (mgg_planner_common/ray_start_grid.h); was (height, width).
++  // this repository: indexed (x, y) below, so (width + 1) x height (mgg_planner_common/ray_start_grid.h); was (height, width).
 +  Eigen::MatrixXd starting_points = mgg_raycast::rayStartGrid(width, height);
  
    const float voxel_size = sdf_layer_->voxel_size();

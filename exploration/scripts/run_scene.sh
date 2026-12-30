@@ -133,6 +133,9 @@
 #                            mgg_graph, in link_log.csv; ideal: every graph arrives, upstream's assumption;
 #                            rssi: a gate on the level of the direct link at SKID_MGG_LINK_MIN_DBM, default -70)
 # SKID_MGG_SEED=run|random|<n>  MGGPlanner's samplers (default run: SKID_GAZEBO_SEED; random: std::random_device)
+# SKID_MGG_FILL_START_ONLY=scout|off|<robots, by comma>  (default scout) ground that the LiDAR never saw counts as ground
+#                            for a Scout, or a robot named here, only while it drives its first 2 m, afterwards only where its
+#                            body has stood; off: round every place the robot has been, all run long
 # SKID_MGG_PLANNER_STATUS=on|off  (default off) the bridge hears the control interface's
 #                            planning result (mggplanner_status) and asks again after a failed call at once
 # SKID_R<n>_PLANNER=tare      baselines M-TARE and MUI-TARE (SKID_BASELINE_TEAM says which), ground robots only (scout,
@@ -698,6 +701,12 @@ if [ -n "$mgg_robots" ]; then
   case "${SKID_MGG_SEED:=run}" in run|random) export SKID_MGG_SEED ;; *) [[ "$SKID_MGG_SEED" =~ ^[0-9]{1,9}$ ]] && export SKID_MGG_SEED || { echo 'SKID_MGG_SEED must be run, random or a non-negative integer.' >&2; exit 2; } ;; esac
   case "${SKID_MGG_PLANNER_STATUS:=off}" in on|off) export SKID_MGG_PLANNER_STATUS ;; *) echo 'SKID_MGG_PLANNER_STATUS must be on or off.' >&2; exit 2 ;; esac
   export SKID_MGG_LINK_MIN_DBM=${SKID_MGG_LINK_MIN_DBM:--70.0}
+  export SKID_MGG_FILL_START_ONLY=${SKID_MGG_FILL_START_ONLY:-scout}
+  case "$SKID_MGG_FILL_START_ONLY" in scout|off) ;; *)
+    for r in ${SKID_MGG_FILL_START_ONLY//,/ } "${SKID_MGG_FILL_START_ONLY//[a-z0-9,]/}"; do [ -n "$r" ] || continue
+      case ",$mgg_robots," in *",$r,"*) ;; *) echo "SKID_MGG_FILL_START_ONLY must be scout, off or robots that MGG plans ($mgg_robots), by comma: '$SKID_MGG_FILL_START_ONLY'." >&2; exit 2 ;; esac
+    done ;;
+  esac
   if [ "$SKID_MGG_LINK" = relay ]; then
     SKID_RELAY_EXTRA_BROADCAST=mgg_graph
   fi

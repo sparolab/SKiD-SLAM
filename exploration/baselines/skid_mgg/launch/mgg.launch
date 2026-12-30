@@ -48,6 +48,10 @@
   <!-- SKID_MGG_SEED=run|random|<n> (default run: SKID_GAZEBO_SEED; random: std::random_device) -->
   <arg name="seed_setting" default="$(optenv SKID_MGG_SEED run)"/>
   <arg name="seed" value="$(eval int(arg('gazebo_seed')) if str(arg('seed_setting')) == 'run' else -1 if str(arg('seed_setting')) == 'random' else int(arg('seed_setting')))"/>
+  <!-- SKID_MGG_FILL_START_ONLY=scout|off|<robots, by comma> (default scout; off: never-seen ground
+       round every place the robot has been is filled all run long; a Scout, or a robot named here: only in the first 2 m it
+       drives, afterwards only ground its body has stood on) -->
+  <arg name="fill_start_only" value="$(eval (arg('platform') == 'scout' and optenv('SKID_MGG_FILL_START_ONLY', 'scout') == 'scout') or arg('robot') in optenv('SKID_MGG_FILL_START_ONLY', 'scout').split(','))"/>
   <!-- Global box around the start in <robot>/map, as for GBPlanner 3 (include/gbplanner.launch) -->
   <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', 1000.0)))"/>
   <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', 30.0)))"/>
@@ -74,6 +78,7 @@
     <param name="PlanningParams/robot_id" value="$(arg robot_id)"/>
     <param name="PlanningParams/sim" value="1"/>
     <param name="PlanningParams/seed" value="$(arg seed)"/>
+    <param if="$(arg fill_start_only)" name="PlanningParams/footprint_ground_start_m" type="double" value="2.0"/>
     <param name="PlanningParams/teammate_frames" value="$(eval 'offsets' if arg('frames') == 'offsets' else 'transforms')"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), -$(arg bound_z)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg bound_z)]</rosparam>

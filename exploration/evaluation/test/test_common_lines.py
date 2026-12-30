@@ -1,5 +1,6 @@
 """The programs of common/ on made-up records: one run that passes, one that fails its line, one with the record missing."""
 import math
+import os
 
 import pytest
 from made_run import Made, answers, line
@@ -138,6 +139,50 @@ def test_health(made):
     made.gt[900]['gt']['robot1'][3] = -46.
     rows = health.dead(made.run(), OPT) + health.falls(made.run(), OPT)
     assert answers(rows, 7) == ['no', 'no', 'yes', 'yes'] and 'skid_merge' in rows[0]['note']
+
+
+def test_a_required_program_that_died_is_a_no(made):
+    # as roslaunch writes it: the name on one line, 'process has died' without a name on the next
+    made.add('launch.log', '\x1b[31m' + '=' * 80 + 'REQUIRED process [robot2/lio_core/bievr_odom_relay-42] has died!\n'
+                           'process has died [pid 1089, exit code 1, cmd /a/program __name:=bievr_odom_relay]\nInitiating shutdown!\n')
+    rows = health.dead(made.run(), OPT)
+    assert answers(rows, 7) == ['no'] and rows[0]['note'] == 'robot2/lio_core/bievr_odom_relay-42'
+
+
+LOG = 'ros_logs/7ec917f0/roslaunch-host-638.log'
+REQUIRED = '[roslaunch][ERROR] 2026-12-30 22:49:54,294: ' + '=' * 80 + 'REQUIRED process [robot2/planner-54] has died!\nprocess has died [pid 1089, exit code 1]\n'
+ORDINARY = '[roslaunch][ERROR] 2026-12-30 22:49:54,294: [robot2/planner-54] process has died [pid 1089, exit code 1]\n'
+END = ('[roslaunch.pmon][INFO] 2026-12-30 22:49:54,390: ProcessMonitor.shutdown <ProcessMonitor(ProcessMonitor-1, started daemon 1)>\n'
+       '[roslaunch][INFO] 2026-12-30 22:49:54,398: [robot3/scene_fence-107] killing on exit\n')
+
+
+@pytest.mark.parametrize('death', [REQUIRED, ORDINARY])
+def test_a_death_before_the_stop_is_a_no_and_one_while_closing_is_only_named(made, death):
+    os.makedirs(os.path.dirname(made.run().path_to(LOG)))
+    # launch.log has the report behind the end in both cases: roslaunch writes it there through a buffer
+    made.add('launch.log', '[robot3/scene_fence-107] killing on exit\n' + death)
+    made.write(LOG, death + END)
+    rows = health.dead(made.run(), OPT)
+    assert answers(rows, 7) == ['no'] and rows[0]['note'] == 'robot2/planner-54'
+    made.write(LOG, END + death)
+    rows = health.dead(made.run(), OPT)
+    assert answers(rows, 7) == ['yes'] and rows[0]['note'] == 'died while closing: robot2/planner-54'
+
+
+@pytest.mark.parametrize('death', ["[ERROR] [planner-46]: process has died [pid 93, exit code -6, cmd '/a/planner']\n", '[INFO] [launch.user]: REQUIRED process [planner-46] has died!\n'])
+def test_ros2_the_order_of_launch_log_decides(made, death):
+    whole = made.run().text('launch.log')
+    stop = '[planner-46] [INFO] [1797374148.897494372] [rclcpp]: signal_handler(SIGINT/SIGTERM)\n'
+    made.write('launch.log', whole + death + stop)
+    assert answers(health.dead(made.run(), OPT), 7) == ['no']
+    made.write('launch.log', whole + stop + death)
+    rows = health.dead(made.run(), OPT)
+    assert answers(rows, 7) == ['yes'] and rows[0]['note'] == 'died while closing: planner-46'
+
+
+def test_ros1_without_roslaunch_s_own_log_a_death_counts_as_before_the_stop(made):
+    made.add('launch.log', '[robot3/scene_fence-107] killing on exit\n' + ORDINARY)
+    assert answers(health.dead(made.run(), OPT), 7) == ['no']
 
 
 def test_a_cut_log_is_no_yes_but_a_death_in_it_is_a_no(made):

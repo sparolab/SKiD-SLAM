@@ -20,3 +20,6 @@ PlanningParams:
   robot_height: 0.75   # SMB 0.6: the odometry frame (LiDAR) above the ground
   # MGGPlanner.patch (upstream 0 = off): footprint_radius_m of GBPlanner 3's elevation map here
   footprint_ground_radius: 1.5
+  # with SKID_MGG_FILL_START_ONLY (default for a Scout): the body that has stood on the ground (vehicleLength, vehicleWidth of config/navigation)
+  footprint_body_length: 0.925
+  footprint_body_width: 0.700

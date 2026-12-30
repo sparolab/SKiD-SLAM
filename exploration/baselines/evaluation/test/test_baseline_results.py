@@ -172,6 +172,16 @@ def test_a_dead_planner_is_a_result_and_a_dead_driver_is_not(tmp_path):
     assert A['valid']['environment_programs_died'] == ['robot2/pointcloud_to_laserscan-3']
 
 
+def test_a_required_planner_that_died_is_a_result(tmp_path):
+    # the lines of an M-TARE run whose planner ended by itself
+    made = with_goals(Made(tmp_path))
+    made.add('launch.log', '\x1b[31m' + '=' * 80 + 'REQUIRED process [robot2/mtare/sensor_coverage_planner/tare_planner_node-54] has died!\n'
+                           'process has died [pid 1089, exit code 1, cmd /a/tare_planner_node]\nInitiating shutdown!\n')
+    _, A = collect(made)
+    assert A['method_programs_died'] == ['robot2/mtare/sensor_coverage_planner/tare_planner_node-54']
+    assert A['valid']['environment_programs_died'] == []
+
+
 def test_a_short_run_is_said_to_be_short(tmp_path):
     run, A = collect(with_goals(Made(tmp_path, end=400.)))
     assert not A['as_long_as_needed']
@@ -204,3 +214,63 @@ def test_the_command_line(tmp_path, capsys):
     assert 'not a baseline' in capsys.readouterr().out
     os.remove(os.path.join(str(tmp_path), 'exit_reason.txt'))
     assert B.main([str(tmp_path), '--evaluation', EVALUATION]) == 2
+
+
+def tare_run(tmp_path, team, extra='', goal_xy=(5., 0.), first=20):
+    """robot1 and robot2 with TARE's planner name and the family's own record of waypoints, one a second"""
+    made = Made(tmp_path)
+    made.add('scene_profile_env.txt', 'SKID_PLANNER=tare\nSKID_R1_PLANNER=tare\nSKID_R2_PLANNER=tare\nSKID_R3_PLANNER=gbplanner\n'
+             'SKID_BASELINE_TEAM=%s\n%s' % (team, extra))
+    for r in ('robot1', 'robot2'):
+        made.planner[r] = None
+        made.write('%s_lookahead.jsonl' % r, ''.join(json.dumps(dict(t=float(t), robot=[0., 0.], lookahead=[3., 0.], waypoint=list(goal_xy),
+                                                                     planner='x')) + '\n' for t in range(first, 1011)))
+    return made
+
+
+RELAY = 'SKID_BASELINE_TEAM_LINK=relay\nSKID_BASELINE_TEAM_ROBOTS=robot1,robot2\n'
+
+
+def test_the_tare_family_by_its_team_setting(tmp_path):
+    for i, (team, words) in enumerate((('off', 'baseline TARE (each robot alone)'), ('mtare', 'baseline M-TARE'), ('muitare', 'baseline MUI-TARE'))):
+        run, A = collect(tare_run(tmp_path / str(i), team))
+        said = []
+        B.say(E, run, A, said.append)
+        assert A['method'] == ('tare' if team == 'off' else team) and words in said[0]
+        assert not any('never had a goal' in x for x in said if 'Scout' in x or 'ANYmal' in x)
+
+
+def test_tare_family_standing_uses_its_own_goals(tmp_path):
+    made = tare_run(tmp_path, 'mtare', first=30)
+    made.stop('robot1', 300, 400)
+    _, A = collect(made)
+    s = A['standing']['robot1']
+    assert s['first_goal_s'] == 30. and not s['without_goal'] and 85 <= len(s['with_goal']) <= 101
+
+
+def test_tare_family_exchange(tmp_path):
+    head = 't,src,dst,name,bytes,delivered\n'
+    made = tare_run(tmp_path / 'm', 'mtare', RELAY)
+    made.write('link_log.csv', head + ''.join('10,%s,%s,%s,40,%d\n' % (a, b, n, ok) for a, b, n, ok in (
+        ('robot1', 'robot2', 'mtare_position', 1), ('robot2', 'robot1', 'mtare_position', 1),
+        ('robot1', 'robot2', 'mtare_exploration_info', 1), ('robot2', 'robot1', 'mtare_exploration_info', 0))))
+    assert [ok for _, ok in collect(made)[1]['exchanged']] == [True, True, False, True]
+    made = tare_run(tmp_path / 'u', 'muitare', RELAY + 'SKID_BASELINE_TEAM_SERVER=robot1\n')
+    made.write('link_log.csv', head + '10,robot2,robot1,muitare_state_to_robot1,40,1\n11,robot1,robot2,muitare_active_to_robot2,40,1\n')
+    assert [ok for _, ok in collect(made)[1]['exchanged']] == [True]
+    made = tare_run(tmp_path / 'i', 'mtare', 'SKID_BASELINE_TEAM_LINK=ideal\nSKID_BASELINE_TEAM_ROBOTS=robot1,robot2\n')
+    made.write('link_log.csv', head + '10,robot1,robot2,keyframe,40,1\n')
+    run, A = collect(made)
+    said = []
+    B.say(E, run, A, said.append)
+    assert A['exchanged'] == [] and any('nothing of it goes over the link' in x for x in said)
+
+
+def test_mtare_goals_are_in_the_scene_frame(tmp_path):
+    """the same point of the scene, outside a border around robot1's start only when it is read in the right frame"""
+    made = tare_run(tmp_path / 'm', 'mtare', goal_xy=(1., 1.))
+    x, y = (made.run().W['robot2'] @ [0., 0., 0., 1.])[:2]
+    assert max(abs(x - 1.), abs(y - 1.)) > 3., 'the made robot2 starts too near to (1, 1) for this test'
+    box = [[-1., -1.], [2., -1.], [2., 2.], [-1., 2.]]
+    assert collect(made, box, tmp_path)[1]['goals_outside']['robot2'][0] == 0
+    assert collect(tare_run(tmp_path / 'u', 'muitare', goal_xy=(1., 1.)), box, tmp_path)[1]['goals_outside']['robot2'][0] == 991

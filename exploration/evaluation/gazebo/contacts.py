@@ -4,6 +4,9 @@ The truth is logged at 2 Hz and interpolated to 20 Hz; the mesh within 2.2 m of 
 height band are compared with the body's outline.
   contact  a mesh point more than 2 cm inside the outline: the sampling, the interpolation and the box itself are not better than that
   near     from 2 cm inside to 3 cm outside: not decidable, named
+ANYmal D: its body decides. A point more than 2 cm inside the box that its legs fill
+while it walks, but not inside its body, is named as not decidable, and the answer is then "by hand" instead of yes: that box is the farthest reach
+of all legs together, and at any moment most of it is empty. The box used before is printed beside it and decides nothing.
 Not measured: what feet, wheels or the LiDAR mast touch, and models that stand beside the mesh in the world file. Ground steeper than the band shows as
 a contact below a tilted body, so the place is given: look at it before a verdict."""
 import math
@@ -16,9 +19,16 @@ import mesh
 from records import Missing, each_robot, row, whole, why_not
 
 STEP_S, STEP_M, AROUND_M, INSIDE_M, OUTSIDE_M = .05, .03, 2.2, .02, .03
-# half length, half width (cylinder: radius twice), height band about the model origin. The Scout's origin is 0.23 m above its wheels' ground;
-# the ANYmal: the trunk; the drone: its rotor guard
-BODY = {'scout': ('box', .4625, .35, .02, .32), 'anymal_c': ('box', .625, .45, -.15, .30), 'drone': ('cylinder', .40, .40, -.27, .27)}
+# half length, half width (cylinder: radius twice), height band about the model origin; a sixth number: the box's middle ahead of the origin. The
+# Scout's origin is 0.23 m above its wheels' ground; the ANYmal C: the trunk; the drone: its rotor guard.
+# ANYmal D, body: the collision shapes of the link "base" in the model's anymal_d.urdf ($SKID_ASSETS_DIR/anymal_d): a box of 0.894 x 0.1615 x 0.256 m,
+# 0.016 m up, and four cylinders of radius 0.089 m whose axes lie 0.08075 m beside the middle.
+BODY = {'scout': ('box', .4625, .35, .02, .32), 'anymal_c': ('box', .625, .45, -.15, .30), 'drone': ('cylinder', .40, .40, -.27, .27),
+        'anymal_d': ('box', .447, .170, -.112, .144)}
+# ANYmal D, walking legs: x -0.576 to 0.543 m, y +-0.336 m (skid_hardware/config/anymal_d/geometry.yaml). Below, 0.19 m above level ground, so that the
+# ground itself does not count (the body is 0.594 m up); above, the top of the body.
+LEGS = {'anymal_d': ('box', .5595, .336, -.40, .144, -.0165)}
+BEFORE = {'anymal_d': BODY['anymal_c']}
 
 BESIDE = {'mine': ['the wall blocks w1 to w6 stand beside the mesh in the world file: contact with them is not looked at']}
 
@@ -48,7 +58,7 @@ def sample(T, step=STEP_M):
 
 def gaps(t, p, T, body):
     """times at 20 Hz, the smallest signed gap at each (m; 9: nothing within reach), the mesh point it belongs to"""
-    kind, L, W, z0, z1 = body
+    kind, L, W, z0, z1, ahead = tuple(body) + (0.,) * (6 - len(body))
     keep = np.r_[True, np.diff(t) > 0]
     t, p = t[keep], p[keep]
     times = np.arange(t[0], t[-1], STEP_S)
@@ -67,7 +77,7 @@ def gaps(t, p, T, body):
         return times, gap, at
     tree, M = cKDTree(P), rotations(E)
     for s in range(0, len(times), 400):
-        for i, I in zip(range(s, min(s + 400, len(times))), tree.query_ball_point(X[s:s + 400], math.hypot(L, W) + .35)):
+        for i, I in zip(range(s, min(s + 400, len(times))), tree.query_ball_point(X[s:s + 400], math.hypot(L + abs(ahead), W) + .35)):
             if not I:
                 continue
             q = (P[I] - X[i]) @ M[i]
@@ -78,7 +88,7 @@ def gaps(t, p, T, body):
             if kind == 'cylinder':
                 g = np.hypot(q[:, 0], q[:, 1]) - L
             else:
-                x, y = abs(q[:, 0]) - L, abs(q[:, 1]) - W
+                x, y = abs(q[:, 0] - ahead) - L, abs(q[:, 1]) - W
                 g = np.where((x < 0) & (y < 0), np.maximum(x, y), np.hypot(np.maximum(x, 0), np.maximum(y, 0)))
             j = g.argmin()
             gap[i], at[i] = g[j], P[I][np.flatnonzero(band)[j]]
@@ -96,6 +106,10 @@ def events(times, gap, at, chosen):
     return ['%.0f-%.0f s (%.2f m at %.1f, %.1f, z %.1f)' % ((times[a], times[b], gap[a:b + 1].min()) + tuple(at[a + gap[a:b + 1].argmin()])) for a, b in out]
 
 
+def smallest(times, g):
+    return '%.2f m at %.0f s' % (g.min(), times[g.argmin()]) if g.min() < 9 else 'never within 0.35 m'
+
+
 def judge(run, options):
     path = options.get('mesh') or mesh.default_file(run.scene)
     if path is None or run.scene not in mesh.PLACE:
@@ -109,14 +123,27 @@ def judge(run, options):
     limit = 'no point more than 2 cm inside'
 
     def one(r):
-        if run.platform[r] not in BODY:
+        body = 'anymal_d' if run.platform[r] == 'anymal_c' and run.env.get('SKID_R%s_ROBOT' % r[5:]) == 'anymal_d' else run.platform[r]
+        if body not in BODY:
             return [row(10, 'not shown', '%s: no body outline for %s' % (run.name[r], run.platform[r]), limit)]
         t, p = run.track(r)
-        times, g, at = gaps(t, p, T, BODY[run.platform[r]])
+        times, g, at = gaps(t, p, T, BODY[body])
         touch, near = events(times, g, at, g < -INSIDE_M), events(times, g, at, (g >= -INSIDE_M) & (g < OUTSIDE_M))
-        least = '%.2f m at %.0f s' % (g.min(), times[g.argmin()]) if g.min() < 9 else 'never within 0.35 m'
+        least = smallest(times, g)
         answer = 'no' if touch else 'yes' if whole(run, options, r) else 'not shown'
-        note = touch[:8] + (['near, not decidable: %d, %s' % (len(near), '; '.join(near[:5]))] if near else []) + BESIDE.get(run.scene, [])
+        note = touch[:8] + (['near, not decidable: %d, %s' % (len(near), '; '.join(near[:5]))] if near else [])
+        value = '%s: %d contacts, smallest gap %s' % (run.name[r], len(touch), least)
+        if body in LEGS:
+            _, l, where = gaps(t, p, T, LEGS[body])
+            legs = events(times, l, where, (l < -INSIDE_M) & (g >= -INSIDE_M))
+            value += "; in the box of its legs only, not decidable: %d" % len(legs)
+            note += ['in the box of the walking legs, not in the body: ' + ', '.join(legs[:8])] if legs else []
+            answer = 'by hand' if legs and answer == 'yes' else answer
+            _, b, where = gaps(t, p, T, BEFORE[body])
+            old = events(times, b, where, b < -INSIDE_M)
+            note += ['with the box of the ANYmal C, for comparison (%.2f x %.2f m, decides nothing): %d contacts, smallest gap %s%s' % (
+                2 * BEFORE[body][1], 2 * BEFORE[body][2], len(old), smallest(times, b), ': ' + ', '.join(old[:8]) if old else '')]
+        note += BESIDE.get(run.scene, [])
         note += [why_not(run, options, r)] if answer == 'not shown' else []
-        return [row(10, answer, '%s: %d contacts, smallest gap %s' % (run.name[r], len(touch), least), limit, '; '.join(note))]
+        return [row(10, answer, value, limit, '; '.join(note))]
     return each_robot(run, 10, one)

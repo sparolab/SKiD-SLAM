@@ -53,6 +53,29 @@ def test_contact(tmp_path, made, x, answer, near):
     assert answers(rows, 10) == ['yes', 'yes', answer] and ('near, not decidable' in rows[2]['note']) == near
 
 
+# robot2 comes as far as x = 16 m and back to 6 m, facing +x. ANYmal D: its body reaches 0.447 m ahead, the walking legs 0.543 m ahead and 0.576 m behind;
+# the box of the ANYmal C, used for both before: 0.625 m
+@pytest.mark.parametrize('x,which,answer,legs,old', [(16.60, 'anymal_d', 'yes', 0, 1), (16.50, 'anymal_d', 'by hand', 1, 1), (16.40, 'anymal_d', 'no', 1, 1), (5.45, 'anymal_d', 'by hand', 1, 1),
+                                                     (16.70, 'anymal_d', 'yes', 0, 0), (16.60, 'anymal_c', 'no', None, None), (16.60, None, 'no', None, None)])
+def test_the_anymal_d_has_its_own_outline(tmp_path, x, which, answer, legs, old):
+    run = Made(tmp_path, end=70.).run()       # one round
+    if which:
+        run.env['SKID_R2_ROBOT'] = which
+    r = contacts.judge(run, dict(length_s=60, mesh=wall(tmp_path / 'w.dae', x)))[1]
+    assert r['answer'] == answer
+    assert ('not decidable: ' in r['value']) == ('decides nothing' in r['note']) == (which == 'anymal_d')
+    if which == 'anymal_d':
+        assert (int(r['value'].rsplit(' ', 1)[1]) > 0) == ('in the box of the walking legs' in r['note']) == bool(legs)
+        assert ('decides nothing): 0 contacts' not in r['note']) == bool(old)
+
+
+def test_a_run_too_short_is_not_shown_though_the_legs_box_was_touched(tmp_path):
+    run = Made(tmp_path, end=70.).run()
+    run.env['SKID_R2_ROBOT'] = 'anymal_d'
+    r = contacts.judge(run, dict(length_s=1000, mesh=wall(tmp_path / 'w.dae', 16.50)))[1]
+    assert r['answer'] == 'not shown' and 'in the box of the walking legs' in r['note']
+
+
 def test_contact_without_a_mesh(made):
     rows = records.tried(10, contacts.judge, made.run(), dict(OPT, mesh='/nowhere/campus.dae'))
     assert answers(rows, 10) == ['not shown'] and '/nowhere' in rows[0]['note']

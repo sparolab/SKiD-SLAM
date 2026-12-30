@@ -81,7 +81,7 @@ Faults of a program before the recorded stop fail the run. What happens while th
 | 1 | a line failed |
 | 2 | none failed, but something is not shown |
 
-**Exit 0 does not mean that all 14 lines passed.** Line 13 is always read by hand, and line 8 is not measured in Gazebo. The last line of the output names what was not decided, for example `no line failed; by hand: 13; not measured: 8`.
+**Exit 0 does not mean that all 14 lines passed.** Line 13 is always read by hand, line 10 where only the box of the ANYmal D's legs was touched, and line 8 is not measured in Gazebo. The last line of the output names what was not decided, for example `no line failed; by hand: 13; not measured: 8`.
 
 A delay of 0.5 s or more (line 8) makes the run worthless, whatever caused it: repeat it at a lower speed.
 
@@ -101,12 +101,14 @@ What is printed below the 14 lines is a report and does not change the exit code
 
 ## What it does not see
 
-- Contact of feet, wheels and the LiDAR mast (Gazebo).
+- Contact of the ANYmal D's legs for certain (Gazebo). Line 10 is decided by its body, 0.894 x 0.34 m. A surface that is only inside the box its legs fill while it walks (0.576 m behind, 0.543 m ahead, 0.336 m to either side) is named with time and depth, and the line reads "by hand": a person has to look at those places.
+  The ANYmal C is judged by one box, 1.25 x 0.90 m.
+- Contact of feet, wheels and the LiDAR mast (Gazebo). Gaps from 2 cm inside to 3 cm outside the body are named and not judged.
 - In town and city, what lies on top of a body or is thinner than the spacing of the 96 points can be missed. The smallest gap printed counts only boxes near a body.
 - In the city, the height above the floor is compared from above only, so a robot under a billboard or another box counts the same as one beside it.
 - In the mine, contact with the six wall blocks `w1` to `w6`: they stand in the world file beside the mesh.
 - `indoor` and `tunnel` have no line 10, because no mesh is set for them ([`gazebo/mesh.py`](gazebo/mesh.py)); it is "not shown".
-- A crash of a program while the run is being closed. To look for one, read the kernel log of that time (`journalctl -k`, words "segfault" or "invalid opcode") and compare its time with the file time of `exit_reason.txt`.
+- A crash of a program while the run is being closed. To look for one, read the kernel log of that time (`journalctl -k`, words "segfault" or "invalid opcode") and compare its time with the file time of `exit_reason.txt`. Line 7 names a program that roslaunch reports as dead after it began to close, and does not count it.
 - It is tested with runs of three robots only.
 
 ## Explored volume and merged map

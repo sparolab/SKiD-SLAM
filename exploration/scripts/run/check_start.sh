@@ -29,6 +29,8 @@ opt(){ grep "^$1=" <<< "$W" | tail -1 | cut -d= -f2-; }; tf(){ [ "$(opt $1)" = o
 is(){ [ "$2" = "$3" ] && echo "ok   $1 = $2" || { echo "FAIL $1 = '$2' (decided '$3')"; bad=1; }; }
 # SKID_TARE_EXTEND_WAYPOINT: what TARE's kExtendWayPoint must be for robot $1 when its file says $2 (true: upstream's)
 ext(){ case "$(used SKID_TARE_EXTEND_WAYPOINT)" in true|false) used SKID_TARE_EXTEND_WAYPOINT ;; auto) [ "$(used SKID_R${1}_NAV)" = art ] && echo false || echo "$2" ;; *) echo "$2" ;; esac; }
+# the file of upstream's config that the planner reads: the one the run names (run_scene.sh names tunnel in the mine), else the scene's name
+tfile(){ local f; f=$(used SKID_TARE_ENVIRONMENT); echo "${f:-$P}"; }
 # SKID_TARE_END: the planner's skid_exploration_end (no parameter = upstream's own rule)
 endr(){ case "$(used SKID_TARE_END)" in guard|never) used SKID_TARE_END ;; *) echo upstream ;; esac; }
 par(){ rosparam get "$1" 2>/dev/null || echo "$2"; }; num(){ python3 -c "print(float('$1'))" 2>/dev/null || echo "$1"; }
@@ -58,6 +60,8 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     if [ "$K" = mgg ]; then G=/robot$r/mggplanner_node
     is "robot$r baseline team" "$(par /robot$r/mgg_graph_relay/teammates none)" "$(used SKID_MGG_ROBOTS)"
     is "robot$r baseline graphs travel by" "$(par /robot$r/mgg_graph_relay/mode none)" "$(used SKID_MGG_LINK)"
+    case ",$(used SKID_MGG_FILL_START_ONLY)," in *",robot$r,"*) FS=2.0 ;; ,scout,) [ "$(used SKID_R${r}_PLATFORM)" = scout ] && FS=2.0 || FS=0 ;; *) FS=0 ;; esac
+    is "robot$r baseline fills never-seen ground only in the first (m; 0: all run long)" "$(par $G/PlanningParams/footprint_ground_start_m 0)" "$FS"
     [ "$(used SKID_MGG_LINK)" != relay ] || is "the link relay carries robot$r's graphs" "$(par /skid_link_relay/extra_broadcast '[]' | flat)" "['mgg_graph']"
     elif [ "$K" = tare ] && [ "$(used SKID_BASELINE_TEAM)" = mtare ]; then TN=/robot$r/mtare/sensor_coverage_planner/tare_planner_node   # M-TARE: one planner per robot of the team
     TR=$(used SKID_BASELINE_TEAM_ROBOTS); TC=$(tr ',' '\n' <<< "$TR" | grep -c .); TL=$(used SKID_BASELINE_TEAM_LINK)
@@ -88,7 +92,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     fi
     elif [ "$K" = tare ] && [ "$(used SKID_BASELINE_TEAM)" = muitare ]; then TN=/robot$r/sensor_coverage_planner/tare_planner_node   # MUI-TARE (re-implemented): TARE with the team interface per robot, the server on one
     TR=$(used SKID_BASELINE_TEAM_ROBOTS); TL=$(used SKID_BASELINE_TEAM_LINK); TS=$(used SKID_BASELINE_TEAM_SERVER)
-    is "robot$r MUI-TARE planner: source, environment file, package" "$(par $TN/config_source none) $(par $TN/config_environment none) $(par $TN/config_environment_file none | grep -c '/tare_team/')" "upstream $P 1"
+    is "robot$r MUI-TARE planner: source, environment file, package" "$(par $TN/config_source none) $(par $TN/config_environment none) $(par $TN/config_environment_file none | grep -c '/tare_team/')" "upstream $(tfile) 1"
     is "robot$r MUI-TARE: seconds without the server after which the robot plans alone" "$(num "$(par $TN/team_hold_s none)")" "$(num 10.0)"
     is "robot$r MUI-TARE: TARE's waypoint goes through the helper (ActiveMerge's can take its place)" "$(par $TN/pub_waypoint_topic_ none)" "/robot$r/muitare/explore_way_point"
     is "robot$r MUI-TARE helper: a cell the navigation gives up on is blocked for this robot (not in the paper; SKID_BASELINE_TEAM_CELL_BLOCK)" "$(par /robot$r/muitare_agent/block_cells none | tr 'A-Z' 'a-z')" "$([ "$(used SKID_BASELINE_TEAM_CELL_BLOCK)" = off ] && echo false || echo true)"

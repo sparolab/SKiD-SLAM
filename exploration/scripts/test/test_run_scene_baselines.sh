@@ -18,9 +18,13 @@ MGG="SKID_R1_PLANNER=mgg SKID_R2_PLANNER=mgg SKID_R3_PLANNER=gbplanner SKID_MERG
 is "nothing set: nothing exported" "$(out)" ""
 is "our planners: nothing exported" "$(out $OURS)" ""
 is "our planners, MGG variables in the environment: not exported, not checked" "$(rc $OURS SKID_MGG_LINK=bad)" 0
-is "two MGG robots" "$(out $MGG)" "SKID_MGG_FRAMES=merge SKID_MGG_LINK=relay SKID_MGG_LINK_MIN_DBM=-70.0 SKID_MGG_PLANNER_STATUS=off SKID_MGG_ROBOTS=robot1,robot2 SKID_MGG_SEED=run SKID_RELAY_EXTRA_BROADCAST=mgg_graph "
+is "two MGG robots" "$(out $MGG)" "SKID_MGG_FILL_START_ONLY=scout SKID_MGG_FRAMES=merge SKID_MGG_LINK=relay SKID_MGG_LINK_MIN_DBM=-70.0 SKID_MGG_PLANNER_STATUS=off SKID_MGG_ROBOTS=robot1,robot2 SKID_MGG_SEED=run SKID_RELAY_EXTRA_BROADCAST=mgg_graph "
 is "one MGG robot" "$(out SKID_R1_PLANNER=cute SKID_R2_PLANNER=mgg SKID_R3_PLANNER=gbplanner SKID_MERGE_SERVER=skid $ALONE | grep -o 'SKID_MGG_ROBOTS=[^ ]*')" "SKID_MGG_ROBOTS=robot2"
 is "SKID_PLANNER=mgg, two robots" "$(out SKID_PLANNER=mgg SKID_ROBOT_COUNT=2 SKID_MERGE_SERVER=skid $ALONE | grep -o 'SKID_MGG_ROBOTS=[^ ]*')" "SKID_MGG_ROBOTS=robot1,robot2"
+is "the ground filling of robot1 only at its start: handed on" "$(out $MGG SKID_MGG_FILL_START_ONLY=robot1 | grep -o 'SKID_MGG_FILL_START_ONLY=[^ ]*')" "SKID_MGG_FILL_START_ONLY=robot1"
+is "the ground filling, the old rule: handed on" "$(out $MGG SKID_MGG_FILL_START_ONLY=off | grep -o 'SKID_MGG_FILL_START_ONLY=[^ ]*')" "SKID_MGG_FILL_START_ONLY=off"
+is "the ground filling: both MGG robots" "$(rc $MGG SKID_MGG_FILL_START_ONLY=robot1,robot2)" 0
+for bad in robot3 on robot1,robot3 robot1,off "robot1, robot2"; do is "the ground filling, $bad: refused" "$(rc $MGG "SKID_MGG_FILL_START_ONLY=$bad")" 2; done
 is "ideal link: no relay name" "$(out $MGG SKID_MGG_LINK=ideal | grep -c RELAY_EXTRA)" 0
 is "rssi gate: no relay name" "$(out $MGG SKID_MGG_LINK=rssi | grep -c RELAY_EXTRA)" 0
 is "the derived relay name given from outside is accepted, not doubled" "$(out $MGG SKID_RELAY_EXTRA_BROADCAST=mgg_graph | grep -o 'SKID_RELAY_EXTRA_BROADCAST=[^ ]*')" "SKID_RELAY_EXTRA_BROADCAST=mgg_graph"
