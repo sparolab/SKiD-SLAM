@@ -74,7 +74,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=indoor stop:=1000   # s
 roslaunch skid_slam run.launch mode:=exploration config:=tunnel stop:=1000   # start checked, full run not yet verified
 ```
 
-`stop` is the length in simulated seconds. The simulation runs at most at 0.2 x real time and reached 0.10 to 0.12 in the last three runs of 1000 s, so that length takes about 2 to 3 hours. Give no other settings: the
+`stop` is the length in simulated seconds. The simulation runs at most at 0.2 x real time and reached 0.10 to 0.14 in the seven runs of 1000 s with seed 701, so that length takes about 2 to 3 hours. Give no other settings: the
 profile has them all. Before it starts, the command checks disk, memory and files, and names what is missing.
 From the host: `bash docker/run.sh campus stop:=1000` (or `mine`, `indoor`, `tunnel`). One run at a time. Ctrl-C ends a run early.
 
