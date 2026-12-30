@@ -16,7 +16,7 @@ build_mapping_image() {   # $1: noetic | humble
 }
 
 build_exploration_image() {
-  local image gid context target; image=$(exploration_image)
+  local image gid context; image=$(exploration_image)
   ! pull_instead "$image" || return 0
   docker buildx version > /dev/null 2>&1 || die "the exploration image needs BuildKit (docker buildx)"
   [[ -z "$(git -C "$skid_root" status --porcelain --untracked-files=no)" ]] ||
@@ -31,11 +31,9 @@ build_exploration_image() {
   local builder=(); [[ -z "${SKID_BUILDER:-}" ]] || builder=(--builder "$SKID_BUILDER")
   local arguments=(--build-arg "JOBS=${SKID_JOBS:-4}" --build-arg "HOST_UID=$(id -u)" --build-arg "HOST_GID=$gid")
   [[ -z "${SKID_KISS_PYDEPS:-}" ]] || arguments+=(--build-arg "KISS_PYDEPS=$SKID_KISS_PYDEPS")
-  local build=(docker buildx build "${builder[@]}" -f "$skid_root/exploration/docker/Dockerfile.noetic")
-  # One stage after the other: BuildKit alone would build them side by side, each with SKID_JOBS jobs. Every stage stays in the
-  # build cache, and the last line makes the image from them.
-  for target in src tbai pyenvs kisspy assets wsprep env ws; do run "${build[@]}" --target "$target" "${arguments[@]}" "$context"; done
-  run "${build[@]}" --target exploration "${arguments[@]}" --label "skid.commit=$(git -C "$skid_root" rev-parse HEAD)" --load -t "$image" "$context"
+  # One command for all stages: a builder with a small cache would throw a finished stage away between two commands
+  run docker buildx build "${builder[@]}" -f "$skid_root/exploration/docker/Dockerfile.noetic" --target exploration "${arguments[@]}" \
+    --label "skid.commit=$(git -C "$skid_root" rev-parse HEAD)" --load -t "$image" "$context"
   run rm -rf "$context"
 }
 

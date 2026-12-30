@@ -4,7 +4,7 @@
 #   exploration (default, last stage)  everything a run needs, built in: the repository at /opt/skid-slam, its catkin
 #       workspace in /skidpp_ws, KISS-IMU's Python dependencies, the tbai
 #       controller, the Commerge++ and Rerun Python environments, the ANYmal C model, the AEDE scenes.
-#       Use `./skid setup` (it makes the build context and builds stage by stage). By hand:
+#       Use `./skid setup` (it makes the build context). By hand:
 #         git bundle create /tmp/ctx/skid-slam.bundle HEAD
 #         docker build -f exploration/docker/Dockerfile.noetic -t skid-slam:exploration /tmp/ctx
 #       Without a bundle in the context the source is cloned from SKID_REPO at SKID_REF.
@@ -19,6 +19,9 @@
 # jobs of every stage, default 4), SKID_REPO / SKID_REF (source when the context has no bundle), KISS_PYDEPS
 # (kiss_pydeps38.txt = CPU torch, default; kiss_pydeps38_cu121.txt = CUDA 12.1 torch, 4 GB more), TBAI_PRUNE
 # (0 | 1).
+#
+# BuildKit builds the stages side by side. The steps that compile or install much share the cache mount
+# `skid-one-at-a-time`, which is only a lock: one of them runs at a time, so JOBS holds for the whole build.
 #
 # The image is about 17 GB. No GPU is needed for a run.
 #
@@ -166,7 +169,8 @@ COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/exploration/scrip
 # Only tbai's own patches (exploration/patches/tbai, may be empty): a change to another patch must not rebuild this stage.
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /tmp/skid_tbai_patches /opt/tbai_setup/patches/tbai
 # /opt/tbai: its activate.sh and workspace record this path, so it is the same in the final image.
-RUN SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_TBAI_JOBS="${JOBS}" bash /opt/tbai_setup/scripts/setup/setup_tbai.sh
+RUN --mount=type=cache,id=skid-one-at-a-time,target=/run/skid-one-at-a-time,sharing=locked \
+    SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_TBAI_JOBS="${JOBS}" bash /opt/tbai_setup/scripts/setup/setup_tbai.sh
 # Not needed to run: the package cache (the environment's files are hard links into it, and a COPY between stages
 # would store them twice), the workspace's build tree, documentation. Kept on purpose: headers, the compilers
 # and their sysroot (the MPC generates and compiles its derivative code when it first starts).
@@ -186,9 +190,11 @@ USER root
 RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/skidpp_commergepp /opt/skid_rerun
 USER ${USERNAME}
 COPY --from=src /opt/skid-slam/core/commergepp/setup_env.sh /opt/skid-slam/core/commergepp/requirements.txt /opt/env_setup/commergepp/
-RUN SKIDPP_COMMERGEPP_ENV=/opt/skidpp_commergepp SKIDPP_COMMERGEPP_JOBS="${JOBS}" bash /opt/env_setup/commergepp/setup_env.sh
+RUN --mount=type=cache,id=skid-one-at-a-time,target=/run/skid-one-at-a-time,sharing=locked \
+    SKIDPP_COMMERGEPP_ENV=/opt/skidpp_commergepp SKIDPP_COMMERGEPP_JOBS="${JOBS}" bash /opt/env_setup/commergepp/setup_env.sh
 COPY --from=src /opt/skid-slam/exploration/scripts/setup/setup_rerun.sh /opt/skid-slam/exploration/ros1/skid_rerun/requirements.txt /opt/env_setup/rerun/
-RUN SKID_RERUN_ENV=/opt/skid_rerun SKID_RERUN_REQUIREMENTS=/opt/env_setup/rerun/requirements.txt bash /opt/env_setup/rerun/setup_rerun.sh
+RUN --mount=type=cache,id=skid-one-at-a-time,target=/run/skid-one-at-a-time,sharing=locked \
+    SKID_RERUN_ENV=/opt/skid_rerun SKID_RERUN_REQUIREMENTS=/opt/env_setup/rerun/requirements.txt bash /opt/env_setup/rerun/setup_rerun.sh
 
 # --- kisspy: KISS-IMU's Python 3.8 dependencies in a folder of their own (about 1 GB; 5 GB with the CUDA torch) -------
 FROM base AS kisspy
@@ -204,7 +210,8 @@ RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/kiss_pydeps38
 USER ${USERNAME}
 COPY --from=src /opt/skid-slam/exploration/docker/${KISS_PYDEPS} /opt/env_setup/kiss_pydeps38.txt
 # focal's pip 20.0 cannot build small_gicp's source distribution (no Python 3.8 wheel): a newer pip, for this stage only.
-RUN python3 -m pip install --no-cache-dir --user 'pip==24.3.1' \
+RUN --mount=type=cache,id=skid-one-at-a-time,target=/run/skid-one-at-a-time,sharing=locked \
+    python3 -m pip install --no-cache-dir --user 'pip==24.3.1' \
     && MAKEFLAGS="-j${JOBS}" CMAKE_BUILD_PARALLEL_LEVEL="${JOBS}" python3 -m pip install --no-cache-dir --no-deps \
          --target /opt/kiss_pydeps38 -r /opt/env_setup/kiss_pydeps38.txt \
     && PYTHONPATH=/opt/kiss_pydeps38 python3 -c 'import numpy, scipy, sklearn, torch, small_gicp, yaml; print("KISS-IMU deps:", numpy.__version__, torch.__version__)' \
@@ -225,7 +232,8 @@ RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/bievr_lio
 USER ${USERNAME}
 COPY --from=src /opt/skid-slam/exploration/scripts/setup/setup_bievr_lio.sh /opt/env_setup/bievr/
 COPY --from=src /opt/skid-slam/exploration/thirdparty/BIEVR-LIO /opt/env_setup/bievr/BIEVR-LIO
-RUN bash /opt/env_setup/bievr/setup_bievr_lio.sh --prefix /opt/bievr_lio --src /opt/env_setup/bievr/BIEVR-LIO \
+RUN --mount=type=cache,id=skid-one-at-a-time,target=/run/skid-one-at-a-time,sharing=locked \
+    bash /opt/env_setup/bievr/setup_bievr_lio.sh --prefix /opt/bievr_lio --src /opt/env_setup/bievr/BIEVR-LIO \
       --jobs "${JOBS}" \
     && test -f /opt/bievr_lio/lib/libbievr_lio.so && ! ls /opt/bievr_lio/lib/libceres.so* 2>/dev/null && du -sh /opt/bievr_lio
 
@@ -263,7 +271,8 @@ RUN cd /opt/skid-slam && python3 exploration/scripts/setup/setup_anymal_c.py --s
 # Sources (patches, CUTE-Planner's ROS 1 tree, FAST-LIO; the scenes are linked from /opt/aede_mesh), the
 # workspace's links (they point into /opt/skid-slam, /opt/kiss and /opt/tbai) and its CMake arguments: setup_workspace.sh's
 # own plus the intra-robot loop node, without the tests and examples of third-party packages.
-RUN cd /opt/skid-slam && bash exploration/scripts/setup/setup_workspace.sh --env campus-ros1 \
+RUN --mount=type=cache,id=skid-one-at-a-time,target=/run/skid-one-at-a-time,sharing=locked \
+    cd /opt/skid-slam && bash exploration/scripts/setup/setup_workspace.sh --env campus-ros1 \
     && cd /skidpp_ws && source /opt/ros/noetic/setup.bash \
     && catkin config --append-args --cmake-args -DBUILD_TESTING=OFF -DBTCPP_EXAMPLES=OFF -DBUILD_GTEST=OFF \
          -DODE_WITH_TESTS=OFF -DLEXY_BUILD_TESTS=OFF -DLEXY_BUILD_EXAMPLES=OFF -DLEXY_BUILD_BENCHMARKS=OFF \
