@@ -32,6 +32,7 @@ class Params:
     new_ground_m = 2.0          # as the meetings' rearm_m
     joined_ground_m = 10.0      # the same once the pair is in one map: a loop now and then holds the frame, more only cost time
     joined_near_m = 20.0        # and only where the map puts the two keyframes this near each other
+    dropped_every_s = 60.0      # proposal_dropped: at most one line per pair in this time
     keep_scans = 400            # scans kept for further registrations (about 80 kB each), so that none is sent twice
     half_m = 5.0                # a proposal's keyframes: within this much path of it (guided's half_m)
     thin_m = 0.3                # keyframes closer than this to the one kept before are one place
@@ -96,6 +97,7 @@ class Solid:
         self.kiss = kiss or Kiss(path, self.p.restart)
         self.vec = {r: {} for r in worker.names}        # robot -> keyframe -> unit R-SOLiD
         self.tried, self.busy = {}, set()               # pair -> [(own position, its position)]; pairs with a proposal under way
+        self.dropped = {}                               # pair -> what SKID_JOIN_CLOSE dropped so far (log only)
         srv = worker.srv
         srv.cc.every = 10 ** 9                          # no affinity regions
         srv._affinity = lambda side, tok, kp, q: np.zeros(len(side.keys))
@@ -137,8 +139,11 @@ class Solid:
         pa, pb = srv.side[r].X[a][:3, 3], srv.side[s].X[b][:3, 3]
         joined = {r, s} <= set(srv.graph.joined)
         near = getattr(self.w, "near", None)
-        if near is not None and not joined and (near.close(r, s, now) is None or not near.recent(r, a) or not near.recent(s, b)):
-            return                                       # SKID_JOIN_CLOSE: it would not count
+        if near is not None and not joined:              # SKID_JOIN_CLOSE: it would not count
+            if near.close(r, s, now) is None:
+                return self.note_dropped(pair, "not_close", now)
+            if not near.recent(r, a) or not near.recent(s, b):
+                return self.note_dropped(pair, "old_keyframes", now)
         if joined and np.linalg.norm((inv(srv.graph.pose((r, a))) @ srv.graph.pose((s, b)))[:3, 3]) > self.p.joined_near_m:
             return                                       # the map puts the two places apart: the graph check would refuse it
         d = self.p.joined_ground_m if joined else self.p.new_ground_m
@@ -162,6 +167,17 @@ class Solid:
                                               candidates=1, candidates_span_m=0.0), "solid", proximity=True)
 
         self.register(pair, [(SA, SB, a, b)], now, registered)
+
+    def note_dropped(self, pair, reason, now):
+        """Log only: the proposals of ``pair`` that SKID_JOIN_CLOSE dropped so far, counted; a line at the first one and then at
+        most every dropped_every_s, with the next one dropped. Such a proposal was not checked further: not whether its place was
+        tried before, and not whether it is right. The last counts of a run can be up to that time old."""
+        d = self.dropped.setdefault(pair, dict(not_close=0, old_keyframes=0, first=float(now), said=None))
+        d[reason] += 1
+        if d["said"] is None or now - d["said"] >= self.p.dropped_every_s:
+            d["said"] = now
+            self.w.say("proposal_dropped", stamp=float(now), target_robot_id=self.w.id[pair[0]], source_robot_id=self.w.id[pair[1]],
+                       since=d["first"], not_close=d["not_close"], old_keyframes=d["old_keyframes"])
 
     def around(self, r, k):
         """r's keyframes held within half_m of path of ``k`` (thinned)."""

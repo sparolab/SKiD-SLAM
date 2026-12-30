@@ -163,6 +163,26 @@ def test_standing_robots_do_not_repeat():
     assert len(made) == 3
 
 
+def test_dropped_proposals_are_counted_not_listed():
+    s = commergepp_solid.Solid.__new__(commergepp_solid.Solid)
+    s.p, s.busy, s.tried, s.dropped, made, said = commergepp_solid.Params(), set(), {}, {}, [], []
+    side = type("S", (), dict(X={k: yaw(0, [3.0 * k, 0, 0]) for k in range(400)}))
+    near = type("N", (), dict(level=None, old=set(), close=lambda self, r, s, now: self.level, recent=lambda self, r, k: k not in self.old))()
+    s.w = type("W", (), dict(near=near, srv=type("V", (), dict(side={"a": side, "b": side}, graph=type("G", (), dict(joined={"a"}))())),
+                             id={"a": "robot1", "b": "robot2"}, say=lambda self, event, **f: said.append(dict(f, event=event))))()
+    s.around, s.register = lambda r, k: [k], lambda pair, sets, now, then: (made.append(sets), s.busy.clear())
+    for k in range(130):
+        s.propose("a", "b", k, k, float(k))
+    assert not made and not s.tried and [e["stamp"] for e in said] == [0.0, 60.0, 120.0]
+    assert said[-1] == dict(event="proposal_dropped", stamp=120.0, target_robot_id="robot1", source_robot_id="robot2",
+                            since=0.0, not_close=121, old_keyframes=0)
+    near.level, near.old = -40.0, {200}
+    s.propose("a", "b", 200, 200, 200.0)
+    assert not made and said[-1]["not_close"] == 130 and said[-1]["old_keyframes"] == 1
+    s.propose("a", "b", 201, 201, 201.0)
+    assert len(made) == 1 and len(said) == 4
+
+
 def test_meeting():
     E, _ = run(20, meet=True)            # fewer keyframes than SOLiD's search needs: only the meeting registers
     end = [e for e in E if e["event"] == "meet_proximity"]
