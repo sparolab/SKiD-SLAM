@@ -8,7 +8,7 @@ run() { env -i PATH="$PATH" SKID_R2_PLATFORM=anymal_c SKID_ANYMAL_CONTROLLER=tba
 echo \"\${SKID_R2_ROBOT:-unset}\"" 2> "$t/err" || echo "exit $?"; }
 check() { [ "$2" = "$3" ] && echo "ok: $1" || { echo "FAIL: $1: $2, wanted $3"; fail=1; }; }
 check 'auto with the files' "$(run SKID_R2_ROBOT=auto SKID_ANYMAL_D_ENV="$t/full")" anymal_d
-fetch='bash exploration/scripts/fetch_assets.sh anymal_d'
+fetch='bash exploration/scripts/setup/fetch_assets.sh anymal_d'
 check 'auto without them: no run' "$(run SKID_R2_ROBOT=auto SKID_ANYMAL_D_ENV="$t/none")" 'exit 2'
 grep -qF "$fetch" "$t/err" && echo 'ok: and names the command' || { echo 'FAIL: no command'; fail=1; }
 check 'auto with some of them: no run' "$(run SKID_R2_ROBOT=auto SKID_ANYMAL_D_ENV="$t/part")" 'exit 2'

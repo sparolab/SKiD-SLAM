@@ -7,7 +7,7 @@
       fastlio  FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1), config/lio/fastlio_<sensor>.yaml, one set per sensor type
       kissicp  KISS-ICP 1.3.0 (kiss_odom.py), LiDAR only; gravity still from the gated IMU
       kissimu  KISS-IMU online (sparolab/KISS-IMU kiss_imu_ros1, $KISS_IMU_ROOT), LiDAR + IMU, configs/sim/<sensor>.yaml
-      bievr    (ANYmal robot2 only; optional, needs the prefix of exploration/scripts/setup_bievr_lio.sh:
+      bievr    (ANYmal robot2 only; optional, needs the prefix of exploration/scripts/setup/setup_bievr_lio.sh:
                ../bievr_lio_ros1/README.md) BIEVR-LIO (ethz-asl/BIEVR-LIO c604b70, LiDAR + IMU) instead of FAST-LIO:
                process_topics with bievr_lio_ros1/config/bievr_<sensor>.yaml + params.yaml on the gated IMU and on
                lio_core/points_timed (the gated cloud with a zero per-point time field, from bievr_odom_relay.py),

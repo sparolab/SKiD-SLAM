@@ -2,7 +2,7 @@
 # town and city from one command on the host: the HERCULES simulator (its own image) together with the SLAM and
 # exploration stack (image skid-slam:exploration).
 # Called by ./skid run town | city.
-#   run_hercules_host.sh town|city [stop:=<simulated s>] [seed:=<n>] [other run.launch arguments]
+#   hercules_host.sh town|city [stop:=<simulated s>] [seed:=<n>] [other run.launch arguments]
 #   --check         only the checks          --before-image   the checks without the stack's image (before one is built)
 #   --dry-run       print the commands
 # Order: checks; simulator, until its READY file or its end; stack, the same roslaunch line as for the campus; at the end, at Ctrl-C or
@@ -17,22 +17,22 @@
 # Exit: 0 the run ended by itself at its stop time; 1 it ended otherwise; 2 something is missing; 130 Ctrl-C; 143 TERM or a closed terminal
 set -uo pipefail
 trap 'exit 130' INT; trap 'exit 143' TERM HUP   # during the checks nothing is running yet
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/.." && pwd); G=exploration/docs/GUIDE_run_all.md
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); G=exploration/docs/GUIDE_run_all.md
 scene=; stop=; seed=; words=(); check=0; image_too=1; dry=0
 while [[ $# -gt 0 ]]; do case "$1" in
   --check) check=1 ;; --before-image) check=1; image_too=0 ;; --dry-run) dry=1 ;;
   stop:=*) stop=${1#stop:=} ;; seed:=*) seed=${1#seed:=} ;; [a-z]*:=*) words+=("$1") ;;
   -h|--help) sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
   [a-z]*) [[ -z "$scene" ]] || { echo "one scene at a time: $scene, $1" >&2; exit 2; }; scene=$1 ;;
-  *) echo "run_hercules_host.sh: unknown argument '$1'" >&2; exit 2 ;; esac; shift; done
+  *) echo "hercules_host.sh: unknown argument '$1'" >&2; exit 2 ;; esac; shift; done
 profile=$root/configs/${scene:-none}.env
-[[ -f "$profile" ]] && grep -q '^SKID_SIMULATOR=hercules$' "$profile" || { echo "run_hercules_host.sh: '${scene:-}' is not a HERCULES scene (town, city)" >&2; exit 2; }
+[[ -f "$profile" ]] && grep -q '^SKID_SIMULATOR=hercules$' "$profile" || { echo "hercules_host.sh: '${scene:-}' is not a HERCULES scene (town, city)" >&2; exit 2; }
 # shellcheck source=run/host_settings.sh
-source "$here/run/host_settings.sh"; host_names || exit 2; if [[ $check == 1 ]]; then pass=(); else host_settings "$root/configs/known_options.txt"; fi   # before the profile adds its own
+source "$here/host_settings.sh"; host_names || exit 2; if [[ $check == 1 ]]; then pass=(); else host_settings "$root/configs/known_options.txt"; fi   # before the profile adds its own
 [[ -z "$stop" ]] || export SKID_STOP_S=$stop; [[ -z "$seed" ]] || export SKID_SEED=$seed
 # shellcheck source=run/load_profile.sh
-source "$here/run/load_profile.sh"; load_profile "$profile" || exit 2
-for v in SKID_STOP_S SKID_SEED; do [[ ${!v} =~ ^[0-9]+$ ]] || { echo "run_hercules_host.sh: $v=${!v} is not a whole number (stop:=, seed:=)" >&2; exit 2; }; done
+source "$here/load_profile.sh"; load_profile "$profile" || exit 2
+for v in SKID_STOP_S SKID_SEED; do [[ ${!v} =~ ^[0-9]+$ ]] || { echo "hercules_host.sh: $v=${!v} is not a whole number (stop:=, seed:=)" >&2; exit 2; }; done
 image=${SKID_IMAGE:-skid-slam:exploration}; name=$hercules_name; sim=${HERC_LAUNCH:-$root/envs/hercules/sim/launch.sh}; H=$root/envs/hercules/ros1
 map=$H/maps/$HERCULES_SCENE_MAP.json; preset=$H/presets/$HERCULES_PRESET.json; export HERC_OUT=${HERC_OUT:-$HOME/.cache/skid-hercules/$SKID_USER} HERC_CONTAINER=${HERC_CONTAINER:-hercules-sim-$SKID_USER}
 out=$HERC_OUT/${scene}_$(date +%Y%m%d_%H%M%S)_$$

@@ -2,7 +2,7 @@
 """Supervisor of the tbai locomotion controller for one simulated ANYmal C (SKID_ANYMAL_CONTROLLER=tbai).
 
 tbai's two nodes (controller with whole-body control, MPC) come from an environment of their own
-(exploration/scripts/setup_tbai.sh) and are started, watched and restarted here; this node itself is system ROS.
+(exploration/scripts/setup/setup_tbai.sh) and are started, watched and restarted here; this node itself is system ROS.
 
   start-up   nodes up -> robot set upright in its stand pose where it is -> STAND -> WBC (whole-body control,
              all four feet on the ground) -> standing; only then /<robot>/tbai/ready is true. The run starts then; if
@@ -293,7 +293,7 @@ class Supervisor:
     def write_config(self):
         up = os.path.join(self.env_dir, 'ws/src/tbai_ros/tbai_ros_mpc/config/anymal_c/blind')
         if not os.path.isdir(up):
-            rospy.logfatal('tbai: no tbai environment in %s (exploration/scripts/setup_tbai.sh; SKID_TBAI_ENV)', self.env_dir)
+            rospy.logfatal('tbai: no tbai environment in %s (exploration/scripts/setup/setup_tbai.sh; SKID_TBAI_ENV)', self.env_dir)
             raise SystemExit(2)
         urdf = rospy.get_param('robot_description')
         cfg = yaml.safe_load(open(os.path.join(up, 'default_config_anymal_c.yaml')))

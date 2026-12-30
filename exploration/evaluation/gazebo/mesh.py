@@ -17,7 +17,7 @@ class Unreadable(Exception):
 
 
 def default_file(scene):
-    """campus: fetched by setup.sh; mine: by fetch_assets.sh mine. None: no mesh is known for the scene"""
+    """campus: fetched by setup_workspace.sh; mine: by fetch_assets.sh mine. None: no mesh is known for the scene"""
     if scene == 'campus':
         return os.path.join(AEDE, 'campus', 'meshes', 'campus.dae')
     if scene == 'mine':

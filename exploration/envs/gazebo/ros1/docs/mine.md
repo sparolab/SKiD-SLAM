@@ -9,7 +9,7 @@ with one RF anchor, the heterogeneous fleet of the campus scene and its whole st
 The meshes are not in the repository. In the exploration container, started with `SKID_ASSETS_DIR=<host folder>` ([guide](../../../../docs/GUIDE_run_all.md)):
 
 ```bash
-bash exploration/scripts/fetch_assets.sh mine
+bash exploration/scripts/setup/fetch_assets.sh mine
 ```
 
 It downloads `large_mine_abandoned` and `common_models` of that commit, checks them and unpacks them into `$SKID_ASSETS_DIR/gazebo_maps`

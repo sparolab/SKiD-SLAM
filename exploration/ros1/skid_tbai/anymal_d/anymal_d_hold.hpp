@@ -1,7 +1,7 @@
 // Part of SKiD-SLAM++ (BSD-3-Clause, the LICENSE of this repository). It uses the interface of tbai (github.com/tbai-lab), which is fetched from its
 // origin at build time and states no licence; nothing of tbai is copied here.
 #pragma once
-// Included by tbai_ros_bob/src/simple_blind.cpp after its own headers (exploration/scripts/fetch_assets.sh puts it there).
+// Included by tbai_ros_bob/src/simple_blind.cpp after its own headers (exploration/scripts/setup/fetch_assets.sh puts it there).
 #include <pinocchio/algorithm/center-of-mass.hpp>
 
 // "HOLD" (not in upstream tbai): standing still where the policy is. After HOLD is asked for, the policy

@@ -17,7 +17,7 @@ if(CATKIN_ENABLE_TESTING)
 endif()
 
 # generated/: the ANYmal C model built from the AEDE assets (exploration/scripts/setup/setup_anymal_c.py),
-# linked here by setup.sh.
+# linked here by setup_workspace.sh.
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/anymal_c.urdf")
   message(FATAL_ERROR "Run python3 exploration/scripts/setup/setup_anymal_c.py first")
 endif()

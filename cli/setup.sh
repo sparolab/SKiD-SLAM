@@ -50,8 +50,8 @@ host_folders
 if ! is_hercules "$target"; then
   sets=(anymal_d); [[ $target != mine ]] || sets+=(mine)
   for s in "${sets[@]}"; do
-    if [[ $dry == 1 ]]; then echo "+ (in a container of the image) bash exploration/scripts/fetch_assets.sh $s"
-    else in_stack bash exploration/scripts/fetch_assets.sh "$s"; fi
+    if [[ $dry == 1 ]]; then echo "+ (in a container of the image) bash exploration/scripts/setup/fetch_assets.sh $s"
+    else in_stack bash exploration/scripts/setup/fetch_assets.sh "$s"; fi
   done
 fi
 [[ $dry == 1 ]] || echo "Ready. Next: ./skid run $target"

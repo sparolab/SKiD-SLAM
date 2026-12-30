@@ -12,17 +12,17 @@ free=$(df -BG --output=avail "$O" 2>/dev/null | tail -1 | tr -dc 0-9)
 mem=$(awk '/^MemAvailable/{print int($2/1048576)}' /proc/meminfo)
 [ "$mem" -ge "${SKID_MIN_MEMORY_GB:-24}" ] || echo "WARNING: $mem GB of memory available; a run uses up to 22 GB" >&2
 case "${SKID_SCENE:-campus}" in
-  campus|indoor|tunnel) s=${SKID_SCENE:-campus}; [ -s "$here/../../thirdparty/aede/src/vehicle_simulator/mesh/$s/meshes/$s.dae" ] || no "the $s mesh" "bash exploration/scripts/setup.sh --env campus-ros1 (the image has it; $G, step 1)" ;;
+  campus|indoor|tunnel) s=${SKID_SCENE:-campus}; [ -s "$here/../../thirdparty/aede/src/vehicle_simulator/mesh/$s/meshes/$s.dae" ] || no "the $s mesh" "bash exploration/scripts/setup/setup_workspace.sh --env campus-ros1 (the image has it; $G, step 1)" ;;
   mine)
     maps=${SKIDPP_GAZEBO_MAPS:-$A/gazebo_maps}
     for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do
-      [ -s "$maps/$f" ] || { no "the mine's map $maps/$f" "bash exploration/scripts/fetch_assets.sh mine ($G, step 2)"; break; }; done ;;
+      [ -s "$maps/$f" ] || { no "the mine's map $maps/$f" "bash exploration/scripts/setup/fetch_assets.sh mine ($G, step 2)"; break; }; done ;;
 esac
 # robot2 is the ANYmal D unless the C is asked for
 if [ "${SKID_R2_ROBOT:-anymal_c}" != anymal_c ] && [ "${SKID_R2_PLATFORM:-anymal_c}" = anymal_c ] && [ "${SKID_ANYMAL_CONTROLLER:-tbai}" = tbai ]; then
   D=${SKID_ANYMAL_D_ENV:-$A/anymal_d}
   for f in anymal_d.urdf run.sh config_anymal_d_blind.yaml ws/devel/lib/tbai_ros_bob/simple_blind; do
-    [ -e "$D/$f" ] || { no "the ANYmal D of robot2, $D/$f" "bash exploration/scripts/fetch_assets.sh anymal_d (2 minutes, once; $G, step 2)"; break; }; done
+    [ -e "$D/$f" ] || { no "the ANYmal D of robot2, $D/$f" "bash exploration/scripts/setup/fetch_assets.sh anymal_d (2 minutes, once; $G, step 2)"; break; }; done
 fi
 # If the controller of the ANYmal D is there but cannot be executed, the run would start and robot2 would never stand up
 d=${SKID_ANYMAL_D_ENV:-$A/anymal_d}/ws/devel/lib/tbai_ros_bob/simple_blind

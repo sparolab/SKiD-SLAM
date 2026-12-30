@@ -16,7 +16,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 patches="$repo/exploration/patches/after_cute_ros2"
-# the order of scripts/setup.sh (ROS 1)
+# the order of scripts/setup/setup_workspace.sh (ROS 1)
 order=(gbplanner_ros gbplanner_ros_aerial adaptive_obb_min_points geofence_root_exit rssi_release coop_gate_fallback
        coop_target_strict coop_team_new_only coop_target_local coop_cbba_gate local_nav_log coop_reassign_clear
        coop_target_no_frontier coop_keep_homing route_recheck edge_ends_on_map local_nav_follow_path route_no_way

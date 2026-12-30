@@ -3,7 +3,7 @@
 # github.com/tbai-lab/tbai_ros), built outside the catkin workspace.
 # tbai builds in a conda toolchain (gcc 13, pinocchio, OCS2); the system's ROS Noetic is not touched. Only two
 # processes come from this environment, its controller node and its MPC node; they talk to the run's ROS master. Its
-# message package tbai_ros_msgs is linked into the catkin workspace by setup.sh (SKIDPP_TBAI_ENV).
+# message package tbai_ros_msgs is linked into the catkin workspace by setup_workspace.sh (SKIDPP_TBAI_ENV).
 #   SKIDPP_TBAI_ENV   where the environment goes (default /opt/tbai)
 #   SKIDPP_TBAI_JOBS  build jobs (default 4)
 # Pinned: micromamba 2.10.0 (checksum), every conda package (tbai_env.lock next to this script: the resolved packages of
@@ -13,9 +13,9 @@
 # Needs curl, bzip2, git, about 9 GB and 40-60 minutes with 4 jobs.
 set -euo pipefail
 
-scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"  # exploration/scripts/
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"  # exploration/scripts/setup/
 lock="${scripts}/tbai_env.lock"
-patches="${scripts}/../patches/tbai"
+patches="${scripts}/../../patches/tbai"
 dir="${SKIDPP_TBAI_ENV:-/opt/tbai}"
 jobs="${SKIDPP_TBAI_JOBS:-4}"
 micromamba_version="2.10.0"

@@ -10,7 +10,7 @@ check() {
   local decided=$1 setting=$2 w; shift 2; rm -rf "$t/ros"; mkdir "$t/ros"; : > "$t/ros/params"
   for w in "$@"; do [ "$w" = relay ] && w=/skid_link_relay/ask_missing || w=/robot$w/coop_view/ask_missing; echo "$w" >> "$t/ros/params"; echo true > "$t/ros/${w//\//\~}"; done
   printf 'SKID_SCENE=mine\nSKID_R2_ROBOT=anymal_d\n' > "$t/scene_profile_env.txt"; [ "$setting" = none ] || echo "SKID_COOP_ASK_MISSING=$setting" >> "$t/scene_profile_env.txt"
-  SKID_ROS_SETUP=/dev/null PATH="$t:$PATH" bash "$here/check_start.sh" --require SKID_COOP_ASK_MISSING="$decided" "$t" > "$t/out" 2>/dev/null; rc=$?
+  SKID_ROS_SETUP=/dev/null PATH="$t:$PATH" bash "$here/run/check_start.sh" --require SKID_COOP_ASK_MISSING="$decided" "$t" > "$t/out" 2>/dev/null; rc=$?
   o=$(grep -E 'map parts|setting SKID_COOP_ASK_MISSING' "$t/out"); }
 right() { check "${@:2}"; [ "$(grep -c '^ok' <<< "$o")" = 5 ] && ! grep -q '^FAIL' <<< "$o" && echo "ok: $1" || { echo "FAIL: $1:"; echo "$o"; fail=1; }; }
 wrong() { check "${@:3}"; w=$(grep '^FAIL' <<< "$o" | grep -oE 'robot[123]|relay|setting' | tr '\n' ' '); [ "$w" = "$2 " ] && [ $rc = 1 ] && echo "ok: $1 is found" || { echo "FAIL: $1: named '$w' (code $rc), wanted '$2'"; fail=1; }; }

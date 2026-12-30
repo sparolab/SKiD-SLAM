@@ -136,11 +136,11 @@ None of these touches a running simulation. Ground truth from the simulator is u
 python3 exploration/scripts/run/scene_runs/registration_watch.py <run folder>   # registration summary
 python3 exploration/evaluation/judge_run.py <run folder>                    # judges a finished run by the 14 pass lines, reports the gaps between the robots
 python3 exploration/scripts/run/scene_runs/scan_health.py <run folder>          # scan health of the merge
-python3 core/tools/replay/merge_eval.py <run folder> --merge <run folder>/skid_merge   # merge error against ground truth (CSV)
-python3 exploration/tools/explored_volume/scan_volume.py <run folder> --times 300 600 900 --out e.csv   # explored volume
+python3 exploration/evaluation/merged_map/merge_eval.py <run folder> --merge <run folder>/skid_merge   # merge error against ground truth (CSV)
+python3 exploration/evaluation/explored_volume/scan_volume.py <run folder> --times 300 600 900 --out e.csv   # explored volume
 ```
 
-- `exploration/tools/explored_volume/` computes the explored volume of a run from its keyframe dumps and the
+- `exploration/evaluation/explored_volume/` computes the explored volume of a run from its keyframe dumps and the
   simulator poses ([README](../tools/explored_volume/README.md)).
 - `exploration/tools/lio_check/` holds offline odometry checks on recorded bags (usage at the top of each script;
   `run_all.sh RAW_BAG OUT_DIR` runs the whole check).

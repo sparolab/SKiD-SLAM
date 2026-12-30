@@ -12,7 +12,7 @@
 #       /opt/skid-slam: `docker run -v <checkout>:/opt/skid-slam ...`, then
 #       `skid-build-ws` inside. /opt/skid_env/MANIFEST.txt lists what the environment is made of.
 #   base  Gazebo and the fleet's build dependencies only, for
-#       development with the repository mounted and the workspace built by hand (exploration/scripts/setup.sh):
+#       development with the repository mounted and the workspace built by hand (exploration/scripts/setup/setup_workspace.sh):
 #         docker build --target base -f exploration/docker/Dockerfile.noetic -t skid-slam:exploration-base exploration/docker
 #
 # Build arguments: USERNAME/HOST_UID/HOST_GID (container user, default skidpp 1000:1000), TZ, JOBS (parallel build
@@ -162,11 +162,11 @@ ARG JOBS=4
 # 1: also remove what the two controller processes do not load (headers, static libraries, Qt, VTK, LLVM, ...;
 # exploration/docker/prune_tbai.sh, about 1.7 GB). Off by default: no image built with it has been tested yet.
 ARG TBAI_PRUNE=0
-COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/exploration/scripts/setup_tbai.sh /opt/skid-slam/exploration/scripts/tbai_env.lock /opt/tbai_setup/scripts/
+COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/exploration/scripts/setup/setup_tbai.sh /opt/skid-slam/exploration/scripts/setup/tbai_env.lock /opt/tbai_setup/scripts/setup/
 # Only tbai's own patches (exploration/patches/tbai, may be empty): a change to another patch must not rebuild this stage.
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /tmp/skid_tbai_patches /opt/tbai_setup/patches/tbai
 # /opt/tbai: its activate.sh and workspace record this path, so it is the same in the final image.
-RUN SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_TBAI_JOBS="${JOBS}" bash /opt/tbai_setup/scripts/setup_tbai.sh
+RUN SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_TBAI_JOBS="${JOBS}" bash /opt/tbai_setup/scripts/setup/setup_tbai.sh
 # Not needed to run: the package cache (the environment's files are hard links into it, and a COPY between stages
 # would store them twice), the workspace's build tree, documentation. Kept on purpose: headers, the compilers
 # and their sysroot (the MPC generates and compiles its derivative code when it first starts).
@@ -212,7 +212,7 @@ RUN python3 -m pip install --no-cache-dir --user 'pip==24.3.1' \
 
 # --- bievr: BIEVR-LIO's library prefix for the odometry backend SKID_R2_LIO_BACKEND=bievr (27 MB; about 12 min with
 #     4 jobs, almost all of it Ceres) -------------------------------------------------------------------------------
-# exploration/scripts/setup_bievr_lio.sh: Ceres 2.2.0 built STATIC with -fPIC into /opt/bievr_lio and linked into
+# exploration/scripts/setup/setup_bievr_lio.sh: Ceres 2.2.0 built STATIC with -fPIC into /opt/bievr_lio and linked into
 # libbievr_lio.so, so no libceres.so is added: focal's libceres 1.14 (base, for the planners) stays the only shared
 # Ceres and nothing outside the package bievr_lio_ros1 looks into the prefix. Uses base's Eigen 3.3.7, glog 0.4,
 # gflags 2.2.2, TBB 2020.1, SuiteSparse 5.7.1 (a dependency of libceres-dev) and yaml-cpp: no new apt package.
@@ -223,7 +223,7 @@ ARG JOBS=4
 USER root
 RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/bievr_lio
 USER ${USERNAME}
-COPY --from=src /opt/skid-slam/exploration/scripts/setup_bievr_lio.sh /opt/env_setup/bievr/
+COPY --from=src /opt/skid-slam/exploration/scripts/setup/setup_bievr_lio.sh /opt/env_setup/bievr/
 COPY --from=src /opt/skid-slam/exploration/thirdparty/BIEVR-LIO /opt/env_setup/bievr/BIEVR-LIO
 RUN bash /opt/env_setup/bievr/setup_bievr_lio.sh --prefix /opt/bievr_lio --src /opt/env_setup/bievr/BIEVR-LIO \
       --jobs "${JOBS}" \
@@ -261,9 +261,9 @@ RUN cd /opt/skid-slam && python3 exploration/scripts/setup/setup_anymal_c.py --s
     && python3 exploration/scripts/setup/setup_anymal_c.py --check && rm -rf /tmp/gbplanner_anymal_c \
     && cp -r exploration/ros1/skid_hardware/generated/. /opt/anymal_c_generated/
 # Sources (patches, CUTE-Planner's ROS 1 tree, FAST-LIO; the scenes are linked from /opt/aede_mesh), the
-# workspace's links (they point into /opt/skid-slam, /opt/kiss and /opt/tbai) and its CMake arguments: setup.sh's
+# workspace's links (they point into /opt/skid-slam, /opt/kiss and /opt/tbai) and its CMake arguments: setup_workspace.sh's
 # own plus the intra-robot loop node, without the tests and examples of third-party packages.
-RUN cd /opt/skid-slam && bash exploration/scripts/setup.sh --env campus-ros1 \
+RUN cd /opt/skid-slam && bash exploration/scripts/setup/setup_workspace.sh --env campus-ros1 \
     && cd /skidpp_ws && source /opt/ros/noetic/setup.bash \
     && catkin config --append-args --cmake-args -DBUILD_TESTING=OFF -DBTCPP_EXAMPLES=OFF -DBUILD_GTEST=OFF \
          -DODE_WITH_TESTS=OFF -DLEXY_BUILD_TESTS=OFF -DLEXY_BUILD_EXAMPLES=OFF -DLEXY_BUILD_BENCHMARKS=OFF \

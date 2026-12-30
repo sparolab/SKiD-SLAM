@@ -44,12 +44,12 @@ sub="Setup: git submodule update --init --checkout thirdparty/KISS-IMU (in $repo
 [[ -e "$kiss_checkout/.git" || -f "$kiss_checkout/.skid_commit" ]] || die "KISS-IMU submodule is not initialized: $kiss_checkout. $sub"
 [[ "$(git -C "$kiss_checkout" rev-parse HEAD 2>/dev/null || cat "$kiss_checkout/.skid_commit" 2>/dev/null)" == "$want_kiss" ]] || die "KISS-IMU is not pinned to $want_kiss. $sub"
 
-[[ -f "$ws/devel/setup.bash" ]] || die "exploration workspace is not built: $ws (SKID_WS). Setup, inside the exploration image (./skid shell): SKIDPP_FETCH_ASSETS=0 SKIDPP_WS=$ws bash $exploration/scripts/setup.sh --env campus-ros1 && (cd $ws && catkin build -j4 -p2)"
+[[ -f "$ws/devel/setup.bash" ]] || die "exploration workspace is not built: $ws (SKID_WS). Setup, inside the exploration image (./skid shell): SKIDPP_FETCH_ASSETS=0 SKIDPP_WS=$ws bash $exploration/scripts/setup/setup_workspace.sh --env campus-ros1 && (cd $ws && catkin build -j4 -p2)"
 [[ -f "$kiss_root/configs/sim/mid360.yaml" ]] || die "missing KISS-IMU Mid-360 config: $kiss_root (KISS_IMU_ROOT). $sub"
 [[ -f "$kiss_root/kiss_imu_ros1/scripts/kiss_imu_node.py" ]] || die "missing KISS-IMU ROS wrapper: $kiss_root (KISS_IMU_ROOT). $sub"
 # These have no stand-alone setup script: the exploration image builds them (./skid setup).
 [[ -d "$kiss_py" ]] || die "missing KISS-IMU Python deps: $kiss_py. Setup: ./skid setup (the image has them at /opt/kiss_pydeps38), or pip install --no-deps --target <dir> -r exploration/docker/kiss_pydeps38.txt and set SKID_KISSIMU_PYTHONPATH=<dir>"
-[[ -d "$tbai_env" ]] || die "missing TBAI environment: $tbai_env. Setup: ./skid setup (the image has it at /opt/tbai), or SKIDPP_TBAI_ENV=$tbai_env bash $exploration/scripts/setup_tbai.sh (conda, ~9 GB, 40-60 min), then setup.sh again and rebuild the workspace"
+[[ -d "$tbai_env" ]] || die "missing TBAI environment: $tbai_env. Setup: ./skid setup (the image has it at /opt/tbai), or SKIDPP_TBAI_ENV=$tbai_env bash $exploration/scripts/setup/setup_tbai.sh (conda, ~9 GB, 40-60 min), then setup_workspace.sh again and rebuild the workspace"
 
 mkdir -p "$outputs"
 export SKIDPP_TBAI_ENV="$tbai_env" SKID_TBAI_ENV="$tbai_env"

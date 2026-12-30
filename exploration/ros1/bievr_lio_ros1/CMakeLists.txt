@@ -3,7 +3,7 @@ project(bievr_lio_ros1 LANGUAGES CXX)
 
 # ROS 1 node of BIEVR-LIO (ethz-asl/BIEVR-LIO c604b70, BSD-3-Clause), the optional odometry backend
 # SKID_R2_LIO_BACKEND=bievr. Neither the library nor the node's source is in this repository:
-#   BIEVR_LIO_ROOT   prefix made by exploration/scripts/setup_bievr_lio.sh: Ceres 2.2.0 (static), bievr_lio,
+#   BIEVR_LIO_ROOT   prefix made by exploration/scripts/setup/setup_bievr_lio.sh: Ceres 2.2.0 (static), bievr_lio,
 #                    bievr_ros_common and share/bievr_lio/ros1 (the upstream node's source and header, unmodified).
 #                    Default /opt/bievr_lio; a CMake cache variable or an environment variable.
 # Without it the package is SKIPPED (it configures, builds nothing and installs only its config files), so
@@ -29,7 +29,7 @@ if(_skip)
   catkin_package()
   install(DIRECTORY config DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
   message(STATUS "bievr_lio_ros1: SKIPPED, process_topics is not built (${_skip}). "
-                 "Optional backend SKID_R2_LIO_BACKEND=bievr; exploration/scripts/setup_bievr_lio.sh makes the prefix.")
+                 "Optional backend SKID_R2_LIO_BACKEND=bievr; exploration/scripts/setup/setup_bievr_lio.sh makes the prefix.")
   return()
 endif()
 

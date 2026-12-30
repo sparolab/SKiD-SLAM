@@ -40,7 +40,7 @@ parts marked "written here" were written in this repository.
 ## ROS 2 (written here)
 
 Applied by `../scripts/setup/setup_odometry_ros2.sh` (FAST-LIO) and by `../ros2/bievr_lio_ros2` at configure time (BIEVR-LIO), to
-copies in the workspace; `setup.sh` does not use them.
+copies in the workspace; `setup_workspace.sh` does not use them.
 
 | Patch | Applied to | What it changes |
 |---|---|---|

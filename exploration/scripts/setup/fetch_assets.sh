@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # Get the files of the runs that are not in this repository, from their public origin, into one folder: SKID_ASSETS_DIR
 # (default /opt/skid_assets, where ./skid mounts the host folder of that name). Run it in the exploration container.
-#   bash exploration/scripts/fetch_assets.sh mine        the mine scene (about 110 MB to download, 270 MB on disk)
-#   bash exploration/scripts/fetch_assets.sh anymal_d    ANYmal D: model and policy, and its controller built for them (about 2 minutes)
-#   bash exploration/scripts/fetch_assets.sh check       what is there and what is missing, per scene; downloads nothing
+#   bash exploration/scripts/setup/fetch_assets.sh mine        the mine scene (about 110 MB to download, 270 MB on disk)
+#   bash exploration/scripts/setup/fetch_assets.sh anymal_d    ANYmal D: model and policy, and its controller built for them (about 2 minutes)
+#   bash exploration/scripts/setup/fetch_assets.sh check       what is there and what is missing, per scene; downloads nothing
 # Every file has its URL at a fixed version and its sha256 in configs/assets.txt. A file with the right hash is not downloaded again.
 # Every Gazebo scene needs the ANYmal D (robot2); town and city need nothing from here.
 set -euo pipefail
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); list=$here/../configs/assets.txt; A=${SKID_ASSETS_DIR:-/opt/skid_assets}
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); list=$here/../../configs/assets.txt; A=${SKID_ASSETS_DIR:-/opt/skid_assets}
 die() { echo "fetch_assets.sh: $*" >&2; exit 2; }
 right() { [ -s "$A/$2" ] && [ "$(sha256sum < "$A/$2" | cut -d' ' -f1)" = "$1" ]; }
-hold=$here/../ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # this repository's addition to the policy's node
+hold=$here/../../ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # this repository's addition to the policy's node
 
 check() {   # one line per scene and robot
   local miss
   miss=$(for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do [ -s "$A/gazebo_maps/$f" ] || echo "$f"; done)
   echo "campus, indoor, tunnel, mine: need the ANYmal D; the mine also its map"
-  echo "mine: $([ -z "$miss" ] && echo ready || echo "NOT ready, run: bash exploration/scripts/fetch_assets.sh mine")"
+  echo "mine: $([ -z "$miss" ] && echo ready || echo "NOT ready, run: bash exploration/scripts/setup/fetch_assets.sh mine")"
   if [ -x "$A/anymal_d/ws/devel/lib/tbai_ros_bob/simple_blind" ] && [ -s "$A/anymal_d/anymal_d.urdf" ]; then echo "ANYmal D: ready"
-  else echo "ANYmal D: NOT ready, run: bash exploration/scripts/fetch_assets.sh anymal_d (until then no Gazebo scene starts)"; fi
+  else echo "ANYmal D: NOT ready, run: bash exploration/scripts/setup/fetch_assets.sh anymal_d (until then no Gazebo scene starts)"; fi
   echo "HERCULES: its maps are in the repository; the simulator is built on the host: envs/hercules/sim/README.md"
 }
 fetch() {   # all files of one set
@@ -37,7 +37,7 @@ fetch() {   # all files of one set
 case "${1:-}" in
   check) check; exit 0 ;;
   mine|anymal_d) mkdir -p "$A" 2>/dev/null; [ -w "$A" ] || die "$A is not a writable folder. Start the container with SKID_ASSETS_DIR=<host folder> (./skid does it), or set SKID_ASSETS_DIR here" ;;
-  *) sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 # The ANYmal D's controller is built and started in this folder. On a disk mounted noexec that fails late, so ask first.
 if [ "$1" = anymal_d ]; then

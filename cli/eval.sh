@@ -15,8 +15,8 @@ wanted=; tool=exploration/evaluation/judge_run.py; args=()
 while [[ $# -gt 0 ]]; do case "$1" in
   -h|--help) usage "${BASH_SOURCE[0]}"; exit 0 ;;
   --length) [[ "${2:-}" =~ ^[0-9.]+$ ]] || die "eval: --length needs a number"; args+=(--length "$2"); shift ;;
-  --volume) tool=exploration/tools/explored_volume/scan_volume.py ;;
-  --merge) tool=core/tools/replay/merge_eval.py ;;
+  --volume) tool=exploration/evaluation/explored_volume/scan_volume.py ;;
+  --merge) tool=exploration/evaluation/merged_map/merge_eval.py ;;
   -*) die "eval: unknown option '$1' (./skid help eval)" ;;
   *) [[ -z "$wanted" ]] || die "eval: one run at a time"; wanted=$1 ;;
 esac; shift; done

@@ -47,7 +47,7 @@ changed_for() {
     case "$file" in
       *.md|LICENSE|NOTICE|CITATION.cff|.git*|docs/*|assets/*|docker/*|skid|cli/*|ros2/*|exploration/ros2/*) continue ;;
       exploration/docs/*|exploration/envs/hercules/sim/*|*/test/*|*/test_*|exploration/configs/known_options.txt) continue ;;
-      exploration/scripts/run_hercules_host.sh|exploration/scripts/run/host_settings.sh) continue ;;
+      exploration/scripts/run/hercules_host.sh|exploration/scripts/run/host_settings.sh) continue ;;
       exploration/envs/hercules/*) [[ -z "$scene" ]] || is_hercules "$scene" || continue ;;
       exploration/configs/*.env)
         profile=$(basename "$file" .env)

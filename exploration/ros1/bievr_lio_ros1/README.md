@@ -5,7 +5,7 @@ Optional odometry backend `SKID_R2_LIO_BACKEND=bievr`: [BIEVR-LIO](https://githu
 The default stays `fastlio`.
 
 Nothing of BIEVR-LIO is in this repository. The pinned commit `c604b70` is the submodule
-`exploration/thirdparty/BIEVR-LIO` (`exploration/scripts/setup.sh` fetches it only with `SKIDPP_BIEVR_LIO=1`); this package holds only the build recipe of the
+`exploration/thirdparty/BIEVR-LIO` (`exploration/scripts/setup/setup_workspace.sh` fetches it only with `SKIDPP_BIEVR_LIO=1`); this package holds only the build recipe of the
 upstream ROS 1 node `process_topics` and our configuration.
 
 ## Build
@@ -13,7 +13,7 @@ upstream ROS 1 node `process_topics` and our configuration.
 Inside the build container (Ubuntu 20.04 / ROS Noetic):
 
 ```bash
-exploration/scripts/setup_bievr_lio.sh            # Ceres 2.2.0 (static) + bievr_lio into /opt/bievr_lio
+exploration/scripts/setup/setup_bievr_lio.sh            # Ceres 2.2.0 (static) + bievr_lio into /opt/bievr_lio
 cd /skidpp_ws && catkin build bievr_lio_ros1        # BIEVR_LIO_ROOT=<prefix> for another prefix
 ```
 

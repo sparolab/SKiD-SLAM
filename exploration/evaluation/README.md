@@ -69,8 +69,8 @@ What stands below the 14 lines (robots, lost map parts, the drone) is a report a
 
 - The libraries of the exploration image: Python 3.8, NumPy, SciPy and PyYAML. Nothing has to be added.
 - Line 10 in Gazebo needs the scene's mesh. Without it the line is "not shown"; all others work.
-  - campus: `exploration/scripts/setup.sh` puts it into `thirdparty/aede`.
-  - mine: `exploration/scripts/fetch_assets.sh mine` puts it into `$SKID_ASSETS_DIR` (default `/opt/skid_assets`).
+  - campus: `exploration/scripts/setup/setup_workspace.sh` puts it into `thirdparty/aede`.
+  - mine: `exploration/scripts/setup/fetch_assets.sh mine` puts it into `$SKID_ASSETS_DIR` (default `/opt/skid_assets`).
   - `--mesh <file>` names one that lies elsewhere.
 - Town and city also need `map.json`, `truth.bin` (whole), `state_<robot>.csv` and `truth_subscribers.jsonl` in the run folder; the drone's report also the logs that `SKID_AERIAL_COMMAND_LOG=on` writes and `robot3_early_braking.jsonl`.
 

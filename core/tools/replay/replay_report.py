@@ -20,7 +20,7 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'exploration', 'evaluation', 'merged_map'))
 import eval_frames as ef  # noqa: E402
 from merge_eval import lines  # noqa: E402
 

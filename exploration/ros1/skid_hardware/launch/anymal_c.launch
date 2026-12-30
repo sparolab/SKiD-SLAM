@@ -8,7 +8,7 @@
   <!-- SKID_ANYMAL_CONTROLLER: what turns /<robot>/cmd_vel into joint motion.
        champ (default): CHAMP's open-loop trot on joint position control (the files and settings below).
        tbai: tbai's blind NMPC + whole-body control on joint torques (package skid_tbai; its two nodes come
-             from an environment of their own, exploration/scripts/setup_tbai.sh, SKID_TBAI_ENV, default /opt/tbai).
+             from an environment of their own, exploration/scripts/setup/setup_tbai.sh, SKID_TBAI_ENV, default /opt/tbai).
              It reads the simulator's base state. A supervisor sets the robot upright and stands it up before
              the spawner reports it ready (/<robot>/tbai/ready), switches between standing and trotting with the
              command, and logs and recovers falls. One tbai robot per ROS master. SKID_ANYMAL_GAIT does not apply. -->

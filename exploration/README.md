@@ -58,7 +58,7 @@ docker run -d --name skid-env --init --shm-size 2g \
   -v <repo>:/opt/skid-slam -v <outputs>:/skidpp_outputs skid-slam:exploration-env
 docker exec -it skid-env bash
 git submodule update --init                             # inside, once per checkout
-bash exploration/scripts/setup.sh --env campus-ros1     # inside, again after every git pull: submodules, patches, links
+bash exploration/scripts/setup/setup_workspace.sh --env campus-ros1     # inside, again after every git pull: submodules, patches, links
 skid-build-ws                                           # inside, again after every git pull: catkin build of /skidpp_ws
 ```
 
@@ -91,7 +91,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=tunnel   # tunnel: star
 
 `town` and `city` run in the HERCULES simulator, which has an image of its own: `bash docker/run.sh town` on the host starts both ([what it needs](docs/GUIDE_run_all.md#hercules)). The older flow on the campus, called `campus` until 2026-12-27, is now `campus_basic`.
 
-robot2 is an ANYmal D in the Gazebo scenes; its files are fetched once with `bash exploration/scripts/fetch_assets.sh anymal_d` ([installation guide](docs/GUIDE_install.md#anymal-d)).
+robot2 is an ANYmal D in the Gazebo scenes; its files are fetched once with `bash exploration/scripts/setup/fetch_assets.sh anymal_d` ([installation guide](docs/GUIDE_install.md#anymal-d)).
 
 **All scenes step by step, with the files each one needs: [run everything](docs/GUIDE_run_all.md).**
 

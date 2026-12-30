@@ -54,7 +54,7 @@
   <arg name="robot3_roll" value="$(optenv SKID_R3_ROLL -0.049879)"/><arg name="robot3_pitch" value="$(optenv SKID_R3_PITCH 0.064188)"/>
 
   <group>
-    <!-- AEDE's campus model (model://campus) from vehicle_simulator's mesh folder (exploration/scripts/setup.sh). -->
+    <!-- AEDE's campus model (model://campus) from vehicle_simulator's mesh folder (exploration/scripts/setup/setup_workspace.sh). -->
     <env name="GAZEBO_MODEL_PATH" value="$(find vehicle_simulator)/mesh:$(optenv GAZEBO_MODEL_PATH)"/>
     <include file="$(find gazebo_ros)/launch/empty_world.launch">
       <arg name="extra_gazebo_args" value="--seed $(arg gazebo_seed)"/>

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Build SKiD-SLAM (ROS 2) with the FAST-LIO front end (frontend:=fastlio): SOLiD's FAST-LIO SLAM from thirdparty/SOLiD.
 # Run from the colcon workspace root, with SKiD-SLAM cloned (--recursive) into src/:
-#   src/SKiD-SLAM/scripts/build_fastlio.sh
+#   src/SKiD-SLAM/ros2/scripts/build_fastlio.sh
 # Installs Livox-SDK2 (FAST-LIO depends on livox_ros_driver2) unless present, puts livox_ros_driver2 into the
 # workspace with its ROS 2 manifest, switches FAST-LIO to C++17 on ROS 2 distributions newer than Humble, and builds.
 set -euo pipefail
 : "${ROS_DISTRO:?source /opt/ros/<distro>/setup.bash first}"
-SKID="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SKID="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SOLID="$SKID/thirdparty/SOLiD"
 [ -n "$(ls -A "$SOLID/thirdparty/FAST_LIO_ROS2" 2>/dev/null)" ] ||
   git -C "$SOLID" submodule update --init --recursive thirdparty/FAST_LIO_ROS2 thirdparty/livox_ros_driver2

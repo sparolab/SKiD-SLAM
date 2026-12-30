@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""town and city from one command (./skid run town, scripts/run_hercules_host.sh): what is started, in which order, and that only that is ended.
+"""town and city from one command (./skid run town, scripts/run/hercules_host.sh): what is started, in which order, and that only that is ended.
 No docker, no simulator: a stand-in for the simulator's launch.sh with its agreed interface (--check, --version, READY in --out, TERM ends it) and a
 stand-in for docker write what they are asked to a log.   python3 exploration/scripts/test/test_run_hercules_host.py"""
 import os
@@ -93,7 +93,7 @@ elif 'largest delay' in c: print(os.environ.get('DELAY', '0.02'))
 '''
 
 
-def run(scene='town', words=(), sig=None, after=0., group=False, kill_viewer=False, entry=('exploration/scripts/run_hercules_host.sh',), **env):
+def run(scene='town', words=(), sig=None, after=0., group=False, kill_viewer=False, entry=('exploration/scripts/run/hercules_host.sh',), **env):
     t = tempfile.mkdtemp(prefix='herc_host_')
     os.makedirs(t + '/bin')
     for name, text in (('launch.sh', LAUNCH), ('bin/docker', DOCKER)):

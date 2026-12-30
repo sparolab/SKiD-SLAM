@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepare the exploration sources of ONE environment: its submodules, this repository's patches to them, scene assets, workspace.
-#   exploration/scripts/setup.sh --env campus-ros1
+#   exploration/scripts/setup/setup_workspace.sh --env campus-ros1
 # The environment is required; there is no default. Only that environment's submodules and patch set are touched,
 # so the trees of the ROS 2 mode (scripts/setup/setup_planner_ros2.sh) are never patched from here. Safe to run again:
 # a second run changes no file.
@@ -20,9 +20,9 @@
 #                     checkout); its kiss_imu_ros1 package is linked into the workspace (SKID_LIO_BACKEND=kissimu)
 #   SKIDPP_BIEVR_LIO    1 = also fetch the pinned BIEVR-LIO sources (submodule exploration/thirdparty/BIEVR-LIO,
 #                     ethz-asl/BIEVR-LIO c604b70, BSD-3-Clause) for SKID_R2_LIO_BACKEND=bievr, robot2's odometry in the run profiles;
-#                     scripts/setup_bievr_lio.sh builds them (default 0: not fetched, the package is skipped)
+#                     scripts/setup/setup_bievr_lio.sh builds them (default 0: not fetched, the package is skipped)
 set -euo pipefail
-expl="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # exploration/
+expl="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # exploration/
 repo="$(dirname "$expl")"
 third="$expl/thirdparty"
 patches="$expl/patches"
@@ -94,7 +94,7 @@ if [[ "${solid_lio:-0}" == 1 ]]; then
 fi
 
 # 1c. Only with SKIDPP_BIEVR_LIO=1: BIEVR-LIO's pinned sources, unmodified (SKID_R2_LIO_BACKEND=bievr). Only fetched here; it is not a
-#     workspace package: scripts/setup_bievr_lio.sh builds it into a prefix that ros1/bievr_lio_ros1 uses.
+#     workspace package: scripts/setup/setup_bievr_lio.sh builds it into a prefix that ros1/bievr_lio_ros1 uses.
 if [[ "${SKIDPP_BIEVR_LIO:-0}" == 1 ]]; then
   git -C "$repo" submodule update --init --checkout exploration/thirdparty/BIEVR-LIO
 fi

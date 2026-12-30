@@ -1,4 +1,4 @@
-# Sourced by cli/ and scripts/run_hercules_host.sh: passes settings given on the host on to the run in the container,
+# Sourced by cli/ and scripts/run/hercules_host.sh: passes settings given on the host on to the run in the container,
 # as in: SKID_MATCHER=inlier ./skid run campus
 #   host_settings KNOWN_OPTIONS.txt   fills the array pass with -e NAME=VALUE for docker exec and prints each setting.
 #                                     Folders and programs of the host are not passed on.

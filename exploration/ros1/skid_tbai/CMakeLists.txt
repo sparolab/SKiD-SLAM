@@ -3,7 +3,7 @@ project(skid_tbai)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# exploration/scripts/setup.sh links tbai's message package into the workspace when the tbai environment is there
+# exploration/scripts/setup/setup_workspace.sh links tbai's message package into the workspace when the tbai environment is there
 # (SKIDPP_TBAI_ENV). Without it this package builds nothing, the rest of the workspace still builds, and run_scene.sh
 # refuses SKID_ANYMAL_CONTROLLER=tbai.
 find_package(tbai_ros_msgs QUIET)

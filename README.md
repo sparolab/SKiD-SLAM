@@ -74,7 +74,7 @@ GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout \
 ```
 
 (`--checkout` overrides `update = none`; `GIT_LFS_SKIP_SMUDGE=1` leaves out ART Planner's learned cost model, which
-is not used. This fetches the sources only: `exploration/scripts/setup.sh --env campus-ros1` also applies the
+is not used. This fetches the sources only: `exploration/scripts/setup/setup_workspace.sh --env campus-ros1` also applies the
 patches, fetches CUTE-Planner's planner tree and the scenes, and links the workspace.)
 
 Exploration is one image with everything built in (`exploration/docker/Dockerfile.noetic`): the repository at the
@@ -129,7 +129,7 @@ sudo apt install ros-humble-gtsam libflann-dev liblz4-dev libtbb-dev
 cd ~/ros2_ws && colcon build --base-paths src/SKiD-SLAM/ros2 --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 # or, with the FAST-LIO front end (frontend:=fastlio): installs Livox-SDK2 and builds FAST-LIO + SOLiD too
-src/SKiD-SLAM/scripts/build_fastlio.sh
+src/SKiD-SLAM/ros2/scripts/build_fastlio.sh
 ```
 
 </details>

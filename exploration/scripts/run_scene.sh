@@ -10,7 +10,7 @@
 # SKID_TEAM_PLANNER, SKID_HEHA_*, SKID_MTARE_*, SKID_TARE_*, SKID_ART_TARE_*, SKID_ACTIVE_MERGE, SKID_MERGE_SELECTION,
 # SKID_MERGE_RSSI_GATE, SKID_PREMERGE_EXPLORE, SKID_KEYFRAME_RECORDER.
 #
-# SKID_WS       catkin workspace built by exploration/scripts/setup.sh (default /skidpp_ws)
+# SKID_WS       catkin workspace built by exploration/scripts/setup/setup_workspace.sh (default /skidpp_ws)
 # SKID_OUTPUTS  run directories (default /skidpp_outputs)
 # SKID_SCENE   campus | mine | indoor | tunnel
 # SKID_AFFINITY selected from platforms: heterogeneous=inlier, all Scout=solid
@@ -58,7 +58,7 @@
 #             (ethz-asl/BIEVR-LIO c604b70, LiDAR + IMU) instead of FAST-LIO, same topics/frames after it
 #             (lio_backend.launch, ros1/bievr_lio_ros1/README.md). Needs the built node
 #             (SKID_WS/devel/lib/bievr_lio_ros1/process_topics; the package is skipped in a build without the prefix
-#             of scripts/setup_bievr_lio.sh) and bievr_lio_ros1/config/bievr_<sensor>.yaml + params.yaml
+#             of scripts/setup/setup_bievr_lio.sh) and bievr_lio_ros1/config/bievr_<sensor>.yaml + params.yaml
 #             (SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS name other files). Anything missing, or bievr for another
 #             robot, exits 2. launch.log gets "EVENT bievr_init_ok" or, when BIEVR-LIO does not initialise on the
 #             standing robot, "EVENT bievr_init_not_standstill" / "EVENT bievr_init_timeout" and the run ends
@@ -213,17 +213,17 @@
 #                            before the planners start). Nothing on a robot whose LiDAR sees all round (Go2)
 # SKID_ANYMAL_CONTROLLER=champ|tbai  ANYmal C: locomotion controller (default champ). tbai = model-predictive control
 #                            with whole-body control (tbai_ros release_v3.1.0, blind), in an environment of its own
-#                            (SKID_TBAI_ENV, default /opt/tbai; scripts/setup_tbai.sh with SKID_TBAI_ENV set). It reads the
+#                            (SKID_TBAI_ENV, default /opt/tbai; scripts/setup/setup_tbai.sh with SKID_TBAI_ENV set). It reads the
 #                            simulator's base state. One ANYmal per run. The roll slow-down
 #                            (SKID_ANYMAL_TILT_SLOW_DEG) is then off by default, and ART's slope limits default
 #                            to this controller's: 10 deg across, 12 deg along, plane radius 0.75 m
 #                            (SKID_ART_SLOPE_*; reasons in launch/include/robot.launch)
 # SKID_ASSETS_DIR=<folder>   (default /opt/skid_assets) the files that are not in this repository: gazebo_maps/ (mine),
-#                            anymal_d/. scripts/fetch_assets.sh fills it; docs/GUIDE_run_all.md
+#                            anymal_d/. scripts/setup/fetch_assets.sh fills it; docs/GUIDE_run_all.md
 # SKID_R<n>_ROBOT=anymal_c|anymal_d|auto  which ANYmal a robot of platform anymal_c is (default anymal_c). anymal_d: ANYmal D
 #                            with tbai_bob's learned blind policy (needs SKID_ANYMAL_CONTROLLER=tbai). Model, policy and
 #                            its node are not part of this repository: SKID_ANYMAL_D_ENV (default <SKID_ASSETS_DIR>/anymal_d) names
-#                            their folder (scripts/fetch_assets.sh). auto: anymal_d; the run stops
+#                            their folder (scripts/setup/fetch_assets.sh). auto: anymal_d; the run stops
 #                            before the start when that folder is not complete. anymal_c only when it is asked for
 # SKID_TBAI_TWIST=on          tbai: commanded vs measured base twist at 5 Hz to <run folder>/tbai_twist.jsonl (logging only;
 #                            default off; SKID_TBAI_TWIST_LOG=<file> sets the file)
@@ -429,7 +429,7 @@ case "$SKID_SCENE" in
     # engcang/gazebo_maps at commit 6ecf68c, unpacked (envs/gazebo/ros1/docs/mine.md)
     maps=${SKIDPP_GAZEBO_MAPS:-${SKID_ASSETS_DIR:-/opt/skid_assets}/gazebo_maps}
     for f in large_mine_abandoned/lc_mine/untitled2.dae large_mine_abandoned/smaze_wall/model.config common_models/grass_plane/model.config; do
-      [ -s "$maps/$f" ] || { echo "mine: missing $maps/$f. Get it with: bash exploration/scripts/fetch_assets.sh mine (into SKID_ASSETS_DIR; docs/GUIDE_run_all.md)." >&2; exit 2; }
+      [ -s "$maps/$f" ] || { echo "mine: missing $maps/$f. Get it with: bash exploration/scripts/setup/fetch_assets.sh mine (into SKID_ASSETS_DIR; docs/GUIDE_run_all.md)." >&2; exit 2; }
     done
     export GAZEBO_MODEL_PATH="$maps/large_mine_abandoned:$maps/common_models${GAZEBO_MODEL_PATH:+:$GAZEBO_MODEL_PATH}"
     SCENE_LAUNCH=(skidpp_gazebo mine_three.launch)
@@ -438,7 +438,7 @@ case "$SKID_SCENE" in
     SCENE_LAUNCH=(skidpp_gazebo "${SKID_SCENE}_three.launch")
     MESH=$(python3 -c "import sys; print({'campus':'campus/meshes/campus.dae','tunnel':'tunnel/meshes/tunnel.dae','indoor':'indoor/meshes/indoor.dae'}.get(sys.argv[1],''))" "$SKID_SCENE")
     if [ -z "$MESH" ] || [ ! -s "thirdparty/aede/src/vehicle_simulator/mesh/$MESH" ]; then
-      echo "AEDE mesh for '$SKID_SCENE' not found (thirdparty/aede/src/vehicle_simulator/mesh/$MESH). Run exploration/scripts/setup.sh." >&2; exit 2
+      echo "AEDE mesh for '$SKID_SCENE' not found (thirdparty/aede/src/vehicle_simulator/mesh/$MESH). Run exploration/scripts/setup/setup_workspace.sh." >&2; exit 2
     fi
     ;;
 esac
@@ -836,13 +836,13 @@ for i in $(seq 1 "${n_robots:-3}"); do
   case "$b" in
     fastlio)
       [ -x "$lio_ws/devel/lib/fast_lio/fastlio_mapping" ] || {
-        echo "$k=$b: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
+        echo "$k=$b: no FAST-LIO build ($lio_ws/devel/lib/fast_lio/fastlio_mapping); setup_workspace.sh step 1b, then catkin build fast_lio." >&2; exit 2; }
       [ -f ros1/skid_exploration/config/lio/fastlio_$sensor.yaml ] || {
         echo "$k=$b: no FAST-LIO config for the $sensor LiDAR (skid_exploration/config/lio/fastlio_$sensor.yaml)." >&2; exit 2; } ;;
     bievr)
       bnode=$lio_ws/devel/lib/bievr_lio_ros1/process_topics
       [ -x "$bnode" ] || {
-        echo "$k=bievr: no BIEVR-LIO node ($bnode). The package bievr_lio_ros1 is skipped in a build without the BIEVR-LIO prefix; optional: scripts/setup_bievr_lio.sh, then catkin build bievr_lio_ros1 (ros1/bievr_lio_ros1/README.md)." >&2; exit 2; }
+        echo "$k=bievr: no BIEVR-LIO node ($bnode). The package bievr_lio_ros1 is skipped in a build without the BIEVR-LIO prefix; optional: scripts/setup/setup_bievr_lio.sh, then catkin build bievr_lio_ros1 (ros1/bievr_lio_ros1/README.md)." >&2; exit 2; }
       # only the prefix's library: ROS libraries resolve through the environment roslaunch gets later
       ! ldd "$bnode" 2>&1 | grep -q 'libbievr_lio.*not found' || {
         echo "$k=bievr: libbievr_lio.so of process_topics is not found (the prefix it was built against, BIEVR_LIO_ROOT, is not in this container)." >&2; exit 2; }
@@ -854,7 +854,7 @@ for i in $(seq 1 "${n_robots:-3}"); do
       case "$bcfg$bpar" in *[[:space:]]*) echo "$k=bievr: SKID_BIEVR_SENSOR_CONFIG / SKID_BIEVR_PARAMS must not contain white space." >&2; exit 2 ;; esac ;;
     kissicp)
       [ -d "${SKID_KISS_PYTHONPATH:-/skidpp_ws/pydeps}/kiss_icp" ] || {
-        echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/skidpp_ws/pydeps} (setup.sh step 1b)." >&2; exit 2; } ;;
+        echo "$k=kissicp: kiss-icp is not installed in ${SKID_KISS_PYTHONPATH:-/skidpp_ws/pydeps} (setup_workspace.sh step 1b)." >&2; exit 2; } ;;
     kissimu)
       kroot=${KISS_IMU_ROOT:-/kiss}
       [ -f "$kroot/configs/sim/$sensor.yaml" ] && [ -f "$kroot/kiss_imu_ros1/scripts/kiss_imu_node.py" ] || {
@@ -1168,11 +1168,11 @@ case "${SKID_ANYMAL_CONTROLLER:-champ}" in
   champ) ;;
   tbai)
     [ -x "${SKID_TBAI_ENV:-/opt/tbai}/ws/devel/lib/tbai_ros_mpc/simple_blind" ] || {
-      echo "SKID_ANYMAL_CONTROLLER=tbai: no tbai environment in ${SKID_TBAI_ENV:-/opt/tbai} (exploration/scripts/setup_tbai.sh with SKIDPP_TBAI_ENV)." >&2; exit 2; }
+      echo "SKID_ANYMAL_CONTROLLER=tbai: no tbai environment in ${SKID_TBAI_ENV:-/opt/tbai} (exploration/scripts/setup/setup_tbai.sh with SKIDPP_TBAI_ENV)." >&2; exit 2; }
     built=false; IFS=: read -ra prefixes <<< "${CMAKE_PREFIX_PATH:-}"
     for d in "${prefixes[@]}"; do [ -e "$d/lib/libskid_tbai_state.so" ] && built=true; done
     $built || {
-      echo 'SKID_ANYMAL_CONTROLLER=tbai: skid_tbai is not built (exploration/scripts/setup.sh with SKIDPP_TBAI_ENV, then build the workspace).' >&2; exit 2; }
+      echo 'SKID_ANYMAL_CONTROLLER=tbai: skid_tbai is not built (exploration/scripts/setup/setup_workspace.sh with SKIDPP_TBAI_ENV, then build the workspace).' >&2; exit 2; }
     n=0; for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do pk=SKID_R${i}_PLATFORM; [ "${!pk:-scout}" != anymal_c ] || n=$((n + 1)); done
     # tbai's nodes read parameters at fixed global names: one robot of that kind per ROS master.
     [ "$n" -le 1 ] || { echo 'SKID_ANYMAL_CONTROLLER=tbai allows one ANYmal C per run.' >&2; exit 2; } ;;
@@ -1187,7 +1187,7 @@ for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do
     if [ "${!pk:-scout}" != anymal_c ] || [ "${SKID_ANYMAL_CONTROLLER:-champ}" != tbai ]; then export "$k=anymal_c"
     elif [ -z "$missing" ]; then export "$k=anymal_d"
     else   # never the C in silence: with the settings of the runs it does not always pass its start check (docs/KNOWN_ISSUES.md)
-      echo "MISSING the ANYmal D of robot$i in $d (missing:$missing): bash exploration/scripts/fetch_assets.sh anymal_d (exploration/docs/GUIDE_run_all.md, step 2)" >&2; exit 2
+      echo "MISSING the ANYmal D of robot$i in $d (missing:$missing): bash exploration/scripts/setup/fetch_assets.sh anymal_d (exploration/docs/GUIDE_run_all.md, step 2)" >&2; exit 2
     fi
   fi
   case "${!k:-anymal_c}" in
@@ -1196,7 +1196,7 @@ for i in $(seq 1 "${SKID_ROBOT_COUNT:-3}"); do
       export SKID_ANYMAL_D_ENV=$d   # the launch files read it
       [ "${!pk:-scout}" = anymal_c ] && [ "${SKID_ANYMAL_CONTROLLER:-champ}" = tbai ] || {
         echo "$k=anymal_d needs $pk=anymal_c and SKID_ANYMAL_CONTROLLER=tbai." >&2; exit 2; }
-      [ -z "$missing" ] || { echo "$k=anymal_d: missing in $d (SKID_ANYMAL_D_ENV):$missing. exploration/docs/GUIDE_run_all.md, step 2: bash exploration/scripts/fetch_assets.sh anymal_d" >&2; exit 2; } ;;
+      [ -z "$missing" ] || { echo "$k=anymal_d: missing in $d (SKID_ANYMAL_D_ENV):$missing. exploration/docs/GUIDE_run_all.md, step 2: bash exploration/scripts/setup/fetch_assets.sh anymal_d" >&2; exit 2; } ;;
     *) echo "$k must be anymal_c, anymal_d or auto." >&2; exit 2 ;;
   esac
 done

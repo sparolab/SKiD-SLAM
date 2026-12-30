@@ -31,7 +31,7 @@ else python3 "$W/runtime_guard.py" ports "$P" || exit 2; fi
 while IFS= read -r k; do grep -qxF "$k" "$ROOT/configs/known_options.txt" || echo "unknown option $k, ignored" >&2
 done < <(env | grep -oE '^SKID_[A-Za-z0-9_]+' | sort -u)
 OUT=${SKID_OUTPUTS:-/skidpp_outputs}; mkdir -p "$OUT"; RUN=$(mktemp -d "$OUT/hercules_run_XXXXXX"); chmod 755 "$RUN"; echo "$RUN" > "$OUT/LAST_RUN_HERCULES"
-echo "Run: $RUN"   # at once: scripts/run_hercules_host.sh finds the folder of its run by this line
+echo "Run: $RUN"   # at once: scripts/run/hercules_host.sh finds the folder of its run by this line
 export ROS_LOG_DIR=$RUN/ros_logs SKID_SCENE_RUN_ID=$RUN
 export SKID_KISSIMU_OUT=$RUN/kiss
 cp "$MAP" "$RUN/map.json"

@@ -6,7 +6,7 @@ set -euo pipefail
 source "$skid_root/cli/lib/common.sh"
 [[ "${1:-}" != -h && "${1:-}" != --help ]] || { usage "${BASH_SOURCE[0]}"; exit 0; }
 [[ $# == 0 ]] || die "doctor takes no argument"
-if [[ $in_container == 1 ]]; then exec bash "$exploration/scripts/fetch_assets.sh" check; fi
+if [[ $in_container == 1 ]]; then exec bash "$exploration/scripts/setup/fetch_assets.sh" check; fi
 host_folders; bad=0
 ok() { printf 'ok       %-20s %s\n' "$1" "$2"; }
 missing() { printf 'MISSING  %-20s %s\n' "$1" "$2"; bad=1; }

@@ -51,9 +51,9 @@ All commands below are typed in that shell, in `/opt/skid-slam`. Another shell: 
 ## 2. Extra files (once)
 
 ```bash
-bash exploration/scripts/fetch_assets.sh anymal_d   # every Gazebo scene: the ANYmal D's model and policy, builds its controller (2 minutes)
-bash exploration/scripts/fetch_assets.sh mine       # mine only: 110 MB
-bash exploration/scripts/fetch_assets.sh check      # says for every scene what is there and what is missing
+bash exploration/scripts/setup/fetch_assets.sh anymal_d   # every Gazebo scene: the ANYmal D's model and policy, builds its controller (2 minutes)
+bash exploration/scripts/setup/fetch_assets.sh mine       # mine only: 110 MB
+bash exploration/scripts/setup/fetch_assets.sh check      # says for every scene what is there and what is missing
 ```
 
 `SKID_ASSETS_DIR` must not lie on a disk mounted `noexec` (often a separate data disk; `findmnt -T <folder>` shows it): the ANYmal D's controller is built and started there.
@@ -81,16 +81,16 @@ From the host: `bash docker/run.sh campus stop:=1000` (or `mine`, `indoor`, `tun
 ## 4. Check the start (after about 5 minutes)
 
 ```bash
-bash exploration/scripts/check_start.sh
+bash exploration/scripts/run/check_start.sh
 ```
 
 It asks the running programs, compares the settings of the run (`scene_profile_env.txt`) as well, and prints one line per point: `ok` or `FAIL`. It also says which ANYmal is running.
-A setting of the lists in `scripts/run/start_check/` that you changed for this run is a FAIL there, unless you name it (one that is in neither list is compared only when you name it), one `--require` for each: `bash exploration/scripts/check_start.sh --require SKID_RSSI_ADAPTIVE=on`. Of `SKID_RSSI_ADAPTIVE` and `SKID_MEET_DIRECT_RETRY_S`
+A setting of the lists in `scripts/run/start_check/` that you changed for this run is a FAIL there, unless you name it (one that is in neither list is compared only when you name it), one `--require` for each: `bash exploration/scripts/run/check_start.sh --require SKID_RSSI_ADAPTIVE=on`. Of `SKID_RSSI_ADAPTIVE` and `SKID_MEET_DIRECT_RETRY_S`
 only the settings of the run are compared; that the planners have the first one shows in the block `step.adaptive` of `robot<n>_rssi_inlet.jsonl`.
 It compares robots 1 to 3; a fourth robot is not compared. For town and city, on the host while the run is going (name of their container: [several people](#several-people-on-one-machine)):
 
 ```bash
-docker exec skid-hercules-${SKID_USER:-$(id -u)} bash /opt/skid-slam/exploration/scripts/check_start.sh
+docker exec skid-hercules-${SKID_USER:-$(id -u)} bash /opt/skid-slam/exploration/scripts/run/check_start.sh
 ```
 
 The lists for town and city were checked against what their start scripts hand to the nodes, not yet beside a running simulator.
@@ -144,7 +144,7 @@ docker image inspect ghcr.io/epicgames/unreal-engine:dev-slim-5.2.1 > /dev/null 
 (cd exploration/envs/hercules/sim && ./build.sh)          # the simulator, once: about 20 minutes, 4 GB
 bash docker/run.sh --exploration --build-only             # our image, once: 1 to 1.5 hours the first time, 80 GB free
 
-bash exploration/scripts/run_hercules_host.sh town --check   # names everything that is missing, starts nothing
+bash exploration/scripts/run/hercules_host.sh town --check   # names everything that is missing, starts nothing
 bash docker/run.sh town stop:=60                          # a short start first: about 10 minutes
 bash docker/run.sh town                                   # 1000 s simulated: about 2 hours. The other scene: city
 ```
@@ -196,7 +196,7 @@ One HERCULES simulator runs per machine, and every person needs an Epic licence 
 | `MISSING ...` | the line says which command gets it |
 | `no HERCULES simulator answers` | type the command it names, on the host |
 | `THIS MACHINE WAS TOO SLOW` | lower `HERCULES_MAX_RTF` ([HERCULES](#hercules)) and repeat the run |
-| `MISSING the ANYmal D of robot2` | `bash exploration/scripts/fetch_assets.sh anymal_d` in the container, once (step 2) |
+| `MISSING the ANYmal D of robot2` | `bash exploration/scripts/setup/fetch_assets.sh anymal_d` in the container, once (step 2) |
 | `SKID_R2_ROBOT=anymal_d: missing ...` | you asked for the D without its files: step 2 |
 | `... is not a writable folder` | the container was started without `SKID_ASSETS_DIR`: `docker rm -f skid-exploration-${SKID_USER:-$(id -u)}`, then step 1's last line again, in a terminal where `echo $SKID_ASSETS_DIR` prints the folder |
 

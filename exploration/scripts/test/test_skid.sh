@@ -5,7 +5,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd); t=$(mktemp -d); tra
 cp -r "$root/skid" "$root/cli" "$t/" ; mkdir -p "$t/exploration/scripts/run" "$t/exploration/configs" "$t/ros1/config" "$t/home"
 cp -r "$root/ros1/config/params" "$t/ros1/config/"; cp "$root"/exploration/configs/* "$t/exploration/configs/" 2>/dev/null || true
 cp "$root/exploration/scripts/run/host_settings.sh" "$t/exploration/scripts/run/"
-printf '#!/bin/bash\necho "stand-in for the simulator: $*"\n' > "$t/exploration/scripts/run_hercules_host.sh"
+printf '#!/bin/bash\necho "stand-in for the simulator: $*"\n' > "$t/exploration/scripts/run/hercules_host.sh"
 g() { git -C "$t" -c user.name=t -c user.email=t@localhost "$@"; }
 printf 'bin/\nhome/\n' > "$t/.gitignore"; g init -q; g add -A; g commit -qm 1
 mkdir -p "$t/bin"
@@ -56,7 +56,7 @@ has 'an old image is named' 'NOTICE: the image' "$(skid 'run campus --dry-run' L
 has 'an old container is named' 'NOTICE: the container' "$(skid 'run campus --dry-run' LABEL="$h" OLD=1)"
 notice() { local b; b=$(g rev-parse HEAD); mkdir -p "$(dirname "$t/$2")"; echo "# $2" >> "$t/$2"; g add -A; g commit -qm "$2"; skid "$1 --dry-run" LABEL="$b" | grep -E '^NOTE|^NOTICE: (changed|the image)' || true; }   # what the next commit alone makes it say
 for f in exploration/docs/a.md exploration/envs/hercules/ros1/b.sh exploration/configs/town.env exploration/scripts/test/test_c.sh cli/help.sh; do hasnt "campus: no notice for $f" NOTICE "$(notice 'run campus' "$f")"; done
-for f in exploration/configs/flow.env exploration/configs/campus.env exploration/scripts/run_scene.sh exploration/scripts/fetch_assets.sh core.cpp; do has "campus: a notice for $f" "$f" "$(notice 'run campus' "$f")"; done
+for f in exploration/configs/flow.env exploration/configs/campus.env exploration/scripts/run_scene.sh exploration/scripts/setup/fetch_assets.sh core.cpp; do has "campus: a notice for $f" "$f" "$(notice 'run campus' "$f")"; done
 o=$(notice 'run campus' exploration/docker/Dockerfile.noetic); has 'the recipe alone: a note' 'NOTE: only the recipe' "$o"; hasnt 'and no call to build again' 'NOTICE: the image' "$o"
 has 'a shell: every scene matters' exploration/configs/city.env "$(notice shell exploration/configs/city.env)"; h=$(g rev-parse HEAD)
 

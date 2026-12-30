@@ -51,7 +51,7 @@ SKID_KISS_PYDEPS=kiss_pydeps38_cu121.txt SKID_GPUS=all bash docker/run.sh --expl
 ## ANYmal D
 
 The Gazebo scenes use an ANYmal D that walks with a learned blind policy (`SKID_R2_ROBOT=auto`). Without its files they stop before the start and name the command.
-The D's files are **not part of this repository or the image**, because no licence is stated for its policy. `scripts/fetch_assets.sh anymal_d` gets the robot
+The D's files are **not part of this repository or the image**, because no licence is stated for its policy. `scripts/setup/fetch_assets.sh anymal_d` gets the robot
 model ([tbai-lab/gazebo_robotic_assets](https://github.com/tbai-lab/gazebo_robotic_assets) at `92d4036`, BSD-3-Clause, ANYbotics AG) and the policy
 ([kubjonai/tbai-models](https://huggingface.co/kubjonai/tbai-models) at `d5ed9fa`, no licence stated) into `$SKID_ASSETS_DIR/anymal_d` and builds the policy's node there from the
 image's tbai sources ([tbai-lab/tbai_ros](https://github.com/tbai-lab/tbai_ros) `95896b5`). Another folder: `SKID_ANYMAL_D_ENV`.
@@ -79,7 +79,7 @@ docker run -d --name skid-env --init --shm-size 2g \
   -v <repo>:/opt/skid-slam -v <outputs>:/skidpp_outputs skid-slam:exploration-env
 docker exec -it skid-env bash
 git submodule update --init                             # inside, once per checkout
-bash exploration/scripts/setup.sh --env campus-ros1     # inside, again after every git pull: submodules, patches, links
+bash exploration/scripts/setup/setup_workspace.sh --env campus-ros1     # inside, again after every git pull: submodules, patches, links
 skid-build-ws                                           # inside, again after every git pull: catkin build of /skidpp_ws (JOBS=<n>, default 4)
 ```
 

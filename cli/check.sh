@@ -14,7 +14,7 @@ while [[ $# -gt 0 ]]; do case "$1" in
   -*) die "check: unknown option '$1' (./skid help check)" ;;
   *) wanted=$1 ;;
 esac; shift; done
-script=exploration/scripts/check_start.sh
+script=exploration/scripts/run/check_start.sh
 if [[ $in_container == 1 ]]; then exec bash "$skid_root/$script" "${require[@]}" ${wanted:+"$wanted"}; fi
 
 host_folders; need_docker

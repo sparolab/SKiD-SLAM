@@ -71,7 +71,7 @@ run_scene() {
   warn_old_image "$image" "$what"
   if is_hercules "$what"; then   # its simulator runs in a container of its own, beside that of the robots
     [[ $dry == 0 ]] || words+=(--dry-run)
-    SKID_IMAGE=$image exec bash "$exploration/scripts/run_hercules_host.sh" "$what" "${words[@]}"
+    SKID_IMAGE=$image exec bash "$exploration/scripts/run/hercules_host.sh" "$what" "${words[@]}"
   fi
   source "$skid_root/cli/lib/container.sh"; host_names || exit 2
   start_container "$image"

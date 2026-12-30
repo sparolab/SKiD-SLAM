@@ -24,7 +24,7 @@ for r in R: open(t+'/coop_cbba_robot%d.jsonl'%r,'w').write(json.dumps({'event':'
 open(t+'/scene_profile_env.txt','w').write('SKID_SCENE=%s\nSKID_R1_NAV=direct\nSKID_R2_NAV=art\nSKID_R2_ROBOT=anymal_d\n'%('hercules_'*hercules+scene)); open(t+'/runtime_env.txt','w').write('ROS_MASTER_URI=http://127.0.0.1:1\n')
 P
 }
-lines() { SKID_ROS_SETUP=/dev/null PATH="$t:$PATH" bash "$here/check_start.sh" "$t" 2>/dev/null | grep -i fence | grep -v ' setting '; }
+lines() { SKID_ROS_SETUP=/dev/null PATH="$t:$PATH" bash "$here/run/check_start.sh" "$t" 2>/dev/null | grep -i fence | grep -v ' setting '; }
 right() { state "$1" "$2" "$3"; o=$(lines); [ "$(grep -c '^ok' <<< "$o")" = 9 ] && ! grep -q '^FAIL' <<< "$o" && echo "ok: $1, $4" || { echo "FAIL: $1, $4:"; grep -v '^ok' <<< "$o"; fail=1; }; }
 # wrong SCENE FENCE CHANGE WHAT ROBOTS...: exactly these robots get a FAIL
 wrong() { state "$1" "$2" "$3"; o=$(lines); w=$(grep '^FAIL' <<< "$o" | grep -oE 'robot[0-9]' | sort -u | tr -d 'robt\n'); [ "$w" = "$5" ] && echo "ok: $1, $4 is found" || { echo "FAIL: $1, $4: robots named '$w', wanted '$5'"; fail=1; }; }

@@ -5,7 +5,7 @@ devel/
 datasets/
 __pycache__/
 *.pyc
-# generated ANYmal C model, linked by exploration/scripts/setup.sh (SKIDPP_ANYMAL_C_GENERATED)
+# generated ANYmal C model, linked by exploration/scripts/setup/setup_workspace.sh (SKIDPP_ANYMAL_C_GENERATED)
 exploration/ros1/skid_hardware/generated
 # Local experiment outputs and catkin metadata are not source artifacts.
 exploration/artifacts/

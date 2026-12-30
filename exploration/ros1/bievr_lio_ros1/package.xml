@@ -5,7 +5,7 @@
   <description>
     Optional odometry backend of SKiD-SLAM++ (SKID_R2_LIO_BACKEND=bievr): build recipe and configuration of the ROS 1
     node of BIEVR-LIO (ethz-asl/BIEVR-LIO, BSD-3-Clause) for the simulated ANYmal. IMU + LiDAR in, nav_msgs/Odometry
-    out. The library and the node's source are not in this repository (exploration/scripts/setup_bievr_lio.sh builds
+    out. The library and the node's source are not in this repository (exploration/scripts/setup/setup_bievr_lio.sh builds
     them into a prefix); without the prefix the package is skipped at build time.
   </description>
   <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>

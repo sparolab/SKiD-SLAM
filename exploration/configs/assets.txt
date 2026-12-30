@@ -1,4 +1,4 @@
-# Files of the runs that are not in this repository but have a public origin. scripts/fetch_assets.sh downloads them into SKID_ASSETS_DIR and
+# Files of the runs that are not in this repository but have a public origin. scripts/setup/fetch_assets.sh downloads them into SKID_ASSETS_DIR and
 # checks every sha256. Columns: set, sha256, path in SKID_ASSETS_DIR, URL.
 # mine      mine scene: engcang/gazebo_maps at 6ecf68c, BSD-3-Clause (its LICENSE is fetched too). Needed by: config:=mine
 # anymal_d  robot model: tbai-lab/gazebo_robotic_assets at 92d4036, resources/anymal_d, BSD-3-Clause, ANYbotics AG (LICENSE fetched too).

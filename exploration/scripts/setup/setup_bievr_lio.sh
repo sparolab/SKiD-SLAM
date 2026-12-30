@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build BIEVR-LIO's library for the odometry backend SKID_R2_LIO_BACKEND=bievr (robot2, LiDAR + IMU).
-#   exploration/scripts/setup_bievr_lio.sh [--prefix /opt/bievr_lio] [--src <checkout of BIEVR-LIO>]
+#   exploration/scripts/setup/setup_bievr_lio.sh [--prefix /opt/bievr_lio] [--src <checkout of BIEVR-LIO>]
 #                                          [--build <scratch folder>] [--jobs 2]
 # The run profiles use this backend for robot2 (configs/flow.env); the exploration image has it built.
 # Without the prefix the package bievr_lio_ros1 is skipped at build time and run_scene.sh refuses the backend.
@@ -21,7 +21,7 @@
 #   BIEVR_LIO_ROOT=<prefix> catkin build bievr_lio_ros1        (the default prefix needs no variable)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(cd "$here/../.." && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
 bievr_commit=c604b70c762ac160ea89296c74f870d0b2287bfe
 ceres_tag=2.2.0; ceres_commit=85331393dc0dff09f6fb9903ab0c4bfa3e134b01
 prefix=/opt/bievr_lio; src=""; build=""; jobs=2

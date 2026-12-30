@@ -5,7 +5,7 @@
 # run whose nodes answer here (town and city have a container of their own, which may share the output folder).
 # It reads parameters, /proc and the run's files, subscribes to no topic and changes nothing. --require replaces one expected value.
 # Exit 0: START OK.
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); strict=()
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../../.." && pwd); strict=()
 while [ "${1:-}" = --require ]; do [ $# -gt 1 ] || { echo "check_start.sh: --require needs NAME=VALUE behind it" >&2; exit 2; }; strict+=("$2"); shift 2; done
 source "${SKID_ROS_SETUP:-/opt/ros/noetic/setup.bash}"; export ROS_IP=127.0.0.1
 master(){ sed -n 's/^ROS_MASTER_URI=//p' "$1/runtime_env.txt" 2>/dev/null; }
@@ -17,10 +17,10 @@ newest=$(ls -t "${SKID_OUTPUTS:-/skidpp_outputs}"/LAST_RUN* 2>/dev/null); R=${1:
 R=$(readlink -f "$R"); [ -s "$R/exit_reason.txt" ] && { echo "check_start.sh: the run $R is over: $(head -1 "$R/exit_reason.txt")" >&2; exit 2; }
 export ROS_MASTER_URI=$(master "$R")
 bad=0; L=$(timeout 20 rosparam list) && N=$(timeout 20 rosnode list) || { echo "check_start.sh: no ROS master at $ROS_MASTER_URI" >&2; exit 2; }
-scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); P=${scene#hercules_}; E=$here/../envs
+scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); P=${scene#hercules_}; E=$here/../../envs
 case "$scene" in campus|mine|indoor|tunnel) sim=gazebo ;; hercules_town|hercules_city) sim=hercules ;; *) echo "check_start.sh: no list for the scene '$scene'" >&2; exit 2 ;; esac
 # a line of the scene's list replaces the common one
-W=$(awk -F= '/^(SKID|HERCULES)_/ { if (!($1 in v)) o[++n] = $1; v[$1] = $0 } END { for (i = 1; i <= n; i++) print v[o[i]] }' "$here/run/start_check/common.env" "$here/run/start_check/$P.env")
+W=$(awk -F= '/^(SKID|HERCULES)_/ { if (!($1 in v)) o[++n] = $1; v[$1] = $0 } END { for (i = 1; i <= n; i++) print v[o[i]] }' "$here/start_check/common.env" "$here/start_check/$P.env")
 # run_scene.sh turns SKID_MEET_DIRECT_RETRY_S=off into 0, so a run without the retry has 0 in its settings
 for x in "${strict[@]}"; do [ "$x" != SKID_MEET_DIRECT_RETRY_S=off ] || x=SKID_MEET_DIRECT_RETRY_S=0; W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
 used(){ grep "^$1=" "$R/scene_profile_env.txt" | cut -d= -f2-; }
@@ -78,7 +78,7 @@ fi
 is "robot2's odometry processes (BIEVR-LIO)" "$(for x in /proc/[0-9]*; do readlink $x/exe 2>/dev/null; done | grep -c bievr_lio_ros1/process_topics)" 1
 x=$(opt SKID_R2_ART_SLOPE_FIT); is 'ART ground fit' "$(grep -E '^/robot2/.*slope/fit_method$' <<< "$L" | head -1 | xargs -r rosparam get)" "$([ -n "$(grep -E '^/robot2/.*slope/fit_method$' <<< "$L")" ] && echo "${x:-$(opt SKID_ART_SLOPE_FIT)}")"
 x=$(opt SKID_ART_SLOPE_CROSS_DEG); y=$(opt SKID_ART_SLOPE_ALONG_DEG); S=/robot2/art_planner/planner/slope; is 'robot2 slope limits, across and along (deg)' "$(num $(par $S/max_cross_deg none)) $(num $(par $S/max_along_deg none))" "$(num ${x:-10}) $(num ${y:-12})"
-python3 -B "$here/run/start_check/matcher.py" "$(opt SKID_MATCHER)" "$(opt SKID_INTRA_DESCRIPTOR)" "$(opt SKID_INTRA_REGISTRATION)" "$(opt SKID_CROSS_CONTRADICTION)" || bad=1
+python3 -B "$here/start_check/matcher.py" "$(opt SKID_MATCHER)" "$(opt SKID_INTRA_DESCRIPTOR)" "$(opt SKID_INTRA_REGISTRATION)" "$(opt SKID_CROSS_CONTRADICTION)" || bad=1
 while IFS= read -r l; do k=${l%%=*}; w=${l#*=}; u=$(used "$k"); case "|$w|" in *"|$u|"*) echo "ok   setting $k=$u" ;; *) [ -z "$u" ] && [[ "$w" =~ ^(off|all)$ ]] && echo "ok   setting $k (not set, the same as $w)" || { echo "FAIL setting $k=$u (decided $w)"; bad=1; } ;; esac; done <<< "$W"
 H=$(git -C "$root" rev-parse --short HEAD 2>/dev/null); B=$(cat "${SKID_WS:-/skidpp_ws}/BUILT_FROM" 2>/dev/null); echo "commit ${H:-unknown}${B:+, workspace built from $(cut -c1-9 <<< "$B")}$([ -z "$(git -C "$root" status --porcelain --ignore-submodules=all 2>/dev/null)" ] || echo ', WITH LOCAL CHANGES')"
 [ $bad = 0 ] && echo "START OK" || { echo "START NOT AS DECIDED: see the FAIL lines. In the first two minutes some may only be early: the drone comes last"; exit 1; }
