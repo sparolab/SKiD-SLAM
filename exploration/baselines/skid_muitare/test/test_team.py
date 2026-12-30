@@ -337,6 +337,12 @@ class Names(unittest.TestCase):
             files = [shown['file'] for path, shown in found if path == '/node[tare_planner_node]/rosparam' and 'file' in shown]
             self.assertEqual([os.path.basename(f) for f in files], [want + '.yaml'], (scene, files))
             self.assertTrue(all('tare_team' in f for f in files), files)
+        # SKID_TARE_END: the planner's skid_exploration_end; no parameter = upstream's own lines
+        for value, want in ((None, None), ('', None), ('upstream', None), ('guard', 'guard'), ('never', 'never')):
+            env = dict({'SKID_BASELINE_TEAM_ROBOTS': 'robot1,robot2', 'SKID_BASELINE_TEAM_LINK': 'relay'}, **({} if value is None else {'SKID_TARE_END': value}))
+            found = launch_eval.elements(launch, dict(base, robot='robot2'), env)
+            params = {shown['name']: shown.get('value') for path, shown in found if path.startswith('/node[tare_planner_node]/param[')}
+            self.assertEqual(params.get('skid_exploration_end'), want, value)
         # through the relay: /<a>/skid/out/<name><b> arrives as /<b>/skid/link/<a>/<name><b>
         self.assertEqual(agent.state_topic('robot2', 'robot1', 'relay', False), '/robot2/skid/out/muitare_state_to_robot1')
         self.assertEqual(agent.state_topic('robot2', 'robot1', 'relay', True), '/robot1/skid/link/robot2/muitare_state_to_robot1')

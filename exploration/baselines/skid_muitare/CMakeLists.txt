@@ -34,6 +34,8 @@ if(CATKIN_ENABLE_TESTING)
   catkin_add_nosetests(test/test_minmax_vrp.py DEPENDENCIES minmax_vrp)
   # one planner with the team interface and its helper on stand-in inputs, the test as the server
   add_rostest(test/planner.test DEPENDENCIES ${PROJECT_NAME}_generate_messages)
+  # SKID_TARE_END in the planner itself: three planners without a server on a clock ten times faster than the wall's
+  add_rostest(test/end_rule.test DEPENDENCIES ${PROJECT_NAME}_generate_messages)
   # the server and two helpers as nodes, the test as the two planners and the merge stage
   add_rostest(test/server.test DEPENDENCIES ${PROJECT_NAME}_generate_messages minmax_vrp)
   # the merge stage: its library (test/merge, pytest files behind one unittest), the environment's registration

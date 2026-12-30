@@ -59,5 +59,5 @@ is a difference to name in a comparison.
 ## Tests
 
 `test/test_tare_inputs.py` and `test/test_exploration_end.py` run without ROS nodes. `scripts/test/test_run_scene_baselines.sh`
-and `scripts/test/test_check_start_baseline.sh` in `exploration/` check the settings and the check of a started run. No test
-runs `SKID_TARE_END=guard` or `never` in the planner itself.
+and `scripts/test/test_check_start_baseline.sh` in `exploration/` check the settings and the check of a started run. `SKID_TARE_END` in the
+planner itself: [`end_rule.test`](../skid_muitare/test/end_rule.test) of MUI-TARE.

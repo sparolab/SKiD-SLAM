@@ -1,0 +1,44 @@
+<launch>
+  <!-- SKID_TARE_END in the planner itself: MUI-TARE's planner (tare_team) with its helper, as muitare.launch starts them,
+       three times, each in a closed room with nothing to explore, on a clock ten times faster than the wall's
+       (end_inputs.py; no simulator). The team's server (robot1) does not run: each robot plans alone, as before a merge.
+       robot7: no parameter (upstream's own rule), robot8: never, robot9: guard (test_end_rule.py). The launch file's own
+       line for the parameter is read by test_team.py. -->
+  <param name="/use_sim_time" value="true"/>
+  <group ns="robot7">
+    <include file="$(find skid_muitare)/launch/muitare.launch">
+      <arg name="robot" value="robot7"/><arg name="platform" value="anymal_c"/><arg name="scenario" value="campus"/>
+      <arg name="log_dir" value="/tmp"/><arg name="map_frame" value="robot7/map"/>
+      <arg name="start_topic" value="/robot7/start_exploration"/><arg name="viewpoint_height" value="1.04"/>
+      <arg name="team" value="robot1,robot7"/><arg name="server" value="robot1"/><arg name="link" value="ideal"/>
+    </include>
+  </group>
+  <group ns="robot8">
+    <include file="$(find skid_muitare)/launch/muitare.launch">
+      <arg name="robot" value="robot8"/><arg name="platform" value="anymal_c"/><arg name="scenario" value="campus"/>
+      <arg name="log_dir" value="/tmp"/><arg name="map_frame" value="robot8/map"/>
+      <arg name="start_topic" value="/robot8/start_exploration"/><arg name="viewpoint_height" value="1.04"/>
+      <arg name="team" value="robot1,robot8"/><arg name="server" value="robot1"/><arg name="link" value="ideal"/>
+    </include>
+  </group>
+  <group ns="robot9">
+    <include file="$(find skid_muitare)/launch/muitare.launch">
+      <arg name="robot" value="robot9"/><arg name="platform" value="anymal_c"/><arg name="scenario" value="campus"/>
+      <arg name="log_dir" value="/tmp"/><arg name="map_frame" value="robot9/map"/>
+      <arg name="start_topic" value="/robot9/start_exploration"/><arg name="viewpoint_height" value="1.04"/>
+      <arg name="team" value="robot1,robot9"/><arg name="server" value="robot1"/><arg name="link" value="ideal"/>
+    </include>
+  </group>
+  <!-- after the planners' files. nothing to explore: the room's walls are all seen from where the robot stands, and
+       frontiers (the edge of the known space, which a stand-in scan leaves between its rays) are not asked for -->
+  <param name="/robot8/sensor_coverage_planner/tare_planner_node/skid_exploration_end" value="never"/>
+  <param name="/robot9/sensor_coverage_planner/tare_planner_node/skid_exploration_end" value="guard"/>
+  <param name="/robot7/sensor_coverage_planner/tare_planner_node/kUseFrontier" value="false"/>
+  <param name="/robot8/sensor_coverage_planner/tare_planner_node/kUseFrontier" value="false"/>
+  <param name="/robot9/sensor_coverage_planner/tare_planner_node/kUseFrontier" value="false"/>
+  <node pkg="skid_muitare" type="end_inputs.py" name="end_inputs">
+    <param name="robots" value="robot7,robot8,robot9"/><param name="above_origin" value="0.45"/>
+    <param name="above_ground" value="1.04"/><param name="half_m" value="4.0"/><param name="speed" value="10.0"/>
+  </node>
+  <test test-name="muitare_end_rule" pkg="skid_muitare" type="test_end_rule.py" time-limit="150.0"/>
+</launch>
