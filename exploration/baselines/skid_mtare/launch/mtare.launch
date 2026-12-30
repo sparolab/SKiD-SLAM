@@ -2,7 +2,7 @@
   <!-- Baseline: M-TARE (upstream mtare_planner at the pinned commit + patches/mtare_planner.patch), one planner per
        ground robot of the team, each solving the team's routing problem for itself as upstream does; no coordinator.
        Included by skid_exploration's include/robot.launch, inside the robot's namespace, for a ground robot with
-       SKID_R<n>_PLANNER=tare when SKID_BASELINE_TEAM=mtare, in the place of skid_tare's tare.launch: the same
+       SKID_R<n>_PLANNER=tare when SKID_BASELINE_TEAM=mtare: the same
        odometry, scan gate, terrain maps and waypoint chain (/<robot>/way_point_raw_frame_raw).
        What stands between the environment and the planner:
          frame   M-TARE assumes one world frame. scripts/mtare_frame.py turns the robot's inputs into the frame the
