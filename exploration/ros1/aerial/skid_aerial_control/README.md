@@ -81,10 +81,7 @@ velocity, and WORLD-frame torque throughout. Gazebo's full composite inertia
 (including the fixed MID360 mount) supplies yaw-acceleration feedforward and
 gyroscopic compensation. This avoids treating BODY Euler roll/pitch as WORLD
 X/Y torques, which previously reversed the restoring response near 180° yaw.
-`scripts/test_aerial_attitude_gazebo.py` exercises startup, translation, turning,
-stopping and stale-command hover at 0°, ±90°, 180° and −161.87°. Its component
-fixture retains the real merged mass/inertia/collisions but omits sensor updates;
-full sensing and TARE are validated separately by `test_tare_aerial_flight.py`.
+`test/aerial_attitude_test.cpp` checks the attitude law.
 
 The user-requested GT localization mode adds a separate `gazebo_ros_p3d`
 source only when `aerial_mode` and `gt_odometry` are both true. It publishes the
@@ -104,78 +101,3 @@ This includes all vertical motion, rather than applying a ground-only XY stop.
 separate command tracking, stale-input hover, and actuator activation. Tracking
 error alone is not an arrival/new-observation event; the exploration backend
 must establish those using measured odometry and a later original scan.
-
-## Small fixture
-
-`worlds/aerial_fixture.world` contains a flat floor, a 1:6 slope (x≈2..8, rising
-1 m), a 2.1666 m tall partial wall at x=4.2, y∈[−1,1], side walls and a 5.5 m
-ceiling, plus asymmetrical LiDAR landmarks. It is a simulation asset and must
-never be provided to the online ground/occupancy estimator. It is suitable for a
-small single-drone trajectory with actual changing altitude and a side/upper
-detour; merely building or loading it does not establish flight validation.
-
-`worlds/aerial_slope_fixture.world` is a second physical test asset: a 1:6 ramp
-from x=0 to x=6, a 4.4 m wide corridor, and a partial-height wall at x=3.6.
-The runner's `--fixture slope` spawns at `(0.5,0,2.0833)` and lets the unchanged
-TARE selector choose all goals. Known world geometry is used only afterward to
-assess whether the recorded flight traversed changing ground. Pose input is
-selected independently by `--lio-backend gt|kiss` (current requested default GT).
-
-`--fixture barrier` uses the same ramp, spawn, sensors and controller, with only
-the partial wall widened from 0.6 m to 4.2 m inside the 4.4 m corridor. The
-remaining 0.1 m side gaps cannot fit the physical body; the 2.45 m wall top
-leaves a real upper passage. TARE still chooses all goals. This fixture adds
-an actual safe upper crossing plus a completed goal/arrival/new-scan chain to
-the acceptance criteria; known geometry is used only for offline evaluation.
-`--fixture lower_barrier` is a separate asset with the same 4.2 m width and
-1.75 m wall top. The taller 2.45 m barrier trial did not cross the wall; its
-peak-viewpoint ground support was not recorded, so the cause remains unverified.
-The lower-wall trial established far-side ground and an actual upper crossing
-using measured rays, with unchanged mapping and collision checks.
-
-Inside the existing Noetic container, with the workspace overlay sourced and
-the existing `DISPLAY=:98` available, the focused runner is:
-
-```bash
-python3 exploration/ros1/aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py \
-  --fixture slope --lio-backend gt --duration 120 \
-  --output-dir outputs/tare_aerial_unique_run
-```
-
-It uses private ROS/Gazebo ports 15301/15302, starts only a single drone, sends
-only the exploration-start Bool, and stops only processes with its own run
-marker. It never creates or restarts Xvfb. Each output path must be new. JSONL
-telemetry records TARE goals, path/trajectory commands, actual actuator commands,
-pose-source body odometry, arrivals, later original scans, and separately labeled
-Gazebo evaluation poses. GT mode also records the stamped online pose source.
-Figures include UNKNOWN ground gaps and full-run actual AGL, including HOLD.
-The slope result requires a matched goal flight/arrival/new-scan chain (exact
-same selected viewpoint may continue across replans),
-physical AGL within 1–3 m, and actual traversal of more than 0.25 m ground rise
-with same-time measured AGL error p95 below 0.20 m. Nominal 2 m is a preference:
-intentional higher or lower exploration layers within the hard bounds are valid;
-their deviation from 2 m remains reported and is not an independent failure.
-A vertical flight in the room fixture alone
-does not establish slope validation.
-
-`--fixture campus` loads the actual `campus_fixed_anchor_three.world` and the
-fleet drone spawn `(5.756645,-1.666221,3.683664)`, yaw `-2.825170`. Its offline
-plots include the initial yaw alignment; no analytic floor or true campus AGL
-is inferred from the simple slope fixture. `--mapping-only` excludes TARE and
-goal publishers, records both raw streams, lower registration and dual TARE hits, and checks continued planning-map
-updates, measured ground and current body FREE state while hovering. Select
-unused ports when another experiment exists, for example:
-
-```bash
-python3 exploration/ros1/aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py \
-  --fixture campus --lio-backend gt --mapping-only --ros-port 15311 \
-  --duration 25 --output-dir outputs/aerial_dual_mid_campus_unique
-```
-
-The component result checks the final two seconds. Separate
-`sustained_mapping_evidence` counts UNKNOWN states over the whole recorded
-postwarmup interval; a component PASS alone does not establish continuous flight
-readiness. The runner retains the final four seconds of received raw scans and
-up to three UNKNOWN transitions, including four seconds before and two seconds
-after each transition. These records preserve source timestamps and beam status;
-they do not claim to reproduce the mapper's coalesced integration sequence.

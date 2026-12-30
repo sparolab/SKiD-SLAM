@@ -16,8 +16,7 @@ OURS = ('exploration/', 'core/', 'ros1/', 'ros2/', 'docker/', 'scripts/', 'viewe
 MADE = re.compile(r'thirdparty/|/generated\b|/patches/tbai|/build\b|/devel\b|/artifacts|__pycache__|\.gbplanner_anymal_c|\.exploration_context|/pydeps')
 # tests that are started by hand, or skipped, and name files of the source stack that never were in this repository
 OLD = tuple('exploration/ros1/' + f for f in (
-    'aerial/skid_aerial_control/scripts/test_aerial_attitude_gazebo.py', 'aerial/skid_aerial_control/scripts/test_tare_aerial_flight.py', 'skid_exploration/test/anymal_crossing.launch',
-    'skid_exploration/test/test_gbplanner_aerial_bridge_verification.py', 'skid_exploration/test/test_gt_odometry_ros.py'))
+    'skid_exploration/test/anymal_crossing.launch', 'skid_exploration/test/test_gbplanner_aerial_bridge_verification.py'))
 ABSENT = re.compile(r'/config/gbplanner/\*/tare|/docs/a\.md|/ros1/b\.sh|/test_c\.sh')   # a planner that load_scene_profile.py refuses; three files that test_docker_run.sh makes up
 WORD = re.compile(r'(?<![\w./$}*-])((?:exploration|core|envs|configs|patches|ros1|scripts)/[\w./-]*\w)(?![\w*${%<\[]|/[*${%<])')
 
