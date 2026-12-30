@@ -147,35 +147,46 @@ sides seen, no fall, no contact, nothing died):
 | Fused position error (RMSE) | 0.01-0.02 m | 0.03-0.05 m | 0.01-0.02 m |
 | Rock outline left unseen, rover alone / with the humanoids | 36.6 / 8.3 m | 17.5 / 7.3 m | - / 3.4 m |
 
-Does it matter how the humanoids choose their view points? Three ways in MARE on three routes, 500 s each (2026-12-29, 9 runs, after the merge, with the stand mode):
+Does it matter how the humanoids choose their view points? Three ways in MARE on three routes, 500 s each, three runs per way and route (27 runs that count, 2026-12-29 and 30, after the merge, with the stand mode):
 
 - `outline` (the default): an auction that weighs the unseen outline a view point shows against the way to it.
 - `distance`: the same auction, the shortest way wins.
 - `nearest`: no agreement, every humanoid goes to the view point nearest to it.
 
-Share of the rocks' true outline seen by any robot's lidar. Leo_Raph drove the same recorded route in all runs of a row; alone it saw 75, 60 and 71 %.
+Share of the rocks' true outline seen by any robot's lidar, mean of three runs (smallest to largest). Leo_Raph drove the same recorded route in all runs of a row; alone it saw 75, 60 and 71 % after 500 s.
 
-| | Mean over 0-500 s (main figure): `outline` | `distance` | `nearest` | After 500 s: `outline` | `distance` | `nearest` |
-|---|---|---|---|---|---|---|
-| Route 1 (20 rocks) | 79.4 % | 77.6 % | 77.9 % | 93.2 % | 95.2 % | 95.3 % |
-| Route 2 (12 rocks) | 65.1 % | 60.3 % | 58.4 % | 95.8 % | 93.6 % | 90.2 % |
-| Route 3 (19 rocks) | 75.9 % | 74.2 % | 71.9 % | 94.4 % | 94.8 % | 93.9 % |
+| Mean over 0-500 s (main figure) | `outline` | `distance` | `nearest` |
+|---|---|---|---|
+| Route 1 (20 rocks) | 79.2 % (78.7-79.5) | 75.9 % (73.7-77.6) | 77.4 % (77.1-77.9) |
+| Route 2 (12 rocks) | 63.3 % (62.1-65.1) | 59.1 % (58.2-60.3) | 56.4 % (53.6-58.4) |
+| Route 3 (19 rocks) | 74.3 % (73.2-75.9) | 74.3 % (73.7-75.1) | 72.4 % (71.9-73.3) |
 
-- **No clear difference between the three ways yet.** The mean share of `outline` is the highest on all three routes, by 1.4 to 6.7 points, but equal
-  runs already lie up to 1.9 points apart: five runs of `outline` on route 3 gave 74.6 to 76.5 % (standard deviation 0.7), and 94.4 to 96.6 % after
-  500 s. With one run per cell, only its leads on route 2 (4.8 and 6.7 points) and over `nearest` on route 3 (4.0) are larger than twice the spread
-  expected between two single runs (2.0 points).
-- Corrected on 2026-12-30: this page called the lead a tendency, by the rule set before these runs (more than 1.0 point on every route) and from two
-  equal runs that differed by 0.9 points. A later pair of equal runs differed by 1.3, so that limit was too small. The numbers in the table are unchanged.
-- A second calculation from the same runs, from geometry instead of lidar points, gives the same nine orders for the mean share (differences 1.5 to 6.2
-  points for `outline`). It checks the scoring and is no new evidence. After 500 s it differs in one of nine: `distance` before `outline` on route 2.
-- After 500 s no order is shown, and none is shown between `distance` and `nearest`.
-- The humanoids added 18 to 36 points to what the rover saw alone.
-- All nine runs count: no fall, no contact with a rock, none repeated.
+| After 500 s | `outline` | `distance` | `nearest` |
+|---|---|---|---|
+| Route 1 | 93.5 % (92.3-94.9) | 92.4 % (89.7-95.2) | 94.7 % (93.9-95.3) |
+| Route 2 | 94.3 % (91.8-95.8) | 90.9 % (88.6-93.6) | 80.0 % (67.8-90.2) |
+| Route 3 | 93.6 % (93.2-94.4) | 95.4 % (94.8-95.8) | 94.9 % (93.9-95.5) |
+
+- **No clear difference between the three ways.** One way counts as ahead of another only if its mean is higher on all three routes by more than 1.2
+  points (1.4 after 500 s), and if the second and third run alone show it too (more than 1.4 and 1.8 points).
+  - `outline` and `distance`: +3.2, +4.2 and 0.0 points on routes 1, 2 and 3. No clear difference.
+  - `outline` and `nearest`: +1.8, +6.9 and +1.9 points, ahead in the mean of three runs, but not confirmed by the two later runs alone (+1.9, +7.0, +0.8).
+  - `distance` and `nearest`: no clear difference. After 500 s there is none for any pair.
+- **The humanoids got in each other's way.** They do not avoid each other while they walk, and in MARE they collide. `outline` and `distance` only choose view
+  points at least 1.5 m from the other one's; `nearest` does not do that either. In 9 of the 27 runs their
+  centres came closer than 0.7 m, down to 0.19 m: 7 of the 9 runs on route 2 (`outline` 1, `distance` 3, `nearest` 3) and 2 of `nearest` on route 3. That did
+  not make a run invalid, because the rule names only falls and contacts with rocks. So these numbers, above all on route 2, also contain such collisions.
+- One of the 18 later runs did not count (`nearest`, route 2): a humanoid fell while it turned beside the other one, 0.4 to 0.5 m away. It was repeated once, as
+  the rule says, and the repeat counts. No robot touched a rock.
+- The limits come from five equal runs (standard deviation 0.72 points) and were set after the first run of every cell had been seen, before the others: a
+  test of two equal runs had failed the older limit of 1.0 point. The spread within the cells turned out larger, 1.4 points, which speaks further against
+  an order. With the older limit the reading would be the same. No significance is claimed.
+- A second calculation from the same runs, from geometry instead of lidar points, gives the same picture for the mean share (`outline` against `distance` +3.6, +3.5, -0.2; against
+  `nearest` +2.0, +6.1, +1.9). It checks the scoring and is no new evidence.
+- The computer (i9-14900K, RTX A6000, at real time, processor clock capped at 65 % against overheating) restarted after a crash between the first runs and the others, and during the
+  first ones two other programs logged in now and then to read files. A shift of the machine and a difference between the rounds cannot be told apart; every way has the same number of runs on each side.
 - An earlier series (2026-12-26/27, 12 runs, before the merge, without the stand mode) had 5 runs that did not count because a humanoid fell, and
-  showed no difference between the three ways. After it, and before the new runs, the main figure was changed from the share after 500 s to the mean
-  share, and the stand mode was added. The two series are not pooled.
-- The new series ran on another computer (i9-14900K, RTX A6000) at real time, with the processor's clock capped at 65 % against overheating.
+  showed no difference between the three ways either. After it the main figure was changed from the share after 500 s to the mean share, and the stand mode was added. The two series are not pooled.
 
 ### Known limits
 
@@ -183,11 +194,13 @@ Share of the rocks' true outline seen by any robot's lidar. Leo_Raph drove the s
   published one falls in about 8 % of walk-and-turn trials at 3.72 m/s^2 and can fall while it stands on a side slope.
   Either policy reads its base velocity and the ground height from the simulator, not from the sensors.
 - **Standing.** The policy also has to stand, and it does not do so reliably: H1s without a task fell in 5 of the 12 runs of the earlier series. With the
-  stand mode there was no fall in the 9 new runs. Before them it held in MARE on slopes up to 11.8 degrees: at most 0.011 m of drift in 300 s, and 0.009 m
-  in the 60 s after a walk. In the 9 runs the H1s stood on slopes up to 11.9 degrees, and in 4 of the runs the stand mode gave one H1 back to the
-  policy, six times in all, on 3.2 to 10.6 degrees. In these stops it moved 0.01, 0.24, 0.46 and 1.23 m, counted from the stop command; it did not fall, and the cause is not known yet. **Keep it below 12 degrees**, as `max_slope_deg` in MARE's `h1.yaml` does (MarsLab's paths allow 15): a first test on 13.1 degrees failed (0.112 m in 60 s, limit 0.05 m, no fall),
+  stand mode no standing humanoid fell in the 28 runs of the new series; one fell while it turned beside the other one. Before them it held in MARE on slopes up to 11.8 degrees: at most 0.011 m of drift in 300 s, and 0.009 m
+  in the 60 s after a walk. In the 27 runs that count the H1s stood on slopes up to 12.1 degrees, and in 11 of them the stand mode gave an
+  H1 back to the policy, 17 times in all, without a fall. In 11 of the 17 the other humanoid stood 0.2 to 0.35 m away, so they had most likely touched; the H1 moved up to 1.23 m in such a stop. The other 6 were on slopes of
+  5 to 11 degrees with nobody near, and it moved at most 0.1 m; their cause is not known yet. **Keep it below 12 degrees**, as `max_slope_deg` in MARE's `h1.yaml` does (MarsLab's paths allow 15): a first test on 13.1 degrees failed (0.112 m in 60 s, limit 0.05 m, no fall),
   and the tests were then moved to spots inside 12 degrees. In MuJoCo alone six falls remained on 0 to 15 degrees; five were one case in which
   the walking policy fell before the stand mode was ever on. The stand mode cannot take a step to catch a strong push. This version has not run in Isaac Sim yet.
+- **Two humanoids do not avoid each other on their way.** `goto.py` does not look at where the other one stands or walks (see the comparison above).
 - **Mission rocks**: the table of conditions is from single runs. Its "unseen" is computed from where the robots stood; on rocks of 0.25 m the lidar
   did not always see what was counted. In MarsLab's run 2 the rover passed a rock with 1 cm to spare. The two map
   fusion fixes that these runs used are in this repository now. The fine-tuned walking policy is not, so the numbers cannot be reproduced exactly from here. The team pose graph changed little, because FAST-LIO was already accurate to centimetres.
