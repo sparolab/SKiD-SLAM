@@ -116,6 +116,22 @@ def test_many_small_steps_do_not_creep_into_a_wall():
     assert deepest(grid, (0.0, 0.0, yaw)) <= RES
 
 
+def test_ten_turns_one_after_another_do_not_drift_into_a_wall():
+    grid = world(walls=[((-4, 0.5), (4, 0.5))])
+    for step in (0.04, 0.1, 0.3, 1.0):
+        r, yaw = room(), 0.0
+        for _ in range(10):                                    # each is a turn of its own: asked for, made, ended
+            what, side, _ = r.decide((0.0, 0.05, yaw), step, grid)
+            if (what, side) == ('turn', 1.0):
+                yaw += step
+            r.end()
+        assert deepest(grid, (0.0, 0.05, yaw)) <= 0.25 * RES + 1e-6
+    r = room()                                     # moved on by 0.2 m: a place of its own
+    r.decide((0.0, 0.05, 0.0), 0.1, grid)
+    r.decide((0.25, 0.05, 0.0), 0.1, grid)
+    assert r.start[0] == 0.25
+
+
 def test_a_narrow_gallery_says_no_room_instead_of_trying_for_ever():
     grid = world(walls=[((-5, 0.5), (5, 0.5)), ((-5, -0.5), (5, -0.5))])
     log, _ = loop(grid, (0.0, 0.0, 0.0), math.pi, seconds=120.0)

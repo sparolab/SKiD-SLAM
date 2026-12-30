@@ -93,6 +93,9 @@ def test_room_to_turn_is_off_unless_asked_for_and_knows_the_legs_of_the_robot(mo
     assert own({'SKID_ART_TURN_ROOM': 'on'})['/robot2/art_nav_adapter/turn_room'] is True
     assert legs(own({})) in ([0.60, 0.60, 0.327], [0.543, 0.576, 0.336])
     assert legs(own({'SKID_R2_ROBOT': 'anymal_d'})) == [0.543, 0.576, 0.336]
+    # the Go2 has a LiDAR that sees all round and no box here: the adapter does not use the option there, with a line in the log
+    go2 = load(monkeypatch, 'robot2', 'hercules_go2', 'mid360', dict(WALKER, SKID_ART_TURN_ROOM='on'))[0]
+    assert '/robot2/art_nav_adapter/legs_front_m' not in go2 and go2['/robot2/art_nav_adapter/look_at_goal'] is False
 
 
 def limits(params):

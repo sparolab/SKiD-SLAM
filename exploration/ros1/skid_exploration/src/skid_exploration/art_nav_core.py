@@ -760,7 +760,7 @@ class TurnRoom:
     The box of the walking legs (front, back, half_width from the body centre) is swept over the turn in the map of measured
     cells. A cell stands out when it is more than high_m above or below the plane the robot stands on (a wall, a fence, a
     drop), or when the live scans show something there. A turn is refused when at least min_cells such cells (one: the map is a mean over many scans, and a post is one cell) come deeper
-    into the box than they are where the turn begins (0 for those outside it) by more than tol, a quarter of a map cell: as much
+    into the box than they were where the first turn in this place began (0 for those outside it) by more than tol, a quarter of a map cell: as much
     as the body sways and the odometry wavers in a turn. A robot that already touches a fence may so turn away from it.
     Cells never measured do not refuse a turn: a LiDAR that looks forward only has never seen much of the ground beside and
     behind the robot, and the robot must be able to look. They are counted (unseen) for the log.
@@ -775,14 +775,15 @@ class TurnRoom:
         self.high, self.min_cells, self.ahead, self.pieces = high_m, int(min_cells), ahead_m, int(pieces)
         self.tol, self.step = 0.25 * res, math.radians(step_deg)
         self.reach = math.hypot(max(front, back), half_width)
-        self.start = None           # (x, y) and depths where the present turn began
+        self.start = None           # pose where the first turn in this place began
         self.side = 0.0             # the side of the present turn (0: none)
         self.walked = []            # places from which a piece ahead was allowed
         self.ahead_from = None
 
     def end(self):
-        """The robot does not turn now."""
-        self.start, self.side = None, 0.0
+        """The robot does not turn now. Where its turns began is kept until it has moved 0.2 m (decide): several turns one after
+        another in one place must not each come a little deeper."""
+        self.side = 0.0
 
     def around(self, grid, pose, live=()):
         """(cells that stand out N x 2, cells never measured M x 2) near the robot; (None, None) without ground to compare with."""
