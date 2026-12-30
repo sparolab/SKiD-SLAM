@@ -5,7 +5,7 @@ ARG BASE=skid-slam:exploration
 FROM ${BASE}
 ARG JOBS=4
 USER root
-RUN install -d -o "$(stat -c %u /skidpp_ws)" -g "$(stat -c %g /skidpp_ws)" /baseline_ws/src
+RUN install -d -o "$(stat -c %u /skidpp_ws)" -g "$(stat -c %g /skidpp_ws)" /baseline_ws /baseline_ws/src
 ARG RUN_AS=1000
 USER ${RUN_AS}
 SHELL ["/bin/bash", "-c"]
