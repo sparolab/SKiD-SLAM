@@ -1,27 +1,21 @@
 # Scripts
 
-The scripts you start yourself are in this folder. The folders below hold what those scripts call.
+[← exploration README](../README.md)
 
-| Where | What is in it |
-| --- | --- |
-| `setup.sh` | prepares submodules, patches, scene meshes and the catkin workspace (ROS 1) |
-| `setup_tbai.sh`, `setup_bievr_lio.sh` | build the locomotion controller of the ANYmal C (packages pinned in `tbai_env.lock`) and the BIEVR-LIO library; the exploration image runs both |
-| `fetch_assets.sh` | downloads the files that are not in this repository: the mine scene and the ANYmal D |
-| `run_scene.sh` | runs one Gazebo scene; its settings come from a run profile |
-| `hercules_host.sh` | runs `town` or `city` from the host: the HERCULES simulator and the stack together |
-| `check_start.sh` | compares the settings of a running simulation with the expected ones |
-| `setup/` | one part of the installation each: `setup_rerun.sh` (Rerun logger), `setup_odometry_ros2.sh` and `setup_planner_ros2.sh` (ROS 2 workspace), `setup_anymal_c.py` (model of the ANYmal C) |
-| `run/` | helpers of a run: `run_profile.sh`, which `run.launch` starts for a Gazebo scene, `load_profile.sh`, `preflight.sh` (the check before a start), `host_settings.sh`, `known_options.sh` (writes the option list), `start_check/` (expected values for `check_start.sh`), `scene_runs/` (loggers and guards) |
-| `test/` | tests of the scripts and settings; none starts a simulation |
-
+To set up, run, check, judge and test, use [`./skid`](../docs/GUIDE_run_all.md) at the root of the repository. It calls the scripts of this folder; you need them directly only inside the container or when you change something.
 Each script explains its arguments and environment variables in the comment at its top.
 
-## The three commands to begin with
-
-```bash
-bash docker/run.sh campus                         # on the host: builds the image if there is none and starts the scene
-bash exploration/scripts/setup/fetch_assets.sh check    # in the container: which files of which scene are missing
-bash exploration/scripts/run/check_start.sh           # in the container, about 5 minutes after the start: are the settings the expected ones?
-```
-
-From a clone to a run, step by step: [GUIDE_run_all.md](../docs/GUIDE_run_all.md).
+| Folder | File | What it does |
+|---|---|---|
+| `./` | `run_scene.sh` | runs one Gazebo scene: checks the settings, starts the launch files, stops at the set time, writes the run folder. The comment at its top describes the `SKID_*` settings |
+| `setup/` | `setup_workspace.sh` | prepares submodules, patches, scenes and the catkin workspace (ROS 1); the image build runs it |
+| | `setup_tbai.sh`, `setup_bievr_lio.sh`, `setup_rerun.sh`, `setup_anymal_c.py` | controller of the ANYmal (its packages are pinned in `tbai_env.lock`), BIEVR-LIO library, Rerun logger, model of the ANYmal C; the image build runs them |
+| | `fetch_assets.sh` | downloads what is not in the repository: the map of the mine, the ANYmal D. `fetch_assets.sh check` says what is there |
+| | `setup_odometry_ros2.sh`, `setup_planner_ros2.sh` | workspace of the [ROS 2 port](../ros2/README.md) |
+| `run/` | `run_profile.sh`, `load_profile.sh` | start a Gazebo scene from its profile in `configs/`; `run.launch` calls the first |
+| | `hercules_host.sh` | runs town or city from the host: the simulator and the robots' programs together |
+| | `preflight.sh` | the check of disk, memory and files before a start |
+| | `check_start.sh`, `start_check/` | compares a run that is going on with the settings of its scene; the expected values |
+| | `host_settings.sh`, `known_options.sh` | which settings go from the host into the container; writes the list of known options |
+| | `scene_runs/` | loggers and guards that run beside a scene |
+| `test/` | `run_all.sh` and one file per test | tests of the scripts and settings; `./skid test` runs them. None starts a simulation |

@@ -1,0 +1,181 @@
+SKiD-SLAM
+Copyright (c) 2026, SPARO LAB
+
+This repository is under the BSD 3-Clause License (file LICENSE), except for the
+parts listed here. They come from other projects, or derive from them, and stay
+under the licence of their origin. A table of every part, of the patches, and of
+what the setup downloads is in exploration/THIRD_PARTY.md.
+
+This file is a list of origins and notices, not legal advice.
+
+
+1. Parts under the GNU General Public License
+---------------------------------------------
+
+* FUEL (https://github.com/HKUST-Aerial-Robotics/FUEL), GPL-3.0:
+  exploration/ros1/aerial/skid_aerial_navigation/vendor/fuel
+  Licence text: LICENSE in that folder. Changes: README.md in that folder.
+  The whole ROS 1 package skid_aerial_navigation is built with these files and is
+  distributed under the GPL.
+  The ROS 1 package skid_rendezvous has source files under the BSD 3-Clause
+  License, but its build links the library of skid_aerial_navigation. Programs
+  built from it are to be passed on under the terms of GPL-3.0.
+
+* CUTE-Planner (https://github.com/sparolab/CUTE-Planner), GPL-3.0:
+  configuration files in exploration/ros1/skid_hardware/config/gbplanner (each
+  names its origin in its first lines), and lines quoted in gbplanner_ros.patch in
+  exploration/patches/after_cute and exploration/patches/after_cute_ros2.
+  Licence text: the same GPL-3.0 text as in the folder of FUEL.
+
+* FAST-LIO (https://github.com/hku-mars/FAST_LIO), GPL-2.0:
+  exploration/patches/fast_lio_ros2.patch
+  Licence text: LICENSE of that project. FAST-LIO itself is not in this repository.
+
+
+2. Part of a project without a licence file
+-------------------------------------------
+
+* DiSCo-SLAM (Yewei Huang, https://github.com/RobustFieldAutonomyLab/DiSCo-SLAM):
+  parts of core/src/map_fusion.cpp, ros1/src/mapFusion.cpp and
+  ros2/src/mapFusion.cpp come from its mapFusion.cpp. There is no licence file in
+  the upstream repository.
+
+Three patches also quote lines of projects that have no licence file for the
+whole repository: aede.patch, ugv_gazebo_sim.patch and adaptive_obb_min_points.patch
+(see exploration/THIRD_PARTY.md).
+
+
+3. Parts with their own licence file in this repository
+-------------------------------------------------------
+
+* Fast Max-Clique Finder, Copyright (C) 2014, Northwestern University:
+  thirdparty/fast_max-clique_finder, licence in the file COPYRIGHT there.
+
+* IMU sensor plugin of the Scout, from gazebo_ros_pkgs 2.9.3,
+  Copyright 2015 Alessandro Settimi, Apache License 2.0, changed:
+  exploration/ros1/skid_hardware/src/scout_ros_imu_sensor.cpp
+  exploration/ros1/skid_hardware/include/skid_hardware/scout_ros_imu_sensor.h
+  Licence text: exploration/ros1/skid_hardware/LICENSE.scout_ros_imu_sensor
+
+* Map "city", made from the HERCULES dataset (GeorgiaTech), CC BY 4.0:
+  exploration/envs/hercules/ros1/maps/city.json
+  Authors, changes and accuracy: NOTICE_city.md in the same folder.
+
+* Patches to HERCULES, AirSim and Cosys-AirSim (MIT), and the values of the Husky
+  model (BSD): exploration/envs/hercules/sim
+  Origins: LICENSES.md there; licence texts: the folder licenses there.
+
+
+4. Parts under the BSD 3-Clause License of other authors
+--------------------------------------------------------
+
+* LIO-SAM (https://github.com/TixiaoShan/LIO-SAM)
+  Copyright (c) 2020, Tixiao Shan. All rights reserved.
+  in ros1/src and ros2/src: imageProjection.cpp, featureExtraction.cpp,
+  imuPreintegration.cpp, mapOptmization.cpp; ros1/include/skid_slam/utility.h,
+  ros2/include/skid_slam/utility.hpp; the messages in ros1/msg and ros2/msg;
+  parts of config/params, config/rviz and CMakeLists.txt in ros1 and ros2
+
+* velodyne_simulator (in the repository of AEDE, src/velodyne_simulator)
+  Copyright (c) 2015-2021, Dataspeed Inc. All rights reserved.
+  exploration/ros1/skid_hardware/urdf/ouster_os1_64_sim.urdf.xacro
+
+* GBPlanner 3 (https://github.com/ntnu-arl/gbplanner_ros)
+  Copyright (c) 2025, Autonomous Robots Lab. All rights reserved.
+  exploration/ros1/skid_hardware/config/gbplanner/drone; lines in the patches in
+  exploration/patches/after_cute and exploration/patches/after_cute_ros2
+
+* Husky (https://github.com/dongjineee/husky, a fork of husky/husky)
+  Copyright 2021 Clearpath Robotics Inc.
+  exploration/ros1/skid_hardware/config/husky/control.yaml; lines in
+  exploration/patches/husky.patch
+
+* gazebo_maps (https://github.com/engcang/gazebo_maps)
+  Copyright (c) 2022, EungChang-Mason-Lee. All rights reserved.
+  exploration/envs/gazebo/ros1/worlds/mine_fixed_anchor_three.world
+
+* OCS2 (https://github.com/leggedrobotics/ocs2)
+  Copyright (c) 2017, Farbod Farshidian. All rights reserved.
+  functions for Euler angles in exploration/ros1/skid_tbai/src/state_publisher.cpp
+
+* CHAMP (https://github.com/chvmp/champ)
+  Copyright (c) 2019-2020, Juan Miguel Jimeno. All rights reserved.
+  lines in exploration/patches/champ.patch
+
+* ART Planner (https://github.com/leggedrobotics/art_planner)
+  Copyright (c) 2021, ETH Zurich. All rights reserved.
+  lines in exploration/patches/art_planner.patch
+
+* BIEVR-LIO (https://github.com/ethz-asl/BIEVR-LIO)
+  Copyright (c) 2026, Autonomous Systems Lab, ETH Zurich
+  exploration/ros1/bievr_lio_ros1/config/params.yaml; lines in
+  exploration/patches/bievr_lio_ros2.patch
+
+* SOLiD (https://github.com/sparolab/SOLiD)
+  Copyright (c) 2024, sparolab
+  parts of core/src/intra/loop_check.cpp and core/src/intra/level_pose_graph.cpp
+
+* Commerge (https://github.com/sparolab/Commerge)
+  Copyright (c) 2025, SPARO LAB
+  exploration/common/skid_keyframe/include/skid_keyframe/commerge_types.hpp
+
+The following text applies to each of them, with its copyright line above:
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+   (velodyne_simulator: "Neither the name of Dataspeed Inc. nor the names of its
+   contributors ...")
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+5. Parts under the MIT License
+------------------------------
+
+* livox_laser_simulation (https://github.com/Livox-SDK/livox_laser_simulation)
+  Copyright (c) 2021 livox
+  lines in exploration/patches/livox_laser_simulation.patch
+
+* tbai_ros (https://github.com/tbai-lab/tbai_ros)
+  The packages of the project state "MIT". There is no licence file in the
+  upstream repository, and it names no copyright holder.
+  exploration/ros1/skid_tbai/src: state_publisher.cpp, joint_controller.cpp and
+  contact_sensor.cpp follow its Gazebo plugins
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -2,14 +2,17 @@
 
 [← exploration README](../README.md)
 
-Each run writes one folder `anchor_run_XXXXXX/` (town and city: `hercules_run_XXXXXX/`) below `/skidpp_outputs` in the container (`<outputs>` on the host,
-or the docker volume `skid-exploration-outputs-<your user number>`); the file `LAST_RUN_<slot>` there (town and city: `LAST_RUN_HERCULES`) holds the path of the latest run.
+Each run writes one folder, `anchor_run_XXXXXX/` in the Gazebo scenes and `hercules_run_XXXXXX/` in town and city. It lies in `SKID_OUTPUTS` (default `~/skid_slam_data/outputs`), which is `/skidpp_outputs` in the container.
+The file `LAST_RUN_43` there (town and city: `LAST_RUN_HERCULES`) holds the path of the latest run; `./skid eval` without a name uses it. 43 is the port slot, `SKID_SLOT`.
+
+For town and city the simulator writes a folder of its own into `~/.cache/skid-hercules/<user number>` (`HERC_OUT`), with [its logs](../envs/hercules/sim/README.md#interface-of-launchsh). The files that an evaluation needs are copied into the run folder.
+
+First files to look at: `exit_reason.txt`, `launch.log`, and what `./skid eval` prints ([judging a run](../evaluation/README.md)).
 
 ## Viewing a run
 
-In the Gazebo scenes the run records `<run folder>/skid.rrd` for [Rerun](https://rerun.io): a team map placed by one
-robot's own merge, each robot's own map with its planner graph and frontiers, a chase view per robot, and RSSI and
-event plots. Open it on the host with a viewer of the same version as the logger (0.46.1); the viewer needs a GPU:
+In the Gazebo scenes the run records `skid.rrd` for [Rerun](https://rerun.io): a team map placed by the merge of one robot, the map of each robot with its planner graph and frontiers, a view that follows each robot, and plots of radio level and events.
+Open it on the host with a viewer of the same version as the logger (0.46.1); the viewer needs a GPU:
 
 ```bash
 uv venv --python 3.12 <venv>
@@ -17,21 +20,24 @@ uv pip install --python <venv>/bin/python rerun-sdk==0.46.1
 <venv>/bin/rerun <outputs>/anchor_run_XXXXXX/skid.rrd      # a recording, finished or still growing
 ```
 
-The first run converts the scene mesh for the viewer once, which takes a few minutes and about 20 GB of memory;
-`rerun:=false` skips the recording. Layout and live streaming: [`skid_rerun/README.md`](../ros1/skid_rerun/README.md).
+The first run of a scene converts its mesh for the viewer once, which takes a few minutes and about 20 GB of memory. `./skid run campus SKID_RERUN=false` skips the recording.
+Layout and live streaming: [`skid_rerun/README.md`](../ros1/skid_rerun/README.md).
 
 ## Run folder
 
+Files are JSON lines (`.jsonl`) unless the table says otherwise. Times in them are simulated times, not times since the start of the run.
+
 | File | Content |
 |---|---|
-| `scene_profile_env.txt`, `runtime_env.txt` | every `SKID_*` setting and the ports of the run, as launched |
-| `hub.json` | town and city: the simulator's whole configuration, with the `seed` of the run; `SKID_GAZEBO_SEED` in `scene_profile_env.txt` is not that seed |
-| `exit_reason.txt` | why and at which simulated time the run ended, and the simulated time of its start (`run_start_sim_s`: every robot in the simulator, the ANYmal standing). Times in the other files are simulated times, not times since the start |
-| `launch.log` | roslaunch output |
+| `scene_profile_env.txt`, `runtime_env.txt` | every `SKID_*` setting and the ports of the run, as launched. In town and city `SKID_GAZEBO_SEED` is not the seed of the simulator: that is `seed` in `hub.json` |
+| `hub.json` | town and city: the whole configuration of the simulator |
+| `robot_distances.csv`, `robot_distances.json` | town and city: distances between the robots, which can pass through each other in this simulator |
+| `exit_reason.txt` | why and at which simulated time the run ended, and the simulated time of its start (`run_start_sim_s`: every robot in the simulator, the ANYmal standing) |
+| `launch.log` | output of roslaunch and of the nodes |
 | `ros_logs/` | every node's log |
-| `registration.log` | stays at zero: it reads the log of an earlier merge program that is not in this repository. The registrations are the `guided_registration` lines of `skid_merge/events_robot<n>.jsonl` |
+| `registration.log` | does not count anything: its counters stay at zero with the merge program of this repository. The registrations are the `guided_registration` lines of `skid_merge/events_robot<n>.jsonl` |
 | `skid_merge/events_robot<n>.jsonl` | merge events of each robot: candidates, verdicts, joins, keyframes. `guided_registration`: one registration in the dense check, with what it was judged by and `reason` ([how](GUIDE_config.md#how-a-registration-between-robots-is-judged)); `proposal_dropped`: how many matches with a teammate were not tried so far, because it was not near by its radio level (`not_close`) or the places lay too far back on the way (`old_keyframes`), at most one line per pair in 60 s |
-| `skid_intra/intra_robot<n>.jsonl` | intra-robot loop closing: every candidate and verdict; an accepted loop also has its rotation against the raw odometry, `turn_vs_odom_deg` [roll, pitch, yaw] and `tilt_vs_odom_deg` (logging only; not in logs of earlier versions). `ms`: time of the registration, `since_came_ms`: since the keyframe came, `waiting`: keyframes behind it; `unanswered`: registrations so far for which the registration process gave no answer (should be 0); `candidate_given_up`: a place that was not registered because a newer keyframe had one |
+| `skid_intra/intra_robot<n>.jsonl` | intra-robot loop closing: every candidate and verdict; an accepted loop also has its rotation against the raw odometry, `turn_vs_odom_deg` [roll, pitch, yaw] and `tilt_vs_odom_deg` (logging only). `ms`: time of the registration, `since_came_ms`: since the keyframe came, `waiting`: keyframes behind it; `unanswered`: registrations so far for which the registration process gave no answer (should be 0); `candidate_given_up`: a place that was not registered because a newer keyframe had one |
 | `skid_merge/fusion_robot<n>.jsonl` | the robot-frame graph after each optimisation (`frames`: this robot and the robots that registrations tie to it, directly or through others; `edges`: every estimate in the graph, also those of robots not tied to it yet); `pcm`: a registration given to PCM; `cross_dropped`: a registration between joined robots not given to PCM (`reason`: `graph_chi2` = Commerge++ rejected it against its graph, `no_verdict` = no verdict came) |
 | `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings; `dropped_groups` (log only): the frontier groups left out before an auction, `small_gain` or `few_cells`, with size, place (robot's own frame) and way, the largest first and at most 60, beside the full number per reason and the number of frontier cells without a way |
 | `coop_status_robot<n>.jsonl` | cooperative steering status, and the planner's [local navigation](#local-navigation-of-gbplanner) |
@@ -52,6 +58,9 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | `keyframes/robot<n>.kfdump` | keyframe points and poses |
 | `sim_rtf.log` | the simulation speed cap |
 | `scan_health.txt` | scans the merge asked for and received, written at the end |
+| `fleet4_watch.csv` | town and city: about every 20 s the wall time, the simulated time and the memory of the container |
+| `truth.bin`, `state_<robot>.csv`, `truth_subscribers.jsonl`, `map.json` | town and city: true poses at 200 per second, the robots' own poses, who read the ground truth, the map |
+| `process_memory.csv` | memory of every process (with `SKID_PROCESS_MEMORY_S=<s>`) |
 | `stop.log` | messages of the end of the run (stopping its processes, packing the logs) |
 | `skid.rrd` | Rerun recording |
 
@@ -100,7 +109,7 @@ iteration aims at a point about 10 m along the graph's shortest path. `coop_stat
 `local_nav_end` has the same goal fields and the `reason` the goal ended: `reached`, `stuck`, `replaced` (a new goal
 was set), `cbba_enabled` (the region agreement was switched on) and, with `SKID_COOP_REASSIGN_CLEAR=on`,
 `new_assignment` or `target_withdrawn`. After a goal ended that way one `no_goal` iteration follows before the
-planner chooses anew. Written in the 1000 s runs in town and city since 28 December; `new_assignment` and `target_withdrawn` have not come up there (their option is off).
+planner chooses anew. `SKID_COOP_REASSIGN_CLEAR` is off in every scene.
 
 ## Answers of ART
 
@@ -133,16 +142,18 @@ The line `adapter_started` at the top has the values in force under `keep_way`: 
 None of these touches a running simulation. Ground truth from the simulator is used for evaluation only.
 
 ```bash
-python3 exploration/scripts/run/scene_runs/registration_watch.py <run folder>   # registration summary
-python3 exploration/evaluation/judge_run.py <run folder>                    # judges a finished run by the 14 pass lines, reports the gaps between the robots
-python3 exploration/scripts/run/scene_runs/scan_health.py <run folder>          # scan health of the merge
-python3 exploration/evaluation/merged_map/merge_eval.py <run folder> --merge <run folder>/skid_merge   # merge error against ground truth (CSV)
-python3 exploration/evaluation/explored_volume/scan_volume.py <run folder> --times 300 600 900 --out e.csv   # explored volume
+./skid eval <run>             # judges a finished run by 14 lines, and reports the gaps between the robots
+./skid eval <run> --volume    # explored volume, campus only
 ```
 
-- `exploration/evaluation/explored_volume/` computes the explored volume of a run from its keyframe dumps and the
-  simulator poses ([README](../tools/explored_volume/README.md)).
-- `exploration/tools/lio_check/` holds offline odometry checks on recorded bags (usage at the top of each script;
-  `run_all.sh RAW_BAG OUT_DIR` runs the whole check).
-- When comparing the odometry in `gt_lio_diag.jsonl` with ground truth, align the two at the odometry origin first:
-  each robot's odometry starts in its own frame.
+In `./skid shell`, with `R=/skidpp_outputs/<run>`:
+
+```bash
+python3 exploration/evaluation/merged_map/merge_eval.py $R --merge $R/skid_merge   # error of the merged map (CSV)
+python3 exploration/scripts/run/scene_runs/scan_health.py $R                       # scans that the merge asked for and received
+python3 exploration/scripts/run/scene_runs/stuck_times.py $R                       # when, where and how long the drone was stuck
+```
+
+- What they compute: [judging a run](../evaluation/README.md) and [explored volume](../evaluation/explored_volume/README.md).
+- [`tools/lio_check`](../tools/lio_check/README.md) checks the odometry on recorded bags.
+- When you compare the odometry in `gt_lio_diag.jsonl` with the ground truth, align the two at the start of the odometry first: the odometry of each robot starts in its own frame.

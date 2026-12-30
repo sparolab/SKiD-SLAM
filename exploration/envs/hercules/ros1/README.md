@@ -25,7 +25,7 @@ What belongs to this simulator is in this folder and in the settings files `herc
 
 ## Start
 
-On the host, one command starts the simulator and the stack and ends both: `bash docker/run.sh town` or `city` ([guide](../../../docs/GUIDE_run_all.md)). The simulator is built once:
+On the host, one command starts the simulator and the stack and ends both: `./skid run town` or `city` ([guide](../../../docs/GUIDE_run_all.md)). The simulator is built once, with `./skid setup town`:
 [../sim/README.md](../sim/README.md).
 
 The same by hand, for a map or a value of your own: the simulator on the host, then the stack in the exploration container (started with `--network host`), here for the wiring map:

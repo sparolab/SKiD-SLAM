@@ -21,7 +21,7 @@ Tested on one machine: Core i9-10900X, RTX 3090, driver 580.196.07, Ubuntu 24.04
 ```bash
 docker login ghcr.io                                                   # GitHub user name, the token as password
 docker pull ghcr.io/epicgames/unreal-engine:dev-slim-5.2.1
-git clone https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM/exploration/envs/hercules/sim
+git clone -b skid-pp-refactoring https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM/exploration/envs/hercules/sim
 ./build.sh                                                             # fetch, patch, build, offline checks; log in _sim/build.log
 ./launch.sh --version
 ./launch.sh --check --map maps/test_map.json                           # only the checks, starts nothing
