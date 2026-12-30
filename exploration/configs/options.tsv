@@ -1,0 +1,447 @@
+name	class	default	values	meaning
+SKID_ACTIVE_MERGE	internal	off	on|off	Checked at the start of a run (on needs SKID_MERGE_SERVER=commerge); no node of this repository acts on it.
+SKID_AERIAL_BELOW_BAND_CLIMB	advanced	on	on|off	Drone: climb straight up when the body rests below its lowest height. Always acts while SKID_DRONE_NEARBY_GROUND=on.
+SKID_AERIAL_BELOW_BAND_MAX_DEFICIT	advanced		m	Drone: longest climb back into its height range. Empty: 0.6, or SKID_DRONE_MIN_AGL - 0.25 if larger and SKID_DRONE_NEARBY_GROUND=on.
+SKID_AERIAL_BODY_RADIUS_M	advanced		m, 0.4 to 1.5	Drone: radius of the cylinder the flight layer keeps free. Empty: 0.55. A square body needs half its diagonal.
+SKID_AERIAL_COMMAND_LOG	advanced	on	on|off	Log only: every set-point and command of the drone, in robot3_aerial_commands.jsonl.
+SKID_AERIAL_EARLY_BRAKING	advanced	off	on|off	HERCULES only, refused in Gazebo: the drone's command leads by the lag of that simulator's drone, so that it stops where its path ends.
+SKID_AERIAL_ESCAPE_BY_TIME	advanced	on	on|off	Drone: ask for the way out of a blocked hover once a second too; refused for 10 s, it gives its region back. Needs SKID_AERIAL_RIM_ESCAPE=on.
+SKID_AERIAL_INFLIGHT_HEIGHT	advanced	on	on|off	Drone: check the height range at every scan during a flight too. Always acts while SKID_DRONE_NEARBY_GROUND=on.
+SKID_AERIAL_MIN_AGL_RECOVERY	advanced	true	true|false	Drone: climb back when it is slightly below its lowest height and the planner reports no observed route.
+SKID_AERIAL_PLANNING_CLEARANCE_MARGIN	advanced	0.0	m	Drone: extra room round the body that only its path planning keeps.
+SKID_AERIAL_RETREAT_OWN_WAY	advanced	on	on|off	Drone: when the point to return to cannot be flown to any more, return to the nearest free point of its own flown way.
+SKID_AERIAL_RIM_ESCAPE	advanced	on	on|off	Drone: a short flight away from an occupied or unseen voxel at the rim of the hovering body, which would refuse every start.
+SKID_AERIAL_RIM_ESCAPE_MAX_DEPTH	advanced	0.15	m	Drone: no such way out when the voxel lies deeper in the body than this.
+SKID_AFFINITY	internal	inlier	inlier|solid	Descriptor of the keyframe adapter; derived from the platforms of the fleet, another value is refused.
+SKID_ANYMAL_CONTROLLER	user	tbai	tbai|champ	What makes the ANYmal walk: tbai, or CHAMP's open-loop trot (ANYmal C only).
+SKID_ANYMAL_DIR_DIFF_THRE	advanced	0.25	rad	ANYmal, path follower: it walks while the path is within this angle of its heading and turns in place beyond it.
+SKID_ANYMAL_D_ENV	internal	/opt/skid_assets/anymal_d	folder	Where the model and the policy of the ANYmal D are, in the container.
+SKID_ANYMAL_D_SPAWN	advanced	-20.0 -27.0 1.7728 -0.02822 -8e-05 0.0	x y z roll pitch yaw	Body pose of the ANYmal D standing at its start (m, rad); belongs to the start pose of robot2.
+SKID_ANYMAL_GAIT	advanced	reference	reference|slow	ANYmal C with CHAMP only: named settings of the gait.
+SKID_ANYMAL_MAX_LINEAR_VEL_X	advanced	0.3	m/s	ANYmal C with CHAMP only: forward speed limit of the gait.
+SKID_ANYMAL_NAV_FIX	advanced	on	on|off, fixed by the profile	ANYmal with ART: a goal stays until ART answers, only forward motion counts as progress, and a turn in place survives a change of goal.
+SKID_ANYMAL_PATH_CONTINUITY_TIME	advanced	2.0	s	ANYmal without ART: the local planner keeps a direction it has checked for this long unless an obstacle blocks it.
+SKID_ANYMAL_START_LOOK_AROUND	user	on	on|off	A walking robot whose LiDAR looks forward only turns once in place before its planners start.
+SKID_ANYMAL_TILT_RELEASE	advanced	on	on|off	An ANYmal still tilted above 20 deg after its 5 s stop moves on at half speed; off: it stands until it is level.
+SKID_ANYMAL_TILT_SLOW_DEG	advanced	0	deg, 0 = off	ANYmal: slow down from this body roll on. For CHAMP, whose default is 6; with tbai the roll on a slope is the slope itself.
+SKID_ANYMAL_TILT_SLOW_FULL_DEG	advanced	10	deg	ANYmal: body roll at which that slow-down reaches a quarter of the speed.
+SKID_ANYMAL_WALK_YAW_RATE	advanced	0.2	rad/s, 0 = none	ANYmal: limit of the turning rate while it walks faster than 0.1 m/s.
+SKID_ANYMAL_WAYPOINT_OBSERVATION	advanced	false	true|false	ANYmal without ART: turn to every new waypoint and stand until it has been seen.
+SKID_ANYMAL_YAW_RATE_GAIN	advanced	1.0	1/s	ANYmal, path follower: turning rate per radian of direction error while it walks.
+SKID_ARRIVAL_DBM	advanced	-40	dBm	Signal of the anchor at which a robot has arrived and holds (-40 dBm is 3.9 m in free space).
+SKID_ARRIVAL_RELEASE_TIMEOUT_S	advanced	0.0	s, 0 = none	Time after which a robot held at the anchor is let go.
+SKID_ART_FAILURE_DUMP_S	advanced	0	s, 0 = none	Log only: the map and the graph of ART when it finds no way, at most once per this time.
+SKID_ART_GOAL_FIX	advanced	on	on|off, fixed by the profile	Before each plan ART's own test is asked about the goal; the nearest pose it accepts is taken, and a goal without one is reported at once.
+SKID_ART_KEEP_WAY	user	on	on|off	A robot that ART guides stays on its way while that is good and changes only if it arrives sooner. Needs SKID_ART_LIVE_OBSTACLES=on.
+SKID_ART_LIVE_OBSTACLES	user	on	on|off	A robot that ART guides goes round, or stops for, what the scans of the last second show and its averaged height map does not.
+SKID_ART_LOG_GOAL_CHECK	advanced	true	true|false, fixed by the profile	Log only: which test of ART refused a goal.
+SKID_ART_LOOK_FIRST	user	on	on|off	A robot with ART and a forward LiDAR turns to look along a path before it walks on it. Needs SKID_ART_LIVE_OBSTACLES=on.
+SKID_ART_MAP_STALE	advanced	on	on|off, fixed by the profile	Report a height map that has not changed for 10 s while the robot moved as stale, not as missing ground.
+SKID_ART_REFUSAL_DUMP_S	advanced	10	s, 0 = none, fixed by the profile	Log only: the map round a goal that ART refused, at most once per this time.
+SKID_ART_SLOPE_ALONG_DEG	user	12	deg	ANYmal with ART: steepest ground along its way. The default is the limit walked with tbai; refused in town and city.
+SKID_ART_SLOPE_CROSS_DEG	user	10	deg	ANYmal with ART: steepest ground across its way. The default is the limit walked with tbai; refused in town and city.
+SKID_ART_SLOPE_FIT	advanced	all	all|footprint	ART: fit the ground to all cells round the robot, or only to those connected with the ones under it, which leaves out walls.
+SKID_ART_SLOPE_FIT_RADIUS_M	advanced	0.75	m	ANYmal with ART: radius of the ground plane that the slope limits are judged on; refused in town and city.
+SKID_ART_SLOPE_START_FREE_MAX_DEG	advanced	15	deg	ANYmal with ART: steepest ground it may cross while it leaves ground over a slope limit; refused in town and city.
+SKID_ART_TARE_BLOCK	internal	on	on|off	Checked at the start of a run; acts only on a robot that TARE drives, a planner this repository does not have.
+SKID_ART_TARE_BLOCK_RADIUS_M	internal	1.5	m	Radius that goes with SKID_ART_TARE_BLOCK; acts only on a robot that TARE drives.
+SKID_ART_TARE_RESET	internal	off	on|off	Checked at the start of a run; acts only on a robot that TARE drives, a planner this repository does not have.
+SKID_ART_TBAI_GEOMETRY	advanced	measured	measured|config	ART on the ANYmal C with tbai: heights of LiDAR and feet measured with tbai, or those of the platform's files (CHAMP).
+SKID_ASSETS_DIR	user	~/skid_slam_data/assets	folder	Host folder of the downloaded files (ANYmal D, map of the mine); /opt/skid_assets in the container.
+SKID_BATTERY	user	off	on|off	Battery model of the Scout: it returns to its start at a low charge. Provisional values, and it reads the simulator's state.
+SKID_BIEVR_PARAMS	internal	bievr_lio_ros1/config/params.yaml	file	Parameter file of BIEVR-LIO.
+SKID_BIEVR_SENSOR_CONFIG	internal	bievr_lio_ros1/config/bievr_<sensor>.yaml	file	Sensor file of BIEVR-LIO; town and city set the Go2's.
+SKID_BUILDER	advanced		name	For ./skid setup: the Docker buildx builder. Empty: the current one.
+SKID_BUILD_INTRA	internal	OFF	ON|OFF	CMake: build the library for a robot's own loops.
+SKID_BUILD_INTRA_NODE	internal	OFF	ON|OFF	CMake: build the node for a robot's own loops; the image sets it on.
+SKID_BUILD_MERGE	internal	OFF	ON|OFF	CMake: build the library that merges the maps of several robots.
+SKID_BUILD_MERGE_NODE	internal	OFF	ON|OFF	CMake: build the node that merges the maps of several robots; the workspace script sets it on.
+SKID_BUILD_REPLAY	internal	OFF	ON|OFF	CMake: build the tool that replays recorded merges.
+SKID_CATKIN_WS	internal		folder	Tests only: the built workspace they use.
+SKID_CENTRAL_COOP_RUN	internal		folder	Tests only: a recorded run for the test of the region agreement.
+SKID_COMMERGEPP_BITS	advanced	4	bits	With SKID_MATCHER=inlier: residual bits of the InLiER tokens that a robot sends.
+SKID_COMMERGEPP_GUIDED	internal	on	on|off	Set by the merge node for its worker process: the dense check of a registration.
+SKID_COMMERGEPP_GUIDED_MAX_ERROR	internal	0.5	error per inlier	Set by the merge node for its worker process: limit of the GICP error in the dense check.
+SKID_COMMERGEPP_GUIDED_REACH_M	internal	10	m	Set by the merge node for its worker process: reach of the dense check.
+SKID_COMMERGEPP_HOLD_REGIONS	internal		keyframes:m	Set by the merge node for its worker process: when a robot still counts as being in a region, which then waits.
+SKID_COMMERGEPP_PYTHON	internal	/opt/skidpp_commergepp/bin/python	program	Python interpreter of the merge worker.
+SKID_COMMERGEPP_RSSI	internal	on	on|off	Set by the merge node for its worker process: drop merge candidates that the signal levels of the anchor exclude.
+SKID_COMMERGEPP_RSSI_FLOOR_DBM	internal	-90	dBm	Set by the merge node for its worker process: signal floor of that rule.
+SKID_COMMERGEPP_RSSI_MARGIN_M	internal	1	m	Set by the merge node for its worker process: margin of that rule.
+SKID_COMMERGEPP_RSSI_REACH_M	internal	10	m	Set by the merge node for its worker process: reach of that rule.
+SKID_COMMERGEPP_RSSI_SIGMA_DB	internal	0.1	dB	Set by the merge node for its worker process: uncertainty of a signal level in that rule.
+SKID_COMMERGE_CACHE_KEYFRAMES	advanced	512	keyframes	Most keyframes whose scans a robot keeps in memory for its teammates.
+SKID_COMMERGE_CACHE_MIB	advanced	512	MiB	Most memory for those scans.
+SKID_COMMON	internal		folder	CMake: folder of the code that ROS 1 and ROS 2 share.
+SKID_CONFIG	internal	skidpp	name	The base condition of the profile, configs/<name>.env.
+SKID_CONFIG_FILE	internal	/opt/skid-slam/exploration/configs/skidpp.env	file	Path of the base condition; set by the run script.
+SKID_CONTAINER	advanced	skid-exploration-<user>	name	Name of the container of the Gazebo scenes; town and city use <name>-hercules, by default skid-hercules-<user>.
+SKID_COOP_AGREED_REGION	advanced	on	on|off, fixed by the profile	A robot holds the region the auction gave it, not whichever region later matches it, and plans again at each new assignment.
+SKID_COOP_AIR_BAND	advanced	on	on|off, fixed by the profile	Regions of the drone: a column counts as passable when any height up to SKID_DRONE_MAX_AGL is free, so it may fly over hedges and walls.
+SKID_COOP_ASK_MISSING	advanced	off	on|off	Announcements of map and ground carry numbers, and a robot asks for what was lost while the link was down.
+SKID_COOP_AUCTION_MIN_GAP_S	user	60	s, 0 = none	Shortest time between two auctions.
+SKID_COOP_BUILD_TESTS	internal	OFF	ON|OFF	CMake: build the tests of the region agreement.
+SKID_COOP_CALLBACK_TRACE	internal		folder	ROS 2 node of the region agreement only: folder for a timing log of its callbacks. Empty: none.
+SKID_COOP_CBBA	advanced	on	on|off, fixed by the profile	The joined robots divide the unexplored regions by auctions (CBBA).
+SKID_COOP_CBBA_DEFER	advanced	off	on|off	GBPlanner starts with the region agreement switched off until the message gbplanner/coop/cbba_enabled switches it on.
+SKID_COOP_CONFIG_DIR	internal		folder	CMake: configuration folder for the tests of the region agreement.
+SKID_COOP_CONSUMED_CONFIRM	advanced	on	on|off, fixed by the profile	A region counts as explored only after three plans in a row without it, not after one.
+SKID_COOP_CONSUMED_SEEN	advanced	on	on|off	A region of which nothing was seen does not count as explored. Needs SKID_COOP_RELEASE_ON_ARRIVAL=on.
+SKID_COOP_CONTINUE_REKEY	advanced	on	on|off, fixed by the profile	A region kept through a new auction keeps what was already seen of it, and goes back when little is left or nothing more is seen for 60 s.
+SKID_COOP_FIRST_AUCTION_WHOLE_TEAM	advanced	on	on|off	No auction before a robot's own merge holds the whole team.
+SKID_COOP_FRAMES	internal	merge	merge	Whose transforms join the robots: the merged map's. gt (the simulator's) is refused.
+SKID_COOP_FREE_EXPLORE_S	user	0	s, 0 = none	Ask for an auction after this long in free exploration, besides the other reasons. With SKID_COOP_RELEASE_ON_ARRIVAL=on.
+SKID_COOP_FREE_LOCAL	advanced	on	on|off	A freely exploring robot bids only on regions within 10 m in an auction it did not start.
+SKID_COOP_GAIN_ENVELOPE	advanced	on	on|off, fixed by the profile	The gain of a region counts unknown space only up to the height that the robot's LiDAR can see.
+SKID_COOP_GATE_FALLBACK	advanced	on	on|off, fixed by the profile	When a region cannot be steered to directly, go to the known frontier nearest to it by route.
+SKID_COOP_GIVEBACK_ZONE	advanced	on	on|off	A region not reached in time stays out of the robot's own bids for 300 s, 15 m around. Needs SKID_COOP_RELEASE_ON_ARRIVAL=on.
+SKID_COOP_HEARD_ONLY	advanced	on	on|off	An auction waits only for teammates heard within 3 s. Needs SKID_COOP_RELEASE_ON_ARRIVAL=on.
+SKID_COOP_IDLE_GAP	advanced	on	on|off	Auctions asked for by an idle robot keep SKID_COOP_AUCTION_MIN_GAP_S too.
+SKID_COOP_IDLE_ROUND	advanced	on	on|off, fixed by the profile	A robot without a region for 10 s whose map has grown asks for an auction, at most once in 5 s.
+SKID_COOP_IGNORE_EMPTY_OK	advanced	on	on|off	Only a path ends the time a planner has had none, not an answer "ok" without one; then a free robot asks for an auction after 20 s.
+SKID_COOP_KEEP	advanced	on	on|off, fixed by the profile	A robot keeps its region, and its time without progress runs on, when a new auction gives it the same one.
+SKID_COOP_KEEP_HOMING	advanced	off	on|off	Switching the region agreement on does not end the way home of a robot whose planner has sent it home.
+SKID_COOP_KEEP_TARGET	advanced	on	on|off	A robot on its way to a region keeps it through an auction it did not start.
+SKID_COOP_LOG_DROPPED	advanced	on	on|off	Log only: the frontier groups left out before each auction and why, in coop_cbba_robot<n>.jsonl.
+SKID_COOP_MAPDUMP	advanced	on	on|off, fixed by the profile	Log only: the scans within 5 m of one robot for 160 s after it leaves the anchor, in map_dump_<robot>.bin.
+SKID_COOP_MAPDUMP_ROBOT	advanced	robot2	robot<n>	The robot of SKID_COOP_MAPDUMP.
+SKID_COOP_MEETING_JOIN	advanced	on	on|off	One auction per meeting also when the partner closes the meeting first. Needs SKID_COOP_RELEASE_ON_ARRIVAL=on.
+SKID_COOP_NO_EXHAUSTED_PIN	advanced	on	on|off, fixed by the profile	A robot is not tied to a region of its own near one that it has just given back.
+SKID_COOP_NO_MOTION_GIVEBACK	advanced	on	on|off	A robot that does not get 1 m away from one place in 60 s on the way to its region gives the region back.
+SKID_COOP_OWN_MAP_FALLBACK	advanced	off	on|off	When no known frontier is new to the team, plan a global step on the robot's own map.
+SKID_COOP_REASSIGN_CLEAR	advanced	off	on|off	A new or withdrawn region ends the goal the robot is walking to. Needs SKID_COOP_AGREED_REGION=on; not tested in a run.
+SKID_COOP_REGION_FENCE	advanced	on	on|off	No region and no gain outside the fence. Needs SKID_SCENE_FENCE=on.
+SKID_COOP_RELEASE_ON_ARRIVAL	user	on	on|off	A robot drops its region when it arrives there and explores freely; off: it keeps the region until the next auction.
+SKID_COOP_ROUTE_GATE	advanced	on	on|off, fixed by the profile	Whether a region can be steered to is judged by the way along the planner's graph, at most twice the straight line.
+SKID_COOP_SPEED	advanced	achieved	achieved|configured	Speed that a robot announces when travel times are compared: its own mean so far, or the planner's limit.
+SKID_COOP_TARGET_LOCAL	advanced	on	on|off	The local step of the planner goes toward the assigned region instead of to the largest gain.
+SKID_COOP_TARGET_SPACING	advanced	on	on|off	No region within 15 m of one that a teammate holds with a higher bid. Needs SKID_COOP_RELEASE_ON_ARRIVAL=on.
+SKID_COOP_TARGET_STRICT	advanced	on	on|off	A fresh region target makes the planner take a global step whenever a connected place is clearly nearer to it.
+SKID_COOP_TEST_DATA_DIR	internal		folder	CMake: data folder for the tests of the region agreement.
+SKID_COOP_UNREACHABLE_GIVEBACK	advanced	on	on|off, fixed by the profile	Give a region back after 3 goals that ART cannot reach, or 60 s without a path of GBPlanner, near it.
+SKID_COOP_UNREACHABLE_MARGIN_M	advanced	0.45	m, fixed by the profile	Added to the extent of a region to say what "near it" means for SKID_COOP_UNREACHABLE_GIVEBACK.
+SKID_COOP_WAY_PROGRESS	advanced	on	on|off, fixed by the profile	On the way to a region the remaining way counts as progress, and a robot that is late gives the region back.
+SKID_CORE	internal		folder	CMake: the folder core of this repository.
+SKID_CORE_BUILD_TESTS	internal	OFF	ON|OFF	CMake: build the tests of the folder core.
+SKID_CROSS_CONTRADICTION	advanced	on	on|off	A registration between robots is judged by the share of points where the other robot saw free space, not by the GICP error.
+SKID_CROSS_LEVEL_GATE	advanced	on	on|off, fixed by the profile	Drop a registration between robots whose transform tilts more than 1 deg.
+SKID_CUE_REQUIRE_ID	advanced	false	true|false	Use the direction of the signal only when the samples determine it in all directions.
+SKID_DATA	user		folder	Host folder with your bags, mounted at /data by ./skid shell mapping.
+SKID_DECAY_TIME	advanced	1.0	s	Terrain analysis: how long a scan point stays in the local ground map (Scout and Husky; the ANYmal has its own value).
+SKID_DISPLAY	internal	:98	X display	X display of the simulator. The displays of a desktop are not used.
+SKID_DOCKER_ARGS	internal		arguments	More arguments for docker run of the container of town and city.
+SKID_DRONE_ALT	advanced	2.0	m	Height above the ground at which the drone starts.
+SKID_DRONE_FLIGHT	advanced	continuous	continuous|hop	The drone cruises along the planner's path, or flies 3 m at a time and stops.
+SKID_DRONE_FLOOR_RANGE_M	advanced		m	Drone: how far from the last measured ground a goal is still kept above the lowest height. Empty: 6. For level ground.
+SKID_DRONE_GROUND_CAP	advanced	on	on|off, fixed by the profile	Drone: no goal so high that its LiDAR cannot measure the ground any more.
+SKID_DRONE_GROUND_CAP_STALE	advanced	on	on|off	Drone: that rule does not count ground measured more than 5 s ago or 5 m away.
+SKID_DRONE_LOCAL_TIMING	advanced	off	on|off	Drone: slow down only round a sharp bend of a flight, not over the whole flight.
+SKID_DRONE_MAX_AGL	user	5.0	m	Drone: largest height of its body above the ground.
+SKID_DRONE_MIN_AGL	user	0.8	m	Drone: smallest height of its body above the ground.
+SKID_DRONE_MODE	advanced	aerial	aerial|planar	The drone flies in 3D, or moves in a plane without flight dynamics, which no planner of this repository drives.
+SKID_DRONE_NEARBY_GROUND	user	on	on|off	Drone: over a car or a roof its heights count from the ground beside it, and it goes back into its height range by itself.
+SKID_FLEET	user	heterogeneous	heterogeneous|scouts|heterogeneous_four	The team: Scout, ANYmal and drone; three Scouts; or the first with a second Scout (campus only).
+SKID_GAZEBO_GUI	internal	false	false	A window of Gazebo; true is refused, runs have no window.
+SKID_GAZEBO_SEED	user	103	number	Seed of Gazebo; the same as --seed.
+SKID_GB_AERIAL_Z_MAX	user	8	m	Drone: top of its exploration box above its start.
+SKID_GB_AERIAL_Z_MIN	user	-6	m	Drone: bottom of its exploration box against its start.
+SKID_GB_BOUND_XY	user	150	m	Half the width of the exploration box round each robot's start.
+SKID_GB_BOUND_Z	user	65	m	Half the height of the exploration box of the ground robots.
+SKID_GB_COOP	advanced	on	on|off|release, fixed by the profile	Joined robots count as gain only what no teammate knows or reaches sooner; release: they are only let go from the anchor.
+SKID_GB_EDGE_ENDS_ON_MAP	advanced	on	on|off	GBPlanner, ground robots: both ends of an edge are judged at the height of the map; off, a robot's own track gets few edges to its sides.
+SKID_GB_TIME_BUDGET_S	user	4800	s	Time after which GBPlanner sends a robot home for good. Empty: the planner's own, 2400 (drone 4800).
+SKID_GB_WAIT_FOR_START	advanced	true	true|false	GBPlanner starts with the start signal of the run.
+SKID_GB_WAY_BACK	advanced	all	all|art	Which ground robots go back along their own track when nothing else helps: all, or only those with ART.
+SKID_GEOFENCE_CLEAR_START	advanced	true	true|false, fixed by the profile	With ART: a robot that already touches ground reported as impassable may leave it.
+SKID_GPUS	user		all, or a list	GPUs given to the container of the Gazebo scenes when it is made (docker run --gpus). Empty: none, the CPU renders.
+SKID_GRAD_CORR_M	advanced	1.0	m	Direction of the signal: distance over which its samples count as correlated.
+SKID_GRAD_LOF_ALPHA	advanced	0.01	0 to 1	Direction of the signal: level of the statistical test of its linear fit.
+SKID_GRAD_MIN_RESULTANT	advanced	0.7	0 to 1	Direction of the signal: least agreement of the local directions.
+SKID_GRAD_NOISE_DB	advanced	0.1	dB	Direction of the signal: noise that is assumed at least.
+SKID_GRAD_RADIUS_M	advanced	4.0	m	Direction of the signal: radius round the robot from which samples are used.
+SKID_GRAD_WINDOW_S	advanced	30.0	s	Direction of the signal: age up to which samples are used.
+SKID_GRAVITY_LATCH_FIX	advanced	on	on|off, fixed by the profile	The adapter that levels the odometry recovers from a time stamp slightly ahead of the clock; off: it stops for good.
+SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_MASK_TEAMMATES	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_PREMERGE	internal	heha	heha|rssi	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_ROBOTS	internal	robot1,robot2	list	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_START_HEIGHT	internal	0.35	m	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HOLD_TILE_LOG	advanced	on	on|off, fixed by the profile	Log only: why a possible match between two robots is held back while they are still in the place.
+SKID_IMAGE	user	skid-slam:exploration	image	Docker image of the exploration scenes.
+SKID_IMU_FROM_POSE	advanced	false	true|false	Gazebo's own way to derive the IMU from the pose; it measures slow turns wrongly. Use SKID_IMU_MODEL.
+SKID_IMU_MODEL	advanced	pose_steps	pose_steps|velocities	What the simulated IMU measures from: the pose at every physics step, or the velocities of the engine.
+SKID_INDEPENDENT_RSSI	internal	false	false	true: every robot explores alone with its own radio; refused, because it needs a TARE planner.
+SKID_INITIAL_MEETING	internal	off	off	A fixed first meeting point; on is refused.
+SKID_INITIAL_MEETING_X	advanced	0.0	m	x of the target of SKID_RSSI_FIXED_TARGET, for robots without a value of their own.
+SKID_INITIAL_MEETING_Y	advanced	0.0	m	y of the target of SKID_RSSI_FIXED_TARGET, for robots without a value of their own.
+SKID_INLIER_GROUND	advanced	level	level|measured|ransac|attitude|guarded, fixed by the profile	Ground plane that InLiER descriptors refer to; level: the configured height of the LiDAR.
+SKID_INTRA_4DOF	advanced	robot2	off|on|list of robots	Robots whose own loops correct x, y, z and yaw only; roll and pitch stay those of the odometry.
+SKID_INTRA_AT_MEETINGS	advanced	on	on|off, fixed by the profile	A robot sends the corrections by its own loops to teammates at meetings; off: whenever the link is up.
+SKID_INTRA_DESCRIPTOR	advanced	solid	solid|inlier	What finds a robot's own loops. For inlier change the other settings named in the guide too.
+SKID_INTRA_KEYFRAME_S	advanced	1	s, 0 = by motion	Time between the keyframes for a robot's own loops, with solid; 0: every 1 m or 10 deg.
+SKID_INTRA_LOOP	advanced	on	on|off, fixed by the profile	A robot closes loops of its own path.
+SKID_INTRA_NATURAL	advanced	on	on|off	Corrections by a robot's own loops are also sent at meetings that were not planned.
+SKID_INTRA_ODOM_CONSISTENCY	advanced	on	on|off	A robot's own loop must agree with its odometry within 30 deg and 2 m.
+SKID_INTRA_ODOM_EDGE	advanced	cauchy	cauchy|plain	cauchy: a robot's path graph may give way at one step of its odometry, such as a slip.
+SKID_INTRA_ODOM_SIGMA_DEG	advanced	0.02	deg	Noise of the odometry per keyframe in a robot's path graph, rotation.
+SKID_INTRA_ODOM_SIGMA_M	advanced	0.01	m	Noise of the odometry per keyframe in a robot's path graph, position.
+SKID_INTRA_OWN_THREAD	advanced	on	on|off	Own loops are registered in a thread of their own, so that odometry and scans do not wait.
+SKID_INTRA_REGISTRATION	advanced	kiss	kiss|gicp	What registers a robot's own loops: KISS-Matcher and small_gicp on scans, or GICP between submaps.
+SKID_INTRA_ROBOTS	advanced		list of robots, fixed by the profile	Robots that close loops of their own path. Empty: all.
+SKID_JOBS	user	4	jobs	For ./skid setup: parallel build jobs.
+SKID_JOIN_CLOSE	advanced	on	on|off	Before two robots are joined, a registration counts only while they are near each other by their radio level.
+SKID_KEYFRAME_DUMP	advanced	on	on|off	Log only: every keyframe of every robot, in the folder keyframes of the run.
+SKID_KEYFRAME_RECORDER	internal	on	on|off	Checked at the start of a run; no node of this repository acts on it.
+SKID_KISSIMU_OUT	advanced		folder	Folder for the files that KISS-IMU writes itself. Empty: none.
+SKID_KISSIMU_OVERRIDES	advanced	[]	YAML list	Changes to the configuration of KISS-IMU; town and city set the pose of the drone's IMU.
+SKID_KISSIMU_PYTHONPATH	internal	/opt/kiss_pydeps38	folder	Python packages of KISS-IMU.
+SKID_KISSIMU_WARMSTART	advanced	off	mode of KISS-IMU	Start mode of KISS-IMU, handed on to its node as it is.
+SKID_KISS_PYDEPS	advanced	kiss_pydeps38.txt	file of exploration/docker	For ./skid setup: package list of KISS-IMU; kiss_pydeps38_cu121.txt is the one for a GPU.
+SKID_KISS_PYTHONPATH	internal	/skidpp_ws/pydeps	folder	Python packages of KISS-ICP.
+SKID_KISS_REGISTER	internal		program	Set by the merge node for its worker process: the program that runs KISS-Matcher.
+SKID_LIDAR_HZ	advanced	10	Hz	Scans per second of the simulated LiDARs.
+SKID_LIO_BACKEND	advanced	gt	fastlio|kissicp|kissimu|gt	Odometry of robots without a setting of their own; gt is the simulator's true pose, for tests.
+SKID_LIO_FORCE_LOG	advanced	on	on|off	Log only: accelerometer and attitude at every odometry pose, in robot<n>_lio_force.jsonl.
+SKID_LOCAL_NAV_FOLLOW_PATH	advanced	robot1	off|on|list of robots	Robots that go along the global path itself when no better place of their local graph lies ahead, as in a narrow lane.
+SKID_MASK_TEAMMATES	advanced	on	on|off, fixed by the profile	Joined teammates are cut out of the scans that the planners map.
+SKID_MASK_TEAMMATES_HEIGHT	advanced	on	on|off	The same for the scans of CUTE's height map. With SKID_MASK_TEAMMATES=on.
+SKID_MASTER_ALLOW	internal		node names	Nodes that may already be on the ROS master of SKID_MASTER_PORT; set by run.launch.
+SKID_MASTER_PORT	internal		port	Use the ROS master on this port instead of an own one; set by run.launch.
+SKID_MATCHER	user	solid	solid|inlier	What matches the maps of two robots: SOLiD with KISS-Matcher, or InLiER descriptors with Commerge++.
+SKID_MATE_ARRIVAL_LEVEL	advanced	on	on|off, fixed by the profile	A robot tells its teammates the signal level its own arrival rule uses, for the drone the one at the height of a ground robot.
+SKID_MEET	advanced	periodic	periodic|off, fixed by the profile	Rules for meetings. They plan meetings by time only until the first joint map; later ones come from robots that get close.
+SKID_MEET_APPROACH	advanced	off	on|off	Two robots that meet drive to one point before they register. Does not work reliably yet (docs/KNOWN_ISSUES.md).
+SKID_MEET_BEFORE_JOIN	user	on	on|off	Two robots that are not joined and come close by their radio level try to register at once.
+SKID_MEET_BEFORE_JOIN_DBM	advanced	-48	dBm	Radio level that counts as close for SKID_MEET_BEFORE_JOIN (-48 dBm is about 10 m).
+SKID_MEET_BEFORE_JOIN_HOLD_S	advanced	3	s	How long that level has to last.
+SKID_MEET_BEFORE_JOIN_RETRY_S	advanced	30	s	Time between two such tries.
+SKID_MEET_COPRESENCE	advanced	on	on|off, fixed by the profile	A planned meeting ends only when all robots are at its place at the same time.
+SKID_MEET_DIRECT	advanced	on	on|off, fixed by the profile	Two robots that stand at the anchor register their latest keyframes directly.
+SKID_MEET_DIRECT_RETRY_S	advanced	30	s, 0 = none	A pair that is still not joined this long after that try registers again without having moved.
+SKID_MEET_LEVEL_DBM	advanced	-40	dBm	Signal of the anchor from which SKID_MEET_DIRECT acts. Default: SKID_ARRIVAL_DBM.
+SKID_MEET_MATE_PROXIMITY_M	user	30	m, 0 = off	Joined robots that come closer than this hold a meeting.
+SKID_MEET_MATE_REGISTER	user	on	on|off	Such a meeting registers the two maps first and then holds its auction. Needs SKID_MEET_MATE_PROXIMITY_M > 0.
+SKID_MEET_MATE_REGISTER_AT	advanced	distance	distance|rssi|closest	When a meeting registers: within a distance, from a radio level on, or when the robots are closest.
+SKID_MEET_MATE_REGISTER_DBM	advanced	-40	dBm	Radio level for SKID_MEET_MATE_REGISTER_AT=rssi.
+SKID_MEET_MATE_REGISTER_M	advanced	5	m	Distance for SKID_MEET_MATE_REGISTER_AT=distance.
+SKID_MEET_MATE_REGISTER_MAX_WAIT_S	advanced	120	s	With distance or rssi: the registration is asked for this long after the meeting opened at the latest.
+SKID_MEET_MATE_REGISTER_TIMEOUT_S	advanced	60	s	The auction of a meeting comes at the latest this long after it opened; with distance or rssi the wait above plus half of this.
+SKID_MEET_MAX_GAP_S	advanced	720	s, fixed by the profile	Longest time to the next planned meeting.
+SKID_MEET_NEAR	advanced	on	on|off, fixed by the profile	The two region centres nearest to the present meeting place are always candidates for the next one.
+SKID_MEET_REFILL	advanced	off	on|off, fixed by the profile	With planned meetings: a robot without a region and with time left starts an auction.
+SKID_MEET_TIMEBOX	advanced	on	on|off, fixed by the profile	With planned meetings: a robot leaves for the meeting place only when it has to.
+SKID_MEET_WAYS_ONLY	advanced	on	on|off, fixed by the profile	With planned meetings: regions are chosen by the ways alone, without a guess of the time to map them.
+SKID_MEET_WINDOW	advanced	on	on|off, fixed by the profile	With planned meetings: an arrival counts only from 60 s before the agreed time on.
+SKID_MERGE_BACKEND	advanced	full	full|on|off	Use every registration in a graph of the robots' frames with an outlier test, only the accepted joins, or share no estimates.
+SKID_MERGE_MIN_AREA	advanced	6	keyframes x keyframes, fixed by the profile	Smallest group of matching keyframes that makes a match between two robots.
+SKID_MERGE_NODE	internal	ON	ON|OFF	Set by the build scripts, so that catkin builds the packages of the merge node in the right order.
+SKID_MERGE_RSSI_GATE	internal	off	on|off	Checked at the start of a run; no node of this repository acts on it.
+SKID_MERGE_SELECTION	internal	commerge	commerge|automerge	Checked at the start of a run; no node of this repository acts on it.
+SKID_MERGE_SERVER	internal	skid	skid	Every robot merges by itself; a central server and gt (true poses) are refused or not part of this repository.
+SKID_MERGE_VERIFY	internal	off	on|off	Drive along a teammate's track to verify a merge; needs a central merge server, which this repository does not have.
+SKID_MIN_DISK_GB	advanced	5	GB	Free space a run asks for where its results go; 10 in town and city.
+SKID_MIN_MEMORY_GB	advanced	24	GB	Free memory below which a run warns; it starts all the same.
+SKID_MTARE_BRIDGE_SENSORS	internal		true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_CELL_FRONTIER_MIN	internal	tare	tare, or a number	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_COOPERATIVE	internal	false	true|false	Belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_DEFER_BLACKLIST_COUNT	internal	3	count	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_DEFER_BLACKLIST_GUARD	internal	true	true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_KEEP_DRIVEN_EDGES	internal	on	on|off	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_PREPARE	internal		true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_UNASSIGNED_FALLBACK	internal	true	true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_NAV	advanced	default	default|art	Navigation of ground robots without a setting of their own: the AEDE local planner, or ART Planner.
+SKID_NODECAY_DIS	advanced	0.0	m	Terrain analysis: points nearer than this do not age.
+SKID_ORIGIN_INIT_TIMEOUT_S	advanced	300	s of real time	How long a robot may take to find its origin at the start.
+SKID_OS1_GPU	advanced	true	true|false	Simulate the OS1 LiDARs with the renderer (GPU) or with the physics engine (CPU).
+SKID_OUTPUTS	user	~/skid_slam_data/outputs	folder	Host folder of the results; /skidpp_outputs in the container. With SKID_USER set the default ends in _<user>.
+SKID_PACKAGE_REAL	internal		folder	CMake: real path of a package that is linked into the workspace.
+SKID_PLANNER	advanced	tare	gbplanner|cute	Exploration planner of ground robots without a setting of their own. tare means none here, and the run is refused.
+SKID_PREMERGE_EXPLORE	internal	rssi	rssi	What guides the robots before the merge; checked at the start of a run, only rssi has its planners here.
+SKID_PROCESS_MEMORY_S	advanced	0	s, 0 = none	Log only, town and city: memory of every process of the run, once per this time.
+SKID_PULL	user	0	0|1	1: ./skid setup pulls the image SKID_IMAGE from its registry instead of building it.
+SKID_R1_ART_SLOPE_FIT	advanced		all|footprint	SKID_ART_SLOPE_FIT for robot1. Empty: that setting.
+SKID_R1_INITIAL_MEETING_X	advanced		m	SKID_INITIAL_MEETING_X for robot1.
+SKID_R1_INITIAL_MEETING_Y	advanced		m	SKID_INITIAL_MEETING_Y for robot1.
+SKID_R1_LASERS	advanced	64	rings	Rings of the OS1 LiDAR of robot1.
+SKID_R1_LIDAR	advanced	os1	os1|avia|mid360	LiDAR of robot1; its platform and odometry have to fit it.
+SKID_R1_LIO_BACKEND	user	fastlio	fastlio|kissicp|kissimu|gt	Odometry of robot1. gt is the true pose of the simulator, for tests only.
+SKID_R1_MAX_SPEED	user		m/s	Largest speed of robot1, for its planner, navigation and controller. Empty: that of its platform.
+SKID_R1_NAV	advanced	default	default|art	Navigation of robot1: the AEDE local planner or ART Planner. A drone has its own.
+SKID_R1_PITCH	internal			Read by nothing in this repository.
+SKID_R1_PLANNER	user	cute	gbplanner|cute	Exploration planner of robot1: GBPlanner 3, or GBPlanner 3 with the traversability of CUTE.
+SKID_R1_PLATFORM	advanced	scout	scout|husky|go1|anymal_c|drone	What robot1 is; set by the fleet.
+SKID_R1_RELEVEL	internal			Read by nothing in this repository.
+SKID_R1_RELEVEL_TAU_S	internal			Read by nothing in this repository.
+SKID_R1_ROBOT	advanced	anymal_c	anymal_d|anymal_c|auto	Which ANYmal robot1 is, when its platform is anymal_c.
+SKID_R1_ROLL	internal			Read by nothing in this repository.
+SKID_R1_SENSOR_BAG_S	internal			Read by nothing in this repository.
+SKID_R1_VFOV	advanced	22.5	deg	Half the vertical field of view of the OS1 LiDAR of robot1.
+SKID_R1_X	advanced	4.9	m	Start pose of robot1 in the world of the scene: x.
+SKID_R1_Y	advanced	-45.3	m	Start pose of robot1 in the world of the scene: y.
+SKID_R1_YAW	advanced	0.0	rad	Start pose of robot1 in the world of the scene: yaw.
+SKID_R1_Z	advanced	1.9	m	Start pose of robot1 in the world of the scene: z.
+SKID_R2_ART_SLOPE_FIT	advanced		all|footprint	SKID_ART_SLOPE_FIT for robot2. Empty: that setting.
+SKID_R2_INITIAL_MEETING_X	advanced		m	SKID_INITIAL_MEETING_X for robot2.
+SKID_R2_INITIAL_MEETING_Y	advanced		m	SKID_INITIAL_MEETING_Y for robot2.
+SKID_R2_LASERS	advanced		rings	Rings of the OS1 LiDAR of robot2 (only when it carries one).
+SKID_R2_LIDAR	advanced	avia	os1|avia|mid360	LiDAR of robot2; its platform and odometry have to fit it.
+SKID_R2_LIO_BACKEND	user	bievr	bievr|fastlio|kissicp|kissimu|gt	Odometry of robot2. gt is the true pose of the simulator, for tests only.
+SKID_R2_MAX_SPEED	user	0.5	m/s	Largest speed of robot2, for its planner, navigation and controller. Empty: that of its platform.
+SKID_R2_NAV	advanced	art	default|art	Navigation of robot2: the AEDE local planner or ART Planner. A drone has its own.
+SKID_R2_PITCH	advanced	0	rad	Start pose of robot2 in the world of the scene: pitch.
+SKID_R2_PLANNER	user	gbplanner	gbplanner|cute	Exploration planner of robot2: GBPlanner 3, or GBPlanner 3 with the traversability of CUTE.
+SKID_R2_PLATFORM	advanced	anymal_c	scout|husky|go1|anymal_c|drone	What robot2 is; set by the fleet.
+SKID_R2_RELEVEL	advanced	off	on|off	Correct roll and pitch of the odometry of robot2 with its accelerometer. Not with the odometry gt.
+SKID_R2_RELEVEL_TAU_S	advanced	20	s	Averaging time of that correction.
+SKID_R2_ROBOT	user	auto	anymal_d|anymal_c|auto	Which ANYmal robot2 is; auto: the ANYmal D, and the run stops at the start without its files.
+SKID_R2_ROLL	advanced	0	rad	Start pose of robot2 in the world of the scene: roll.
+SKID_R2_SENSOR_BAG_S	advanced	0	s, 0 = none	Log only, Gazebo: raw sensors of the ANYmal up to this simulated time, about 3 MB per second.
+SKID_R2_VFOV	advanced		deg	Half the vertical field of view of the OS1 LiDAR of robot2 (only when it carries one).
+SKID_R2_X	advanced	-20.0	m	Start pose of robot2 in the world of the scene: x.
+SKID_R2_Y	advanced	-27.0	m	Start pose of robot2 in the world of the scene: y.
+SKID_R2_YAW	advanced	0.0	rad	Start pose of robot2 in the world of the scene: yaw.
+SKID_R2_Z	advanced	1.9268399	m	Start pose of robot2 in the world of the scene: z.
+SKID_R3_ART_SLOPE_FIT	advanced		all|footprint	SKID_ART_SLOPE_FIT for robot3. Empty: that setting.
+SKID_R3_INITIAL_MEETING_X	advanced		m	SKID_INITIAL_MEETING_X for robot3.
+SKID_R3_INITIAL_MEETING_Y	advanced		m	SKID_INITIAL_MEETING_Y for robot3.
+SKID_R3_LASERS	advanced		rings	Rings of the OS1 LiDAR of robot3 (only when it carries one).
+SKID_R3_LIDAR	advanced	mid360	os1|avia|mid360	LiDAR of robot3; its platform and odometry have to fit it.
+SKID_R3_LIO_BACKEND	user	kissimu	fastlio|kissicp|kissimu|gt	Odometry of robot3. gt is the true pose of the simulator, for tests only.
+SKID_R3_MAX_SPEED	internal			Read by nothing in this repository.
+SKID_R3_NAV	advanced		default|art	Navigation of robot3: the AEDE local planner or ART Planner. A drone has its own.
+SKID_R3_PITCH	advanced	0	rad	Start pose of robot3 in the world of the scene: pitch.
+SKID_R3_PLANNER	user	gbplanner	gbplanner	Exploration planner of robot3, the drone: GBPlanner 3 in its aerial mode.
+SKID_R3_PLATFORM	advanced	drone	scout|husky|go1|anymal_c|drone	What robot3 is; set by the fleet.
+SKID_R3_RELEVEL	internal			Read by nothing in this repository.
+SKID_R3_RELEVEL_TAU_S	internal			Read by nothing in this repository.
+SKID_R3_ROBOT	advanced	anymal_c	anymal_d|anymal_c|auto	Which ANYmal robot3 is, when its platform is anymal_c.
+SKID_R3_ROLL	advanced	0	rad	Start pose of robot3 in the world of the scene: roll.
+SKID_R3_SENSOR_BAG_S	internal			Read by nothing in this repository.
+SKID_R3_VFOV	advanced		deg	Half the vertical field of view of the OS1 LiDAR of robot3 (only when it carries one).
+SKID_R3_X	advanced	-22.17	m	Start pose of robot3 in the world of the scene: x.
+SKID_R3_Y	advanced	-4.58	m	Start pose of robot3 in the world of the scene: y.
+SKID_R3_YAW	advanced	-0.27	rad	Start pose of robot3 in the world of the scene: yaw.
+SKID_R3_Z	advanced	1.17	m	Start pose of robot3 in the world of the scene: z of the ground; the drone starts SKID_DRONE_ALT above it.
+SKID_R4_ART_SLOPE_FIT	advanced		all|footprint	SKID_ART_SLOPE_FIT for robot4 (only with SKID_FLEET=heterogeneous_four). Empty: that setting.
+SKID_R4_INITIAL_MEETING_X	advanced		m	SKID_INITIAL_MEETING_X for robot4 (only with SKID_FLEET=heterogeneous_four).
+SKID_R4_INITIAL_MEETING_Y	advanced		m	SKID_INITIAL_MEETING_Y for robot4 (only with SKID_FLEET=heterogeneous_four).
+SKID_R4_LASERS	advanced	64	rings	Rings of the OS1 LiDAR of robot4 (only with SKID_FLEET=heterogeneous_four).
+SKID_R4_LIDAR	advanced	os1	os1|avia|mid360	LiDAR of robot4 (only with SKID_FLEET=heterogeneous_four); its platform and odometry have to fit it.
+SKID_R4_LIO_BACKEND	advanced	fastlio	fastlio|kissicp|kissimu|gt	Odometry of robot4 (only with SKID_FLEET=heterogeneous_four). gt is the true pose of the simulator, for tests only.
+SKID_R4_MAX_SPEED	advanced		m/s	Largest speed of robot4 (only with SKID_FLEET=heterogeneous_four), for its planner, navigation and controller. Empty: that of its platform.
+SKID_R4_NAV	advanced	default	default|art	Navigation of robot4 (only with SKID_FLEET=heterogeneous_four): the AEDE local planner or ART Planner. A drone has its own.
+SKID_R4_PITCH	advanced		rad	Start pose of robot4 (only with SKID_FLEET=heterogeneous_four) in the world of the scene: pitch.
+SKID_R4_PLANNER	advanced	cute	gbplanner|cute	Exploration planner of robot4 (only with SKID_FLEET=heterogeneous_four): GBPlanner 3, or GBPlanner 3 with the traversability of CUTE.
+SKID_R4_PLATFORM	advanced	scout	scout|husky|go1|anymal_c|drone	What robot4 (only with SKID_FLEET=heterogeneous_four) is; set by the fleet.
+SKID_R4_RELEVEL	internal			Read by nothing in this repository.
+SKID_R4_RELEVEL_TAU_S	internal			Read by nothing in this repository.
+SKID_R4_ROBOT	advanced	anymal_c	anymal_d|anymal_c|auto	Which ANYmal robot4 (only with SKID_FLEET=heterogeneous_four) is, when its platform is anymal_c.
+SKID_R4_ROLL	advanced		rad	Start pose of robot4 (only with SKID_FLEET=heterogeneous_four) in the world of the scene: roll.
+SKID_R4_SENSOR_BAG_S	internal			Read by nothing in this repository.
+SKID_R4_VFOV	advanced	22.5	deg	Half the vertical field of view of the OS1 LiDAR of robot4 (only with SKID_FLEET=heterogeneous_four).
+SKID_R4_X	advanced	48.0	m	Start pose of robot4 (only with SKID_FLEET=heterogeneous_four) in the world of the scene: x.
+SKID_R4_Y	advanced	1.0	m	Start pose of robot4 (only with SKID_FLEET=heterogeneous_four) in the world of the scene: y.
+SKID_R4_YAW	advanced	1.57	rad	Start pose of robot4 (only with SKID_FLEET=heterogeneous_four) in the world of the scene: yaw.
+SKID_R4_Z	advanced	1.53	m	Start pose of robot4 (only with SKID_FLEET=heterogeneous_four) in the world of the scene: z.
+SKID_RAY_CAPTURE_PATH	internal		file	Tests only: where a captured LiDAR ray pattern is written.
+SKID_RECORD_GOLDEN	internal		1	Tests only: write the reference file instead of comparing with it.
+SKID_REF	internal	main	git reference	Docker build argument: the version to clone when the build has no copy of the source.
+SKID_REFERENCE_SCENE	advanced	campus	campus|mine	Take the settings of this scene's file in skid_exploration/config/scenes; start poses and box stay the scene's own.
+SKID_REG_LOG	advanced	1	1|0	Print each registration between robots in the terminal during a run.
+SKID_RELAY_LINK_MODE	user	rssi	rssi|ideal, fixed by the profile	Link between the robots: up while their radio level is above SKID_RELAY_THRESHOLD_DBM, or always.
+SKID_RELAY_NEW_TOPIC_HOLD_S	advanced	2.0	s of real time	How long the link keeps the first messages of a new topic until somebody listens.
+SKID_RELAY_THRESHOLD_DBM	user	-70	dBm	Radio level from which the link between two robots is up (-70 dBm is 125 m in free space).
+SKID_REPO	internal	https://github.com/sparolab/SKiD-SLAM.git	URL	Docker build argument: the repository to clone when the build has no copy of the source.
+SKID_REPO_ROOT	internal		folder	CMake: root of this repository.
+SKID_RERUN	user	true	true|false	Record the run for the Rerun viewer, in skid.rrd of its folder.
+SKID_RERUN_CACHE	internal	/skidpp_outputs/rerun_cache	folder	Where the viewer keeps converted meshes.
+SKID_RERUN_CONNECT	advanced		rerun+http://<host>:<port>/proxy, fixed by the profile	A running Rerun viewer to stream to. Empty: record only.
+SKID_RERUN_ENV	internal	/opt/skid_rerun	folder	Where setup_rerun.sh puts the Python environment of the viewer.
+SKID_RERUN_LAYOUT	advanced	columns	columns|tabs	How the viewer arranges its views.
+SKID_RERUN_PYTHON	internal	/opt/skid_rerun/python	program	Python interpreter of the recorder.
+SKID_RERUN_REQUIREMENTS	internal		file	Package list for setup_rerun.sh.
+SKID_RERUN_SCENE_MESH	advanced		file	Mesh of the scene in the viewer. Empty: the one of the scene's launch file.
+SKID_RERUN_TEAM_ESTIMATE	advanced	robot1	robot<n>	The robot whose own merge places the team map in the viewer.
+SKID_RF_MODEL	internal	distance_only	distance_only	The simulated radio: free-space loss over the distance between the antennas, no walls. Other values are refused.
+SKID_ROBOT_COUNT	internal	3	robots	Number of robots; follows from the fleet.
+SKID_ROBOT_GRAPH_NOISE	advanced	marginal	marginal|constant, fixed by the profile	Weight of a registration in the graph of the robots' frames: from the covariance of its fit, or the same for all.
+SKID_ROS_SETUP	internal	/opt/ros/noetic/setup.bash	file	ROS set-up file that the start check reads.
+SKID_ROUTE_NO_WAY_AT_ONCE	advanced	on	on|off	With SKID_ROUTE_RECHECK: a region without any way left goes back at the first check that finds none.
+SKID_ROUTE_RECHECK	advanced	on	on|off	When a goal makes no progress, the edges of its route are checked on the present map and blocked ones left out.
+SKID_RSSI_ADAPTIVE	user	off	on|off	On the first way to the anchor, the weights of exploration and signal follow what the guidance has achieved.
+SKID_RSSI_ADAPTIVE_WEIGHTS	advanced		four numbers, 0 to 1	Weights for SKID_RSSI_ADAPTIVE: rising, stalled, repeating, travel. Empty: 0.3,0.4,0.5,0.1.
+SKID_RSSI_AERIAL_BOOTSTRAP_M	advanced	2.0	m, 0 = none, fixed by the profile	Drone: a first short flight forward that gives the anchor estimate its first samples.
+SKID_RSSI_ANCHOR_ESTIMATE	advanced	true	true|false, fixed by the profile	Each robot estimates the place of the anchor from its own signal samples and steers to it.
+SKID_RSSI_ANCHOR_MIN_BASELINE_M	advanced	4.0	m, fixed by the profile	How far a robot must have moved before that estimate.
+SKID_RSSI_ANCHOR_MIN_SAMPLES	advanced	20	samples, fixed by the profile	How many samples that estimate needs.
+SKID_RSSI_BOOTSTRAP_M	advanced		m	Ground robots: a first short drive forward for the same purpose. Empty: the setting of the bridge's file.
+SKID_RSSI_CUE_MIX	advanced	true	true|false, fixed by the profile	Before the merge the direction of the signal is mixed into the planner's choice, not obeyed alone.
+SKID_RSSI_FIXED_TARGET	advanced	false	true|false	Steer to a given point instead of the estimated anchor (SKID_INITIAL_MEETING_X, _Y). For tests.
+SKID_RSSI_GBPLANNER	advanced	true	true|false, fixed by the profile	The signal of the anchor guides GBPlanner 3 and CUTE.
+SKID_RSSI_GB_ASCENT_SIGNAL	advanced	0.3	0 to 1, 2 = never	Certainty of the signal from which a robot drives straight up its slope.
+SKID_RSSI_GB_FRONTIER_LAMBDA	advanced	1.0	factor, fixed by the profile	How much the direction of the signal counts in the choice of a frontier.
+SKID_RSSI_GB_REVISIT_RADIUS	advanced	-1	m, 0 = off	A path that ends this near the robot's recent track gets no credit for the signal; -1: half a step of the planner.
+SKID_RSSI_GB_STALL_CHECK	advanced	true	true|false	Going back and forth under the signal counts as no gain, so that a global step leads round a wall.
+SKID_RSSI_GB_WEIGHT_MAX	advanced	1.0	0 to 1, fixed by the profile	Largest weight of the signal against exploration in the choice of a path.
+SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED	advanced	true	true|false, fixed by the profile	A joined robot follows the signal until the whole team is joined or it has arrived; false: until its own join.
+SKID_RSSI_MIN_CUE_CONFIDENCE	advanced	0.0	0 to 1, fixed by the profile	Least certainty of the signal's direction that the planner uses.
+SKID_RSSI_PROBE_SWEEP_M	advanced	0.0	m, 0 = off, fixed by the profile	Diagnosis: radius of a small round at the start that samples the signal.
+SKID_RSSI_PROBE_TIMEOUT_S	advanced	20	s	Longest time of that round.
+SKID_RSSI_RELEASE_FIX	advanced	on	on|off, fixed by the profile	When the whole team is joined, the planner drops the anchor at once and ends a path that led there.
+SKID_RUN_DIR	internal	/tmp	folder	Folder of the link log when the link is started without a run.
+SKID_RVIZ	internal	false	false	A window of RViz; true is refused, runs have no window.
+SKID_SCAN_TIMEOUT_FIX	advanced	on	on|off, fixed by the profile	A robot that asked for a teammate's scan waits long enough to hear that it is not available.
+SKID_SCENE	internal	campus	campus|mine|indoor|tunnel	The scene; set by the profile. Choose it with ./skid run <scene>.
+SKID_SCENE_FENCE	user	on	on|off	Keep the robots inside the fence of the scene. Only campus and city have one.
+SKID_SCENE_OVERLAY_SETUP	internal		file	A set-up file to source instead of that of the workspace SKID_WS.
+SKID_SCENE_RUN_ID	internal	<run folder>	folder	Marks the processes of a run, so that only they are stopped at its end.
+SKID_SCOUT_BODY_CHECK_M	user	0.10	m, 0 to 0.3, or off	Scout, Husky: distance that the body itself, turned to a path and moved 1 m along it, keeps from what the scan shows.
+SKID_SCOUT_BODY_ROOM_M	user	0.3	m, up to 1, or off	Scout, Husky: a path with less room counts less, below half of it the robot slows down. Needs SKID_SCOUT_BODY_CHECK_M.
+SKID_SCOUT_MATE_AHEAD_S	user	4	s, up to 10, or off	Scout, Husky: no path that would meet a walking teammate within this time.
+SKID_SCOUT_MIN_MOVING_SPEED	advanced		m/s	Scout: lower limit of its driving speed. Empty: none.
+SKID_SCOUT_PATH_CONTINUITY_TIME	advanced	2.0	s	Scout: the local planner keeps a direction it has checked for this long unless an obstacle blocks it.
+SKID_SCOUT_WHEEL_SPEED_SCALE	advanced	1.0	factor	Factor on the wheel speeds of the simulated Scout.
+SKID_SEED	advanced		number	Seed of town (911) and city (921) in their profiles; give --seed instead.
+SKID_SIMULATOR	internal		hercules	Marks the profiles of the HERCULES simulator. Empty: Gazebo.
+SKID_SIM_RTF_MAX	user	0.2	x real time, 0 = none	Speed limit of the simulation, up to 10. Faster than the machine can follow, the LiDARs lose scans.
+SKID_SIONNA_BACKEND	internal		name	Tests only: backend of the ray-tracing library, which no run uses.
+SKID_SLOT	user	43	number, 0 to 5000	Ports of a run: ROS 14611 + 10 x slot, Gazebo one above. Two runs side by side need two slots.
+SKID_SMOKE_OUT	internal	/skidpp_outputs/skid_rerun_smoke	folder	Tests only: output folder of the short test of the viewer.
+SKID_SMOKE_PORT	internal	14911	port	Tests only: ROS port of the short test of the viewer.
+SKID_SMOKE_STOP	internal	0	s	Tests only: simulated time at which that recording gets its end mark; 0: when it is stopped.
+SKID_SOLO	user		robot<n>	Start only this robot of the team. Empty: all.
+SKID_START_LAYOUT	internal	default	default	Other values are refused; start poses are SKID_R<n>_X, _Y, _Z and _YAW.
+SKID_STEER_CONTINUE_DEADLINE	advanced	on	on|off, fixed by the profile	A region kept through a new auction gets a new time by which the robot has to arrive.
+SKID_STOP_S	advanced	1000	s of simulated time	Length of a run in the profiles of town and city; give --stop instead.
+SKID_TARE_AERIAL_FOLLOW	internal	continuous	continuous|hop	How a drone that TARE drives would fly; this repository does not have that planner.
+SKID_TARE_AERIAL_SNAPSHOT_EXPIRED	internal	repin	repin|fail	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_NO_CANDIDATE_RECOVERY	internal	true	true|false	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_NO_CANDIDATE_RECOVERY_CYCLES	internal	3	count	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_NO_CANDIDATE_RECOVERY_DIST_M	internal	1.5	m	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S	internal	20	s	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TBAI_ENV	internal	/opt/tbai	folder	Where the environment of tbai is.
+SKID_TBAI_FALL_LOG	internal	<run folder>/tbai_falls.jsonl	file	Log of the falls of the ANYmal. A fall is recovered and stays in the log.
+SKID_TBAI_RESTART_TF_GUARD	advanced	on	on|off, fixed by the profile	The frames of the ANYmal stay complete when tbai restarts after a fall.
+SKID_TBAI_TWIST	advanced	on	on|off, fixed by the profile	Log only: commanded and measured speed of the ANYmal, five times a second.
+SKID_TBAI_TWIST_LOG	internal	<run folder>/tbai_twist.jsonl	file	File of SKID_TBAI_TWIST.
+SKID_TEAM_PLANNER	internal	mtare	name	Checked at the start of a run; names a team planner, and this repository has none of them.
+SKID_TERRAIN_NO_DATA_OBSTACLE	advanced	false	true|false	Terrain analysis: ground without data counts as an obstacle.
+SKID_TERRAIN_NO_DATA_SKIP	advanced	0	cells	Terrain analysis: with SKID_TERRAIN_NO_DATA_OBSTACLE: how many cells at the edge of unmeasured ground do not count as obstacles.
+SKID_TEST_DATA_DIR	internal		folder	CMake: data folder for the tests of the folder core.
+SKID_TEST_KISS_REGISTER	internal		program	CMake: program that the tests use for KISS-Matcher.
+SKID_TEST_MEMORY_LIMIT	internal	17179869184	bytes	CMake: most memory of one test process. Empty: no limit.
+SKID_TEST_MERGE_WORKER	internal		program	CMake: a stand-in for the merge worker in tests.
+SKID_TEST_SCRIPTED_WORKER	internal		program	CMake: a second stand-in for the merge worker in tests.
+SKID_TF_TREE_FIX	advanced	on	on|off, fixed by the profile	Each robot has one connected tree of frames from its map to its LiDAR; off: two parents for some frames of ANYmal and drone.
+SKID_THIRDPARTY	internal		folder	CMake: the folder thirdparty of this repository.
+SKID_TOUCH_DBM	advanced	-34	dBm	After its arrival a robot goes on until the signal reaches this level, then returns to where it arrived.
+SKID_TOUCH_TIMEOUT_S	advanced	10000	s	It returns after this long at the latest.
+SKID_USER	user	<your user number>	name	Your name when several people share one account: it is part of the container names and of the default result folder.
+SKID_VGL	advanced	1	1|0	Render the simulated sensors through VirtualGL when it is installed.
+SKID_WAIT_MAP_SNAPSHOTS	advanced	false	true|false	Log only: the planner's map of a robot that waits at the anchor, in the folder wait_maps.
+SKID_WHOLE_TEAM_MAX_WAIT_S	user	10000	s	Longest wait at the anchor for the whole team.
+SKID_WHOLE_TEAM_RENDEZVOUS	advanced	true	true|false, fixed by the profile	A robot follows the signal to the anchor and waits there until its own merge holds the whole team.
+SKID_WHOLE_TEAM_SPACING_M	advanced	2.0	m, 0 = off	Distance that waiting robots keep from joined teammates.
+SKID_WHOLE_TEAM_WAIT	advanced	explore	explore|hold, fixed by the profile	A waiting robot makes short trips near the anchor, or stands.
+SKID_WITH_INLIER	internal	OFF	ON|OFF	CMake: build the InLiER descriptor.
+SKID_WS	internal	/skidpp_ws	folder	The built catkin workspace in the container.

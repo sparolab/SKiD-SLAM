@@ -18,7 +18,7 @@ generate() {
   {
     # a whole name: not the stem of a built one (SKID_R<n>_, SKID_R${i}_, 'SKID_' + ...)
     grep -rIhoP 'SKID_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
-      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
+      --exclude='*.md' --exclude=known_options.txt --exclude=options.tsv --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
       exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools \
       exploration/docker core ros1 docker
     # ROS 2 and the evaluation: without their tests and CMakeLists.txt, whose SKID_* names are build variables, not options
@@ -26,10 +26,10 @@ generate() {
       exploration/ros2 exploration/evaluation
     # built per robot: SKID_R%s_X, SKID_R%d_X, SKID_R${i}_X, SKID_R<n>_X  ->  SKID_R1_X (expanded below)
     grep -rIhoP 'SKID_R(?:%[sd]|\$\{?[a-z]+\}?|<[a-z]>)_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
-      --exclude='*.md' --exclude=known_options.txt --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
+      --exclude='*.md' --exclude=known_options.txt --exclude=options.tsv --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
       exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools core ros1 |
       sed -E 's/^SKID_R[^_]+_/SKID_R1_/'
-    printf '%s\n' $EXTRA
+    [ -z "$EXTRA" ] || printf '%s\n' $EXTRA
   } | grep -vx 'SKID_R' | LC_ALL=C sort -u > "$1.raw"
   # a name written out for one robot holds for all four
   { cat "$1.raw"; sed -nE 's/^SKID_R[1234]_(.+)$/\1/p' "$1.raw" | while read -r s; do printf 'SKID_R%s_%s\n' 1 "$s" 2 "$s" 3 "$s" 4 "$s"; done; } |

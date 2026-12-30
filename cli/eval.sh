@@ -11,15 +11,16 @@
 # Exit status of the judgement: 0 no line failed, 1 a line failed, 2 a record is missing.
 set -euo pipefail
 source "$skid_root/cli/lib/common.sh"
-wanted=; tool=exploration/evaluation/judge_run.py; args=()
+wanted=; merged=; tool=exploration/evaluation/judge_run.py; args=()
 while [[ $# -gt 0 ]]; do case "$1" in
   -h|--help) usage "${BASH_SOURCE[0]}"; exit 0 ;;
   --length) [[ "${2:-}" =~ ^[0-9.]+$ ]] || die "eval: --length needs a number"; args+=(--length "$2"); shift ;;
   --volume) tool=exploration/evaluation/explored_volume/scan_volume.py ;;
-  --merge) tool=exploration/evaluation/merged_map/merge_eval.py ;;
+  --merge) tool=exploration/evaluation/merged_map/merge_eval.py; merged=1 ;;
   -*) die "eval: unknown option '$1' (./skid help eval)" ;;
   *) [[ -z "$wanted" ]] || die "eval: one run at a time"; wanted=$1 ;;
 esac; shift; done
 if [[ $in_container == 0 ]]; then host_folders; need_docker; fi
 folder=$(run_folder "$wanted"); [[ -n "$folder" ]] || die "eval: there is no run yet"
+[[ -z "$merged" ]] || args+=(--merge "$folder/skid_merge")
 in_stack python3 "$( [[ $in_container == 0 ]] || echo "$skid_root/")$tool" "$folder" "${args[@]}"
