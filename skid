@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# skid: the one command of this repository. `./skid help` lists what it can do.
+# On the host it works through Docker; inside the exploration container the same words run directly.
+set -euo pipefail
+export skid_root; skid_root=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+
+command=${1:-help}; [[ $# -eq 0 ]] || shift
+case "$command" in
+  -h|--help) command=help ;;
+  *[!a-z]*) command=unknown ;;
+esac
+if [[ $command == help && $# -gt 0 ]]; then command=$1; set -- --help; fi   # skid help run = skid run --help
+if [[ ! -f "$skid_root/cli/$command.sh" ]]; then
+  echo "skid: unknown command. \`./skid help\` lists the commands." >&2; exit 2
+fi
+exec bash "$skid_root/cli/$command.sh" "$@"

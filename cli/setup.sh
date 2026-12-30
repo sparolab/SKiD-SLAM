@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# skid setup [TARGET] [--rebuild] [--dry-run]     build the image and fetch the files that TARGET needs
+#
+#   campus | indoor | tunnel   exploration image, model and controller of the ANYmal D     (default: campus)
+#   mine                       the same, and the map of the mine
+#   town | city                exploration image, and the HERCULES simulator. It needs an Epic Games account:
+#                              exploration/envs/hercules/sim/README.md, step 1
+#   mapping | mapping-ros2     the mapping image for ROS 1 or ROS 2, without anything of the exploration
+#
+# The exploration image takes 1 to 1.5 hours the first time, about 17 GB, and 80 GB of free disk while it is built.
+# What is there already is not built or downloaded again.
+#
+#   --rebuild   build the image even when it exists, for example after a git pull
+#   --dry-run   print the commands only
+#
+# Environment: SKID_ASSETS_DIR (downloaded files, default ~/skid_slam_data/assets), SKID_IMAGE, SKID_JOBS (build jobs, default 4)
+set -euo pipefail
+source "$skid_root/cli/lib/common.sh"
+target=; dry=0; flags=()
+for a in "$@"; do case "$a" in
+  -h|--help) usage "${BASH_SOURCE[0]}"; exit 0 ;;
+  --dry-run) dry=1; flags+=(--dry-run) ;;
+  --rebuild) flags+=(--rebuild) ;;
+  -*) die "setup: unknown option '$a' (./skid help setup)" ;;
+  *) [[ -z "$target" ]] || die "setup: one target at a time ($target, $a)"; target=$a ;;
+esac; done
+target=${target:-campus}
+[[ $in_container == 0 ]] || die "setup works on the host, not in the container"
+
+case "$target" in
+  mapping) exec bash "$skid_root/docker/run.sh" --build-only "${flags[@]}" ;;
+  mapping-ros2) exec bash "$skid_root/docker/run.sh" --ros2 --build-only "${flags[@]}" ;;
+esac
+is_scene "$target" || die "setup: unknown target '$target' (${scenes[*]} mapping mapping-ros2)"
+host_folders; [[ $dry == 1 ]] || need_docker
+bash "$skid_root/docker/run.sh" --exploration --build-only "${flags[@]}"
+
+if is_hercules "$target"; then
+  run bash "$exploration/envs/hercules/sim/build.sh"
+else
+  sets=(anymal_d); [[ $target != mine ]] || sets+=(mine)
+  for s in "${sets[@]}"; do
+    if [[ $dry == 1 ]]; then echo "+ (in the container) exploration/scripts/fetch_assets.sh $s"
+    else in_stack bash exploration/scripts/fetch_assets.sh "$s"; fi
+  done
+fi
+[[ $dry == 1 ]] || echo "Ready. Next: ./skid run $target"
