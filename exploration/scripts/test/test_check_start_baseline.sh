@@ -70,6 +70,15 @@ hasnot() { if grep -q -- "$2" <<< "$o"; then echo "FAIL: $1: line '$2'"; fail=1;
 log() { printf '%s\n' "$@" > "$t/launch.log"; }   # what the planners printed
 both() { for r in 1 2; do echo 'Comms config: relay comms'; echo "Comms Range: $1"; echo "multirobot manager: kCommsRange: $1"; echo 'Grid world centre given: 0 0 0'; done; }
 started() { log 'muitare_merge: team robot1,robot2 on robot1, selection every 5.0 s, registration /skidpp_ws/devel/lib/skid_slam/skid_kiss_register'; }
+# no_auction NAME PLANNERS CHANGE: the drone's word that it is stuck goes to our auction; a baseline run must have neither
+no_auction() {
+  local w="no auction, and no word to it that the drone is stuck"
+  state "$2" relay "$3"; o=$(out); has "$1: no auction that could hear the drone's word" "^ok   baseline run: $w"; hasnot "$1: the auction is not asked for the word" "the auction hears that the drone is stuck"
+  state "$2" relay "$3
+N.append('/robot3/coop_node')"; o=$(out); has "$1: an auction on the drone is named" "^FAIL baseline run: $w"
+  state "$2" relay "$3
+P['/robot2/coop_node/stuck_word']=True"; o=$(out); has "$1: a word set for robot2 is named" "^FAIL baseline run: $w"
+}
 AUTO="P['/robot2/%ssensor_coverage_planner/tare_planner_node/kExtendWayPoint']=False; extra.append('SKID_TARE_EXTEND_WAYPOINT=auto')"
 # the planners, helper, server and merge stage of MUI-TARE, for parts 4 and 6
 MU="
@@ -104,6 +113,9 @@ has "a baseline run: the cooperative stage is off" "^ok   baseline run: our coop
 has "a baseline run: its switches are decided off" "^ok   setting SKID_COOP_RELEASE_ON_ARRIVAL=off"
 has "a baseline run: the RSSI nodes issue no route" "^ok   robot3 RSSI node issues no route of its own = false"
 hasnot "a baseline run: CUTE's line is not asked of an MGG robot" "CUTE's height map"
+no_auction MGG "mgg mgg gbplanner" ''
+state "gbplanner gbplanner gbplanner" relay "extra.append('SKID_AERIAL_ESCAPE_BY_TIME=on'); P['/robot3/coop_node/stuck_word']=True"; o=$(out); has "our planners: the auction hears the drone's word" "^ok   the auction hears that the drone is stuck = true"
+state "gbplanner gbplanner gbplanner" relay "extra.append('SKID_AERIAL_ESCAPE_BY_TIME=on')"; o=$(out); has "our planners: an auction that does not hear it is named" "^FAIL the auction hears that the drone is stuck"
 state "mgg mgg gbplanner" relay "N.append('/robot3/coop_node')"; o=$(out); has "our auction on the drone of a baseline run is named" "^FAIL /robot3/coop_node runs in a baseline run"
 state "mgg mgg gbplanner" relay "P['/robot1/rssi_gradient_exploration/gradient_guidance_enabled']=True"; o=$(out); has "an RSSI node that may issue routes is named" "^FAIL robot1 RSSI node issues no route of its own"
 state "mgg mgg gbplanner" relay "N.remove('/robot2/mgg_graph_relay')"; o=$(out); has "a missing baseline node is named" "^FAIL /robot2/mgg_graph_relay is not running"
@@ -133,6 +145,7 @@ state "cute gbplanner gbplanner" relay "N.remove('/robot1/gbplanner_node')"; o=$
 fi
 if [ "$part" = 2 ]; then
 # HEHA: one central planner; the robot's side is its bridge
+no_auction HEHA "heha heha gbplanner" ''
 state "heha heha gbplanner" relay ''; o=$(out)
 for r in 1 2; do
   hasnot "HEHA robot$r: its bridge is found" "^FAIL /robot$r/heha_robot_bridge is not running"
@@ -172,6 +185,7 @@ P['/robot2/mtare/sensor_coverage_planner/tare_planner_node/kViewPointHeightFromT
 P['/skid_link_relay/extra_broadcast']=['mtare_exploration_info','mtare_position']
 extra+=['SKID_BASELINE_TEAM=mtare','SKID_BASELINE_TEAM_ROBOTS=robot1,robot2','SKID_BASELINE_TEAM_LINK=relay','SKID_BASELINE_TEAM_RANGE_M=124','SKID_BASELINE_TEAM_GRID_CENTER=0,0,0','SKID_TARE_VIEWPOINT_HEIGHT=auto','SKID_ANYMAL_CONTROLLER=tbai','SKID_R2_PLATFORM=anymal_c']
 "
+no_auction M-TARE "tare tare gbplanner" "$MT"
 state "tare tare gbplanner" relay "$MT"; log "$(both 124)"; o=$(out)
 hasnot "M-TARE: nothing fails in a start as the launch files give it" "^FAIL .*\(M-TARE\|mtare\|viewpoint height\)"
 has "M-TARE: the second robot's number" "^ok   robot2 M-TARE number in the team robot1,robot2 = 1"
@@ -202,6 +216,7 @@ fi
 if [ "$part" = 4 ]; then
 # MUI-TARE, re-implemented (SKID_BASELINE_TEAM=muitare): TARE with the team interface per robot, its helper, and on the
 # robot that carries the server the team's planner and the merge stage
+no_auction MUI-TARE "tare tare gbplanner" "$MU"
 state "tare tare gbplanner" relay "$MU"; started; o=$(out)
 has "MUI-TARE: the end of the exploration is upstream's own rule when nothing is said" "^ok   robot2 MUI-TARE: when its exploration is over (skid_exploration_end; SKID_TARE_END=) = upstream"
 hasnot "MUI-TARE: nothing fails in a start as the launch files give it" "^FAIL .*\(MUI-TARE\|muitare\|viewpoint height\|TARE\)"
