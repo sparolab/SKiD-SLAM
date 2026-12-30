@@ -93,7 +93,7 @@ It compares robots 1 to 3; a fourth robot is not compared. For town and city, on
 docker exec skid-hercules-${SKID_USER:-$(id -u)} bash /opt/skid-slam/exploration/scripts/check_start.sh
 ```
 
-The lists for town and city were checked against what their start scripts hand to the nodes, not yet beside a running simulator.
+The lists for town and city were checked against what their start scripts hand to the nodes, and on 30 December 2026 beside a run of each (184 and 183 points in order).
 
 ## 5. Results
 
