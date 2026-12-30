@@ -1,6 +1,7 @@
 # ANYmal C, Livox Avia (70.4 x 77.2 deg, forward): voxblox (TSDF server inside gbplanner_node).
 # From CUTE-Planner gbplanner/config/ugv/cute_smb/voxblox_sim_config.yaml; every value that differs
 # from that file is marked "skid:". world_frame is set by gbplanner.launch.
+# Licence: GPL-3.0, as CUTE-Planner; see exploration/THIRD_PARTY.md.
 world_frame: world   # overridden by gbplanner.launch: <robot>/map
 use_tf_transforms: False   # skid: was True. The sensor pose of every scan comes on the "transform" topic
                            # (gbplanner_robot_bridge.py, from state_estimation_at_scan), not from the global /tf

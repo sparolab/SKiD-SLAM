@@ -68,7 +68,7 @@ def includes(out, name):
 
 
 # ---- the profile
-def test_three_robot_fleets_are_as_before():
+def test_three_robot_fleets_have_no_fourth_robot():
     for fleet in (None, 'heterogeneous'):
         p = profile(fleet)
         assert p['SKID_ROBOT_COUNT'] == 3 and p['SKID_FLEET'] == 'heterogeneous' and p['SKID_AFFINITY'] == 'inlier'

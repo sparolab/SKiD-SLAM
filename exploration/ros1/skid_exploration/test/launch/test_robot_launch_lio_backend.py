@@ -193,7 +193,7 @@ SKIDPP_PLANNERS = {'SKID_R1_PLANNER': 'cute', 'SKID_R2_PLANNER': 'gbplanner', 'S
 
 
 @pytest.mark.parametrize('robot,backend', [('robot1', 'fastlio'), ('robot2', 'fastlio'), ('robot3', 'kissimu')])
-def test_run12_mix_with_the_skidpp_planners(robot, backend):
+def test_backend_mix_with_the_skidpp_planners(robot, backend):
     env = dict(SKIDPP_PLANNERS, SKID_LIO_BACKEND='fastlio', SKID_R3_LIO_BACKEND='kissimu')
     x = load(robot, env)
     check_backend(x, backend)
@@ -205,7 +205,7 @@ def test_run12_mix_with_the_skidpp_planners(robot, backend):
 # SKID_R2_RELEVEL=on|off (default off): robot2's lio_odom_adapter gets the re-level's two parameters, nobody else
 # gets anything; off (or unset) adds no parameter at all.
 RELEVEL_KEYS = ('fastlio/lio_odom_adapter/relevel_tau_s', 'fastlio/lio_odom_adapter/relevel_status_log')
-RUN13_LIO = {'SKID_R1_LIO_BACKEND': 'fastlio', 'SKID_R2_LIO_BACKEND': 'fastlio', 'SKID_R3_LIO_BACKEND': 'kissimu'}
+MIXED_LIO = {'SKID_R1_LIO_BACKEND': 'fastlio', 'SKID_R2_LIO_BACKEND': 'fastlio', 'SKID_R3_LIO_BACKEND': 'kissimu'}
 
 
 def relevel_params(x):
@@ -216,15 +216,15 @@ def relevel_params(x):
 @pytest.mark.parametrize('env', [{}, {'SKID_R2_RELEVEL': 'off'}, {'SKID_R2_RELEVEL': 'off', 'SKID_R2_RELEVEL_TAU_S': '7'},
                                  {'SKID_R2_RELEVEL_TAU_S': '7'}])
 def test_relevel_off_adds_no_parameter_and_changes_nothing(robot, env):
-    x = load(robot, dict(RUN13_LIO, **env))
+    x = load(robot, dict(MIXED_LIO, **env))
     assert relevel_params(x) == {}
-    base = load(robot, RUN13_LIO)
+    base = load(robot, MIXED_LIO)
     assert x.params == base.params
     assert sorted(x.nodes) == sorted(base.nodes)
 
 
 def test_relevel_on_reaches_robot2_only():
-    env = dict(RUN13_LIO, SKID_R2_RELEVEL='on')
+    env = dict(MIXED_LIO, SKID_R2_RELEVEL='on')
     x = load('robot2', env)
     assert relevel_params(x) == {'/robot2/fastlio/lio_odom_adapter/relevel_tau_s': 20.0,
                                  '/robot2/fastlio/lio_odom_adapter/relevel_status_log':
@@ -232,16 +232,16 @@ def test_relevel_on_reaches_robot2_only():
     assert isinstance(x.param(RELEVEL_KEYS[0]), float)
     check_backend(x, 'fastlio')
     # every other parameter and every node is the same as with the switch off
-    off = load('robot2', RUN13_LIO)
+    off = load('robot2', MIXED_LIO)
     assert {k: v for k, v in x.params.items() if 'relevel' not in k} == off.params
     assert sorted(x.nodes) == sorted(off.nodes)
     for robot in ('robot1', 'robot3'):
         assert relevel_params(load(robot, env)) == {}
-        assert load(robot, env).params == load(robot, RUN13_LIO).params
+        assert load(robot, env).params == load(robot, MIXED_LIO).params
 
 
 def test_relevel_time_constant_comes_from_the_environment():
-    x = load('robot2', dict(RUN13_LIO, SKID_R2_RELEVEL='on', SKID_R2_RELEVEL_TAU_S='7.5'))
+    x = load('robot2', dict(MIXED_LIO, SKID_R2_RELEVEL='on', SKID_R2_RELEVEL_TAU_S='7.5'))
     assert x.param(RELEVEL_KEYS[0]) == 7.5
 
 
@@ -260,5 +260,5 @@ def test_relevel_on_with_gt_odometry_has_no_adapter_and_no_parameter():
 
 def test_relevel_bad_value_stops_the_load():
     with pytest.raises(Exception) as error:
-        load('robot2', dict(RUN13_LIO, SKID_R2_RELEVEL='yes'))
+        load('robot2', dict(MIXED_LIO, SKID_R2_RELEVEL='yes'))
     assert 'relevel must be on or off' in str(error.value)

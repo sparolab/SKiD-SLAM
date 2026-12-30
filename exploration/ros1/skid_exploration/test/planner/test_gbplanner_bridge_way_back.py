@@ -82,7 +82,7 @@ def _path(b, points, t):
     b.way_back.path_arrived(b.cum[-1])
 
 
-def _run_01on4k(monkeypatch, robots):
+def _run_stalled_scout(monkeypatch, robots):
     """A simulated run of a Scout (CUTE, no ART), shortened: the robot comes up to the obstacle along
     y = x + 37.6 (the logged poses from 200.8 s), climbs it, backs off and stands at (-3.94, 35.84) from 224 s;
     from then on the planner's only answer is the stop's path of length 0 (start position not clear)."""
@@ -102,8 +102,8 @@ def _run_01on4k(monkeypatch, robots):
     return b
 
 
-def test_01on4k_without_art_the_scout_goes_back_after_a_stall_restart_without_a_path(monkeypatch):
-    b = _run_01on4k(monkeypatch, 'all')
+def test_without_art_the_scout_goes_back_after_a_stall_restart_without_a_path(monkeypatch):
+    b = _run_stalled_scout(monkeypatch, 'all')
     names = [name for name, _ in b.events]
     assert names.count('way_back_start') == 1
     stall, start = names.index('stalled'), names.index('way_back_start')
@@ -115,8 +115,8 @@ def test_01on4k_without_art_the_scout_goes_back_after_a_stall_restart_without_a_
     assert (wp.x, wp.y) == pytest.approx(tuple(target[:2]), abs=1e-3)   # the waypoint the local planner gets
 
 
-def test_01on4k_with_art_only_the_scout_waits_where_it_stands_as_before(monkeypatch):
-    b = _run_01on4k(monkeypatch, 'art')
+def test_with_art_only_the_scout_waits_where_it_stands(monkeypatch):
+    b = _run_stalled_scout(monkeypatch, 'art')
     names = [name for name, _ in b.events]
     assert names.count('stalled') >= 1 and not any(name.startswith('way_back') for name in names)
 

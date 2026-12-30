@@ -1,6 +1,7 @@
 # Drone, two Livox Mid-360: voxblox (TSDF server inside gbplanner_node).
 # From GBPlanner 3's gbplanner/config/uav/gzc/cave_exploration/voxblox_sim_config.yaml;
 # every value that differs from that file is marked "skid:". world_frame is set by gbplanner_aerial.launch.
+# Licence: BSD-3-Clause, as GBPlanner 3; see exploration/THIRD_PARTY.md.
 world_frame: world   # overridden by gbplanner_aerial.launch: <robot>/map
 use_tf_transforms: False   # skid: was True. The ray origin of every scan comes on the "transform" topic
                            # (gbplanner_aerial_scan.py), not from the global /tf

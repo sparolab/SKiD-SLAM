@@ -2,7 +2,7 @@
 <package format="2">
   <name>skid_link_relay</name><version>0.1.0</version>
   <description>SKiD-SLAM++ simulation-side link relay: /a/skid/out/name to /b/skid/link/a/name through SKiD core's LinkModel, payloads untouched, link_log.csv.</description>
-  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <maintainer email="hogyun2@users.noreply.github.com">Hogyun Kim</maintainer>
   <license>BSD-3-Clause</license>
   <buildtool_depend>catkin</buildtool_depend>
   <depend>roscpp</depend><depend>topic_tools</depend><depend>gazebo_msgs</depend>

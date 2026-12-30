@@ -2,8 +2,8 @@
 <package format="2">
   <name>skid_exploration</name>
   <version>0.1.0</version>
-  <description>Robot side of the source stack's bringup (copied from the source stack): per-robot launch, odometry adapters, GBPlanner / ART / aerial bridges, spawner.</description>
-  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <description>Robot side of the exploration: per-robot launch files, odometry and frame adapters, the bridges to GBPlanner 3, ART Planner and the drone's flight layer, and the Gazebo spawner.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">Hogyun Kim</maintainer>
   <license>BSD-3-Clause</license>
   <license>Apache-2.0</license>
   <buildtool_depend>catkin</buildtool_depend>

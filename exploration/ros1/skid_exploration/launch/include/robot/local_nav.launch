@@ -228,8 +228,8 @@
          rate) is scaled down with the body roll the robot measures (state_estimation, the largest of the last second): the full command up to this
          roll, a quarter of it from SKID_ANYMAL_TILT_SLOW_FULL_DEG (default 10) on, linear between.
          The simulated trot rolls up to 6 degrees on level ground and 10 to 30 on a cross slope of 4 degrees
-         and more, where it slides to the low side and can tip over. Crossing test
-         (test/anymal_crossing.launch), three such slopes, 10 passes each: 5 falls without this rule, none
+         and more, where it slides to the low side and can tip over. In simulation, on
+         three such slopes with 10 passes each: 5 falls without this rule, none
          with it, and half as many joint samples at the torque limit (0.8 against 1.6 per cent); level
          ground is walked at full speed. The slide to the low side is not reduced.
          This rule belongs to the CHAMP trot. Under tbai (SKID_ANYMAL_CONTROLLER=tbai) the default is 0 (off):

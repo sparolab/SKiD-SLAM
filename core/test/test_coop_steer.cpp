@@ -290,7 +290,7 @@ TEST(CoopSteer, KeepOnNearWithoutGainEndsInAGiveBackAcrossRounds)
             EXPECT_GE(gave, 60.0) << "keep on";
             EXPECT_LE(gave, 62.0) << "keep on: the near timer runs across rounds";
         } else {
-            EXPECT_LT(gave, 0) << "keep off: every new key restarts the timer (as before)";
+            EXPECT_LT(gave, 0) << "keep off: every new key restarts the timer";
         }
     }
 }
@@ -326,13 +326,13 @@ std::string replay(Steer& s, double t_end, double* held = nullptr, double stall_
 }
 }  // namespace
 
-TEST(CoopSteer, WayProgressOffReproduces0V4GS3GiveBack)
+TEST(CoopSteer, WayProgressOffGivesBackWhileTheWayFalls)
 {
     Params P;  // way_progress off: only a way below the best ever (15.29) is progress
     Steer s(P);
     double held = 0;
-    EXPECT_EQ(replay(s, 380.0, &held), "no_progress") << "the bug: given back while the way fell";
-    EXPECT_NEAR(held, 60.2, 0.01) << "as in the run (held_s 60.2)";
+    EXPECT_EQ(replay(s, 380.0, &held), "no_progress") << "option off: given back while the way fell";
+    EXPECT_NEAR(held, 60.2, 0.01) << "the recorded hold (held_s 60.2)";
 }
 
 TEST(CoopSteer, WayProgressKeepsWhileTheWayFalls)
@@ -401,7 +401,7 @@ struct Row
 // a recorded drone while it held one region (its logged state lines; the file's head names the columns)
 std::vector<Row> droneRows()
 {
-    std::ifstream f(std::string(SKID_COOP_TEST_DATA_DIR) + "/4eTueu_robot3_4_5.txt");
+    std::ifstream f(std::string(SKID_COOP_TEST_DATA_DIR) + "/drone_agreed_region_states.txt");
     std::vector<Row> rows;
     std::string line;
     while (std::getline(f, line)) {
@@ -449,7 +449,7 @@ std::vector<std::string> replayDrone(bool agreed)
 }
 }  // namespace
 
-TEST(CoopSteer, AgreedRegionOffReproduces4eTueuDroneGiveBack)
+TEST(CoopSteer, AgreedRegionOffGivesTheDronesRegionBackAtTheArrivalDeadline)
 {
     // the logged way stays 11.9-22.6 m (the re-matched region's frontier) while the drone crosses the centre: never
     // near; given back at 266.4 + 11.45 / 0.565 + 60 = 346.7 s (logged 346.81)
@@ -458,7 +458,7 @@ TEST(CoopSteer, AgreedRegionOffReproduces4eTueuDroneGiveBack)
     EXPECT_EQ(ev[0], "give_back:past_predicted_arrival@346");
 }
 
-TEST(CoopSteer, AgreedRegionOn4eTueuDroneArrivesAndKeepsItsRegion)
+TEST(CoopSteer, AgreedRegionOnTheDroneArrivesAndKeepsItsRegion)
 {
     // arrival is the straight distance to the agreed centre: within 10 m from about 318 s, before the deadline
     std::vector<std::string> ev = replayDrone(true);
@@ -489,7 +489,7 @@ SteerInput r1In(double now, bool matched, double plan_t)
 }
 }  // namespace
 
-TEST(CoopSteer, AgreedRegionOffReproduces4eTueuZeroSecondGiveBack)
+TEST(CoopSteer, AgreedRegionOffGivesBackAtOnceWhenTheLastPlanHasNoMatch)
 {
     Steer s(runParams(false));
     SteerOutput o = s.step(r1In(347.6, false, 345.0));
@@ -610,7 +610,7 @@ std::string giveBackOf(const std::vector<std::string>& ev)
 }
 }  // namespace
 
-TEST(CoopSteer, ContinueDeadlineOffReproducesGY0ilIDroneGiveBack)
+TEST(CoopSteer, ContinueDeadlineOffGivesTheDronesRegionBackAtTheFirstDeadline)
 {
     // off: the deadline of the first assignment (81.58 s) is kept while "near" was cleared at "continued"
     const auto ev = continuedReplay(false, true);
@@ -637,7 +637,7 @@ TEST(CoopSteer, ContinueDeadlineOnATrulyLateArrivalStillGivesBack)
     EXPECT_EQ(giveBackOf(ev), "past_predicted_arrival@152");
 }
 
-TEST(CoopSteer, ContinueDeadlineOffIsTheOldRuleWhenTheRobotStaysAway)
+TEST(CoopSteer, ContinueDeadlineOffGivesBackAtTheFirstDeadlineWhenTheRobotStaysAway)
 {
     // off, robot stays away: the first deadline fires
     const auto ev = continuedReplay(false, false);
@@ -746,7 +746,7 @@ TEST(CoopSteer, UnreachableGivebackOnPlannerNoPathOverSixtySeconds)
     EXPECT_TRUE(o.avoid);
 }
 
-TEST(CoopSteer, UnreachableGivebackOnNoPathAwayFromTheRegionIsNoProgressAsBefore)
+TEST(CoopSteer, UnreachableGivebackOnNoPathAwayFromTheRegionIsNoProgress)
 {
     Steer s(unreachableOn());
     s.step(atRegion(700, 0, 0, {60.0, 0.0}));
@@ -862,7 +862,7 @@ TEST(NavFeed, EmptyOk)
 // it is given back as consumed at 315.81, held 4.0 s, seen 74.75 m3). Its way to P (0.5 m from the centre) was planned
 // / none by turns: the way drops out of single plans.
 namespace {
-Params run11Params(int confirm)
+Params confirmParams(int confirm)
 {
     Params P;  // SKID_COOP_KEEP, SKID_COOP_WAY_PROGRESS, SKID_COOP_AGREED_REGION on
     P.keep_while_progressing = true;
@@ -871,7 +871,7 @@ Params run11Params(int confirm)
     P.consumed_confirm_plans = confirm;
     return P;
 }
-SteerInput r11In(double now, bool matched, double plan_t, double x = -10.20, double y = 32.98)
+SteerInput confirmIn(double now, bool matched, double plan_t, double x = -10.20, double y = 32.98)
 {
     SteerInput in = freeIn(now, matched ? 21.95 : std::numeric_limits<double>::infinity(), matched ? 5181.95 : 0.0,
                            "robot2:2:4");
@@ -887,15 +887,15 @@ SteerInput r11In(double now, bool matched, double plan_t, double x = -10.20, dou
 }
 // ticks every 0.2 s from the assignment to `until`; plans every 5 s from 310.81; `has_region(plan_t)` says whether
 // that plan had the region. Returns "<give_back reason>@<t>" or "".
-std::string run11Replay(int confirm, double until, bool (*has_region)(double))
+std::string confirmReplay(int confirm, double until, bool (*has_region)(double))
 {
-    Steer s(run11Params(confirm));
+    Steer s(confirmParams(confirm));
     for (int k = 0;; ++k) {
         const double t = 311.81 + 0.2 * k;  // the node's 0.2 s tick, in step with the plans
         if (t > until) break;
         const double plan_t = 310.81 + 5.0 * std::floor((t - 310.81) / 5.0 + 1e-6);
         const double f = (t - 311.81) / 60.0;  // driving towards the centre at about the logged pace
-        SteerOutput o = s.step(r11In(t, has_region(plan_t), plan_t, -10.20 + 5.0 * f, 32.98 + 21.8 * f));
+        SteerOutput o = s.step(confirmIn(t, has_region(plan_t), plan_t, -10.20 + 5.0 * f, 32.98 + 21.8 * f));
         if (o.give_back) {
             char b[64];
             std::snprintf(b, sizeof b, "%s@%.2f", o.reason.c_str(), t);
@@ -909,40 +909,40 @@ bool flicker(double plan_t) { return int(std::lround((plan_t - 310.81) / 5.0)) %
 bool lostFor(double plan_t) { return plan_t < 311.0 || plan_t > 324.0; }          // 315.81, 320.81 lost; back at 325.81
 }  // namespace
 
-TEST(CoopSteer, ConsumedConfirmOffReproducesRun11FourSecondGiveBack)
+TEST(CoopSteer, ConsumedConfirmOffGivesBackAfterOneLostPlan)
 {
-    EXPECT_EQ(run11Replay(1, 340.0, onlyFirstPlan), "consumed@315.81");
+    EXPECT_EQ(confirmReplay(1, 340.0, onlyFirstPlan), "consumed@315.81");
 }
 
 TEST(CoopSteer, ConsumedConfirmOnKeepsTheRegionAcrossOneLostPlan)
 {
-    EXPECT_EQ(run11Replay(3, 345.0, flicker), "") << "a plan with the region starts the count again";
-    EXPECT_EQ(run11Replay(3, 345.0, lostFor), "") << "two plans without it, then it is back";
+    EXPECT_EQ(confirmReplay(3, 345.0, flicker), "") << "a plan with the region starts the count again";
+    EXPECT_EQ(confirmReplay(3, 345.0, lostFor), "") << "two plans without it, then it is back";
 }
 
 TEST(CoopSteer, ConsumedConfirmOnGivesBackAfterThreePlansInARow)
 {
     // lost from the 315.81 plan on: 315.81, 320.81, 325.81 -> consumed at the first tick that sees the 325.81 plan
-    EXPECT_EQ(run11Replay(3, 345.0, onlyFirstPlan), "consumed@325.81");
+    EXPECT_EQ(confirmReplay(3, 345.0, onlyFirstPlan), "consumed@325.81");
 }
 
 TEST(CoopSteer, ConsumedConfirmOnCountsEachPlanOnceAndWaitsForPlansAfterTheAssignment)
 {
-    Steer s(run11Params(3));
-    SteerOutput o = s.step(r11In(311.81, false, 310.81));  // the plan predates the assignment: never counted
+    Steer s(confirmParams(3));
+    SteerOutput o = s.step(confirmIn(311.81, false, 310.81));  // the plan predates the assignment: never counted
     EXPECT_FALSE(o.give_back);
     EXPECT_TRUE(has(o, "unmatched"));
     for (int i = 0; i < 20; ++i) {  // many ticks, one plan after the assignment
-        o = s.step(r11In(315.81 + 0.2 * i, false, 315.81));
+        o = s.step(confirmIn(315.81 + 0.2 * i, false, 315.81));
         EXPECT_FALSE(o.give_back);
         if (i == 0) EXPECT_TRUE(has(o, "unmatched_after_assignment"));
         else EXPECT_FALSE(has(o, "unmatched_after_assignment"));
         ASSERT_TRUE(o.target);
         EXPECT_DOUBLE_EQ(o.target_xy.x(), -5.20) << "while unmatched: the agreed centre";
     }
-    o = s.step(r11In(320.9, false, 320.81));
+    o = s.step(confirmIn(320.9, false, 320.81));
     EXPECT_FALSE(o.give_back) << "two plans";
-    o = s.step(r11In(325.9, false, 325.81));
+    o = s.step(confirmIn(325.9, false, 325.81));
     EXPECT_TRUE(o.give_back);
     EXPECT_EQ(o.reason, "consumed");
 }
@@ -951,13 +951,13 @@ TEST(CoopSteer, ConsumedConfirmOnNoProgressStillApplies)
 {
     // the confirm count never holds a lost region for long: a robot standing with no way to it gives it back as
     // no_progress after no_progress_s (60 s), like with the switch off (and before the way_progress deadline 417.54 s)
-    Steer s(run11Params(1000));
+    Steer s(confirmParams(1000));
     std::string why;
     double at = 0;
     for (int k = 0; k < 1500; ++k) {
         const double t = 311.81 + 0.2 * k;
         const double plan_t = 310.81 + 5.0 * std::floor((t - 310.81) / 5.0 + 1e-6);
-        SteerOutput o = s.step(r11In(t, plan_t < 311.0, plan_t));  // standing, region lost
+        SteerOutput o = s.step(confirmIn(t, plan_t < 311.0, plan_t));  // standing, region lost
         if (o.give_back) { why = o.reason; at = t; break; }
     }
     EXPECT_EQ(why, "no_progress");
@@ -971,7 +971,7 @@ TEST(CoopSteer, ConsumedConfirmOnNoProgressStillApplies)
 // region. Here the node is modelled by HeldRegion (what coop_node.cpp keeps): re-keyed on "continued" with the switch,
 // not without it.
 namespace {
-Params run13Params(bool rekey)
+Params rekeyParams(bool rekey)
 {
     Params P;  // keep, way_progress, continue_deadline, agreed_region
     P.keep_while_progressing = true;
@@ -992,7 +992,7 @@ std::vector<std::string> rekeyHold(bool rekey, double held_gain, double (*seen)(
                                    std::vector<double>* fed = nullptr, SteerOutput* last = nullptr,
                                    double t_meet = std::numeric_limits<double>::infinity())
 {
-    Params P = run13Params(rekey);
+    Params P = rekeyParams(rekey);
     if (std::isfinite(t_meet)) P.meet_mode = "periodic";  // apart, P 50 m away at 0.5 m/s: go-to-P at t_meet - 160 s
     Steer s(P);
     HeldRegion held;
@@ -1057,7 +1057,7 @@ TEST(CoopSteer, HeldRegionRekeyKeepsTheAssignmentCells)
 {
     HeldRegion h{"robot3:4:10", 360.2, 19.7, 5215.74, 39.4, {Eigen::Vector3d(1, 2, 3), Eigen::Vector3d(4, 5, 6)}};
     EXPECT_EQ(h.seenFor("robot3:4:10", 394.24), 394.24);
-    EXPECT_EQ(h.seenFor("robot3:5:15", 394.24), -1.0) << "without re-keying: the old behaviour";
+    EXPECT_EQ(h.seenFor("robot3:5:15", 394.24), -1.0) << "without re-keying: not known under the new key";
     EXPECT_TRUE(h.rekey("robot3:5:15"));
     EXPECT_EQ(h.key, "robot3:5:15");
     ASSERT_EQ(h.gain_pts.size(), 2u);
@@ -1104,7 +1104,7 @@ TEST(CoopSteer, ContinueRekeyStalledNearIgnoresReplannedGainNumbers)
     EXPECT_NEAR(o.avoid_radius_m, Params().match_radius_m, 1e-9) << "at least the same-region radius";
 }
 
-TEST(CoopSteer, ContinueRekeyOffKeepsTheOldBehaviourWhenStalled)
+TEST(CoopSteer, ContinueRekeyOffNeverGivesBackWhenStalled)
 {
     // off: seen -1 after "continued", re-planned gain numbers keep the no-progress timer fresh: never given back
     const auto ev = rekeyHold(false, 5215.74, seenFlatFrom150, 500);
@@ -1146,7 +1146,7 @@ TEST(CoopSteer, ContinueRekeyLowRemainingAfterContinuedUsesTheHeldGain)
 TEST(CoopSteer, ContinueRekeyNoGiveBackBeforeArrival)
 {
     // never near: neither low_remaining nor stalled_near (the arrival rules decide before arrival)
-    Params P = run13Params(true);
+    Params P = rekeyParams(true);
     P.way_progress = false;
     Steer s(P);
     for (int k = 0; k <= 500; ++k) {
@@ -1257,7 +1257,7 @@ TEST(CoopSteerRelease, ArrivalReleasesTheTargetWithoutARound)
     }
 }
 
-TEST(CoopSteerRelease, OffHoldsTheRegionAsBefore)
+TEST(CoopSteerRelease, OffHoldsTheRegion)
 {
     Steer s;  // option off
     s.step(freeIn(0, 40));

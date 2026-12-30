@@ -1,4 +1,5 @@
 # Majang (majang.bag)
+# Parameters of the odometry: after config/params.yaml of LIO-SAM (https://github.com/TixiaoShan/LIO-SAM), BSD-3-Clause, see NOTICE.
 skid_slam:
   # Topics
   pointCloudTopic: "ouster/points"               # Point cloud data

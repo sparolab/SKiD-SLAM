@@ -991,11 +991,11 @@ def test_valid_goal_target():
     assert core.valid_goal_target((3.9, -0.42), (3.29, -1.69), (3.6, -0.9)) == (3.6, -0.9)
 
 
-def replay_4etueu_goal16(goal_side_timer):
-    """One goal of a simulated run (test/art/data/4eTueu_robot2_goal16.jsonl, lines of the adapter's log): ART's answers
+def replay_backoff_goal(goal_side_timer):
+    """One goal of a simulated run (test/art/data/backoff_paths_one_goal.jsonl, lines of the adapter's log): ART's answers
     replayed at their times (request at sim_s - call_s), the robot where the plans started (interpolated), the goal
     sent every 0.1 s. Returns (first UNREACHABLE time, the navigator)."""
-    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', '4eTueu_robot2_goal16.jsonl')
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', 'backoff_paths_one_goal.jsonl')
     rows = [json.loads(line) for line in open(path)]
     cfg = rows[0]['config']
     n = nav(**cfg)
@@ -1028,13 +1028,13 @@ def replay_4etueu_goal16(goal_side_timer):
     return None, n
 
 
-def test_backoff_paths_do_not_restart_the_no_path_time_4etueu_goal16():
+def test_backoff_paths_do_not_restart_the_no_path_time():
     """SKID_ART_GOAL_FIX (goal_side_timer). Off: the replay gives UNREACHABLE where the run did (185.7 s), because
     each back-off path restarted the no-path time (last at 168.7 s; that path expires 173.7 s, + no_solution_s 12).
     On: the time runs from the newest goal-side path (163.3 s, the target_max_m point) or progress (distance to the
     goal 1 m less than then: about 170.4 s), so UNREACHABLE no_solution_s after that."""
-    t_old, _ = replay_4etueu_goal16(False)
-    t_fix, n = replay_4etueu_goal16(True)
+    t_old, _ = replay_backoff_goal(False)
+    t_fix, n = replay_backoff_goal(True)
     assert t_old is not None and abs(t_old - 185.7) <= 0.5
     assert t_fix is not None and abs(t_fix - (n.goal_side_t + 12.0)) <= 0.2
     assert t_fix <= t_old - 3.0

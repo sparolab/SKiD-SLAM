@@ -24,7 +24,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(__file__), '..', 'python'), os.path
 import recorded as R  # noqa: E402
 from skid_coop import coop_logic as C  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not R.available(), reason='recorded runs not found (SKID_CENTRAL_COOP_RUN / SKIDPP_M2_RUN)')
+pytestmark = pytest.mark.skipif(not R.available(), reason='recorded runs not found (SKID_CENTRAL_COOP_RUN / SKIDPP_REPLAY_RUN)')
 
 TICK = 0.5
 

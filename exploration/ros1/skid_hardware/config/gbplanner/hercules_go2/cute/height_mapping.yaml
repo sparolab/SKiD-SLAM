@@ -2,6 +2,7 @@
 # Same values as the Scout's.
 # CUTE-Planner height_mapping/config/height_mapping_node.yaml; values that differ are marked "skid:".
 # Topics and frames are set by art_nav.launch.
+# Licence: GPL-3.0, as CUTE-Planner; see exploration/THIRD_PARTY.md.
 node:
   lidar_topic: "/velodyne_points"            # overridden by art_nav.launch: /<robot>/fastlio/points
   rgbd_topic: "/sensor_processor/points"     # overridden by art_nav.launch: unused per-robot topic

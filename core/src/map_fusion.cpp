@@ -1,3 +1,5 @@
+// Parts of this file come from mapFusion.cpp of DiSCo-SLAM (Yewei Huang, https://github.com/RobustFieldAutonomyLab/DiSCo-SLAM),
+// which has no licence file; see NOTICE at the root of the repository.
 #include "skid_slam/core/map_fusion.hpp"
 
 #include <solid/extractor.hpp>

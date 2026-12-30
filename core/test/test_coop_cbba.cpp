@@ -795,7 +795,7 @@ TEST(CoopHeardOnly, ATeammateStillInReachOrNotHeardYetIsWaitedFor)
     synth::World W = synth::grid(6, 3);
     auto a = synth::agent(W, 0, P);
     a->setTeam(0.0, {{"robot2", Eigen::Matrix4d::Identity()}});
-    EXPECT_FALSE(a->target(4.9).has_value()) << "never heard: up to start_after_s, as before";
+    EXPECT_FALSE(a->target(4.9).has_value()) << "never heard: waited for up to start_after_s";
     ASSERT_TRUE(a->target(5.0).has_value());
     EXPECT_FALSE(a->target(5.0)->agreed);
     // heard 1 s before the round: waited for until 3 s after that message

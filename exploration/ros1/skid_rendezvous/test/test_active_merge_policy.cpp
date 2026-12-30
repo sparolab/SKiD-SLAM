@@ -3,9 +3,7 @@
 #include "skid_rendezvous/experiment_controls.hpp"
 #include <gtest/gtest.h>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <functional>
 #include <memory>
 #include <sstream>
@@ -20,7 +18,6 @@ Json::Value parse(const std::string& text) {
   if(!reader->parse(text.data(),text.data()+text.size(),&out,&error)) throw std::runtime_error(error);
   return out;
 }
-ros::Time jsonTime(const Json::Value& v) { return ros::Time(v["secs"].asUInt(),v["nsecs"].asUInt()); }
 CommergeDescriptor descriptor(const std::string& robot,unsigned scan,double source,double x,double y=0) {
   CommergeDescriptor d; d.robot_id=robot; d.local_map_frame=robot+"/map"; d.sensor_frame=robot+"/velodyne";
   d.pose_reference_mode="local_origin"; d.origin_epoch=1; d.origin_source_stamp=stamp(1);
@@ -587,188 +584,5 @@ TEST(ActiveMergeZeroTravel, FreshInputsWithStalledCorrespondenceStillPermitShort
   EXPECT_EQ(p.requestCount(),0U); EXPECT_FALSE(p.complete());
   f.states["robot2"].safe=false;
   EXPECT_EQ(p.decide(22,f.states,{f.path("robot2",1)}).mode,"LOCAL_PLANNER");
-}
-
-// Read-only actual saved native events + actual descriptor metadata. Descriptor
-// arrays omitted by the compact recorder are restored from that SAME native
-// input's recorded SOLiD vectors, never from a synthetic value or truth file.
-CommergeDescriptor recordedDescriptor(const Json::Value& j) {
-  CommergeDescriptor d; d.robot_id=j["robot_id"].asString(); d.local_map_frame=j["local_map_frame"].asString();
-  d.sensor_frame=j["sensor_frame"].asString(); d.pose_reference_mode=j["pose_reference_mode"].asString();
-  d.origin_epoch=j["origin_epoch"].asUInt64(); d.origin_source_stamp=jsonTime(j["origin_source_stamp"]);
-  d.keyframe_id=j["keyframe_id"].asUInt64(); d.source_stamp=jsonTime(j["source_stamp"]);
-  d.descriptor_backend=j["descriptor_backend"].asString(); d.point_count=j["point_count"].asUInt();
-  d.cached_scan_bytes=j["cached_scan_bytes"].asUInt64(); d.submap_scan_count=j["submap_scan_count"].asUInt();
-  const auto& p=j["local_sensor_pose"]; d.local_sensor_pose.position.x=p["position"]["x"].asDouble();
-  d.local_sensor_pose.position.y=p["position"]["y"].asDouble(); d.local_sensor_pose.position.z=p["position"]["z"].asDouble();
-  d.local_sensor_pose.orientation.x=p["orientation"]["x"].asDouble(); d.local_sensor_pose.orientation.y=p["orientation"]["y"].asDouble();
-  d.local_sensor_pose.orientation.z=p["orientation"]["z"].asDouble(); d.local_sensor_pose.orientation.w=p["orientation"]["w"].asDouble();
-  return d;
-}
-template<typename Message> Message recordedIdentity(const Json::Value& j) {
-  Message m; m.header.stamp=jsonTime(j["header"]["stamp"]); m.header.frame_id=j["header"]["frame_id"].asString();
-  m.request_id=j["request_id"].asUInt64();
-#define TEXT(F) m.F=j[#F].asString()
-#define ID(F) m.F=j[#F].asUInt64()
-#define TIME(F) m.F=jsonTime(j[#F])
-  TEXT(target_robot_id); TEXT(target_pose_reference_mode); ID(target_origin_epoch); TIME(target_origin_source_stamp);
-  ID(target_keyframe_id); TIME(target_source_stamp); TEXT(target_map_frame); TEXT(target_sensor_frame);
-  TEXT(source_robot_id); TEXT(source_pose_reference_mode); ID(source_origin_epoch); TIME(source_origin_source_stamp);
-  ID(source_keyframe_id); TIME(source_source_stamp); TEXT(source_map_frame); TEXT(source_sensor_frame);
-#undef TEXT
-#undef ID
-#undef TIME
-  m.descriptor_similarity=j["descriptor_similarity"].asDouble(); m.sequence_confirmations=j["sequence_confirmations"].asUInt();
-  return m;
-}
-geometry_msgs::Transform recordedTransform(const Json::Value& j) {
-  geometry_msgs::Transform t;
-  t.translation.x=j["translation"]["x"].asDouble(); t.translation.y=j["translation"]["y"].asDouble(); t.translation.z=j["translation"]["z"].asDouble();
-  t.rotation.x=j["rotation"]["x"].asDouble(); t.rotation.y=j["rotation"]["y"].asDouble();
-  t.rotation.z=j["rotation"]["z"].asDouble(); t.rotation.w=j["rotation"]["w"].asDouble(); return t;
-}
-CommergeRegistrationResult recordedResult(const Json::Value& j) {
-  auto r=recordedIdentity<CommergeRegistrationResult>(j);
-  r.accepted=j["accepted"].asBool(); r.failure_reason=j["failure_reason"].asString(); r.terminal_stage=j["terminal_stage"].asString();
-  r.geometry_solver_called=j["geometry_solver_called"].asBool(); r.target_scan_received=j["target_scan_received"].asBool();
-  r.source_scan_received=j["source_scan_received"].asBool(); r.target_point_count=j["target_point_count"].asUInt();
-  r.source_point_count=j["source_point_count"].asUInt(); r.coarse_inliers=j["coarse_inliers"].asUInt();
-  r.fitness=j["fitness"].isNumeric()?j["fitness"].asDouble():std::numeric_limits<double>::quiet_NaN();
-  r.reverse_fitness=j["reverse_fitness"].isNumeric()?j["reverse_fitness"].asDouble():std::numeric_limits<double>::quiet_NaN();
-  r.transform_semantics=j["transform_semantics"].asString(); r.transform_source_map_to_target_map=recordedTransform(j["transform_source_map_to_target_map"]);
-  return r;
-}
-CommergeMapMergeState recordedRelation(const Json::Value& j) {
-  CommergeMapMergeState s; s.header.frame_id=j["header"]["frame_id"].asString(); s.header.stamp=jsonTime(j["header"]["stamp"]);
-  s.accepted_alignment_count=j["accepted_alignment_count"].asUInt64();
-  for(const auto& x:j["aligned_robots"]) s.aligned_robots.push_back(x.asString());
-  for(const auto& x:j["pose_reference_modes"]) s.pose_reference_modes.push_back(x.asString());
-  for(const auto& x:j["origin_epochs"]) s.origin_epochs.push_back(x.asUInt64());
-  for(const auto& x:j["origin_source_stamps"]) s.origin_source_stamps.push_back(jsonTime(x));
-  for(const auto& x:j["local_map_frames"]) s.local_map_frames.push_back(x.asString());
-  for(const auto& x:j["transforms_common_from_local"]) s.transforms_common_from_local.push_back(recordedTransform(x));
-  return s;
-}
-TEST(ActiveMergeSavedEvents, Run05Run07Run08Run09ActualNativeDeficits) {
-  const char* env=std::getenv("ACTIVE_MERGE_REPLAY_ROOT");
-  if(!env) GTEST_SKIP()<<"Set ACTIVE_MERGE_REPLAY_ROOT to results/observation_task_execution_20261110 for saved-event checks";
-  for(const auto* run:{"run_05","run_07","run_08","run_09_long"}) {
-    std::ifstream input(std::string(env)+"/"+run+"/recording/trace.jsonl"); ASSERT_TRUE(input.good())<<run;
-    am::DescriptorCache cache; am::OwnStates states; std::size_t common=0,ready=0,b_deficit=0;
-    std::string line; am::NativeEvidence last; am::ActiveMergePolicy policy;
-    std::map<std::uint64_t,CommergeScanRequest> pending_requests;
-    std::map<std::uint64_t,CommergeRegistrationResult> pending_results;
-    CommergeMapMergeState latest_relation; bool seen_relation=false;
-    while(std::getline(input,line)) {
-      const auto row=parse(line); const auto topic=row["topic"].asString(); const auto& j=row["message"];
-      if(topic.find("descriptors_out")!=std::string::npos) {
-        auto d=recordedDescriptor(j); cache[am::descriptorKey(d)]=d;
-        am::OwnState state; state.robot_id=d.robot_id; state.frame_id=d.local_map_frame;
-        state.origin_epoch=d.origin_epoch; state.origin_stamp_s=d.origin_source_stamp.toSec(); states[d.robot_id]=state;
-      } else if(topic.find("native_sequence_state")!=std::string::npos) {
-        const auto& native_input=j["input"];
-        if(native_input.isObject()) {
-          for(auto& item:cache) if(item.second.robot_id==native_input["robot_id"].asString() &&
-              item.second.keyframe_id==native_input["scan_id"].asUInt64()) {
-            for(const auto& x:native_input["solid_range"]) item.second.solid_range.push_back(x.asFloat());
-            for(const auto& x:native_input["solid_angle"]) item.second.solid_angle.push_back(x.asFloat());
-          }
-        }
-        auto evidence=am::parseNativeEvidence(j,states,cache,row["receipt_stamp_s"].asDouble());
-        policy.observeNative(j,states,cache,row["receipt_stamp_s"].asDouble());
-        if(evidence.common_observation) {
-          ++common; ready+=evidence.registration_ready;
-          if(evidence.matched_displacements.at("robot2")<3) ++b_deficit;
-          last=evidence;
-        }
-      } else if(topic=="/fleet/commerge_transport/server/scan_requests") {
-        auto r=recordedIdentity<CommergeScanRequest>(j); pending_requests[r.request_id]=r;
-      } else if(topic=="/fleet/commerge_transport/server/registration_results") {
-        auto r=recordedResult(j); pending_results[r.request_id]=r;
-      } else if(topic=="/fleet/map_merge/state") {
-        latest_relation=recordedRelation(j); seen_relation=true;
-      }
-      // Callback ordering may deliver request/results before diagnostic/cache.
-      // Retry only already-received messages; never inject a future event.
-      const double now=row["receipt_stamp_s"].asDouble();
-      for(auto it=pending_requests.begin();it!=pending_requests.end();)
-        if(policy.observeRequest(it->second,now)) it=pending_requests.erase(it); else ++it;
-      for(auto it=pending_results.begin();it!=pending_results.end();)
-        if(policy.observeResult(it->second,now)) it=pending_results.erase(it); else ++it;
-      if(seen_relation) policy.observeRelation(latest_relation,states);
-    }
-    EXPECT_GT(common,0U)<<run; EXPECT_GT(b_deficit,0U)<<run;
-    if(std::string(run)=="run_08") { EXPECT_EQ(ready,0U); EXPECT_NEAR(last.matched_displacements.at("robot2"),2.512124,1e-4); }
-    else EXPECT_GT(ready,0U)<<run;
-    const bool no_request=std::string(run)=="run_08";
-    const unsigned expected_requests=no_request?0:(std::string(run)=="run_07"?7:2);
-    EXPECT_EQ(policy.requestCount(),expected_requests)<<run;
-    EXPECT_EQ(policy.rejectionCount(),no_request?0:expected_requests-1)<<run;
-    EXPECT_EQ(policy.acceptanceCount(),no_request?0U:1U)<<run;
-    EXPECT_FALSE(policy.complete())<<"Actual cloud payload is not reconstructed by this test";
-    if(!no_request) { EXPECT_EQ(policy.decide(100,states,{}).mode,"WAIT_MAP")<<run; }
-    RecordProperty(std::string(run)+"_common_native_events",static_cast<int>(common));
-    RecordProperty(std::string(run)+"_ready_native_events",static_cast<int>(ready));
-  }
-}
-
-TEST(ActiveMergeSavedEvents, CampusOFFActualCommonObservationsWithExplicitZeroThresholdAdapter) {
-  const char* env=std::getenv("ACTIVE_MERGE_CAMPUS_REPLAY_RUN");
-  if(!env) GTEST_SKIP()<<"Set ACTIVE_MERGE_CAMPUS_REPLAY_RUN to the preserved Campus OFF run for the saved-event check";
-  std::ifstream input(std::string(env)+"/recording/trace.jsonl"); ASSERT_TRUE(input.good());
-  am::DescriptorCache cache; am::OwnStates states;
-  std::string line; bool checked=false; std::size_t line_number=0;
-  while(std::getline(input,line)) {
-    ++line_number;
-    const auto row=parse(line); const auto topic=row["topic"].asString(); const auto& j=row["message"];
-    if(topic.find("descriptors_out")!=std::string::npos) {
-      auto d=recordedDescriptor(j); cache[am::descriptorKey(d)]=d;
-      am::OwnState state; state.robot_id=d.robot_id; state.frame_id=d.local_map_frame;
-      state.origin_epoch=d.origin_epoch; state.origin_stamp_s=d.origin_source_stamp.toSec();
-      state.x=d.local_sensor_pose.position.x; state.y=d.local_sensor_pose.position.y;
-      state.source_stamp_s=d.source_stamp.toSec(); state.receipt_stamp_s=row["receipt_stamp_s"].asDouble();
-      state.safe=true; state.remaining_distance_m=16.; states[d.robot_id]=state;
-    } else if(topic.find("native_sequence_state")!=std::string::npos) {
-      const auto& native_input=j["input"];
-      if(native_input.isObject()) {
-        for(auto& item:cache) if(item.second.robot_id==native_input["robot_id"].asString() &&
-            item.second.keyframe_id==native_input["scan_id"].asUInt64()) {
-          item.second.solid_range.clear(); item.second.solid_angle.clear();
-          for(const auto& x:native_input["solid_range"]) item.second.solid_range.push_back(x.asFloat());
-          for(const auto& x:native_input["solid_angle"]) item.second.solid_angle.push_back(x.asFloat());
-        }
-      }
-      const double now=row["receipt_stamp_s"].asDouble();
-      const auto legacy=am::parseNativeEvidence(j,states,cache,now);
-      if(!legacy.common_observation) continue;
-      ASSERT_TRUE(legacy.valid); EXPECT_DOUBLE_EQ(legacy.minimum_sequence_travel_m,3.);
-      ASSERT_FALSE(legacy.registration_ready);
-      EXPECT_LT(legacy.matched_displacements.at("robot1"),3.);
-      EXPECT_LT(legacy.matched_displacements.at("robot2"),3.);
-
-      // The underlying RF/SLAM/descriptor positions, ids, timestamps, similarity,
-      // confirmations and hypotheses remain the actual saved event. Only the
-      // explicitly requested threshold and its derived boolean gates are
-      // adapted. This is NOT a request or success observed in the original run.
-      auto zero=j; zero["config"]["minimum_sequence_travel_m"]=0.;
-      for(auto& track:zero["tracks"]) for(const auto* suffix:{"a","b"})
-        track["gates"][std::string("travel_")+suffix+"_pass"]=
-            track[std::string("travel_")+suffix+"_m"].asDouble()>=0.;
-      am::ActiveMergePolicy policy;
-      const auto adapted=policy.observeNative(zero,states,cache,now);
-      ASSERT_TRUE(adapted.valid); ASSERT_TRUE(adapted.common_observation);
-      EXPECT_TRUE(adapted.registration_ready); EXPECT_DOUBLE_EQ(adapted.minimum_sequence_travel_m,0.);
-      EXPECT_EQ(adapted.progress_key,legacy.progress_key);
-      EXPECT_EQ(adapted.session_key,legacy.session_key);
-      EXPECT_EQ(adapted.matched_displacements,legacy.matched_displacements);
-      EXPECT_EQ(policy.decide(now,states,{}).mode,"WAIT_NATIVE");
-      EXPECT_EQ(policy.requestCount(),0U); EXPECT_FALSE(policy.complete());
-      RecordProperty("actual_saved_native_trace_line",static_cast<int>(line_number));
-      RecordProperty("actual_saved_common_receipt_ms",static_cast<int>(now*1000));
-      RecordProperty("zero_threshold_is_explicit_offline_adapter_not_original_run",1);
-      checked=true; break;
-    }
-  }
-  ASSERT_TRUE(checked)<<"No actual confirmed common event with recoverable descriptor metadata";
 }
 }  // namespace

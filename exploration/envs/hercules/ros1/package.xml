@@ -2,7 +2,7 @@
 <package format="2">
   <name>hercules_bridge</name><version>0.1.0</version>
   <description>HERCULES lockstep simulator and SKiD-SLAM++: bridge to ROS 1, launch files and settings of Husky, Go2 and drone</description>
-  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer><license>BSD-3-Clause</license>
+  <maintainer email="hogyun2@users.noreply.github.com">Hogyun Kim</maintainer><license>BSD-3-Clause</license>
   <buildtool_depend>catkin</buildtool_depend><depend>rospy</depend><depend>sensor_msgs</depend><depend>geometry_msgs</depend><depend>nav_msgs</depend><depend>gazebo_msgs</depend><depend>rosgraph_msgs</depend>
   <exec_depend>skid_exploration</exec_depend><exec_depend>skid_aerial_control</exec_depend><exec_depend>skid_rf_sim</exec_depend><exec_depend>skid_link_relay</exec_depend><exec_depend>tf2_ros</exec_depend>
 </package>

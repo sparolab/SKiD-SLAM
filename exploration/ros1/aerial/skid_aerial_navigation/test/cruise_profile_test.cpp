@@ -182,7 +182,7 @@ bool LoopBefore(const std::vector<V3>& pts, const V3& v, const V3& a, const Head
   return valid;
 }
 
-TEST(CruiseProfile, WithoutLocalTimingEveryFlightIsTheOneBefore) {
+TEST(CruiseProfile, WithoutLocalTimingEveryFlightIsWhatMakeTrajectoryGives) {
   std::srand(11);
   auto u = [] { return 2. * std::rand() / RAND_MAX - 1.; };
   int made = 0, flown = 0, retried = 0, refused = 0, impossible = 0;

@@ -1,7 +1,7 @@
 # SKID_ANYMAL_GAIT=slow : the simulated ANYmal C at half its speed limit.
 # Loaded by anymal_c.launch on top of gait.yaml and ros_control.yaml (the reference setting, which stays the
-# default). Parameters of the simulated gait generator (CHAMP, an open-loop trot), chosen by the crossing test
-# skid_exploration/test/anymal_crossing.launch; the real robot's controller is not modelled.
+# default). Parameters of the simulated gait generator (CHAMP, an open-loop trot), chosen by walking it
+# across slopes in simulation; the real robot's controller is not modelled.
 #
 # Why speed and nothing else: the trot holds the body on two legs at a time and the model's joints give 80 N m
 # (the figure of ANYbotics' own public description of the robot). On level ground at 0.3 m/s the joints peak at

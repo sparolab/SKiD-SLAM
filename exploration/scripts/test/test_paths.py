@@ -14,9 +14,6 @@ REPO = os.path.realpath(ARGS[0] if ARGS else os.path.join(os.path.dirname(os.pat
 OURS = ('exploration/', 'core/', 'ros1/', 'ros2/', 'docker/', 'scripts/', 'viewer/')
 # not in a clone: submodules (and what is patched into them), what setup, a build or a run writes; and names that code tests for because they may be absent
 MADE = re.compile(r'thirdparty/|/generated\b|/patches/tbai|/build\b|/devel\b|/artifacts|__pycache__|\.gbplanner_anymal_c|\.exploration_context|/pydeps')
-# tests that are started by hand, or skipped, and name files that are not in this repository
-OLD = tuple('exploration/ros1/' + f for f in (
-    'skid_exploration/test/anymal_crossing.launch', 'skid_exploration/test/test_gbplanner_aerial_bridge_verification.py'))
 ABSENT = re.compile(r'/config/gbplanner/\*/tare|/docs/a\.md|/ros1/b\.sh|/test_c\.sh')   # a planner that load_scene_profile.py refuses; three files that test_docker_run.sh makes up
 WORD = re.compile(r'(?<![\w./$}*-])((?:exploration|core|envs|configs|patches|ros1|scripts)/[\w./-]*\w)(?![\w*${%<\[]|/[*${%<])')
 
@@ -214,7 +211,7 @@ def main():
                 continue
             seen.add((f, v))
             there = bool(glob.glob(v) if '*' in v else os.path.exists(v))
-            skip = 'made later' if MADE.search(v) else 'source stack' if f in OLD or ABSENT.search(v) else ''
+            skip = 'made later' if MADE.search(v) else 'absent' if ABSENT.search(v) else ''
             if '--list' in sys.argv:
                 print('%s | %s:%d | %s' % ('ok' if there else skip or 'MISSING', f, n, os.path.relpath(v, REPO)))
             if not there and not skip:

@@ -4,6 +4,7 @@
 # gbplanner/config/uav/gzc/cave_exploration/gbplanner_config.yaml (RMF, OS0-64); every value that differs from that
 # file is marked "skid:". Frames and the Global bounds are set by
 # skid_exploration/launch/include/gbplanner_aerial.launch (they depend on the robot name and the scene).
+# Licence: BSD-3-Clause, as GBPlanner 3; see exploration/THIRD_PARTY.md.
   # Configurations for the exploration pipeline.
   # For more details, please check comments in the params.h file and the wiki.
   #-------------------------------------------------------------------------------

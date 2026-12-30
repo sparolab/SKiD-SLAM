@@ -4,6 +4,9 @@
 // Shares SOLiD descriptors of this robot's keyframes with its peers, feeds received keyframes
 // to the fusion core, and publishes the resulting frame transforms and loop constraints.
 //
+// The node follows mapFusion.cpp of DiSCo-SLAM (Yewei Huang, https://github.com/RobustFieldAutonomyLab/DiSCo-SLAM),
+// which has no licence file; see NOTICE at the root of the repository.
+//
 
 #include "skid_slam/cloud_info.h"
 #include "skid_slam/context_info.h"

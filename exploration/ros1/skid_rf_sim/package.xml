@@ -2,8 +2,8 @@
 <package format="2">
   <name>skid_rf_sim</name>
   <version>0.1.0</version>
-  <description>Observation-only Sionna RT link computation for Gazebo Scout poses.</description>
-  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <description>Simulated radio levels between the robots and a fixed anchor from the simulator's model poses, by a distance-only model (free-space loss; no walls, materials or fading).</description>
+  <maintainer email="hogyun2@users.noreply.github.com">Hogyun Kim</maintainer>
   <license>BSD-3-Clause</license>
   <buildtool_depend>catkin</buildtool_depend>
   <build_depend>message_generation</build_depend>

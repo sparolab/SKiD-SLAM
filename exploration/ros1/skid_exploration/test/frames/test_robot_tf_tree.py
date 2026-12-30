@@ -270,7 +270,7 @@ def test_the_fix_names_the_frame_the_offset_is_measured_from():
         assert found['adapter']['base_frame'] == robot + '/base_link'
 
 
-def test_off_keeps_the_old_tree():
+def test_without_the_fix_only_the_scouts_tree_is_whole():
     """Without the fix: Scout fine, ANYmal C's map -> velodyne
     0.25 m behind / 0.038 m above the LiDAR, the aerial drone's map cut off from drone_body and every sensor."""
     scout = tree('scout', 'robot1', 'os1', False, 'off')

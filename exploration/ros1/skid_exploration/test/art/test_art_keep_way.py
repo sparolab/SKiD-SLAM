@@ -599,7 +599,7 @@ def test_what_the_scans_show_between_the_end_of_the_way_and_the_goal(make):
     assert (row['decision'], row['why'], row['arrive_s'][0]) == ('new', 'sooner', None)
 
 
-def test_a_new_way_with_something_in_its_next_metre_is_a_failure_as_before(make):
+def test_a_new_way_with_something_in_its_next_metre_is_a_failure(make):
     a = make()
     second(a, 100.0, STRAIGHT)
     way, beside = a.nav.plan, [(0.0, 0.0), (0.0, 5.0)]
@@ -642,7 +642,7 @@ def test_a_look_is_finished_first(make):
     assert (row['decision'], row['why']) == ('new', 'ground_changed')
 
 
-def test_switched_off_it_decides_as_before(make):
+def test_switched_off_only_the_deviation_decides(make):
     assert adapter.Adapter.keep_way is None
     a = make(keep_way=False)
     row, _, _ = second(a, 100.0, STRAIGHT)

@@ -34,7 +34,7 @@ def comparison_values(value, limit, digits=3):
 def compare(label, value, limit, maximum=False, digits=3):
     actual, boundary = comparison_values(value, limit, digits)
     if number(value) == '?' or number(limit) == '?':
-        return '%s=%s (기준 %s)' % (label, actual, boundary)
+        return '%s=%s (limit %s)' % (label, actual, boundary)
     op = ('<=' if value <= limit else '>') if maximum else ('>=' if value >= limit else '<')
     return '%s=%s%s%s' % (label, actual, op, boundary)
 
@@ -99,7 +99,7 @@ class RegistrationWatch:
         self.warnings, self.map_rejections = set(), set()
 
     def line(self, stage, text, stamp=None):
-        self.write('[정합 %7ss] %-6s %s' % (number(self.sim_s if stamp is None else stamp, 1), stage, text))
+        self.write('[registration %7ss] %-15s %s' % (number(self.sim_s if stamp is None else stamp, 1), stage, text))
 
     def pair(self, row):
         request = self.requests.get(row.get('request_id'), {})
@@ -111,27 +111,27 @@ class RegistrationWatch:
         previous, when = self.waits.get(pair, ('', -math.inf))
         stamp = row.get('simulation_stamp_s', self.sim_s)
         if previous != cause or stamp - when >= 30:
-            self.line('대기', pair + ' | ' + text, stamp)
+            self.line('waiting', pair + ' | ' + text, stamp)
             self.waits[pair] = (cause, stamp)
 
     def metrics(self, row):
         cfg = self.contract.get('acceptance', {})
         reason = row.get('reason', '')
         if reason == 'official_kiss_rejected_no_transform':
-            return '초기 변환 생성 실패; KISS inlier=미측정'
+            return 'no initial transform; KISS inliers=not measured'
         if reason == 'insufficient_assembled_points':
             minimum = row.get('minimum_assembled_points', self.contract.get('minimum_assembled_points'))
-            return '점 부족: ' + ', '.join(compare(side, row.get(side + '_point_count'), minimum, digits=0)
+            return 'too few points: ' + ', '.join(compare(side, row.get(side + '_point_count'), minimum, digits=0)
                                            for side in ('target', 'source'))
         values = [compare('KISS', row.get('KISS_inliers', row.get('upstream_kiss_inliers')),
                           cfg.get('minimum_kiss_inliers'), digits=0)]
         if reason == 'kiss_coarse_rejected':
-            return '대응점 부족: ' + values[0]
+            return 'too few correspondences: ' + values[0]
         for label, key, threshold, digits in (
-                ('GICP전', 'scout_forward_fitness', 'maximum_error_per_inlier', 3),
-                ('GICP후', 'scout_reverse_fitness', 'maximum_error_per_inlier', 3),
-                ('역변환m', 'inverse_translation_error_m', 'maximum_inverse_translation_error_m', 3),
-                ('역변환rad', 'inverse_rotation_error_rad', 'maximum_inverse_rotation_error_rad', 3)):
+                ('GICP forward', 'scout_forward_fitness', 'maximum_error_per_inlier', 3),
+                ('GICP reverse', 'scout_reverse_fitness', 'maximum_error_per_inlier', 3),
+                ('inverse m', 'inverse_translation_error_m', 'maximum_inverse_translation_error_m', 3),
+                ('inverse rad', 'inverse_rotation_error_rad', 'maximum_inverse_rotation_error_rad', 3)):
             value, limit = row.get(key), cfg.get(threshold)
             if value is not None and (key.startswith('scout_') or not row.get('accepted')):
                 values.append(compare(label, value, limit, maximum=True, digits=digits))
@@ -140,11 +140,11 @@ class RegistrationWatch:
                 key = side + '_gicp_inliers'
                 values.append(compare(side + ' inliers', row.get(key), cfg.get('minimum_gicp_inliers'), digits=0))
             if 'forward_converged' in row:
-                values.append('수렴(전/후)=%d/%d' % (bool(row['forward_converged']), bool(row['reverse_converged'])))
+                values.append('converged (forward/reverse)=%d/%d' % (bool(row['forward_converged']), bool(row['reverse_converged'])))
             if row.get('failed_checks'):
-                values.append('실패=' + ','.join(row['failed_checks']))
+                values.append('failed=' + ','.join(row['failed_checks']))
         if row.get('accepted') and row.get('accepted_by') == 'overlap':
-            values.append('overlap rescue 승인=%s/%s >= %s' % (
+            values.append('accepted by overlap rescue=%s/%s >= %s' % (
                 number(row.get('coverage_target')), number(row.get('coverage_source')),
                 number(cfg.get('overlap_rescue_min'))))
         return ' | '.join(values)
@@ -160,10 +160,10 @@ class RegistrationWatch:
             self.contract = row
             cfg = row.get('acceptance', {})
             crop = row.get('submap_crop_xy_m', 0)
-            self.line('설정', '%s > %s | 최소 영역=%s 셀 | KISS>=%s | GICP<=%s | submap=%s' % (
+            self.line('settings', '%s > %s | minimum region=%s cells | KISS>=%s | GICP<=%s | submap=%s' % (
                 row.get('affinity', '?'), number(row.get('threshold')), number(row.get('min_area'), 0),
                 number(cfg.get('minimum_kiss_inliers'), 0), number(cfg.get('maximum_error_per_inlier')),
-                '%s x %s m' % (number(crop, 1), number(crop, 1)) if crop else 'XY 제한 없음'), stamp)
+                '%s x %s m' % (number(crop, 1), number(crop, 1)) if crop else 'no XY limit'), stamp)
         elif event == 'descriptor_received':
             robot = row.get('robot_id', '?')
             self.history[robot] = max(self.history.get(robot, 0), row.get('keyframe_id', 0))
@@ -172,7 +172,7 @@ class RegistrationWatch:
             self.verified = False
             self.origin_reset_s = stamp
             self.history.pop(row.get('robot_id'), None)
-            self.line('원점 변경', row.get('robot_id', '?') + ' | 기존 지도 연결 표시 초기화', stamp)
+            self.line('origin changed', row.get('robot_id', '?') + ' | map connections shown so far are cleared', stamp)
         elif event == 'selection':
             self.last_selection = row
             if row.get('exchange_a') and row.get('exchange_b') and not row.get('selection_error'):
@@ -182,22 +182,22 @@ class RegistrationWatch:
             minimum = row.get('min_area', self.contract.get('min_area'))
             if row.get('selection_error'):
                 reason = row['selection_error']
-                text = reason + ' | ' + compare('영역 후보', row.get('max_region_candidates'),
+                text = reason + ' | ' + compare('region candidates', row.get('max_region_candidates'),
                     row.get('maximum_region_candidates'), maximum=True, digits=0)
             elif maximum is not None and threshold is not None and maximum <= threshold:
-                reason, text = 'affinity', '후보 없음: affinity 최대=%s <= %s' % (number(maximum), number(threshold))
+                reason, text = 'affinity', 'no candidate: affinity maximum=%s <= %s' % (number(maximum), number(threshold))
             elif area is not None and minimum is not None and area < minimum:
-                reason, text = 'area', '영역 부족: bbox=%s < %s 셀; affinity 최대=%s' % (
+                reason, text = 'area', 'region too small: bbox=%s < %s cells; affinity maximum=%s' % (
                     number(area, 0), number(minimum, 0), number(maximum))
             else:
-                reason, text = 'selection', '선택 후보 없음: affinity 최대=%s, 기준>%s; 최소 영역=%s 셀' % (
+                reason, text = 'selection', 'no candidate selected: affinity maximum=%s, limit>%s; minimum region=%s cells' % (
                     number(maximum), number(threshold), number(minimum, 0))
             self.wait(row, reason, text)
         elif event in ('unchanged_exchange_not_repeated', 'selection_unavailable'):
             merged = {**self.last_selection, **row}
             if event == 'selection_unavailable' and self.last_selection.get('selection_error'):
                 return
-            self.wait(merged, event, row.get('reason', '이미 시도한 같은 scan 조합; 새 후보 대기'))
+            self.wait(merged, event, row.get('reason', 'the same scans were already tried; waiting for a new candidate'))
         elif event == 'selected_scan_exchange_started':
             rid = row['request_id']
             if rid in self.requests:
@@ -205,18 +205,18 @@ class RegistrationWatch:
             self.requests[rid] = row
             score, threshold = comparison_values(row.get('descriptor_similarity'),
                 row.get('threshold', self.last_selection.get('threshold', self.contract.get('threshold'))))
-            self.line('요청', '#%s %s | affinity=%s (기준>%s) | scans=%s/%s' % (
+            self.line('request', '#%s %s | affinity=%s (limit>%s) | scans=%s/%s' % (
                 rid, self.pair(row), score, threshold,
                 number(row.get('unique_scans_a'), 0), number(row.get('unique_scans_b'), 0)), stamp)
         elif event == 'registration_stopped_after_verified_map':
             rid = row.get('request_id')
             if rid is not None:
                 self.cancelled.add(rid)
-            pending = ' | 진행 중 #%s 취소' % rid if rid is not None else ''
-            self.line('정합 종료', '전체 지도 검증으로 추가 정합 중단' + pending, stamp)
+            pending = ' | pending #%s cancelled' % rid if rid is not None else ''
+            self.line('stopped', 'the whole map is verified, no further registration' + pending, stamp)
         elif event in ('selected_scan_identity_rejected', 'selected_scan_payload_rejected'):
             points = row.get('point_count') if event == 'selected_scan_identity_rejected' else row.get('decoded_points')
-            self.line('스캔 거절', '#%s %s | %s keyframe=%s/%s | 점=%s/%s bytes=%s/%s | %s' % (
+            self.line('scan rejected', '#%s %s | %s keyframe=%s/%s | points=%s/%s bytes=%s/%s | %s' % (
                 row.get('request_id', '?'), self.pair(row), row.get('robot_id', '?'),
                 number(row.get('keyframe_id'), 0), number(row.get('expected_keyframe_id'), 0),
                 number(points, 0), number(row.get('expected_point_count'), 0),
@@ -234,22 +234,22 @@ class RegistrationWatch:
             self.results[rid] = row
             crop = row.get('submap_crop_xy_m', 0)
             if crop:
-                self.line('submap', '#%s %s | %s x %s m | 점 target=%s→%s source=%s→%s' % (
+                self.line('submap', '#%s %s | %s x %s m | points target=%s->%s source=%s->%s' % (
                     rid, self.pair(row), number(crop, 1), number(crop, 1),
                     number(row.get('target_points_before_crop'), 0), number(row.get('target_point_count'), 0),
                     number(row.get('source_points_before_crop'), 0), number(row.get('source_point_count'), 0)), stamp)
             if event == 'attempt_failed':
                 started = self.requests.get(rid, {}).get('simulation_stamp_s')
                 elapsed = row.get('request_wait_s', stamp - started if started is not None else None)
-                text = '%s | 수신 target=%s/%s source=%s/%s | 대기=%ss (제한 %ss)' % (
+                text = '%s | received target=%s/%s source=%s/%s | waited=%ss (limit %ss)' % (
                     row.get('reason'), number(row.get('received_scans_a'), 0), number(row.get('expected_scans_a'), 0),
                     number(row.get('received_scans_b'), 0), number(row.get('expected_scans_b'), 0),
                     number(elapsed, 1), number(row.get('scan_wait_s', self.contract.get('scan_wait_s')), 1))
             else:
                 text = self.metrics(row)
                 if not row.get('accepted'):
-                    text += ' | 사유=' + row.get('reason', '미기록')
-            self.line('승인' if row.get('accepted') else '거절', '#%s %s | %s' % (rid, self.pair(row), text), stamp)
+                    text += ' | reason=' + row.get('reason', 'not recorded')
+            self.line('accepted' if row.get('accepted') else 'rejected', '#%s %s | %s' % (rid, self.pair(row), text), stamp)
 
     def map_log(self, line):
         stamp = log_time(line, self.sim_s)
@@ -261,12 +261,12 @@ class RegistrationWatch:
             key = tuple(sorted((a, b)))
             if self.edges.get(key) != rid:
                 self.edges[key] = rid
-                self.line('성공', '#%s %s <- %s | 지도 연결 반영 (확인 %s회)' % (rid, a, b, confirmations), stamp)
+                self.line('connected', '#%s %s <- %s | map connection made (confirmations %s)' % (rid, a, b, confirmations), stamp)
         rejected = re.search(r'Rejected map-frame registration request=(\d+) reason=(\S+)', line)
         if rejected and rejected.groups() not in self.map_rejections:
             self.map_rejections.add(rejected.groups())
             rid, reason = rejected.groups()
-            self.line('지도 거절', '#%s %s | %s' % (rid, self.pair({'request_id': int(rid)}), reason), stamp)
+            self.line('map rejected', '#%s %s | %s' % (rid, self.pair({'request_id': int(rid)}), reason), stamp)
         if 'Commerge map component invalidated for new session' in line:
             robot = re.search(r'robot=(\w+)', line)
             if robot:
@@ -277,7 +277,7 @@ class RegistrationWatch:
         self.sim_s = max(self.sim_s, status.get('sim_s', 0))
         if status.get('verified_joint_map') and not self.verified and status.get('sim_s', 0) >= self.origin_reset_s:
             self.verified = True
-            self.line('전체 성공', '모든 로봇의 통합 지도 검증 완료')
+            self.line('complete', 'the joint map of all robots is verified')
         if not force and self.sim_s - self.last_summary < 30:
             return
         self.last_summary = self.sim_s
@@ -287,19 +287,19 @@ class RegistrationWatch:
             connected = [g for g in groups if a in g or b in g]
             if connected:
                 groups = [g for g in groups if g not in connected] + [set().union(*connected)]
-        connected = ' / '.join('+'.join(sorted(g)) for g in sorted(groups, key=lambda g: sorted(g))) or '미확인'
+        connected = ' / '.join('+'.join(sorted(g)) for g in sorted(groups, key=lambda g: sorted(g))) or 'unknown'
         pending = len(set(self.requests) - set(self.results) - self.cancelled)
-        self.line('요약', '요청=%d 승인=%d 거절=%d 진행=%d | 지도 연결=%s | 전체=%s' % (
+        self.line('summary', 'requests=%d accepted=%d rejected=%d pending=%d | map connections=%s | whole team=%s' % (
             len(self.requests), approved, len(self.results) - approved, pending,
-            connected, '성공' if self.verified else '미완료'))
+            connected, 'verified' if self.verified else 'not complete'))
         if not self.requests:
             counts = ', '.join('%s=%s' % (r, self.history.get(r, 0))
                                for r in self.contract.get('robot_ids', sorted(self.history)))
-            self.line('입력', '수신 keyframe 최신 ID: ' + (counts or '서버 로그 대기'))
+            self.line('input', 'latest keyframe id received: ' + (counts or 'waiting for the server log'))
         if force and self.results:
-            reasons = Counter(r.get('reason', '미기록') for r in self.results.values() if not r.get('accepted'))
+            reasons = Counter(r.get('reason', 'not recorded') for r in self.results.values() if not r.get('accepted'))
             if reasons:
-                self.line('거절 집계', ', '.join('%s=%d' % item for item in reasons.most_common()))
+                self.line('rejections', ', '.join('%s=%d' % item for item in reasons.most_common()))
 
     def poll(self, summarize=True):
         # Each stream keeps its own cursor. Reopen/append never republishes a request/result.
@@ -322,11 +322,11 @@ class RegistrationWatch:
                         except (ValueError, KeyError, TypeError) as error:
                             if name not in self.warnings:
                                 self.warnings.add(name)
-                                self.line('로그 경고', '%s: 불완전/잘못된 레코드 건너뜀 (%s)' % (name, type(error).__name__))
+                                self.line('log warning', '%s: incomplete or wrong record skipped (%s)' % (name, type(error).__name__))
             except OSError as error:
                 if name not in self.warnings:
                     self.warnings.add(name)
-                    self.line('로그 경고', '%s: %s' % (name, error))
+                    self.line('log warning', '%s: %s' % (name, error))
         # Preserve event-time order when opening an old run or reading a burst.
         for _, _, kind, row in sorted(pending):
             try:
@@ -334,7 +334,7 @@ class RegistrationWatch:
             except (ValueError, KeyError, TypeError):
                 if 'schema' not in self.warnings:
                     self.warnings.add('schema')
-                    self.line('로그 경고', '지원되지 않는 레코드 건너뜀')
+                    self.line('log warning', 'unsupported record skipped')
         if summarize:
             self.summary(read_json(self.run / 'cpp_controller_status.json'))
 
@@ -372,7 +372,7 @@ def main():
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, stop)
     watch = RegistrationWatch(args.run, write)
-    write('정합 로그: %s (승인=기하 검증 통과, 성공=지도 연결 반영, 전체 성공=통합 지도 검증)' % args.run.name)
+    write('Registration log: %s (accepted: passed the geometric checks, connected: used in the map, complete: joint map verified)' % args.run.name)
     try:
         while True:
             watch.poll(summarize=args.follow)

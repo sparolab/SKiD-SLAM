@@ -1,6 +1,7 @@
 # Clearpath Husky, Livox Avia (70.4 x 77.2 deg, forward): CUTE height mapping (height_mapping_node).
 # CUTE-Planner height_mapping/config/height_mapping_node.yaml; values that differ are marked "skid:".
 # Topics and frames are set by skid_exploration/launch/include/gbplanner.launch.
+# Licence: GPL-3.0, as CUTE-Planner; see exploration/THIRD_PARTY.md.
 node:
   lidar_topic: "/velodyne_points"            # overridden by gbplanner.launch: /<robot>/fastlio/points
   rgbd_topic: "/sensor_processor/points"     # overridden by gbplanner.launch: unused per-robot topic

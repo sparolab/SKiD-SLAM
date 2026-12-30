@@ -1,4 +1,4 @@
-<?xml version="1.0"?>
+<?xml version="1.0"?> <!-- Derived from velodyne_description/urdf/VLP-16.urdf.xacro of velodyne_simulator, Copyright (c) 2015-2021, Dataspeed Inc., BSD-3-Clause (full text in NOTICE at the root of the repository). Changed: 64 lasers and the vertical field of view as a parameter. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="OS1-64-sim">
   <xacro:property name="M_PI" value="3.1415926535897931" />
   <xacro:macro name="OS1-64-sim" params="*origin parent:=base_link name:=velodyne topic:=/velodyne_points organize_cloud:=false hz:=10 lasers:=64 samples:=1875 collision_range:=0.3 min_range:=0.9 max_range:=130.0 noise:=0.008 min_angle:=-${M_PI} max_angle:=${M_PI} gpu:=false vfov_deg:=22.5">

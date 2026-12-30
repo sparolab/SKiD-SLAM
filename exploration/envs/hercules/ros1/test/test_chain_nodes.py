@@ -81,7 +81,7 @@ def attitude(yaw, pitch=0.0, roll=0.0):
     return (sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy)
 
 
-def test_early_braking_off_is_the_program_before():
+def test_early_braking_off_is_the_equation_without_it():
     """The commands of 60 s with every phase, stops, old data and any attitude, compared bit for bit with the equation without early braking."""
     def before(q, v):
         x, y, z, w = q

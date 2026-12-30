@@ -70,7 +70,7 @@ def test_the_measurable_height_follows_from_the_blind_cone_and_the_fit_radius():
     assert bridge.measurable_agl(0.20, 3.3, 0.6, 37.8) == pytest.approx(0.20 + 3.0 / math.tan(math.radians(37.8)))
 
 
-def test_without_the_cap_goals_are_as_before():
+def test_without_the_cap_only_the_height_band_limits_goals():
     b = make(cap=False)
     assert b.flyable([(5.0, 0.0, 4.5)]) == (((5.0, 0.0, 4.5), 0, False), 'free')       # known ground, 4.5 m AGL
     assert b.flyable([(20.0, 0.0, 7.0)]) == (((20.0, 0.0, 7.0), 0, False), 'free')     # unknown ground: no cap
@@ -185,7 +185,7 @@ def test_the_stale_rule():
     assert bridge.last_ground_stale(age, distance, 5.0, 5.0)
 
 
-def test_run_hvnwsl_as_flown_the_cap_on_the_old_ground_holds_the_goal_at_the_body_height(monkeypatch):
+def test_without_the_switch_the_cap_on_the_old_ground_holds_the_goal_at_the_body_height(monkeypatch):
     """Switch off: the planner wanted 1.886, the cap over the 65 s old lower ground gives 0.59 (logged 0.584)."""
     at(monkeypatch, RUN_NOW_S)
     b = make_run(stale=False)
@@ -196,7 +196,7 @@ def test_run_hvnwsl_as_flown_the_cap_on_the_old_ground_holds_the_goal_at_the_bod
     assert not b.events
 
 
-def test_run_hvnwsl_with_the_switch_the_stale_cap_is_not_applied_and_the_goal_keeps_the_planners_height(monkeypatch):
+def test_with_the_switch_the_stale_cap_is_not_applied_and_the_goal_keeps_the_planners_height(monkeypatch):
     at(monkeypatch, RUN_NOW_S)
     b = make_run(stale=True)
     assert b.flyable([RUN_GOAL]) == ((RUN_GOAL, 0, False), 'free')          # z 1.886, not 0.584
@@ -215,7 +215,7 @@ def test_run_hvnwsl_with_the_switch_the_stale_cap_is_not_applied_and_the_goal_ke
     assert b.flyable([RUN_GOAL]) == ((RUN_GOAL, 0, False), 'free')
 
 
-def test_with_a_fresh_ground_near_the_goal_the_cap_is_as_before(monkeypatch):
+def test_with_a_fresh_ground_near_the_goal_the_cap_applies(monkeypatch):
     near = (RUN_LAST_GROUND[0] - 3.0, RUN_LAST_GROUND[1], 1.886)             # 3 m from the last ground
     at(monkeypatch, RUN_LAST_GROUND_S + 2.0)                                 # 2 s old
     for stale in (False, True):
@@ -260,7 +260,7 @@ def status_message(body_state, stamp_s, agl=0.491):
                                  body_position=types.SimpleNamespace(x=60.879, y=-20.828, z=0.584))
 
 
-def test_run_hvnwsl_the_blocked_planner_start_is_logged_once_per_ten_seconds():
+def test_the_blocked_planner_start_is_logged_once_per_ten_seconds():
     """After stalled -> planner_restart -> started False the planner cannot start: ready_to_fly needs body_state FREE, the
     body is AGL_INVALID. That gives one line per 10 s, and none when the body is FREE."""
     b = make(cap=True)

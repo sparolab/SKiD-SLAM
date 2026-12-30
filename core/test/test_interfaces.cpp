@@ -241,7 +241,7 @@ TEST(Commerge, RejectsDifferentPlaces)
 // and robot2 at one place are accepted at the GT transform, three pairs > 50 m apart are rejected.
 TEST(Commerge, RealScansSamePlaceAcceptedSeparatePlacesRejected)
 {
-    const auto dump = skid_slam::replay::readKfdump(std::string(SKID_TEST_DATA_DIR) + "/dnyg2d_scans.kfdump");
+    const auto dump = skid_slam::replay::readKfdump(std::string(SKID_TEST_DATA_DIR) + "/recorded_scan_pairs.kfdump");
     ASSERT_FALSE(dump.truncated);
     ASSERT_EQ(dump.records.size(), 8u);
     auto cloud = [](const skid_slam::replay::KfdumpRecord& k) {

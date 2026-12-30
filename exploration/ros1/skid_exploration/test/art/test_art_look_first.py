@@ -334,7 +334,7 @@ def test_the_adapter_hands_out_only_what_was_seen_and_turns_for_the_rest():
     rospy.rostime.set_rostime_initialized(False)
 
 
-def test_switched_off_the_path_goes_out_as_before():
+def test_switched_off_the_path_goes_out_unchanged():
     a = _adapter(None)
     stamp = rospy.Time(5.0)
     a.hand_over([(0, 0), (1, 0)], dict(points=[(0, 0), (0, 4)], planned=stamp, goal_id=1), stamp, 5.0)

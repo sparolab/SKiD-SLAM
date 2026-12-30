@@ -268,7 +268,7 @@ TEST(IntraOdomConsistency, RelativePoseIsQueryInMatchFrame)
     EXPECT_TRUE(t.ok);
 }
 
-TEST(IntraOdomConsistency, HvnWslFalseLoopsRejectedByYaw)
+TEST(IntraOdomConsistency, FalseLoopsRejectedByYaw)
 {
     const auto p = consistencyOn();
     const double odom_dist[2] = {8.24, 8.54};
@@ -282,7 +282,7 @@ TEST(IntraOdomConsistency, HvnWslFalseLoopsRejectedByYaw)
     }
 }
 
-TEST(IntraOdomConsistency, HvnWslFalseLoopsRejectedByTranslationAlone)
+TEST(IntraOdomConsistency, FalseLoopsRejectedByTranslationAlone)
 {
     const auto p = consistencyOn();
     const double diff[2] = {7.98, 8.41};

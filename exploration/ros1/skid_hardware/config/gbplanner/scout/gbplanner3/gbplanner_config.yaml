@@ -2,6 +2,7 @@
 # From CUTE-Planner gbplanner/config/ugv/cute_smb/gbplanner_config.yaml; every value that differs
 # from that file is marked "skid:". Frames, the travel map topic and the Global bounds are set by
 # skid_exploration/launch/include/gbplanner.launch (they depend on the robot name and the scene).
+# Licence: GPL-3.0, as CUTE-Planner; see exploration/THIRD_PARTY.md.
 RobotParams:
   type: kGroundRobot
   size: [0.93, 0.93, 0.2]   # skid: vehicle length 0.925 m (SMB 0.8); the box check has no yaw, so square

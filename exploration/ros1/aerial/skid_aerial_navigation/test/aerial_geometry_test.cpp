@@ -233,15 +233,15 @@ TEST(AerialMinimumAglRecovery, RejectsUnknownSpaceAndMeasuredObstacle) {
 // vertical). The backend's own checks, in the order the node applies them: the start is refused for its height
 // alone, the minimum-AGL recovery (deficit <= 0.10 m) does not apply, the below-band climb is offered, every step
 // of it passes the swept-body check, and at its end the body state is FREE (what the bridge's ready_to_fly needs).
-skid_aerial::MapConfig hvnWslConfig() {
+skid_aerial::MapConfig belowBandConfig() {
   skid_aerial::MapConfig cfg;cfg.min_agl=.8;cfg.nominal_agl=2.;cfg.max_agl=5.;
   cfg.allow_unknown_ground=true;cfg.allow_unknown_ground_vertical_motion=true;cfg.unknown_ground_max_vertical_change=5.;
   cfg.stationary_body_free_override=true;cfg.stationary_body_anchor_max_distance=.23;cfg.stationary_body_anchor_recent_free=true;
   cfg.shared_body_free_max_age=5.;
   return cfg;
 }
-TEST(AerialBelowBandClimb, RunHvnWslStartRefusedThenClimbOfferedAndBodyFreeAfterIt) {
-  const auto cfg=hvnWslConfig();
+TEST(AerialBelowBandClimb, StartRefusedThenClimbOfferedAndBodyFreeAfterIt) {
+  const auto cfg=belowBandConfig();
   const Vec body(0,0,.491),sensor=body+Vec(0,0,.12);
   ObservedMap map(cfg);
   map.integrate(sensor,roomScan(sensor),body,{},Eigen::Matrix3d::Identity(),501.6);
@@ -294,7 +294,7 @@ TEST(AerialBelowBandClimb, RunHvnWslStartRefusedThenClimbOfferedAndBodyFreeAfter
   EXPECT_FALSE(again.offered);EXPECT_STREQ(again.why,"not_below_band");
 }
 TEST(AerialBelowBandClimb, RefusedWhenTheColumnAboveIsNotObservedFree) {
-  const auto cfg=hvnWslConfig();
+  const auto cfg=belowBandConfig();
   const Vec body(0,0,.491),sensor=body+Vec(0,0,.12);
   // (a) Nothing observed above z 0.9: every ray is cut there and counts as a miss (free up to the cut, no hit).
   // The body volume (top 0.76) is observed free, the volume at the climb's end (0.78..1.32) is not.
@@ -336,7 +336,7 @@ TEST(AerialBelowBandClimb, RefusedWhenTheColumnAboveIsNotObservedFree) {
   }
 }
 TEST(AerialBelowBandClimb, OtherRefusalsNameTheirCondition) {
-  const auto cfg=hvnWslConfig();
+  const auto cfg=belowBandConfig();
   ObservedMap empty(cfg);
   EXPECT_STREQ(skid_aerial::PlanBelowBandClimb(empty,Vec(0,0,.491),.6,.25).why,"body_volume_not_observed_free");
   const Vec body(0,0,.491),sensor=body+Vec(0,0,.12);
@@ -358,7 +358,7 @@ TEST(AerialBelowBandClimb, OtherRefusalsNameTheirCondition) {
 // (numbers of the same simulated flight). The occupancy-only recheck (switch off) lets the flight go on; the height
 // recheck refuses the remaining trajectory, and the below-band climb is offered from where the body stops.
 TEST(AerialBelowBandClimb, InFlightHeightCheckStopsWhereTheOccupancyCheckDoesNotAndTheClimbFollows) {
-  const auto cfg=hvnWslConfig();
+  const auto cfg=belowBandConfig();
   ObservedMap map(cfg);
   const Vec body(0,0,.68),ahead=body+Vec(.3,0,-.02);
   observeWithoutGroundAt(map,body);

@@ -83,7 +83,7 @@ TEST(MeetingCoordinator, OffSameTopologyNeedsAnAnchorSignalAndEightMetres)
     c.mapState(2, kTeam, "t3", V(8.1, 0, 0), 40);
     Events ev = c.takeEvents();
     ASSERT_EQ(count(ev, "fusion_complete"), 1);
-    EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot2") << "the first other name (as before)";
+    EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot2") << "the first other name";
     c.mapState(2, kTeam, "t4", V(30, 0, 0), 50);
     EXPECT_TRUE(c.takeEvents().empty()) << "the episode is used up";
 }
@@ -449,7 +449,7 @@ TEST(MeetingCoordinatorRegister, NeedsTheProximitySwitch)
     EXPECT_FALSE(c.mateRegister());
 }
 
-TEST(MeetingCoordinatorRegister, OffTheMeetingFiresAtEntryAsBefore)
+TEST(MeetingCoordinatorRegister, OffTheMeetingFiresAtEntry)
 {
     MeetingCoordinator c = joined(30);
     for (double t = 101; t <= 140; t += 1) {
@@ -760,24 +760,24 @@ struct DriveAt : Drive
     }
 };
 
-TEST(MeetingCoordinatorRegisterAt, ClosestOrAnUnknownValueIsTheStreamAsBefore)
+TEST(MeetingCoordinatorRegisterAt, ClosestAndAnUnknownValueGiveTheDefaultEvents)
 {
-    Drive before;
+    Drive standard;
     DriveAt closest("closest", 10.0, -40.0, 20.0), unknown("nearest", 10.0, -40.0, 20.0);
     EXPECT_EQ(closest.c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kClosest);
     EXPECT_EQ(unknown.c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kClosest);
-    for (Drive* d : {&before, static_cast<Drive*>(&closest), static_cast<Drive*>(&unknown)}) {
+    for (Drive* d : {&standard, static_cast<Drive*>(&closest), static_cast<Drive*>(&unknown)}) {
         d->until(101, 170);
         d->c.mateRssi("robot2", -20.0, 170.2);  // a level changes nothing here
         d->c.registered("robot2", 1, answer(1), 170.5);
         d->until(171, 200);
     }
-    ASSERT_EQ(count(before.all, "mate_register_request"), 1);
-    EXPECT_EQ(find(before.all, "mate_register_request")->why, "passed_closest");
+    ASSERT_EQ(count(standard.all, "mate_register_request"), 1);
+    EXPECT_EQ(find(standard.all, "mate_register_request")->why, "passed_closest");
     for (const Drive* d : {static_cast<const Drive*>(&closest), static_cast<const Drive*>(&unknown)}) {
-        ASSERT_EQ(d->all.size(), before.all.size());
-        for (std::size_t i = 0; i < before.all.size(); ++i) {
-            const auto &a = before.all[i], &b = d->all[i];
+        ASSERT_EQ(d->all.size(), standard.all.size());
+        for (std::size_t i = 0; i < standard.all.size(); ++i) {
+            const auto &a = standard.all[i], &b = d->all[i];
             EXPECT_EQ(a.name, b.name) << i;
             EXPECT_EQ(a.mate, b.mate) << i;
             EXPECT_EQ(a.revision, b.revision) << i;
@@ -791,7 +791,7 @@ TEST(MeetingCoordinatorRegisterAt, ClosestOrAnUnknownValueIsTheStreamAsBefore)
             EXPECT_TRUE(std::isnan(b.rssi_dbm)) << i;
         }
     }
-    EXPECT_EQ(find(before.all, "mate_meeting_closed")->detail.find("register_at"), std::string::npos);
+    EXPECT_EQ(find(standard.all, "mate_meeting_closed")->detail.find("register_at"), std::string::npos);
 }
 
 TEST(MeetingCoordinatorRegisterAt, WithoutTheRegisterSwitchItIsNothing)
@@ -814,7 +814,7 @@ TEST(MeetingCoordinatorRegisterAt, DistanceAsksWhenTheTeammateIsWithinIt)
     DriveAt d("distance", 10.0);
     EXPECT_EQ(d.c.mateRegisterAt(), MeetingCoordinator::RegisterAt::kDistance);
     d.until(101, 151);
-    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1) << "the meeting opens by the range, as before";
+    ASSERT_EQ(count(d.all, "mate_meeting_open"), 1) << "the meeting opens by the range";
     EXPECT_EQ(find(d.all, "mate_meeting_open")->stamp, 131);
     EXPECT_EQ(count(d.all, "mate_register_request"), 0) << "10.3 m at t = 151";
     d.step(152);

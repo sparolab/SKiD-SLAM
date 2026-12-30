@@ -1,4 +1,4 @@
-# run 4eTueu (2026-12-18), robot3 (drone), coop_cbba_robot3.jsonl "state" lines 266.4-347.0 s while it held robot3:4:5
+# A recorded drone (robot3): the "state" lines 266.4-347.0 s of its coop_cbba_robot3.jsonl, while it held region robot3:4:5
 # (agreed centre 57.2 19.6, own frame; way 11.45 m, speed 0.565 m/s at assignment). Columns: t key x y way gain
 # last row: the give-back tick (346.81 s; the logged state line after it, 346.83 s, already shows no key)
 267.20 robot3:4:5 45.49 10.63 11.45 5251.1

@@ -743,7 +743,7 @@ TEST(CoopIdleRound, IdleGapKeepsTheAuctionGapFromAnyRoundAndFromTheLastIdleRound
         return at;
     };
     const auto off = count(false), on = count(true);
-    EXPECT_GE(off.size(), 40u) << "switch off: one per start_after_s, as before";
+    EXPECT_GE(off.size(), 40u) << "switch off: one per start_after_s";
     ASSERT_GE(on.size(), 3u);
     EXPECT_LE(on.size(), 5u);
     EXPECT_GE(on.front(), 60.0) << "not within the gap of the round at 0";
@@ -773,7 +773,7 @@ TEST(CoopIdleRound, AssignedOrNotYetIdleLongEnoughOrOffNeverFires)
     Params off = meetParams();
     IdleRound o(off);
     o.roundStarted(0, 10);
-    for (double t = 0; t < 60; t += 1) EXPECT_FALSE(o.due(t, false, 1000 + int(t), inf)) << "off: old behaviour";
+    for (double t = 0; t < 60; t += 1) EXPECT_FALSE(o.due(t, false, 1000 + int(t), inf)) << "off: a growing map alone starts no round";
 }
 
 // ---- meeting rules R1-R4 (params.hpp) -------------------------------------------------------------------------------
@@ -845,7 +845,7 @@ TEST(CoopMeetRules, R3RefillStartsRoundsWhileTimeIsLeft)
     Params off = meetParams();
     IdleRound o(off);
     o.roundStarted(0, 100);
-    for (double t = 0; t < 100; t += 1) EXPECT_FALSE(o.due(t, false, 100 + int(t), inf, true)) << "off: old behaviour";
+    for (double t = 0; t < 100; t += 1) EXPECT_FALSE(o.due(t, false, 100 + int(t), inf, true)) << "off: a growing map alone starts no round";
 }
 
 TEST(CoopMeetRules, R4ArrivalCountsOnlyInTheWindow)
@@ -892,7 +892,7 @@ TEST(CoopMeetRules, R4GatheringRobotFarFromPIsSteeredBack)
     Steer off(meetParams());
     SteerOutput o = off.step(in);
     EXPECT_EQ(o.owner, SteerOutput::Owner::kMeet);
-    EXPECT_FALSE(o.target) << "off: local planning (the 46 m wander of run 11)";
+    EXPECT_FALSE(o.target) << "off: local planning";
     Params P = meetParams();
     P.meet_window = true;
     Steer s(P);
@@ -981,7 +981,7 @@ TEST(CoopMeetCopresence, NoPartWhileARobotIsAwayFromP)
 TEST(CoopMeetCopresence, OffPartsWithARobotAway)
 {
     const auto [away, back] = wanderWhileAgreeing(false, nullptr);
-    EXPECT_EQ(away, 2u) << "old behaviour: acknowledgements are message-only";
+    EXPECT_EQ(away, 2u) << "off: acknowledgements are message-only";
     EXPECT_EQ(back, 2u);
 }
 

@@ -187,7 +187,7 @@ TEST(NewTopicHold, ConnectedReleaseIsNotCountedAsUnconnected)
 }
 
 // hold_s = 0: everything at once.
-TEST(NewTopicHold, ZeroHoldIsTheBehaviourBefore)
+TEST(NewTopicHold, ZeroHoldPassesEverythingAtOnce)
 {
     NewTopicHold<int> h(0.0, 0.0);
     EXPECT_EQ(h.push(7, 0.0, false), (std::vector<int>{7}));

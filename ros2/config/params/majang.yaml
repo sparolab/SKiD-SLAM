@@ -1,4 +1,5 @@
 # Majang (majang.bag)
+# Parameters of the odometry: after config/params.yaml of LIO-SAM (https://github.com/TixiaoShan/LIO-SAM), BSD-3-Clause, see NOTICE.
 # ROS 2: every node reads both sections (skid_slam.* and mapfusion.*).
 /**:
   ros__parameters:

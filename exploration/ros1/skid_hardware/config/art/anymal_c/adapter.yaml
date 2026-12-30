@@ -15,8 +15,8 @@ max_slope_deg: 0.0
 slope_span_m: 0.4           # the slope is the height difference of the 3 x 3 cell means this far to either side
 # Ground under the feet along a path (see ../adapter.yaml); 0 for either = that check off.
 # Both checks are OFF here. The numbers they would take are measured for the simulated ANYmal C (CHAMP trot,
-# 80 N m joints) against the true ground of the campus, over 36 exploration runs and the crossing test
-# (skid_exploration/test/anymal_crossing.launch):
+# 80 N m joints) against the true ground of the campus, over 36 exploration runs and a crossing test
+# (the robot alone, walked repeatedly across given slopes):
 #   roll 4 deg:  walking on ground that asks less than 4 deg of roll of the footprint: 1 fall in 1679 m; on
 #                4 deg and more: 4 falls in 84 m, and 5 falls in 85 m of the crossing test (none in 119 m below).
 #   climb 6 deg: forward speed at 0.3 m/s commanded: 0.27 m/s on a rise of 2 to 4 deg, 0.20 on 4 to 6, 0.06 on

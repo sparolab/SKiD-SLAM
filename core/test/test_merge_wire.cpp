@@ -142,7 +142,7 @@ TEST(ScanTimeout, OwnersUnavailableArrivesBeforeTheRequesterGivesUp)
     EXPECT_EQ(late_after, 0) << "with the margin every unavailable answer is received";
     EXPECT_GT(late_before, cases / 2) << "without it most were dropped (all but those the owner's tick phase favours)";
     EXPECT_DOUBLE_EQ(skid_slam::merge::requesterScanTimeout(skid_slam::merge::MergeOptions{}), 15.0)
-        << "default = the behaviour before";
+        << "default: no margin";
 }
 
 // SKID_MATE_ARRIVAL_LEVEL: the teammates' arrival message carries the sender's arrival-rule level when the keyframe

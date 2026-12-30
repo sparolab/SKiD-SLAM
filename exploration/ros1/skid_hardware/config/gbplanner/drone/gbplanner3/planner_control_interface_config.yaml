@@ -3,6 +3,7 @@
 # planner_control_interface_sim_config.yaml; every value that differs from that file is marked "skid:".
 # world_frame_id is set by gbplanner_aerial.launch. Why PCI's path progress is switched off: ../../README.md,
 # "PCI path progress" (the same reasons hold here: the flight backend flies the path, PCI only watches the odometry).
+# Licence: BSD-3-Clause, as GBPlanner 3; see exploration/THIRD_PARTY.md.
 run_mode: kReal
 trigger_mode: kManual
 robot_type: kAerial

@@ -1,3 +1,5 @@
+// From FUEL (https://github.com/HKUST-Aerial-Robotics/FUEL), commit 662dd23c7b52b258d3c4a0155ff6632118e8984f,
+// changed for this package. GPL-3.0: see LICENSE and README.md in vendor/fuel.
 #ifndef _POLYNOMIAL_TRAJ_H
 #define _POLYNOMIAL_TRAJ_H
 

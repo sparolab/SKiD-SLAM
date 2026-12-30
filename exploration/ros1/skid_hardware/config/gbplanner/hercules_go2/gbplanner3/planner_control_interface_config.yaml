@@ -1,6 +1,7 @@
 # HERCULES Go2, 40 channels (360 deg, -7 .. 52 deg), the values of scout/gbplanner3 except those marked "hercules:": planner_control_interface (pci_general).
 # From CUTE-Planner gbplanner/config/ugv/cute_smb/planner_control_interface_sim_config.yaml;
 # every value that differs from that file is marked "skid:". world_frame_id is set by gbplanner.launch.
+# Licence: GPL-3.0, as CUTE-Planner; see exploration/THIRD_PARTY.md.
 run_mode: kReal   # skid: kSim calls the global /gazebo/unpause_physics at start
 trigger_mode: kManual
 robot_type: kGround

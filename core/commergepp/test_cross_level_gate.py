@@ -97,7 +97,7 @@ def test_switch_values():
         raise AssertionError(bad)
 
 
-def test_tilt_of_the_run11_registrations():
+def test_tilt_of_two_recorded_registrations():
     assert abs(W.tilt_deg(TILTED) - 2.72) < 0.01, W.tilt_deg(TILTED)
     assert abs(W.tilt_deg(LEVEL) - 0.14) < 0.01, W.tilt_deg(LEVEL)
     assert W.tilt_deg(np.eye(4)) == 0.0

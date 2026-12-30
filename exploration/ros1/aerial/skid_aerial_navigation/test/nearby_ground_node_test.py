@@ -244,7 +244,7 @@ def main():
         b.go(9, along=ABOVE)
         b.go(8)
         good &= check(not b.named(*ASKED, 'nearby_ground_on') and b.status.body_state == AGL_INVALID and not b.status.nearby_ground and not b.status.range_known,
-                      'off: nothing is asked for, as before', (b.status, b.events[-4:]))
+                      'off: nothing is asked for', (b.status, b.events[-4:]))
         b.end()
     finally:
         os.killpg(core.pid, signal.SIGINT)

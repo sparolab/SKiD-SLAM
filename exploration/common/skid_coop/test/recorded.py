@@ -4,7 +4,7 @@ Team::SetFrame / AddKnown / KnownCells). A replay of CoopView can so be compared
 planners.
 
   SKID_CENTRAL_COOP_RUN  folder of the recorded run: coop_team.jsonl, coop_known_<robot>.bin, coop_status_<robot>.jsonl
-  SKIDPP_M2_RUN          folder of the per-robot replay of that run (graph_<robot>.jsonl, "frames" events)
+  SKIDPP_REPLAY_RUN      folder of the per-robot replay of that run (graph_<robot>.jsonl, "frames" events)
 The recordings are not part of the repository: without both variables the tests that need them are skipped.
 """
 import json
@@ -15,17 +15,17 @@ import struct
 import numpy as np
 
 CENTRAL_RUN = os.environ.get('SKID_CENTRAL_COOP_RUN', '')
-M2_RUN = os.environ.get('SKIDPP_M2_RUN', '')
+REPLAY_RUN = os.environ.get('SKIDPP_REPLAY_RUN', '')
 ROBOTS = ['robot1', 'robot2', 'robot3']
 
 
 def available():
-    if not CENTRAL_RUN or not M2_RUN:
+    if not CENTRAL_RUN or not REPLAY_RUN:
         return False
     need = [os.path.join(CENTRAL_RUN, 'coop_team.jsonl')]
     need += [os.path.join(CENTRAL_RUN, 'coop_known_%s.bin' % r) for r in ROBOTS]
     need += [os.path.join(CENTRAL_RUN, 'coop_status_%s.jsonl' % r) for r in ROBOTS]
-    need += [os.path.join(M2_RUN, 'graph_%s.jsonl' % r) for r in ROBOTS]
+    need += [os.path.join(REPLAY_RUN, 'graph_%s.jsonl' % r) for r in ROBOTS]
     return all(os.path.exists(p) for p in need)
 
 
@@ -72,7 +72,7 @@ def merge_states(robot):
     each robot's frame in this robot's frame, this robot at the identity), i.e. what skid_merge publishes as
     /<robot>/skid/map_merge/state (anchor = robot, T(robot/map <- mate/map))."""
     out = []
-    for line in open(os.path.join(M2_RUN, 'graph_%s.jsonl' % robot)):
+    for line in open(os.path.join(REPLAY_RUN, 'graph_%s.jsonl' % robot)):
         v = json.loads(line)
         if v.get('type') != 'frames':
             continue

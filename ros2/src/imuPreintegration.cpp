@@ -1,3 +1,5 @@
+// Derived from LIO-SAM (https://github.com/TixiaoShan/LIO-SAM), changed for SKiD-SLAM.
+// Copyright (c) 2020, Tixiao Shan. BSD-3-Clause; full text in NOTICE at the root of the repository.
 #include "skid_slam/utility.hpp"
 
 #include <gtsam/geometry/Rot3.h>

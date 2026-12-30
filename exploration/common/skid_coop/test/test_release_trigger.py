@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'python'))
 from skid_coop.release_trigger import ReleaseTrigger  # noqa: E402
 
 
-def test_hold_release_as_before():
+def test_release_at_the_end_of_a_hold():
     t = ReleaseTrigger()
     assert not t.feed('hold', False, 1.0)      # latched false at start: not a release
     assert not t.feed('hold', True, 100.0)
