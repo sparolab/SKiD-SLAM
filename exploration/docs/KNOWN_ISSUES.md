@@ -2,6 +2,7 @@
 
 [← exploration README](../README.md)
 
+- State of this tree (30 December 2026): the restructured tree and `skid-slam-pp` at 7cb0172a are merged, and nothing has run in a simulator since. Where the points below say "the present version" or "the present programs", they were written on `skid-slam-pp` and mean its runs.
 - The version of 28 and 29 December 2026, before the next point: two lines of work were joined, the exploration's own and that of the ground robots which keep clear of what their LiDAR shows
   (`SKID_ART_LOOK_FIRST`, `SKID_SCOUT_*`, `SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`: until 29 December on in the mine, indoor and tunnel only).
   The exploration's part was built and tested as a whole before; of the joined version the parts that changed (GBPlanner, local planner, Livox plugin) are compiled and

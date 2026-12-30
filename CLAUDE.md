@@ -9,7 +9,7 @@ Read this before working in the repository. `AGENTS.md` is the step-by-step setu
 | **SKiD-SLAM** | Distributed multi-robot LiDAR SLAM on recorded LiDAR/IMU data | `core/`, `ros1/`, `ros2/` | Noetic, Humble |
 | **SKiD-SLAM++** | SKiD-SLAM + a heterogeneous fleet + cooperative exploration in Gazebo and in the HERCULES simulator | `exploration/` | Noetic |
 
-This branch, `skid-pp-refactoring`, is the restructured SKiD-SLAM++; `skid-slam-pp` holds the version before it, which results come from until this one has its long runs. It is unpublished work in progress.
+This branch, `skid-pp-refactoring`, is the restructured SKiD-SLAM++; `skid-slam-pp` holds the version before it, merged in here up to 7cb0172a. No run has been made since that merge. It is unpublished work in progress.
 
 One launch file starts either part:
 
