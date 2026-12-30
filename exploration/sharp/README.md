@@ -157,12 +157,16 @@ Share of the rocks' true outline seen by any robot's lidar. Leo_Raph drove the s
 
 | | Mean over 0-500 s (main figure): `outline` | `distance` | `nearest` | After 500 s: `outline` | `distance` | `nearest` |
 |---|---|---|---|---|---|---|
-| Route 1 (20 rocks) | **79.4 %** | 77.6 % | 77.9 % | 93.2 % | 95.2 % | 95.3 % |
-| Route 2 (12 rocks) | **65.1 %** | 60.3 % | 58.4 % | 95.8 % | 93.6 % | 90.2 % |
-| Route 3 (19 rocks) | **75.9 %** | 74.2 % | 71.9 % | 94.4 % | 94.8 % | 93.9 % |
+| Route 1 (20 rocks) | 79.4 % | 77.6 % | 77.9 % | 93.2 % | 95.2 % | 95.3 % |
+| Route 2 (12 rocks) | 65.1 % | 60.3 % | 58.4 % | 95.8 % | 93.6 % | 90.2 % |
+| Route 3 (19 rocks) | 75.9 % | 74.2 % | 71.9 % | 94.4 % | 94.8 % | 93.9 % |
 
-- **`outline` sees the outline earlier.** Its mean share is ahead of both others on all three routes, by 1.4 to 6.7 points. By the rule set before these
-  runs (more than 1.0 point on every route) that is a tendency, not a proof: one run per cell, and two equal runs before the series differed by 0.9 points.
+- **No clear difference between the three ways yet.** The mean share of `outline` is the highest on all three routes, by 1.4 to 6.7 points, but equal
+  runs already lie up to 1.9 points apart: five runs of `outline` on route 3 gave 74.6 to 76.5 % (standard deviation 0.7), and 94.4 to 96.6 % after
+  500 s. With one run per cell, only its leads on route 2 (4.8 and 6.7 points) and over `nearest` on route 3 (4.0) are larger than twice the spread
+  expected between two single runs (2.0 points).
+- Corrected on 2026-12-30: this page called the lead a tendency, by the rule set before these runs (more than 1.0 point on every route) and from two
+  equal runs that differed by 0.9 points. A later pair of equal runs differed by 1.3, so that limit was too small. The numbers in the table are unchanged.
 - A second calculation from the same runs, from geometry instead of lidar points, gives the same nine orders for the mean share (differences 1.5 to 6.2
   points for `outline`). It checks the scoring and is no new evidence. After 500 s it differs in one of nine: `distance` before `outline` on route 2.
 - After 500 s no order is shown, and none is shown between `distance` and `nearest`.
