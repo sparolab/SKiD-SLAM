@@ -425,3 +425,35 @@ def test_force_log_shows_the_tilt_error():
     assert row['n'] == 20 and abs(row['t'] - 5.1) < 1e-9
     assert abs(np.degrees(np.arccos(up[2] / np.linalg.norm(up))) - 13) < 0.01
     assert json.loads(log.line(ns(5.2), est.as_quat()))['n'] == 0     # each sample once
+
+
+def test_tilt_line_reports_once_and_when_it_is_back():
+    line, said = lio.TiltLine(), []
+    for k in range(200):                                    # 20 s at 10 Hz, turning; 8 deg of wrong roll from 5 s to 12 s
+        true = Rot.from_euler('zyx', [5 * k, 3, 2], degrees=True)
+        est = Rot.from_euler('x', 8 if 50 <= k < 120 else 0, degrees=True) * true
+        r = line.add(ns(0.1 * k), true.inv().apply(-G), 20, est.as_quat(), G)
+        said += [(r[0], 0.1 * k)] if r else []
+    assert [s[0] for s in said] == ['over', 'back'] and line.count == 1, said
+    assert 5.0 < said[0][1] < 7.1 and 12.0 < said[1][1] < 14.1, said
+    assert abs(line.largest - 8) < 0.05
+
+
+def test_tilt_line_is_quiet_without_a_full_window_and_for_a_stride():
+    line = lio.TiltLine()
+    q = Rot.from_euler('x', 20, degrees=True).as_quat()
+    assert all(line.add(ns(0.1 * k), -G, 20, q, G) is None for k in range(18))      # under 1.8 s: nothing said yet
+    assert line.add(ns(1.9), -G, 0, q, G) is not None
+    assert line.add(ns(60.0), -G, 0, q, G) is None                                  # no IMU since: no window
+    line = lio.TiltLine()
+    for k in range(300):                                                            # 3 m/s^2 to and fro at 2.5 Hz
+        f = -G + np.array([3.0 * np.sin(2 * np.pi * 2.5 * 0.1 * k + 0.3), 0, 0])
+        assert line.add(ns(0.1 * k), f, 20, [0, 0, 0, 1], G) is None
+    assert line.largest < 1.0
+
+
+def test_force_log_keeps_the_mean_of_its_last_line():
+    log = lio.ForceLog()
+    log.add((0.0, 0.0, 9.0)), log.add((0.0, 0.0, 11.0))
+    log.line(ns(1.0), (0, 0, 0, 1))
+    assert log.used == 2 and np.allclose(log.mean, (0, 0, 10.0)) and log.n == 0

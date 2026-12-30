@@ -259,13 +259,52 @@ class ForceLog:
 
     def __init__(self):
         self.sum, self.n = np.zeros(3), 0
+        self.mean, self.used = np.zeros(3), 0      # of the last line, for TiltLine
 
     def add(self, acceleration):
         self.sum += acceleration
         self.n += 1
 
     def line(self, stamp_ns, quaternion_xyzw):
-        row = dict(t=stamp_ns * 1e-9, n=self.n, f=[round(float(x), 5) for x in self.sum / max(self.n, 1)],
+        self.mean, self.used = self.sum / max(self.n, 1), self.n
+        row = dict(t=stamp_ns * 1e-9, n=self.n, f=[round(float(x), 5) for x in self.mean],
                    q=[round(float(x), 7) for x in quaternion_xyzw])
         self.sum, self.n = np.zeros(3), 0
         return json.dumps(row) + "\n"
+
+
+class TiltLine:
+    """Log only, with the force log: does the attitude still agree with the measured gravity?  The IMU's specific force turned
+    into camera_init by the attitude, averaged over WINDOW_S, points along -gravity (the vector of the first standstill) while roll
+    and pitch are right.  One report when the angle passes LIMIT_DEG, one when it is back under BACK_DEG.  Nothing reads it back:
+    no pose, topic or timing of the odometry depends on it.
+
+    LIMIT_DEG was fixed on 30 December 2026 from five runs of the ANYmal only: one jump of BIEVR-LIO (30.6 deg) and four runs
+    without one (at most 2.4 deg).  It cannot see a jump of the position or of the heading alone."""
+
+    WINDOW_S, LIMIT_DEG, BACK_DEG = 2.0, 5.0, 2.5
+
+    def __init__(self):
+        self.rows, self.over, self.count, self.largest = deque(), False, 0, 0.0
+
+    def add(self, stamp_ns, force, samples, quaternion_xyzw, gravity):
+        """One pose and the mean force since the pose before. Returns None or ("over" | "back", deg)."""
+        if samples:
+            self.rows.append((int(stamp_ns), samples * _rotate(np.asarray(quaternion_xyzw, dtype=float), np.asarray(force)), samples))
+        while self.rows and self.rows[0][0] <= stamp_ns - self.WINDOW_S * 1e9:
+            self.rows.popleft()
+        if not self.rows or stamp_ns - self.rows[0][0] < 0.9 * self.WINDOW_S * 1e9:
+            return None                                    # the window is not full yet, or the IMU has a gap
+        up = sum(r[1] for r in self.rows)
+        size = np.linalg.norm(up) * np.linalg.norm(gravity)
+        if not size > 0:
+            return None
+        deg = float(np.degrees(np.arccos(np.clip(-(up @ gravity) / size, -1.0, 1.0))))
+        self.largest = max(self.largest, deg)
+        if not self.over and deg > self.LIMIT_DEG:
+            self.over, self.count = True, self.count + 1
+            return "over", deg
+        if self.over and deg < self.BACK_DEG:
+            self.over = False
+            return "back", deg
+        return None

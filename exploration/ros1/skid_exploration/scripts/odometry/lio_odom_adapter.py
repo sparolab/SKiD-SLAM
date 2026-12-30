@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The ROS 1 node of the odometry adapter (SKID_LIO_BACKEND=fastlio|kissicp|kissimu). What it does, its topics and the
-classes it runs (OdomAdapter, Relevel, ForceLog) are in the package's module skid_exploration.lio_odom_adapter
+classes it runs (OdomAdapter, Relevel, ForceLog, TiltLine) are in the package's module skid_exploration.lio_odom_adapter
 (src/skid_exploration/lio_odom_adapter.py), which the ROS 2 node uses too; here are the parameters, the
 subscriptions and the publishers."""
 import json
@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from skid_exploration.lio_odom_adapter import ForceLog, OdomAdapter
+from skid_exploration.lio_odom_adapter import ForceLog, OdomAdapter, TiltLine
 
 
 def main():
@@ -31,6 +31,7 @@ def main():
     status = {"file": open(status_path, "a") if status_path else None, "next_ns": None, "wall_s": 0.0}
     force_path = rospy.get_param("~force_log", "")
     force, force_file = (ForceLog(), open(force_path, "a", 1)) if force_path else (None, None)
+    tilt = TiltLine() if force_path else None    # log only, from the force log's own numbers
     pub = rospy.Publisher(rospy.get_param("~odometry_topic", "/%s/fastlio/odometry" % robot), Odometry, queue_size=20)
     gpub = rospy.Publisher(rospy.get_param("~gravity_topic", "/%s/fastlio/gravity" % robot), Vector3Stamped,
                            queue_size=20)
@@ -76,6 +77,7 @@ def main():
                 log_relevel(out["stamp_ns"], time.perf_counter() - started)
             if out is not None and force is not None:
                 force_file.write(force.line(out["stamp_ns"], out["quaternion"]))
+                force_mean, force_n = force.mean, force.used
         if out is None:
             if core.reason == "no_gravity":
                 rospy.logwarn_throttle(5.0, "lio_odom_adapter %s: odometry before the IMU gravity is fixed; holding", robot)
@@ -99,6 +101,12 @@ def main():
         g.vector.x, g.vector.y, g.vector.z = out["gravity"]
         gpub.publish(g)
         pub.publish(o)  # gravity first: the contract wants it before the first odometry
+        if tilt is not None:   # after the pose is out: a line in the log, nothing else
+            said = tilt.add(out["stamp_ns"], force_mean, force_n, out["quaternion"], out["gravity"])
+            if said is not None:
+                rospy.logwarn("lio_odom_adapter %s: EVENT odometry_tilt_%s t=%.1f, attitude and measured gravity %.1f deg apart "
+                              "(mean over %.0f s, limit %.0f)", robot, said[0], out["stamp_ns"] * 1e-9, said[1],
+                              tilt.WINDOW_S, tilt.LIMIT_DEG)
         stats["published"] += 1
         if stats["published"] % 100 == 1:
             log_stats()

@@ -187,7 +187,7 @@
   | tunnel, 29 December, seed 501, again | `7e39663b` | 0.13 m; up to 0.65 m during the turn |
 
   The size differs from run to run, also with the same version and seed. Line 11 of the judging program allows 2 m, so a run can pass it with the jump in it: read the ANYmal's error itself.
-  Campus and mine did not show it in two starts each (at most 0.05 m).
+  Campus and mine did not show it in two starts each (at most 0.05 m). Later in a run they can show another one, see the next point.
   Two indoor runs, one in the tunnel and one in the mine recorded the robot's raw sensors (`SKID_R2_SENSOR_BAG_S`). What their replay on 29 December shows:
   - BIEVR-LIO alone, given the recorded IMU and scans, gives in every repeat (ten for each recording, at two speeds) what it gave in the run, to about 2 cm. No other node and no load of the machine is needed.
   - The jumps go with scans in which no surface holds the position in one direction, along or across: the robot looks straight at a flat surface that fills the view. 27 of the 43 steps above 8 cm fall in the 73 scans with the least hold, among them the largest (0.67 m).
@@ -195,6 +195,12 @@
   - FAST-LIO on the same input leaves 0.02 m or less in indoor and in the tunnel, but in the mine it drifts more than BIEVR-LIO (up to 0.37 m and 3.5 degrees during the turn; BIEVR-LIO 0.04 m). Neither is better everywhere.
 
   Open: the large jump in the tunnel, which comes at a part of the turn where the walls do hold the position; why one input leaves an offset and a like one does not; and what in BIEVR-LIO makes a jump of it. Four recordings are the whole basis.
+- `campus` and `mine`: the ANYmal's odometry (BIEVR-LIO) can tilt and jump while the robot turns on the spot close to something. Seen in 2 of the ANYmal's records looked at on 30 December 2026, both on versions before the restructuring:
+  - campus, a run with another planner: 30 degrees and about 2 m off from 193 s. It stayed so to the end of the run (1000 s).
+  - mine, 27 December, seed 201: up to 15 degrees and 1.6 m off between 606 and 643 s. It came back by itself.
+
+  In both, the stored scans shortly before have 40 to 125 points, 2 to 3 m away. Other runs have such scans and no jump. The measured gravity stayed right, and BIEVR-LIO does not check its attitude against it.
+  `EVENT odometry_tilt_over` in `launch.log` names such a tilt. Over 26 different runs of the ANYmal in Gazebo it appears in these two only. It does not see the jumps of `indoor` and `tunnel` above, which are in the position alone. Its limit (5 degrees) was set from one of the two jumps and four runs without one.
 - The normal Livox scanner of the simulation (the ANYmal's Avia; a Mid-360 without `raw_beam_status`) gave every range
   0.1 m short until 2026-12-24. Fitted to the campus mesh: ANYmal 0.094 m short, Scout 0.005 m, drone 0.000 m. The
   patch adds the missing minimum range. Numbers of the ANYmal from runs before and after must not be mixed.
