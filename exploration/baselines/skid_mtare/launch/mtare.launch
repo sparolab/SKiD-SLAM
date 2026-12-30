@@ -1,0 +1,185 @@
+<launch>
+  <!-- Baseline: M-TARE (upstream mtare_planner at the pinned commit + patches/mtare_planner.patch), one planner per
+       ground robot of the team, each solving the team's routing problem for itself as upstream does; no coordinator.
+       Included by skid_exploration's include/robot.launch, inside the robot's namespace, for a ground robot with
+       SKID_R<n>_PLANNER=tare when SKID_BASELINE_TEAM=mtare, in the place of skid_tare's tare.launch: the same
+       odometry, scan gate, terrain maps and waypoint chain (/<robot>/way_point_raw_frame_raw).
+       What stands between the environment and the planner:
+         frame   M-TARE assumes one world frame. scripts/mtare_frame.py turns the robot's inputs into the frame the
+                 team shares (the scene's, by the pose the robot was spawned at) and the waypoint back.
+         link    a planner publishes /wheeled<id>/{exploration_info,position} and reads its teammates'. Here its own go
+                 to /<robot>/skid/out/mtare_*; a teammate's are read behind skid_link_relay
+                 (SKID_BASELINE_TEAM_LINK=relay) or directly (ideal).
+         fence   the scene's keep-in polygon is the planner's viewpoint boundary (mtare_frame.py). A scene without a
+                 fence (indoor, tunnel): no viewpoint boundary, as in upstream's own explore_indoor.launch and
+                 explore_tunnel.launch; the start poses then come from the run's SKID_R<n>_X, _Y, _YAW, and the frame
+                 node checks that the planner's cell grid holds the place (config/places.yaml).
+         crop    the environment's teammate crop runs on the scan before the frame change.
+       Parameters: upstream's config/<scene>.yaml and config/coordination.yaml as they are; below only the topic names,
+       the robot's number, the team's size and kTestID, which upstream reads the method and the range from. -->
+  <arg name="robot"/>
+  <arg name="platform"/>
+  <arg name="scenario"/>
+  <!-- the planner's environment file, upstream's config/<name>.yaml as it is: the scene's name, or SKID_TARE_ENVIRONMENT
+       where upstream has no file of the scene's name (run_scene.sh: mine reads tunnel, the nearest by kind) -->
+  <arg name="scene_file" value="$(arg scenario)"/>   <!-- a file name, no decision: what a scene needs beyond it comes from run_scene.sh -->
+  <arg name="environment" default="$(eval optenv('SKID_TARE_ENVIRONMENT', '') or arg('scene_file'))"/>
+  <arg name="log_dir"/>
+  <arg name="map_frame"/>
+  <arg name="start_topic"/>
+  <!-- this robot's LiDAR above its model origin (the z its odometry starts with) and above the ground when it stands
+       ('' = not known: the run stops; 'anymal_d' = the ANYmal D's number of skid_hardware's geometry.yaml): the height
+       of the shared frame, scripts/mtare_frame.py -->
+  <arg name="sensor_above_origin" default=""/>
+  <arg name="sensor_above_ground" default=""/>
+  <arg name="viewpoint_height"/>   <!-- SKID_TARE_VIEWPOINT_HEIGHT (include/robot.launch): '' = upstream's file -->
+  <arg name="extend_waypoint" default=""/>    <!-- SKID_TARE_EXTEND_WAYPOINT (include/robot.launch): '' = the file's value; true | false -->
+
+  <!-- the team: the robots M-TARE plans, in order (run_scene.sh derives SKID_BASELINE_TEAM_ROBOTS from the planners) -->
+  <arg name="team" default="$(optenv SKID_BASELINE_TEAM_ROBOTS)"/>
+  <arg name="robot_id" value="$(eval arg('team').split(',').index(arg('robot')))"/>
+  <arg name="robot_num" value="$(eval arg('team').count(',') + 1)"/>
+  <arg name="link" default="$(optenv SKID_BASELINE_TEAM_LINK)"/>
+  <!-- kTestID, upstream's switch: first digit 1 = its own method (pursuit on, rendezvous off), digits 3-4 the number
+       of robots, digits 5-7 the range in metres within which it takes a teammate to be in communication.
+       relay: the link relay's free-space range (SKID_BASELINE_TEAM_RANGE_M, default 124; mtare_frame.py stops the run
+       when the relay's own number differs). ideal: 999 m. -->
+  <arg name="range_m" value="$(eval int(optenv('SKID_BASELINE_TEAM_RANGE_M', '124')) if arg('link') == 'relay' else 999)"/>
+  <arg name="test_id" value="$(eval '10%02d%03d' % (int(arg('robot_num')), int(arg('range_m'))))"/>
+  <!-- the middle of the planners' cell grid in the shared frame: the same for every robot (upstream: each robot's own
+       first position, which is one place for robots that start together) -->
+  <arg name="grid_center" value="$(optenv SKID_BASELINE_TEAM_GRID_CENTER 0,0,0)"/>
+  <arg name="mask_teammates" value="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and optenv('SKID_BASELINE_MASK_TEAMMATES', 'off') == 'on')"/>
+  <arg name="planner_ns" value="/$(arg robot)/mtare/sensor_coverage_planner/tare_planner_node"/>
+  <arg name="fence" default="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
+  <arg name="pose_setting" value="$(eval 'SKID_' + arg('robot').replace('robot', 'R') + '_')"/>
+  <arg name="mate_prefix" value="$(eval '/' + arg('robot') + '/skid/link/' if arg('link') == 'relay' else '/')"/>
+  <arg name="mate_suffix" value="$(eval '/' if arg('link') == 'relay' else '/skid/out/')"/>
+
+  <!-- the environment's teammate crop of the scan -->
+  <node if="$(arg mask_teammates)" pkg="skid_tare" type="tare_inputs.py" name="tare_inputs" output="screen">
+    <param name="frame" value="$(arg map_frame)"/>
+    <param name="fence" value="false"/>
+    <param name="scan_transform" value="true"/>
+    <remap from="~cloud" to="registered_scan_tare"/>
+    <remap from="~transform" to="tare/scan_transform"/>
+  </node>
+  <node if="$(arg mask_teammates)" pkg="skid_coop" type="teammate_crop.py" name="teammate_crop" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="platform" value="$(arg platform)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <remap from="~cloud_in" to="registered_scan_tare"/>
+    <remap from="~cloud_out" to="registered_scan_tare_crop"/>
+    <remap from="~transform" to="tare/scan_transform"/>
+  </node>
+
+  <group ns="mtare">
+    <node pkg="skid_mtare" type="mtare_frame.py" name="frame" output="screen" required="true">
+      <param name="frame" value="$(arg map_frame)"/>
+      <param if="$(arg fence)" name="fence_parameters" value="/$(arg robot)/scene_fence"/>
+      <param unless="$(arg fence)" name="start_pose" type="str" value="$(eval optenv(arg('pose_setting') + 'X', '') + ',' + optenv(arg('pose_setting') + 'Y', '') + ',' + optenv(arg('pose_setting') + 'YAW', ''))"/>
+      <param unless="$(arg fence)" name="scene" type="str" value="$(arg scenario)"/>
+      <rosparam unless="$(arg fence)" command="load" file="$(find skid_mtare)/config/places.yaml"/>
+      <param name="planner" value="$(arg planner_ns)"/>
+      <param name="robot" value="$(arg robot)"/>
+      <param name="link" value="$(arg link)"/>
+      <param name="range_m" type="int" value="$(arg range_m)"/>
+      <param name="sensor_above_origin" value="$(arg sensor_above_origin)"/>
+      <param unless="$(eval str(arg('sensor_above_ground')) == 'anymal_d')" name="sensor_above_ground" value="$(arg sensor_above_ground)"/>
+      <param if="$(eval str(arg('sensor_above_ground')) == 'anymal_d')" name="sensor_above_ground" type="yaml"
+             command="python3 -c &quot;import yaml; print(float(yaml.safe_load(open('$(find skid_hardware)/config/anymal_d/geometry.yaml'))['art_nav_adapter']['sensor_height_m']))&quot;"/>
+      <remap from="~odometry_in" to="/$(arg robot)/state_estimation_at_scan"/>
+      <remap from="~scan_in" to="$(eval '/' + arg('robot') + '/registered_scan_tare' + ('_crop' if arg('mask_teammates') else ''))"/>
+      <remap from="~terrain_in" to="/$(arg robot)/terrain_map"/>
+      <remap from="~terrain_ext_in" to="/$(arg robot)/terrain_map_ext"/>
+      <!-- the ANYmal's navigation layer (ART) tells a planner named tare where it found no way (SKID_ART_TARE_BLOCK,
+           include/robot.launch): upstream's own no-go input -->
+      <remap from="~nogo_in" to="/$(arg robot)/sensor_coverage_planner/nogo_boundary"/>
+      <remap from="~waypoint_in" to="/$(arg robot)/mtare/way_point"/>
+      <!-- the waypoint chain starts at the environment's frame relay, which takes the frame name "map" only (TARE
+           alone writes it) and gives the waypoint this robot's frame name; the numbers are in the own frame -->
+      <param name="waypoint_frame" value="map"/>
+      <remap from="~waypoint" to="/$(arg robot)/way_point_raw_frame_raw"/>
+    </node>
+
+    <node pkg="mtare_planner" type="tare_planner_node" name="tare_planner_node" launch-prefix="$(optenv SKID_TARE_PREFIX)"
+          ns="sensor_coverage_planner" output="screen" required="true">
+      <rosparam command="load" file="$(find mtare_planner)/config/$(arg environment).yaml"/>
+      <rosparam command="load" file="$(find mtare_planner)/config/coordination.yaml"/>
+      <param name="robot_id" type="int" value="$(arg robot_id)"/>
+      <param name="kRobotNum" type="int" value="$(arg robot_num)"/>
+      <param name="kTestID" type="str" value="$(arg test_id)"/>
+      <param name="kGridWorldCenterX" type="double" value="$(eval float(arg('grid_center').split(',')[0]))"/>
+      <param name="kGridWorldCenterY" type="double" value="$(eval float(arg('grid_center').split(',')[1]))"/>
+      <param name="kGridWorldCenterZ" type="double" value="$(eval float(arg('grid_center').split(',')[2]))"/>
+      <!-- the height of this robot's sensor above the ground it walks on, in the place of the file's one number
+           (SKID_TARE_VIEWPOINT_HEIGHT, include/robot.launch) -->
+      <param if="$(eval str(arg('viewpoint_height')) == 'anymal_d')" name="kViewPointHeightFromTerrain" type="yaml"
+             command="python3 -c &quot;import yaml; print(float(yaml.safe_load(open('$(find skid_hardware)/config/anymal_d/geometry.yaml'))['art_nav_adapter']['sensor_height_m']))&quot;"/>
+      <param if="$(eval str(arg('viewpoint_height')) not in ('', 'anymal_d'))" name="kViewPointHeightFromTerrain" type="double" value="$(arg viewpoint_height)"/>
+      <param name="skid_cycle_log_path" value="$(arg log_dir)/$(arg robot)_mtare_cycle.jsonl"/>
+      <!-- inputs in the shared frame, from mtare_frame.py -->
+      <!-- SKID_TARE_EXTEND_WAYPOINT (include/robot.launch): '' = the file's kExtendWayPoint -->
+      <param if="$(eval str(arg('extend_waypoint')) != '')" name="kExtendWayPoint" type="bool" value="$(arg extend_waypoint)"/>
+      <param name="sub_state_estimation_topic_" value="/$(arg robot)/mtare/frame/odometry"/>
+      <param name="sub_registered_scan_topic_" value="/$(arg robot)/mtare/frame/scan"/>
+      <param name="sub_terrain_map_topic_" value="/$(arg robot)/mtare/frame/terrain"/>
+      <param name="sub_terrain_map_ext_topic_" value="/$(arg robot)/mtare/frame/terrain_ext"/>
+      <param name="sub_viewpoint_boundary_topic_" value="/$(arg robot)/mtare/frame/viewpoint_boundary"/>
+      <param name="pub_waypoint_topic_" value="/$(arg robot)/mtare/way_point"/>
+      <!-- upstream's other names, kept inside this robot (upstream runs one ROS master per robot) -->
+      <param name="sub_start_exploration_topic_" value="$(arg start_topic)"/>
+      <param name="sub_coverage_boundary_topic_" value="/$(arg robot)/mtare/coverage_boundary"/>
+      <param name="sub_nogo_boundary_topic_" value="/$(arg robot)/mtare/frame/nogo"/>
+      <param name="sub_virtual_obstacle_topic_" value="/$(arg robot)/mtare/added_obstacles"/>
+      <param name="sub_keypose_topic_" value="/$(arg robot)/mtare/key_pose_to_map"/>
+      <param name="sub_mobility_boundary_topic_" value="/$(arg robot)/mtare/mobility_boundary"/>
+      <param name="pub_runtime_topic_" value="/$(arg robot)/mtare/runtime"/>
+      <remap from="/aggressive_mode" to="/$(arg robot)/mtare/aggressive_mode"/>
+      <remap from="/pause_tare" to="/$(arg robot)/mtare/pause_tare"/>
+      <remap from="/move_base_simple/goal" to="/$(arg robot)/mtare/nav_goal"/>
+      <remap from="/initialpose" to="/$(arg robot)/mtare/initialpose"/>
+      <remap from="/arrival_probability_cloud" to="/$(arg robot)/mtare/arrival_probability_cloud"/>
+      <!-- upstream clears the terrain map after two empty sets of free paths of the local planner: this robot's -->
+      <remap from="/free_paths" to="/$(arg robot)/free_paths"/>
+      <remap from="/map_clearing" to="/$(arg robot)/map_clearing"/>
+      <!-- the team's messages: the own ones out, a teammate's from behind the link (relay) or directly (ideal) -->
+      <remap from="/wheeled$(arg robot_id)/exploration_info" to="/$(arg robot)/skid/out/mtare_exploration_info"/>
+      <remap from="/wheeled$(arg robot_id)/position" to="/$(arg robot)/skid/out/mtare_position"/>
+      <remap from="/wheeled$(arg robot_id)/exploration_finish" to="/$(arg robot)/mtare/exploration_finish"/>
+      <remap if="$(eval int(arg('robot_num')) > 0 and int(arg('robot_id')) != 0)" from="/wheeled0/exploration_info" to="$(eval arg('mate_prefix') + arg('team').split(',')[0] + arg('mate_suffix') + 'mtare_exploration_info')"/>
+      <remap if="$(eval int(arg('robot_num')) > 0 and int(arg('robot_id')) != 0)" from="/wheeled0/position" to="$(eval arg('mate_prefix') + arg('team').split(',')[0] + arg('mate_suffix') + 'mtare_position')"/>
+      <remap if="$(eval int(arg('robot_num')) > 1 and int(arg('robot_id')) != 1)" from="/wheeled1/exploration_info" to="$(eval arg('mate_prefix') + arg('team').split(',')[1] + arg('mate_suffix') + 'mtare_exploration_info')"/>
+      <remap if="$(eval int(arg('robot_num')) > 1 and int(arg('robot_id')) != 1)" from="/wheeled1/position" to="$(eval arg('mate_prefix') + arg('team').split(',')[1] + arg('mate_suffix') + 'mtare_position')"/>
+      <remap if="$(eval int(arg('robot_num')) > 2 and int(arg('robot_id')) != 2)" from="/wheeled2/exploration_info" to="$(eval arg('mate_prefix') + arg('team').split(',')[2] + arg('mate_suffix') + 'mtare_exploration_info')"/>
+      <remap if="$(eval int(arg('robot_num')) > 2 and int(arg('robot_id')) != 2)" from="/wheeled2/position" to="$(eval arg('mate_prefix') + arg('team').split(',')[2] + arg('mate_suffix') + 'mtare_position')"/>
+      <remap if="$(eval int(arg('robot_num')) > 3 and int(arg('robot_id')) != 3)" from="/wheeled3/exploration_info" to="$(eval arg('mate_prefix') + arg('team').split(',')[3] + arg('mate_suffix') + 'mtare_exploration_info')"/>
+      <remap if="$(eval int(arg('robot_num')) > 3 and int(arg('robot_id')) != 3)" from="/wheeled3/position" to="$(eval arg('mate_prefix') + arg('team').split(',')[3] + arg('mate_suffix') + 'mtare_position')"/>
+    </node>
+  </group>
+  <!-- when the planner says its exploration is over, and how far the robot had driven by then
+       (skid_tare/scripts/exploration_end_log.py: <log_dir>/<robot>_exploration_end.jsonl and a line in the log) -->
+  <node pkg="skid_tare" type="exploration_end_log.py" name="exploration_end" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="planner" value="mtare"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <remap from="~finish" to="/$(arg robot)/mtare/exploration_finish"/>
+    <remap from="~odometry" to="/$(arg robot)/state_estimation_at_scan"/>
+    <!-- the waypoint after the environment's frame relay: the first one is written (none = no waypoint reached the robot) -->
+    <remap from="~relayed_waypoint" to="/$(arg robot)/way_point_raw"/>
+    <!-- once a second: the planner's lookahead point and waypoint and how far they lie from the robot
+         (<log_dir>/<robot>_lookahead.jsonl; all three in the planner's frame) -->
+    <remap from="~planner_odometry" to="/$(arg robot)/mtare/frame/odometry"/>
+    <remap from="~planner_waypoint" to="/$(arg robot)/mtare/way_point"/>
+    <remap from="~lookahead" to="/$(arg robot)/mtare/sensor_coverage_planner/logging/lookahead_point_cloud"/>
+    <!-- once a second: the size of the planner's own display messages (<log_dir>/<robot>_planner_cycle.jsonl):
+         uncovered surface and frontier points, its selected-viewpoint cloud, the cells its global route visits -->
+    <remap from="~uncovered" to="/$(arg robot)/mtare/sensor_coverage_planner/logging/uncovered_cloud"/>
+    <remap from="~uncovered_frontier" to="/$(arg robot)/mtare/sensor_coverage_planner/logging/uncovered_frontier_cloud"/>
+    <remap from="~selected_viewpoints" to="/$(arg robot)/mtare/sensor_coverage_planner/logging/selected_viewpoint_vis_cloud"/>
+    <remap from="~cells_on_route" to="/$(arg robot)/mtare/sensor_coverage_planner/logging/tare_visualizer/exploring_subspaces"/>
+    <!-- the first message on the planner's own scan and terrain inputs, each read once (same file) -->
+    <remap from="~first_registered_scan" to="/$(arg robot)/mtare/frame/scan"/>
+    <remap from="~first_terrain_map" to="/$(arg robot)/mtare/frame/terrain"/>
+  </node>
+</launch>

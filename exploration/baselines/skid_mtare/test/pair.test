@@ -1,0 +1,33 @@
+<launch>
+  <!-- Two M-TARE planners as mtare.launch starts them, without a simulator (test_pair.py). Without a fence, by hand:
+       SKID_R1_X=4.9 SKID_R1_Y=-45.3 SKID_R1_YAW=0 SKID_R2_X=-20 SKID_R2_Y=-27 SKID_R2_YAW=0 rostest skid_mtare pair.test fence:=false scenario:=tunnel -->
+  <arg name="fence" default="true"/>
+  <arg name="scenario" default="campus"/>
+  <arg name="log_dir" default="/tmp/skid_mtare_$(anon pair)"/>   <!-- a folder of this start: the planners add to their logs -->
+  <param name="log_dir_made" command="mkdir -p -v $(arg log_dir)"/>
+  <rosparam ns="robot1/scene_fence">{spawn_x: 4.9, spawn_y: -45.3, spawn_yaw: 0.0, keep_in: [[-209.0, -171.0], [120.0, -63.0], [122.0, 140.0], [-209.0, 140.0]]}</rosparam>
+  <rosparam ns="robot2/scene_fence">{spawn_x: -20.0, spawn_y: -27.0, spawn_yaw: 0.0, keep_in: [[-209.0, -171.0], [120.0, -63.0], [122.0, 140.0], [-209.0, 140.0]]}</rosparam>
+  <group ns="robot1">
+    <include file="$(find skid_mtare)/launch/mtare.launch">
+      <arg name="robot" value="robot1"/><arg name="platform" value="scout"/><arg name="scenario" value="$(arg scenario)"/><arg name="fence" value="$(arg fence)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/><arg name="map_frame" value="robot1/map"/>
+      <arg name="start_topic" value="/robot1/start_exploration"/><arg name="viewpoint_height" value=""/>
+      <arg name="sensor_above_origin" value="0.4877"/><arg name="sensor_above_ground" value="0.75"/>
+      <arg name="team" value="robot1,robot2"/><arg name="link" value="ideal"/>
+    </include>
+  </group>
+  <group ns="robot2">
+    <include file="$(find skid_mtare)/launch/mtare.launch">
+      <arg name="robot" value="robot2"/><arg name="platform" value="anymal_c"/><arg name="scenario" value="$(arg scenario)"/><arg name="fence" value="$(arg fence)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/><arg name="map_frame" value="robot2/map"/>
+      <arg name="start_topic" value="/robot2/start_exploration"/><arg name="viewpoint_height" value="1.04"/>
+      <arg name="sensor_above_origin" value="0.45"/><arg name="sensor_above_ground" value="1.04"/>
+      <arg name="team" value="robot1,robot2"/><arg name="link" value="ideal"/>
+    </include>
+  </group>
+  <!-- the environment's frame relay after each planner's waypoint, with the environment's own line -->
+  <include file="$(find skid_tare)/test/waypoint_relay.launch"><arg name="robot" value="robot1"/></include>
+  <include file="$(find skid_tare)/test/waypoint_relay.launch"><arg name="robot" value="robot2"/></include>
+  <node pkg="skid_mtare" type="pair_inputs.py" name="pair_inputs"><rosparam param="robots">{robot1: [0.4877, 0.75], robot2: [0.45, 1.04]}</rosparam></node>
+  <test test-name="mtare_pair" pkg="skid_mtare" type="test_pair.py" time-limit="150.0"><param name="log_dir" value="$(arg log_dir)"/></test>
+</launch>

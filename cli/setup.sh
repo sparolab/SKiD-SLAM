@@ -5,6 +5,7 @@
 #   mine                       the same, and the map of the mine
 #   town | city                exploration image, and the HERCULES simulator. It needs an Epic Games account:
 #                              exploration/envs/hercules/sim/README.md, step 1
+#   baselines                  the planners to compare with (`skid run --method`), on top of the exploration image
 #   mapping | mapping-ros2     the mapping image for ROS 1 or ROS 2, without anything of the exploration
 #
 # The exploration image takes 1 to 1.5 hours the first time, about 17 GB, and 80 GB of free disk while it is built.
@@ -41,7 +42,13 @@ case "$target" in
     [[ $dry == 1 ]] || echo "Ready. Next: ./skid run majang --bag <bag file>$([[ $distro == noetic ]] || echo ' --ros2')"
     exit 0 ;;
 esac
-is_scene "$target" || die "setup: unknown target '$target' (${scenes[*]} mapping mapping-ros2)"
+if [[ $target == baselines ]]; then
+  [[ $dry == 1 ]] || need_image "$(exploration_image)" campus
+  ! wanted "$(baselines_image)" || build_baselines_image
+  [[ $dry == 1 ]] || echo "Ready. Next: ./skid run campus --method mgg"
+  exit 0
+fi
+is_scene "$target" || die "setup: unknown target '$target' (${scenes[*]} baselines mapping mapping-ros2)"
 host_folders
 
 # The simulator first: when its licence step is missing, that is said before the long build of the other image.

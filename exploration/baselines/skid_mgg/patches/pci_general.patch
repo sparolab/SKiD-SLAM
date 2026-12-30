@@ -1,0 +1,125 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 22250b5..2c7c8b1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.0.2)
+-project(pci_general)
++project(mgg_pci_general)
+ 
+ add_definitions(-std=c++14)
+ 
+diff --git a/include/pci_general/pci_general.h b/include/mgg_pci_general/pci_general.h
+similarity index 91%
+rename from include/pci_general/pci_general.h
+rename to include/mgg_pci_general/pci_general.h
+index a88bb37..6039ac7 100644
+--- a/include/pci_general/pci_general.h
++++ b/include/mgg_pci_general/pci_general.h
+@@ -12,8 +12,8 @@
+ #include <tf/tf.h>
+ #include <trajectory_msgs/MultiDOFJointTrajectory.h>
+ 
+-#include "planner_control_interface/pci_manager.h"
+-#include "planner_msgs/pathFollowerActionAction.h"
++#include "mgg_planner_control_interface/pci_manager.h"
++#include "mgg_planner_msgs/pathFollowerActionAction.h"
+ 
+ namespace explorer {
+ 
+@@ -67,15 +67,15 @@ class PCIGeneral : public PCIManager {
+   trajectory_msgs::MultiDOFJointTrajectoryPoint trajectory_point_msg_;
+   std::vector<geometry_msgs::Pose> executing_path_;
+ 
+-  actionlib::SimpleActionClient<planner_msgs::pathFollowerActionAction> ac_;
++  actionlib::SimpleActionClient<mgg_planner_msgs::pathFollowerActionAction> ac_;
+   const double kServerWatingTimeout = 1.0;
+ 
+   bool actionDoneCallback(
+       const actionlib::SimpleClientGoalState& state,
+-      const planner_msgs::pathFollowerActionResultConstPtr& result);
++      const mgg_planner_msgs::pathFollowerActionResultConstPtr& result);
+   void actionActiveCallback();
+   void actionFeedbackCallback(
+-      const planner_msgs::pathFollowerActionFeedbackConstPtr& feedback);
++      const mgg_planner_msgs::pathFollowerActionFeedbackConstPtr& feedback);
+ 
+   void executionTimerCallback(const ros::TimerEvent& event);
+   ros::Timer execution_timer_;
+diff --git a/package.xml b/package.xml
+index fc2e006..a152324 100644
+--- a/package.xml
++++ b/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>pci_general</name>
++  <name>mgg_pci_general</name>
+   <version>0.0.0</version>
+   <description>Interface with gbplanner for ground robots</description>
+   <maintainer email="mdharmadhikari@nevada.unr.edu">Mihir Dharmadhikari</maintainer>
+@@ -8,11 +8,11 @@
+ 
+   <buildtool_depend>catkin</buildtool_depend>
+   <buildtool_depend>catkin_simple</buildtool_depend>
+-  <depend>planner_control_interface</depend>
++  <depend>mgg_planner_control_interface</depend>
+   <depend>actionlib</depend>
+   <depend>actionlib_msgs</depend>
+   <depend>mav_msgs</depend>
+-  <depend>planner_msgs</depend>
++  <depend>mgg_planner_msgs</depend>
+   <depend>geometry_msgs</depend>
+ 
+ </package>
+diff --git a/src/pci_general.cpp b/src/pci_general.cpp
+index 3abf265..237c4a8 100644
+--- a/src/pci_general.cpp
++++ b/src/pci_general.cpp
+@@ -1,4 +1,4 @@
+-#include "pci_general/pci_general.h"
++#include "mgg_pci_general/pci_general.h"
+ 
+ namespace explorer {
+ 
+@@ -383,7 +383,7 @@ bool PCIGeneral::executePath(const std::vector<geometry_msgs::Pose>& path,
+       pci_status_ = PCIStatus::kRunning;
+     } else if (output_type_ == OutputType::kAction) {
+       // Prepare to send goals to the action.
+-      planner_msgs::pathFollowerActionGoal goal;
++      mgg_planner_msgs::pathFollowerActionGoal goal;
+       std::vector<geometry_msgs::PoseStamped> path_stamped;
+       for (auto& p : path_new) {
+         geometry_msgs::PoseStamped ps;
+@@ -638,7 +638,7 @@ void PCIGeneral::executionTimerCallback(const ros::TimerEvent& event) {
+ void PCIGeneral::actionActiveCallback() { ROS_INFO_COND(global_verbosity >= Verbosity::INFO, "PCI: Goal went active"); }
+ 
+ void PCIGeneral::actionFeedbackCallback(
+-    const planner_msgs::pathFollowerActionFeedbackConstPtr& feedback) {
++    const mgg_planner_msgs::pathFollowerActionFeedbackConstPtr& feedback) {
+   if (planner_trigger_lead_time_ > 0.0 &&
+       feedback->estimated_time_remaining < planner_trigger_lead_time_) {
+     triggerPlanner();
+@@ -647,7 +647,7 @@ void PCIGeneral::actionFeedbackCallback(
+ 
+ bool PCIGeneral::actionDoneCallback(
+     const actionlib::SimpleClientGoalState& state,
+-    const planner_msgs::pathFollowerActionResultConstPtr& result) {
++    const mgg_planner_msgs::pathFollowerActionResultConstPtr& result) {
+   ROS_INFO_COND(global_verbosity >= Verbosity::INFO, "Finished Goal.");
+   if (state == actionlib::SimpleClientGoalState::SUCCEEDED) {
+     triggerPlanner();
+diff --git a/src/pci_general_ros_node.cpp b/src/pci_general_ros_node.cpp
+index d7cd72c..b491b00 100644
+--- a/src/pci_general_ros_node.cpp
++++ b/src/pci_general_ros_node.cpp
+@@ -1,7 +1,7 @@
+ #include <ros/ros.h>
+ 
+-#include "pci_general/pci_general.h"
+-#include "planner_control_interface/planner_control_interface.h"
++#include "mgg_pci_general/pci_general.h"
++#include "mgg_planner_control_interface/planner_control_interface.h"
+ 
+ int main(int argc, char** argv) {
+   ros::init(argc, argv, "pci_general_ros_node");

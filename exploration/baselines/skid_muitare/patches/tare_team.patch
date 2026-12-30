@@ -1,0 +1,494 @@
+diff --git a/src/tare_planner/CMakeLists.txt b/src/tare_planner/CMakeLists.txt
+index 2e27ea8..e70be1e 100644
+--- a/src/tare_planner/CMakeLists.txt
++++ b/src/tare_planner/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.1)
+-project(tare_planner)
++project(tare_team)
+ 
+ # add_compile_options(-std=c++11)
+ set(CMAKE_CXX_STANDARD 17)
+@@ -33,6 +33,11 @@ catkin_package(
+ #  DEPENDS system_lib
+ )
+ 
++# this package is built next to another tare_planner whose libraries carry the same names: its own go to a folder of
++# their own
++set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CATKIN_DEVEL_PREFIX}/${CATKIN_PACKAGE_LIB_DESTINATION}/${PROJECT_NAME})
++set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
++
+ include_directories(
+   include
+   ${catkin_INCLUDE_DIRS}
+diff --git a/src/tare_planner/include/grid_world/grid_world.h b/src/tare_planner/include/grid_world/grid_world.h
+index 84b61d1..3bfeec5 100644
+--- a/src/tare_planner/include/grid_world/grid_world.h
++++ b/src/tare_planner/include/grid_world/grid_world.h
+@@ -12,6 +12,7 @@
+ 
+ #include <vector>
+ #include <memory>
++#include <set>
+ 
+ #include <Eigen/Eigen>
+ 
+@@ -355,6 +356,30 @@ public:
+   void AddPathsInBetweenCells(const std::shared_ptr<viewpoint_manager_ns::ViewPointManager>& viewpoint_manager,
+                               const std::unique_ptr<keypose_graph_ns::KeyposeGraph>& keypose_graph);
+   bool PathValid(const nav_msgs::Path& path, int from_cell_ind, int to_cell_ind);
++  // tare_team: what a team's server tells this planner, and what the planner tells it. With no route and an empty
++  // list the planner is upstream's.
++  // A route in this robot's frame, each position a cell to visit (true) or a point on the way (false); it takes the
++  // place of the own tour. hold: the team still has cells to explore, so this robot does not go home without one.
++  void SetTeamRoute(const std::vector<Eigen::Vector3d>& positions, const std::vector<bool>& is_cell, bool hold)
++  {
++    team_route_positions_ = positions;
++    team_route_is_cell_ = is_cell;
++    team_hold_ = hold;
++  }
++  // Positions whose cells are a teammate's (covered by it, or given to it): out of the own tour and of the local
++  // planner's viewpoints while listed, and as before when the list is gone.
++  void SetTeamNotMine(const std::vector<Eigen::Vector3d>& positions);
++  bool HasTeamNotMine() const
++  {
++    return !team_not_mine_.empty();
++  }
++  // The cells this planner itself holds as EXPLORING and as COVERED: centre, intensity = cell index. A cell around
++  // the robot that is "almost covered" (no viewpoint selected in it) is told as covered. connection: for the
++  // EXPLORING cells the own tour could go to, the point on the roadmap it would go to (same intensity). local: the
++  // EXPLORING cells around the robot that have viewpoints: the local planner has them, SolveGlobalTSP leaves them out.
++  void GetTeamCells(const std::unique_ptr<keypose_graph_ns::KeyposeGraph>& keypose_graph,
++                    pcl::PointCloud<pcl::PointXYZI>::Ptr& exploring, pcl::PointCloud<pcl::PointXYZI>::Ptr& covered,
++                    pcl::PointCloud<pcl::PointXYZI>::Ptr& connection, pcl::PointCloud<pcl::PointXYZI>::Ptr& local);
+   bool HasDirectKeyposeGraphConnection(const std::unique_ptr<keypose_graph_ns::KeyposeGraph>& keypose_graph,
+                                        const Eigen::Vector3d& start_position, const Eigen::Vector3d& goal_position);
+ 
+@@ -393,5 +418,9 @@ private:
+   int cur_keypose_graph_node_ind_;
+   int cur_robot_cell_ind_;
+   int prev_robot_cell_ind_;
++  std::vector<Eigen::Vector3d> team_route_positions_;
++  std::vector<bool> team_route_is_cell_;
++  bool team_hold_ = false;
++  std::set<int> team_not_mine_;
+ };
+ }  // namespace grid_world_ns
+diff --git a/src/tare_planner/include/local_coverage_planner/local_coverage_planner.h b/src/tare_planner/include/local_coverage_planner/local_coverage_planner.h
+index abcebe5..fb35c3b 100644
+--- a/src/tare_planner/include/local_coverage_planner/local_coverage_planner.h
++++ b/src/tare_planner/include/local_coverage_planner/local_coverage_planner.h
+@@ -71,6 +71,12 @@ public:
+     return tsp_runtime_;
+   }
+ 
++  // tare_team: while cells are listed as a teammate's, a viewpoint selected in an earlier cycle is kept only if its
++  // cell is still an exploring one, as a newly selected one must be. With no list: upstream's rule.
++  void SetTeamListed(bool listed)
++  {
++    team_listed_ = listed;
++  }
+   bool IsLocalCoverageComplete()
+   {
+     return local_coverage_complete_;
+@@ -132,5 +138,7 @@ private:
+ 
+   std::vector<int> last_selected_viewpoint_indices_;
+   std::vector<int> last_selected_viewpoint_array_indices_;
++  // tare_team: cells are listed as a teammate's (see SetTeamListed)
++  bool team_listed_ = false;
+ };
+ }  // namespace local_coverage_planner_ns
+\ No newline at end of file
+diff --git a/src/tare_planner/include/sensor_coverage_planner/sensor_coverage_planner_ground.h b/src/tare_planner/include/sensor_coverage_planner/sensor_coverage_planner_ground.h
+index db0188f..a177703 100644
+--- a/src/tare_planner/include/sensor_coverage_planner/sensor_coverage_planner_ground.h
++++ b/src/tare_planner/include/sensor_coverage_planner/sensor_coverage_planner_ground.h
+@@ -122,6 +122,10 @@ struct PlannerData
+   std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> terrain_ext_collision_cloud_;
+   std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> viewpoint_vis_cloud_;
+   std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> grid_world_vis_cloud_;
++  std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> team_cells_exploring_cloud_;
++  std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> team_cells_covered_cloud_;
++  std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> team_cells_connection_cloud_;
++  std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> team_cells_local_cloud_;
+   std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> selected_viewpoint_vis_cloud_;
+   std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> exploring_cell_vis_cloud_;
+   std::unique_ptr<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>> exploration_path_cloud_;
+@@ -185,6 +189,10 @@ private:
+   bool use_momentum_;
+   bool lookahead_point_in_line_of_sight_;
+   bool reset_waypoint_;
++  // tare_team: when the team's server was last heard, and for how long its route and list are kept after that
++  ros::Time team_heard_;
++  bool team_given_ = false;
++  double team_hold_s_ = 10.0;
+   PlannerParameters pp_;
+   PlannerData pd_;
+   pointcloud_utils_ns::PointCloudDownsizer<pcl::PointXYZ> pointcloud_downsizer_;
+@@ -219,6 +227,8 @@ private:
+   ros::Subscriber nogo_boundary_sub_;
+   ros::Subscriber joystick_sub_;
+   ros::Subscriber reset_waypoint_sub_;
++  ros::Subscriber team_route_sub_;
++  ros::Subscriber team_not_mine_sub_;
+ 
+   // ROS publishers
+   ros::Publisher global_path_full_publisher_;
+@@ -246,6 +256,8 @@ private:
+   void NogoBoundaryCallback(const geometry_msgs::PolygonStampedConstPtr& polygon_msg);
+   void JoystickCallback(const sensor_msgs::Joy::ConstPtr& joy_msg);
+   void ResetWaypointCallback(const std_msgs::Empty::ConstPtr& empty_msg);
++  void TeamRouteCallback(const nav_msgs::Path::ConstPtr& route_msg);
++  void TeamNotMineCallback(const nav_msgs::Path::ConstPtr& list_msg);
+ 
+   void SendInitialWaypoint();
+   void UpdateKeyposeGraph();
+diff --git a/src/tare_planner/package.xml b/src/tare_planner/package.xml
+index b59d19c..00d1a8f 100644
+--- a/src/tare_planner/package.xml
++++ b/src/tare_planner/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>tare_planner</name>
++  <name>tare_team</name>
+   <version>0.0.0</version>
+   <description>TARE Exploration Planner for Ground Vehicles</description>
+   <maintainer email="ccao1@andrew.cmu.edu">Chao Cao</maintainer>
+diff --git a/src/tare_planner/src/grid_world/grid_world.cpp b/src/tare_planner/src/grid_world/grid_world.cpp
+index 6fd094f..6733b32 100644
+--- a/src/tare_planner/src/grid_world/grid_world.cpp
++++ b/src/tare_planner/src/grid_world/grid_world.cpp
+@@ -467,9 +467,106 @@ void GridWorld::GetExploringCellIndices(std::vector<int>& exploring_cell_indices
+ CellStatus GridWorld::GetCellStatus(int cell_ind)
+ {
+   MY_ASSERT(subspaces_->InRange(cell_ind));
++  // tare_team: a cell that is a teammate's is told as COVERED to who asks (the viewpoint manager: its viewpoints are
++  // then not in an exploring cell and the local planner leaves them), for as long as it is listed. Not as
++  // COVERED_BY_OTHERS: for that the viewpoint manager marks the viewpoints visited for good, and the cell would stay
++  // covered here after the list is gone.
++  if (team_not_mine_.count(cell_ind) > 0)
++  {
++    return CellStatus::COVERED;
++  }
+   return subspaces_->GetCell(cell_ind).GetStatus();
+ }
+ 
++void GridWorld::SetTeamNotMine(const std::vector<Eigen::Vector3d>& positions)
++{
++  team_not_mine_.clear();
++  for (const auto& position : positions)
++  {
++    Eigen::Vector3i sub = subspaces_->Pos2Sub(position);
++    if (subspaces_->InRange(sub))
++    {
++      team_not_mine_.insert(subspaces_->Sub2Ind(sub));
++    }
++  }
++}
++
++void GridWorld::GetTeamCells(const std::unique_ptr<keypose_graph_ns::KeyposeGraph>& keypose_graph,
++                             pcl::PointCloud<pcl::PointXYZI>::Ptr& exploring,
++                             pcl::PointCloud<pcl::PointXYZI>::Ptr& covered,
++                             pcl::PointCloud<pcl::PointXYZI>::Ptr& connection,
++                             pcl::PointCloud<pcl::PointXYZI>::Ptr& local)
++{
++  exploring->points.clear();
++  covered->points.clear();
++  connection->points.clear();
++  local->points.clear();
++  for (int i = 0; i < subspaces_->GetCellNumber(); i++)
++  {
++    CellStatus cell_status = subspaces_->GetCell(i).GetStatus();
++    if (cell_status != CellStatus::EXPLORING && cell_status != CellStatus::COVERED)
++    {
++      continue;
++    }
++    const bool around_robot =
++        std::find(neighbor_cell_indices_.begin(), neighbor_cell_indices_.end(), i) != neighbor_cell_indices_.end();
++    if (cell_status == CellStatus::EXPLORING && around_robot &&
++        std::find(almost_covered_cell_indices_.begin(), almost_covered_cell_indices_.end(), i) !=
++            almost_covered_cell_indices_.end())
++    {
++      // "almost covered": the local planner selects no viewpoint in it, and UpdateCellStatus sets it COVERED once the
++      // robot has left. For the team it counts as covered from now on; a viewpoint selected in it later takes that back.
++      cell_status = CellStatus::COVERED;
++    }
++    geometry_msgs::Point center = subspaces_->GetCell(i).GetPosition();
++    pcl::PointXYZI point;
++    point.x = center.x;
++    point.y = center.y;
++    point.z = center.z;
++    point.intensity = i;
++    (cell_status == CellStatus::EXPLORING ? exploring : covered)->points.push_back(point);
++    if (cell_status == CellStatus::EXPLORING && around_robot && !subspaces_->GetCell(i).GetViewPointIndices().empty())
++    {
++      local->points.push_back(point);
++    }
++    if (cell_status != CellStatus::EXPLORING || keypose_graph == nullptr || keypose_graph->GetNodeNum() == 0)
++    {
++      continue;
++    }
++    // the rule of SolveGlobalTSP below: the cell's connection point if the roadmap reaches it, else the roadmap node
++    // inside the cell nearest to it, else the cell is not toured
++    Eigen::Vector3d connection_point = subspaces_->GetCell(i).GetRoadmapConnectionPoint();
++    geometry_msgs::Point connection_point_geo;
++    connection_point_geo.x = connection_point.x();
++    connection_point_geo.y = connection_point.y();
++    connection_point_geo.z = connection_point.z();
++    if (!keypose_graph->IsPositionReachable(connection_point_geo))
++    {
++      double min_dist = DBL_MAX;
++      int min_dist_node_ind = -1;
++      for (const auto& node_ind : subspaces_->GetCell(i).GetGraphNodeIndices())
++      {
++        double dist = misc_utils_ns::PointXYZDist<geometry_msgs::Point, geometry_msgs::Point>(
++            keypose_graph->GetNodePosition(node_ind), connection_point_geo);
++        if (dist < min_dist)
++        {
++          min_dist = dist;
++          min_dist_node_ind = node_ind;
++        }
++      }
++      if (min_dist_node_ind < 0 || min_dist_node_ind >= keypose_graph->GetNodeNum())
++      {
++        continue;
++      }
++      connection_point_geo = keypose_graph->GetNodePosition(min_dist_node_ind);
++    }
++    point.x = connection_point_geo.x;
++    point.y = connection_point_geo.y;
++    point.z = connection_point_geo.z;
++    connection->points.push_back(point);
++  }
++}
++
+ void GridWorld::SetCellStatus(int cell_ind, grid_world_ns::CellStatus status)
+ {
+   MY_ASSERT(subspaces_->InRange(cell_ind));
+@@ -581,6 +678,16 @@ void GridWorld::UpdateCellStatus(const std::shared_ptr<viewpoint_manager_ns::Vie
+     {
+       continue;
+     }
++    // tare_team: a cell that is a teammate's is updated from what this robot sees like any other. Only the rule
++    // "no viewpoint selected here, so covered once the robot has left" is off for it: the local planner selects
++    // none there because of the list, not because nothing is left to see.
++    const bool team_listed = team_not_mine_.count(cell_ind) > 0;
++    if (team_listed)
++    {
++      almost_covered_cell_indices_.erase(
++          std::remove(almost_covered_cell_indices_.begin(), almost_covered_cell_indices_.end(), cell_ind),
++          almost_covered_cell_indices_.end());
++    }
+     int candidate_count = 0;
+     int selected_viewpoint_count = 0;
+     int above_big_threshold_count = 0;
+@@ -634,13 +741,19 @@ void GridWorld::UpdateCellStatus(const std::shared_ptr<viewpoint_manager_ns::Vie
+               above_frontier_threshold_count >= kCellCoveredToExploringThr))
+     {
+       subspaces_->GetCell(cell_ind).SetStatus(CellStatus::EXPLORING);
+-      almost_covered_cell_indices_.push_back(cell_ind);
++      if (!team_listed)
++      {
++        almost_covered_cell_indices_.push_back(cell_ind);
++      }
+     }
+     // Exploring to Almost covered
+     else if (subspaces_->GetCell(cell_ind).GetStatus() == CellStatus::EXPLORING && selected_viewpoint_count == 0 &&
+              candidate_count > 0)
+     {
+-      almost_covered_cell_indices_.push_back(cell_ind);
++      if (!team_listed)
++      {
++        almost_covered_cell_indices_.push_back(cell_ind);
++      }
+     }
+     else if (subspaces_->GetCell(cell_ind).GetStatus() != CellStatus::COVERED && selected_viewpoint_count > 0)
+     {
+@@ -734,13 +847,38 @@ exploration_path_ns::ExplorationPath GridWorld::SolveGlobalTSP(
+     }
+   }
+ 
++  /****** tare_team: a route from the team's server takes the place of the own tour *****/
++  if (!team_route_positions_.empty())
++  {
++    exploration_path_ns::ExplorationPath team_path;
++    exploration_path_ns::Node robot_node(global_path_robot_position, exploration_path_ns::NodeType::ROBOT);
++    team_path.Append(robot_node);
++    ordered_cell_indices.clear();
++    for (int i = 0; i < team_route_positions_.size(); i++)
++    {
++      exploration_path_ns::Node node(team_route_positions_[i]);
++      node.type_ = team_route_is_cell_[i] ? exploration_path_ns::NodeType::GLOBAL_VIEWPOINT :
++                                            exploration_path_ns::NodeType::GLOBAL_VIA_POINT;
++      Eigen::Vector3i sub = subspaces_->Pos2Sub(team_route_positions_[i]);
++      if (team_route_is_cell_[i] && subspaces_->InRange(sub))
++      {
++        node.global_subspace_index_ = subspaces_->Sub2Ind(sub);
++        ordered_cell_indices.push_back(node.global_subspace_index_);
++      }
++      team_path.Append(node);
++    }
++    team_path.Append(robot_node);
++    return_home_ = false;
++    return team_path;
++  }
++
+   /****** Get all the connected exploring cells *****/
+   exploration_path_ns::ExplorationPath global_path;
+   std::vector<geometry_msgs::Point> exploring_cell_positions;
+   std::vector<int> exploring_cell_indices;
+   for (int i = 0; i < subspaces_->GetCellNumber(); i++)
+   {
+-    if (subspaces_->GetCell(i).GetStatus() == CellStatus::EXPLORING)
++    if (subspaces_->GetCell(i).GetStatus() == CellStatus::EXPLORING && team_not_mine_.count(i) == 0)
+     {
+       if (std::find(neighbor_cell_indices_.begin(), neighbor_cell_indices_.end(), i) == neighbor_cell_indices_.end() ||
+           (subspaces_->GetCell(i).GetViewPointIndices().empty() && subspaces_->GetCell(i).GetVisitCount() > 1))
+@@ -796,6 +934,14 @@ exploration_path_ns::ExplorationPath GridWorld::SolveGlobalTSP(
+     }
+   }
+ 
++  /****** tare_team: the team still has cells to explore: no way home, the robot waits for a route ******/
++  if (exploring_cell_indices.empty() && team_hold_)
++  {
++    return_home_ = false;
++    ordered_cell_indices.clear();
++    return global_path;
++  }
++
+   /****** Return home ******/
+   if (exploring_cell_indices.empty())
+   {
+diff --git a/src/tare_planner/src/local_coverage_planner/local_coverage_planner.cpp b/src/tare_planner/src/local_coverage_planner/local_coverage_planner.cpp
+index 3e1b79e..a7f7c1e 100644
+--- a/src/tare_planner/src/local_coverage_planner/local_coverage_planner.cpp
++++ b/src/tare_planner/src/local_coverage_planner/local_coverage_planner.cpp
+@@ -662,7 +662,8 @@ exploration_path_ns::ExplorationPath LocalCoveragePlanner::SolveLocalCoveragePro
+   for (auto& viewpoint_array_ind : last_selected_viewpoint_array_indices_)
+   {
+     if (viewpoint_manager_->ViewPointVisited(viewpoint_array_ind, true) ||
+-        !viewpoint_manager_->IsViewPointCandidate(viewpoint_array_ind, true))
++        !viewpoint_manager_->IsViewPointCandidate(viewpoint_array_ind, true) ||
++        (team_listed_ && !viewpoint_manager_->ViewPointInExploringCell(viewpoint_array_ind, true)))
+     {
+       continue;
+     }
+diff --git a/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp b/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp
+index ce37035..ab9fc22 100644
+--- a/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp
++++ b/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp
+@@ -86,6 +86,14 @@ void PlannerData::Initialize(ros::NodeHandle& nh, ros::NodeHandle& nh_p)
+       std::make_unique<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>>(nh, "viewpoint_vis_cloud", kWorldFrameID);
+   grid_world_vis_cloud_ =
+       std::make_unique<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>>(nh, "grid_world_vis_cloud", kWorldFrameID);
++  team_cells_exploring_cloud_ =
++      std::make_unique<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>>(nh, "team_cells_exploring", kWorldFrameID);
++  team_cells_covered_cloud_ =
++      std::make_unique<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>>(nh, "team_cells_covered", kWorldFrameID);
++  team_cells_connection_cloud_ =
++      std::make_unique<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>>(nh, "team_cells_connection", kWorldFrameID);
++  team_cells_local_cloud_ =
++      std::make_unique<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>>(nh, "team_cells_local", kWorldFrameID);
+   exploration_path_cloud_ =
+       std::make_unique<pointcloud_utils_ns::PCLCloud<pcl::PointXYZI>>(nh, "bspline_path_cloud", kWorldFrameID);
+ 
+@@ -218,6 +226,10 @@ bool SensorCoveragePlanner3D::initialize(ros::NodeHandle& nh, ros::NodeHandle& n
+       nh.subscribe(pp_.sub_joystick_topic_, 1, &SensorCoveragePlanner3D::JoystickCallback, this);
+   reset_waypoint_sub_ =
+       nh.subscribe(pp_.sub_reset_waypoint_topic_, 1, &SensorCoveragePlanner3D::ResetWaypointCallback, this);
++  // tare_team: the route and the list of a team's server; nothing publishes them when this planner runs alone
++  team_hold_s_ = misc_utils_ns::getParam<double>(nh_p, "team_hold_s", 10.0);
++  team_route_sub_ = nh.subscribe("team_route", 1, &SensorCoveragePlanner3D::TeamRouteCallback, this);
++  team_not_mine_sub_ = nh.subscribe("team_not_mine", 1, &SensorCoveragePlanner3D::TeamNotMineCallback, this);
+ 
+   global_path_full_publisher_ = nh.advertise<nav_msgs::Path>("global_path_full", 1);
+   global_path_publisher_ = nh.advertise<nav_msgs::Path>("global_path", 1);
+@@ -432,6 +444,36 @@ void SensorCoveragePlanner3D::JoystickCallback(const sensor_msgs::Joy::ConstPtr&
+   
+ }
+ 
++// tare_team. A route: each pose a position in this robot's frame, orientation.x = 1 for a cell to visit and 0 for a
++// point on the way; frame_id "hold" = the team still has cells to explore (no way home without a route). An empty
++// route with frame_id "" gives the planner back to itself.
++void SensorCoveragePlanner3D::TeamRouteCallback(const nav_msgs::Path::ConstPtr& route_msg)
++{
++  std::vector<Eigen::Vector3d> positions;
++  std::vector<bool> is_cell;
++  for (const auto& pose : route_msg->poses)
++  {
++    positions.push_back(Eigen::Vector3d(pose.pose.position.x, pose.pose.position.y, pose.pose.position.z));
++    is_cell.push_back(pose.pose.orientation.x > 0.5);
++  }
++  pd_.grid_world_->SetTeamRoute(positions, is_cell, route_msg->header.frame_id == "hold");
++  team_heard_ = ros::Time::now();
++  team_given_ = true;
++}
++
++// tare_team. Positions whose cells are a teammate's while they are on the list.
++void SensorCoveragePlanner3D::TeamNotMineCallback(const nav_msgs::Path::ConstPtr& list_msg)
++{
++  std::vector<Eigen::Vector3d> positions;
++  for (const auto& pose : list_msg->poses)
++  {
++    positions.push_back(Eigen::Vector3d(pose.pose.position.x, pose.pose.position.y, pose.pose.position.z));
++  }
++  pd_.grid_world_->SetTeamNotMine(positions);
++  team_heard_ = ros::Time::now();
++  team_given_ = true;
++}
++
+ void SensorCoveragePlanner3D::ResetWaypointCallback(const std_msgs::Empty::ConstPtr& empty_msg){
+   reset_waypoint_ = true;
+   // Set waypoint to the current robot position to stop the robot in place
+@@ -1331,11 +1373,31 @@ void SensorCoveragePlanner3D::execute(const ros::TimerEvent&)
+     update_representation_timer.Stop(false);
+     update_representation_runtime_ += update_representation_timer.GetDuration("ms");
+ 
++    // tare_team: a server not heard for team_hold_s_ is forgotten, its route and its list with it
++    if (team_given_ && (ros::Time::now() - team_heard_).toSec() > team_hold_s_)
++    {
++      pd_.grid_world_->SetTeamRoute(std::vector<Eigen::Vector3d>(), std::vector<bool>(), false);
++      pd_.grid_world_->SetTeamNotMine(std::vector<Eigen::Vector3d>());
++      team_given_ = false;
++      ROS_WARN("tare_team: the server was not heard for %.1f s: planning alone", team_hold_s_);
++    }
++
+     // Global TSP
+     std::vector<int> global_cell_tsp_order;
+     exploration_path_ns::ExplorationPath global_path;
+     GlobalPlanning(global_cell_tsp_order, global_path);
+ 
++    pd_.local_coverage_planner_->SetTeamListed(pd_.grid_world_->HasTeamNotMine());
++
++    // tare_team: the cells this planner itself holds as exploring and as covered
++    pd_.grid_world_->GetTeamCells(pd_.keypose_graph_, pd_.team_cells_exploring_cloud_->cloud_,
++                                  pd_.team_cells_covered_cloud_->cloud_, pd_.team_cells_connection_cloud_->cloud_,
++                                  pd_.team_cells_local_cloud_->cloud_);
++    pd_.team_cells_exploring_cloud_->Publish();
++    pd_.team_cells_covered_cloud_->Publish();
++    pd_.team_cells_local_cloud_->Publish();
++    pd_.team_cells_connection_cloud_->Publish();
++
+     // Local TSP
+     exploration_path_ns::ExplorationPath local_path;
+     LocalPlanning(uncovered_point_num, uncovered_frontier_point_num, global_path, local_path);
+@@ -1343,6 +1405,17 @@ void SensorCoveragePlanner3D::execute(const ros::TimerEvent&)
+     near_home_ = GetRobotToHomeDistance() < pp_.kRushHomeDist;
+     at_home_ = GetRobotToHomeDistance() < pp_.kAtHomeDistThreshold;
+ 
++    // skid_exploration_end (SKID_TARE_END). Not set: the lines below, as they are. guard: the rule of the same authors'
++    // M-TARE (mtare_planner, this file): not before 300 s after the start, and the flag is taken back in a cycle that
++    // does not hold the rule. never: the flag is never set.
++    static const std::string skid_exploration_end = ros::param::param<std::string>("~skid_exploration_end", "");
++    if (skid_exploration_end == "guard" || skid_exploration_end == "never")
++    {
++      exploration_finished_ = skid_exploration_end == "guard" && pd_.grid_world_->IsReturningHome() &&
++                              pd_.local_coverage_planner_->IsLocalCoverageComplete() &&
++                              (ros::Time::now() - start_time_).toSec() > 300;
++    }
++    else
+     if (pd_.grid_world_->IsReturningHome() && pd_.local_coverage_planner_->IsLocalCoverageComplete() &&
+         (ros::Time::now() - start_time_).toSec() > 5)
+     {

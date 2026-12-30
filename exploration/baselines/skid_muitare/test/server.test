@@ -1,0 +1,46 @@
+<launch>
+  <!-- The team's server and two robots' helpers with the names muitare.launch gives them (ideal link); the test plays
+       the two planners (test_server.py). No planner and no simulator. -->
+  <param name="/robot1/planner/kGridWorldCellHeight" value="3.0"/>
+  <param name="/robot1/planner/viewpoint_manager/number_x" value="40"/>
+  <param name="/robot1/planner/viewpoint_manager/resolution_x" value="1.2"/>
+  <param name="/robot2/planner/kGridWorldCellHeight" value="3.0"/>
+  <param name="/robot2/planner/viewpoint_manager/number_x" value="40"/>
+  <param name="/robot2/planner/viewpoint_manager/resolution_x" value="1.2"/>
+  <group ns="robot1">
+    <node pkg="skid_muitare" type="muitare_server.py" name="muitare_server" required="true">
+      <param name="team" value="robot1,robot2"/><param name="server" value="robot1"/><param name="link" value="ideal"/>
+      <param name="hold_s" value="10.0"/><param name="log_dir" value="/tmp"/>
+      <remap from="~merge" to="/robot1/muitare/merge"/>
+    </node>
+    <node pkg="skid_muitare" type="muitare_agent.py" name="muitare_agent" required="true">
+      <param name="robot" value="robot1"/><param name="planner" value="/robot1/planner"/><param name="log_dir" value="/tmp"/>
+      <remap from="~odometry" to="/robot1/state_estimation_at_scan"/>
+      <remap from="~cells_exploring" to="/robot1/planner/team_cells_exploring"/>
+      <remap from="~cells_covered" to="/robot1/planner/team_cells_covered"/>
+      <remap from="~cells_local" to="/robot1/planner/team_cells_local"/>
+      <remap from="~cells_connection" to="/robot1/planner/team_cells_connection"/>
+      <remap from="~roadmap_edges" to="/robot1/planner/keypose_graph_edge_marker_frame_raw"/>
+      <remap from="~team_route" to="/robot1/planner/team_route"/>
+      <remap from="~team_not_mine" to="/robot1/planner/team_not_mine"/>
+      <remap from="~state" to="/robot1/muitare/state"/>
+      <remap from="~plan" to="/robot1/muitare/plan"/>
+    </node>
+  </group>
+  <group ns="robot2">
+    <node pkg="skid_muitare" type="muitare_agent.py" name="muitare_agent" required="true">
+      <param name="robot" value="robot2"/><param name="planner" value="/robot2/planner"/><param name="log_dir" value="/tmp"/>
+      <remap from="~odometry" to="/robot2/state_estimation_at_scan"/>
+      <remap from="~cells_exploring" to="/robot2/planner/team_cells_exploring"/>
+      <remap from="~cells_covered" to="/robot2/planner/team_cells_covered"/>
+      <remap from="~cells_local" to="/robot2/planner/team_cells_local"/>
+      <remap from="~cells_connection" to="/robot2/planner/team_cells_connection"/>
+      <remap from="~roadmap_edges" to="/robot2/planner/keypose_graph_edge_marker_frame_raw"/>
+      <remap from="~team_route" to="/robot2/planner/team_route"/>
+      <remap from="~team_not_mine" to="/robot2/planner/team_not_mine"/>
+      <remap from="~state" to="/robot2/skid/out/muitare_state_to_robot1"/>
+      <remap from="~plan" to="/robot1/skid/out/muitare_plan_to_robot2"/>
+    </node>
+  </group>
+  <test test-name="muitare_server" pkg="skid_muitare" type="test_server.py" time-limit="120.0"/>
+</launch>

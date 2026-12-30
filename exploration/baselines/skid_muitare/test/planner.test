@@ -1,0 +1,18 @@
+<launch>
+  <!-- One robot's TARE with the team interface (tare_team) and its helper, as muitare.launch starts them, on stand-in
+       inputs and without a simulator; the test plays the team's server (test_planner.py). hold_s is short here. -->
+  <group ns="robot2">
+    <include file="$(find skid_muitare)/launch/muitare.launch">
+      <arg name="robot" value="robot2"/><arg name="platform" value="anymal_c"/><arg name="scenario" value="campus"/>
+      <arg name="log_dir" value="/tmp"/><arg name="map_frame" value="robot2/map"/>
+      <arg name="start_topic" value="/robot2/start_exploration"/><arg name="viewpoint_height" value="1.04"/>
+      <arg name="team" value="robot1,robot2"/><arg name="server" value="robot1"/><arg name="link" value="ideal"/>
+      <arg name="hold_s" value="4.0"/>
+    </include>
+  </group>
+  <include file="$(find skid_tare)/test/waypoint_relay.launch"><arg name="robot" value="robot2"/></include>
+  <node pkg="skid_tare" type="alone_inputs.py" name="alone_inputs">
+    <param name="robot" value="robot2"/><param name="above_origin" value="0.45"/><param name="above_ground" value="1.04"/>
+  </node>
+  <test test-name="muitare_planner" pkg="skid_muitare" type="test_planner.py" time-limit="240.0"/>
+</launch>

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>skid_heha</name>
+  <version>0.1.0</version>
+  <description>HEHA (rap-lab public_HEHA_exploration) as a baseline planner on ROS 1: its planner sources from
+    thirdparty/heha (with patches/heha.patch), built against a small rclcpp-on-roscpp shim.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>roscpp</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>yaml-cpp</depend>
+  <exec_depend>gazebo_msgs</exec_depend>
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>skid_msgs</exec_depend>
+  <build_depend>message_generation</build_depend>
+  <exec_depend>message_runtime</exec_depend>
+  <test_depend>rosunit</test_depend>
+  <test_depend>rostest</test_depend>
+  <test_depend>skid_msgs</test_depend>
+</package>

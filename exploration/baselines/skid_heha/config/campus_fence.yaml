@@ -1,0 +1,68 @@
+# HEHA in the AEDE Campus world, SKID_HEHA_BOX=fence: the box around the ground inside the scene fence
+# (envs/gazebo/ros1/config/scene_fence.yaml, keep_in: x -209 .. 122, y -171 .. 140), in height from 0.3 m below the lowest
+# to 0.8 m above the highest ground there (-20.1 .. 22.2). skid_instance_margin 0: a robot's own frame gets this box as it
+# is; with the usual 2 m on each side it would have 185 million cells, over the limit (scripts/heha_instance.py).
+# Robots and every value but the box: campus.yaml's (test/test_config_files.py holds them equal).
+/**:
+  ros__parameters:
+    robots: [robot1, robot2]
+    robot1:
+      sensor_height: 0.74
+      radius: 0.47
+    robot2:
+      sensor_height: 0.70
+      radius: 0.55
+
+mapping_node:
+  ros__parameters:
+    bounds:
+      min: [-209.0, -171.0, -20.4]
+      max: [122.0, 140.0, 23.0]
+    skid_instance_margin: 0.0
+    resolution: 0.3
+    max_range: 15.0
+
+planner_node:
+  ros__parameters:
+    solver_time: 0.3
+    terrain:
+      radius: 0.6
+      min_points: 10
+      min_spread: 0.05
+      stairs_slope: 0.17
+      max_slope: 0.8
+      min_stairs_rise: 0.3
+      max_step: 0.3
+      headroom: 0.5
+      obstacle_low: 0.1
+      obstacle_high: 0.6
+    frontiers:
+      min_cells: 4
+      max_size: 2.5
+      max_number: 40
+    local:
+      size: 12.0
+      height: 1.0
+      period: 2.5
+      alpha: 0.6
+      hetero_radius: 2.0
+      hetero_count: 25.0
+      max_frontiers: 12
+      min_frontiers: 1
+    robot1:
+      priority: 1
+      stairs: false
+      speed: 0.5
+      max_step: 0.15
+    robot2:
+      priority: 2
+      stairs: true
+      speed: 0.3
+      max_step: 0.25
+
+waypoint_converter:
+  ros__parameters:
+    reached: 0.5
+    lookahead: 1.5
+    renew: 1.0
+    moved: 0.5

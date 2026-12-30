@@ -1,0 +1,12 @@
+<launch>
+  <!-- heha_team_link.py with SKID_HEHA_LINK=ideal: it is the link for HEHA's names and the server's adapter -->
+  <param name="heha_link_log_dir" value="/tmp/skid_heha_test_team_link"/>
+  <node pkg="skid_heha" type="heha_team_link.py" name="heha_team_link" output="screen">
+    <param name="prefix" value="/heha"/>
+    <param name="robots" value="robot1,robot2"/>
+    <param name="server_robot" value="robot1"/>
+    <param name="link" value="ideal"/>
+    <param name="log_dir" value="/tmp/skid_heha_test_team_link"/>
+  </node>
+  <test test-name="team_link_ideal" pkg="skid_heha" type="test_team_link.py" time-limit="60"/>
+</launch>

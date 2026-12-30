@@ -1,0 +1,10 @@
+<launch>
+  <!-- heha_team_link.py with SKID_HEHA_LINK=relay: only the server's adapter; the outboxes are the relay's to carry -->
+  <node pkg="skid_heha" type="heha_team_link.py" name="heha_team_link" output="screen">
+    <param name="prefix" value="/heha"/>
+    <param name="robots" value="robot1,robot2"/>
+    <param name="server_robot" value="robot1"/>
+    <param name="link" value="relay"/>
+  </node>
+  <test test-name="team_link_relay" pkg="skid_heha" type="test_team_link.py" args="relay" time-limit="60"/>
+</launch>

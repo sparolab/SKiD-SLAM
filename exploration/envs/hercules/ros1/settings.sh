@@ -12,6 +12,12 @@ hercules_settings() {
   for k in SKID_ART_SLOPE_CROSS_DEG SKID_ART_SLOPE_ALONG_DEG SKID_ART_SLOPE_FIT_RADIUS_M SKID_ART_SLOPE_START_FREE_MAX_DEG; do
     [ -z "${!k:-}" ] || { echo "$k=${!k}: these are the ANYmal's limits. The Go2 has its own: ros1/skid_hardware/config/art/hercules_go2/art_planner.yaml" >&2; return 2; }
   done
+  # a baseline planner (exploration/baselines) is not connected to this simulator's robots and launch path: refused by name, and not
+  # checked as the campus scene these settings start from (its HEHA box, its TARE file). baselines/scenes.txt has the pairs.
+  for k in SKID_R1_PLANNER SKID_R2_PLANNER SKID_R3_PLANNER SKID_PLANNER SKID_BASELINE_TEAM; do
+    case "$k=${!k:-}" in SKID_R?_PLANNER=mgg|SKID_R?_PLANNER=heha|SKID_R?_PLANNER=tare|SKID_PLANNER=mgg|SKID_PLANNER=heha|SKID_BASELINE_TEAM=mtare|SKID_BASELINE_TEAM=muitare)
+      echo "$k=${!k}: the baseline planners are not connected to the HERCULES scenes (town, city): they run in the Gazebo scenes (exploration/baselines/scenes.txt)" >&2; return 2 ;; esac
+  done
   export SKID_BIEVR_SENSOR_CONFIG=$env/bievr_go2.yaml
   export SKID_KISSIMU_OVERRIDES='["extrinsics.t_I_L=[0.0, 0.0, 0.15]"]'
   # without the Gazebo part: the case that picks the world's launch file and looks for its mesh

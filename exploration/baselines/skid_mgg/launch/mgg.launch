@@ -1,0 +1,154 @@
+<?xml version="1.0"?>
+<!--
+  MGGPlanner (MISTLab, ROS 1 main e571ad8 + patches/MGGPlanner.patch) as the exploration planner of one ground robot
+  (SKID_R<n>_PLANNER=mgg). Included by skid_exploration's robot.launch inside the robot's namespace in GBPlanner 3's
+  place; everything below runs in /<robot>, frames <robot>/map.
+
+  The robot keeps this stack's environment: its odometry, its navigation (AEDE local planner, or ART with
+  SKID_R<n>_NAV=art), the waypoint chain, the link and the scene fence. As with GBPlanner 3 (include/gbplanner.launch),
+  gbplanner_robot_bridge.py feeds the planner (odometry, the scan pose of every scan) and follows its path;
+  MGGPlanner's map is voxblox inside mggplanner_node, its control interface mgg_pci_general (ntnu-arl/pci_general
+  152eb2d + patches/pci_general.patch) with the topic output the bridge reads.
+  Not used: the bridge's reports of untraversable ground (MGGPlanner has no such hook), RSSI guidance, the cooperative
+  stage (coop_node), the region agreement.
+
+  Teammates (the other robots of SKID_MGG_ROBOTS):
+    graphs   each MGGPlanner sends its own graph every 10 s. SKID_MGG_LINK=relay: to its outbox, carried by
+             skid_link_relay under the stack's link rule (name mgg_graph); mgg_graph_relay.py hands the delivered
+             graphs to the planner. ideal | rssi: mgg_graph_relay.py reads the teammates' topics itself.
+    frames   SKID_MGG_FRAMES=merge: the robot's own merge state (/<robot>/skid/map_merge/state); gt: fitted once to the
+             simulator at the start. mgg_frames_bridge.py publishes T_self_from_mate per teammate on
+             mgg/teammate_transforms and MGGPlanner places each teammate's graph with it (PlanningParams/
+             teammate_frames=transforms); a teammate without one is absent. offsets: upstream's table
+             (PlanningParams/sim=1: zeros), no frames bridge.
+  Fence     SKID_SCENE_FENCE=on: the scene's node (scene_fence.py, the same polygon file as for GBPlanner 3) gives the
+             outside of the scene to MGGPlanner's own geofence areas (its untraversable-polygon input).
+-->
+<launch>
+  <arg name="robot"/>
+  <arg name="platform"/>                      <!-- scout | anymal_c (ground robots) -->
+  <arg name="scenario"/>
+  <!-- the robot's speed limit in m/s (SKID_R<n>_MAX_SPEED), as for GBPlanner 3; empty = the platform file's value -->
+  <arg name="max_speed" default=""/>
+  <arg name="log_dir"/>
+  <arg name="gazebo_seed"/>
+  <arg name="sensor_offset_x" default="0.0"/>
+  <arg name="model_sensor_z" default="0.0"/>
+  <arg name="map_frame" default="$(arg robot)/map"/>
+  <arg name="art" default="false"/>
+  <arg name="start_topic" default="/$(arg robot)/start_exploration"/>
+  <arg name="robot_id" value="$(eval int(arg('robot').replace('robot', '')))"/>
+  <arg name="team" value="$(eval ','.join(sorted(set(optenv('SKID_MGG_ROBOTS', 'robot1,robot2').split(',')) &amp; set(['robot1', 'robot2', 'robot3'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))))"/>
+  <!-- SKID_MGG_FRAMES=merge|gt|offsets (default merge: the robot's own merge state; gt: fitted once to the simulator
+       at the start; offsets: upstream's fixed offsets) -->
+  <arg name="frames" default="$(optenv SKID_MGG_FRAMES merge)"/>
+  <!-- SKID_MGG_LINK=relay|ideal|rssi (default relay: the stack's link, skid_link_relay; ideal = upstream's
+       assumption: every graph message delivered; rssi: a gate on the signal level) -->
+  <arg name="link" default="$(optenv SKID_MGG_LINK relay)"/>
+  <!-- SKID_MGG_SEED=run|random|<n> (default run: SKID_GAZEBO_SEED; random: std::random_device) -->
+  <arg name="seed_setting" default="$(optenv SKID_MGG_SEED run)"/>
+  <arg name="seed" value="$(eval int(arg('gazebo_seed')) if str(arg('seed_setting')) == 'run' else -1 if str(arg('seed_setting')) == 'random' else int(arg('seed_setting')))"/>
+  <!-- Global box around the start in <robot>/map, as for GBPlanner 3 (include/gbplanner.launch) -->
+  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', 1000.0)))"/>
+  <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', 30.0)))"/>
+  <arg name="visualize" default="$(optenv SKID_RVIZ false)"/>
+  <arg name="wait_for_start" default="$(optenv SKID_GB_WAIT_FOR_START true)"/>
+  <!-- SKID_MERGE_VERIFY=on with a central Commerge++ server: the bridge follows the server's verification drive for
+       this robot, as for GBPlanner 3 robots (include/gbplanner.launch). Off with SKID_MERGE_SERVER=skid. -->
+  <arg name="merge_verification" default="$(eval {'off': False, 'on': True}[optenv('SKID_MERGE_VERIFY', 'off')] and optenv('SKID_MERGE_SERVER', 'commerge') == 'commergepp_inlier' and optenv('SKID_INDEPENDENT_RSSI', 'false') != 'true')"/>
+  <arg name="scene_fence" value="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
+  <!-- SKID_MGG_PLANNER_STATUS=on|off (default off: the bridge does not hear the control
+       interface's planning result, which it publishes as mggplanner_status, so a failed planning call is asked
+       again only by the bridge's 40 s stall restart; on: it hears it and asks again after planner_retry_s) -->
+  <arg name="planner_status" value="$(eval {'off': False, 'on': True}[optenv('SKID_MGG_PLANNER_STATUS', 'off')])"/>
+  <arg name="mask_teammates" value="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and optenv('SKID_BASELINE_MASK_TEAMMATES', 'off') == 'on')"/>
+  <arg name="gb_folder" value="$(find skid_hardware)/config/gbplanner/$(arg platform)/gbplanner3"/>
+
+  <node pkg="mggplanner" type="mggplanner_node" name="mggplanner_node" output="screen" required="true">
+    <rosparam command="load" file="$(find skid_mgg)/config/mggplanner_config.yaml"/>
+    <rosparam command="load" file="$(find skid_mgg)/config/$(arg platform).yaml"/>
+    <!-- the same voxblox settings as GBPlanner 3 on this platform (scan pose on the transform topic, 20 m rays) -->
+    <rosparam command="load" file="$(arg gb_folder)/voxblox_config.yaml"/>
+    <param name="PlanningParams/global_frame_id" value="$(arg map_frame)"/>
+    <param name="world_frame" value="$(arg map_frame)"/>
+    <param name="PlanningParams/robot_id" value="$(arg robot_id)"/>
+    <param name="PlanningParams/sim" value="1"/>
+    <param name="PlanningParams/seed" value="$(arg seed)"/>
+    <param name="PlanningParams/teammate_frames" value="$(eval 'offsets' if arg('frames') == 'offsets' else 'transforms')"/>
+    <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), -$(arg bound_z)]</rosparam>
+    <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg bound_z)]</rosparam>
+    <param unless="$(arg visualize)" name="update_mesh_every_n_sec" value="0.0"/>
+    <param unless="$(eval str(arg('max_speed')) == '')" name="PlanningParams/v_max" type="double" value="$(arg max_speed)"/>
+    <param unless="$(eval str(arg('max_speed')) == '')" name="PlanningParams/v_homing_max" type="double" value="$(arg max_speed)"/>
+    <!-- the scene fence: areas from scene_fence.py on GBPlanner 3's topic, kept by MGGPlanner's geofence manager; they
+         arrive once before the first planning call (PlanningParams/geofence_before_first_plan, MGGPlanner.patch) -->
+    <param if="$(arg scene_fence)" name="PlanningParams/geofence_checking_enable" value="true"/>
+    <param if="$(arg scene_fence)" name="PlanningParams/geofence_before_first_plan" value="true"/>
+    <remap if="$(arg scene_fence)" from="traversability_estimation/untraversable_polygon" to="gbplanner/untraversable_polygon"/>
+    <remap if="$(eval arg('link') == 'relay')" from="neighbour_graph_out" to="skid/out/mgg_graph"/>
+    <remap from="odometry" to="gbplanner/odometry"/>
+    <remap unless="$(arg mask_teammates)" from="pointcloud" to="sensor_scan"/>
+    <remap if="$(arg mask_teammates)" from="pointcloud" to="sensor_scan_crop"/>
+    <remap from="transform" to="gbplanner/sensor_transform"/>
+    <remap from="teammate_transforms" to="mgg/teammate_transforms"/>
+    <remap from="robot_status" to="gbplanner/robot_status"/>
+  </node>
+
+  <!-- The environment's teammate crop of the map input, as GBPlanner 3 has it in a run of our method (gbplanner.launch):
+       from the merge on, the points on a teammate's body are left out of the scan MGGPlanner's map gets. -->
+  <node if="$(arg mask_teammates)" pkg="skid_coop" type="teammate_crop.py" name="teammate_crop" output="screen">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="platform" value="$(arg platform)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <remap from="~cloud_in" to="sensor_scan"/>
+    <remap from="~cloud_out" to="sensor_scan_crop"/>
+    <remap from="~transform" to="gbplanner/sensor_transform"/>
+  </node>
+  <node pkg="mgg_pci_general" type="pci_general_ros_node" name="pci_general_ros_node" output="screen" required="true">
+    <rosparam command="load" file="$(arg gb_folder)/planner_control_interface_config.yaml"/>
+    <!-- topic output (command/trajectory), which the bridge follows; the action output needs a path follower server -->
+    <param name="output_type" value="kTopic"/>
+    <param name="world_frame_id" value="$(arg map_frame)"/>
+    <remap from="odometry" to="gbplanner/odometry"/>
+    <remap from="command/trajectory" to="gbplanner/trajectory"/>
+    <remap from="planner_server" to="mggplanner"/>
+    <remap from="planner_homing_server" to="mggplanner/homing"/>
+  </node>
+
+  <node pkg="skid_exploration" type="gbplanner_robot_bridge.py" name="gbplanner_robot_bridge" output="screen" required="true">
+    <rosparam command="load" file="$(arg gb_folder)/skid_bridge.yaml"/>
+    <param name="robot" value="$(arg robot)"/>
+    <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+    <param name="wait_for_start" value="$(arg wait_for_start)"/>
+    <!-- as include/gbplanner.launch: the legged robot's achieved speed scales with its command -->
+    <param if="$(eval str(arg('max_speed')) != '' and arg('platform') == 'anymal_c')" name="commit_speed_mps" type="double" value="$(eval 0.232 * float(arg('max_speed')) / 0.3)"/>
+    <param name="anymal_nav_fix" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on' and arg('art') and arg('platform') == 'anymal_c')"/>
+    <remap if="$(arg planner_status)" from="gbplanner_status" to="mggplanner_status"/>
+    <remap if="$(eval arg('start_topic') != '/' + arg('robot') + '/start_exploration')" from="/$(arg robot)/start_exploration" to="$(arg start_topic)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <param if="$(arg art)" name="art_navigation" value="true"/>
+    <param if="$(arg art)" name="map_frame" value="$(arg map_frame)"/>
+    <param name="untraversable_report" value="false"/>
+    <param name="refused_goal_report" value="false"/>
+    <param name="way_back_robots" type="str" value="$(optenv SKID_GB_WAY_BACK all)"/>
+    <param if="$(arg merge_verification)" name="merge_verification" value="true"/>
+  </node>
+
+  <node unless="$(eval arg('frames') == 'offsets')" pkg="skid_mgg" type="mgg_frames_bridge.py" name="mgg_frames_bridge" output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="teammates" value="$(arg team)"/>
+    <param name="source" value="$(arg frames)"/>
+    <param name="merge_state_topic" value="/$(arg robot)/skid/map_merge/state"/>
+    <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+    <param name="sensor_offset_z" value="$(arg model_sensor_z)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+
+  <node pkg="skid_mgg" type="mgg_graph_relay.py" name="mgg_graph_relay" output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="teammates" value="$(arg team)"/>
+    <param name="mode" value="$(arg link)"/>
+    <param name="min_dbm" value="$(optenv SKID_MGG_LINK_MIN_DBM -70.0)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+</launch>

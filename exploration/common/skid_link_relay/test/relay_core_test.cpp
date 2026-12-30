@@ -54,6 +54,138 @@ TEST(Routes, AskMissingAddsItsNamesOnly)
     }
 }
 
+// SKID_RELAY_EXTRA_BROADCAST: without it the routes are the fixed ones, unchanged; with it one more broadcast name per
+// robot and the fixed routes in the same order.
+TEST(Routes, ExtraBroadcastAddsItsNamesOnly)
+{
+    for (const bool ask : {false, true}) {
+        const auto off = routes({"r1", "r2", "r3"}, ask), none = routes({"r1", "r2", "r3"}, ask, {});
+        ASSERT_EQ(none.size(), off.size());
+        for (std::size_t i = 0; i < off.size(); ++i) {
+            EXPECT_EQ(none[i].src, off[i].src);
+            EXPECT_EQ(none[i].name, off[i].name);
+            EXPECT_EQ(none[i].dsts, off[i].dsts);
+        }
+        const auto on = routes({"r1", "r2", "r3"}, ask, {"mgg_graph"});
+        EXPECT_EQ(on.size(), off.size() + 3u);
+        std::vector<Route> rest;
+        for (const auto& r : on)
+            if (r.name != "mgg_graph") rest.push_back(r);
+            else EXPECT_EQ(r.dsts.size(), 2u);  // every teammate, never the sender
+        ASSERT_EQ(rest.size(), off.size());
+        for (std::size_t i = 0; i < off.size(); ++i) {
+            EXPECT_EQ(rest[i].src, off[i].src);
+            EXPECT_EQ(rest[i].name, off[i].name);
+            EXPECT_EQ(rest[i].dsts, off[i].dsts);
+        }
+    }
+    EXPECT_EQ(outboxTopic("r1", "mgg_graph"), "/r1/skid/out/mgg_graph");
+    EXPECT_EQ(inboxTopic("r2", "r1", "mgg_graph"), "/r2/skid/link/r1/mgg_graph");
+    for (const char* bad : {"", "a/b", "a b", "keyframe", "coop_parts", "coop_status", "kf_pose_to_r2", "coop_ask_to_r2"})
+        EXPECT_THROW(routes({"r1", "r2"}, false, {bad}), std::invalid_argument) << bad;
+    EXPECT_THROW(routes({"r1", "r2"}, false, {"mgg_graph", "mgg_graph"}), std::invalid_argument);
+}
+
+// An extra name crosses the same link as the fixed ones: delivered where the link is up, held and dropped where it
+// is down, and every copy is a row of link_log.csv with its bytes.
+TEST(Routes, ExtraBroadcastObeysTheLink)
+{
+    std::ostringstream csv;
+    skid_slam::link::LinkConfig cfg;
+    cfg.mode = "rssi";
+    cfg.max_queue_delay_s = 3.0;
+    const skid_slam::link::PositionFn pos = [](const std::string& r, double, Eigen::Vector3d& p) {
+        p = r == "r1" ? Eigen::Vector3d(0, 0, 0) : r == "r2" ? Eigen::Vector3d(2, 0, 0) : Eigen::Vector3d(1000, 0, 0);
+        return true;
+    };
+    Relay relay(cfg, pos, &csv);
+    const auto rs = routes({"r1", "r2", "r3"}, false, {"mgg_graph"});
+    const auto it = std::find_if(rs.begin(), rs.end(), [](const Route& r) { return r.src == "r1" && r.name == "mgg_graph"; });
+    ASSERT_NE(it, rs.end());
+    std::vector<std::string> delivered;
+    const Relay::Deliver d = [&](const skid_slam::link::Message& m, double) { delivered.push_back(m.from + ">" + m.to + ":" + m.type); };
+    relay.send(*it, 12345, 1.0, nullptr, d);
+    relay.advance(10.0, d);
+    EXPECT_EQ(delivered, (std::vector<std::string>{"r1>r2:mgg_graph"}));
+    const auto log = csv.str();
+    EXPECT_NE(log.find("1.000000,r1,r2,mgg_graph,12345,1"), std::string::npos);
+    EXPECT_NE(log.find("1.000000,r1,r3,mgg_graph,12345,0"), std::string::npos);
+}
+
+// SKID_RELAY_EXTRA_DIRECTED: none = the same routes; a prefix adds, per sender, one route to each teammate and to that
+// teammate only; no route names a robot outside the team or the sender itself.
+TEST(Routes, ExtraDirectedAddsItsNamesOnly)
+{
+    const std::vector<std::string> team{"r1", "r2", "r3"};
+    for (const bool ask : {false, true}) {
+        const auto off = routes(team, ask), none = routes(team, ask, {}, {});
+        ASSERT_EQ(none.size(), off.size());
+        for (std::size_t i = 0; i < off.size(); ++i) {
+            EXPECT_EQ(none[i].src, off[i].src);
+            EXPECT_EQ(none[i].name, off[i].name);
+            EXPECT_EQ(none[i].dsts, off[i].dsts);
+        }
+        const auto on = routes(team, ask, {}, {"heha_scan_to_", "heha_wp_to_"});
+        EXPECT_EQ(on.size(), off.size() + 3u * 2u * 2u);
+        std::vector<Route> rest;
+        std::set<std::string> added;
+        for (const auto& r : on) {
+            if (r.name.rfind("heha_", 0) != 0) {
+                rest.push_back(r);
+                continue;
+            }
+            ASSERT_EQ(r.dsts.size(), 1u);
+            EXPECT_NE(r.dsts[0], r.src);
+            EXPECT_TRUE(r.name == "heha_scan_to_" + r.dsts[0] || r.name == "heha_wp_to_" + r.dsts[0]) << r.name;
+            added.insert(r.src + ">" + r.name);
+        }
+        EXPECT_EQ(added.size(), 12u);
+        EXPECT_EQ(added.count("r1>heha_scan_to_r1"), 0u);  // never to the sender
+        EXPECT_EQ(added.count("r1>heha_scan_to_r9"), 0u);  // never to a robot outside the team
+        ASSERT_EQ(rest.size(), off.size());
+        for (std::size_t i = 0; i < off.size(); ++i) {
+            EXPECT_EQ(rest[i].src, off[i].src);
+            EXPECT_EQ(rest[i].name, off[i].name);
+            EXPECT_EQ(rest[i].dsts, off[i].dsts);
+        }
+    }
+    for (const char* bad : {"", "_to_", "heha_scan", "heha_scan_to", "a/b_to_", "a b_to_", "scan_req_to_", "kf_pose_to_",
+                            "coop_ask_to_", "coop_piece_to_"})
+        EXPECT_THROW(routes({"r1", "r2"}, false, {}, {bad}), std::invalid_argument) << bad;
+    EXPECT_THROW(routes({"r1", "r2"}, false, {}, {"heha_wp_to_", "heha_wp_to_"}), std::invalid_argument);
+    // a broadcast name that would read as the prefix and a robot
+    EXPECT_THROW(routes({"r1", "r2"}, false, {"heha_wp_to_r2"}, {"heha_wp_to_"}), std::invalid_argument);
+    EXPECT_NO_THROW(routes({"r1", "r2"}, false, {"mgg_graph"}, {"heha_wp_to_"}));
+}
+
+// A directed extra name is under the link rule too: delivered to a near robot, dropped for a far one, both logged.
+TEST(Routes, ExtraDirectedObeysTheLink)
+{
+    std::ostringstream csv;
+    skid_slam::link::LinkConfig cfg;
+    cfg.mode = "rssi";
+    cfg.max_queue_delay_s = 3.0;
+    const skid_slam::link::PositionFn pos = [](const std::string& r, double, Eigen::Vector3d& p) {
+        p = r == "r1" ? Eigen::Vector3d(0, 0, 0) : r == "r2" ? Eigen::Vector3d(2, 0, 0) : Eigen::Vector3d(1000, 0, 0);
+        return true;
+    };
+    Relay relay(cfg, pos, &csv);
+    const auto rs = routes({"r1", "r2", "r3"}, false, {}, {"heha_scan_to_"});
+    std::vector<std::string> delivered;
+    const Relay::Deliver d = [&](const skid_slam::link::Message& m, double) { delivered.push_back(m.from + ">" + m.to + ":" + m.type); };
+    for (const char* name : {"heha_scan_to_r2", "heha_scan_to_r3"}) {
+        const auto it = std::find_if(rs.begin(), rs.end(), [&](const Route& r) { return r.src == "r1" && r.name == name; });
+        ASSERT_NE(it, rs.end());
+        relay.send(*it, 4096, 1.0, nullptr, d);
+    }
+    relay.advance(10.0, d);
+    EXPECT_EQ(delivered, (std::vector<std::string>{"r1>r2:heha_scan_to_r2"}));
+    const auto log = csv.str();
+    EXPECT_NE(log.find("1.000000,r1,r2,heha_scan_to_r2,4096,1"), std::string::npos);
+    EXPECT_NE(log.find("1.000000,r1,r3,heha_scan_to_r3,4096,0"), std::string::npos);
+    EXPECT_EQ(log.find("r1,r3,heha_scan_to_r2"), std::string::npos);  // to the robot in the name only
+}
+
 TEST(Routes, BadTeams)
 {
     EXPECT_THROW(routes({"r1"}), std::invalid_argument);

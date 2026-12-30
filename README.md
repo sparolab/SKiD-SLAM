@@ -104,7 +104,7 @@ The exploration packages for ROS 2 are [incomplete](exploration/ros2/README.md):
 | `skid`, `cli/` | the command and its sub-commands |
 | [`core/`](core/README.md) | the C++ library without ROS: map fusion, loop closing, region auctions, radio link model |
 | `ros1/`, `ros2/` | the package `skid_slam`: mapping nodes, launch files, parameters. `ros1/` also has the map-merging nodes of the exploration |
-| [`exploration/`](exploration/README.md) | SKiD-SLAM++: packages, scenes, settings, scripts, evaluation, guides |
+| [`exploration/`](exploration/README.md) | SKiD-SLAM++: packages, scenes, settings, scripts, evaluation, guides, and four other planners to compare with |
 | `docker/` | Dockerfiles of the mapping images |
 | `thirdparty/`, `exploration/thirdparty/` | git submodules; our changes to them are in `exploration/patches/` |
 

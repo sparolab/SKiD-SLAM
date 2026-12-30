@@ -180,6 +180,13 @@
     <arg name="link_log" value="$(arg log_dir)/link_log.csv"/>
   </include>
 
+  <!-- Baseline HEHA (exploration/baselines/skid_heha): its team planner and the server side of its link, once.
+       SKID_HEHA_TEAM is set by run_scene.sh only when a robot's planner is heha (SKID_R<n>_PLANNER=heha). -->
+  <include if="$(eval optenv('SKID_HEHA_TEAM', '') != '')" file="$(find skid_heha)/launch/heha_team.launch">
+    <arg name="scenario" value="$(arg scenario)"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+  </include>
+
   <!-- Display only: the live Rerun visualizer (SKID_RERUN=true; skid_rerun/README.md). -->
   <include if="$(eval optenv('SKID_RERUN', 'false') == 'true')" file="$(find skid_rerun)/launch/rerun.launch">
     <arg name="scene_mesh" value="$(arg view_mesh)"/>

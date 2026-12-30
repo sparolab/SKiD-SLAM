@@ -24,6 +24,12 @@ MODES = ('mapping', 'exploration')
 HERCULES_SCENES = ('town', 'city')   # run in the HERCULES simulator
 SCENES = ('campus', 'mine', 'indoor', 'tunnel') + HERCULES_SCENES   # config:=<scene>
 TAG = 'skid_slam run.launch'
+# exploration:=<method>: the planner of the ground robots. A method other than skidpp is a baseline (exploration/baselines/);
+# its settings are the profile exploration/configs/<scene>_<suffix>.env, or the scene's own profile under the overlay
+# exploration/baselines/methods/<suffix>.env; its packages must be in the built workspace.
+METHODS = {'skidpp': ('', ()), 'mtare': ('mtare', ('skid_tare', 'skid_mtare')),
+           'mui_tare': ('muitare', ('skid_tare', 'skid_muitare')), 'mgg': ('mgg', ('skid_mgg',)),
+           'heha': ('heha', ('skid_heha',))}
 
 
 def last_word(line):
@@ -100,6 +106,80 @@ def master_port():
     return port
 
 
+def pair_status(root, method, scene):
+    """(status, reason) of a method in a scene from baselines/scenes.txt; ('', '') = no line: never checked."""
+    path = os.path.join(root, 'baselines', 'scenes.txt')
+    if os.path.isfile(path):
+        with open(path) as f:
+            for line in f:
+                words = line.split(None, 3)
+                if len(words) >= 3 and not line.startswith('#') and words[0] == method and words[1] == scene:
+                    return words[2], (words[3].strip() if len(words) > 3 else '')
+    return '', ''
+
+
+def method_profile(config, method, root, built=None):
+    """What exploration:=<method> selects for config:=<config>: (run profile, method overlay, warning). Names only, no
+    value. skidpp (and no method at all) is the scene's own profile. A baseline is the profile <scene>_<suffix>.env where
+    there is one (campus), else the scene's own profile read under the method's overlay baselines/methods/<suffix>.env;
+    baselines/scenes.txt says which pairs are refused and which have been run. `built(package)` says whether a package
+    is in the workspace."""
+    if not method:
+        return config, '', ''
+    if method not in METHODS:
+        fail('mode:=exploration: no exploration:=%s. Methods: %s (skidpp is this stack\'s own and the default)'
+             % (method, ', '.join(METHODS)))
+    suffix, packages = METHODS[method]
+    configs = os.path.join(root, 'configs')
+    named = [m for m, (s, _) in METHODS.items() if s and config.endswith('_' + s)]
+    if named and named[0] != method:   # config:=campus_mtare names its method already
+        fail('mode:=exploration: config:=%s is the profile of exploration:=%s, not of exploration:=%s. Give the '
+             'scene (config:=%s) and the method, or the profile alone.'
+             % (config, named[0], method, config[:-len(METHODS[named[0]][0]) - 1]))
+    if not suffix:
+        return config, '', ''
+    scene = config[:-len(suffix) - 1] if named else config
+    status, reason = pair_status(root, method, scene)
+    if status == 'refused':
+        fail('mode:=exploration: exploration:=%s does not run in config:=%s: %s (exploration/baselines/scenes.txt).'
+             % (method, scene, reason))
+    own = scene + '_' + suffix
+    overlay = ''
+    if not os.path.isfile(os.path.join(configs, own + '.env')):
+        if scene not in SCENES or not os.path.isfile(os.path.join(configs, scene + '.env')):
+            fail('mode:=exploration: exploration:=%s needs a scene, and config:=%s is not one. Scenes: %s'
+                 % (method, config, ', '.join(SCENES)))
+        if not os.path.isfile(os.path.join(root, 'baselines', 'methods', suffix + '.env')):
+            fail('mode:=exploration: exploration:=%s has no overlay %s' % (method, os.path.join(root, 'baselines', 'methods', suffix + '.env')))
+        own, overlay = scene, suffix
+    missing = [p for p in packages if built is not None and not built(p)]
+    if missing:
+        fail('mode:=exploration: exploration:=%s needs %s in the built workspace, and %s not there. Once, with the '
+             'workspace as SKIDPP_WS: bash exploration/baselines/setup_baselines.sh %s, then build it '
+             '(exploration/baselines/README.md).'
+             % (method, ' and '.join(packages), ' and '.join(missing) + (' is' if len(missing) == 1 else ' are'),
+                suffix))
+    warning = ''
+    if status == 'earlier':
+        warning = ('exploration:=%s in config:=%s has run on an earlier version of the environment, not yet on this one (%s)'
+                   % (method, scene, reason))
+    elif status != 'run':
+        warning = ('exploration:=%s has not yet been run in config:=%s: no start of this pair has been checked. Its '
+                   'settings are the scene\'s own profile under exploration/baselines/methods/%s.env' % (method, scene, suffix))
+    return own, overlay, warning
+
+
+def package_built(package):
+    """Whether a catkin package is in the workspace the run uses (SKID_WS, as run_scene.sh) or on this shell's path."""
+    ws = os.environ.get('SKID_WS') or '/skidpp_ws'
+    if os.path.isdir(os.path.join(ws, 'devel', 'share', package)) or os.path.isdir(os.path.join(ws, 'devel', '.private', package)):
+        return True
+    try:
+        return subprocess.call(['rospack', 'find', package], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+    except OSError:
+        return False
+
+
 def profile_values(path):
     """NAME=VALUE and NAME?=VALUE lines of a run profile; the environment wins over ?= (as scripts/run/load_profile.sh)."""
     values = {}
@@ -152,6 +232,14 @@ def exploration(args):
         note('config:=campus_flow is now called campus')
         args.config = 'campus'
 
+    # exploration:=<method> only selects a profile; from here on the run is the one of config:=<that profile>.
+    selected, overlay, warning = method_profile(args.config, args.exploration, root, package_built)
+    if selected != args.config or overlay:
+        note('exploration:=%s with config:=%s is the run profile %s%s' % (args.exploration, args.config, selected, ' under the method overlay baselines/methods/%s.env' % overlay if overlay else ''))
+        args.config = selected
+    if warning:
+        note('WARNING: ' + warning)
+
     def is_profile(path):  # a run profile names its scene; flow.env and skidpp.env are what the profiles are built on
         with open(path) as f:
             lines = f.read().split('\n')
@@ -197,6 +285,8 @@ def exploration(args):
         stop = args.stop or values.get('SKID_STOP_S') or '1000'
         args.seed = args.seed or values.get('SKID_SEED', '')
         command = ['bash', os.path.join(root, 'scripts', 'run', 'run_profile.sh'), args.config, stop, args.seed, args.config]
+        if overlay:   # the run's name says both; the profile is the scene's, read under the overlay
+            command = command[:2] + [args.config + '_' + overlay, stop, args.seed, args.config, overlay]
     note('exploration: profile %s, stop %s s, seed %s, rerun %s, outputs %s, ROS master port %d (shared with this '
          'roslaunch)' % (args.config, stop, args.seed or ("of the running simulator" if values.get('SKID_SIMULATOR') == 'hercules' else 'default'), env.get('SKID_RERUN', 'profile default'),
                          env.get('SKID_OUTPUTS', '/skidpp_outputs'), port))
@@ -249,6 +339,7 @@ def main():
     invalid.add_argument('mode', nargs='?', default='')
     run = commands.add_parser('exploration')
     run.add_argument('--config', default='campus')
+    run.add_argument('--exploration', default='')
     run.add_argument('--stop', default='')
     run.add_argument('--seed', default='')
     run.add_argument('--output', default='')

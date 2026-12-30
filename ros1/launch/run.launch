@@ -59,9 +59,10 @@
     <arg name="rerun"      default=""     doc="exploration: true|false, record the run for the Rerun viewer (empty = the profile, true for campus)"/>
     <arg name="output_dir" default=""     doc="exploration: run directories go here (empty = the SKID_OUTPUTS variable, else /skidpp_outputs)"/>
     <arg name="exploration_dir" default="" doc="exploration: the repository's exploration/ folder (empty = next to this package)"/>
+    <arg name="exploration" default="" doc="exploration: the ground robots' planner: skidpp (this stack's own; the same as not giving it) or a baseline, tare | mtare | mui_tare | mgg | heha. A baseline selects settings and changes none: on campus the profile campus_METHOD.env, in another scene the scene's profile under exploration/baselines/methods/METHOD.env (exploration/baselines/scenes.txt: which pairs have run or are refused)"/>
     <group if="$(eval mode == 'exploration')">
         <node pkg="skid_slam" type="run_mode.py" name="skid_exploration" required="true" output="screen"
-              args="exploration --config=$(arg config) --stop=$(arg stop) --seed=$(arg seed) --output=$(arg output_dir) --rviz=$(arg rviz) --rerun=$(arg rerun) --exploration-dir=$(arg exploration_dir)"/>
+              args="exploration --config=$(arg config) --stop=$(arg stop) --seed=$(arg seed) --output=$(arg output_dir) --rviz=$(arg rviz) --rerun=$(arg rerun) --exploration-dir=$(arg exploration_dir) --exploration=$(arg exploration)"/>
     </group>
 
     <!-- Anything else: one line naming the valid modes, then roslaunch stops -->

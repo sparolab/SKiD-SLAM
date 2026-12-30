@@ -19,7 +19,7 @@ generate() {
     # a whole name: not the stem of a built one (SKID_R<n>_, SKID_R${i}_, 'SKID_' + ...)
     grep -rIhoP 'SKID_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
       --exclude='*.md' --exclude=known_options.txt --exclude=options.tsv --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
-      exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools \
+      exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools exploration/baselines \
       exploration/docker core ros1 docker
     # ROS 2 and the evaluation: without their tests and CMakeLists.txt, whose SKID_* names are build variables, not options
     grep -rIhoP 'SKID_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' --exclude='*.md' --exclude=CMakeLists.txt --exclude-dir=test --exclude-dir=__pycache__ \
@@ -27,7 +27,7 @@ generate() {
     # built per robot: SKID_R%s_X, SKID_R%d_X, SKID_R${i}_X, SKID_R<n>_X  ->  SKID_R1_X (expanded below)
     grep -rIhoP 'SKID_R(?:%[sd]|\$\{?[a-z]+\}?|<[a-z]>)_[A-Z0-9_]*[A-Z0-9](?![A-Za-z0-9_<$%{])' \
       --exclude='*.md' --exclude=known_options.txt --exclude=options.tsv --exclude=test_known_options.sh --exclude=test_run_scene_removed_names.sh --exclude-dir=__pycache__ --exclude-dir=thirdparty \
-      exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools core ros1 |
+      exploration/configs exploration/scripts exploration/envs exploration/ros1 exploration/common exploration/patches exploration/tools exploration/baselines core ros1 |
       sed -E 's/^SKID_R[^_]+_/SKID_R1_/'
     [ -z "$EXTRA" ] || printf '%s\n' $EXTRA
   } | grep -vx 'SKID_R' | LC_ALL=C sort -u > "$1.raw"

@@ -437,6 +437,15 @@ Lengths are in m, speeds in m/s, slopes in deg. Start poses and the place of the
 
 More about each place: [mine](../envs/gazebo/ros1/docs/mine.md), [indoor](../envs/gazebo/ros1/docs/indoor.md), [tunnel](../envs/gazebo/ros1/docs/tunnel.md), [town and city](../envs/hercules/ros1/README.md).
 
+## Methods to compare with
+
+`./skid run campus --method mgg` puts another planner in the place of ours on the ground robots (`mgg`, `heha`, `mtare`,
+`mui_tare`), without our cooperative stage; `run_scene.sh` refuses the two together. On campus the method has a profile of
+its own, `configs/campus_<method>.env`. In another scene the scene's profile is read under the method's overlay,
+`baselines/methods/<method>.env`: a name that the overlay sets keeps its line, every other name is the scene's. Their
+settings begin with `SKID_MGG_`, `SKID_HEHA_`, `SKID_BASELINE_` and `SKID_TARE_`. The methods, their sources, and which
+scenes each one takes: [baselines/README.md](../baselines/README.md).
+
 ## Combinations that are refused
 
 The run stops at the start, with one line that names the setting. These are the cases that you can meet by changing a setting of a scene:

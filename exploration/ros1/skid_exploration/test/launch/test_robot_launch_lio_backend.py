@@ -112,7 +112,7 @@ def test_each_backend_on_each_robot(robot, backend):
 def test_fastlio_hf_is_refused_as_removed(env):
     with pytest.raises(Exception) as error:
         load('robot2', env)
-    assert 'removed 2026-12-22 (Holistic Fusion); use fastlio' in str(error.value)
+    assert 'removed (Holistic Fusion); use fastlio' in str(error.value)
 
 
 @pytest.mark.parametrize('robot', sorted(ROBOTS))

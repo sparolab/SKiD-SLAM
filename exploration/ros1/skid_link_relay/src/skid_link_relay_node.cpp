@@ -91,7 +91,16 @@ public:
             relay_->setDropLog(&drops_);
             relay_->setStateLog(&state_, robots);
         }
-        routes_ = skid_link_relay::routes(robots, pnh_.param("ask_missing", false));  // SKID_COOP_ASK_MISSING
+        std::vector<std::string> extra;  // SKID_RELAY_EXTRA_BROADCAST (default none: the fixed names only)
+        pnh_.getParam("extra_broadcast", extra);
+        std::vector<std::string> extra_directed;  // SKID_RELAY_EXTRA_DIRECTED (default none)
+        pnh_.getParam("extra_directed", extra_directed);
+        routes_ = skid_link_relay::routes(robots, pnh_.param("ask_missing", false), extra,  // SKID_COOP_ASK_MISSING
+                                          extra_directed);
+        for (const auto& name : extra)
+            ROS_INFO_STREAM("skid_link_relay: extra broadcast name " << name);
+        for (const auto& prefix : extra_directed)
+            ROS_INFO_STREAM("skid_link_relay: extra directed prefix " << prefix);
         for (std::size_t i = 0; i < routes_.size(); ++i) {
             const auto topic = skid_link_relay::outboxTopic(routes_[i].src, routes_[i].name);
             subs_.push_back(nh_.subscribe<ShapeShifter>(topic, queue_,

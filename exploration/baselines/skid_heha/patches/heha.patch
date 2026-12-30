@@ -1,0 +1,64 @@
+diff --git a/src/planner/include/occupancy_map.hpp b/src/planner/include/occupancy_map.hpp
+index 0a762c3..bb8dd93 100644
+--- a/src/planner/include/occupancy_map.hpp
++++ b/src/planner/include/occupancy_map.hpp
+@@ -11,6 +11,9 @@ struct Mobility
+ {
+   float max_step = 0.1f;
+   bool stairs = false;
++  // Height tolerance of the start cells: the surfaces within kStartRadius of the robot that are at most this far
++  // above or below its floor (the closest one per column) seed the robot's free cells.
++  float start_height = 0.2f;
+ };
+ 
+ struct OccupancyMap
+diff --git a/src/planner/src/occupancy_map.cpp b/src/planner/src/occupancy_map.cpp
+index 8188ea5..f363820 100644
+--- a/src/planner/src/occupancy_map.cpp
++++ b/src/planner/src/occupancy_map.cpp
+@@ -7,7 +7,6 @@ namespace
+ 
+ constexpr std::pair<int, int> kSides[] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+ constexpr float kStartRadius = 0.3f;
+-constexpr float kStartHeight = 0.2f;
+ 
+ bool walks_on(const Surface & s, const Mobility & m)
+ {
+@@ -67,7 +66,7 @@ OccupancyMap occupancy_map(
+   for (int dx = -reach; dx <= reach; ++dx) {
+     for (int dy = -reach; dy <= reach; ++dy) {
+       const int x = centre.x() + dx, y = centre.y() + dy;
+-      const int i = terrain.find(x, y, start.z(), kStartHeight);
++      const int i = terrain.find(x, y, start.z(), m.start_height);
+       if (dx * dx + dy * dy <= reach * reach && i >= 0 &&
+         terrain.surfaces[i].kind != Ground::Obstacle && !reached[map.index(x, y)])
+       {
+diff --git a/src/planner/src/planner_node.cpp b/src/planner/src/planner_node.cpp
+index 955acf7..259f41d 100644
+--- a/src/planner/src/planner_node.cpp
++++ b/src/planner/src/planner_node.cpp
+@@ -224,6 +224,7 @@ public:
+     local_.max_frontiers = declare_parameter("local.max_frontiers", local_.max_frontiers);
+     local_.min_frontiers = declare_parameter("local.min_frontiers", local_.min_frontiers);
+     solver_time_ = declare_parameter("solver_time", 0.3);
++    number("start_height", start_height_);
+     drive_ = declare_parameter("drive", true);
+ 
+     sensors_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+@@ -319,7 +320,7 @@ private:
+     for (size_t i = 0; i < members_.size(); ++i) {
+       const Robot & r = members_[i].robot;
+       perception->maps[i] = occupancy_map(
+-        perception->grid, perception->terrain, terrain_, {r.max_step, r.stairs}, positions[i]);
++        perception->grid, perception->terrain, terrain_, {r.max_step, r.stairs, start_height_}, positions[i]);
+     }
+     perception->frontiers = find_frontiers(perception->maps, frontier_);
+     perception->milliseconds = std::chrono::duration<double, std::milli>(
+@@ -930,6 +931,7 @@ private:
+   std::string logged_frontiers_;
+   int max_frontiers_;
+   double solver_time_;
++  float start_height_ = 0.2f;
+   bool drive_;
+   rclcpp::CallbackGroup::SharedPtr sensors_, mapping_, planning_;
+   std::mutex perception_mutex_;

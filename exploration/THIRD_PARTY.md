@@ -29,6 +29,8 @@ Paths are relative to the root of the repository.
 | `exploration/ros1/skid_tbai/src/{state_publisher,joint_controller,contact_sensor}.cpp` | Gazebo plugins of [tbai_ros](https://github.com/tbai-lab/tbai_ros) `release_v3.1.0`; Euler angles from [OCS2](https://github.com/leggedrobotics/ocs2) | tbai_ros: no licence file, packages state MIT; OCS2: BSD-3-Clause |
 | `exploration/envs/gazebo/ros1/worlds/mine_fixed_anchor_three.world` | [gazebo_maps](https://github.com/engcang/gazebo_maps) `6ecf68c` | BSD-3-Clause |
 | `exploration/envs/hercules/ros1/maps/city.json` | [HERCULES dataset](https://huggingface.co/datasets/GeorgiaTech/HERCULES), [changes](envs/hercules/ros1/maps/NOTICE_city.md) | CC BY 4.0 |
+| `exploration/baselines/skid_mgg/config/mggplanner_config.yaml` | `mgg_simple.yaml` of [MGGPlanner](https://github.com/MISTLab/MGGPlanner) `e571ad8`, changed | BSD-3-Clause |
+| `exploration/baselines/skid_heha/config/*.yaml` (parts) | `hall.yaml` of [HEHA](https://github.com/rap-lab-org/public_HEHA_exploration) `1a17791` | no licence file |
 | `exploration/envs/hercules/sim` | patches to HERCULES and values of the Husky model | [LICENSES.md](envs/hercules/sim/LICENSES.md) |
 
 The maps `town.json` and `wiring.json` are our own.
@@ -60,6 +62,12 @@ A patch holds lines of the project it changes, and is under the licence of that 
 | the other patches in `after_cute` and `after_cute_ros2` | gbplanner_ros `4cd6776` | BSD-3-Clause |
 | `fast_lio_ros2.patch` | [FAST-LIO](https://github.com/hku-mars/FAST_LIO) branch ROS2, `cc3c9e8` | GPL-2.0 (its LICENSE; its `package.xml` states BSD) |
 | `bievr_lio_ros2.patch` | [BIEVR-LIO](https://github.com/ethz-asl/BIEVR-LIO) `c604b70` | BSD-3-Clause |
+| `baselines/skid_mgg/patches/MGGPlanner.patch` | [MGGPlanner](https://github.com/MISTLab/MGGPlanner) `e571ad8` | BSD-3-Clause; the kdtree in it has its own notice in its files |
+| `baselines/skid_mgg/patches/pci_general.patch` | [pci_general](https://github.com/ntnu-arl/pci_general) `152eb2d` | BSD-2-Clause |
+| `baselines/skid_mgg/patches/adaptive_obb_ros.patch` | [adaptive_obb_ros](https://github.com/ntnu-arl/adaptive_obb_ros) `7dc24c9` | no licence file |
+| `baselines/skid_heha/patches/heha.patch` | [HEHA](https://github.com/rap-lab-org/public_HEHA_exploration) `1a17791` | no licence file |
+| `baselines/skid_mtare/patches/mtare_planner.patch` | [mtare_planner](https://github.com/caochao39/mtare_planner) `57b0a18` | no licence file for its own code; the package `tare_planner` states BSD |
+| `baselines/skid_muitare/patches/tare_team.patch` | [tare_planner](https://github.com/caochao39/tare_planner) `4450059` | no licence file; the package states BSD |
 | `envs/hercules/sim/patches` | HERCULES `ebbcf6e` | MIT, [LICENSES.md](envs/hercules/sim/LICENSES.md) |
 
 GBPlanner 3 with CUTE-Planner's patch applied is a program under GPL-3.0.
@@ -97,6 +105,8 @@ GBPlanner 3 with CUTE-Planner's patch applied is a program under GPL-3.0.
 | ANYmal D model, not in the image | `tbai-lab/gazebo_robotic_assets` `92d4036` | BSD-3-Clause |
 | ANYmal D walking policy, not in the image | `kubjonai/tbai-models` `d5ed9fa` on Hugging Face | none stated: do not pass it on |
 | HERCULES simulator, not in the image | [list](envs/hercules/sim/LICENSES.md) | as listed there. Unreal Engine: every user accepts Epic's licence alone |
+| MGGPlanner, pci_general, adaptive_obb_ros, HEHA, mtare_planner, tare_planner: only with `./skid setup baselines` | as in the table of the patches | as there. The two TARE projects bundle or-tools (Apache-2.0) |
+| Commerge, read by MUI-TARE: only with `./skid setup baselines` | `sparolab/Commerge` `9a9e354` | BSD-3-Clause |
 
 This repository holds no file of the Unreal Engine, no robot mesh and no network weights.
 

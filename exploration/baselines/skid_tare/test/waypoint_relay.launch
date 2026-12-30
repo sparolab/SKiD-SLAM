@@ -1,0 +1,10 @@
+<launch>
+  <!-- The environment's frame relay for one robot's waypoint, with the line of include/robot.launch itself
+       (test/relay_line.py reads it): /<robot>/way_point_raw_frame_raw -> /<robot>/way_point_raw. A planner's waypoint
+       that the relay refuses (another frame name than the line expects) never reaches the robot's navigation. -->
+  <arg name="robot"/>
+  <node pkg="skid_exploration" type="frame_contract_relay" name="waypoint_frame_relay" ns="$(arg robot)" output="screen">
+    <param name="relays" type="yaml"
+           command="python3 $(find skid_tare)/test/relay_line.py $(find skid_exploration)/launch/include/robot.launch $(arg robot) way_point_raw_frame_raw"/>
+  </node>
+</launch>

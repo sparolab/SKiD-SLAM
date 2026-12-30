@@ -1,0 +1,2542 @@
+diff --git a/kdtree/CMakeLists.txt b/kdtree/CMakeLists.txt
+index ae1bcc4..4217c39 100644
+--- a/kdtree/CMakeLists.txt
++++ b/kdtree/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.0.2)
+-project(kdtree)
++project(mgg_kdtree)
+ 
+ find_package(catkin_simple REQUIRED)
+ catkin_simple(ALL_DEPS_REQUIRED)
+diff --git a/kdtree/include/kdtree/kdtree.h b/kdtree/include/mgg_kdtree/kdtree.h
+similarity index 100%
+rename from kdtree/include/kdtree/kdtree.h
+rename to kdtree/include/mgg_kdtree/kdtree.h
+diff --git a/kdtree/package.xml b/kdtree/package.xml
+index f69bde9..fb2da76 100644
+--- a/kdtree/package.xml
++++ b/kdtree/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>kdtree</name>
++  <name>mgg_kdtree</name>
+   <version>0.0.0</version>
+   <description>
+       kdtree functionality
+diff --git a/kdtree/src/kdtree.c b/kdtree/src/kdtree.c
+index 8bc77b6..4240f52 100644
+--- a/kdtree/src/kdtree.c
++++ b/kdtree/src/kdtree.c
+@@ -29,7 +29,7 @@ OF SUCH DAMAGE.
+ #include <stdlib.h>
+ #include <string.h>
+ #include <math.h>
+-#include "kdtree/kdtree.h"
++#include "mgg_kdtree/kdtree.h"
+ 
+ #if defined(WIN32) || defined(__WIN32__)
+ #include <malloc.h>
+diff --git a/mggplanner/CMakeLists.txt b/mggplanner/CMakeLists.txt
+index cdfd315..8a0bfb9 100644
+--- a/mggplanner/CMakeLists.txt
++++ b/mggplanner/CMakeLists.txt
+@@ -6,14 +6,14 @@ add_definitions(-std=c++14 -Wall -Wno-sign-compare -Wno-catch-value -Wno-switch
+ find_package(catkin_simple REQUIRED)
+ find_package(Boost REQUIRED)
+ find_package(Eigen3 REQUIRED)
+-find_package(adaptive_obb REQUIRED)
++find_package(mgg_adaptive_obb REQUIRED)
+ 
+ catkin_simple(ALL_DEPS_REQUIRED)
+ 
+ include_directories(
+   ${Boost_INCLUDE_DIRS}
+   ${Eigen_INCLUDE_DIRS}
+-  ${planner_common_INCLUDE_DIRS}
++  ${mgg_planner_common_INCLUDE_DIRS}
+ )
+ 
+ cs_add_library(
+@@ -24,7 +24,7 @@ cs_add_library(
+ )
+ 
+ cs_add_executable(mggplanner_node src/mggplanner_ros_node.cpp)
+-target_link_libraries(mggplanner_node ${PROJECT_NAME} ${planner_common_LIBRARIES})
++target_link_libraries(mggplanner_node ${PROJECT_NAME} ${mgg_planner_common_LIBRARIES})
+ 
+ cs_install()
+ cs_export(LIBRARIES)
+diff --git a/mggplanner/include/mggplanner/mggplanner.h b/mggplanner/include/mggplanner/mggplanner.h
+index e3aae9f..e706002 100644
+--- a/mggplanner/include/mggplanner/mggplanner.h
++++ b/mggplanner/include/mggplanner/mggplanner.h
+@@ -6,25 +6,25 @@
+ 
+ #include "mggplanner/mggplanner_rviz.h"
+ #include "mggplanner/rrg.h"
+-#include "planner_common/geofence_manager.h"
+-#include "planner_common/graph.h"
+-#include "planner_common/graph_base.h"
+-#include "planner_common/graph_manager.h"
+-#include "planner_common/params.h"
+-#include "planner_msgs/RobotStatus.h"
+-#include "planner_msgs/planner_geofence.h"
+-#include "planner_msgs/planner_global.h"
+-#include "planner_msgs/planner_go_to_waypoint.h"
+-#include "planner_msgs/planner_homing.h"
+-#include "planner_msgs/planner_request_path.h"
+-#include "planner_msgs/planner_search.h"
+-#include "planner_msgs/planner_set_exp_mode.h"
+-#include "planner_msgs/planner_set_global_bound.h"
+-#include "planner_msgs/planner_set_homing_pos.h"
+-#include "planner_msgs/planner_set_planning_mode.h"
+-#include "planner_msgs/planner_set_search_mode.h"
+-#include "planner_msgs/planner_srv.h"
+-#include "planner_msgs/planner_string_trigger.h"
++#include "mgg_planner_common/geofence_manager.h"
++#include "mgg_planner_common/graph.h"
++#include "mgg_planner_common/graph_base.h"
++#include "mgg_planner_common/graph_manager.h"
++#include "mgg_planner_common/params.h"
++#include "mgg_planner_msgs/RobotStatus.h"
++#include "mgg_planner_msgs/planner_geofence.h"
++#include "mgg_planner_msgs/planner_global.h"
++#include "mgg_planner_msgs/planner_go_to_waypoint.h"
++#include "mgg_planner_msgs/planner_homing.h"
++#include "mgg_planner_msgs/planner_request_path.h"
++#include "mgg_planner_msgs/planner_search.h"
++#include "mgg_planner_msgs/planner_set_exp_mode.h"
++#include "mgg_planner_msgs/planner_set_global_bound.h"
++#include "mgg_planner_msgs/planner_set_homing_pos.h"
++#include "mgg_planner_msgs/planner_set_planning_mode.h"
++#include "mgg_planner_msgs/planner_set_search_mode.h"
++#include "mgg_planner_msgs/planner_srv.h"
++#include "mgg_planner_msgs/planner_string_trigger.h"
+ 
+ namespace explorer {
+ 
+@@ -39,8 +39,8 @@ class Mggplanner {
+ 
+   void initializeAttributes();
+ 
+-  bool plannerServiceCallback(planner_msgs::planner_srv::Request& req,
+-                              planner_msgs::planner_srv::Response& res);
++  bool plannerServiceCallback(mgg_planner_msgs::planner_srv::Request& req,
++                              mgg_planner_msgs::planner_srv::Response& res);
+ 
+   void setGeofenceManager(std::shared_ptr<GeofenceManager> geofence_manager);
+   void setUntraversablePolygon(
+@@ -81,49 +81,49 @@ class Mggplanner {
+ 
+   PlannerStatus planner_status_;
+ 
+-  bool homingServiceCallback(planner_msgs::planner_homing::Request& req,
+-                             planner_msgs::planner_homing::Response& res);
++  bool homingServiceCallback(mgg_planner_msgs::planner_homing::Request& req,
++                             mgg_planner_msgs::planner_homing::Response& res);
+   bool setHomingPosServiceCallback(
+-      planner_msgs::planner_set_homing_pos::Request& req,
+-      planner_msgs::planner_set_homing_pos::Response& res);
++      mgg_planner_msgs::planner_set_homing_pos::Request& req,
++      mgg_planner_msgs::planner_set_homing_pos::Response& res);
+   bool plannerSearchServiceCallback(
+-      planner_msgs::planner_search::Request& req,
+-      planner_msgs::planner_search::Response& res);
++      mgg_planner_msgs::planner_search::Request& req,
++      mgg_planner_msgs::planner_search::Response& res);
+   bool globalPlannerServiceCallback(
+-      planner_msgs::planner_global::Request& req,
+-      planner_msgs::planner_global::Response& res);
+-  bool geofenceServiceCallback(planner_msgs::planner_geofence::Request& req,
+-                               planner_msgs::planner_geofence::Response& res);
+-  bool passingGateCallback(planner_msgs::planner_request_path::Request& req,
+-                           planner_msgs::planner_request_path::Response& res);
+-  bool setGlobalBound(planner_msgs::planner_set_global_bound::Request& req,
+-                      planner_msgs::planner_set_global_bound::Response& res);
++      mgg_planner_msgs::planner_global::Request& req,
++      mgg_planner_msgs::planner_global::Response& res);
++  bool geofenceServiceCallback(mgg_planner_msgs::planner_geofence::Request& req,
++                               mgg_planner_msgs::planner_geofence::Response& res);
++  bool passingGateCallback(mgg_planner_msgs::planner_request_path::Request& req,
++                           mgg_planner_msgs::planner_request_path::Response& res);
++  bool setGlobalBound(mgg_planner_msgs::planner_set_global_bound::Request& req,
++                      mgg_planner_msgs::planner_set_global_bound::Response& res);
+   bool setDynamicGlobalBound(
+-      planner_msgs::planner_dynamic_global_bound::Request& req,
+-      planner_msgs::planner_dynamic_global_bound::Response& res);
++      mgg_planner_msgs::planner_dynamic_global_bound::Request& req,
++      mgg_planner_msgs::planner_dynamic_global_bound::Response& res);
+   bool clearUntraversableZones(std_srvs::Trigger::Request& req,
+                                std_srvs::Trigger::Response& res);
+ 
+   bool plannerLoadGraphCallback(
+-      planner_msgs::planner_string_trigger::Request& req,
+-      planner_msgs::planner_string_trigger::Response& res);
++      mgg_planner_msgs::planner_string_trigger::Request& req,
++      mgg_planner_msgs::planner_string_trigger::Response& res);
+ 
+   bool plannerSaveGraphCallback(
+-      planner_msgs::planner_string_trigger::Request& req,
+-      planner_msgs::planner_string_trigger::Response& res);
++      mgg_planner_msgs::planner_string_trigger::Request& req,
++      mgg_planner_msgs::planner_string_trigger::Response& res);
+ 
+   // Goes to a point in the global graph that is closest to the given waypoint
+   bool plannerGotoWaypointCallback(
+-      planner_msgs::planner_go_to_waypoint::Request& req,
+-      planner_msgs::planner_go_to_waypoint::Response& res);
++      mgg_planner_msgs::planner_go_to_waypoint::Request& req,
++      mgg_planner_msgs::planner_go_to_waypoint::Response& res);
+ 
+   bool plannerEnableUntraversablePolygonSubscriberCallback(
+       std_srvs::SetBool::Request& request,
+       std_srvs::SetBool::Response& response);
+ 
+   bool plannerSetPlanningTriggerModeCallback(
+-      planner_msgs::planner_set_planning_mode::Request& request,
+-      planner_msgs::planner_set_planning_mode::Response& response);
++      mgg_planner_msgs::planner_set_planning_mode::Request& request,
++      mgg_planner_msgs::planner_set_planning_mode::Response& response);
+ 
+   void untraversablePolygonCallback(
+       const geometry_msgs::PolygonStamped& polygon_msgs);
+@@ -131,7 +131,7 @@ class Mggplanner {
+   void poseStampedCallback(const geometry_msgs::PoseStamped& pose);
+   void processPose(const geometry_msgs::Pose& pose);
+   void odometryCallback(const nav_msgs::Odometry& odo);
+-  void robotStatusCallback(const planner_msgs::RobotStatus& status);
++  void robotStatusCallback(const mgg_planner_msgs::RobotStatus& status);
+ 
+   Mggplanner::PlannerStatus getPlannerStatus();
+ };
+diff --git a/mggplanner/include/mggplanner/mggplanner_rviz.h b/mggplanner/include/mggplanner/mggplanner_rviz.h
+index fea58c0..50e6761 100644
+--- a/mggplanner/include/mggplanner/mggplanner_rviz.h
++++ b/mggplanner/include/mggplanner/mggplanner_rviz.h
+@@ -10,14 +10,14 @@
+ #include <visualization_msgs/Marker.h>
+ #include <visualization_msgs/MarkerArray.h>
+ 
+-#include "planner_common/geofence_manager.h"
+-#include "planner_common/graph.h"
+-#include "planner_common/graph_base.h"
+-#include "planner_common/graph_manager.h"
+-#include "planner_common/map_manager.h"
+-#include "planner_common/params.h"
+-#include "planner_common/random_sampler.h"
+-#include "planner_common/trajectory.h"
++#include "mgg_planner_common/geofence_manager.h"
++#include "mgg_planner_common/graph.h"
++#include "mgg_planner_common/graph_base.h"
++#include "mgg_planner_common/graph_manager.h"
++#include "mgg_planner_common/map_manager.h"
++#include "mgg_planner_common/params.h"
++#include "mgg_planner_common/random_sampler.h"
++#include "mgg_planner_common/trajectory.h"
+ 
+ namespace explorer {
+ 
+diff --git a/mggplanner/include/mggplanner/rrg.h b/mggplanner/include/mggplanner/rrg.h
+index caccddd..9b12c46 100644
+--- a/mggplanner/include/mggplanner/rrg.h
++++ b/mggplanner/include/mggplanner/rrg.h
+@@ -12,7 +12,7 @@
+ #include <geometry_msgs/PointStamped.h>
+ #include <geometry_msgs/Polygon.h>
+ #include <geometry_msgs/PolygonStamped.h>
+-#include <kdtree/kdtree.h>
++#include <mgg_kdtree/kdtree.h>
+ #include <pcl/common/distances.h>
+ #include <pcl/filters/crop_box.h>
+ #include <pcl/filters/crop_hull.h>
+@@ -29,24 +29,28 @@
+ #include <std_srvs/Trigger.h>
+ #include <tf/transform_datatypes.h>
+ #include <tf/transform_listener.h>
++#include <tf2_msgs/TFMessage.h>
+ 
+-#include "adaptive_obb/adaptive_obb.h"
++#include "mgg_adaptive_obb/adaptive_obb.h"
+ #include "mggplanner/mggplanner_rviz.h"
+-#include "planner_common/geofence_manager.h"
+-#include "planner_common/graph.h"
+-#include "planner_common/graph_base.h"
+-#include "planner_common/graph_manager.h"
+-// #include "planner_common/neighbour_graph_manager.h"
+-#include "planner_common/map_manager.h"
+-#include "planner_common/map_manager_voxblox_impl.h"
+-#include "planner_common/params.h"
+-#include "planner_common/random_sampler.h"
+-#include "planner_common/trajectory.h"
+-#include "planner_msgs/PlanningBound.h"
+-#include "planner_msgs/PlanningMode.h"
+-#include "planner_msgs/planner_dynamic_global_bound.h"
+-#include "planner_msgs/planner_srv.h"
+-#include "planner_semantic_msgs/SemanticPoint.h"
++#include "mgg_planner_common/geofence_manager.h"
++#include "mgg_planner_common/graph.h"
++#include "mgg_planner_common/graph_base.h"
++#include "mgg_planner_common/graph_manager.h"
++// #include "mgg_planner_common/neighbour_graph_manager.h"
++#include "mgg_planner_common/map_manager.h"
++#include "mgg_planner_common/map_manager_voxblox_impl.h"
++#include "mgg_planner_common/params.h"
++#include "mgg_planner_common/random_sampler.h"
++#include "mgg_planner_common/footprint_ground.h"
++#include "mgg_planner_common/ground_hole_fill.h"
++#include "mgg_planner_common/teammate_frames.h"
++#include "mgg_planner_common/trajectory.h"
++#include "mgg_planner_msgs/PlanningBound.h"
++#include "mgg_planner_msgs/PlanningMode.h"
++#include "mgg_planner_msgs/planner_dynamic_global_bound.h"
++#include "mgg_planner_msgs/planner_srv.h"
++#include "mgg_planner_semantic_msgs/SemanticPoint.h"
+ 
+ // Publish all mggplanner rviz topics or not.
+ #define FULL_PLANNER_VIZ 1
+@@ -204,11 +208,11 @@ class Rrg {
+   bool isPathCollisionFree(const std::vector<geometry_msgs::Pose>& path,
+                            const Eigen::Vector3d& robot_size);
+ 
+-  bool setGlobalBound(planner_msgs::PlanningBound& bound,
++  bool setGlobalBound(mgg_planner_msgs::PlanningBound& bound,
+                       bool reset_to_default = false);
+   bool setGlobalBound(
+-      planner_msgs::planner_dynamic_global_bound::Request bound);
+-  void getGlobalBound(planner_msgs::PlanningBound& bound);
++      mgg_planner_msgs::planner_dynamic_global_bound::Request bound);
++  void getGlobalBound(mgg_planner_msgs::PlanningBound& bound);
+ 
+   void setGeofenceManager(std::shared_ptr<GeofenceManager> geofence_manager);
+ 
+@@ -244,6 +248,9 @@ class Rrg {
+   bool sampleVertex(Vertex& vertex);
+   bool sampleVertex(RandomSampler& random_sampler, StateVec& root_state,
+                     Vertex& vertex);
++  // the source stack: ground after GBPlanner 3's fill_holes passes (ground_hole_fill.h); false if none.
++  bool filledGroundAt(const Eigen::Vector3d& sample, double& ground_z);
++
+   double projectSample(Eigen::Vector3d& sample,
+                        MapManager::VoxelStatus& voxel_status);
+   void reprojectSampleGridGraph(StateVec &state, bool &hanging);
+@@ -270,11 +277,15 @@ class Rrg {
+   // Add frontiers from the local graph to the global graph
+   void addFrontiers(int best_vertex_id);
+ 
+-  void semanticsCallback(const planner_semantic_msgs::SemanticPoint& semantic);
++  void semanticsCallback(const mgg_planner_semantic_msgs::SemanticPoint& semantic);
+ 
+-  void neighbourGraphCallback(const planner_msgs::Graph& msg);
++  void neighbourGraphCallback(const mgg_planner_msgs::Graph& msg);
+ 
+-  void updateNeighbourGraph(const planner_msgs::Graph& graph_msg);
++  void updateNeighbourGraph(const mgg_planner_msgs::Graph& graph_msg);
++  // the source stack: state of a teammate's vertex in this robot's frame (teammate_frames: offsets = upstream table,
++  // transforms = the teammate's SE(3) transform); false when no transform is known for that teammate.
++  bool toLocal(const mgg_planner_msgs::Vertex& v, StateVec& state);
++  void teammateTransformsCallback(const tf2_msgs::TFMessage& msg);
+ 
+   void mergeNeighbourGraph(std::shared_ptr<GraphManager> graph_manager,
+                               std::vector<std::pair<int,Vertex*>> merged_connecting_nodes,
+@@ -285,6 +296,17 @@ class Rrg {
+   uint32_t robot_id_ = 0;
+ 
+   std::vector<std::vector<double>> init_offsets_;
++  // the source stack (teammate_frames = transforms): T_self_from_teammate per teammate id, and the teammate's vertex
++  // states as received (its own frame), by teammate id and its vertex id, to place them again.
++  std::unordered_map<int, Eigen::Isometry3d, std::hash<int>, std::equal_to<int>,
++                     Eigen::aligned_allocator<std::pair<const int, Eigen::Isometry3d>>>
++      teammate_transforms_;
++  std::unordered_map<int, std::unordered_map<int, StateVec, std::hash<int>, std::equal_to<int>,
++                                             Eigen::aligned_allocator<std::pair<const int, StateVec>>>>
++      teammate_raw_states_;
++  ros::Subscriber teammate_transforms_subscriber_;
++  // the source stack (footprint_ground_radius > 0): the places this robot has stood on, with their ground height.
++  mgg_ground::FootprintGround footprint_ground_;
+ 
+   ros::NodeHandle nh_;
+   ros::NodeHandle nh_private_;
+diff --git a/mggplanner/package.xml b/mggplanner/package.xml
+index 861000e..3a4af45 100644
+--- a/mggplanner/package.xml
++++ b/mggplanner/package.xml
+@@ -11,15 +11,16 @@
+   <depend>roscpp</depend>
+   <depend>cv_bridge</depend>
+   <depend>tf</depend>
++  <depend>tf2_msgs</depend>
+   <depend>message_generation</depend>
+   <depend>geometry_msgs</depend>
+   <depend>visualization_msgs</depend>
+-  <depend>kdtree</depend>
++  <depend>mgg_kdtree</depend>
+   <depend>voxblox_ros</depend>
+-  <depend>planner_common</depend>
+-  <depend>planner_msgs</depend>
+-  <depend>planner_semantic_msgs</depend>
+-  <depend>adaptive_obb</depend>
++  <depend>mgg_planner_common</depend>
++  <depend>mgg_planner_msgs</depend>
++  <depend>mgg_planner_semantic_msgs</depend>
++  <depend>mgg_adaptive_obb</depend>
+   <depend>pcl_ros</depend>
+   
+ </package>
+diff --git a/mggplanner/src/mggplanner.cpp b/mggplanner/src/mggplanner.cpp
+index 9afe303..fb3f430 100644
+--- a/mggplanner/src/mggplanner.cpp
++++ b/mggplanner/src/mggplanner.cpp
+@@ -86,8 +86,8 @@ void Mggplanner::initializeAttributes() {
+ }
+ 
+ bool Mggplanner::plannerGotoWaypointCallback(
+-    planner_msgs::planner_go_to_waypoint::Request& req,
+-    planner_msgs::planner_go_to_waypoint::Response& res) {
++    mgg_planner_msgs::planner_go_to_waypoint::Request& req,
++    mgg_planner_msgs::planner_go_to_waypoint::Response& res) {
+   res.path.clear();
+   res.path = rrg_->getGlobalPath(req.waypoint);
+   return true;
+@@ -110,22 +110,22 @@ bool Mggplanner::plannerEnableUntraversablePolygonSubscriberCallback(
+ }
+ 
+ bool Mggplanner::plannerLoadGraphCallback(
+-    planner_msgs::planner_string_trigger::Request& req,
+-    planner_msgs::planner_string_trigger::Response& res) {
++    mgg_planner_msgs::planner_string_trigger::Request& req,
++    mgg_planner_msgs::planner_string_trigger::Response& res) {
+   res.success = rrg_->loadGraph(req.message);
+   return true;
+ }
+ 
+ bool Mggplanner::plannerSaveGraphCallback(
+-    planner_msgs::planner_string_trigger::Request& req,
+-    planner_msgs::planner_string_trigger::Response& res) {
++    mgg_planner_msgs::planner_string_trigger::Request& req,
++    mgg_planner_msgs::planner_string_trigger::Response& res) {
+   res.success = rrg_->saveGraph(req.message);
+   return true;
+ }
+ 
+ bool Mggplanner::setGlobalBound(
+-    planner_msgs::planner_set_global_bound::Request& req,
+-    planner_msgs::planner_set_global_bound::Response& res) {
++    mgg_planner_msgs::planner_set_global_bound::Request& req,
++    mgg_planner_msgs::planner_set_global_bound::Response& res) {
+   if (!req.get_current_bound)
+     res.success = rrg_->setGlobalBound(req.bound, req.reset_to_default);
+   else
+@@ -136,8 +136,8 @@ bool Mggplanner::setGlobalBound(
+ }
+ 
+ bool Mggplanner::setDynamicGlobalBound(
+-    planner_msgs::planner_dynamic_global_bound::Request& req,
+-    planner_msgs::planner_dynamic_global_bound::Response& res) {
++    mgg_planner_msgs::planner_dynamic_global_bound::Request& req,
++    mgg_planner_msgs::planner_dynamic_global_bound::Response& res) {
+   ROS_INFO_COND(global_verbosity >= Verbosity::INFO, "Calling RRG set dynamic global bound");
+   res.success = rrg_->setGlobalBound(req);
+   ROS_INFO_COND(global_verbosity >= Verbosity::INFO, "RRG set dynamic global bound returned");
+@@ -162,16 +162,16 @@ void Mggplanner::setSharedParams(const RobotParams& robot_params,
+ }
+ 
+ bool Mggplanner::passingGateCallback(
+-    planner_msgs::planner_request_path::Request& req,
+-    planner_msgs::planner_request_path::Response& res) {
++    mgg_planner_msgs::planner_request_path::Request& req,
++    mgg_planner_msgs::planner_request_path::Response& res) {
+   res.path = rrg_->searchPathToPassGate();
+   res.bound.mode = res.bound.kExtendedBound;
+   return true;
+ }
+ 
+ bool Mggplanner::plannerServiceCallback(
+-    planner_msgs::planner_srv::Request& req,
+-    planner_msgs::planner_srv::Response& res) {
++    mgg_planner_msgs::planner_srv::Request& req,
++    mgg_planner_msgs::planner_srv::Response& res) {
+   // Extract setting from the request.
+   rrg_->setGlobalFrame(req.header.frame_id);
+   rrg_->setBoundMode(static_cast<BoundModeType>(req.bound_mode));
+@@ -216,7 +216,7 @@ bool Mggplanner::plannerServiceCallback(
+       case Rrg::GraphStatus::NOT_OK:
+         ROS_WARN_COND(global_verbosity >= Verbosity::PLANNER_STATUS, "[Mggplanner] Very low local gain. Triggering global planner");
+         res.path = rrg_->runGlobalPlanner(0, false, false);
+-        res.status = planner_msgs::planner_srv::Response::kRepositioning;
++        res.status = mgg_planner_msgs::planner_srv::Response::kRepositioning;
+         break;
+       default:
+         ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "[PLANNER_ERROR] Error occurred in gain calculation.");
+@@ -232,8 +232,8 @@ bool Mggplanner::plannerServiceCallback(
+ }
+ 
+ bool Mggplanner::homingServiceCallback(
+-    planner_msgs::planner_homing::Request& req,
+-    planner_msgs::planner_homing::Response& res) {
++    mgg_planner_msgs::planner_homing::Request& req,
++    mgg_planner_msgs::planner_homing::Response& res) {
+   res.path.clear();
+   if (getPlannerStatus() == Mggplanner::PlannerStatus::NOT_READY) {
+     ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "The planner is not ready.");
+@@ -244,8 +244,8 @@ bool Mggplanner::homingServiceCallback(
+ }
+ 
+ bool Mggplanner::globalPlannerServiceCallback(
+-    planner_msgs::planner_global::Request& req,
+-    planner_msgs::planner_global::Response& res) {
++    mgg_planner_msgs::planner_global::Request& req,
++    mgg_planner_msgs::planner_global::Response& res) {
+   res.path.clear();
+   if (getPlannerStatus() == Mggplanner::PlannerStatus::NOT_READY) {
+     ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "The planner is not ready.");
+@@ -257,8 +257,8 @@ bool Mggplanner::globalPlannerServiceCallback(
+ }
+ 
+ bool Mggplanner::setHomingPosServiceCallback(
+-    planner_msgs::planner_set_homing_pos::Request& req,
+-    planner_msgs::planner_set_homing_pos::Response& res) {
++    mgg_planner_msgs::planner_set_homing_pos::Request& req,
++    mgg_planner_msgs::planner_set_homing_pos::Response& res) {
+   if (getPlannerStatus() == Mggplanner::PlannerStatus::NOT_READY) {
+     ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "The planner is not ready.");
+     return false;
+@@ -268,8 +268,8 @@ bool Mggplanner::setHomingPosServiceCallback(
+ }
+ 
+ bool Mggplanner::plannerSearchServiceCallback(
+-    planner_msgs::planner_search::Request& req,
+-    planner_msgs::planner_search::Response& res) {
++    mgg_planner_msgs::planner_search::Request& req,
++    mgg_planner_msgs::planner_search::Response& res) {
+   rrg_->setBoundMode(static_cast<BoundModeType>(req.bound_mode));
+   res.success =
+       rrg_->search(req.source, req.target, req.use_current_state, res.path);
+@@ -277,8 +277,8 @@ bool Mggplanner::plannerSearchServiceCallback(
+ }
+ 
+ bool Mggplanner::plannerSetPlanningTriggerModeCallback(
+-    planner_msgs::planner_set_planning_mode::Request& request,
+-    planner_msgs::planner_set_planning_mode::Response& response) {
++    mgg_planner_msgs::planner_set_planning_mode::Request& request,
++    mgg_planner_msgs::planner_set_planning_mode::Response& response) {
+   PlannerTriggerModeType in_trig_mode;
+   if (request.planning_mode == request.kAuto)
+     in_trig_mode = PlannerTriggerModeType::kAuto;
+@@ -345,7 +345,7 @@ void Mggplanner::odometryCallback(const nav_msgs::Odometry& odo) {
+   rrg_->setState(state);
+ }
+ 
+-void Mggplanner::robotStatusCallback(const planner_msgs::RobotStatus& status) {
++void Mggplanner::robotStatusCallback(const mgg_planner_msgs::RobotStatus& status) {
+   rrg_->setTimeRemaining(status.time_remaining);
+ }
+ 
+diff --git a/mggplanner/src/mggplanner_rviz.cpp b/mggplanner/src/mggplanner_rviz.cpp
+index 028b663..5eb5ec8 100644
+--- a/mggplanner/src/mggplanner_rviz.cpp
++++ b/mggplanner/src/mggplanner_rviz.cpp
+@@ -711,7 +711,7 @@ void Visualization::visualizeGlobalGraph(
+   // std::cout << "l11" << std::endl;
+   for (int id = 0; id < num_vertices_stairs; ++id) {
+     if (v_map[id]->semantic_class.value ==
+-        planner_semantic_msgs::SemanticClass::kStaircase) {
++        mgg_planner_semantic_msgs::SemanticClass::kStaircase) {
+       geometry_msgs::Point p1;
+       p1.x = v_map[id]->state[0];
+       p1.y = v_map[id]->state[1];
+@@ -742,7 +742,7 @@ void Visualization::visualizeGlobalGraph(
+   // std::cout << "l11" << std::endl;
+   for (int id = 0; id < num_vertices_door; ++id) {
+     if (v_map[id]->semantic_class.value ==
+-        planner_semantic_msgs::SemanticClass::kDoor) {
++        mgg_planner_semantic_msgs::SemanticClass::kDoor) {
+       geometry_msgs::Point p1;
+       p1.x = v_map[id]->state[0];
+       p1.y = v_map[id]->state[1];
+diff --git a/mggplanner/src/rrg.cpp b/mggplanner/src/rrg.cpp
+index 773204d..974f52a 100644
+--- a/mggplanner/src/rrg.cpp
++++ b/mggplanner/src/rrg.cpp
+@@ -1,4 +1,5 @@
+ #include "mggplanner/rrg.h"
++#include "mgg_planner_common/projection_ray.h"
+ 
+ #include <opencv2/highgui.hpp>
+ #include <opencv2/opencv.hpp>
+@@ -73,7 +74,7 @@ void Rrg::initializeAttributes() {
+       nh_.advertise<std_msgs::Bool>("planner_control_interface/msg/reset", 10);
+ 
+   neighbour_graph_pub_ = 
+-      nh_.advertise<planner_msgs::Graph>("neighbour_graph_out", 10);
++      nh_.advertise<mgg_planner_msgs::Graph>("neighbour_graph_out", 10);
+ 
+   //
+   global_graph_update_timer_ =
+@@ -101,6 +102,8 @@ void Rrg::initializeAttributes() {
+ 
+   neighbour_graph_subscriber_ = nh_.subscribe("neighbour_graph_in",
+                                        100, &Rrg::neighbourGraphCallback, this);
++  teammate_transforms_subscriber_ = nh_.subscribe(
++      "teammate_transforms", 10, &Rrg::teammateTransformsCallback, this);
+   
+ 
+   time_log_pub_ =
+@@ -228,7 +231,7 @@ void Rrg::reset() {
+ 
+ void Rrg::clear() {}
+ 
+-void Rrg::neighbourGraphCallback(const planner_msgs::Graph& msg){
++void Rrg::neighbourGraphCallback(const mgg_planner_msgs::Graph& msg){
+   if(msg.vertices.size() > 0){
+     printf("[%i]Received nei %i graph msg with nodes %i \n",robot_id_, msg.vertices[0].robot_id, msg.vertices.size());
+     if(msg.vertices[0].robot_id != robot_id_){
+@@ -241,18 +244,22 @@ void Rrg::neighbourGraphCallback(const planner_msgs::Graph& msg){
+   }
+ }
+ 
+-void Rrg::updateNeighbourGraph(const planner_msgs::Graph& graph_msg){
++void Rrg::updateNeighbourGraph(const mgg_planner_msgs::Graph& graph_msg){
+   if(global_graph_->vertices_map_.size() < 2 ||  graph_msg.vertices.size() < 2){
+     return;
+   }
++  // the source stack: without a transform the teammate is absent (its graph is dropped until one arrives).
++  if (planning_params_.teammate_frames == "transforms" &&
++      !teammate_transforms_.count(graph_msg.vertices[0].robot_id)) {
++    ROS_INFO_THROTTLE(30.0, "[%i] graph of robot %i dropped: no transform to it yet", robot_id_,
++                      graph_msg.vertices[0].robot_id);
++    return;
++  }
+   if(! (global_graph_->merged_graphs_[graph_msg.vertices[0].robot_id]) ){
+     std::vector<std::pair<int,Vertex*>> merged_vertex;
+     for (auto& v : graph_msg.vertices) {
+       StateVec state;
+-      state[0] = v.pose.position.x + init_offsets_[v.robot_id-1][0];
+-      state[1] = v.pose.position.y + init_offsets_[v.robot_id-1][1];
+-      state[2] = v.pose.position.z;
+-      state[3] = tf::getYaw(v.pose.orientation);
++      if (!toLocal(v, state)) continue;
+       Vertex* nearest_vertex = NULL;
+       if (!global_graph_->getNearestVertexInRange(&state, 5, &nearest_vertex)){
+         continue;
+@@ -313,10 +320,7 @@ void Rrg::updateNeighbourGraph(const planner_msgs::Graph& graph_msg){
+         if( vertex_iterator == 
+             global_graph_->vertex_by_robot_id_[v.robot_id].end()){
+           StateVec state;
+-          state[0] = v.pose.position.x + init_offsets_[v.robot_id-1][0];
+-          state[1] = v.pose.position.y + init_offsets_[v.robot_id-1][1];
+-          state[2] = v.pose.position.z;
+-          state[3] = tf::getYaw(v.pose.orientation);
++          if (!toLocal(v, state)) continue;
+           Vertex* vertex =
+               new Vertex(global_graph_->generateVertexID(), state);
+           // Copy other info
+@@ -358,10 +362,7 @@ void Rrg::updateNeighbourGraph(const planner_msgs::Graph& graph_msg){
+       if(global_graph_->vertex_by_robot_id_[v.robot_id].find(v.id) == 
+          global_graph_->vertex_by_robot_id_[v.robot_id].end()){
+         StateVec state;
+-        state[0] = v.pose.position.x + init_offsets_[v.robot_id-1][0];
+-        state[1] = v.pose.position.y + init_offsets_[v.robot_id-1][1];
+-        state[2] = v.pose.position.z;
+-        state[3] = tf::getYaw(v.pose.orientation);
++        if (!toLocal(v, state)) continue;
+         Vertex* vertex =
+             new Vertex(global_graph_->generateVertexID(), state);
+         // Copy other info
+@@ -387,6 +388,61 @@ void Rrg::updateNeighbourGraph(const planner_msgs::Graph& graph_msg){
+ 
+ }
+ 
++bool Rrg::toLocal(const mgg_planner_msgs::Vertex& v, StateVec& state) {
++  state[0] = v.pose.position.x;
++  state[1] = v.pose.position.y;
++  state[2] = v.pose.position.z;
++  state[3] = tf::getYaw(v.pose.orientation);
++  if (planning_params_.teammate_frames != "transforms") {
++    state[0] += init_offsets_[v.robot_id-1][0];
++    state[1] += init_offsets_[v.robot_id-1][1];
++    return true;
++  }
++  auto T = teammate_transforms_.find(v.robot_id);
++  if (T == teammate_transforms_.end()) return false;
++  teammate_raw_states_[v.robot_id][v.id] = state;
++  state = mgg_frames::transformState(T->second, state);
++  return true;
++}
++
++void Rrg::teammateTransformsCallback(const tf2_msgs::TFMessage& msg) {
++  if (planning_params_.teammate_frames != "transforms") return;
++  for (const auto& tr : msg.transforms) {
++    const int id = mgg_frames::robotIdFromFrame(tr.child_frame_id);
++    if (id < 0 || id == (int)robot_id_) continue;
++    Eigen::Isometry3d T = Eigen::Isometry3d::Identity();
++    T.linear() = Eigen::Quaterniond(tr.transform.rotation.w, tr.transform.rotation.x,
++                                    tr.transform.rotation.y, tr.transform.rotation.z)
++                     .normalized()
++                     .toRotationMatrix();
++    T.translation() << tr.transform.translation.x, tr.transform.translation.y,
++        tr.transform.translation.z;
++    auto known = teammate_transforms_.find(id);
++    if (known == teammate_transforms_.end()) {
++      teammate_transforms_[id] = T;
++      ROS_INFO("[%i] transform to robot %i: t = (%.2f, %.2f, %.2f)", robot_id_, id, T.translation().x(),
++               T.translation().y(), T.translation().z());
++      continue;
++    }
++    if (!mgg_frames::changed(known->second, T, planning_params_.teammate_replace_m,
++                             planning_params_.teammate_replace_deg))
++      continue;
++    known->second = T;
++    // Upstream never moves a placed vertex; here the teammate's vertices are placed again with the new transform.
++    int moved = 0;
++    auto& placed = global_graph_->vertex_by_robot_id_[id];
++    for (const auto& raw : teammate_raw_states_[id]) {
++      auto it = placed.find(raw.first);
++      if (it == placed.end() || it->second == NULL) continue;
++      it->second->state = mgg_frames::transformState(T, raw.second);
++      ++moved;
++    }
++    if (moved > 0) global_graph_->rebuildKdTree();
++    ROS_INFO("[%i] transform to robot %i changed: t = (%.2f, %.2f, %.2f), %d vertices placed again", robot_id_,
++             id, T.translation().x(), T.translation().y(), T.translation().z(), moved);
++  }
++}
++
+ void Rrg::mergeNeighbourGraph(std::shared_ptr<GraphManager> graph_manager,
+                               std::vector<std::pair<int,Vertex*>> merged_connecting_vertex,
+                               std::shared_ptr<GraphManager> neighbour_graph_manager){
+@@ -567,7 +623,9 @@ double Rrg::projectSample(Eigen::Vector3d& sample,
+         voxel_status = MapManager::VoxelStatus::kOccupied;
+         sample(0) = start(0);
+         sample(1) = start(1);
+-        return ray_len;
++        // the source stack fix (mgg_planner_common/projection_ray.h): the distance from the sample, not from the side ray's
++        // raised start; upstream put every side-ray projection delta(2) = 0.5 m below the ground.
++        return mgg_ground::groundDistanceFromSample(start(2), end_voxel(2), delta(2));
+       } else if (vs == MapManager::VoxelStatus::kUnknown) {
+         double ray_len = std::abs(start(2) - end_voxel(2));
+         if (i == 0) {
+@@ -579,6 +637,18 @@ double Rrg::projectSample(Eigen::Vector3d& sample,
+   }
+ 
+   if (unknown_count >= extra_samples.size()) {
++    // the source stack: ground never measured near a place the robot has stood on (footprint_ground_radius).
++    double ground_z;
++    if (footprint_ground_.groundAt(sample(0), sample(1), ground_z) && sample(2) >= ground_z) {
++      voxel_status = MapManager::VoxelStatus::kOccupied;
++      return sample(2) - ground_z;
++    }
++    // the source stack: then GBPlanner 3's fill_holes over the measured and footprint ground (ground_hole_fill.h): closes the
++    // ring between the footprint and the first ground the LiDAR measures.
++    if (footprint_ground_.enabled() && filledGroundAt(sample, ground_z) && sample(2) >= ground_z) {
++      voxel_status = MapManager::VoxelStatus::kOccupied;
++      return sample(2) - ground_z;
++    }
+     voxel_status = MapManager::VoxelStatus::kUnknown;
+     return central_ray_len;
+   }
+@@ -587,6 +657,24 @@ double Rrg::projectSample(Eigen::Vector3d& sample,
+   return -1.0;
+ }
+ 
++// the source stack: the ground of the 0.4 m cell under (x, y) as GBPlanner 3's elevation map has it before fill_holes: the
++// measured ground (the first occupied voxel straight down from the sample height, within projectSample's 5 m), else
++// the footprint ground; then the fill passes (ground_hole_fill.h).
++bool Rrg::filledGroundAt(const Eigen::Vector3d& sample, double& ground_z) {
++  const double max_proj_len = 5.0;  // as projectSample
++  const double z0 = sample(2);
++  mgg_ground::GroundHoleFill fill([this, z0, max_proj_len](double x, double y, double& z) {
++    Eigen::Vector3d start(x, y, z0), end(x, y, z0 - max_proj_len), end_voxel;
++    double tsdf_dist;
++    if (map_manager_->getRayStatus(start, end, true, end_voxel, tsdf_dist) == MapManager::VoxelStatus::kOccupied) {
++      z = end_voxel(2);
++      return true;
++    }
++    return footprint_ground_.groundAt(x, y, z);
++  });
++  return fill.groundAt(sample(0), sample(1), ground_z);
++}
++
+ ProjectedEdgeStatus Rrg::getProjectedEdgeStatus(
+     const Eigen::Vector3d& start, const Eigen::Vector3d& end,
+     const Eigen::Vector3d& box_size, bool stop_at_unknown_voxel,
+@@ -2560,7 +2648,7 @@ void Rrg::expandGlobalGraphFrontierAdditionTimerCallback(
+ }
+ 
+ void Rrg::publishGlobalGraphTimerCallback(const ros::TimerEvent& event){
+-  planner_msgs::Graph global_graph_msg;
++  mgg_planner_msgs::Graph global_graph_msg;
+   global_graph_->convertThisRobotGraphNodesToMsg(global_graph_msg);
+   printf("publishing global graph msg with nodes %i edges %i \n",global_graph_msg.vertices.size(),
+           global_graph_msg.edges.size());
+@@ -2713,7 +2801,7 @@ void Rrg::expandGlobalGraphTimerCallback(const ros::TimerEvent& event) {
+ }
+ 
+ void Rrg::semanticsCallback(
+-    const planner_semantic_msgs::SemanticPoint& semantic) {
++    const mgg_planner_semantic_msgs::SemanticPoint& semantic) {
+   std::cout << "Inside semantic callback" << std::endl;
+   StateVec* new_state =
+       new StateVec(semantic.point.x, semantic.point.y, semantic.point.z, 0.0);
+@@ -2791,7 +2879,7 @@ void Rrg::semanticsCallback(
+           vert->is_leaf_vertex = true;
+         } else {
+           vert->semantic_class.value =
+-              planner_semantic_msgs::SemanticClass::kNone;
++              mgg_planner_semantic_msgs::SemanticClass::kNone;
+         }
+         semantic_path.push_back(vert);
+       }
+@@ -3088,6 +3176,11 @@ bool Rrg::loadParams(bool shared_params) {
+   world_frame_ = planning_params_.global_frame_id;
+   robot_id_ = planning_params_.robot_id;
+   ROS_WARN("LOADING ROBOT ID %u",robot_id_);
++  // the source stack: seeds of the samplers and of rand() (PlanningParams/seed; -1 = std::random_device, upstream).
++  setPlannerRandomSeed(planning_params_.seed, robot_id_);
++  if (planning_params_.seed >= 0) srand(nextPlannerRandomSeed());
++  ROS_WARN("random seed %lld (stream %u), teammate frames: %s", planning_params_.seed, robot_id_,
++           planning_params_.teammate_frames.c_str());
+   // Sloppy way of init pose. TODO: got to do it better.
+   if(planning_params_.sim == 0){
+     if(planning_params_.robot_id == 1){
+@@ -3323,7 +3416,7 @@ void Rrg::initializeParams() {
+   }
+ }
+ 
+-bool Rrg::setGlobalBound(planner_msgs::PlanningBound& bound,
++bool Rrg::setGlobalBound(mgg_planner_msgs::PlanningBound& bound,
+                          bool reset_to_default) {
+   if (!reset_to_default) {
+     // Make sure current position of the robot and its bounding box is inside
+@@ -3383,7 +3476,7 @@ bool Rrg::setGlobalBound(planner_msgs::PlanningBound& bound,
+ }
+ 
+ bool Rrg::setGlobalBound(
+-    planner_msgs::planner_dynamic_global_bound::Request bound) {
++    mgg_planner_msgs::planner_dynamic_global_bound::Request bound) {
+   if (bound.reset_to_default) {
+     // reset to an original bounding box.
+     global_bound_.reset();
+@@ -3483,7 +3576,7 @@ bool Rrg::setGlobalBound(
+   return true;
+ }
+ 
+-void Rrg::getGlobalBound(planner_msgs::PlanningBound& bound) {
++void Rrg::getGlobalBound(mgg_planner_msgs::PlanningBound& bound) {
+   global_bound_.get(bound.min_val, bound.max_val);
+ }
+ 
+@@ -4427,13 +4520,13 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
+         pci_reset_pub_.publish(stop_msg);
+       }
+       /* TODO: What happens if the disarm service fails */
+-      status = planner_msgs::planner_srv::Response::kForward;
++      status = mgg_planner_msgs::planner_srv::Response::kForward;
+       return empty_path;
+     }
+   }
+   // Decide if need to go home.
+   if (planning_params_.auto_homing_enable) {
+-    status = planner_msgs::planner_srv::Response::kHoming;
++    status = mgg_planner_msgs::planner_srv::Response::kHoming;
+     std::vector<geometry_msgs::Pose> homing_path;
+     double time_elapsed = 0.0;
+     if ((ros::Time::now()).toSec() != 0.0) {
+@@ -4499,7 +4592,7 @@ std::vector<geometry_msgs::Pose> Rrg::getBestPath(std::string tgt_frame,
+   std::vector<Eigen::Vector3d> best_path_3d;
+   local_graph_->getShortestPath(id, local_graph_rep_, true, best_path_3d);
+ 
+-  status = planner_msgs::planner_srv::Response::kForward;
++  status = mgg_planner_msgs::planner_srv::Response::kForward;
+ 
+   // Extract path.
+   double traverse_length = 0;
+@@ -5168,6 +5261,11 @@ void Rrg::setState(StateVec& state) {
+   }
+   current_state_ = state;
+   odometry_ready = true;
++  if (planning_params_.footprint_ground_radius > 0.0) {
++    if (!footprint_ground_.enabled())
++      footprint_ground_.configure(planning_params_.footprint_ground_radius);
++    footprint_ground_.add(state[0], state[1], state[2] - planning_params_.robot_height);
++  }
+   // Clear free space based on current voxel size.
+   if (planner_trigger_count_ < planning_params_.augment_free_voxels_time) {
+     map_manager_->augmentFreeBox(
+@@ -5965,7 +6063,8 @@ std::vector<geometry_msgs::Pose> Rrg::runGlobalPlanner(int vertex_id,
+ }
+ 
+ void Rrg::addGeofenceAreas(const geometry_msgs::PolygonStamped& polygon_msgs) {
+-  if ((planning_params_.geofence_checking_enable) && (planner_trigger_count_)) {
++  if ((planning_params_.geofence_checking_enable) &&
++      (planner_trigger_count_ || planning_params_.geofence_before_first_plan)) {
+     // Check if we need to convert to global coordinate to be compatible
+     // with the whole planner.
+     if (!polygon_msgs.header.frame_id.compare(
+diff --git a/planner_common/CMakeLists.txt b/planner_common/CMakeLists.txt
+index bc331b0..358ae8e 100644
+--- a/planner_common/CMakeLists.txt
++++ b/planner_common/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.0.2)
+-project(planner_common)
++project(mgg_planner_common)
+ 
+ add_definitions(-std=c++14 -Wall -Wno-sign-compare -Wno-unused-variable -Wno-unused-but-set-variable -Wno-format -Werror=return-type)
+ 
+diff --git a/planner_common/include/mgg_planner_common/footprint_ground.h b/planner_common/include/mgg_planner_common/footprint_ground.h
+new file mode 100644
+index 0000000..9917cab
+--- /dev/null
++++ b/planner_common/include/mgg_planner_common/footprint_ground.h
+@@ -0,0 +1,86 @@
++// the source stack: the ground under the robot for a ground robot's sample projection (PlanningParams/
++// footprint_ground_radius > 0). The LiDAR never sees the ground near the robot (Scout OS1 +-22.5 deg at 0.75 m:
++// nearer than 1.8 m), so every projection ray from there ends in unknown space and no edge can leave the root
++// vertex. The robot stands there: where all rays are unknown, a point within the radius of a place the robot has
++// been gets the ground height of that place (odometry height - robot_height). The same rule as the elevation map
++// the source stack gives GBPlanner 3 (skid_exploration/scripts/gbplanner_elevation_map.py, footprint_radius_m).
++#ifndef MGG_FOOTPRINT_GROUND_H_
++#define MGG_FOOTPRINT_GROUND_H_
++
++#include <cmath>
++#include <cstdint>
++#include <unordered_map>
++#include <vector>
++
++#include <eigen3/Eigen/Core>
++
++namespace mgg_ground {
++
++class FootprintGround {
++ public:
++  // radius: how far from a visited place its ground height applies (<= 0: never). spacing: places closer than
++  // this to the last one kept are not stored again.
++  explicit FootprintGround(double radius = 0.0, double spacing = 0.25) { configure(radius, spacing); }
++
++  void configure(double radius, double spacing = 0.25) {
++    radius_ = radius;
++    spacing_ = spacing;
++    cell_ = radius > 0.0 ? radius : 1.0;
++    cells_.clear();
++    has_last_ = false;
++  }
++
++  bool enabled() const { return radius_ > 0.0; }
++
++  // A place the robot stands on: (x, y) and the ground height there.
++  void add(double x, double y, double ground_z) {
++    if (!enabled()) return;
++    if (has_last_ && std::hypot(x - last_.x(), y - last_.y()) < spacing_ && std::abs(ground_z - last_.z()) < spacing_)
++      return;
++    last_ = Eigen::Vector3d(x, y, ground_z);
++    has_last_ = true;
++    cells_[key(index(x), index(y))].push_back(last_);
++  }
++
++  // Ground height of the nearest stored place within the radius of (x, y); false if there is none.
++  bool groundAt(double x, double y, double& ground_z) const {
++    if (!enabled()) return false;
++    const int64_t ix = index(x), iy = index(y);
++    double best = radius_;
++    bool found = false;
++    for (int64_t dx = -1; dx <= 1; ++dx) {
++      for (int64_t dy = -1; dy <= 1; ++dy) {
++        auto it = cells_.find(key(ix + dx, iy + dy));
++        if (it == cells_.end()) continue;
++        for (const auto& p : it->second) {
++          const double d = std::hypot(x - p.x(), y - p.y());
++          if (d <= best) {
++            best = d;
++            ground_z = p.z();
++            found = true;
++          }
++        }
++      }
++    }
++    return found;
++  }
++
++  std::size_t size() const {
++    std::size_t n = 0;
++    for (const auto& c : cells_) n += c.second.size();
++    return n;
++  }
++
++ private:
++  int64_t index(double v) const { return static_cast<int64_t>(std::floor(v / cell_)); }
++  static int64_t key(int64_t ix, int64_t iy) { return (ix << 32) ^ (iy & 0xffffffffLL); }
++
++  double radius_ = 0.0, spacing_ = 0.25, cell_ = 1.0;
++  bool has_last_ = false;
++  Eigen::Vector3d last_ = Eigen::Vector3d::Zero();
++  std::unordered_map<int64_t, std::vector<Eigen::Vector3d>> cells_;
++};
++
++}  // namespace mgg_ground
++
++#endif  // MGG_FOOTPRINT_GROUND_H_
+diff --git a/planner_common/include/planner_common/geofence_manager.h b/planner_common/include/mgg_planner_common/geofence_manager.h
+similarity index 98%
+rename from planner_common/include/planner_common/geofence_manager.h
+rename to planner_common/include/mgg_planner_common/geofence_manager.h
+index 7044c8f..5577610 100644
+--- a/planner_common/include/planner_common/geofence_manager.h
++++ b/planner_common/include/mgg_planner_common/geofence_manager.h
+@@ -12,7 +12,7 @@
+ #include <eigen3/Eigen/Dense>
+ #include <geometry_msgs/Polygon.h>
+ 
+-#include "planner_common/params.h"
++#include "mgg_planner_common/params.h"
+ 
+ namespace bg = boost::geometry;
+ 
+diff --git a/planner_common/include/planner_common/graph.h b/planner_common/include/mgg_planner_common/graph.h
+similarity index 100%
+rename from planner_common/include/planner_common/graph.h
+rename to planner_common/include/mgg_planner_common/graph.h
+diff --git a/planner_common/include/planner_common/graph_base.h b/planner_common/include/mgg_planner_common/graph_base.h
+similarity index 97%
+rename from planner_common/include/planner_common/graph_base.h
+rename to planner_common/include/mgg_planner_common/graph_base.h
+index d22c542..3edc0e3 100644
+--- a/planner_common/include/planner_common/graph_base.h
++++ b/planner_common/include/mgg_planner_common/graph_base.h
+@@ -4,8 +4,8 @@
+ #include <ros/message_traits.h>
+ #include <ros/serialization.h>
+ 
+-#include "planner_common/params.h"
+-#include "planner_semantic_msgs/SemanticClass.h"
++#include "mgg_planner_common/params.h"
++#include "mgg_planner_semantic_msgs/SemanticClass.h"
+ 
+ // namespace explorer {
+ 
+@@ -170,7 +170,7 @@ struct Vertex {
+     cluster_id = 0;
+     pose_id = 0;
+     dm = 0;
+-    semantic_class.value = planner_semantic_msgs::SemanticClass::kNone;
++    semantic_class.value = mgg_planner_semantic_msgs::SemanticClass::kNone;
+   }
+ 
+   // Unique id for each vertex (root: 0, others: positive number).
+@@ -199,7 +199,7 @@ struct Vertex {
+   // Distance to closest obstacle in the map
+   double dm;
+   // Semantic
+-  planner_semantic_msgs::SemanticClass semantic_class;
++  mgg_planner_semantic_msgs::SemanticClass semantic_class;
+ };
+ 
+ struct SerializeVertex {
+diff --git a/planner_common/include/planner_common/graph_manager.h b/planner_common/include/mgg_planner_common/graph_manager.h
+similarity index 85%
+rename from planner_common/include/planner_common/graph_manager.h
+rename to planner_common/include/mgg_planner_common/graph_manager.h
+index 340166b..2cdb2b3 100644
+--- a/planner_common/include/planner_common/graph_manager.h
++++ b/planner_common/include/mgg_planner_common/graph_manager.h
+@@ -6,15 +6,15 @@
+ #include <unordered_map>
+ 
+ #include <eigen3/Eigen/Dense>
+-#include <kdtree/kdtree.h>
+-#include <planner_msgs/Edge.h>
+-#include <planner_msgs/Graph.h>
+-#include <planner_msgs/Vertex.h>
++#include <mgg_kdtree/kdtree.h>
++#include <mgg_planner_msgs/Edge.h>
++#include <mgg_planner_msgs/Graph.h>
++#include <mgg_planner_msgs/Vertex.h>
+ #include <tf/transform_datatypes.h>
+ 
+-#include "planner_common/graph.h"
+-#include "planner_common/graph_base.h"
+-#include "planner_common/params.h"
++#include "mgg_planner_common/graph.h"
++#include "mgg_planner_common/graph_base.h"
++#include "mgg_planner_common/params.h"
+ 
+ class GraphManager {
+  public:
+@@ -37,6 +37,8 @@ class GraphManager {
+   void addEdge(Vertex* v, Vertex* u, double weight);
+   void addNeighbourEdge(Vertex* v, Vertex* u, double weight);
+   void removeEdge(Vertex* v, Vertex* u);
++  // the source stack: the kd-tree is insert-only; after vertices were moved it is built again from all vertices.
++  void rebuildKdTree();
+ 
+   int getNumVertices() { return graph_->getNumVertices(); }
+   int getNumEdges() { return graph_->getNumEdges(); }
+@@ -80,13 +82,13 @@ class GraphManager {
+ 
+   void updateVertexTypeInRange(StateVec& state, double range);
+ 
+-  void convertGraphToMsg(planner_msgs::Graph& graph_msg);
+-  void convertThisRobotGraphNodesToMsg(planner_msgs::Graph& graph_msg);
+-  void convertMsgToGraph(const planner_msgs::Graph& graph_msg);
++  void convertGraphToMsg(mgg_planner_msgs::Graph& graph_msg);
++  void convertThisRobotGraphNodesToMsg(mgg_planner_msgs::Graph& graph_msg);
++  void convertMsgToGraph(const mgg_planner_msgs::Graph& graph_msg);
+ 
+   // Neighour graph merge functions
+ 
+-  void UpdateNeighbourGraph(const planner_msgs::Graph& msg);
++  void UpdateNeighbourGraph(const mgg_planner_msgs::Graph& msg);
+ 
+   void saveGraph(const std::string& path);
+   void loadGraph(const std::string& path);
+diff --git a/planner_common/include/mgg_planner_common/ground_hole_fill.h b/planner_common/include/mgg_planner_common/ground_hole_fill.h
+new file mode 100644
+index 0000000..711dcdd
+--- /dev/null
++++ b/planner_common/include/mgg_planner_common/ground_hole_fill.h
+@@ -0,0 +1,97 @@
++// the source stack: the second step of the ground the source stack gives GBPlanner 3, for MGG's sample projection
++// (PlanningParams/footprint_ground_radius > 0). GBPlanner 3's elevation map
++// (skid_exploration/scripts/gbplanner_elevation_map.py) takes, per 0.4 m cell, the measured ground, else the
++// footprint ground (footprint_ground.h here), and then runs fill_holes(elevation, iterations=3): in each pass every
++// empty cell with at least two non-empty 8-neighbours gets their mean, all cells of a pass from the values of the
++// pass before. That closes the ring between the footprint (Scout 1.5 m) and the first measured ground (OS1 at
++// 0.75 m, -22.5 deg: 1.8 m). Without it MGG's Scout stood still.
++//
++// The same passes on the same grid, evaluated for one cell at a time: value(c, k) is the cell's value after k
++// passes, value(c, 0) the measured or footprint ground. Cells are floor(x / 0.4) in the map frame.
++#ifndef MGG_GROUND_HOLE_FILL_H_
++#define MGG_GROUND_HOLE_FILL_H_
++
++#include <cmath>
++#include <cstdint>
++#include <functional>
++#include <map>
++#include <tuple>
++#include <utility>
++
++namespace mgg_ground {
++
++// gbplanner_elevation_map.py: resolution_m 0.4 (skid_bridge.yaml of every platform; the script default),
++// fill_holes iterations=3.
++constexpr double kGb3CellSize = 0.4;
++constexpr int kGb3FillPasses = 3;
++
++class GroundHoleFill {
++ public:
++  // base(x, y, z): ground height of the cell centred at (x, y) before the passes (measured, else footprint);
++  // false if it has none.
++  using Base = std::function<bool(double x, double y, double& z)>;
++
++  explicit GroundHoleFill(Base base, double cell = kGb3CellSize, int passes = kGb3FillPasses)
++      : base_(std::move(base)), cell_(cell), passes_(passes) {}
++
++  // Ground height at (x, y) after the passes; false if the cell stays empty.
++  bool groundAt(double x, double y, double& z) {
++    memo_.clear();
++    return value(index(x), index(y), passes_, z);
++  }
++
++  double cell() const { return cell_; }
++  int passes() const { return passes_; }
++
++ private:
++  struct Value {
++    bool ok;
++    double z;
++  };
++
++  int64_t index(double v) const { return static_cast<int64_t>(std::floor(v / cell_)); }
++
++  bool value(int64_t i, int64_t j, int k, double& z) {
++    const auto key = std::make_tuple(i, j, k);
++    auto it = memo_.find(key);
++    if (it != memo_.end()) {
++      z = it->second.z;
++      return it->second.ok;
++    }
++    Value v{false, 0.0};
++    if (k == 0) {
++      v.ok = base_((i + 0.5) * cell_, (j + 0.5) * cell_, v.z);
++    } else if (value(i, j, k - 1, v.z)) {
++      v.ok = true;  // a cell keeps its value
++    } else {
++      double total = 0.0;
++      int count = 0;
++      for (int64_t di = -1; di <= 1; ++di) {
++        for (int64_t dj = -1; dj <= 1; ++dj) {
++          if (di == 0 && dj == 0) continue;
++          double zn;
++          if (value(i + di, j + dj, k - 1, zn)) {
++            total += zn;
++            ++count;
++          }
++        }
++      }
++      if (count >= 2) {
++        v.ok = true;
++        v.z = total / count;
++      }
++    }
++    memo_[key] = v;
++    z = v.z;
++    return v.ok;
++  }
++
++  Base base_;
++  double cell_;
++  int passes_;
++  std::map<std::tuple<int64_t, int64_t, int>, Value> memo_;
++};
++
++}  // namespace mgg_ground
++
++#endif  // MGG_GROUND_HOLE_FILL_H_
+diff --git a/planner_common/include/planner_common/map_manager.h b/planner_common/include/mgg_planner_common/map_manager.h
+similarity index 98%
+rename from planner_common/include/planner_common/map_manager.h
+rename to planner_common/include/mgg_planner_common/map_manager.h
+index b894f0a..abfde62 100644
+--- a/planner_common/include/planner_common/map_manager.h
++++ b/planner_common/include/mgg_planner_common/map_manager.h
+@@ -3,7 +3,7 @@
+ 
+ #include <eigen3/Eigen/Dense>
+ 
+-#include "planner_common/params.h"
++#include "mgg_planner_common/params.h"
+ 
+ // namespace explorer {
+ 
+diff --git a/planner_common/include/planner_common/map_manager_voxblox_impl.h b/planner_common/include/mgg_planner_common/map_manager_voxblox_impl.h
+similarity index 99%
+rename from planner_common/include/planner_common/map_manager_voxblox_impl.h
+rename to planner_common/include/mgg_planner_common/map_manager_voxblox_impl.h
+index 7eb37c6..4c5bd5f 100644
+--- a/planner_common/include/planner_common/map_manager_voxblox_impl.h
++++ b/planner_common/include/mgg_planner_common/map_manager_voxblox_impl.h
+@@ -18,8 +18,8 @@
+ #include <voxblox_ros/ros_params.h>
+ #include <voxblox_ros/transformer.h>
+ 
+-#include "planner_common/map_manager.h"
+-#include "planner_common/params.h"
++#include "mgg_planner_common/map_manager.h"
++#include "mgg_planner_common/params.h"
+ 
+ #define use_tsdf
+ 
+diff --git a/planner_common/include/planner_common/neighbour_graph_manager.h b/planner_common/include/mgg_planner_common/neighbour_graph_manager.h
+similarity index 100%
+rename from planner_common/include/planner_common/neighbour_graph_manager.h
+rename to planner_common/include/mgg_planner_common/neighbour_graph_manager.h
+diff --git a/planner_common/include/planner_common/params.h b/planner_common/include/mgg_planner_common/params.h
+similarity index 92%
+rename from planner_common/include/planner_common/params.h
+rename to planner_common/include/mgg_planner_common/params.h
+index 39c0918..480fe60 100644
+--- a/planner_common/include/planner_common/params.h
++++ b/planner_common/include/mgg_planner_common/params.h
+@@ -262,6 +262,19 @@ struct PlanningParams {
+   // robot id of the robot running the planner. 
+   uint32_t robot_id;
+   uint32_t sim;
++  // the source stack: seed of the samplers and of rand() (-1: std::random_device, upstream).
++  long long seed;
++  // the source stack: where a teammate's graph is placed. offsets (upstream): the init_offsets_ table (sim: zeros).
++  // transforms: the teammate's SE(3) transform on the topic teammate_transforms (tf2_msgs/TFMessage, child
++  // frame robot<id>/map); a graph from a teammate without one is dropped.
++  std::string teammate_frames;
++  // transforms: a teammate's vertices are placed again when its transform moves by more than these.
++  double teammate_replace_m;
++  double teammate_replace_deg;
++  // the source stack: ground robot; where every projection ray of a point ends in unknown space, a point within this radius
++  // of a place the robot has stood on gets that place's ground height (odometry height - robot_height); the LiDAR
++  // never sees the ground under the robot (mgg_planner_common/footprint_ground.h). 0 = upstream (off).
++  double footprint_ground_radius;
+   // Common
+   std::string global_frame_id;
+   bool freespace_cloud_enable;
+@@ -287,6 +300,9 @@ struct PlanningParams {
+   bool build_grid_local_graph;
+   bool use_current_state;
+   bool geofence_checking_enable;
++  // skid_mgg: geofence areas are also taken before the first planning call (upstream false: they are dropped until
++  // then), so that a boundary given once at the start holds.
++  bool geofence_before_first_plan;
+   // Ground robot specific
+   double max_ground_height;
+   double robot_height;
+diff --git a/planner_common/include/mgg_planner_common/projection_ray.h b/planner_common/include/mgg_planner_common/projection_ray.h
+new file mode 100644
+index 0000000..1961d40
+--- /dev/null
++++ b/planner_common/include/mgg_planner_common/projection_ray.h
+@@ -0,0 +1,19 @@
++// the source stack fix to MGGPlanner's Rrg::projectSample: the ground distance a projection ray returns. The callers move the
++// sample to sample.z - (distance - max_ground_height), so the distance must be measured from the SAMPLE's height.
++// The four side rays start delta_z (0.5 m) above the sample; upstream returned |start.z - hit.z| from that raised
++// start, which put every side-ray projection delta_z below the ground.
++#ifndef MGG_PROJECTION_RAY_H_
++#define MGG_PROJECTION_RAY_H_
++
++#include <cmath>
++
++namespace mgg_ground {
++
++// ray_start_z = sample_z + delta_z; hit_z: the occupied voxel the ray met. Distance from the sample down to it.
++inline double groundDistanceFromSample(double ray_start_z, double hit_z, double delta_z) {
++  return std::abs(ray_start_z - hit_z) - delta_z;
++}
++
++}  // namespace mgg_ground
++
++#endif  // MGG_PROJECTION_RAY_H_
+diff --git a/planner_common/include/planner_common/random_sampler.h b/planner_common/include/mgg_planner_common/random_sampler.h
+similarity index 87%
+rename from planner_common/include/planner_common/random_sampler.h
+rename to planner_common/include/mgg_planner_common/random_sampler.h
+index 5e0d029..2b5bbb9 100644
+--- a/planner_common/include/planner_common/random_sampler.h
++++ b/planner_common/include/mgg_planner_common/random_sampler.h
+@@ -4,7 +4,13 @@
+ #include <memory>
+ #include <random>
+ 
+-#include "planner_common/params.h"
++#include "mgg_planner_common/params.h"
++
++// Seeds of every sampler of the process (the source stack: PlanningParams/seed). seed < 0: each sampler is seeded from
++// std::random_device whenever it is reset (upstream). seed >= 0: the seeds come from one generator seeded with
++// (seed, stream), so a run with the same seed and stream (the robot id) draws the same seeds in the same order.
++void setPlannerRandomSeed(long long seed, int stream);
++unsigned int nextPlannerRandomSeed();
+ 
+ class RandomSamplerBase {
+  public:
+diff --git a/planner_common/include/mgg_planner_common/ray_start_grid.h b/planner_common/include/mgg_planner_common/ray_start_grid.h
+new file mode 100644
+index 0000000..9a8d957
+--- /dev/null
++++ b/planner_common/include/mgg_planner_common/ray_start_grid.h
+@@ -0,0 +1,16 @@
++// the source stack (MGGPlanner.patch): the size of getScanStatus's ray start grid (voxblox_alt_impl.cpp, RAY_CAST_METHOD 1).
++// The grid is indexed starting_points(x, y) with x in [0, width) and y in [0, height) of the sensor's ray grid, and
++// the loop also writes (x + 1, y), (x, y - 1) and (x + 1, y - 1) with x + 1 up to width. Upstream allocated it as
++// (height, width): for a ray grid that is not wide and flat (Livox Avia 70.4 x 77.2 deg at 5 deg: 15 x 16 rays) the
++// writes left the matrix (heap corruption, "double free or corruption"); for the OS1 (73 x 9) they stayed inside
++// the storage but read and wrote other cells than the ray's neighbours.
++#pragma once
++#include <Eigen/Dense>
++
++namespace mgg_raycast {
++
++inline Eigen::MatrixXd rayStartGrid(int width, int height) {
++  return Eigen::MatrixXd::Zero(width + 1, height);
++}
++
++}  // namespace mgg_raycast
+diff --git a/planner_common/include/mgg_planner_common/teammate_frames.h b/planner_common/include/mgg_planner_common/teammate_frames.h
+new file mode 100644
+index 0000000..7f97299
+--- /dev/null
++++ b/planner_common/include/mgg_planner_common/teammate_frames.h
+@@ -0,0 +1,49 @@
++// the source stack: placing a teammate's graph vertices in this robot's frame with a full SE(3) transform
++// (PlanningParams/teammate_frames = transforms), instead of upstream's fixed x/y offsets per robot id.
++#ifndef MGG_TEAMMATE_FRAMES_H_
++#define MGG_TEAMMATE_FRAMES_H_
++
++#include <cmath>
++#include <cstdlib>
++#include <string>
++
++#include <eigen3/Eigen/Geometry>
++
++namespace mgg_frames {
++
++// Robot id of a teammate frame name: "robot<id>/map", "robot<id>" or "<id>"; -1 if it has none.
++inline int robotIdFromFrame(const std::string& frame) {
++  std::string s = frame;
++  if (!s.empty() && s[0] == '/') s = s.substr(1);
++  const std::string::size_type slash = s.find('/');
++  if (slash != std::string::npos) s = s.substr(0, slash);
++  if (s.compare(0, 5, "robot") == 0) s = s.substr(5);
++  if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos) return -1;
++  return std::atoi(s.c_str());
++}
++
++// State (x, y, z, yaw) of the teammate's frame in this robot's frame: position p' = R p + t; the heading
++// (cos yaw, sin yaw, 0) is rotated by R and its direction in the horizontal plane is the new yaw.
++inline Eigen::Vector4d transformState(const Eigen::Isometry3d& T, const Eigen::Vector4d& s) {
++  const Eigen::Vector3d p = T * Eigen::Vector3d(s[0], s[1], s[2]);
++  const Eigen::Vector3d d = T.linear() * Eigen::Vector3d(std::cos(s[3]), std::sin(s[3]), 0.0);
++  double yaw;
++  if (std::hypot(d.x(), d.y()) > 1e-6) {
++    yaw = std::atan2(d.y(), d.x());
++  } else {  // heading vertical after the rotation: keep yaw plus the rotation's yaw
++    yaw = s[3] + std::atan2(T.linear()(1, 0), T.linear()(0, 0));
++    yaw = std::atan2(std::sin(yaw), std::cos(yaw));
++  }
++  return Eigen::Vector4d(p.x(), p.y(), p.z(), yaw);
++}
++
++// True when b differs from a by more than trans_m in translation or rot_deg in rotation angle.
++inline bool changed(const Eigen::Isometry3d& a, const Eigen::Isometry3d& b, double trans_m, double rot_deg) {
++  if ((a.translation() - b.translation()).norm() > trans_m) return true;
++  const Eigen::AngleAxisd delta(a.linear().transpose() * b.linear());
++  return std::abs(delta.angle()) * 180.0 / M_PI > rot_deg;
++}
++
++}  // namespace mgg_frames
++
++#endif
+diff --git a/planner_common/include/planner_common/trajectory.h b/planner_common/include/mgg_planner_common/trajectory.h
+similarity index 98%
+rename from planner_common/include/planner_common/trajectory.h
+rename to planner_common/include/mgg_planner_common/trajectory.h
+index d3ba8b1..24230cf 100644
+--- a/planner_common/include/planner_common/trajectory.h
++++ b/planner_common/include/mgg_planner_common/trajectory.h
+@@ -3,7 +3,7 @@
+ 
+ #include <nav_msgs/Path.h>
+ 
+-#include "planner_common/params.h"
++#include "mgg_planner_common/params.h"
+ 
+ // Class to collect all functions to manipulate trajectory.
+ class Trajectory {
+diff --git a/planner_common/package.xml b/planner_common/package.xml
+index 88ce95c..79462ec 100644
+--- a/planner_common/package.xml
++++ b/planner_common/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>planner_common</name>
++  <name>mgg_planner_common</name>
+   <version>1.0.0</version>
+   <description>Common packages for planning purposes</description>
+ 
+@@ -18,10 +18,10 @@
+   <depend>geometry_msgs</depend>
+   <depend>visualization_msgs</depend>
+   <depend>nav_msgs</depend>
+-  <depend>kdtree</depend>
++  <depend>mgg_kdtree</depend>
+   <depend>voxblox_ros</depend>
+-  <depend>planner_msgs</depend>
+-  <depend>planner_semantic_msgs</depend>
++  <depend>mgg_planner_msgs</depend>
++  <depend>mgg_planner_semantic_msgs</depend>
+   <depend>roscpp_serialization</depend>
+   <depend>pcl_conversions</depend>
+   <depend>pcl_ros</depend>
+diff --git a/planner_common/src/geofence_manager.cpp b/planner_common/src/geofence_manager.cpp
+index 7cf0cd3..883b1c0 100644
+--- a/planner_common/src/geofence_manager.cpp
++++ b/planner_common/src/geofence_manager.cpp
+@@ -1,4 +1,4 @@
+-#include "planner_common/geofence_manager.h"
++#include "mgg_planner_common/geofence_manager.h"
+ 
+ #include <time.h>
+ 
+diff --git a/planner_common/src/graph.cpp b/planner_common/src/graph.cpp
+index 55c3264..6cddb0d 100644
+--- a/planner_common/src/graph.cpp
++++ b/planner_common/src/graph.cpp
+@@ -1,5 +1,5 @@
+-#include "planner_common/graph.h"
+-// #include "planner_common/graph_base.h"
++#include "mgg_planner_common/graph.h"
++// #include "mgg_planner_common/graph_base.h"
+ 
+ // namespace explorer {
+ 
+diff --git a/planner_common/src/graph_manager.cpp b/planner_common/src/graph_manager.cpp
+index 8cb8c67..c065632 100644
+--- a/planner_common/src/graph_manager.cpp
++++ b/planner_common/src/graph_manager.cpp
+@@ -1,4 +1,4 @@
+-#include "planner_common/graph_manager.h"
++#include "mgg_planner_common/graph_manager.h"
+ 
+ #include <ros/message_traits.h>
+ #include <ros/serialization.h>
+@@ -78,6 +78,15 @@ void GraphManager::addNeighbourEdge(Vertex* v, Vertex* u, double weight) {
+   }
+ }
+ 
++void GraphManager::rebuildKdTree() {
++  if (kd_tree_) kd_free(kd_tree_);
++  kd_tree_ = kd_create(3);
++  for (auto& item : vertices_map_) {
++    Vertex* v = item.second;
++    if (v) kd_insert3(kd_tree_, v->state.x(), v->state.y(), v->state.z(), v);
++  }
++}
++
+ void GraphManager::removeEdge(Vertex* v, Vertex* u) {
+   graph_->removeEdge(v->id, u->id);
+ }
+@@ -290,10 +299,10 @@ void GraphManager::updateVertexTypeInRange(StateVec& state, double range) {
+   }
+ }
+ 
+-void GraphManager::convertGraphToMsg(planner_msgs::Graph& graph_msg) {
++void GraphManager::convertGraphToMsg(mgg_planner_msgs::Graph& graph_msg) {
+   // Get all the vertices
+   for (auto& v : vertices_map_) {
+-    planner_msgs::Vertex vertex;
++    mgg_planner_msgs::Vertex vertex;
+     vertex.id = v.second->id;
+ 
+     // convertStateToPoseMsg
+@@ -319,18 +328,18 @@ void GraphManager::convertGraphToMsg(planner_msgs::Graph& graph_msg) {
+       ei;
+   graph_->getEdgeIterator(ei);
+   for (Graph::GraphType::edge_iterator it = ei.first; it != ei.second; ++it) {
+-    planner_msgs::Edge edge;
++    mgg_planner_msgs::Edge edge;
+     std::tie(edge.source_id, edge.target_id, edge.weight) =
+         graph_->getEdgeProperty(it);
+     graph_msg.edges.emplace_back(edge);
+   }
+ }
+ 
+-void GraphManager::convertThisRobotGraphNodesToMsg(planner_msgs::Graph& graph_msg){
++void GraphManager::convertThisRobotGraphNodesToMsg(mgg_planner_msgs::Graph& graph_msg){
+     // Get all the vertices
+   if(vertices_map_.size() > 2){
+     for (auto& v : vertex_by_robot_id_[robot_id_]) {
+-      planner_msgs::Vertex vertex;
++      mgg_planner_msgs::Vertex vertex;
+       vertex.id = v.first;
+ 
+       // convertStateToPoseMsg
+@@ -356,7 +365,7 @@ void GraphManager::convertThisRobotGraphNodesToMsg(planner_msgs::Graph& graph_ms
+         ei;
+     graph_->getEdgeIterator(ei);
+     for (Graph::GraphType::edge_iterator it = ei.first; it != ei.second; ++it) {
+-      planner_msgs::Edge edge;
++      mgg_planner_msgs::Edge edge;
+       std::tie(edge.source_id, edge.target_id, edge.weight) =
+           graph_->getEdgeProperty(it);
+       if(vertices_map_[edge.source_id]->robot_id == robot_id_ && 
+@@ -369,7 +378,7 @@ void GraphManager::convertThisRobotGraphNodesToMsg(planner_msgs::Graph& graph_ms
+   }
+ }
+ 
+-void GraphManager::convertMsgToGraph(const planner_msgs::Graph& graph_msg) {
++void GraphManager::convertMsgToGraph(const mgg_planner_msgs::Graph& graph_msg) {
+   // Add all the vertices first
+   for (auto& v : graph_msg.vertices) {
+     generateVertexID();  // must call this one to increase the count inside
+@@ -397,7 +406,7 @@ void GraphManager::convertMsgToGraph(const planner_msgs::Graph& graph_msg) {
+ 
+ void GraphManager::saveGraph(const std::string& path) {
+   // Convert data to the msg type first
+-  planner_msgs::Graph graph_msg;
++  mgg_planner_msgs::Graph graph_msg;
+   convertGraphToMsg(graph_msg);
+ 
+   // Serialize the data, then write to a file
+@@ -447,7 +456,7 @@ void GraphManager::loadGraph(const std::string& path) {
+   read_file.close();
+ 
+   // Deserialize data into msg
+-  planner_msgs::Graph graph_msg;
++  mgg_planner_msgs::Graph graph_msg;
+   ros::serialization::IStream stream_in(buffer.get(), size);
+   ros::serialization::deserialize(stream_in, graph_msg);
+ 
+diff --git a/planner_common/src/params.cpp b/planner_common/src/params.cpp
+index 97863b9..f32dfe5 100644
+--- a/planner_common/src/params.cpp
++++ b/planner_common/src/params.cpp
+@@ -1,4 +1,4 @@
+-#include "planner_common/params.h"
++#include "mgg_planner_common/params.h"
+ 
+ bool SensorParamsBase::loadParams(std::string ns) {
+   ROSPARAM_INFO("Loading: " + ns);
+@@ -776,6 +776,22 @@ bool PlanningParams::loadParams(std::string ns) {
+   ros::param::get(param_name, param_sim);
+   sim = param_sim;
+ 
++  seed = -1;
++  int param_seed;
++  if (ros::param::get(ns + "/seed", param_seed)) seed = param_seed;
++  teammate_frames = "offsets";
++  ros::param::get(ns + "/teammate_frames", teammate_frames);
++  if (teammate_frames != "offsets" && teammate_frames != "transforms") {
++    ROS_ERROR("PlanningParams/teammate_frames must be offsets or transforms, not %s", teammate_frames.c_str());
++    return false;
++  }
++  teammate_replace_m = 0.05;
++  ros::param::get(ns + "/teammate_replace_m", teammate_replace_m);
++  teammate_replace_deg = 0.5;
++  ros::param::get(ns + "/teammate_replace_deg", teammate_replace_deg);
++  footprint_ground_radius = 0.0;
++  ros::param::get(ns + "/footprint_ground_radius", footprint_ground_radius);
++
+   std::string parse_str;
+   param_name = ns + "/type";
+   ros::param::get(param_name, parse_str);
+@@ -1014,6 +1030,8 @@ bool PlanningParams::loadParams(std::string ns) {
+     geofence_checking_enable = false;
+     ROSPARAM_WARN(param_name, "False");
+   }
++  geofence_before_first_plan = false;
++  ros::param::get(ns + "/geofence_before_first_plan", geofence_before_first_plan);
+ 
+   param_name = ns + "/time_budget_limit";
+   if (!ros::param::get(param_name, time_budget_limit)) {
+diff --git a/planner_common/src/random_sampler.cpp b/planner_common/src/random_sampler.cpp
+index e6ee159..5b9611b 100644
+--- a/planner_common/src/random_sampler.cpp
++++ b/planner_common/src/random_sampler.cpp
+@@ -1,4 +1,27 @@
+-#include "planner_common/random_sampler.h"
++#include "mgg_planner_common/random_sampler.h"
++
++namespace {
++bool planner_seeded = false;
++std::mt19937 planner_seed_source;
++}  // namespace
++
++void setPlannerRandomSeed(long long seed, int stream) {
++  planner_seeded = seed >= 0;
++  if (planner_seeded) {
++    std::seed_seq sequence{static_cast<unsigned int>(seed & 0xffffffffLL),
++                           static_cast<unsigned int>(seed >> 32),
++                           static_cast<unsigned int>(stream)};
++    planner_seed_source.seed(sequence);
++  }
++}
++
++unsigned int nextPlannerRandomSeed() {
++  if (!planner_seeded) {
++    std::random_device rd;
++    return rd();
++  }
++  return planner_seed_source();
++}
+ 
+ RandomSamplerBase::RandomSamplerBase() {
+   mean_val_ = 0.0;
+@@ -132,8 +155,7 @@ void RandomSamplerBase::setDistributionParams(double mean_val, double std_val) {
+ }
+ 
+ void RandomSamplerBase::reset() {
+-  std::random_device rd;
+-  generator_.seed(rd());
++  generator_.seed(nextPlannerRandomSeed());
+   if (pdf_type_ == RandomDistributionType::kUniform) {
+     uniform_pdf_.reset(
+         new std::uniform_real_distribution<>(min_val_, max_val_));
+@@ -240,8 +262,7 @@ bool RandomSampler::setParams(BoundedSpaceParams& global_params,
+ }
+ 
+ void RandomSampler::RandomSampler::reset() {
+-  std::random_device rd;
+-  generator_.seed(rd());
++  generator_.seed(nextPlannerRandomSeed());
+   chi_squared_.reset(new std::chi_squared_distribution<>(1));
+   for (int i = 0; i < 4; ++i) {
+     random_sampler_base_[i].reset();
+diff --git a/planner_common/src/trajectory.cpp b/planner_common/src/trajectory.cpp
+index 3353a6e..1945248 100644
+--- a/planner_common/src/trajectory.cpp
++++ b/planner_common/src/trajectory.cpp
+@@ -1,4 +1,4 @@
+-#include "planner_common/trajectory.h"
++#include "mgg_planner_common/trajectory.h"
+ 
+ bool Trajectory::compareTwoTrajectories(const TrajectoryType& traj_1,
+                                         const TrajectoryType& traj_2,
+diff --git a/planner_common/src/voxblox/voxblox_alt_impl.cpp b/planner_common/src/voxblox/voxblox_alt_impl.cpp
+index 78d8a55..b2d7d21 100644
+--- a/planner_common/src/voxblox/voxblox_alt_impl.cpp
++++ b/planner_common/src/voxblox/voxblox_alt_impl.cpp
+@@ -1,4 +1,5 @@
+-#include "planner_common/map_manager_voxblox_impl.h"
++#include "mgg_planner_common/map_manager_voxblox_impl.h"
++#include "mgg_planner_common/ray_start_grid.h"
+ 
+ #if (COL_CHECK_METHOD == 0)
+ template <typename SDFServerType, typename SDFVoxelType>
+@@ -568,10 +569,9 @@ void MapManagerVoxblox<SDFServerType, SDFVoxelType>::getScanStatus(
+                num_occupied_voxels = 0;
+   int height = sensor_params.height;
+   int width = sensor_params.width;
+-  Eigen::MatrixXd starting_points(
+-      height, width);  // This will store the distance along the ray from where
+-                       // the raycasting should begin
+-  starting_points.setZero();
++  // This will store the distance along the ray from where the raycasting should begin.
++  // the source stack: indexed (x, y) below, so (width + 1) x height (mgg_planner_common/ray_start_grid.h); was (height, width).
++  Eigen::MatrixXd starting_points = mgg_raycast::rayStartGrid(width, height);
+ 
+   const float voxel_size = sdf_layer_->voxel_size();
+   const float voxel_size_inv = 1.0 / voxel_size;
+@@ -736,10 +736,9 @@ void MapManagerVoxblox<SDFServerType, SDFVoxelType>::getScanStatusIterative(
+                num_occupied_voxels = 0;
+   int height = sensor_params.height;
+   int width = sensor_params.width;
+-  Eigen::MatrixXd starting_points(
+-      height, width);  // This will store the distance along the ray from where
+-                       // the raycasting should begin
+-  starting_points.setZero();
++  // This will store the distance along the ray from where the raycasting should begin.
++  // the source stack: indexed (x, y) below, so (width + 1) x height (mgg_planner_common/ray_start_grid.h); was (height, width).
++  Eigen::MatrixXd starting_points = mgg_raycast::rayStartGrid(width, height);
+ 
+   const float voxel_size = sdf_layer_->voxel_size();
+   const float voxel_size_inv = 1.0 / voxel_size;
+diff --git a/planner_common/src/voxblox/voxblox_common_impl.cpp b/planner_common/src/voxblox/voxblox_common_impl.cpp
+index 0b0e096..5a90258 100644
+--- a/planner_common/src/voxblox/voxblox_common_impl.cpp
++++ b/planner_common/src/voxblox/voxblox_common_impl.cpp
+@@ -1,4 +1,4 @@
+-#include "planner_common/map_manager_voxblox_impl.h"
++#include "mgg_planner_common/map_manager_voxblox_impl.h"
+ 
+ // TSDF
+ template <typename SDFServerType, typename SDFVoxelType>
+diff --git a/planner_control_interface/CMakeLists.txt b/planner_control_interface/CMakeLists.txt
+index c7df53a..9351ac4 100644
+--- a/planner_control_interface/CMakeLists.txt
++++ b/planner_control_interface/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.0.2)
+-project(planner_control_interface)
++project(mgg_planner_control_interface)
+ 
+ add_definitions(-std=c++14 -Wall -Wno-sign-compare -Wno-catch-value -Werror=return-type)
+ 
+diff --git a/planner_control_interface/include/planner_control_interface/pci_manager.h b/planner_control_interface/include/mgg_planner_control_interface/pci_manager.h
+similarity index 100%
+rename from planner_control_interface/include/planner_control_interface/pci_manager.h
+rename to planner_control_interface/include/mgg_planner_control_interface/pci_manager.h
+diff --git a/planner_control_interface/include/planner_control_interface/planner_control_interface.h b/planner_control_interface/include/mgg_planner_control_interface/planner_control_interface.h
+similarity index 72%
+rename from planner_control_interface/include/planner_control_interface/planner_control_interface.h
+rename to planner_control_interface/include/mgg_planner_control_interface/planner_control_interface.h
+index afe829c..5e1936c 100644
+--- a/planner_control_interface/include/planner_control_interface/planner_control_interface.h
++++ b/planner_control_interface/include/mgg_planner_control_interface/planner_control_interface.h
+@@ -15,32 +15,32 @@
+ #include <tf/transform_listener.h>
+ #include <visualization_msgs/Marker.h>
+ 
+-#include "planner_control_interface/pci_manager.h"
+-#include "planner_msgs/BoundMode.h"
+-#include "planner_msgs/ExecutionPathMode.h"
+-#include "planner_msgs/PlannerStatus.h"
+-#include "planner_msgs/PlanningMode.h"
+-#include "planner_msgs/TriggerMode.h"
+-#include "planner_msgs/pci_geofence.h"
+-#include "planner_msgs/pci_global.h"
+-#include "planner_msgs/pci_homing_trigger.h"
+-#include "planner_msgs/pci_initialization.h"
+-#include "planner_msgs/pci_search.h"
+-#include "planner_msgs/pci_set_homing_pos.h"
+-#include "planner_msgs/pci_stop.h"
+-#include "planner_msgs/pci_to_waypoint.h"
+-#include "planner_msgs/pci_trigger.h"
+-#include "planner_msgs/planner_geofence.h"
+-#include "planner_msgs/planner_global.h"
+-#include "planner_msgs/planner_go_to_waypoint.h"
+-#include "planner_msgs/planner_homing.h"
+-#include "planner_msgs/planner_request_path.h"
+-#include "planner_msgs/planner_search.h"
+-#include "planner_msgs/planner_set_exp_mode.h"
+-#include "planner_msgs/planner_set_homing_pos.h"
+-#include "planner_msgs/planner_set_planning_mode.h"
+-#include "planner_msgs/planner_srv.h"
+-#include "planner_semantic_msgs/SemanticPoint.h"
++#include "mgg_planner_control_interface/pci_manager.h"
++#include "mgg_planner_msgs/BoundMode.h"
++#include "mgg_planner_msgs/ExecutionPathMode.h"
++#include "mgg_planner_msgs/PlannerStatus.h"
++#include "mgg_planner_msgs/PlanningMode.h"
++#include "mgg_planner_msgs/TriggerMode.h"
++#include "mgg_planner_msgs/pci_geofence.h"
++#include "mgg_planner_msgs/pci_global.h"
++#include "mgg_planner_msgs/pci_homing_trigger.h"
++#include "mgg_planner_msgs/pci_initialization.h"
++#include "mgg_planner_msgs/pci_search.h"
++#include "mgg_planner_msgs/pci_set_homing_pos.h"
++#include "mgg_planner_msgs/pci_stop.h"
++#include "mgg_planner_msgs/pci_to_waypoint.h"
++#include "mgg_planner_msgs/pci_trigger.h"
++#include "mgg_planner_msgs/planner_geofence.h"
++#include "mgg_planner_msgs/planner_global.h"
++#include "mgg_planner_msgs/planner_go_to_waypoint.h"
++#include "mgg_planner_msgs/planner_homing.h"
++#include "mgg_planner_msgs/planner_request_path.h"
++#include "mgg_planner_msgs/planner_search.h"
++#include "mgg_planner_msgs/planner_set_exp_mode.h"
++#include "mgg_planner_msgs/planner_set_homing_pos.h"
++#include "mgg_planner_msgs/planner_set_planning_mode.h"
++#include "mgg_planner_msgs/planner_srv.h"
++#include "mgg_planner_semantic_msgs/SemanticPoint.h"
+ 
+ namespace explorer {
+ 
+@@ -130,7 +130,7 @@ class PlannerControlInterface {
+   bool received_first_waypoint_to_go_ = false;
+ 
+   int reference_pub_id_;
+-  planner_msgs::pci_global::Request pci_global_request_params_;
++  mgg_planner_msgs::pci_global::Request pci_global_request_params_;
+   int frontier_id_;
+ 
+   std::string world_frame_name = "world";
+@@ -146,8 +146,8 @@ class PlannerControlInterface {
+ 
+   const std::string kStaircaseStr = "Stairs";
+   const std::string kDoorStr = "Door";
+-  planner_semantic_msgs::SemanticPoint semantic_location;
+-  planner_semantic_msgs::SemanticClass current_semantic_class_;
++  mgg_planner_semantic_msgs::SemanticPoint semantic_location;
++  mgg_planner_semantic_msgs::SemanticClass current_semantic_class_;
+   geometry_msgs::Point32 semantic_position;
+ 
+   ros::Publisher semantic_pub;
+@@ -172,17 +172,17 @@ class PlannerControlInterface {
+   void poseStampedCallback(const geometry_msgs::PoseStamped& pose);
+   void processPose(const geometry_msgs::Pose& pose);
+ 
+-  bool setHomingPosCallback(planner_msgs::pci_set_homing_pos::Request& req,
+-                            planner_msgs::pci_set_homing_pos::Response& res);
++  bool setHomingPosCallback(mgg_planner_msgs::pci_set_homing_pos::Request& req,
++                            mgg_planner_msgs::pci_set_homing_pos::Response& res);
+   bool stdSrvSetHomingPositionHereCallback(std_srvs::Trigger::Request& req,
+                                            std_srvs::Trigger::Response& res);
+ 
+-  bool homingCallback(planner_msgs::pci_homing_trigger::Request& req,
+-                      planner_msgs::pci_homing_trigger::Response& res);
++  bool homingCallback(mgg_planner_msgs::pci_homing_trigger::Request& req,
++                      mgg_planner_msgs::pci_homing_trigger::Response& res);
+   bool stdSrvHomingCallback(std_srvs::Trigger::Request& req,
+                             std_srvs::Trigger::Response& res);
+-  bool triggerCallback(planner_msgs::pci_trigger::Request& req,
+-                       planner_msgs::pci_trigger::Response& res);
++  bool triggerCallback(mgg_planner_msgs::pci_trigger::Request& req,
++                       mgg_planner_msgs::pci_trigger::Response& res);
+   bool stdSrvsAutomaticPlanningCallback(std_srvs::Trigger::Request& req,
+                                         std_srvs::Trigger::Response& res);
+ 
+@@ -192,24 +192,24 @@ class PlannerControlInterface {
+   bool stdSrvsSinglePlanningCallback(std_srvs::Trigger::Request& req,
+                                      std_srvs::Trigger::Response& res);
+ 
+-  bool initializationCallback(planner_msgs::pci_initialization::Request& req,
+-                              planner_msgs::pci_initialization::Response& res);
++  bool initializationCallback(mgg_planner_msgs::pci_initialization::Request& req,
++                              mgg_planner_msgs::pci_initialization::Response& res);
+ 
+-  bool searchCallback(planner_msgs::pci_search::Request& req,
+-                      planner_msgs::pci_search::Response& res);
++  bool searchCallback(mgg_planner_msgs::pci_search::Request& req,
++                      mgg_planner_msgs::pci_search::Response& res);
+ 
+-  bool globalPlannerCallback(planner_msgs::pci_global::Request& req,
+-                             planner_msgs::pci_global::Response& res);
++  bool globalPlannerCallback(mgg_planner_msgs::pci_global::Request& req,
++                             mgg_planner_msgs::pci_global::Response& res);
+ 
+-  bool stopPlannerCallback(planner_msgs::pci_stop::Request& req,
+-                           planner_msgs::pci_stop::Response& res);
++  bool stopPlannerCallback(mgg_planner_msgs::pci_stop::Request& req,
++                           mgg_planner_msgs::pci_stop::Response& res);
+   bool stdSrvStopPlannerCallback(std_srvs::Trigger::Request& req,
+                                  std_srvs::Trigger::Response& res);
+ 
+-  bool addGeofenceCallback(planner_msgs::pci_geofence::Request& req,
+-                           planner_msgs::pci_geofence::Response& res);
+-  bool goToWaypointCallback(planner_msgs::pci_to_waypoint::Request& req,
+-                            planner_msgs::pci_to_waypoint::Response& res);
++  bool addGeofenceCallback(mgg_planner_msgs::pci_geofence::Request& req,
++                           mgg_planner_msgs::pci_geofence::Response& res);
++  bool goToWaypointCallback(mgg_planner_msgs::pci_to_waypoint::Request& req,
++                            mgg_planner_msgs::pci_to_waypoint::Response& res);
+   bool passingGateCallback(std_srvs::Trigger::Request& req,
+                            std_srvs::Trigger::Response& res);
+ 
+@@ -243,7 +243,7 @@ class PlannerControlInterface {
+   void initIMarker();
+   void processFeedback(
+       const visualization_msgs::InteractiveMarkerFeedbackConstPtr& feedback);
+-  void publishPlannerStatus(const planner_msgs::planner_srv::Response& res,
++  void publishPlannerStatus(const mgg_planner_msgs::planner_srv::Response& res,
+                             bool success);
+   void publishGoToWaypointVisualization(
+       const geometry_msgs::PoseStamped& poseStamped);
+diff --git a/planner_control_interface/package.xml b/planner_control_interface/package.xml
+index 3ca6f8f..6c69d9e 100644
+--- a/planner_control_interface/package.xml
++++ b/planner_control_interface/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>planner_control_interface</name>
++  <name>mgg_planner_control_interface</name>
+   <version>0.0.0</version>
+   <description>Interface</description>
+   <maintainer email="tung.dang@nevada.unr.edu">Tung Dang</maintainer>
+@@ -10,8 +10,8 @@
+   <buildtool_depend>catkin_simple</buildtool_depend>
+   <depend>roscpp</depend>
+   <depend>tf</depend>
+-  <depend>planner_msgs</depend>
+-  <depend>planner_semantic_msgs</depend>
++  <depend>mgg_planner_msgs</depend>
++  <depend>mgg_planner_semantic_msgs</depend>
+   <depend>interactive_markers</depend>
+   <depend>std_srvs</depend>
+ 
+diff --git a/planner_control_interface/src/planner_control_interface.cpp b/planner_control_interface/src/planner_control_interface.cpp
+index a166342..fc14ba5 100644
+--- a/planner_control_interface/src/planner_control_interface.cpp
++++ b/planner_control_interface/src/planner_control_interface.cpp
+@@ -1,5 +1,5 @@
+ 
+-#include "planner_control_interface/planner_control_interface.h"
++#include "mgg_planner_control_interface/planner_control_interface.h"
+ 
+ #include <chrono>
+ #include <thread>
+@@ -43,7 +43,7 @@ PlannerControlInterface::PlannerControlInterface(
+   pci_initialization_server_ = nh_.advertiseService(
+       "pci_initialization_trigger",
+       &PlannerControlInterface::initializationCallback, this);
+-  while (!(planner_client_ = nh.serviceClient<planner_msgs::planner_srv>(
++  while (!(planner_client_ = nh.serviceClient<mgg_planner_msgs::planner_srv>(
+                "planner_server", true))) {  // true for persistent
+     ROS_WARN_COND(global_verbosity >= Verbosity::WARN,
+                   "PCI: service planner_server is not available: waiting...");
+@@ -52,7 +52,7 @@ PlannerControlInterface::PlannerControlInterface(
+   ROS_INFO_COND(global_verbosity >= Verbosity::INFO,
+                 "PCI: connected to service planner_server.");
+   while (
+-      !(planner_homing_client_ = nh.serviceClient<planner_msgs::planner_homing>(
++      !(planner_homing_client_ = nh.serviceClient<mgg_planner_msgs::planner_homing>(
+             "planner_homing_server", true))) {  // true for persistent
+     ROS_WARN_COND(
+         global_verbosity >= Verbosity::WARN,
+@@ -69,22 +69,22 @@ PlannerControlInterface::PlannerControlInterface(
+       "planner_control_interface/std_srvs/set_homing_position_here",
+       &PlannerControlInterface::stdSrvSetHomingPositionHereCallback, this);
+   planner_set_homing_pos_client_ =
+-      nh.serviceClient<planner_msgs::planner_set_homing_pos>(
++      nh.serviceClient<mgg_planner_msgs::planner_set_homing_pos>(
+           "mggplanner/set_homing_pos");
+ 
+   planner_set_trigger_mode_client_ =
+-      nh.serviceClient<planner_msgs::planner_set_planning_mode>(
++      nh.serviceClient<mgg_planner_msgs::planner_set_planning_mode>(
+           "mggplanner/set_planning_trigger_mode");
+ 
+   pci_search_server_ = nh_.advertiseService(
+       "pci_search", &PlannerControlInterface::searchCallback, this);
+   planner_search_client_ =
+-      nh.serviceClient<planner_msgs::planner_search>("mggplanner/search");
++      nh.serviceClient<mgg_planner_msgs::planner_search>("mggplanner/search");
+ 
+   pci_global_server_ = nh_.advertiseService(
+       "pci_global", &PlannerControlInterface::globalPlannerCallback, this);
+   planner_global_client_ =
+-      nh.serviceClient<planner_msgs::planner_global>("mggplanner/global");
++      nh.serviceClient<mgg_planner_msgs::planner_global>("mggplanner/global");
+   pci_stop_server_ = nh_.advertiseService(
+       "pci_stop", &PlannerControlInterface::stopPlannerCallback, this);
+   pci_std_stop_server_ = nh_.advertiseService(
+@@ -92,14 +92,14 @@ PlannerControlInterface::PlannerControlInterface(
+       &PlannerControlInterface::stdSrvStopPlannerCallback, this);
+ 
+   planner_geofence_client_ =
+-      nh.serviceClient<planner_msgs::planner_geofence>("mggplanner/geofence");
++      nh.serviceClient<mgg_planner_msgs::planner_geofence>("mggplanner/geofence");
+   pci_geofence_server_ = nh_.advertiseService(
+       "pci_geofence", &PlannerControlInterface::addGeofenceCallback, this);
+   pci_to_waypoint_server_ = nh_.advertiseService(
+       "pci_to_waypoint", &PlannerControlInterface::goToWaypointCallback, this);
+ 
+   planner_passing_gate_client_ =
+-      nh_.serviceClient<planner_msgs::planner_request_path>(
++      nh_.serviceClient<mgg_planner_msgs::planner_request_path>(
+           "mggplanner/passing_gate");
+   pci_passing_gate_server_ =
+       nh_.advertiseService("planner_control_interface/std_srvs/pass_gate",
+@@ -115,7 +115,7 @@ PlannerControlInterface::PlannerControlInterface(
+       this);
+ 
+   planner_set_exp_mode_client_ =
+-      nh_.serviceClient<planner_msgs::planner_set_exp_mode>(
++      nh_.serviceClient<mgg_planner_msgs::planner_set_exp_mode>(
+           "mggplanner/set_exp_mode");
+ 
+   imarker_server_.reset(
+@@ -123,7 +123,7 @@ PlannerControlInterface::PlannerControlInterface(
+ 
+   semantic_server.reset(
+       new interactive_markers::InteractiveMarkerServer("semantics", "", false));
+-  semantic_pub = nh_.advertise<planner_semantic_msgs::SemanticPoint>(
++  semantic_pub = nh_.advertise<mgg_planner_semantic_msgs::SemanticPoint>(
+       "semantic_location", 10);
+ 
+   nav_goal_sub_ =
+@@ -132,7 +132,7 @@ PlannerControlInterface::PlannerControlInterface(
+   pose_goal_sub_ =
+       nh_.subscribe("global_planner/waypoint_request", 1,
+                     &PlannerControlInterface::poseGoalCallback, this);
+-  nav_goal_client_ = nh_.serviceClient<planner_msgs::planner_go_to_waypoint>(
++  nav_goal_client_ = nh_.serviceClient<mgg_planner_msgs::planner_go_to_waypoint>(
+       "mggplanner/go_to_waypoint");
+   go_to_waypoint_visualization_pub_ = nh_.advertise<visualization_msgs::Marker>(
+       "mggplanner/go_to_waypoint_pose_visualization", 0);
+@@ -240,9 +240,9 @@ void PlannerControlInterface::resetPlanner() {
+ 
+ bool PlannerControlInterface::rotate180DegCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+   go_to_waypoint_request_ = true;
+@@ -258,11 +258,11 @@ bool PlannerControlInterface::rotate180DegCallback(
+ }
+ 
+ bool PlannerControlInterface::goToWaypointCallback(
+-    planner_msgs::pci_to_waypoint::Request& req,
+-    planner_msgs::pci_to_waypoint::Response& res) {
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++    mgg_planner_msgs::pci_to_waypoint::Request& req,
++    mgg_planner_msgs::pci_to_waypoint::Response& res) {
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+   
+   go_to_waypoint_request_ = true;
+@@ -278,8 +278,8 @@ bool PlannerControlInterface::goToWaypointCallback(
+ }
+ 
+ bool PlannerControlInterface::searchCallback(
+-    planner_msgs::pci_search::Request& req,
+-    planner_msgs::pci_search::Response& res) {
++    mgg_planner_msgs::pci_search::Request& req,
++    mgg_planner_msgs::pci_search::Response& res) {
+   search_request_ = true;
+   exe_path_en_ = !req.not_exe_path;
+   use_current_state_ = req.use_current_state;
+@@ -288,8 +288,8 @@ bool PlannerControlInterface::searchCallback(
+ }
+ 
+ bool PlannerControlInterface::globalPlannerCallback(
+-    planner_msgs::pci_global::Request& req,
+-    planner_msgs::pci_global::Response& res) {
++    mgg_planner_msgs::pci_global::Request& req,
++    mgg_planner_msgs::pci_global::Response& res) {
+   global_request_ = true;
+   exe_path_en_ = !req.not_exe_path;
+   bound_mode_ = req.bound_mode;
+@@ -300,8 +300,8 @@ bool PlannerControlInterface::globalPlannerCallback(
+ }
+ 
+ bool PlannerControlInterface::stopPlannerCallback(
+-    planner_msgs::pci_stop::Request& req,
+-    planner_msgs::pci_stop::Response& res) {
++    mgg_planner_msgs::pci_stop::Request& req,
++    mgg_planner_msgs::pci_stop::Response& res) {
+   ROS_INFO_COND(global_verbosity >= Verbosity::INFO,
+                 "[PlannerControlInterface::stopPlannerCallback]");
+   std_msgs::Bool stop_msg;
+@@ -310,9 +310,9 @@ bool PlannerControlInterface::stopPlannerCallback(
+   stop_planner_request_ = true;
+   resetPlanner();
+ 
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+   res.success = true;
+@@ -322,8 +322,8 @@ bool PlannerControlInterface::stopPlannerCallback(
+ 
+ bool PlannerControlInterface::stdSrvStopPlannerCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::pci_stop::Request stop_request;
+-  planner_msgs::pci_stop::Response stop_response;
++  mgg_planner_msgs::pci_stop::Request stop_request;
++  mgg_planner_msgs::pci_stop::Response stop_response;
+ 
+   res.success = stopPlannerCallback(stop_request, stop_response);
+   res.success &= stop_response.success;
+@@ -332,9 +332,9 @@ bool PlannerControlInterface::stdSrvStopPlannerCallback(
+ }
+ 
+ bool PlannerControlInterface::addGeofenceCallback(
+-    planner_msgs::pci_geofence::Request& req,
+-    planner_msgs::pci_geofence::Response& res) {
+-  planner_msgs::planner_geofence plan_srv;
++    mgg_planner_msgs::pci_geofence::Request& req,
++    mgg_planner_msgs::pci_geofence::Response& res) {
++  mgg_planner_msgs::planner_geofence plan_srv;
+   plan_srv.request.rectangles = req.rectangles;
+   if (planner_geofence_client_.call(plan_srv))
+     res.success = plan_srv.response.success;
+@@ -343,10 +343,10 @@ bool PlannerControlInterface::addGeofenceCallback(
+ }
+ 
+ bool PlannerControlInterface::setHomingPosCallback(
+-    planner_msgs::pci_set_homing_pos::Request& req,
+-    planner_msgs::pci_set_homing_pos::Response& res) {
++    mgg_planner_msgs::pci_set_homing_pos::Request& req,
++    mgg_planner_msgs::pci_set_homing_pos::Response& res) {
+   // Bypass this request to the planner.
+-  planner_msgs::planner_set_homing_pos plan_srv;
++  mgg_planner_msgs::planner_set_homing_pos plan_srv;
+   if (planner_set_homing_pos_client_.call(plan_srv)) {
+     res.success = plan_srv.response.success;
+   }
+@@ -355,8 +355,8 @@ bool PlannerControlInterface::setHomingPosCallback(
+ 
+ bool PlannerControlInterface::stdSrvSetHomingPositionHereCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::pci_set_homing_pos::Request set_homing_pos_request;
+-  planner_msgs::pci_set_homing_pos::Response set_homing_pos_response;
++  mgg_planner_msgs::pci_set_homing_pos::Request set_homing_pos_request;
++  mgg_planner_msgs::pci_set_homing_pos::Response set_homing_pos_response;
+ 
+   res.success =
+       setHomingPosCallback(set_homing_pos_request, set_homing_pos_response);
+@@ -366,16 +366,16 @@ bool PlannerControlInterface::stdSrvSetHomingPositionHereCallback(
+ }
+ 
+ bool PlannerControlInterface::initializationCallback(
+-    planner_msgs::pci_initialization::Request& req,
+-    planner_msgs::pci_initialization::Response& res) {
++    mgg_planner_msgs::pci_initialization::Request& req,
++    mgg_planner_msgs::pci_initialization::Response& res) {
+   init_request_ = true;
+   res.success = true;
+   return true;
+ }
+ 
+ bool PlannerControlInterface::homingCallback(
+-    planner_msgs::pci_homing_trigger::Request& req,
+-    planner_msgs::pci_homing_trigger::Response& res) {
++    mgg_planner_msgs::pci_homing_trigger::Request& req,
++    mgg_planner_msgs::pci_homing_trigger::Response& res) {
+   exe_path_en_ = !req.not_exe_path;
+   homing_request_ = true;
+   res.success = true;
+@@ -384,8 +384,8 @@ bool PlannerControlInterface::homingCallback(
+ 
+ bool PlannerControlInterface::stdSrvHomingCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::pci_homing_trigger::Request homing_trigger_request;
+-  planner_msgs::pci_homing_trigger::Response homing_trigger_response;
++  mgg_planner_msgs::pci_homing_trigger::Request homing_trigger_request;
++  mgg_planner_msgs::pci_homing_trigger::Response homing_trigger_response;
+ 
+   homing_trigger_request.not_exe_path = false;
+ 
+@@ -396,8 +396,8 @@ bool PlannerControlInterface::stdSrvHomingCallback(
+ }
+ 
+ bool PlannerControlInterface::triggerCallback(
+-    planner_msgs::pci_trigger::Request& req,
+-    planner_msgs::pci_trigger::Response& res) {
++    mgg_planner_msgs::pci_trigger::Request& req,
++    mgg_planner_msgs::pci_trigger::Response& res) {
+   if (pci_manager_->getStatus() == PCIManager::PCIStatus::kError) {
+     ROS_WARN_COND(
+         global_verbosity >= Verbosity::WARN,
+@@ -426,8 +426,8 @@ bool PlannerControlInterface::triggerCallback(
+ 
+ bool PlannerControlInterface::stdSrvsAutomaticPlanningCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::pci_trigger::Request pci_trigger_request;
+-  planner_msgs::pci_trigger::Response pci_trigger_response;
++  mgg_planner_msgs::pci_trigger::Request pci_trigger_request;
++  mgg_planner_msgs::pci_trigger::Response pci_trigger_response;
+   pci_trigger_request.not_exe_path = false;
+   pci_trigger_request.set_auto = true;
+   pci_trigger_request.bound_mode = 0;
+@@ -441,9 +441,9 @@ bool PlannerControlInterface::stdSrvsAutomaticPlanningCallback(
+ 
+ bool PlannerControlInterface::stdSrvGoToWaypointCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+   if (received_first_waypoint_to_go_) {
+@@ -461,8 +461,8 @@ bool PlannerControlInterface::stdSrvGoToWaypointCallback(
+ 
+ bool PlannerControlInterface::stdSrvsSinglePlanningCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::pci_trigger::Request pci_trigger_request;
+-  planner_msgs::pci_trigger::Response pci_trigger_response;
++  mgg_planner_msgs::pci_trigger::Request pci_trigger_request;
++  mgg_planner_msgs::pci_trigger::Response pci_trigger_response;
+   pci_trigger_request.not_exe_path = false;
+   pci_trigger_request.set_auto = false;
+   pci_trigger_request.bound_mode = 0;
+@@ -475,8 +475,8 @@ bool PlannerControlInterface::stdSrvsSinglePlanningCallback(
+ 
+ bool PlannerControlInterface::stdSrvReplanLastSpecifiedFrontierCallback(
+     std_srvs::Trigger::Request& req, std_srvs::Trigger::Response& res) {
+-  planner_msgs::pci_global::Request pci_global_request;
+-  planner_msgs::pci_global::Response pci_global_response;
++  mgg_planner_msgs::pci_global::Request pci_global_request;
++  mgg_planner_msgs::pci_global::Response pci_global_response;
+   pci_global_request.not_exe_path = false;
+   pci_global_request.set_auto = false;
+   pci_global_request.bound_mode = 0;
+@@ -497,7 +497,7 @@ bool PlannerControlInterface::init() {
+   run_en_ = false;
+   exe_path_en_ = true;
+   pose_is_ready_ = false;
+-  planner_msgs::planner_srv plan_srv_temp;
++  mgg_planner_msgs::planner_srv plan_srv_temp;
+   bound_mode_ = plan_srv_temp.request.kExtendedBound;
+   force_forward_ = true;
+   init_request_ = false;
+@@ -603,12 +603,12 @@ void PlannerControlInterface::runGlobalRepositioning() {
+   ROS_INFO_COND(global_verbosity >= Verbosity::PLANNER_STATUS, "Global Repositioning %i",
+                 planner_iteration_);
+ 
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+-  planner_msgs::planner_go_to_waypoint planner_srv;
++  mgg_planner_msgs::planner_go_to_waypoint planner_srv;
+   planner_srv.request.check_collision = true;
+   planner_srv.request.waypoint.header = set_waypoint_stamped_.header;
+   planner_srv.request.waypoint.pose = set_waypoint_stamped_.pose;
+@@ -636,12 +636,12 @@ void PlannerControlInterface::runGlobalRepositioning() {
+ void PlannerControlInterface::runPassingGate() {
+   bool success = true;
+ 
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+-  planner_msgs::planner_request_path plan_srv;
++  mgg_planner_msgs::planner_request_path plan_srv;
+   if ((!planner_passing_gate_client_.call(plan_srv)) ||
+       (plan_srv.response.path.empty()))
+     success = false;
+@@ -661,12 +661,12 @@ void PlannerControlInterface::runGlobalPlanner(bool exe_path = false) {
+   ROS_INFO_COND(global_verbosity >= Verbosity::PLANNER_STATUS, "Planning iteration %i",
+                 planner_iteration_);
+ 
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+-  planner_msgs::planner_global plan_srv;
++  mgg_planner_msgs::planner_global plan_srv;
+   plan_srv.request.id = pci_global_request_params_.id;
+   plan_srv.request.not_check_frontier =
+       pci_global_request_params_.not_check_frontier;
+@@ -693,13 +693,13 @@ void PlannerControlInterface::runPlanner(bool exe_path = false) {
+   const int kBBoxLevel = 3;
+   bool success = false;
+ 
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   if (trigger_mode_ == PlannerTriggerModeType::kAuto) {
+     planning_mode_srv.request.planning_mode =
+-        planner_msgs::planner_set_planning_mode::Request::kAuto;
++        mgg_planner_msgs::planner_set_planning_mode::Request::kAuto;
+   } else {
+     planning_mode_srv.request.planning_mode =
+-        planner_msgs::planner_set_planning_mode::Request::kManual;
++        mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   }
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+@@ -712,7 +712,7 @@ void PlannerControlInterface::runPlanner(bool exe_path = false) {
+     bound_mode_ = ind;
+     ROS_INFO_COND(global_verbosity >= Verbosity::PLANNER_STATUS, "Planning iteration %i",
+                   planner_iteration_);
+-    planner_msgs::planner_srv plan_srv;
++    mgg_planner_msgs::planner_srv plan_srv;
+     plan_srv.request.header.stamp = ros::Time::now();
+     plan_srv.request.header.seq = planner_iteration_;
+     plan_srv.request.header.frame_id = world_frame_id_;
+@@ -771,7 +771,7 @@ void PlannerControlInterface::runPlanner(bool exe_path = false) {
+ }
+ 
+ void PlannerControlInterface::publishPlannerStatus(
+-    const planner_msgs::planner_srv::Response& res, bool success) {
++    const mgg_planner_msgs::planner_srv::Response& res, bool success) {
+   std_msgs::Bool planner_success_msg;
+   planner_success_msg.data = success;
+   planner_status_pub_.publish(planner_success_msg);
+@@ -799,12 +799,12 @@ void PlannerControlInterface::publishGoToWaypointVisualization(
+ 
+ void PlannerControlInterface::runHoming(bool exe_path) {
+   ROS_WARN_COND(global_verbosity >= Verbosity::PLANNER_STATUS, "Start homing ...");
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+-  planner_msgs::planner_homing plan_srv;
++  mgg_planner_msgs::planner_homing plan_srv;
+   plan_srv.request.header.stamp = ros::Time::now();
+   plan_srv.request.header.seq = planner_iteration_;
+   plan_srv.request.header.frame_id = world_frame_id_;
+@@ -829,9 +829,9 @@ void PlannerControlInterface::runHoming(bool exe_path) {
+ void PlannerControlInterface::runInitialization() {
+   ROS_WARN_COND(global_verbosity >= Verbosity::WARN,
+                 "Start initialization ...");
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+   pci_manager_->initMotion();
+@@ -840,12 +840,12 @@ void PlannerControlInterface::runInitialization() {
+ void PlannerControlInterface::runSearch(bool exe_path) {
+   ROS_WARN_COND(global_verbosity >= Verbosity::WARN, "Start searching ...");
+ 
+-  planner_msgs::planner_set_planning_mode planning_mode_srv;
++  mgg_planner_msgs::planner_set_planning_mode planning_mode_srv;
+   planning_mode_srv.request.planning_mode =
+-      planner_msgs::planner_set_planning_mode::Request::kManual;
++      mgg_planner_msgs::planner_set_planning_mode::Request::kManual;
+   planner_set_trigger_mode_client_.call(planning_mode_srv);
+ 
+-  planner_msgs::planner_search plan_srv;
++  mgg_planner_msgs::planner_search plan_srv;
+   plan_srv.request.header.stamp = ros::Time::now();
+   plan_srv.request.header.seq = planner_iteration_;
+   plan_srv.request.header.frame_id = world_frame_id_;
+@@ -1305,11 +1305,11 @@ void PlannerControlInterface::selectSemanticsFeedback(
+   menu_handler.getTitle(sub_class_entry_handle, semantic_class);
+   if (!semantic_class.compare(kStaircaseStr))
+     current_semantic_class_.value =
+-        planner_semantic_msgs::SemanticClass::kStaircase;
++        mgg_planner_semantic_msgs::SemanticClass::kStaircase;
+   else if (!semantic_class.compare(kDoorStr))
+-    current_semantic_class_.value = planner_semantic_msgs::SemanticClass::kDoor;
++    current_semantic_class_.value = mgg_planner_semantic_msgs::SemanticClass::kDoor;
+   else
+-    current_semantic_class_.value = planner_semantic_msgs::SemanticClass::kNone;
++    current_semantic_class_.value = mgg_planner_semantic_msgs::SemanticClass::kNone;
+ }
+ 
+ }  // namespace explorer
+diff --git a/planner_msgs/CMakeLists.txt b/planner_msgs/CMakeLists.txt
+index 2b205a6..70bcb6d 100644
+--- a/planner_msgs/CMakeLists.txt
++++ b/planner_msgs/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.0.2)
+-project(planner_msgs)
++project(mgg_planner_msgs)
+ find_package(catkin REQUIRED COMPONENTS
+ std_msgs
+ geometry_msgs
+diff --git a/planner_msgs/msg/Graph.msg b/planner_msgs/msg/Graph.msg
+index 610edae..e06bdbc 100644
+--- a/planner_msgs/msg/Graph.msg
++++ b/planner_msgs/msg/Graph.msg
+@@ -1,3 +1,3 @@
+ Header header
+-planner_msgs/Vertex[] vertices
+-planner_msgs/Edge[] edges
+\ No newline at end of file
++mgg_planner_msgs/Vertex[] vertices
++mgg_planner_msgs/Edge[] edges
+\ No newline at end of file
+diff --git a/planner_msgs/msg/PlannerStatus.msg b/planner_msgs/msg/PlannerStatus.msg
+index 145806b..a0a98a3 100644
+--- a/planner_msgs/msg/PlannerStatus.msg
++++ b/planner_msgs/msg/PlannerStatus.msg
+@@ -1,8 +1,8 @@
+ Header header
+ 
+ bool success
+-planner_msgs/TriggerMode trigger_mode
+-planner_msgs/BoundMode bound_mode
+-planner_msgs/PlanningMode planning_mode
+-planner_msgs/ExecutionPathMode exe_path_mode
++mgg_planner_msgs/TriggerMode trigger_mode
++mgg_planner_msgs/BoundMode bound_mode
++mgg_planner_msgs/PlanningMode planning_mode
++mgg_planner_msgs/ExecutionPathMode exe_path_mode
+ float32 max_vel
+\ No newline at end of file
+diff --git a/planner_msgs/msg/PoseGraph.msg b/planner_msgs/msg/PoseGraph.msg
+index 5a7e6d8..2a93c89 100644
+--- a/planner_msgs/msg/PoseGraph.msg
++++ b/planner_msgs/msg/PoseGraph.msg
+@@ -3,5 +3,5 @@ uint32 origin_robot_id
+ 
+ uint32[] connected_robots
+ 
+-planner_msgs/PoseGraphEdge[] edges
+-planner_msgs/PoseGraphValue[] values
++mgg_planner_msgs/PoseGraphEdge[] edges
++mgg_planner_msgs/PoseGraphValue[] values
+diff --git a/planner_msgs/package.xml b/planner_msgs/package.xml
+index 10c63d4..3feb5a8 100644
+--- a/planner_msgs/package.xml
++++ b/planner_msgs/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>planner_msgs</name>
++  <name>mgg_planner_msgs</name>
+   <version>1.0.0</version>
+   <description>Interface</description>
+ 
+diff --git a/planner_msgs/srv/pci_geofence.srv b/planner_msgs/srv/pci_geofence.srv
+index 0636eba..a5f4667 100644
+--- a/planner_msgs/srv/pci_geofence.srv
++++ b/planner_msgs/srv/pci_geofence.srv
+@@ -1,6 +1,6 @@
+ # Add a rectangle to the geofence list.
+ Header header
+ 
+-planner_msgs/RectangleShape[] rectangles
++mgg_planner_msgs/RectangleShape[] rectangles
+ -------
+ bool success
+\ No newline at end of file
+diff --git a/planner_msgs/srv/planner_geofence.srv b/planner_msgs/srv/planner_geofence.srv
+index 0636eba..a5f4667 100644
+--- a/planner_msgs/srv/planner_geofence.srv
++++ b/planner_msgs/srv/planner_geofence.srv
+@@ -1,6 +1,6 @@
+ # Add a rectangle to the geofence list.
+ Header header
+ 
+-planner_msgs/RectangleShape[] rectangles
++mgg_planner_msgs/RectangleShape[] rectangles
+ -------
+ bool success
+\ No newline at end of file
+diff --git a/planner_msgs/srv/planner_set_exp_mode.srv b/planner_msgs/srv/planner_set_exp_mode.srv
+index f4b7e79..39452cd 100644
+--- a/planner_msgs/srv/planner_set_exp_mode.srv
++++ b/planner_msgs/srv/planner_set_exp_mode.srv
+@@ -1,3 +1,3 @@
+-planner_msgs/PlanningMode exp_mode
++mgg_planner_msgs/PlanningMode exp_mode
+ -------
+ bool success
+\ No newline at end of file
+diff --git a/planner_msgs/srv/planner_set_global_bound.srv b/planner_msgs/srv/planner_set_global_bound.srv
+index fcdad64..a8807fd 100644
+--- a/planner_msgs/srv/planner_set_global_bound.srv
++++ b/planner_msgs/srv/planner_set_global_bound.srv
+@@ -8,9 +8,9 @@ bool get_current_bound
+ #   false: set new bounding box
+ bool reset_to_default
+ 
+-planner_msgs/PlanningBound bound
++mgg_planner_msgs/PlanningBound bound
+ -------
+ bool success
+ 
+ # Return the actual value inside planner after calling this service
+-planner_msgs/PlanningBound bound_ret
+\ No newline at end of file
++mgg_planner_msgs/PlanningBound bound_ret
+\ No newline at end of file
+diff --git a/planner_msgs/srv/planner_set_search_mode.srv b/planner_msgs/srv/planner_set_search_mode.srv
+index d8f293d..496de86 100644
+--- a/planner_msgs/srv/planner_set_search_mode.srv
++++ b/planner_msgs/srv/planner_set_search_mode.srv
+@@ -1,3 +1,3 @@
+-planner_msgs/PlanningMode search_mode
++mgg_planner_msgs/PlanningMode search_mode
+ -------
+ bool success
+\ No newline at end of file
+diff --git a/planner_semantic_msgs/CMakeLists.txt b/planner_semantic_msgs/CMakeLists.txt
+index c5ba2e4..55b0796 100644
+--- a/planner_semantic_msgs/CMakeLists.txt
++++ b/planner_semantic_msgs/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.0.2)
+-project(planner_semantic_msgs)
++project(mgg_planner_semantic_msgs)
+ find_package(catkin REQUIRED COMPONENTS
+   std_msgs
+   geometry_msgs
+diff --git a/planner_semantic_msgs/msg/SemanticPoint.msg b/planner_semantic_msgs/msg/SemanticPoint.msg
+index cfe9fc9..ad1b5cf 100644
+--- a/planner_semantic_msgs/msg/SemanticPoint.msg
++++ b/planner_semantic_msgs/msg/SemanticPoint.msg
+@@ -2,7 +2,7 @@
+ std_msgs/Header header
+ 
+ # Class of semantics
+-planner_semantic_msgs/SemanticClass type
++mgg_planner_semantic_msgs/SemanticClass type
+ 
+ # Further info if needed
+ std_msgs/String description
+diff --git a/planner_semantic_msgs/msg/SemanticPolygon.msg b/planner_semantic_msgs/msg/SemanticPolygon.msg
+index 58dee55..68180db 100644
+--- a/planner_semantic_msgs/msg/SemanticPolygon.msg
++++ b/planner_semantic_msgs/msg/SemanticPolygon.msg
+@@ -2,7 +2,7 @@
+ std_msgs/Header header
+ 
+ # Class of semantics
+-planner_semantic_msgs/SemanticClass type
++mgg_planner_semantic_msgs/SemanticClass type
+ 
+ # Further info if needed
+ std_msgs/String description
+diff --git a/planner_semantic_msgs/package.xml b/planner_semantic_msgs/package.xml
+index 2c6aab7..cd2f5ad 100644
+--- a/planner_semantic_msgs/package.xml
++++ b/planner_semantic_msgs/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>planner_semantic_msgs</name>
++  <name>mgg_planner_semantic_msgs</name>
+   <version>1.0.0</version>
+   <description>Interface</description>
+ 

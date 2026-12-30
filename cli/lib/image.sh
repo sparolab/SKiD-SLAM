@@ -2,6 +2,7 @@
 
 mapping_image() { echo "${SKID_IMAGE:-skid-slam:$1}"; }   # $1: noetic | humble
 exploration_image() { echo "${SKID_IMAGE:-skid-slam:exploration}"; }
+baselines_image() { echo "$(exploration_image)-baselines"; }   # the exploration image and the planners of exploration/baselines
 have_image() { docker image inspect "$1" > /dev/null 2>&1; }
 need_image() { have_image "$1" || die "there is no image $1 yet. Type: ./skid setup $2"; }
 
@@ -36,6 +37,12 @@ build_exploration_image() {
   for target in src tbai pyenvs kisspy assets wsprep env ws; do run "${build[@]}" --target "$target" "${arguments[@]}" "$context"; done
   run "${build[@]}" --target exploration "${arguments[@]}" --label "skid.commit=$(git -C "$skid_root" rev-parse HEAD)" --load -t "$image" "$context"
   run rm -rf "$context"
+}
+
+build_baselines_image() {   # on top of the exploration image; no files of this folder are sent to the build
+  run docker build -f "$skid_root/exploration/docker/Dockerfile.baselines" --build-arg "BASE=$(exploration_image)" --build-arg "JOBS=${SKID_JOBS:-4}" \
+    --build-arg "RUN_AS=$(id -u)" --label "skid.commit=$(docker image inspect -f '{{index .Config.Labels "skid.commit"}}' "$(exploration_image)" 2> /dev/null || true)" \
+    -t "$(baselines_image)" "$skid_root/exploration/docker"
 }
 
 # changed_for SCENE COMMIT: the files changed since COMMIT that a run of SCENE reads in the image. Pages, tests, files read

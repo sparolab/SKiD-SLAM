@@ -43,6 +43,10 @@ The image `skid-slam:exploration` is built from the checked-out commit; uncommit
 
 The container, how to open a shell in it and how to remove it: [run the scenes](GUIDE_run_all.md#the-container). Several people on one machine: [the same guide](GUIDE_run_all.md#several-people-on-one-machine).
 
+### The methods to compare with
+
+`./skid setup baselines` builds a second image on top, `skid-slam:exploration-baselines`, with [four other planners](../baselines/README.md) for `./skid run <scene> --method <name>`.
+
 ### GPU build of torch
 
 KISS-IMU uses torch only when `SKID_KISSIMU_WARMSTART` is set, and the image has the CPU build of it. For the CUDA 12.1 build, about 4 GB more:

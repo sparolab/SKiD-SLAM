@@ -1,0 +1,22 @@
+# The exploration image with the planners of exploration/baselines on top. Built by `./skid setup baselines`.
+# Their sources are fetched from their authors at fixed commits and are not part of this repository: the licences of
+# those projects apply to the image (exploration/THIRD_PARTY.md). Do not pass the image on without reading them.
+ARG BASE=skid-slam:exploration
+FROM ${BASE}
+ARG JOBS=4
+USER root
+RUN install -d -o "$(stat -c %u /skidpp_ws)" -g "$(stat -c %g /skidpp_ws)" /baseline_ws/src
+ARG RUN_AS=1000
+USER ${RUN_AS}
+SHELL ["/bin/bash", "-c"]
+RUN cd /opt/skid-slam \
+    && SKIDPP_WS=/baseline_ws SKIDPP_UNDERLAY=/skidpp_ws SKID_BASELINE_PIP=install \
+       bash exploration/baselines/setup_baselines.sh mgg heha mtare muitare \
+    && source /opt/ros/noetic/setup.bash && cd /baseline_ws \
+    && catkin config --extend /skidpp_ws/devel --cmake-args -DCMAKE_BUILD_TYPE=Release > /dev/null \
+    && catkin build --no-status -j "${JOBS}" -p 2 \
+    && rm -rf build logs
+# run_scene.sh looks for these three in the workspace of the run
+RUN for p in devel/lib/fast_lio devel/lib/bievr_lio_ros1 src/kiss_imu_ros1; do \
+      [ -e "/baseline_ws/$p" ] || ln -s "/skidpp_ws/$p" "/baseline_ws/$p"; done
+ENV SKID_WS=/baseline_ws

@@ -57,7 +57,7 @@ def resolve_backend(robot, backend, platform):
     # a robot whose platform is not set: robot2 is the ANYmal, as in run_scene.sh
     kind = platform or os.environ.get('SKID_R%s_PLATFORM' % n) or ('anymal_c' if n == '2' else 'scout')
     if backend == 'fastlio_hf':
-        raise RuntimeError('%s=fastlio_hf was removed 2026-12-22 (Holistic Fusion); use fastlio' % source)
+        raise RuntimeError('%s=fastlio_hf was removed (Holistic Fusion); use fastlio' % source)
     if backend == 'bievr':
         if kind != 'anymal_c':
             raise RuntimeError('%s=bievr: BIEVR-LIO is set up for an ANYmal C only (%s: %s)' % (source, robot, kind))

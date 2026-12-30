@@ -47,4 +47,6 @@ if(CATKIN_ENABLE_TESTING)
   add_rostest(test/relay.test DEPENDENCIES skid_link_relay_node)
   # A burst on a new delivered topic arrives whole (new_topic_hold_s)
   add_rostest(test/relay_burst.test DEPENDENCIES skid_link_relay_node)
+  # extra_broadcast: a further name is carried and logged like a fixed one, another name still is not
+  add_rostest(test/relay_extra.test DEPENDENCIES skid_link_relay_node)
 endif()

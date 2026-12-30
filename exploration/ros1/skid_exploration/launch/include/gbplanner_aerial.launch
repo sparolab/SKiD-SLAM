@@ -51,7 +51,9 @@
   <arg name="coop" default="$(eval str(optenv('SKID_GB_COOP', 'off')) in ['on', 'release'] and not arg('independent_rssi'))"/>
   <!-- SKID_MASK_TEAMMATES=on (default off): voxblox gets the scan without the teammates' bodies (skid_coop
        teammate_crop.py; from the join on, while a teammate's pose is known). The local navigation keeps them. -->
-  <arg name="mask_teammates" default="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and arg('coop'))"/>
+  <!-- SKID_BASELINE_MASK_TEAMMATES=on (a run with a baseline planner; set by run_scene.sh there only): the crop also without
+       our cooperative stage; the teammates' poses then come from teammate_pose_link.py (robot.launch) -->
+  <arg name="mask_teammates" default="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and (arg('coop') or optenv('SKID_BASELINE_MASK_TEAMMATES', 'off') == 'on'))"/>
   <!-- goal_height_floor: goals are kept a margin above the lower end of the flight backend's height band, also over
        ground the backend has not measured yet (gbplanner_aerial_bridge.py). On with RSSI guidance, which can also
        give the anchor estimator one short excitation hop before normal planning (SKID_RSSI_AERIAL_BOOTSTRAP_M, m,

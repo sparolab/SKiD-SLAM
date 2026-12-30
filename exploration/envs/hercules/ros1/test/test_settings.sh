@@ -49,4 +49,10 @@ resolve "export SKID_SCOUT_BODY_CHECK_M=off SKID_SCOUT_BODY_ROOM_M=off SKID_SCOU
 for k in SKID_ART_SLOPE_CROSS_DEG SKID_ART_SLOPE_ALONG_DEG SKID_ART_SLOPE_FIT_RADIUS_M SKID_ART_SLOPE_START_FREE_MAX_DEG; do
   rc=0; said=$(clean "export $k=14; source '$HERC/settings.sh'; hercules_settings" 2>&1 > /dev/null) || rc=$?
   [ "$rc" = 2 ] && grep -q "$k=14.*ANYmal" <<< "$said" || { echo "FAIL: $k is not refused (code $rc): $said"; exit 1; }; done
+# a baseline planner is refused by name: these settings start from the campus profile, whose checks would pass for it
+refused() { env -i PATH="$PATH" ROOT="$ROOT" SKID_WS="$t/ws" KISS_IMU_ROOT="$t/kiss" SKID_KISSIMU_PYTHONPATH="$t/py" SKID_RERUN_PYTHON=/bin/true bash --norc -uc "export $1; source '$HERC/settings.sh'; hercules_settings" 2>&1 > /dev/null | tr '\n' ' '; echo "rc=${PIPESTATUS[0]}"; }
+for kv in SKID_R1_PLANNER=mgg SKID_R2_PLANNER=heha SKID_R1_PLANNER=tare SKID_PLANNER=mgg SKID_PLANNER=heha SKID_BASELINE_TEAM=mtare SKID_BASELINE_TEAM=muitare; do
+  said=$(refused "$kv"); [[ "$said" == "$kv: the baseline planners are not connected to the HERCULES scenes"*"rc=2" ]] || { echo "FAIL: $kv is not refused by name: $said"; exit 1; }; done
+[[ "$(refused SKID_BASELINE_TEAM=off)" == *"rc=0" ]] || { echo "FAIL: SKID_BASELINE_TEAM=off is refused: $(refused SKID_BASELINE_TEAM=off)"; exit 1; }
+echo "ok: a baseline planner is refused by name"
 echo "ok: $(wc -l < "$t/hercules") settings, different from the campus: $(echo $got)"

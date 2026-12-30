@@ -44,6 +44,12 @@ Three patches also quote lines of projects that have no licence file for the
 whole repository: aede.patch, ugv_gazebo_sim.patch and adaptive_obb_min_points.patch
 (see exploration/THIRD_PARTY.md).
 
+The methods to compare with (exploration/baselines) have four more such patches:
+heha.patch, mtare_planner.patch, tare_team.patch and adaptive_obb_ros.patch. Parts
+of the files in exploration/baselines/skid_heha/config come from hall.yaml of HEHA
+(https://github.com/rap-lab-org/public_HEHA_exploration), which has no licence
+file either.
+
 
 3. Parts with their own licence file in this repository
 -------------------------------------------------------
@@ -118,6 +124,17 @@ whole repository: aede.patch, ugv_gazebo_sim.patch and adaptive_obb_min_points.p
 * Commerge (https://github.com/sparolab/Commerge)
   Copyright (c) 2025, SPARO LAB
   exploration/common/skid_keyframe/include/skid_keyframe/commerge_types.hpp
+
+* MGGPlanner (https://github.com/MISTLab/MGGPlanner)
+  Copyright (c) 2025, MIST Lab. All rights reserved.
+  Copyright (c) 2020, UNR Autonomous Robots Lab. All rights reserved.
+  exploration/baselines/skid_mgg/config/mggplanner_config.yaml; lines in
+  exploration/baselines/skid_mgg/patches/MGGPlanner.patch
+
+* pci_general (https://github.com/ntnu-arl/pci_general), BSD 2-Clause: the text
+  below without its third condition
+  Copyright (c) 2019, UNR Autonomous Robots Lab. All rights reserved.
+  lines in exploration/baselines/skid_mgg/patches/pci_general.patch
 
 The following text applies to each of them, with its copyright line above:
 

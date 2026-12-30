@@ -1,0 +1,57 @@
+<!-- HEHA for a run of this stack: the team instance, the instances of single robots before the merge, and the
+     server side of the link. Included once by the scene's launch file when a robot's planner is heha
+     (SKID_R<n>_PLANNER=heha); run_scene.sh checks the options and derives the lists.
+       SKID_HEHA_TEAM   the robots HEHA plans, comma separated (from the planners)
+       SKID_HEHA_SERVER   the robot the team HEHA runs on; its map is the team frame with SKID_HEHA_FRAMES=merge
+       SKID_HEHA_FRAMES   gt: the team frame is the world, each robot's frame fitted once to the simulator at the
+                          start. merge: relative poses unknown; a robot explores with its own HEHA
+                          (/heha_solo/<robot>) until its merging node has aligned it with the server
+       SKID_HEHA_LINK     relay: the other robots reach the server through skid_link_relay. ideal: every message
+                          arrives at once (HEHA's own assumption), logged in heha_link_log.csv
+       SKID_HEHA_CONFIG   HEHA's parameter file (default config/<scenario>.yaml)
+       SKID_HEHA_BOX      file: that file. fence: config/<scenario>_fence.yaml, whose box holds the fenced ground -->
+<launch>
+  <arg name="scenario"/>
+  <arg name="log_dir" default=""/>
+  <arg name="robots" default="$(optenv SKID_HEHA_TEAM)"/>
+  <arg name="server" default="$(optenv SKID_HEHA_SERVER robot1)"/>
+  <arg name="frames" default="$(optenv SKID_HEHA_FRAMES)"/>
+  <arg name="link" default="$(optenv SKID_HEHA_LINK)"/>
+  <arg name="box_file" value="$(eval '_fence' if optenv('SKID_HEHA_BOX', 'file') == 'fence' else '')"/>
+  <arg name="scene_config" value="$(find skid_heha)/config/$(arg scenario)$(arg box_file).yaml"/>
+  <arg name="config" default="$(eval optenv('SKID_HEHA_CONFIG', '') or arg('scene_config'))"/>
+  <arg name="merge" value="$(eval arg('frames') == 'merge')"/>
+  <arg name="s" value="$(eval 'SKID_' + arg('server').replace('robot', 'R') + '_')"/>
+
+  <!-- the team instance; with merge its box is the scene's box seen from the server's start pose -->
+  <include file="$(find skid_heha)/launch/heha.launch">
+    <arg name="config" value="$(arg config)"/>
+    <arg name="robots" value="$(arg robots)"/>
+    <arg name="origin" value="$(eval (optenv(arg('s') + 'X', '0.0') + ' ' + optenv(arg('s') + 'Y', '0.0') + ' ' + optenv(arg('s') + 'Z', '0.0') + ' ' + optenv(arg('s') + 'YAW', '0.0')) if arg('merge') else '')"/>
+  </include>
+  <!-- before the merge: one instance per robot other than the server, in the robot's own frame -->
+  <include if="$(eval arg('merge') and 'robot1' in arg('robots').split(',') and arg('server') != 'robot1')" file="$(find skid_heha)/launch/heha.launch">
+    <arg name="config" value="$(arg config)"/><arg name="prefix" value="/heha_solo/robot1"/><arg name="robots" value="robot1"/><arg name="planner_odometry" value="state_estimation_planner"/>
+    <arg name="origin" value="$(eval optenv('SKID_R1_' + 'X', '0.0') + ' ' + optenv('SKID_R1_' + 'Y', '0.0') + ' ' + optenv('SKID_R1_' + 'Z', '0.0') + ' ' + optenv('SKID_R1_' + 'YAW', '0.0'))"/>
+  </include>
+  <include if="$(eval arg('merge') and 'robot2' in arg('robots').split(',') and arg('server') != 'robot2')" file="$(find skid_heha)/launch/heha.launch">
+    <arg name="config" value="$(arg config)"/><arg name="prefix" value="/heha_solo/robot2"/><arg name="robots" value="robot2"/><arg name="planner_odometry" value="state_estimation_planner"/>
+    <arg name="origin" value="$(eval optenv('SKID_R2_' + 'X', '0.0') + ' ' + optenv('SKID_R2_' + 'Y', '0.0') + ' ' + optenv('SKID_R2_' + 'Z', '0.0') + ' ' + optenv('SKID_R2_' + 'YAW', '0.0'))"/>
+  </include>
+  <include if="$(eval arg('merge') and 'robot3' in arg('robots').split(',') and arg('server') != 'robot3')" file="$(find skid_heha)/launch/heha.launch">
+    <arg name="config" value="$(arg config)"/><arg name="prefix" value="/heha_solo/robot3"/><arg name="robots" value="robot3"/><arg name="planner_odometry" value="state_estimation_planner"/>
+    <arg name="origin" value="$(eval optenv('SKID_R3_' + 'X', '0.0') + ' ' + optenv('SKID_R3_' + 'Y', '0.0') + ' ' + optenv('SKID_R3_' + 'Z', '0.0') + ' ' + optenv('SKID_R3_' + 'YAW', '0.0'))"/>
+  </include>
+  <include if="$(eval arg('merge') and 'robot4' in arg('robots').split(',') and arg('server') != 'robot4')" file="$(find skid_heha)/launch/heha.launch">
+    <arg name="config" value="$(arg config)"/><arg name="prefix" value="/heha_solo/robot4"/><arg name="robots" value="robot4"/><arg name="planner_odometry" value="state_estimation_planner"/>
+    <arg name="origin" value="$(eval optenv('SKID_R4_' + 'X', '0.0') + ' ' + optenv('SKID_R4_' + 'Y', '0.0') + ' ' + optenv('SKID_R4_' + 'Z', '0.0') + ' ' + optenv('SKID_R4_' + 'YAW', '0.0'))"/>
+  </include>
+
+  <node pkg="skid_heha" type="heha_team_link.py" name="heha_team_link" output="screen" required="true">
+    <param name="prefix" value="/heha"/>
+    <param name="robots" value="$(arg robots)"/>
+    <param name="server_robot" value="$(arg server)"/>
+    <param name="link" value="$(arg link)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+  </node>
+</launch>

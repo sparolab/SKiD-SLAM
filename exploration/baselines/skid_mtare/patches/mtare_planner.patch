@@ -1,0 +1,249 @@
+diff --git a/src/tare_planner/CMakeLists.txt b/src/tare_planner/CMakeLists.txt
+index af31bdd..a512bdd 100644
+--- a/src/tare_planner/CMakeLists.txt
++++ b/src/tare_planner/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.1)
+-project(tare_planner)
++project(mtare_planner)
+ 
+ # add_compile_options(-std=c++11)
+ set(CMAKE_CXX_STANDARD 14)
+@@ -46,6 +46,15 @@ catkin_package(
+   # DEPENDS system_lib
+ )
+ 
++# Built beside the single-robot tare_planner, whose libraries have the same file names: this package's go to its own folder.
++set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CATKIN_DEVEL_PREFIX}/${CATKIN_PACKAGE_LIB_DESTINATION}/${PROJECT_NAME})
++set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY})
++# The bundled or-tools needs its own gflags (or-tools/lib; its libraries look for it by RUNPATH). A workspace that
++# holds another gflags puts that one on LD_LIBRARY_PATH, which is searched before a RUNPATH: the node then stops at
++# once with "symbol lookup error ... libglog.so.0". So the node asks for the bundled gflags itself (below) and finds
++# it by RPATH, which is searched before LD_LIBRARY_PATH.
++set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--disable-new-dtags")
++
+ include_directories(
+   include
+   ${catkin_INCLUDE_DIRS}
+@@ -173,7 +182,7 @@ target_link_libraries(navigationBoundary ${catkin_LIBRARIES} ${PCL_LIBRARIES})
+ 
+ add_executable(tare_planner_node src/tare_planner_node/tare_planner_node.cpp)
+ add_dependencies(tare_planner_node ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
+-target_link_libraries(tare_planner_node ${catkin_LIBRARIES} sensor_coverage_planner_ground)
++target_link_libraries(tare_planner_node -Wl,--no-as-needed ${CMAKE_CURRENT_SOURCE_DIR}/or-tools/lib/libgflags.so -Wl,--as-needed ${catkin_LIBRARIES} sensor_coverage_planner_ground)
+ 
+ add_executable(coverage_boundary_publisher src/boundary_publisher/coverage_boundary_publisher.cpp)
+ target_link_libraries(coverage_boundary_publisher ${catkin_LIBRARIES})
+diff --git a/src/tare_planner/include/coordination/multi_robot_exploration_manager.h b/src/tare_planner/include/coordination/multi_robot_exploration_manager.h
+index e6d0690..9964598 100644
+--- a/src/tare_planner/include/coordination/multi_robot_exploration_manager.h
++++ b/src/tare_planner/include/coordination/multi_robot_exploration_manager.h
+@@ -175,6 +175,16 @@ public:
+   void SyncCells(const RobotManager& robot, const std::unique_ptr<grid_world_ns::GridWorld>& grid_world);
+   void SyncRoadmap(const RobotManager& robot, const std::unique_ptr<grid_world_ns::GridWorld>& grid_world);
+   void GetOutOfCommsRobotIndices(std::vector<int>& out_of_comms_robot_indices);
++  // skid baseline, for the run's records only: each robot's in-comms flag as UpdateCommsStatus left it
++  std::vector<int> InCommsFlags() const
++  {
++    std::vector<int> flags;
++    for (const auto& robot : robots_)
++    {
++      flags.push_back(robot.IsInComms() ? 1 : 0);
++    }
++    return flags;
++  }
+   void GetRobots(std::vector<Robot>& robots);
+   void UpdateRobotPosition(const geometry_msgs::Point& position);
+   uint32_t GetInRangeRobotIDs()
+diff --git a/src/tare_planner/include/grid_world/grid_world.h b/src/tare_planner/include/grid_world/grid_world.h
+index 95eaff8..e1865b6 100644
+--- a/src/tare_planner/include/grid_world/grid_world.h
++++ b/src/tare_planner/include/grid_world/grid_world.h
+@@ -877,6 +877,10 @@ private:
+   int kLevelNum;
+   double kCellSize;
+   double kCellHeight;
++  bool kGridWorldCenterGiven = false;
++  double kGridWorldCenterX = 0.0;
++  double kGridWorldCenterY = 0.0;
++  double kGridWorldCenterZ = 0.0;
+   int kCellToCellDistanceOffset;
+   int KNearbyGridNum;
+   int kMinAddPointNumSmall;
+diff --git a/src/tare_planner/package.xml b/src/tare_planner/package.xml
+index adad2f5..55c7b78 100644
+--- a/src/tare_planner/package.xml
++++ b/src/tare_planner/package.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <package format="2">
+-  <name>tare_planner</name>
++  <name>mtare_planner</name>
+   <version>0.0.0</version>
+   <description>TARE Exploration Planner for Ground Vehicles</description>
+   <maintainer email="ccao1@andrew.cmu.edu">Chao Cao</maintainer>
+diff --git a/src/tare_planner/src/boundary_publisher/coverage_boundary_publisher.cpp b/src/tare_planner/src/boundary_publisher/coverage_boundary_publisher.cpp
+index 72190bc..c7a9c92 100644
+--- a/src/tare_planner/src/boundary_publisher/coverage_boundary_publisher.cpp
++++ b/src/tare_planner/src/boundary_publisher/coverage_boundary_publisher.cpp
+@@ -177,17 +177,17 @@ int main(int argc, char** argv)
+   ros::Subscriber transform_to_global_frame_sub =
+       nh.subscribe<nav_msgs::Odometry>(sub_transform_to_darpa_world_topic, 2, TransformToGlobalFrameCallback);
+ 
+-  std::string coverage_boundary_filename = ros::package::getPath("tare_planner");
++  std::string coverage_boundary_filename = ros::package::getPath("mtare_planner");
+   coverage_boundary_filename += "/config/boundary/";
+   coverage_boundary_filename += kCoverageAreaBoundaryFilename;
+   std::cout << "Reading Coverage boundary from file: " << coverage_boundary_filename << std::endl;
+ 
+-  std::string viewpoint_boundary_filename = ros::package::getPath("tare_planner");
++  std::string viewpoint_boundary_filename = ros::package::getPath("mtare_planner");
+   viewpoint_boundary_filename += "/config/boundary/";
+   viewpoint_boundary_filename += kViewPointBoundaryFilename;
+   std::cout << "Reading Viewpoint bounday from file: " << viewpoint_boundary_filename << std::endl;
+ 
+-  std::string nogo_boundary_filename = ros::package::getPath("tare_planner");
++  std::string nogo_boundary_filename = ros::package::getPath("mtare_planner");
+   nogo_boundary_filename += "/config/boundary/";
+   nogo_boundary_filename += kNogoBoundaryFilename;
+   std::cout << "Reading Nogo bounday from file: " << nogo_boundary_filename << std::endl;
+diff --git a/src/tare_planner/src/boundary_publisher/mobility_boundary_publisher.cpp b/src/tare_planner/src/boundary_publisher/mobility_boundary_publisher.cpp
+index 69c5e8e..b444c5c 100644
+--- a/src/tare_planner/src/boundary_publisher/mobility_boundary_publisher.cpp
++++ b/src/tare_planner/src/boundary_publisher/mobility_boundary_publisher.cpp
+@@ -64,7 +64,7 @@ int main(int argc, char** argv)
+ 
+   ros::Publisher mobility_boundary_pub = nh.advertise<geometry_msgs::PolygonStamped>(pub_mobility_boundary_topic, 2);
+ 
+-  std::string mobility_boundary_filename = ros::package::getPath("tare_planner");
++  std::string mobility_boundary_filename = ros::package::getPath("mtare_planner");
+   mobility_boundary_filename += "/config/boundary/";
+   mobility_boundary_filename += kMobilityBoundaryFilename;
+   std::cout << "Reading Mobility boundary from file: " << mobility_boundary_filename << std::endl;
+diff --git a/src/tare_planner/src/grid_world/grid_world.cpp b/src/tare_planner/src/grid_world/grid_world.cpp
+index 885aafe..396c0d8 100644
+--- a/src/tare_planner/src/grid_world/grid_world.cpp
++++ b/src/tare_planner/src/grid_world/grid_world.cpp
+@@ -194,6 +194,17 @@ void GridWorld::ReadParameters(ros::NodeHandle& nh)
+   kInitTimeBudget = misc_utils_ns::getParam<int>(nh, "kInitTimeBudget", 120);
+   kRobotSpeed = misc_utils_ns::getParam<double>(nh, "kRobotSpeed", 2.0);
+ 
++  // skid baseline: the middle of the cell grid, given so that planners starting at different places number the
++  // cells alike. Not given (the default): the grid is centred on this robot's first position, as upstream.
++  kGridWorldCenterGiven = nh.hasParam("kGridWorldCenterX") && nh.hasParam("kGridWorldCenterY") && nh.hasParam("kGridWorldCenterZ");
++  if (kGridWorldCenterGiven)
++  {
++    kGridWorldCenterX = misc_utils_ns::getParam<double>(nh, "kGridWorldCenterX", 0.0);
++    kGridWorldCenterY = misc_utils_ns::getParam<double>(nh, "kGridWorldCenterY", 0.0);
++    kGridWorldCenterZ = misc_utils_ns::getParam<double>(nh, "kGridWorldCenterZ", 0.0);
++    ROS_INFO_STREAM("Grid world centre given: " << kGridWorldCenterX << " " << kGridWorldCenterY << " " << kGridWorldCenterZ);
++  }
++
+   kRobotNum = misc_utils_ns::getParam<int>(nh, "kRobotNum", 1);
+   kTestID = misc_utils_ns::getParam<std::string>(nh, "kTestID", "0001");
+ 
+@@ -212,9 +223,16 @@ void GridWorld::UpdateNeighborCells(const geometry_msgs::Point& robot_position)
+   if (!initialized_)
+   {
+     initialized_ = true;
+-    origin_.x = robot_position.x - (kCellSize * kRowNum) / 2;
+-    origin_.y = robot_position.y - (kCellSize * kColNum) / 2;
+-    origin_.z = robot_position.z - (kCellHeight * kLevelNum) / 2;
++    geometry_msgs::Point grid_center = robot_position;
++    if (kGridWorldCenterGiven)
++    {
++      grid_center.x = kGridWorldCenterX;
++      grid_center.y = kGridWorldCenterY;
++      grid_center.z = kGridWorldCenterZ;
++    }
++    origin_.x = grid_center.x - (kCellSize * kRowNum) / 2;
++    origin_.y = grid_center.y - (kCellSize * kColNum) / 2;
++    origin_.z = grid_center.z - (kCellHeight * kLevelNum) / 2;
+     subspaces_->SetOrigin(Eigen::Vector3d(origin_.x, origin_.y, origin_.z));
+     // Update cell centers
+     for (int i = 0; i < kRowNum; i++)
+@@ -3229,7 +3247,7 @@ void GridWorld::SyncCellWithIDs(int cell_id, int ids)
+ void GridWorld::LoadRoadmapFromFile()
+ {
+   int robot_id = 0;
+-  std::string common_path = ros::package::getPath("tare_planner") + "/log/";
++  std::string common_path = ros::package::getPath("mtare_planner") + "/log/";
+   std::string nodes_filename = common_path + "robot" + std::to_string(robot_id) + "_nodes.txt";
+   std::string connection_matrix_filename = common_path + "robot" + std::to_string(robot_id) + "_connection_matrix.txt";
+   std::string distance_matrix_filename = common_path + "robot" + std::to_string(robot_id) + "_distance_matrix.txt";
+@@ -3782,7 +3800,7 @@ void GridWorld::DecodeRoadmapEdgeWeight(double weight, tare::MobilityType& from_
+ void GridWorld::SaveGlobalPlanningStatusToFile(const std::vector<tare::Robot>& robots)
+ {
+   // Save roadmap
+-  std::string common_path = ros::package::getPath("tare_planner") + "/log/";
++  std::string common_path = ros::package::getPath("mtare_planner") + "/log/";
+   std::string connection_matrix_filename = common_path + "robot" + std::to_string(kRobotID) + "_connection_matrix.txt";
+   std::string distance_matrix_filename = common_path + "robot" + std::to_string(kRobotID) + "_distance_matrix.txt";
+   std::string node_filename = common_path + "robot" + std::to_string(kRobotID) + "_nodes.txt";
+@@ -3934,7 +3952,7 @@ void GridWorld::SolveTOPwTVP(const std::vector<int>& pursuit_robot_ids, const st
+   if (solve_TOPwTVR_time > 2000)
+   {
+     // Save pursuit_distance_matrix augmented_arrival_probability to files
+-    std::string common_path = ros::package::getPath("tare_planner") + "/data/";
++    std::string common_path = ros::package::getPath("mtare_planner") + "/data/";
+     std::string distance_matrix_filename = common_path + "robot" + std::to_string(kRobotID) + "_distance_matrix.txt";
+     std::string arrival_probability_filename =
+         common_path + "robot" + std::to_string(kRobotID) + "_" + std::to_string(node_num) + "_" +
+diff --git a/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp b/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp
+index f03ce41..c3798d8 100644
+--- a/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp
++++ b/src/tare_planner/src/sensor_coverage_planner/sensor_coverage_planner_ground.cpp
+@@ -10,6 +10,8 @@
+  */
+ 
+ #include <ros/package.h>
++#include <fstream>
++#include <iomanip>
+ #include "sensor_coverage_planner/sensor_coverage_planner_ground.h"
+ #include <tare_msgs/ExplorationInfo.h>
+ 
+@@ -1735,6 +1737,35 @@ void SensorCoveragePlanner3D::execute(const ros::TimerEvent&)
+     pd_.visualizer_->PlotCommsRange(comms_status_, pd_.robot_position_,
+                                     pd_.multi_robot_exploration_info_manager_->GetCommsRange());
+ 
++    // skid baseline: one line per planning cycle for the run's records (~skid_cycle_log_path; empty, the default:
++    // nothing is written). Nothing in the planner reads it.
++    {
++      static bool skid_log_checked = false;
++      static std::ofstream skid_log;
++      if (!skid_log_checked)
++      {
++        skid_log_checked = true;
++        std::string skid_log_path;
++        ros::param::param<std::string>("~skid_cycle_log_path", skid_log_path, "");
++        if (!skid_log_path.empty())
++        {
++          skid_log.open(skid_log_path, std::ios::app);
++        }
++      }
++      if (skid_log.is_open())
++      {
++        skid_log << std::fixed << std::setprecision(3) << "{\"t\": " << ros::Time::now().toSec()
++                 << ", \"comms_status\": " << static_cast<int>(comms_status_) << ", \"in_comms\": [";
++        const std::vector<int> skid_flags = pd_.multi_robot_exploration_info_manager_->InCommsFlags();
++        for (size_t i = 0; i < skid_flags.size(); i++)
++        {
++          skid_log << (i ? ", " : "") << skid_flags[i];
++        }
++        skid_log << "], \"position\": [" << pd_.robot_position_.x << ", " << pd_.robot_position_.y << ", "
++                 << pd_.robot_position_.z << "]}" << std::endl;
++      }
++    }
++
+     // Global TSP
+     std::vector<int> global_cell_tsp_order;
+     exploration_path_ns::ExplorationPath global_path;
+@@ -1840,7 +1871,7 @@ void SensorCoveragePlanner3D::execute(const ros::TimerEvent&)
+ 
+ void SensorCoveragePlanner3D::SaveKeyposeGraphToFile()
+ {
+-  std::string common_path = ros::package::getPath("tare_planner") + "/log/";
++  std::string common_path = ros::package::getPath("mtare_planner") + "/log/";
+ 
+   std::string keypose_graph_nodes_filename = common_path + "robot" + std::to_string(id_) + "_keypose_graph_nodes.txt";
+   std::string keypose_graph_edges_filename = common_path + "robot" + std::to_string(id_) + "_keypose_graph_edges.txt";

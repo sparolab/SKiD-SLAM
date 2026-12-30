@@ -33,6 +33,17 @@
        SKID_ANYMAL_CONTROLLER=tbai and SKID_ANYMAL_D_ENV) and its body's numbers (config/anymal_d/geometry.yaml).
        Planner, slope limits and all checks stay those of platform anymal_c. -->
   <arg name="anymal_d" value="$(eval arg('platform') == 'anymal_c' and optenv('SKID_' + arg('robot').replace('robot', 'R') + '_ROBOT', 'anymal_c') == 'anymal_d')"/>
+  <!-- The ANYmal C's LiDAR above the ground it walks on under tbai, m: the number ART gets as sensor_height_m below
+       (measured, the note there; skid_mtare's test_mtare_launch.py holds the two equal). The ANYmal D's is
+       art_nav_adapter/sensor_height_m of config/anymal_d/geometry.yaml. -->
+  <arg name="anymal_c_tbai_sensor_height" value="1.00"/>
+  <arg name="baseline_tare" value="$(eval arg('platform') != 'drone' and optenv('SKID_' + arg('robot').replace('robot', 'R') + '_PLANNER', '') == 'tare')"/>
+  <!-- SKID_TARE_VIEWPOINT_HEIGHT=auto|config, the baselines M-TARE and MUI-TARE (default auto; config = the behaviour
+       before): the height above the terrain at which the planner places its viewpoints (kViewPointHeightFromTerrain).
+       config: the platform's file (ANYmal: 0.88 m, the LiDAR's height under CHAMP). auto: for an ANYmal under tbai
+       the height its LiDAR really has, anymal_d = the ANYmal D's number of geometry.yaml, else the ANYmal C's above;
+       every other robot keeps its file. Passed on as '' (the file), 'anymal_d' or a number. -->
+  <arg name="tare_viewpoint_height" value="$(eval '' if optenv('SKID_TARE_VIEWPOINT_HEIGHT', 'auto') == 'config' or arg('platform') != 'anymal_c' or optenv('SKID_ANYMAL_CONTROLLER', 'champ') != 'tbai' else 'anymal_d' if arg('anymal_d') else arg('anymal_c_tbai_sensor_height'))"/>
   <arg name="lidar_type" default="$(eval 'mid360' if arg('platform') == 'drone' else 'os1')"/>  <!-- os1 | avia | mid360 -->
   <!-- SKID_DRONE_MODE=aerial: the drone flies in 3D with real dynamics; ground platforms are not affected. -->
   <arg name="aerial_mode" default="$(eval arg('platform') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial')"/>
@@ -58,6 +69,13 @@
   <arg name="walks" value="$(eval arg('platform') in ['go1', 'anymal_c', 'hercules_go2'])"/>
   <arg name="looks_forward_only" value="$(eval arg('effective_lidar_type') == 'avia')"/>
   <arg name="local_planner_drives" value="$(eval arg('platform') != 'drone' and not arg('art'))"/>
+  <!-- SKID_TARE_EXTEND_WAYPOINT=auto|true|false, the baselines M-TARE and MUI-TARE (unset = the planner's
+       file): TARE's kExtendWayPoint. Upstream (true) pushes its lookahead point out to 8 m along the
+       line from the robot, because its own local planner takes a waypoint as a direction. auto: false for a robot
+       whose navigation plans TO the waypoint (SKID_R<n>_NAV=art; a point pushed through a wall would be a goal
+       inside a building), the planner's file for every other robot. true / false: that value for every robot.
+       Passed on as '' (the file), 'true' or 'false'. -->
+  <arg name="tare_extend_waypoint" value="$(eval optenv('SKID_TARE_EXTEND_WAYPOINT', '') if optenv('SKID_TARE_EXTEND_WAYPOINT', '') in ('true', 'false') else 'false' if optenv('SKID_TARE_EXTEND_WAYPOINT', '') == 'auto' and arg('art') else '')"/>
   <!-- SKID_MERGE_VERIFY=on (active verification by a merge server): the server node passes the planner's waypoint on as
        merge_verification/nominal_waypoint and replaces it while this robot drives along another robot's track. Not for a
        drone on GBPlanner 3: its adapter flies the drive itself (along the server's path, at its flight height;
@@ -160,6 +178,76 @@
       <arg name="art" value="$(arg art)"/>
       <arg name="start_topic" value="$(arg start_topic)"/>
     </include>
+    <!-- Baseline planners (exploration/baselines/; SKID_R<n>_PLANNER=mgg|heha): the baseline's own launch file in
+         GBPlanner 3's place, on the same odometry, navigation, waypoint chain, link and fence. Nothing here runs
+         unless the robot's planner is a baseline (or, for HEHA, the robot is one of its beacons: a robot HEHA does
+         not plan that sends its pose to the HEHA robots, SKID_HEHA_BEACONS, set by run_scene.sh). -->
+    <include if="$(eval arg('planner') == 'heha' or arg('robot') in optenv('SKID_HEHA_BEACONS', '').split(','))" file="$(find skid_heha)/launch/heha_robot.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="platform" value="$(arg platform)"/>
+      <arg name="role" value="$(eval 'member' if arg('planner') == 'heha' else 'beacon')"/>
+      <arg name="start_topic" value="$(eval arg('start_topic') if arg('start_look_around') else '')"/>
+      <arg name="log_dir" value="$(arg log_dir)"/>
+      <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+      <arg name="model_sensor_z" value="$(arg model_sensor_z)"/>
+      <arg name="anymal_d" value="$(arg anymal_d)"/>
+    </include>
+    <!-- Baselines M-TARE and MUI-TARE: a planner of the team plans this ground robot. Only with the robot's own
+         SKID_R<n>_PLANNER=tare; SKID_BASELINE_TEAM says which of the two. -->
+    <include if="$(eval arg('planner') == 'tare' and arg('baseline_tare') and optenv('SKID_BASELINE_TEAM', 'off') == 'mtare')" file="$(find skid_mtare)/launch/mtare.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="platform" value="$(arg platform)"/>
+      <arg name="scenario" value="$(arg scenario)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/>
+      <arg name="map_frame" value="$(arg map_frame)"/>
+      <arg name="start_topic" value="$(arg start_topic)"/>
+      <arg name="viewpoint_height" value="$(arg tare_viewpoint_height)"/>
+      <arg name="extend_waypoint" value="$(arg tare_extend_waypoint)"/>
+      <!-- the height of the team's shared frame (skid_mtare's mtare_frame.py): this robot's LiDAR above its model
+           origin, and above the ground when the robot stands, from its model: Scout = its base_link above the ground
+           (scout_description's scout_v2.xacro: wheel_radius 0.16459 - wheel_vertical_offset -0.0702) + the LiDAR above
+           it; an ANYmal under tbai as tare_viewpoint_height's auto; any other robot: not known, the run stops -->
+      <arg name="sensor_above_origin" value="$(arg model_sensor_z)"/>
+      <arg name="sensor_above_ground" value="$(eval 0.16459 + 0.0702 + float(arg('model_sensor_z')) if arg('platform') == 'scout' else ('anymal_d' if arg('anymal_d') else arg('anymal_c_tbai_sensor_height')) if arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' else '')"/>
+    </include>
+    <include if="$(eval arg('planner') == 'tare' and arg('baseline_tare') and optenv('SKID_BASELINE_TEAM', 'off') == 'muitare')" file="$(find skid_muitare)/launch/muitare.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="platform" value="$(arg platform)"/>
+      <arg name="scenario" value="$(arg scenario)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/>
+      <arg name="map_frame" value="$(arg map_frame)"/>
+      <arg name="start_topic" value="$(arg start_topic)"/>
+      <arg name="viewpoint_height" value="$(arg tare_viewpoint_height)"/>
+      <arg name="extend_waypoint" value="$(arg tare_extend_waypoint)"/>
+    </include>
+    <include if="$(eval arg('planner') == 'mgg')" file="$(find skid_mgg)/launch/mgg.launch">
+      <arg name="robot" value="$(arg robot)"/>
+      <arg name="max_speed" value="$(arg max_speed)"/>
+      <arg name="platform" value="$(arg platform)"/>
+      <arg name="scenario" value="$(arg scenario)"/>
+      <arg name="log_dir" value="$(arg log_dir)"/>
+      <arg name="gazebo_seed" value="$(arg gazebo_seed)"/>
+      <arg name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+      <arg name="model_sensor_z" value="$(arg model_sensor_z)"/>
+      <arg name="map_frame" value="$(arg map_frame)"/>
+      <arg name="art" value="$(arg art)"/>
+      <arg name="start_topic" value="$(arg start_topic)"/>
+    </include>
+    <!-- SKID_BASELINE_MASK_TEAMMATES=on (run_scene.sh sets it in a run with a baseline planner only): the robot's pose
+         goes to its teammates over the link (coop_self, every 2 s) and theirs come back as gbplanner/coop/mate once this
+         robot's merge holds them, for the scan crop (skid_coop teammate_crop.py) and the localPlanner's mate_pose. Our
+         planner and coop_view do this in a run of our own method; a baseline run has neither. Poses only: no known
+         cells, no auction. The pose is the one the planner would announce: the body centre (gbplanner/odometry; for a
+         HEHA robot, which has no such bridge, the LiDAR pose moved back by sensor_offset_x). -->
+    <node if="$(eval optenv('SKID_BASELINE_MASK_TEAMMATES', 'off') == 'on')" pkg="skid_exploration" type="teammate_pose_link.py" name="teammate_pose_link" output="screen">
+      <param name="robot" value="$(arg robot)"/>
+      <param name="mates" value="$(eval ','.join(sorted(set(['robot1', 'robot2', 'robot3', 'robot4'][:int(optenv('SKID_ROBOT_COUNT', '3'))]) - set([arg('robot')]))))"/>
+      <param name="configured_speed" type="double" value="$(eval float(arg('max_speed')) if str(arg('max_speed')) != '' else {'drone': 0.6, 'anymal_c': 0.3}.get(arg('platform'), 0.5))"/>
+      <param name="body_behind_m" type="double" value="$(eval float(arg('sensor_offset_x')) if arg('planner') == 'heha' or (arg('planner') == 'tare' and arg('platform') != 'drone') else 0.0)"/>
+      <param name="log_dir" value="$(arg log_dir)"/>
+      <remap from="~pose" to="$(eval 'state_estimation' if arg('planner') == 'heha' or (arg('planner') == 'tare' and arg('platform') != 'drone') else 'gbplanner/odometry')"/>
+    </node>
+
     <!-- ART Planner as the navigation layer (SKID_NAV / SKID_R<n>_NAV = art): height map, art_planner and the
          adapter that publishes /<robot>/path_internal in the localPlanner's place. -->
     <include if="$(arg art)" file="$(find skid_exploration)/launch/include/art_nav.launch">

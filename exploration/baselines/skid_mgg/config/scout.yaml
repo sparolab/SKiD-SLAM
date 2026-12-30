@@ -1,0 +1,22 @@
+# AgileX Scout, Ouster OS1-64: the values of skid_hardware/config/gbplanner/scout/gbplanner3/gbplanner_config.yaml
+# (the robot box, the sensor model and its frontier threshold, the speed, the LiDAR height) on top of
+# mggplanner_config.yaml. Every key here replaces MGGPlanner's SMB value.
+RobotParams:
+  size: [0.93, 0.93, 0.2]   # SMB 0.8: vehicle length 0.925 m; the box check has no yaw, so square
+SensorParams:
+  sensor_list: [OS1]   # SMB [VLP16]
+  OS1:
+    type: kLidar
+    max_range: 20.0
+    center_offset: [0.0, 0.0, 0.0]
+    rotations: [0.0, 0.0, 0.0]
+    fov: [rad(2.0*pi), rad(45.0*pi/180)]
+    resolution: [rad(5.0*pi/180), rad(5.0*pi/180)]
+    frontier_percentage_threshold: 0.005   # SMB 0.05; as GBPlanner 3 here (gbplanner/README.md, "Frontier threshold")
+PlanningParams:
+  exp_sensor_list: [OS1]   # SMB [VLP16]
+  v_max: 0.5   # SMB file: none (MGGPlanner's default 0.2); AEDE maxSpeed of this platform
+  v_homing_max: 0.5
+  robot_height: 0.75   # SMB 0.6: the odometry frame (LiDAR) above the ground
+  # MGGPlanner.patch (upstream 0 = off): footprint_radius_m of GBPlanner 3's elevation map here
+  footprint_ground_radius: 1.5

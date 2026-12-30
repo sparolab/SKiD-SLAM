@@ -48,6 +48,18 @@ SKID_ART_TARE_BLOCK_RADIUS_M	internal	1.5	m	Radius that goes with SKID_ART_TARE_
 SKID_ART_TARE_RESET	internal	off	on|off	Checked at the start of a run; acts only on a robot that TARE drives, a planner this repository does not have.
 SKID_ART_TBAI_GEOMETRY	advanced	measured	measured|config	ART on the ANYmal C with tbai: heights of LiDAR and feet measured with tbai, or those of the platform's files (CHAMP).
 SKID_ASSETS_DIR	user	~/skid_slam_data/assets	folder	Host folder of the downloaded files (ANYmal D, map of the mine); /opt/skid_assets in the container.
+SKID_BASELINE_MASK_TEAMMATES	advanced	on	on|off	With a comparison method: take the teammates out of the scans its planner gets, as for our own planner.
+SKID_BASELINE_MIRROR	internal		folder	Folder with clones of the comparison methods' sources, used by setup_baselines.sh instead of the network.
+SKID_BASELINE_MIRROR_NAME	internal		name	Name of a source in SKID_BASELINE_MIRROR when it differs from its folder name; set by setup_baselines.sh.
+SKID_BASELINE_OVERLAY_EXTRA	internal		package names	Further packages that image_binaries.sh accepts in the workspace of the comparison methods.
+SKID_BASELINE_PIP	internal	check	check|install	What setup_baselines.sh does about a missing Python package of HEHA.
+SKID_BASELINE_TEAM	advanced		mtare|muitare	Which team method plans the robots with SKID_R<n>_PLANNER=tare; must be given with it. ./skid run --method sets it.
+SKID_BASELINE_TEAM_CELL_BLOCK	advanced	on	on|off	MUI-TARE: a cell that a robot's navigation gave up on is kept off its routes for the rest of the run (not in the paper).
+SKID_BASELINE_TEAM_GRID_CENTER	advanced	0,0,0	x,y,z in m	M-TARE: middle of the planners' cell grid in the shared frame, one for all robots.
+SKID_BASELINE_TEAM_LINK	advanced		relay|ideal	M-TARE, MUI-TARE: planner messages travel through the simulated radio link (relay) or always arrive (ideal).
+SKID_BASELINE_TEAM_RANGE_M	advanced	124	whole m	M-TARE: distance within which a planner counts a teammate it hears as in communication.
+SKID_BASELINE_TEAM_ROBOTS	internal		robot names	Robots of the M-TARE or MUI-TARE team; run_scene.sh derives it from SKID_R<n>_PLANNER.
+SKID_BASELINE_TEAM_SERVER	advanced	first robot of the team	robot<n>	MUI-TARE: the robot that carries the server.
 SKID_BATTERY	user	off	on|off	Battery model of the Scout: it returns to its start at a low charge. Provisional values, and it reads the simulator's state.
 SKID_BIEVR_PARAMS	internal	bievr_lio_ros1/config/params.yaml	file	Parameter file of BIEVR-LIO.
 SKID_BIEVR_SENSOR_CONFIG	internal	bievr_lio_ros1/config/bievr_<sensor>.yaml	file	Sensor file of BIEVR-LIO; town and city set the Go2's.
@@ -140,6 +152,7 @@ SKID_DRONE_MAX_AGL	user	5.0	m	Drone: largest height of its body above the ground
 SKID_DRONE_MIN_AGL	user	0.8	m	Drone: smallest height of its body above the ground.
 SKID_DRONE_MODE	advanced	aerial	aerial|planar	The drone flies in 3D, or moves in a plane without flight dynamics, which no planner of this repository drives.
 SKID_DRONE_NEARBY_GROUND	user	on	on|off	Drone: over a car or a roof its heights count from the ground beside it, and it goes back into its height range by itself.
+SKID_EVALUATION_DIR	internal	exploration/evaluation	folder	Where baseline_results.py finds the evaluation programs.
 SKID_FLEET	user	heterogeneous	heterogeneous|scouts|heterogeneous_four	The team: Scout, ANYmal and drone; three Scouts; or the first with a second Scout (campus only).
 SKID_GAZEBO_GUI	internal	false	false	A window of Gazebo; true is refused, runs have no window.
 SKID_GAZEBO_SEED	user	103	number	Seed of Gazebo; the same as --seed.
@@ -161,11 +174,22 @@ SKID_GRAD_NOISE_DB	advanced	0.1	dB	Direction of the signal: noise that is assume
 SKID_GRAD_RADIUS_M	advanced	4.0	m	Direction of the signal: radius round the robot from which samples are used.
 SKID_GRAD_WINDOW_S	advanced	30.0	s	Direction of the signal: age up to which samples are used.
 SKID_GRAVITY_LATCH_FIX	advanced	on	on|off, fixed by the profile	The adapter that levels the odometry recovers from a time stamp slightly ahead of the clock; off: it stops for good.
+SKID_HEHA_BEACONS	internal		robot names	Robots that HEHA does not plan and that send it their pose; set by run_scene.sh.
+SKID_HEHA_BOX	advanced	file	file|fence	HEHA: its mapping box, from config/<scene>.yaml (file) or the ground inside the scene fence, campus only (fence).
+SKID_HEHA_CONFIG	advanced	config/<scene>.yaml of skid_heha	file	Parameter file of HEHA.
+SKID_HEHA_FRAMES	advanced	merge	see run_scene.sh	HEHA: where the poses of the robots in the common frame come from; merge is the robots' own map merge.
 SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_LINK	advanced		relay|ideal	HEHA: its messages travel through the simulated radio link (relay) or always arrive (ideal); must be given.
+SKID_HEHA_LOCAL_PERIOD	advanced	10.0	s, or config	HEHA: period of its local planning; config takes the value of its file.
 SKID_HEHA_MASK_TEAMMATES	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
 SKID_HEHA_PREMERGE	internal	heha	heha|rssi	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
 SKID_HEHA_ROBOTS	internal	robot1,robot2	list	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_SERVER	advanced	first robot of the team	robot<n>	HEHA: the robot that carries the central planner.
+SKID_HEHA_SPEED	advanced	env	env|config	HEHA: speed it assumes of a robot, from SKID_R<n>_MAX_SPEED (env) or its file (config).
 SKID_HEHA_START_HEIGHT	internal	0.35	m	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_TBAI_SENSOR_HEIGHT	advanced	auto	auto|config|m	HEHA: LiDAR height of an ANYmal on the tbai controller, as the robot has it (auto), as in the file, or a number.
+SKID_HEHA_TEAM	internal		robot names	Robots that HEHA plans; run_scene.sh derives it from SKID_R<n>_PLANNER=heha.
+SKID_HEHA_TIMERS	advanced	sim	sim|wall	HEHA: its timers count simulated or wall time.
 SKID_HOLD_TILE_LOG	advanced	on	on|off, fixed by the profile	Log only: why a possible match between two robots is held back while they are still in the place.
 SKID_IMAGE	user	skid-slam:exploration	image	Docker image of the exploration scenes.
 SKID_IMU_FROM_POSE	advanced	false	true|false	Gazebo's own way to derive the IMU from the pose; it measures slow turns wrongly. Use SKID_IMU_MODEL.
@@ -239,6 +263,13 @@ SKID_MERGE_RSSI_GATE	internal	off	on|off	Checked at the start of a run; no node 
 SKID_MERGE_SELECTION	internal	commerge	commerge|automerge	Checked at the start of a run; no node of this repository acts on it.
 SKID_MERGE_SERVER	internal	skid	skid	Every robot merges by itself; a central server and gt (true poses) are refused or not part of this repository.
 SKID_MERGE_VERIFY	internal	off	on|off	Drive along a teammate's track to verify a merge; needs a central merge server, which this repository does not have.
+SKID_MGG_FRAMES	advanced	merge	merge|gt|offsets	MGGPlanner: a teammate's graph is placed by the map merge, the simulator's poses, or upstream's fixed table.
+SKID_MGG_LINK	advanced	relay	relay|ideal|rssi	MGGPlanner: graphs travel through the simulated radio link, always arrive, or arrive above SKID_MGG_LINK_MIN_DBM.
+SKID_MGG_LINK_MIN_DBM	advanced	-70	dBm	MGGPlanner with SKID_MGG_LINK=rssi: level below which a graph is lost.
+SKID_MGG_PLANNER_STATUS	advanced	off	on|off	MGGPlanner: the bridge hears the planner's result and asks again at once after a failed call.
+SKID_MGG_REAL	internal		-	TODO
+SKID_MGG_ROBOTS	internal		robot names	Robots of MGGPlanner's team; run_scene.sh derives it from SKID_R<n>_PLANNER=mgg.
+SKID_MGG_SEED	advanced	run	run|random|number	MGGPlanner: seed of its samplers; run takes the seed of the simulator.
 SKID_MIN_DISK_GB	advanced	5	GB	Free space a run asks for where its results go; 10 in town and city.
 SKID_MIN_MEMORY_GB	advanced	24	GB	Free memory below which a run warns; it starts all the same.
 SKID_MTARE_BRIDGE_SENSORS	internal		true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
@@ -348,6 +379,8 @@ SKID_RECORD_GOLDEN	internal		1	Tests only: write the reference file instead of c
 SKID_REF	internal	main	git reference	Docker build argument: the version to clone when the build has no copy of the source.
 SKID_REFERENCE_SCENE	advanced	campus	campus|mine	Take the settings of this scene's file in skid_exploration/config/scenes; start poses and box stay the scene's own.
 SKID_REG_LOG	advanced	1	1|0	Print each registration between robots in the terminal during a run.
+SKID_RELAY_EXTRA_BROADCAST	internal		message names	Further broadcast messages of the link relay; set by run_scene.sh for a comparison method.
+SKID_RELAY_EXTRA_DIRECTED	internal		message names	Further messages of the link relay from one robot to another; set by run_scene.sh for a comparison method.
 SKID_RELAY_LINK_MODE	user	rssi	rssi|ideal, fixed by the profile	Link between the robots: up while their radio level is above SKID_RELAY_THRESHOLD_DBM, or always.
 SKID_RELAY_NEW_TOPIC_HOLD_S	advanced	2.0	s of real time	How long the link keeps the first messages of a new topic until somebody listens.
 SKID_RELAY_THRESHOLD_DBM	user	-70	dBm	Radio level from which the link between two robots is up (-70 dBm is 125 m in free space).
@@ -415,10 +448,15 @@ SKID_STEER_CONTINUE_DEADLINE	advanced	on	on|off, fixed by the profile	A region k
 SKID_STOP_S	advanced	1000	s of simulated time	Length of a run in the profiles of town and city; give --stop instead.
 SKID_TARE_AERIAL_FOLLOW	internal	continuous	continuous|hop	How a drone that TARE drives would fly; this repository does not have that planner.
 SKID_TARE_AERIAL_SNAPSHOT_EXPIRED	internal	repin	repin|fail	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_END	advanced	upstream	upstream|guard|never	MUI-TARE: when a planner says its exploration is over: by TARE's rule, by M-TARE's rule, or never.
+SKID_TARE_ENVIRONMENT	advanced	the scene's name, tunnel in the mine	campus|forest|garage|indoor|matterport|tunnel	M-TARE, MUI-TARE: which of upstream's environment files the planner reads.
+SKID_TARE_EXTEND_WAYPOINT	advanced	the planner's file	auto|true|false	M-TARE, MUI-TARE: push the waypoint out to 8 m; auto: not for a robot whose navigation plans to the waypoint itself.
 SKID_TARE_NO_CANDIDATE_RECOVERY	internal	true	true|false	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
 SKID_TARE_NO_CANDIDATE_RECOVERY_CYCLES	internal	3	count	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
 SKID_TARE_NO_CANDIDATE_RECOVERY_DIST_M	internal	1.5	m	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
 SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S	internal	20	s	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_PREFIX	internal		command	roslaunch launch-prefix of the M-TARE and MUI-TARE planners, for a debugger.
+SKID_TARE_VIEWPOINT_HEIGHT	advanced	auto	auto|config	M-TARE, MUI-TARE: height of the viewpoints: the LiDAR height an ANYmal really has (auto), or the platform's file.
 SKID_TBAI_ENV	internal	/opt/tbai	folder	Where the environment of tbai is.
 SKID_TBAI_FALL_LOG	internal	<run folder>/tbai_falls.jsonl	file	Log of the falls of the ANYmal. A fall is recovered and stays in the log.
 SKID_TBAI_RESTART_TF_GUARD	advanced	on	on|off, fixed by the profile	The frames of the ANYmal stay complete when tbai restarts after a fall.

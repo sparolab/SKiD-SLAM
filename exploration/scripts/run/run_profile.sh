@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start a run of a Gazebo scene from its run profile, inside the ROS 1 Noetic image.
-#   run_profile.sh [name] [stop] [seed] [profile]
+#   run_profile.sh [name] [stop] [seed] [profile] [method overlay]
 # Without a seed (or with an empty one) run_scene.sh keeps its own default.
 # The settings come from the run profile exploration/configs/<profile>.env
 # (default campus; a path to such a file also works). This script adds only what
@@ -31,6 +31,12 @@ profile_file=$profile
 ! grep -qs '^SKID_SIMULATOR=hercules$' "$profile_file" || die "$profile runs in the HERCULES simulator, not here. On the host: ./skid run $profile"
 [[ -f "$profile_file" ]] || die "no scene '$profile'. Scenes: campus, mine, indoor, tunnel, town, city (profiles: $exploration/configs)"
 
+# a method overlay (exploration:=<method> in a scene without a profile of its own for the method): baselines/methods/<name>.env
+overlay=${5:-}
+if [[ -n "$overlay" ]]; then
+  [[ "$overlay" =~ ^[a-z_]+$ && -f "$exploration/baselines/methods/$overlay.env" ]] || die "no method overlay '$overlay' ($exploration/baselines/methods)"
+  overlay="$exploration/baselines/methods/$overlay.env"
+fi
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
 [[ -z "$seed" || "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
 want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
@@ -58,7 +64,7 @@ export SKID_KISSIMU_PYTHONPATH="$kiss_py"
 export SKID_WS="$ws" SKID_OUTPUTS="$outputs"
 # The run's settings: one profile file (configs/campus.env, mine.env, ...), shared with
 # `roslaunch skid_slam run.launch mode:=exploration`.
-load_profile "$profile_file" || exit 2
+load_profile "$profile_file" ${overlay:+"$overlay"} || exit 2
 bash "$exploration/scripts/run/preflight.sh" || exit 2
 export STOP="$stop"
 if [[ -n "$seed" ]]; then

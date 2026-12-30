@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.0.2)
+project(skid_tare)
+find_package(catkin REQUIRED)
+catkin_package()
+catkin_install_python(PROGRAMS scripts/tare_inputs.py scripts/exploration_end_log.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
+
+if(CATKIN_ENABLE_TESTING)
+  catkin_add_nosetests(test/test_tare_inputs.py)
+  catkin_add_nosetests(test/test_exploration_end.py)
+endif()

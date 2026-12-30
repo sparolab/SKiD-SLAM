@@ -21,7 +21,10 @@ check 0 "$BLOCK" SKID_SCENE_FENCE=on SKID_SCENE=campus $P
 check 0 "$BLOCK" SKID_SCENE_FENCE=on SKID_ROBOT_COUNT=2 SKID_R1_PLANNER=cute SKID_R2_PLANNER=gbplanner
 check 2 "$BLOCK" SKID_SCENE_FENCE=true $P
 check 2 "$BLOCK" SKID_SCENE_FENCE=on                                    # TARE robots do not take the fence
-check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_R1_PLANNER=cute SKID_R2_PLANNER=gbplanner SKID_R3_PLANNER=tare
+check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_PLANNER=tare
+# ... but the baseline TARE, named by the robot's own variable, takes it as its viewpoint boundary
+check 0 "$BLOCK" SKID_SCENE_FENCE=on SKID_R1_PLANNER=tare SKID_R2_PLANNER=tare SKID_R3_PLANNER=gbplanner
+check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_R1_PLANNER=tare SKID_R3_PLANNER=gbplanner
 check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_SCENE=mine $P           # no fence polygon for that scene
 check 2 "$GT" SKID_SCENE_FENCE=on SKID_MERGE_SERVER=gt
 check 2 "$GT" SKID_SCENE_FENCE=on SKID_COOP_FRAMES=gt

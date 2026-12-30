@@ -1,0 +1,42 @@
+<!-- One robot's side of HEHA (heha_robot_bridge.py), inside the robot's namespace group of
+     skid_exploration/launch/include/robot.launch.
+       role  member: a robot HEHA plans (SKID_R<n>_PLANNER=heha): its odometry and scans to HEHA, HEHA's waypoints
+             into /<robot>/way_point_raw_frame_raw, the input of this stack's waypoint chain.
+             beacon: a robot HEHA does not plan (the drone), with SKID_HEHA_LINK=relay and the teammate mask on: it
+             only sends its pose in the team frame to the HEHA robots (SKID_HEHA_BEACONS).
+       start_topic  '' = the robot's own HEHA plans from its first scan. A topic (std_msgs/Bool): it plans from the first
+             true on it, and maps from the first scan as before. robot.launch gives the signal that follows the turn
+             of a robot that turns once at the start (SKID_ANYMAL_START_LOOK_AROUND), as the other planners get it. -->
+<launch>
+  <arg name="robot"/>
+  <arg name="platform"/>
+  <arg name="role" default="member"/>
+  <arg name="sensor_offset_x" default="0.0"/>
+  <arg name="model_sensor_z" default="0.0"/>
+  <arg name="anymal_d" default="false"/>
+  <arg name="log_dir" default=""/>
+  <arg name="start_topic" default=""/>
+  <arg name="tbai_sensor_height" default="$(optenv SKID_HEHA_TBAI_SENSOR_HEIGHT auto)"/>
+  <node pkg="skid_heha" type="heha_robot_bridge.py" name="heha_robot_bridge" output="screen" required="true">
+    <param name="robot" value="$(arg robot)"/>
+    <param name="role" value="$(arg role)"/>
+    <param name="log_dir" value="$(arg log_dir)"/>
+    <param name="start_topic" type="str" value="$(arg start_topic)"/>
+    <param name="frame_source" value="$(optenv SKID_HEHA_FRAMES)"/>
+    <param name="premerge" value="heha"/>
+    <param name="team_robots" value="$(optenv SKID_HEHA_TEAM)"/>
+    <param name="beacons" value="$(optenv SKID_HEHA_BEACONS)"/>
+    <param name="server_robot" value="$(optenv SKID_HEHA_SERVER robot1)"/>
+    <!-- teammate poses for the mask: over the link with relay; read directly with ideal (HEHA's assumption) -->
+    <param name="mate_poses" value="$(eval 'link' if optenv('SKID_HEHA_LINK', '') == 'relay' else 'direct')"/>
+    <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
+    <param name="sensor_offset_z" value="$(arg model_sensor_z)"/>
+    <!-- HEHA's sensor_height of an ANYmal under tbai (launch/heha.launch, SKID_HEHA_TBAI_SENSOR_HEIGHT) -->
+    <param if="$(eval arg('role') == 'member' and arg('platform') == 'anymal_c' and optenv('SKID_ANYMAL_CONTROLLER', 'champ') == 'tbai' and str(arg('tbai_sensor_height')) != 'config')"
+           name="sensor_height" type="double" value="$(eval float(arg('tbai_sensor_height')) if str(arg('tbai_sensor_height')) != 'auto' else 1.04 if arg('anymal_d') else 1.00)"/>
+    <!-- SKID_HEHA_MASK_TEAMMATES=on|off (default on; off = HEHA as it is): drop the scan points on teammates
+         (a box around each teammate whose pose is known in the team frame) from the scans and replayed keyframes
+         the bridge gives the team HEHA, whose map never forgets a seen obstacle. -->
+    <param name="mask_teammates" type="bool" value="$(eval optenv('SKID_HEHA_MASK_TEAMMATES', 'on') == 'on')"/>
+  </node>
+</launch>

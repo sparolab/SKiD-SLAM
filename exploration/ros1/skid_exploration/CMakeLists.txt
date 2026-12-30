@@ -105,6 +105,7 @@ catkin_install_python(PROGRAMS
   scripts/odometry/plio_dense_cloud.py
   scripts/spawn_three_official_scouts.py
   scripts/planner/start_look_around.py
+  scripts/planner/teammate_pose_link.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(TARGETS pose_reference_transform gravity_frame_transform
                 fastlio_cloud_filter aerial_sensor_bridge aerial_gt_odom_bridge fastlio_gravity_adapter world_offset_adapter

@@ -91,13 +91,32 @@ Every robot also runs its own copy of the same team software. There is no server
 
 `./skid eval` judges it by [14 lines](evaluation/README.md): did the robots meet, are the frames right, did a robot fall, touch something or stand still.
 
+## Methods to compare with
+
+Four other multi-robot planners run on the same robots, sensors, odometry, navigation, radio link and evaluation, in the place of our planner on the two ground robots:
+
+| `--method` | Planner |
+|---|---|
+| `mgg` | [MGGPlanner](https://github.com/MISTLab/MGGPlanner): the robots share their graphs |
+| `heha` | [HEHA](https://github.com/rap-lab-org/public_HEHA_exploration): one central planner |
+| `mtare` | [M-TARE](https://github.com/caochao39/mtare_planner): one planner on each robot; the start poses are given |
+| `mui_tare` | MUI-TARE, written by us from its paper: there is no public code |
+
+```bash
+./skid setup baselines            # once, after ./skid setup campus
+./skid run campus --method mgg
+```
+
+What each one gets, what differs from the published method, which scenes it takes and what has run so far: [baselines](baselines/README.md).
+
 ## Folders
 
 ```
 exploration/
+├── baselines/    the methods to compare with
 ├── configs/      one file per scene, the common settings (flow.env), the base condition (skidpp.env)
 ├── docs/         the guides below
-├── docker/       Dockerfile.noetic (the image of all runs), Dockerfile.jazzy (build environment of the ROS 2 port)
+├── docker/       Dockerfile.noetic (the image of all runs), Dockerfile.baselines (the methods to compare with, on top of it), Dockerfile.jazzy (build environment of the ROS 2 port)
 ├── ros1/         our ROS 1 packages
 ├── ros2/         their ROS 2 port
 ├── common/       code that both use
@@ -120,6 +139,7 @@ The map fusion itself is in [`core/`](../core), without ROS, and in [`ros1/`](..
 | [Configuration](docs/GUIDE_config.md) | profiles and settings; `./skid options` lists the settings |
 | [Outputs](docs/GUIDE_outputs.md) | every file of a run folder, and the viewer |
 | [Judging a run](evaluation/README.md) | the 14 lines |
+| [Methods to compare with](baselines/README.md) | MGGPlanner, HEHA, M-TARE, MUI-TARE |
 | [Known issues](docs/KNOWN_ISSUES.md) | what fails, and what is not tested |
 | [Glossary](docs/GLOSSARY.md) | the names in this code |
 | [Patches](patches/README.md) | what we changed in other projects |

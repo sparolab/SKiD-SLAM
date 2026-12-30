@@ -1,0 +1,23 @@
+<launch>
+  <!-- heha_robot_bridge.py of a HEHA robot that is not the server, SKID_HEHA_FRAMES=merge, the link's topics -->
+  <param name="/heha/mapping_node/params_file" value="$(find skid_heha)/config/campus.yaml"/>
+  <rosparam param="/heha/mapping_node/bounds/min">[-50.0, -40.0, -5.0]</rosparam>
+  <group ns="robot1"><param name="localPlanner/vehicleLength" value="0.9"/><param name="localPlanner/vehicleWidth" value="0.7"/></group>
+  <group ns="robot3"><param name="localPlanner/vehicleLength" value="0.6"/><param name="localPlanner/vehicleWidth" value="0.6"/></group>
+  <group ns="robot2">
+    <node pkg="skid_heha" type="heha_robot_bridge.py" name="heha_robot_bridge" output="screen">
+      <param name="robot" value="robot2"/>
+      <param name="role" value="member"/>
+      <param name="frame_source" value="merge"/>
+      <param name="team_robots" value="robot1,robot2"/>
+      <param name="beacons" value="robot3"/>
+      <param name="server_robot" value="robot1"/>
+      <param name="mate_poses" value="link"/>
+      <param name="mask_teammates" value="true"/>
+      <param name="join_hold_s" value="0.5"/>
+      <param name="start_topic" value="/robot2/start_exploration_look_around"/>
+      <param name="log_dir" value="/tmp/skid_heha_bridge_test"/>
+    </node>
+  </group>
+  <test test-name="bridge_merge" pkg="skid_heha" type="test_bridge_merge.py" time-limit="90"/>
+</launch>

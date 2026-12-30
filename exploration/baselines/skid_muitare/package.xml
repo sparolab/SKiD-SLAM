@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>skid_muitare</name>
+  <version>0.0.1</version>
+  <description>Baseline MUI-TARE, re-implemented from the paper (Yan et al., RA-L 2023): the planner after the merge. Each ground robot runs TARE from upstream's source with a small team interface (package tare_team); the team's server solves the sub-map's min-max routing problem.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <build_depend>message_generation</build_depend>
+  <build_depend>tare_team</build_depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <exec_depend>message_runtime</exec_depend>
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>tare_team</exec_depend>
+  <exec_depend>skid_tare</exec_depend>
+  <exec_depend>skid_msgs</exec_depend>
+  <exec_depend>skid_slam</exec_depend>
+  <test_depend>rostest</test_depend>
+  <test_depend>skid_exploration</test_depend>
+</package>

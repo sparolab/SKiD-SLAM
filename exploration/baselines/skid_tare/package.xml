@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>skid_tare</name>
+  <version>0.1.0</version>
+  <description>What the baselines M-TARE and MUI-TARE share: the inputs of a TARE planner (scan gate, viewpoint boundary) and
+    the record of when a planner ended its exploration.</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>skid_coop</exec_depend>
+  <exec_depend>skid_exploration</exec_depend>
+  <exec_depend>skid_hardware</exec_depend>
+  <exec_depend>skid_energy</exec_depend>
+  <test_depend>rostest</test_depend>
+</package>

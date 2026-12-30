@@ -17,7 +17,7 @@ check() {  # expected-rc expected-stderr-pattern('' = no output) env...
   if [ -z "$pat" ]; then [ -z "$err" ] || ok=0; else grep -q -- "$pat" <<< "$err" || ok=0; fi
   if [ "$ok" = 1 ]; then echo "ok: $* -> $rc"; else echo "FAIL: $* -> rc $rc, want $want; stderr: $err"; fail=1; fi
 }
-R='removed 2026-12-22 (Holistic Fusion)'
+R='removed (Holistic Fusion)'
 check 0 ''
 check 0 '' SKID_LIO_BACKEND=fastlio SKID_R2_LIO_BACKEND=fastlio SKID_R3_LIO_BACKEND=kissimu
 check 2 "SKID_R2_LIO_BACKEND=fastlio_hf: $R; use fastlio" SKID_R2_LIO_BACKEND=fastlio_hf
@@ -28,7 +28,7 @@ for name in SKID_HF_ANCHOR_SETTLE_S SKID_HF_ANCHOR_LEVEL SKID_HF_BAG SKID_HF_QR 
   check 0 "WARNING: $name is set but was $R" "$name=on" SKID_R2_LIO_BACKEND=fastlio
 done
 check 0 "WARNING: SKID_HF_QR is set but was $R" SKID_HF_BAG=off SKID_HF_QR=off     # each name gets its own line
-check 2 "SKID_INITIAL_MEETING=on: removed 2026-12-23 (planner initial meeting)" SKID_INITIAL_MEETING=on
+check 2 "SKID_INITIAL_MEETING=on: removed (planner initial meeting)" SKID_INITIAL_MEETING=on
 check 0 '' SKID_INITIAL_MEETING=off
 left=$(grep -rn 'coop_initial_meeting' "$H/../envs" "$H/../ros1" --include='*.launch')
 [ -z "$left" ] && echo "ok: no launch file passes coop_initial_meeting" || { echo "FAIL: $left"; fail=1; }
@@ -53,7 +53,7 @@ for env in ({"SKID_R2_LIO_BACKEND": "fastlio_hf"}, {"SKID_LIO_BACKEND": "fastlio
         p.load_profile("campus", dict(env, SKID_PLANNER="gbplanner", SKID_R3_PLANNER="gbplanner", SKID_DRONE_MODE="aerial"))
         print("FAIL: load_scene_profile accepted %s" % env); bad = 1
     except ValueError as e:
-        ok = "removed 2026-12-22 (Holistic Fusion); use fastlio" in str(e)
+        ok = "removed (Holistic Fusion); use fastlio" in str(e)
         print("%s: load_scene_profile %s -> %s" % ("ok" if ok else "FAIL", env, e)); bad |= not ok
 for env in ({}, {"SKID_LIO_BACKEND": "fastlio", "SKID_R3_LIO_BACKEND": "kissimu"}):
     p.load_profile("campus", dict(env, SKID_PLANNER="gbplanner", SKID_R3_PLANNER="gbplanner", SKID_DRONE_MODE="aerial"))  # this tree has no TARE planner to default to

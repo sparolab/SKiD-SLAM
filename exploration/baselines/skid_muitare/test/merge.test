@@ -1,0 +1,22 @@
+<launch>
+  <!-- The merge stage as a node (scripts/muitare_merge.py) with the test as two robots: their keyframes as the
+       environment's link records, the scans they are asked for, their positions. The registration program is a
+       stand-in with the same pipes (test/stand_in_register.py); the environment's own program is checked by
+       test/test_register_program.py. Ideal link, the server on robot1. -->
+  <node pkg="skid_muitare" type="muitare_merge.py" name="muitare_merge" output="screen">
+    <param name="team" value="robot1,robot2"/>
+    <param name="server" value="robot1"/>
+    <param name="link" value="ideal"/>
+    <param name="log_dir" value="/tmp"/>
+    <param name="python_path" value="$(find skid_muitare)/thirdparty/Commerge/python"/>
+    <param name="register" value="$(find skid_muitare)/test/stand_in_register.py"/>
+    <param name="register_arguments" value="396"/>
+    <param name="period_s" value="1.0"/>
+    <param name="cycle_s" value="0.2"/>
+    <remap from="~merge" to="/robot1/muitare/merge"/>
+    <remap from="~own_descriptors" to="/robot1/commergepp/descriptors_out"/>
+    <remap from="~own_scan_request" to="/robot1/skid/scan_req"/>
+    <remap from="~own_scan_response" to="/robot1/skid/scan_resp"/>
+  </node>
+  <test test-name="merge_node" pkg="skid_muitare" type="test_merge_node.py" time-limit="180.0"/>
+</launch>

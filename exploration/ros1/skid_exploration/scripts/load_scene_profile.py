@@ -99,7 +99,7 @@ def load_profile(scene, environment=None):
     # fastlio_hf (FAST-LIO + Holistic Fusion) is not supported; a profile that names it is refused with its own message.
     for key in ["SKID_LIO_BACKEND"] + ["SKID_R%d_LIO_BACKEND" % n for n in robots]:
         if environment.get(key, profile.get(key)) == "fastlio_hf":
-            raise ValueError("%s=fastlio_hf: removed 2026-12-22 (Holistic Fusion); use fastlio" % key)
+            raise ValueError("%s=fastlio_hf: removed (Holistic Fusion); use fastlio" % key)
     if odometry_backend not in backends:
         raise ValueError("SKID_LIO_BACKEND=%s; expected one of %s" % (odometry_backend, backends))
     profile["SKID_LIO_BACKEND"] = odometry_backend
@@ -131,7 +131,10 @@ def load_profile(scene, environment=None):
                  for i in robots]
     # Exploration planner of each ground robot: tare, or GBPlanner 3 without / with CUTE.
     # A robot with gbplanner/cute explores on its own, so the TARE-only team modes cannot include it.
-    planners = ("tare", "gbplanner", "cute")
+    # Baseline planners (exploration/baselines/, each with a package of its own): a fixed list, ground robots only.
+    # Not named, nothing changes; any other name is refused as before.
+    baselines = ("mgg", "heha")
+    planners = ("tare", "gbplanner", "cute") + baselines
     fleet_planner = environment.get("SKID_PLANNER", "tare")
     if fleet_planner not in planners:
         raise ValueError("SKID_PLANNER=%s; expected one of %s" % (fleet_planner, planners))
@@ -154,6 +157,9 @@ def load_profile(scene, environment=None):
             if platform not in ("scout", "husky", "anymal_c", "drone"):
                 raise ValueError("%s=%s has no configuration for platform %s "
                                  "(skid_hardware/config/gbplanner)" % (key, planner, platform))
+            if planner in baselines and platform not in ("scout", "anymal_c"):
+                raise ValueError("%s=%s (baseline) has a configuration for scout and anymal_c only, not %s"
+                                 % (key, planner, platform))
             # With SKID_HEHA_PREMERGE=rssi in the fleet the planner drives the robot only before the merge (its
             # waypoint reaches heha_robot_bridge as gradient_nominal_waypoint, as TARE's does); otherwise HEHA
             # replaces the planner from the start.
@@ -171,13 +177,17 @@ def load_profile(scene, environment=None):
         # No TARE in this tree (include/robot.launch starts GBPlanner 3 / CUTE only): a launched robot left on
         # "tare", which is also what an unset variable means, would have no exploration planner at all.
         solo = environment.get("SKID_SOLO", "")
-        if planner == "tare" and index <= count and solo in ("", "robot%d" % index):
+        # The baseline TARE (exploration/baselines/skid_tare) is named by the robot's own variable, ground robots
+        # with a TARE platform file only; it is the one way a launched robot stays on "tare".
+        baseline_tare = (planner == "tare" and platform in ("scout", "anymal_c")
+                         and "tare" in (environment.get(key), profile.get(key)))
+        if planner == "tare" and index <= count and solo in ("", "robot%d" % index) and not baseline_tare:
             if platform == "drone":
                 raise ValueError("robot%d (drone) has no exploration planner: set %s=gbplanner together with "
                                  "SKID_DRONE_MODE=aerial (SKID_PLANNER does not apply to a drone; this tree has no "
                                  "TARE planner)" % (index, key))
             raise ValueError("robot%d (%s) has no exploration planner: set %s or SKID_PLANNER to gbplanner or cute "
-                             "(unset means tare, and this tree has no TARE planner)" % (index, platform, key))
+                             "(unset means tare, and TARE runs only as the baseline %s=tare of a scout or anymal_c)" % (index, platform, key, key))
         if index > 3:
             check_complete(lambda name: environment.get(name, planner if name == key else profile.get(name)),
                            index, platform, planner)

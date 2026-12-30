@@ -1,0 +1,65 @@
+# HEHA in the AEDE Indoor world. Box: the extent of the scene's mesh (x -2.1 .. 127.6, y -29.2 .. 70.1, z up to 3.8),
+# in height from 1.1 m below the lowest ground (-0.15), as campus.yaml has it.
+# Robots and every value but the box: campus.yaml's (test/test_config_files.py holds them equal).
+/**:
+  ros__parameters:
+    robots: [robot1, robot2]
+    robot1:
+      sensor_height: 0.74
+      radius: 0.47
+    robot2:
+      sensor_height: 0.70
+      radius: 0.55
+
+mapping_node:
+  ros__parameters:
+    bounds:
+      min: [-2.06, -29.18, -1.25]
+      max: [127.64, 70.12, 3.8]
+    resolution: 0.3
+    max_range: 15.0
+
+planner_node:
+  ros__parameters:
+    solver_time: 0.3
+    terrain:
+      radius: 0.6
+      min_points: 10
+      min_spread: 0.05
+      stairs_slope: 0.17
+      max_slope: 0.8
+      min_stairs_rise: 0.3
+      max_step: 0.3
+      headroom: 0.5
+      obstacle_low: 0.1
+      obstacle_high: 0.6
+    frontiers:
+      min_cells: 4
+      max_size: 2.5
+      max_number: 40
+    local:
+      size: 12.0
+      height: 1.0
+      period: 2.5
+      alpha: 0.6
+      hetero_radius: 2.0
+      hetero_count: 25.0
+      max_frontiers: 12
+      min_frontiers: 1
+    robot1:
+      priority: 1
+      stairs: false
+      speed: 0.5
+      max_step: 0.15
+    robot2:
+      priority: 2
+      stairs: true
+      speed: 0.3
+      max_step: 0.25
+
+waypoint_converter:
+  ros__parameters:
+    reached: 0.5
+    lookahead: 1.5
+    renew: 1.0
+    moved: 0.5

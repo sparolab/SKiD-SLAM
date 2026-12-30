@@ -29,7 +29,7 @@
   <arg name="log_dir" default=""/>
   <arg name="relevel_checked" value="$(eval arg('relevel') if arg('relevel') in ('on', 'off') else dict()['relevel must be on or off'])"/>
   <!-- the unsupported backend fastlio_hf stops the load here (roslaunch has no error tag: the failed dict lookup carries the message) -->
-  <arg name="backend_checked" value="$(eval arg('backend') if arg('backend') != 'fastlio_hf' else dict()['backend:=fastlio_hf was removed 2026-12-22 (Holistic Fusion); use fastlio'])"/>
+  <arg name="backend_checked" value="$(eval arg('backend') if arg('backend') != 'fastlio_hf' else dict()['backend:=fastlio_hf was removed (Holistic Fusion); use fastlio'])"/>
   <group if="$(eval arg('backend') == 'fastlio')" ns="lio_core">
     <rosparam command="load" file="$(find skid_exploration)/config/lio/fastlio_$(arg sensor).yaml"/>
     <param name="common/lid_topic" value="/$(arg robot)/fastlio/points"/>

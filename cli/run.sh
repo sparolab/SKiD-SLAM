@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# skid run SCENE [--stop SECONDS] [--seed N] [NAME=VALUE ...]     run an exploration scene until its stop time
+# skid run SCENE [--method NAME] [--stop SECONDS] [--seed N] [NAME=VALUE ...]     run an exploration scene until its stop time
 # skid run DATASET [--bag FILE] [--ros2] [NAME:=VALUE ...]        map a recorded dataset with several robots
 #
 # Exploration
 #   SCENE        campus | mine | indoor | tunnel (Gazebo), town | city (HERCULES)
+#   --method M   planner of the ground robots: skidpp (default), or one to compare with: mgg | heha | mtare | mui_tare.
+#                They need `./skid setup baselines`; which scenes each one takes: exploration/baselines/README.md
 #   --stop S     length of the run in simulated seconds (default: SKID_STOP_S of the scene)
 #   --seed N     seed of the simulator
 #   NAME=VALUE   a setting of the run, for example SKID_MATCHER=inlier; `./skid options` lists them
@@ -23,12 +25,13 @@
 #   SKID_GPUS                       value for `docker run --gpus` when the container is made (default: none, the CPU renders)
 set -euo pipefail
 source "$skid_root/cli/lib/common.sh"
-what=; dry=0; ros2=0; bag=; words=()
+what=; method=; dry=0; ros2=0; bag=; words=()
 while [[ $# -gt 0 ]]; do case "$1" in
   -h|--help) usage "${BASH_SOURCE[0]}"; exit 0 ;;
   --dry-run) dry=1 ;;
   --ros2) ros2=1 ;;
   --bag) [[ -e "${2:-}" ]] || die "run: there is no bag '${2:-}'"; bag=$2; shift ;;
+  --method) case "${2:-}" in skidpp|mgg|heha|mtare|mui_tare) method=$2; shift ;; *) die "run: --method is skidpp, mgg, heha, mtare or mui_tare" ;; esac ;;
   --stop|--seed) [[ "${2:-}" =~ ^[0-9]+$ ]] || die "run: $1 needs a whole number"; words+=("${1#--}:=$2"); shift ;;
   SKID_*=*|HERCULES_*=*)
     name=${1%%=*}
@@ -57,10 +60,15 @@ run_dataset() {
 
 run_scene() {
   local image tty=()
+  [[ -z "$method" || $method == skidpp ]] || words+=("exploration:=$method")
   if [[ $in_container == 1 ]]; then
     run roslaunch skid_slam run.launch mode:=exploration "config:=$what" "${words[@]}"; return
   fi
   host_folders; image=$(exploration_image)
+  if [[ -n "$method" && $method != skidpp ]]; then
+    ! is_hercules "$what" || die "run: --method $method runs in the Gazebo scenes only"
+    image=$(baselines_image); [[ $dry == 1 ]] || need_image "$image" baselines
+  fi
   if [[ $dry == 0 ]]; then   # what is missing is said now, with the command that brings it
     need_docker; need_image "$image" "$what"
     if ! is_hercules "$what"; then
@@ -74,6 +82,7 @@ run_scene() {
     SKID_IMAGE=$image exec bash "$exploration/scripts/run/hercules_host.sh" "$what" "${words[@]}"
   fi
   source "$skid_root/cli/lib/container.sh"; host_names || exit 2
+  [[ -z "$method" || $method == skidpp ]] || gazebo_name+=-baselines   # another image, so a container of its own
   start_container "$image"
   [[ ! -t 0 || ! -t 1 ]] || tty=(-it)
   host_settings "$exploration/configs/known_options.txt"   # the settings of the run, not folders and programs of the host
@@ -81,5 +90,5 @@ run_scene() {
 }
 
 if is_scene "$what"; then [[ -z "$bag" && $ros2 == 0 ]] || die "run: --bag and --ros2 belong to a dataset, $what is a scene"; run_scene
-elif [[ -f "$skid_root/ros1/config/params/$what.yaml" ]]; then run_dataset
+elif [[ -f "$skid_root/ros1/config/params/$what.yaml" ]]; then [[ -z "$method" ]] || die "run: --method belongs to a scene, $what is a dataset"; run_dataset
 else die "run: unknown scene or dataset '$what'. Scenes: ${scenes[*]}. Datasets: $(basename -a -s .yaml "$skid_root"/ros1/config/params/*.yaml | xargs)"; fi

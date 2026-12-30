@@ -1,0 +1,83 @@
+<!-- One HEHA instance on ROS 1: the same three nodes and the same parameter file as HEHA's ROS 2
+     planner.launch.py. config: a ROS 2 parameter file (config/<scene>.yaml), read by the shim.
+     Several instances can run side by side:
+       prefix   namespace of the instance; its absolute topics go under it too (/heha ->
+                /heha/planner/status, /heha/<robot>/state_estimation, ...)
+       robots   robots of this instance, comma separated (default: the config's list)
+       origin   "x y z yaw" of the instance frame in the world: the config's mapping bounds (world
+                frame) are re-expressed in the instance frame (default: used as is)
+       local_period  HEHA's local.period: seconds of simulated time after which a robot's local tour is solved
+                again. HEHA has no goal hysteresis: when the new tour starts with another frontier the robot
+                turns round. The value in HEHA's own configs (2.5 s) belongs to their robots (1-2 m/s,
+                80 deg/s): these cover 0.25-0.42 of the local area (local.size) in one period. Our robots
+                (0.5 and 0.3 m/s, ANYmal 20 deg/s) need 10 s for the same ratio with local.size 12 m.
+                SKID_HEHA_LOCAL_PERIOD overrides it ("config": keep the value of the config file).
+       planner_odometry  name of the odometry topic the planner node reads, <prefix>/<robot>/<name>; the mapping node always
+                reads state_estimation. A robot's own instance (heha_team.launch) uses state_estimation_planner, which the
+                bridge repeats from the robot's start signal on (heha_robot_bridge.py, ~start_topic)
+       timers   sim (default): HEHA's timers (map 0.5 s, plan 1 s, waypoint 0.2 s) count simulated time, as on a
+                real-time system. wall: wall time as in HEHA's ROS 2 nodes; in a simulation at a real-time
+                factor of 0.1 the planner then plans ten times per simulated second. SKID_HEHA_TIMERS
+       tbai_sensor_height  <robot>.sensor_height of the ANYmal when it walks under tbai (SKID_ANYMAL_CONTROLLER=tbai),
+                m: the height of its LiDAR above the ground its feet stand on. HEHA puts the robot's floor that far
+                below the sensor (where it starts growing the robot's free cells, within start_height, and where it marks
+                the ground the robot stood on). The config's 0.70 m was measured under CHAMP; tbai stands taller.
+                SKID_HEHA_TBAI_SENSOR_HEIGHT: auto (default) = this stack's own numbers for the body, 1.00 for the
+                ANYmal C (base 0.55 m above the feet, Avia 0.45 m above the base) and 1.04 for the ANYmal D
+                (SKID_R<n>_ROBOT=anymal_d; skid_hardware/config/anymal_d/geometry.yaml, art_nav_adapter/sensor_height_m);
+                a number; config = the config file's value
+       speed    HEHA's speed of a robot in its cost model (planner parameter <robot>.speed). SKID_HEHA_SPEED: env (default) =
+                the run's limit of that robot, SKID_R<n>_MAX_SPEED, where one is set, so that HEHA plans with the speed the
+                navigation layer drives at; config = the config file's value for every robot (HEHA's own way)
+       start_height  HEHA's start-cell height tolerance, m (planner parameter start_height, patches/heha.patch;
+                upstream a constant 0.2): the terrain surfaces within 0.3 m of a robot that are at most this far above
+                or below its floor (the closest per column) seed its free cells. HEHA's 0.3 m cells store the mean
+                height of their points, up to ~0.15 m off the surface, and a merge can be ~0.15 m off in z; with 0.2
+                the robot then had no free start cell ("is not on its map ... 0 free cells"). SKID_HEHA_START_HEIGHT
+                (default 0.35) -->
+<launch>
+  <arg name="config" default="$(find skid_heha)/config/campus.yaml"/>
+  <arg name="drive" default="true"/>
+  <arg name="prefix" default="/heha"/>
+  <arg name="robots" default=""/>
+  <arg name="origin" default=""/>
+  <arg name="planner_odometry" default="state_estimation"/>
+  <arg name="local_period" default="$(optenv SKID_HEHA_LOCAL_PERIOD 10.0)"/>
+  <arg name="timers" default="$(optenv SKID_HEHA_TIMERS sim)"/>
+  <arg name="tbai_sensor_height" default="$(optenv SKID_HEHA_TBAI_SENSOR_HEIGHT auto)"/>
+  <arg name="start_height" default="$(optenv SKID_HEHA_START_HEIGHT 0.35)"/>
+  <arg name="speed" default="$(optenv SKID_HEHA_SPEED env)"/>
+  <!-- The ANYmal of this run under tbai, if any (one per run): robot1 .. robot4 or empty. -->
+  <arg name="tbai_robot" value="$(eval '' if optenv('SKID_ANYMAL_CONTROLLER', 'champ') != 'tbai' or str(arg('tbai_sensor_height')) == 'config' else 'robot1' if optenv('SKID_R1_PLATFORM', 'scout') == 'anymal_c' else 'robot2' if optenv('SKID_R2_PLATFORM', 'scout') == 'anymal_c' else 'robot3' if optenv('SKID_R3_PLATFORM', 'scout') == 'anymal_c' else 'robot4' if optenv('SKID_R4_PLATFORM', 'scout') == 'anymal_c' else '')"/>
+  <arg name="tbai_height" value="$(eval 0.0 if arg('tbai_robot') == '' else float(arg('tbai_sensor_height')) if str(arg('tbai_sensor_height')) != 'auto' else 1.04 if optenv('SKID_' + arg('tbai_robot').replace('robot', 'R') + '_ROBOT', 'anymal_c') == 'anymal_d' else 1.00)"/>
+  <arg name="wrap" value="$(eval '' if arg('robots') == '' and arg('origin') == '' else find('skid_heha') + '/scripts/heha_instance.py' + ((' --robots ' + arg('robots')) if arg('robots') else '') + ((' --origin ' + arg('origin')) if arg('origin') else ''))"/>
+  <group ns="$(arg prefix)">
+  <node pkg="skid_heha" type="mapping_node" name="mapping_node" output="screen" launch-prefix="$(arg wrap)">
+    <param name="params_file" value="$(arg config)"/>
+    <param name="topic_prefix" value="$(arg prefix)"/>
+    <param name="timers" value="$(arg timers)"/>
+    <param if="$(eval arg('tbai_robot') != '')" name="$(arg tbai_robot)/sensor_height" type="double" value="$(arg tbai_height)"/>
+  </node>
+  <node pkg="skid_heha" type="planner_node" name="planner_node" output="screen" launch-prefix="$(arg wrap)">
+    <param name="params_file" value="$(arg config)"/>
+    <param name="topic_prefix" value="$(arg prefix)"/>
+    <param name="timers" value="$(arg timers)"/>
+    <param if="$(eval arg('tbai_robot') != '')" name="$(arg tbai_robot)/sensor_height" type="double" value="$(arg tbai_height)"/>
+    <param name="drive" value="$(arg drive)"/>
+    <remap if="$(eval arg('planner_odometry') != 'state_estimation')" from="$(arg prefix)/$(arg robots)/state_estimation" to="$(arg prefix)/$(arg robots)/$(arg planner_odometry)"/>
+    <!-- A private parameter a/b overrides a.b of the parameter file (see shim/rclcpp/rclcpp.hpp). -->
+    <param unless="$(eval str(arg('local_period')) == 'config')" name="local/period" type="double" value="$(arg local_period)"/>
+    <param name="start_height" type="double" value="$(arg start_height)"/>
+    <param if="$(eval arg('speed') == 'env' and optenv('SKID_R1_MAX_SPEED', '') != '')" name="robot1/speed" type="double" value="$(optenv SKID_R1_MAX_SPEED 0)"/>
+    <param if="$(eval arg('speed') == 'env' and optenv('SKID_R2_MAX_SPEED', '') != '')" name="robot2/speed" type="double" value="$(optenv SKID_R2_MAX_SPEED 0)"/>
+    <param if="$(eval arg('speed') == 'env' and optenv('SKID_R3_MAX_SPEED', '') != '')" name="robot3/speed" type="double" value="$(optenv SKID_R3_MAX_SPEED 0)"/>
+    <param if="$(eval arg('speed') == 'env' and optenv('SKID_R4_MAX_SPEED', '') != '')" name="robot4/speed" type="double" value="$(optenv SKID_R4_MAX_SPEED 0)"/>
+  </node>
+  <node if="$(arg drive)" pkg="skid_heha" type="waypoint_converter" name="waypoint_converter" output="screen" launch-prefix="$(arg wrap)">
+    <param name="params_file" value="$(arg config)"/>
+    <param name="topic_prefix" value="$(arg prefix)"/>
+    <param name="timers" value="$(arg timers)"/>
+    <param if="$(eval arg('tbai_robot') != '')" name="$(arg tbai_robot)/sensor_height" type="double" value="$(arg tbai_height)"/>
+  </node>
+  </group>
+</launch>

@@ -7,8 +7,9 @@
 #
 # The options are described in docs/GUIDE_config.md. Below: only those that the guide does not describe, or names only.
 # Accepted and checked further down, but without effect here because their planners and nodes are not in this tree:
-# SKID_TEAM_PLANNER, SKID_HEHA_*, SKID_MTARE_*, SKID_TARE_*, SKID_ART_TARE_*, SKID_ACTIVE_MERGE, SKID_MERGE_SELECTION,
-# SKID_MERGE_RSSI_GATE, SKID_PREMERGE_EXPLORE, SKID_KEYFRAME_RECORDER.
+# SKID_TEAM_PLANNER, SKID_MTARE_*, SKID_ACTIVE_MERGE, SKID_MERGE_SELECTION, SKID_MERGE_RSSI_GATE, SKID_PREMERGE_EXPLORE,
+# SKID_KEYFRAME_RECORDER. SKID_HEHA_*, SKID_TARE_* and SKID_ART_TARE_* act with a baseline planner only
+# (exploration/baselines/README.md; their lines below begin with "baseline").
 #
 # SKID_WS       catkin workspace built by exploration/scripts/setup/setup_workspace.sh (default /skidpp_ws)
 # SKID_OUTPUTS  run directories (default /skidpp_outputs)
@@ -63,8 +64,8 @@
 #             robot, exits 2. launch.log gets "EVENT bievr_init_ok" or, when BIEVR-LIO does not initialise on the
 #             standing robot, "EVENT bievr_init_not_standstill" / "EVENT bievr_init_timeout" and the run ends
 #             (required node, exit code 3). SKID_R2_RELEVEL=on works on top.
-#             Removed 2026-12-22: the value fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal) and every SKID_HF_*
-#             variable. fastlio_hf exits 2 ("removed 2026-12-22 (Holistic Fusion); use fastlio"); a SKID_HF_* variable
+#             Not supported any more: the value fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal) and every SKID_HF_*
+#             variable. fastlio_hf exits 2 ("removed (Holistic Fusion); use fastlio"); a SKID_HF_* variable
 #             that is still set is named in a warning and has no effect.
 # SKID_MEET_WAYS_ONLY / SKID_MEET_TIMEBOX / SKID_MEET_REFILL / SKID_MEET_WINDOW / SKID_MEET_NEAR / SKID_MEET_COPRESENCE=on|off  (default off; need
 #                    SKID_MEET=periodic) meeting rules R1-R4 (core params.hpp): R1 bundle feasibility by ways only (no
@@ -95,19 +96,18 @@
 #                            last 20 m of the source robot's own keyframes replace Commerge's region selection for
 #                            that pair, once per meeting (re-armed after 2 m); registration (InLiER), the guided dense
 #                            check, PCM and the join rule as before. Needs the guided checks (skid_merge guided:=true).
-#                            Default off = the behaviour before.
+#                            Default off.
 # SKID_MATE_ARRIVAL_LEVEL=on|off  SKiD-SLAM++ skid_merge: a teammate's arrival message (skid/mate_anchor_level, the
 #                            waits of rssi_planner_inlet) carries the level the teammate's own arrival rule read (a
 #                            drone's at the reference antenna height) instead of its measured level; SKID_MEET_DIRECT=on
-#                            implies it. Default off = the behaviour before.
+#                            implies it. Default off.
 # SKID_MERGE_MIN_AREA=<n>     SKiD-SLAM++ merge worker: the smallest bounding box (keyframes x keyframes) a region of
 #                            affinity cells needs (default 6 = Commerge's own; the worker's config is not edited). Both
 #                            the selection of closed regions and the hold gate use it
 # SKID_CROSS_LEVEL_GATE=on|off SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a registration
 #                            hypothesis whose robot-frame transform tilts more than 1 deg (the map frames are
 #                            gravity-level, so a true one turns only about the vertical) is dropped before Commerge++'s
-#                            pool and the SKiD back end's PCM ("level_rejected" event). Default off = the behaviour
-#                            before.
+#                            pool and the SKiD back end's PCM ("level_rejected" event). Default off.
 # SKID_CROSS_CONTRADICTION=on|off SKiD-SLAM++ merge worker (core/commergepp/commergepp_contradiction.py): in the dense check of a
 #                            registration between robots, the share of points that one robot puts where the other one looked
 #                            through (less than 5 % in both directions) decides instead of the limit on the GICP error per inlier
@@ -119,30 +119,127 @@
 #                            flags, held, skip reason (default off; logging only, the selection is unchanged)
 # SKID_PLANNER=gbplanner|cute  exploration planner of every ground robot: gbplanner = GBPlanner 3,
 #                            cute = GBPlanner 3 + CUTE traversability. Each such robot explores on its own. No
-#                            default: this tree has no TARE planner (the source stack's default, also the meaning of
-#                            an unset variable), so a launched robot whose planner resolves to tare stops the run with
+#                            default: tare alone is not one of them, so a launched robot whose planner resolves to it stops the run with
 #                            one line (load_scene_profile.py). A drone needs its own SKID_R<n>_PLANNER=gbplanner (see
 #                            below); Commerge merges as usual (not with SKID_INDEPENDENT_RSSI=true)
 # SKID_R<n>_PLANNER           the same for robot n only (overrides SKID_PLANNER)
+# SKID_R<n>_PLANNER=mgg       baseline, ground robots only: MGGPlanner (exploration/baselines/skid_mgg) plans this robot in
+#                            GBPlanner 3's place, on the same odometry, navigation, link and fence. The robots with mgg are
+#                            its team (SKID_MGG_ROBOTS is derived from them); unset = no baseline node runs.
+# SKID_MGG_FRAMES=merge|gt|offsets  where a teammate's graph is placed (default merge: the robot's own merge state,
+#                            /<robot>/skid/map_merge/state; gt: fitted once to the simulator at the start; offsets:
+#                            upstream's fixed table)
+# SKID_MGG_LINK=relay|ideal|rssi  how graphs travel (default relay: skid_link_relay under SKID_RELAY_LINK_MODE, name
+#                            mgg_graph, in link_log.csv; ideal: every graph arrives, upstream's assumption;
+#                            rssi: a gate on the level of the direct link at SKID_MGG_LINK_MIN_DBM, default -70)
+# SKID_MGG_SEED=run|random|<n>  MGGPlanner's samplers (default run: SKID_GAZEBO_SEED; random: std::random_device)
+# SKID_MGG_PLANNER_STATUS=on|off  (default off) the bridge hears the control interface's
+#                            planning result (mggplanner_status) and asks again after a failed call at once
+# SKID_R<n>_PLANNER=tare      baselines M-TARE and MUI-TARE (SKID_BASELINE_TEAM says which), ground robots only (scout,
+#                            anymal_c), by the robot's own variable: a TARE planner of the team plans this robot in
+#                            GBPlanner 3's place, on the same odometry, terrain maps, navigation, waypoint chain,
+#                            scene fence (as TARE's viewpoint boundary) and teammate crop. Not together with mgg or heha
+# SKID_TARE_EXTEND_WAYPOINT=auto|true|false  baselines M-TARE and MUI-TARE (default unset = the planner's file,
+#                            upstream's files say true): TARE's kExtendWayPoint, the push-out of
+#                            its lookahead point to 8 m along the line from the robot, made for a local planner that
+#                            takes a waypoint as a direction. auto: false for a robot whose navigation plans TO the
+#                            waypoint (SKID_R<n>_NAV=art: a point pushed through a wall is a goal inside a
+#                            building), the file for every other robot. true | false: that value for every robot
+# SKID_TARE_ENVIRONMENT=campus|forest|garage|indoor|matterport|tunnel  baselines M-TARE and
+#                            MUI-TARE: which of upstream's environment files (config/<name>.yaml) the planner reads, as it
+#                            is (default unset = the file of the scene's name; in the mine scene, for which upstream has
+#                            none, tunnel: the nearest by kind, not the authors' setting for a mine.)
+# SKID_TARE_END=upstream|guard|never  baseline MUI-TARE (default unset = upstream):
+#                            when the planner says its exploration is over. upstream: its
+#                            own rule: a cycle with no cell to explore and no selected viewpoint, 5 s after the
+#                            start at the earliest, and never taken back (the robot then drives home and stops).
+#                            guard: the rule of the same authors' M-TARE: the same two conditions, 300 s after
+#                            the start at the earliest, and taken back in a cycle that does not hold them. never:
+#                            the flag is never set. One block
+#                            in the planner's source (skid_muitare/patches/tare_team.patch). M-TARE has its own
+#                            rule: guard and never are refused with it
+# SKID_TARE_VIEWPOINT_HEIGHT=auto|config  baselines M-TARE and MUI-TARE (default auto): the
+#                            height above the terrain at which the planner places viewpoints. config: the platform's
+#                            file (ANYmal: 0.88 m, its LiDAR under CHAMP). auto: for an ANYmal under tbai the height its
+#                            LiDAR has there (ANYmal D: config/anymal_d/geometry.yaml; ANYmal C: 1.00 m); other robots
+#                            keep their file
+# SKID_BASELINE_TEAM=mtare|muitare  (no default, must be given with SKID_R<n>_PLANNER=tare) mtare: the robots with SKID_R<n>_PLANNER=tare, two
+#                            at least, are planned by M-TARE (exploration/baselines/skid_mtare: upstream mtare_planner
+#                            with its patch), one planner per robot from the start of the run, each solving the team's
+#                            routing for itself; no coordinator, no result of the map merge. The planners share the
+#                            scene's frame by the poses the robots are spawned at (needs SKID_SCENE_FENCE=on, whose
+#                            parameters hold them) and take upstream's files as they are (no SKID_TARE_* value).
+#                            muitare: MUI-TARE, re-implemented from the paper (exploration/baselines/skid_muitare; no
+#                            code of it is public): the same robots each run TARE from upstream's source with a team
+#                            interface and plan alone until their maps are merged; one of them carries the team's
+#                            server, which matches their keyframes, registers the overlap with this environment's own
+#                            registration, drives a robot along a short overlap (ActiveMerge) and, after the merge, routes
+#                            the robots of one sub-map. No start pose is given. Needs SKID_MATCHER=solid (the keyframes
+#                            then carry the place descriptor the server matches)
+# SKID_BASELINE_TEAM_SERVER=robot<n>  muitare (default: the first robot with SKID_R<n>_PLANNER=tare): the robot that
+#                            carries the server
+# SKID_BASELINE_TEAM_CELL_BLOCK=on|off  muitare (default on): not in the paper. A cell of
+#                            the server's route that a robot's own navigation gives up on (the ART adapter's no-go
+#                            disc, SKID_ART_TARE_BLOCK, or its state UNREACHABLE with a goal inside such a disc) is
+#                            kept off that robot's routes for the rest of the run; another robot may still be given it
+# SKID_BASELINE_TEAM_LINK=relay|ideal  no default, must be given with mtare and muitare: how the planners' messages
+#                            travel. relay: through skid_link_relay (mtare: names mtare_exploration_info,
+#                            mtare_position; muitare: muitare_state_to_, muitare_plan_to_, muitare_active_to_; needs
+#                            SKID_RELAY_LINK_MODE=rssi). ideal: every message arrives (muitare: the scans the server asks
+#                            a robot for too)
+# SKID_BASELINE_TEAM_RANGE_M=<n>  (default 124) relay: the distance within which a planner takes a teammate it hears to be
+#                            in communication (upstream's kTestID), whole metres: the link relay's free-space range, or
+#                            the run stops. ideal: 999 is used
+# SKID_BASELINE_TEAM_GRID_CENTER=<x>,<y>,<z>  (default 0,0,0) the middle of the planners' cell grid in the shared frame,
+#                            one for all robots; the run stops when the grid does not hold the scene fence
+# SKID_R<n>_PLANNER=heha      baseline, ground robots only: HEHA (exploration/baselines/skid_heha), one central planner for
+#                            the robots with heha (SKID_HEHA_TEAM is derived from them), on the same odometry, navigation
+#                            and waypoint chain. Not together with mgg. The scene fence is not given to it (its area is the
+#                            box of its parameter file).
+# SKID_HEHA_LINK=relay|ideal  no default, must be given: how the other robots reach the robot the team HEHA runs on.
+#                            relay: through skid_link_relay under SKID_RELAY_LINK_MODE (names heha_odom_to_<b>,
+#                            heha_scan_to_<b>, heha_wp_to_<b>; bytes in link_log.csv). ideal: every message arrives at
+#                            once, HEHA's own assumption (bytes in heha_link_log.csv)
+# SKID_HEHA_SERVER=robot<n>   the robot the team HEHA runs on (default: the first HEHA robot)
+# SKID_HEHA_FRAMES=merge|gt   the team frame (default merge: the server's map, each robot joins when its own merging node
+#                            has aligned it with the server, and explores with a HEHA of its own until then; gt: the
+#                            world, each robot's frame fitted once to the simulator at the start)
+# SKID_HEHA_LOCAL_PERIOD=10.0|config|<s>, SKID_HEHA_TIMERS=sim|wall, SKID_HEHA_TBAI_SENSOR_HEIGHT=auto|config|<m>,
+# SKID_HEHA_CONFIG=<file>     HEHA's own settings (baselines/skid_heha/launch/heha.launch)
+# SKID_HEHA_BOX=file|fence     HEHA's box. file (default): the one of config/<scene>.yaml. fence: config/<scene>_fence.yaml,
+#                            the ground inside the scene fence (campus only)
+# SKID_HEHA_SPEED=env|config  HEHA's speed of a robot (default env: SKID_R<n>_MAX_SPEED where set; config: its file's)
+# SKID_RELAY_EXTRA_DIRECTED=<prefix>_to_[,..]  (default empty) further directed names of the link relay; set here for
+#                            HEHA's messages with SKID_HEHA_LINK=relay. Like SKID_RELAY_EXTRA_BROADCAST, SKID_MGG_ROBOTS,
+#                            SKID_HEHA_TEAM and SKID_HEHA_BEACONS it is derived from the planners; a value from outside
+#                            that differs from the derived one stops the run before it starts
+# SKID_BASELINE_MASK_TEAMMATES=on|off  a run with a baseline planner: the teammate crop of the environment (SKID_MASK_TEAMMATES)
+#                            also without our cooperative stage: every robot sends its pose over the link (coop_self,
+#                            every 2 s; teammate_pose_link.py, poses only), and from the merge on the scan that MGGPlanner's
+#                            map and the drone's GBPlanner 3 map get has no points on a teammate's body. A HEHA robot keeps
+#                            its own mask (SKID_HEHA_MASK_TEAMMATES) and is not cropped twice. (default on with a baseline
+#                            planner; off: no crop there; refused without a baseline planner)
+# SKID_RELAY_EXTRA_BROADCAST=<name>[,..]  (default empty) further broadcast names of the link relay; set here for a
+#                            baseline's team messages (mgg_graph with SKID_MGG_LINK=relay), not meant to be set by hand
 # SKID_RSSI_GBPLANNER=true    RSSI guidance inside GBPlanner 3 / CUTE (default false = the planner alone): the RSSI cue
 #                            weights the planner's local path choice and its global frontier choice as it weights
 #                            TARE's, and the robot holds at the anchor (SKID_ARRIVAL_DBM, SKID_TOUCH_DBM)
 # SKID_RSSI_ANCHOR_ESTIMATE=true  the RSSI node also publishes where the anchor is, fitted to the robot's own RSSI samples
 #                            (/<robot>/rssi_anchor_estimate); with SKID_RSSI_GBPLANNER the planner steers to it (default false)
 # SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED=true  a joined GBPlanner 3 / CUTE robot keeps the anchor cue until the whole team
-#                            has joined or its RSSI reaches the hold level (default true; false = the behaviour before:
+#                            has joined or its RSSI reaches the hold level (default true; false:
 #                            the cue stops at the robot's own join)
 # SKID_WHOLE_TEAM_RENDEZVOUS=true  with SKID_RSSI_GBPLANNER and SKID_GB_COOP: after a partial join a robot keeps the anchor
 #                            guidance until its own merge holds the whole team (paths toward the anchor stay eligible,
 #                            the anchor side is exempt from the coop rules; with no such path it drives to its own anchor
 #                            estimate), holds at the hold level until then or SKID_WHOLE_TEAM_MAX_WAIT_S (default 200 s,
 #                            derivation in configs/skidpp.env), keeping SKID_WHOLE_TEAM_SPACING_M (default 2.0; 0 = off)
-#                            from joined teammates, and never returns by itself (default false = the behaviour before)
+#                            from joined teammates, and never returns by itself (default false)
 # SKID_WHOLE_TEAM_WAIT=explore|hold  with SKID_WHOLE_TEAM_RENDEZVOUS=true: how a robot held at the hold level waits,
 #                            before or after its join (default explore: nearby trips bounded by a 45 s return on the
 #                            known way back, the arrival judge paused; robots not joined to each other stand 25 s, then
 #                            move one at a time; 200 s limit also before the join, then normal exploration with comebacks;
-#                            hold = the behaviour before: standing hold.
+#                            hold: it stands still.
 #                            Development selector for the before/after comparison: hold goes, or becomes test-only, once
 #                            explore has proven out)
 # SKID_WAIT_MAP_SNAPSHOTS=true  with SKID_WHOLE_TEAM_WAIT=explore: the planner map of a waiting robot is saved at
@@ -162,11 +259,11 @@
 #                            or the planner's configured v_max
 # SKID_GEOFENCE_CLEAR_START=true  GBPlanner 3 / CUTE with SKID_NAV=art: an edge from the robot's own position may leave a
 #                            geofence area (an untraversable area the bridge reported) that its start box already
-#                            touches; other edges still respect the area, and it stays (default false = the behaviour
-#                            before; patches/after_cute/geofence_root_exit.patch)
+#                            touches; other edges still respect the area, and it stays (default false;
+#                            patches/after_cute/geofence_root_exit.patch)
 # SKID_GB_WAY_BACK=all|art    GBPlanner 3 / CUTE ground robots: the way back along the robot's own track when a stall
 #                            restart brings no way on (gbplanner_robot_bridge.py, class WayBack) for every ground robot,
-#                            also without ART navigation (default all; art = the behaviour before: ART navigation only)
+#                            also without ART navigation (default all; art: with ART navigation only)
 # SKID_NAV=default|art        navigation layer of every ground robot, separate from SKID_PLANNER (default default: the
 #                            AEDE local planner). art = ART Planner plans the path to the waypoint on a height map
 #                            and the AEDE path follower drives it; made for the ANYmal C, allowed on Scout and Husky
@@ -182,18 +279,18 @@
 #                            file's (the Go2: config/art/hercules_go2/art_planner.yaml; its runs refuse these options)
 # SKID_ART_TBAI_GEOMETRY=measured|config  ART on an ANYmal C under tbai: its LiDAR 1.00 m above the ground and its
 #                            feet 0.55 m below the body origin, measured under tbai (default measured; config = the
-#                            platform's files, 0.88 m and 0.43 m measured under CHAMP, the behaviour before)
+#                            platform's files, 0.88 m and 0.43 m measured under CHAMP)
 # SKID_INLIER_GROUND=level|measured|ransac|attitude|guarded  the ground plane InLiER encodes against (default level:
 #                            ground robots at their configured height, the drone level_scan; measured = the ground
 #                            height measured from each robot's own scans, every platform, MEASURED_GROUND_PLAN.md)
 # SKID_ANYMAL_NAV_FIX=off|on  ANYmal C with ART (GBPlanner 3 / CUTE bridge and ART adapter): keep the goal until ART
 #                            answers or its time is up, stuck only when the robot did not walk forward, keep a turn in
 #                            place over a goal change, way back also from a short track and after refused goals, the
-#                            turn to the goal ends at dirDiffThre (default off = the behaviour before)
+#                            turn to the goal ends at dirDiffThre (default off)
 # SKID_ART_SLOPE_FIT_RADIUS_M ART, ANYmal: radius (m) of the terrain plane the two limits are judged on (default: the
 #                            platform's file; ANYmal C 1.3, the radius that goes with limits of 4 degrees)
 # SKID_ART_SLOPE_FIT=all|footprint  ART: how the terrain plane is fitted beside a wall (default all = one plane over all
-#                            cells in the radius, the behaviour before; footprint = grown from the cells under the robot,
+#                            cells in the radius; footprint = grown from the cells under the robot,
 #                            so that wall cells do not tilt a flat floor). The limits and the radius stay
 # SKID_R<n>_ART_SLOPE_FIT     the same for robot n only (overrides SKID_ART_SLOPE_FIT)
 # SKID_ANYMAL_WAYPOINT_OBSERVATION=false|true  ANYmal C + Avia, path follower: turn to every waypoint that moved 0.3 m
@@ -209,7 +306,7 @@
 #                            Use for speed experiments; ignored by tbai.
 # SKID_ANYMAL_START_LOOK_AROUND=on|off  a walking robot whose LiDAR looks forward only (ANYmal C and D with the Avia): one
 #                            turn in place (360 deg) after the controller first releases it, before any planner may move
-#                            it; the planners start after it (default off = the behaviour before; on = one 360 deg turn
+#                            it; the planners start after it (default off; on = one 360 deg turn
 #                            before the planners start). Nothing on a robot whose LiDAR sees all round (Go2)
 # SKID_ANYMAL_CONTROLLER=champ|tbai  ANYmal C: locomotion controller (default champ). tbai = model-predictive control
 #                            with whole-body control (tbai_ros release_v3.1.0, blind), in an environment of its own
@@ -398,17 +495,17 @@ if [ -n "${SKID_CONFIG:-}" ]; then
   export SKID_CONFIG_FILE=$(readlink -f "$SKID_CONFIG_FILE")
 fi
 # >>> removed names (test: scripts/test/test_run_scene_removed_names.sh runs this block alone)
-# Holistic Fusion was removed 2026-12-22. The backend value is refused; a SKID_HF_* variable left in an old
+# Holistic Fusion was removed. The backend value is refused; a SKID_HF_* variable left in an old
 # environment (also from SKID_CONFIG or the image) is named and has no effect.
 for k in SKID_LIO_BACKEND SKID_R{1..9}_LIO_BACKEND; do
-  [ "${!k:-}" != fastlio_hf ] || { echo "$k=fastlio_hf: removed 2026-12-22 (Holistic Fusion); use fastlio." >&2; exit 2; }
+  [ "${!k:-}" != fastlio_hf ] || { echo "$k=fastlio_hf: removed (Holistic Fusion); use fastlio." >&2; exit 2; }
 done
 for k in $(compgen -v SKID_HF_); do
-  echo "WARNING: $k is set but was removed 2026-12-22 (Holistic Fusion); it has no effect. Unset it." >&2
+  echo "WARNING: $k is set but was removed (Holistic Fusion); it has no effect. Unset it." >&2
 done
-# The planner's initial-meeting code was removed 2026-12-23 (patches/after_cute/coop_cbba_gate.patch): on is refused.
+# The planner's initial-meeting code was removed (patches/after_cute/coop_cbba_gate.patch): on is refused.
 [ "${SKID_INITIAL_MEETING:-off}" != on ] ||
-  { echo "SKID_INITIAL_MEETING=on: removed 2026-12-23 (planner initial meeting); leave it unset or off." >&2; exit 2; }
+  { echo "SKID_INITIAL_MEETING=on: removed (planner initial meeting); leave it unset or off." >&2; exit 2; }
 # <<< removed names
 export SKID_SCENE=${SKID_SCENE:-campus}
 case "${SKID_SOLO:=}" in
@@ -489,7 +586,10 @@ case "${SKID_SCENE_FENCE:=off}" in
     for n in 1 2 3; do
       [ "$n" -le "${SKID_ROBOT_COUNT:-3}" ] || continue
       v=SKID_R${n}_PLANNER; v=${!v:-${SKID_PLANNER:-tare}}
-      case "$v" in gbplanner|cute) ;; *) echo "SKID_SCENE_FENCE=on: robot$n plans with '$v'; the fence is given to GBPlanner 3 / CUTE only (SKID_PLANNER / SKID_R${n}_PLANNER)." >&2; exit 2 ;; esac
+      # heha: the fence is not given to HEHA (it has no such input; its area is the box of its parameter file)
+      # tare: only the baseline, named by the robot's own variable (it takes the polygon as its viewpoint boundary)
+      w=SKID_R${n}_PLANNER; [ "${!w:-}" != tare ] || v=tare-baseline
+      case "$v" in gbplanner|cute|mgg|heha|tare-baseline) ;; *) echo "SKID_SCENE_FENCE=on: robot$n plans with '$v'; the fence is given to GBPlanner 3 / CUTE and the baselines MGGPlanner and TARE only, and a robot of the baseline HEHA runs beside it without one (SKID_PLANNER / SKID_R${n}_PLANNER)." >&2; exit 2 ;; esac
     done
     export SKID_SCENE_FENCE ;;
   *) echo 'SKID_SCENE_FENCE must be on or off.' >&2; exit 2 ;;
@@ -501,6 +601,172 @@ case "${SKID_COOP_REGION_FENCE:=off}" in
   *) echo 'SKID_COOP_REGION_FENCE must be on or off.' >&2; exit 2 ;;
 esac
 # <<< scene fence
+# >>> baseline planners (exploration/baselines/). Nothing is exported unless a robot's planner is a baseline.
+# SKID_MGG_ROBOTS, SKID_HEHA_TEAM, SKID_HEHA_BEACONS and SKID_RELAY_EXTRA_* are derived here from the planners and
+# never taken from outside: the launch files look at these names alone, so a value left in the shell by an earlier
+# run would start baseline nodes or relay routes in a run of our own method. A value from outside that is not what
+# the planners give is refused (without a baseline robot: any value).
+given_mgg=${SKID_MGG_ROBOTS:-}; given_team=${SKID_HEHA_TEAM:-}; given_beacons=${SKID_HEHA_BEACONS:-}
+given_broadcast=${SKID_RELAY_EXTRA_BROADCAST:-}; given_directed=${SKID_RELAY_EXTRA_DIRECTED:-}
+given_team_robots=${SKID_BASELINE_TEAM_ROBOTS:-}
+unset SKID_MGG_ROBOTS SKID_HEHA_TEAM SKID_HEHA_BEACONS SKID_RELAY_EXTRA_BROADCAST SKID_RELAY_EXTRA_DIRECTED SKID_BASELINE_TEAM_ROBOTS
+mgg_robots=; heha_team=; heha_others=; tare_robots=
+for n in 1 2 3 4; do
+  [ "$n" -le "${SKID_ROBOT_COUNT:-3}" ] || continue
+  v=SKID_R${n}_PLANNER; v=${!v:-${SKID_PLANNER:-tare}}
+  [ "$v" != mgg ] || mgg_robots=${mgg_robots:+$mgg_robots,}robot$n
+  if [ "$v" = heha ]; then heha_team=${heha_team:+$heha_team,}robot$n; else heha_others=${heha_others:+$heha_others,}robot$n; fi
+  # the baseline TARE only by the robot's own variable: an unset planner also reads "tare" (a drone named so is
+  # refused with the profile, load_scene_profile.py)
+  v=SKID_R${n}_PLANNER
+  [ "${!v:-}" != tare ] || tare_robots=${tare_robots:+$tare_robots,}robot$n
+done
+if [ -n "$tare_robots" ] && [ -n "$mgg_robots$heha_team" ]; then echo 'One baseline per run: SKID_R<n>_PLANNER has tare together with mgg or heha.' >&2; exit 2; fi
+if [ -n "$tare_robots" ]; then
+  # as for the other baselines: no cooperative stage and no RSSI guidance of ours, the fleet mode
+  if [ "${SKID_GB_COOP:-off}" != off ] || [ "${SKID_RSSI_GBPLANNER:-false}" != false ] || [ "${SKID_INDEPENDENT_RSSI:-false}" != false ]; then
+    echo 'A baseline planner (SKID_R<n>_PLANNER=tare) runs without our cooperative stage and RSSI guidance, in the fleet mode: set SKID_GB_COOP=off, SKID_RSSI_GBPLANNER=false and SKID_INDEPENDENT_RSSI=false.' >&2; exit 2
+  fi
+  # no cooperative stage of ours, and no other way before the merge, on top of a comparison method
+  if [ "${SKID_MTARE_COOPERATIVE:-false}" != false ] || [ "${SKID_MTARE_PREPARE:-false}" != false ] || [ "${SKID_TEAM_PLANNER:-mtare}" != mtare ] || [ "${SKID_ACTIVE_MERGE:-off}" != off ]; then
+    echo 'SKID_R<n>_PLANNER=tare (M-TARE, MUI-TARE): SKID_MTARE_COOPERATIVE, SKID_MTARE_PREPARE, SKID_TEAM_PLANNER and SKID_ACTIVE_MERGE are not connected to it in this stack (baselines/skid_tare/README.md).' >&2; exit 2
+  fi
+  case "${SKID_SCENE:-campus}" in campus|indoor|tunnel|mine) ;; *)
+    echo "SKID_R<n>_PLANNER=tare: TARE has no environment file for the scene '${SKID_SCENE:-campus}' (campus, indoor, tunnel; mine: tunnel)." >&2; exit 2 ;; esac
+  # the environment file of upstream's planner (its config/<name>.yaml, as it is): the scene's name where upstream has a file of
+  # that name. It has none for a mine: tunnel is read, the nearest by kind, our choice and not the authors' setting.
+  case "${SKID_TARE_ENVIRONMENT:-}" in
+    '') if [ "${SKID_SCENE:-campus}" = mine ]; then export SKID_TARE_ENVIRONMENT=tunnel; fi ;;
+    campus|forest|garage|indoor|matterport|tunnel)
+      export SKID_TARE_ENVIRONMENT ;;
+    *) echo "SKID_TARE_ENVIRONMENT must be a file of upstream's config: campus, forest, garage, indoor, matterport or tunnel (unset = the scene's name; mine: tunnel)." >&2; exit 2 ;;
+  esac
+  case "${SKID_TARE_VIEWPOINT_HEIGHT:=auto}" in auto|config) export SKID_TARE_VIEWPOINT_HEIGHT ;; *) echo 'SKID_TARE_VIEWPOINT_HEIGHT must be auto or config.' >&2; exit 2 ;; esac
+  case "${SKID_TARE_EXTEND_WAYPOINT:-}" in '') ;; auto|true|false) export SKID_TARE_EXTEND_WAYPOINT ;; *) echo "SKID_TARE_EXTEND_WAYPOINT must be auto, true or false (unset = the planner's file)." >&2; exit 2 ;; esac
+  case "${SKID_TARE_END:-}" in '') ;; upstream|guard|never) export SKID_TARE_END ;; *) echo "SKID_TARE_END must be upstream, guard or never (unset = upstream)." >&2; exit 2 ;; esac
+  case "${SKID_BASELINE_TEAM:=off}" in
+    off) echo 'SKID_R<n>_PLANNER=tare needs SKID_BASELINE_TEAM=mtare or muitare: TARE runs as the planner of these two teams only.' >&2; exit 2 ;;
+    mtare)
+      [ "$tare_robots" != "${tare_robots%,*}" ] || { echo 'SKID_BASELINE_TEAM=mtare: M-TARE plans a team, two robots with SKID_R<n>_PLANNER=tare at least.' >&2; exit 2; }
+      case "${SKID_BASELINE_TEAM_LINK:-}" in relay|ideal) ;; *) echo 'SKID_BASELINE_TEAM=mtare: SKID_BASELINE_TEAM_LINK must be given, relay (through the link relay) or ideal (every message arrives).' >&2; exit 2 ;; esac
+      if [ "$SKID_BASELINE_TEAM_LINK" = relay ] && [ "${SKID_RELAY_LINK_MODE:-ideal}" != rssi ]; then
+        echo 'SKID_BASELINE_TEAM_LINK=relay needs a link relay that cuts by RSSI (SKID_RELAY_LINK_MODE=rssi); with every message delivered use SKID_BASELINE_TEAM_LINK=ideal.' >&2; exit 2
+      fi
+      case "${SKID_TARE_END:-}" in guard|never) echo "SKID_BASELINE_TEAM=mtare: M-TARE ends by its own rule (not before 300 s, taken back), SKID_TARE_END=$SKID_TARE_END does not reach it: unset it." >&2; exit 2 ;; esac
+      [ "${SKID_SCENE:-campus}" != mine ] || { echo 'SKID_BASELINE_TEAM=mtare: upstream M-TARE has no environment file for the mine scene (its config: campus, forest, garage, indoor, matterport, tunnel).' >&2; exit 2; }
+      [ "${SKID_ART_TARE_RESET:-off}" = off ] || { echo 'SKID_BASELINE_TEAM=mtare: SKID_ART_TARE_RESET=on uses TARE'"'"'s reset input, upstream M-TARE has none: set it off.' >&2; exit 2; }
+      if [ "$SKID_SCENE_FENCE" != on ]; then   # no fence: no viewpoint boundary (as upstream in its indoor and tunnel), the frame from the start poses
+        case "${SKID_SCENE:-campus}" in
+          indoor|tunnel) ;;
+          *) echo 'SKID_BASELINE_TEAM=mtare without SKID_SCENE_FENCE=on runs in the indoor and tunnel scenes only (the extent of their place: baselines/skid_mtare/config/places.yaml). The campus scene has a fence, which gives the planners their frame and boundary: set SKID_SCENE_FENCE=on.' >&2; exit 2 ;;
+        esac
+        for mtare_robot in ${tare_robots//,/ }; do
+          for mtare_pose in X Y YAW; do
+            mtare_name="SKID_R${mtare_robot#robot}_$mtare_pose"
+            [[ "${!mtare_name:-}" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || { echo "SKID_BASELINE_TEAM=mtare without a scene fence: $mtare_name must be given, a number (the planners share a frame by the robots' start poses; the scene's profile sets them)." >&2; exit 2; }
+          done
+        done
+        unset mtare_robot mtare_pose mtare_name
+      fi
+      [[ "${SKID_BASELINE_TEAM_RANGE_M:=124}" =~ ^[1-9][0-9]{0,2}$ ]] || { echo 'SKID_BASELINE_TEAM_RANGE_M must be a whole number of metres, 1 to 999.' >&2; exit 2; }
+      [[ "${SKID_BASELINE_TEAM_GRID_CENTER:=0,0,0}" =~ ^(-?[0-9]+(\.[0-9]+)?,){2}-?[0-9]+(\.[0-9]+)?$ ]] || { echo 'SKID_BASELINE_TEAM_GRID_CENTER must be <x>,<y>,<z> in metres.' >&2; exit 2; }
+      export SKID_BASELINE_TEAM SKID_BASELINE_TEAM_LINK SKID_BASELINE_TEAM_RANGE_M SKID_BASELINE_TEAM_GRID_CENTER SKID_BASELINE_TEAM_ROBOTS=$tare_robots
+      [ "$SKID_BASELINE_TEAM_LINK" != relay ] || SKID_RELAY_EXTRA_BROADCAST=mtare_exploration_info,mtare_position ;;
+    muitare)
+      [ "$tare_robots" != "${tare_robots%,*}" ] || { echo 'SKID_BASELINE_TEAM=muitare: MUI-TARE plans a team, two robots with SKID_R<n>_PLANNER=tare at least.' >&2; exit 2; }
+      case "${SKID_BASELINE_TEAM_LINK:-}" in relay|ideal) ;; *) echo 'SKID_BASELINE_TEAM=muitare: SKID_BASELINE_TEAM_LINK must be given, relay (through the link relay) or ideal (every message arrives).' >&2; exit 2 ;; esac
+      if [ "$SKID_BASELINE_TEAM_LINK" = relay ] && [ "${SKID_RELAY_LINK_MODE:-ideal}" != rssi ]; then
+        echo 'SKID_BASELINE_TEAM_LINK=relay needs a link relay that cuts by RSSI (SKID_RELAY_LINK_MODE=rssi); with every message delivered use SKID_BASELINE_TEAM_LINK=ideal.' >&2; exit 2
+      fi
+      [ "${SKID_ART_TARE_RESET:-off}" = off ] || { echo 'SKID_BASELINE_TEAM=muitare: SKID_ART_TARE_RESET=on is not part of the upstream pair: set it off.' >&2; exit 2; }
+      [ "${SKID_MATCHER:-inlier}" = solid ] || { echo 'SKID_BASELINE_TEAM=muitare needs SKID_MATCHER=solid: its server matches the place descriptors (R-SOLiD) the keyframes carry then, and registers with the program that matcher brings.' >&2; exit 2; }
+      : "${SKID_BASELINE_TEAM_SERVER:=${tare_robots%%,*}}"
+      case ",$tare_robots," in *",$SKID_BASELINE_TEAM_SERVER,"*) ;; *) echo "SKID_BASELINE_TEAM_SERVER must be one of the team's robots ($tare_robots)." >&2; exit 2 ;; esac
+      case "${SKID_BASELINE_TEAM_CELL_BLOCK:=on}" in on|off) ;; *) echo 'SKID_BASELINE_TEAM_CELL_BLOCK must be on or off.' >&2; exit 2 ;; esac
+      export SKID_BASELINE_TEAM SKID_BASELINE_TEAM_LINK SKID_BASELINE_TEAM_SERVER SKID_BASELINE_TEAM_ROBOTS=$tare_robots SKID_BASELINE_TEAM_CELL_BLOCK
+      [ "$SKID_BASELINE_TEAM_LINK" != relay ] || SKID_RELAY_EXTRA_DIRECTED=muitare_state_to_,muitare_plan_to_,muitare_active_to_ ;;
+    *) echo 'SKID_BASELINE_TEAM must be mtare or muitare.' >&2; exit 2 ;;
+  esac
+elif [ "${SKID_BASELINE_TEAM:-off}" != off ]; then
+  echo 'SKID_BASELINE_TEAM is for a run whose robots plan with the baseline TARE (SKID_R<n>_PLANNER=tare): unset it.' >&2; exit 2
+fi
+if [ -n "$mgg_robots" ] && [ -n "$heha_team" ]; then echo 'One baseline per run: SKID_R<n>_PLANNER has both mgg and heha.' >&2; exit 2; fi
+if [ -n "$mgg_robots" ]; then
+  export SKID_MGG_ROBOTS=$mgg_robots
+  case "${SKID_MGG_FRAMES:=merge}" in merge|gt|offsets) export SKID_MGG_FRAMES ;; *) echo 'SKID_MGG_FRAMES must be merge, gt or offsets.' >&2; exit 2 ;; esac
+  case "${SKID_MGG_LINK:=relay}" in relay|ideal|rssi) export SKID_MGG_LINK ;; *) echo 'SKID_MGG_LINK must be relay, ideal or rssi.' >&2; exit 2 ;; esac
+  case "${SKID_MGG_SEED:=run}" in run|random) export SKID_MGG_SEED ;; *) [[ "$SKID_MGG_SEED" =~ ^[0-9]{1,9}$ ]] && export SKID_MGG_SEED || { echo 'SKID_MGG_SEED must be run, random or a non-negative integer.' >&2; exit 2; } ;; esac
+  case "${SKID_MGG_PLANNER_STATUS:=off}" in on|off) export SKID_MGG_PLANNER_STATUS ;; *) echo 'SKID_MGG_PLANNER_STATUS must be on or off.' >&2; exit 2 ;; esac
+  export SKID_MGG_LINK_MIN_DBM=${SKID_MGG_LINK_MIN_DBM:--70.0}
+  if [ "$SKID_MGG_LINK" = relay ]; then
+    SKID_RELAY_EXTRA_BROADCAST=mgg_graph
+  fi
+  # Our cooperative stage (coop_node: auction, regions) and RSSI guidance (the cues our planners take, SKID_RSSI_GBPLANNER)
+  # are not part of a baseline: a baseline robot would take part in the auction without following it. The run stays in
+  # the fleet mode (SKID_INDEPENDENT_RSSI=false): the merging nodes run, and rssi_gradient_exploration, one per robot,
+  # only forwards the planner's waypoint (it guides nothing there, and refuses to start in the independent mode).
+  if [ "${SKID_GB_COOP:-off}" != off ] || [ "${SKID_RSSI_GBPLANNER:-false}" != false ] || [ "${SKID_INDEPENDENT_RSSI:-false}" != false ]; then
+    echo 'A baseline planner (SKID_R<n>_PLANNER=mgg) runs without our cooperative stage and RSSI guidance, in the fleet mode: set SKID_GB_COOP=off, SKID_RSSI_GBPLANNER=false and SKID_INDEPENDENT_RSSI=false.' >&2; exit 2
+  fi
+  if [ "$SKID_MGG_FRAMES" = merge ] && [ "${SKID_MERGE_SERVER:-commerge}" != skid ]; then
+    echo 'SKID_MGG_FRAMES=merge reads the robot'"'"'s own merge state: SKID_MERGE_SERVER must be skid.' >&2; exit 2
+  fi
+fi
+if [ -n "$heha_team" ]; then
+  export SKID_HEHA_TEAM=$heha_team
+  case "${SKID_HEHA_BOX:=file}" in
+    file) heha_file=${SKID_SCENE:-campus} ;;
+    fence) heha_file=${SKID_SCENE:-campus}_fence
+      [ -z "${SKID_HEHA_CONFIG:-}" ] || { echo 'SKID_HEHA_BOX=fence and SKID_HEHA_CONFIG both name a parameter file: set one.' >&2; exit 2; }
+      [ -f "${ROOT:-.}/baselines/skid_heha/config/$heha_file.yaml" ] || { echo "SKID_HEHA_BOX=fence: no box of the fenced ground for the scene '${SKID_SCENE:-campus}'." >&2; exit 2; } ;;
+    *) echo 'SKID_HEHA_BOX must be file or fence.' >&2; exit 2 ;;
+  esac
+  export SKID_HEHA_BOX
+  [ -n "${SKID_HEHA_CONFIG:-}" ] || [ -f "${ROOT:-.}/baselines/skid_heha/config/$heha_file.yaml" ] || {
+    echo "SKID_R<n>_PLANNER=heha: no HEHA parameter file for the scene '${SKID_SCENE:-campus}' (baselines/skid_heha/config; SKID_HEHA_CONFIG names another)." >&2; exit 2; }
+  case "${SKID_HEHA_LINK:-}" in relay|ideal) export SKID_HEHA_LINK ;; *) echo 'SKID_R<n>_PLANNER=heha: SKID_HEHA_LINK must be given, relay (through the link relay) or ideal (every message arrives, HEHA'"'"'s own assumption).' >&2; exit 2 ;; esac
+  case "${SKID_HEHA_FRAMES:=merge}" in merge|gt) export SKID_HEHA_FRAMES ;; *) echo 'SKID_HEHA_FRAMES must be merge or gt.' >&2; exit 2 ;; esac
+  heha_yaws=()
+  [ "$SKID_HEHA_FRAMES" = gt ] || for r in ${heha_team//,/ }; do k=SKID_R${r#robot}_YAW; heha_yaws+=("${!k:-0}"); done
+  python3 "${ROOT:-.}/baselines/skid_heha/scripts/heha_instance.py" --check \
+    "${SKID_HEHA_CONFIG:-${ROOT:-.}/baselines/skid_heha/config/$heha_file.yaml}" "${heha_yaws[@]}" || exit 2
+  : "${SKID_HEHA_SERVER:=${heha_team%%,*}}"
+  case ",$heha_team," in *,"$SKID_HEHA_SERVER",*) export SKID_HEHA_SERVER ;; *) echo "SKID_HEHA_SERVER=$SKID_HEHA_SERVER is not a HEHA robot ($heha_team)." >&2; exit 2 ;; esac
+  # Our rendezvous before the merge with HEHA after it is not connected.
+  [ "${SKID_HEHA_PREMERGE:-heha}" = heha ] || { echo 'SKID_HEHA_PREMERGE=rssi is not connected in this stack (baselines/skid_heha/README.md).' >&2; exit 2; }
+  case "${SKID_HEHA_LOCAL_PERIOD:=10.0}" in config) ;; *) [[ "$SKID_HEHA_LOCAL_PERIOD" =~ ^[0-9]*\.?[0-9]+$ ]] || { echo 'SKID_HEHA_LOCAL_PERIOD must be config or a number of seconds.' >&2; exit 2; } ;; esac
+  case "${SKID_HEHA_TIMERS:=sim}" in sim|wall) ;; *) echo 'SKID_HEHA_TIMERS must be sim or wall.' >&2; exit 2 ;; esac
+  case "${SKID_HEHA_TBAI_SENSOR_HEIGHT:=auto}" in auto|config) ;; *) [[ "$SKID_HEHA_TBAI_SENSOR_HEIGHT" =~ ^[0-9]*\.?[0-9]+$ ]] || { echo 'SKID_HEHA_TBAI_SENSOR_HEIGHT must be auto, config or a number of metres.' >&2; exit 2; } ;; esac
+  case "${SKID_HEHA_SPEED:=env}" in env|config) ;; *) echo 'SKID_HEHA_SPEED must be env or config.' >&2; exit 2 ;; esac
+  export SKID_HEHA_LOCAL_PERIOD SKID_HEHA_TIMERS SKID_HEHA_TBAI_SENSOR_HEIGHT SKID_HEHA_SPEED
+  if [ "$SKID_HEHA_LINK" = relay ]; then
+    SKID_RELAY_EXTRA_DIRECTED=heha_odom_to_,heha_scan_to_,heha_wp_to_
+    # With the teammate mask on, a robot HEHA does not plan sends its pose to the HEHA robots over the link (a beacon).
+    [ "${SKID_HEHA_MASK_TEAMMATES:-on}" != on ] || [ -z "$heha_others" ] || export SKID_HEHA_BEACONS=$heha_others
+  fi
+  if [ "${SKID_GB_COOP:-off}" != off ] || [ "${SKID_RSSI_GBPLANNER:-false}" != false ] || [ "${SKID_INDEPENDENT_RSSI:-false}" != false ]; then
+    echo 'A baseline planner (SKID_R<n>_PLANNER=heha) runs without our cooperative stage and RSSI guidance, in the fleet mode: set SKID_GB_COOP=off, SKID_RSSI_GBPLANNER=false and SKID_INDEPENDENT_RSSI=false.' >&2; exit 2
+  fi
+  if [ "$SKID_HEHA_FRAMES" = merge ] && [ "${SKID_MERGE_SERVER:-commerge}" != skid ]; then
+    echo 'SKID_HEHA_FRAMES=merge reads the robot'"'"'s own merge state: SKID_MERGE_SERVER must be skid.' >&2; exit 2
+  fi
+fi
+# The environment's teammate crop in a baseline run (see the list at the top). Exported with a baseline planner only.
+if [ -n "$mgg_robots$heha_team$tare_robots" ]; then
+  case "${SKID_BASELINE_MASK_TEAMMATES:=on}" in on|off) export SKID_BASELINE_MASK_TEAMMATES ;; *) echo 'SKID_BASELINE_MASK_TEAMMATES must be on or off.' >&2; exit 2 ;; esac
+elif [ -n "${SKID_BASELINE_MASK_TEAMMATES:-}" ]; then
+  echo 'SKID_BASELINE_MASK_TEAMMATES is for a run with a baseline planner (SKID_R<n>_PLANNER=mgg|heha|tare); our own planners crop with SKID_MASK_TEAMMATES: unset it.' >&2; exit 2
+fi
+[ -z "${SKID_RELAY_EXTRA_BROADCAST:-}" ] || export SKID_RELAY_EXTRA_BROADCAST
+[ -z "${SKID_RELAY_EXTRA_DIRECTED:-}" ] || export SKID_RELAY_EXTRA_DIRECTED
+for kv in "SKID_MGG_ROBOTS=$given_mgg" "SKID_HEHA_TEAM=$given_team" "SKID_HEHA_BEACONS=$given_beacons" \
+    "SKID_RELAY_EXTRA_BROADCAST=$given_broadcast" "SKID_RELAY_EXTRA_DIRECTED=$given_directed" \
+    "SKID_BASELINE_TEAM_ROBOTS=$given_team_robots"; do
+  k=${kv%%=*}; g=${kv#*=}
+  [ -z "$g" ] || [ "$g" = "${!k:-}" ] || {
+    echo "$k=$g is set in the environment, but it is derived from the planners (SKID_R<n>_PLANNER) and would be '${!k:-}' here: unset it (left over from an earlier run?)." >&2; exit 2; }
+done
+# <<< baseline planners
 case "${SKID_GEOFENCE_CLEAR_START:=false}" in
   true|false) export SKID_GEOFENCE_CLEAR_START ;;
   *) echo 'SKID_GEOFENCE_CLEAR_START must be true or false.' >&2; exit 2 ;;
@@ -793,7 +1059,7 @@ case "${SKID_MERGE_MIN_AREA:=6}" in
   *) export SKID_MERGE_MIN_AREA ;;
 esac
 # >>> gt-oracle refusal (test: scripts/test/test_run_scene_gt_refusal.sh runs this block alone)
-# The oracle switches are accepted by the source stack but nothing in SKiD-SLAM++ reads them: skid_robot.launch always
+# Nothing in SKiD-SLAM++ reads the oracle switches: skid_robot.launch always
 # starts skid_merge (registration), coop_view takes its frames only from /<robot>/skid/map_merge/state. A run with
 # them would silently be a registration run. Refused until a gt merge-state node exists.
 if [ "${SKID_MERGE_SERVER:-}" = gt ] || [ "${SKID_COOP_FRAMES:-}" = gt ]; then

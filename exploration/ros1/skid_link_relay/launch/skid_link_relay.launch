@@ -17,5 +17,13 @@
     <param name="new_topic_hold_s" value="$(optenv SKID_RELAY_NEW_TOPIC_HOLD_S 2.0)"/>
     <!-- SKID_COOP_ASK_MISSING=on|off (default off: no parameter is set): the numbered announcements and requests of coop_view -->
     <param if="$(eval optenv('SKID_COOP_ASK_MISSING', 'off') == 'on')" name="ask_missing" value="true"/>
+    <!-- SKID_RELAY_EXTRA_BROADCAST=<name>[,<name>...] (default empty: no parameter is set, the fixed names only): further
+         names /<a>/skid/out/<name> -> /<b>/skid/link/<a>/<name>, under the same link rule and in the same logs. Set
+         by run_scene.sh for a baseline planner that exchanges messages of its own (exploration/baselines/). -->
+    <rosparam if="$(eval optenv('SKID_RELAY_EXTRA_BROADCAST', '') != '')" param="extra_broadcast" subst_value="true">[$(optenv SKID_RELAY_EXTRA_BROADCAST)]</rosparam>
+    <!-- SKID_RELAY_EXTRA_DIRECTED=<prefix>_to_[,...] (default empty: no parameter is set): further directed names,
+         /<a>/skid/out/<prefix><b> -> /<b>/skid/link/<a>/<prefix><b>, delivered to robot b only. Set by run_scene.sh for
+         a baseline planner whose messages have one receiver (exploration/baselines/). -->
+    <rosparam if="$(eval optenv('SKID_RELAY_EXTRA_DIRECTED', '') != '')" param="extra_directed" subst_value="true">[$(optenv SKID_RELAY_EXTRA_DIRECTED)]</rosparam>
   </node>
 </launch>

@@ -9,6 +9,10 @@
 //             b != a (coop_status is not relayed: no teammate reads it; the planner status is logged on the robot)
 //             scan_req_to_<b>, scan_resp_to_<b>, kf_pose_to_<b>, kf_pose_ack_to_<b> (SKID_INTRA_LOOP batches): to b only
 //             with ask_missing (SKID_COOP_ASK_MISSING): also coop_parts, broadcast, and coop_ask_to_<b>, coop_piece_to_<b>
+//             extra (SKID_RELAY_EXTRA_BROADCAST, default none): further broadcast names, for a baseline planner's own
+//             team messages (exploration/baselines/), so that they cross the same link and are in the same logs
+//             extra directed (SKID_RELAY_EXTRA_DIRECTED, default none): further prefixes ending in _to_; <prefix><b> is
+//             delivered to b only, as the fixed directed names are
 // No other topic is relayed. Payloads are opaque (bytes only).
 // Link modes (LinkModel): ideal (every message delivered at once) | rssi (a directed link is up while the RF sim's
 // distance_only RSSI is >= the threshold, -70 dBm by default; held while down, dropped after max_queue_delay_s).
@@ -59,8 +63,37 @@ struct Route
 };
 
 // Every route of a team. Throws on an empty, duplicated or malformed robot name, or fewer than two robots.
-inline std::vector<Route> routes(const std::vector<std::string>& robots, bool ask_missing = false)
+// extra: further broadcast names (none by default: the routes are then exactly the fixed ones). Throws on an empty or
+// malformed name, one given twice, or one that is or could be taken for a fixed name.
+// extra_directed: further directed prefixes (none by default), each ending in "_to_". Throws on a malformed prefix, one
+// given twice, a fixed one, or one that an extra broadcast name starts with.
+inline std::vector<Route> routes(const std::vector<std::string>& robots, bool ask_missing = false,
+                                 const std::vector<std::string>& extra = {},
+                                 const std::vector<std::string>& extra_directed = {})
 {
+    std::set<std::string> taken(broadcastNames().begin(), broadcastNames().end());
+    taken.insert("coop_parts");
+    taken.insert("coop_status");
+    for (const auto& name : extra) {
+        bool directed = name.rfind("coop_ask_to_", 0) == 0 || name.rfind("coop_piece_to_", 0) == 0;
+        for (const auto& prefix : directedPrefixes())
+            directed = directed || name.rfind(prefix, 0) == 0;
+        if (name.empty() || name.find('/') != std::string::npos || name.find(' ') != std::string::npos || directed ||
+            !taken.insert(name).second)
+            throw std::invalid_argument("link relay: bad, fixed or duplicated extra broadcast name '" + name + "'");
+    }
+    std::set<std::string> prefixes(directedPrefixes().begin(), directedPrefixes().end());
+    prefixes.insert("coop_ask_to_");
+    prefixes.insert("coop_piece_to_");
+    for (const auto& prefix : extra_directed) {
+        const bool shaped = prefix.size() > 4 && prefix.compare(prefix.size() - 4, 4, "_to_") == 0 &&
+                            prefix.find('/') == std::string::npos && prefix.find(' ') == std::string::npos;
+        bool clash = false;  // a broadcast name that would read as this prefix and a robot
+        for (const auto& name : taken)
+            clash = clash || name.rfind(prefix, 0) == 0;
+        if (!shaped || clash || !prefixes.insert(prefix).second)
+            throw std::invalid_argument("link relay: bad, fixed or duplicated extra directed prefix '" + prefix + "'");
+    }
     if (robots.size() < 2)
         throw std::invalid_argument("link relay: at least two robots");
     std::set<std::string> seen;
@@ -76,8 +109,13 @@ inline std::vector<Route> routes(const std::vector<std::string>& robots, bool as
                 mates.push_back(b);
         for (const auto& name : broadcastNames())
             out.push_back({a, name, mates});
+        for (const auto& name : extra)
+            out.push_back({a, name, mates});
         for (const auto& b : mates)
             for (const auto& prefix : directedPrefixes())
+                out.push_back({a, prefix + b, {b}});
+        for (const auto& b : mates)
+            for (const auto& prefix : extra_directed)
                 out.push_back({a, prefix + b, {b}});
         if (!ask_missing) continue;
         out.push_back({a, "coop_parts", mates});

@@ -1,0 +1,23 @@
+# What is known of each pair of a baseline method and a scene, for run.launch's exploration:=<method>
+# (ros1/scripts/run_mode.py). One line per pair: <method> <scene> <status> <reason>. Methods as the argument takes
+# them (mtare mui_tare mgg heha), scenes as config:= takes them.
+#   run      a short start of the pair has passed its start check on this version of the environment
+#   earlier  the pair has run, on an earlier version of the environment and not on this one: the run starts with one
+#            warning line that says so
+#   refused  the pair cannot run as the code is: refused before anything starts, with the reason
+#   no line  the pair is expected to run but no start of it has been checked: the run starts with one warning line
+# A line is changed to run only with the run that showed it (its folder, in the commit message).
+mgg       campus  earlier  short starts and 1000 s runs with the profile campus_mgg, on an earlier version of this code
+heha      campus  earlier  short starts and 1000 s runs with the profile campus_heha, on an earlier version of this code
+mtare     campus  earlier  short starts and 1000 s runs with the profile campus_mtare, on an earlier version of this code
+mui_tare  campus  earlier  short starts with the profile campus_muitare, on an earlier version of this code
+heha      mine    refused  HEHA has no parameter file for the scene (baselines/skid_heha/config: its mapping box)
+mtare     mine    refused  upstream M-TARE has no environment file for the mine, and its two ground robots start on ground of different heights, which the shared frame does not yet take
+mgg       town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
+heha      town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
+mtare     town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
+mui_tare  town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
+mgg       city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
+heha      city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
+mtare     city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
+mui_tare  city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)

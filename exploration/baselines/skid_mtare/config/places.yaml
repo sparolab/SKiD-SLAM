@@ -1,0 +1,10 @@
+# The extent of a scene's place in x and y, [x0, y0, x1, y1] in metres, the scene's own frame: read by
+# scripts/mtare_frame.py in a scene without a fence, where it checks that the planner's cell grid holds the place
+# (with a fence it checks the fence, and this file is not read).
+# Source: the bounding box of all vertices of the scene's mesh at the pose its world file gives it
+# (envs/gazebo/ros1/worlds/<scene>_fixed_anchor_three.world), rounded outward to 0.01 m.
+#   indoor  model://indoor/meshes/indoor.dae at 0 0 0
+#   tunnel  model://tunnel/meshes/tunnel.dae at -22 92.5 0
+places:
+  indoor: [-2.06, -29.18, 127.64, 70.11]
+  tunnel: [-22.01, -234.75, 230.33, 92.51]

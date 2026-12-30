@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>skid_mtare</name>
+  <version>0.1.0</version>
+  <description>M-TARE (caochao39/mtare_planner, 57b0a18) as a baseline of this stack: one planner per ground robot in a
+    frame the planners share, their messages over this stack's link. M-TARE itself builds from thirdparty/mtare_planner
+    with patches/mtare_planner.patch (packages mtare_planner and tare_msgs).</description>
+  <maintainer email="hogyun2@users.noreply.github.com">hogyun2</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>mtare_planner</exec_depend>
+  <exec_depend>tare_msgs</exec_depend>
+  <exec_depend>skid_tare</exec_depend>
+  <exec_depend>skid_coop</exec_depend>
+  <exec_depend>skid_exploration</exec_depend>
+  <exec_depend>skid_hardware</exec_depend>
+  <test_depend>rostest</test_depend>
+</package>
