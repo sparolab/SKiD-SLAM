@@ -88,7 +88,7 @@ def main():
         node = os.path.join(merge, 'scan_health_%s.json' % robot)
         if os.path.exists(node):
             with open(node) as stream:
-                h = json.load(stream)
+                h = {'owners': {}, 'guided': {}, **json.load(stream)}   # a robot without a registration has no such key
             h['source'] = 'merge node'
         else:
             h = from_events(path)

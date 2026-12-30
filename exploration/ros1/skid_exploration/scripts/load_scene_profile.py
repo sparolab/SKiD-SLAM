@@ -69,12 +69,13 @@ def load_profile(scene, environment=None):
         with scene_fleet_path.open() as stream:
             profile.update(yaml.safe_load(stream) or {})
     if reference != scene:
-        spawn = re.compile(r"SKID_R[1-9]_(X|Y|Z|ROLL|PITCH|YAW)$")
-        profile = {key: value for key, value in profile.items() if not spawn.fullmatch(key)}
+        # what belongs to the place and not to the comparison: start poses and planning box
+        place = re.compile(r"SKID_(R[1-9]_(X|Y|Z|ROLL|PITCH|YAW)|GB_(BOUND_XY|BOUND_Z|AERIAL_Z_MIN|AERIAL_Z_MAX))$")
+        profile = {key: value for key, value in profile.items() if not place.fullmatch(key)}
         with scene_path.open() as stream:
             scene_settings = yaml.safe_load(stream) or {}
         profile.update({key: value for key, value in scene_settings.items()
-                        if spawn.fullmatch(key) or key in ("SKID_INDEPENDENT_RSSI", "SKID_ROBOT_COUNT")})
+                        if place.fullmatch(key) or key in ("SKID_INDEPENDENT_RSSI", "SKID_ROBOT_COUNT")})
     profile["SKID_REFERENCE_SCENE"] = reference
     # RSSI settings are common across scenes; old scene-specific multipath
     # assumptions must not override the shared Campus configuration.

@@ -8,6 +8,10 @@ hercules_settings() {
   source "$ROOT/scripts/run/load_profile.sh"
   load_profile "$env/run.env" || return 2   # on configs/flow.env
   if [ -f "$env/${HERCULES_MAP:-wiring}.env" ]; then load_profile "$env/${HERCULES_MAP:-wiring}.env" || return 2; fi
+  # slope limits given from outside are the ANYmal's (robot.launch), and none walks here: refused, not dropped without a word
+  for k in SKID_ART_SLOPE_CROSS_DEG SKID_ART_SLOPE_ALONG_DEG SKID_ART_SLOPE_FIT_RADIUS_M SKID_ART_SLOPE_START_FREE_MAX_DEG; do
+    [ -z "${!k:-}" ] || { echo "$k=${!k}: these are the ANYmal's limits. The Go2 has its own: ros1/skid_hardware/config/art/hercules_go2/art_planner.yaml" >&2; return 2; }
+  done
   export SKID_BIEVR_SENSOR_CONFIG=$env/bievr_go2.yaml
   export SKID_KISSIMU_OVERRIDES='["extrinsics.t_I_L=[0.0, 0.0, 0.15]"]'
   # without the Gazebo part: the case that picks the world's launch file and looks for its mesh

@@ -12,9 +12,9 @@ planner:
     # Slope limits of a motion relative to its direction (art_planner.patch, slope_motion_validator.h): the terrain
     # along the straight line between two states may tilt across it by max_cross_deg and rise or fall along it by
     # max_along_deg at most. 0 = no limit; both 0 = ART as before (no attitude limit, no slope layers). The
-    # limits are those of the walking controller: set per platform (and per controller); for one run
-    # SKID_ART_SLOPE_CROSS_DEG, SKID_ART_SLOPE_ALONG_DEG, SKID_ART_SLOPE_FIT_RADIUS_M, or the arguments
-    # slope_cross_deg, slope_along_deg, slope_fit_radius_m of art_nav.launch.
+    # limits are those of the walking controller: set per platform (and per controller); for one run the arguments
+    # slope_cross_deg, slope_along_deg, slope_fit_radius_m of art_nav.launch, or for the ANYmal SKID_ART_SLOPE_CROSS_DEG,
+    # SKID_ART_SLOPE_ALONG_DEG, SKID_ART_SLOPE_FIT_RADIUS_M (robot.launch gives them to no other platform).
     slope:
         max_cross_deg: 0.0
         max_along_deg: 0.0

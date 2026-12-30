@@ -11,6 +11,8 @@
     <arg name="scenario" value="indoor"/>
     <arg name="world_file" value="$(find skidpp_gazebo)/worlds/indoor_fixed_anchor_three.world"/>
     <arg name="rf_config" value="$(find skid_rf_sim)/config/indoor_far_anchor_three.yaml"/>
+    <arg name="view_mesh" value="$(find vehicle_simulator)/mesh/indoor/meshes/indoor.dae"/>
+    <arg name="view_mesh_pose" value="[0.0, 0.0, 0.0]"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/>
     <arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>

@@ -11,6 +11,11 @@
     <arg name="scenario" value="mine"/>
     <arg name="world_file" value="$(find skidpp_gazebo)/worlds/mine_fixed_anchor_three.world"/>
     <arg name="rf_config" value="$(find skid_rf_sim)/config/mine_fixed_anchor_three.yaml"/>
+    <!-- the mine is closed: the viewer shows it without its ceiling (walls to 2.5 m), else its cameras would look at the roof -->
+    <arg name="view_mesh" value="$(optenv SKIDPP_GAZEBO_MAPS /opt/gazebo_maps)/large_mine_abandoned/lc_mine/untitled2.dae"/>
+    <arg name="view_mesh_pose" value="[-2.0, 0.0, -1.0]"/>
+    <arg name="view_mesh_cut_m" value="2.5"/>
+    <arg name="view_mesh_cell_m" value="0.3"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/>
     <arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>

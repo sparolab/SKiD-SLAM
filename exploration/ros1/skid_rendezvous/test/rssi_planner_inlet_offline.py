@@ -6,6 +6,8 @@
 Feeds the node the messages of rssi_gradient_exploration (cue, arrival samples) and an odometry, and checks
 the cue forwarded to the planner, the withdrawal of an unusable or foreign cue, and the arrival sequence of
 TARE's judge: touch phase, return to the arrival point (/robot1/rf_arrival_retreat), hold.
+The same node has planner_level (SKID_RSSI_ADAPTIVE): the level it sends to the planner, whether the hold level was reached
+once, and the planner's report of a global step in the log. The fleet node has not, and must not offer the topic.
 
 Fleet case (independent_rssi false, robot2): there the controller does not act on /<robot>/rf_arrival_hold, so
 gbplanner_robot_bridge.py (hold_on_rf_arrival) must hold the robot on it. The node and the bridge run together
@@ -47,7 +49,7 @@ time.sleep(3.0)
 # The thresholds are strings, as robot.launch and gbplanner.launch set them (empty = phase disabled).
 rospy.set_param('/rssi_planner_inlet', {'robot': 'robot1', 'independent_rssi': True, 'rf_arrival_hold_dbm': '-40',
                                         'rf_arrival_touch_dbm': '-34', 'rf_arrival_touch_timeout_s': 1000.0,
-                                        'log_dir': log_dir})
+                                        'planner_level': True, 'log_dir': log_dir})
 node = subprocess.Popen(['rosrun', 'skid_rendezvous', 'rssi_planner_inlet_node', '__name:=rssi_planner_inlet'])
 fleet = []
 failures = []
@@ -58,12 +60,15 @@ try:
     rospy.Subscriber('/robot1/rf_arrival_hold', Bool, lambda m: got.__setitem__('hold', m.data))
     rospy.Subscriber('/robot1/rf_arrival_retreat', PointStamped, lambda m: got.__setitem__('retreat', m))
     cue_pub = rospy.Publisher('/robot1/rssi_viewpoint_cue', String, queue_size=5)
+    got['level'] = None
+    rospy.Subscriber('/robot1/gbplanner/rssi_level', Vector3Stamped, lambda m: got.__setitem__('level', m))
+    status_pub = rospy.Publisher('/robot1/gbplanner/rssi_status', String, queue_size=5)
     sample_pub = rospy.Publisher('/robot1/rf_arrival_sample', String, queue_size=50)
     odom_pub = rospy.Publisher('/robot1/state_estimation', Odometry, queue_size=5)
     origin = rospy.get_time() - 5.0
     deadline = time.time() + 30.0
     while time.time() < deadline and not (cue_pub.get_num_connections() and sample_pub.get_num_connections()
-                                          and odom_pub.get_num_connections()):
+                                          and odom_pub.get_num_connections() and status_pub.get_num_connections()):
         time.sleep(0.1)
     time.sleep(1.0)
 
@@ -125,9 +130,17 @@ try:
     cue(vector=(0.0, 1.0), frame='robot2/map')
     check('cue in another frame withdraws the direction', lambda: cue_is(0.0, 0.0))
 
+    def level_is(dbm, reached):
+        m = got['level']
+        return (m is not None and (m.vector.x, m.vector.y, m.vector.z) == (dbm, -40.0, float(reached))
+                and m.header.frame_id == 'robot1/map' and abs(rospy.get_time() - m.header.stamp.to_sec()) < 20.0)
+
+    check('planner level: nothing sent before the first sample', lambda: got['level'] is None, wait_s=0.0)
     samples(-55.0, 0.0, 0.0)
     check('below the arrival level: no hold, no retreat', lambda: got['hold'] is False and got['retreat'] is None)
+    check('planner level: the level, the hold level, not reached yet', lambda: level_is(-55.0, False))
     samples(-39.0, 10.0, 0.0)     # arrival level at (10, 0): touch phase, the planner keeps planning
+    check('planner level: the hold level is reached', lambda: level_is(-39.0, True))
     check('arrival level reached: touch phase, still no hold',
           lambda: got['hold'] is False and got['retreat'] is None and 'TOUCH start' in open(log_file).read())
     samples(-33.0, 12.0, 0.0)     # touch level at (12, 0): return to (10, 0)
@@ -144,6 +157,13 @@ try:
     check('log holds the judge transitions (%d)' % len(transitions),
           lambda: any('TOUCH start' in t for t in transitions) and any('RETREAT (touched' in t for t in transitions)
           and any('HOLD at retreat point' in t for t in transitions), wait_s=0.0)
+    samples(-50.0, 10.3, 0.0)
+    check('planner level: once reached it stays reached when the level falls', lambda: level_is(-50.0, True))
+    status_pub.publish(String(json.dumps({'schema': 'gbplanner_rssi_global_v1', 'state': 'repeating', 'forced': True, 'chosen': 7})))
+    status_pub.publish(String(json.dumps({'schema': 'something_else', 'chosen': 8})))
+    check('planner global: the report of a global step is in the log, with the place and the level',
+          lambda: [(e['step']['chosen'], round(e['pose'][0], 1), e['rssi_dbm']) for e in map(json.loads, open(log_file))
+                   if e.get('event') == 'planner_global'] == [(7, 10.3, -50.0)])
 
     # ------------------------------------------------------------------ fleet case: the bridge holds the robot
     fleet_log = tempfile.mkdtemp(prefix='rssi_inlet_fleet_log.')
@@ -236,6 +256,8 @@ try:
     check('fleet: the bridge follows the planner path', lambda: waypoint_is(2.0))
     samples2(-55.0, 0.0)
     check('fleet: below the arrival level no hold', lambda: seen['hold'] is False and calls['stop'] == 0)
+    check('fleet: without planner_level the topic does not exist',
+          lambda: '/robot2/gbplanner/rssi_level' not in [name for name, _ in rospy.get_published_topics()], wait_s=0.0)
     samples2(-39.0, 5.0)
     samples2(-33.0, 7.0)
     check('fleet: touched, the arrival point is the waypoint', lambda: waypoint_is(5.0))

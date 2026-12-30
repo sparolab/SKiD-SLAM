@@ -5,7 +5,7 @@ SKiD-SLAM++ on the HERCULES simulator (Unreal + MuJoCo, one 5 ms clock) in place
 | robot | campus role | odometry | planner | local navigation |
 |---|---|---|---|---|
 | robot1 Husky | Scout | FAST-LIO | GBPlanner 3 + CUTE | AEDE local planner |
-| robot2 Go2 | ANYmal C | BIEVR-LIO | GBPlanner 3 | ART Planner |
+| robot2 Go2 | ANYmal D | BIEVR-LIO | GBPlanner 3 | ART Planner |
 | robot3 drone | drone | KISS-IMU | GBPlanner 3, aerial | flight layer (`aerial/`) |
 
 Everything of this simulator is in this folder and in the settings files `hercules_husky` / `hercules_go2` of `skid_hardware/config`. Two shared files changed:
@@ -65,14 +65,18 @@ Measured values are from tests in this simulator.
 
 ## What differs from the campus, and why
 
-All common settings are equal (`configs/flow.env`); `test/test_settings.sh` and `test/test_launch.py` check it.
+All common settings are equal (`configs/flow.env`), and so are the functions that act; `test/test_settings.sh` and `test/test_launch.py` check it. Nine functions of single robots are new here since 29 December 2026
+([which one acts on which robot](../../../docs/GUIDE_config.md#functions-of-single-robots)), and so is the test of the registrations between robots (`SKID_CROSS_CONTRADICTION`); none of them has run in this simulator yet; each setting that differs is listed with its reason [there](../../../docs/GUIDE_config.md#what-stays-different-and-why).
 
 - **Sensors.** The IMU is not at the LiDAR: `imu_to_lidar_odometry.py` moves the odometry to the LiDAR, which the rest of the stack expects. A scan is taken at one
   instant (no motion distortion).
 - **Husky.** Body size and heights. `obstacleHeightThre` stays at the campus value 0.15 m although this Husky climbs only 0.07 m: both maps are flat and have nothing lower
   than 1.3 m. It must be lowered before a map with kerbs is used.
+  The body options (`SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`, `SKID_SCOUT_MATE_AHEAD_S`) act on it with its own size (`skid_hardware/config/navigation/hercules_husky.yaml`).
 - **Go2, blind ring.** Its lowest ray meets the ground 3.8 m away (campus ANYmal: about 1.1 m ahead). Ground nearer than 4 m that was never measured is taken as lying on
   the plane the robot stands on (`footprint_radius_m`). A low step nearer than that, never seen from afar, stays unseen.
+- **Go2, what stands in its way.** `SKID_ART_LIVE_OBSTACLES` checks its way against the live scan with its own body (`skid_hardware/config/art/hercules_go2/adapter.yaml`, with the reasons). The look along a path and the
+  turn at the start (`SKID_ART_LOOK_FIRST`, `SKID_ANYMAL_START_LOOK_AROUND`) are for a LiDAR that looks forward only and do nothing here: this one sees all round.
 - **Go2, planner view.** GBPlanner takes only a view symmetric about the horizon; +-22.5 deg is set. Ground 1.1 to 3.8 m from a place can count as unseen there.
 - **Go2, gait.** The rules made for the ANYmal's simulated gait (slower turning while walking, slow-down with body roll) are left out. The stop above 20 deg tilt is kept.
 - **Drone, LiDAR.** The campus drone has one Mid-360 under the body looking down and one on top. The simulator's drone has one on top, -7 .. 52 deg; it would see the ground only
@@ -85,15 +89,25 @@ All common settings are equal (`configs/flow.env`); `test/test_settings.sh` and 
   `HERCULES_DRONE_REGISTRATION_FULL_VIEW=on` (default off) gives the registration all 70 rings (`scripts/registration_view.py`); odometry keeps its 40.
 - **Drone, body.** The flight layer keeps an upright cylinder free. This drone is 0.98 m square and its corners reach 0.69 m from the centre, so the radius is 0.70 m
   (`SKID_AERIAL_BODY_RADIUS_M`, campus drone 0.55 m). With 0.55 m a corner came to 0 to 3 mm from a wall or a car in three of six recorded runs.
-- **Drone, walls.** `SKID_AERIAL_RIM_ESCAPE` and `SKID_AERIAL_RETREAT_OWN_WAY` are on: the way out when the body volume touches a blocked voxel, and the return over its own way.
+- **Drone, walls.** `SKID_AERIAL_RIM_ESCAPE` and `SKID_AERIAL_RETREAT_OWN_WAY` are on: the way out when the body volume touches a blocked voxel, and the return over its own way. With `SKID_AERIAL_ESCAPE_BY_TIME` the way out is also asked for by time. All three are on in the Gazebo scenes too.
 - **Drone, braking.** The simulated drone answers a velocity command about 0.7 s late and runs 0.25 to 0.4 m past the end of a path. `SKID_AERIAL_EARLY_BRAKING=on` (on in town and city, off for other maps)
-  adds the path's acceleration times 0.7 s to the command (`scripts/drone_command.py`); the limits of the tracker hold after it.
+  adds the path's acceleration times 0.7 s to the command (`scripts/drone_command.py`); the limits of the tracker hold after it. This is a value of this drone, not of a map: fitted to the recorded runs it follows 0.75 to 0.80 s late sideways and within 0.1 s in height.
 - **Merging.** SOLiD proposes the places, and only robots that are near by their radio level can join (`SKID_MATCHER`, `SKID_JOIN_CLOSE`, `SKID_MEET_BEFORE_JOIN*`).
 - **Time budget.** `SKID_GB_TIME_BUDGET_S=4800` for all robots: with the 2400 s of the ground robots' planner configuration one of them was sent home for good inside a run of 1700 s.
   The budget also weighs in the planner's own choice of the next frontier (see `docs/GUIDE_config.md`).
 - **city, border.** It is 1.0 m high and a drone can fly over it, so the drone's planner and the region agreement know the test area (`SKID_SCENE_FENCE`, `SKID_COOP_REGION_FENCE`).
 - **town, Go2.** ART fits the ground under the feet only (`SKID_R2_ART_SLOPE_FIT=footprint`): between the walls one plane over all points around the body comes out tilted.
-- **Drone, take-off.** It starts on the ground and climbs 1.8 m as soon as its odometry runs.
+- **Drone, take-off.** It starts on the ground and climbs as soon as its odometry runs: `SKID_DRONE_MIN_AGL` + 0.4 m, so 2.1 m here (1.8 m with a lower limit of 1.4 m or less).
+- **Drone, height.** Its lower limit is 1.7 m above measured ground (`SKID_DRONE_MIN_AGL`, campus 0.8 m). The Go2's ground map takes in points up to 1.3 m above the ground when the Go2 stands level (more when it leans: 1.5 m
+  at 5 m distance for 2.6 deg), and by recomputation a drone that hovered beside the Go2, its middle 1.1 to 1.5 m above the ground, stayed there as a hill that nothing cleared: the ground near the Go2 is in its blind ring, so ART found no way on open road
+  (city, seed 921). The limit is for the origin of the body, whose underside is 0.19 m lower. Recomputed for 735 moments of that run, false hill cells within 3 m of the Go2 were in 262 maps as flown, in 261 with a limit of 1.5 m,
+  in 94 with 1.55 m and in none from 1.6 m on; 1.7 m leaves 0.1 m to spare. Flown four times for 1000 s (city, twice with seed 921, twice with 922). In the first run the drone was within 3 m of the Go2 for 314 s, false hill cells within 3 m were in 0 of 712 recomputed maps, and none of the Go2's 510 path requests
+  after the start failed (66 of 529 in the run with 0.8 m; in the other three long runs with 0.8 m the drone was hardly ever near the Go2, and 7 of 918, 13 of 998 and 8 of 972 failed, beside a ramp's edge, a parked car and a kiosk).
+  In the second it was there for 130 s, its underside never below 1.78 m, and the 16 of 877 requests after the start that failed were made between parked cars or beside a lamp, where it had never been. In the third (seed 922) it was there for 30 s, and 3 of 886 requests after the start failed, where it had never been nearer than 30 m. In the fourth (seed 922, `SKID_RSSI_ADAPTIVE` off) the drone hung from 92 s on (below), so it says nothing here.
+  Goals are kept above the limit up to 10 m from the last measured ground (`SKID_DRONE_FLOOR_RANGE_M`, else 6 m), because most of the drone's goals lie up to 8 m away (53 of 1,308 farther, at most 10.9 m, in the eleven runs before) and the ground here is level.
+  The price: where the drone measures a car or a roof as ground it is below its limit and every goal is refused. A climb by itself is offered only when at most 0.6 m is missing (`SKID_AERIAL_BELOW_BAND_MAX_DEFICIT`), and then it does not always start; with more missing the drone stays there. This has happened: town, seed 911, above a parked van 2.8 m high from 94 s until the run was stopped at 463 s, with 0.92 to 0.98 m missing. And in the fourth city run, above a container 2.4 m high from 92 s to the end, with 0.78 to 0.80 m missing.
+  Earlier runs had eleven such places in 6 of 11 runs; at the heights flown there, nine lie below 1.7 m and six of them by more than 0.6 m (calculated).
+  `SKID_DRONE_NEARBY_GROUND=on` (so in every scene since 29 December 2026) is written against this: heights over a car count from the road beside it, and the drone climbs or descends back into its range by itself ([how, and what was calculated](../../../docs/GUIDE_config.md#heights-of-the-drone-over-objects)). Not flown in this simulator yet.
 - **Radio.** Antennas of the ground robots at 0.90 m above ground, as the campus Scout's, so that the arrival levels mean the same distances.
 
 ## Ground truth

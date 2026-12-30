@@ -4,6 +4,14 @@
 #include <cmath>
 
 namespace skid_aerial {
+// The ground that goals and path shapes count from: what the height range at p counts from (over a car that is the road
+// beside it), so that a path comes down again behind it. `connected_only`: known only where ground(p) is, the surface that is
+// connected with the one under the body, as without SKID_DRONE_NEARBY_GROUND.
+inline Ground pathGround(const ObservedMap& map,const Vec& p,bool connected_only=false) {
+  if(!map.config().nearby_ground)return map.ground(p);
+  const auto range=map.heightRange(p);
+  Ground g;g.known=range.known&&(!connected_only||map.ground(p).known);g.z=range.ground;return g;
+}
 // A geometric preference, constructed before polynomial optimization. Ground
 // and snapshot BODY height are used per position, without inventing terrain.
 struct GroundFollowingProfile {
@@ -13,6 +21,7 @@ struct GroundFollowingProfile {
   bool uses_current_height=false;
   double current_height=std::numeric_limits<double>::quiet_NaN();
   bool uses_unknown_ground=false;
+  bool connected_ground_only=false;   // see pathGround
   double desiredAGL(const Vec& p) const {
     const Eigen::Vector2d delta=goal.head<2>()-start.head<2>();
     const double length=delta.norm();
@@ -23,7 +32,7 @@ struct GroundFollowingProfile {
     return nominal_agl+(start_agl-nominal_agl)*fade(along)+(goal_agl-nominal_agl)*fade(length-along);
   }
   double desiredHeight(const ObservedMap& map,const Vec& p) const {
-    const auto g=map.ground(p);
+    const auto g=pathGround(map,p,connected_ground_only);
     if(g.known)return g.z+desiredAGL(p);
     if(!map.config().allow_unknown_ground)return std::numeric_limits<double>::quiet_NaN();
     if(!map.config().allow_unknown_ground_vertical_motion)return current_height;
@@ -43,7 +52,7 @@ struct GroundFollowingProfile {
 inline bool pathHasKnownGround(const ObservedMap& map,const Vec& a,const Vec& b) {
   if(!a.allFinite()||!b.allFinite())return false;
   const int count=std::max(1,static_cast<int>(std::ceil((b-a).head<2>().norm()/.10)));
-  for(int i=0;i<=count;++i)if(map.ground(a+(b-a)*(double(i)/count)).known)return true;
+  for(int i=0;i<=count;++i)if(pathGround(map,a+(b-a)*(double(i)/count)).known)return true;
   return false;
 }
 
@@ -53,11 +62,26 @@ inline GroundFollowingProfile currentHeightProfile(const ObservedMap& map,const 
   return {a,b,nominal,nominal,nominal,.15,true,height,true};
 }
 
+// Is a path steeper than `gradient` between two samples of which one has no connected ground (pathGround)?
+inline bool steepOverNearbyGround(const ObservedMap& map,const std::vector<Vec>& samples,double gradient) {
+  if(!map.config().nearby_ground)return false;
+  bool before=true;
+  for(size_t i=0;i<samples.size();++i) {
+    const bool connected=map.ground(samples[i]).known;
+    if(i&&!(connected&&before)) {
+      const Vec step=samples[i]-samples[i-1];
+      if(std::abs(step.z())>gradient*step.head<2>().norm()+1e-8)return true;
+    }
+    before=connected;
+  }
+  return false;
+}
+
 inline bool groundFollowingPath(const ObservedMap& map,const Vec& a,const Vec& b,
-                                std::vector<Vec>& out,GroundFollowingProfile& profile) {
+                                std::vector<Vec>& out,GroundFollowingProfile& profile,bool connected_ground_only=false) {
   out.clear();
   if(!a.allFinite()||!b.allFinite()||map.bodyState(a)!=ObservedMap::FREE||map.bodyState(b)!=ObservedMap::FREE)return false;
-  const auto ga=map.ground(a),gb=map.ground(b);
+  const auto ga=pathGround(map,a,connected_ground_only),gb=pathGround(map,b,connected_ground_only);
   if((b-a).head<2>().norm()<.05)return false;
   // Cruise at the selected terrain-relative layer. TARE prefers nominal AGL
   // among feasible layers; a higher fallback goal must not cause a needless
@@ -66,6 +90,7 @@ inline bool groundFollowingPath(const ObservedMap& map,const Vec& a,const Vec& b
   const double cruise=gb.known?b.z()-gb.z:(ga.known?a.z()-ga.z:nominal);
   profile={a,b,ga.known?a.z()-ga.z:cruise,gb.known?b.z()-gb.z:cruise,
            cruise,.15,false,map.center().z()};
+  profile.connected_ground_only=connected_ground_only;
   const int count=std::max(1,static_cast<int>(std::ceil((b-a).head<2>().norm()/.20)));
   std::vector<Vec> samples;samples.reserve(count+1);samples.push_back(a);
   std::vector<bool> known{ga.known};
@@ -73,9 +98,14 @@ inline bool groundFollowingPath(const ObservedMap& map,const Vec& a,const Vec& b
     Vec p=a+(b-a)*(double(i)/count);
     p.z()=profile.desiredHeight(map,p);
     if(!p.allFinite())return false;
-    samples.push_back(p);known.push_back(map.ground(p).known);
+    samples.push_back(p);known.push_back(pathGround(map,p,connected_ground_only).known);
   }
   samples.push_back(b);known.push_back(gb.known);
+  const double max_gradient=.65;
+  // The nearby ground (SKID_DRONE_NEARBY_GROUND) is no single surface: where the nearest patch changes, its height can jump by
+  // a metre, and a path with such a step is flown from stop to stop (measured: 94 s for 6.5 m). It shapes a path only inside
+  // the gradient that holds over unknown ground, else the path is shaped as without the switch.
+  if(!connected_ground_only&&steepOverNearbyGround(map,samples,max_gradient))return groundFollowingPath(map,a,b,out,profile,true);
   const bool any_known=std::any_of(known.begin(),known.end(),[](bool v){return v;});
   const bool any_unknown=std::any_of(known.begin(),known.end(),[](bool v){return !v;});
   profile.uses_current_height=!any_known && !map.config().allow_unknown_ground_vertical_motion;
@@ -84,7 +114,6 @@ inline bool groundFollowingPath(const ObservedMap& map,const Vec& a,const Vec& b
     // Blend inside the measured portion before a missing-ground segment.
     // Unknown samples follow the requested height transition when enabled;
     // endpoints are never rewritten. Do not invent a terrain surface.
-    const double max_gradient=.65;
     const double inf=std::numeric_limits<double>::infinity();
     std::vector<double> low(samples.size(),-inf),high(samples.size(),inf);
     for(size_t i=0;i<samples.size();++i)if(!known[i])

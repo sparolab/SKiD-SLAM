@@ -10,6 +10,7 @@ import judge
 import judge_run
 import mesh
 import records
+import robots
 
 OPT = dict(length_s=1000)
 DAE = """<?xml version="1.0"?><COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema"><asset><unit meter="1"/><up_axis>Z_UP</up_axis></asset>
@@ -147,6 +148,27 @@ def test_border(made, tmp_path):
 
 def test_the_mine_has_no_border(tmp_path):
     assert answers(judge.border(Made(tmp_path, scene='mine').run(), OPT), 14) == ['']
+
+
+@pytest.mark.parametrize('x,y,yaw,want', [(2., 0., 0., 2 - .4625 - .465), (.9, 0., 0., .9 - .4625 - .465), (0., 1., 0., 1 - .35 - .265), (2., 0., 90., 2 - .4625 - .265),
+                                         (2., 2., 0., np.hypot(2 - .4625 - .465, 2 - .35 - .265)), (1., 0., 45., 1 - .4625 - (.465 + .265) / 2 ** .5),
+                                         (0., 0., 90., -.4625 - .265), (0., 0., 0., -.35 - .265), (.2, 0., 90., .2 - .4625 - .265)])     # across each other, on each other
+def test_the_gap_of_two_outlines(x, y, yaw, want):
+    A, B = robots.corners(0, 0, 0, (.4625, .35)), robots.corners(x, y, np.radians(yaw), (.465, .265))
+    assert abs(robots.apart(A, B) - want) < 1e-9 and abs(robots.apart(B, A) - want) < 1e-9
+
+
+def test_robots_that_meet_are_named_and_nothing_is_judged(made, capsys):
+    rows = robots.together(made.run(), OPT)
+    assert [r['answer'] for r in rows] == [''] * 3 and all('never within 6 m' in r['value'] for r in rows)
+    for d in made.gt:                                      # the ANYmal walks behind the Scout, for 10 s with 5 cm of overlap; the drone 1 m above the Scout
+        a = d['gt']['robot1']
+        d['gt']['robot2'] = [a[0] - (.4625 + .465 + (-.05 if 500 <= d['t'] < 510 else .4)), a[1], a[2] + .3, 0., 0., 0.]
+        d['gt']['robot3'] = [a[0], a[1], a[2] + .32 + .27 + 1., 0., 0., 0.]
+    value = {r['value'].split(':')[0]: r['value'] for r in robots.together(made.run(), OPT)}
+    assert 'smallest gap -0.05 m at 500 s, outlines overlap for 9.' in value['Scout-ANYmal'] or 'overlap for 10.' in value['Scout-ANYmal']
+    assert 'smallest gap 1.00 m' in value['Scout-drone'] and 'overlap' not in value['Scout-drone']
+    assert 'robots\n      Scout-ANYmal' in whole_run(made, capsys, '--mesh', '/nowhere/campus.dae')[1]
 
 
 def whole_run(made, capsys, *more):

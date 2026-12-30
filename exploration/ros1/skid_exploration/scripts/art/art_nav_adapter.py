@@ -36,6 +36,10 @@ the AEDE pathFollower still drives. This node stands where the AEDE localPlanner
   - look first (SKID_ART_LOOK_FIRST, off by default, only for a LiDAR that looks forward only): the follower gets a path only
     as far as the LiDAR has looked along it since there is a path there. Where it has not, the robot stands, turns its body
     there and looks before it walks on (core.PathView; events look_start, look_end, look_blocked);
+  - keep the way (SKID_ART_KEEP_WAY, off by default, only with live obstacles): in place of "same route" above. A robot that has a way
+    leaves it when it is no longer good (something the scans show anywhere on the rest of it, ground that is not what ART was given, the
+    robot itself off it, another goal, 10 s old, nearly used up), and a good way only for one on which it arrives sooner (core.KeepWay).
+    Each answer's log entry says why. The stop for something in the next metre and a look that has begun come first, as without it;
   - <log_dir>/<robot>_art_nav.jsonl: every planning call and every change of state.
 
 The pose is /<robot>/state_estimation (the LiDAR pose) moved back by sensor_offset_x to the body centre, as the
@@ -122,6 +126,7 @@ def cloud_xyz(msg):
 class Adapter:
     live, live_seen, live_stops = None, False, 0      # SKID_ART_LIVE_OBSTACLES: core.LiveObstacles, or None (off)
     view, looks, looking, turn_side, sent = None, 0, None, 0.0, (None, None, 0.0)   # SKID_ART_LOOK_FIRST: core.PathView, or None
+    keep_way, measured = None, None                   # SKID_ART_KEEP_WAY: core.KeepWay, or None; the measured cells of the map
 
     def __init__(self):
         gp = rospy.get_param
@@ -243,6 +248,13 @@ class Adapter:
                 rospy.logwarn('art adapter: look_first without live_obstacles: the view looks 0.4 m above the ground and '
                               'higher close to the robot; what is lower stops the robot only with live_obstacles')
         self.look_block_s = float(gp('~look_block_s', 20.0))          # a place on a path that could not be looked at
+        # SKID_ART_KEEP_WAY (default off = the behaviour before): see the top of this file
+        if bool(gp('~keep_way', False)):
+            if self.live is None:
+                rospy.logerr('art adapter: keep_way needs live_obstacles (what the scans show says whether the way is still '
+                             'free): not used')
+            else:
+                self.keep_way = self.make_keep_way()
         if self.live is not None or self.view is not None:
             rospy.Subscriber(gp('~live_topic', ns + '/registered_scan'), PointCloud2, self.on_scan, queue_size=1,
                              buff_size=1 << 24)
@@ -269,6 +281,8 @@ class Adapter:
         self.event('adapter_started', map_frame=self.map_frame, sensor_offset_x=self.offset_x,
                    look_at_goal=self.look_at_goal, look_first=self.view is not None,
                    own_body=None if self.live is None else [self.live.own_half_length, self.live.own_half_width],
+                   keep_way=None if self.keep_way is None else dict(
+                       half_length=self.keep_way.half_length, half_width=round(self.keep_way.half_width, 3), **vars(self.keep_way.follower)),
                    keep_corridor_m=self.keep_corridor, keep_ahead_m=self.keep_ahead,
                    tare_reset_topic=reset_topic or None, tare_block_topic=block_topic or None,
                    tare_block_radius_m=self.blocked_goals.radius,
@@ -276,6 +290,17 @@ class Adapter:
         worker = threading.Thread(target=self.work, name='art_plan', daemon=True)
         worker.start()
         rospy.Timer(rospy.Duration(1.0 / float(gp('~rate_hz', 10.0))), self.tick)
+
+    def make_keep_way(self):
+        """core.KeepWay with this robot's own values: ART's for the feet, the path follower's for the time a way takes."""
+        feet = self.planner_node + '/robot/feet/'
+        follower = '/%s/pathFollower/' % self.robot
+        return core.KeepWay(
+            core.Follower(**{name: float(rospy.get_param(follower + name)) for name in core.Follower.PARAMETERS
+                             if rospy.has_param(follower + name)}),
+            core.planner_margin(float(rospy.get_param(feet + 'offset/y')), float(rospy.get_param(feet + 'reach/y')), self.live_close),
+            keep_s=self.keep_max, goal_jump_m=self.nav.cfg.goal_jump_m, reach_m=self.nav.cfg.reach_m, flat_m=self.live.flat,
+            compare_m=self.keep_ahead)
 
     # ---------------------------------------------------------------- inputs
     def on_odom(self, msg):
@@ -293,7 +318,8 @@ class Adapter:
                                    (msg.header.frame_id, self.map_frame))
             return
         with self.lock:
-            new = self.nav.set_goal(rospy.get_time(), (msg.point.x, msg.point.y, msg.point.z))
+            new = self.nav.set_goal(rospy.get_time(), (msg.point.x, msg.point.y, msg.point.z),
+                                    self.pose[:2] if self.keep_way is not None and self.pose is not None else None)
             goal, goal_id = self.nav.goal, self.nav.goal_id
         if new:
             self.event('goal', goal_id=goal_id, goal=[round(v, 3) for v in goal])
@@ -369,16 +395,18 @@ class Adapter:
         out.info.header.stamp = msg.info.header.stamp if not msg.info.header.stamp.is_zero() else rospy.Time.now()
         layers = [('elevation', z)]
         with self.lock:
-            blocks = self.nav.open_blocks(rospy.get_time())
             places = self.live.update(rospy.get_time(), measured) if self.live is not None else ()
+            blocks = self.closed_places(rospy.get_time())
         if self.live is not None:
             counts['live_closed'] = len(places)
             if bool(len(places)) != self.live_seen:
                 self.live_seen = bool(len(places))
                 self.event('live_obstacle' if self.live_seen else 'live_clear', cells=len(places),
                            at=[round(float(v), 2) for v in places.mean(axis=0)] if self.live_seen else None)
-            blocks = blocks + [(x, y, self.live_close) for x, y in places.tolist()]
-        if self.max_slope > 0.0 or blocks:
+        # With SKID_ART_LIVE_OBSTACLES the layer is always there, open everywhere when nothing is closed. ART puts a map into the one
+        # that still waits for its next call, where a layer that the newer map lacks stays without a value, and that counts as
+        # closed: when the last closed cell was given up, the next answer was mostly "no_valid_goal" (18 of 24 times on the campus).
+        if self.max_slope > 0.0 or blocks or self.live is not None:
             # ART's own layer for ground a robot cannot walk on (its threshold: planner/traversability_thres)
             passable, counts['closed'] = core.slope_traversability(
                 grid, self.max_slope, self.slope_span, None if pose is None else (pose[0], pose[1], pose[5]),
@@ -395,6 +423,12 @@ class Adapter:
         self.map_pub.publish(out)
         with self.lock:
             self.grid, self.seen, self.grid_stamp, self.map_counts = grid, seen, rospy.get_time(), counts
+            self.measured = measured
+
+    def closed_places(self, t):
+        """The discs (x, y, radius) that are closed for ART now: places where the robot did not get on, and what the scans show."""
+        live = self.live.places().tolist() if self.live is not None else []
+        return self.nav.open_blocks(t) + [(x, y, self.live_close) for x, y in live]
 
     def ask_valid_goal(self, x, y, target, ground, heading):
         """ART's ~valid_goal for a target (SKID_ART_GOAL_FIX): ((x, y) or None, 'valid' | 'none' | 'unavailable').
@@ -577,6 +611,7 @@ class Adapter:
                     request = nav.request(t, robot, grid, seen)
             if request is not None:
                 request['pose'], request['grid'], request['stamp'] = pose, grid, now
+                request['measured'] = self.measured
                 self.pending = request
                 self.wake.set()
             if nav.watch(t, (pose[0], pose[1], pose[5]) if fresh else None, self.walking(now)):
@@ -700,6 +735,31 @@ class Adapter:
             with self.lock:
                 self.pending = None
 
+    def judge_way(self, request, followed, pose, t):
+        """SKID_ART_KEEP_WAY: ART has just answered with a way (nav.plan); the robot has been on another until now (followed, core.Plan).
+        Says whether it stays there, and lets it go on if so: returns the fields of the log entry (core.KeepWay.choose), or None for a
+        robot without a way, which starts as without the option. Called with the lock held."""
+        had = self.following
+        if followed is None or had is None or had.get('plan') is not followed:
+            return None
+        here = (pose[0], pose[1], pose[5])
+        if self.keeps_look(had, request['goal_id'], t):
+            choice = dict(decision='keep_look')     # it is looking along that way: a way to the other side now would turn it back
+        else:
+            passable, _ = core.slope_traversability(self.grid, self.max_slope, self.slope_span, blocks=self.closed_places(t))
+            # the newest command may have come after t was taken: it says just as well how fast the robot walks
+            speed = self.command[1] if self.command is not None and abs(t - self.command[0].to_sec()) < 1.0 else 0.0
+            choice = self.keep_way.choose(t, here, speed, self.nav.goal, followed, self.nav.plan, self.live, self.measured, passable)
+        if choice['decision'] != 'new':
+            self.nav.keep(followed)
+            had['goal_id'] = request['goal_id']
+            old, _, _ = core.follower_path(had['points'], here, self.path_cut, self.path_step)
+            if self.view is not None:               # step publishes what was looked at of it, with the new stamp
+                had['stamp'] = request['stamp']
+            elif len(old) >= 2:
+                self.publish_path(old, request['stamp'])
+        return choice
+
     def pose_msg(self, x, y, z, roll, pitch, yaw, stamp):
         out = PoseStamped()
         out.header.frame_id, out.header.stamp = self.map_frame, stamp
@@ -762,8 +822,11 @@ class Adapter:
             if blocked is not None:      # as if ART had found no way: asked again at once, then for a nearer target
                 ok, reason = False, 'no_solution'
                 self.nav.close_live(t1, blocked, self.live_close, self.live_block_s)
+            followed = self.nav.plan
             accepted = self.nav.result(t1, request, ok, points, reason, t1 - t0)
+            answer = self.nav.plan if accepted else None
             pose_now = self.pose
+            choice = self.judge_way(request, followed, pose_now, t1) if accepted and self.keep_way is not None else None
         row = dict(goal_id=request['goal_id'], target=[round(v, 3) for v in target],
                    short_of_goal_m=round(request['back'], 2), clipped=request['clipped'], ok=ok, reason=reason,
                    accepted=bool(accepted), call_s=round(t1 - t0, 3), start=[round(x, 3), round(y, 3), round(ground, 3)],
@@ -793,7 +856,11 @@ class Adapter:
                        left_m=round(left, 2), off_path_m=round(off, 2), follower_points=len(follow),
                        bearing_deg=round(math.degrees(bearing), 1) if bearing is not None else None)
             decision, had = 'new', self.following
-            if had is None and self.nav_fix and self.turned is not None:
+            if self.keep_way is not None:
+                row.update(dict(why='no_way') if choice is None else choice)
+            if choice is not None:
+                decision, had = choice['decision'], None      # decided, and done if the way is kept (judge_way)
+            elif had is None and self.nav_fix and self.turned is not None:
                 # F2 (SKID_ANYMAL_NAV_FIX): the first path of a new goal is checked against the turn the robot was
                 # making for the previous one, as keep_turning does within a goal (9H8WLh 35-80 s: new goals behind
                 # the robot on alternating sides turned it left, then right)
@@ -825,7 +892,7 @@ class Adapter:
             row['decision'] = decision
             row['published'] = bool(len(follow) >= 2 and decision == 'new')
             if len(follow) >= 2 and decision == 'new':
-                self.hand_over(follow, dict(points=points, planned=request['stamp'], goal_id=request['goal_id']),
+                self.hand_over(follow, dict(points=points, planned=request['stamp'], goal_id=request['goal_id'], plan=answer),
                                request['stamp'], t1)
                 self.last_look = None
                 path.header.frame_id = self.map_frame

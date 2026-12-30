@@ -1,4 +1,4 @@
-#include <skid_aerial_navigation/observed_map.h>
+#include "ground_fit.h"
 #include <skid_aerial_navigation/mid360_mount.h>
 #include <plan_env/raycast.h>
 #include <Eigen/Eigenvalues>
@@ -93,7 +93,7 @@ void ObservedMap::replaceSharedTerrain(const std::vector<Vec>& points, const std
   for(auto it=grounds_.begin();it!=grounds_.end();)
     if(!connected.count(it->first))it=grounds_.erase(it);else ++it;
   ++revision_;
-  updateGround();
+  updateGround(0);
 }
 bool ObservedMap::sharedOccupied(const Key& k) const {
   if (measurement_time_-shared_obstacle_stamp_>cfg_.ground_support_max_age || !shared_obstacles_.count(k))
@@ -274,13 +274,10 @@ void ObservedMap::integratePrepared(const PreparedScan& scan) {
       if((p-body).norm()>cfg_.local_radius) it=grounds_.erase(it); else ++it;
     }
   }
-  updateGround();
+  updateGround(kNearbyFits);
 }
 
 namespace {
-double cross2(const Eigen::Vector2d& a,const Eigen::Vector2d& b,const Eigen::Vector2d& c) {
-  return (b.x()-a.x())*(c.y()-a.y())-(b.y()-a.y())*(c.x()-a.x());
-}
 std::vector<Eigen::Vector2d> supportHull(std::vector<Eigen::Vector2d> points) {
   if(points.size()<6) return {};
   std::sort(points.begin(),points.end(),[](const Eigen::Vector2d&a,const Eigen::Vector2d&b){return a.x()<b.x()||(a.x()==b.x()&&a.y()<b.y());});
@@ -292,19 +289,14 @@ std::vector<Eigen::Vector2d> supportHull(std::vector<Eigen::Vector2d> points) {
   hull.pop_back();
   return hull;
 }
-bool insideSupport(const std::vector<Eigen::Vector2d>& hull,const Eigen::Vector2d& q) {
-  if(hull.size()<3)return false;
-  for(size_t i=0;i<hull.size();++i)if(cross2(hull[i],hull[(i+1)%hull.size()],q)<-1e-7)return false;
-  return true;
 }
-}
-Ground ObservedMap::fitGround(const Vec& at,double radius,bool* insufficient,double inner_radius,
+Ground ObservedMap::fitGround(GroundSamples& cells,const Vec& at,double radius,bool* insufficient,double inner_radius,
                               std::string* diagnostic,bool include_shared) const {
   Ground unknown;
   std::vector<GroundSample> samples;
   auto fail=[&](const std::string& why){if(diagnostic)*diagnostic=why+";samples="+std::to_string(samples.size());return unknown;};
   if(insufficient)*insufficient=false;
-  const double gr=std::min(.20,cfg_.ground_resolution/3.);
+  const double gr=cells.size();
   // When current local returns already support a valid enclosing plane, do
   // not let a larger historical map outvote that plane just because it has
   // more occupied cells. If local support is insufficient, the normal mixed
@@ -313,9 +305,8 @@ Ground ObservedMap::fitGround(const Vec& at,double radius,bool* insufficient,dou
     int local_cells=0;
     for(int x=int(std::floor((at.x()-radius)/gr));x<=int(std::floor((at.x()+radius)/gr)) && local_cells<12;++x)
       for(int y=int(std::floor((at.y()-radius)/gr));y<=int(std::floor((at.y()+radius)/gr)) && local_cells<12;++y) {
-        const auto entry=ground_samples_.find({x,y,0});
-        if(entry==ground_samples_.end())continue;
-        for(const auto& sample:entry->second) {
+        if(!cells.own(x,y))continue;
+        for(const auto& sample:ground_samples_.at({x,y,0})) {
           const double d2=(sample.point-at).head<2>().squaredNorm();
           if(measurement_time_-sample.stamp<=cfg_.ground_support_max_age &&
              d2<=radius*radius && d2>=inner_radius*inner_radius) {++local_cells;break;}
@@ -323,7 +314,7 @@ Ground ObservedMap::fitGround(const Vec& at,double radius,bool* insufficient,dou
       }
     if(local_cells>=12) {
       std::string local_diagnostic;
-      Ground local=fitGround(at,radius,nullptr,inner_radius,diagnostic?&local_diagnostic:nullptr,false);
+      Ground local=fitGround(cells,at,radius,nullptr,inner_radius,diagnostic?&local_diagnostic:nullptr,false);
       if(local.known) {
         if(diagnostic)*diagnostic="local_only;"+local_diagnostic;
         return local;
@@ -332,24 +323,9 @@ Ground ObservedMap::fitGround(const Vec& at,double radius,bool* insufficient,dou
   }
   for(int x=int(std::floor((at.x()-radius)/gr));x<=int(std::floor((at.x()+radius)/gr));++x)
     for(int y=int(std::floor((at.y()-radius)/gr));y<=int(std::floor((at.y()+radius)/gr));++y) {
-      std::vector<GroundSample> recent;
-      auto entry=ground_samples_.find({x,y,0});
-      if(entry!=ground_samples_.end())
-        for(const auto& sample:entry->second)if(measurement_time_-sample.stamp<=cfg_.ground_support_max_age)recent.push_back(sample);
-      // The accumulated joint map has no per-point acquisition timestamps.
-      // A fresh local return at the same XY cell therefore takes precedence;
-      // otherwise a repeatedly republished, older low surface can bias the
-      // lower-quartile fit against a newly observed higher floor or obstacle.
-      if(include_shared && recent.empty()) {
-        auto shared=shared_ground_samples_.find({x,y,0});
-        if(shared!=shared_ground_samples_.end() && measurement_time_-shared->second.stamp<=cfg_.ground_support_max_age)
-          recent.push_back(shared->second);
-      }
-      if(recent.empty())continue;
-      // Lower quartile rejects isolated elevated hits without preserving one
-      // old downward outlier forever. The selected value is a real hit.
-      std::sort(recent.begin(),recent.end(),[](const auto&a,const auto&b){return a.point.z()<b.point.z();});
-      const auto& sample=recent[recent.size()/4];
+      const auto* chosen=include_shared?cells.any(x,y):cells.own(x,y);
+      if(!chosen)continue;
+      const auto& sample=*chosen;
       const double distance2=(sample.point-at).head<2>().squaredNorm();
       if(distance2<=radius*radius&&distance2>=inner_radius*inner_radius)samples.push_back(sample);
     }
@@ -369,9 +345,11 @@ Ground ObservedMap::fitGround(const Vec& at,double radius,bool* insufficient,dou
     // Ground is a measured lower surface, not a desired flight height. Keeping
     // min_agl here would censor the correct floor precisely during a violation.
     if(z>body_.z()-cfg_.body_half_height-.03)continue;
-    std::vector<GroundSample> inliers;
-    for(const auto& sample:samples){const auto& p=sample.point;if(std::abs(p.z()-plane.x()*p.x()-plane.y()*p.y()-plane.z())<cfg_.ground_max_residual)inliers.push_back(sample);}
-    if(inliers.size()>best.size() || (inliers.size()==best.size()&&z<best_z)) {best=std::move(inliers);best_z=z;}
+    const auto inlier=[&](const GroundSample& sample){const auto& p=sample.point;return std::abs(p.z()-plane.x()*p.x()-plane.y()*p.y()-plane.z())<cfg_.ground_max_residual;};
+    const std::size_t inliers=std::count_if(samples.begin(),samples.end(),inlier);
+    if(inliers>best.size() || (inliers==best.size()&&z<best_z)) {
+      best.clear();std::copy_if(samples.begin(),samples.end(),std::back_inserter(best),inlier);best_z=z;
+    }
   }
   if(best.size()<12 || best.size()<samples.size()/3)return fail("no_plane;inliers="+std::to_string(best.size()));
   Eigen::Matrix3d a=Eigen::Matrix3d::Zero();Vec b=Vec::Zero();
@@ -396,22 +374,22 @@ Ground ObservedMap::fitGround(const Vec& at,double radius,bool* insufficient,dou
   if(diagnostic)*diagnostic="known;z="+std::to_string(g.z)+";inliers="+std::to_string(best.size())+";samples="+std::to_string(samples.size());
   return g;
 }
-Ground ObservedMap::fitTerrainGround(const Vec& p) const {
+Ground ObservedMap::fitTerrainGround(GroundSamples& cells,const Vec& p) const {
   // A single 3.2 m diameter plane can reject gently curved measured terrain.
   // Retry smaller patches with the SAME sample count, slope, residual,
   // confidence and enclosing-support requirements. No height is fabricated.
   bool sparse=false;
-  Ground g=fitGround(p,cfg_.ground_fit_radius,&sparse);
+  Ground g=fitGround(cells,p,cfg_.ground_fit_radius,&sparse);
   if(g.known)return g;
   for(double scale:{.75,.5}) {
     const double radius=cfg_.ground_fit_radius*scale;
     if(radius<cfg_.body_radius+cfg_.ground_resolution*.25)continue;
-    g=fitGround(p,radius);
+    g=fitGround(cells,p,radius);
     if(g.known)return g;
   }
   // Real surrounding returns can close a narrow sensor's nadir/support gap.
   // An actually one-sided wide scan still fails the convex-hull requirement.
-  return sparse?fitGround(p,cfg_.ground_bootstrap_radius):Ground();
+  return sparse?fitGround(cells,p,cfg_.ground_bootstrap_radius):Ground();
 }
 std::string ObservedMap::groundDiagnostic(const Vec& p) const {
   if(!p.allFinite())return "nonfinite_query";
@@ -421,12 +399,18 @@ std::string ObservedMap::groundDiagnostic(const Vec& p) const {
   if(it==grounds_.end())s<<";cache=missing";
   else s<<";cache_age="<<measurement_time_-it->second.support_stamp<<";hull="<<(it->second.support_hull&&insideSupport(*it->second.support_hull,p.head<2>()));
   std::string local,wide;
-  fitGround(p,cfg_.ground_fit_radius,nullptr,0,&local);
-  fitGround(p,cfg_.ground_bootstrap_radius,nullptr,0,&wide);
+  GroundSamples cells(*this);
+  fitGround(cells,p,cfg_.ground_fit_radius,nullptr,0,&local);
+  fitGround(cells,p,cfg_.ground_bootstrap_radius,nullptr,0,&wide);
   s<<";local={"<<local<<"};wide={"<<wide<<"}";
   return s.str();
 }
-void ObservedMap::updateGround() {
+void ObservedMap::updateGround(int nearby_fits) {
+  GroundSamples cells(*this);
+  updateSurfaceBelow(cells);
+  if(cfg_.nearby_ground)updateNearbyGround(cells,nearby_fits);
+}
+void ObservedMap::updateSurfaceBelow(GroundSamples& cells) {
   // Only bootstrap directly under the physical body from a surrounding measured
   // lower surface. Later patches must connect to this component with bounded
   // elevation/slope; isolated roofs, vehicle tops and unseen ground are rejected.
@@ -434,7 +418,7 @@ void ObservedMap::updateGround() {
   for(auto it=grounds_.begin();it!=grounds_.end();) {
     if(measurement_time_-it->second.support_stamp>cfg_.ground_support_max_age)it=grounds_.erase(it);else ++it;
   }
-  Ground current=fitTerrainGround(body_);
+  Ground current=fitTerrainGround(cells,body_);
   auto previous=grounds_.find(seed);
   if(current.known) {
     bool correction=false;
@@ -447,7 +431,7 @@ void ObservedMap::updateGround() {
       // A large correction additionally needs fresh surrounding real hits on
       // the same surface, outside the local fit. Keep the old reference solely
       // to prevent repeated UNKNOWN/rebootstrap cycles bypassing this check.
-      Ground surrounding=fitGround(body_,cfg_.ground_bootstrap_radius,nullptr,cfg_.ground_fit_radius);
+      Ground surrounding=fitGround(cells,body_,cfg_.ground_bootstrap_radius,nullptr,cfg_.ground_fit_radius);
       grounds_.clear();
       if(!surrounding.known||std::abs(surrounding.z-current.z)>.18||
          (surrounding.plane-current.plane).head<2>().norm()>.2)return;
@@ -474,7 +458,7 @@ void ObservedMap::updateGround() {
       if(item.second==seed)continue; // freshly fitted at the actual body XY above
       auto existing=grounds_.find(item.second);if(existing==grounds_.end())continue;
       Vec p((item.second.x+.5)*cfg_.ground_resolution,(item.second.y+.5)*cfg_.ground_resolution,body_.z());
-      Ground updated=fitTerrainGround(p);
+      Ground updated=fitTerrainGround(cells,p);
       if(!updated.known){grounds_.erase(existing);continue;}
       double old_z=existing->second.plane.x()*p.x()+existing->second.plane.y()*p.y()+existing->second.plane.z();
       if(std::abs(updated.z-old_z)>.25){grounds_.erase(existing);continue;}
@@ -494,7 +478,7 @@ void ObservedMap::updateGround() {
     if(!has_neighbor)continue;
     if(++tested>40)break;
     Vec p((k.x+.5)*cfg_.ground_resolution,(k.y+.5)*cfg_.ground_resolution,body_.z());
-    Ground g=fitTerrainGround(p);
+    Ground g=fitTerrainGround(cells,p);
     if(!g.known)continue;
     bool connected=false, connected_without_shared=false;
     for(int x=-1;x<=1;++x)for(int y=-1;y<=1;++y) {
@@ -545,24 +529,66 @@ ObservedMap::State ObservedMap::occupancy(const Vec& p) const {
   if(it->odds<=-.2f)return FREE;
   return UNKNOWN;
 }
+HeightRange ObservedMap::heightRange(const Vec& p) const {
+  HeightRange range;
+  if(!p.allFinite())return range;
+  const auto from=[&](double z){range.known=true;range.ground=z;range.lowest=cfg_.min_agl;range.highest=cfg_.max_agl;};
+  const Ground g=ground(p);
+  if(g.known){range.measured=true;range.below=g.z;}
+  if(!cfg_.nearby_ground) {
+    if(g.known)from(g.z);
+    return range;
+  }
+  double z=0,near=0;
+  bool on_top=g.known&&over_top_;
+  if(nearby_.top(p,z)&&(!g.known||z>g.z)){range.measured=on_top=true;range.below=z;}
+  if(!nearby_.height(p,near)) {
+    if(range.measured)from(range.below);        // nothing it could stand on is known: it is the ground, as without the switch
+    return range;
+  }
+  if(on_top&&range.below-near>NearbyGround::kStep) {
+    from(near);range.over_top=true;range.lowest=range.below-near+cfg_.min_agl;
+  } else if(g.known)from(g.z);
+  else {
+    if(nearby_.measured(p,measurement_time_-cfg_.ground_support_max_age,z)){range.measured=true;range.below=z;}
+    if(range.measured||cfg_.allow_unknown_ground)from(near);
+  }
+  return range;
+}
+PathHeights ObservedMap::heightException(const Vec& body,double current) const {
+  PathHeights heights(current);
+  const HeightRange range=heightRange(body);
+  if(!range.known||range.contains(body.z()))return heights;
+  heights.under=std::max(0.,range.low()-body.z());heights.over=std::max(0.,body.z()-range.high());
+  heights.body_z=body.z();
+  return heights;
+}
+bool PathHeights::permit(const HeightRange& range,double z) const {
+  if(range.contains(z))return true;
+  if(!exception())return false;
+  // A few centimetres: the range moves with every fit of the surfaces it counts from, and a flown path has its own error.
+  const double low=range.low()-z,high=z-range.high();
+  return (low<=1e-6||(under>0&&low<=under+.03&&z>=body_z-.05))&&(high<=1e-6||(over>0&&high<=over+.03&&z<=body_z+.05));
+}
 HeightReference ObservedMap::heightReference(const Vec& p) const {
   if(!p.allFinite())return {};
-  const Ground g=ground(p);
-  if(g.known)return {HeightReference::MEASURED_GROUND,g.z+cfg_.nominal_agl};
+  const HeightRange range=heightRange(p);
+  if(range.known&&!cfg_.nearby_ground)return {HeightReference::MEASURED_GROUND,range.ground+cfg_.nominal_agl};
+  if(range.empty())return {};
+  if(range.known)return {HeightReference::MEASURED_GROUND,std::min(std::max(range.ground+cfg_.nominal_agl,range.low()),range.high())};
   if(cfg_.allow_unknown_ground&&revision_&&std::isfinite(cfg_.current_height_tolerance)&&cfg_.current_height_tolerance>=0)
     return {HeightReference::CURRENT_HEIGHT,body_.z()};
   return {};
 }
-ObservedMap::State ObservedMap::bodyState(const Vec& p,double current_height) const {
+ObservedMap::State ObservedMap::bodyState(const Vec& p,const PathHeights& heights) const {
   if(!p.allFinite())return UNKNOWN;
-  const Ground g=ground(p);
-  if(g.known) {
-    const double agl=p.z()-g.z;
-    if(agl<cfg_.min_agl-1e-6||agl>cfg_.max_agl+1e-6)return AGL_INVALID;
+  const HeightRange range=heightRange(p);
+  if(range.known) {
+    if(!heights.permit(range,p.z()))return AGL_INVALID;
   } else {
     const auto reference=heightReference(p);
     if(reference.mode!=HeightReference::CURRENT_HEIGHT)return UNKNOWN;
-    if(std::isnan(current_height))current_height=reference.z;
+    const double current_height=std::isnan(heights.current)?reference.z:heights.current;
     const double limit=cfg_.allow_unknown_ground_vertical_motion ?
         cfg_.unknown_ground_max_vertical_change : cfg_.current_height_tolerance;
     if(!std::isfinite(current_height)||!std::isfinite(limit)||limit<0||
@@ -645,9 +671,9 @@ std::string ObservedMap::bodyCollisionDiagnostic(const Vec& p) const {
   }
   return detail.str();
 }
-bool ObservedMap::segmentFree(const Vec& a,const Vec& b,double current_height) const {
+bool ObservedMap::segmentFree(const Vec& a,const Vec& b,const PathHeights& heights) const {
   return sampleFreeSegment(a,b,cfg_.resolution,
-      [&](const Vec& p){ return bodyState(p,current_height)==FREE; });
+      [&](const Vec& p){ return bodyState(p,heights)==FREE; });
 }
 bool ObservedMap::segmentCollisionFree(const Vec& a,const Vec& b) const {
   return segmentCollisionFree(a,b,0.);

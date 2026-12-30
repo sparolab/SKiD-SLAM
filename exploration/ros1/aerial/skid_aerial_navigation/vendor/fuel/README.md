@@ -34,6 +34,8 @@ Local patches:
   tolerance-only endpoint acceptance could cross a wall/unknown space.
   The optional `keep_height` search uses horizontal neighbors and the start BODY
   Z reference for unknown-ground detours; normal observed-ground search stays 3D.
+  The search takes the heights of a path as one value (`PathHeights`: the start BODY Z, and how far
+  outside its height range a body that is outside already may stay); it hands it to the map's checks and decides nothing with it.
 - Polynomial generation handles a single segment by solving the same six
   endpoint constraints directly. Upstream unconditionally indexes a matrix sized
   for at least two segments. `append` composes separately certified quintics for

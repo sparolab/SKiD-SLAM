@@ -58,8 +58,8 @@ docker run -d --name skid-env --init --shm-size 2g \
   -v <repo>:/opt/skid-slam -v <outputs>:/skidpp_outputs skid-slam:exploration-env
 docker exec -it skid-env bash
 git submodule update --init                             # inside, once per checkout
-bash exploration/scripts/setup.sh --env campus-ros1     # inside, once per checkout: submodules, patches, links
-skid-build-ws                                           # inside: catkin build of /skidpp_ws
+bash exploration/scripts/setup.sh --env campus-ros1     # inside, again after every git pull: submodules, patches, links
+skid-build-ws                                           # inside, again after every git pull: catkin build of /skidpp_ws
 ```
 
 </details>
@@ -76,7 +76,7 @@ Inside the container:
 roslaunch skid_slam run.launch mode:=exploration config:=campus
 ```
 
-Three robots explore the campus scene for 1000 s of simulated time (`stop:=<seconds>` for another length) after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`), so that is about 1.5 to 2 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
+Three robots explore the campus scene for 1000 s of simulated time (`stop:=<seconds>` for another length) after the start (every robot in the simulator, the ANYmal standing). The profile caps the simulation at 0.2 x real time (`SKID_SIM_RTF_MAX`); the last three runs of that length reached 0.10 to 0.12, so it takes about 2 to 3 hours. The run is headless; Ctrl-C stops it. Each run writes one folder `anchor_run_XXXXXX/` to `<outputs>`, with a [Rerun](https://rerun.io) recording `skid.rrd` to watch it.
 
 ### Scenes
 
@@ -103,7 +103,7 @@ ______________________________________________________________________
 
 ## :gear: Configuration
 
-A run is one profile in `configs/` (`campus`, `mine`, `indoor`, `tunnel`, `campus_basic`) on the common settings `configs/flow.env` and the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
+A run is one profile in `configs/` (`campus`, `mine`, `indoor`, `tunnel`, `campus_basic`; `town` and `city` for HERCULES) on the common settings `configs/flow.env` and the base condition `configs/skidpp.env`; every setting is a `SKID_*` variable. See the [configuration guide](docs/GUIDE_config.md) for the profiles, the switches, the robots' odometry backends and the mission box.
 
 ______________________________________________________________________
 

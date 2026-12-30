@@ -157,8 +157,12 @@ def early_braking(rec):
 
 
 def blocked_starts(rec):
-    """[(first, last refusal)] of every time the start was refused for 1 s or more; refusals up to 11 s apart belong together"""
-    at = [e['stamp'] for e in rec.events if e['event'] == 'goal_rejected' and e['reason'].startswith('start_not')]
+    """[(first, last refusal)] of every time the start was refused for 1 s or more; refusals up to 11 s apart belong together. With SKID_DRONE_NEARBY_GROUND=on
+    a start that is refused for its height only is none of them: nothing is in the body volume, and the drone climbs or descends instead of leaving a wall"""
+    by_height = set()
+    if any(e['event'] == 'nearby_ground_on' for e in rec.events):
+        by_height = {e['goal_id'] for e in rec.events if e['event'] == 'body_collision_detail' and e['reason'].startswith('local_hits=0;shared_hits=0;unknown=0')}
+    at = [e['stamp'] for e in rec.events if e['event'] == 'goal_rejected' and e['reason'].startswith('start_not') and e.get('goal_id') not in by_height]
     at += [e['sim_s'] for e in rec.waypoints if e['event'] == 'start_blocked_body_state']
     at += [e['stamp'] for e in rec.events if e['event'] == 'rim_escape_refused' and not e['reason'].startswith(('not_at_rest', 'body_moved'))]
     out = []

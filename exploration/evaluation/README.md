@@ -8,6 +8,8 @@ One command judges a finished run by the 14 lines of [CLAUDE.md, section 5](../C
 python3 exploration/evaluation/judge_run.py <run folder>
 ```
 
+Type it in the exploration container (a host may lack numpy or scipy), where the runs lie in `/skidpp_outputs`. After town or city, whose container is gone, `bash docker/run.sh --exploration` with the same `SKID_OUTPUTS` opens one.
+
 It is for runs that have ended: `exit_reason.txt`, written at the stop, must be there. Without it nothing is judged, and the exit code is 2. A run that ended before 1000 s is judged, but a line about the whole run is then "not shown", unless it has failed already.
 
 `--length` sets the seconds from which a run counts as whole. For a short start leave it at its default: with `--length 100` a run of 100 s counts as whole, and everything that has not happened yet, such as the meeting, becomes a NO.
@@ -33,7 +35,9 @@ It finds out the simulator and the scene by itself, changes nothing, and needs n
 
 **Exit 0 does not mean that all 14 lines passed.** Line 13 is always read by hand, and line 8 is not measured in Gazebo. The last line of the output names what was not decided, for example `no line failed; by hand: 13; not measured: 8`.
 
-What stands below the 14 lines (lost map parts, the drone) is a report and does not change the exit code.
+What stands below the 14 lines (robots, lost map parts, the drone) is a report and does not change the exit code.
+
+**Contact between robots** is only reported, below the word "robots": the smallest gap of each pair, and for how long two robots overlapped. In Gazebo these are outlines seen from above (`gazebo/robots.py`, truth at 2 Hz); an overlap of a few centimetres may be a near miss or a touch.
 
 ## Limits that the lines do not spell out
 
@@ -79,6 +83,6 @@ In mine and campus, lines 4 and 9 look the way the old program looked by which t
 |---|---|
 | `common/records.py` | reads the run folder; the interface of all programs stands at its top |
 | `common/` | lines that both simulators answer from the same records: links, gathering and first auction, registrations, frames, corrected position, standing, falls, lost map parts |
-| `gazebo/` | the mesh reader, contacts, and `judge.py`: which program answers which line |
+| `gazebo/` | the mesh reader, contacts, the gaps between robots, and `judge.py`: which program answers which line |
 | `hercules/` | delay, contacts with boxes, the city's border, the drone's report, and its `judge.py` |
 | `test/` | one run that passes, one that fails its line and one with a record missing, for each program: `python3 -m pytest exploration/evaluation/test` |

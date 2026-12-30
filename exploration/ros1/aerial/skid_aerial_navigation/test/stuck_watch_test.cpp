@@ -72,4 +72,8 @@ TEST(StuckWatch, NotStuckWithoutARefusedAttempt) {
   StuckWatch w; StuckInput in; in.known = in.blocked = in.at_rest = true;   // the period is never over: nothing was tried
   for (int i = 0; i < 300; ++i) { in.now = .1*i; EXPECT_FALSE(w.step(in).begin); }
 }
-int main(int argc, char** argv) { testing::InitGoogleTest(&argc, argv); return RUN_ALL_TESTS(); }
+
+int main(int argc, char** argv) {
+  testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

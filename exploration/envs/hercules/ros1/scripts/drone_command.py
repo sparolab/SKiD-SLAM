@@ -2,7 +2,7 @@
 """The flight tracker's velocity commands -> /<robot>/cmd_vel of the simulator, and the take-off.
 
 On the campus the drone starts in the air and an actuator plugin follows /<robot>/aerial/body_command. Here it stands on the ground, and
-the flight layer plans only from a body volume it has seen free, at least 0.8 m above ground. So this node climbs once, straight up, as
+the flight layer plans only from a body volume it has seen free, at least SKID_DRONE_MIN_AGL above ground. So this node climbs once, straight up, as
 soon as the drone's own odometry has run for a moment, and then passes the tracker's commands on. Input is the drone's own odometry
 (state_estimation), never ground truth.
 

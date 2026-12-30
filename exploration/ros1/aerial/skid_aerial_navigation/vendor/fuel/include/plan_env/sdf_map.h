@@ -8,24 +8,24 @@ class SDFMap {
  public:
   enum { UNKNOWN = -1 };
   explicit SDFMap(const skid_aerial::ObservedMap* m) : map_(m) {}
-  void setCurrentHeight(double height) { current_height_=height; }
+  void setHeights(const skid_aerial::PathHeights& heights) { heights_=heights; }
   bool isInBox(const Eigen::Vector3d& p) const {
     return p.allFinite() && (p-map_->center()).norm() < map_->config().local_radius;
   }
   int getInflateOccupancy(const Eigen::Vector3d& p) const {
-    return map_->bodyState(p,current_height_) == skid_aerial::ObservedMap::FREE ? 0 : 1;
+    return map_->bodyState(p,heights_) == skid_aerial::ObservedMap::FREE ? 0 : 1;
   }
   int getOccupancy(const Eigen::Vector3d& p) const {
-    return map_->bodyState(p,current_height_) == skid_aerial::ObservedMap::FREE ? 0 : UNKNOWN;
+    return map_->bodyState(p,heights_) == skid_aerial::ObservedMap::FREE ? 0 : UNKNOWN;
   }
   bool segmentFree(const Eigen::Vector3d& a, const Eigen::Vector3d& b) const {
-    return map_->segmentFree(a,b,current_height_);
+    return map_->segmentFree(a,b,heights_);
   }
   void getRegion(Eigen::Vector3d& origin, Eigen::Vector3d& size) const {
     origin.setConstant(-100000); size.setConstant(100000);
   }
  private:
   const skid_aerial::ObservedMap* map_;
-  double current_height_=std::numeric_limits<double>::quiet_NaN();
+  skid_aerial::PathHeights heights_;
 };
 }

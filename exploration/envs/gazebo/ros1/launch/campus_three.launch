@@ -28,10 +28,15 @@
   <arg name="single_rviz" default="false"/>
   <arg name="gazebo_seed" default="103"/>
   <arg name="startup_hold_s" default="3"/>
-  <!-- another scene includes this launch with its own scenario, world_file and rf_config (mine_three.launch, indoor_three.launch, tunnel_three.launch) -->
+  <!-- another scene includes this launch with its own scenario, world_file, rf_config and view_* (mine_three.launch, indoor_three.launch, tunnel_three.launch) -->
   <arg name="scenario" default="campus"/>
   <arg name="world_file" default="$(find skidpp_gazebo)/worlds/campus_fixed_anchor_three.world"/>
   <arg name="rf_config" default="$(find skid_rf_sim)/config/campus_fixed_anchor_three.yaml"/>
+  <!-- display only: the world's mesh in the live viewer and where world_file puts it (skid_rerun/launch/rerun.launch) -->
+  <arg name="view_mesh" default="$(find vehicle_simulator)/mesh/campus/meshes/campus.dae"/>
+  <arg name="view_mesh_pose" default="[0.0, 0.0, 1.0]"/>
+  <arg name="view_mesh_cut_m" default="0.0"/>
+  <arg name="view_mesh_cell_m" default="0.6"/>
   <arg name="independent_rssi" value="$(eval optenv('SKID_INDEPENDENT_RSSI', 'false') == 'true')"/>
   <arg name="robot_count" value="$(eval int(optenv('SKID_ROBOT_COUNT', '3')))"/>
   <!-- SKID_SOLO=robotN: only that robot of the three is spawned and run, with its settings, pose, RSSI controller and
@@ -181,7 +186,10 @@
 
   <!-- Display only: the live Rerun visualizer (SKID_RERUN=true; skid_rerun/README.md). -->
   <include if="$(eval optenv('SKID_RERUN', 'false') == 'true')" file="$(find skid_rerun)/launch/rerun.launch">
-    <arg name="scenario" value="$(arg scenario)"/>
+    <arg name="scene_mesh" value="$(arg view_mesh)"/>
+    <arg name="scene_pose" value="$(arg view_mesh_pose)"/>
+    <arg name="scene_mesh_cut_m" value="$(arg view_mesh_cut_m)"/>
+    <arg name="scene_mesh_cell_m" value="$(arg view_mesh_cell_m)"/>
     <arg name="robot_count" value="$(arg robot_count)"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
   </include>

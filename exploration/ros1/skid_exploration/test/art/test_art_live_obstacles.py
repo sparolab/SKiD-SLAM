@@ -9,11 +9,13 @@ import threading
 
 import numpy as np
 import pytest
+import yaml
 
 sys.dont_write_bytecode = True
 from skid_exploration import art_nav_core as core
 
 HERE = (0.0, 0.0, 0.0)
+ART = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', '..', 'skid_hardware', 'config', 'art')
 
 
 def box(x, y, length=0.9, width=0.7, height=0.7, step=0.05):
@@ -120,6 +122,32 @@ def test_way_blocked(at, path, blocked):
     assert (found is not None) == blocked
 
 
+def own_boxes(platform):
+    """The boxes of this check in a platform's own file."""
+    values = yaml.safe_load(open(os.path.join(ART, platform, 'adapter.yaml')))
+    return {k[len('live_'):]: v for k, v in values.items() if k.startswith('live_')}
+
+
+def test_the_go2_sees_what_stands_close_ahead_of_it():
+    """The Go2 with its legs is 0.70 x 0.31 m. A post 0.45 m ahead of its centre, 0.10 m before its nose, lies inside the ANYmal's box and would
+    be left out of the scans as the robot itself, as the wall was in run 17OF6Y at 477 s."""
+    itself, post = box(0.0, 0.0, 0.70, 0.31, height=0.35, step=0.02), box(0.5, 0.0, 0.1, 0.6, step=0.02)
+    for boxes, seen in ((own_boxes('hercules_go2'), True), ({}, False)):
+        live = core.LiveObstacles(**boxes)
+        live.add(0.0, itself, HERE)
+        assert len(live.update(0.0, flat())) == 0            # its own points are no obstacle
+        live.add(0.1, post, HERE)
+        found = core.way_blocked([(0.0, 0.0), (4.0, 0.0)], HERE, live.update(0.1, flat()), 1.0, live.half_length, live.half_width)
+        assert (found is not None) is seen
+
+
+def test_the_go2_keeps_its_body_and_the_corner_of_a_cell_clear():
+    b = own_boxes('hercules_go2')
+    assert 0.35 <= b['own_half_length'] <= 0.37 and 0.155 <= b['own_half_width'] <= 0.175
+    corner = 0.2 * np.sqrt(0.5)                              # from the centre of a 0.2 m cell, which is what way_blocked compares
+    assert b['half_length'] >= 0.35 + corner + 0.05 and b['half_width'] >= 0.155 + corner + 0.05
+
+
 def test_drop_path_stands_and_asks_again():
     nav = core.Navigator(core.Config())
     nav.set_goal(0.0, (5.0, 0.0, 0.0))
@@ -169,6 +197,60 @@ def test_adapter_reads_the_scan(sim_time):
     a.live.update(100.0, flat())
     x, y = a.live_block(WAY, a.pose)
     assert abs(x - 1.2) < 0.4 and abs(y) < 0.2
+
+
+class _Pub:
+    def __init__(self):
+        self.sent = []
+
+    def publish(self, message):
+        self.sent.append(message)
+
+
+def _maps(live, *scans):
+    """The maps that go to ART, one a second: the heights are flat every time, scans are what the LiDAR shows in each second."""
+    a = _adapter(live)
+    a.nav, a.map_watch, a.map_pub, a.event = core.Navigator(core.Config()), None, _Pub(), lambda name, **fields: None
+    a.sensor_height, a.hole_cells, a.footprint, a.max_slope, a.slope_span = 0.0, 2, 4.0, 0.0, 0.4
+    a.open_ahead, a.open_side, a.live_close = 0.7, 0.65, 0.4
+    grid = flat()
+    message = adapter.GridMap()
+    message.info.header.frame_id, message.info.resolution, message.layers = a.map_frame, grid.res, ['elevation']
+    data = adapter.Float32MultiArray()
+    data.layout.dim = [adapter.MultiArrayDimension('column_index', grid.ny, grid.nx * grid.ny),
+                       adapter.MultiArrayDimension('row_index', grid.nx, grid.nx)]
+    data.data = core.array_to_layer(grid.z)
+    message.data = [data]
+    for k, points in enumerate(scans):
+        rospy.rostime._set_rostime(rospy.Time(100.0 + 2.0 * k))
+        if live is not None:
+            live.scans = [(rospy.get_time(), points)]
+        a.convert(message)
+    return a.map_pub.sent
+
+
+def _waiting(maps):
+    """What ART holds when all these maps come between two of its calls (PlannerRos::mapCallback with GridMapRosConverter::fromMessage):
+    each goes into the one that waits, whose layers are emptied (NaN) first but stay."""
+    held = {}
+    for one in maps:
+        held = {name: np.full(100 * 100, np.nan) for name in held}
+        held.update({name: np.array(data.data) for name, data in zip(one.layers, one.data)})
+    return held
+
+
+def test_the_map_after_the_last_closed_cell_is_open_for_art(sim_time):
+    ground = box(2.0, 0.0, 1.5, 1.3, height=0.0)
+    maps = _maps(core.LiveObstacles(), ground, box(2.0, 0.0), ground)
+    assert [one.layers for one in maps] == [['elevation', 'traversability']] * 3
+    closed = [int((np.array(one.data[1].data) < 0.5).sum()) for one in maps]
+    assert closed[0] == 0 and closed[1] > 20 and closed[2] == 0
+    for k in range(1, 4):                                    # one, two or three maps wait for ART's next call
+        assert (_waiting(maps[-k:])['traversability'] == 1.0).all()
+
+
+def test_switched_off_art_gets_the_heights_alone(sim_time):
+    assert [one.layers for one in _maps(None, None, None)] == [['elevation']] * 2
 
 
 def test_switched_off_nothing_is_checked():

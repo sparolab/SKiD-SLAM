@@ -108,6 +108,11 @@
 #                            gravity-level, so a true one turns only about the vertical) is dropped before Commerge++'s
 #                            pool and the SKiD back end's PCM ("level_rejected" event). Default off = the behaviour
 #                            before.
+# SKID_CROSS_CONTRADICTION=on|off SKiD-SLAM++ merge worker (core/commergepp/commergepp_contradiction.py): in the dense check of a
+#                            registration between robots, the share of points that one robot puts where the other one looked
+#                            through (less than 5 % in both directions) decides instead of the limit on the GICP error per inlier
+#                            (0.5); with fewer than 500 compared points in one direction that limit must hold as well. All other
+#                            checks stay. Default off = the limit alone, as before.
 # SKID_HOLD_TILE_LOG=on|off    SKiD-SLAM++ merge worker (core/commergepp/commergepp_worker.py): a "hold_tile" event in
 #                            <run>/skid_merge events whenever what the hold gate sees in a tile a robot is still in
 #                            changes: max affinity, cells >= threshold, regions with rows / columns, left / standing
@@ -170,7 +175,11 @@
 # SKID_ART_SLOPE_CROSS_DEG / SKID_ART_SLOPE_ALONG_DEG  ART: a motion is invalid where the terrain tilts across it /
 #                            rises or falls along it by more than this (deg). Default: the platform's
 #                            config/art/<platform>/art_planner.yaml, 0 on every platform = no limit, the
-#                            behaviour up to main 6666dcc (measured for the CHAMP gait of the ANYmal C: 4 / 4)
+#                            behaviour up to main 6666dcc (measured for the CHAMP gait of the ANYmal C: 4 / 4);
+#                            under tbai 10 / 12 (SKID_ANYMAL_CONTROLLER below).
+#                            These two, SKID_ART_SLOPE_FIT_RADIUS_M and SKID_ART_SLOPE_START_FREE_MAX_DEG act on the
+#                            ANYmal only: a limit belongs to the robot it was measured with. Another robot keeps its
+#                            file's (the Go2: config/art/hercules_go2/art_planner.yaml; its runs refuse these options)
 # SKID_ART_TBAI_GEOMETRY=measured|config  ART on an ANYmal C under tbai: its LiDAR 1.00 m above the ground and its
 #                            feet 0.55 m below the body origin, measured under tbai (default measured; config = the
 #                            platform's files, 0.88 m and 0.43 m measured under CHAMP, the behaviour before)
@@ -181,7 +190,7 @@
 #                            answers or its time is up, stuck only when the robot did not walk forward, keep a turn in
 #                            place over a goal change, way back also from a short track and after refused goals, the
 #                            turn to the goal ends at dirDiffThre (default off = the behaviour before)
-# SKID_ART_SLOPE_FIT_RADIUS_M ART: radius (m) of the terrain plane the two limits are judged on (default: the
+# SKID_ART_SLOPE_FIT_RADIUS_M ART, ANYmal: radius (m) of the terrain plane the two limits are judged on (default: the
 #                            platform's file; ANYmal C 1.3, the radius that goes with limits of 4 degrees)
 # SKID_ART_SLOPE_FIT=all|footprint  ART: how the terrain plane is fitted beside a wall (default all = one plane over all
 #                            cells in the radius, the behaviour before; footprint = grown from the cells under the robot,
@@ -198,9 +207,10 @@
 #                            (default 0.2; 0 = no limit, the behaviour up to commit 70f0702)
 # SKID_ANYMAL_MAX_LINEAR_VEL_X=<m/s>  CHAMP-only forward gait limit override (default 0.3; reference unchanged).
 #                            Use for speed experiments; ignored by tbai.
-# SKID_ANYMAL_START_LOOK_AROUND=on|off  ANYmal C: one turn in place (360 deg) after the controller first releases it,
-#                            before any planner may move it; the planners start after it (default off = the
-#                            behaviour before; on = one 360 deg turn before the planners start)
+# SKID_ANYMAL_START_LOOK_AROUND=on|off  a walking robot whose LiDAR looks forward only (ANYmal C and D with the Avia): one
+#                            turn in place (360 deg) after the controller first releases it, before any planner may move
+#                            it; the planners start after it (default off = the behaviour before; on = one 360 deg turn
+#                            before the planners start). Nothing on a robot whose LiDAR sees all round (Go2)
 # SKID_ANYMAL_CONTROLLER=champ|tbai  ANYmal C: locomotion controller (default champ). tbai = model-predictive control
 #                            with whole-body control (tbai_ros release_v3.1.0, blind), in an environment of its own
 #                            (SKID_TBAI_ENV, default /opt/tbai; scripts/setup_tbai.sh with SKID_TBAI_ENV set). It reads the
@@ -220,6 +230,8 @@
 # SKID_TBAI_FALL_LOG          tbai: file with one JSON line per fall (default <run folder>/tbai_falls.jsonl). A fall is
 #                            recovered (nodes restarted, robot set upright where it lies) and stays a fall
 # SKID_DRONE_MIN_AGL / SKID_DRONE_MAX_AGL  BODY height above observed ground, default 0.8 / 5.0 m
+# SKID_DRONE_FLOOR_RANGE_M=<m>  GBPlanner aerial bridge: over unmeasured ground a goal is kept above the lower limit (plus margins)
+#                            as far as this from the place where the ground was last measured under the body (default empty = 6 m)
 # SKID_TF_TREE_FIX=on|off  world_offset_adapter's <robot>/map -> X on /tf: X = the URDF frame the sensor offset is
 #                            measured from (ANYmal C base, aerial drone drone_body, else base_link), so each robot has
 #                            one tree map -> ... -> velodyne (default off = as before: X = base_link; ANYmal C's
@@ -228,15 +240,30 @@
 #                            still measure (3.68 m body AGL), also over unmeasured ground (default off = as before)
 # SKID_DRONE_GROUND_CAP_STALE=on|off  with SKID_DRONE_GROUND_CAP=on: a goal over unmeasured ground is not capped when
 #                            the ground last measured under the body is older than 5 s or farther than 5 m from the
-#                            goal; the planner's height is sent (default off = as before: capped on that old ground)
+#                            goal; the planner's height is sent (default off = as before: capped on that old ground).
+#                            With SKID_DRONE_NEARBY_GROUND=on where a ground is known around the drone: a goal whose capped height
+#                            is not free may then be up to 0.3 m below SKID_DRONE_MAX_AGL, over space observed free below it
+# SKID_DRONE_NEARBY_GROUND=on|off  drone: above a car, a container or a roof the body heights count from the ground it stands on,
+#                            which the drone's map remembers within 6 m around the body, and SKID_DRONE_MIN_AGL also holds
+#                            above the top. A top too high for both limits allows no height: no goal and no path above it. A drone
+#                            at rest outside its height range is taken back into it, straight up or straight down, asked for
+#                            once a second; where neither is free it may leave along a path that gets no farther outside (to 3 cm); its planner
+#                            may start while only the height is wrong. The same rule in the flight layer, the GBPlanner aerial
+#                            bridge and the radio arrival (default off = as before: heights count from the surface measured
+#                            straight below, also a roof; docs in ros1/aerial/skid_aerial_navigation/README.md)
 # SKID_AERIAL_BELOW_BAND_CLIMB=on|off  drone flight backend: a goal refused because the body rests below the height
 #                            band (body volume observed free, ground measured, 0 < min_agl - AGL <=
-#                            SKID_AERIAL_BELOW_BAND_MAX_DEFICIT, default 0.6 m) starts a checked vertical climb to
+#                            SKID_AERIAL_BELOW_BAND_MAX_DEFICIT) starts a checked vertical climb to
 #                            ground + min_agl + 0.25 m, at most once per 3 s (default off = as before: every start
-#                            refused for as long as the body stays there)
+#                            refused for as long as the body stays there). With SKID_DRONE_NEARBY_GROUND=on the climb is asked
+#                            for by time instead, whatever this switch says
+# SKID_AERIAL_BELOW_BAND_MAX_DEFICIT=<m>  the longest such climb (default empty = 0.6 m; with SKID_DRONE_NEARBY_GROUND=on the
+#                            larger of 0.6 m and SKID_DRONE_MIN_AGL - 0.25 m). A value given here holds in both cases
+# SKID_AERIAL_ESCAPE_BY_TIME=on|off  (default off; needs SKID_AERIAL_RIM_ESCAPE=on) the drone's way out of a blocked hover is
 # SKID_AERIAL_INFLIGHT_HEIGHT=on|off  drone flight backend: a flown trajectory is also rechecked against the height
 #                            band at each scan (default off = as before: observed swept-body occupancy only); a
-#                            flight stopped by it is followed by the same below-band climb for 10 s
+#                            flight stopped by it is followed by the same below-band climb for 10 s. With
+#                            SKID_DRONE_NEARBY_GROUND=on it always is, and the climb is asked for by time
 # SKID_RSSI_RELEASE_FIX=on|off  GBPlanner 3 / CUTE with SKID_WHOLE_TEAM_RENDEZVOUS: at the whole-team release the
 #                            planner drops the RSSI anchor estimate and cue, and the bridge restarts it if its path was
 #                            forced by the RSSI stage (default off = as before: the estimate held 30 s, the forced path
@@ -584,6 +611,12 @@ case "${SKID_MEET_DIRECT:=off}" in
   on|off) export SKID_MEET_DIRECT ;;
   *) echo 'SKID_MEET_DIRECT must be on or off.' >&2; exit 2 ;;
 esac
+# >>> meet direct retry: the merge worker reads this as a number and would end at its start with any other word, and with it all registration between robots
+[ "${SKID_MEET_DIRECT_RETRY_S:-off}" != off ] || SKID_MEET_DIRECT_RETRY_S=0
+[[ "$SKID_MEET_DIRECT_RETRY_S" =~ ^[0-9]+(\.[0-9]+)?$ ]] || {
+  echo 'SKID_MEET_DIRECT_RETRY_S must be a number of seconds, or 0 or off (no retry).' >&2; exit 2; }
+export SKID_MEET_DIRECT_RETRY_S
+# <<< meet direct retry
 case "${SKID_MATE_ARRIVAL_LEVEL:=off}" in
   on|off) export SKID_MATE_ARRIVAL_LEVEL ;;
   *) echo 'SKID_MATE_ARRIVAL_LEVEL must be on or off.' >&2; exit 2 ;;
@@ -591,6 +624,10 @@ esac
 case "${SKID_CROSS_LEVEL_GATE:=off}" in
   on|off) export SKID_CROSS_LEVEL_GATE ;;
   *) echo 'SKID_CROSS_LEVEL_GATE must be on or off.' >&2; exit 2 ;;
+esac
+case "${SKID_CROSS_CONTRADICTION:=off}" in
+  on|off) export SKID_CROSS_CONTRADICTION ;;
+  *) echo 'SKID_CROSS_CONTRADICTION must be on or off.' >&2; exit 2 ;;
 esac
 # SKID_INTRA_LOOP=on|off (default off): intra-robot loop closing (skid_intra node beside each robot's odometry:
 # InLiER candidates + SOLiD's LoopCloser GICP + iSAM2) on SKID_INTRA_ROBOTS (comma list, default all); skid_merge
@@ -937,19 +974,36 @@ case "${SKID_DRONE_GROUND_CAP:=off}" in
   on|off) export SKID_DRONE_GROUND_CAP ;;
   *) echo 'SKID_DRONE_GROUND_CAP must be on or off.' >&2; exit 2 ;;
 esac
-for v in SKID_DRONE_GROUND_CAP_STALE SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT; do
+for v in SKID_DRONE_GROUND_CAP_STALE SKID_DRONE_NEARBY_GROUND SKID_AERIAL_BELOW_BAND_CLIMB SKID_AERIAL_INFLIGHT_HEIGHT; do
   case "${!v:-off}" in
     on|off) export "$v=${!v:-off}" ;;
     *) echo "$v must be on or off." >&2; exit 2 ;;
   esac
 done
-[[ "${SKID_AERIAL_BELOW_BAND_MAX_DEFICIT:=0.6}" =~ ^[0-9]*\.?[0-9]+$ ]] || {
-  echo 'SKID_AERIAL_BELOW_BAND_MAX_DEFICIT must be a number > 0 (m).' >&2; exit 2; }
+[[ "${SKID_DRONE_FLOOR_RANGE_M:=}" =~ ^([0-9]*\.?[0-9]+)?$ ]] || {
+  echo 'SKID_DRONE_FLOOR_RANGE_M must be a number (m), or empty.' >&2; exit 2; }
+export SKID_DRONE_FLOOR_RANGE_M
+[[ "${SKID_AERIAL_BELOW_BAND_MAX_DEFICIT:=}" =~ ^([0-9]*\.?[0-9]+)?$ ]] || {
+  echo 'SKID_AERIAL_BELOW_BAND_MAX_DEFICIT must be a number > 0 (m), or empty.' >&2; exit 2; }
 export SKID_AERIAL_BELOW_BAND_MAX_DEFICIT
 case "${SKID_RSSI_RELEASE_FIX:=off}" in
   on|off) export SKID_RSSI_RELEASE_FIX ;;
   *) echo 'SKID_RSSI_RELEASE_FIX must be on or off.' >&2; exit 2 ;;
 esac
+# >>> rssi adaptive
+case "${SKID_RSSI_ADAPTIVE:=off}" in
+  off) export SKID_RSSI_ADAPTIVE ;;
+  on)
+    if [ "${SKID_RSSI_GBPLANNER:-false}" != true ] || [ "${SKID_RSSI_ANCHOR_ESTIMATE:-false}" != true ]; then
+      echo 'SKID_RSSI_ADAPTIVE=on needs SKID_RSSI_GBPLANNER=true and SKID_RSSI_ANCHOR_ESTIMATE=true.' >&2; exit 2
+    fi
+    export SKID_RSSI_ADAPTIVE ;;
+  *) echo 'SKID_RSSI_ADAPTIVE must be on or off.' >&2; exit 2 ;;
+esac
+[[ "${SKID_RSSI_ADAPTIVE_WEIGHTS:=}" =~ ^((0(\.[0-9]+)?|1(\.0+)?),){3}(0(\.[0-9]+)?|1(\.0+)?)$ || -z "$SKID_RSSI_ADAPTIVE_WEIGHTS" ]] || {
+  echo 'SKID_RSSI_ADAPTIVE_WEIGHTS must be four numbers from 0 to 1 with commas between them (w_E rising, stalled, repeating, w_C), or empty.' >&2; exit 2; }
+export SKID_RSSI_ADAPTIVE_WEIGHTS
+# <<< rssi adaptive
 case "${SKID_COOP_GATE_FALLBACK:=off}" in
   on|off) export SKID_COOP_GATE_FALLBACK ;;
   *) echo 'SKID_COOP_GATE_FALLBACK must be on or off.' >&2; exit 2 ;;
@@ -1013,24 +1067,36 @@ case "${SKID_ROUTE_NO_WAY_AT_ONCE:=off}" in
   on|off) export SKID_ROUTE_NO_WAY_AT_ONCE ;;
   *) echo 'SKID_ROUTE_NO_WAY_AT_ONCE must be on or off.' >&2; exit 2 ;;
 esac
+# >>> art keep way
+case "${SKID_ART_KEEP_WAY:=off}" in
+  on|off) export SKID_ART_KEEP_WAY ;;
+  *) echo 'SKID_ART_KEEP_WAY must be on or off.' >&2; exit 2 ;;
+esac
+[[ "$SKID_ART_KEEP_WAY" == off || "${SKID_ART_LIVE_OBSTACLES:-off}" == on ]] || {
+  echo 'SKID_ART_KEEP_WAY=on needs SKID_ART_LIVE_OBSTACLES=on (the scans say whether the way the robot keeps is still free).' >&2; exit 2; }
+# <<< art keep way
 case "${SKID_ART_LOOK_FIRST:=off}" in
   on|off) export SKID_ART_LOOK_FIRST ;;
   *) echo 'SKID_ART_LOOK_FIRST must be on or off.' >&2; exit 2 ;;
 esac
 [[ "$SKID_ART_LOOK_FIRST" == off || "$SKID_ART_LIVE_OBSTACLES" == on ]] || {
   echo 'SKID_ART_LOOK_FIRST=on needs SKID_ART_LIVE_OBSTACLES=on (the look passes over what is lower than 0.4 m).' >&2; exit 2; }
+# >>> body options (test: scripts/test/test_run_scene_body_options.sh runs this block alone)
+# off is the empty value; a profile's NAME?=VALUE line puts its default in the place of an empty value, but not of off
+for v in SKID_SCOUT_BODY_CHECK_M SKID_SCOUT_BODY_ROOM_M SKID_SCOUT_MATE_AHEAD_S; do [[ "${!v:-}" != off ]] || export "$v="; done
 [[ -z "${SKID_SCOUT_BODY_CHECK_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_CHECK_M" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
     awk -v r="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r <= 0.3) }'; } || {
-  echo 'SKID_SCOUT_BODY_CHECK_M must be 0 to 0.3 (m), or empty (off).' >&2; exit 2; }
+  echo 'SKID_SCOUT_BODY_CHECK_M must be 0 to 0.3 (m), or off.' >&2; exit 2; }
 export SKID_SCOUT_BODY_CHECK_M
 [[ -z "${SKID_SCOUT_BODY_ROOM_M:=}" ]] || { [[ "$SKID_SCOUT_BODY_ROOM_M" =~ ^[0-9]+(\.[0-9]+)?$ && -n "$SKID_SCOUT_BODY_CHECK_M" ]] &&
     awk -v r="$SKID_SCOUT_BODY_ROOM_M" -v m="$SKID_SCOUT_BODY_CHECK_M" 'BEGIN { exit !(r > m && r <= 1) }'; } || {
-  echo 'SKID_SCOUT_BODY_ROOM_M must be larger than SKID_SCOUT_BODY_CHECK_M (which it needs) and at most 1 (m), or empty (off).' >&2; exit 2; }
+  echo "SKID_SCOUT_BODY_ROOM_M=$SKID_SCOUT_BODY_ROOM_M must be larger than SKID_SCOUT_BODY_CHECK_M (which it needs, now '${SKID_SCOUT_BODY_CHECK_M:-off}') and at most 1 (m), or off. Without the body check both are off." >&2; exit 2; }
 export SKID_SCOUT_BODY_ROOM_M
 [[ -z "${SKID_SCOUT_MATE_AHEAD_S:=}" ]] || { [[ "$SKID_SCOUT_MATE_AHEAD_S" =~ ^[0-9]+(\.[0-9]+)?$ ]] &&
     awk -v r="$SKID_SCOUT_MATE_AHEAD_S" 'BEGIN { exit !(r > 0 && r <= 10) }'; } || {
-  echo 'SKID_SCOUT_MATE_AHEAD_S must be above 0 and at most 10 (s), or empty (off).' >&2; exit 2; }
+  echo 'SKID_SCOUT_MATE_AHEAD_S must be above 0 and at most 10 (s), or off.' >&2; exit 2; }
 export SKID_SCOUT_MATE_AHEAD_S
+# <<< body options
 case "${SKID_COOP_NO_MOTION_GIVEBACK:=off}" in
   on|off) export SKID_COOP_NO_MOTION_GIVEBACK ;;
   *) echo 'SKID_COOP_NO_MOTION_GIVEBACK must be on or off.' >&2; exit 2 ;;

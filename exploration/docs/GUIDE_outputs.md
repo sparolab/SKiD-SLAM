@@ -2,12 +2,12 @@
 
 [← exploration README](../README.md)
 
-Each run writes one folder `anchor_run_XXXXXX/` below `/skidpp_outputs` in the container (`<outputs>` on the host,
-or the docker volume `skid-exploration-outputs-<your user number>`); the file `LAST_RUN_<slot>` there holds the path of the latest run.
+Each run writes one folder `anchor_run_XXXXXX/` (town and city: `hercules_run_XXXXXX/`) below `/skidpp_outputs` in the container (`<outputs>` on the host,
+or the docker volume `skid-exploration-outputs-<your user number>`); the file `LAST_RUN_<slot>` there (town and city: `LAST_RUN_HERCULES`) holds the path of the latest run.
 
 ## Viewing a run
 
-The run records `<run folder>/skid.rrd` for [Rerun](https://rerun.io): a team map placed by one
+In the Gazebo scenes the run records `<run folder>/skid.rrd` for [Rerun](https://rerun.io): a team map placed by one
 robot's own merge, each robot's own map with its planner graph and frontiers, a chase view per robot, and RSSI and
 event plots. Open it on the host with a viewer of the same version as the logger (0.46.1); the viewer needs a GPU:
 
@@ -25,31 +25,54 @@ The first run converts the scene mesh for the viewer once, which takes a few min
 | File | Content |
 |---|---|
 | `scene_profile_env.txt`, `runtime_env.txt` | every `SKID_*` setting and the ports of the run, as launched |
+| `hub.json` | town and city: the simulator's whole configuration, with the `seed` of the run; `SKID_GAZEBO_SEED` in `scene_profile_env.txt` is not that seed |
 | `exit_reason.txt` | why and at which simulated time the run ended, and the simulated time of its start (`run_start_sim_s`: every robot in the simulator, the ANYmal standing). Times in the other files are simulated times, not times since the start |
 | `launch.log` | roslaunch output |
 | `ros_logs/` | every node's log |
-| `registration.log` | registration requests, approvals, rejections and map joins, as they happen |
-| `skid_merge/events_robot<n>.jsonl` | merge events of each robot: candidates, verdicts, joins, keyframes |
+| `registration.log` | stays at zero: it reads the log of an earlier merge program that is not in this repository. The registrations are the `guided_registration` lines of `skid_merge/events_robot<n>.jsonl` |
+| `skid_merge/events_robot<n>.jsonl` | merge events of each robot: candidates, verdicts, joins, keyframes. `guided_registration`: one registration in the dense check, with what it was judged by and `reason` ([how](GUIDE_config.md#how-a-registration-between-robots-is-judged)) |
 | `skid_intra/intra_robot<n>.jsonl` | intra-robot loop closing: every candidate and verdict; an accepted loop also has its rotation against the raw odometry, `turn_vs_odom_deg` [roll, pitch, yaw] and `tilt_vs_odom_deg` (logging only; not in logs of earlier versions). `ms`: time of the registration, `since_came_ms`: since the keyframe came, `waiting`: keyframes behind it; `unanswered`: registrations so far for which the registration process gave no answer (should be 0); `candidate_given_up`: a place that was not registered because a newer keyframe had one |
 | `skid_merge/fusion_robot<n>.jsonl` | the robot-frame graph after each optimisation (`frames`: this robot and the robots that registrations tie to it, directly or through others; `edges`: every estimate in the graph, also those of robots not tied to it yet); `pcm`: a registration given to PCM; `cross_dropped`: a registration between joined robots not given to PCM (`reason`: `graph_chi2` = Commerge++ rejected it against its graph, `no_verdict` = no verdict came) |
 | `coop_cbba_robot<n>.jsonl` | auctions: bids, assignments, give-backs, phases, meetings; `dropped_groups` (log only): the frontier groups left out before an auction, `small_gain` or `few_cells`, with size, place (robot's own frame) and way, the largest first and at most 60, beside the full number per reason and the number of frontier cells without a way |
 | `coop_status_robot<n>.jsonl` | cooperative steering status, and the planner's [local navigation](#local-navigation-of-gbplanner) |
 | `link_log.csv`, `link_state.csv`, `link_drops.csv` | the robot-to-robot link: log, link state, dropped messages. With `SKID_COOP_ASK_MISSING=on` map and terrain go as `coop_parts`, requests and confirmations as `coop_ask_to_robot<n>`, answers as `coop_piece_to_robot<n>` |
-| `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions |
+| `robot<n>_rssi_inlet.jsonl` | RSSI rendezvous decisions; with `SKID_RSSI_ADAPTIVE=on` also the [weights of the radio guidance](#weights-of-the-radio-guidance) |
 | `gt_lio_diag.jsonl` | simulator pose and odometry of each robot over time (evaluation only) |
-| `robot2_art_nav.jsonl`, `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal navigation and controller |
+| `robot2_art_nav.jsonl` | the robot that ART guides (ANYmal, Go2): goals, every [answer of ART](#answers-of-art) and what became of it, stops, looks |
+| `robot2_start_look_around.jsonl` | the ANYmal's turn before the planners start (with `SKID_ANYMAL_START_LOOK_AROUND=on`): `start_look_around` (`yaw_rate`, `turn_deg`), `start_look_around_done` (`turned_deg`, `duration_s`, `timed_out`) |
+| `robot<n>_gbplanner_waypoints.jsonl` | between planner and robot: each `path` of the planner and the points sent on from it (`waypoint`, for the drone `goal`); `no_flyable_point`: the drone waits, with `why`; `body_below_height_band`: the drone is at rest outside its height range, too low or, although the name does not say so, too high. `agl` and `min_agl` tell which; where `agl` is `null` (nothing measured straight below) the next `below_band_climb_*` or `above_band_descent_*` in `robot3_aerial_events.jsonl` does |
+| `tbai_falls.jsonl`, `tbai_twist.jsonl`, `tbai_logs/` | ANYmal controller |
 | `robot<n>_lio_force.jsonl` | per odometry pose: stamp `t`, mean accelerometer reading `f` since the pose before, its samples `n`, attitude `q` (with `SKID_LIO_FORCE_LOG=on`); `q` applied to `f` of a standing robot points up, the angle to it is the odometry's tilt error |
 | `robot2_relevel_status.jsonl` | ANYmal re-level correction (with `SKID_R2_RELEVEL=on`) |
-| `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end` |
-| `stuck_times.txt` | with that switch: when, where and how long the drone was stuck, written at the end; first line: whether the run ended that way |
-| `robot3_aerial_commands.jsonl` | every set-point and command of the drone (with `SKID_AERIAL_COMMAND_LOG=on`), about 100 lines per simulated second |
+| `robot3_aerial_events.jsonl` | drone flight events; with `SKID_AERIAL_ESCAPE_BY_TIME=on` also `stuck` and `stuck_end`; with `SKID_DRONE_NEARBY_GROUND=on` `nearby_ground_on` at the start, and for the way back into the height range `below_band_climb_*` (up), `above_band_descent_*` (down), each `attempt`, `refused`, `started`, `done`, and `height_way_out` (along a path). In the reason of an `attempt`, and of a `refused` that found no way, `range=<lowest>..<highest>;over_top=1`: body heights allowed there, and that something stands below |
+| `stuck_times.txt` | with `SKID_AERIAL_ESCAPE_BY_TIME=on`: when, where and how long the drone was stuck, written at the end; first line: whether the run ended that way |
+| `robot3_aerial_commands.jsonl` | every set-point and command of the drone (with `SKID_AERIAL_COMMAND_LOG=on`, so in every profile but `campus_basic`), about 100 lines per simulated second |
 | `robot3_early_braking.jsonl` | HERCULES, with `SKID_AERIAL_EARLY_BRAKING=on`: per flown path the largest correction and how often the limits held it back |
-| `drone_command_sent.jsonl` | HERCULES, with the same switch: every command as the simulator got it |
+| `drone_command_sent.jsonl` | HERCULES, with `SKID_AERIAL_COMMAND_LOG=on`: every command as the simulator got it |
 | `keyframes/robot<n>.kfdump` | keyframe points and poses |
 | `sim_rtf.log` | the simulation speed cap |
 | `scan_health.txt` | scans the merge asked for and received, written at the end |
 | `stop.log` | messages of the end of the run (stopping its processes, packing the logs) |
 | `skid.rrd` | Rerun recording |
+
+## Weights of the radio guidance
+
+With `SKID_RSSI_ADAPTIVE=on` ([what it does](GUIDE_config.md#weights-that-follow-what-the-radio-guidance-achieves)) every `planner_step` line of `robot<n>_rssi_inlet.jsonl` has the block `step.adaptive`:
+
+| Field | Meaning |
+|---|---|
+| `on` | the weights act in this step: there is a fresh cue or a fresh estimate of the anchor, and the hold level has never been reached |
+| `state`, `judged` | `rising`, `stalled`, `repeating` or `unknown`. `judged` false: less than 12 m driven since the start, the last goal of the local navigation or the last step this rule has called for, or no certain estimate of the anchor, or no level known; the state is then the one before. `unknown`: nothing judged yet, or `on` is false; the weights are then those of `rising` |
+| `effect`, `repeat` | what the state was judged from (`null` when not judged) |
+| `w_explore`, `w_travel` | the weights of this step while `on` is true; the radio guidance has `step.q` = (1 - `w_explore`) x `step.signal` (1 in the ascent close to the anchor) |
+| `level_dbm`, `reached` | the newest level the planner has; whether the hold level has been reached, which ends the weights for good |
+| `driven_m`, `since_mark_m` | m driven in all, and since judging began anew |
+| `tried` | goals of global steps since the last rise |
+| `force_global` | a global step is called for now, by this rule or by the whole-team rule (then `step.whole_team.goto_global` is true) |
+
+Each global step under these weights writes one `planner_global` line, with the state and `w_explore` it was made with, whether one of these two rules had called for it (`forced`), the number of `candidates`, the vertex `chosen`, and in `best` the
+eight best candidates: `[vertex, x, y, gain, way along the graph (m), straight way from there to the estimate of the anchor (m), rank]`, places in the robot's own frame.
+The rank is (U + `w_travel`) / (1 + `w_travel`), times 0.001 for a place tried before and 0 for one left out; the choice also weighs the time left, so the chosen vertex need not be the first.
 
 ## Local navigation of GBPlanner
 
@@ -69,6 +92,7 @@ iteration aims at a point about 10 m along the graph's shortest path. `coop_stat
 | `path_m`, `path_vertices` | length of the whole path; 0 vertices = the graph does not connect the two |
 | `mid`, `mid_along_m`, `mid_goal_m` | the intermediate target, how far along the path it lies, its distance from the goal |
 | `away` | the intermediate target is farther from the goal than the robot is |
+| `follow` | `true`: the robot goes along the global path itself (`SKID_LOCAL_NAV_FOLLOW_PATH`); written only then |
 | `chosen`, `chosen_goal_m` | end of the local path taken toward it, and its distance from the goal |
 | `fails` | iterations so far that did not come closer to the goal than ever before; at 5 the goal is given up |
 | `status` | `ok`, `reached`, `stuck`, `no_path`, `graph_failed` (no local graph: nothing was chosen), `no_goal` |
@@ -76,7 +100,33 @@ iteration aims at a point about 10 m along the graph's shortest path. `coop_stat
 `local_nav_end` has the same goal fields and the `reason` the goal ended: `reached`, `stuck`, `replaced` (a new goal
 was set), `cbba_enabled` (the region agreement was switched on) and, with `SKID_COOP_REASSIGN_CLEAR=on`,
 `new_assignment` or `target_withdrawn`. After a goal ended that way one `no_goal` iteration follows before the
-planner chooses anew. Checked with the planner node alone on a synthetic map, not in a simulation yet.
+planner chooses anew. Written in the 1000 s runs in town and city since 28 December; `new_assignment` and `target_withdrawn` have not come up there (their option is off).
+
+## Answers of ART
+
+Each line `plan` in `robot2_art_nav.jsonl` is one call of ART. `ok`, `reason`: whether it found a way; with `live_blocked` it did, but the live scans showed something there, on the next metre of it. `accepted`: the way is for the present goal. Then `decision` says what became of it:
+
+| `decision` | The robot |
+|---|---|
+| `new` | goes along the new way (`published`) |
+| `keep` | stays on its way |
+| `keep_look` | stays: it is looking along its way (`SKID_ART_LOOK_FIRST`) |
+| `keep_turning` | stays: it is turning round towards its way. With `SKID_ART_KEEP_WAY=on` only as `no_way`, see below |
+
+Without `SKID_ART_KEEP_WAY` a way is kept when the new one is the same route: `deviation_m`, how far the first 2 m of the new way lie from the present one, is at most 0.15. With it ([rule](GUIDE_config.md#when-a-robot-that-art-guides-changes-its-way)) the line has these fields:
+
+| Field | Meaning |
+|---|---|
+| `why`, with `new` | `no_way`: the robot had none for this goal (of the fields below the line then has at most `deviation_m`, from its way for the goal before). The way it had: `other_goal`; `off_way`: the robot is farther beside it than `half_width` (below); `ground_changed`, `ground_lost`: the height map; `blocked`: the live scans; `old`: more than 10 s; `ends`: less than 1.35 m left. `sooner`: it was good, but the robot arrives sooner on the new one |
+| `why`, with `keep` | `good`: nothing against the way, and the new one is not sooner; `new_blocked`: the live scans show something on the new one, `instead_of` says why it would have been taken; `new_empty`: the new one ends where the robot is |
+| `why`, with `keep`, `keep_turning` | `no_way`: another goal has ended the way it had, but the robot goes on along it as without the option: while the new one is the same route (at most 10 s) or while it is turning round towards it (at most 5 s) |
+| `at` | [x, y] of what is on the way, the ground or the new way that `why` names, in the robot's map |
+| `age_s`, `rest_m` | age of the present way, m of it left |
+| `arrive_s` | [s to the goal on the present way, on the new one], only where that decided; `null`: the way does not lead to the goal |
+| `off_way_m` | how far the robot is from the present way |
+| `deviation_m` | as above |
+
+The line `adapter_started` at the top has the values in force under `keep_way`: the room to the side (`half_width`) and the path follower's parameters; `null` when the option is off.
 
 ## Evaluation tools
 
@@ -84,6 +134,7 @@ None of these touches a running simulation. Ground truth from the simulator is u
 
 ```bash
 python3 exploration/scripts/run/scene_runs/registration_watch.py <run folder>   # registration summary
+python3 exploration/evaluation/judge_run.py <run folder>                    # judges a finished run by the 14 pass lines, reports the gaps between the robots
 python3 exploration/scripts/run/scene_runs/scan_health.py <run folder>          # scan health of the merge
 python3 core/tools/replay/merge_eval.py <run folder> --merge <run folder>/skid_merge   # merge error against ground truth (CSV)
 python3 exploration/tools/explored_volume/scan_volume.py <run folder> --times 300 600 900 --out e.csv   # explored volume

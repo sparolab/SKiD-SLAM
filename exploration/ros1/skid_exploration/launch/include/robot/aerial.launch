@@ -5,7 +5,6 @@
     (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
   -->
   <arg name="robot"/>
-  <arg name="scenario"/>
   <arg name="log_dir"/>
   <arg name="platform"/>
   <arg name="aerial_mode"/>
@@ -33,7 +32,6 @@
     <include file="$(find skid_exploration)/launch/include/gbplanner_aerial.launch">
       <arg name="robot" value="$(arg robot)"/>
       <arg name="platform" value="$(arg platform)"/>
-      <arg name="scenario" value="$(arg scenario)"/>
       <arg name="log_dir" value="$(arg log_dir)"/>
       <arg name="map_frame" value="$(arg map_frame)"/>
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>

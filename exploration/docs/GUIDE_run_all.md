@@ -74,7 +74,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=indoor stop:=1000   # s
 roslaunch skid_slam run.launch mode:=exploration config:=tunnel stop:=1000   # start checked, full run not yet verified
 ```
 
-`stop` is the length in simulated seconds. The simulation runs at most at 0.2 x real time, so 1000 s take about 1.5 to 2 hours. Give no other settings: the
+`stop` is the length in simulated seconds. The simulation runs at most at 0.2 x real time and reached 0.10 to 0.12 in the last three runs of 1000 s, so that length takes about 2 to 3 hours. Give no other settings: the
 profile has them all. Before it starts, the command checks disk, memory and files, and names what is missing.
 From the host: `bash docker/run.sh campus stop:=1000` (or `mine`, `indoor`, `tunnel`). One run at a time. Ctrl-C ends a run early.
 
@@ -84,13 +84,21 @@ From the host: `bash docker/run.sh campus stop:=1000` (or `mine`, `indoor`, `tun
 bash exploration/scripts/check_start.sh
 ```
 
-It asks the running programs, not the files, and prints one line per point: `ok` or `FAIL`. It also says which ANYmal is running.
-It compares robots 1 to 3; a fourth robot is not compared. It is for the Gazebo scenes, not for town and city.
+It asks the running programs, compares the settings of the run (`scene_profile_env.txt`) as well, and prints one line per point: `ok` or `FAIL`. It also says which ANYmal is running.
+A setting of the lists in `scripts/run/start_check/` that you changed for this run is a FAIL there, unless you name it (one that is in neither list is compared only when you name it), one `--require` for each: `bash exploration/scripts/check_start.sh --require SKID_RSSI_ADAPTIVE=on`. Of `SKID_RSSI_ADAPTIVE` and `SKID_MEET_DIRECT_RETRY_S`
+only the settings of the run are compared; that the planners have the first one shows in the block `step.adaptive` of `robot<n>_rssi_inlet.jsonl`.
+It compares robots 1 to 3; a fourth robot is not compared. For town and city, on the host while the run is going (name of their container: [several people](#several-people-on-one-machine)):
+
+```bash
+docker exec skid-hercules-${SKID_USER:-$(id -u)} bash /opt/skid-slam/exploration/scripts/check_start.sh
+```
+
+The lists for town and city were checked against what their start scripts hand to the nodes, not yet beside a running simulator.
 
 ## 5. Results
 
-Each run writes `$SKID_OUTPUTS/anchor_run_XXXXXX/`: `exit_reason.txt` (why it ended), `coop_cbba_robot<n>.jsonl` (regions and auctions), `skid_merge/` (map
-fusion), `gt_lio_diag.jsonl` (true and estimated poses) and `skid.rrd` (open it with Rerun 0.46: `rerun skid.rrd`). Every file: [outputs guide](GUIDE_outputs.md).
+Each run writes `$SKID_OUTPUTS/anchor_run_XXXXXX/` (town and city: `hercules_run_XXXXXX/`): `exit_reason.txt` (why it ended), `coop_cbba_robot<n>.jsonl` (regions and auctions), `skid_merge/` (map
+fusion), `gt_lio_diag.jsonl` (true and estimated poses) and, in the Gazebo scenes, `skid.rrd` (open it with Rerun 0.46: `rerun skid.rrd`). The main files: [outputs guide](GUIDE_outputs.md).
 
 ## HERCULES
 

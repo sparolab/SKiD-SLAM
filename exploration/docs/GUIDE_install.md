@@ -79,8 +79,8 @@ docker run -d --name skid-env --init --shm-size 2g \
   -v <repo>:/opt/skid-slam -v <outputs>:/skidpp_outputs skid-slam:exploration-env
 docker exec -it skid-env bash
 git submodule update --init                             # inside, once per checkout
-bash exploration/scripts/setup.sh --env campus-ros1     # inside, once per checkout: submodules, patches, links
-skid-build-ws                                           # inside: catkin build of /skidpp_ws (JOBS=<n>, default 4)
+bash exploration/scripts/setup.sh --env campus-ros1     # inside, again after every git pull: submodules, patches, links
+skid-build-ws                                           # inside, again after every git pull: catkin build of /skidpp_ws (JOBS=<n>, default 4)
 ```
 
 FAST-LIO (third party) does not wait for its own generated header, so a first parallel build can stop at
@@ -119,33 +119,39 @@ All are fetched at pinned commits by the image build; none is copied into this r
 The image's workspace is built without tests. These run from the repository root without a simulation:
 
 ```bash
-bash exploration/scripts/test/test_known_options.sh               # the option list matches the sources and the profiles
-bash exploration/scripts/test/test_run_scene_removed_names.sh     # removed names are refused or warned about
-bash exploration/scripts/test/test_run_scene_relevel.sh           # re-level options
-bash exploration/scripts/test/test_run_scene_gt_refusal.sh        # ground-truth merge switches are refused
-bash exploration/scripts/test/test_mate_arrival_level.sh          # arrival-level option
+bash exploration/scripts/test/test_known_options.sh             # the option list matches the sources and the profiles
+bash exploration/scripts/test/test_run_scene_removed_names.sh   # removed names are refused or warned about
+bash exploration/scripts/test/test_run_scene_relevel.sh         # re-level options
+bash exploration/scripts/test/test_run_scene_gt_refusal.sh      # ground-truth merge switches are refused
+bash exploration/scripts/test/test_mate_arrival_level.sh        # arrival-level option
 bash exploration/scripts/test/test_run_scene_meet_register_at.sh  # when the proximity meeting registers
-bash exploration/scripts/test/test_run_scene_bievr_backend.sh     # BIEVR-LIO backend checks
-bash exploration/scripts/test/test_flow_profile.sh                # common settings only in flow.env; short and long names; campus_basic
-bash exploration/scripts/test/test_docker_run.sh                  # one command per scene from the host, and the settings it passes on
-bash exploration/scripts/test/test_no_run_started.sh              # no test of this list starts a simulation
-bash exploration/scripts/test/test_stale_display.sh               # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
-bash exploration/scripts/test/test_sensor_bag_end.sh              # what waits to end the ANYmal's sensor recording ends with the run
-bash exploration/scripts/test/test_check_start_fence.sh           # the start check finds a missing or wrong fence, and no false one
-bash exploration/scripts/test/test_anymal_choice.sh               # ANYmal D or C
-bash exploration/scripts/test/test_coop_keep_homing.sh            # SKID_COOP_KEEP_HOMING
-bash exploration/scripts/test/test_aerial_body_radius.sh          # SKID_AERIAL_BODY_RADIUS_M
-bash exploration/scripts/test/test_run_scene_fence.sh             # simulation geofence option
-bash exploration/scripts/test/test_intra_4dof.sh                  # 4-DoF intra-loop option
-bash exploration/scripts/test/test_intra_own_loops.sh             # a robot's own loops: options, launch parameters, profiles
-bash exploration/scripts/test/test_coop_reassign_clear.sh         # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
-bash exploration/scripts/test/test_gbplanner_patches.sh           # GBPlanner's patches apply in setup.sh's order
+bash exploration/scripts/test/test_run_scene_bievr_backend.sh   # BIEVR-LIO backend checks
+bash exploration/scripts/test/test_flow_profile.sh              # common settings only in flow.env; short and long names; campus_basic
+bash exploration/scripts/test/test_docker_run.sh                # one command per scene from the host, and the settings it passes on
+python3 exploration/scripts/test/test_run_hercules_host.py       # ... town and city from one command, with stand-ins for docker and the simulator (3 minutes)
+python3 exploration/scripts/test/test_stop_closed_terminal.py    # Ctrl-C while the terminal closes leaves no process and no lock (45 s)
+bash exploration/scripts/test/test_no_run_started.sh            # no test of this list starts a simulation
+bash exploration/scripts/test/test_stale_display.sh             # the display lock of a stopped container is cleared, a running server left alone (needs Xvfb)
+bash exploration/scripts/test/test_sensor_bag_end.sh           # what waits to end the ANYmal's sensor recording ends with the run
+bash exploration/scripts/test/test_check_start_fence.sh         # the start check finds a missing or wrong fence, and no false one, in every scene (2 minutes)
+bash exploration/scripts/test/test_check_start_ask_missing.sh   # ... robots and relay that are not set alike for lost map parts
+bash exploration/scripts/test/test_check_start_functions.sh     # ... each function, size and limit of a robot that is not as decided, in Gazebo and in HERCULES
+bash exploration/scripts/test/test_run_scene_body_options.sh    # the body options of the local planner: off, values, what they need
+bash exploration/scripts/test/test_body_check.sh                # ... and the calculation behind them, with the bodies of the Scout and the Husky (needs g++)
+bash exploration/scripts/test/test_anymal_choice.sh             # ANYmal D or C
+bash exploration/scripts/test/test_coop_keep_homing.sh          # SKID_COOP_KEEP_HOMING
+bash exploration/scripts/test/test_aerial_body_radius.sh        # SKID_AERIAL_BODY_RADIUS_M
+bash exploration/scripts/test/test_run_scene_fence.sh           # simulation geofence option
+bash exploration/scripts/test/test_run_scene_rssi_adaptive.sh   # adaptive weights of the radio guidance: what they need, their values
+bash exploration/scripts/test/test_run_scene_keep_way.sh        # SKID_ART_KEEP_WAY: off by default, refused without the live obstacles
+bash exploration/scripts/test/test_run_scene_meet_direct_retry.sh  # retry of a meeting's registration: a number of seconds, 0 or off
+bash exploration/scripts/test/test_intra_4dof.sh                # 4-DoF intra-loop option
+bash exploration/scripts/test/test_intra_own_loops.sh           # a robot's own loops: options, launch parameters, profiles
+bash exploration/scripts/test/test_coop_reassign_clear.sh       # SKID_COOP_REASSIGN_CLEAR: values, launch files, profiles
+bash exploration/scripts/test/test_gbplanner_patches.sh         # GBPlanner's patches apply in setup.sh's order
+bash exploration/scripts/test/test_run_scene_first_auction.sh   # first auction with the whole team only
 bash exploration/scripts/test/test_planner_ros2_pin.sh            # ROS 2 planner script: the submodule's commit, setup.sh's patch order
-bash exploration/scripts/test/test_run_scene_first_auction.sh     # first auction with the whole team only
-bash exploration/scripts/test/test_check_start_ask_missing.sh     # the start check compares SKID_COOP_ASK_MISSING with the decided value
 python3 exploration/scripts/test/test_paths.py                    # every path that a script, launch file or CMakeLists.txt works out from its own place is there
-python3 exploration/scripts/test/test_run_hercules_host.py        # town and city from one command, with stand-ins for docker and the simulator (on the host, some minutes)
-python3 exploration/scripts/test/test_stop_closed_terminal.py     # a run whose terminal was closed still stops as a whole
 ```
 
 Core library (gtest) and the cooperative logic (pytest):
@@ -155,23 +161,45 @@ cmake -S core -B build -DSKID_CORE_BUILD_TESTS=ON && cmake --build build && ctes
 cd exploration/common/skid_coop && python3 -m pytest test
 ```
 
+The merge worker (plain scripts, in the exploration container, with the worker's own Python): places by SOLiD, the level gate, the rules before a join, and what decides on a registration between two robots:
+
+```bash
+for t in core/commergepp/test_*.py; do /opt/skidpp_commergepp/bin/python "$t" || break; done
+```
+
 The programs that judge a run (pytest, no ROS, two minutes):
 
 ```bash
 python3 -m pytest exploration/evaluation/test
 ```
 
-The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers:
+The ANYmal's navigation adapter (pytest, in the exploration container with the workspace sourced): live obstacles, the look along a path, the planner's answers; and the turn at the start. And which robot gets which function,
+size and limit from the launch files:
 
 ```bash
-cd exploration/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/art/test_art_*.py
+cd exploration/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/art/test_art_*.py test/planner/test_start_look_around.py test/launch/test_robot_launch_*.py
+```
+
+The settings, launch files and bridge of town and city (in the same container, without the simulator):
+
+```bash
+cd exploration/envs/hercules/ros1/test && bash test_settings.sh && python3 -m pytest -p no:cacheprovider test_launch.py test_bridge.py test_chain_nodes.py
+```
+
+The drone's flight layer and what stands between it and the planner, in the exploration container with the workspace sourced (the first command builds the tests, the image has none):
+
+```bash
+(cd /skidpp_ws && catkin build skid_aerial_navigation --no-deps --catkin-make-args all tests)
+for t in /skidpp_ws/devel/lib/skid_aerial_navigation/aerial_*_test; do $t || break; done      # one of them needs a file and is skipped
+(cd exploration/ros1/skid_exploration && python3 -m pytest -p no:cacheprovider test/planner/test_gbplanner_aerial_bridge_*.py test/planner/test_drone_*.py test/launch/test_drone_*.py)
+python3 exploration/ros1/aerial/skid_aerial_navigation/test/nearby_ground_node_test.py    # the built node above a made van, own roscore, three minutes
 ```
 
 ## Layout
 
 ```
 exploration/
-├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env), base condition
+├── configs/      common settings (flow.env), run profiles (campus.env, mine.env, indoor.env, tunnel.env, campus_basic.env; town.env, city.env for HERCULES), base condition
 │                 (skidpp.env), known_options.txt
 ├── docs/         guides: installation, configuration, outputs, known issues
 ├── docker/       Dockerfile.noetic (targets exploration, env, base), skid-build-ws, manifest.sh; Dockerfile.jazzy (ROS 2 build dependencies only)

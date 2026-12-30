@@ -35,14 +35,14 @@ SKID_RERUN=true SKID_RERUN_PYTHON=/opt/skid_rerun/python SKID_CONFIG=skidpp STOP
 | `SKID_RERUN_PYTHON` | its interpreter (default `/opt/skid_rerun/bin/python`) |
 | `SKID_RERUN_CONNECT` | also stream to this viewer, e.g. `rerun+http://127.0.0.1:9876/proxy` (default: the recording only) |
 | `SKID_RERUN_CACHE` | converted meshes (default `/skidpp_outputs/rerun_cache`) |
-| `SKID_RERUN_SCENE_MESH` | another scene mesh for the chase views (default the scene's own: AEDE `campus`, `tunnel`, `indoor`, and `mine`; none elsewhere) |
+| `SKID_RERUN_SCENE_MESH` | another scene mesh for the chase views (default the scene's own, named beside its world in the scene's launch file: `campus`, `mine`, `indoor`, `tunnel`; none elsewhere) |
 
 Meshes: Rerun does not read COLLADA. Every mesh a URDF names is converted once with trimesh to `.glb` in
 `SKID_RERUN_CACHE`, keyed by file name, size, modification time and scale (`models.py` of the module); later
 runs read the cache. The scene mesh (Campus: a 400 MB `.dae`) is decimated by vertex clustering (0.6 m cells, no
 textures) in a background thread: about 3 minutes and 20 GB of memory the first time (Campus, 0.76 M faces, 27 MB), then nothing.
 `mine` is closed, so its mesh is shown without the ceiling and with walls up to 2.5 m (`~scene_mesh_cut_m`;
-0 = the whole mesh), in 0.3 m cells.
+0 = the whole mesh), in 0.3 m cells (`mine_three.launch`).
 
 ## Viewer
 

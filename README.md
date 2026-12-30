@@ -7,7 +7,7 @@
   <a href="https://github.com/sparolab/SKiD-SLAM"><img src="https://img.shields.io/badge/-C++-blue?logo=cplusplus" /></a>
   <a href="https://github.com/sparolab/SKiD-SLAM"><img src="https://img.shields.io/badge/ROS-Noetic-blue" /></a>
   <a href="https://github.com/sparolab/SKiD-SLAM"><img src="https://img.shields.io/badge/ROS2-Humble-blue" /></a>
-  <a href="#docker"><img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" /></a>
+  <a href="#docker-by-hand-mapping"><img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" /></a>
   <br />
   <a href="https://sparolab.github.io/research/skid_slam/"><img src="https://img.shields.io/badge/Project-Page-blue" /></a>
   <a href="https://arxiv.org/abs/2610.38141"><img src="https://img.shields.io/badge/arXiv-b33737?logo=arXiv" /></a>
@@ -70,7 +70,7 @@ GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --checkout \
   exploration/thirdparty/art_planner exploration/thirdparty/aede exploration/thirdparty/ugv_gazebo_sim \
   exploration/thirdparty/livox_laser_simulation exploration/thirdparty/champ exploration/thirdparty/champ_robots \
   exploration/thirdparty/husky exploration/thirdparty/yocs_velocity_smoother exploration/thirdparty/CUTE-Planner \
-  thirdparty/KISS-IMU
+  exploration/thirdparty/BIEVR-LIO thirdparty/KISS-IMU
 ```
 
 (`--checkout` overrides `update = none`; `GIT_LFS_SKIP_SMUDGE=1` leaves out ART Planner's learned cost model, which
@@ -169,7 +169,7 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus   # exploration:
 
 Mapping is unchanged by the switch and builds without anything from `exploration/`. Exploration uses the ROS master
 of the same `roslaunch`, so `rostopic`, RViz or Rerun started beside it see the run; Ctrl-C stops the run and only the
-run. All other exploration settings (the profile's ~85 `SKID_*` switches) live in the profile, not on the command line.
+run. All other exploration settings (the `SKID_*` switches) live in `exploration/configs/`, the common ones in `flow.env` and what belongs to a scene in its profile, not on the command line.
 
 ### FAST-LIO front end (ROS 2)
 

@@ -15,7 +15,8 @@ one hypothesis and no join.  Here, once a pair that can join has a hypothesis H:
      (measured: 19-31 of 41 wrong transforms joined).
   2. The present Commerge server's acceptance decides: two-way GICP on the keyframes' dense scans (asked from the
      robots through the present server's scan exchange), accepted when both ways converge with >= 100 inliers, close
-     within 0.5 m / 0.1 rad and the error per inlier is <= the limit (0.5).  First H itself on its own keyframes
+     within 0.5 m / 0.1 rad and the error per inlier is <= the limit (0.5; with SKID_CROSS_CONTRADICTION=on the share of
+     contradicting points takes the place of this limit, commergepp_contradiction.py).  First H itself on its own keyframes
      (only its scans are asked for); only if it passes, the candidates' scans are asked for and each is checked.  A candidate that passes is a hypothesis of the pair with the GICP's
      transform, given to the branch's own pool (OnlineMerger._hypothesis): the join is the branch's, unchanged.
 
@@ -28,6 +29,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 inv = np.linalg.inv
+SEEN_THROUGH = ("contradiction", "compared", "contradiction_seconds")    # what commergepp_contradiction.py adds to a check
 
 
 class Params:
@@ -106,6 +108,7 @@ def dense_check(A, B, H, p):
 class Guided:
     def __init__(self, worker, params=None):
         self.w, self.p = worker, params or Params()
+        self.contradiction = None               # SKID_CROSS_CONTRADICTION: commergepp_contradiction.Contradiction
         self.checks, self.scans, self.next_id = {}, {}, 1
         self.rounds, self.rejected, self.passed, self.seen, self.done = {}, set(), set(), {}, set()
         self.refined = {}                       # (prior, anchor) -> its registration: an anchor is registered once
@@ -283,6 +286,18 @@ class Guided:
             P.append(q @ T[:3, :3].T + T[:3, 3])
         return np.vstack(P) if P else np.zeros((0, 3))
 
+    def placed(self, r, ks):
+        """[(scan in the sensor frame, its pose in r's map)] of the keyframes ``ks`` of r whose scan is here."""
+        S = [(self.scans.get((r, k)), self.w.srv.side[r].X[k]) for k in ks]
+        return [(q, T) for q, T in S if q is not None and len(q)]
+
+    def judged(self, r, s, SA, SB, H):
+        """The dense check of r's keyframes ``SA`` and s's ``SB`` from ``H``, by the rule that is switched on."""
+        q = dense_check(self.cloud(r, SA), self.cloud(s, SB), H, self.p)
+        if self.contradiction is not None:
+            self.contradiction.judge(q, self.placed(r, SA), self.placed(s, SB))
+        return q
+
     def note(self, check, now, **more):
         want = check["want"]
         return dict(check["row"], check=check["id"], stamp=float(now), stage=check["stage"], scans=len(want),
@@ -311,8 +326,9 @@ class Guided:
             self.w.say("guided", result="joined_meanwhile", **self.note(check, now))
             return self.drop(check)
         if check["stage"] == "prior":
-            res = dense_check(self.cloud(r, check["prior_sets"][0]), self.cloud(s, check["prior_sets"][1]), c1.H, p)
+            res = self.judged(r, s, *check["prior_sets"], c1.H)
             check["prior_check"] = {k: res.get(k) for k in ("points", "fitness", "inliers", "closure", "failed", "seconds")}
+            check["prior_check"].update((k, res[k]) for k in SEEN_THROUGH if k in res)
             if not res["accepted"]:
                 self.rejected.add(check["key"])
                 self.w.say("guided", result="prior_rejected", prior_check=check["prior_check"], **self.note(check, now))
@@ -325,13 +341,14 @@ class Guided:
             if not check.get("proximity") and r in srv.graph.joined and s in srv.graph.joined:
                 break
             self.done.add((r, s, g.a, g.b))
-            q = dense_check(self.cloud(r, SA), self.cloud(s, SB), g.H, p)
+            q = self.judged(r, s, SA, SB, g.H)
             reason = "kept" if q["accepted"] else ",".join(q["failed"])
             self.w.say("guided_registration", stamp=float(now), check=check["id"], target_robot_id=self.w.id[r],
                        source_robot_id=self.w.id[s], target_keyframe_id=int(g.a), source_keyframe_id=int(g.b),
                        distance_m=float(d), fit=float(g.score), scans=[len(SA), len(SB)], points=q["points"],
                        dense_fitness=q.get("fitness"), dense_inliers=q.get("inliers"), closure=q.get("closure"),
-                       seconds=q.get("seconds"), kept=bool(q["accepted"]), reason=reason)
+                       seconds=q.get("seconds"), kept=bool(q["accepted"]), reason=reason,
+                       **{k: q[k] for k in SEEN_THROUGH if k in q})
             if not q["accepted"]:
                 continue
             c = Cross(g.a, g.b, g.score, inv(g.X_a) @ q["H"] @ g.X_b, g.X_a, g.X_b, ra=r, rb=s)

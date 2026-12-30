@@ -22,7 +22,6 @@
 <launch>
   <arg name="robot"/>
   <arg name="platform"/>                      <!-- drone -->
-  <arg name="scenario"/>
   <arg name="log_dir"/>
   <arg name="map_frame" default="$(arg robot)/map"/>
   <arg name="config_folder" default="$(find skid_hardware)/config/gbplanner/$(arg platform)/gbplanner3"/>
@@ -30,12 +29,11 @@
        start). Horizontal half extent as for the ground robots (gbplanner.launch): the scene's diagonal.
        Height: the planner has no notion of height above ground (the flight backend has: SKID_DRONE_MIN_AGL ..
        SKID_DRONE_MAX_AGL above the ground it has measured), and it counts unknown space inside this box as gain.
-       So the box holds the band the drone may fly in plus the terrain relief expected in the scene, not the sky:
-       Campus (open sky; the drone starts 2 to 3 m above the ground; relief of a few metres) -6 .. +8 m; Large
-       Mine (the tunnel bounds the flight; model 17 m high) -20 .. +20 m; other scenes -10 .. +10 m. -->
-  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
-  <arg name="z_min" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MIN', {'campus': -6.0, 'mine': -20.0}.get(arg('scenario'), -10.0))))"/>
-  <arg name="z_max" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MAX', {'campus': 8.0, 'mine': 20.0}.get(arg('scenario'), 10.0))))"/>
+       So a scene's numbers (config/scenes/<scene>.yaml, the run profile) hold the band the drone may fly in plus the
+       terrain relief expected there, not the sky. Without them -10 .. +10 m. -->
+  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', '1000')))"/>
+  <arg name="z_min" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MIN', '-10')))"/>
+  <arg name="z_max" default="$(eval float(optenv('SKID_GB_AERIAL_Z_MAX', '10')))"/>
   <!-- voxblox mesh (RViz only): off in headless runs. -->
   <arg name="visualize" default="false"/>
   <!-- false: start planning without waiting for the fleet controller's start_exploration. -->
@@ -195,7 +193,9 @@
     <param name="ground_cap" value="$(eval optenv('SKID_DRONE_GROUND_CAP', 'off') == 'on')"/>
     <!-- SKID_DRONE_GROUND_CAP_STALE=on|off (default off = as before; acts with SKID_DRONE_GROUND_CAP=on): a goal over
          unmeasured ground is not capped when the ground last measured under the body is older than 5 s or farther
-         than 5 m from the goal: the planner's height is sent (gbplanner_aerial_bridge.py ground_cap_stale) -->
+         than 5 m from the goal: the planner's height is sent (gbplanner_aerial_bridge.py ground_cap_stale).
+         SKID_DRONE_NEARBY_GROUND=on, a switch of the flight backend (navigation.launch), acts on both: the bridge then takes
+         the heights a goal may have from the backend, and this exception ends 0.3 m below max_agl (goal_heights) -->
     <param name="ground_cap_stale" value="$(eval optenv('SKID_DRONE_GROUND_CAP_STALE', 'off') == 'on')"/>
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
          coop_assign_restart.py), so the next path heads for the new region at once -->
@@ -211,6 +211,9 @@
     <param name="log_dir" value="$(arg log_dir)"/>
     <param if="$(arg rssi_guidance)" name="stop_planner_when_held" value="true"/>
     <param if="$(arg goal_height_floor)" name="goal_height_floor" value="true"/>
+    <!-- SKID_DRONE_FLOOR_RANGE_M (default empty = the node's 6 m): over unmeasured ground a goal is kept above the lower limit
+         as far as this from the place where the ground was last measured under the body; goals can lie 8 m away -->
+    <param name="unknown_ground_range_m" type="double" value="$(eval float(optenv('SKID_DRONE_FLOOR_RANGE_M', '') or 6.0))"/>
     <!-- SKID_AERIAL_RETREAT_OWN_WAY=on|off (default off = as before): when the arrival point is not flyable any more, the
          return goes to the nearest flyable point of the own flown way (retreat_own_way.py) -->
     <param name="retreat_own_way" type="bool" value="$(eval optenv('SKID_AERIAL_RETREAT_OWN_WAY', 'off') == 'on')"/>

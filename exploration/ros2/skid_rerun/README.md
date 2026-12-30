@@ -23,9 +23,9 @@ SKID_RERUN_PYTHON=<env>/bin/python \
   ros2 launch skid_rerun rerun.launch.py scenario:=campus robot_count:=3 log_dir:=<run folder>
 ```
 
-Arguments are those of `rerun.launch`: `scenario` (required), `robot_count` (3), `log_dir` (''), `scene_mesh` and
-`scene_pose`. The last two default to `auto`, which gives the ROS 1 defaults when the launch file runs:
-`$SKID_RERUN_SCENE_MESH`, else for `campus`, `tunnel` and `indoor` the AEDE mesh
+Arguments: `scenario` (required) and, as in `rerun.launch`, `robot_count` (3), `log_dir` (''), `scene_mesh` and
+`scene_pose`. In ROS 1 the scene's own launch file gives the last two; ROS 2 has none, so here they default to `auto`,
+worked out from `scenario` when the launch file runs: `$SKID_RERUN_SCENE_MESH`, else for `campus`, `tunnel` and `indoor` the AEDE mesh
 `<vehicle_simulator share>/mesh/<scenario>/meshes/<scenario>.dae` (none if `vehicle_simulator` is not installed), else
 none; the pose `[0, 0, 1]` for campus, `[-22, 92.5, 0]` for tunnel, else `[0, 0, 0]`. `scene_mesh:=''` means no
 scene mesh, as in ROS 1. The environment defaults are the ROS 1 ones: `SKID_RERUN_PYTHON`
@@ -52,7 +52,7 @@ requirements for `rospy` (rospkg, catkin-pkg, netifaces, ...) are not needed.
 | --- | --- | --- |
 | `rospy` node `skid_rerun_logger`, the same script on ROS 1 and ROS 2 through a rospy-like shim (ROS 1 README) | Native rclpy script `scripts/skid_rerun_logger.py`, node `skid_rerun_logger`; the callbacks run in a `SingleThreadedExecutor` thread, the logging loop in the main thread | No compatibility shim. The logging loop and every entity path, archetype and rate limit are the ROS 1 code. |
 | Private parameters `~robots`, `~chase/ground`, `~platforms/robot1`, `~traversability/robot1`, ... | `robots`, `chase.ground`, `platforms.robot1`, `traversability.robot1`, ... (the same names, `/` as `.`) | ROS 2 has no parameter tree. Unset parameters are declared with the ROS 1 defaults. |
-| `rerun.launch` (XML with `$(eval ...)` and `$(optenv ...)`) | `rerun.launch.py`: the same arguments and environment defaults; the parameters go to the node in one `ros__parameters` file; the interpreter is the node's `prefix` | `scene_mesh`/`scene_pose` defaults depend on `scenario`, so they are `auto` and resolved in an `OpaqueFunction`. A parameter file keeps an empty string a string. |
+| `rerun.launch` (XML with `$(eval ...)` and `$(optenv ...)`) | `rerun.launch.py`: the same environment defaults, the arguments [above](#run); the parameters go to the node in one `ros__parameters` file; the interpreter is the node's `prefix` | `scene_mesh`/`scene_pose` defaults depend on `scenario`, so they are `auto` and resolved in an `OpaqueFunction`. A parameter file keeps an empty string a string. |
 | URDF from the parameter `/<robot>/robot_description` | From the topic `/<robot>/robot_description` (`std_msgs/String`, transient_local, depth 1) | Where `robot_state_publisher` puts it in ROS 2. |
 | Start poses in the world from `/gazebo/model_states` (`gazebo_msgs/ModelStates`), unsubscribed when every robot is placed | `model_poses_type` `tf2_msgs/msg/TFMessage` (default) on `model_poses_topic` (default `/skid/model_poses`): one world-frame transform per model, `child_frame_id` = model name. `gazebo_msgs/msg/ModelStates` (default topic `/gazebo/model_states`) when `gazebo_msgs` is installed. Depth 1, best effort. Unsubscribed in the same way. | Jazzy has no Gazebo Classic; the convention of `skid_rf_sim` (a gz world's `pose/info` through `ros_gz_bridge` is a `TFMessage`). The input is adapted to the `.name`/`.pose` shape the ROS 1 code reads. Display only: the chase views; the Team and robot maps never use it. |
 | Latched topics: `/<robot>/coop/joined`, `/<robot>/gradient_only_premerge_active`, `/<robot>/rf_arrival_hold`, `/<robot>/skid/map_merge/state`, `/tf_static` | Subscribed transient_local (reliable) | ROS 2 equivalent of latching: the logger gets the last value when it starts late. Their ROS 2 publishers must be transient_local too (a transient_local subscription does not match a volatile publisher). |

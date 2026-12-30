@@ -281,3 +281,61 @@ def test_run_hvnwsl_the_blocked_planner_start_is_logged_once_per_ten_seconds():
     assert b.ready_to_fly(rospy.Time.from_sec(600.0))
     b.note_start_blocked(rospy.Time.from_sec(600.0))
     assert not b.events
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# SKID_DRONE_FLOOR_RANGE_M (unknown_ground_range) and the lower limit. A recorded goal in city, robot3, 313.56 s: 7.9 m away over
+# ground nobody had measured yet, 1.13 m above the road. It was flown, and the drone passed the Go2 at the height of the Go2's ground map.
+CITY_BODY, CITY_GROUND, CITY_GOAL = (117.695, -1.236, 1.748), 0.085, (125.366, 0.530, 1.213)
+
+
+class CityMap(Service):
+    """Ground measured within 5 m of the body; free space, except above `blocked_from`."""
+
+    def __init__(self, min_agl, blocked_from=math.inf):
+        self.min_agl, self.blocked_from = min_agl, blocked_from
+
+    def __call__(self, header=None, snapshot_id=0, positions=()):
+        state, known = [], []
+        for p in positions:
+            k = math.hypot(p.x - CITY_BODY[0], p.y - CITY_BODY[1]) <= 5.0
+            inside = self.min_agl <= p.z - CITY_GROUND <= 5.0 if k else abs(p.z - CITY_BODY[2]) <= 5.0
+            state.append(bridge.AGL_INVALID if not inside else 2 if p.z > self.blocked_from else bridge.FREE)
+            known.append(k)
+        return types.SimpleNamespace(snapshot_valid=True, snapshot_id=7, state=state, ground_known=known,
+                                     ground_height=[CITY_GROUND if k else float('nan') for k in known])
+
+
+def make_city(min_agl, floor_range, **blocked):
+    b = make(cap=True, last_ground=CITY_BODY[:2] + (CITY_GROUND,), height_floor=True)
+    b.min_agl, b.unknown_ground_range, b.ground_cap_stale = min_agl, floor_range, True
+    b.last_ground_at, b.state_srv = rospy.Time.from_sec(313.3), CityMap(min_agl, **blocked)
+    return b
+
+
+@pytest.mark.parametrize('min_agl', [0.8, 1.7])
+def test_the_lower_limit_does_not_reach_a_goal_farther_than_the_range(monkeypatch, min_agl):
+    at(monkeypatch, 313.56)
+    assert make_city(min_agl, 6.0).flyable([CITY_GOAL]) == ((CITY_GOAL, 0, False), 'free')    # 1.13 m above the road, whatever the limit
+
+
+def test_with_a_range_of_10_m_the_recorded_low_goal_is_lifted(monkeypatch):
+    at(monkeypatch, 313.56)
+    for min_agl, height in ((0.8, 1.4), (1.7, 2.3)):                         # limit + 0.3 m + 0.3 m over unmeasured ground
+        (goal, _, moved), why = make_city(min_agl, 10.0).flyable([CITY_GOAL])
+        assert moved and why == 'free_above_height_floor' and goal[:2] == CITY_GOAL[:2]
+        assert goal[2] - CITY_GROUND == pytest.approx(height)
+    b = make_city(1.7, 10.0)
+    high = CITY_GOAL[:2] + (4.5,)                                            # only the lower end: no cap beyond 5 m, as before
+    assert b.flyable([high]) == ((high, 0, False), 'free')
+    beyond = (CITY_BODY[0] + 10.5, CITY_BODY[1], 1.213)
+    assert b.flyable([beyond]) == ((beyond, 0, False), 'free')
+
+
+def test_a_low_goal_with_no_free_place_above_the_limit_is_left_for_a_nearer_one(monkeypatch):
+    at(monkeypatch, 313.56)
+    near = (CITY_BODY[0] + 3.0, CITY_BODY[1], 1.213)                         # measured ground: lifted to limit + 0.3 m
+    b = make_city(1.7, 10.0, blocked_from=2.2)                               # something hangs 2.1 m above the road
+    (goal, i, moved), why = b.flyable([CITY_GOAL, near])
+    assert i == 1 and moved and goal[2] - CITY_GROUND == pytest.approx(2.0)
+    assert b.flyable([CITY_GOAL])[0] is None

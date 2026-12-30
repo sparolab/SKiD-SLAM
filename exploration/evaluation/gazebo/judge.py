@@ -10,6 +10,7 @@ import frames
 import health
 import live_parts
 import registrations
+import robots
 import standing
 import team
 from records import TAIL_S, Missing, log_times, row, tried, whole
@@ -113,4 +114,5 @@ def judge(run, options):
             + tried(11, corrected.judge, run, options)
             + tried((12, 13), standing.judge, run, options)
             + tried(14, border, run, options)
+            + tried('robots', robots.together, run, options)
             + tried('lost map parts', live_parts.live_parts, run, options))

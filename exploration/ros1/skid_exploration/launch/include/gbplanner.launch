@@ -19,7 +19,6 @@
   <arg name="max_speed" default=""/>
   <arg name="platform"/>                      <!-- scout | husky | anymal_c -->
   <arg name="planner"/>                       <!-- gbplanner | cute -->
-  <arg name="scenario"/>
   <arg name="log_dir"/>
   <arg name="sensor_offset_x" default="0.0"/> <!-- LiDAR ahead of the body centre, m -->
   <arg name="map_frame" default="$(arg robot)/map"/>
@@ -29,11 +28,11 @@
   <arg name="variant" value="$(eval 'cute' if arg('planner') == 'cute' else 'gbplanner3')"/>
   <arg name="config_folder" default="$(find skid_hardware)/config/gbplanner/$(arg platform)/$(arg variant)"/>
   <!-- Global planning box in <robot>/map: +-bound_xy, +-bound_z around the robot's start. The start pose and the
-       heading of <robot>/map in the scene are not known to the robot, so the default is the scene's diagonal
-       (Campus model 336 x 311 x 62 m, Mine 295 x 150 x 17 m): it contains the scene from any start.
-       Other scenes keep CUTE's +-1000 / +-30 m. CUTE itself does not test this box (it uses the travel map). -->
-  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', {'campus': 460.0, 'mine': 335.0}.get(arg('scenario'), 1000.0))))"/>
-  <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', {'campus': 65.0, 'mine': 20.0}.get(arg('scenario'), 30.0))))"/>
+       heading of <robot>/map in the scene are not known to the robot, so a scene's numbers (config/scenes/<scene>.yaml,
+       the run profile) are its diagonal: the box contains the scene from any start. Without them CUTE's +-1000 / +-30 m.
+       CUTE itself does not test this box (it uses the travel map). -->
+  <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', '1000')))"/>
+  <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', '30')))"/>
   <!-- voxblox mesh (RViz only): off in headless runs. -->
   <arg name="visualize" default="false"/>
   <!-- false: start planning without waiting for the fleet controller's start_exploration. -->
@@ -137,6 +136,11 @@
     <!-- SKID_RSSI_RELEASE_FIX=on|off (default off = the behaviour before): at the whole-team release the planner drops
          the RSSI estimate and cue and asks for a restart if its path was forced by the RSSI stage (rssi_release.patch) -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_release_fix" type="bool" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
+    <!-- SKID_RSSI_ADAPTIVE=on|off (default off = as before): until the robot has reached the anchor's hold level once, the
+         weights of exploration and RSSI follow what the guidance has achieved (gbplanner/rssi_adaptive.h) -->
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_adaptive" type="bool" value="$(eval optenv('SKID_RSSI_ADAPTIVE', 'off') == 'on')"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_adaptive_weights" type="str" value="$(optenv SKID_RSSI_ADAPTIVE_WEIGHTS)"/>
+    <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_level_topic" value="/$(arg robot)/gbplanner/rssi_level"/>
     <rosparam param="BoundedSpaceParams/Global/min_val" subst_value="true">[-$(arg bound_xy), -$(arg bound_xy), -$(arg bound_z)]</rosparam>
     <rosparam param="BoundedSpaceParams/Global/max_val" subst_value="true">[$(arg bound_xy), $(arg bound_xy), $(arg bound_z)]</rosparam>
     <param name="world_frame" value="$(arg map_frame)"/>
@@ -236,6 +240,7 @@
     <param name="rssi_source_id" value="anchor_1"/>
     <param name="independent_rssi" value="$(arg independent_rssi)"/>
     <param name="target_enabled" value="$(arg rssi_target)"/>
+    <param name="planner_level" type="bool" value="$(eval optenv('SKID_RSSI_ADAPTIVE', 'off') == 'on')"/>
     <param name="fixed_target_enabled" value="$(eval str(optenv('SKID_RSSI_FIXED_TARGET', 'false')).lower() == 'true')"/>
     <param name="fixed_target_x" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_X' % ({'robot1': '1', 'robot2': '2', 'robot3': '3', 'robot4': '4'}.get(arg('robot'), '')), '0.0')))"/>
     <param name="fixed_target_y" value="$(eval float(optenv('SKID_R%s_INITIAL_MEETING_Y' % ({'robot1': '1', 'robot2': '2', 'robot3': '3', 'robot4': '4'}.get(arg('robot'), '')), '0.0')))"/>

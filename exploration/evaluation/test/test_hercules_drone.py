@@ -43,8 +43,8 @@ class Drone:
                 if i == 400:
                     self.event('arrival')
 
-    def event(self, what, reason='', t=None):
-        self.events.append(dict(stamp=self.t if t is None else t, event=what, reason=reason))
+    def event(self, what, reason='', t=None, **more):
+        self.events.append(dict(stamp=self.t if t is None else t, event=what, reason=reason, **more))
 
     def row(self, p, speed, change, out, v):
         t = round(self.t, 3)
@@ -197,6 +197,21 @@ def test_no_attempt_in_time(tmp_path):
     d.blocked(5)
     d.events = [e for e in d.events if e['event'] != 'rim_escape_refused']
     assert answer(d.report(tmp_path), STUCK, 'start blocked') == ['no']
+
+
+@pytest.mark.parametrize('switch, volume, wanted', [(True, 'local_hits=0;shared_hits=0;unknown=0', []), (True, 'local_hits=0;shared_hits=0;unknown=2', ['no']),
+                                                    (False, 'local_hits=0;shared_hits=0;unknown=0', ['no'])])
+def test_a_start_refused_for_its_height_only(tmp_path, switch, volume, wanted):
+    """above a car: nothing is in the body volume, so with SKID_DRONE_NEARBY_GROUND=on the drone climbs and has no wall to leave"""
+    d = Drone()
+    d.events += [dict(stamp=5., event='nearby_ground_on', reason='', goal_id=0)] if switch else []
+    for k in range(10):            # the bridge sends its goal again every 0.2 s
+        d.event('goal_rejected', 'start_not_observed_body_free_or_agl', goal_id=100 + k)
+        d.event('body_collision_detail', volume, goal_id=100 + k)
+        d.rest(.2)
+    d.event('below_band_climb_started', 'from_z=3.5;to_z=4.75;duration=4.1', goal_id=110)
+    d.rest(5)
+    assert answer(d.report(tmp_path), STUCK, 'start blocked') == wanted
 
 
 def test_switch_off_and_records_missing(tmp_path):

@@ -45,10 +45,10 @@ void Astar::setResolution(const double& res) {
 }
 
 int Astar::search(const Eigen::Vector3d& start_pt, const Eigen::Vector3d& end_pt,
-                  bool keep_height, double current_height) {
+                  bool keep_height, const skid_aerial::PathHeights& heights) {
   // Neighbor-to-neighbor queries use the same snapshot BODY reference as the
   // endpoint and swept checks, rather than treating each candidate as the body.
-  edt_env_->sdf_map_->setCurrentHeight(current_height);
+  edt_env_->sdf_map_->setHeights(heights);
   NodePtr cur_node = path_node_pool_[0];
   cur_node->parent = NULL;
   cur_node->position = start_pt;
