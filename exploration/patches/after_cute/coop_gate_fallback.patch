@@ -6,11 +6,11 @@ index 1bf8e0b..c3c3bee 100644
    return c;
  }
  
-+// Gate fallback (PlanningParams/coop_gate_fallback, SKID_COOP_GATE_FALLBACK; default false = the behaviour before).
++// Gate fallback (PlanningParams/coop_gate_fallback, SKID_COOP_GATE_FALLBACK; default false = planner unchanged).
 +// When the gate refused the coop target in this round and the planner takes its own global step, that step goes to
 +// the stored frontier with the shortest route + straight remainder to the target, among the reachable ones (finite
-+// route_m); before, it went to the planner's own best frontier, which could be a teammate's far from the target (final
-+// run GY0ilI, robot1: 91 s west while its target lay 14 m east). A dead end is left to the coop node's no_progress.
++// route_m); without the option it goes to the planner's own best frontier, which can be a teammate's far from the target
++// (seen in a run: 91 s west while the target lay 14 m east). A dead end is left to the coop node's no_progress.
 +// Not refused, the option off, or no reachable frontier: fire false (the planner's own choice).
 +inline RouteChoice NearestFrontierByRoute(bool enabled, bool refused, double tx, double ty,
 +                                          const std::vector<RoutePlace>& frontiers) {
@@ -175,7 +175,7 @@ index 93aae78..c0d58e4 100644
    EXPECT_NEAR(c.own_m, 40.0, 1e-9);
  }
 +
-+// Gate fallback (coop_gate_fallback). The GY0ilI robot1 case: robot at (0.7, 38.4), coop target (13.8, 33.4), the
++// Gate fallback (coop_gate_fallback). A case from a run: robot at (0.7, 38.4), coop target (13.8, 33.4), the
 +// gate refused it (no vertex a full step closer); the planner's own choice was a teammate's frontier 40 m west.
 +namespace {
 +std::vector<coop_team::RoutePlace> FallbackFrontiers() {

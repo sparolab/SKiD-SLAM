@@ -22,9 +22,9 @@ index f8aae51..9514285 100644
 +  // kAerialRobot), whose height is decided by the terrain and its body envelope, not by the signal;
 +  // PlanningParams/rssi_planar_length overrides the choice by robot type.
 +  bool rssi_planar_length_ = false;
-   double rssi_weight_max_ = 0.85;      // largest weight of the RSSI term in the local mix (TARE: 0.85)
-   double rssi_validity_s_ = 10.0;      // the cue's weight decays linearly to zero over this age (TARE: 10 s)
-   double rssi_frontier_lambda_ = 0.5;  // frontier gain x (1 + lambda * signal * cosine) (TARE: 0.5)
+   double rssi_weight_max_ = 0.85;      // largest weight of the RSSI term in the local mix
+   double rssi_validity_s_ = 10.0;      // the cue's weight decays linearly to zero over this age
+   double rssi_frontier_lambda_ = 0.5;  // frontier gain x (1 + lambda * signal * cosine)
 diff --git a/gbplanner/include/gbplanner/rssi_guidance.h b/gbplanner/include/gbplanner/rssi_guidance.h
 index ac3b615..f2c14bf 100644
 --- a/gbplanner/include/gbplanner/rssi_guidance.h
@@ -32,7 +32,7 @@ index ac3b615..f2c14bf 100644
 @@ -106,7 +106,9 @@ struct Metrics {
  };
  
- // tare_planner gradient_path::Evaluate.
+ // The metrics of a path relative to the cue direction (gx, gy).
 -inline Metrics Evaluate(const std::vector<Point>& path, double gx, double gy) {
 +// planar_length (a flying robot): the length of the metrics is the horizontal one, so a change of height is
 +// neither an advance nor a detour; the cue and the advance along it are horizontal for every robot.
@@ -118,7 +118,7 @@ index 0000000..3000ce7
 +}
 +
 +TEST(RssiGuidanceAerial, SupportLimitUsesTheHorizontalLength) {
-+  // 7.5 m of track with a climb of 4 m: 8.5 m in 3D (beyond TARE's 8 m support range), 7.5 m horizontally.
++  // 7.5 m of track with a climb of 4 m: 8.5 m in 3D (beyond the 8 m UphillSupport is defined for), 7.5 m horizontally.
 +  const std::vector<Point> path = {{0, 0, 0}, {7.5, 0, 4}};
 +  EXPECT_DOUBLE_EQ(UphillSupport(Evaluate(path, 1, 0), 3.0), 0.0);
 +  EXPECT_GT(UphillSupport(Evaluate(path, 1, 0, true), 3.0), 0.9);

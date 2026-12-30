@@ -283,8 +283,8 @@ index efe098e..2e8aef6 100644
 +        else rayShape->Update();
 +
 +        if(rawBeamStatus) {
-+            // This branch is used only by the added Mid360. The original
-+            // registration sensor retains its historical output unchanged.
++            // This branch is used only with raw_beam_status (the added Mid360). The
++            // registration sensor goes on after this branch.
 +            sensor_msgs::PointCloud2 cloud;
 +            const auto stamp=rayShape->MeasurementTime();
 +            cloud.header.stamp=ros::Time(stamp.sec,stamp.nsec);
@@ -404,7 +404,7 @@ index 0000000..50faff7
 +};
 +
 +TEST_F(RawContact,CapturedNearlyParallelBoxContradictionIsInvalid) {
-+    // Actual CSV row 765849 through Gazebo's rounded SDF sensor rotation.
++    // One ray of the scan pattern (CSV row 765849) after Gazebo's rounding of the SDF sensor rotation.
 +    const int count=cast(.44,0,.15,-6.13364357e-7,.921774242,-.387727027);
 +    ASSERT_EQ(count,1);EXPECT_NEAR(contact.depth,.23212206992403753,1e-8);
 +    EXPECT_GT(contact.pos[0],.43);EXPECT_FALSE(rawBoxContactConsistent(ray,box,contact));

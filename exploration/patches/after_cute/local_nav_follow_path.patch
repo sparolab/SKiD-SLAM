@@ -22,11 +22,11 @@ index 5dd9416..7c5e107 100644
    if (!std::isfinite(p.x + p.y + p.z)) return "null";
    return "[" + Num(p.x) + "," + Num(p.y) + "," + Num(p.z) + "]";
  }
-+// PlanningParams/local_nav_follow_path (SKID_LOCAL_NAV_FOLLOW_PATH; default false = as before). The local navigation goes to
++// PlanningParams/local_nav_follow_path (SKID_LOCAL_NAV_FOLLOW_PATH; default false = off). The local navigation goes to
 +// the place of the local graph nearest IN A STRAIGHT LINE to a point 10 m ahead on the global path. The local graph need
 +// not reach that way: CUTE hardly samples places the robot has been to, and in a narrow lane few samples pass the travel
 +// map. The nearest place is then the robot's own, the path is empty, the robot stays and the next round finds the same
-+// (mine, run Kyy1Gz, robot1: 64 rounds in 27 s with not one place toward the goal, while the global path, its own track,
++// (seen in the mine: 64 rounds in 27 s with not one place toward the goal, while the global path, its own track,
 +// led there). With the option, once the chosen place is less than kMinMoveM of way from the robot, the robot goes along the
 +// global path itself until this goal ends (not back to the straight line in between: round the end of a wall that leads
 +// back). The path's edges are those of the global graph: checked when they were made, and left out when route_recheck
@@ -186,7 +186,7 @@ index 42d0ed9..9b02423 100644
 +}
 +
 +TEST(LocalNavFollow, AtLeastOneMetreAlsoOverALongLeg) {
-+  // the way of robot1 in the mine run Kyy1Gz, 765 s: short legs first, then one of 4.4 m
++  // a way from a run in the mine: short legs first, then one of 4.4 m
 +  const std::vector<local_nav::Point> way = {{45.67, -1.99, 0}, {45.68, -1.99, 0}, {45.69, -2.01, 0},
 +                                             {45.45, -0.97, 0}, {44.22, -0.91, 0}, {39.85, -0.68, 0}};
 +  EXPECT_EQ(local_nav::FollowTo(way), 4);

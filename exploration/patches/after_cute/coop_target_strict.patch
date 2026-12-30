@@ -21,7 +21,7 @@ index a31660f..225e5d2 100644
    // step as the RSSI stage's; the node keeps the target off while the rendezvous owns the robot).
 -  if (coop_cbba_ && !(rssi_enable_ && rssi_forced_now_) && planning_params_.auto_global_planner_enable &&
 -      coopTargetPending()) {
-+  if (coop_cbba_) {   // diagnostics (run 13 row 21): the coop target as this evaluation sees it, every iteration
++  if (coop_cbba_) {   // diagnostics: the coop target as this evaluation sees it, every iteration
 +    coop_team::CoopTarget lt;
 +    {
 +      std::lock_guard<std::mutex> lock(coop_mutex_);

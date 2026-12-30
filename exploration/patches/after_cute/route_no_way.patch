@@ -62,14 +62,14 @@
 +  const Result none = g.Run(2, 4);
 +  ASSERT_FALSE(none.route);
 +  EXPECT_STREQ(NoWay(none, true, true, false, true), "no_way_left");
-+  EXPECT_EQ(NoWay(none, true, true, false, false), nullptr);       // switch off: as before
++  EXPECT_EQ(NoWay(none, true, true, false, false), nullptr);       // the option off
 +  EXPECT_EQ(NoWay(none, true, false, false, true), nullptr);       // fallback, home, the planner's own goal
 +  EXPECT_EQ(NoWay(Result(), false, true, false, true), nullptr);   // there was no route to check
 +  EXPECT_EQ(NoWay(clean, true, true, false, true), nullptr);       // a way is left
 +  Result undecided;
 +  undecided.undecided = true;
 +  EXPECT_EQ(NoWay(undecided, true, true, false, true), nullptr);
-+  for (bool on : {false, true}) EXPECT_STREQ(NoWay(clean, true, false, true, on), "stuck_twice");   // as before
++  for (bool on : {false, true}) EXPECT_STREQ(NoWay(clean, true, false, true, on), "stuck_twice");   // either way
 +}
 +
  TEST(RouteRecheckNoRoute, SecondTimeInOnePlace) {

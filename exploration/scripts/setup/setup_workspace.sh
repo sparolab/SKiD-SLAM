@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Prepare the exploration sources of ONE environment: its submodules, this repository's patches to them, scene assets, workspace.
 #   exploration/scripts/setup/setup_workspace.sh --env campus-ros1
+# `./skid setup` runs it while it builds the exploration image. By hand it is for a checkout of your own in the environment
+# image (docs/GUIDE_install.md).
 # The environment is required; there is no default. Only that environment's submodules and patch set are touched,
 # so the trees of the ROS 2 mode (scripts/setup/setup_planner_ros2.sh) are never patched from here. Safe to run again:
 # a second run changes no file.
@@ -134,7 +136,7 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
   gb_cts="$patches/after_cute/coop_target_strict.patch"
   gb_tno="$patches/after_cute/coop_team_new_only.patch"
   gb_ctl="$patches/after_cute/coop_target_local.patch"   # the local step goes toward a set coop target
-  gb_gate="$patches/after_cute/coop_cbba_gate.patch"     # region agreement switched by coop_node; initial meeting
+  gb_gate="$patches/after_cute/coop_cbba_gate.patch"     # region agreement switched on and off by coop_node
   gb_lnl="$patches/after_cute/local_nav_log.patch"   # log: one line per local-navigation iteration
   gb_rcl="$patches/after_cute/coop_reassign_clear.patch"   # a new assignment ends the old local navigation goal
   gb_tnf="$patches/after_cute/coop_target_no_frontier.patch"   # a coop target is followed without own frontiers
@@ -169,8 +171,7 @@ if [[ "${cute_ros1_after:-0}" == 1 ]]; then
     :
   elif [[ -n "$stamp" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]] &&
      git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rad" 2>/dev/null; then
-    echo "gbplanner_ros: CUTE + RSSI + aerial + adaptive box + geofence root exit + RSSI release + gate fallback + target strict" \
-         "patches already applied"
+    echo "gbplanner_ros: CUTE's patch and all patches of patches/after_cute/ already applied"
   else
     if [[ -d "$gb/ros1" ]]; then
       if git -C "$gb" apply --directory=ros1 --reverse --check "$gb_rad" 2>/dev/null; then
@@ -295,16 +296,12 @@ if [[ "${aede_assets:-0}" == 1 && "${SKIDPP_FETCH_ASSETS:-1}" == 1 ]]; then
   echo "AEDE scenes ready: $mesh"
 fi
 
-# 5. The generated ANYmal C model (not in the repository), copied into skid_hardware. If its URDF names the package
-#     below (src_pkg) in its mesh paths package://<package>/generated/..., the copy names skid_hardware instead.
+# 5. The generated ANYmal C model (scripts/setup/setup_anymal_c.py; not in the repository), copied into skid_hardware.
 if [[ -n "${SKIDPP_ANYMAL_C_GENERATED:-}" ]]; then
   [[ -f "$SKIDPP_ANYMAL_C_GENERATED/anymal_c.urdf" ]] || { echo "no anymal_c.urdf in $SKIDPP_ANYMAL_C_GENERATED" >&2; exit 1; }
   gen="$expl/ros1/skid_hardware/generated"
   [[ -L "$gen" ]] && rm "$gen"
   rm -rf "$gen.tmp" && cp -r "$SKIDPP_ANYMAL_C_GENERATED" "$gen.tmp" && chmod -R u+w "$gen.tmp"
-  src_pkg="$(printf '%s%s' hex plore_hardware)"   # the package name to replace
-  sed -i "s#package://$src_pkg/#package://skid_hardware/#g; s#${src_pkg%_hardware}_anymal_c#skid_anymal_c#g" \
-    "$gen.tmp/anymal_c.urdf"
   rm -rf "$gen" && mv "$gen.tmp" "$gen"
   echo "ANYmal C model: $gen"
 fi
@@ -316,8 +313,6 @@ fi
 if [[ -n "${SKIDPP_WS:-}" ]]; then
   mkdir -p "$SKIDPP_WS/src/SKiD-SLAM" "$SKIDPP_WS/src/exploration"
   for part in ros1 core thirdparty; do link "$repo/$part" "$SKIDPP_WS/src/SKiD-SLAM/$part"; done
-  # an existing workspace may have links of these names; they lead to no package of this repository
-  for old in campus mine indoor tunnel; do [[ -L "$SKIDPP_WS/src/exploration/${old}_ros1" ]] && rm "$SKIDPP_WS/src/exploration/${old}_ros1"; done
   for entry in "${ws_packages[@]}"; do
     name="${entry%%=*}"; src="${entry#*=}"
     [[ "$src" == /* ]] || src="$third/$src"

@@ -36,10 +36,10 @@ index 56ff5aa..34e70cd 100644
 +  return set && now - stamp <= max_age_s && now >= stamp - 1.0;
 +}
 +
-+// Whole-team release (PlanningParams/rssi_release_fix, SKID_RSSI_RELEASE_FIX; default false = the behaviour before).
++// Whole-team release (PlanningParams/rssi_release_fix, SKID_RSSI_RELEASE_FIX; default false = planner unchanged).
 +// The inlet ends the post-join guidance when the whole-team hold releases (rssi_post_join_guidance true -> false): it
-+// stops the cue and the relayed target. Before, the planner kept the last anchor estimate for its 30 s and an RSSI
-+// global path it was on, and the coop step waited behind them (final run GY0ilI, drone: 75 s from the assignment to
++// stops the cue and the relayed target. Without the fix the planner keeps the last anchor estimate for its 30 s and an RSSI
++// global path it is on, and the coop step waits behind them (seen in a run of the drone: 75 s from the assignment to
 +// its first coop step). With the fix, on that edge the planner drops the estimate and the cue, and asks the bridge to
 +// restart it when the path under way is one the RSSI stage forced. Only the true -> false edge counts, and only with
 +// the whole-team rendezvous on.
@@ -179,7 +179,7 @@ index 81604e6..7d2004f 100644
 +  }
 +}
 +
-+// 4. Without the whole-team rendezvous, or with the fix off, nothing changes (the behaviour before).
++// 4. Without the whole-team rendezvous, or with the fix off, nothing changes.
 +TEST(RssiRelease, OffOrNotWholeTeamUnchanged) {
 +  for (const bool fix : {false, true})
 +    for (const bool whole_team : {false, true}) {
@@ -187,14 +187,14 @@ index 81604e6..7d2004f 100644
 +      const ReleaseAction a = OnPostJoinGuidance(fix, whole_team, true, false, true);
 +      EXPECT_FALSE(a.clear_target || a.clear_cue || a.abort_path) << fix << whole_team;
 +    }
-+  EXPECT_FALSE(StaleAfterRelease(false, 266.2, 266.1));   // fix off: every message counts, as before
++  EXPECT_FALSE(StaleAfterRelease(false, 266.2, 266.1));   // fix off: every message counts
 +}
 +
 +// 5. A target (or cue) measured before the release does not arm the stage again; a later one does.
 +TEST(RssiRelease, LateMessageDoesNotRearm) {
 +  PlannerSide p;
 +  p.Apply(OnPostJoinGuidance(true, true, true, false, false), 266.2);
-+  EXPECT_TRUE(StaleAfterRelease(true, p.release_stamp, 266.098));   // the GY0ilI drone's last relayed estimate
++  EXPECT_TRUE(StaleAfterRelease(true, p.release_stamp, 266.098));   // the last estimate relayed before the release
 +  EXPECT_TRUE(StaleAfterRelease(true, p.release_stamp, 266.2));
 +  EXPECT_FALSE(StaleAfterRelease(true, p.release_stamp, 271.1));
 +  EXPECT_FALSE(StaleAfterRelease(true, -1, 100.0));                 // no release yet

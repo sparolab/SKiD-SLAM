@@ -6,9 +6,9 @@ index c3c3bee..dba2482 100644
    return c;
  }
  
-+// Local step toward the target (PlanningParams/coop_target_local, SKID_COOP_TARGET_LOCAL; default false = the
-+// behaviour before). The forced step above needs a vertex of the global graph one planner step closer to the target
-+// than the robot. Toward a target in unexplored space the graph has none (run 4nZ5N3, robot1: the look-ahead target
++// Local step toward the target (PlanningParams/coop_target_local, SKID_COOP_TARGET_LOCAL; default false = planner
++// unchanged). The forced step above needs a vertex of the global graph one planner step closer to the target
++// than the robot. Toward a target in unexplored space the graph has none (seen in a run: the look-ahead target
 +// 13-15 m ahead, the graph 0.1-5.6 m toward it, 6 m needed), so the step was refused and the local step went wherever
 +// the exploration gain was largest: 100 m of path for 5 m of net displacement. With the option, while the target is
 +// set the local step takes, among this round's collision-free local paths, the one that ends nearest the target,
@@ -41,7 +41,7 @@ index c3c3bee..dba2482 100644
 +  return c;
 +}
 +
- // Gate fallback (PlanningParams/coop_gate_fallback, SKID_COOP_GATE_FALLBACK; default false = the behaviour before).
+ // Gate fallback (PlanningParams/coop_gate_fallback, SKID_COOP_GATE_FALLBACK; default false = planner unchanged).
  // When the gate refused the coop target in this round and the planner takes its own global step, that step goes to
  // the stored frontier with the shortest route + straight remainder to the target, among the reachable ones (finite
 diff --git a/gbplanner/include/gbplanner/rrg.h b/gbplanner/include/gbplanner/rrg.h
@@ -163,7 +163,7 @@ index c0d58e4..c04584f 100644
 +}
 +
 +TEST(CoopTeam, LocalStepNeedsTheLeastProgress) {
-+  // run 4nZ5N3 robot1 at 293.8 s: nothing leads toward the target (0.1 m): the planner's own choice, and it is said
++  // nothing leads toward the target (0.1 m): the planner's own choice, and it is said
 +  std::vector<coop_team::LocalEnd> E(2);
 +  E[0].id = 1; E[0].x = 0.1; E[0].y = 0;
 +  E[1].id = 2; E[1].x = -3; E[1].y = 2;

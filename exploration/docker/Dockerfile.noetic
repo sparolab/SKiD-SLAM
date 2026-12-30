@@ -126,7 +126,7 @@ ARG USERNAME
 ARG HOST_UID
 ARG HOST_GID
 ARG SKID_REPO=https://github.com/sparolab/SKiD-SLAM.git
-ARG SKID_REF=skid-slam-pp
+ARG SKID_REF=main
 USER root
 RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/skid-slam
 USER ${USERNAME}
@@ -271,8 +271,8 @@ RUN cd /opt/skid-slam && bash exploration/scripts/setup/setup_workspace.sh --env
     && ls -l /skidpp_ws/src /skidpp_ws/src/exploration
 
 # --- wssrc: what the workspace is compiled from, and nothing else -----------------------------------------------------
-# When this stage has the same content in two builds, Docker can take the compiled workspace from its cache. The prepared sources still
-# differ between two builds, so for now the workspace is compiled again each time.
+# When this stage has the same content in two builds, Docker can take the compiled workspace from its cache. The prepared sources
+# differ between two builds, so in practice the workspace is compiled again each time.
 FROM wsprep AS wssrc
 RUN bash /opt/skid-slam/exploration/docker/compiled_sources.sh /opt/skid-slam
 

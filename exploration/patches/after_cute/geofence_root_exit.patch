@@ -114,8 +114,8 @@ index 15f22d3..3e3d39b 100644
 +  // getPathStatus for an edge of the planner's graph. root_center: the centre of the robot box at the root vertex
 +  // when the root is one end of the edge, else nullptr. With exempt_root (PlanningParams/geofence_clear_start), the
 +  // areas that already intersect that box are not checked for this edge: a robot may always leave a geofence its own
-+  // start box touches (an untraversable area reported while the robot stood farther away, run uQEneN: every edge
-+  // from the root failed for 380 s). Other edges, and the areas clear of the start box, are checked as before.
++  // start box touches (an untraversable area reported while the robot stood farther away; seen in a run: every edge
++  // from the root failed for 380 s). Other edges, and the areas clear of the start box, are always checked.
 +  CoordinateStatus getEdgeStatus(const Eigen::Vector2d& start,
 +                                 const Eigen::Vector2d& end,
 +                                 const Eigen::Vector2d& box_size,
@@ -141,7 +141,7 @@ index 5374605..e96ffcd 100644
    double nearest_range_max;
    bool use_current_state;
    bool geofence_checking_enable;
-+  // SKID_GEOFENCE_CLEAR_START (false = as before): an edge with the root vertex at one end is not checked against
++  // SKID_GEOFENCE_CLEAR_START (false = planner unchanged): an edge with the root vertex at one end is not checked against
 +  // geofences that already intersect the robot box at the root. A robot may always leave a geofence its own start
 +  // box touches; every other edge still respects it, and the geofence stays.
 +  bool geofence_clear_start;
@@ -254,7 +254,7 @@ index 0000000..6489a36
 +TEST(GeofenceRootExit, NoEdgeFromTheRootWithoutTheOption) {
 +  const GeofenceManager gm = ReportedArea();
 +  EXPECT_EQ(RootEdgesPassing(gm, kRoot482, false), 0);
-+  // as getPathStatus (the behaviour before)
++  // the option off: as getPathStatus
 +  const Eigen::Vector2d away = kRoot482 + Eigen::Vector2d(-2.0, 0.0);
 +  EXPECT_EQ(gm.getEdgeStatus(kRoot482, away, kBox, &kRoot482, false), gm.getPathStatus(kRoot482, away, kBox));
 +}

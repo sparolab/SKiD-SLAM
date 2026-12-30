@@ -117,7 +117,7 @@ index 0000000..9d45304
 +}
 +
 +// The w_E are the best of 26 sets in a 2D simulation of the planner's rules on 720 made worlds; w_C hardly matters there. With a
-+// w_E of 0 behind an obstacle (the rules before) the robot stays there; with 0.8 it leaves the anchor's side for what is largest.
++// w_E of 0 the robot stays behind an obstacle; with 0.8 it leaves the anchor's side for what is largest.
 +struct Weights {
 +  double rising = 0.3, stalled = 0.4, repeating = 0.5;   // w_E; w_R is the rest
 +  double travel = 0.1;                                   // w_C
@@ -844,7 +844,7 @@ index 0000000..c29065c
 +}
 +
 +TEST(RssiAdaptive, TheWeightOfTheSignalDoesNotDependOnWhetherAPathAdvances) {
-+  // Every path leads sideways or away: before, the RSSI term vanished and the planner's own order (3) stood.
++  // Every path leads sideways or away: without the option the RSSI term vanishes and the planner's own order (3) stands.
 +  const std::vector<rssi_guidance::Candidate> c{Path(1, 9., 0, 6, 13), Path(3, 10., -6, 0, 13)};
 +  EXPECT_FALSE(rssi_guidance::Select(c, 1., 3., .7).active);
 +  const auto s = rssi_guidance::Select(c, 1., 3., .7, 2., false, .1);

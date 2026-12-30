@@ -136,8 +136,8 @@ index 0000000..e1b2aa4
 --- /dev/null
 +++ b/adaptive_obb_ros/adaptive_obb/test/test_adaptive_obb.cpp
 @@ -0,0 +1,152 @@
-+// The adaptive bounding box with too few local surface points. pcl::PCA throws for fewer than 3 points; before the
-+// guard this exception left constructBoundingBox and failed the whole gbplanner_ros service call (seen when the robot
++// The adaptive bounding box with too few local surface points. pcl::PCA throws for fewer than 3 points; without the
++// guard this exception leaves constructBoundingBox and fails the whole gbplanner_ros service call (seen when the robot
 +// centre sits in an occupied voxel: every ray of getLocalPointcloud stops in it, the voxel filter leaves 1-2 points).
 +#include "adaptive_obb/adaptive_obb.h"
 +
@@ -181,7 +181,7 @@ index 0000000..e1b2aa4
 +
 +}  // namespace
 +
-+// Reproduction of the original failure: pcl::PCA itself throws below 3 points.
++// What the guard is for: pcl::PCA itself throws below 3 points.
 +TEST(AdaptiveObb, PclPcaThrowsBelowThreePoints) {
 +  for (int n = 0; n < 3; ++n) {
 +    std::vector<Eigen::Vector3f> pts;

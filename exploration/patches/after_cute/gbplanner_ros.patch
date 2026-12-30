@@ -733,9 +733,9 @@ index 5187915..f8c8934 100644
 +  // Global step: factor on the gain of a frontier to re-position to.
 +  double rssiFrontierFactor(const Vertex* frontier) const;
 +  bool rssi_enable_ = false;
-+  double rssi_weight_max_ = 0.85;      // largest weight of the RSSI term in the local mix (TARE: 0.85)
-+  double rssi_validity_s_ = 10.0;      // the cue's weight decays linearly to zero over this age (TARE: 10 s)
-+  double rssi_frontier_lambda_ = 0.5;  // frontier gain x (1 + lambda * signal * cosine) (TARE: 0.5)
++  double rssi_weight_max_ = 0.85;      // largest weight of the RSSI term in the local mix
++  double rssi_validity_s_ = 10.0;      // the cue's weight decays linearly to zero over this age
++  double rssi_frontier_lambda_ = 0.5;  // frontier gain x (1 + lambda * signal * cosine)
 +  double rssi_ascent_signal_ = 0.3;    // strong-signal ascent from this signal on (> 1: never)
 +  // Lengths and times follow the robot's own planner parameters when left at -1 (resolved in loadParams):
 +  double rssi_ascent_step_m_ = -1.0;   // path length handed out per step during the ascent (traverse_length_max / 3)
@@ -775,16 +775,16 @@ index 0000000..3bff798
 +//   and the path of the best score is taken. q is one value per planning cycle. Without a fresh cue, or when
 +//   no candidate advances along it, q = 0 and the choice is the planner's own.
 +//   The cue ranks exploration candidates only: while any path reaches a frontier (the planner's own flag),
-+//   only such paths are scored, so the cue cannot send the robot back into mapped space (TARE likewise mixes
-+//   only unvisited viewpoints that still cover something). When no path reaches a frontier (everything in
++//   only such paths are scored, so the cue cannot send the robot back into mapped space (or make it
++//   look again at what it has seen). When no path reaches a frontier (everything in
 +//   sensor range is mapped, as close to the transmitter), the path that advances most along the cue is chosen.
 +//
 +//   The cue does not pull the robot back where it has just been: a path that ends within revisit_radius of the
 +//   robot's own track of the last revisit_window seconds gets no RSSI credit (cost 0.5, no support), so in a
-+//   dead end of the signal the planner's gain decides. TARE: TargetMemory::RecentlyOccupied (0.75 m, 30 s for
-+//   its 1.5 m steps; here 3 m, 120 s for the planner's 6 m steps).
++//   dead end of the signal the planner's gain decides. The radius is half a planner step and
++//   the window the time of 20 steps at v_max (3 m and 120 s for 6 m steps at 1 m/s).
 +//   Strong signal (ascent): once the cue's progress reference is below 3 m (the RSSI node shrinks it within
-+//   10 dB of the touch level; TARE's support and cost then credit short advances fully) and
++//   10 dB of the touch level; support and cost then credit short advances fully) and
 +//   signal >= ascent_signal, the paths are ranked by progress along the cue alone, whether they reach a
 +//   frontier or the track or not, and the planner hands out only ascent_step metres before it plans again
 +//   with a fresh cue: the last metres are a climb of the signal, not exploration.
@@ -799,10 +799,10 @@ index 0000000..3bff798
 +//   global step (choice of the frontier to re-position to): gain_f *= 1 + lambda * signal * cos(angle between
 +//   the cue and the direction to frontier f).
 +//
-+// This is the mix of TARE's RSSI guidance, so that the planners are guided alike: Metrics, UphillSupport,
-+// RssiCost and the weight are tare_planner's local_coverage_planner/gradient_path_scoring.h
-+// (cost = (1 - q) * tare + q * rf with q = 0.85 * signal * support), the frontier factor and the age decay
-+// are rssi_viewpoint_scoring.h (score = marginal * (1 + lambda * decay * cosine), decay over 10 s).
++// In short: Metrics, UphillSupport and RssiCost describe a path relative to the cue, Weight gives q
++// (cost = (1 - q) * (1 - G_i / max_j G_j) + q * C_i, the same choice as the score above,
++// with weight_max = 0.85 by default); the frontier factor of the global step is
++// 1 + lambda * signal * cosine, and the age decay goes linearly to 0 over rssi_validity_s (10 s).
 +// ROS-free; tested by test/test_rssi_guidance.cpp.
 +
 +#include <algorithm>
@@ -873,7 +873,7 @@ index 0000000..3bff798
 +  double length = 0, planar_length = 0, prefix_cosine = 0, mean_cosine = 0, net_projection = 0;
 +};
 +
-+// tare_planner gradient_path::Evaluate.
++// The metrics of a path relative to the cue direction (gx, gy).
 +inline Metrics Evaluate(const std::vector<Point>& path, double gx, double gy) {
 +  constexpr double kPrefixLength = 0.75;
 +  Metrics m;
@@ -900,21 +900,21 @@ index 0000000..3bff798
 +  return m;
 +}
 +
-+// tare_planner gradient_path::UphillSupport: 1 for a straight advance of progress_reference along the cue.
++// UphillSupport: 1 for a straight advance of progress_reference along the cue.
 +inline double UphillSupport(const Metrics& m, double progress_reference) {
 +  if (!m.valid || m.length > 8.) return 0.;
 +  auto unit = [](double x) { return std::max(0., std::min(1., x)); };
 +  return unit(m.net_projection / progress_reference) * unit(m.mean_cosine) * (.5 + .5 * unit(m.prefix_cosine));
 +}
 +
-+// tare_planner gradient_path::RssiCost: in [0, 1], smaller is better.
++// RssiCost: in [0, 1], smaller is better.
 +inline double RssiCost(const Metrics& m, double progress_reference) {
 +  if (!m.valid) return .5;
 +  const double advance = m.net_projection / std::max(progress_reference, m.length);
 +  return .5 * (1. - std::max(-1., std::min(1., advance)));
 +}
 +
-+// tare_planner gradient_path::RssiWeight (weight_max 0.85).
++// The weight q of the RSSI term in the local mix.
 +inline double Weight(double signal, double support, double weight_max) {
 +  return std::max(0., std::min(1., weight_max)) * std::max(0., std::min(1., signal)) *
 +         std::max(0., std::min(1., support));
@@ -945,7 +945,7 @@ index 0000000..3bff798
 +};
 +
 +// Whole-team rendezvous (PlanningParams/rssi_whole_team): a prefix "leads toward the anchor" when it advances along
-+// the guide (net advance > 0 and mean cosine > 0, TARE's UphillSupport > 0) and does not end on the robot's recent
++// the guide (net advance > 0 and mean cosine > 0, so UphillSupport > 0) and does not end on the robot's recent
 +// track. Such a candidate stays eligible for the RSSI term even where the cooperative rules left it no gain.
 +inline bool Toward(const Metrics& m, bool revisit, double progress_reference) {
 +  return m.valid && !revisit && UphillSupport(m, progress_reference) > 0;
@@ -1031,7 +1031,7 @@ index 0000000..3bff798
 +  return finish();
 +}
 +
-+// tare_planner rssi_viewpoint::Score with the direction to a far target instead of a path.
++// The factor on the gain of a frontier: 1 + lambda * signal * cosine(cue, direction to the frontier).
 +inline double FrontierFactor(double dx, double dy, const Cue& cue, double signal, double lambda) {
 +  const double distance = std::hypot(dx, dy);
 +  if (!cue.valid || !(signal > 0) || !std::isfinite(distance) || distance <= 1e-6) return 1.;
@@ -1538,7 +1538,7 @@ index ea69779..93e7492 100644
    if (planning_params_.cute_enable && traversability_map_sub_.getTopic().empty())
      traversability_map_sub_ = nh_.subscribe(planning_params_.cute_travel_map_topic, 1,
                                              &Rrg::traversabilityCallback, this);
-+  // RSSI guidance; the defaults are the values of TARE's guidance, used only with rssi_enable.
++  // RSSI guidance (rssi_guidance.h), used only with rssi_enable.
 +  const std::string rssi_ns = ns + "/PlanningParams";
 +  if (!ros::param::get(rssi_ns + "/rssi_enable", rssi_enable_)) rssi_enable_ = false;
 +  if (!ros::param::get(rssi_ns + "/rssi_weight_max", rssi_weight_max_)) rssi_weight_max_ = 0.85;
@@ -1811,7 +1811,7 @@ index ea69779..93e7492 100644
 +    rssi_target_best_ = dist;   // progress counts from here again
 +    // The global step is of use only if the graph knows a place clearly closer to the target than the robot is
 +    // now (the robot has drifted away from its best approach). The planner's stored frontiers alone are not:
-+    // measured on Campus, they were nine old ones around the start, all farther from the target.
++    // they can all be old ones around the start, farther from the target (seen in the campus scene).
 +    bool closer = false;
 +    for (const auto& item : global_graph_->vertices_map_) {
 +      const Vertex* v = item.second;
@@ -2042,7 +2042,7 @@ index ea69779..93e7492 100644
 +  const double step = planning_params_.traverse_length_max;
 +  const double now = ros::Time::now().toSec();
 +  bool fire = false;
-+  if (!coop_route_gate_) {   // the straight gate, as before
++  if (!coop_route_gate_) {   // the straight gate
 +    std::vector<std::pair<double, double>> xy;
 +    xy.reserve(global_graph_->vertices_map_.size());
 +    for (const auto& item : global_graph_->vertices_map_)
@@ -2363,7 +2363,7 @@ index ea69779..93e7492 100644
 +  std::vector<rssi_guidance::Point> points;
 +  points.reserve(path.size());
 +  for (const auto& p : path) points.push_back({p.x(), p.y(), p.z()});
-+  // One planning step hands out about traverse_length_max of the path (getBestPath); TARE's support is
++  // One planning step hands out about traverse_length_max of the path (getBestPath); UphillSupport is
 +  // defined for routes of at most 8 m.
 +  const double horizon = std::max(1.0, std::min(planning_params_.traverse_length_max, 8.0));
 +  const std::vector<rssi_guidance::Point> prefix = rssi_guidance::Prefix(points, horizon);
@@ -2744,7 +2744,7 @@ index 0000000..93aae78
 +  for (int k = 3; k <= 12; ++k) team.AddKnown("mate/map", 0.8, (k + 0.5) * 0.8, 0.4, 0.4, k == 10);
 +  const double origin[3] = {0.1, 0.4, 0.4};
 +  coop_team::RayGate gate;
-+  // Known / not known alone (the first version) counts every sample behind the teammate's volume.
++  // Known / not known alone counts every sample behind the teammate's volume.
 +  int phantom = 0;
 +  for (int i = 0; i * 0.2 <= 20.0 + 1e-9; ++i) {
 +    const double p[3] = {origin[0] + i * 0.2, 0.4, 0.4};
@@ -2889,7 +2889,7 @@ index 0000000..93aae78
 +}
 +
 +TEST(CoopTeam, TheHoldAtTheMeetingPlaceIsLeftOutOfTheSpeedOtherStopsAreNot) {
-+  // Run t_on1, robot1 in round numbers: 100 m in 100 s, then held for 80 s until the team is formed.
++  // A robot drives 100 m in 100 s, then held for 80 s until the team is formed.
 +  coop_team::AchievedSpeed speed;
 +  speed.Configure(0.5, 6.0, 0.8);
 +  speed.Add(0, 0, 0, 0, false);
@@ -3125,7 +3125,7 @@ index 0000000..81604e6
 +  EXPECT_DOUBLE_EQ(RssiCost(west, 3.), 1.);
 +  EXPECT_DOUBLE_EQ(RssiCost(north, 3.), .5);
 +  EXPECT_DOUBLE_EQ(RssiCost(Metrics{}, 3.), .5);
-+  // tare_planner's test values: a 1 m spur then a turn.
++  // A 1 m spur, then a turn.
 +  const Metrics spur = Evaluate({{0, 0, 0}, {.75, 0, 0}, {.75, .25, 0}}, 1, 0);
 +  EXPECT_NEAR(UphillSupport(spur, 1.), .75 * .75, 1e-12);
 +  EXPECT_LT(RssiCost(spur, 1.), RssiCost(spur, 3.));
@@ -3260,7 +3260,7 @@ index 0000000..81604e6
 +
 +// Whole-team rendezvous (keep_toward): after a partial join the cooperative rules leave the paths toward the anchor
 +// without gain (a teammate has mapped there or reaches it sooner). Without the option only the gainful paths away
-+// from the anchor are eligible and the cue has no weight (anchor_run_LFIdW2, robot1 after 319.5 s: q = 0).
++// from the anchor are eligible and the cue has no weight (q = 0).
 +TEST(RssiGuidance, WholeTeamKeepsPathsTowardTheAnchorEligible) {
 +  const Cue cue = MakeCue(1, 0, 3, 100.);
 +  std::vector<Candidate> c{Make(1, 0., kEast, cue, false), Make(2, 5., kWest, cue), Make(3, 4., kNorth, cue)};
@@ -3371,7 +3371,7 @@ index 0000000..8839146
 +}
 +
 +TEST(TurnCost, RunAFG0YAat48s) {
-+  // anchor_run_aFG0YA, sim 48.2 s: the ANYmal (yaw 0.807 rad) chose a 1.42 m path to (4.0, -0.27) from (4.73, 0.95).
++  // From a run: the ANYmal (yaw 0.807 rad) chose a 1.42 m path to (4.0, -0.27) from (4.73, 0.95).
 +  const double theta = Turn(0.807, 4.0 - 4.73, -0.27 - 0.95, HeadingMode::kFace);
 +  EXPECT_NEAR(theta / kDeg, 166.0, 2.0);
 +  const double f = Factor(1.42, theta, kV, kW);

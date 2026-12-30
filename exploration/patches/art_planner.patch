@@ -179,7 +179,7 @@ index 0000000..cea9205
 +//
 +// estimateSlope fits one plane to all observed cells within fit_radius_m. Beside a wall the disc holds cells whose height is a
 +// mean of floor and wall; the plane tilts, and cells of a tilted plane are not "off the plane": flat floor within about 0.4 m
-+// of a wall read 24 to 28 degrees, and a robot that stood there could not leave (HERCULES town, 2026-12-26, Go2).
++// of a wall read 24 to 28 degrees, and a robot that stood there could not leave (seen with the Go2 in the town scene).
 +// Here a cell's plane starts from the inner cells, the footprint, and takes in what lies within off_plane of it, step by step.
 +// It replaces the old plane only where it is flatter, and then the steeper of the inner and the grown plane counts: ground is
 +// freed only where the footprint itself is flat. Where the inner cells are no plane, or too few cells join, the old one stays.
@@ -344,7 +344,7 @@ index 0000000..0a0be64
 +// skid: slope limits of a motion, relative to its direction.
 +//
 +// ART has no limit on the attitude the ground asks of the robot: a pose is valid when the torso box is free and
-+// the footholds are reachable. The gait simulated in the source stack (CHAMP's open-loop trot on the ANYmal C)
++// the footholds are reachable. The simulated gait (CHAMP's open-loop trot on the ANYmal C)
 +// falls or slides when it walks across a slope and stalls when it walks up one. So a motion from one state to
 +// another is valid only if, at every point of the straight line between them, the terrain rises or falls along
 +// the line by no more than planner/slope/max_along_deg and tilts across it by no more than
@@ -355,14 +355,14 @@ index 0000000..0a0be64
 +// The terrain's slope is the layers "slope_x", "slope_y" (estimateSlope in utils.cpp): a least-squares plane
 +// over the observed cells within planner/slope/fit_radius_m. ART's normal layers are not used: with cells of
 +// 0.2 m they come from the four cells next to a cell, and on a height map from a walking robot's LiDAR they
-+// read several degrees where the ground has two (the source stack ART notes, slope section).
++// read several degrees where the ground has two.
 +//
 +// The robot can come to stand on ground the rule would not let it enter (it slid, the map changed, the path
 +// follower carried it a cell past the end of its path, it was started there). It is not held there: when the
 +// terrain at the start of the query is over a limit for a motion that begins there, that motion is not judged
 +// within planner/slope/start_free_m of the start, provided its other end is on ground that keeps the limits
 +// for it: the robot may leave such ground, it may not go on over it. Within that distance the motion still has
-+// to keep planner/slope/start_free_max_deg across and along it (0: no limit there, the behaviour before):
++// to keep planner/slope/start_free_max_deg across and along it (0: no limit there):
 +// leaving is allowed over ground the controller was seen to walk, not over a bank or a curb.
 +
 +#include <cmath>
@@ -1165,8 +1165,8 @@ index 0000000..c76a6d1
 --- /dev/null
 +++ b/art_planner/test/test_goal_check.cpp
 @@ -0,0 +1,24 @@
-+// skid (logging only): the goal-check line ART logs on INVALID_GOAL. The same line is parsed in SKiD-SLAM++'s
-+// skid_exploration/test/test_art_nav_core.py (art_nav_core.parse_goal_check); change both together.
++// skid (logging only): the goal-check line ART logs on INVALID_GOAL. The same line is parsed in SKiD-SLAM's
++// skid_exploration/test/art/test_art_nav_core.py (art_nav_core.parse_goal_check); change both together.
 +#include <gtest/gtest.h>
 +
 +#include "art_planner/validity_checker/goal_check.h"

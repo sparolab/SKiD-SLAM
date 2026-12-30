@@ -180,7 +180,7 @@ index 0000000..e9e0f36
 +//
 +// The plain rule stops the robot while roll or pitch is above inclThre and for stopTime after that. A legged robot that
 +// settles tilted on a slope then stays there: it may neither walk nor turn, so it cannot get level (mine: 21 deg,
-+// 112 s until the run ended). With `release` one tilt stops it for stopTime; if it is still tilted then, it may move slowly
++// to the end of a run). With `release` one tilt stops it for stopTime; if it is still tilted then, it may move slowly
 +// (kSlow of speed and yaw rate) until it has been level for stopTime.
 +#ifndef TILT_HOLD_H_
 +#define TILT_HOLD_H_
