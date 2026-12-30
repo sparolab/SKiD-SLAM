@@ -308,7 +308,7 @@ A range narrower than 0.5 m (a top 2.8 to 3.3 m high with 1.7 and 5.0 m) is ente
 - Remembered ground is right in the median and wrong beside edges. Replayed over the terrain of the campus with the true poses of three flights, that below the body was within
   0.02 m in the median, but 7 to 15 % of it more than 0.3 m off, 3.9 m at most (of measured ground up to 2 %). In the two runs named above 19 heights were refused, 5 of them rightly
   (5.0 to 6.1 m above the terrain) and 14 wrongly (0.8 to 4.8 m); the drone then stops and plans again. Once the ground counted 2.1 m too low, the goal was put 1.7 m lower for it, and
-  the way over the rough ground there cost about 30 s.
+  what followed (another stop over the rough ground there and one very slow flight) cost about 25 s.
 - In a narrow gap between two tops of the same height the tops count, although the ground in it is measured straight below, because the plane fitted to one roof reaches over
   to the other. Calculated for two objects 2.4 m high (limits 1.7 to 5.0 m), flown between at 2.9 m: refused in 39 of 48 scans in a gap of 1.6 m, in 23 of 48 at 2.0 m, in none
   from 2.4 m on; without the switch in none. The lowest height is then that above the tops, so there is no way through such a gap where they are higher than `max_agl` - `min_agl`.
