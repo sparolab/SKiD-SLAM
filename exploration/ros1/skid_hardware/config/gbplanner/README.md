@@ -163,7 +163,12 @@ same Husky run got its first path 0.3 s after the request.
 
 `sensor_height_m` is the platform's LiDAR height above the ground (0.75 / 0.62 / 0.88 m). The elevation map and
 the travel map are filled under the robot within `footprint_radius_m` / `travel_fill_radius_m` (1.5 m; ANYmal C
-1.8 m): the LiDAR never sees that ground, and GBPlanner cannot leave a root vertex without it. The other keys
+1.8 m): the LiDAR never sees that ground, and GBPlanner cannot leave a root vertex without it. The travel map
+(`cute`) gets this circle only until the robot has driven `travel_fill_start_m` (2 m) by its odometry; afterwards
+only ground on which its body has stood is filled, and everything else that was never seen stays blocked. Until
+30 December 2026 the circle was filled all run long: in a mine run of 1000 s the Scout got a path whose end lay
+over a ditch 0.9 m from it that its LiDAR could not see, and fell in. The elevation map's circle is unchanged; it
+gives heights, and `cute` blocks unseen ground by the travel map, `gbplanner3` does not. The other keys
 are explained in the file. `path_step_m` is the spacing the bridge interpolates PCI's vertex path to.
 
 ## Drone (GBPlanner 3 in its aerial mode)

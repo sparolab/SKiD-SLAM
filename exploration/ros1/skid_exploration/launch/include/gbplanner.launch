@@ -314,7 +314,9 @@
       <remap from="/travel_map" to="gbplanner/travel_map_raw"/>
     </node>
     <node pkg="skid_exploration" type="gbplanner_travel_fill.py" name="gbplanner_travel_fill" output="screen" required="true">
+      <rosparam command="load" file="$(find skid_hardware)/config/navigation/$(arg platform).yaml"/>   <!-- the body's length and width -->
       <rosparam command="load" file="$(arg config_folder)/skid_bridge.yaml"/>
+      <param name="sensor_offset_x" value="$(arg sensor_offset_x)"/>
       <param name="odometry_topic" value="/$(arg robot)/state_estimation"/>
     </node>
   </group>

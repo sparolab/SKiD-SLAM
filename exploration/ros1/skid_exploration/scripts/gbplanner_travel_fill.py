@@ -14,22 +14,43 @@
 
 2. Travel map, after heuristic_travel. CUTE reads traversability (a cost, 0 = best); a cell the LiDAR never
    saw is NaN and counts as blocked. The ground under a robot that has not moved yet was never seen, so
-   CUTE finds every edge out of its root vertex blocked. The robot stands there: NaN cells within
-   travel_fill_radius_m of it get travel_fill_cost. Everything else passes unchanged.
+   CUTE finds every edge out of its root vertex blocked. Two kinds of NaN cells therefore get travel_fill_cost:
+     - until the robot has driven travel_fill_start_m (by its odometry): all within travel_fill_radius_m of it;
+     - always: those the body has stood on (vehicleLength x vehicleWidth, a cell counts by its middle).
+   Everything else passes unchanged, so ground that was never seen stays blocked. Until 30 December 2026 the
+   circle was filled all run long; in a mine run the Scout then got a path that ended over a ditch 0.9 m from it,
+   which its LiDAR could not see, and fell in.
+   Not covered: the first travel_fill_start_m, and wrong heights in the other map, gbplanner/elevation_map, which
+   has a fill of its own (gbplanner_elevation_map.py).
 
      gbplanner/travel_map_raw (heuristic_travel) + odometry -> gbplanner/travel_map
 """
+import math
+
 import numpy as np
 import rospy
 from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import Odometry
 
 
+STEP_M = 0.1        # the way driven is added up in steps of at least this, so that noise while standing is not a way
+JUMP_M = 1.0        # farther than this between two odometry messages: a jump of the odometry, not a way
+STOOD_RES_M = 0.05  # grid of the ground the body has stood on
+
+
 class TravelFill:
     def __init__(self):
         self.radius = float(rospy.get_param('~travel_fill_radius_m', 1.5))
         self.cost = float(rospy.get_param('~travel_fill_cost', 0.0))
-        self.pose = None
+        self.start_m = float(rospy.get_param('~travel_fill_start_m', 2.0))
+        self.half_length = 0.5 * float(rospy.get_param('~localPlanner/vehicleLength'))
+        self.half_width = 0.5 * float(rospy.get_param('~localPlanner/vehicleWidth'))
+        self.offset_x = float(rospy.get_param('~sensor_offset_x', 0.0))   # LiDAR ahead of the body centre
+        self.pose = None       # LiDAR, centre of the circle
+        self.last = None       # body centre at the last message
+        self.step_from = None  # body centre up to which the way is added up
+        self.driven = 0.0
+        self.stood = set()     # cells (STOOD_RES_M) that the body has covered
         self.pub = rospy.Publisher('gbplanner/travel_map', GridMap, queue_size=1)
         self.height_pub = rospy.Publisher('gbplanner/height_map_unwrapped', GridMap, queue_size=1)
         rospy.Subscriber('gbplanner/height_map', GridMap, self.on_height, queue_size=1, buff_size=1 << 24)
@@ -37,7 +58,34 @@ class TravelFill:
         rospy.Subscriber('gbplanner/travel_map_raw', GridMap, self.on_map, queue_size=1, buff_size=1 << 24)
 
     def on_odom(self, msg):
-        self.pose = msg.pose.pose.position
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        if not all(math.isfinite(v) for v in (p.x, p.y, q.x, q.y, q.z, q.w)):
+            return
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        x, y = p.x - self.offset_x * math.cos(yaw), p.y - self.offset_x * math.sin(yaw)
+        if self.last is None or math.hypot(x - self.last[0], y - self.last[1]) > JUMP_M:
+            if self.last is not None:
+                rospy.logwarn('travel fill: the odometry jumped; the ground stood on before is forgotten')
+            self.stood.clear()   # it lies elsewhere in the map now; the way driven so far stays
+            self.step_from = (x, y)
+        self.last = (x, y)
+        step = math.hypot(x - self.step_from[0], y - self.step_from[1])
+        if step >= STEP_M:
+            before, self.driven, self.step_from = self.driven, self.driven + step, (x, y)
+            if before < self.start_m <= self.driven:
+                rospy.loginfo('travel fill: %.1f m driven, only ground the body has stood on is filled from now on',
+                              self.driven)
+        self.stand(x, y, yaw)
+        self.pose = p
+
+    def stand(self, x, y, yaw):
+        """Remember the cells that the body covers at this place."""
+        u = np.arange(-self.half_length, self.half_length + 0.5 * STOOD_RES_M, STOOD_RES_M)[:, None]
+        v = np.arange(-self.half_width, self.half_width + 0.5 * STOOD_RES_M, STOOD_RES_M)[None, :]
+        c, s = math.cos(yaw), math.sin(yaw)
+        i = np.floor((x + c * u - s * v) / STOOD_RES_M).astype(int).ravel().tolist()
+        j = np.floor((y + s * u + c * v) / STOOD_RES_M).astype(int).ravel().tolist()
+        self.stood.update(zip(i, j))
 
     def on_height(self, msg):
         try:
@@ -77,7 +125,16 @@ class TravelFill:
         col = (np.arange(cols) - msg.inner_start_index) % cols
         x = (msg.info.pose.position.x + msg.info.length_x / 2.0 - (row + 0.5) * res)[:, None]
         y = (msg.info.pose.position.y + msg.info.length_y / 2.0 - (col + 0.5) * res)[None, :]
-        under = (np.hypot(x - pose.x, y - pose.y) < self.radius) & ~np.isfinite(cost)
+        unseen = ~np.isfinite(cost)
+        under = np.zeros_like(unseen)
+        if self.driven < self.start_m:
+            under = unseen & (np.hypot(x - pose.x, y - pose.y) < self.radius)
+        i = np.floor(x[:, 0] / STOOD_RES_M).astype(int).tolist()
+        j = np.floor(y[0] / STOOD_RES_M).astype(int).tolist()
+        stood = self.stood
+        for r, k in zip(*(a.tolist() for a in np.nonzero(unseen & ~under))):
+            if (i[r], j[k]) in stood:
+                under[r, k] = True
         if under.any():
             cost[under] = self.cost
             layer.data = cost.T.reshape(-1).tolist()

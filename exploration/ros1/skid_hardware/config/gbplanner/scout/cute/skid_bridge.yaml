@@ -27,5 +27,6 @@ publish_rate_hz: 2.0
 cloud_rate_hz: 2.0          # terrain_map_ext is cumulative: skipped messages lose nothing
 
 # gbplanner_travel_fill.py (CUTE only)
-travel_fill_radius_m: 1.5   # NaN traversability under the robot gets travel_fill_cost
+travel_fill_radius_m: 1.5   # NaN traversability this near to the robot gets travel_fill_cost ...
+travel_fill_start_m: 2.0    # ... until it has driven this far; afterwards only where its body has stood
 travel_fill_cost: 0.0
