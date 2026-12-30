@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # The environment of the tbai locomotion controller of the simulated ANYmal C (blind NMPC + whole-body control,
-# github.com/tbai-lab/tbai_ros), built outside the catkin workspace, as in the source stack (ros1/tools/setup/setup_tbai.sh).
+# github.com/tbai-lab/tbai_ros), built outside the catkin workspace.
 # tbai builds in a conda toolchain (gcc 13, pinocchio, OCS2); the system's ROS Noetic is not touched. Only two
-# processes come from this environment, its controller node and its MPC node; they talk to our ROS master. Its
+# processes come from this environment, its controller node and its MPC node; they talk to the run's ROS master. Its
 # message package tbai_ros_msgs is linked into the catkin workspace by setup.sh (SKIDPP_TBAI_ENV).
 #   SKIDPP_TBAI_ENV   where the environment goes (default /opt/tbai)
 #   SKIDPP_TBAI_JOBS  build jobs (default 4)
-# Pinned: micromamba 2.10.0 (checksum), every conda package (tbai_env.lock next to this script, copied from the source stack:
-# tbai_ros/.conda/all-gpu-free.yaml as resolved on 2026-12-14, with empy 3.3.4: empy 4 breaks ROS message
-# generation), tbai_ros release_v3.1.0 (95896b5), tbai e97306e (the commit tbai_ros's justfile pins).
-# Patches: every exploration/patches/tbai/*.patch is applied to tbai_ros/dependencies/tbai (none so far).
+# Pinned: micromamba 2.10.0 (checksum), every conda package (tbai_env.lock next to this script: the resolved packages of
+# tbai_ros/.conda/all-gpu-free.yaml, with empy 3.3.4 because empy 4 breaks ROS message generation),
+# tbai_ros release_v3.1.0 (95896b5), tbai e97306e (the commit tbai_ros's justfile pins).
+# Patches: every exploration/patches/tbai/*.patch is applied to tbai_ros/dependencies/tbai (there are none).
 # Needs curl, bzip2, git, about 9 GB and 40-60 minutes with 4 jobs.
 set -euo pipefail
 
@@ -28,7 +28,7 @@ mkdir -p "${dir}/bin" "${dir}/home"
 if [[ ! -x "${dir}/bin/micromamba" ]]; then
   archive="$(mktemp --suffix=.tar.bz2)"
   # The exact conda-forge build: micro.mamba.pm/api/micromamba/linux-64/<version> serves the newest build of a
-  # version, so its checksum changes when conda-forge rebuilds it (2.10.0 build 1 appeared on 2026-12-21).
+  # version, so its checksum changes when conda-forge rebuilds it (2.10.0 has a build 0 and a build 1).
   curl -fsSL "https://conda.anaconda.org/conda-forge/linux-64/micromamba-${micromamba_version}-${micromamba_build}.tar.bz2" -o "${archive}"
   printf '%s  %s\n' "${micromamba_sha256}" "${archive}" | sha256sum --check --status ||
     { echo "setup_tbai.sh: micromamba ${micromamba_version}-${micromamba_build}: checksum is not ${micromamba_sha256}" >&2; exit 1; }

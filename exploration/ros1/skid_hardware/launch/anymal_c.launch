@@ -26,8 +26,7 @@
     <rosparam command="load" ns="gait" file="$(find skid_hardware)/config/anymal_c/gait.yaml"/>
     <rosparam unless="$(eval arg('gait_setting') == 'reference')" command="load"
               file="$(find skid_hardware)/config/anymal_c/setting_$(arg gait_setting).yaml"/>
-    <!-- SKID_ANYMAL_MAX_LINEAR_VEL_X: experiment override for the CHAMP forward limit.
-         Default 0.3 preserves the reference stack; the override is intentionally not applied to tbai. -->
+    <!-- SKID_ANYMAL_MAX_LINEAR_VEL_X: CHAMP's forward speed limit, m/s (default 0.3). Not used by tbai. -->
     <param name="gait/max_linear_velocity_x" value="$(optenv SKID_ANYMAL_MAX_LINEAR_VEL_X 0.3)"/>
     <rosparam command="load" ns="links_map" file="$(find anymal_c_config)/config/links/links.yaml"/>
     <rosparam command="load" ns="joints_map" file="$(find anymal_c_config)/config/joints/joints.yaml"/>
@@ -51,12 +50,13 @@
       <param name="env_dir" value="$(optenv SKID_TBAI_ENV /opt/tbai)"/>
       <!-- SKID_TBAI_FALL_LOG: file that gets one JSON line per fall (a recovered fall is still a fall) -->
       <param name="fall_log" value="$(optenv SKID_TBAI_FALL_LOG -)"/>
-      <!-- SKID_TBAI_RESTART_TF_GUARD=on|off (default off): tbai's controller publishes the URDF's fixed transforms
-           without a prefix, and base_link -> /<robot>/velodyne (absolute link name) gives <robot>/velodyne a second
-           parent on /tf_static; a listener keeps the one received last (GY0ilI: lost at the tbai restart). On: tbai
-           gets the URDF with absolute link names made plain (tbai_urdf: robot2_velodyne), so it publishes none of the
-           robot's frames; backstop: after each (re)start and every second, the supervisor republishes the robot's own
-           fixed set if a frame of it got another parent anyway (one "tbai_supervisor tf_guard" line each time) -->
+      <!-- SKID_TBAI_RESTART_TF_GUARD=on|off (default off): keeps the LiDAR frame in the robot's TF tree when tbai runs.
+           tbai's controller publishes the URDF's fixed transforms without a prefix. The LiDAR link has an absolute name, so
+           base_link -> /<robot>/velodyne gives <robot>/velodyne a second parent on /tf_static, and a listener keeps the
+           parent it received last: after a restart of tbai the frame is lost. On: tbai gets a URDF with the absolute link
+           names made plain (tbai_urdf: robot2_velodyne), so it publishes none of the robot's frames. As a backstop the
+           supervisor checks after each (re)start and every second, and republishes the robot's own fixed set if one of its
+           frames still got another parent (one "tbai_supervisor tf_guard" line each time) -->
       <param name="tf_guard" value="$(eval optenv('SKID_TBAI_RESTART_TF_GUARD', 'off') == 'on')"/>
     </node>
     <!-- SKID_TBAI_TWIST_LOG=<file> (default -: off): commanded vs measured base twist at 5 Hz (logging only) -->

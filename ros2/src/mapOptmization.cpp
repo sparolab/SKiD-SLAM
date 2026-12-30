@@ -181,7 +181,7 @@ public:
 
         subCloud = create_subscription<skid_slam::msg::CloudInfo>(robot_id + "/skid_slam/feature/cloud_info", reliableQos(1),
                        std::bind(&mapOptimization::laserCloudInfoHandler, this, std::placeholders::_1));
-        // odom->map correction broadcast by the map-fusion (Distributed-SOLiD-SLAM) node
+        // odom->map correction broadcast by the map-fusion node
         // ROS 1 used ros::spin() (single thread): cloud_info and loop_info callbacks stay
         // serialized in the default (mutually exclusive) group. The odom2map cache is only
         // guarded by corrMtx, so it gets its own group.

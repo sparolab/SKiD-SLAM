@@ -13,11 +13,11 @@ struct ExperimentControls {
   bool active_observation_enabled{true};
   bool pre_overlap_guidance_only{false};
   bool stop_on_first_merged_map{true};
-  // Opt-in two-phase experiment. Merge truth is supplied only by the existing
-  // accepted-registration + validated actual joint-map evidence chain.
+  // Opt-in: only the radio gradient guides the robots until the maps are merged. The merge is
+  // taken as true only from accepted registrations and a validated joint map.
   bool gradient_only_premerge{false};
-  // Explicit unbudgeted Campus experiment. Operational safety remains active;
-  // only a verified joint map is a planned experiment completion condition.
+  // Opt-in: no time or observation budget. Operational safety stays active; only a
+  // verified joint map ends the experiment.
   bool run_until_merged{false};
   std::string gradient_estimator{"gls"};
   std::string stationary_robot_id;

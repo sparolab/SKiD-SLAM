@@ -32,18 +32,15 @@ is logged and the node goes on spinning, so that the radio simulation cannot end
 
 ## The names with "sionna"
 
-The package once had a second model, ray tracing with Sionna RT (`propagation_model:=sionna_rt`). No scene could
-select it, and it was removed with its scene converters and scene checks. The names it left stay as they are, because
-other packages and the records of earlier runs use them: the node `sionna_observation`, its topics, the messages
-`SionnaLinkObservation` and `SionnaObservationStatus` with their `sionna_version`, `mitsuba_version` and
-`drjit_version` fields (always empty), the files `sionna_observation_node.py` and `sionna_rt_worker.py`, and the
-default log folder `/tmp/skid_rf_sionna`.
+There is no ray tracing in this package. "Sionna", a ray-tracing library, is only part of names: the node
+`sionna_observation`, its topics, the messages `SionnaLinkObservation` and `SionnaObservationStatus` with their fields
+`sionna_version`, `mitsuba_version` and `drjit_version` (always empty), the files `sionna_observation_node.py` and
+`sionna_rt_worker.py`, and the default log folder `/tmp/skid_rf_sionna`. Other packages use these names.
 
-- `SKID_RF_MODEL` has one value, `distance_only`. The scene profile (`skid_exploration/scripts/load_scene_profile.py`)
-  and `run_scene.sh` refuse any other; the node and the worker refuse it too.
-- The configurations in `config/` still hold `scene_path`, `scene_metadata_path`, `scene_metadata_sha256`,
-  `material_profile`, `backend`, `worker_python` and `solver` entries. Nothing reads them. They were left so that the
-  parameters of a run are the same as before the removal.
+- `SKID_RF_MODEL` has one value, `distance_only`. The scene profile (`skid_exploration/scripts/load_scene_profile.py`),
+  `run_scene.sh`, the node and the worker refuse any other.
+- The entries `scene_path`, `scene_metadata_path`, `scene_metadata_sha256`, `material_profile`, `backend`, `worker_python` and
+  `solver` in `config/` have no effect.
 
 ## Configurations
 

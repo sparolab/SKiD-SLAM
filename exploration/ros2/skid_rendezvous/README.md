@@ -9,7 +9,7 @@ merged. It has the same library and nodes with the same names, topics, parameter
 | `rssi_gradient_exploration_node` (node `rssi_gradient_exploration`) | The C++ policy owner: one robot (`robot_id`), the fleet (`robot_ids`) or the independent mission (`independent_rssi`) |
 | `rssi_planner_inlet_node` (node `rssi_planner_inlet`) | RSSI inlet of a GBPlanner 3 / CUTE robot: the cue contract, TARE's arrival judge, the return to the arrival point, the whole-team hold and wait |
 
-The ROS 1 README and header comments describe the behaviour. It is unchanged here.
+The header comments of the sources describe the behaviour, which is that of ROS 1.
 
 ## What is shared with ROS 1
 

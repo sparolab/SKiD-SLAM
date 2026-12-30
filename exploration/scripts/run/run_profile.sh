@@ -34,9 +34,7 @@ profile_file=$profile
 [[ "$stop" =~ ^[0-9]+$ ]] || die "stop must be an integer"
 [[ -z "$seed" || "$seed" =~ ^[0-9]+$ ]] || die "seed must be an integer"
 want_kiss=d76083be402f817951c57f57711e64ee39bbc7b5
-# Do not mutate .git during a run. This matters for containers that mount the
-# repository metadata read-only. Checkout/setup is responsible for initializing
-# submodules; the launcher only verifies the resolved commits.
+# Only verify the submodule's commit, never initialize it here: .git may be mounted read-only in a container.
 kiss_checkout="$repo/thirdparty/KISS-IMU"
 # KISS_IMU_ROOT elsewhere (the exploration image has its own clone at /opt/kiss): the pin is checked on the
 # KISS-IMU the run uses (its git HEAD, or the .skid_commit file the image build leaves there), and the checkout's

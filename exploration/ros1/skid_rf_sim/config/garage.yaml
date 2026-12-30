@@ -3,9 +3,8 @@ config_id: garage_wl1837mod_channel1_iso_v2
 scene_path: /skid_assets/skid_rf_sionna/garage_v2/garage.xml
 scene_metadata_path: /skid_assets/skid_rf_sionna/garage_v2/scene_metadata.json
 worker_python: /root/third_party_envs/sionna_rt_2.1.0/bin/python
-# The installed CUDA backend executes basic DrJit kernels, but this host's
-# OptiX/535 driver rejects Sionna PathSolver-generated PTX. The official LLVM
-# CPU backend is therefore the pinned, actually validated backend.
+# The node replaces scene_id, worker_python and backend with its own values; the scene paths and the solver
+# entries have no effect (README.md, The names with "sionna").
 backend: llvm_ad_mono_polarized
 # TI WL1837MOD simulation equipment setting: 802.11g channel 1, 20 MHz.
 frequency_hz: 2412000000.0

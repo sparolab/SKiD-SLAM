@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Remove from a built tbai environment what its two processes (simple_blind, quadruped_mpc_node) do not use at run
-# time. NOT run by default: the image build runs it only with --build-arg TBAI_PRUNE=1, and it has not been tried
-# in a build yet. Expected: about 1.7 GB less (5.3 GB -> 3.6 GB).
+# time. NOT run by default: the image build runs it only with --build-arg TBAI_PRUNE=1, and no build with it has been
+# tested yet. Expected: about 1.7 GB less (5.3 GB -> 3.6 GB).
 #   prune_tbai.sh /opt/tbai
-# Basis (reference container, 2026-12-22): a running simple_blind maps 107 files of the environment, 259 MB:
+# Basis: a running simple_blind maps 107 files of the environment, 259 MB:
 # the ROS C++ libraries, pinocchio, hpp-fcl, OCS2, hpipm/blasfeo, boost, OpenCV core/imgproc/imgcodecs, libpython.
 # No Qt, VTK, LLVM/clang, OpenVINO, PCL, Gazebo or OGRE library. It also compiles code at its first start
 # (OCS2's CppAD code generation: C files -> shared libraries in /tmp/ocs2, with $CC of the environment), so the

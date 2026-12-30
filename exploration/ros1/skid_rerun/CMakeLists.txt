@@ -4,7 +4,7 @@ project(skid_rerun)
 # The logger runs with the interpreter of the Rerun environment (exploration/scripts/setup/setup_rerun.sh), not the system
 # Python: rerun-sdk needs Python >= 3.10. The modules of skid_rerun need only numpy (tests run with the system Python).
 # They and their tests are in exploration/common/skid_rerun (python/skid_rerun, test/), one copy for ROS 1 and ROS 2:
-# python/ here is a link to that folder, so setup.py and whoever names <this package>/python find it as before.
+# python/ here is a link to that folder, so setup.py and whoever names <this package>/python find it.
 # The real path is used below: the workspace links this folder.
 find_package(catkin REQUIRED COMPONENTS rospy)
 catkin_python_setup()

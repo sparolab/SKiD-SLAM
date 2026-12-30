@@ -1,9 +1,9 @@
 #!/bin/bash
 # Records raw LiDAR + IMU + GT of all three robots for the offline LIO check.
 # Read-only on the run: it only adds one subscriber per topic (every recorded topic already has a subscriber in the
-# stack, so no lazy publisher changes state). Runs at nice 19 on cores 18-19, stops itself at STOP.
+# stack, so no lazy publisher changes state). Runs at nice 19 on the cores CORES, stops itself at STOP.
 #
-# Usage, inside the run's container , started right after run_scene.sh:
+# Usage, inside the run's container, started right after run_scene.sh:
 #   STOP=600 exploration/tools/lio_check/record_lio.sh            # waits for the next new LAST_RUN
 #   STOP=600 exploration/tools/lio_check/record_lio.sh /skidpp_outputs/anchor_run_XXXX   # explicit run dir
 # Env: STOP (sim s, default 600), SLOT (as run_scene.sh, default 0), OUT (default $SKID_OUTPUTS/lio_check),

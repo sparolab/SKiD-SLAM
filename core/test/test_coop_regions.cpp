@@ -1,5 +1,5 @@
 #include <algorithm>
-// Cooperative exploration, part A: config readers, terrain layer, regions, ways and bundle values on synthetic maps.
+// Cooperative exploration: config readers, terrain layer, regions, ways and bundle values on synthetic maps.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -616,7 +616,7 @@ RobotConfig drone() { return readRobotConfig(kCfg + "drone.yaml"); }
 
 TEST(CoopRegions, AirBandOffAHedgeTheDroneFliesOverClosesItIn)
 {
-    // run 11 robot3 at 627.6 s: walled in by columns with a surface 1.6-3.2 m above their ground
+    // a drone walled in by columns with a surface 1.6-3.2 m above their ground
     EXPECT_FALSE(reachesPastWall(drone(), 0.0, 2.4));
     EXPECT_TRUE(reachesPastWall(drone(), 0.0, 0.0)) << "no wall: open";
 }
@@ -637,7 +637,7 @@ TEST(CoopRegions, AirBandLeavesGroundRobotsUnchanged)
 namespace {
 // the 40 x 8 m strip of FrontierRegionsSplitCountOnceAndDrop; with `roof`, its end x 32..40 has no known ground but
 // a roof surface at 10 m with free space above it (a column's "ground" is then the roof), and beyond the strip
-// (y 8..24) only the ground surface is known: as the Cpx2cg drone's frontier columns (lowest known surface 7.6 m
+// (y 8..24) only the ground surface is known: a recorded drone frontier had such columns (lowest known surface 7.6 m
 // above the ground the drone flew over) next to ground seen from afar
 RoundResult stripPlan(const RobotConfig& cfg, bool envelope, bool roof, RegionPlanner** keep = nullptr)
 {

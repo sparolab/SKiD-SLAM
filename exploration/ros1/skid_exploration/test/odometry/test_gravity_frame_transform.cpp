@@ -145,8 +145,8 @@ TEST(GravityFrame, TransformedFloatOverflowRejected) {
 }
 }  // namespace
 
-// SKID_GRAVITY_LATCH_FIX: a recorded run latched for ever at 144 s on a receipt one /clock tick (1 ms) earlier than
-// the source stamp (the adapter's /clock lagging under load).
+// SKID_GRAVITY_LATCH_FIX: without it a receipt one /clock tick (1 ms) earlier than the source stamp (the adapter's
+// /clock lagging under load) latches for ever.
 GravityFrameConfig fixed() { GravityFrameConfig c = config(); c.future_tolerance_s = .05; c.future_reset_triples = 10; return c; }
 TEST(GravityFrameLatchFix, DefaultStillLatchesForEverOnOneClockTick) {
   Input in; GravityFrameTransform x(config()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
@@ -194,7 +194,7 @@ TEST(GravityFrameLatchFix, OtherFailuresStillLatchForEver) {
 }
 
 // Estimated odometry (SKID_LIO_BACKEND=fastlio|kissimu): the triple keeps the scan stamp, but gravity and odometry
-// reach the adapter 50-120 ms after it (backend time; flXBnP robot1 p99 0.092 s), the registered cloud a few ms later,
+// reach the adapter 50-120 ms after it (backend time; p99 0.092 s measured), the registered cloud a few ms later,
 // and the adapter's clock may lag one /clock tick behind its receipts under load. Neither setting of
 // SKID_GRAVITY_LATCH_FIX may latch on that; an odometry delay past maximum_source_age_s (0.5 s) only withholds.
 namespace {
@@ -225,8 +225,8 @@ TEST_P(EstimatedOdometryDelay, DelayedTriplesNeverLatch) {
   EXPECT_DOUBLE_EQ(x.latchStamp(), 10);
 }
 TEST_P(EstimatedOdometryDelay, OneClockTickLagBehindTheCloudReceipt) {
-  // the adapter's now 1 ms behind its own cloud receipt (8KKwCo-type /clock lag): with the fix this is equal time;
-  // without it the first such triple latches for ever, as with GT odometry (so run 12 keeps the fix on)
+  // the adapter's now 1 ms behind its own cloud receipt (/clock lag): with the fix this is equal time;
+  // without it the first such triple latches for ever, as with GT odometry
   Input in; GravityFrameTransform x(cfg()); nav_msgs::Odometry o; sensor_msgs::PointCloud2 c;
   int published = 0;
   for (int k = 0; k < 100; ++k) published += delayed(in, x, 10 + .1 * k, {.08, .0005, .001}, o, c);

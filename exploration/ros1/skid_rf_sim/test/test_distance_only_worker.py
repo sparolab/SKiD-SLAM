@@ -155,7 +155,7 @@ class DistanceOnlyWorkerTests(unittest.TestCase):
         self.assertEqual(self.start()['type'], 'init_error')
 
     def test_missing_or_removed_model_is_refused(self):
-        # A request without a model used to mean ray tracing; that model is gone, so nothing is assumed.
+        # A request must name its model: nothing is assumed when it is missing.
         for model in (None, 'sionna_rt'):
             self.tearDown()
             self.init.pop('propagation_model', None)

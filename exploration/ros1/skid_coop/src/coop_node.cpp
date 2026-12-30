@@ -1,48 +1,59 @@
-// Region agreement after the merge, one robot (SKID_COOP_CBBA=on; part C of the cooperative exploration, DESIGN.md).
+// Region agreement after the merge, one robot (SKID_COOP_CBBA=on).
 // A thin ROS 1 wrapper of SKiD core's coop library (core/include/skid_slam/coop): the terrain layer (terrain.hpp),
 // the regions and bids (regions.hpp), the agreement (cbba.hpp) and who steers (steer.hpp). The planner only obeys
 // gbplanner/coop_target and gbplanner/coop_assign (gbplanner_ros.patch, PlanningParams/coop_cbba).
 //
-// Params:  ~robot (default: the namespace), ~mates (list or comma-separated), ~platform (scout | anymal_c | drone),
-//          ~config_dir (skid_hardware/config/coop), ~log_dir ('' = none), ~enabled (default true; false = the node
-//          publishes nothing, as if absent), ~plan_period_s (5), ~terrain_period_s (2), ~tick_s (0.2)
-// In  (/<robot>/...): registered_scan (PointCloud2, map frame), gbplanner/odometry, gbplanner/coop/known (own cells),
-//          gbplanner/coop/self (announced speed), gbplanner/coop/team_known, gbplanner/coop/mate_frame,
-//          gbplanner/coop/mate, coop/joined, rf_arrival_hold, rssi_post_join_guidance, rssi_guidance_active
-//          (Bool, optional), rendezvous/wait_phase (String, optional: WaitExcursion's phase, branch m3-wait),
-//          skid/link/<mate>/coop_auction, skid/link/<mate>/coop_terrain (UInt8MultiArray)
-//          ~meet_mate_proximity_m (SKID_MEET_MATE_PROXIMITY_M, default 0 = off): a joined teammate within this many
-//          metres (its pose from gbplanner/coop/mate, i.e. received over the link) after the pair parted is a natural
-//          meeting (skid_coop/meeting_coordinator.hpp); events mate_proximity_enter / mate_proximity_leave /
-//          the pair's 8 m gate reads skid/link/<mate>/coop_self (the teammate's own frame); mate_meeting_held (why: not_moved_8m, min_gap, fusion_pending, rendezvous_hold, stale_position)
-//          ~meet_mate_register (SKID_MEET_MATE_REGISTER, default off; needs ~meet_mate_proximity_m > 0): the
-//          proximity meeting as one ordered episode -- mate_meeting_open, mate_register_request (out
-//          coop/meet_register {"mate","meeting"} to this robot's merge node, at the closest approach), its report
-//          (in skid/meet_registered), mate_meeting_closed (the meeting's record), then the one fusion_complete; at
-//          the latest ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S, default 60) after the
-//          opening. CBBA is not touched before that fusion_complete.
-//          ~meet_mate_register_at (SKID_MEET_MATE_REGISTER_AT, default closest = as above): distance | rssi delay
-//          that one request until the teammate is within ~meet_mate_register_m (SKID_MEET_MATE_REGISTER_M, 5), or
-//          (rssi) this robot's own radio level of the teammate is at least ~meet_mate_register_dbm
-//          (SKID_MEET_MATE_REGISTER_DBM, -40): in ~rf_links (/sionna_observation/links,
-//          skid_rf_sim/SionnaLinkObservation), the VALID observations with rx = this robot and tx = the teammate;
-//          no position or distance is read from them. Otherwise it is asked when the pair parts again, or
-//          ~meet_mate_register_max_wait_s (SKID_MEET_MATE_REGISTER_MAX_WAIT_S, 120) after the opening
-//          (why: within_distance, within_rssi, parting, episode_end, max_wait); a teammate entering the range
-//          meanwhile joins the meeting (mate_meeting_joined). meeting_coordinator.hpp has the rules.
-// Out: skid/out/coop_auction, skid/out/coop_terrain (UInt8MultiArray, for the link relay),
-//      gbplanner/coop_target (PointStamped; NaN point = none), gbplanner/coop_assign (PointCloud2 x y z intensity:
-//      centres of the regions every robot holds, intensity 1 = this robot's, 0 = a teammate's; empty = rule 2),
-//      coop/cbba_status (String, JSON events)
+// Params:
+//   ~robot (default: the namespace), ~mates (list or comma-separated), ~platform (scout | anymal_c | drone),
+//   ~config_dir (skid_hardware/config/coop), ~log_dir ('' = none), ~enabled (default true; false = the node
+//   publishes nothing), ~plan_period_s (5), ~terrain_period_s (2), ~tick_s (0.2)
+//
+// In (/<robot>/...):
+//   registered_scan (PointCloud2, map frame), gbplanner/odometry, gbplanner/coop/known (own cells),
+//   gbplanner/coop/self (announced speed), gbplanner/coop/team_known, gbplanner/coop/mate_frame,
+//   gbplanner/coop/mate, coop/joined, rf_arrival_hold, rssi_post_join_guidance, rssi_guidance_active
+//   (Bool, optional), rendezvous/wait_phase (String, optional: WaitExcursion's phase),
+//   skid/link/<mate>/coop_auction, skid/link/<mate>/coop_terrain (UInt8MultiArray)
+//
+// Out:
+//   skid/out/coop_auction, skid/out/coop_terrain (UInt8MultiArray, for the link relay),
+//   gbplanner/coop_target (PointStamped; NaN point = none), gbplanner/coop_assign (PointCloud2 x y z intensity:
+//   centres of the regions every robot holds, intensity 1 = this robot's, 0 = a teammate's; empty = rule 2),
+//   coop/cbba_status (String, JSON events)
+//
+// Natural meetings (skid_coop/meeting_coordinator.hpp has the rules):
+//   ~meet_mate_proximity_m (SKID_MEET_MATE_PROXIMITY_M, default 0 = off): a joined teammate that comes within this
+//       many metres again after the pair parted is a natural meeting. Its position comes from gbplanner/coop/mate,
+//       i.e. over the link. One of the two must have moved 8 m since the last fusion; the teammate's motion is
+//       measured on skid/link/<mate>/coop_self (its own frame). Events: mate_proximity_enter, mate_proximity_leave, mate_meeting_held (why:
+//       not_moved_8m, min_gap, fusion_pending, rendezvous_hold, stale_position).
+//   ~meet_mate_register (SKID_MEET_MATE_REGISTER, default off; needs ~meet_mate_proximity_m > 0): the proximity
+//       meeting is one ordered episode: mate_meeting_open, mate_register_request (out coop/meet_register
+//       {"mate","meeting"} to this robot's merge node, at the closest approach), the merge node's report (in
+//       skid/meet_registered), mate_meeting_closed (the meeting's record), then the one fusion_complete, at the
+//       latest ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S, default 60) after the opening.
+//       CBBA is not touched before that fusion_complete.
+//   ~meet_mate_register_at (SKID_MEET_MATE_REGISTER_AT): when the one request is made. closest (default): at the
+//       closest approach. distance: when the teammate is within ~meet_mate_register_m (SKID_MEET_MATE_REGISTER_M,
+//       5). rssi: when this robot's own radio level of the teammate is at least ~meet_mate_register_dbm
+//       (SKID_MEET_MATE_REGISTER_DBM, -40), read from the VALID observations in ~rf_links
+//       (/sionna_observation/links, skid_rf_sim/SionnaLinkObservation) with rx = this robot and tx = the teammate;
+//       no position or distance is read from them. With distance and rssi it is asked at the latest when the pair
+//       parts again, or ~meet_mate_register_max_wait_s (SKID_MEET_MATE_REGISTER_MAX_WAIT_S, 120) after the opening
+//       (why: within_distance, within_rssi, parting, episode_end, max_wait). A teammate that enters the range
+//       meanwhile joins the meeting (mate_meeting_joined).
+//
+// Planned meetings (~meet_mode = SKID_MEET, default off; core coop/meet.hpp):
+//   in/out skid/link/<mate>/coop_epoch, skid/out/coop_epoch (PROPOSE, COST, COMMIT, ACK); ~max_gap_s
+//   (SKID_MEET_MAX_GAP_S, default 360). Every round apart carries the deadline (back at P by t_meet), going to P
+//   outranks the regions (steer.hpp), the wait at P is skid_rendezvous's WaitExcursion around P.
+//
 // Log: <log_dir>/coop_cbba_<robot>.jsonl: rounds and their reasons, the assigned region (key, centre, way, gain,
-//      predicted arrival = way / announced speed, which includes turning and stops), arrival (within 10 m), every
-//      change with its reason, and on leaving a region the predicted gain against the part of it the team has seen.
-// Planned meetings (~meet_mode = SKID_MEET, default off; core coop/meet.hpp): in/out skid/link/<mate>/coop_epoch,
-//      skid/out/coop_epoch (PROPOSE, COST, COMMIT, ACK); ~max_gap_s (SKID_MEET_MAX_GAP_S, default 360). Every round
-//      apart carries the deadline (back at P by t_meet), going to P outranks the regions (steer.hpp), the wait at P is
-//      skid_rendezvous's WaitExcursion around P. Log: meet_* events (gather, propose, cost, commit, commit_in, part,
-//      arrive, missed, gather_timeout), meet_plan per plan apart (time left, way to P, return time of the bundle),
-//      meet_wait (the wait's events), and the meeting fields of the state line.
+//   predicted arrival = way / announced speed, which includes turning and stops), arrival (within 10 m), every
+//   change with its reason, and on leaving a region the predicted gain against the part of it the team has seen.
+//   Planned meetings: meet_* events (gather, propose, cost, commit, commit_in, part, arrive, missed,
+//   gather_timeout), meet_plan per plan apart (time left, way to P, return time of the bundle), meet_wait (the
+//   wait's events), and the meeting fields of the state line.
 #include <ros/ros.h>
 
 #include <geometry_msgs/PointStamped.h>
@@ -164,7 +175,7 @@ public:
         cfg_ = readRobotConfig(dir + "/" + platform + ".yaml");
         // the terrain plane every robot fits and sends: the one the ANYmal's limits are defined on
         P_.terrain_fit = readRobotConfig(dir + "/anymal_c.yaml").fit;
-        // part C option (a), SKID_COOP_KEEP (default off): the same region keeps its assignment across rounds
+        // SKID_COOP_KEEP (default off): the same region keeps its assignment across rounds
         P_.keep_while_progressing = pn_.param("keep_while_progressing", false);
         P_.no_exhausted_pin = pn_.param("no_exhausted_pin", false);
         P_.way_progress = pn_.param("way_progress", false);
@@ -240,7 +251,7 @@ public:
         // ordered episode -- registration, optimisation, exchange, one auction (meeting_coordinator.hpp);
         // ~meet_mate_register_timeout_s (SKID_MEET_MATE_REGISTER_TIMEOUT_S): the auction waits at most this long
         coordinator_.setMateRegister(pn_.param("meet_mate_register", false), pn_.param("meet_mate_register_timeout_s", 60.0));
-        // SKID_MEET_MATE_REGISTER_AT (default closest = as before): when the meeting's one request is made
+        // SKID_MEET_MATE_REGISTER_AT (default closest): when the meeting's one request is made
         // (meeting_coordinator.hpp); the three values beside it are read only by distance / rssi
         coordinator_.setMateRegisterAt(pn_.param<std::string>("meet_mate_register_at", "closest"),
                                        pn_.param("meet_mate_register_m", 5.0), pn_.param("meet_mate_register_dbm", -40.0),
@@ -514,10 +525,9 @@ private:
               << ",\"pending\":true}";
             event("fusion_team_known", z.str(), false);
         }
-        // A fusion event and the teammate's first map message are separate ROS
-        // callbacks.  If fusion_complete wins the race, its round can see the
-        // old map and produce zero regions (the Run44 ANYmal failure).  Re-run
-        // one round as soon as the post-fusion teammate cells arrive.
+        // A fusion event and the teammate's first map message are separate ROS callbacks. If
+        // fusion_complete comes first, its round can see the old map and produce no regions, so one more
+        // round is run as soon as the post-fusion teammate cells arrive.
         fusion_gate_.teamMap(team_known_serial_);
         if (!P_.release_on_arrival && fusion_round_pending_ && team_known_serial_ > fusion_wait_serial_ && agent_ &&
             firstAuctionAllowed()) {

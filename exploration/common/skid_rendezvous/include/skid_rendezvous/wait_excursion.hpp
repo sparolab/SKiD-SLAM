@@ -1,7 +1,7 @@
 #pragma once
 
-// Waiting at the anchor by nearby exploration (whole-team rendezvous, SKID_WHOLE_TEAM_WAIT=explore; hold = the
-// standing hold before). ROS-free; rssi_planner_inlet_node runs it, test/test_wait_excursion.cpp tests it.
+// Waiting at the anchor by nearby exploration (whole-team rendezvous, SKID_WHOLE_TEAM_WAIT=explore; hold = stand
+// still instead). ROS-free; rssi_planner_inlet_node runs it, test/test_wait_excursion.cpp tests it.
 //
 // The caller starts it when the robot is held at the hold level (before its join: the arrival judge; after: the
 // whole-team hold) and ends it with Release() when the whole-team hold releases. Every tick Step() says whether the
@@ -268,8 +268,8 @@ class WaitExcursion {
     (void)z;
     if (phase_ == Phase::kBack || phase_ == Phase::kRevisit) {
       // The way back may cut a corner of the track (a drone flies straight to the goal): the track is cut after its
-      // point nearest the robot first, else an end left behind kept the goal where the robot already is
-      // (anchor_run_qe2h41, drone: 120 s until the back timeout).
+      // point nearest the robot first. Otherwise an end left behind keeps the goal where the robot already is, and
+      // it stands there until the back timeout (120 s).
       std::size_t nearest = track_.size();
       double best = 1e18;
       for (std::size_t i = 0; i < track_.size(); ++i) {

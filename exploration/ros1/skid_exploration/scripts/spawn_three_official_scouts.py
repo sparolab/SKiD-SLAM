@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Spawn three Scout URDFs serially and wait for their controllers.
+"""Spawn the robots of a run one after the other and wait for their controllers.
 
 Gazebo can acknowledge a large-world spawn request late (or even return a
 failure response while model insertion is still completing).  Treat Gazebo's
-observable state as authoritative: a Scout is ready only after its model is in
-``/gazebo/model_states`` and all five upstream Scout controllers are running.
+observable state as authoritative: a robot is ready only after its model is in
+``/gazebo/model_states`` and all controllers of its platform are running.
 """
 
 import math
@@ -154,8 +154,8 @@ class SequentialScoutSpawner:
         # ~more_robots: the fourth robot of a team of four (campus_three.launch), listed after the three of ~robots
         listed = rospy.get_param("~robots") + rospy.get_param("~more_robots", [])
         self._robots = listed
-        # The explicit launch roster remains authoritative. Never wait for or
-        # insert Robot3 in the opt-in two-robot experiment.
+        # The launch file's roster decides: in a run with two robots, robot3 is
+        # neither inserted nor waited for.
         enabled_count = int(rospy.get_param(
             "~enabled_robot_count", len(self._robots)))
         if not 1 <= enabled_count <= len(self._robots):

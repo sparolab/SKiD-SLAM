@@ -152,7 +152,7 @@ def test_episode_registers_anchors_and_hands_candidates_to_the_dense_check():
 
 
 def test_fires_only_with_exactly_one_robot_joined():
-    """A pair with neither robot in this worker's map (robot1-robot2 seen by robot3 before it joined, 2FQ3AA) or with
+    """A pair with neither robot in this worker's map (robot1-robot2 seen by robot3 before it joined) or with
     both in gets no episode; one in, one out does."""
     from types import SimpleNamespace as NS
     ka, PA = track()
@@ -236,8 +236,8 @@ def test_real_worker_starts_with_its_own_robot_joined():
 
 def test_trigger_reads_the_arrival_level_not_the_measured_one():
     """The meeting trigger's level is record A (the level each robot's own arrival rule reads, a drone's at the
-    reference antenna height), never record R (the measured level, which the RSSI gate keeps using). 2FQ3AA: the
-    drone measured -41.4 dBm at P, its arrival rule read it above -40."""
+    reference antenna height), never record R (the measured level, which the RSSI gate keeps using). The two differ:
+    a drone at P measured -41.4 dBm while its arrival rule read more than -40."""
     import struct
     from types import SimpleNamespace as NS
     import commergepp_worker as W
@@ -353,7 +353,7 @@ def test_proximity_not_attempted_cases():
 
 
 def test_the_meetings_own_trigger_is_unchanged_by_the_new_argument():
-    """Meet(...) as before (direct=True): both robots in the map still gets no episode from step()."""
+    """Meet(...) with its default direct=True: with both robots in the map step() starts no episode."""
     w, calls, asked, said = _proximity_world({"a", "b"})
     w.standing_any = lambda side_: True
     m = M.Meet(w, M.Params())

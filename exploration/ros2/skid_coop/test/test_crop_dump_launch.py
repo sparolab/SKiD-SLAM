@@ -126,7 +126,7 @@ class CropDumpTest(unittest.TestCase):
         self.assertEqual(out[1].header.frame_id, 'robot1/os_sensor')
 
     def test_teammate_crop_whole_body(self):  # after test_teammate_crop (by name)
-        from skid_coop import teammate_crop as T  # the ROS 1 package's module, installed with this package
+        from skid_coop import teammate_crop as T  # the common module, installed with this package
         n = self.node
         out = {'teammate_crop': [], 'teammate_crop_height': []}
         pubs = {}

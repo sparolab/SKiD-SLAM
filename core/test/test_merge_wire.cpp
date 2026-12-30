@@ -77,7 +77,7 @@ TEST(MergeWire, RoundTrips)
     EXPECT_EQ(t2->child, "r0");
     EXPECT_FLOAT_EQ(t2->T_child_publisher.x, 3);
     EXPECT_FLOAT_EQ(t2->T_child_publisher.yaw, 0.5f);
-    EXPECT_FALSE(t2->covariance);  // none sent: the bytes as before
+    EXPECT_FALSE(t2->covariance);  // none sent: no bytes for it
     EXPECT_EQ(w::encode(t).size(), 2 + 4 + 4 + 6 * 8u);
 
     Eigen::Matrix<double, 6, 6> c = Eigen::Matrix<double, 6, 6>::Identity() * 0.01;
@@ -100,10 +100,10 @@ TEST(MergeWire, RejectsCutAndWrongKind)
 }
 
 // SKID_SCAN_TIMEOUT_FIX: the owner answers "unavailable" for its own scan only after scan_timeout_s (its 1 s tick,
-// skidMergeNode.cpp tick()); the requester counted the scan missing at its own scan_timeout_s (robot_merge.cpp
-// timeouts()) and dropped the late answer (receive(): "already answered as missing"). Both loops are simulated with
-// every phase of the two 1 s ticks and every link delay up to the relay's hold: with the margin the answer always
-// arrives first; without it, most answers come too late.
+// skidMergeNode.cpp tick()), so a requester that counts the scan missing at its own scan_timeout_s (robot_merge.cpp
+// timeouts()) drops the late answer (receive(): "already answered as missing"). Both loops are simulated with every
+// phase of the two 1 s ticks and every link delay up to the relay's hold: with the margin the answer always arrives
+// first; without it, most answers come too late.
 #include <cmath>
 #include "skid_slam/merge/robot_merge.hpp"
 
@@ -146,11 +146,11 @@ TEST(ScanTimeout, OwnersUnavailableArrivesBeforeTheRequesterGivesUp)
 }
 
 // SKID_MATE_ARRIVAL_LEVEL: the teammates' arrival message carries the sender's arrival-rule level when the keyframe
-// has one, else the measured level (off: as before)
+// has one, else the measured level
 TEST(MergeWire, MateArrivalLevel)
 {
     KeyframeMsg k;
-    k.level_dbm = -41.4;  // 2FQ3AA: the drone's measured level at P
+    k.level_dbm = -41.4;  // a drone's measured level at P
     EXPECT_EQ(skid_slam::merge::mateArrivalLevel(k), -41.4);
     k.arrival_dbm = -38.6;  // its arrival rule's level (reference antenna height)
     EXPECT_EQ(skid_slam::merge::mateArrivalLevel(k), -38.6);
@@ -185,7 +185,7 @@ TEST(MergeWire, KfPoseBatchRoundTrip)
     auto cut = bytes;
     cut.pop_back();
     EXPECT_THROW(wire::decodeKfPoseBatch(cut), std::runtime_error);
-    EXPECT_FALSE(d->meeting);  // legacy/continuous mode still decodes
+    EXPECT_FALSE(d->meeting);  // a batch sent outside a meeting decodes too
     b.meeting = MeetStateMsg{3, 12, 42.5, true};
     const auto with_meeting = wire::encode(b);
     EXPECT_EQ(with_meeting.size(), kfPoseBatchBytes(b));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish Gazebo-GT-derived LiDAR odometry in the legacy camera_init interface.
+"""Publish Gazebo-GT-derived LiDAR odometry in the camera_init interface of the LIO backends.
 
 For each scan the latest Gazebo ModelStates pose and twist are expressed at
 the sensor and relative to the first LiDAR pose. ModelStates has no source

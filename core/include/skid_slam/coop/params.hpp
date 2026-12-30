@@ -1,9 +1,8 @@
 // Cooperative exploration after the merge (ROS-free): fixed numbers, the robot's own abilities, config readers.
 //
-// Design: etc_ws/coauthor_manager/coop_feasibility_20261217/DESIGN.md (approved 2026-12-17). Every robot runs the
-// same code on its own merged map: regions with the count-once rule (regions.hpp), bids from the robot's own LiDAR,
-// terrain limits and achieved speed (bid.hpp), CBBA agreement over the link (cbba.hpp). Off by default; rule 2 is
-// unchanged when it is off.
+// Every robot runs the same code on its own merged map: regions in which each unknown cell counts once (regions.hpp),
+// bids from the robot's own LiDAR, terrain limits and achieved speed, CBBA agreement over the link (cbba.hpp). Off by
+// default: then each robot takes the newly opened space that it reaches sooner than its teammates.
 #pragma once
 
 #include <Eigen/Core>
@@ -15,8 +14,6 @@
 namespace skid_slam {
 namespace coop {
 
-// The design's fixed numbers (first guesses: keep them fixed, do not tune per scene; ask before changing) and the
-// grid sizes of the offline feasibility test they were checked with.
 // ART's terrain plane (exploration/patches/art_planner.patch, estimateSlope), the measure behind the ANYmal's slope
 // limits: fitted by each robot on its own 0.2 m ground cells, sent per 0.4 m cell. radius_m 0: no gradient is fitted.
 struct SlopeFit
@@ -26,45 +23,44 @@ struct SlopeFit
     double min_radius_m = 0.0;    // footprint radius (torso length + width) / 4 (art_planner.yaml): min-cell rule
 };
 
+// Fixed numbers, the same for every scene, the options (off by default unless noted) and the grid sizes.
 struct Params
 {
-    // fixed by the design
     double match_radius_m = 15.0;      // regions matched between robots by position; also the split length
     double split_length_m = 15.0;      // a region longer than this along its main axis is split in two, repeatedly
-    double near_region_m = 10.0;       // within this of the region: normal local planning (part C)
+    double near_region_m = 10.0;       // within this of the region: normal local planning
     double tau_s = 120.0;              // value = gain * exp(-arrival / tau)
     double first_limit_s = 120.0;      // a robot with limit_first_region: its first region within this
-    double no_progress_s = 60.0;       // new round when the robot's region shows no progress this long (part C)
-    double target_ahead_m = 15.0;      // part C: the planner's target, this far along the planned way to the region
-    // part C option (a), default off: a new round's key for the same region (centre within match_radius_m of the
-    // held one) continues the assignment; the no-progress timer keeps running across rounds, so a stuck robot still
-    // loses it after no_progress_s. Off: every new key is a new assignment (its timer starts again).
+    double no_progress_s = 60.0;       // new round when the robot's region shows no progress this long
+    double target_ahead_m = 15.0;      // the planner's target, this far along the planned way to the region
+    // SKID_COOP_KEEP, default off: a new round's key for the same region (centre within match_radius_m of the held one)
+    // continues the assignment; the no-progress timer keeps running across rounds, so a stuck robot still loses it
+    // after no_progress_s. Off: every new key is a new assignment (its timer starts again).
     bool keep_while_progressing = false;
-    // pin fix, default off (SKID_COOP_NO_EXHAUSTED_PIN): a busy robot is not pinned to an own region nearer a centre
-    // it gave back as exhausted than its old target (2FQ3AA drone, 558.4 s). Only the pin skips it; bids are unchanged.
+    // SKID_COOP_NO_EXHAUSTED_PIN, default off: a busy robot is not pinned to an own region nearer a centre it gave back
+    // as exhausted than its old target. Only the pin skips it; bids are not affected.
     bool no_exhausted_pin = false;
-    // keep the target, default off (SKID_COOP_KEEP_TARGET; with release_on_arrival): a robot on its way to its region
-    // (assigned_travel; the node reports the region with Agent::hold) keeps it through a round it did not start: it is
-    // pinned to its own region nearest the held centre (within match_radius_m: keys change every round), and the pin
-    // holds even when the first-region limit no longer admits that region (p3WO9U ANYmal, 342 s: its region moved from
-    // 21 m to 24 m away, the pin was dropped and the target flipped twice). The pin's bid (kPin) beats any teammate's
-    // bid on that region. Its own triggers (give-back, its own natural meeting) start a round in which it is not busy.
+    // SKID_COOP_KEEP_TARGET, default off (with release_on_arrival): a robot on its way to its region (assigned_travel;
+    // the node reports the region with Agent::hold) keeps it through a round it did not start: it is pinned to its own
+    // region nearest the held centre (within match_radius_m: keys change every round), and the pin holds even when the
+    // first-region limit no longer admits that region (a region that moves from 21 m to 24 m away would else drop the
+    // pin and flip the target). The pin's bid (kPin) beats any teammate's bid on that region. Its own triggers
+    // (give-back, its own natural meeting) start a round in which it is not busy.
     bool keep_target = false;
     // SKID_COOP_FREE_LOCAL (with release_on_arrival, default off): a robot in free exploration that follows a round
     // it did not start bids only on regions within near_region_m of where it is, with a pinned bid (no teammate
     // wins inside that radius), and does not travel; everything farther is left to robots that will travel. The
-    // claim ends with the round. A round it starts itself (its own meeting, stall, ...) is bid on as before.
+    // claim ends with the round. A round it starts itself (its own meeting, stall, ...) is bid on in full.
     bool free_local = false;
-    // fewer auctions, default 0 = off (SKID_COOP_AUCTION_MIN_GAP_S; with release_on_arrival): this robot starts no
+    // SKID_COOP_AUCTION_MIN_GAP_S, default 0 = off (with release_on_arrival): this robot starts no
     // auction within this time of the team's last round. A natural meeting's auction is held until then (not lost);
     // stall and frontier exhaustion fire once it has passed. Give-backs of a region are not delayed.
     double auction_min_gap_s = 0.0;
-    // Five corrections found in recorded runs, each default off = the behaviour before:
     // SKID_COOP_GIVEBACK_ZONE: a region given back because the robot did not get there (past_predicted_arrival,
-    // no_progress) is avoided by this robot like the other give-backs with a zone (max(unreachableRadius, match_radius_m)
-    // for unreachable_block_s); without it 27 of 32 such give-backs were followed by the same place. With
-    // release_on_arrival a robot that then gets no region for 2 x start_after_s explores freely (phase free_explore,
-    // "no_region") instead of waiting for an assignment.
+    // no_progress) is avoided by this robot like the other give-backs with a zone (max(unreachableRadius,
+    // match_radius_m) for unreachable_block_s); without it 27 of 32 such give-backs were followed by the same place.
+    // With release_on_arrival a robot that then gets no region for 2 x start_after_s explores freely (phase
+    // free_explore, "no_region") instead of waiting for an assignment.
     bool giveback_zone = false;
     // SKID_COOP_MEETING_JOIN: a teammate's round that arrives while this robot's own meeting with that teammate is still
     // open is the meeting's one auction: this robot takes part fully and starts none of its own for it (coop_node).
@@ -81,32 +77,31 @@ struct Params
     // SKID_COOP_CONSUMED_SEEN: a region is not given back as "consumed" while none of its cells has been seen
     // (its centre moved in the new plan); the arrival deadline and no_progress still end it.
     bool consumed_seen = false;
-    // SKID_COOP_REGION_FENCE: the test area as a simple polygon (dents allowed) in this robot's frame (simulator knowledge,
+    // SKID_COOP_REGION_FENCE: the test area as a simple polygon (dents allowed) in this robot's frame (known in simulation,
     // as the planners' SKID_SCENE_FENCE). Frontier outside it makes no region and unknown volume outside it is no gain, so
-    // no robot is given a target it may not go to. Empty (default): the plan is unchanged.
+    // no robot is given a target it may not go to. Empty (default): no limit.
     std::vector<Eigen::Vector2d> keep_in;
-    // way-progress fix, default off (SKID_COOP_WAY_PROGRESS): before arrival (way > near_region_m) progress is the way
-    // falling by a path cell below its last value; a longer replanned way becomes the new reference (timer not reset),
-    // where off counts only a way below the best ever, so a replan that lengthens the way looks like no progress
-    // (0V4GS3 robot2, robot3:2:6: way 15.3 -> 21.4 by replanning, then falling 21.4 -> 16.3 while driving; given back
-    // at 60.2 s held, predicted arrival 81.2 s). Give back before arrival: no fall for no_progress_s, or not arrived
-    // by the predicted arrival (way / speed at assignment) + no_progress_s. After arrival: the region's gain, unchanged.
+    // SKID_COOP_WAY_PROGRESS, default off: before arrival (way > near_region_m) progress is the way falling by a path
+    // cell below its last value; a longer replanned way becomes the new reference (timer not reset). Off: only a way
+    // below the best ever counts, so a replan that lengthens the way looks like no progress (seen: way 15.3 -> 21.4 m
+    // by replanning, then falling to 16.3 m while driving; given back after 60.2 s, predicted arrival 81.2 s). With it
+    // a region is given back before arrival on no fall for no_progress_s, or when not reached by the predicted arrival
+    // (way / speed at assignment) + no_progress_s. After arrival the region's gain decides, on or off.
     bool way_progress = false;
-    // continue-deadline fix, default off (SKID_STEER_CONTINUE_DEADLINE): with way_progress, a "continued" region (same
-    // region under a new round's key, keep_while_progressing) gets a new arrival deadline, now + way / speed +
-    // no_progress_s with the way from where the robot is to the moved centre, as at assignment. Off: the deadline of
-    // the first assignment is kept while "near" is cleared, so a robot that has arrived and is still harvesting gives
-    // the region back as past_predicted_arrival (GY0ilI drone: 503.0, 663.6, 746.8 s; run 9 the same).
+    // SKID_STEER_CONTINUE_DEADLINE, default off: with way_progress, a "continued" region (same region under a new
+    // round's key, keep_while_progressing) gets a new arrival deadline, now + way / speed + no_progress_s with the way
+    // from where the robot is to the moved centre, as at assignment. Off: the deadline of the first assignment is kept
+    // while "near" is cleared, so a robot that has arrived and is still harvesting gives the region back as
+    // past_predicted_arrival.
     bool continue_deadline = false;
-    // continue-rekey fix, default off (SKID_COOP_CONTINUE_REKEY): a "continued" region (keep_while_progressing) keeps
-    // the gain cells of its assignment under the new round's key (the node re-keys its held region; the new round's
-    // cells are NOT added: a moving frontier would add cells every round and the region would never end), so the
-    // seen part (seen_m3, kept >= 0) and the predicted gain it is measured against stay those of the assignment
-    // (held gain = the assignment's agreed gain). Off: the node tracks the cells under the first key only, so after a
-    // "continued" seen_m3 is -1, "done" is dead and only the planner's re-planned gain numbers feed the no-progress
-    // timer (run 13 Cpx2cg drone: robot3:4:10 held 360-798 s across rounds 5-7, seen 449 of 5216 m3 at 543 s, -1
-    // after; only go_to_P:deadline ended it). With the fix, once the robot has been near the region (since the
-    // assignment, across "continued"), it is given back
+    // SKID_COOP_CONTINUE_REKEY, default off: a "continued" region (keep_while_progressing) keeps the gain cells of its
+    // assignment under the new round's key (the node re-keys its held region; the new round's cells are NOT added: a
+    // moving frontier would add cells every round and the region would never end), so the seen part (seen_m3, kept >=
+    // 0) and the predicted gain it is measured against stay those of the assignment (held gain = the assignment's
+    // agreed gain). Off: the node tracks the cells under the first key only, so after a "continued" seen_m3 is -1,
+    // "done" cannot fire and only the planner's re-planned gain numbers feed the no-progress timer (seen: a drone held
+    // one region for 438 s, until the meeting's deadline). With the option, once the robot has been near the region
+    // (since the assignment, across "continued"), it is given back
     //   "low_remaining": held gain - seen < min_gain_m3;
     //   "stalled_near":  the seen part has not grown by a coop cell (cell_m^3) for no_progress_s (the planner's gain
     //                    number does not count);
@@ -117,26 +112,25 @@ struct Params
     // (Agent::avoid, as "unreachable"), and the node starts a new round at once (reason = the give-back's).
     // Before the robot was near, "done" (agreed_region) is measured against the held gain too.
     bool continue_rekey = false;
-    // unreachable give-back, default off (SKID_COOP_UNREACHABLE_GIVEBACK): the steer gives the held region back as
+    // SKID_COOP_UNREACHABLE_GIVEBACK, default off: the steer gives the held region back as
     // "unreachable" when, with the robot within R of the region's centre, unreachable_k ART goals became UNREACHABLE
     // (the adapter's planner_adapter/status; reasons of the planner itself not counted) or the exploration planner has
     // had no path for more than unreachable_no_path_s (gbplanner_status false); the robot then bids on no own region
     // whose centre lies within R of that centre for unreachable_block_s (Agent::avoid).
     // R is the region's own: unreachableRadius() = its extent (regionExtent: the largest distance of its frontier
     // cells' centres from its centre) + unreachable_margin_m (SKID_COOP_UNREACHABLE_MARGIN_M, default 0.45 m: half
-    // the ANYmal C's foot spacing, 0.9 m, config/art/anymal_c/adapter.yaml footprint_half_length_m; a robot whose body
+    // the ANYmal C's foot spacing, 0.9 m, skid_hardware config/art/anymal_c/adapter.yaml footprint_half_length_m; a robot whose body
     // centre is that far beyond the outermost frontier cell still has its feet on the region's edge).
-    // GY0ilI robot2: after its fall ART refused goals 34-39 (no_known_ground, 698-727 s) next to robot3:9:20, given
-    // back only at 727.9 s as no_progress, and the next rounds kept it within 5 m of the fall slope (to 900 s).
-    // Off: the steer does not read these inputs and the agent has no such zone.
+    // Off: the steer does not read these inputs and the agent has no such zone; a robot whose ART refuses every goal
+    // beside the region then gives it back only as no_progress, and the next rounds can assign the same place again.
     bool unreachable_giveback = false;
-    // no_motion give-back, default off (SKID_COOP_NO_MOTION_GIVEBACK): on the way to its region, a robot that has not
-    // got 1 m away from one place for no_progress_s gives the region back ("no_motion", with its zone). no_progress measures
-    // the PLANNED way, which a new plan can shorten while the robot stands still (mine: 23.3 -> 20.7 m and
-    // 25.1 -> 23.9 m during 138 s without a move; every fall started the 60 s again).
+    // SKID_COOP_NO_MOTION_GIVEBACK, default off: on the way to its region, a robot that has not got 1 m away from one
+    // place for no_progress_s gives the region back ("no_motion", with its zone). no_progress measures the PLANNED way,
+    // which a new plan can shorten while the robot stands still (seen: 23.3 -> 20.7 m and 25.1 -> 23.9 m during 138 s
+    // without a move; every fall started the 60 s again).
     bool no_motion_giveback = false;
     double no_motion_m = 1.0;
-    // no_route give-back, default off (SKID_ROUTE_RECHECK): the planner says that no way to the region is left (its
+    // SKID_ROUTE_RECHECK, default off: the planner says that no way to the region is left (its
     // route's edges are blocked on the map of now and there is no other route, or its goal ended twice in one place), or
     // it has had no path at all for no_route_no_path_s while the robot stood: the region goes back at once, and no
     // region in its zone is bid on until the planner takes the word back (Agent::avoid without an end, endAvoids).
@@ -147,10 +141,10 @@ struct Params
     double unreachable_margin_m = 0.45;
     double unreachable_block_s = 300.0;
     double unreachableRadius(double extent_m) const { return std::max(0.0, extent_m) + unreachable_margin_m; }
-    // agreed-region fix, default off (SKID_COOP_AGREED_REGION): the robot holds the region the agreement gave it, not
-    // whichever region of its latest 5 s plan lies within match_radius_m of it (4eTueu: the drone flew over the agreed
-    // centre while the re-matched region's frontier stayed 12 m ahead, so it never "arrived"; robot1 gave back two agreed
-    // regions after 0.0 s because the plan made before the assignment had no region there). With the fix:
+    // SKID_COOP_AGREED_REGION, default off: the robot holds the region the agreement gave it, not whichever region of
+    // its latest 5 s plan lies within match_radius_m of it. Off, a robot can cross the agreed centre while the
+    // re-matched region's frontier stays 12 m ahead, so it never "arrives", and it gives back a region at once when the
+    // plan made before the assignment had no region there. With the option:
     //   arrival = straight distance to the agreed centre <= near_region_m;
     //   done ("done") when the unseen rest of the agreed region's predicted gain is below min_gain_m3, the size below
     //     which the planner drops a region (regions.cpp, the region filter), so it would no longer be a region;
@@ -158,24 +152,23 @@ struct Params
     //     a plan made before it does not decide (logged "unmatched", checked again at the next plan);
     //   while unmatched the target is the agreed centre itself.
     bool agreed_region = false;
-    // consumed-confirm fix, default 1 = off (SKID_COOP_CONSUMED_CONFIRM=on sets 3): with agreed_region, "consumed"
-    // needs this many plans in a row, all made after the assignment, without a region within match_radius_m of the agreed
-    // centre; a plan that has one starts the count again. A region drops out of a plan when its way is infinite, not
-    // only when it is mapped, and the ways flicker between 5 s plans (run 11: robot1's way to P planned / none
-    // at 311.6 / 316.6 / 326.6 / 331.6 / 336.6 s; robot1 gave back robot2:2:4 as consumed after 4.0 s, one plan, with
-    // 74.75 of 5181.95 m3 seen). 1: one such plan decides (the behaviour before).
+    // SKID_COOP_CONSUMED_CONFIRM=on sets 3, default 1 = off: with agreed_region, "consumed" needs this many plans in a
+    // row, all made after the assignment, without a region within match_radius_m of the agreed centre; a plan that has
+    // one starts the count again. A region drops out of a plan when its way is infinite, not only when it is mapped,
+    // and the ways can flicker between 5 s plans, so with 1 a single such plan can give back a region that is hardly
+    // seen (74.75 of 5181.95 m3 after 4.0 s).
     int consumed_confirm_plans = 1;
-    // idle round, default off (SKID_COOP_IDLE_ROUND): rounds start only on join, give-back, a teammate's newer round
+    // SKID_COOP_IDLE_ROUND, default off: rounds start only on join, give-back, a teammate's newer round
     // or parting from a meeting, so a robot that came out of a round with an empty bundle waits for a teammate's
     // event while its map grows. With the option it starts a round itself: no assignment for 2 x start_after_s (the
     // steer's no_region time), its map has grown since the last round, at most one per start_after_s (IdleRound).
     bool idle_round = false;
     // SKID_COOP_IDLE_GAP: idle rounds also keep auction_min_gap_s from the last round of any cause and from the last
-    // idle round (off: start_after_s only; a recorded run: 10 idle rounds 5.2 s apart while the team waited for a fusion).
+    // idle round (off: start_after_s only, which can give an idle round every 5 s).
     bool idle_gap = false;
     // Planned meetings (SKID_MEET, default off; meet.hpp). At every whole-team meeting the team agrees the next one,
     // place P and time t_meet, and each robot's bundle holds only regions it can cover and still reach P by t_meet.
-    //   off       no meetings (today's behaviour; nothing below is used)
+    //   off       no meetings (nothing below is used)
     //   periodic  t_meet = the time of agreement + max_gap_s; P by the P rule (meet.hpp)
     //   opportunistic  no planned P/t_meet; an accepted registration while RSSI arrival hold is active
     //                  triggers a fresh CBBA round.
@@ -187,12 +180,12 @@ struct Params
                                        // guided check 15 s: the registration's time at a meeting)
     double heard_s = 3.0;              // a teammate is in range while one of its messages is at most this old (three
                                        // coop_auction heartbeats)
-    // Meeting rules R1-R4 (run 12 plan item 9; each its own switch, default off = the behaviour before):
+    // Meeting rules R1-R4, each with its own switch, default off:
     // R1 meet_ways_only (SKID_MEET_WAYS_ONLY): a bundle is possible when its ways (to and between its regions) + the
     //    way back to P + meet_margin_s fit in the time left; the predicted mapping time (gain / rate, over-predicted)
-    //    no longer counts there. The value still discounts by it, so big regions still rank first.
+    //    does not count there. The value still discounts by it, so big regions still rank first.
     // R2 meet_timebox (SKID_MEET_TIMEBOX): the robot goes to P only at its latest departure (t_meet - way to P / speed
-    //    - meet_margin_s), leaving an unfinished region then; an empty bundle no longer sends it to P ("no_region").
+    //    - meet_margin_s), leaving an unfinished region then; an empty bundle does not send it to P ("no_region").
     // R3 meet_refill (SKID_MEET_REFILL): apart and not yet going to P, a robot with no assignment for 2 x
     //    start_after_s starts a round itself (an idle round under the meeting: the round's deadline keeps only
     //    regions it can still do); its map need not have grown, at most one per meet_refill_period_s then.
@@ -205,12 +198,12 @@ struct Params
     bool meet_refill = false;
     double meet_refill_period_s = 30.0;
     bool meet_window = false;
-    // meeting co-presence (SKID_MEET_COPRESENCE, run12_plan row 20; default off): a gathered robot acknowledges the
+    // SKID_MEET_COPRESENCE, default off: a gathered robot acknowledges the
     // next meeting (the proposer too) only while within near_region_m of P, and the team parts only when every robot's
     // acknowledgement is at most meet_copresence_s old (3 ACK periods), i.e. all are at P at the same time; while
     // gathering there are no wait excursions and a robot beyond near_region_m (not match_radius_m) is pulled back to P.
     bool meet_copresence = false;
-    // release on arrival (SKID_COOP_RELEASE_ON_ARRIVAL, default off = the region stays held as before).
+    // SKID_COOP_RELEASE_ON_ARRIVAL, default off (the region stays held after arrival).
     // Phases assigned_travel -> free_explore -> auction_pending, each change logged with
     // its reason ("phase:<name>:<reason>"). On arrival (near_region_m, as "near") the steering target and the held
     // region are dropped without a new round and the local planner explores freely. One auction is asked for on:
@@ -219,7 +212,7 @@ struct Params
     //   timer              free_explore_s in free_explore (0 = off, the default: no fixed clock)
     //   stall              the robot's own map has not grown for no_progress_s in free_explore
     //   frontier_exhausted the exploration planner has had no path for free_exhausted_s, counted from the arrival
-    // Before arrival the give-backs of assigned_travel are unchanged (no_progress, past_predicted_arrival, ...).
+    // Before arrival the give-backs of assigned_travel apply (no_progress, past_predicted_arrival, ...).
     // A round a teammate starts while this robot explores freely does not steer it (taken at its own next auction).
     bool release_on_arrival = false;
     double free_explore_s = 0.0;
@@ -230,8 +223,8 @@ struct Params
     // R5 meet_near (SKID_MEET_NEAR): the candidates for the next meeting always include the meet_near_n region centres
     //    nearest to the current P (at least match_radius_m from it), past the surface-median filter and the 8-nearest
     //    cut. The team stands at P when the proposer proposes, so these are the places the slowest robot can still
-    //    reach in time; without them every kept candidate can be too far and the meeting stays at P (ZyEzh4 189 s:
-    //    3 kept, 62-80 m, ANYmal 0.19 m/s -> "stay").
+    //    reach in time; without them every kept candidate can be too far (62-80 m for a robot of 0.19 m/s) and the
+    //    meeting stays at P.
     bool meet_near = false;
     int meet_near_n = 2;
     bool meetOn() const { return meet_mode == "periodic"; }
@@ -239,13 +232,12 @@ struct Params
     double min_gain_m3 = 300.0;        // regions with less gain (for this robot) are dropped
     double start_after_s = 5.0;        // drive after this long even without an answer
     int bundle_max = 3;                // ordered list of at most this many regions
-    // region matching between robots (cbba.hpp). true (default since 2026-12-18): one to one, closest pairs within
-    // match_radius_m first, a key never holds two regions of the same robot. false: the first rule (keys by gain
-    // within match_radius_m, every own region to the nearest key): in the replay 46-74 % of a robot's regions shared
-    // a key with another of its own and were never bid on
+    // region matching between robots (cbba.hpp). true (default): one to one, closest pairs within match_radius_m first,
+    // a key never holds two regions of the same robot. false: keys by gain within match_radius_m, every own region to
+    // the nearest key; 46-74 % of a robot's regions then share a key with another of its own and are never bid on
     bool match_one_to_one = true;
 
-    // grids of the offline test (feas2x.py / feas3x.py / ter.py)
+    // grids
     double cell_m = 0.8;               // coop_known cell (the planners' announced cells)
     double path_cell_m = 0.4;          // shortest-path grid
     double terrain_cell_m = 0.2;       // height grid of the robot's own clouds
@@ -255,25 +247,23 @@ struct Params
     SlopeFit terrain_fit;              // set from the ANYmal's config (readRobotConfig: fit); default none
     double pad_m = 24.0;               // the map grid reaches this far beyond the known cells
     double band_cells = 3;             // columns are judged on this many cells above the ground cell
-    // air band fix, default 0 = off (SKID_COOP_AIR_BAND=on sets 5.0, the aerial bridge's max_agl): a drone's column
-    // is passable when any cell from the band's second cell up to this height above the column's ground is known free
-    // (not a surface); off: the band's 2nd-3rd cells (about 1.6-3.2 m above the ground) must be known and hold no
-    // surface. With the band alone, walls, hedges and slopes the drone flies over close it in: run 11 robot3,
-    // rounds 5 and 6 (627.61, 677.40 s) planned 0 regions and no way to P (replay at 627.6 s: 1,995 of 21,909
-    // passable path nodes within 60 m reached, 18,116 at 620 s).
+    // SKID_COOP_AIR_BAND=on sets 5.0 (the aerial bridge's max_agl), default 0 = off: a drone's column is passable when
+    // any cell from the band's second cell up to this height above the column's ground is known free (not a surface).
+    // Off: the band's 2nd-3rd cells (about 1.6-3.2 m above the ground) must be known and hold no surface; then walls,
+    // hedges and slopes that the drone flies over close it in, and a plan can have 0 regions and no way to P (seen:
+    // 1,995 of 21,909 passable path nodes within 60 m reached).
     double air_band_top_m = 0.0;
-    // gain envelope fix, default off (SKID_COOP_GAIN_ENVELOPE): a region's gain is the unknown voxels the rays from
-    // its viewpoints reach (regions.cpp, gain); unknown voxels let the rays through and nothing capped their height,
-    // so a viewpoint on a roof or canopy (a column's "ground" where no terrain cell is known) counted the air above it.
-    // With the fix a voxel counts only up to its column's ground + the highest sensor height the robot takes (air:
-    // air_band_top_m when set (SKID_DRONE_MAX_AGL), else the 4 m sensor-height clamp; ground: its sensor height) +
-    // range x sin(v_fov / 2): above that the robot cannot see it from anywhere it can be. No new constant.
-    // Run 13 Cpx2cg drone, robot3:4:10 replayed (rekey_replay / gain_replay): 5809 -> 3741 m3 predicted, the 573 m3
-    // seen unchanged (every removed voxel stayed unseen to 798 s).
+    // SKID_COOP_GAIN_ENVELOPE, default off: a region's gain is the unknown voxels the rays from its viewpoints reach
+    // (regions.cpp, gain). Unknown voxels let the rays through, so without a cap a viewpoint on a roof or canopy (a
+    // column's "ground" where no terrain cell is known) counts the air above it. With the option a voxel counts only up
+    // to its column's ground + the highest sensor height the robot takes (air: air_band_top_m when set
+    // (SKID_DRONE_MAX_AGL), else the 4 m sensor-height clamp; ground: its sensor height) + range x sin(v_fov / 2):
+    // above that the robot cannot see it from anywhere it can be. On a recorded drone region this cut the predicted
+    // gain from 5809 to 3741 m3, and none of the removed voxels was ever seen.
     bool gain_envelope = false;
     double terrain_radius_m = 12.0;    // own scan points used for terrain up to this range
     double body_clear_m = 1.1;         // scan points this close (xy) to a robot are the robot itself
-    double ray_step_deg = 2.5;         // angular spacing of the gain rays (offline); the planners' 5 deg undercounts
+    double ray_step_deg = 2.5;         // angular spacing of the gain rays; the planners' 5 deg undercounts
     double ray_step_m = 0.4;           // sample spacing along a ray
     int viewpoints_max = 3;            // gain from up to this many viewpoints on the region
     int viewpoint_candidates = 6;      // candidate viewpoints tried per region

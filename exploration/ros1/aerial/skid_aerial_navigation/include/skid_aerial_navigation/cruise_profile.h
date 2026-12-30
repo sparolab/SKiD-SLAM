@@ -299,10 +299,10 @@ inline std::vector<Timed> MakeTrajectories(const std::vector<V3>& route, const V
   return out;
 }
 
-// The flight to a goal taken in flight: `make(minimum)` gives the polynomials to try, `heading(duration)` says whether the
-// heading keeps its limits over that time, `check(traj, duration)` whether the flight is allowed (it sets `reason`). When the
-// heading needs more time and nothing else is allowed, all is made again for 1.3 times the first such duration, at most three
-// times. With one polynomial per call this is the loop as it was before SKID_DRONE_LOCAL_TIMING.
+// The flight to a goal taken in flight. `make(minimum)` gives the polynomials to try, `heading(duration)` says
+// whether the heading keeps its limits over that time, `check(traj, duration)` whether the flight is allowed (it
+// sets `reason`). When the heading needs more time and nothing else is allowed, all is made again for 1.3 times
+// the first such duration, at most three times.
 template <class Make, class Heading, class Check>
 bool PlanInFlight(const Make& make, const Heading& heading, const Check& check, double minimum, fast_planner::PolynomialTraj& traj,
                   double& duration, std::string& reason) {

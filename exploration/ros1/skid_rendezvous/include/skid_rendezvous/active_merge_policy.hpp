@@ -44,7 +44,7 @@ struct NativeEvidence {
   bool native_candidate_emitted{false};
   std::string reason, session_key, progress_key, instance_key;
   double source_stamp_s{0}, receipt_stamp_s{0};
-  // Actual native matcher request gate. Zero disables only the historical
+  // Travel that the matcher asks for before a request. Zero disables only this
   // displacement prerequisite; it does not bypass LiDAR or geometry checks.
   double minimum_sequence_travel_m{3.0};
   std::uint64_t sequence{0};
@@ -81,8 +81,8 @@ struct Decision {
   bool success_not_guaranteed{true};
 };
 struct PolicyConfig {
-  // The official backend's scene-specific KISS threshold; the legacy policy
-  // keeps its original default of ten when no official setting is supplied.
+  // KISS inlier threshold. The official backend sets it per scene; ten when no
+  // setting is supplied.
   int minimum_kiss_inliers{10};
   double stall_s{10};
   std::size_t stall_new_descriptors{3};
@@ -106,7 +106,7 @@ class ActiveMergePolicy {
       const OwnStates& states, const DescriptorCache& descriptors, double now);
   // Only actual received native requests/results enter these callbacks.
   bool observeRequest(const CommergeScanRequest& request, double now);
-  // Official AC has no legacy three-confirmation/anchor-travel gate. Only the
+  // Official AC has no three-confirmation/anchor-travel gate. Only the
   // explicitly selected backend may use this exact-origin descriptor contract.
   bool observeOfficialRequest(const CommergeScanRequest& request,
       const OwnStates& states, const DescriptorCache& descriptors, double now);

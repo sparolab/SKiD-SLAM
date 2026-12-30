@@ -1,4 +1,4 @@
-# SKiD-SLAM++: matching without InLiER, SKID_MATCHER=solid (default inlier: this module is not loaded).
+# Matching without InLiER, SKID_MATCHER=solid (default inlier: this module is not loaded).
 """SOLiD finds the places, KISS-Matcher + small_gicp register them.  Replaces, for every pair with this worker's own robot:
 
   search        InLiER's affinity regions -> each keyframe's R-SOLiD (record D) against the pair's keyframes held so far:
@@ -11,10 +11,10 @@
                 points (VOXEL_M voxels), the same limit (commerge.fit)
   second place  Guided.step refines InLiER keypoints -> not run; SOLiD's proposals give the second places
 
-Unchanged after that: the two-way dense check, the level gate, the anchor-level gate, the pool and join rule, the graph check
-and the back end's PCM.  One rule is added: a proposal is tried only if one of its two keyframes is NEW_GROUND_M away from
-those of every proposal of the pair tried before, so that two standing robots do not confirm one registration with itself;
-JOINED_GROUND_M once the pair is in one map, where a proposal only corrects the frame."""
+The rest is the same as with InLiER: the two-way dense check, the level gate, the anchor-level gate, the pool and join
+rule, the graph check and the back end's PCM.  One rule is added: a proposal is tried only if one of its two keyframes
+is NEW_GROUND_M away from those of every proposal of the pair tried before, so that two standing robots do not confirm
+one registration with itself; JOINED_GROUND_M once the pair is in one map, where a proposal only corrects the frame."""
 import os
 import struct
 import subprocess

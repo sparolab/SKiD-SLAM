@@ -1,4 +1,4 @@
-# AgileX Scout, Ouster OS1-64 (360 x 45 deg): settings of the the source stack nodes around GBPlanner 3 / CUTE
+# AgileX Scout, Ouster OS1-64 (360 x 45 deg): settings of the nodes around GBPlanner 3 / CUTE
 # (skid_exploration/scripts: planner/gbplanner_robot_bridge.py, gbplanner_elevation_map.py, gbplanner_travel_fill.py).
 # Loaded into the private namespace of each of the three nodes; a node ignores the keys of the others.
 

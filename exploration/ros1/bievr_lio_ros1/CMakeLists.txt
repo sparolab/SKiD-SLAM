@@ -36,7 +36,7 @@ endif()
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
-# as upstream's interfaces/ros1/CMakeLists.txt: C++20 through CMake (Ceres carries cxx_std_17), -fconcepts for GCC 9
+# the same settings as upstream's interfaces/ros1/CMakeLists.txt: C++20 through CMake (Ceres carries cxx_std_17), -fconcepts for GCC 9
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

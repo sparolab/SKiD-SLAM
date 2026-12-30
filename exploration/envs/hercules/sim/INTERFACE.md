@@ -1,6 +1,6 @@
 # Interface of the simulator (version 3)
 
-Calls, data layout, stamps, frames, noise and measured limits. Start, options and exit codes: README.md. "Tested" means tested on the original machine, with -nullrhi (no rendering).
+Calls, data layout, stamps, frames, noise and measured limits. Start, options and exit codes: README.md. "Tested" means tested on the machine named in README.md, with -nullrhi (no rendering).
 **Not tested:** a C++ client; rendering mode. Connect to 127.0.0.1 on the host (the container uses the host network).
 
 ## Vehicles
@@ -75,7 +75,7 @@ getRobotDistances() -> JSON string: {t_ns, from_t_ns, final, bodies_in_lidar, pa
 
 Later wins: preset, `--imu-noise-params`, `--imu-noise-<robot>`. The default values of `--imu-noise-params` are placeholders, not data-sheet values.
 Each robot and each sensor has its own random generator; the same `--seed` gives identical samples. True bias over time: `<run>/imu_true_bias_<vehicle>.csv` (10 Hz, first row = start bias; forward, right, down).
-Noise changes only getImuSince and getLidarSince: the true motion with and without noise was bit-identical in a 70 s run. 
+Noise changes only getImuSince and getLidarSince: the true motion with and without noise was bit-identical in a 70 s run.
 
 ## Frames (one rule)
 Map file: z up, x east, y north. Replies and commands use AirSim's convention: **world NED with the map axes: x = map x, y = -map y, z = -map z; origin = map origin**

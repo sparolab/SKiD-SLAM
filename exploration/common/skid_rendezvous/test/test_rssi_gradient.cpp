@@ -452,7 +452,7 @@ TEST(RssiMovingPeerCue, CollinearContradictoryStaleAndContextFailureRemainNoCue)
 TEST(RssiMovingPeerCue, ExactTimePositionConfoundingAttenuatesRatherThanInventingDirection) {
   auto data = grid();
   const auto r = rssi::inferDirection(data, std::nullopt, movingConfig());
-  EXPECT_TRUE(r.identifiable()); // Existing GLS status is unchanged.
+  EXPECT_TRUE(r.identifiable()); // The cue does not change the GLS status.
   EXPECT_NEAR(r.diagnostics["moving_peer_cue"]["own_position_predicts_time_r_squared"].asDouble(), 1., 1.e-12);
   EXPECT_LT(r.cue_weight, 1.e-12);
   EXPECT_FALSE(r.diagnostics["moving_peer_cue"]["time_position_is_new_identifiability_gate"].asBool());

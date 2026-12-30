@@ -157,8 +157,8 @@ class AerialNavigation {
   StuckWatch stuck_watch_;std::mutex stuck_mutex_;   // taken last, never around another lock
   ros::Timer stuck_timer_;ros::Publisher stuck_pub_;
   std::atomic<bool> rf_hold_seen_{false};        // an rf_arrival_hold message has come
-  // SKID_AERIAL_INFLIGHT_HEIGHT (default off): the recheck of a flown trajectory against each new scan also
-  // applies the height band (as before: observed swept-body occupancy only). A flight stopped by it may rest
+  // SKID_AERIAL_INFLIGHT_HEIGHT: the recheck of a flown trajectory against each new scan also applies the height
+  // band (off: only the observed occupancy of the swept body). A flight stopped by it may rest
   // below the band, where every start is refused: until the deadline the below-band climb is tried from there.
   bool inflight_height_=false;
   double inflight_escape_window_=10.;
@@ -245,9 +245,9 @@ class AerialNavigation {
     pnh_.param("max_speed",max_speed_,.6);pnh_.param("max_acceleration",max_acc_,.5);
     pnh_.param("max_yaw_rate",max_yaw_rate_,.6);pnh_.param("max_yaw_acceleration",max_yaw_acc_,.6);
     pnh_.param("arrival_distance",arrival_distance_,.20);pnh_.param("arrival_speed",arrival_speed_,.12);pnh_.param("map_timeout",map_timeout_,1.5);
-    // flight_mode hop (as before): every goal is flown rest to rest and a waypoint that comes during a flight
-    // waits for its end. continuous: cruise time allocation (cruise_profile.h), and a new waypoint is taken in
-    // flight (retargetGoal). retarget_lead: how far ahead on the flown trajectory the new one starts; the new
+    // flight_mode hop: every goal is flown rest to rest and a waypoint that comes during a flight waits for its
+    // end. continuous: cruise time allocation (cruise_profile.h), and a new waypoint is taken in flight
+    // (retargetGoal). retarget_lead: how far ahead on the flown trajectory the new one starts; the new
     // goal is planned in that time.
     std::string flight_mode;pnh_.param<std::string>("flight_mode",flight_mode,"hop");
     if(flight_mode!="hop"&&flight_mode!="continuous")throw std::invalid_argument("flight_mode must be hop or continuous");
@@ -257,8 +257,8 @@ class AerialNavigation {
     if(!std::isfinite(retarget_lead_)||retarget_lead_<=0.)throw std::invalid_argument("retarget_lead must be positive");
     pnh_.param("planning_clearance_margin",planning_clearance_margin_,0.);
     // An unpinned query reuses the newest planning snapshot while it is at most this much simulated time old
-    // (0: a clone whenever the map changed, as before). Each clone copies the whole local map under the live map
-    // lock; with a clone per scan the lock starved scan integration over open ground (stale_mid360_scan holds).
+    // (0: a clone whenever the map changed). Building a snapshot takes the live map lock; one per scan starves
+    // scan integration over open ground (stale_mid360_scan holds).
     pnh_.param("snapshot_max_lag",snapshot_max_lag_,1.);
     // How often (simulated time) the snapshot timer clones the map when it changed; 0: only on demand.
     pnh_.param("snapshot_period",snapshot_period_,.5);
@@ -284,9 +284,8 @@ class AerialNavigation {
     free_pub_=nh_.advertise<sensor_msgs::PointCloud2>("aerial/free_cloud",1,true);
     ground_pub_=nh_.advertise<sensor_msgs::PointCloud2>("aerial/ground_cloud",1,true);
     frontier_pub_=nh_.advertise<sensor_msgs::PointCloud2>("aerial/frontier_cloud",1,true);
-    // Interleaved, individually timestamped HIT-only acquisitions in map axes.
-    // Only TARE subscribes via its existing stop gate. Never feed localization,
-    // keyframe registration or joint-map construction from this topic.
+    // Interleaved, individually timestamped HIT-only acquisitions in map axes, for a planner that uses both
+    // sensors. Never feed localization, keyframe registration or joint-map construction from this topic.
     planning_scan_pub_=nh_.advertise<sensor_msgs::PointCloud2>("aerial/planning_scan",5);
     planning_scan_origin_pub_=nh_.advertise<skid_aerial_navigation::PlanningScanOrigin>("aerial/planning_scan_origin",5);
     origin_sub_=nh_.subscribe("aerial/origin",5,&AerialNavigation::origin,this);
@@ -692,9 +691,9 @@ class AerialNavigation {
     if(!last->stamp.isZero()&&now>=last->stamp&&(now-last->stamp).toSec()<=max_age)return last;
     return {};
   }
-  // A clone of the whole local map under the live map lock: scan integration waits for it. One clone at a time:
-  // a caller that waited for another clone takes that one when it is fresh enough, instead of cloning again (in
-  // A recorded run the query threads and the timer cloned one after the other and held the lock for seconds).
+  // A clone of the local map under the live map lock: scan integration waits for it. One clone at a time: a
+  // caller that waited for another clone takes that one when it is fresh enough. Otherwise the query threads and
+  // the timer would clone one after the other and could hold the lock for seconds.
   std::shared_ptr<Snapshot> buildSnapshot(double fresh_enough) {
     std::lock_guard<std::mutex> b(build_mutex_);
     if(auto fresh=freshSnapshot(fresh_enough))return fresh;
@@ -842,8 +841,8 @@ class AerialNavigation {
     const double dt=std::min(.02,config_.resolution/(4*std::max(.1,max_speed_)));
     for(double t=start;t<=duration+dt/2;t+=dt) {
       double at=std::min(t,duration);Vec p=traj.evaluate(at,0),v=traj.evaluate(at,1),a=traj.evaluate(at,2);
-      // Height constraints are checked during planning. Map updates while
-      // following check only observed swept-body occupancy and dynamics.
+      // Planning always checks the height. The recheck in flight checks it only
+      // with check_height; otherwise swept-body occupancy and dynamics.
       if(!p.allFinite()||!v.allFinite()||!a.allFinite()){reason="nonfinite_trajectory";return false;}
       if(v.norm()>max_speed_*1.001||a.norm()>max_acc_*1.001){reason="dynamic_limit";return false;}
       if (rim_depth>0.) {   // the start is blocked by definition: never nearer to what blocks it, never deeper than allowed
@@ -1150,8 +1149,8 @@ class AerialNavigation {
     const double length=fast_planner::Astar::pathLength(pts);
     fast_planner::PolynomialTraj traj;double duration=0;bool valid=false;
     // flight_mode continuous: the same polynomial with the cruise time allocation (cruise_profile.h): the speed
-    // limit is reached and kept between a smooth start and stop. Refused by the checks, the allocation below
-    // (rest to rest per leg) is tried as before.
+    // limit is reached and kept between a smooth start and stop. If the checks refuse it, the allocation below
+    // (rest to rest per leg) is tried.
     if(continuous_&&!agl_recovery) {
       const double yaw_time=std::max(1.875*std::abs(yaw_delta)/max_yaw_rate_,std::sqrt(5.8*std::abs(yaw_delta)/max_yaw_acc_));
       std::string cruise_reason="no_cruise_polynomial_inside_limits",cruise_detail;
@@ -1163,7 +1162,7 @@ class AerialNavigation {
       event("time_allocation",valid?"cruise":"rest_to_rest_after_"+cruise_reason,id);
       if(!valid&&!cruise_detail.empty())event("cruise_validation_detail",cruise_detail,id);
     }
-    // Original FUEL minimum-jerk polynomial with actual initial v/a. Try its
+    // FUEL's minimum-jerk polynomial with the actual initial v/a. Try its
     // global smooth solution, then certified stop-at-waypoint C2 segments if
     // smoothing clips a corner. Never overwrite z after generating a curve.
     for(int fallback=0;fallback<2&&!valid;++fallback)for(int attempt=0;attempt<8&&!valid;++attempt) {
@@ -1236,7 +1235,7 @@ class AerialNavigation {
   // polynomial at that time, the heading with its rate. It is planned and checked like any goal, against the
   // snapshot and against the latest map, and takes over at that time in command(). The flight state is not
   // touched before that. Refused for any reason, the flown trajectory stays: it ends at rest at its own goal,
-  // and the waypoint is then taken from there as before.
+  // and the waypoint is then taken from there.
   void retargetGoal(const geometry_msgs::PoseStamped& msg,const Vec& target) {
     const ros::WallTime began=ros::WallTime::now();
     {

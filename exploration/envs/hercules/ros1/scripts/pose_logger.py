@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes each robot's own pose (state_estimation, 10 Hz, with its stamp) to <log_dir>/state_<robot>.csv. checks/tilt_report.py compares it
+"""Writes each robot's own pose (state_estimation, 10 Hz, with its stamp) to <log_dir>/state_<robot>.csv. The evaluation compares it
 afterwards with the simulator's stamped truth file. This node does not read ground truth."""
 import rospy
 from nav_msgs.msg import Odometry

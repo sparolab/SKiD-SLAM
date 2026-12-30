@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The Python environment of the per-robot Commerge++ workers (commergepp_worker.py), as the exploration framework's
-# ros1/tools/setup/setup_commergepp.sh: Python 3.11 by uv, everything pinned in requirements.txt (the same
-# file as the exploration framework's commergepp_requirements.txt). ROS's Python is not touched. InLiER builds its C++ core from
-# source: a C++17 compiler, CMake >= 3.15 and Eigen 3 must be there.
+# The Python environment of the per-robot Commerge++ workers (commergepp_worker.py): Python 3.11 by uv, everything
+# pinned in requirements.txt. ROS's Python is not touched. InLiER builds its C++ core from source: a C++17 compiler,
+# CMake >= 3.15 and Eigen 3 must be there.
 #   SKIDPP_COMMERGEPP_ENV   where the environment goes (default /opt/skidpp_commergepp)
 #   SKIDPP_COMMERGEPP_JOBS  jobs for InLiER's C++ core (default 4)
 set -euo pipefail

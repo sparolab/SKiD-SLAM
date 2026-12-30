@@ -426,8 +426,8 @@ RoundResult RegionPlanner::plan(const Snapshot& s, DroppedLog* dropped)
         const Eigen::Matrix4d& T = mt.T_own_mate;
         for (const auto& kv : *mt.terrain) {
             Eigen::Vector4d p = T * Eigen::Vector4d((cellX(kv.first) + 0.5) * h, (cellY(kv.first) + 0.5) * h, kv.second.ground, 1);
-            // the cell's centre only (centre and quarter-cell corners lost and
-            // wrongly opened more ways against the raw clouds); a rotated grid may leave a receiver cell empty
+            // the cell's centre only: placing its quarter-cell corners too loses some ways and wrongly opens others,
+            // compared with raw clouds; a rotated grid may leave a receiver cell empty
             int x = int(std::floor((p.x() - w.lo.x()) / h)), y = int(std::floor((p.y() - w.lo.y()) / h));
             if (x < 0 || y < 0 || x >= w.px || y >= w.py) continue;
             int k = x * w.py + y;
@@ -552,8 +552,8 @@ RoundResult RegionPlanner::plan(const Snapshot& s, DroppedLog* dropped)
             own_known_col[col] = ownk;
             air_ok[col] = flyfree && flyknown;
             if (B.air && P_.air_band_top_m > 0) {
-                // air band fix: a known free cell anywhere from the old band's second cell up to air_band_top_m above
-                // the ground; the drone climbs over what blocks the low band (Params::air_band_top_m)
+                // air band: a known free cell anywhere from the band's second cell up to air_band_top_m above the
+                // ground; the drone climbs over what blocks the low band (Params::air_band_top_m)
                 const int ztop = std::min(nz - 1, w.gcell[col] + int(std::ceil(P_.air_band_top_m / c)));
                 bool fly = false;
                 for (int z = z0 + 1; z <= ztop && !fly; ++z) {
@@ -620,7 +620,7 @@ RoundResult RegionPlanner::plan(const Snapshot& s, DroppedLog* dropped)
             if (m.body.atLeastAsStrictAs(B))
                 for (const auto& p : m.track.p) open_disc(p.head<2>(), P_.track_clear_m);
     }
-    {  // around the robot itself (square, as the offline test's 7 x 7)
+    {  // around the robot itself (a square)
         int k = pnode(s.pos.head<2>());
         if (k >= 0) {
             int x = k / w.py, y = k % w.py, r = int(std::lround(P_.start_free_m / h)) - 0;

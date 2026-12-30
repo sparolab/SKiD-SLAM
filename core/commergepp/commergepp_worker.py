@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-# From the lab's earlier multi-robot exploration code (Commerge++ merge server, commergepp_worker.py).
-# In SKiD-SLAM++ one instance runs per robot (core/tools/replay), fed only with what that robot holds or received.
+# One instance runs per robot, fed only with what that robot holds or received.
 """commergepp_worker.py CONFIG.yaml ROBOT_ID [ROBOT_ID ...]
 
 Commerge++'s InLiER merge server (sparolab/Commerge, branch commergepp: commergepp.inlier.Server, an
-commergepp.OnlineMerger) as a process of its own, for commergepp_merge_server.py.  It needs Python >= 3.9 with
-commergepp[highs], inlier >= 1.2.1, gtsam and SciPy >= 1.9, which ROS 1 Noetic's Python 3.8 cannot hold: the ROS
-node runs on the system interpreter and starts this file with the interpreter of that environment.  No ROS here.
+commergepp.OnlineMerger) as a process of its own, started by core/src/merge/commergepp_worker.cpp.  It needs
+commergepp[highs], inlier >= 1.2.1, gtsam and SciPy >= 1.9 on Python >= 3.10, which ROS 1 Noetic (Python 3.8)
+cannot give: the ROS node starts this file with the interpreter of that environment.  No ROS here.
 
 The server is used as it is: every payload goes to Server.receive() and Server.step(); nothing of its selection,
 registration or join rule is changed.  The subclass below only notes each registration's submap sizes, and the
@@ -17,7 +16,7 @@ from the joined one (member_offsets, members_far): the branch's PCM gate is wide
 
 One rule is put in front of the branch's (SKID_COMMERGEPP_RSSI=on, commergepp_rssi.py): keyframes whose levels of the
 fixed RF anchor exclude one place give no affinity cell, and a hypothesis whose two keyframes' levels exclude the
-separation it claims does not enter the pool.  What passes is treated by the branch as before.
+separation it claims does not enter the pool.  What passes goes on to the branch's own rules.
 
 stdin   records  [1 byte type][uint32 LE length][body]
           K  keyframe: [uint8 robot index][float64 LE stamp, s][InLiER++ PROTOCOL v1 payload]
@@ -35,7 +34,7 @@ stdin   records  [1 byte type][uint32 LE length][body]
           L  (SKID_JOIN_CLOSE) the level this worker's own robot measures of a teammate's radio: [uint8 robot index]
              [float64 LE stamp, s][float64 LE dBm][float64 LE level at 1 m, dBm]
           F  the run is over: Server.finish() (every open region is closed)
-          P  (SKiD-SLAM++) ping: answered with {"event": "pong"} once every record before it is processed, so that a
+          P  ping: answered with {"event": "pong"} once every record before it is processed, so that a
              driver can feed several workers in a fixed order
         end of file: leave.
 stdout  one JSON object per line: ready (first), keyframe, region, mewc_limit, pair (a pair without a join whose
@@ -96,10 +95,10 @@ def level_gate(value):
     """SKID_CROSS_LEVEL_GATE = on | off (default off): every robot's map frame is gravity-level (GT odometry, or LIO
     through the fixed-gravity adapter), so the true transform between two of them turns only about the vertical. A
     hypothesis whose frame transform ``X_a T X_b^-1`` tilts more than LEVEL_MAX_DEG is dropped before the server sees
-    it (no cross event, no pool, no PCM in the SKiD back end). Run 11: robot1-robot3 region registrations
-    come in two modes, level (tilt <= 0.65 deg, z right) and tilted (1.5-3.3 deg about one horizontal axis, z ~1 m
-    high); 14 of the 23 robot1 accepted were tilted and moved the drone frame up 0.35 m. Returns the max tilt in
-    degrees, or None when off."""
+    it (no cross event, no pool, no PCM in the SKiD back end). Region registrations of one pair were seen to come in
+    two modes, level (tilt <= 0.65 deg, z right) and tilted (1.5-3.3 deg about one horizontal axis, z ~1 m high); 14
+    of 23 accepted ones were tilted and moved the teammate's frame up 0.35 m. Returns the max tilt in degrees, or
+    None when off."""
     if value in (None, "", "off"):
         return None
     if value != "on":
@@ -307,7 +306,7 @@ class Worker:
         self.pair_said, self.pair_looked = {}, 0
         # SKID_COMMERGEPP_HOLD_REGIONS = KEYFRAMES:METRES (a robot whose last KEYFRAMES keyframes lie within METRES
         # stands still) | off
-        # (SKiD-SLAM++) SKIDPP_COMMERGEPP_CROSSES=on: every hypothesis is reported as a "cross" event with both
+        # SKIDPP_COMMERGEPP_CROSSES=on: every hypothesis is reported as a "cross" event with both
         # keyframes' poses, and Commerge++'s verdict on it as "cross_verdict" (default off: no such events)
         self.crosses = os.environ.get("SKIDPP_COMMERGEPP_CROSSES", "off") == "on"
         self.pending, self.cross_id = [], 0
@@ -322,7 +321,7 @@ class Worker:
         self.tile_log = os.environ.get("SKID_HOLD_TILE_LOG", "off") == "on"
         self.tile_said = {}
         # SKID_COMMERGEPP_GUIDED = on | off: commergepp_guided.py (further hypotheses of a pair from keyframes the server
-        # has, each passed by the present Commerge server's dense two-way acceptance; the join stays the branch's)
+        # has, each passed by the two-way dense check; the join stays the branch's)
         self.guided = None
         if os.environ.get("SKID_COMMERGEPP_GUIDED", "off") == "on":
             import commergepp_guided
@@ -342,7 +341,7 @@ class Worker:
             self.guided.contradiction = commergepp_contradiction.Contradiction()
         # SKID_MEET_DIRECT = on | off (default off): commergepp_meet.py (at a meeting -- both standing near the anchor --
         # anchors from the last 20 m of own keyframes replace the region selection; registration, the guided dense
-        # check, PCM and the join rule as today). Needs SKID_COMMERGEPP_GUIDED=on.
+        # check, PCM and the join rule stay the same). Needs SKID_COMMERGEPP_GUIDED=on.
         self.meet = None
         # SKID_MEET_MATE_REGISTER = on | off (default off): the node may ask for a meet_direct episode with a named
         # teammate (record M; commergepp_meet.Meet.proximity). Without SKID_MEET_DIRECT the module's own trigger is off.
@@ -365,8 +364,8 @@ class Worker:
         if value == "on":
             import commergepp_near
             self.near = commergepp_near.Near(self)
-        # SKID_MATCHER = inlier (default: search and registration on InLiER, as before) | solid: commergepp_solid.py
-        # (SOLiD finds the places, KISS-Matcher + small_gicp register the scans; every check after that as it is)
+        # SKID_MATCHER = inlier (default: search and registration on InLiER) | solid: commergepp_solid.py (SOLiD finds
+        # the places, KISS-Matcher + small_gicp register the scans; the checks after that are the same)
         self.solid = None
         matcher = os.environ.get("SKID_MATCHER", "") or "inlier"
         if matcher not in ("inlier", "solid"):
@@ -521,7 +520,7 @@ class Worker:
         self.guide(lambda: self.guided.scan(self.names[robot], keyframe, points, self.srv.now))
 
     def open_pairs(self, every=10):
-        """For the active verification: each pair that has not joined, when its evidence changed -- its hypotheses
+        """Each pair that has not joined, when its evidence changed -- its hypotheses
         with the server's own largest consistent set among them (the PCM clique the join rule looks at), and the
         regions that wait because a robot is still in them (looked for every ``every`` keyframes).  Read only."""
         from commergepp.hypothesis import max_clique, span

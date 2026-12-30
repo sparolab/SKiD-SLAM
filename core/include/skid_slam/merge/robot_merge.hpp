@@ -1,7 +1,7 @@
 // One robot's distributed merge (ROS-free): its Commerge++ worker (own robot first) and the SKiD back end
-// (MapFusion, matching symmetric) above it, with the glue between them moved unchanged from
-// tools/replay/skid_replay.cpp. The offline replay and the ROS nodes both drive it; everything that goes to a
-// teammate leaves through the Outbox, everything from a teammate comes in through receive().
+// (MapFusion, matching symmetric) above it, with the glue between them. The offline replay and the ROS nodes both
+// drive it; everything that goes to a teammate leaves through the Outbox, everything from a teammate comes in through
+// receive().
 //
 // Per robot:
 //   - the worker gets the robot's own keyframes and anchor levels, and what reached the robot over the link:
@@ -135,10 +135,10 @@ inline bool intraMeetingBatchAllowed(bool gather, std::uint64_t epoch, const std
 
 // The level a teammate's keyframe tells the waiting robots (skid/mate_anchor_level, rssi_planner_inlet's arrival
 // message): the level the teammate's own arrival rule read when it was sent (SKID_MATE_ARRIVAL_LEVEL or
-// SKID_MEET_DIRECT on: a flying robot's at the reference antenna height), else its measured level as before.
+// SKID_MEET_DIRECT on: a flying robot's at the reference antenna height), else its measured level.
 inline double mateArrivalLevel(const KeyframeMsg& k) { return k.arrival_dbm.value_or(k.level_dbm); }
 
-// wire sizes as the replay counted them
+// wire sizes, as the replay's byte counts use them
 inline std::uint64_t keyframeBytes(const KeyframeMsg& k, const std::string& anchor_id)
 {
     return k.payload.size() + 9 + 25 + anchor_id.size() + (k.arrival_dbm ? 8 : 0) + 4 * k.solid.size();  // payload + robot index + stamp +
@@ -166,27 +166,27 @@ struct MergeOptions
     double level_1m = 0;          // anchor level at 1 m (dBm), with worker.rssi
     double scan_timeout_s = 15.0;  // a scan asked of a teammate and not answered by then is missing
     // SKID_SCAN_TIMEOUT_FIX: the requester waits scan_timeout_s + scan_answer_margin_s. The owner itself waits
-    // scan_timeout_s for its own scan before it answers "unavailable", so with no margin (0 = the behaviour before)
-    // that answer always came after the requester had given up and was dropped. See scanAnswerMargin().
+    // scan_timeout_s for its own scan before it answers "unavailable", so with no margin (0) that answer always comes
+    // after the requester has given up and is dropped. See scanAnswerMargin().
     double scan_answer_margin_s = 0.0;
     bool backend = true;           // SKiD back end on (default; off = no transform messages)
     bool full = false;             // SKiD PCM over every registration (default off = joins as estimates)
     bool graph_log = false;        // graph_<robot>.jsonl (default off = no graph file, results alike)
     // full: standard deviations of a loop's rotation and translation in the frame-transform fit (default 0.01 rad and
-    // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
+    // 0.3 m; 0 = variance 0.01 on all six components, so 1 rad weighs as 1 m)
     double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
-    // full: MapFusionConfig::pcm_max_rotation_deg, on top of the unchanged PCM limit of 5.0 (0 = off, the behaviour
-    // before). Two loops with a rotation sigma of 0.01 rad per axis agree within 3.3 deg in 99.9 % of the cases.
+    // full: MapFusionConfig::pcm_max_rotation_deg, on top of the PCM limit of 5.0 (0 = off). Two loops with a rotation
+    // sigma of 0.01 rad per axis agree within 3.3 deg in 99.9 % of the cases.
     double pcm_max_rotation_deg = 3.3;
-    // MapFusionConfig::robot_graph_noise of the robot-frame graph: "constant" (default, the behaviour before: variance
-    // 1 on every Between, every estimate so far) | "marginal" (latest estimate per pair and source with its covariance;
-    // the covariance is sent with the shared estimate)
+    // MapFusionConfig::robot_graph_noise of the robot-frame graph: "constant" (default: variance 1 on every Between,
+    // every estimate so far) | "marginal" (latest estimate per pair and source with its covariance; the covariance is
+    // sent with the shared estimate)
     std::string robot_graph_noise = "constant";
     // SKID_INTRA_LOOP: intra-robot loop closing (skid_intra_node) corrects this robot's keyframe poses; own keyframes
     // are sent with the latest correction, earlier ones are re-sent as a batch per teammate once the link to it is up
     // (a message from it arrived): at most one batch every intra_batch_period_s, one in flight per teammate, re-sent
     // (merged with newer poses) when not acked within intra_ack_timeout_s. Every pose batch, own or received, goes to
-    // MapFusion::updateKeyframePoses once (PCM + frame fit again). Default off = the behaviour before.
+    // MapFusion::updateKeyframePoses once (PCM + frame fit again). Default off.
     bool intra = false;
     double intra_batch_period_s = 5.0, intra_ack_timeout_s = 40.0;
     double intra_min_move_m = 0.01, intra_min_turn_rad = 0.002;  // a keyframe moved less than this is not re-sent
@@ -198,7 +198,7 @@ struct MergeOptions
     // intra_natural (SKID_INTRA_NATURAL, default off; with intra_at_meetings): the meeting is the natural one
     // (naturalMeeting(), from the coop node's fusion_complete), not the scheduled gather: meetState() is ignored. An
     // accepted cross registration without a meeting opens nothing. The episode stays open intra_natural_window_s
-    // (two robots of one run saw the same meeting 17 s apart).
+    // (two robots can see the same meeting 17 s apart).
     bool intra_natural = false;
     double intra_natural_window_s = 60.0;
     // meet_register (SKID_MEET_MATE_REGISTER, default off; with the coop node's SKID_MEET_MATE_PROXIMITY_M): at a

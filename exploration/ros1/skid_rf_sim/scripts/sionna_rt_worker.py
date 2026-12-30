@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Distance-only RF worker with bounded newline JSON on stdin/stdout.
 
-Standard library only; no RF geometry is loaded. The file name keeps "sionna_rt" from the ray-tracing model
-that was removed: the node's worker_script parameter and the launch files name this file.
+Standard library only; no RF geometry is loaded. "sionna_rt" in the file name is a name only: there is no ray
+tracing. The node's worker_script parameter and the launch files name this file.
 """
 
 import argparse

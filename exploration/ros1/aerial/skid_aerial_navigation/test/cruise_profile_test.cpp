@@ -146,7 +146,7 @@ TEST(CruiseProfile, OneSharpBendDoesNotSlowTheWholeFlight) {
       slow_whole += whole[0].duration > 2. * (length / kV + 2.4);
       longest_whole = std::max(longest_whole, whole[0].duration);
       ASSERT_FALSE(both.empty());
-      EXPECT_LE(both[0].duration, whole[0].duration + 1e-9);        // never a longer flight than before
+      EXPECT_LE(both[0].duration, whole[0].duration + 1e-9);        // never longer than the whole-flight stretch alone
     }
     if (both.empty()) continue;
     if (both.size() == 2) { EXPECT_LE(both[0].duration, both[1].duration); }
@@ -167,8 +167,8 @@ TEST(CruiseProfile, OneSharpBendDoesNotSlowTheWholeFlight) {
   EXPECT_LE(refused_local, refused_whole);
 }
 
-// The loop of a goal taken in flight as it stood before SKID_DRONE_LOCAL_TIMING (aerial_navigation_node.cpp, retarget), kept here
-// as the reference: with the switch off the new one has to ask the same questions in the same order and end the same way.
+// Reference for the loop of a goal taken in flight with one polynomial per attempt: with SKID_DRONE_LOCAL_TIMING off,
+// cruise_profile.h has to ask the same questions in the same order and end the same way.
 template <class Heading, class Check>
 bool LoopBefore(const std::vector<V3>& pts, const V3& v, const V3& a, const Heading& heading, const Check& check, double minimum,
                 fast_planner::PolynomialTraj& traj, double& duration, std::string& reason) {

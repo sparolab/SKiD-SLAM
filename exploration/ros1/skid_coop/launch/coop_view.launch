@@ -1,5 +1,5 @@
 <launch>
-  <!-- One robot's coop view (SKiD-SLAM++ M3 interface contract). Include once per robot, e.g.
+  <!-- One robot's view of its team (scripts/coop_view.py). Include once per robot, e.g.
          <include file="$(find skid_coop)/launch/coop_view.launch">
            <arg name="robot" value="robot1"/> <arg name="mates" value="robot2,robot3"/>
          </include>

@@ -6,7 +6,6 @@
 // estimation subscription has no tcpNoDelay hint (no ROS 2 equivalent). rf_arrival_hold_dbm / rf_arrival_touch_dbm
 // are read as strings as in ROS 1 (empty = off) and also accept a number.
 //
-// ROS 1 header comment:
 // RSSI inlet of one robot whose exploration planner is GBPlanner 3 or CUTE (SKID_RSSI_GBPLANNER=true).
 //
 // The guidance itself is inside the planner (gbplanner/rssi_guidance.h: the RSSI term of the local path choice
@@ -36,8 +35,8 @@
 //      a joined teammate closer than whole_team_spacing_m at the hold is kept at a distance (skid_rendezvous/
 //      whole_team_hold.hpp). Events whole_team_* in the log.
 //
-//   6. with whole_team_rendezvous and whole_team_wait explore (the default under it; hold = the standing hold
-//      before): a robot held at the hold level, before or after its join, waits by nearby exploration bounded by
+//   6. with whole_team_rendezvous and whole_team_wait explore (the default under it; hold = stand still): a robot
+//      held at the hold level, before or after its join, waits by nearby exploration bounded by
 //      return time instead of standing (skid_rendezvous/wait_excursion.hpp): the arrival judge is paused, not
 //      released, during a trip; the way back and the ring fallback go out on rf_arrival_retreat; teammates'
 //      arrival messages come from skid_merge (/<robot>/skid/mate_anchor_level, from the keyframes the link
@@ -116,11 +115,9 @@ class RssiPlannerInlet : public rclcpp::Node {
     Param("clock_tolerance_s", clock_tolerance_, 0.0);
     Param("cue_hold_s", cue_hold_, 2.0);
     Param("cue_min_signal_confidence", cue_min_signal_confidence_, 0.0);
-    // The shared cue contract keeps a 0.5 s pose-freshness check.  In the
-    // simulation, however, a valid RF sample can arrive after one overloaded
-    // planner tick while still being well inside the 10 s RF validity window.
-    // Pre-fusion may use that causal cue; it must not fall back to exploration
-    // merely because the consumer tick lagged by a short amount.
+    // The shared cue contract keeps a 0.5 s pose-freshness check. In simulation a valid RF sample can arrive after one
+    // overloaded planner tick while still well inside the 10 s RF validity window; before the fusion such a cue may
+    // still be used, so that a short lag of the consumer does not turn guidance into plain exploration.
     Param("premerge_pose_tolerance_s", premerge_pose_tolerance_, 2.0);
 
     // The arrival thresholds, read exactly as tare_planner reads them: an empty value disables the phase.
@@ -144,8 +141,8 @@ class RssiPlannerInlet : public rclcpp::Node {
     hold_dbm_ = arrival.hold_dbm;
     // After this robot joins the team, its guidance toward the anchor goes on while a teammate is not joined yet
     // and until this robot has reached the hold level once: a robot waiting at the anchor is merged only when a
-    // joined robot drives past it, which without this was left to the robot's momentum (a recorded run: the
-    // Scout passed 7.4 m from the waiting drone and the drone never joined). No hold after the join.
+    // joined robot drives past it. Without this the joined robot may never come near enough (in a simulated run it
+    // passed 7.4 m from the waiting drone, which then never joined). No hold after the join.
     Param("guide_until_team_joined", guide_until_team_joined_, false);
     std::string team;
     Param("team", team, "");
@@ -154,7 +151,7 @@ class RssiPlannerInlet : public rclcpp::Node {
       if (end > start) team_joined_[team.substr(start, end - start)] = false;
       start = end + 1;
     }
-    // Whole-team rendezvous (off by default; off = this node as before).
+    // Whole-team rendezvous (point 5 of the head; off by default).
     Param("whole_team_rendezvous", whole_team_, false);
     skid_rendezvous::WholeTeamConfig whole_team;
     whole_team.hold_dbm = arrival.hold_dbm;
@@ -163,7 +160,7 @@ class RssiPlannerInlet : public rclcpp::Node {
     Param("whole_team_spacing_timeout_s", whole_team.spacing_timeout_s, 30.0);
     whole_team_hold_ = skid_rendezvous::WholeTeamHold(whole_team);
     // How a held robot waits (whole-team rendezvous only): explore (default) = nearby trips bounded by return time;
-    // hold = the standing hold before. Development selector for the before/after comparison.
+    // hold = stand still.
     std::string wait_mode;
     Param("whole_team_wait", wait_mode, "explore");
     if (wait_mode != "explore" && wait_mode != "hold") throw std::invalid_argument("~whole_team_wait: explore or hold");
@@ -194,8 +191,7 @@ class RssiPlannerInlet : public rclcpp::Node {
     guidance_active_pub_ = create_publisher<std_msgs::msg::Bool>(ns + "/rssi_guidance_active", rclcpp::QoS(1).transient_local());
     hold_pub_ = create_publisher<std_msgs::msg::Bool>(ns + "/rf_arrival_hold", rclcpp::QoS(1).transient_local());
     // Latched: true while this robot's guidance goes on after its join; false from its join (or once that guidance
-    // ends, or when the pre-merge phase ends without a join) on; nothing before. heha_robot_bridge.py
-    // (SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED) follows it.
+    // ends, or when the pre-merge phase ends without a join) on; nothing before.
     guidance_pub_ = create_publisher<std_msgs::msg::Bool>(ns + "/rssi_post_join_guidance", rclcpp::QoS(1).transient_local());
     retreat_pub_ = create_publisher<geometry_msgs::msg::PointStamped>(ns + "/rf_arrival_retreat", rclcpp::QoS(1));
     if (target_enabled_) {
@@ -523,8 +519,8 @@ class RssiPlannerInlet : public rclcpp::Node {
         // Waiting by exploration (whole_team_wait explore): the verified joint map can end the pre-merge phase
         // before this robot's coop/joined comes (the robot whose join completes the team). As OnJoined does, the
         // whole-team hold starts here (released at once when the team is joined), so that its release ends the
-        // wait; without it the wait went on after the join (anchor_run_qe2h41, drone). hold: unchanged (nothing
-        // to hold once the team is joined).
+        // wait; otherwise the wait would go on after the join. Standing still (hold) needs nothing here: there is
+        // nothing to hold once the team is joined.
         post_join_guidance_ = !TeamJoined();
         whole_team_hold_.Start(RosNow(), TeamJoined());
         event["whole_team_rendezvous"] = true;
@@ -653,9 +649,8 @@ class RssiPlannerInlet : public rclcpp::Node {
          wait_phase == WaitPhase::kBack);
     auto mode = judge_paused ? (wait_.released() ? rf_arrival::Mode::kPlan : judge_mode_)
                              : arrival_.Update(now, judged, x_, y_, z_, &tx, &ty, &tz);
-    // A known team is not the same as a completed natural registration.  In the
-    // exploration-only rendezvous mode, do not let an anchor hold park a robot
-    // forever just because the team roster is already populated.
+    // The team roster being full does not mean that a registration has succeeded, so a robot need
+    // not wait at the anchor forever: rf_arrival_release_timeout_s (default: none) releases the hold.
     if (!judge_paused && mode == rf_arrival::Mode::kHold) {
       if (arrival_hold_start_ < 0) arrival_hold_start_ = now;
       if (arrival_.GetConfig().release_timeout_s > 0 &&

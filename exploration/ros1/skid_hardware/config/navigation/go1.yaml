@@ -1,6 +1,5 @@
-# Go1 uses CHAMP, not the Scout skid-steer controller.
-# Preserve the conservative legacy 0.925 x 0.700 m navigation envelope: the
-# trunk collision box alone is NOT the full moving-leg/gait footprint.
+# The Go1 walks with CHAMP.
+# The 0.925 x 0.700 m envelope is wider than the trunk collision box to leave room for the moving legs.
 # AEDE consumes LiDAR-centred odometry; URDF puts the LiDAR 0.15 m ahead of trunk.
 localPlanner:
   vehicleLength: 0.925

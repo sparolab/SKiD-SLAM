@@ -1,7 +1,7 @@
 <launch>
   <!--
     A part of robot.launch: the drone in aerial mode: its flight layer (navigation, tracker) and GBPlanner 3 in its aerial mode.
-    robot.launch includes it at the place these lines had there, outside the robot's namespace group, with all its arguments
+    robot.launch includes it outside the robot's namespace group, with all its arguments
     (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
   -->
   <arg name="robot"/>
@@ -17,9 +17,8 @@
     <arg name="use_gt_odometry_twist" value="$(eval arg('lio_backend') == 'gt')"/>
     <arg name="robot" value="$(arg robot)"/>
     <arg name="log_dir" value="$(arg log_dir)"/>
-    <!-- SKID_DRONE_FLIGHT=hop|continuous: how the drone on GBPlanner 3 flies the planner's path (default
-         continuous). The drone on TARE: SKID_TARE_AERIAL_FOLLOW=continuous|hop (default continuous; hop = the
-         behaviour before), the same flight modes. -->
+    <!-- SKID_DRONE_FLIGHT=hop|continuous (default continuous): how the drone on GBPlanner 3 flies the planner's path.
+         SKID_TARE_AERIAL_FOLLOW (same values and default) is the setting of a drone on TARE. -->
     <arg name="flight_mode" value="$(eval optenv('SKID_DRONE_FLIGHT', 'continuous') if arg('drone_gbplanner') else optenv('SKID_TARE_AERIAL_FOLLOW', 'continuous'))"/>
   </include>
   <include if="$(arg aerial_mode)" file="$(find skid_aerial_control)/launch/tracker.launch">
@@ -27,7 +26,7 @@
     <arg name="log_dir" value="$(arg log_dir)"/>
   </include>
   <!-- GBPlanner 3 in its aerial mode with its map, control interface and the adapter that publishes
-       /<robot>/way_point_raw in TARE's place (SKID_R<n>_PLANNER=gbplanner on a drone). -->
+       /<robot>/way_point_raw (SKID_R<n>_PLANNER=gbplanner on a drone). -->
   <group if="$(arg drone_gbplanner)" ns="$(arg robot)">
     <include file="$(find skid_exploration)/launch/include/gbplanner_aerial.launch">
       <arg name="robot" value="$(arg robot)"/>

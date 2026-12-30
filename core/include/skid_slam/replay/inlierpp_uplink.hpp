@@ -1,5 +1,4 @@
-// From the lab's earlier multi-robot exploration code (inlierpp_uplink.hpp of its merge server);
-// only the namespace changed. Needs InLiER (SKID_WITH_INLIER) and zlib.
+// Needs InLiER (SKID_WITH_INLIER) and zlib.
 #pragma once
 // Robot side of Commerge++'s InLiER uplink (sparolab/Commerge, branch commergepp: commergepp.inlier): one keyframe as
 // an InLiER++ PROTOCOL v1 payload, written to the format commergepp.inlier.protocol.parse reads, for a
@@ -10,7 +9,7 @@
 //   bits each, MSB first, zero padded to a byte
 //
 // A residual code places a keypoint inside its token's bin in 2^bits steps, so the server rebuilds the keypoints
-// from the tokens. No ROS. The same bytes as tools/uplink_v1.py of the hand-in (checked against InLiER++'s fixture).
+// from the tokens. No ROS.
 #include <algorithm>
 #include <array>
 #include <cmath>

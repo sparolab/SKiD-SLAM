@@ -2,7 +2,7 @@
   <!--
     A part of robot.launch: the robot's own frame: the AEDE pose and scan interface, and the adapter that fixes the local origin and
     republishes odometry, scans and paths in <robot>/map.
-    robot.launch includes it at the place these lines had there, inside the group of the robot's namespace, with all its arguments
+    robot.launch includes it inside the group of the robot's namespace, with all its arguments
     (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
   -->
   <arg name="robot"/>

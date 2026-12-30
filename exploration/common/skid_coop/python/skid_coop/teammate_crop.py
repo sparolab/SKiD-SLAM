@@ -1,8 +1,8 @@
 """Teammate crop of a robot's planner map input (SKID_MASK_TEAMMATES); no ROS needed.
 
 A robot's LiDAR sees its teammates. Voxblox keeps a teammate's body as occupied voxels where it stood; when the robot
-later stands in or next to them, gbplanner finds its own start box not clear and plans nothing (2FQ3AA, robot2,
-376-506 s). The crop drops the points of a scan that lie inside a body volume around each teammate, before voxblox.
+later stands in or next to them, gbplanner finds its own start box not clear and plans nothing. The crop drops the
+points of a scan that lie inside a body volume around each teammate, before voxblox.
 
 It acts only while a teammate's pose is known in the own frame, i.e. from the join on (/<robot>/gbplanner/coop/mate,
 coop_view). Before the join nothing is cropped; bodies seen before the join stay in the map.

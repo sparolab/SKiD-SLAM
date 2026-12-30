@@ -2,9 +2,9 @@
 """coop_node A/B replay, ROS 2 side: the three ROS 2 coop_nodes on a stored run's timeline (replay_core.py).
 
   drive_ros2.py <run dir> <t0> <t1> <out dir> [--replace] [--config-dir DIR]
---replace: the node's TEST ONLY test_replace_mate_map:=true, the team_known of the ROS 1 node of 6b88be5..388f144
-(each message replaces the teammate's cells), for a line-for-line comparison with it; without it the node's only run
-behaviour (the messages add up). Writes <out dir>/coop_cbba_<robot>.jsonl and summary.json.
+--replace: the node's TEST ONLY test_replace_mate_map:=true (each message replaces the teammate's cells), for a
+line-for-line comparison with a ROS 1 node built with that rule; without it the messages add up, as in a run.
+Writes <out dir>/coop_cbba_<robot>.jsonl and summary.json.
 The nodes run with their callback trace on (SKID_COOP_CALLBACK_TRACE=<out dir>/trace): a line per callback, written when
 the callback has ended. The replay goes on only when the trace shows every published message (and the /clock time, and
 the tick that time made due) as taken (class Taken); messages that were still out at an idle node are in summary.json

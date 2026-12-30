@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """One robot's view of the cooperative stage (ROS 1 wrapper of skid_coop.coop_logic.CoopView).
 
-Replaces, per robot, the source stack's central gbplanner_coop_team.py (merge mode): the team is what this robot's own
-merge holds, the transforms are its own, and the teammates' announcements come over the link.
+There is no central node: the team is what this robot's own merge holds, the transforms are its own, and the
+teammates' announcements come over the link.
 
 Params:  ~robot (default: the namespace), ~mates (list or comma-separated), ~mode on|release (default on),
          ~period_s (mate_frame resend, default 2.0), ~log_dir (default '': no files),
          ~ask_missing (SKID_COOP_ASK_MISSING, default false): map and terrain announcements go out numbered, and what the
          link lost is asked for (skid_coop/coop_parts.py). Then, instead of coop_known on the link: skid/out/coop_parts,
          skid/out/coop_ask_to_<mate>, skid/out/coop_piece_to_<mate> and their skid/link/<mate>/... ; coop_node's terrain
-         comes from coop/terrain_out (remapped in skid_robot.launch) and goes to skid/link/<mate>/coop_terrain as before
+         comes from coop/terrain_out (remapped in skid_robot.launch) and goes to skid/link/<mate>/coop_terrain
 In:   /<robot>/skid/map_merge/state           CommergeMapMergeState (anchor = robot, T(robot/map <- mate/map))
       /<robot>/gbplanner/coop/{known,self,status}   this robot's planner
       /<robot>/skid/link/<mate>/{coop_known,coop_self}   the teammates' announcements, as the relay delivers them
@@ -21,8 +21,7 @@ Out:  /<robot>/coop/joined                    Bool, latched
                                               twist.linear.x = its speed)
       /<robot>/skid/out/{coop_known,coop_self}   this robot's announcements, for the relay (the planner status is
                                               only logged here, coop_status_<robot>.jsonl: no teammate reads it)
-Log (log_dir): coop_view_<robot>.jsonl (events), coop_status_<robot>.jsonl, coop_known_<robot>.bin (as the central
-      node wrote them).
+Log (log_dir): coop_view_<robot>.jsonl (events), coop_status_<robot>.jsonl, coop_known_<robot>.bin.
 """
 import json
 import os

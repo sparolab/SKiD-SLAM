@@ -3,7 +3,7 @@
 
 usage: eval_traj.py RAW_BAG ROBOT EST_TUM [--label NAME] [--json OUT]
 Anchor (no fitting): T_W_L(t) = T_W_L_gt(t0) * T_est(t0)^-1 * T_est(t), t0 = first estimate stamp.
-GT LiDAR pose = GT body pose * mount (lio_common.MOUNT), as in followup_frames.py.
+GT LiDAR pose = GT body pose * mount (lio_common.MOUNT).
 Reports ATE RMSE, final error, translation drift (% of GT path length) and yaw drift (deg/m), the worst moment
 (largest error and largest 10 s error growth), max rotation error, and a divergence flag
 (error > 5 m, or > 10 % of path, or the estimate ends > 5 s before the input / has non-finite values).

@@ -1,7 +1,7 @@
 // Place-recognition descriptor of a keyframe: SOLiD or InLiER tokens + keypoints.
 //
-// KeyframeDescriptor derives from solid::Descriptor so that code written for the SOLiD-only keyframe
-// (kf.descriptor.rsolid / .asolid) keeps compiling and behaving as before; `type` says which payload is valid.
+// KeyframeDescriptor derives from solid::Descriptor, so SOLiD code reads kf.descriptor.rsolid / .asolid directly;
+// `type` says which payload is valid.
 #pragma once
 
 #include <cstdint>
@@ -17,14 +17,14 @@ namespace skid_slam {
 enum class DescriptorType
 {
     SOLiD,   // sparolab/SOLiD range + angle signatures (rsolid, asolid)
-    InLiER,  // LTU-RAI/InLiER tokens + keypoints (the format the exploration framework's adapters send and dump)
+    InLiER,  // LTU-RAI/InLiER tokens + keypoints (the format the keyframe adapters send and dump)
 };
 
 // "solid" | "inlier"
 DescriptorType parseDescriptorType(const std::string& name);
 std::string toString(DescriptorType type);
 
-// InLiER output of one keyframe, as in the exploration framework's keyframe dump (.kfdump): tokens, their keypoints in the sensor
+// InLiER output of one keyframe, as in a keyframe dump (.kfdump, replay/kfdump.hpp): tokens, their keypoints in the sensor
 // frame, and InLiER's sensor -> ground-aligned transform. Plain Eigen/std types: no InLiER header needed here.
 struct InlierDescriptor
 {
@@ -51,8 +51,9 @@ struct KeyframeDescriptor : solid::Descriptor
     }
 };
 
-// InLiER encoding as in the exploration framework's keyframe adapter: the sensor-frame scan voxelised at voxel_size (one point per
-// voxel), InLiER's own RANSAC ground plane, default InLiERConfig (the matcher uses the same grid).
+// InLiER encoding as in the keyframe adapter (exploration, skid_keyframe): the sensor-frame scan voxelised at
+// voxel_size (one point per voxel), InLiER's own RANSAC ground plane, default InLiERConfig (the matcher uses the same
+// grid).
 // Throws std::runtime_error when the library was built without SKID_WITH_INLIER.
 InlierDescriptor encodeInlier(const std::vector<Eigen::Vector3f>& points, double voxel_size = 0.5);
 

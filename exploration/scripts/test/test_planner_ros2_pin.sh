@@ -1,7 +1,6 @@
 #!/bin/bash
 # setup_planner_ros2.sh against what it copies (no ROS, no build, no checkout of the planner):
-#   1. the CUTE-Planner commit it asks for is the commit of the submodule exploration/thirdparty/CUTE-Planner in HEAD
-#      (the script had stayed on the old commit for a day after the submodule moved);
+#   1. the CUTE-Planner commit it asks for is the commit of the submodule exploration/thirdparty/CUTE-Planner in HEAD;
 #   2. its patch order is setup.sh's order of patches/after_cute/ (the ROS 1 series), name for name, but for those named in ros1_only below;
 #   3. every name of the order has a file in patches/after_cute_ros2/, and there is no other patch file there.
 H=$(cd "$(dirname "$0")" && pwd)

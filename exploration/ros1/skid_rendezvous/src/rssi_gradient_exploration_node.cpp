@@ -84,7 +84,7 @@ struct Robot {
   rssi::ViewpointCueCache viewpoint_cue_cache;
   Json::Value viewpoint_cue;
   Json::Value radio_map_patch;
-  // Independent mission accounting; the estimator and its cue cache are shared with Mine/Campus.
+  // Independent mission accounting; the estimator and its cue cache are shared by all scenes.
   std::ofstream receiver_log;
   std::deque<double> recent_power;
   double last_power_stamp{0}, progress_reference_m{3.}, signal_span_db{0}, spatial_excitation_ratio{0};
@@ -115,11 +115,12 @@ class GradientExplorationNode {
     descriptor_cache_per_robot_=std::size_t(std::max(1,descriptor_cache_per_robot));
     p_.param<std::string>("log_dir",log_dir_,"");
     if (log_dir_.empty()) throw std::invalid_argument("log_dir is required");
-    // SKiD-SLAM++ per-robot mode (~robot_id set): one instance per robot, deciding only for that robot, with the
-    // same logic as the fleet controller. Every fleet-wide input is replaced by this robot's own view: the roster is
-    // this robot alone (so the start readiness, the RF source check and every stop concern only it), and the
-    // post-merge transition follows this robot's own merge state (~merge_state_topic, CommergeMapMergeState,
-    // default /<robot>/skid/map_merge/state, published by its own skid_merge) instead of the server's fleet map evidence (/fleet/*). Empty = the fleet controller.
+    // Per-robot mode (~robot_id set): one instance per robot, deciding only for that robot, with the same logic as
+    // the fleet controller. Every fleet-wide input is replaced by this robot's own view: the roster is this robot
+    // alone (so the start readiness, the RF source check and every stop concern only it), and the post-merge
+    // transition follows this robot's own merge state (~merge_state_topic, CommergeMapMergeState, default
+    // /<robot>/skid/map_merge/state, published by its own skid_merge) instead of the server's fleet map evidence
+    // (/fleet/*). Empty = the fleet controller.
     p_.param<std::string>("robot_id",per_robot_id_,"");
     const std::string log_suffix=per_robot_id_.empty()?"":"_"+per_robot_id_;
     if(controls_.run_until_merged) {
@@ -161,7 +162,7 @@ class GradientExplorationNode {
     if(skid_wait_for_cooperative_plan_ && (!controls_.gradient_only_premerge ||
         controls_.stop_on_first_merged_map || controls_.run_until_merged))
       throw std::invalid_argument("Cooperative plan preparation requires continuing gradient-only exploration");
-    // Per-robot mode (SKiD-SLAM++): after the merge this robot's own local planner explores with the coop rules
+    // Per-robot mode: after the merge this robot's own local planner explores with the coop rules
     // of its own merge; the central mode that hands motion to a cooperative fleet plan is not run.
     if(!per_robot_id_.empty() && skid_wait_for_cooperative_plan_)
       throw std::invalid_argument("per-robot mode runs no cooperative fleet plan");
@@ -214,7 +215,7 @@ class GradientExplorationNode {
     p_.param("raw_gradient_score_weight",raw_gradient_score_weight_,2.);
     p_.param("rssi_viewpoint_guidance_enabled",rssi_viewpoint_guidance_enabled_,false);
     p_.param("rssi_viewpoint_cue_enabled",rssi_viewpoint_cue_enabled_,false);
-    // Additional output next to the cue (default off: the node's output is unchanged): where the RF source is,
+    // Additional output next to the cue (default off: not published): where the RF source is,
     // estimated from the receiver's own positions and RSSI levels. /<robot>/rssi_anchor_estimate.
     p_.param("anchor_estimate_enabled",anchor_estimate_enabled_,false);
     p_.param("anchor_estimate_path_loss_exponent",anchor_estimate_exponent_,2.);
@@ -239,8 +240,8 @@ class GradientExplorationNode {
     if(rssi_viewpoint_cue_enabled_) {
       if(!raw_gradient_guidance_ || controls_.gradient_estimator!="grid")
         throw std::invalid_argument("local planner viewpoint cue requires the existing C++ Raw grid computation");
-      // Both comparison arms publish identical cues. Neither may apply the
-      // obsolete external Raw waypoint scorer, irrespective of launch errors.
+      // The cue is published the same way whether the planner uses it or not. The external
+      // raw waypoint scorer is never applied beside it, whatever the launch file says.
       controls_.gradient_guidance_enabled=false;
       if(external_guidance_requested)
         ROS_WARN("local planner viewpoint cue mode disables external gradient waypoint override");
@@ -383,7 +384,7 @@ class GradientExplorationNode {
     subscribe<skid_rf_sim::SionnaLinkObservation>("/sionna_observation/links",100,
       [this](const skid_rf_sim::SionnaLinkObservation::ConstPtr& m){rf(*m);});
     if(!independent_rssi_ && !per_robot_id_.empty()) {
-      // This robot's own merge state (skid_merge, M3_PLAN.md interface contract) replaces the fleet map evidence:
+      // This robot's own merge state (published by its skid_merge) replaces the fleet map evidence:
       // the fleet controller's "verified joint map of all robots" becomes "this robot's own merge holds every
       // teammate of the configured team in this robot's frame, with this robot's current origin".
       std::string topic;p_.param<std::string>("merge_state_topic",topic,"/"+per_robot_id_+"/skid/map_merge/state");
@@ -583,8 +584,8 @@ class GradientExplorationNode {
     if(!per_robot_id_.empty())return own_merge_complete_;
     return fleet_?fleet_->complete():policy_.complete();
   }
-  // No cooperative commit is connected yet. In preparation mode retain the
-  // existing gradient planner after verification until a real plan is ready.
+  // With wait_for_cooperative_plan the gradient planner stays active after the
+  // verification until a plan is ready.
   bool mergeComplete() const {return mergedMapVerified() && (!skid_wait_for_cooperative_plan_ || skid_gradient_retired_);}
   bool retainInFlightFleetEvidence() const {return skid_wait_for_cooperative_plan_ && bool(fleet_);}
   std::string explorationPhase() const {
@@ -754,9 +755,9 @@ class GradientExplorationNode {
         m.origin_epoch!=s.origin.origin_epoch || m.origin_source_stamp.toSec()!=s.origin.origin_source_stamp_s ||
         m.source_stamp.toSec()>now() || m.source_stamp<m.origin_source_stamp || !m.point_count || !m.cached_scan_bytes) return;
     descriptors_[am::descriptorKey(m)]=m;
-    // The cache is bounded per robot, oldest first within that robot. One bound over all robots dropped the
-    // keyframes of a robot held at the anchor (few, old keyframes) while the others kept mapping, and a later
-    // accepted registration that refers to one of them was not admitted (a recorded run, robot1 <- robot3).
+    // The cache is bounded per robot, oldest first within that robot. One bound over all robots would drop the
+    // few, old keyframes of a robot held at the anchor while the others keep mapping, and a later accepted
+    // registration that refers to one of them would not be admitted.
     std::size_t own_count=0;
     for(const auto& item:descriptors_)if(item.second.robot_id==id)++own_count;
     while(own_count>descriptor_cache_per_robot_) {
@@ -941,7 +942,7 @@ class GradientExplorationNode {
       s.direction=rssi::inferGridDirection(s.direction,grid_config,
         freshPose(s,t)?std::optional<Eigen::Vector2d>(s.position.head<2>()):std::nullopt);
     }
-    // Capture the existing Raw vector BEFORE legacy current-RF gating. The
+    // Capture the raw vector BEFORE the gating on the current RF state below. The
     // separate viewpoint cache may retain its last usable direction for 10 s
     // on NO_PATH, while current sensor status stays RF_UNAVAILABLE below.
     if(rssi_viewpoint_cue_enabled_) {
@@ -956,7 +957,7 @@ class GradientExplorationNode {
       s.viewpoint_cue=s.viewpoint_cue_cache.update(guarded,s.direction,context,t);
       if(independent_rssi_ || rssi_cue_mix_premerge_) {
         // Only cost metadata is appended. The direction, RF identity, timestamp
-        // and NO_PATH lifetime belong entirely to the existing grid cue cache.
+        // and NO_PATH lifetime belong entirely to the grid cue cache.
         if(context.current_rf_valid) {
           const auto bounds=std::minmax_element(guarded.history.begin(),guarded.history.end(),
             [](const auto& a,const auto& b){return a.rssi_dbm<b.rssi_dbm;});
@@ -996,8 +997,8 @@ class GradientExplorationNode {
       sourceFields(s.viewpoint_cue);
       std_msgs::String message;message.data=encoded(s.viewpoint_cue);s.viewpoint_cue_publisher.publish(message);
     }
-    // Preserve old modes exactly: their current-RF failure still invalidates
-    // external guidance. No synthetic RSSI is ever inserted into history.
+    // Unlike the cached viewpoint cue, the external guidance ends as soon as the current RF
+    // state is invalid. No synthetic RSSI is ever inserted into history.
     if((moving_peer_cue_enabled_ || raw_gradient_guidance_) && !s.latest_rf_valid) {
       s.direction.cue_weight=0.;
       s.direction.diagnostics["moving_peer_cue"]["weight"]=0.;
@@ -1092,7 +1093,7 @@ class GradientExplorationNode {
     return out;
   }
   void native(const std_msgs::String& m) {
-    if(fleet_)return; // Three-Scout routing is official AC only, never legacy pair state.
+    if(fleet_)return; // Three robots: only the official backend's requests and results count, not this pair evidence.
     Json::Value v;Json::CharReaderBuilder builder;std::string error;
     auto reader=std::unique_ptr<Json::CharReader>(builder.newCharReader());
     if(!reader->parse(m.data.data(),m.data.data()+m.data.size(),&v,&error)) return;
@@ -1478,7 +1479,7 @@ class GradientExplorationNode {
       s.cooperative_observation_receipt>=0 && t>=s.cooperative_observation_receipt &&
       t-s.cooperative_observation_receipt<=0.5;
     // Observation permits yaw only. Stale observations, stale pose, terminal
-    // state, and every upstream stop still fail closed as before.
+    // state, and every upstream stop still fail closed.
     const int own_stop=terminal_ || !freshPose(s,t) ? 2 : observe ? 1 : drive ? 0 : 2;
     std_msgs::Int8 stop;stop.data=std::max(base_fresh?s.base_stop:2,own_stop);s.final_stop.publish(stop);
   }

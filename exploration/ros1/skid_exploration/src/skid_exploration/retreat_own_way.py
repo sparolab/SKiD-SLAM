@@ -1,8 +1,8 @@
 """SKID_AERIAL_RETREAT_OWN_WAY: other goals for a return to the arrival point that is not flyable any more.
 
 The bridge asks the flight backend about the arrival point at every step, but always about the same point: once the
-map holds something there, the return is refused for good and the drone hovers until the phase times out (a recorded
-run: 107 s and 113 s). The body has flown a way from the arrival point to where it is now; its points nearest to the
+map holds something there, the return is refused for good and the drone hovers until the phase times out (seen
+twice, for 107 s and 113 s). The body has flown a way from the arrival point to where it is now; its points nearest to the
 arrival point are the next best places. Each is still asked of the backend like any goal, and flown over a checked
 route; nothing here decides that a place is free."""
 import collections

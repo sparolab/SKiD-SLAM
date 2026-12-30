@@ -1,1 +1,1 @@
-"""Rerun live visualizer of the source stack: the parts without ROS (frames, colours, models, grids)."""
+"""Live Rerun visualizer of an exploration run: the parts without ROS (frames, colours, models, grids)."""

@@ -251,7 +251,7 @@ void ObservedMap::integratePrepared(const PreparedScan& scan) {
     }
   }
   if (revision_%20==0) {
-    // Same rule as before (voxel centre beyond local_radius), decided per block where the whole block is
+    // A voxel is dropped when its centre lies beyond local_radius. Decided per block where the whole block is
     // inside or outside.
     const double r=cfg_.local_radius,res=cfg_.resolution;
     voxels_.eraseIf([&](const Key& lo,const Key& hi){

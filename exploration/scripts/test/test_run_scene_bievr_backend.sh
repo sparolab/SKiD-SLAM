@@ -41,7 +41,7 @@ check 2 "no BIEVR-LIO parameter file at SKID_BIEVR_PARAMS=$T/none.yaml" SKID_R2_
 check 0 "" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS="$T/ws"
 check 0 "" SKID_R2_LIO_BACKEND=bievr $AVIA SKID_WS="$T/ws" SKID_BIEVR_SENSOR_CONFIG="$T/cfg/sensor.yaml" SKID_BIEVR_PARAMS="$T/cfg/params.yaml"
 check 0 "" SKID_R1_LIO_BACKEND=gt SKID_R2_LIO_BACKEND=bievr SKID_R3_LIO_BACKEND=gt $AVIA SKID_WS="$T/ws" SKID_R2_RELEVEL=on
-# the default mix is untouched: fastlio on robot2 needs only FAST-LIO
+# fastlio on robot2 needs only FAST-LIO
 check 0 "" SKID_R2_LIO_BACKEND=fastlio $AVIA SKID_WS="$T/ws"
 check 2 "no FAST-LIO build" SKID_R2_LIO_BACKEND=fastlio $AVIA SKID_WS="$T/ws_empty"
 # a robot that is not launched is not checked for its backend's files (as the other backends)

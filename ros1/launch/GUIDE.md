@@ -18,7 +18,7 @@ roslaunch skid_slam run.launch config:=majang rviz:=false \
 
 | Argument | Default | Description |
 | --- | --- | --- |
-| `mode` | `mapping` | `mapping`, or `exploration` (SKiD-SLAM++ in Gazebo, see [Modes](#modes)) |
+| `mode` | `mapping` | `mapping`, or `exploration` (SKiD-SLAM++ in simulation, see [Modes](#modes)) |
 | `config` | `majang` | Dataset config in [`config/params/`](../config/params): `majang`, `planetary_analog` |
 | `rviz` | `true` | Open RViz |
 | `use_sim_time` | `true` | Use the bag clock |
@@ -32,7 +32,7 @@ roslaunch skid_slam run.launch config:=majang rviz:=false \
 ## Modes
 
 `mode:=mapping` (default) is everything above. `mode:=exploration` starts SKiD-SLAM++ exploration instead
-(Gazebo campus, three robots; inside the `skid-slam:exploration` image, `bash docker/run.sh --exploration`):
+(simulated robots; inside the `skid-slam:exploration` image, `bash docker/run.sh --exploration`):
 
 ```bash
 roslaunch skid_slam run.launch mode:=exploration config:=campus
@@ -42,8 +42,8 @@ roslaunch skid_slam run.launch mode:=exploration config:=campus stop:=600 seed:=
 | Argument | Default | Description (exploration) |
 | --- | --- | --- |
 | `config` | `majang` (pass `campus`) | Run profile [`exploration/configs/<config>.env`](../../exploration/configs): every `SKID_*` setting of the run |
-| `stop` | `1000` | Stop this many simulated seconds after the start: when every robot is in the simulator and the ANYmal stands |
-| `seed` | empty | Gazebo seed (empty: `run_scene.sh`'s default, 103) |
+| `stop` | empty | Stop this many simulated seconds after the start (empty: the profile's `SKID_STOP_S`, else 1000): when every robot is in the simulator and the ANYmal stands |
+| `seed` | empty | Gazebo seed (empty: the profile's `SKID_SEED`, else `run_scene.sh`'s default, 103) |
 | `output_dir` | empty | Where `anchor_run_XXXXXX/` goes (empty: `$SKID_OUTPUTS`, else `/skidpp_outputs`) |
 | `rerun` | empty | `true` / `false`: record `<run directory>/skid.rrd` for the Rerun viewer (empty: the profile's setting, `true` for `campus`) |
 | `rviz` | `false` | The run is headless; `rviz:=true` prints a note and the run continues without RViz |

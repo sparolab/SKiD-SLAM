@@ -221,7 +221,7 @@ class Adapter {
         const inlier::Encoder& encoder=inlier_?*inlier_:*dump_encoder_;
         so::ground::Choice plane;
         if(measured_) {
-          // the drone's fallback is today's level_scan; a ground robot always gets a height (configured until measured)
+          // the drone's fallback is level_scan; a ground robot always gets a height (configured until measured)
           so::ground::Setting scan=ground_;scan.mode=so::ground::Mode::kLevelScan;
           so::ground::Choice fallback;double fallback_h=NAN;
           if(measured_->perKeyframe()){fallback=so::ground::choose(scan,encoder.config(),P,T);fallback_h=fallback.ransac_height_m;}

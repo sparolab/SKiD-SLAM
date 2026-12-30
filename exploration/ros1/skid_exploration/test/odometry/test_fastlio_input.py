@@ -147,7 +147,7 @@ class InputContract(unittest.TestCase):
 
         # Avia publishes XYZ without intensity. Close wall returns must survive
         # the 0.1 m near-sensor mask; an origin/self return and NaN must not.
-        # The former ANYmal-wide 0.8 m mask dropped every wall point here.
+        # A 0.8 m mask would drop every wall point here.
         wall_header=Header(stamp=rospy.Time.from_sec(108.74),frame_id='robot/velodyne')
         wall=[(.25,0.,0.),(.3,.1,-.1),(.59,-.05,.05)]
         xyz_cloud=point_cloud2.create_cloud(wall_header,fields[:3],

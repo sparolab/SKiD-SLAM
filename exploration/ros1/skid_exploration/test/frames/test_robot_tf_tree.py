@@ -1,4 +1,4 @@
-"""robot.launch: each robot's TF tree is ONE connected tree <robot>/map -> ... -> its sensor frames (run12_plan item 18).
+"""robot.launch: each robot's TF tree is ONE connected tree <robot>/map -> ... -> its sensor frames.
 
 The tree is built offline, as the running nodes would build it: the URDF from the platform's own robot_description
 command (xacro, resolved with roslaunch's substitution code from robot.launch, its parts in include/robot/ and the
@@ -9,8 +9,8 @@ one dynamic edge <robot>/map -> base_frame. Checked per platform:
   * <robot>/map reaches <robot>/velodyne and every other sensor frame of the URDF;
   * the URDF transform base_frame -> <robot>/velodyne equals the adapter's sensor offset, so
     map -> velodyne through the tree is the odometry's sensor pose and not a pose next to it.
-SKID_TF_TREE_FIX=on must pass for every platform; off (the behaviour before) is checked to still be the old tree
-(Scout fine, ANYmal C 0.25 m off, aerial drone cut off), so the switch is what changes it.
+SKID_TF_TREE_FIX=on must pass for every platform. off is checked to give the tree without the fix (Scout fine,
+ANYmal C 0.25 m off, aerial drone cut off), so the switch is what changes it.
 
 Needs the workspace's packages on ROS_PACKAGE_PATH (xacro, skid_hardware, scout_description, livox_laser_simulation,
 husky_description; skid_hardware/generated/anymal_c.urdf); a description that cannot be built fails the test.
@@ -271,7 +271,7 @@ def test_the_fix_names_the_frame_the_offset_is_measured_from():
 
 
 def test_off_keeps_the_old_tree():
-    """The behaviour before (runs 10, 11 and a later smoke run): Scout fine, ANYmal C's map -> velodyne
+    """Without the fix: Scout fine, ANYmal C's map -> velodyne
     0.25 m behind / 0.038 m above the LiDAR, the aerial drone's map cut off from drone_body and every sensor."""
     scout = tree('scout', 'robot1', 'os1', False, 'off')
     assert not _problems(scout)

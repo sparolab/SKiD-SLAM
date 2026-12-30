@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""SKID_HOLD_TILE_LOG: hold_tile_record (commergepp_worker.py) on the B10 shape, scattered cells >= threshold that make
-no region (2FQ3AA: 164 such cells, no region), and on a diagonal band that makes one. Plain asserts; needs numpy only
+"""SKID_HOLD_TILE_LOG: hold_tile_record (commergepp_worker.py) on scattered cells >= threshold that make no region (a
+recorded run had 164 such cells in one tile), and on a diagonal band that makes one. Plain asserts; needs numpy only
 (scipy for the reference labelling). Run: python3 core/commergepp/test_hold_tile_log.py"""
 import os
 import sys

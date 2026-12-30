@@ -37,7 +37,7 @@ struct GradientConfig {
   double history_window_s = 30.;
   double local_radius_m = 4.;
   // Raw guidance keeps computing from retained RF history across reception
-  // gaps. Legacy modes retain their age policy; live pose/context guards are
+  // gaps. The other modes keep the age limit; live pose/context guards are
   // independent. maximum_source_age_s also remains the guarded cue decay scale.
   bool enforce_source_age_limit = true;
   double maximum_source_age_s = 5.;
@@ -62,7 +62,7 @@ struct GradientSample {
   std::string source_session;
   std::string stationary_segment_id;
   // Continuous own AND peer pose context; changes at pose gaps/origin changes,
-  // not ordinary motion. Empty retains legacy stationary-segment partitioning.
+  // not ordinary motion. Empty: samples are partitioned by stationary segment.
   std::string continuity_context_id;
   double source_stamp_s = 0.;
   double receipt_stamp_s = 0.;
@@ -129,7 +129,7 @@ struct LocalPose {
 };
 
 struct DirectedMeasurement {
-  // Legacy callers default to moving_peer. Fixed mode requires explicit type.
+  // The default is moving_peer; fixed mode requires the explicit type.
   std::string tx_source_type = "moving_peer";
   std::string rf_id;
   std::string tx_id;

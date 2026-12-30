@@ -5,13 +5,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(catkin REQUIRED COMPONENTS roscpp std_msgs geometry_msgs nav_msgs sensor_msgs trajectory_msgs skid_msgs skid_rf_sim)
 # The module without ROS (coop_logic, coop_parts, release_trigger, teammate_crop), the two headers without ROS and
 # their tests are one copy for ROS 1 and ROS 2 in exploration/common/skid_coop. src/skid_coop is a link to its
-# python/skid_coop: setup.py is unchanged, and files of other packages that put <this package>/src on the Python
-# path keep working.
+# python/skid_coop, so setup.py and other packages that put <this package>/src on the Python path find the module.
 catkin_python_setup()
 catkin_package()
 catkin_install_python(PROGRAMS scripts/coop_view.py scripts/map_dump.py scripts/teammate_crop.py DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(DIRECTORY launch DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
-# tests: python3 -m pytest exploration/common/skid_coop/test   (no ROS needed; see its recorded.py for the recorded runs)
+# tests: python3 -m pytest exploration/common/skid_coop/test   (no ROS needed; recorded.py there names the optional recorded data)
 
 # coop_node (SKID_COOP_CBBA=on): SKiD core's ROS-free coop library (core/src/coop), reached from this package's real
 # place in the repository (the workspace links to it)

@@ -163,7 +163,7 @@ SteerOutput Steer::step(const SteerInput& in)
             t_interrupt_ = in.now;
             o.events.push_back("interrupted");
         }
-        return o;  // no target, rule 2; the agreement goes on in the node
+        return o;  // no target, the default rule; the agreement goes on in the node
     }
     if (in.approach && in.joined) {
         o.owner = SteerOutput::Owner::kMeet;
@@ -212,7 +212,7 @@ SteerOutput Steer::step(const SteerInput& in)
     if (!in.joined || !in.assigned || in.key.empty()) {
         if (P_.release_on_arrival && had && !in.assigned) setPhase(Phase::kAuctionPending, "round", o);
         if (had && !in.assigned) {  // the agreement dropped it (a new round): nothing to give back
-            held_ = P_.keep_while_progressing;  // option (a): the timer (and "near") is kept for the round's settling
+            held_ = P_.keep_while_progressing;  // the timer (and "near") is kept for the round's settling
             key_.clear();
             interrupted_ = false;
             if (!held_) near_ = false;
@@ -228,14 +228,14 @@ SteerOutput Steer::step(const SteerInput& in)
             free_cells_ = in.map_cells;
             setPhase(Phase::kFreeExplore, "no_region", o);
         }
-        return o;  // rule 2 until the agreement settles
+        return o;  // the default rule until the agreement settles
     }
     if (in.key == given_back_) return o;  // given back, the new round has not moved on yet
     given_back_.clear();
     if (in.key != key_) {
         const bool same = P_.keep_while_progressing && (had || held_) &&
                           (in.region - region_).norm() <= P_.match_radius_m;
-        if (same) {  // option (a): the same region under a new round's key; its no-progress timer runs on
+        if (same) {  // keep_while_progressing: the same region under a new round's key; its no-progress timer runs on
             o.events.push_back("continued");
             key_ = in.key;
             best_way_ = in.way_m;   // progress is counted from the new way and gain; the timer is not reset

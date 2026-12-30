@@ -205,11 +205,11 @@ def test_the_planner_may_start_while_only_the_height_is_wrong():
     assert not ready(AGL_INVALID, UNKNOWN)               # or that is not known
     assert not ready(OCCUPIED, OCCUPIED) and not ready(UNKNOWN, FREE)
     assert not ready(AGL_INVALID, FREE, map_ready=False) and not ready(AGL_INVALID, FREE, stamp=97.0)
-    assert not ready(AGL_INVALID, FREE, nearby_ground=False)           # the switch is off: as before
+    assert not ready(AGL_INVALID, FREE, nearby_ground=False)           # the switch is off
 
 
 def test_a_stopped_planner_is_started_again_above_a_car_and_not_beside_a_wall():
-    """As in the two runs that hung: after 30 s without movement the planner is stopped, the body rests too low above a roof."""
+    """After 30 s without movement the planner is stopped, the body rests too low above a roof."""
     calls = []
     for state, volume, nearby, started in ((AGL_INVALID, FREE, True, True), (AGL_INVALID, OCCUPIED, True, False), (AGL_INVALID, FREE, False, False)):
         b = make(FlightLayer())

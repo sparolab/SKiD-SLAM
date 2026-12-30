@@ -1,5 +1,5 @@
-# HERCULES Go2, 40 channels (360 deg, -7 .. 52 deg), the values of scout/gbplanner3 except those marked "hercules:": GBPlanner 3 without CUTE (cute_enable: false) for the the source stack stack.
-# Generated from CUTE-Planner gbplanner/config/ugv/cute_smb/gbplanner_config.yaml; every value that differs
+# HERCULES Go2, 40 channels (360 deg, -7 .. 52 deg), the values of scout/gbplanner3 except those marked "hercules:": GBPlanner 3 without CUTE (cute_enable: false).
+# From CUTE-Planner gbplanner/config/ugv/cute_smb/gbplanner_config.yaml; every value that differs
 # from that file is marked "skid:". Frames, the travel map topic and the Global bounds are set by
 # skid_exploration/launch/include/gbplanner.launch (they depend on the robot name and the scene).
 RobotParams:
@@ -66,12 +66,12 @@ SensorParams:
     rotations: [0.0, 0.0, 0.0]
     # hercules: the planner takes only a view symmetric about the horizon. The LiDAR sees -7 .. 52 deg; +-22.5 deg is the
     # part above the horizon it has for certain and equals the campus Scout. The rays from -22.5 to -7 deg do not exist: they
-    # would end on the ground 1.1 to 3.8 m from the robot, so ground in that ring can count as unseen (README.md, blind ring).
+    # would end on the ground 1.1 to 3.8 m from the robot, so ground in that ring can count as unseen.
     fov: [rad(2.0*pi), rad(45.0*pi/180)]
     resolution: [rad(5.0*pi/180), rad(5.0*pi/180)]
     # skid: was 0.05. A vertex is a frontier when this share of its total ray length is unknown (65 m of 12960);
-    # a 5 m tunnel seen from 10-20 m offers an estimated 60-150 m. With 0.05 no frontier was ever stored in Large
-    # Mine and the robot stayed at the first dead end ("No frontier exists"). README.md, "Frontier threshold".
+    # a 5 m tunnel seen from 10-20 m offers an estimated 60-150 m. With 0.05 no frontier was ever stored in the
+    # mine and the robot stayed at the first dead end ("No frontier exists"). README.md, "Frontier threshold".
     frontier_percentage_threshold: 0.005
 CameraAnnotationParams:
   sensor_list: [Cam]
@@ -153,8 +153,7 @@ PlanningParams:
   path_length_penalty: 0.01
   path_direction_penalty: 0.5
   # skid: turn cost of a local path (gbplanner turn_cost.h): achieved travel speed while moving and in-place
-  # turn rate, from GT over the campus runs (robot1).
-  # Measured, not tuned. Whether a turn counts follows pathFollower/twoWayDrive (true: reversible).
+  # turn rate. Whether a turn counts follows pathFollower/twoWayDrive (true: reversible).
   turn_cost_speed: 0.45   # hercules: 90 % of a 0.5 m/s command
   turn_cost_yaw_rate: 0.299   # hercules: the walking robot of the campus fleet (anymal_c); not measured for the Go2
   allow_sudden_dir_change: true

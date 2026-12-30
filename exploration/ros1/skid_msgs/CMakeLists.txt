@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(skid_msgs)
-# SKiD-SLAM++ messages, taken over unchanged from the source stack (see exploration/README): the merge messages
-# (descriptors, scan requests and responses, registration results, map merge state, pose reference status) and the
-# exploration messages the aerial navigation reads (RevisionedCloud and its companions).
+# SKiD-SLAM++ messages: the merge messages (descriptors, scan requests and responses, registration results, map merge
+# state, pose reference status) and the exploration messages (RevisionedCloud, which the aerial navigation reads, and
+# its companions).
 
 find_package(catkin REQUIRED COMPONENTS geometry_msgs message_generation nav_msgs sensor_msgs std_msgs)
 

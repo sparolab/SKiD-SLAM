@@ -62,8 +62,8 @@ class AdapterContract(unittest.TestCase):
         odoms = [m for kind, m in events if kind == 'o']
         gravs = [m for kind, m in events if kind == 'g']
         # Gravity is published before the odometry of the same stamp. Two topics reach this process on two threads,
-        # so their arrival order here is not the publishing order (this check failed 2 runs in 6 on a loaded
-        # machine before); what a consumer can rely on is one gravity message per odometry stamp, from the first on.
+        # so their arrival order here is not the publishing order (on a loaded machine
+        # it can differ); what a consumer can rely on is one gravity message per odometry stamp, from the first on.
         self.assertTrue(odoms and gravs, 'no output')
         self.assertEqual(gravs[0].header.stamp, odoms[0].header.stamp, 'no gravity for the first odometry')
         self.assertEqual(len(odoms), len(scans))           # the pre-gravity pose was held, none lost

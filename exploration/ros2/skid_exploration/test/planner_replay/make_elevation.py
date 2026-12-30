@@ -2,7 +2,7 @@
 """The planner's elevation map for the replay: DERIVED, not recorded (ROS 1; run once, both planners read the same file).
 
   make_elevation.py <input dir>        needs a roscore, terrain_analysis and terrain_analysis_ext (AEDE bf0cba7), grid_map_msgs
-GBPlanner plans nothing on the ground without an elevation map, and the kept bags do not hold it. In a run it comes from the
+GBPlanner plans nothing on the ground without an elevation map, and the recorded bags do not hold it. In a run it comes from the
 same cloud through AEDE's terrainAnalysis and terrainAnalysisExt and skid_exploration's gbplanner_elevation_map.py. This runs
 those three ROS 1 nodes on the recorded cloud and poses, one scan at a time, with the parameters of robot.launch, the
 platform files and the run's profile for robot2 (ANYmal C), and stores every map they publish:

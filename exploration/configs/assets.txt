@@ -2,8 +2,8 @@
 # checks every sha256. Columns: set, sha256, path in SKID_ASSETS_DIR, URL.
 # mine      mine scene: engcang/gazebo_maps at 6ecf68c, BSD-3-Clause (its LICENSE is fetched too). Needed by: config:=mine
 # anymal_d  robot model: tbai-lab/gazebo_robotic_assets at 92d4036, resources/anymal_d, BSD-3-Clause, ANYbotics AG (LICENSE fetched too).
-#           policy: kubjonai/tbai-models at d5ed9fa, NO LICENCE STATED: use it yourself, do not pass it on. Needed by: robot2 as ANYmal D; without
-#           this set robot2 is the ANYmal C, which the image has complete
+#           policy: kubjonai/tbai-models at d5ed9fa, NO LICENCE STATED: use it yourself, do not pass it on. Needed by: robot2 as ANYmal D. The
+#           image has the ANYmal C complete (SKID_R2_ROBOT=anymal_c)
 mine a793524b3736f9257d1699637a7e61fc47a53298a37e743429c71e1aa5212a23 gazebo_maps/large_mine_abandoned.tar.xz https://github.com/engcang/gazebo_maps/raw/6ecf68cf659e122be58fc09c7a2af61b956c3301/large_mine_abandoned.tar.xz
 mine 03f46d349e46b55d4acba5c310d44205f1dab04ba8e107016dd4520551464a50 gazebo_maps/common_models.tar.xz https://github.com/engcang/gazebo_maps/raw/6ecf68cf659e122be58fc09c7a2af61b956c3301/common_models.tar.xz
 mine be970277b34c9fffa57b5a08d718bfc6a981308258be6b6f43badafc48444d32 gazebo_maps/LICENSE https://github.com/engcang/gazebo_maps/raw/6ecf68cf659e122be58fc09c7a2af61b956c3301/LICENSE

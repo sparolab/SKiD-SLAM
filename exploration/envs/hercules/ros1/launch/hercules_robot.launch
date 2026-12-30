@@ -30,7 +30,7 @@
     <arg name="max_speed" value="$(eval '' if arg('drone') else optenv('SKID_R' + str(arg('n')) + '_MAX_SPEED', ''))"/>
   </include>
 
-  <!-- transforms the robot descriptions gave: body -> LiDAR -->
+  <!-- body -> LiDAR, which the robot descriptions give in Gazebo -->
   <node pkg="tf2_ros" type="static_transform_publisher" name="$(arg robot)_body_to_lidar" required="true"
         args="0 0 $(arg lidar_z) 0 0 0 $(arg robot)/$(arg body_frame) $(arg robot)/velodyne"/>
 
@@ -39,7 +39,7 @@
     <param name="world_offset_adapter/sensor_offset_x" type="double" value="0.0"/>
     <param name="world_offset_adapter/sensor_offset_z" type="double" value="$(arg lidar_z)"/>
 
-    <!-- odometry: the settings of the odometry tests of this simulator -->
+    <!-- odometry -->
     <param name="fastlio_cloud_filter/mount_roll_rad" type="double" value="0.0"/>
     <param name="fastlio_cloud_filter/self_filter_radius_m" type="double" value="$(eval 0.0 if arg('husky') else 0.8)"/>
     <param name="fastlio_cloud_filter/require_beam_status" type="bool" value="$(arg drone)"/>
@@ -89,8 +89,8 @@
       <param if="$(eval optenv('SKID_AERIAL_EARLY_BRAKING', 'off') == 'on')" name="early_braking" type="bool" value="true"/>
       <param if="$(eval optenv('SKID_AERIAL_COMMAND_LOG', 'off') == 'on')" name="sent_log" type="bool" value="true"/>
       <!-- body 0.19 m above ground when standing -> 2.0 m, the campus start height and nominal_agl; with a higher lower limit of the flight
-           layer (SKID_DRONE_MIN_AGL) 0.6 m above it: nothing is started from below the limit, and in one of 11 recorded runs the drone hung
-           0.5 m too low after the climb -->
+           layer (SKID_DRONE_MIN_AGL) 0.6 m above it: nothing is started from below the limit, and in a simulated run the climb
+           ended 0.5 m too low -->
       <param name="climb_m" type="double" value="$(eval float(optenv('SKID_DRONE_MIN_AGL', '') or 0.8) + 0.4 if float(optenv('SKID_DRONE_MIN_AGL', '') or 0.8) > 1.4 else 1.8)"/>
     </node>
   </group>

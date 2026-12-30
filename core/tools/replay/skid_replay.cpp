@@ -1,4 +1,4 @@
-// skid_replay: distributed merge replayed from one exploration run's keyframe dumps (M2, offline, ROS-free).
+// skid_replay: distributed merge replayed from one exploration run's keyframe dumps (offline, ROS-free).
 //
 // Per robot: one skid_slam::merge::RobotMerge (core/src/merge: its Commerge++ worker with that robot first, and the
 // SKiD back end above it; see robot_merge.hpp). The ROS node skidMergeNode drives the same class.
@@ -8,7 +8,7 @@
 // Inputs (a run folder of run_scene.sh):
 //   <run>/keyframes/<robot>.kfdump      keyframes: id, stamp, local sensor pose, InLiER tokens + keypoints, scan
 //   <run>/gt_lio_diag.jsonl             GT and odometry poses (x y z roll pitch yaw, deg): each robot's local map in
-//                                       the world from the first record with both (as the exploration framework's summarize.py)
+//                                       the world from the first record with both
 // Positions (link RSSI, anchor levels) = world pose of the keyframe sensor (local pose in the GT-placed local map),
 // linear between keyframes, + the antenna height (rf_sim: 0.8 m above the base).
 //
@@ -67,7 +67,7 @@ struct Settings
     skid_slam::link::LinkConfig link;
     bool guided = true, rssi = true;
     std::string hold = "10:0.5";
-    // dNyG2D's "ready" record (pipeline.launch values)
+    // defaults of merge::WorkerOptions (merge/commergepp_worker.hpp)
     double guided_max_error = 0.5, guided_reach_m = 10.0;
     double rssi_sigma_db = 0.1, rssi_reach_m = 10.0, rssi_margin_m = 1.0, rssi_floor_dbm = -90.0;
     int residual_bits = 4;
@@ -75,8 +75,8 @@ struct Settings
     Eigen::Vector3d anchor{4.0, -12.0, 2.8706375};  // campus_fixed_anchor_three.yaml
     double anchor_tx_dbm = 12.0;
     double antenna_height = 0.8;
-    double scan_timeout_s = 15.0;  // the exploration framework's guided_scan_timeout_s
-    double scan_answer_margin_s = 0.0;  // SKID_SCAN_TIMEOUT_FIX (robot_merge.hpp); 0 = the behaviour before
+    double scan_timeout_s = 15.0;  // as skid_merge's scan_timeout_s
+    double scan_answer_margin_s = 0.0;  // SKID_SCAN_TIMEOUT_FIX (robot_merge.hpp); 0 = off
     double tail_s = 60.0;          // replayed after the last keyframe
     bool full = false;             // --backend full: SKiD PCM over every Commerge++ registration (cross events) ->
                                    // frame transform -> frame-transform graph; joins are logged, not used
@@ -84,7 +84,7 @@ struct Settings
                                    // off = each robot keeps only its own worker's joins, no transform messages)
     bool graph_log = false;        // graph_<robot>.jsonl for the viewer (default off; off = no graph file, results alike)
     // full: standard deviations of a loop's rotation and translation in the frame-transform fit (default 0.01 rad and
-    // 0.3 m; 0 = the behaviour before: variance 0.01 on all six components, so 1 rad weighed as 1 m)
+    // 0.3 m; 0 = variance 0.01 on all six components, so 1 rad weighs as 1 m)
     double loop_rot_sigma_rad = 0.01, loop_trans_sigma_m = 0.3;
     std::string robot_graph_noise = "constant";  // robot-frame graph Betweens: constant (default) | marginal
     skid_slam::merge::ClosePairOptions close_pair;  // SKID_MEET_BEFORE_JOIN: levels between the robots as replayed (link model)
@@ -535,9 +535,9 @@ int main(int argc, char** argv)
             cfg["loop_rot_sigma_rad"] = s.loop_rot_sigma_rad;
             cfg["loop_trans_sigma_m"] = s.loop_trans_sigma_m;
         }
-        if (s.robot_graph_noise != "constant")  // (constant: replay.json as before)
+        if (s.robot_graph_noise != "constant")  // (constant: not written)
             cfg["robot_graph_noise"] = s.robot_graph_noise;
-        if (s.arrival_level)  // (off: replay.json as before)
+        if (s.arrival_level)  // (off: not written)
             cfg["arrival_level"] = true;
         if (s.full)
             cfg["backend"] = "full";

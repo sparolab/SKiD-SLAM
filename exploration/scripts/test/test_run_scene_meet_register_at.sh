@@ -2,7 +2,7 @@
 # SKID_MEET_MATE_REGISTER_AT / _M / _DBM / _MAX_WAIT_S (no ROS): run_scene.sh validates them (closest|distance|rssi,
 # default closest; metres > 0, default 5; dBm, default -40; seconds > 0, default 120; distance / rssi only with
 # SKID_MEET_MATE_REGISTER=on), skid_robot.launch sets the node's four parameters only for distance / rssi with the
-# register switch on (the launch's own conditions, evaluated here), and no profile sets any of them.
+# register switch on (the launch's own conditions, evaluated here), and only the common base flow.env and campus_basic set them.
 H=$(cd "$(dirname "$0")/.." && pwd); L="$H/../ros1/skid_exploration/launch/include/skid_robot.launch"
 bash -n "$H/run_scene.sh" || { echo "FAIL: run_scene.sh syntax"; exit 1; }
 fail=0
@@ -34,7 +34,7 @@ for bad in 0 0.0 -3 abc 1e3 .5; do
   check 2 "" $ON SKID_MEET_MATE_REGISTER_AT=distance "SKID_MEET_MATE_REGISTER_MAX_WAIT_S=$bad"
 done
 for bad in abc - -- 4-0 --40 -.5 1e3 -40dBm; do check 2 "" $ON SKID_MEET_MATE_REGISTER_AT=rssi "SKID_MEET_MATE_REGISTER_DBM=$bad"; done
-# no profile sets them: the default is closest everywhere
+# the scene profiles leave them to the common base flow.env; only campus_basic has a line of its own
 for f in "$H"/../configs/*.env; do
   [ "${f##*/}" = flow.env ] || [ "${f##*/}" = campus_basic.env ] || ! grep -qE '^SKID_MEET_MATE_REGISTER_(AT|M|DBM|MAX_WAIT_S)\??=' "$f" || { echo "FAIL: ${f##*/} sets a SKID_MEET_MATE_REGISTER_AT option"; fail=1; }
 done

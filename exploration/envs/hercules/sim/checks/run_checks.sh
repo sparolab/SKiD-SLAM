@@ -1,5 +1,5 @@
 #!/bin/bash
-# run_checks.sh: does this build behave like the tested one? Starts the simulator eight times through launch.sh (nothing else may use it meanwhile) and prints
+# run_checks.sh: does this build behave like the reference build? Starts the simulator eight times through launch.sh (nothing else may use it meanwhile) and prints
 # one PASS or FAIL per check; the expected figures are in EXPECTED.md. Exit 0: all passed. Records: <HERC_OUT>/checks_<time>/
 set -u; HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd); S=$(dirname "$HERE"); . "$S/env.sh"
 T=checks_$(date +%m%d_%H%M%S); O=$D/$T; mkdir -p "$O"; open_to_image_user "$O"; BAD=0; L=""; MADE=0

@@ -1,8 +1,6 @@
-# Overrides for the imported ANYmal C physical model, after upstream gains.
-# With upstream D=30, a two-physics-step oscillation occurred at dt=0.001 s while
-# CHAMP requested a fixed standing pose. The URDF inertia/explicit-PD analysis
-# is unstable at D=30 and decays at D=5 across the sampled configurations.
-# Preserve upstream P=500 and I=1; physical standing/walking remains unverified.
+# Overrides of CHAMP's joint gains for the ANYmal C model: D = 5 instead of 30; P = 500 and I = 1 stay.
+# With D = 30 the joints oscillate from one physics step to the next (dt = 0.001 s) while the robot stands: the
+# explicit PD loop is unstable for the link inertias of the URDF. With D = 5 it decays in every configuration sampled.
 joint_group_position_controller:
   gains:
     LF_HAA: {d: 5.0}

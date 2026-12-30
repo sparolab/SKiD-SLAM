@@ -37,14 +37,14 @@ one exception it allows is listed under "Exceptions" with its reason.
 | with `ask_missing`: `/<r>/skid/link/<m>/coop_parts`, `coop_ask_to_<r>`, `coop_piece_to_<r>` | UInt8MultiArray | link relay | coop_view (200) | R | pub TL, sub V | 100 / 200 | Exception (below) |
 | with `ask_missing`: `/<r>/coop/terrain_out` (coop_node's `skid/out/coop_terrain`, remapped by `coop_node.launch.py`) | UInt8MultiArray | coop_node | coop_view | R | V | 50 / 200 | Q |
 | with `ask_missing`: `/<r>/skid/link/<m>/coop_terrain` | UInt8MultiArray | coop_view (in place of the relay) | coop_node | R | V | 200 / 50 | Q |
-| `/<r>/skid/map_merge/state` | skid_msgs/CommergeMapMergeState | (merge node, not ported) | coop_view 2, coop_node 5, gradient node 5 (V); Rerun logger 5 (TL) | R | V / TL | | Q; open: the subscriptions disagree with each other, to be settled with the merge node's port (its ROS 1 publisher decides) |
+| `/<r>/skid/map_merge/state` | skid_msgs/CommergeMapMergeState | (merge node, not ported) | coop_view 2, coop_node 5, gradient node 5 (V); Rerun logger 5 (TL) | R | V / TL | | Q; open: the subscriptions disagree with each other, the merge node has no ROS 2 port, and its publisher decides |
 | `/<r>/gbplanner/coop/known`, `/<r>/gbplanner/coop/self`, `/<r>/gbplanner/coop/status` | PointCloud2, Odometry, String | (planner, not ported) | coop_view (200, 20, 100); coop_node `known` 200, `self` 5 | R | V | | Q |
 | `/<r>/registered_scan`, `/<r>/gbplanner/odometry` | PointCloud2, Odometry | (odometry, planner) | coop_node 5, 20; map_dump `odometry` 5 | R | V | | Q |
 | `/<r>/sensor_scan` | PointCloud2 | (odometry) | map_dump (only in its window) | R | V | 2 | Q |
 | `/<r>/rf_arrival_hold`, `/<r>/rssi_post_join_guidance` | std_msgs/Bool | inlet | coop_node 2, map_dump 2 (TL); Rerun logger `rf_arrival_hold` 2 (TL); gradient node `rf_arrival_hold` 1 (TL, independent RSSI) | R | TL | 1 / as listed | L |
 | `/<r>/rssi_guidance_active` | std_msgs/Bool | inlet | coop_node | R | TL | 1 / 2 | L |
 | `/<r>/rendezvous/wait_phase`, `/<r>/planner_adapter/status`, `/<r>/gbplanner_status` | String, String, Bool | (not ported) | coop_node (5, 20, 20; the last two with `unreachable_giveback`, `gbplanner_status` also with `no_route_giveback`) | R | V | | Q |
-| `/<r>/gbplanner/trajectory` | trajectory_msgs/MultiDOFJointTrajectory | (planner control interface, upstream) | coop_node 5 (`ignore_empty_ok`) | R | V | | Q; the publisher is upstream's and was not looked at in a ROS 2 run |
+| `/<r>/gbplanner/trajectory` | trajectory_msgs/MultiDOFJointTrajectory | (planner control interface, upstream) | coop_node 5 (`ignore_empty_ok`) | R | V | | Q; the publisher is upstream's; its QoS has not been checked in a ROS 2 run |
 | `/<r>/aerial/stuck` | std_msgs/Bool | (flight layer, not ported) | coop_node 5 (`stuck_word`) | R | V | | Q |
 | `/<r>/coop/meet_register` → `/<r>/skid/meet_registered` | String | coop_node → (merge node) → coop_node | | R | V | 10 / 10 | Q |
 | `/sionna_observation/links` | skid_rf_sim/SionnaLinkObservation | RF observer | coop_node 200 (`meet_mate_register_at:=rssi`), gradient node 100 | R | V | 100 / as listed | Q |
@@ -95,7 +95,7 @@ one exception it allows is listed under "Exceptions" with its reason.
 | `/<r>/commergepp/descriptors_out`, `/<r>/official_keyframe_adapter/unused/descriptors` | CommergeDescriptor | adapter | | R | V | 100 | Q |
 | `/<r>/skid/scan_resp`, `/<r>/skid/scan_req` | CommergeScanResponse, CommergeScanRequest | adapter (resp) | adapter (req) | R | V | 20, 100 | Q |
 | `/<r>/skid/map_updates` (launch `map_updates_topic`) | CommergeMapUpdate | adapter | Rerun logger | R | V | 5 / 30 | Q (D) |
-| `/<r>/pose_reference_status` | PoseReferenceStatus | (not ported) | adapter TL 3; gradient node V 10 | R | TL / V | 3, 10 | open: the two subscriptions disagree; to be settled with the publisher's port |
+| `/<r>/pose_reference_status` | PoseReferenceStatus | (not ported) | adapter TL 3; gradient node V 10 | R | TL / V | 3, 10 | open: the two subscriptions disagree; the publisher has no ROS 2 port, and it decides |
 | `/<r>/registered_scan`, `/<r>/state_estimation` | PointCloud2, Odometry | (odometry) | adapter (message_filters, approximate time) | R | V | 5, 30 | Q |
 
 ### skid_energy
@@ -133,10 +133,10 @@ QoS pair test does not start the logger (it needs rerun-sdk).
 | `/<r>/fastlio/odometry`, `/<r>/fastlio/gravity` | Odometry, Vector3Stamped | lio_odom_adapter | (gravity adapter, not ported) | R | V | 20 | Q |
 | `/<r>/internal_tf/fastlio`, `/<r>/internal_tf/bievr` | TFMessage | FAST-LIO, BIEVR-LIO | nobody | R | V | tf2's | the backend's own `camera_init` TF stays off `/tf`, as in ROS 1 |
 
-### GBPlanner 3 / CUTE (our patches, `patches/after_cute_ros2/`)
+### GBPlanner 3 / CUTE (the patches of this repository, `patches/after_cute_ros2/`)
 
 The planner's ROS 2 tree subscribes everything best effort and volatile (its `ros1_compat` layer: "best effort accepts both
-reliable and best-effort publishers"). For the inputs our patches add, that would differ from ROS 1 in two ways: a
+reliable and best-effort publishers"). For the inputs that the patches of this repository add, that would differ from ROS 1 in two ways: a
 `team_known` increment lost under load is never sent again, so the teammates' map would keep a hole; and a latched message
 sent before the planner subscribed (a target, the agreement's switch, the hold) would be missed. So these use rclcpp directly
 (`gbplanner/reliable_subscribe.h`), with rules Q and L. Upstream's own inputs are unchanged.
@@ -160,13 +160,11 @@ A TL subscription does not connect to a volatile publisher: a tool that publishe
 
 ## Python nodes and a fast `/clock`
 
-rclpy handles every `/clock` message in python, so `use_sim_time` costs a python node CPU at the clock's rate. The rates
-our simulators give, from their sources: HERCULES 200 Hz (its 5 ms lockstep step), MARE at most 200 Hz
-(`simclock.MaxRateHz` 200 in its UnrealSimClock plugin, one message per world tick), MarsLab 60 Hz (one per 1/60 s step).
-Gazebo Classic (ROS 1) gives 1000 Hz.
+rclpy handles every `/clock` message in python, so `use_sim_time` costs a python node CPU at the clock's rate. The
+HERCULES simulator gives 200 Hz (its 5 ms lockstep step), Gazebo Classic (ROS 1) 1000 Hz.
 
-Measured 2026-12-25 at 200 Hz in real time, 20 s each, synthetic input at the node's usual rates, `nice 19`, host load 7 to 9
-on 20 threads. Lag: answer time of the node's own parameter service, asked at 20 Hz, which its callback thread serves.
+Measured with a 200 Hz `/clock` in real time, 20 s each, synthetic input at the node's usual rates, on a machine with 20
+threads. Lag: answer time of the node's own parameter service, asked at 20 Hz, which its callback thread serves.
 
 | Node | Reads the clock for | CPU | Lag p95 / max |
 | --- | --- | --- | --- |
@@ -177,7 +175,7 @@ on 20 threads. Lag: answer time of the node's own parameter service, asked at 20
 | `skid_rerun_logger` | the time axis of the recording | 67 % | 5.7 / 8.6 ms |
 | `lio_odom_adapter`, `bievr_odom_relay`, KISS-IMU | nothing | | `use_sim_time` not set (`lio_backend.launch.py`) |
 
-No node falls behind at 200 Hz, so nothing was changed.
+No node falls behind at 200 Hz.
 
 ## Exceptions
 

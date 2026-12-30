@@ -1,11 +1,12 @@
 # The test area of the map city (world frame, m). The rebuilt city block ends at a border 1.0 m high: it
 # stops the Husky and the Go2, a drone flies over it. Beyond it there is a flat empty floor and nothing for a LiDAR odometry to
-# hold on to (one run: the drone crossed it at 1029 s simulated; its odometry was 2 m wrong at 1264 s and 102 m at the end).
+# hold on to (in a simulated run a drone crossed it: 235 s later its odometry was 2 m wrong, and 102 m at the end).
 #
-# fence_area: the border itself, with its dents. No program uses it; test_scene_fence.py checks the margin against it.
+# fence_area: the border itself, with its dents. The region agreement (SKID_COOP_REGION_FENCE=on)
+#             makes no region outside it, the evaluation judges by it, and test_scene_fence.py checks the margin against it.
 # keep_in, keep_out: what the drone's planner gets (SKID_SCENE_FENCE=on, scene_fence.py): the outside of the convex keep_in, and
 #             the convex pieces keep_out that fill its dents. The area left is at least margin_m inside the border everywhere:
-#             2.6 m, the farthest its track left the straight line to a goal before 1250 s of that run, 0.69 m half diagonal of
+#             2.6 m, the farthest the drone's track left the straight line to a goal while its odometry was right, 0.69 m half diagonal of
 #             the body, one 0.2 m cell. An outline has no height, so it holds at every height, also over the 1 m border.
 # This is simulator knowledge, used as the boundary of the test area only.
 margin_m: 3.5

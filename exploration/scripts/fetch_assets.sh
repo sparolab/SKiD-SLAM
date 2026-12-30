@@ -10,7 +10,7 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); list=$here/../configs/assets.txt; A=${SKID_ASSETS_DIR:-/opt/skid_assets}
 die() { echo "fetch_assets.sh: $*" >&2; exit 2; }
 right() { [ -s "$A/$2" ] && [ "$(sha256sum < "$A/$2" | cut -d' ' -f1)" = "$1" ]; }
-hold=$here/../ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # our own addition to the policy's node
+hold=$here/../ros1/skid_tbai/anymal_d/anymal_d_hold.hpp   # this repository's addition to the policy's node
 
 check() {   # one line per scene and robot
   local miss
@@ -71,7 +71,7 @@ exec "$@"
 RUN
 chmod +x "$D/policy/hf" "$D/run.sh"; mkdir -p "$D/cache" "$D/ws/src"
 for p in tbai_ros_bob tbai_ros_gridmap; do cp -r "$src/$p" "$D/ws/src/"; done
-# our two changes to the node: the simulator's body state instead of an estimator, and HOLD (anymal_d_hold.hpp)
+# two changes to the upstream node: the simulator's body state instead of an estimator, and HOLD (anymal_d_hold.hpp)
 python3 - "$D/ws/src/tbai_ros_bob/src/simple_blind.cpp" <<'PY'
 import sys
 f = sys.argv[1]; s = open(f).read()

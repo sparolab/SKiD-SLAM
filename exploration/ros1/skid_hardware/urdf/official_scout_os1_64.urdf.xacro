@@ -3,7 +3,7 @@
   <!-- SKID_IMU_MODEL=velocities (default) | pose_steps: what the simulated LIO IMU measures from (scripts/run_scene.sh) -->
   <xacro:property name="lio_imu_model" value="$(optenv SKID_IMU_MODEL velocities)"/>
   <!--
-    Integration-only sensor extension for the upstream AgileX Scout v2 URDF.
+    LiDAR and IMU for the upstream AgileX Scout v2 URDF; the other platforms include this file for their sensors too.
 
     The Scout model itself comes from scout_description.  This file is passed
     through its supported `urdf_extras` argument and instantiates the upstream
@@ -12,8 +12,8 @@
   <xacro:arg name="sensor_namespace" default="scout"/>
   <xacro:arg name="lidar_hz" default="5"/>
   <xacro:arg name="lidar_samples" default="350"/>
-  <!-- The installed Velodyne GPU plugin preserves the OS1 cloud layout.
-       Livox's CSV/ODE plugin is independent of this OS1-only switch. -->
+  <!-- SKID_OS1_GPU: ray casting of the OS1 on the GPU (default) or the CPU; the cloud layout is the same.
+       It does not affect the Livox models. -->
   <xacro:arg name="os1_gpu" default="$(optenv SKID_OS1_GPU true)"/>
   <!-- Rings and symmetric vertical half-FOV, so robots can carry different LiDARs
        (OS1-64: 64 / 22.5, VLP-16: 16 / 15, OS0-128: 128 / 45). -->
@@ -29,8 +29,7 @@
   <!-- The upstream contact profile is in an unreferenced <gazebo> block;
        URDF-to-SDF conversion does not apply it to any wheel collision.
        Preserve its intended values but attach them explicitly to all four
-       wheel links.  kd is CONTACT damping, not wheel-joint rotational damping.
-       These values are not newly calibrated from an online driving result. -->
+       wheel links.  kd is CONTACT damping, not wheel-joint rotational damping. -->
   <xacro:macro name="scout_wheel_contact_profile" params="wheel_prefix">
     <gazebo reference="${wheel_prefix}_wheel_link">
       <mu1>1.0</mu1>
@@ -77,10 +76,10 @@
   </xacro:OS1-64-sim>
   </xacro:if>
 
-  <!-- FAST-LIO tracks its IMU frame.  Put this simulated IMU at the existing
+  <!-- FAST-LIO tracks its IMU frame.  The simulated IMU sits at the
        LiDAR scan origin, with identical axes, so its body pose is also the
        LiDAR pose consumed by the navigation adapter.  Attaching a sensor to
-       the existing link adds no mass, joint, or collision geometry. -->
+       that link adds no mass, joint, or collision geometry. -->
   <xacro:if value="$(arg enable_lio_imu)">
     <gazebo reference="/$(arg sensor_namespace)/velodyne">
       <sensor name="$(arg sensor_namespace)_lio_imu" type="imu">

@@ -1,7 +1,6 @@
 # KISS-IMU's Python 3.8 dependencies with the CUDA 12.1 build of torch, for --build-arg
-# KISS_PYDEPS=kiss_pydeps38_cu121.txt (a container that is given a GPU): the exact set of the folder the reference
-# Campus runs used (its *.dist-info, 2026-12-22), about 5 GB. The nvidia-* wheels and triton are what that torch
-# build depends on. The image's default is kiss_pydeps38.txt, the same with the CPU build of torch.
+# KISS_PYDEPS=kiss_pydeps38_cu121.txt (a container that is given a GPU), about 5 GB. The nvidia-* wheels and triton are
+# what that torch build depends on. The image's default is kiss_pydeps38.txt, the same with the CPU build of torch.
 --extra-index-url https://download.pytorch.org/whl/cu121
 torch==2.4.1+cu121
 numpy==1.24.4

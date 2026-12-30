@@ -12,7 +12,7 @@
 //            bodies touch at 1.4 m). There is no steering target any more once the registration has been asked for.
 //   ends     reached (the registration was asked for), time_limit (predicted arrival + kSlackS), no_path (kNoPathS
 //            without a way), mate_lost (no position for kMateAgeS: the link is gone), refused, no_answer. After any of
-//            them the meeting goes on as without the option. The same pair does not approach again for kGapS.
+//            them the meeting goes on as with the option off. The same pair does not approach again for kGapS.
 #pragma once
 
 #include <algorithm>
@@ -38,7 +38,7 @@ public:
     static constexpr double kMaxTravelS = 60.0;  // half of SKID_MEET_MATE_REGISTER_MAX_WAIT_S (120): with kSlackS the
     static constexpr double kSlackS = 60.0;      // whole approach ends before the meeting asks anyway
     static constexpr double kRepeatS = 1.0, kAnswerS = 10.0, kNoPathS = 10.0, kMateAgeS = 6.0;
-    static constexpr double kGapS = 300.0;       // as the zone of a region given back
+    static constexpr double kGapS = 300.0;       // as long as the zone of a region given back
     static constexpr std::size_t kMaxPoints = 16;
     static constexpr double kInf = std::numeric_limits<double>::infinity();
 

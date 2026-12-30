@@ -176,7 +176,7 @@ CheckedLoop LoopChecker::tryLoop(solid::backend::LoopCloser& closer, const Candi
     out.within_radius = withinLoopRadius(p_, query, match);
     if (!out.within_radius)
         return out;
-    if (!oc_.enable) {  // as before
+    if (!oc_.enable) {  // the radius and LoopCloser only
         out.result = closer.try_loop(c.query_id, c.match_id, c.yaw_rad);
         return out;
     }

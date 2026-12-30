@@ -1,4 +1,4 @@
-"""The fleet of four robots (SKID_FLEET=heterogeneous_four) and the unchanged three-robot fleets, without ROS.
+"""The fleet of four robots (SKID_FLEET=heterogeneous_four) and the three-robot fleets, without ROS.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/scene/test_fleet_four.py
 """

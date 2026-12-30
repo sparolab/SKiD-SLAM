@@ -18,7 +18,7 @@
 // Local change: remove global queue dispatch from the physics callback; rename
 // the class/library to avoid interposition with the installed upstream plugin.
 // Sensor equations, timing, frames, noise and orientation semantics are unchanged.
-// Added, off by default: <kinematicDerivatives> (do not use: docs/KNOWN_ISSUES.md) and <imuModel> pose_steps, the
+// Added, off by default: <kinematicDerivatives> (do not use: exploration/docs/KNOWN_ISSUES.md) and <imuModel> pose_steps, the
 // measurement from the link's poses instead of the engine's velocities (imu_pose_model.h); its noise is the same.
 #include <skid_hardware/scout_ros_imu_sensor.h>
 #include <iostream>

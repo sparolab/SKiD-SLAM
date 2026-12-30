@@ -11,7 +11,7 @@ Params:  robot (default: the namespace), mates (string array or comma-separated)
          ask_missing (SKID_COOP_ASK_MISSING, default false): map and terrain announcements go out numbered, and what the
          link lost is asked for (skid_coop/coop_parts.py). Then, instead of coop_known on the link: skid/out/coop_parts,
          skid/out/coop_ask_to_<mate>, skid/out/coop_piece_to_<mate> and their skid/link/<mate>/... ; coop_node's terrain
-         comes from coop/terrain_out (remapped in coop_node.launch.py) and goes to skid/link/<mate>/coop_terrain as before
+         comes from coop/terrain_out (remapped in coop_node.launch.py) and goes to skid/link/<mate>/coop_terrain
 In:   /<robot>/skid/map_merge/state           CommergeMapMergeState (anchor = robot, T(robot/map <- mate/map))
       /<robot>/gbplanner/coop/{known,self,status}   this robot's planner
       /<robot>/skid/link/<mate>/{coop_known,coop_self}   the teammates' announcements, as the relay delivers them

@@ -1,10 +1,10 @@
-"""Readers for the recorded source-stack run (central relay) and the M2 replay (per-robot merges), and a stand-in for
-the planner's side of the cooperative stage (gbplanner coop_team.h: Team::SetFrame / AddKnown / KnownCells), so
-that a replay of CoopView can be compared with what the central relay gave the planners in that run.
+"""Readers for a recorded run whose joins were made by one central relay for the whole team, and for an offline replay of
+that run with one merge per robot; and a stand-in for the planner's side of the cooperative stage (gbplanner coop_team.h:
+Team::SetFrame / AddKnown / KnownCells). A replay of CoopView can so be compared with what the central relay gave the
+planners.
 
-  SKID_CENTRAL_COOP_RUN  folder of a recorded "ours" run with the central coop relay (GB_COOP=on, frames=merge):
-                its coop_team.jsonl, coop_known_<robot>.bin, coop_status_<robot>.jsonl
-  SKIDPP_M2_RUN   folder of the M2 replay of that run (per-robot merges; graph_<robot>.jsonl "frames" events)
+  SKID_CENTRAL_COOP_RUN  folder of the recorded run: coop_team.jsonl, coop_known_<robot>.bin, coop_status_<robot>.jsonl
+  SKIDPP_M2_RUN          folder of the per-robot replay of that run (graph_<robot>.jsonl, "frames" events)
 The recordings are not part of the repository: without both variables the tests that need them are skipped.
 """
 import json
@@ -68,7 +68,7 @@ def central_status(robot):
 
 
 def merge_states(robot):
-    """[(t, aligned_robots, 4x4 transforms)]: the robot's own merge as the M2 replay logged it (graph "frames":
+    """[(t, aligned_robots, 4x4 transforms)]: the robot's own merge as the per-robot replay logged it (graph "frames":
     each robot's frame in this robot's frame, this robot at the identity), i.e. what skid_merge publishes as
     /<robot>/skid/map_merge/state (anchor = robot, T(robot/map <- mate/map))."""
     out = []

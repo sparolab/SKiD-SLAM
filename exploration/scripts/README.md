@@ -1,23 +1,27 @@
 # Scripts
 
-What a person types is in this folder; what those scripts call is in the folders below.
+The scripts you start yourself are in this folder. The folders below hold what those scripts call.
 
 | Where | What is in it |
 | --- | --- |
-| `scripts/` | `setup.sh`, `fetch_assets.sh`, `run_scene.sh`, `run_hercules_host.sh`, `check_start.sh` |
-| `scripts/setup/` | one part of the installation each: `setup_rerun.sh`, `setup_odometry_ros2.sh`, `setup_planner_ros2.sh`, `setup_anymal_c.py` |
-| `scripts/run/` | helpers of a run: `run_profile.sh`, which `run.launch` starts for a Gazebo scene, profile loading, the check before a start, the option list, `start_check/` (decided values for `check_start.sh`), `scene_runs/` (loggers and guards) |
-| `scripts/test/` | tests of the scripts and settings; none starts a simulation |
+| `setup.sh` | prepares submodules, patches, scene meshes and the catkin workspace (ROS 1) |
+| `setup_tbai.sh`, `setup_bievr_lio.sh` | build the locomotion controller of the ANYmal C (packages pinned in `tbai_env.lock`) and the BIEVR-LIO library; the exploration image runs both |
+| `fetch_assets.sh` | downloads the files that are not in this repository: the mine scene and the ANYmal D |
+| `run_scene.sh` | runs one Gazebo scene; its settings come from a run profile |
+| `run_hercules_host.sh` | runs `town` or `city` from the host: the HERCULES simulator and the stack together |
+| `check_start.sh` | compares the settings of a running simulation with the expected ones |
+| `setup/` | one part of the installation each: `setup_rerun.sh` (Rerun logger), `setup_odometry_ros2.sh` and `setup_planner_ros2.sh` (ROS 2 workspace), `setup_anymal_c.py` (model of the ANYmal C) |
+| `run/` | helpers of a run: `run_profile.sh`, which `run.launch` starts for a Gazebo scene, `load_profile.sh`, `preflight.sh` (the check before a start), `host_settings.sh`, `known_options.sh` (writes the option list), `start_check/` (expected values for `check_start.sh`), `scene_runs/` (loggers and guards) |
+| `test/` | tests of the scripts and settings; none starts a simulation |
 
-`setup_tbai.sh` with `tbai_env.lock` and `setup_bievr_lio.sh` belong in `setup/` too. They are in `scripts/` for now, because
-moving them makes the next image build compile the ANYmal controller and Ceres again.
+Each script explains its arguments and environment variables in the comment at its top.
 
 ## The three commands to begin with
 
 ```bash
 bash docker/run.sh campus                         # on the host: builds the image if there is none and starts the scene
 bash exploration/scripts/fetch_assets.sh check    # in the container: which files of which scene are missing
-bash exploration/scripts/check_start.sh           # in the container, in the first minute of a run: are the settings the decided ones?
+bash exploration/scripts/check_start.sh           # in the container, about 5 minutes after the start: are the settings the expected ones?
 ```
 
-The way from a clone to a run: [GUIDE_run_all.md](../docs/GUIDE_run_all.md).
+From a clone to a run, step by step: [GUIDE_run_all.md](../docs/GUIDE_run_all.md).

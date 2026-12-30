@@ -1,8 +1,7 @@
 #pragma once
 
-// A bounded hand-off of the EXISTING Raw grid diagnostic, not an estimator.
-// This cache has its own 10 s lifetime; the estimator's 30 s / 4 m history and
-// legacy guidance behavior are deliberately untouched.
+// A bounded hand-off of the raw grid diagnostic, not an estimator. This cache has
+// its own 10 s lifetime, independent of the estimator's 30 s / 4 m history.
 #include "skid_rendezvous/rssi_gradient.hpp"
 
 #include <algorithm>
@@ -142,8 +141,9 @@ class ViewpointCueCache {
   }
   static bool historySafe(const DirectionResult& r, const ViewpointCueContext& c, double now) {
     const bool fixed = c.rf_source_mode == "fixed_anchor";
-    // This is the existing Raw statistical bypass, not a new approval gate.
-    // Unknown streaming/identity errors fail closed and destroy the cache.
+    // The raw cue is used even when the gradient fit fails its statistical criteria
+    // (the reasons listed here). Any other reason, such as a streaming or identity
+    // error, fails closed and destroys the cache.
     static const std::set<std::string> permitted = {
       "too_few_distinct_locations", "insufficient_two_dimensional_position_spread",
       "insufficient_excitation_eigenratio", "insufficient_effective_spatial_evidence",

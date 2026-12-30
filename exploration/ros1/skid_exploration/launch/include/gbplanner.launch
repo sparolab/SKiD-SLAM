@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
 <!--
   GBPlanner 3 or CUTE (GBPlanner 3 + traversability) as the exploration planner of one ground
-  robot, instead of TARE. Included by robot.launch inside the robot's namespace when
+  robot. Included by robot.launch inside the robot's namespace when
   SKID_PLANNER / SKID_R<n>_PLANNER is gbplanner or cute; everything below runs in /<robot>.
 
   The robot keeps its AEDE stack (terrain analysis, local planner, path follower), the waypoint
-  relay/mux/guard chain and the energy nodes. Only the source of /<robot>/way_point_raw_frame_raw
-  changes: gbplanner_robot_bridge.py follows the planner's path with a look-ahead point.
+  relay/mux/guard chain and the energy nodes. gbplanner_robot_bridge.py follows the planner's path with a
+  look-ahead point and publishes it on /<robot>/way_point_raw_frame_raw.
 
   Multi-robot rules kept here: every topic and service is under /<robot> (the nodes' absolute
   names are remapped), every frame is <robot>/map, <robot>/base_link or <robot>/velodyne.
@@ -35,11 +35,11 @@
   <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', '30')))"/>
   <!-- voxblox mesh (RViz only): off in headless runs. -->
   <arg name="visualize" default="false"/>
-  <!-- false: start planning without waiting for the fleet controller's start_exploration. -->
+  <!-- false: start planning without waiting for start_exploration from the robot's RSSI controller (rssi_gradient_exploration). -->
   <arg name="wait_for_start" default="$(optenv SKID_GB_WAIT_FOR_START true)"/>
   <!-- The start signal the bridge waits for (robot.launch: after the ANYmal's look-around, SKID_ANYMAL_START_LOOK_AROUND). -->
   <arg name="start_topic" default="/$(arg robot)/start_exploration"/>
-  <!-- RSSI guidance inside the planner (SKID_RSSI_GBPLANNER=true; false = planner and bridge as without it): the
+  <!-- RSSI guidance inside the planner (SKID_RSSI_GBPLANNER=true; false: no guidance): the
        RSSI term of the local path choice and of the global frontier choice (gbplanner/rssi_guidance.h, from
        exploration/patches/after_cute/gbplanner_ros.patch), fed and judged by rssi_planner_inlet_node. -->
   <arg name="rssi_guidance" default="$(optenv SKID_RSSI_GBPLANNER false)"/>
@@ -48,8 +48,8 @@
   <!-- SKID_MASK_TEAMMATES=on (default off): voxblox gets the scan without the teammates' bodies (skid_coop
        teammate_crop.py; from the join on, while a teammate's pose is known). The local navigation keeps them. -->
   <arg name="mask_teammates" default="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and arg('coop'))"/>
-  <!-- SKID_MASK_TEAMMATES_HEIGHT=on (default off): the same for CUTE's height map, which reads the raw scan: a teammate that
-       walked by stayed in it as a bump of 20 cm and closed the way for 3 minutes (seen in the mine) -->
+  <!-- SKID_MASK_TEAMMATES_HEIGHT=on (default off): the same for CUTE's height map, which reads the raw scan. Without it a
+       teammate that walked by can stay in the map as a bump of 20 cm and close the way (3 minutes in the mine). -->
   <arg name="mask_height" default="$(eval optenv('SKID_MASK_TEAMMATES_HEIGHT', 'off') == 'on' and arg('mask_teammates'))"/>
   <!-- with rssi_guidance: the RSSI node's estimate of where the anchor is (SKID_RSSI_ANCHOR_ESTIMATE) as the
        planner's target (local direction, global frontier choice, go-to, re-positioning without progress) -->
@@ -69,14 +69,14 @@
     <param name="PlanningParams/global_frame_id" value="$(arg map_frame)"/>
     <param name="PlanningParams/cute_travel_map_topic" value="/$(arg robot)/gbplanner/travel_map"/>
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_enable" value="true"/>
-    <!-- Cooperative stage (SKID_GB_COOP=on|release; off = planner as without it): the planner announces the cells
+    <!-- Cooperative stage (SKID_GB_COOP=on|release; off: the robot explores for itself): the planner announces the cells
          of its map that have become known, and counts as gain only what no joined teammate knows (team map) and
-         no joined teammate reaches sooner (division by travel time); gbplanner/coop_team.h. The team node
-         (gbplanner_coop_team.py, experiment.launch) joins the robots and relays between them. -->
+         no joined teammate reaches sooner (division by travel time); gbplanner/coop_team.h. What the teammates know and
+         where they are comes from this robot's coop_view node (skid_coop). -->
     <param if="$(arg coop)" name="PlanningParams/coop_enable" value="true"/>
     <!-- SKID_COOP_CBBA=on (default off; with coop only): the planner follows the region agreement (skid_coop
          coop_node): gbplanner/coop_target (a forced global step toward it while it is set) and gbplanner/coop_assign
-         (newly opened space: the nearest assigned region; empty = rule 2). Off: the planner as before. -->
+         (newly opened space goes to the robot with the nearest assigned region; empty: division by travel time). -->
     <param if="$(eval str(arg('coop')).lower() == 'true' and optenv('SKID_COOP_CBBA', 'off') == 'on' and optenv('SKID_GB_COOP', 'off') == 'on')" name="PlanningParams/coop_cbba" value="true"/>
     <param if="$(eval optenv('SKID_COOP_CBBA_DEFER', 'off') == 'on')" name="PlanningParams/coop_cbba_defer" value="true"/>
     <!-- SKID_COOP_ROUTE_GATE=on (default off): the coop target step is gated and chosen by route length on the graph
@@ -98,9 +98,10 @@
     <param if="$(eval optenv('SKID_COOP_KEEP_HOMING', 'off') == 'on')" name="PlanningParams/coop_keep_homing" value="true"/>
     <!-- SKID_GB_TIME_BUDGET_S (default empty: the value of gbplanner_config.yaml above) -->
     <param if="$(eval optenv('SKID_GB_TIME_BUDGET_S', '') != '')" name="PlanningParams/time_budget_limit" type="double" value="$(optenv SKID_GB_TIME_BUDGET_S 0)"/>
-    <!-- SKID_COOP_OWN_MAP_FALLBACK=off: team-new-only mode. -->
+    <!-- SKID_COOP_OWN_MAP_FALLBACK=on|off (default on). off: no global step for the robot's own map while no stored
+         frontier is new to the team (coop_team_new_only.patch) -->
     <param if="$(eval optenv('SKID_COOP_OWN_MAP_FALLBACK', 'on') == 'off')" name="PlanningParams/coop_own_map_fallback" value="false"/>
-    <!-- SKID_COOP_TARGET_STRICT=on (run 13 row 21): a fresh coop target forces the global step whenever a connected place
+    <!-- SKID_COOP_TARGET_STRICT=on (default off): a fresh coop target forces the global step whenever a connected place
          is clearly closer (the route gate's refusal falls back to distance); every refusal is logged (coop_target_skip). -->
     <param if="$(eval optenv('SKID_COOP_TARGET_STRICT', 'off') == 'on')" name="PlanningParams/coop_target_strict" value="true"/>
     <!-- SKID_ROUTE_RECHECK=on|off (default off: no parameter is set): the edges of a route without progress are checked on
@@ -126,17 +127,17 @@
          planner's own step, traverse_length_max) -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_ascent_signal" type="double" value="$(optenv SKID_RSSI_GB_ASCENT_SIGNAL 0.3)"/>
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_revisit_radius" type="double" value="$(optenv SKID_RSSI_GB_REVISIT_RADIUS -1)"/>
-    <!-- SKID_RSSI_GB_STALL_CHECK (default true; false = the behaviour before): a back-and-forth under the cue without a
+    <!-- SKID_RSSI_GB_STALL_CHECK (default true; false: no such check): a back-and-forth under the cue without a
          frontier counts as a low-gain round, so that the global step leads around a wall (rrg.cpp, rssiSelectPath). -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_stall_check" type="bool" value="$(optenv SKID_RSSI_GB_STALL_CHECK true)"/>
     <!-- SKID_WHOLE_TEAM_RENDEZVOUS: while the inlet guides after a partial join (rssi_post_join_guidance), the anchor
          side is exempt from the coop rules and paths toward the anchor stay eligible (rrg.h, rssi_whole_team) -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_whole_team" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_whole_team_topic" value="/$(arg robot)/rssi_post_join_guidance"/>
-    <!-- SKID_RSSI_RELEASE_FIX=on|off (default off = the behaviour before): at the whole-team release the planner drops
+    <!-- SKID_RSSI_RELEASE_FIX=on|off (default off): at the whole-team release the planner drops
          the RSSI estimate and cue and asks for a restart if its path was forced by the RSSI stage (rssi_release.patch) -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_release_fix" type="bool" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
-    <!-- SKID_RSSI_ADAPTIVE=on|off (default off = as before): until the robot has reached the anchor's hold level once, the
+    <!-- SKID_RSSI_ADAPTIVE=on|off (default off: fixed weights): until the robot has reached the anchor's hold level once, the
          weights of exploration and RSSI follow what the guidance has achieved (gbplanner/rssi_adaptive.h) -->
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_adaptive" type="bool" value="$(eval optenv('SKID_RSSI_ADAPTIVE', 'off') == 'on')"/>
     <param if="$(arg rssi_guidance)" name="PlanningParams/rssi_adaptive_weights" type="str" value="$(optenv SKID_RSSI_ADAPTIVE_WEIGHTS)"/>
@@ -156,11 +157,10 @@
     <!-- A robot that has drifted into the fence's margin plans its way back: edges from its own position may leave
          an area its box already touches (geofence_root_exit.patch); no vertex is placed inside an area. -->
     <param if="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on' and not arg('art'))" name="PlanningParams/geofence_clear_start" value="true"/>
-    <!-- SKID_GEOFENCE_CLEAR_START (default false = the behaviour before): an edge from the robot's own position (the
-         root of the local graph) is not checked against the areas that already touch its robot box; every other
-         edge, and every sampled vertex, still is, and the areas stay (patches/after_cute/geofence_root_exit.patch).
-         Seen in a run: an area reported 1.1 m away, the robot then walked to 0.42 m of it, and every edge
-         from the root failed for 380 s. -->
+    <!-- SKID_GEOFENCE_CLEAR_START (default false): an edge from the robot's own position (the root of the local graph) is
+         not checked against the areas that already touch its robot box; every other edge, and every sampled vertex, still
+         is, and the areas stay (patches/after_cute/geofence_root_exit.patch). Without it a robot that walked close to an
+         area after it was reported can lose every edge from the root (seen for 380 s, 0.42 m from an area). -->
     <param if="$(arg art)" name="PlanningParams/geofence_clear_start" type="bool" value="$(optenv SKID_GEOFENCE_CLEAR_START false)"/>
     <param unless="$(arg visualize)" name="update_mesh_every_n_sec" value="0.0"/>
     <remap from="odometry" to="gbplanner/odometry"/>
@@ -211,9 +211,9 @@
     <param if="$(arg art)" name="art_navigation" value="true"/>
     <param if="$(arg art)" name="map_frame" value="$(arg map_frame)"/>
     <!-- SKID_GB_WAY_BACK: all (default) = the way back along the robot's own track after a stall restart without a
-         way on (class WayBack) also without ART navigation; art = with ART navigation only (the behaviour before) -->
+         way on (class WayBack) also without ART navigation; art = with ART navigation only -->
     <param name="way_back_robots" type="str" value="$(optenv SKID_GB_WAY_BACK all)"/>
-    <!-- SKID_ART_GOAL_FIX=on|off (default off = the behaviour before): report a goal ART refused also while the ART
+    <!-- SKID_ART_GOAL_FIX=on|off (default off): report a goal ART refused also while the ART
          adapter holds a place closed after a stuck event (gbplanner_robot_bridge.refused_goal_rectangle) -->
     <!-- SKID_COOP_AGREED_REGION=on|off (default off): restart the planner once per new coop assignment (coop/assigned,
          coop_assign_restart.py), so the next path heads for the new region at once -->
@@ -222,7 +222,7 @@
          release (gbplanner/rssi_release_abort: its path under way was forced by the RSSI stage) -->
     <param name="restart_on_rssi_release" value="$(eval optenv('SKID_RSSI_RELEASE_FIX', 'off') == 'on')"/>
     <param name="report_refused_while_closed" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
-    <!-- SKID_ANYMAL_NAV_FIX=on|off (default off = the behaviour before), ANYmal C with ART only: the goal is kept
+    <!-- SKID_ANYMAL_NAV_FIX=on|off (default off), ANYmal C with ART only: the goal is kept
          until ART answers or its time is up, the way back also from a short track, refused goals start it
          (gbplanner_robot_bridge.py, anymal_nav_fix) -->
     <param name="anymal_nav_fix" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on' and arg('art') and arg('platform') == 'anymal_c')"/>
@@ -231,7 +231,7 @@
     <!-- fleet: the controller does not act on rf_arrival_hold (TARE holds by itself), so the bridge holds on it -->
     <param if="$(eval arg('rssi_guidance') and not arg('independent_rssi'))" name="hold_on_rf_arrival" value="true"/>
   </node>
-  <!-- RSSI guidance: the cue's contract, the arrival judge (TARE's, unchanged) and the return to the arrival point. -->
+  <!-- RSSI guidance: the cue's contract, the arrival judge and the return to the arrival point. -->
   <node if="$(arg rssi_guidance)" pkg="skid_rendezvous" type="rssi_planner_inlet_node" name="rssi_planner_inlet"
         output="screen" required="true">
     <param name="robot" value="$(arg robot)"/>
@@ -253,16 +253,16 @@
     <!-- as in gbplanner_rssi.launch: guidance after the join while a teammate is not joined -->
     <param name="guide_until_team_joined" value="$(optenv SKID_RSSI_GUIDE_UNTIL_TEAM_JOINED true)"/>
     <param name="team" type="str" value="$(eval ','.join(['robot1', 'robot2', 'robot3', 'robot4'][:int(optenv('SKID_ROBOT_COUNT', '3'))]))"/>
-    <!-- SKID_WHOLE_TEAM_RENDEZVOUS (default false = as before): after the join, guidance toward the anchor until this
+    <!-- SKID_WHOLE_TEAM_RENDEZVOUS (default false): after the join, guidance toward the anchor until this
          robot's own merge holds the whole team; at the hold level it holds until then or SKID_WHOLE_TEAM_MAX_WAIT_S
          (see configs/skidpp.env for the value's derivation), keeping SKID_WHOLE_TEAM_SPACING_M from joined teammates. -->
     <param name="whole_team_rendezvous" type="bool" value="$(optenv SKID_WHOLE_TEAM_RENDEZVOUS false)"/>
     <param name="whole_team_max_wait_s" type="double" value="$(optenv SKID_WHOLE_TEAM_MAX_WAIT_S 200)"/>
     <param name="whole_team_spacing_m" type="double" value="$(optenv SKID_WHOLE_TEAM_SPACING_M 2.0)"/>
-    <!-- SKID_WHOLE_TEAM_WAIT explore (default) | hold (= the standing hold before): rssi_planner_inlet waits by nearby
-         trips bounded by return time (skid_rendezvous/wait_excursion.hpp) -->
+    <!-- SKID_WHOLE_TEAM_WAIT explore (default) | hold: how the robot waits at the anchor. explore: by nearby trips
+         bounded by the return time; hold: it stands still (skid_rendezvous/wait_excursion.hpp) -->
     <param name="whole_team_wait" value="$(optenv SKID_WHOLE_TEAM_WAIT explore)"/>
-    <!-- SKiD-SLAM++ (M3_PLAN.md interface contract): a teammate counts as joined in this robot's own view
+    <!-- A teammate counts as joined in this robot's own view
          (/<robot>/skid/mates/<mate>/joined, from its coop_view), not by the teammate's own flag. -->
     <remap if="$(eval arg('robot') != 'robot1')" from="/robot1/coop/joined" to="/$(arg robot)/skid/mates/robot1/joined"/>
     <remap if="$(eval arg('robot') != 'robot2')" from="/robot2/coop/joined" to="/$(arg robot)/skid/mates/robot2/joined"/>

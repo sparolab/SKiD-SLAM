@@ -1,4 +1,4 @@
-# SKiD-SLAM++: a join only with a teammate that is near, SKID_JOIN_CLOSE=on (default off: this module is not loaded).
+# A join only with a teammate that is near, SKID_JOIN_CLOSE=on (default off: this module is not loaded).
 """Scans cannot tell two places apart that look the same: two streets of one town, turned by 90 or 180 degrees, passed fit,
 dense check, level gate and PCM (several of them agree with one another) and joined two robots 100 m off.  So, while two
 robots are not in one map, a registration between them counts only if something other than the scans speaks for it:
@@ -12,7 +12,8 @@ robots are not in one map, a registration between them counts only if something 
   recent   both keyframes lie on the last PATH_M m of their robot's path
 
 A pair of two teammates has no level here: it does not count before both are in the map through a pair of this robot.
-After the join nothing changes.  The level only has to fall with distance: rock and walls lower it, which delays a join."""
+After the join it has no effect.  The level only has to fall with distance: rock and walls lower it, which delays a
+join."""
 import collections
 import math
 

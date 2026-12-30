@@ -5,7 +5,7 @@ Optional odometry backend `SKID_R2_LIO_BACKEND=bievr`: [BIEVR-LIO](https://githu
 The default stays `fastlio`.
 
 Nothing of BIEVR-LIO is in this repository. The pinned commit `c604b70` is the submodule
-`exploration/thirdparty/BIEVR-LIO` (not fetched by `setup.sh`); this package holds only the build recipe of the
+`exploration/thirdparty/BIEVR-LIO` (`exploration/scripts/setup.sh` fetches it only with `SKIDPP_BIEVR_LIO=1`); this package holds only the build recipe of the
 upstream ROS 1 node `process_topics` and our configuration.
 
 ## Build
@@ -18,7 +18,7 @@ cd /skidpp_ws && catkin build bievr_lio_ros1        # BIEVR_LIO_ROOT=<prefix> fo
 ```
 
 Without the prefix the package is skipped (`bievr_lio_ros1: SKIPPED ...` in the CMake output), the rest of the
-workspace builds as before and `run_scene.sh` refuses `SKID_R2_LIO_BACKEND=bievr` with exit code 2.
+workspace still builds and `run_scene.sh` refuses `SKID_R2_LIO_BACKEND=bievr` with exit code 2.
 
 BIEVR-LIO needs Ceres 2.2 (`ceres::Manifold`); the image has Ubuntu's 1.14 for the planners. The script builds Ceres
 2.2.0 as a static library with position-independent code into the prefix and links it into `libbievr_lio.so`, so no
@@ -36,4 +36,11 @@ and yaml-cpp are the image's.
   with the scan's stamp), and the start check (`EVENT bievr_init_ok`, or `EVENT bievr_init_not_standstill` /
   `EVENT bievr_init_timeout` and exit code 3, which ends the run).
 
-`SKID_R2_RELEVEL=on` works on top as with any backend.
+`SKID_R2_RELEVEL=on` can be combined with it, as with any odometry backend.
+
+## Test
+
+```bash
+python3 -m pytest exploration/ros1/skid_exploration/test/odometry/test_bievr_odom_relay.py   # the relay
+bash exploration/scripts/test/test_run_scene_bievr_backend.sh                                # the option check of run_scene.sh
+```

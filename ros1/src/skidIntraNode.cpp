@@ -7,7 +7,7 @@
 // In the robot's namespace /<robot>:
 //   in   commergepp/descriptors_out (skid_msgs/CommergeDescriptor; ~descriptor_topic overrides): the keyframe adapter's keyframes
 //        (keyframe pose, stamp, InLiER tokens as the adapter encodes them, ground mode included) are this node's
-//        keyframes, so its candidates are those of the ZyEzh4 kfdump check (core/tools/intra);
+//        keyframes, so its candidates are those of the offline check (core/tools/intra);
 //        registered_scan (sensor_msgs/PointCloud2, odometry frame): the scans for GICP, the keyframe's scan and the
 //        accumulate_scans - 1 before it (the adapter's Livox keyframes are 10 scans); state_estimation: only for
 //        ~odometry. The same for every odometry backend (FAST-LIO, KISS-IMU).
@@ -192,7 +192,7 @@ private:
 
     // A keyframe on its way to the detector and the pose graph. ~own_thread: in a thread of its own, one after the other, none
     // dropped, so that a slow registration holds up neither the scans nor skid_intra/odometry (which goes on with the last
-    // correction); else at once, as before. Only the registration of a keyframe's candidates may be left out: when several
+    // correction); else at once. Only the registration of a keyframe's candidates may be left out: when several
     // keyframes came during the last registration, all go into the detector and the graph first, and the newest one that has
     // candidates is registered (event candidate_given_up for the others). So a place whose registration takes longer than a
     // keyframe's time cannot pile them up. detector_, the graph, checker_, odom_poses_, stamps_ and log_ are only used here.

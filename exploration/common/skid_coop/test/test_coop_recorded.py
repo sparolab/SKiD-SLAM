@@ -1,9 +1,9 @@
-"""CoopView per robot against the central relay of the recorded source-stack run (ours, SKID_GB_COOP=on).
+"""CoopView per robot against a recorded run whose joins were made by one central relay (recorded.py).
 
 Inputs replayed, for each robot on its own:
-  - its own merge: the M2 replay's per-robot frames (graph_<robot>.jsonl), i.e. /<robot>/skid/map_merge/state;
+  - its own merge: the per-robot frames of the offline replay (graph_<robot>.jsonl), i.e. /<robot>/skid/map_merge/state;
   - the teammates' coop/known announcements of the run (coop_known_<mate>.bin) over an ideal link, at their stamps;
-  - a tick every 0.5 s, as the central node's timer.
+  - a tick every 0.5 s, the period of coop_view's timer.
 Checked against the run:
   - joined: at most one tick (0.5 s) away from the central join (235.5 s);
   - mate_frame: the transform the central relay would have sent at its join (from coop_team.jsonl);

@@ -17,7 +17,7 @@ Odometry older than 0.6 s: zero velocity in every phase (the tracker's own limit
 SKID_AERIAL_EARLY_BRAKING=on (default off, this simulator only): the simulated drone answers a velocity command about 0.7 s late, so it runs past the end
 of every path. In the phase fly the command becomes v + 0.7 s x a, v and a being the tracker's velocity and the acceleration of the path, which Gazebo's
 actuator uses too; then the tracker's limits again, 0.6 m/s and 0.8 m/s2, all in the map's axes. The flight layer sends a = 0 whenever no path is flown,
-and a counts only while the tracker is TRACKING. Zero for old data is sent at once, as without the switch."""
+and a counts only while the tracker is TRACKING. Zero for old data is sent at once, with and without the switch."""
 import json
 import math
 

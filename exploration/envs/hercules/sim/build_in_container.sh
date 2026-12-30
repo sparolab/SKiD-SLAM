@@ -8,7 +8,7 @@ if [ "${OWNER%:*}" != "$(id -u)" ]; then
   sudo chown -R "$(id -u):$(id -g)" /work/HERCULES /work/vk /work/tools
   trap 'sudo chmod -R a+rwX /work/HERCULES /work/vk /work/tools; sudo chown -R "$OWNER" /work/HERCULES /work/vk /work/tools' EXIT
 fi
-# --- compilers. The image is Ubuntu 18.04, whose own archive has no clang 12: apt.llvm.org and the toolchain PPA, as in the tested container
+# --- compilers. The image is Ubuntu 18.04, whose own archive has no clang 12: apt.llvm.org and the toolchain PPA have it
 sudo apt-get update -q; sudo apt-get install -y -q gnupg wget software-properties-common apt-transport-https ca-certificates
 wget -qO - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
 sudo add-apt-repository -y "deb http://apt.llvm.org/bionic/ llvm-toolchain-bionic-12 main"

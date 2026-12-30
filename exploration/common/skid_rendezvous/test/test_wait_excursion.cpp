@@ -294,10 +294,10 @@ std::vector<WaitExcursion::Output> Follow(WaitExcursion& w, double t0, double t1
   return outs;
 }
 
-// anchor_run_qe2h41 (drone, sim 263-383 s): the way back passed a spur of the track (a short hairpin at its end)
-// without coming within ahead_m/2 of the spur's tip; at the track point where it stood, the point ahead_m back
-// along the track from that tip was that very point: the goal was where the robot already was, until the back
-// timeout (120 s). The poses are the logged ones (the track every >= 0.5 m, the return at 1 Hz).
+// A drone's way back passed a spur of the track (a short hairpin at its end) without coming within ahead_m/2 of the
+// spur's tip. The point ahead_m back along the track from that tip was the very point where the drone stood, so the goal
+// never moved until the back timeout (120 s). The poses are from a simulated run (the track every >= 0.5 m, the return
+// at 1 Hz).
 TEST(WaitExcursion, WayBackPastASpurOfTheTrackStillReachesTheAnchor) {
   const std::pair<double, double> anchor{25.93, -2.74};
   const std::vector<std::pair<double, double>> out_track = {
@@ -327,9 +327,9 @@ TEST(WaitExcursion, WayBackPastASpurOfTheTrackStillReachesTheAnchor) {
   EXPECT_FALSE(Any(outs, "wait_back_timeout"));
 }
 
-// anchor_run_qe2h41 (drone): the verified joint map ended the pre-merge phase before coop/joined came; the
-// inlet now starts the whole-team hold there as at the join (team joined: released at once), and that release
-// ends the wait. Here: the release reaching a robot on a trip ends its wait (release goal, then done).
+// The verified joint map can end the pre-merge phase before coop/joined comes. The inlet then starts the whole-team hold
+// as at the join (team joined: released at once), and that release ends the wait. Here: the release reaching a robot on
+// a trip ends its wait (release goal, then done).
 TEST(WaitExcursion, ReleaseOnATripWithTheTeamJoinedEndsTheWait) {
   WaitExcursion w(Config());
   w.Begin(0, 0, 0, 0);

@@ -15,11 +15,10 @@
 # they need beyond this image), KISS-IMU's Python packages (kiss_pydeps312.txt), the Rerun SDK, rviz2, GTSAM and the
 # mapping package of ros2/ (docker/Dockerfile.humble), a simulator.
 #
-# Pinned: the base image, by digest (ros:jazzy-ros-base as pulled for the checked build of 2026-12-28).
+# Pinned: the base image, by digest (ros:jazzy-ros-base).
 # Not pinned: every apt package below. Their versions are those of the Ubuntu 24.04 and ROS 2 Jazzy archives on the day
-# of the build, and Jazzy is still synced, so a later build can differ from the checked one (docker/Dockerfile.noetic
-# pins its apt packages by version; this file does not yet). The image has no user of its own: it runs as root unless
-# started with --user, and a workspace it writes as root belongs to root.
+# of the build, so two builds can differ (exploration/docker/Dockerfile.noetic pins its apt packages by version). The image
+# has no user of its own: it runs as root unless started with --user, and a workspace it writes as root belongs to root.
 ARG BASE=ros:jazzy-ros-base@sha256:72ddfbf080e5aa3f12270626523dbfd8f38a2becb494ef19d40850196bf33adb
 FROM ${BASE}
 

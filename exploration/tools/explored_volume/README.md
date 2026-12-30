@@ -1,16 +1,16 @@
 # explored_volume
 
-`scan_volume.py` computes the explored-volume metric "E" of a run from the recorded keyframe scans and GT. It uses no planner map, and the same code runs on our runs and on the baseline runs. It needs only python3 and numpy. The script's docstring holds the full definition.
+`scan_volume.py` computes the explored volume of a run from the recorded keyframe scans and the ground truth. It uses no planner map, so runs of different planners can be compared. It needs only python3 and numpy. The script's docstring holds the full definition.
 
 ```
 python3 scan_volume.py RUN_DIR --times 300 600 900 --out e.csv                   # each sensor's own max range
 python3 scan_volume.py RUN_DIR --times 300 600 900 --range-m 30 --out e30.csv    # range-cap sensitivity
-python3 scan_volume.py --reproduce-c RUN_DIR --metrics-dir DIR   # the baseline framework's metrics.py (in DIR) vs its re-implementation here
+python3 scan_volume.py --reproduce-c RUN_DIR --metrics-dir DIR   # compare with another framework's metrics.py and kfdump.py (in DIR, not part of this repository)
 python3 -m pytest -p no:cacheprovider test_scan_volume.py
 ```
 
 What it reports:
-- E_surf (headline): the 0.5 m voxels that hold a return.
+- E_surf (the main number): the 0.5 m voxels that hold a return.
 - E_known: E_surf plus the voxels the rays pass through.
 - Both are per robot and as the team union, cumulative from sim 0 to each time, in m³.
 
@@ -22,5 +22,3 @@ How it is computed:
   - robot1 OS1-64: 130 m
   - robot2 Avia: 200 m
   - robot3 Mid-360: 200 m
-
-Cite the script's md5 in every table that uses it.

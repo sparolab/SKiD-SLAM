@@ -1,5 +1,4 @@
-# From the lab's earlier multi-robot exploration code (Commerge++ merge server, commergepp_rssi.py).
-# In SKiD-SLAM++ one instance runs per robot (core/tools/replay), fed only with what that robot holds or received.
+# One instance runs per robot, fed only with what that robot holds or received.
 """RSSI consistency of merge candidates (SKID_COMMERGEPP_RSSI=on): no ROS, numpy only; used by commergepp_worker.py.
 
 Every robot receives the fixed anchor.  With the radio set-up's own model (free space: level = P0 - 10 n log10 d,

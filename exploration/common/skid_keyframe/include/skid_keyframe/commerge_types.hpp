@@ -1,6 +1,6 @@
-// SKiD-SLAM++: the two Eigen types contract.hpp used from the source stack's official Commerge C++ library
+// The two Eigen types that contract.hpp uses from the Commerge C++ library, unchanged
 // (sparolab/Commerge 9a9e354, cpp/include/commerge/commerge.hpp). SKiD pins Commerge's commergepp branch, which is
-// Python only, so the adapter no longer links Commerge; only these types are taken from it, unchanged.
+// Python only, so the adapter does not link Commerge.
 #pragma once
 #include <Eigen/Core>
 

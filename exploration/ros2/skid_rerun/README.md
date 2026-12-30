@@ -50,7 +50,7 @@ requirements for `rospy` (rospkg, catkin-pkg, netifaces, ...) are not needed.
 
 | ROS 1 | ROS 2 | Why |
 | --- | --- | --- |
-| `rospy` node `skid_rerun_logger`, the same script on ROS 1 and ROS 2 through a rospy-like shim (ROS 1 README) | Native rclpy script `scripts/skid_rerun_logger.py`, node `skid_rerun_logger`; the callbacks run in a `SingleThreadedExecutor` thread, the logging loop in the main thread | No compatibility shim. The logging loop and every entity path, archetype and rate limit are the ROS 1 code. |
+| `rospy` node `skid_rerun_logger` | Native rclpy script `scripts/skid_rerun_logger.py`, node `skid_rerun_logger`; the callbacks run in a `SingleThreadedExecutor` thread, the logging loop in the main thread | The logging loop and every entity path, archetype and rate limit are the ROS 1 code. |
 | Private parameters `~robots`, `~chase/ground`, `~platforms/robot1`, `~traversability/robot1`, ... | `robots`, `chase.ground`, `platforms.robot1`, `traversability.robot1`, ... (the same names, `/` as `.`) | ROS 2 has no parameter tree. Unset parameters are declared with the ROS 1 defaults. |
 | `rerun.launch` (XML with `$(eval ...)` and `$(optenv ...)`) | `rerun.launch.py`: the same environment defaults, the arguments [above](#run); the parameters go to the node in one `ros__parameters` file; the interpreter is the node's `prefix` | `scene_mesh`/`scene_pose` defaults depend on `scenario`, so they are `auto` and resolved in an `OpaqueFunction`. A parameter file keeps an empty string a string. |
 | URDF from the parameter `/<robot>/robot_description` | From the topic `/<robot>/robot_description` (`std_msgs/String`, transient_local, depth 1) | Where `robot_state_publisher` puts it in ROS 2. |

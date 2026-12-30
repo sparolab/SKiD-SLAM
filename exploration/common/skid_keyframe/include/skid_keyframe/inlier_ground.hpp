@@ -17,7 +17,7 @@
 //   guarded  the encoder's RANSAC plane where it is plausible -- within max_tilt_deg of the vertical and the
 //            sensor within height_band_m of its platform height above it -- and the level plane otherwise.
 //            A plausible keyframe is encoded exactly as with ransac (RansacPlane is seeded per call).
-// No ROS here: the adapter and the offline re-encoding of a keyframe dump (test/inlier_ground_reencode.cpp) share it.
+// No ROS here: the header is shared by the ROS 1 and the ROS 2 adapter.
 #pragma once
 
 #include <algorithm>

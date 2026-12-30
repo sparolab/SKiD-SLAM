@@ -29,7 +29,7 @@ const Eigen::Matrix4d I4 = Eigen::Matrix4d::Identity();
 TEST(FirstAuctionGate, OffSaysYesToEverything)
 {
     for (FirstAuctionGate g : {FirstAuctionGate(), FirstAuctionGate(false, {"robot1", "robot2", "robot3"})}) {
-        EXPECT_TRUE(g.ask("robot1", Frames{}));     // nobody aligned, no frame: as before
+        EXPECT_TRUE(g.ask("robot1", Frames{}));     // nobody aligned, no frame: not held back
         EXPECT_TRUE(g.keep("robot1", Frames{}));
         EXPECT_FALSE(g.due("robot1", Frames{}));
         EXPECT_FALSE(g.held());
@@ -63,7 +63,7 @@ TEST(FirstAuctionGate, ATeammateThatGoesBeforeTheRoundHoldsItAgainAndAfterItNoMo
     EXPECT_TRUE(g.due("robot1", f));
     EXPECT_TRUE(g.keep("robot1", f));
     g.begun();
-    g.aligned({"robot1", "robot2"});                 // after the first auction: as without the option
+    g.aligned({"robot1", "robot2"});                 // after the first auction: as with the option off
     EXPECT_TRUE(g.ask("robot1", f));
     EXPECT_TRUE(g.keep("robot1", f));
     EXPECT_FALSE(g.held());
@@ -215,7 +215,7 @@ TEST(FirstAuctionTeam, ThreeRobotsByDefaultAuctionAtTheFirstJoinAndWaitForTheGap
 {
     Team t(3, false, kThree);
     t.run(200);
-    // the behaviour before: two robots hold a round right after their join, the whole team's waits 60 s from it
+    // option off: two robots hold a round right after their join, the whole team's waits 60 s from it
     EXPECT_LT(t.first(0), 105);
     EXPECT_LT(t.first(1), 105);
     EXPECT_GE(t.rounds().size(), 2u);

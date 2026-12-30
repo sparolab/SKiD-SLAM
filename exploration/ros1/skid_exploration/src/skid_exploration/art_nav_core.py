@@ -239,21 +239,21 @@ def slope_traversability(grid, max_slope_rad, span_m=0.4, robot=None, open_ahead
 class LiveObstacles:
     """SKID_ART_LIVE_OBSTACLES: what the present scans show on ground that the height map has as flat and free. ART
     plans on a height map that averages over all scans, so an object that comes onto ground seen many times (a teammate
-    that stopped there) stays invisible in it: run Rws4K9, 662 s, a Scout 0.7 m high in the scan, 0.1 m high in the
-    map, walked into.
+    that stopped there) stays invisible in it: a Scout 0.7 m high in the scan was 0.1 m high in the map, and the robot
+    walked into it.
 
     The scans (points in the map frame) of the last window_s are compared with the map: a cell is occupied when at
     least min_points of them stand height_m to top_m above it (higher: a ceiling the robot walks under) and the map is
     flat there (its 3 x 3 cells within flat_m; a wall or a rock the map has is left to ART). It is free again when the
     scans show its ground. Out of view (the LiDAR looks forward only) it stays occupied for hold_s if the object stood
     there, so that the robot can walk round it, and is given up at once if not: a teammate that walks past must not
-    leave its trail closed (run TYalFX, 473 to 489 s: up to 65 cells behind a Scout that had driven on).
+    leave its trail closed (up to 65 cells were seen behind a Scout that had driven on).
     An object stood if most of its cells of now (0.6 of those within object_m) were occupied still_s ago too: nearly
     all of them if it stands, less than half of a Scout 0.9 m long that drives at 0.3 m/s.
 
     The terrain analysis' cloud is not used: it keeps points for 30 s, and in the first minute of a run, while the
-    odometry frame is still being levelled, the old floor stands up to 0.45 m above the new one in it (run LbogGA,
-    48 s), as high as most of a Scout."""
+    odometry frame is still being levelled, the old floor stands up to 0.45 m above the new one in
+    it, as high as most of a Scout."""
 
     def __init__(self, height_m=0.25, flat_m=0.3, reach_m=4.0, window_s=1.0, hold_s=10.0, min_points=5,
                  half_length=0.6, half_width=0.35, top_m=1.2, still_s=2.0,
@@ -261,8 +261,8 @@ class LiveObstacles:
         self.height, self.flat, self.reach, self.window, self.hold = height_m, flat_m, reach_m, window_s, hold_s
         self.min_points, self.half_length, self.half_width, self.top = min_points, half_length, half_width, top_m
         # The body whose own points are left out of the scans. None: the box that way_blocked keeps clear on a path. That box
-        # reaches over the walking legs; a wall inside it, 0.45 to 0.60 m ahead of the ANYmal D, was taken for the robot (run
-        # 17OF6Y, 477 s: 97 % of the scan deleted, the stop taken back, the robot walked into the wall).
+        # reaches over the walking legs; a wall inside it, 0.45 to 0.60 m ahead of the ANYmal D, was taken for the
+        # robot: 97 % of the scan was left out and the robot walked into the wall.
         self.own_half_length = half_length if own_half_length is None else own_half_length
         self.own_half_width = half_width if own_half_width is None else own_half_width
         self.still, self.object = still_s, object_m
@@ -324,7 +324,7 @@ class LiveObstacles:
 
     def keep(self, at, radius, keep_s):
         """What stands within radius of the place at (x, y) that stopped the robot stays occupied for keep_s after it was last
-        seen, also if it was in view for a moment only; as before it is free again when the scans show its ground."""
+        seen, also if it was in view for a moment only; it is free again when the scans show its ground."""
         for v in self.cells.values():
             if _dist(at, v[2:4]) <= radius:
                 v[5] = keep_s
@@ -366,7 +366,7 @@ class PathView:
     least min_points returns of one scan, within cone_deg of the line from the LiDAR to it, come from behind it (the beams went
     through the space over the path there), in min_scans scans (one is enough while the robot walks). The line ends body_m
     above the ground, or higher where that is under the LiDAR's field of view (low_deg below the horizontal). No return at all is not "free": a wall
-    nearer than the LiDAR's shortest range gives none (run 17OF6Y, 495 s). Places of a new path within keep_m of where the LiDAR
+    nearer than the LiDAR's shortest range gives none. Places of a new path within keep_m of where the LiDAR
     did look stay seen, for hold_s after the last look. Scans whose beams end before a place take it back, one by one.
 
     Nearer to the robot than near_m nothing can be seen (the body and the LiDAR's place), also where a path comes back past it. The robot starts to walk when it has seen start_m
@@ -1037,19 +1037,19 @@ class Config:
                               # (0.3: about seven cells of a 0.2 m map per foot; the discs of the left and the
                               # right feet touch)
     footprint_block_m = 0.5   # a refused pose is closed for ART as a disc of this radius for block_s
-    goal_side_timer = False   # SKID_ART_GOAL_FIX (set by the adapter from ~art_goal_fix; off = the behaviour before):
+    goal_side_timer = False   # SKID_ART_GOAL_FIX (set by the adapter from ~art_goal_fix):
                               # a path to a target nearer than the goal because targets on the way were refused
                               # (a back-off) keeps the robot walking but does not restart the goal's no-path time
                               # nor its fail count; only a path to the far target (refused 0: the goal, or the
                               # target_max_m point on the line to it) or progress (the distance to the goal fell
-                              # by stuck_move_m since the last restart) does. Run 4eTueu, robot2 goal 16: back-off
-                              # paths restarted it until 168.7 s, UNREACHABLE at 185.7 s, 29 s after the goal.
-    forward_stuck = False     # SKID_ANYMAL_NAV_FIX (set by the adapter from ~anymal_nav_fix; off = the behaviour
-                              # before): stuck also needs the body's forward way in the counted time, the sum of each
+                              # by stuck_move_m since the last restart) does. Off: every path restarts it, and
+                              # back-off paths can put UNREACHABLE off (29 s after the goal was given in one case)
+    forward_stuck = False     # SKID_ANYMAL_NAV_FIX (set by the adapter from ~anymal_nav_fix): stuck
+                              # also needs the body's forward way in the counted time, the sum of each
                               # pose step along the heading (= integral of base vx dt, signed: slipping back counts
                               # against it), below stuck_move_m; stuck_move_m of it starts a new count, as leaving
-                              # the circle does. Runs 9H8WLh 82.7 / 135.7 s and 0V4GS3 86.4 s: 3.1-3.5 m walked inside
-                              # the 1 m circle (turned in place between short goals) were taken as stuck.
+                              # the circle does. Off: 3.1 to 3.5 m walked inside the 1 m circle, with turns in
+                              # place between short goals, were taken as stuck.
     look_start_rad = 0.35     # no path and the goal is this far off the robot's heading: turn to the goal
     look_stop_rad = 0.2       # ... until it is within this (above the path follower's dirDiffThre 0.1: the turn
                               # ends before the follower would start to walk)
@@ -1627,9 +1627,9 @@ def map_signature(z):
 
 class MapStaleWatch:
     """SKID_ART_MAP_STALE: the height map has not changed (map_signature) for stale_s while the robot moved at least
-    move_m or turned turn_rad since the last change. GY0ilI robot2: art_height_mapping lost the TF base_link ->
-    velodyne at the tbai restart (623.8 s) and published the same map to the end (910 measured cells over 735-864 s
-    while the robot walked); the adapter reported no_known_ground for goals 0.6-6 m away.
+    move_m or turned turn_rad since the last change. Seen after a restart of the
+    tbai controller: art_height_mapping lost the TF base_link -> velodyne and published the same map to the end of the run
+    while the robot walked, and the adapter reported no_known_ground for goals 0.6 to 6 m away.
     update(t, signature, pose (x, y, yaw) or None) -> 'stale' when the map becomes stale, 'fresh' when a stale map
     changes again, else None; stale: the present state. A standing robot's map does not become stale (it may well
     not change)."""

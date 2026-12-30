@@ -2,7 +2,7 @@
   <!--
     A part of robot.launch: the platform itself: robot description, controllers and robot_state_publisher of the Scout, the Husky, the drone,
     the Go1 and the ANYmal C or D (hardware:=false: none of it).
-    robot.launch includes it at the place these lines had there, inside the group of the robot's namespace, with all its arguments
+    robot.launch includes it inside the group of the robot's namespace, with all its arguments
     (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
   -->
   <arg name="robot"/>
@@ -19,7 +19,7 @@
 
   <!-- Upstream Scout v2 xacro with an OS1-64-style LiDAR and IMU mounted
        through its urdf_extras hook. The model itself is inserted by
-       sequential_scout_spawner in experiment.launch. -->
+       sequential_scout_spawner (envs/gazebo/ros1/launch/campus_three.launch). -->
   <group if="$(eval arg('hardware') and arg('platform') == 'scout')">
   <param name="robot_description"
          command="$(find xacro)/xacro '$(find scout_description)/urdf/scout_v2.xacro' robot_namespace:=/$(arg robot) urdf_extras:=$(find skid_hardware)/urdf/official_scout_os1_64.urdf.xacro sensor_namespace:=$(arg robot) lidar_hz:=$(arg lidar_hz) lidar_samples:=512 lidar_type:=$(arg lidar_type) lidar_lasers:=$(arg lidar_lasers) lidar_vfov_deg:=$(arg lidar_vfov_deg) enable_lio_imu:=True"/>
@@ -44,7 +44,7 @@
     <arg name="lidar_vfov_deg" value="$(arg lidar_vfov_deg)"/>
   </include>
 
-  <!-- Drone: legacy planar cmd_vel, or opt-in force-controlled aerial actuator. -->
+  <!-- Drone: planar cmd_vel (default), or the force-controlled actuator with SKID_DRONE_MODE=aerial. -->
   <group if="$(eval arg('hardware') and arg('platform') == 'drone')">
     <param name="robot_description"
            command="$(find xacro)/xacro '$(find skid_hardware)/urdf/drone.urdf.xacro' aerial_mode:=$(arg aerial_mode) gt_odometry:=$(arg aerial_gt_odometry) scout_wheels:=false sensor_namespace:=$(arg robot) lidar_hz:=$(arg lidar_hz) lidar_samples:=512 lidar_type:=$(arg lidar_type) lidar_lasers:=$(arg lidar_lasers) lidar_vfov_deg:=$(arg lidar_vfov_deg) enable_lio_imu:=True"/>

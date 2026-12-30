@@ -1,5 +1,5 @@
 // Intra-robot loop candidates for SOLiD-FAST-LIO's back end (thirdparty/SOLiD slam/common/ros1/src/solid_node.cpp)
-// with the descriptor as a choice: "solid" runs solid::slam::LoopDetector unchanged (the default); "inlier" keeps the
+// with the descriptor as a choice: "solid" runs solid::slam::LoopDetector (the default); "inlier" keeps the
 // same keyframe rule (keyframe_dist / keyframe_angle_deg, submap_scans), exclude_recent and max_candidates, but
 // describes each keyframe with InLiER (encodeInlier) and retrieves with the InLiER token database (BEAM score,
 // makeInlierDatabase). The candidates go to solid::backend::LoopCloser (GICP check + iSAM2) as SOLiD's do.
@@ -26,9 +26,9 @@ struct Params
     InlierRetrievalConfig inlier;   // inlier: min_score (BEAM), min_shared_bins, min_shared_az_cols, num_candidates
     double inlier_voxel = 0.5;      // inlier: voxel of the encoded scan (m), as the keyframe adapter
     // Odometry radius (LIO-SAM's historyKeyframeSearchRadius): a candidate whose two keyframes are farther apart than
-    // this in the current (loop-corrected) estimate is not checked; 0 = off. Descriptor + GICP alone accept a 28 m
-    // false loop on ZyEzh4 robot2 (GICP from a yaw-only guess fits a look-alike corridor); the drift between a
-    // keyframe and its revisit is far below 10 m there.
+    // this in the current (loop-corrected) estimate is not checked; 0 = off. Descriptor + GICP alone can accept a 28 m
+    // false loop (GICP from a yaw-only guess fits a look-alike corridor); the drift between a keyframe and its revisit
+    // was far below 10 m there.
     double max_loop_dist = 10.0;
 };
 

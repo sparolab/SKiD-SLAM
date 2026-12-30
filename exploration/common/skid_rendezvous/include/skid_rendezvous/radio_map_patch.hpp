@@ -182,7 +182,7 @@ inline Json::Value cue(const Json::Value& p, const Context& ctx, const std::stri
   c["source_timestamp_semantics"]="local_patch_pose_timestamp_not_new_RF_measurement";
   c["usable"]=e.usable;c["reason"]=e.reason;c["vector_xy"]=e.usable?vector(e.sum):Json::Value();
   c["gradient_stencil_count"]=e.stencil_count;c["finite_cell_count"]=e.finite_count;
-  // Preserve the existing TARE wire contract. The producer independently
+  // The 10 s validity is that of the TARE wire contract. The producer independently
   // invalidates stale spatial patches at 0.5s; it never holds them for 10s.
   c["validity_s"]=10.;c["patch_pose_validity_s"]=kPatchLifetimeS;
   c["lambda_rf"]=.5;c["effective_lambda"]=e.usable?.5:0.;

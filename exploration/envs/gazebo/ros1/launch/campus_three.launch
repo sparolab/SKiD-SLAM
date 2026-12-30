@@ -1,21 +1,17 @@
 <launch>
   <!--
     SKiD-SLAM++ on AEDE's campus with a fixed RF anchor: three robots (a fourth with a fleet of four), no central server.
-    Copied from the source stack (skid_exploration fixed_anchor_campus_three.launch + experiment.launch) and
-    trimmed: no merge pipeline (skid_keyframe), no map_merge frame manager, no gbplanner_coop_team relay, no
-    HEHA / MUI-TARE / M-TARE parts, no RViz.
 
       gazebo + sequential_scout_spawner   physical world and robots
       robot.launch x3                     each robot's stack (skid_exploration/launch/include/robot.launch)
       rssi_gradient_exploration x3        each robot's own RSSI controller, deciding only for that robot
                                           (include/rssi_gradient_exploration.launch, per-robot mode)
       sionna_observation                  simulated RSSI from anchor_1 at each robot (3D distance)
-      skid_robot.launch x3, skid_link_relay   keyframe adapter, skid_merge (placeholder), coop_view; link relay
-      skid_rerun                      live viewer, SKID_RERUN=true only
+      skid_robot.launch x3, skid_link_relay   keyframe adapter, skid_merge (map fusion), coop_view; link relay
+      skid_rerun                          live viewer, SKID_RERUN=true only
 
     Spawn poses go to the spawner and, with SKID_SCENE_FENCE=on, to the simulator's geofence (below); robots run in
-    local frames. The experiment's end (STOP) is the
-    run script's timer.
+    local frames. The run script ends the experiment (STOP).
 
     robot4 exists only with SKID_ROBOT_COUNT 4 (SKID_FLEET=heterogeneous_four). Its settings have no defaults here:
     $(env ...) stops the launch when load_scene_profile.py did not export one.
@@ -47,7 +43,7 @@
   <arg name="run2" value="$(eval (arg('solo') == '' and arg('robot_count') > 1) or arg('solo') == 'robot2')"/>
   <arg name="run3" value="$(eval (arg('solo') == '' and arg('robot_count') >= 3) or arg('solo') == 'robot3')"/>
   <arg name="run4" value="$(eval (arg('solo') == '' and arg('robot_count') >= 4) or arg('solo') == 'robot4')"/>
-  <!-- Optional experiment overrides; original spawn poses are the defaults. -->
+  <!-- Spawn poses (SKID_R<n>_X, _Y, _Z, _YAW) and their defaults. -->
   <arg name="robot1_x" value="$(optenv SKID_R1_X -20)"/><arg name="robot1_y" value="$(optenv SKID_R1_Y -27)"/>
   <arg name="robot1_z" value="$(optenv SKID_R1_Z 1.9268399)"/><arg name="robot1_yaw" value="$(optenv SKID_R1_YAW 0)"/>
   <arg name="robot2_x" value="$(optenv SKID_R2_X -45.975974)"/><arg name="robot2_y" value="$(optenv SKID_R2_Y -1.004346)"/>
@@ -93,7 +89,7 @@
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>
       <arg name="lidar_type" value="$(eval 'mid360' if optenv('SKID_R1_PLATFORM', 'scout') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial' else optenv('SKID_R1_LIDAR', 'os1'))"/>
       <arg name="platform" value="$(optenv SKID_R1_PLATFORM scout)"/>
-      <!-- Optional experiment override; unset keeps the original platform limits. -->
+      <!-- Optional; unset keeps the platform's own limits. -->
       <arg name="max_speed" value="$(optenv SKID_R1_MAX_SPEED)"/>
       <arg name="lidar_lasers" value="$(optenv SKID_R1_LASERS 64)"/><arg name="lidar_vfov_deg" value="$(optenv SKID_R1_VFOV 22.5)"/>
       <arg name="log_dir" value="$(arg log_dir)"/><arg name="gazebo_seed" value="$(arg gazebo_seed)"/>
@@ -103,7 +99,7 @@
       <arg name="independent_rssi" value="$(arg independent_rssi)"/>
       <arg name="lidar_type" value="$(eval 'mid360' if optenv('SKID_R2_PLATFORM', 'scout') == 'drone' and optenv('SKID_DRONE_MODE', 'planar') == 'aerial' else optenv('SKID_R2_LIDAR', 'os1'))"/>
       <arg name="platform" value="$(optenv SKID_R2_PLATFORM scout)"/>
-      <!-- Optional experiment override; unset keeps the original platform limits. -->
+      <!-- Optional; unset keeps the platform's own limits. -->
       <arg name="max_speed" value="$(optenv SKID_R2_MAX_SPEED)"/>
       <arg name="lidar_lasers" value="$(optenv SKID_R2_LASERS 64)"/><arg name="lidar_vfov_deg" value="$(optenv SKID_R2_VFOV 22.5)"/>
       <arg name="log_dir" value="$(arg log_dir)"/><arg name="gazebo_seed" value="$(arg gazebo_seed)"/>
@@ -161,7 +157,7 @@
     <arg name="task_time_limit_s" value="$(arg task_time_limit_s)"/><arg name="task_distance_limit_m" value="$(arg task_distance_limit_m)"/>
   </include>
 
-  <!-- Merge side (M3_PLAN.md section 4): per robot the keyframe adapter, skid_merge (placeholder inside) and coop_view
+  <!-- Merge side: per robot the keyframe adapter, skid_merge (map fusion) and coop_view
        (SKID_GB_COOP=on|release); on the simulation side the link relay (ideal link, link_log.csv in the run folder). -->
   <include if="$(arg run1)" file="$(find skid_exploration)/launch/include/skid_robot.launch">
     <arg name="robot" value="robot1"/><arg name="index" value="1"/><arg name="log_dir" value="$(arg log_dir)"/>

@@ -147,9 +147,8 @@ NativeEvidence parseNativeEvidence(const Json::Value& envelope, const OwnStates&
       !near(config["sequence_rotation_tolerance_rad"].asDouble(),.35)) {
     e.reason="native_threshold_contract_changed"; return e;
   }
-  // Follow the explicitly configured native request gate, including the new
-  // no-travel prerequisite. Keep legacy 3m evidence replayable, and reject
-  // unrequested threshold variants rather than silently accepting any value.
+  // The minimum travel of the native request gate as configured: 0 (none needed)
+  // or 3 m. The check above has rejected any other value.
   e.minimum_sequence_travel_m=config["minimum_sequence_travel_m"].asDouble();
   e.source_stamp_s=envelope["state_input_stamp_s"].asDouble(); e.receipt_stamp_s=now;
   e.sequence=envelope["sequence"].asUInt64(); e.instance_key=envelope["instance"].asString();
@@ -360,8 +359,8 @@ bool ActiveMergePolicy::observeResult(const CommergeRegistrationResult& result,d
       observationKey(sideObservation(result,true))!=observationKey(sideObservation(request,true)) ||
       observationKey(sideObservation(result,false))!=observationKey(sideObservation(request,false))) return false;
   // A server acceptance that fails this policy's geometry contract still resolves
-  // the request (as a rejection); leaving it unresolved held the fleet in
-  // WAIT_RESULT for the rest of the run (TUNNEL_12).
+  // the request (as a rejection); left unresolved it would hold the fleet in
+  // WAIT_RESULT for the rest of the run.
   const bool accepted=result.accepted && acceptedGeometry(result,config_.minimum_kiss_inliers);
   found->second.resolved=true; last_progress_s_=now;
   if(accepted) { approved_=result; have_approval_=true; ++acceptance_count_; }

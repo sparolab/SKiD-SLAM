@@ -1,7 +1,7 @@
-# Shared by all six scenes; Campus RSSI/gradient settings (2026-11-23).
+# Radio model and RSSI gradient settings, shared by all scenes.
 # RF power depends only on 3D antenna distance: no wall/material/RT effects,
-# random fading or injected measurement noise. Scene radio files retain the
-# anchor locations; every scene uses 2.412 GHz, 12 dBm and 5 Hz observations.
+# random fading or injected measurement noise. The scene's radio file holds the
+# anchor location; every scene uses 2.412 GHz, 12 dBm and 5 Hz observations.
 SKID_RF_MODEL: distance_only
 SKID_GRAD_RADIUS_M: 4.0
 SKID_GRAD_WINDOW_S: 30.0

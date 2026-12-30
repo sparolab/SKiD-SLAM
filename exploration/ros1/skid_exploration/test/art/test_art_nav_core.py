@@ -259,7 +259,7 @@ def test_path_bearing_and_opposite_turn():
 
 
 def test_the_supervisor_path_test_holds_for_a_follower_path():
-    """cooperative_transition.ground_path_ready: frame vehicle, two poses, endpoint farther than 0.1 m from the
+    """When a path counts as one the robot can follow: frame vehicle, two poses, endpoint farther than 0.1 m from the
     first point and towards the goal."""
     path = [(3.0, 3.0), (5.0, 3.0), (5.0, 8.0)]
     pose, goal = (3.0, 3.0, math.radians(100.0)), (5.0, 8.0)
@@ -910,7 +910,7 @@ def test_blocked_goals_not_where_the_robot_stands_nor_twice():
 
 def test_blocked_goals_follow_the_reset_moments():
     """The adapter blocks at the moments of the TARE reset: entering UNREACHABLE and every period while it lasts.
-    The same waypoint (TARE sent (3.0, -7.8) 92 times in a recorded run) is blocked once."""
+    The same waypoint (a planner may send it again and again) is blocked once."""
     pacer, blocks = core.ResetPacer(10.0), core.BlockedGoals(1.5)
     added = [t for t in [round(0.1 * k, 1) for k in range(0, 351)]
              if pacer.due('UNREACHABLE', t) and blocks.add((3.0, -7.8), (7.0, -2.0))]
@@ -992,7 +992,7 @@ def test_valid_goal_target():
 
 
 def replay_4etueu_goal16(goal_side_timer):
-    """A recorded run, robot2, goal 16 (test/art/data/4eTueu_robot2_goal16.jsonl, from robot2_art_nav.jsonl): ART's answers
+    """One goal of a simulated run (test/art/data/4eTueu_robot2_goal16.jsonl, lines of the adapter's log): ART's answers
     replayed at their times (request at sim_s - call_s), the robot where the plans started (interpolated), the goal
     sent every 0.1 s. Returns (first UNREACHABLE time, the navigator)."""
     path = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'data', '4eTueu_robot2_goal16.jsonl')
@@ -1046,8 +1046,8 @@ def test_goal_side_timer_off_by_default():
 
 
 def test_forward_stuck_counts_the_way_walked_along_the_heading():
-    """SKID_ANYMAL_NAV_FIX (Config.forward_stuck): a recorded run 70-83 s, the robot walked 3.3 m to and fro between
-    short goals on either side, all within 1 m of where the count began, and was taken as stuck. Walking that
+    """SKID_ANYMAL_NAV_FIX (Config.forward_stuck): a robot walks 3.3 m to and fro between short goals on either
+    side, all within 1 m of where the count began, and is taken as stuck without the fix. Walking that
     gets on (each leg along the heading) is not stuck with the fix; slipping back before a bank still is."""
     def run(forward_stuck, legs):
         n, g = nav(stuck_s=10.0, stuck_move_m=1.0, forward_stuck=forward_stuck), flat()
@@ -1063,7 +1063,7 @@ def test_forward_stuck_counts_the_way_walked_along_the_heading():
                 t, x = t + 0.1, x + speed * math.cos(heading) * 0.1
         return stuck
     turns = [(0.0, 0.25), (math.pi, 0.25)] * 6           # 0.5 m out, 0.5 m back, 24 s, 6 m walked
-    assert run(False, turns)                             # the rule before: stuck
+    assert run(False, turns)                             # without the fix: stuck
     assert not run(True, turns)
     slips = [(0.0, 0.2), (0.0, -0.2)] * 6                # 0.4 m up, slipping 0.4 m back, facing the bank
     assert run(False, slips) and run(True, slips)
@@ -1072,7 +1072,7 @@ def test_forward_stuck_counts_the_way_walked_along_the_heading():
 def test_look_band_stops_at_or_above_dir_diff_thre():
     """SKID_ANYMAL_NAV_FIX: the ANYmal's dirDiffThre is 0.25, the look stop 0.2."""
     assert core.look_band(0.35, 0.2, 0.25) == pytest.approx((0.4, 0.25))
-    assert core.look_band(0.35, 0.2, 0.1) == (0.35, 0.2)           # wheeled robots: as before
+    assert core.look_band(0.35, 0.2, 0.1) == (0.35, 0.2)           # wheeled robots: unchanged
     assert core.look_band(0.35, 0.2, None) == (0.35, 0.2)
 
 

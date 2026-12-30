@@ -1,6 +1,5 @@
-// rf_arrival::State against a verbatim copy of the logic it replaced
-// (LocalCoveragePlanner::RFArrivalHold / RFArrivalMode, which read
-// SKID_ARRIVAL_DBM, SKID_TOUCH_DBM and SKID_TOUCH_TIMEOUT_S from the environment).
+// rf_arrival::State against a plain reference implementation of the same hold /
+// touch / retreat rules, on random samples and positions.
 
 #include <gtest/gtest.h>
 
@@ -12,7 +11,7 @@
 
 namespace {
 
-// The replaced code, with the environment replaced by constructor arguments.
+// The reference implementation.
 struct Reference {
   double on, touch, timeout;
   bool touch_set;

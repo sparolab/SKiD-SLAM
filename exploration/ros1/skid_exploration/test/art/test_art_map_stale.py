@@ -1,5 +1,5 @@
 """SKID_ART_MAP_STALE in art_nav_adapter.py: the adapter's tick with a height map that stopped changing while the
-robot walks (GY0ilI robot2 after the tbai restart). Needs rospy and nav_msgs to import the adapter; no ROS master.
+robot walks (seen after a restart of the tbai controller). Needs rospy and nav_msgs to import the adapter; no ROS master.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/art/test_art_map_stale.py
 """

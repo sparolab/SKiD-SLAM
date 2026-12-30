@@ -3,7 +3,7 @@
   ART Planner (leggedrobotics/art_planner) as the navigation layer of one ground robot. Included by robot.launch
   inside the robot's namespace when SKID_NAV / SKID_R<n>_NAV is art; everything below runs in /<robot>.
 
-  The exploration layer is not touched: whoever publishes /<robot>/way_point (TARE, GBPlanner 3 / CUTE through
+  The exploration layer is not touched: whoever publishes /<robot>/way_point (GBPlanner 3 / CUTE through
   gbplanner_robot_bridge.py, a team planner through the waypoint mux) is the goal source. The AEDE pathFollower
   still drives. robot.launch moves the localPlanner's path output away from /<robot>/path_internal for this robot;
   art_nav_adapter.py publishes ART's paths there instead.
@@ -31,8 +31,8 @@
   <arg name="forward_lidar" default="false"/>
   <arg name="config_folder" default="$(find skid_hardware)/config/art"/>
   <!-- Slope limits of a motion in ART, degrees, and the radius of the terrain plane they are judged on, m
-       (config/art/art_planner.yaml, planner/slope). Empty: the platform's values (0 / 0 = no limit, ART as
-       before, on every platform; the radius of the ANYmal C is 1.3 m). They belong to the walking controller:
+       (config/art/art_planner.yaml, planner/slope). Empty: the platform's values (0 / 0 = no
+       limit; the radius of the ANYmal C is 1.3 m). They belong to the walking controller:
        a launch file that starts a controller passes that controller's limits and the radius that goes with them
        (config/art/anymal_c/art_planner.yaml has the measured numbers of the CHAMP gait and the radius table).
        robot.launch does so for the ANYmal, also with the SKID_ART_SLOPE_* options; they are not read here, where
@@ -49,7 +49,7 @@
   <arg name="sensor_height_m" default=""/>
   <arg name="feet_z_m" default=""/>
   <!-- SKID_ART_TARE_RESET (robot.launch): topic on which the adapter asks the exploration planner for a new waypoint
-       while the goal is UNREACHABLE (on entry, then every 10 s). Empty (default): never, the behaviour before. -->
+       while the goal is UNREACHABLE (on entry, then every 10 s). Empty (default): never. -->
   <arg name="tare_reset_topic" default=""/>
   <arg name="tare_block_topic" default=""/>
   <arg name="tare_block_radius_m" default="1.5"/>
@@ -93,13 +93,13 @@
     <param unless="$(eval str(arg('slope_fit_radius_m')) == '')" name="planner/slope/fit_radius_m" type="double" value="$(arg slope_fit_radius_m)"/>
     <param unless="$(eval str(arg('slope_start_free_max_deg')) == '')" name="planner/slope/start_free_max_deg" type="double" value="$(arg slope_start_free_max_deg)"/>
     <param unless="$(eval str(arg('feet_z_m')) == '')" name="robot/feet/offset/z" type="double" value="$(arg feet_z_m)"/>
-    <!-- SKID_R<n>_ART_SLOPE_FIT, else SKID_ART_SLOPE_FIT = all|footprint (default all = the behaviour before): how the
+    <!-- SKID_R<n>_ART_SLOPE_FIT, else SKID_ART_SLOPE_FIT = all|footprint (default all): how the
          terrain plane is fitted beside a wall (art_planner/slope_fit.h); the limits and the fit radius stay -->
     <param name="planner/slope/fit_method" value="$(arg slope_fit)"/>
     <param name="robot/base_frame" value="$(arg robot)/base"/>
     <param name="plan_service_report_status" value="true"/>
     <!-- logging only: one "art_goal_check {json}" line per INVALID_GOAL (which test refused it; art_planner.patch
-         goal_check.h); false = the behaviour before -->
+         goal_check.h); false: no such line -->
     <param name="log_goal_check" value="$(optenv SKID_ART_LOG_GOAL_CHECK true)"/>
     <!-- logging only: SKID_ART_FAILURE_DUMP_S (default 0 = none): the roadmap of a call without a way, into
          <log_dir>/art_failures/graph_<sim s>.bin; the adapter writes the maps beside it (scripts/art/art_failure_view.py) -->
@@ -112,31 +112,31 @@
     <rosparam command="load" file="$(arg config_folder)/adapter.yaml"/>
     <rosparam command="load" file="$(arg config_folder)/$(arg platform)/adapter.yaml"/>
     <!-- logging only: the map round each refused target, at most one per this many sim s, into
-         <log_dir>/art_refusals/ (0 = none, the behaviour before) -->
+         <log_dir>/art_refusals/ (0 = none) -->
     <param name="refusal_dump_period_s" value="$(optenv SKID_ART_REFUSAL_DUMP_S 10.0)"/>
     <!-- logging only: the whole map at each call without a way, at most one per this many sim s (0 = none, default) -->
     <param name="failure_dump_period_s" type="double" value="$(optenv SKID_ART_FAILURE_DUMP_S 0)"/>
-    <!-- SKID_ART_GOAL_FIX=on|off (default off = the behaviour before): before each plan, ART's own goal test
+    <!-- SKID_ART_GOAL_FIX=on|off (default off): before each plan, ART's own goal test
          (~valid_goal) on the target; the nearest valid pose within valid_goal_radius_m is planned to, none is
          reported at once (art_nav_core.NO_VALID_GOAL) -->
     <param name="art_goal_fix" value="$(eval optenv('SKID_ART_GOAL_FIX', 'off') == 'on')"/>
-    <!-- SKID_ANYMAL_NAV_FIX=on|off (default off = the behaviour before), ANYmal C only: the stuck rule counts the
+    <!-- SKID_ANYMAL_NAV_FIX=on|off (default off), ANYmal C only: the stuck rule counts the
          forward way walked, a turn in place is kept over a goal change, the turn to the goal ends at the path
          follower's dirDiffThre (art_nav_adapter.py, anymal_nav_fix) -->
     <param name="anymal_nav_fix" value="$(eval optenv('SKID_ANYMAL_NAV_FIX', 'off') == 'on' and arg('platform') == 'anymal_c')"/>
-    <!-- SKID_ART_MAP_STALE=on|off (default off = the behaviour before): the height map unchanged for map_stale_s
+    <!-- SKID_ART_MAP_STALE=on|off (default off): the height map unchanged for map_stale_s
          (10 s) while the robot moved 0.5 m or turned 0.5 rad: no known ground is reported as map_stale, and
          map_stale / map_fresh are logged (art_nav_core.MapStaleWatch) -->
     <param name="art_map_stale" value="$(eval optenv('SKID_ART_MAP_STALE', 'off') == 'on')"/>
-    <!-- SKID_ART_LIVE_OBSTACLES=on|off (default off = the behaviour before): what the scans of the last second show
+    <!-- SKID_ART_LIVE_OBSTACLES=on|off (default off): what the scans of the last second show
          on ground that ART's averaged height map has as free (a teammate on ground seen many times) is closed for ART, and a path with
          something in the way over the next metre is not followed (art_nav_adapter.py, live obstacles) -->
     <param name="live_obstacles" value="$(eval optenv('SKID_ART_LIVE_OBSTACLES', 'off') == 'on')"/>
-    <!-- SKID_ART_LOOK_FIRST=on|off (default off = the behaviour before), only with forward_lidar: after ART has a path the
+    <!-- SKID_ART_LOOK_FIRST=on|off (default off), only with forward_lidar: after ART has a path the
          robot stands and turns its body until the LiDAR has looked along it, and walks only as far as it has looked
          (art_nav_adapter.py, look first) -->
     <param name="look_first" value="$(eval optenv('SKID_ART_LOOK_FIRST', 'off') == 'on')"/>
-    <!-- SKID_ART_KEEP_WAY=on|off (default off = the behaviour before), only with SKID_ART_LIVE_OBSTACLES: a robot that has a way
+    <!-- SKID_ART_KEEP_WAY=on|off (default off), only with SKID_ART_LIVE_OBSTACLES: a robot that has a way
          does not take each new one of ART: it stays on its way while that is good, unless it arrives sooner on the new one
          (art_nav_adapter.py, keep the way; art_nav_core.KeepWay) -->
     <param name="keep_way" value="$(eval optenv('SKID_ART_KEEP_WAY', 'off') == 'on')"/>

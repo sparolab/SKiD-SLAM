@@ -4,7 +4,7 @@
   ros2 launch skid_slam run.launch.py fusion:=false   # without skid_slam_mapFusion
   ros2 launch skid_slam run.launch.py frontend:=fastlio fastlio_params:=<fast_lio.yaml> solid_config:=<solid.yaml>
 
-mode:=mapping (default) is all of the above. mode:=exploration (SKiD-SLAM++) exists in ROS 1 only for now
+mode:=mapping (default) is all of the above. mode:=exploration (SKiD-SLAM++) exists in ROS 1 only
 (roslaunch skid_slam run.launch mode:=exploration); here it stops with that message before anything starts.
 """
 import os
@@ -39,7 +39,7 @@ def generate_launch_description():
     robots = [LaunchConfiguration('robot0'), LaunchConfiguration('robot1'), LaunchConfiguration('robot2')]
 
     ld = LaunchDescription([
-        # mapping (default) | exploration (ROS 1 only for now)
+        # mapping (default) | exploration (ROS 1 only)
         DeclareLaunchArgument('mode', default_value='mapping', description='mapping | exploration (ROS 1 only)'),
         OpaqueFunction(function=check_mode),
         # Dataset config: one of config/params/*.yaml (majang, planetary_analog)

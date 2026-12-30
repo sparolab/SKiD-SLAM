@@ -1,5 +1,5 @@
 // One Commerge++ worker process (core/commergepp/commergepp_worker.py) driven over its stdin/stdout records
-// (ROS-free). Moved unchanged from tools/replay/skid_replay.cpp so the replay and the ROS nodes share it.
+// (ROS-free), shared by the replay and the ROS nodes.
 #pragma once
 
 #include <json/json.h>
@@ -23,7 +23,7 @@ struct WorkerOptions
     std::string hold = "10:0.5";
     double guided_max_error = 0.5, guided_reach_m = 10.0;
     double rssi_sigma_db = 0.1, rssi_reach_m = 10.0, rssi_margin_m = 1.0, rssi_floor_dbm = -90.0;
-    // SKID_MATCHER: "inlier" (default; the worker as before) | "solid": SOLiD finds the places, KISS-Matcher + small_gicp
+    // SKID_MATCHER: "inlier" (default) | "solid": SOLiD finds the places, KISS-Matcher + small_gicp
     // register the scans (commergepp_solid.py). kiss_register: the skid_kiss_register executable it runs.
     std::string matcher = "inlier", kiss_register;
     bool join_close = false;  // SKID_JOIN_CLOSE: before a join a registration counts only with a teammate near by its radio level

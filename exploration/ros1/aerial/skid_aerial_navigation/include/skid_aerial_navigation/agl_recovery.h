@@ -70,14 +70,16 @@ inline bool AglRecoveryTarget(const ObservedMap& map, const Vec& body,
 }
 
 // SKID_AERIAL_BELOW_BAND_CLIMB: the same vertical ascent, offered when a goal is refused because the body
-// rests below the height band (a recorded run: AGL 0.49 m under min_agl 0.8 m, every start refused from
-// 501.8 s on). It decides nothing by itself: the ascent is AglRecoveryTarget with a larger permitted deficit,
-// so the body volume and every step of the column up to ground + min_agl + clearance must be observed free
-// over measured ground. `why` names the first condition that fails; the numbers go into the event log.
-// SKID_DRONE_NEARBY_GROUND: also straight down (`descend`), from a height above the range. The deficit is then what the body is
-// too high; agl and ground_z count from the ground of the range, which over a top is the ground beside it.
-// The largest climb, where none is set (parameter below_band_climb_maximum_deficit): 0.6 m. With SKID_DRONE_NEARBY_GROUND
-// min_agl - 0.25 m, if that is more: with 1.7 m a body 0.9 m above a roof is 0.8 m too low, and 0.6 m would leave it there.
+// rests below the height band. Without it every start is refused there (seen in simulation at AGL 0.49 m under
+// a min_agl of 0.8 m). It decides nothing by itself: the ascent is AglRecoveryTarget with a larger permitted
+// deficit, so the body volume and every step of the column up to ground + min_agl + clearance must be observed
+// free over measured ground. `why` names the first condition that fails; the numbers go into the event log.
+// SKID_DRONE_NEARBY_GROUND: also straight down (`descend`), from a height above the range. The deficit is then
+// how much too high the body is; agl and ground_z count from the ground of the range, which over a top is the
+// ground beside it.
+// The largest climb, where none is set (parameter below_band_climb_maximum_deficit), is 0.6 m. With
+// SKID_DRONE_NEARBY_GROUND it is min_agl - 0.25 m if that is more: with a min_agl of 1.7 m, a body 0.9 m above
+// a roof is 0.8 m too low, and 0.6 m would leave it there.
 inline double DefaultMaximumClimb(const MapConfig& cfg) { return cfg.nearby_ground ? std::max(.6, cfg.min_agl-.25) : .6; }
 struct BelowBandClimb {
   bool offered = false;

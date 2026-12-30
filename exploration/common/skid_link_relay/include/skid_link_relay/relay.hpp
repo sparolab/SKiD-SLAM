@@ -1,6 +1,6 @@
-// ROS-free part of the SKiD-SLAM++ link relay (M3_PLAN.md, "Interface contract"): which outbox topics exist, where
-// each one is delivered, and link_log.csv. Every link decision is skid_slam::link::LinkModel's (SKiD core); this file
-// only routes and logs, so the ROS 1 node (src/skid_link_relay_node.cpp) and a later ROS 2 node stay thin.
+// ROS-free part of the link relay: which outbox topics exist, where each one is delivered, and link_log.csv. Every link
+// decision is skid_slam::link::LinkModel's (SKiD core); this file only routes and logs, so the ROS 1 and ROS 2 nodes
+// (src/skid_link_relay_node.cpp of either package) stay thin.
 //
 //   outbox    /<a>/skid/out/<name>
 //   delivered /<b>/skid/link/<a>/<name>

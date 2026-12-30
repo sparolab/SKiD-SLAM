@@ -1,7 +1,7 @@
 """The drone's two switches in a run, beside the 14 lines. SKID_AERIAL_EARLY_BRAKING: does the simulated drone follow as late as the switch assumes,
 does it stop less often for being too far off its path, does it end its path at the goal? SKID_AERIAL_ESCAPE_BY_TIME: does a drone whose start is
-blocked try to leave once per second, and say "stuck" after 10 s of refusals? Contacts are line 10. The limits were set before the first run with the
-switches. A situation that never came up is 'not shown'. Needs SKID_AERIAL_COMMAND_LOG=on."""
+blocked try to leave once per second, and say "stuck" after 10 s of refusals? Contacts are line 10.
+A situation that never came up is 'not shown'. Needs SKID_AERIAL_COMMAND_LOG=on."""
 import math
 import re
 

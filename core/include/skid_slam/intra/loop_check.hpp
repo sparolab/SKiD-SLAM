@@ -2,7 +2,7 @@
 // (odom_consistency.hpp, SKID_INTRA_ODOM_CONSISTENCY) and solid::backend::LoopCloser, for skid_intra_node and
 // intra_replay alike.
 //
-// Consistency off (default): withinLoopRadius, then LoopCloser::try_loop, as before; nothing else runs or is stored.
+// Consistency off (default): withinLoopRadius, then LoopCloser::try_loop; nothing else runs or is stored.
 // Consistency on: LoopCloser::try_loop registers and adds the loop to the pose graph in one call, so the translation
 // check cannot sit between the two. The checker therefore keeps its own copy of the keyframe scans and runs the same
 // registration first (registerLoop: LoopCloser's submaps and GICP, on the poses given); only a candidate that passes

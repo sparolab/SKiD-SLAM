@@ -51,7 +51,7 @@ MeetingCoordinator joined(double range_m)
     return c;
 }
 
-// ---- switch off: as before ---------------------------------------------------------------------------------------
+// ---- switch off --------------------------------------------------------------------------------------------------
 
 TEST(MeetingCoordinator, OffJoinIsOneFusionWithTheFirstOtherName)
 {
@@ -77,7 +77,7 @@ TEST(MeetingCoordinator, OffSameTopologyNeedsAnAnchorSignalAndEightMetres)
     c.mapState(2, kTeam, "t1", V(20, 0, 0), 20);
     EXPECT_TRUE(c.takeEvents().empty()) << "not armed";
     c.proximity(true, "post_join_guidance");
-    c.proximity(false, "post_join_guidance");  // a falling edge does not disarm (as before)
+    c.proximity(false, "post_join_guidance");  // a falling edge does not disarm
     c.mapState(2, kTeam, "t2", V(7.9, 0, 0), 30);
     EXPECT_TRUE(c.takeEvents().empty()) << "moved < 8 m";
     c.mapState(2, kTeam, "t3", V(8.1, 0, 0), 40);
@@ -362,7 +362,7 @@ TEST(MeetingCoordinator, HeldMeetingStartsWhenTheHoldEndsAndIsDroppedWhenThePair
 TEST(MeetingCoordinator, OnAnchorSignalsAndMapRevisionsAloneStartNothing)
 {
     MeetingCoordinator c = joined(30);
-    c.proximity(true, "post_join_guidance");        // the pulse that armed robot1 in a recorded run
+    c.proximity(true, "post_join_guidance");        // the pulse that arms a robot at the anchor
     c.proximity(false, "post_join_guidance");
     c.mapState(2, kTeam, "t1", V(20, 0, 0), 130);
     EXPECT_TRUE(c.takeEvents().empty());
@@ -382,7 +382,7 @@ TEST(MeetingCoordinator, OnAJoinNamesTheNewRobot)
     ASSERT_EQ(count(ev, "fusion_complete"), 1);
     EXPECT_EQ(find(ev, "fusion_complete")->mate, "robot2") << "the robot that joined now";
 
-    MeetingCoordinator off("robot3");               // off: the first other name, as before
+    MeetingCoordinator off("robot3");               // off: the first other name
     off.mapState(1, {"robot2", "robot3"}, "a", V(0, 0, 0), 10);
     off.takeEvents();
     off.mapState(2, kTeam, "b", V(0, 0, 0), 20);

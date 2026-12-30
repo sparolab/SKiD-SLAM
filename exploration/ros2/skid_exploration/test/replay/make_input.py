@@ -2,7 +2,7 @@
 """The odometry backends' recorded input, as files both replay drivers read (needs ROS 1's rosbag; run it once).
 
   make_input.py <robot2_sensors.bag> <out dir> [--robot robot2] [--settle 3]
-Reads the raw cloud and IMU of a kept run and applies fastlio_cloud_filter's rules with tools/lio_check (cloud_io.py:
+Reads the raw cloud and IMU of a recorded run and applies fastlio_cloud_filter's rules with tools/lio_check (cloud_io.py:
 no-return, non-finite and self-filter points; prep.py: the standstill gate that opens both streams). Writes
   imu.npy     n x 7 float64: gyro xyz, specific force xyz, 0          imu_t.npy  stamps, int64 ns
   points.npy  N x 4 float32: x y z intensity of all scans                scans.npy  stamp ns, first point, points

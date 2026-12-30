@@ -4,7 +4,7 @@ and keep the cap in force.   set_sim_rtf.py --read: print the cap in force now (
 
 Gazebo's max_update_rate is set to FACTOR / time step through /gazebo/set_physics_properties; every other physics
 property is written back as read. One write is not enough: a write made while the simulator is still starting can
-be undone (seen in two runs: 200 Hz written, accepted, and 1000 Hz again a minute later, the run at twice the
+be undone (200 Hz was accepted and was back at 1000 Hz a minute later, and the simulation ran at twice the
 cap). So the value is read back and written again whenever it is not the cap:
   start   every 0.5 s of wall time, from the first answer of the simulator until the cap has stayed in force for
           HOLD_S seconds of wall time without a write (default 120). Only time in which Gazebo's physics

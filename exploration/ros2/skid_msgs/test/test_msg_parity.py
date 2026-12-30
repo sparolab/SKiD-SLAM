@@ -17,7 +17,7 @@ def ros1_fields(path):
     fields = []
     for line in open(path):
         line = line.split('#', 1)[0].strip()
-        if not line or '=' in line:  # blank, comment, constant (none today)
+        if not line or '=' in line:  # blank, comment, constant (there are none)
             continue
         typ, name = line.split()[:2]
         fields.append((name, typ))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""compare_drone_lines.py REFERENCE.json WIDE.json: do odometry and registration of the drone get exactly the lines of the odometry tests
+"""compare_drone_lines.py REFERENCE.json WIDE.json: do odometry and registration of the drone get exactly the 40 lines of the reference
 although the simulator casts 30 more? Exit 1 when not."""
 import json
 import sys

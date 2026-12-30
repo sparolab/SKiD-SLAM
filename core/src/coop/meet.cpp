@@ -208,7 +208,7 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
         if (d > P_.match_radius_m) left_ = true;
         // a meeting is reached by coming back to P: a robot that never left P (beyond match_radius_m, the distance new
         // candidates keep from P) gathers at t_meet, not at once (no re-meeting right after parting)
-        // R4 meet_window: arriving counts only from t_meet - meet_window_s on (before: still apart, still bidding)
+        // R4 meet_window: arriving counts only from t_meet - meet_window_s on (until then it is still apart and still bids)
         const bool window = !P_.meet_window || now >= rec_.t_meet - P_.meet_window_s;
         if (d <= P_.near_region_m && (left_ || now >= rec_.t_meet) && window) {
             gather_pos_ = in.pos;
@@ -291,7 +291,7 @@ std::vector<MeetMsg> Meeting::step(const Tick& in)
                 double mx, sm;
                 travel(c, mx, sm);
                 // reachable by every robot, and in time: the slowest is back at it by t_meet with meet_margin_s to
-                // spare (F9YENK meeting 3: P 388 s away for the ANYmal with t_meet 359 s ahead -> late from the start)
+                // spare
                 if (!std::isfinite(mx) || mx + P_.meet_margin_s > P_.max_gap_s) continue;
                 if (mx < bmax - 1e-9 || (std::fabs(mx - bmax) <= 1e-9 && sm < bsum)) { best = int(c); bmax = mx; bsum = sm; }
             }

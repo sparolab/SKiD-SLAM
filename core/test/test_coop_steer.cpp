@@ -1,4 +1,4 @@
-// Part C: who steers (core/include/skid_slam/coop/steer.hpp).
+// Who steers (core/include/skid_slam/coop/steer.hpp).
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -139,7 +139,7 @@ TEST(CoopSteer, RendezvousWinsAndCoopDrivesOnlyAfterTheRelease)
     in.guided_to_anchor = false;
     in.hold = true;
     EXPECT_EQ(g.step(in).owner, SteerOutput::Owner::kRendezvous);
-    // not joined: nobody steers, rule 2
+    // not joined: nobody steers, the default rule
     Steer j;
     in = freeIn(0);
     in.joined = false;
@@ -185,7 +185,7 @@ TEST(CoopSteer, WaitPhaseNamesRoundTrip)
     EXPECT_EQ(waitPhaseOf("something"), WaitPhase::kNone);
 }
 
-// Option (a), keep_while_progressing (default off): the same region under a new round's key.
+// keep_while_progressing (default off): the same region under a new round's key.
 namespace {
 // keys change every 20 s (new rounds), the centre moves by 5 m each time; way: as given per time
 template <class Way>
@@ -245,7 +245,7 @@ TEST(CoopSteer, KeepOnAFarNewRegionIsANewAssignment)
     EXPECT_DOUBLE_EQ(s.lastProgress(), 30.0);
 }
 
-// Option (a), the drone's side (2FQ3AA): a region the robot has exhausted is never held, and being near a region
+// keep_while_progressing, the drone's side: a region the robot has exhausted is never held, and being near a region
 // whose gain does not shrink still ends in a give-back, across rounds.
 TEST(CoopSteer, KeepOnNeverHoldsAnExhaustedRegion)
 {
@@ -296,8 +296,8 @@ TEST(CoopSteer, KeepOnNearWithoutGainEndsInAGiveBackAcrossRounds)
 }
 
 namespace {
-// 0V4GS3 robot2, region robot3:2:6 (coop_cbba_robot2.jsonl): assigned at 318.2 s with way 15.29 m at 0.19 m/s
-// (predicted arrival 81.2 s); the replanned way grew to 21.38 m, then fell while the robot drove.
+// A recorded ground robot: its region was assigned with way 15.29 m at 0.19 m/s (predicted arrival 81.2 s); the
+// replanned way grew to 21.38 m, then fell while the robot drove.
 const std::vector<std::pair<double, double>> kWay = {
     {318.2, 15.29}, {319.6, 18.25}, {324.6, 18.65}, {334.6, 21.38}, {339.6, 20.02}, {344.6, 20.82}, {350.6, 20.49},
     {356.6, 19.99}, {359.6, 19.19}, {365.6, 17.99}, {371.6, 16.95}, {374.6, 16.25}};
@@ -398,7 +398,7 @@ struct Row
 {
     double t, x, y, way, gain;
 };
-// 4eTueu, robot3 (drone) while it held robot3:4:5 (data/4eTueu_robot3_4_5.txt, from coop_cbba_robot3.jsonl)
+// a recorded drone while it held one region (its logged state lines; the file's head names the columns)
 std::vector<Row> droneRows()
 {
     std::ifstream f(std::string(SKID_COOP_TEST_DATA_DIR) + "/4eTueu_robot3_4_5.txt");
@@ -417,13 +417,13 @@ std::vector<Row> droneRows()
 }
 Params runParams(bool agreed)
 {
-    Params P;  // as run 8 (run.sh): SKID_COOP_KEEP, SKID_COOP_WAY_PROGRESS on
+    Params P;  // SKID_COOP_KEEP, SKID_COOP_WAY_PROGRESS on
     P.keep_while_progressing = true;
     P.way_progress = true;
     P.agreed_region = agreed;
     return P;
 }
-// the drone's hold replayed; returns "<event>@<t>" of every near / give_back
+// the recorded hold replayed; returns "<event>@<t>" of every near / give_back
 std::vector<std::string> replayDrone(bool agreed)
 {
     Steer s(runParams(agreed));
@@ -471,8 +471,8 @@ TEST(CoopSteer, AgreedRegionOn4eTueuDroneArrivesAndKeepsItsRegion)
 }
 
 namespace {
-// 4eTueu, robot1: robot3:7:0 assigned at 347.6 s, centre (-48.4, 6.8); the latest 5 s plan (made before it) had no
-// region within match_radius_m of it, the next one did (robot1:9:0 at (-50.0, 7.6), way 16.98 m, round 9 at 348.61)
+// a recorded ground robot: a region assigned at 347.6 s, centre (-48.4, 6.8); the latest 5 s plan (made before it) had
+// no region within match_radius_m of it, the next one did (at (-50.0, 7.6), way 16.98 m)
 SteerInput r1In(double now, bool matched, double plan_t)
 {
     SteerInput in = freeIn(now, matched ? 16.98 : std::numeric_limits<double>::infinity(), matched ? 8865.79 : 0.0,
@@ -563,7 +563,7 @@ TEST(CoopSteer, AgreedRegionOnAfterArrivalTheSeenPartIsProgress)
 }
 
 namespace {
-// GY0ilI drone, robot3:16:21 -> robot3:18:24 (coop_cbba_robot3.jsonl), shifted to t = 0 at the assignment:
+// A recorded drone region, shifted to t = 0 at the assignment:
 // assigned way 10.79 m at 0.5 m/s, so the deadline is 0 + 21.58 + 60 = 81.58 s; near at 15 s; at 63 s a new round
 // continues the region with its centre moved 14 m (pos 22.6 m from it, so "near" is cleared), way 14.02 m.
 // SKID_STEER_CONTINUE_DEADLINE: the deadline becomes 63 + 28.04 + 60 = 151.04 s.
@@ -639,16 +639,16 @@ TEST(CoopSteer, ContinueDeadlineOnATrulyLateArrivalStillGivesBack)
 
 TEST(CoopSteer, ContinueDeadlineOffIsTheOldRuleWhenTheRobotStaysAway)
 {
-    // off, robot stays away: the old (first) deadline fires, as before the switch existed
+    // off, robot stays away: the first deadline fires
     const auto ev = continuedReplay(false, false);
     EXPECT_EQ(giveBackOf(ev), "past_predicted_arrival@82");
 }
 
-// Unreachable give-back (Params::unreachable_giveback, SKID_COOP_UNREACHABLE_GIVEBACK). The GY0ilI robot2 case, in the
-// coop frame: held centre (74.8, -9.2); ART goals 34, 35, 37 became UNREACHABLE at 705.1, 714.8 and 725.0 s with the
-// robot standing at (71.0, -4.9), 5.7 m from the centre; the region went back only at 727.9 s (no_progress).
-// R = the region's extent + unreachable_margin_m (Params::unreachableRadius). The held region's extent at round 17
-// (region_extent_replay on the GY0ilI logs, coarse terrain): 8.62 m. Here by default a smaller region (4.6 m).
+// Params::unreachable_giveback (SKID_COOP_UNREACHABLE_GIVEBACK), on a recorded ANYmal case in the coop frame: held
+// centre (74.8, -9.2); three ART goals became UNREACHABLE at 705.1, 714.8 and 725.0 s with the robot standing at (71.0,
+// -4.9), 5.7 m from the centre; with the option off the region goes back only at 727.9 s (no_progress). R = the
+// region's extent + unreachable_margin_m (Params::unreachableRadius). The recorded region's extent was 8.62 m; here by
+// default a smaller region (4.6 m).
 namespace {
 SteerInput atRegion(double now, std::uint32_t refusals, double no_path_s = 0, Eigen::Vector2d pos = {74.0, -12.0},
                     const std::string& key = "robot3:17:34", double extent_m = 4.6)
@@ -722,7 +722,7 @@ TEST(CoopSteer, UnreachableGivebackOnRefusalsAwayFromTheRegionDoNotCount)
     const Eigen::Vector2d gy0ilI(71.0, -4.86);                 // 5.7 m from the centre: outside 4.6 + 0.45 m
     s.step(atRegion(700, 0, 0, gy0ilI));
     for (std::uint32_t i = 1; i <= 5; ++i) EXPECT_FALSE(s.step(atRegion(700 + 10 * i, i, 0, gy0ilI)).give_back);
-    // the GY0ilI region itself (extent 8.62 m, R 9.07 m): its refusals count (log replay: given back at 714.8 s)
+    // the recorded region's own size (extent 8.62 m, R 9.07 m): its refusals count
     const std::string k = "robot3:17:34";
     Steer w(unreachableOn());
     w.step(atRegion(700, 0, 0, gy0ilI, k, 8.62));
@@ -740,7 +740,7 @@ TEST(CoopSteer, UnreachableGivebackOnPlannerNoPathOverSixtySeconds)
     EXPECT_FALSE(s.step(atRegion(730, 0, 30.0)).give_back);
     EXPECT_FALSE(s.step(atRegion(759, 0, 59.0)).give_back);   // no_progress_s (60) not run out either: way 1 m, gain
     SteerOutput o = s.step(atRegion(761.5, 0, 60.5));
-    // (no_progress would also fire at 760 s here; what matters: the reason is unreachable and the zone is set)
+    // (no_progress would also fire at 760 s here; the reason is unreachable and the zone is set)
     EXPECT_TRUE(o.give_back);
     EXPECT_EQ(o.reason, "unreachable");
     EXPECT_TRUE(o.avoid);
@@ -823,7 +823,7 @@ TEST(CoopSteerNavFeed, PlannerNoPathTime)
     EXPECT_EQ(f.noPathS(760), 0.0);
 }
 
-// SKID_COOP_IGNORE_EMPTY_OK: the mine's Scout, 930 to 989 s: "ok" (no goal, no path) and "none" by turns, every 1 to 3 s
+// SKID_COOP_IGNORE_EMPTY_OK: a recorded Scout, 930 to 989 s: "ok" (no goal, no path) and "none" by turns, every 1 to 3 s
 TEST(NavFeed, EmptyOk)
 {
     const std::vector<std::pair<double, bool>> seen{{930.78, false}, {931.52, true}, {932.32, false}, {935.61, true},
@@ -857,14 +857,14 @@ TEST(NavFeed, EmptyOk)
 }
 
 // ---- SKID_COOP_CONSUMED_CONFIRM (Params::consumed_confirm_plans) ------------------------------------------------
-// Run 11 CfQlOr, robot1 and robot2:2:4 (coop_cbba_robot1.jsonl): assigned 311.80 s, centre (-5.20, 54.80), way 21.95 m,
-// gain 5181.95 m3, speed 0.48; robot1's 5 s plans at 310.81 (before the assignment, had it: matched_offset 0.00) and
-// 315.81 (no region within 15 m: give_back:consumed at 315.81, held 4.0 s, seen 74.75 m3). Its way to P (0.5 m from
-// the centre) was planned / none at 311.6 / 316.6 / 326.6 / 331.6 / 336.6 s: the way drops out of single plans.
+// A recorded case: a region assigned at 311.80 s, centre (-5.20, 54.80), way 21.95 m, gain 5181.95 m3, speed 0.48; the
+// robot's 5 s plans at 310.81 (before the assignment, had it) and 315.81 (no region within 15 m: with one plan enough
+// it is given back as consumed at 315.81, held 4.0 s, seen 74.75 m3). Its way to P (0.5 m from the centre) was planned
+// / none by turns: the way drops out of single plans.
 namespace {
 Params run11Params(int confirm)
 {
-    Params P;  // run 11: SKID_COOP_KEEP, SKID_COOP_WAY_PROGRESS, SKID_COOP_AGREED_REGION on
+    Params P;  // SKID_COOP_KEEP, SKID_COOP_WAY_PROGRESS, SKID_COOP_AGREED_REGION on
     P.keep_while_progressing = true;
     P.way_progress = true;
     P.agreed_region = true;
@@ -904,7 +904,7 @@ std::string run11Replay(int confirm, double until, bool (*has_region)(double))
     }
     return "";
 }
-bool onlyFirstPlan(double plan_t) { return plan_t < 311.0; }  // run 11: the 315.81 plan lost it
+bool onlyFirstPlan(double plan_t) { return plan_t < 311.0; }  // the 315.81 plan loses it
 bool flicker(double plan_t) { return int(std::lround((plan_t - 310.81) / 5.0)) % 2 == 0; }  // every other plan
 bool lostFor(double plan_t) { return plan_t < 311.0 || plan_t > 324.0; }          // 315.81, 320.81 lost; back at 325.81
 }  // namespace
@@ -950,7 +950,7 @@ TEST(CoopSteer, ConsumedConfirmOnCountsEachPlanOnceAndWaitsForPlansAfterTheAssig
 TEST(CoopSteer, ConsumedConfirmOnNoProgressStillApplies)
 {
     // the confirm count never holds a lost region for long: a robot standing with no way to it gives it back as
-    // no_progress after no_progress_s (60 s), as before the switch (and before the way_progress deadline 417.54 s)
+    // no_progress after no_progress_s (60 s), like with the switch off (and before the way_progress deadline 417.54 s)
     Steer s(run11Params(1000));
     std::string why;
     double at = 0;
@@ -965,15 +965,15 @@ TEST(CoopSteer, ConsumedConfirmOnNoProgressStillApplies)
 }
 
 // ---- SKID_COOP_CONTINUE_REKEY (Params::continue_rekey) -----------------------------------------------------------
-// Run 13 Cpx2cg drone (coop_cbba_robot3.jsonl): robot3:4:10 assigned at 360.2 s (centre (19.6, -13.2), agreed gain
-// 5215.74 m3), near at 453.8 s, then "continued" as robot3:5:15 (547.9 s), 6:14 (662.9 s), 7:13 (702.9 s), centre
-// (20.4, -18.8); the node tracked the cells under robot3:4:10 only, so seen_m3 was -1 from 548 s on and only
-// go_to_P:deadline (798.3 s) ended the region. Here the node is modelled by HeldRegion (what coop_node.cpp keeps):
-// re-keyed on "continued" with the switch, not without it.
+// A recorded drone region: assigned at 360.2 s (centre (19.6, -13.2), agreed gain 5215.74 m3), near at 453.8 s, then
+// "continued" under three new keys (547.9, 662.9, 702.9 s), centre (20.4, -18.8). Without the switch the node tracks
+// the cells under the first key only, so seen_m3 is -1 from 548 s on and only go_to_P:deadline (798.3 s) ends the
+// region. Here the node is modelled by HeldRegion (what coop_node.cpp keeps): re-keyed on "continued" with the switch,
+// not without it.
 namespace {
 Params run13Params(bool rekey)
 {
-    Params P;  // run 13 (start line of coop_cbba_robot3.jsonl): keep, way_progress, continue_deadline, agreed_region
+    Params P;  // keep, way_progress, continue_deadline, agreed_region
     P.keep_while_progressing = true;
     P.way_progress = true;
     P.continue_deadline = true;
@@ -982,10 +982,10 @@ Params run13Params(bool rekey)
     P.continue_rekey = rekey;
     return P;
 }
-// A synthetic hold on the run-13 pattern, t = 0 at the assignment (agreed gain `held_gain`): driving in from 15 m,
+// A synthetic hold on that pattern, t = 0 at the assignment (agreed gain `held_gain`): driving in from 15 m,
 // near (<= 10 m of the agreed centre) from 20 s; "continued" under a new key with the centre moved 5.6 m at 100 s and
 // 200 s; the re-planned gain number swings by +-300 m3 around a slow fall (a new low, far more than a cell below the
-// last, every other 5 s plan: the old rule's progress, as the logged numbers 5400-6500 m3 gave it); the seen part
+// last, every other 5 s plan: progress with the switch off, as the logged numbers 5400-6500 m3 gave it); the seen part
 // of the assignment's cells is seen(t) (0 before the first plan). Returns the steer's events "<event>@<t>" up to
 // the first give-back (or `until`), and the seen_m3 fed at every tick into *fed.
 std::vector<std::string> rekeyHold(bool rekey, double held_gain, double (*seen)(double), double until,
@@ -1092,7 +1092,8 @@ TEST(CoopSteer, ContinueRekeyStalledNearIgnoresReplannedGainNumbers)
     SteerOutput o;
     const auto ev = rekeyHold(true, 5215.74, seenFlatFrom150, 500, nullptr, &o);
     // seen last grew by a cell at the 150 s plan (400 m3); flat (+0.1 m3 a plan) after: given back after 60 s more,
-    // although every plan's gain number swung by 600 m3 to a new low every other plan meanwhile (the old no-progress rule's reset)
+    // although every plan's gain number swung by 600 m3 to a new low every other plan meanwhile (which resets the
+    // no-progress timer with the switch off)
     EXPECT_TRUE(hasEvent(ev, "continued@100"));
     EXPECT_FALSE(hasEvent(ev, "give_back:no_progress"));
     ASSERT_TRUE(o.give_back);
@@ -1547,8 +1548,8 @@ TEST(CoopConsumedSeen, ARegionOfWhichNothingWasSeenIsKept)
         }
 }
 
-// no_motion_giveback (Params, SKID_COOP_NO_MOTION_GIVEBACK). Mine, Scout: from 772 s on it stands 29 m from
-// its region (centre 16.4, 2.0); its planned way is re-planned to 23.3 (770 s), 20.66 (795), 23.53 (805), 25.06 (810),
+// no_motion_giveback (Params, SKID_COOP_NO_MOTION_GIVEBACK), a recorded Scout: from 772 s on it stands 29 m from its
+// region (centre 16.4, 2.0); its planned way is re-planned to 23.3 (770 s), 20.66 (795), 23.53 (805), 25.06 (810),
 // 23.86 (815) and 25.39 m (830); each fall starts no_progress's 60 s again, the region goes back at 868.4 s (deadline).
 namespace {
 double way108(double t)
@@ -1696,8 +1697,8 @@ TEST(CoopSteer, NoPathGivesBackOnlyARobotThatStands)
     EXPECT_EQ(noRoute(P, 1e9, 775, 0.2, false, &at), ""); // it drives on
 }
 
-// HERCULES town, Husky: its planner is in homing for good, the robot does not move and its planned way does not
-// fall. no_progress gives the region back after 60.2 s (1575.6 -> 1635.8 s) already; no_motion changes the name of the
+// A recorded Husky: its planner is in homing for good, the robot does not move and its planned way does not fall.
+// no_progress gives the region back after 60.2 s (1575.6 -> 1635.8 s) already; no_motion changes the name of the
 // reason, not the time, and cannot get such a planner to drive.
 TEST(CoopSteer, NoMotionDoesNotActEarlierWhereNoProgressAlreadyDoes)
 {

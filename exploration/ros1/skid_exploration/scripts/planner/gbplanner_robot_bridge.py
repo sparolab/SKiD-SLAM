@@ -9,8 +9,8 @@ to drive it. Here the AEDE local planner drives, as it does for TARE and HEHA, s
   - gives voxblox (inside gbplanner_node) the LiDAR pose of every scan on its "transform"
     topic, from /<robot>/state_estimation_at_scan (same stamp as /<robot>/sensor_scan),
   - starts exploration: the Trigger service the GBPlanner UI's "Start Planner" button calls
-    (planner_control_interface/std_srvs/automatic_planning), once the fleet controller has
-    released the robot on /<robot>/start_exploration,
+    (planner_control_interface/std_srvs/automatic_planning), once the RSSI controller
+    (rssi_gradient_exploration) has released the robot on /<robot>/start_exploration,
   - with start_forward_m > 0 first sends the robot that far straight ahead: the planner accepts an edge only
     where the whole robot box is known to be free, and a forward-only LiDAR (Livox Avia, 70 deg) has seen
     neither the sides of the robot nor the first metre ahead of it at its full width, so no edge leaves the
@@ -39,9 +39,9 @@ to drive it. Here the AEDE local planner drives, as it does for TARE and HEHA, s
     has not left the place after way_back_after_s, sends it way_back_m back along the way it came and asks
     again from there (class WayBack),
   - without ART navigation, with ~way_back_robots all (SKID_GB_WAY_BACK=all, the default): the same way back
-    after a stall restart (way_back_applies); 'art': only with ART navigation, as before,
-  - with ~merge_verification (SKID_MERGE_VERIFY=on with the Commerge++ merge server; interface:
-    skid_keyframe/README.md, "Active verification") follows the merge server's verification drive: while
+    after a stall restart (way_back_applies); 'art': only with ART navigation,
+  - with ~merge_verification (SKID_MERGE_VERIFY=on with the Commerge++ merge server; see
+    skid_hardware/config/gbplanner/README.md, "Merge verification drive") follows the merge server's verification drive: while
     /<robot>/merge_verification/active is true and its goals arrive (/<robot>/merge_verification/goal, the
     robot's own map frame), the goal is the waypoint and PCI is stopped, as in the hold at the anchor; a robot
     that was held at the anchor is held again where the drive ends, any other plans again. With ART navigation
@@ -80,11 +80,11 @@ class Bridge:
         self.search_points = int(round(7.5 / self.path_step))   # the nearest point is searched 7.5 m ahead
         self.start_delay = float(gp('~start_delay_s', 5.0))
         # SKID_ART_GOAL_FIX: report a goal ART refused also while the ART adapter holds a place closed after a stuck
-        # event (refused_goal_rectangle; default false = the behaviour before)
+        # event (refused_goal_rectangle; default false)
         self.refused_while_closed = bool(gp('~report_refused_while_closed', False))
-        # SKID_ANYMAL_NAV_FIX (default false = the behaviour before; ANYmal C with ART only): GoalCommit (F1)
+        # SKID_ANYMAL_NAV_FIX (default false; ANYmal C with ART only): a goal is kept until ART is done with it (GoalCommit)
         self.nav_fix = bool(gp('~anymal_nav_fix', False))
-        self.moved_at = None        # nav_fix (F6): the last motion of 0.3 m (or a hold)
+        self.moved_at = None        # nav_fix: the last motion of 0.3 m (or a hold)
         self.commit = GoalCommit(float(gp('~commit_speed_mps', 0.232)), float(gp('~commit_turn_rate', 0.299)),
                                  float(gp('~commit_extra_s', 10.0)), float(gp('~commit_reach_m', 0.35)),
                                  float(gp('~commit_same_m', 0.3))) if self.nav_fix else None
@@ -102,7 +102,7 @@ class Bridge:
         self.art_status = None      # newest status of the ART adapter: (dict, time of receipt)
         self.art_restart = None     # time of the last restart for an unreachable path end
         # way_back_robots (SKID_GB_WAY_BACK): 'all' (default) = every ground robot this bridge drives, with ART
-        # navigation or without it; 'art' = ART navigation only (the behaviour before). way_back_m 0: never (the
+        # navigation or without it; 'art' = ART navigation only. way_back_m 0: never (the
         # robot waits where it stands)
         self.way_back_robots = str(gp('~way_back_robots', 'all'))
         if self.way_back_robots not in ('all', 'art'):
@@ -113,7 +113,7 @@ class Bridge:
                                 float(gp('~way_back_no_path_s', 10.0)),
                                 no_repeat=bool(gp('~way_back_no_repeat', True)), short_track=self.nav_fix)
         self.walked = []            # (x, y) every 0.5 m, the last 200 m: ground the robot has walked on
-        # ART navigation only: places the adapter closed are reported to the planner (false: not, as before).
+        # ART navigation only: places the adapter closed are reported to the planner (false: not).
         # untraversable_clear_m: half the diagonal of the planner's robot box (RobotParams size + size_extension,
         # 1.5 m square for the ANYmal C: 1.06 m) and a margin.
         self.report = self.art and bool(gp('~untraversable_report', True))
@@ -121,16 +121,16 @@ class Bridge:
         self.map_frame = gp('~map_frame', self.robot + '/map')
         self.reported = set()       # numbers of the adapter's closed places already reported
         # ART navigation only: a waypoint ART refuses is reported to the planner as an untraversable area, the
-        # square of refused_goal_half_m around it (false: not, as before; the planner is only asked again and may
+        # square of refused_goal_half_m around it (false: not; the planner is only asked again and may
         # send the next path to the same place). 0.35 m: the distance within which the adapter and this bridge
         # take two waypoints for the same goal (art_unreachable).
         self.report_refused = self.art and bool(gp('~refused_goal_report', True))
         self.refused_half = float(gp('~refused_goal_half_m', 0.35))
         # ART navigation only: trapped_failures stuck events or failed ways back within trapped_radius_m (default:
         # way_back_m, the distance this bridge takes for "away from the place") and the robot is held and
-        # announced on /<robot>/exploration_trapped (latched). 0: never, as before. trapped_retry_s: one more
+        # announced on /<robot>/exploration_trapped (latched). 0: never. trapped_retry_s: one more
         # attempt after this time (default 120 s, the adapter's block_s: its closed places have expired).
-        # trapped_refusals (default false, as up to main 6666dcc): true = waypoints ART refused one after the
+        # trapped_refusals (default false): true = waypoints ART refused one after the
         # other, with the robot within trapped_progress_m of where the last one was refused, count as failures too.
         self.trap = TrapWatch(int(gp('~trapped_failures', 3)) if self.art else 0,
                               float(gp('~trapped_radius_m', max(self.way_back.back_m, 1.0))),
@@ -573,11 +573,11 @@ class Bridge:
             return   # no fresh odometry: publish nothing, the waypoint guards hold the robot
         if not self.started:
             if self.released and (now - first).to_sec() >= self.start_delay and not self.advancing(now, pose):
-                # RSSI rendezvous still needs the native GBPlanner to run: its
-                # selected local viewpoints produce the gradient history used
-                # by the RSSI controller.  CBBA remains disabled pre-fusion in
-                # coop_node; do not replace this planner with a nominal-point
-                # hold, which stalls the Run13 gathering phase.
+                # The RSSI rendezvous needs GBPlanner to run: the local
+                # viewpoints it selects produce the gradient history the RSSI
+                # controller uses. The region agreement (coop_node) stays off
+                # before the fusion. Do not replace the planner with a hold at a
+                # nominal point: the gathering phase then stalls.
                 self.start_planner(now)
             return
         if self.rssi_premerge_guard and not self.cbba_enabled and not self.rssi_guidance_active:

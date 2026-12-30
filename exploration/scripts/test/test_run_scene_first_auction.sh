@@ -14,7 +14,7 @@ check 0 off $V=off
 check 0 on $V=on SKID_COOP_CBBA=on
 check 2 "" $V=on
 check 2 "" $V=yes SKID_COOP_CBBA=on
-for f in campus_basic:off campus:on mine:on indoor:on tunnel:on; do   # the older flow without it, the others with it
+for f in campus_basic:off campus:on mine:on indoor:on tunnel:on; do   # campus_basic has it off, the scene profiles on
   got=$(env -i PATH="$PATH" bash -c "source '$H/run/load_profile.sh'; load_profile '$H/../configs/${f%:*}.env'; echo \$$V")
   [ "$got" = "${f#*:}" ] && echo "ok: ${f%:*} has it $got" || { echo "FAIL: ${f%:*} has $V=$got"; fail=1; }; done
 exit $fail

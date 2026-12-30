@@ -14,7 +14,7 @@ def test_new_key_restarts_once():
 
 
 def test_rounds_in_quick_succession_cost_one_restart_and_the_last_key_wins():
-    # 4eTueu robot1, 341-355 s: robot1:5:3 (342.2), robot3:7:0 (347.6), robot3:8:0 (348.6), robot1:9:0 (349.6)
+    # keys as one robot received them within 15 s: robot1:5:3 (342.2), robot3:7:0 (347.6), robot3:8:0 (348.6), robot1:9:0 (349.6)
     r = CoopAssignRestart(min_gap_s=5.0)
     fired = []
     for t, key in ((342.2, 'robot1:5:3'), (347.6, 'robot3:7:0'), (348.6, 'robot3:8:0'), (349.6, 'robot1:9:0')):

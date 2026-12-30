@@ -37,7 +37,7 @@ no_solution_s: 12.0         # UNREACHABLE after this long without a path while A
 
 # stuck: the follower has had a path to walk on (within stuck_bearing_rad of the heading) for stuck_s in all and the
 # robot is still within stuck_move_m of where that time began (turning in place and holds do not count). Measured
-# on Campus with the ANYmal C: it walked on the spot for 140 s before a bank that rises 0.28 m within 0.8 m, and
+# on the campus with the ANYmal C: it walked on the spot for 140 s before a bank that rises 0.28 m within 0.8 m, and
 # 0.3 to 0.5 m to and fro for 84 s before another one. The place ahead is then closed for ART for block_s (ART's
 # own layer "traversability") and the path is dropped; the status counts it in stuck_events. stuck_s 0: never.
 stuck_s: 10.0

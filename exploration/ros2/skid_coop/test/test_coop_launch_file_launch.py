@@ -7,10 +7,10 @@ installed skid_hardware. Each node must write its start line and stay alive.
 SKID_COOP_REGION_FENCE=on (campus.env and city.env have it): `ros2 launch` without the scene's fence file or without the
 robot's start pose is refused and starts no node; with them the node's start line has the fence.
 
-Before, the launch file gave share/skid_hardware/config/coop, where the files that config/coop/anymal_c.yaml names by
-relative paths (skid_exploration's robot.launch, patches/art_planner.patch) do not exist: every platform reads
-anymal_c.yaml for the terrain plane, so every node ended with "coop: cannot open ...". The other launch tests of this
-package give the node the ROS 1 source folder and did not see it.
+The config_dir has to be the copy of the settings that has the files config/coop/anymal_c.yaml names by relative paths
+(skid_exploration's robot.launch, patches/art_planner.patch): every platform reads anymal_c.yaml for the terrain plane, and
+without them every node ends with "coop: cannot open ...". The other launch tests of this package give the node the ROS 1
+source folder and cannot see that.
 """
 import json
 import os

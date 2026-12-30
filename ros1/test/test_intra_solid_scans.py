@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""skid_intra with descriptor solid makes a keyframe of the last ~solid_scans scans (default 1: one scan, as before). With ~own_thread and a
-registration slower than the keyframes come, every keyframe is taken, only the newest waiting one with candidates is registered, and the others
-are counted (candidate_given_up).
+"""skid_intra with descriptor solid makes a keyframe of the last ~solid_scans scans (default 1: one scan). With
+~own_thread and a registration slower than the keyframes come, every keyframe is taken, only the newest waiting one
+with candidates is registered, and the others are counted (candidate_given_up).
 Own ROS master, no simulator.  usage: test_intra_solid_scans.py <skid_slam_skidIntra executable>"""
 import json
 import os

@@ -277,7 +277,7 @@ void Agent::recomputeReps()
         for (const auto& b : b_)
             if (b == pinned_) moved = b;
         pinned_.clear();
-        if (P_.keep_target && pin_c_) {  // the held region under its new key (p3WO9U 468.8 s: the pin ended here)
+        if (P_.keep_target && pin_c_) {  // the held region under its new key
             double best = P_.match_radius_m;
             for (std::size_t i = 0; i < own_.centre.size() && i < own_key_.size(); ++i) {
                 const double d = (own_.centre[i] - *pin_c_).norm();

@@ -1,4 +1,4 @@
-// Cooperative exploration, check B: CBBA agreement between three (or four) robots, each in its own thread, over a lossy and
+// Cooperative exploration: CBBA agreement between three (or four) robots, each in its own thread, over a lossy and
 // delayed message bus (bytes encoded as on the link). Late and lost messages, one robot joining late, different region
 // lists per robot, a new round while robots are busy, and no answer at all.
 //

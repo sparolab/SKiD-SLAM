@@ -1,16 +1,17 @@
 # GBPlanner 3 / CUTE configuration per platform
 
-`SKID_PLANNER=gbplanner|cute` (or `SKID_R<n>_PLANNER`) runs GBPlanner 3 instead of TARE on a ground robot
-(`skid_exploration/launch/include/gbplanner.launch`); for a drone see "Drone" at the end of this file.
+`SKID_PLANNER=gbplanner|cute` (or `SKID_R<n>_PLANNER`) runs GBPlanner 3 on a ground robot
+(`skid_exploration/launch/include/gbplanner.launch`); for a drone see "Drone" below.
+TARE, named here and there below, is an exploration planner with the same interface that is not in this repository.
 The launch file loads one folder:
 
 ```
-config/gbplanner/<platform>/<variant>/      platform: scout | husky | anymal_c
+config/gbplanner/<platform>/<variant>/      platform: scout | husky | anymal_c | hercules_husky | hercules_go2
                                             variant:  gbplanner3 (cute_enable: false) | cute (cute_enable: true)
   gbplanner_config.yaml                     gbplanner_node: robot, sensor, bounds, planning (and cute_*) parameters
   voxblox_config.yaml                       gbplanner_node: the TSDF map inside it
   planner_control_interface_config.yaml     pci_general_ros_node
-  skid_bridge.yaml                      gbplanner_robot_bridge.py, gbplanner_elevation_map.py, gbplanner_travel_fill.py
+  skid_bridge.yaml                          gbplanner_robot_bridge.py, gbplanner_elevation_map.py, gbplanner_travel_fill.py
   height_mapping.yaml                       cute only: CUTE's height_mapping_node
   heuristic_travel.yaml                     cute only: CUTE's heuristic_travel
 ```
@@ -20,6 +21,10 @@ VLP-16) with the changes below; each changed line carries a `skid:` comment, so
 `diff <CUTE-Planner>/.../ugv/cute_smb/gbplanner_config.yaml <platform>/cute/gbplanner_config.yaml` shows all of
 them. The two variants of a platform differ in `cute_enable` only. The behaviour tree is CUTE's
 (`gbplanner/config/ugv/cute_smb/main_tree.xml`), used in place.
+
+The two robots of the HERCULES simulator have one variant each: `hercules_husky/cute` (the values of `scout/cute`) and
+`hercules_go2/gbplanner3` (the values of `scout/gbplanner3`), with their own values marked `hercules:`. `hercules_go2/cute`
+holds only the `height_mapping.yaml` that ART Planner's height map uses (`skid_exploration/launch/include/art_nav.launch`).
 
 ## Changed per platform
 
@@ -46,7 +51,7 @@ them. The two variants of a platform differ in `cute_enable` only. The behaviour
 | PCI `interpolate_traj` | true (default) | false | PCI executes the planner's own vertices, see "PCI path progress" below |
 | PCI `path_progression_yaw_thr`, `_min`, `path_progression_pitch_thr` | 0.5, 0.5, 0.1 rad (defaults) | 3.4 | AEDE chooses the heading (a Scout may also reverse); the planned yaw must not gate progress |
 | PCI `reconnect_path` | true (default) | false | no extra segment from the robot to the path; the adapter follows the path from the nearest point |
-| PCI `RobotDynamics/v_max`, `v_homing_max`, `yaw_rate_max` | 1.0, 0.3, 0.5 | 2.5 | they only time-stamp PCI's trajectory now (the bridge ignores the stamps); with `interpolate_traj: true` they also set the speed of PCI's path index and must be above every speed the stack drives at (the planner's own speed is `PlanningParams/v_max`) |
+| PCI `RobotDynamics/v_max`, `v_homing_max`, `yaw_rate_max` | 1.0, 0.3, 0.5 | 2.5 | they only time-stamp PCI's trajectory (the bridge ignores the stamps); with `interpolate_traj: true` they also set the speed of PCI's path index and must be above every speed the stack drives at (the planner's own speed is `PlanningParams/v_max`) |
 | voxblox `use_tf_transforms` | True | False | the LiDAR pose of each scan comes on the `transform` topic (from `state_estimation_at_scan`), exact and without global TF frames |
 | voxblox `max_ray_length_m` | 50 m | 20 m | equal to the sensor model's `max_range`, see "Map range and gain range" below |
 | height mapping `map_publish_rate` | 15 Hz | 5 Hz | three robots; every map passes a Python node |
@@ -58,12 +63,12 @@ them. The two variants of a platform differ in `cute_enable` only. The behaviour
 |---|---|---|
 | `PlanningParams/global_frame_id`, voxblox `world_frame`, PCI `world_frame_id` | world | `<robot>/map` |
 | `PlanningParams/cute_travel_map_topic` | /travel_map | `/<robot>/gbplanner/travel_map` |
-| `BoundedSpaceParams/Global` | +-1000, +-1000, +-30 m | `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z`: a scene gives its own numbers in `skid_exploration/config/scenes/<scene>.yaml` (Campus 460, 65; Mine 335, 20) or its run profile; without them unchanged |
+| `BoundedSpaceParams/Global` | +-1000, +-1000, +-30 m | `SKID_GB_BOUND_XY`, `SKID_GB_BOUND_Z`: a scene gives its own numbers in `skid_exploration/config/scenes/<scene>.yaml` (campus 460, 65; mine 335, 20) or its run profile; without them unchanged |
 | voxblox `update_mesh_every_n_sec` | 0.5 | 0 (the planner launch's `visualize` argument is false: runs are headless); the mesh is only drawn |
 | height mapping topics and frames | /velodyne_points, base_link, odom | `/<robot>/fastlio/points`, `<robot>/base_link`, `<robot>/map` |
 
 The Global box is centred on the robot's start in its own frame, whose position and heading in the scene the
-robot does not know, so the default is the scene's diagonal (Campus model 336 x 311 x 62 m, Mine
+robot does not know, so a scene's numbers are its diagonal (campus model 336 x 311 x 62 m, mine
 295 x 150 x 17 m): it holds the whole scene from any start. CUTE does not test this box (it samples on the
 travel map); plain GBPlanner 3 does.
 
@@ -79,26 +84,26 @@ distance stays "on the path" for ever and PCI never asks for the next path (the 
 restarts it). The threshold is `path_progression_dist_thr`, but `path_end_dist_thr` at the last point and at
 every point that is followed by a point at the same place. PCI's interpolation (steps of `dt * v_max`) repeats
 the planner's vertex whenever a segment is a multiple of the step, which the planner's 0.5 m segments are:
-6 to 10 repeated points in a 7 m path. The robot then had to pass within 1 m of each of them, and did not when
-AEDE swung out or when the robot was already past them (the next path is requested 1 m before the end of the
+6 to 10 repeated points in a 7 m path. The robot then has to pass within 1 m of each of them, and does not when
+AEDE swings out or when the robot is already past them (the next path is requested 1 m before the end of the
 current one and planned from the pose at that moment; at 2 m/s the robot is 2 m further when it arrives).
 
 Therefore `interpolate_traj: false` (PCI executes the planner's vertices, no repeated points; the bridge
 interpolates the trajectory to `path_step_m` = 0.1 m for its look-ahead point) and the progression thresholds are
 switched off (1000 m). PCI's index then runs through the path at once and the path is finished when the robot is
-within `path_end_dist_thr` (1 m) of its end. Mine, one Scout at up to 2 m/s: 3 and 4 stall restarts in 300
-and 500 s before, none in 600 s after.
+within `path_end_dist_thr` (1 m) of its end. Measured with one Scout in the mine at up to 2 m/s: 3 and 4 stall restarts
+in 300 and 500 s with PCI's interpolation, none in 600 s with these settings.
 
 ## Map range and gain range
 
 GBPlanner scores a vertex by the unknown voxels on the rays of the sensor model (`SensorParams/<sensor>`,
 `max_range` 20 m) and calls it a frontier when the unknown ray length is at least
 `frontier_percentage_threshold` (5 %) of all rays. `cute_smb` integrates the LiDAR into voxblox up to 50 m
-(`max_ray_length_m`). With our LiDARs (OS1 130 m, Avia 200 m in the simulation) everything a vertex can see
+(`max_ray_length_m`). With the LiDARs used here (OS1 130 m, Avia 200 m in the simulation) everything a vertex can see
 within 20 m is then already known: gains are close to zero, hardly any vertex is a frontier, the global planner
 has no frontier to go back to ("No frontier exists", "Global planner failed") and a robot in a dead end stays
-there. `max_ray_length_m` is therefore 20 m, equal to `max_range`; change the two together. Mine, one
-Scout: "No positive gain" in 44 of 116 planning rounds and no path after 268 s with 50 m; 7 of 91 rounds and
+there. `max_ray_length_m` is therefore 20 m, equal to `max_range`; change the two together. Measured with one
+Scout in the mine: "No positive gain" in 44 of 116 planning rounds and no path after 268 s with 50 m; 7 of 91 rounds and
 258 m in 600 s with 20 m.
 
 ## Frontier threshold
@@ -122,7 +127,7 @@ CUTE's `heuristic_travel` builds each cell's 7x7 neighbourhood by adding offsets
 height map, which is a circular buffer that moves with the robot. That is only right while the buffer starts at
 (0, 0); afterwards the cells along the storage seam (a line fixed in the world, every 20 m) get a wrong slope,
 roughness and step, and the travel map has a line of high cost there. In open terrain it is a thin blob, in a
-tunnel it is a wall: Mine, one Scout, the planning graph never crossed x = 9.4 m (seam at 10.5 m) and
+tunnel it is a wall: with one Scout in the mine the planning graph never crossed x = 9.4 m (seam at 10.5 m) and
 the robot stayed within 10 m of its start. `gbplanner_travel_fill.py` therefore rolls the height map to start
 index (0, 0) before `heuristic_travel` reads it (`gbplanner/height_map` -> `gbplanner/height_map_unwrapped`).
 A fix in CUTE itself would make the roll unnecessary; it is not in this repository.
@@ -133,7 +138,7 @@ CUTE's cost is `slope_weight * min(1, slope / slope_crit_deg) + roughness_weight
 + step_weight * min(1, step / step_crit)`; the planner rejects a sample above `cute_sample_max_cost` (0.4; 0.3 for
 the adaptive sampler used here) and an edge above `cute_edge_max_cost` (0.3). With the node's defaults (CUTE's
 lunar values, `detrend: false`) roughness and step are height differences to the 7x7 neighbours, so a smooth
-slope is counted three times, 0.067 per degree: edges stop at 4.5 deg and every sample at 6 deg. In Campus that
+slope is counted three times, 0.067 per degree: edges stop at 4.5 deg and every sample at 6 deg. On the campus that
 closed a 20 m2 pocket around the Scout (6-11 deg banks of the swale it starts into) and the planner reported
 "No positive gain" / "Local Exp Exhausted" / "No frontier exists" from then on.
 
@@ -141,7 +146,7 @@ closed a 20 m2 pocket around the Scout (6-11 deg banks of the swale it starts in
 |---|---|---|---|
 | `detrend` | false | true | roughness and step are measured from the local 7x7 plane: a slope counts once, through the slope term |
 | `slope_crit_deg`, `slope_weight` | 20, 0.5 | 30, 0.4 | a smooth slope costs 0.3 at 22.5 deg (edges, adaptive samples) and 0.4 at 30 deg (every sample) |
-| `roughness_crit`, `roughness_weight`, `step_crit` | 0.15, 0.7, 0.2 | Scout, Husky: 0.2, 0.6, 0.3; ANYmal C: same as CUTE | a kerb of height H costs about 2.1 H next to it (CUTE: 2.9 H): edges and adaptive samples stop at 0.15 m (0.11 m), every sample at 0.20 m (0.15 m). The edge limit is the height the AEDE local planner treats as an obstacle on the platform (`obstacleHeightThre`: 0.15 m, ANYmal C 0.10 m). With CUTE's scales the rough floor of Mine (height noise of 0.05 m costs 0.33) closed a 2 m gap between a rock and the tunnel wall for the Scout |
+| `roughness_crit`, `roughness_weight`, `step_crit` | 0.15, 0.7, 0.2 | Scout, Husky: 0.2, 0.6, 0.3; ANYmal C: same as CUTE | a kerb of height H costs about 2.1 H next to it (CUTE: 2.9 H): edges and adaptive samples stop at 0.15 m (0.11 m), every sample at 0.20 m (0.15 m). The edge limit is the height the AEDE local planner treats as an obstacle on the platform (`obstacleHeightThre`: 0.15 m, ANYmal C 0.10 m). With CUTE's scales the rough floor of the mine (height noise of 0.05 m costs 0.33) closed a 2 m gap between a rock and the tunnel wall for the Scout |
 | `step_weight` | 0.25 | same | |
 
 GBPlanner's own `max_inclination` (25 deg, on the elevation map) is unchanged and applies with and without CUTE.
@@ -157,7 +162,7 @@ asks again at once (1085 planning calls in the first 55 s of a Husky run in the 
 `start_forward_m` (bridge) sends the robot that far straight ahead through the AEDE local planner before the first
 planning request (`start_forward_timeout_s` ends it when the way is blocked). 3 m ahead the robot stands inside
 the wedge it saw from the start, and from then on it drives through space it has seen from behind. With it the
-same Husky run got its first path 0.3 s after the request.
+same Husky gets its first path 0.3 s after the request.
 
 ## skid_bridge.yaml
 
@@ -169,8 +174,8 @@ are explained in the file. `path_step_m` is the spacing the bridge interpolates 
 ## Drone (GBPlanner 3 in its aerial mode)
 
 `SKID_R<n>_PLANNER=gbplanner` named for a drone that flies (`SKID_DRONE_MODE=aerial`) runs GBPlanner 3 with
-`RobotParams/type: kAerialRobot` instead of TARE (`skid_exploration/launch/include/gbplanner_aerial.launch`).
-Only the robot's own variable does this: `SKID_PLANNER` means the ground robots and leaves a drone on TARE, and
+`RobotParams/type: kAerialRobot` (`skid_exploration/launch/include/gbplanner_aerial.launch`).
+Only the robot's own variable does this: `SKID_PLANNER` means the ground robots only, and
 `cute` (traversability of the ground) is rejected for a drone. The folder is `config/gbplanner/drone/gbplanner3/`
 (no `cute` variant, no `height_mapping.yaml` / `heuristic_travel.yaml`).
 
@@ -186,7 +191,7 @@ configuration's (`gbplanner/config/uav/gzc/cave_exploration/main_tree.xml`), use
 | sensor `max_range`, voxblox `max_ray_length_m` | 15 m, 20 m | 16 m, 16 m | the range the flight backend maps to (`aerial.yaml`, `max_ray_length`): planner and backend then know the same space |
 | sensor `frontier_percentage_threshold` | 0.1 | 0.0027 | 65 m of unknown ray length, as on the ground platforms ("Frontier threshold") |
 | `BoundedSpaceParams/Local` | +-15 m | +-12, +-12, +-1.5 m | inside the mapped range; small steps in height, see "Height" below |
-| `BoundedSpaceParams/Global` | -1 .. 1000 m in x, +-1000 m | settings of the scene | horizontal as for the ground robots; height `SKID_GB_AERIAL_Z_MIN` / `_MAX`, m in `<robot>/map`, whose origin is the body centre at start (Campus -6 .. +8 m, Mine +-20 m in the same scene files; without them +-10 m) |
+| `BoundedSpaceParams/Global` | -1 .. 1000 m in x, +-1000 m | settings of the scene | horizontal as for the ground robots; height `SKID_GB_AERIAL_Z_MIN` / `_MAX`, m in `<robot>/map`, whose origin is the body centre at start (campus -6 .. +8 m, mine +-20 m in the same scene files; without them +-10 m) |
 | `PlanningParams/v_max`, `v_homing_max`, `yaw_rate_max` | 2.0, 2.0, 0.8 | 0.6, 0.6, 0.6 | the drone's limits (`skid_aerial_control/config/tracker.yaml`, `aerial.yaml`) |
 | `PlanningParams/traverse_length_max` | 12 m | 6 m | chosen for hop flight (a stop at each goal, about 0.25 m/s on average: 6 m is 20 to 30 s between two planning steps); kept for continuous flight, where a path lasts about 10 s ("Flight mode") |
 | `geofence_checking_enable` | true | false | no geofence |
@@ -223,12 +228,12 @@ body goal on `/<robot>/way_point`, its own route through the space it has observ
 ### Flight mode (`SKID_DRONE_FLIGHT`)
 
 `continuous` is the default; `hop` is selected with `SKID_DRONE_FLIGHT=hop`. The setting acts only on a drone
-with GBPlanner 3; a drone on TARE flies as before.
+with GBPlanner 3; it has no effect on a drone with TARE.
 
 `hop`: the backend plans every flight from rest to rest and gives a piece of length d the time
 `max(0.8 s, 2 d / max_speed, sqrt(6 d / max_acceleration))`. The mean speed of a flight is then at most half of
 `max_speed` (0.3 m/s) whatever its length, and a waypoint that arrives during a flight is ignored, so the bridge sends
-goals `hop_m` apart and the drone stops at each: 25 m per 100 s alone on Campus.
+goals `hop_m` apart and the drone stops at each: 25 m per 100 s alone on the campus.
 
 `continuous` changes three things and no limit:
 
@@ -253,14 +258,14 @@ goals `hop_m` apart and the drone stops at each: 25 m per 100 s alone on Campus.
   continued with the same goal (`goal_resumed`) instead of a shorter one. The return to the arrival point of the
   RSSI hold is sent during the flight too;
 - PCI asks for the next path 2.4 m before the end of the path in hand (GBPlanner 3's own value; 2.0 m with `hop`):
-  planning took 1.3 simulated s and the hand-over 1.3 s, 1.5 m of flight at 0.6 m/s, and the braking for the path
+  planning takes about 1.3 simulated s and the hand-over 1.3 s, 1.5 m of flight at 0.6 m/s, and the braking for the path
   end starts 0.54 m before it.
 
-Obstacles and unmeasured ground are handled as before: every trajectory, also one taken in flight, is refused
+Obstacles and unmeasured ground are handled the same way in both modes: every trajectory, also one taken in flight, is refused
 unless the whole body volume along it is observed free and inside the height band, the flown trajectory is checked
 again with every scan, and a trajectory always ends at rest.
 
-Measured alone on Campus, 400 s, same start (`drone_gb/cont/runs`):
+Measured with the drone alone on the campus, 400 s, same start:
 
 | | `hop` | `continuous` |
 |---|---|---|
@@ -279,9 +284,9 @@ request (`hop`: 5 s, after the hop in flight). Near the anchor the planner's pat
 `path_end_dist_thr`, so a new path comes every 2.6 s and is taken at once: the approach from the hold level to the
 touch level follows every change of the planner's choice (51 s; `hop` 11 s).
 
-The speed limit itself is not changed (0.6 m/s in the planner, the backend, the tracker and the model). With the
-chain as it is, the next path has to be in flight before the braking for the present path's end begins:
-0.75 v^2 / a + v x 2.6 s <= 2.4 m gives 0.67 m/s at a = 0.5 m/s^2, and 0.59 m/s with the 3.2 s measured on the
+The speed limit is 0.6 m/s in both modes (in the planner, the backend, the tracker and the model). For a flight
+without stops the next path has to be in flight before the braking for the present path's end begins:
+0.75 v^2 / a + v x 2.6 s <= 2.4 m gives 0.67 m/s at a = 0.5 m/s^2, and 0.59 m/s with the 3.2 s measured on a
 loaded machine. A higher limit needs a longer `path_end_dist_thr` first (4 m: 0.93 m/s).
 
 ### The planner's map
@@ -312,7 +317,7 @@ described above. The guidance itself is the planner's (`gbplanner/rssi_guidance.
 | horizontal path length in the RSSI metrics | planner, `PlanningParams/rssi_planar_length`, default by `RobotParams/type` (`exploration/patches/after_cute/gbplanner_ros_aerial.patch`) | the cue and the progress along it are horizontal; with the 3D length a path that climbs is ranked down for its climb. Height stays the planner's and the flight backend's |
 | the planner's `rssi_*` parameters and `rssi_planner_inlet_node` | `launch/include/gbplanner_rssi.launch`, included by `gbplanner_aerial.launch` | the same parameters and node `gbplanner.launch` sets for a ground robot |
 | the judge reads the body centre | remap of `/<robot>/state_estimation` to `/<robot>/aerial/body_odometry` for the inlet | the arrival point is flown back to as a body position (the LiDAR pose is 0.2 m lower) |
-| arrival level referred to the ground robots' antenna height | `rssi_aerial_arrival_level.py`, `skid_rssi.yaml`; the inlet reads `/<robot>/rf_arrival_sample_level` | a level is a 3D distance. `SKID_ARRIVAL_DBM` / `SKID_TOUCH_DBM` are two horizontal distances for a robot on the ground (Campus: 3.78 m and 1.64 m); the drone gets the level a ground robot's antenna would read at its horizontal position, from its own level and its height above ground, so it arrives at the same two distances at any flight height |
+| arrival level referred to the ground robots' antenna height | `rssi_aerial_arrival_level.py`, `skid_rssi.yaml`; the inlet reads `/<robot>/rf_arrival_sample_level` | a level is a 3D distance. `SKID_ARRIVAL_DBM` / `SKID_TOUCH_DBM` are two horizontal distances for a robot on the ground (campus: 3.78 m and 1.64 m); the drone gets the level a ground robot's antenna would read at its horizontal position, from its own level and its height above ground, so it arrives at the same two distances at any flight height |
 | hold = hover | `gbplanner_aerial_bridge.py`, `stop_planner_when_held` | the flight backend hovers on `final_stop`; the adapter stops PCI so that no path waits behind the hold |
 | return to the arrival point | `gbplanner_aerial_bridge.py`, `/<robot>/rf_arrival_retreat` | flown as a body goal, asked of the backend like any goal (observed free, inside the height band); a hop in flight is finished first |
 
@@ -322,8 +327,10 @@ robot's antenna offset from the RF configuration (`/sionna_observation/...`); `r
 
 ### Merge verification drive (`SKID_MERGE_VERIFY=on`)
 
-With the source stack's Commerge++ merge server the drone can be sent along another robot's track (that server is not in this tree). `gbplanner_aerial_bridge.py` flies it
-(`~merge_verification`, set by `gbplanner_aerial.launch` under the condition of `gbplanner.launch`), and `robot.launch`
+A merge server can send the drone along another robot's track to verify a merge. No such server is in this repository
+(`exploration/configs/skidpp.env` sets `SKID_MERGE_VERIFY=off`); this section describes the drone's side. `gbplanner_aerial_bridge.py` flies the
+track (`~merge_verification`, set by `gbplanner_aerial.launch` when `SKID_MERGE_VERIFY=on` and
+`SKID_MERGE_SERVER=commergepp_inlier`), and `robot.launch`
 leaves the drone's waypoint mux on the bridge's waypoint: the server's own goal is a point up to 4 m ahead at the
 height of the LiDAR, which the flight backend would fly to in a straight line.
 
@@ -340,10 +347,10 @@ height of the LiDAR, which the flight backend would fly to in a straight line.
 
 The return to the RSSI arrival point (`/<robot>/rf_arrival_retreat`) comes before a drive, as in the ground bridge.
 
-Measured. Offline (`test/test_gbplanner_aerial_bridge_verification.py`: the bridge, the server's own path follower, a
+Measured offline (`skid_exploration/test/test_gbplanner_aerial_bridge_verification.py`: the bridge, the server's own path follower, a
 backend that flies straight; a track with a right angle and a U-turn of 1.5 m radius, the drone 2.6 m above it): body
-at most 0.41 m from the path in both flight modes, height unchanged, back at the hover point and held. Simulated
-(drone alone on Campus, continuous, a stand-in for the server with the server's follower; 20.5 m back along the
+at most 0.41 m from the path in both flight modes, height unchanged, back at the hover point and held. Measured in the simulator
+(drone alone on the campus, continuous, a stand-in for the server with the server's follower; 20.5 m back along the
 drone's own track and the same way again, taken while it explored at 1.95 m above ground): all 29 goals taken in
 flight, 20.5 m in 41.8 s and in 38.8 s (0.49 and 0.53 m/s), body at most 0.29 m from the path (mean 0.04 m) once it
 had turned round, height above ground 1.74 to 2.20 m, tracking error at most 0.05 m, planning again 1.2 s after the

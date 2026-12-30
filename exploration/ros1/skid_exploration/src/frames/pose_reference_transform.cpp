@@ -157,7 +157,7 @@ PoseReferenceTransform::PoseReferenceTransform(
 
   if (config_.mode == PoseReferenceMode::kGlobalKnown) {
     output_frame_ = config_.global_map_frame;
-    // Preserve the established adapter exactly: the configured initial pose is
+    // The configured initial pose is that of
     // base_link, while A-LOAM's numerical origin is the initial tracked sensor.
     output_from_source_ =
         config_.global_from_initial_base * config_.base_to_sensor;

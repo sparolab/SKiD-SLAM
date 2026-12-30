@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """ROS/Gazebo snapshot bridge for the distance-only RF model.
 
-The file, node, topic and message names keep "sionna" from the ray-tracing model that was removed; a rename
-would change the topics every consumer reads."""
+"sionna" in the file, node, topic and message names is a name only: there is no ray tracing (README.md)."""
 
 from __future__ import division
 
@@ -98,7 +97,7 @@ class ObservationNode(object):
     def _validate_configuration(self):
         model = self.config.setdefault("propagation_model", "distance_only")
         if model != "distance_only":
-            # sionna_rt (ray tracing) was removed; the scene profile refuses it before a run starts.
+            # The scene profile refuses any other model before a run starts.
             raise ContractError("unsupported RF propagation_model: {}".format(model))
         # No RF mesh, materials or visibility queries.
         self.config["worker_python"] = sys.executable

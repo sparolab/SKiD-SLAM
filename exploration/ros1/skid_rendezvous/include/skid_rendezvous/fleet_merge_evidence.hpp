@@ -1,7 +1,7 @@
 #pragma once
 
 // Multi-pair lifecycle/evidence routing, not a registration or motion algorithm.
-// Reuses the exact existing request/result/origin/actual-cloud validators.
+// Uses the request/result/origin/cloud validators of active_merge_policy.hpp.
 #include <algorithm>
 #include <stdexcept>
 #include "skid_rendezvous/active_merge_policy.hpp"

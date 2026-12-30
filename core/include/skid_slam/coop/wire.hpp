@@ -1,5 +1,5 @@
 // Byte encoding of the cooperative-exploration messages (ROS-free). Carried as std_msgs/UInt8MultiArray on the link
-// outbox like the merge messages (M3_PLAN.md, interface contract):
+// outbox like the merge messages:
 //   /robotN/skid/out/coop_auction  -> /<b>/skid/link/robotN/coop_auction   (AuctionMsg, encodeAuction)
 //   /robotN/skid/out/coop_terrain  -> /<b>/skid/link/robotN/coop_terrain   (terrain cells, terrain.hpp encodeTerrain)
 // Little endian. decode* throw std::runtime_error on a cut or malformed message.

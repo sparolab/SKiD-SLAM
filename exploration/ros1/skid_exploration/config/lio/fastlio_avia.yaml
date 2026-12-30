@@ -1,10 +1,8 @@
-# FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1) for the Gazebo avia model. One set per sensor type, never per run.
-# Input = /<robot>/fastlio/points + /<robot>/fastlio/imu, the fastlio_cloud_filter output (offline: prep.py, the same
-# filter), already in the level LiDAR/IMU frame, so the LiDAR-IMU extrinsic is identity (lio_imu.urdf.xacro co-locates the IMU with that frame).
-# Checked 2026-12-18 against the sim models: the IMU sensor sits on the <robot>/velodyne link at pose 0 and reports in
-# that frame (Scout/ANYmal: official_scout_os1_64.urdf.xacro l.82-96; drone: lio_imu.urdf.xacro l.6-12 via drone.urdf.xacro
-# l.113-114); the cloud reaches FAST-LIO in that frame (fastlio_cloud_filter output_frame <robot>/velodyne, robot.launch
-# l.189; the drone's upside-down Mid-360 optical frame, drone.urdf.xacro l.97-103, rotated back by mount_roll_rad pi, l.187).
+# FAST-LIO (hku-mars/FAST_LIO 7cc4175, ROS 1) for the Gazebo avia model. One parameter set per sensor type.
+# Input: /<robot>/fastlio/points and /<robot>/fastlio/imu, the output of fastlio_cloud_filter (offline:
+# exploration/tools/lio_check/prep.py, the same filter). Both are in the level LiDAR/IMU frame <robot>/velodyne: the
+# simulated IMU sits on that link with the same axes, and the filter rotates the cloud of the drone's upside-down Mid-360
+# back into it. So the LiDAR-IMU extrinsic is identity.
 # lidar_type 4 (MARSIM handler): PointXYZI, every point at the scan stamp (Gazebo ray sensors capture a scan at one
 # simulated instant; there is no per-point time to de-skew with).
 common:
@@ -18,8 +16,8 @@ preprocess:
     blind: 0.5
 mapping:
     # 0.001, not FAST-LIO's 0.1 (the other sensor files): the simulated IMU is far better than 0.1 says, and with the forward
-    # Avia it has to carry the pose while the ANYmal turns toward a flat wall. Recorded runs replayed (2026-12-25, two start
-    # offsets each), largest horizontal error: indoor 1.91 / 1.96 -> 0.43 / 0.65 m, a tunnel corner 3.78 / 5.81 -> 1.79 / 0.47 m
+    # Avia it has to carry the pose while the ANYmal turns toward a flat wall. Largest horizontal error in replays with 0.1
+    # and with 0.001 (two start offsets): indoor 1.91 / 1.96 -> 0.43 / 0.65 m, a tunnel corner 3.78 / 5.81 -> 1.79 / 0.47 m
     # (4.5 m in a third replay), mine 0.39 -> 0.45 / 0.42 m. For the simulated IMU only; a real one needs its own values.
     acc_cov: 0.001
     gyr_cov: 0.001

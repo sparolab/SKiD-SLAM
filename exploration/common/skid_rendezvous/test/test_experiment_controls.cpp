@@ -27,8 +27,8 @@ TEST(ExperimentControls, DualCueAfterCommonCandidatePreservesActiveAndSafetyMode
   c.gradient_guidance_enabled=true;c.active_observation_enabled=true;
   c.stop_on_first_merged_map=true;c.validate();
   EXPECT_TRUE(c.guidanceAllowed(false));EXPECT_TRUE(c.guidanceAllowed(true));
-  // Eligibility is not a policy-mode override: the node still uses it only
-  // in its existing LOCAL_PLANNER/CONTINUE_SEGMENT guidance branches.
+  // Eligibility is not a policy-mode override: the node uses it only in its
+  // LOCAL_PLANNER/CONTINUE_SEGMENT guidance branches.
   for(const auto& mode:{"LOCAL_PLANNER","OBSERVE","REOBSERVE","WAIT_NATIVE","CONTINUE_SEGMENT",
                        "STOPPED","COMPLETE"})
     EXPECT_EQ(mode,c.motionMode(mode));
@@ -72,7 +72,7 @@ TEST(ExperimentControls, VerifiedMergeReleasesOnlyFulfilledObservationBudget) {
   EXPECT_EQ("POST_MERGE_LOCAL",c.explorationPhase(true));
   EXPECT_FALSE(c.observationBudgetActive(true));EXPECT_EQ("LOCAL_PLANNER",c.motionMode("COMPLETE"));
   EXPECT_EQ("STOPPED",c.motionMode("STOPPED"));
-  // Existing diagnostic continuation retains its previous budget contract.
+  // Diagnostic continuation without the gradient-only phase keeps its observation budget.
   c.gradient_only_premerge=false;
   EXPECT_TRUE(c.observationBudgetActive(true));EXPECT_TRUE(c.explorationPhase(true).empty());
 }

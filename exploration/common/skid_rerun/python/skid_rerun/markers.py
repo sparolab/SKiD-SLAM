@@ -1,8 +1,7 @@
 """visualization_msgs/MarkerArray -> plain arrays for Rerun (no ROS, no Rerun: duck-typed messages).
 
-GBPlanner 3's graphs in a robot map (viewer/rerun/marker_rerun.py, the replay viewer's converter, made
-Rerun-free). convert(markers) -> {namespace: Layer}, all markers of a namespace merged, or CLEARED when the array
-is a DELETEALL with nothing after it:
+GBPlanner 3's graphs in a robot map. convert(markers) -> {namespace: Layer}, all markers of a namespace merged, or
+CLEARED when the array is a DELETEALL with nothing after it:
   LINE_LIST           -> strips (one per point pair), decimated evenly to at most `max_segments`
   LINE_STRIP          -> one strip
   SPHERE / CUBE / CYLINDER / ARROW / TEXT_VIEW_FACING (single) -> a point at the marker pose

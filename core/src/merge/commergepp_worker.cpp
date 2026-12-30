@@ -53,7 +53,7 @@ CommergeppWorker::CommergeppWorker(const WorkerOptions& s, const std::vector<std
         setenv("SKID_COMMERGEPP_RSSI_REACH_M", std::to_string(s.rssi_reach_m).c_str(), 1);
         setenv("SKID_COMMERGEPP_RSSI_MARGIN_M", std::to_string(s.rssi_margin_m).c_str(), 1);
         setenv("SKID_COMMERGEPP_RSSI_FLOOR_DBM", std::to_string(s.rssi_floor_dbm).c_str(), 1);
-        if (s.matcher != "inlier") {  // inlier: nothing set, the environment as before
+        if (s.matcher != "inlier") {  // inlier: nothing to set
             setenv("SKID_MATCHER", s.matcher.c_str(), 1);
             setenv("SKID_KISS_REGISTER", s.kiss_register.c_str(), 1);
         } else {

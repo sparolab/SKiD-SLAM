@@ -35,7 +35,7 @@ for m in town city; do
     resolve "export HERCULES_MAP=$m $k=off; source '$HERC/settings.sh'" > "$t/asked"; grep -qxF "$k=off" "$t/asked" || { echo "FAIL: a run of $m cannot switch $k off"; exit 1; }; done
   echo "ok: $m differs from wiring in $b"
 done
-# the values decided for every map, and a run can still ask for another one
+# the defaults on every map; a run can still ask for another value
 for kv in SKID_COOP_NO_MOTION_GIVEBACK=on SKID_ROUTE_RECHECK=on SKID_ROUTE_NO_WAY_AT_ONCE=on SKID_COOP_IGNORE_EMPTY_OK=on SKID_COOP_LOG_DROPPED=on SKID_COOP_ASK_MISSING=off SKID_MASK_TEAMMATES_HEIGHT=on SKID_MATCHER=solid SKID_CROSS_CONTRADICTION=on SKID_JOIN_CLOSE=on SKID_MEET_BEFORE_JOIN=on SKID_INTRA_DESCRIPTOR=solid SKID_INTRA_KEYFRAME_S=1 SKID_INTRA_REGISTRATION=kiss SKID_INTRA_OWN_THREAD=on SKID_INTRA_ODOM_EDGE=cauchy SKID_INTRA_ODOM_SIGMA_M=0.01 SKID_INTRA_ODOM_SIGMA_DEG=0.02 \
   SKID_AERIAL_RIM_ESCAPE=on SKID_AERIAL_EARLY_BRAKING=off \
   SKID_AERIAL_RETREAT_OWN_WAY=on SKID_AERIAL_BODY_RADIUS_M=0.70 SKID_DRONE_MIN_AGL=1.7 SKID_DRONE_FLOOR_RANGE_M=10 SKID_GB_TIME_BUDGET_S=4800 SKID_SCENE_FENCE=off SKID_COOP_REGION_FENCE=off; do

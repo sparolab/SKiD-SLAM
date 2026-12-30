@@ -1,10 +1,10 @@
 #pragma once
 
-// SKID_COOP_FIRST_AUCTION_WHOLE_TEAM (default off: every call below says yes at once, the behaviour before): this robot
-// takes part in no auction before its own merge holds the whole team in one frame. A natural meeting of part of the team
-// (a join at the gathering) then starts no round: nothing of it is left behind (no round number, no start of
-// auction_min_gap_s), so the first auction of the whole team is not delayed by it. Everything else of the meeting (pose
-// exchange, end of the planned meeting) goes on as before.
+// SKID_COOP_FIRST_AUCTION_WHOLE_TEAM (default off: every call below says yes at once): this robot takes part in no
+// auction before its own merge holds the whole team in one frame. A natural meeting of part of the team (a join at the
+// gathering) then starts no round and leaves nothing behind (no round number, no start of auction_min_gap_s), so the
+// first auction of the whole team is not delayed by it. The rest of the meeting (pose exchange, end of the planned
+// meeting) is not affected.
 //
 //   whole     every robot of the team is in the latest merge state's aligned set (aligned()) and this node has the
 //             frame of every teammate. The aligned set alone decides who is connected; it is taken as published.

@@ -16,20 +16,19 @@
                body, one pose per gated scan with the scan's stamp, as FAST-LIO) and checks the start: "EVENT
                bievr_init_ok", or "EVENT bievr_init_not_standstill" / "EVENT bievr_init_timeout" and the required
                relay exits with code 3, which ends the run. TF stays on a private topic (internal_tf/bievr).
-    fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal) was removed 2026-12-22: loading this file with it fails with
-    that message. The ANYmal runs fastlio.
+    backend:=fastlio_hf (FAST-LIO + Holistic Fusion) is not supported: loading this file with it fails with a message.
   -->
   <arg name="robot"/>
   <arg name="backend"/>
   <arg name="sensor"/>   <!-- os1 | avia | mid360 -->
-  <!-- relevel=on (SKID_R2_RELEVEL; default off = the adapter passes the backend's pose unchanged and gets no extra
+  <!-- relevel=on (SKID_R2_RELEVEL; default off: the adapter passes the backend's pose unchanged and gets no extra
        parameter): the adapter re-levels the pose with the accelerometer over relevel_tau_s seconds and writes
        <log_dir>/<robot>_relevel_status.jsonl (lio_odom_adapter.py, class Relevel). -->
   <arg name="relevel" default="off"/>
   <arg name="relevel_tau_s" default="20.0"/>
   <arg name="log_dir" default=""/>
   <arg name="relevel_checked" value="$(eval arg('relevel') if arg('relevel') in ('on', 'off') else dict()['relevel must be on or off'])"/>
-  <!-- a removed backend stops the load here (roslaunch has no error tag: the failed dict lookup carries the message) -->
+  <!-- the unsupported backend fastlio_hf stops the load here (roslaunch has no error tag: the failed dict lookup carries the message) -->
   <arg name="backend_checked" value="$(eval arg('backend') if arg('backend') != 'fastlio_hf' else dict()['backend:=fastlio_hf was removed 2026-12-22 (Holistic Fusion); use fastlio'])"/>
   <group if="$(eval arg('backend') == 'fastlio')" ns="lio_core">
     <rosparam command="load" file="$(find skid_exploration)/config/lio/fastlio_$(arg sensor).yaml"/>

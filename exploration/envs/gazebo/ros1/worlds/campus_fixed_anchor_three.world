@@ -17,7 +17,7 @@
       <pose>0 0 1 0 0 0</pose>
     </model>
     <!-- Infrastructure only. No collision or navigation plugin; coordinates
-         belong to RF physics and isolated display/post-hoc truth, not TARE. -->
+         belong to the radio simulation, the display and the scoring, not to a planner. -->
     <model name='anchor_1'>
       <static>true</static><pose>4 -12 2.8706375 0 0 0</pose>
       <link name='antenna'>

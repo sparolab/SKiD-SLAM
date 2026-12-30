@@ -14,7 +14,7 @@ REPO = os.path.realpath(ARGS[0] if ARGS else os.path.join(os.path.dirname(os.pat
 OURS = ('exploration/', 'core/', 'ros1/', 'ros2/', 'docker/', 'scripts/', 'viewer/')
 # not in a clone: submodules (and what is patched into them), what setup, a build or a run writes; and names that code tests for because they may be absent
 MADE = re.compile(r'thirdparty/|/generated\b|/patches/tbai|/build\b|/devel\b|/artifacts|__pycache__|\.gbplanner_anymal_c|\.exploration_context|/pydeps')
-# tests that are started by hand, or skipped, and name files of the source stack that never were in this repository
+# tests that are started by hand, or skipped, and name files that are not in this repository
 OLD = tuple('exploration/ros1/' + f for f in (
     'skid_exploration/test/anymal_crossing.launch', 'skid_exploration/test/test_gbplanner_aerial_bridge_verification.py'))
 ABSENT = re.compile(r'/config/gbplanner/\*/tare|/docs/a\.md|/ros1/b\.sh|/test_c\.sh')   # a planner that load_scene_profile.py refuses; three files that test_docker_run.sh makes up
@@ -22,7 +22,7 @@ WORD = re.compile(r'(?<![\w./$}*-])((?:exploration|core|envs|configs|patches|ros
 
 
 def words(line):
-    """names of our folders written out whole: from the repository, from exploration/ (where the run scripts stand) or from the file's own place"""
+    """names of this repository's folders written out whole: from the repository, from exploration/ (where the run scripts stand) or from the file's own place"""
     return [w for w in WORD.findall(line) if '.' in w.split('/')[-1] or w.count('/') > 1]
 
 

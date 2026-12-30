@@ -285,7 +285,7 @@ try:
 
     # ------------------------------------------------------------------ team case: guidance after the join
     # guide_until_team_joined: the guidance goes on after robot3's join while robot1 is not joined, and
-    # /robot3/rssi_post_join_guidance (heha_robot_bridge.py, SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED) says so.
+    # /robot3/rssi_post_join_guidance says so.
     team_log = tempfile.mkdtemp(prefix='rssi_inlet_team_log.')
     seen['guidance3'] = None
     rospy.set_param('/rssi_planner_inlet_team', {

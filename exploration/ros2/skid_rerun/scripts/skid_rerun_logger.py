@@ -10,7 +10,7 @@ and the robots' start poses in the world come from model_poses_topic (default tf
 installed) instead of /gazebo/model_states.
 
 Display only: it subscribes, it publishes nothing. Runs with an interpreter that has rerun-sdk and rclpy
-(SKID_RERUN_PYTHON in launch/rerun.launch.py). Timeline "sim" = simulated time. The replay viewer's layout
+(SKID_RERUN_PYTHON in launch/rerun.launch.py). Timeline "sim" = simulated time. The layout
 (skid_rerun/layout.py; layout columns | tabs):
   Team map      each robot's map in its own local frame at the view origin until one robot's own merge
                 (team_estimate, default robot1: /<robot>/skid/map_merge/state) holds a frame for it, then
@@ -22,7 +22,7 @@ Display only: it subscribes, it publishes nothing. Runs with an interpreter that
   chase column  one chase view per robot: the scene, its traversability (or occupancy), planned path, trail, its
                 URDF model posed from TF
   plots row     RSSI, events, event log, speed, distance, real-time factor
-No pose graph is drawn (no live source yet). The recording goes to recording (default <run folder>/skid.rrd)
+No pose graph is drawn. The recording goes to recording (default <run folder>/skid.rrd)
 and, when connect is set, to a live viewer.
 """
 import importlib

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(skid_msgs)
-# SKiD-SLAM++ messages (ROS 2 twin of exploration/ros1/skid_msgs): the same 18 messages with the same
+# The messages (ROS 2 twin of exploration/ros1/skid_msgs): the same 18 messages with the same
 # names and fields. The only change is ROS 1's builtin `time`, which is builtin_interfaces/Time here.
 
 find_package(ament_cmake REQUIRED)

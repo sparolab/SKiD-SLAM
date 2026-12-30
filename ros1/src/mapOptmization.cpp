@@ -175,7 +175,7 @@ public:
         subGlobalLoop = nh.subscribe<skid_slam::context_info>(robot_id + "/" + fusionTopic + "/loop_info", 100, &mapOptimization::contextLoopInfoHandler, this, ros::TransportHints().tcpNoDelay());
 
         subCloud = nh.subscribe<skid_slam::cloud_info>(robot_id + "/skid_slam/feature/cloud_info", 1, &mapOptimization::laserCloudInfoHandler, this, ros::TransportHints().tcpNoDelay());
-        // odom->map correction broadcast by the map-fusion (Distributed-SOLiD-SLAM) node
+        // odom->map correction broadcast by the map-fusion node
         subOdom2Map = nh.subscribe<nav_msgs::Odometry>(robot_id + "/" + fusionTopic + "/trans_map", 10, &mapOptimization::odom2mapHandler, this, ros::TransportHints().tcpNoDelay());
 
         pubHistoryKeyFrames   = nh.advertise<sensor_msgs::PointCloud2>(robot_id + "/skid_slam/mapping/icp_loop_closure_history_cloud", 1);

@@ -1,7 +1,8 @@
 # ROS 2 port of the robot-side keyframe adapter (ROS 1: exploration/ros1/skid_keyframe).
 # Builds against SKiD-SLAM's thirdparty/ as the ROS 1 package does: SOLiD (solid::core) and InLiER (inlier_core).
-# The ROS-free headers (commerge_types, inlier_ground, inlier_measured_ground, inlierpp_uplink), the config and
-# test_inlier_ground.cpp are used from the ROS 1 package, read only; include/skid_keyframe/ros2/ has the two
+# The ROS-free headers (commerge_types, inlier_ground, inlier_measured_ground, inlierpp_uplink) and
+# test_inlier_ground.cpp are read from exploration/common/skid_keyframe, the config from the ROS 1 package;
+# include/skid_keyframe/ros2/ has the two
 # headers that are bound to ROS messages (contract.hpp, scan_match.hpp) on ROS 2 types.
 cmake_minimum_required(VERSION 3.16)
 project(skid_keyframe LANGUAGES C CXX)

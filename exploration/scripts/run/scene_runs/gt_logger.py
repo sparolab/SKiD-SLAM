@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Diagnosis-only logger: Gazebo GT pose and FAST-LIO pose for each Scout at 2 Hz (not fed to any node)."""
+"""Logs at 2 Hz, per robot, the simulator's ground-truth pose, the odometry pose and the velocity command, and with
+SKID_MTARE_COOPERATIVE=true also the plans and observations of the cooperative planner. For diagnosis only: no node reads it."""
 import json, math, os, sys, threading, rospy
 import numpy as np
 from gazebo_msgs.msg import ModelStates
@@ -12,7 +13,7 @@ from sensor_msgs.msg import PointField
 out = open(sys.argv[1], 'w')
 gt, lio, commands = {}, {}, {}
 plans, observations = {}, {}
-# the team of the run (run_scene.sh exports the fleet's size); robots 1-3 always, as a reduced roster keeps its lines
+# run_scene.sh exports the size of the fleet; robots 1-3 are always listed, also when fewer take part
 ROBOTS = ['robot%d' % n for n in range(1, max(3, int(os.environ.get('SKID_ROBOT_COUNT', '3'))) + 1)]
 observed = {r: set() for r in ROBOTS}
 observation_revision, observation_stamp = {}, {}

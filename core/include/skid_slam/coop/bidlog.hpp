@@ -1,4 +1,4 @@
-// Part C, logging only: one JSON line with this robot's bundle and bids of the current round (no decision reads it).
+// Logging only: one JSON line with this robot's bundle and bids of the current round (no decision reads it).
 #pragma once
 #include <array>
 #include <functional>

@@ -9,8 +9,8 @@
 #      (source: tbai_supervisor.tbai_urdf)
 #   4. guard: the supervisor's TfGuardNode (the backstop)
 # Checks at the end: the running listener resolves robot2/base_link -> robot2/velodyne (off: it must not, which is
-# the GY0ilI failure), and a new /tf_static subscriber sees exactly one parent per robot2 frame (source; off: it
-# must see robot2/velodyne under two parents, as in smoke12).
+# the failure the switch prevents), and a new /tf_static subscriber sees exactly one parent per robot2 frame (source; off: it
+# must see robot2/velodyne under two parents).
 mode=${1:-source}
 HERE=$(cd "$(dirname "$0")" && pwd)
 source /opt/ros/noetic/setup.bash

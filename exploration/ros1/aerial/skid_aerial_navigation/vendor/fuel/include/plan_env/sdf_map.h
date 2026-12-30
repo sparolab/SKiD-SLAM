@@ -1,6 +1,6 @@
 #pragma once
-// the source stack adapter, not the upstream camera SDF map. A single observed map supplies
-// both TARE and FUEL; unknown space and body/AGL checks have identical semantics.
+// Adapter written for this package, not the upstream camera SDF map. A single observed map supplies the
+// exploration planner and FUEL; unknown space and body/AGL checks have identical semantics.
 #include <skid_aerial_navigation/observed_map.h>
 #include <memory>
 namespace fast_planner {

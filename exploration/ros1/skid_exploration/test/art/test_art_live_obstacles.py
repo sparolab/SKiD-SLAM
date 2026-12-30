@@ -1,5 +1,5 @@
 """SKID_ART_LIVE_OBSTACLES in art_nav_adapter.py: a teammate that stands on ground seen many times is missing in the
-averaged height map (run Rws4K9, 662 s) and is taken from the scans themselves. The adapter tests need rospy, nav_msgs and
+averaged height map and is taken from the scans themselves. The adapter tests need rospy, nav_msgs and
 sensor_msgs to import the adapter; no ROS master.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/art/test_art_live_obstacles.py
@@ -85,7 +85,7 @@ def test_a_teammate_that_walks_past_leaves_no_trail(speed):
 
 
 def test_an_object_that_stood_is_kept_whole_after_a_short_look():
-    """Rws4K9, 636 to 640 s: robot1 stood there and was in view for 4 s; a corner of it only at the end."""
+    """A teammate that stands is in view for 4 s; at the end only a corner of it."""
     live, grid = core.LiveObstacles(), flat()
     for t in np.arange(0.0, 3.6, 0.5):
         live.add(t, box(2.0, 0.0), HERE)
@@ -131,7 +131,7 @@ def own_boxes(platform):
 
 def test_the_go2_sees_what_stands_close_ahead_of_it():
     """The Go2 with its legs is 0.70 x 0.31 m. A post 0.45 m ahead of its centre, 0.10 m before its nose, lies inside the ANYmal's box and would
-    be left out of the scans as the robot itself, as the wall was in run 17OF6Y at 477 s."""
+    be left out of the scans as the robot itself."""
     itself, post = box(0.0, 0.0, 0.70, 0.31, height=0.35, step=0.02), box(0.5, 0.0, 0.1, 0.6, step=0.02)
     for boxes, seen in ((own_boxes('hercules_go2'), True), ({}, False)):
         live = core.LiveObstacles(**boxes)

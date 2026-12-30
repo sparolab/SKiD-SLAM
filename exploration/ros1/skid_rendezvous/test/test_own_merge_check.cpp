@@ -1,6 +1,7 @@
 // The per-robot controller accepts the merge state the per-robot merge node (skidMergeNode) publishes: the state is
 // built with the node's own builder (skid_slam/merge_state.hpp) from a keyframe descriptor as the keyframe adapter
-// fills it, and fed to the controller's check (GBPhKj stayed in PRE_MERGE_GRADIENT_ONLY on "own_origin_mismatch").
+// fills it, and fed to the controller's check. A state without the robot's own origin keeps the controller in
+// PRE_MERGE_GRADIENT_ONLY with "own_origin_mismatch".
 #include <gtest/gtest.h>
 #include "skid_rendezvous/own_merge_check.hpp"
 #include "skid_slam/merge_state.hpp"
@@ -57,7 +58,7 @@ TEST(OwnMergeCheck, MergeNodeStateHoldsTeam)
 
 TEST(OwnMergeCheck, WithoutOwnDescriptorTheOriginMismatches)
 {
-    // the state before the fix: empty origin fields in the own row
+    // empty origin fields in the own row
     const auto s = skid_slam::ros1::mergeState("robot1", 3, mates(true), kFrames, nullptr, ros::Time(250));
     EXPECT_EQ(ownMergeHoldsTeam(s, "robot1", kTeam, true, controllerOrigin(), "robot1/map"), "own_origin_mismatch");
 }

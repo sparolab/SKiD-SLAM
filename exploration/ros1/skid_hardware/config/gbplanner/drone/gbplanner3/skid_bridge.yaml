@@ -1,4 +1,4 @@
-# Drone, two Livox Mid-360: settings of the the source stack nodes around GBPlanner 3 in its aerial mode
+# Drone, two Livox Mid-360: settings of the nodes around GBPlanner 3 in its aerial mode
 # (skid_exploration/scripts/planner: gbplanner_aerial_bridge.py, gbplanner_aerial_scan.py).
 # Loaded into the private namespace of both nodes; a node ignores the keys of the other.
 

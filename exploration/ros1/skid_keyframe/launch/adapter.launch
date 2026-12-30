@@ -13,7 +13,7 @@
        coordinate, for the Commerge++ merge server (needs descriptor inlier); -1: off. -->
   <arg name="inlierpp_uplink_bits" default="-1"/>
   <!-- Ground plane InLiER encodes against (skid_keyframe/inlier_ground.hpp): ransac = the encoder's own plane
-       (as before, no parameter set) | level = the level plane under the sensor | attitude = that plane tilted with
+       (no parameter set) | level = the level plane under the sensor | attitude = that plane tilted with
        the robot | guarded = the encoder's plane where plausible, else the level one | measured = the level plane at
        the ground height measured from the robot's own keyframes (skid_keyframe/inlier_measured_ground.hpp). All but ransac take the
        sensor's height above the ground from the platform's navigation configuration
@@ -23,14 +23,13 @@
   <arg name="shared_solid" default="false"/>
   <arg name="platform" default="scout"/>
   <arg name="inlier_ground_plane" default="ransac"/>
-  <!-- The robot's own map stream (CommergeMapUpdate); skid_robot.launch sets /<robot>/skid/map_updates (M3_PLAN.md
-       contract, read by skid_rerun). Default: an unused robot-local name. -->
+  <!-- The robot's own map stream (CommergeMapUpdate); skid_robot.launch sets /<robot>/skid/map_updates
+       (read by skid_rerun). Default: an unused robot-local name. -->
   <arg name="map_updates_topic" default="/$(arg robot)/official_keyframe_adapter/unused/map_updates"/>
   <node pkg="skid_keyframe" type="official_keyframe_adapter"
         ns="$(arg robot)" name="official_keyframe_adapter" required="true" output="screen">
-    <!-- SKiD-SLAM++ interface contract (M3_PLAN.md): every adapter topic stays robot-local; nothing on /fleet.
-         Scans are requested and served by this robot's skid_merge only. /<robot>/commergepp/uplink is already the
-         contract name. The fleet descriptor stream has no reader in SKiD-SLAM++; it goes to an unused robot-local name
+    <!-- Every adapter topic stays robot-local; nothing is published on /fleet. Scans are requested and served by this
+         robot's skid_merge only. The fleet descriptor stream has no reader here; it goes to an unused robot-local name
          (nothing subscribes, so nothing is serialized). The map-update stream goes to map_updates_topic. -->
     <remap from="/fleet/commerge_official/selected_scan_requests" to="/$(arg robot)/skid/scan_req"/>
     <remap from="/fleet/commerge_official/selected_scan_responses" to="/$(arg robot)/skid/scan_resp"/>
@@ -40,7 +39,7 @@
     <rosparam command="load" file="$(find skid_keyframe)/config/solid_vlp16.yaml"/>
     <!-- Optional headroom for an asynchronous selector: descriptors may be
          evicted from a same-sized scan cache while the solver is working.
-         When unset, retain the existing YAML limits and behavior exactly. -->
+         Unset: the limits of solid_vlp16.yaml. -->
     <param if="$(eval optenv('SKID_COMMERGE_CACHE_KEYFRAMES', '') != '')" name="maximum_cached_keyframes" type="int" value="$(optenv SKID_COMMERGE_CACHE_KEYFRAMES)"/>
     <param if="$(eval optenv('SKID_COMMERGE_CACHE_MIB', '') != '')" name="maximum_cache_mebibytes" type="int" value="$(optenv SKID_COMMERGE_CACHE_MIB)"/>
     <param name="robot_id" value="$(arg robot)"/>

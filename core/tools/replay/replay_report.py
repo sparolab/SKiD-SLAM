@@ -3,8 +3,8 @@
 
     replay_report.py RUN_DIR REPLAY_OUT [--robots robot1,...,robot4] [--json OUT.json] [--wrong-m 3]
 
-RUN_DIR: the run folder the replay read. An online run's skid_merge folder works too (no
-bytes then). Errors against ground truth in the LiDAR frame (eval_frames.py), at the teammate's frame origin (xy).
+RUN_DIR: the run folder the replay read. An online run's skid_merge folder works too (no bytes
+then). Errors against ground truth in the LiDAR frame (eval_frames.py), at the teammate's frame origin (xy).
   pairs       holder's worker join (time, xy error); the first "frames" record of the holder with the teammate (time,
               error), the last one (error), the largest error on the way, the time since which it stays <= --wrong-m
   registrations   holder's own crosses with the teammate: before / after its join, wrong ones (xy error at the source

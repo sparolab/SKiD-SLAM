@@ -25,7 +25,7 @@ def _package(name):
 
 SKID = _package('skid_exploration')
 pytestmark = pytest.mark.skipif(SKID is None, reason='skid_exploration is not on ROS_PACKAGE_PATH (source the workspace)')
-ROBOTS = {   # robot -> (platform, lidar_type) of the run 12 fleet (configs/skidpp.env)
+ROBOTS = {   # robot -> (platform, lidar_type) of the default fleet (configs/skidpp.env)
     'robot1': ('scout', 'os1'),
     'robot2': ('anymal_c', 'avia'),
     'robot3': ('drone', 'mid360'),
@@ -107,7 +107,7 @@ def test_each_backend_on_each_robot(robot, backend):
     check_backend(load(robot, {'SKID_LIO_BACKEND': backend}), backend)
 
 
-# Holistic Fusion was removed 2026-12-22: the old value stops the load with a message that says so.
+# fastlio_hf (Holistic Fusion) is not supported: the value stops the load with a message that says so.
 @pytest.mark.parametrize('env', [{'SKID_R2_LIO_BACKEND': 'fastlio_hf'}, {'SKID_LIO_BACKEND': 'fastlio_hf'}])
 def test_fastlio_hf_is_refused_as_removed(env):
     with pytest.raises(Exception) as error:
@@ -172,7 +172,7 @@ def test_drone_p3d_and_gt_twist_only_with_gt(backend, p3d, gt_twist):
     assert (x.node('/fastlio', 'aerial_gt_odom_bridge') is not None) is (backend == 'gt')
 
 
-# Run 12 mix: robot1 FAST-LIO, robot2 FAST-LIO, robot3 KISS-IMU; and the per-robot override in both directions.
+# A mix of backends: robot1 FAST-LIO, robot2 FAST-LIO, robot3 KISS-IMU; and the per-robot override in both directions.
 @pytest.mark.parametrize('env,expected', [
     ({'SKID_LIO_BACKEND': 'fastlio', 'SKID_R3_LIO_BACKEND': 'kissimu'},
      {'robot1': 'fastlio', 'robot2': 'fastlio', 'robot3': 'kissimu'}),
@@ -186,7 +186,7 @@ def test_per_robot_mix(env, expected):
         check_backend(load(robot, env), backend)
 
 
-# The same with the run 11/12 planners (configs/skidpp.env): robot1 CUTE, robot2 GBPlanner 3 + ART + tbai, the drone on
+# The same with the planners of configs/skidpp.env: robot1 CUTE, robot2 GBPlanner 3 + ART + tbai, the drone on
 # GBPlanner 3 in its aerial mode.
 SKIDPP_PLANNERS = {'SKID_R1_PLANNER': 'cute', 'SKID_R2_PLANNER': 'gbplanner', 'SKID_R2_NAV': 'art',
                  'SKID_R3_PLANNER': 'gbplanner', 'SKID_ANYMAL_CONTROLLER': 'tbai'}
@@ -203,7 +203,7 @@ def test_run12_mix_with_the_skidpp_planners(robot, backend):
 
 
 # SKID_R2_RELEVEL=on|off (default off): robot2's lio_odom_adapter gets the re-level's two parameters, nobody else
-# gets anything; off (or unset) adds no parameter at all, so the launch is the one before the switch existed.
+# gets anything; off (or unset) adds no parameter at all.
 RELEVEL_KEYS = ('fastlio/lio_odom_adapter/relevel_tau_s', 'fastlio/lio_odom_adapter/relevel_status_log')
 RUN13_LIO = {'SKID_R1_LIO_BACKEND': 'fastlio', 'SKID_R2_LIO_BACKEND': 'fastlio', 'SKID_R3_LIO_BACKEND': 'kissimu'}
 

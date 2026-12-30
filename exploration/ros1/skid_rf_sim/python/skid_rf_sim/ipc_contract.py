@@ -142,8 +142,8 @@ def expected_directed_links(radio_ids=RADIO_IDS):
 def configured_radios(config):
     """Resolve physical devices without conflating a fixed anchor with a peer.
 
-    Legacy Garage/Campus files keep the original base/three-Scout contract.
-    An explicit fixed_radio_ids list opts into a different fixed installation.
+    Without a fixed_radio_ids list the installation is one fixed base and three robots.
+    An explicit fixed_radio_ids list names a different fixed installation.
     Coordinates are an infrastructure-only input, never link metadata.
     """
     radios = config.get("radios", {})
@@ -206,7 +206,7 @@ def configured_radios(config):
 def verify_fixed_models(config, fixed_radio_ids, message):
     """Compare actual fixed model state to config; never substitute model truth.
 
-    Legacy fixed bases have no Gazebo model and retain their old behavior.
+    Fixed bases without a Gazebo model are not checked.
     Explicit verification uses a tight numerical tolerance, not a mobility
     estimate, and checks full orientation (including yaw) modulo quaternion sign.
     """

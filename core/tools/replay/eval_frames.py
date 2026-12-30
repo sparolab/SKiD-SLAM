@@ -6,7 +6,7 @@ aerial_gt_odom_bridge add the mount to the Gazebo model pose), while gt_lio_diag
 
     W = GT_base(t0) * M * odom(t0)^-1          (SE(3), M = model -> LiDAR mount)
 
-at the first record that has both. The older evaluation (SE(2) of GT * SE(2) of odometry^-1, as in skid_replay's
+at the first record that has both. "old" (SE(2) of GT * SE(2) of odometry^-1, as in skid_replay's
 origins) leaves M out: for the ANYmal that puts every pair transform 0.25 m off in xy (its LiDAR is 0.25 m ahead of
 the base), for the drone/Scout 0.2-0.7 m off in z.
 
@@ -15,7 +15,7 @@ which match the URDFs (anymal_c.urdf.xacro: base -> base_link 0.25 0 -0.0377, ba
 official_scout_os1_64.urdf.xacro: base_link -> LiDAR 0 0 0.4877; drone.urdf.xacro: aerial_lidar_reference_joint
 0 0 -0.20). The platform per robot comes from the run's scene_profile_env.txt (SKID_R<n>_PLATFORM); --mount robotN=x,y,z overrides.
 
-Used by m2_summary.py and merge_eval.py; evaluation only (the replay's own placement for RSSI is unchanged)."""
+Used by merge_eval.py and replay_report.py; evaluation only (the replay places robots for RSSI without M)."""
 import json
 import math
 import os
@@ -96,7 +96,7 @@ def first_records(run, robots):
 
 
 def world_from_odom(run, robots=("robot1", "robot2", "robot3"), overrides=None):
-    """new: SE(3), GT at the LiDAR mount"""
+    """SE(3), GT at the LiDAR mount"""
     M = mounts(run, overrides)
     W = {}
     for rb, (g, l, _) in first_records(run, robots).items():
@@ -109,7 +109,7 @@ def world_from_odom(run, robots=("robot1", "robot2", "robot3"), overrides=None):
 
 
 def world_from_odom_old(run, robots=("robot1", "robot2", "robot3")):
-    """old: SE(2) of GT * SE(2) of odometry^-1 + z offset (skid_replay origins / the exploration framework's summarize.py)"""
+    """old: SE(2) of GT * SE(2) of odometry^-1 + z offset (skid_replay origins)"""
     W = {}
     for rb, (g, l, _) in first_records(run, robots).items():
         th = math.radians(g[5] - l[5])

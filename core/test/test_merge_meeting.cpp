@@ -92,7 +92,7 @@ TEST_F(MergeMeeting, WaitsForBothRobotsAndSendsOncePerEpoch)
 {
     seed();
     robot->meetState(true, 3, 10);
-    peer(3, 1, 10, false, 10);  // original bug: the other robot is still travelling
+    peer(3, 1, 10, false, 10);  // the other robot is still travelling
     EXPECT_TRUE(batches().empty());
     peer(2, 2, 11, true, 11);
     EXPECT_TRUE(batches().empty());
@@ -242,7 +242,7 @@ TEST_F(MergeMeeting, NaturalMeetingSendsOnceToAMateThatAlsoMet)
     robot->meetState(true, 3, 11);  // a scheduled gather does not open it
     peer(1, 2, 12, true, 12);
     EXPECT_TRUE(batches().empty());
-    robot->naturalMeeting(27);  // this robot sees the same meeting 17 s later (in one run: 219.2 s and 236.2 s)
+    robot->naturalMeeting(27);  // this robot sees the same meeting 17 s later
     peer(1, 3, 27.5, true, 27.5);
     ASSERT_EQ(batches().size(), 1u);
     EXPECT_EQ(batches()[0].meeting->epoch, 1u) << "the sender's own natural-meeting count";

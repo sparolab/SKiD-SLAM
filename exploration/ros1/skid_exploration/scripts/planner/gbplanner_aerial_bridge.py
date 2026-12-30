@@ -8,9 +8,9 @@ it through the space it has observed free, checks the whole trajectory and hands
 it does for TARE. This node stands where gbplanner_robot_bridge.py stands for a ground robot and
 
   - gives gbplanner_node and PCI the body odometry (/<robot>/aerial/body_odometry: body centre in <robot>/map),
-  - starts exploration (PCI's automatic_planning Trigger) once the fleet controller has released the robot
-    on /<robot>/start_exploration AND the drone is airborne and ready: the backend reports its map ready and
-    the body in observed free space. The simulated drone is spawned hovering (SKID_DRONE_ALT above the spawn
+  - starts exploration (PCI's automatic_planning Trigger) once the RSSI controller
+    (rssi_gradient_exploration) has released the robot on /<robot>/start_exploration AND the drone is
+    airborne and ready: the backend reports its map ready and the body in observed free space. The simulated drone is spawned hovering (SKID_DRONE_ALT above the spawn
     height) and holds that hover until then; there is no take-off from the ground in this simulator,
   - follows PCI's trajectory (the planner's vertices, interpolated here) hop by hop: the backend flies to one
     goal, stops there and ignores every other waypoint on the way, so the bridge chooses the next goal only
@@ -36,8 +36,8 @@ it does for TARE. This node stands where gbplanner_robot_bridge.py stands for a 
     arrival judge's own /<robot>/rf_arrival_hold: in a fleet nobody turns that hold into final_stop, TARE holds
     itself there), so that the hold is a hover with no path waiting, and planning is asked for again if the
     robot is released,
-  - with ~merge_verification (SKID_MERGE_VERIFY=on with the Commerge++ merge server; interface:
-    skid_keyframe/README.md, "Active verification") follows the merge server's verification drive, by the
+  - with ~merge_verification (SKID_MERGE_VERIFY=on with the Commerge++ merge server; see
+    skid_hardware/config/gbplanner/README.md, "Merge verification drive") follows the merge server's verification drive, by the
     ground bridge's rule (its class VerificationDrive: /<robot>/merge_verification/active true and goals no older
     than 1 s). PCI is stopped and the drone flies along the server's path of the present leg
     (/<robot>/merge_verification/path: its own track and another robot's, in <robot>/map; x and y only), never
@@ -59,8 +59,8 @@ it does for TARE. This node stands where gbplanner_robot_bridge.py stands for a 
 
 What differs from the ground bridge: 3D distances everywhere; the odometry is the body, not a LiDAR ahead of
 it; no look-ahead point that slides while the robot moves (one goal per hop); the goal is checked against
-the flight backend's own map and height band before it is sent; no start_forward_m (the two Mid-360 see all
-round); the waypoint is not relabelled (TARE's aerial waypoint is already in <robot>/map).
+the flight backend's own map and height band before it is sent; start_forward_m is not needed to
+plan (the two Mid-360 see all round), only for the RSSI guidance; the waypoint is not relabelled (TARE's aerial waypoint is already in <robot>/map).
 """
 import json
 import math
@@ -99,10 +99,9 @@ class AerialBridge:
         self.path_step = max(0.02, float(gp('~path_step_m', 0.1)))
         self.search_points = int(round(7.5 / self.path_step))
         self.start_delay = float(gp('~start_delay_s', 5.0))
-        # RSSI pre-fusion needs a small spatial baseline before the viewpoint
-        # cue can be identified. Ground bridges already have this bootstrap;
-        # aerial mode used to hover forever and therefore never produced a
-        # usable gradient. This is one excitation hop only, not exploration.
+        # The viewpoint cue of the RSSI guidance needs a small spatial baseline
+        # before it can be identified; a drone that only hovers never gets one.
+        # start_forward_m > 0: one short excitation hop first (not exploration).
         self.start_forward = max(0.0, float(gp('~start_forward_m', 0.0)))
         self.start_forward_timeout = float(gp('~start_forward_timeout_s', 30.0))
         self.stall_s = float(gp('~stall_s', 30.0))
@@ -128,7 +127,7 @@ class AerialBridge:
         self.log_period = float(gp('~log_period_s', 1.0))
         self.odom_period = 1.0 / float(gp('~odometry_rate_hz', 20.0))
         rate = float(gp('~waypoint_rate_hz', 5.0))
-        # flight_mode hop (as before): goals hop_m apart, the next one after the arrival at the present one.
+        # flight_mode hop: goals hop_m apart, the next one after the arrival at the present one.
         # continuous: the goal is the end of the straight stretch of the path ahead (no path point leaves the
         # chord to it by more than chord_tolerance_m, the backend's body radius), and the stretch after it is
         # handed to the backend in flight, before the braking for the present goal starts: at the braking
@@ -139,7 +138,7 @@ class AerialBridge:
         speed, acc = float(gp(backend + 'max_speed', 0.6)), float(gp(backend + 'max_acceleration', 0.5))
         lead = float(gp(backend + 'retarget_lead', 1.0))
         self.chord_tolerance = float(gp('~chord_tolerance_m', gp(backend + 'body_radius', 0.55)))
-        # ground_cap (SKID_DRONE_GROUND_CAP=on; off = as before): goals no higher than the backend can still measure
+        # ground_cap (SKID_DRONE_GROUND_CAP=on): goals no higher than the backend can still measure
         # the ground below, also over ground it has not measured.
         # The backend fits the ground under the body only from the lower Mid-360's own recent returns
         # (observed_map.cpp fitGround / fitTerrainGround: samples kept 3 s, ground_support_max_age, so a hovering
@@ -162,17 +161,15 @@ class AerialBridge:
         blind = float(gp('~lidar_blind_half_angle_deg', 37.8))
         self.measurable_agl = measurable_agl(below, fit_r, res, blind)
         self.cap_agl = min(self.max_agl, self.measurable_agl) if self.ground_cap else self.max_agl
-        # ground_cap_stale (SKID_DRONE_GROUND_CAP_STALE=on; off = as before; acts only with ground_cap): over
-        # unmeasured ground the cap stands on the ground last measured under the body, however old. In
-        # A recorded run that ground (-2.79 m, measured at 423.6 s) held the body at the cap (-2.79 + 3.38 =
-        # 0.59 m) for 68 s along a gap where the fit found no plane, while the planner's paths asked for more
-        # (488.4 s: wanted 1.886, sent 0.584); at that height the body then crossed onto a raised terrace and
-        # arrived 0.49 m above it, below the band. So a goal over unmeasured ground is not capped when the last
-        # measured ground is stale for it: older than ground_cap_stale_age_s (5 s: the backend itself keeps ground
-        # samples 3 s) or farther from the goal, horizontally, than ground_cap_stale_range_m (5 m). The planner's
-        # height is sent as it is (the backend's own checks apply: observed free space, within 5 m of the body's
-        # height over unknown ground), and goal_height_floor acts as it does without the cap. With a fresh ground
-        # near the goal the cap is as before.
+        # ground_cap_stale (SKID_DRONE_GROUND_CAP_STALE=on; acts only with ground_cap): over unmeasured ground the
+        # cap stands on the ground last measured under the body, however old. In a simulated run a 65 s old, lower
+        # ground held the body at the cap for 68 s along a gap where the fit found no plane, although the planner's
+        # paths asked for 1.3 m more; at that height the body crossed onto a raised terrace and arrived 0.49 m above
+        # it, below the band. So a goal over unmeasured ground is not capped when the last measured ground is stale
+        # for it: older than ground_cap_stale_age_s (5 s: the backend itself keeps ground samples 3 s) or farther from
+        # the goal, horizontally, than ground_cap_stale_range_m (5 m). The planner's height is sent as it is (the
+        # backend's own checks apply: observed free space, within 5 m of the body's height over unknown ground), and
+        # goal_height_floor acts as it does without the cap. With a fresh ground near the goal the cap applies.
         self.ground_cap_stale = bool(gp('~ground_cap_stale', False))
         self.ground_cap_stale_age = float(gp('~ground_cap_stale_age_s', 5.0))
         self.ground_cap_stale_range = float(gp('~ground_cap_stale_range_m', 5.0))
@@ -712,8 +709,8 @@ class AerialBridge:
 
     def note_start_blocked(self, now):
         """The planner is not started while the backend's body state is not FREE (ready_to_fly). After a planner
-        restart that holds for as long as the state does (a body at rest below the height band: every start refused,
-        A recorded run from 530.8 s), and nothing else is logged meanwhile: one line per 10 s."""
+        restart that holds for as long as the state does (a body at rest below the height band: every start
+        refused), and nothing else is logged meanwhile: one line per 10 s."""
         status = self.status
         if status is None or (now - status.header.stamp).to_sec() > 2.0 or not status.map_ready:
             return

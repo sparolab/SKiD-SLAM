@@ -7,7 +7,7 @@ void PolynomialTraj::waypointsTraj(const Eigen::MatrixXd& positions, const Eigen
                                    const Eigen::Vector3d& end_acc, const Eigen::VectorXd& times,
                                    PolynomialTraj& poly_traj) {
   const int seg_num = times.size();
-  // the source stack: upstream assumes >=2 segments and indexes outside Ct for one segment.
+  // Local change: upstream assumes >=2 segments and indexes outside Ct for one segment.
   // Solve the same quintic endpoint constraints directly for the one-leg case.
   if (seg_num == 1) {
     const double t = times[0];

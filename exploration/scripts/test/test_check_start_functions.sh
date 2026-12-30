@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The lines of check_start.sh about the functions that act on one kind of robot (body options, look first, start turn, live obstacles, edge ends, way along
 # the global path, the way that is kept, the drone's way out by time, its log and its heights over objects) and about the sizes and limits of a robot, in Gazebo and in HERCULES. With stand-ins for
-# rosparam and rosnode (no ROS, nothing is started): a start as decided in start_check/ gives no FAIL, one that is not gives one for each line.
+# rosparam and rosnode (no ROS, nothing is started): a start with the values of start_check/ gives no FAIL, one that is not gives one for each line.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd); t=$(mktemp -d); trap 'rm -r "$t"' EXIT; fail=0
 printf '#!/bin/bash\n[ "$1" = list ] && exec cat "%s/ros/params"; f="%s/ros/${2//\\//\\~}"; [ -f "$f" ] && cat "$f"\n' "$t" "$t" > "$t/rosparam"
 printf '#!/bin/bash\ncat "%s/ros/nodes"\n' "$t" > "$t/rosnode"; chmod +x "$t"/ros*
-# state SCENE CHANGE [NAME=VALUE...]: what a start as decided looks like (the scene's lists, then these values), then CHANGE (python on N nodes, P parameters)
+# state SCENE CHANGE [NAME=VALUE...]: what a right start looks like (the scene's lists, then these values), then CHANGE (python on N nodes, P parameters)
 state() {
   python3 - "$t" "$here/run/start_check" "$@" <<'P'
 import os,shutil,sys

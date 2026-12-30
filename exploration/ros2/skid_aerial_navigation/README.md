@@ -19,4 +19,4 @@ The package exists so that ROS 2 nodes can read an aerial robot's status: `skid_
 | ROS 1 part | Why it is not here |
 | --- | --- |
 | `srv/QueryPaths.srv`, `srv/QueryState.srv` | Only the flight backend serves and calls them. They are ported together with the backend. |
-| The flight backend (`src/`, `include/`, `vendor/`, `launch/`, `config/`, `test/`) | It depends on PCL, `pcl_ros`, `message_filters` and the vendored FUEL planner, and runs against Gazebo Classic. It moves with the simulation layer, in a later step. |
+| The flight backend (`src/`, `include/`, `vendor/`, `launch/`, `config/`, `test/`) | It depends on PCL, `pcl_ros`, `message_filters` and the vendored FUEL planner, and runs against Gazebo Classic. It is not ported. |

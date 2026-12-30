@@ -1,5 +1,5 @@
 // Aerial sensor plumbing only: one scan at its exact odometry stamp. The
-// optional legacy gravity relay uses measured stationary IMU samples.
+// optional gravity relay uses measured stationary IMU samples.
 #include <algorithm>
 #include <stdexcept>
 #include <cmath>

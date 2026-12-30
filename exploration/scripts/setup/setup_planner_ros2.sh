@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put GBPlanner 3 / CUTE-Planner with our patches into the colcon workspace of the ROS 2 exploration mode (Jazzy).
+# Put GBPlanner 3 / CUTE-Planner with this repository's patches into the colcon workspace of the ROS 2 exploration mode (Jazzy).
 #   exploration/scripts/setup/setup_planner_ros2.sh <workspace> [--cute DIR] [--until PATCH]
 # Makes <workspace>/src/skid_planner/ (written anew each time) from CUTE-Planner 90b2b31, the commit of the submodule
 # exploration/thirdparty/CUTE-Planner, which ROS 1 uses too (DIR = another checkout of that commit with its
@@ -42,8 +42,8 @@ at() {
   local have; have="$(cat "$1/.skid_commit" 2>/dev/null || git -C "$1" rev-parse HEAD 2>/dev/null || true)"
   [[ "$have" == "$2" ]] || { echo "setup_planner_ros2: $1 is at ${have:-an unknown commit}, not the pinned $2." >&2; exit 2; }
 }
-# the commit the repository's submodule is at (git ls-tree HEAD exploration/thirdparty/CUTE-Planner); when the submodule
-# moves, this line moves with it, after the series was applied and built on the new commit
+# The commit of the submodule (git ls-tree HEAD exploration/thirdparty/CUTE-Planner). When the submodule moves, change this
+# line too, once the patch series applies and builds on the new commit.
 at "$cute" 90b2b31384bb16e5dd56d2e4568bb3afdcf58275
 at "$cute/ros2/thirdparty/gbplanner_ros" 4cd6776d2ba69c566ac1f5a3f75341834434442e
 at "$cute/ros2/thirdparty/mav_comm" abc21fbafb6d8c924ceba013a48425bd0292ee9b

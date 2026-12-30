@@ -20,21 +20,21 @@
 //      (/<robot>/rssi_anchor_estimate, rssi_anchor_estimate_v1), checked like the cue and handed to the planner
 //      as /<robot>/gbplanner/rssi_target (PointStamped: x, y, z = radius of the estimate in metres).
 //
-//   5. with whole_team_rendezvous (SKID_WHOLE_TEAM_RENDEZVOUS, default false = none of this): after this robot's
+//   5. with whole_team_rendezvous (SKID_WHOLE_TEAM_RENDEZVOUS, default false): after this robot's
 //      join, the guidance toward the anchor goes on until its own merge holds the whole team (the planner keeps the
 //      anchor side eligible: gbplanner rssi_whole_team); at the hold level the robot holds (rf_arrival_hold) until
 //      the whole team is joined or whole_team_max_wait_s has passed, then explores and never returns by itself;
 //      a joined teammate closer than whole_team_spacing_m at the hold is kept at a distance (skid_rendezvous/
 //      whole_team_hold.hpp). Events whole_team_* in the log.
 //
-//   6. with whole_team_rendezvous and whole_team_wait explore (the default under it; hold = the standing hold
-//      before): a robot held at the hold level, before or after its join, waits by nearby exploration bounded by
+//   6. with whole_team_rendezvous and whole_team_wait explore (the default under it; hold = the robot
+//      stands still): a robot held at the hold level, before or after its join, waits by nearby exploration bounded by
 //      return time instead of standing (skid_rendezvous/wait_excursion.hpp): the arrival judge is paused, not
 //      released, during a trip; the way back and the ring fallback go out on rf_arrival_retreat; teammates'
 //      arrival messages come from skid_merge (/<robot>/skid/mate_anchor_level, from the keyframes the link
 //      delivers). Events wait_* in the log.
 //
-//   7. with planner_level (SKID_RSSI_ADAPTIVE, default false = none of this): the level itself goes to the planner, which
+//   7. with planner_level (SKID_RSSI_ADAPTIVE, default false): the level itself goes to the planner, which
 //      weighs exploration against the cue by what the cue has brought (gbplanner/rssi_adaptive.h):
 //      /<robot>/gbplanner/rssi_level (Vector3Stamped: x = the median of the last five samples [dBm], y = the hold level,
 //      z = 1 from the first time it was reached on, stamp = time of the newest sample).
@@ -42,8 +42,8 @@
 //   log  <log_dir>/<robot>_rssi_inlet.jsonl: judge transitions, a state line per second, and the planner's
 //        own report of every local planning step and, with 7., of every global one (/<robot>/gbplanner/rssi_status).
 //
-// TARE's headers are compiled in unchanged (rf_arrival_state.h, rssi_viewpoint_scoring.h): one judge and one
-// cue contract for every planner.
+// The two TARE headers (rf_arrival_state.h, rssi_viewpoint_scoring.h) give every planner the same judge and the same
+// cue contract.
 
 #include "local_coverage_planner/rf_arrival_state.h"
 #include "local_coverage_planner/rssi_viewpoint_scoring.h"
@@ -119,8 +119,8 @@ class RssiPlannerInlet {
     arrival_ = rf_arrival::State(arrival);
     hold_dbm_ = arrival.hold_dbm;
     // After this robot joins the team, its guidance toward the anchor goes on while a teammate is not joined yet
-    // and until this robot has reached the hold level once: a robot waiting at the anchor is merged only when a
-    // joined robot drives past it, which without this was left to the robot's momentum (a recorded run: the
+    // and until this robot has reached the hold level once. A robot waiting at the anchor is merged only when a
+    // joined robot drives past it, and without this guidance that is left to chance (in one simulated run the
     // Scout passed 7.4 m from the waiting drone and the drone never joined). No hold after the join.
     p_.param("guide_until_team_joined", guide_until_team_joined_, false);
     std::string team;
@@ -130,7 +130,7 @@ class RssiPlannerInlet {
       if (end > start) team_joined_[team.substr(start, end - start)] = false;
       start = end + 1;
     }
-    // Whole-team rendezvous (off by default; off = this node as before).
+    // Whole-team rendezvous (off by default: the hold ends with this robot's own join).
     p_.param("whole_team_rendezvous", whole_team_, false);
     skid_rendezvous::WholeTeamConfig whole_team;
     whole_team.hold_dbm = arrival.hold_dbm;
@@ -139,7 +139,7 @@ class RssiPlannerInlet {
     p_.param("whole_team_spacing_timeout_s", whole_team.spacing_timeout_s, 30.0);
     whole_team_hold_ = skid_rendezvous::WholeTeamHold(whole_team);
     // How a held robot waits (whole-team rendezvous only): explore (default) = nearby trips bounded by return time;
-    // hold = the standing hold before. Development selector for the before/after comparison.
+    // hold = it stands still.
     std::string wait_mode;
     p_.param<std::string>("whole_team_wait", wait_mode, "explore");
     if (wait_mode != "explore" && wait_mode != "hold") throw std::invalid_argument("~whole_team_wait: explore or hold");
@@ -170,8 +170,7 @@ class RssiPlannerInlet {
     guidance_active_pub_ = n_.advertise<std_msgs::Bool>(ns + "/rssi_guidance_active", 1, true);
     hold_pub_ = n_.advertise<std_msgs::Bool>(ns + "/rf_arrival_hold", 1, true);
     // Latched: true while this robot's guidance goes on after its join; false from its join (or once that guidance
-    // ends, or when the pre-merge phase ends without a join) on; nothing before. heha_robot_bridge.py
-    // (SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED) follows it.
+    // ends, or when the pre-merge phase ends without a join) on; nothing before.
     guidance_pub_ = n_.advertise<std_msgs::Bool>(ns + "/rssi_post_join_guidance", 1, true);
     retreat_pub_ = n_.advertise<geometry_msgs::PointStamped>(ns + "/rf_arrival_retreat", 1);
     p_.param("planner_level", planner_level_, false);
@@ -514,8 +513,8 @@ class RssiPlannerInlet {
         // Waiting by exploration (whole_team_wait explore): the verified joint map can end the pre-merge phase
         // before this robot's coop/joined comes (the robot whose join completes the team). As OnJoined does, the
         // whole-team hold starts here (released at once when the team is joined), so that its release ends the
-        // wait; without it the wait went on after the join (anchor_run_qe2h41, drone). hold: unchanged (nothing
-        // to hold once the team is joined).
+        // wait; otherwise the wait would go on after the join. With hold there is nothing to hold once the team
+        // is joined.
         post_join_guidance_ = !TeamJoined();
         whole_team_hold_.Start(ros::Time::now().toSec(), TeamJoined());
         event["whole_team_rendezvous"] = true;

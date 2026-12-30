@@ -1,4 +1,4 @@
-// Cooperative exploration, part B: the CBBA receive rule (Choi, Brunet, How 2009, Table 1), the message encoding and
+// Cooperative exploration: the CBBA receive rule (Choi, Brunet, How 2009, Table 1), the message encoding and
 // the agent in a synchronous loop.
 #include <gtest/gtest.h>
 
@@ -58,7 +58,7 @@ TEST(CoopCbbaRule, SenderThinksAThirdWins)
     EXPECT_EQ(act(M, 1, N, 9, {{M, 5}, {N, 5}}, i3), Action::Update);  // newer about m and n
     EXPECT_EQ(act(M, 9, N, 1, {{M, 5}, {N, 1}}, i3), Action::Update);  // newer about m and higher
     EXPECT_EQ(act(M, 1, N, 9, {{M, 5}, {N, 1}}, i3), Action::Leave);
-    // newer about n, i newer about m: reset (the case feas2x.py's table misses)
+    // newer about n, i newer about m: reset
     EXPECT_EQ(act(M, 1, N, 9, {{M, 1}, {N, 5}}, i3), Action::Reset);
     EXPECT_EQ(act(M, 1, N, 9, {{M, 1}, {N, 1}}, i3), Action::Leave);
 }
@@ -204,7 +204,7 @@ TEST(CoopCbbaAgent, OneToOneMatchingNeverPutsTwoOwnRegionsUnderOneKey)
             EXPECT_TRUE(seen.insert(k).second) << a->name() << ": two own regions under " << k;
         }
     }
-    // the first rule merges pieces of one list when they are within 15 m
+    // matching by gain (match_one_to_one false) merges pieces of one list when they are within 15 m
     Params D;
     D.match_one_to_one = false;
     Loop L2;
@@ -222,8 +222,8 @@ TEST(CoopCbbaAgent, OneToOneMatchingNeverPutsTwoOwnRegionsUnderOneKey)
 
 TEST(CoopCbbaAgent, TwoPiecesOfOneRobotKeepTheirOwnKeys)
 {
-    // three pieces of one robot within 15 m of each other (a region split at 15 m): the first rule puts them under one
-    // key (only the largest is bid on); one to one gives each piece its own key
+    // three pieces of one robot within 15 m of each other (a region split at 15 m): matching by gain puts them under
+    // one key (only the largest is bid on); one to one gives each piece its own key
     for (bool one : {false, true}) {
         Params P;
         P.match_one_to_one = one;
@@ -240,8 +240,9 @@ TEST(CoopCbbaAgent, TwoPiecesOfOneRobotKeepTheirOwnKeys)
     }
 }
 
-// Pin fix (Params::no_exhausted_pin, SKID_COOP_NO_EXHAUSTED_PIN): the 2FQ3AA drone case. It gave back (58.8, 5.2) as
-// exhausted, drove to (73.2, 2.8), and a join while driving pinned it back to (58.8, 5.2), 14.6 m from its target.
+// Params::no_exhausted_pin (SKID_COOP_NO_EXHAUSTED_PIN), a recorded drone case: it gave back (58.8, 5.2) as exhausted
+// and drove to (73.2, 2.8); without the option a join while driving pins it back to (58.8, 5.2), 14.6 m from its
+// target.
 namespace {
 std::string pinAfterExhausted(bool fix)
 {
@@ -331,14 +332,14 @@ TEST(CoopCbbaAgent, UnreachableZoneKeepsTheRobotOffForBlockTime)
     auto regions = std::make_shared<std::vector<Eigen::Vector2d>>();
     auto a = twoRegionAgent(P, regions);
     std::map<std::string, Eigen::Matrix4d> team{{"robot1", Eigen::Matrix4d::Identity()}};
-    // GY0ilI-like: the region at the fall slope (74.8, -9.2) is nearer than the other one
+    // the region at the fall slope (74.8, -9.2) is nearer than the other one
     const Eigen::Vector2d slope(74.8, -9.2), on(100.0, 60.0), beside(74.8, -12.4);  // beside: 3.2 m away
     *regions = {slope, on};
     a->setTeam(0.0, team);
     auto t = a->target(10.0);
     ASSERT_TRUE(t.has_value());
     EXPECT_NEAR((t->centre - slope).norm(), 0.0, 1e-3) << "without a zone: the nearer region";
-    a->avoid(slope, 9.07, 725.0 + 300.0);                // GY0ilI: extent 8.62 + 0.45 m
+    a->avoid(slope, 9.07, 725.0 + 300.0);                // extent 8.62 + 0.45 m
     *regions = {beside, on};
     a->trigger(725.0, "unreachable");
     t = a->target(735.0);
@@ -379,7 +380,7 @@ TEST(CoopCbbaAgent, UnreachableZoneRadiusIsPerRegion)
     auto a = twoRegionAgent(P, regions);
     const Eigen::Vector2d small(0.0, 0.0), big(50.0, 0.0);
     a->avoid(small, 1.45, 100.0);                      // a small region: extent 1.0 + 0.45 m
-    a->avoid(big, 9.07, 100.0);                        // the GY0ilI region: 8.62 + 0.45 m
+    a->avoid(big, 9.07, 100.0);                        // a large region: 8.62 + 0.45 m
     EXPECT_TRUE(a->avoided({1.4, 0.0}));
     EXPECT_FALSE(a->avoided({3.2, 0.0})) << "3.2 m from a small region's centre: outside its own R";
     EXPECT_TRUE(a->avoided({53.2, 0.0}));
@@ -482,7 +483,7 @@ TEST(CoopCbbaAgent, FreeLocalAFreeExplorerWinsNothingFartherThanNear)
     F.round("fusion_complete_map_ready", 0);
     ASSERT_EQ(F.L.ag[1]->round(), F.L.ag[0]->round());
     EXPECT_TRUE(F.L.ag[1]->localOnly());
-    EXPECT_FALSE(F.L.ag[0]->localOnly());  // the robot that started the round bids as before
+    EXPECT_FALSE(F.L.ag[0]->localOnly());  // the robot that started the round bids on everything
     for (const auto& k : F.L.ag[1]->path()) {
         auto c = F.L.ag[1]->centreOf(k);
         ASSERT_TRUE(c.has_value());
@@ -561,7 +562,7 @@ TEST(CoopCbbaAgent, AStuckRobotHoldsNothingAndTheOthersTakeItsRegions)
 
 TEST(CoopCbbaAgent, FreeLocalNotAppliedWhileTravellingOrWithTheSwitchOff)
 {
-    FreeWorld A(true);  // not in free exploration (freeAt never set): as before
+    FreeWorld A(true);  // not in free exploration (freeAt never set): the switch has no effect
     A.round("free_stall", 0);
     EXPECT_FALSE(A.L.ag[1]->localOnly());
     FreeWorld B(false);  // switch off: freeAt has no effect
@@ -620,7 +621,7 @@ TEST(CoopCbbaAgent, RolesOfARound)
 
 TEST(CoopCbbaAgent, WithoutKeepTargetTheLimitDropsThePin)
 {
-    KeepWorld K(false);  // the p3WO9U behaviour, unchanged with the switch off: the pin ends when the key changes
+    KeepWorld K(false);  // switch off: the pin ends when the key changes
     K.L.ag[1]->hold(K.a);
     K.L.ag[0]->trigger(10.0, "free_stall");
     bool unpinned = false;
@@ -665,7 +666,7 @@ TEST(CoopCbbaAgent, ANewTeammateWithoutAJoinRoundLeavesTheRoundToTheCaller)
     auto a = synth::agent(W, 0, Params());
     auto b = synth::agent(W, 0, Params());
     const std::map<std::string, Eigen::Matrix4d> team{{"robot2", Eigen::Matrix4d::Identity()}};
-    a->setTeam(0.0, team);                    // as before: the newcomer starts a "join" round
+    a->setTeam(0.0, team);                    // by default the newcomer starts a "join" round
     EXPECT_EQ(a->round(), 1);
     a->trigger(0.02, "fusion_complete_map_ready");
     EXPECT_EQ(a->round(), 2) << "the double seen in a run";
@@ -678,7 +679,7 @@ TEST(CoopCbbaAgent, ANewTeammateWithoutAJoinRoundLeavesTheRoundToTheCaller)
 
 // ---- SKID_COOP_TARGET_SPACING, SKID_COOP_HEARD_ONLY -----------------------------------------------------------------
 namespace {
-// synth::World with an own region list per robot (KjRWlU, 351.7 s: the drone saw two regions where the others saw one)
+// synth::World with an own region list per robot (e.g. the drone sees two regions where the others see one)
 std::unique_ptr<Agent> agentWith(const synth::World& W, int r, const std::vector<synth::Reg>& list, const Params& P)
 {
     synth::World own = W;
@@ -825,9 +826,9 @@ TEST(CoopGivebackZone, AnotherRobotStillTakesTheRegion)
     EXPECT_TRUE(L.ag[1]->target(20).has_value());
 }
 
-// a recorded auction (four robots, 351.7 s): the regions each robot saw, in the world frame, with their gain and the
-// robot's own value of each as a first region (-1: outside the ANYmal's first-region limit). robot3 starts the round,
-// robot2 and robot4 keep the region they travel to. Before: robot1 and robot2 both hold the place near (0, 6).
+// a recorded auction of four robots: the regions each robot saw, in the world frame, with their gain and the robot's
+// own value of each as a first region (-1: outside the ANYmal's first-region limit). robot3 starts the round, robot2
+// and robot4 keep the region they travel to. With the switch off robot1 and robot2 both hold the place near (0, 6).
 TEST(CoopTargetSpacing, RecordedAuctionOfFourRobots)
 {
     struct Rec { Eigen::Vector2d c; double gain, value; };

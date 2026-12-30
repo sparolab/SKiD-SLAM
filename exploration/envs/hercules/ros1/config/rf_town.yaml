@@ -1,7 +1,7 @@
-# Radio simulation (skid_rf_sim) for the map town (200 m x 200 m): rf_wiring.yaml with other names and bounds. The campus settings with this map's anchor and antennas.
+# Radio simulation (skid_rf_sim) for the map town (200 m x 200 m): the campus settings with this map's anchor and antennas.
 # Every antenna of a ground robot stands 0.90 m above the ground, as the campus Scout's (reference_antenna_height_m), so that the arrival
 # levels mean the same distances. For the Go2 that is a mast of 0.58 m over the body; it exists only in the radio simulation.
-# Only distance_only exists. The scene_*, material, worker and solver entries are read by nothing; they stay so that the radio node's parameters are the same as before.
+# The propagation model is distance_only. The scene_*, material, worker and solver entries are not used by it.
 scenario: flat_fixed_anchor
 scene_id: hercules_town_v1
 config_id: hercules_town_fixed_anchor_three_v1

@@ -6,7 +6,7 @@
 #   bash docker/run.sh --exploration    SKiD-SLAM++ exploration (ROS 1 only): image skid-slam:exploration
 #   bash docker/run.sh SCENE [stop:=1000 seed:=1 ...]   the same image, then starts the run of that scene: campus | mine | indoor | tunnel | town | city
 #                  town and city: starts their simulator (HERCULES) too and ends it with the run
-#                  settings given before it go into the run: SKID_MATCHER=inlier SKID_INTRA_DESCRIPTOR=inlier bash docker/run.sh campus
+#                  settings given before the command go into the run: SKID_MATCHER=inlier SKID_INTRA_DESCRIPTOR=inlier bash docker/run.sh campus
 #
 # Then, in the shell it opens:
 #   mapping       roslaunch skid_slam run.launch config:=majang          (ROS 2: ros2 launch skid_slam run.launch.py ...)

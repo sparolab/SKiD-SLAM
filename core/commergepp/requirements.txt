@@ -1,9 +1,8 @@
-# From the lab's earlier multi-robot exploration code (unchanged below).
-# The environment of the Commerge++ merge server (SKID_MERGE_SERVER=commergepp_inlier), apart from ROS: Python >= 3.10
-# (inlier 1.2.1 asks for it; ROS 1 Noetic's system Python is 3.8, so this is an interpreter of its own, given to the
-# server as SKID_COMMERGEPP_PYTHON, default /opt/commergepp/bin/python):
+# The Python environment of the Commerge++ workers, apart from ROS: Python >= 3.10 (inlier 1.2.1 asks for it; ROS 1
+# Noetic's system Python is 3.8, so this is an interpreter of its own, given to the exploration as
+# SKID_COMMERGEPP_PYTHON). setup_env.sh builds it, or by hand:
 #
-#   python3.11 -m venv /opt/commergepp && /opt/commergepp/bin/pip install -r commergepp_requirements.txt
+#   python3.11 -m venv ENV && ENV/bin/pip install -r requirements.txt
 #
 # inlier builds its C++ core from source: a C++17 compiler, CMake >= 3.15 and Eigen 3 must be there.
 commergepp[highs,inlier] @ git+https://github.com/sparolab/Commerge.git@f6bf3585874af9e7a6ca3da3b0ff8f880168fd4d   # branch commergepp, 0.2.0
@@ -14,8 +13,8 @@ numpy==1.26.4
 pyyaml==6.0.4
 scipy==1.17.1
 small-gicp==1.0.1
-# pulled in by the two packages above without a version (pytest and what it needs); pinned to what the Run 13
-# environment had, so a rebuild gives the same environment
+# pulled in by the two packages above without a version (pytest and what it needs); pinned so that a rebuild gives the
+# same environment
 iniconfig==2.3.1
 packaging==26.4
 pluggy==1.7.0

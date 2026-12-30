@@ -1,7 +1,6 @@
-# From the lab's earlier multi-robot exploration code (Commerge++ merge server, commergepp_guided.py).
-# In SKiD-SLAM++ one instance runs per robot (core/tools/replay), fed only with what that robot holds or received.
-"""Guided registration for the Commerge++ merge server (SKID_COMMERGEPP_GUIDED=on): the join rule met from data the
-server already has, without driving.  Runs inside commergepp_worker.py (the Commerge++ environment), no ROS.
+# One instance runs per robot, fed only with what that robot holds or received.
+"""Guided registration for the Commerge++ merge (SKID_COMMERGEPP_GUIDED=on): the join rule met from data the robot
+already has, without driving.  Runs inside commergepp_worker.py (the Commerge++ environment), no ROS.
 
 Commerge++ joins a robot when join.min_clique hypotheses agree over join.min_span m; its hypotheses come from
 affinity regions, which need the two robots at the same place (within about 2 m).  Robots that meet at one point get
@@ -13,15 +12,16 @@ one hypothesis and no join.  Here, once a pair that can join has a hypothesis H:
      the other robot's NEAREST keyframes there).  Results that fit (the branch's commerge.fit) and agree with H (the
      branch's PCM test) are candidates.  On their own they are NOT evidence: a wrong H is "confirmed" this way
      (measured: 19-31 of 41 wrong transforms joined).
-  2. The present Commerge server's acceptance decides: two-way GICP on the keyframes' dense scans (asked from the
-     robots through the present server's scan exchange), accepted when both ways converge with >= 100 inliers, close
-     within 0.5 m / 0.1 rad and the error per inlier is <= the limit (0.5; with SKID_CROSS_CONTRADICTION=on the share of
-     contradicting points takes the place of this limit, commergepp_contradiction.py).  First H itself on its own keyframes
-     (only its scans are asked for); only if it passes, the candidates' scans are asked for and each is checked.  A candidate that passes is a hypothesis of the pair with the GICP's
-     transform, given to the branch's own pool (OnlineMerger._hypothesis): the join is the branch's, unchanged.
+  2. The dense check decides: two-way GICP on the keyframes' dense scans (asked from the robots), accepted when both
+     ways converge with >= 100 inliers, close within 0.5 m / 0.1 rad and the error per inlier is <= the limit (0.5; with
+     SKID_CROSS_CONTRADICTION=on the share of contradicting points takes the place of this limit,
+     commergepp_contradiction.py).  First H itself on its own keyframes (only its scans are asked for); only if it
+     passes, the candidates' scans are asked for and each is checked.  A candidate that passes is a hypothesis of the
+     pair with the GICP's transform, given to the branch's own pool (OnlineMerger._hypothesis): the join rule is the
+     branch's.
 
 Nothing here accepts a join; a pair whose data holds no second place, or whose scans do not pass the dense check,
-is left as it is (the active verification drive is the fallback).  Every step is an event."""
+is left as it is.  Every step is an event."""
 import math
 import time
 
@@ -43,7 +43,7 @@ class Params:
     dense_keyframes = 10        # scans asked per robot and check (evenly from the set)
     # no time limit on a check here: the node answers every scan it was asked for (one that did not come as missing),
     # through the same queue as the keyframes, so the answers arrive, behind the keyframes that wait before them
-    # the present server's fine step and acceptance (official_commerge_server.cpp)
+    # two-way GICP and acceptance of the dense check
     voxel_m = 0.4
     correspondence_m = 2.0
     min_range_m = 3.0
@@ -68,7 +68,7 @@ def spread(items, n):
 
 
 def dense_check(A, B, H, p):
-    """The present server's two-way GICP and acceptance on clouds ``A`` (target map) and ``B`` (source map) from
+    """Two-way GICP and acceptance on clouds ``A`` (target map) and ``B`` (source map) from
     ``H`` (target map from source map).  dict(accepted, failed, fitness, inliers, closure, H, seconds, points)."""
     import small_gicp
     t0 = time.perf_counter()
@@ -210,7 +210,7 @@ class Guided:
                    prior=[int(c1.a), int(c1.b)], prior_fit=float(c1.score), anchors=len(got), candidates=len(kept),
                    candidates_span_m=float(span(best)) if best else 0.0)
         if not kept or len(best) < srv.jc.min_clique or span(best) < srv.jc.min_span:
-            if self.said.get(key) != (len(got), len(kept)):          # the data holds no second place: the drive's case
+            if self.said.get(key) != (len(got), len(kept)):          # the data holds no second place
                 self.said[key] = (len(got), len(kept))
                 self.w.say("guided", result="no_second_place", **row)
             return

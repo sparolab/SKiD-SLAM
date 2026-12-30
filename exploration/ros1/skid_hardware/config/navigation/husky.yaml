@@ -1,4 +1,4 @@
-# Default upstream chassis collision box and wheel envelope, in metres.
+# Chassis collision box and wheel envelope of the husky_description model, in metres.
 # The body is 0.9874 m long; track 0.5708 + wheel width 0.1143 = 0.6851 m.
 localPlanner:
   vehicleLength: 0.9874

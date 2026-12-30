@@ -26,8 +26,8 @@ shared_body_free_max_age: 5.0
 # enters the voxel, and retain it only while the body remains at that pose.
 # A new local hit always cancels it.
 stationary_body_free_override: true
-# A real Mine hover moved about 0.20 m peak-to-peak, so 0.15 m repeatedly
-# discarded locally measured body clearance even though the aircraft hovered.
+# A hover in the simulated mine moved about 0.20 m peak to peak. With an anchor of 0.15 m the measured
+# clearance around the body was dropped again and again although the drone stood still.
 stationary_body_anchor_max_distance: 0.23
 stationary_body_anchor_recent_free: true
 # Each route section uses measured ground where available, or the planning
@@ -43,10 +43,10 @@ max_speed: 0.6
 max_acceleration: 0.5
 max_yaw_rate: 0.6
 max_yaw_acceleration: 0.6
-# flight_mode continuous: a waypoint that comes during a flight is planned for the state the flown trajectory
-# has this many seconds later and takes over there. It covers the planning of one goal (a new map snapshot took
-# up to 0.8 s of wall time in the measured runs, route, polynomial and checks about 0.02 s) at a real-time
-# factor of 1; a plan that is not ready by then is dropped and the flown trajectory is kept.
+# flight_mode continuous: a waypoint that arrives during a flight is planned from the state that the flown
+# trajectory has this many seconds later, and takes over there. The time covers the planning of one goal at a
+# real-time factor of 1 (measured: up to 0.8 s of wall time for a new map snapshot, about 0.02 s for route,
+# polynomial and checks). A plan that is not ready by then is dropped and the flown trajectory is kept.
 retarget_lead: 1.0
 arrival_distance: 0.20
 arrival_speed: 0.12

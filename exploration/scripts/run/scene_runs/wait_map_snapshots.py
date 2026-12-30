@@ -3,8 +3,8 @@
 
 Follows <run>/<robot>_rssi_inlet.jsonl and, at wait_start, wait_turn_back and wait_release, asks the robot's planner
 to save its voxblox map (/<robot>/gbplanner_node/save_map) to <run>/wait_maps/<robot>_<event>_<sim s>.vxblx, at most
---max per robot. Offline these answer how much unknown volume a waiting robot could reach within the return bound
-versus see from the ring (WAITING_DESIGN.md). Logging only; never moves a robot.
+--max per robot. From these maps one can work out afterwards how much unknown volume a waiting robot could have
+reached within its return bound, compared with what it sees from where it waits. Logging only; never moves a robot.
 
   wait_map_snapshots.py RUN --robots robot1,robot2,robot3 --parent-pid PID [--max 12]
 """

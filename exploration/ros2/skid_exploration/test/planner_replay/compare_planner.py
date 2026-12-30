@@ -3,7 +3,7 @@
 
   compare_planner.py <reference> <run> [--self <reference 1> <reference 2>]
 --self: two runs of the reference planner with the same seed; their difference S sets the limits, max(2 S, floor), with the
-floors written down before the measurement: map 0.1 % of the observed voxels, 0.001 m at the 99.9th percentile of the common
+floors: map 0.1 % of the observed voxels, 0.001 m at the 99.9th percentile of the common
 ones, no different status, 5 % different paths (pose count, or any pose more than 0.01 m away), 0.1 % of the announced cells.
 """
 import argparse

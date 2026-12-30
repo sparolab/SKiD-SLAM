@@ -43,8 +43,8 @@ struct Hash {
 };
 // Voxels in 16^3 blocks shared between the live map and its planning snapshots. Copying the store copies the
 // block table only; a write to a block that a snapshot also holds clones that block first (copy on write). All
-// copies and writes happen under the owner's map lock. A whole-map clone took up to 1.3 s wall over open
-// ground and blocked scan integration for that long (a recorded run).
+// copies and writes happen under the owner's map lock. Cloning the whole map instead takes up to 1.3 s of
+// wall time over open ground and blocks scan integration for that long.
 template <typename V>
 class BlockVoxels {
  public:

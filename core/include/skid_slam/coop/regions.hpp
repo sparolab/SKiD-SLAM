@@ -1,4 +1,4 @@
-// One robot's regions and bids on its own merged map (ROS-free). DESIGN.md sections 1 and 2.
+// One robot's regions and bids on its own merged map (ROS-free).
 //
 // Map: the robot's own announced cells (coop_known, 0.8 m, free / surface) plus the teammates' announced cells that
 // have arrived, moved into this robot's frame with this robot's own transforms. The grid is aligned to the robot's own
@@ -7,8 +7,8 @@
 //
 // Terrain: the robot's own terrain layer plus the teammates' layers (terrain.hpp), own cells win; the receiver applies
 // its own limits to the steps and computes slopes only within one sender's cells. Where no robot has a terrain cell,
-// a column counts as passable when its 3 cells above the ground are mostly free and hold no surface (the coarse rule
-// of the offline test); every way across such ground, or across teammates' cells, is counted.
+// a column counts as passable when its 3 cells above the ground are mostly free and hold no surface (the coarse rule);
+// every way across such ground, or across teammates' cells, is counted.
 // Ground that this robot, or a teammate with the same or stricter limits, has driven over is passable (tracks).
 // Slope limits are checked per path edge: along and across the motion separately.
 //
@@ -16,8 +16,6 @@
 // along their main axis while longer than 15 m. Count once: every unknown column belongs to the region with the
 // nearest frontier cell. Gain: rays of the robot's own LiDAR model from up to 3 viewpoints, unknown cells of the
 // region only, stopped at mapped surfaces, cells below the ground left out. Regions with < 300 m3 are dropped.
-//
-// Origin: an offline test (feas2x.py, feas3x.py, ter.py, var.py; 2026-12-17), rewritten, not ported.
 #pragma once
 
 #include <cstdint>
@@ -68,7 +66,7 @@ struct Snapshot
     Track own_track;
     const TerrainCells* own_terrain = nullptr;  // this robot's own layer
     // places the ways are wanted to (planned meetings: P), this robot's frame (RoundResult::place_way_m,
-    // region_place_m, RegionPlanner::wayToPlace); empty: none (the plan is unchanged)
+    // region_place_m, RegionPlanner::wayToPlace); empty: none
     std::vector<Eigen::Vector2d> places;
 };
 
@@ -178,7 +176,7 @@ public:
     double firstArrival(int region) const;
     // Planned meeting: a path whose regions cannot all be covered (ways and mapping time) with the way from its last
     // region to place `place` (RoundResult::region_place_m) and margin_s still within t_left_s is not possible
-    // (-inf). The empty path stays 0. place < 0: no deadline (the value before). Params::meet_ways_only (R1): the
+    // (-inf). The empty path stays 0. place < 0: no deadline. Params::meet_ways_only (R1): the
     // ways alone count there, not the mapping time.
     void setDeadline(double t_left_s, int place, double margin_s);
     bool hasDeadline() const { return place_ >= 0; }

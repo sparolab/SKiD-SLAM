@@ -42,7 +42,7 @@ struct Keyframe
     double time = 0;
     Pose6D pose;  // intensity holds the keyframe index of the owner robot
     pcl::PointCloud<PointType>::Ptr cloud;
-    KeyframeDescriptor descriptor;  // kf.descriptor.rsolid / .asolid as before; .type says which payload is set
+    KeyframeDescriptor descriptor;  // kf.descriptor.rsolid / .asolid; .type says which payload is set
 };
 
 // Relative pose between two keyframes of one robot, derived from inter-robot loops.
@@ -63,7 +63,7 @@ struct MapFusionConfig
     int loop_frame_threshold = 10;
     bool use_latest_transform = false;  // frame-transform graph: only the latest estimate per robot pair
                                         // (false: every estimate so far, equally weighted)
-    // robot_graph_noise: "constant" | "marginal" (default "constant"; "constant" = the behaviour before).
+    // robot_graph_noise: "constant" (default) | "marginal".
     //   constant: every Between of the frame-transform graph has variance 1 on all six components (1 rad weighs as
     //             1 m), and every estimate so far is a Between (use_latest_transform false), so a pair re-fitted 20
     //             times weighs 20 times.
@@ -75,21 +75,21 @@ struct MapFusionConfig
     //             and the estimate shared with the teammates is the own fit (with covariance), not the graph output.
     std::string robot_graph_noise = "constant";
 
-    // descriptor: "solid" | "inlier" (default "solid"; "solid" = the behaviour before).
-    //   inlier: makeKeyframe encodes InLiER tokens + keypoints (the exploration framework's adapter), retrieval by BEAM score.
+    // descriptor: "solid" (default) | "inlier".
+    //   inlier: makeKeyframe encodes InLiER tokens + keypoints, retrieval by BEAM score.
     //   Needs skid_core built with SKID_WITH_INLIER.
     std::string descriptor = "solid";
     solid::Config solid;  // descriptor + database (knn, min_similarity)
-    double inlier_voxel_size = 0.5;            // scan voxel before InLiER encoding (the exploration framework's inlier/voxel_size)
-    InlierRetrievalConfig inlier_retrieval;    // BEAM gates + score threshold (defaults = the exploration framework's server)
+    double inlier_voxel_size = 0.5;            // scan voxel before InLiER encoding (as the keyframe adapter)
+    InlierRetrievalConfig inlier_retrieval;    // BEAM gates + score threshold
 
-    // registration: "kiss_gicp" | "commerge" (default "kiss_gicp"; "kiss_gicp" = the behaviour before).
-    //   commerge: Commerge's register_submaps + two-way small_gicp + the exploration framework's acceptance checks (commerge below);
+    // registration: "kiss_gicp" (default) | "commerge".
+    //   commerge: Commerge's register_submaps + two-way small_gicp + acceptance checks (commerge below);
     //   the kiss_gicp fields (reg_voxel_size ... min_kiss_inliers) are then not used.
     std::string registration = "kiss_gicp";
     CommergeRegistrationConfig commerge;
 
-    // matching: "asymmetric" | "symmetric" (default "asymmetric"; "asymmetric" = the behaviour before).
+    // matching: "asymmetric" (default) | "symmetric".
     //   asymmetric: a robot matches only pairs with a lower-numbered robot and sends its keyframes only to
     //               higher-numbered peers; robot 0 never matches.
     //   symmetric:  every robot matches its keyframes against every peer's and sends to every peer.
@@ -205,7 +205,7 @@ public:
         Pose6D own_pose, other_pose, T_otherkf_ownkf;
         float noise_variance = 1.0f;  // PCM, and the frame-transform fit when the sigmas below are 0
         // frame-transform fit: separate standard deviations of the loop's rotation (rad) and translation (m)
-        // (default 0 = noise_variance on all six components, the behaviour before)
+        // (default 0 = noise_variance on all six components)
         double rot_sigma_rad = 0.0, trans_sigma_m = 0.0;
     };
     struct LoopVerdict

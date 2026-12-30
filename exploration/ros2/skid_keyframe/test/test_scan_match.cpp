@@ -72,7 +72,7 @@ TEST(OwnScanRequest, WithoutTheOriginSourceStampTheScanIsUnavailable)
 {
   const auto d = descriptor();
   auto q = ownScanRequest(d, 7, "robot1", so::stamp(230, 0));
-  q.target_origin_source_stamp = so::Stamp();  // the request before the fix
+  q.target_origin_source_stamp = so::Stamp();  // a request that leaves the origin source stamp out
   EXPECT_FALSE(so::scanMatches(cached(d), q, true));
 }
 

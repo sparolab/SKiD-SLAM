@@ -1,4 +1,4 @@
-"""The Rerun blueprint of the live logger (no ROS): the replay viewer's layout (viewer/rerun/skid_rerun_replay.py).
+"""The Rerun blueprint of the live logger (no ROS).
 
   columns (default)  Team map | robot1 / robot2 / robot3 maps stacked | chase views, plots row below
   tabs               the left map is Tabs(Team map, robot1 map, robot2 map, robot3 map), chase views right

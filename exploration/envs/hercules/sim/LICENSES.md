@@ -1,6 +1,6 @@
 # Origin and licence of every part
 
-Checked on 2026-12-27 in the named commits. "Fetched" = not in this repository; `build.sh` gets it from its origin (`downloads.txt`: address and sha256; `env.sh`: commit). This is a list, not legal advice.
+Checked in the named commits. "Fetched" = not in this repository; `build.sh` gets it from its origin (`downloads.txt`: address and sha256; `env.sh`: commit). This is a list, not legal advice.
 
 | part | origin | licence | here |
 |---|---|---|---|
@@ -21,5 +21,4 @@ Checked on 2026-12-27 in the named commits. "Fetched" = not in this repository; 
 | Unreal Engine 5.2.1 | Epic Games, container image | Unreal Engine EULA: every user accepts it alone | **not included**: no engine file, no engine code, no `.uasset`, no built library |
 | noise preset `noise_datasheet` | numbers from the data sheets of Ouster OS1-64, 3DM-GX5-25, Livox Mid-360, ICM-40609-D; bias walks are our choice | facts | included |
 
-**The policy file** has the same sha256 in rl_sar at that commit and in the tested version. `rl_sar_zoo` (`7dd30bdc`), which has no licence file, does not contain it and is not used.
-**Not included:** three other Go2 policies that lay beside it in the tested version and were never used by it.
+**The policy file** comes from rl_sar at that commit, whose licence is Apache-2.0. `rl_sar_zoo` (`7dd30bdc`) has no licence file and is not used.

@@ -1,4 +1,4 @@
-# SKiD-SLAM++: registrations between robots judged by what the robots saw through, SKID_CROSS_CONTRADICTION=on (default off: this
+# Registrations between robots judged by what the robots saw through, SKID_CROSS_CONTRADICTION=on (default off: this
 # module is not loaded).
 """The dense check (commergepp_guided.dense_check) refuses a registration when the GICP error per inlier, a mean, is above its limit.
 A few points make that mean: where one robot sees a surface that the other does not, its points are paired with some other surface up

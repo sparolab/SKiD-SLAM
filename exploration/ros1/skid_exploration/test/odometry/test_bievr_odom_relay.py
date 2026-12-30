@@ -110,7 +110,7 @@ def test_the_start_waits_for_the_imu_to_reach_the_first_pose():
 
 
 def test_standing_chatter_of_the_simulated_anymal_is_still_a_standstill():
-    # rG0jWU: +-0.6 m/s^2 alternating on the accelerometer with a quiet gyro (acc std 0.74 m/s^2 over the window)
+    # as measured on the standing ANYmal: +-0.6 m/s^2 alternating on the accelerometer with a quiet gyro (acc std 0.74 m/s^2 over the window)
     r = bv.BievrRelay()
     scans(r, SCAN0, 3)
     still_imu(r, GATE, T0 + 0.01, chatter=0.7)
@@ -243,7 +243,7 @@ def test_bad_poses_are_dropped(P, Q):
 
 
 def test_recorded_first_window_numbers_pass():
-    # HvnWsl / rG0jWU live replays: 0.196 s window, gyro std 0.0003 / 0.0007, acc std 0.001 / 0.74, mismatch 0.0006
+    # measured in two replays: 0.196 s window, gyro std 0.0003 / 0.0007, acc std 0.001 / 0.74, mismatch 0.0006
     # / 0.22 deg against the 0.2 s mean
     r = bv.BievrRelay()
     scans(r, SCAN0, 3)

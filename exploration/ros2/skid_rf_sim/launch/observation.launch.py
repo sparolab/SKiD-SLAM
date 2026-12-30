@@ -81,7 +81,7 @@ def _setup(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        # Default three Scouts is preserved; two means Robot1/2 only.
+        # 1 to 4: robot1 to robotN
         DeclareLaunchArgument('robot_count', default_value='3'),
         # one robot only (SKID_SOLO); empty: robot_count
         DeclareLaunchArgument('solo', default_value=''),

@@ -85,7 +85,7 @@ float computeFitnessScore(pcl::PointCloud<PointType>::Ptr source, pcl::PointClou
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// KISS-Matcher -> small_gicp and SKiD-SLAM's acceptance checks: the registration MapFusion had before, unchanged.
+// KISS-Matcher -> small_gicp and SKiD-SLAM's acceptance checks.
 class KissGicpRegistration : public CloudRegistration
 {
 public:
@@ -161,7 +161,7 @@ public:
         float score = computeFitnessScore(source, target, cfg_.fitness_max_distance);
         out.overlap = overlapRatio(source, target, (float)cfg_.gicp_max_correspondence_distance);
         out.fitness = result.num_inliers != 0 ? score / static_cast<float>(result.num_inliers) : 1e8;
-        // As before, the KISS-Matcher state of the last call where it ran.
+        // The KISS-Matcher state of the last call where it ran.
         out.kiss_valid = last_kiss_valid_;
         out.kiss_inliers = last_kiss_inliers_;
 
@@ -220,8 +220,7 @@ std::optional<SubmapRegistration> registerSubmaps(const std::vector<Eigen::Vecto
     return reg;
 }
 
-// registerSubmaps + two-way small_gicp + the acceptance checks of the exploration framework's official_commerge_server.cpp
-// (registration worker, ~618-640).
+// registerSubmaps + two-way small_gicp + acceptance checks.
 class CommergeRegistration : public CloudRegistration
 {
 public:

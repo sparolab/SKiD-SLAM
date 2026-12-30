@@ -1,7 +1,7 @@
 """The merge server's verification drive in gbplanner_aerial_bridge.py (~merge_verification, SKID_MERGE_VERIFY=on
 with the Commerge++ server): a drone that hovers in a hold is sent along a ground robot's track and comes back.
 The bridge is the real one; around it stand a flight backend that flies straight to its goal and the server's own
-path follower (common/active_merge, the one commergepp_verification.py uses), stepped by a clock. Needs rospy and the
+path follower (active_merge.trajectory; without that module the tests are skipped), stepped by a clock. Needs rospy and the
 workspace's messages to import the bridge; no ROS master.
 
     python3 -m pytest -p no:cacheprovider -s test_gbplanner_aerial_bridge_verification.py   (in this folder)

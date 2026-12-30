@@ -42,7 +42,7 @@ bool inlierAvailable()
 namespace {
 
 // ---------------------------------------------------------------------------------------------------------------
-// SOLiD: the retrieval MapFusion had before, unchanged.
+// SOLiD.
 class SolidDatabase : public RetrievalDatabase
 {
 public:
@@ -89,9 +89,8 @@ private:
 
 #ifdef SKID_WITH_INLIER
 // ---------------------------------------------------------------------------------------------------------------
-// InLiER: BEAM score of the query tokens against every eligible stored keyframe (the exploration framework's
-// official_commerge_server inlierAffinity(): default InLiERConfig grid, score_threshold off, negative scores
-// clamped to 0), then min_score and num_candidates.
+// InLiER: BEAM score of the query tokens against every eligible stored keyframe (default InLiERConfig grid,
+// score_threshold off, negative scores clamped to 0), then min_score and num_candidates.
 class InlierDatabase : public RetrievalDatabase
 {
 public:

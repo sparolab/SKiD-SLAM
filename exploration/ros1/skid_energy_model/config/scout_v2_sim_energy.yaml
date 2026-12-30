@@ -1,7 +1,7 @@
-# Active Scout 2.0 Gazebo simulation profile.
+# Scout 2.0 Gazebo simulation profile.
 #
 # Mechanical values in this file are derived from the exact upstream URDF
-# pinned by this workspace.  They are NOT Scout Mini values.  The Scout v2 URDF
+# that skid_hardware uses.  They are NOT Scout Mini values.  The Scout v2 URDF
 # contains no battery pack specification, so battery/charging numbers below are
 # explicit simulation seeds and remain CALIBRATION_REQUIRED.
 
@@ -82,8 +82,8 @@ runtime_state:
   wheel_direction_sign_2: -1.0
   wheel_direction_sign_3: 1.0
 
-  # A-LOAM pose is useful for planning, but its Odometry twist is zero in this
-  # workspace.  AUTO should prefer Gazebo dynamics when both sources exist.
+  # A-LOAM pose is useful for planning, but its Odometry twist is zero.
+  # AUTO should prefer Gazebo dynamics when both sources exist.
   aede_odometry_twist_validated: false
   prefer_gazebo_dynamics_in_auto: true
 
@@ -127,7 +127,7 @@ power_model:
 motor_metadata:
   motor_count: 4
   motor_count_source: ACTIVE_URDF_WHEEL_COUNT
-  # The requirement's 150 W rating belongs to Scout Mini and is not copied.
+  # The 150 W motor rating belongs to the Scout Mini and is not copied.
   rated_power_each_w: 0.0
   rated_power_status: UNSET_NO_SCOUT_V2_SOURCE
   use_rated_power_as_locomotion_load: false
@@ -150,7 +150,7 @@ battery:
   bisection_iterations: 32
   regeneration_enabled: false
 
-  # Cell count is absent from both the active URDF and supplied source data.
+  # The cell count is known neither from the URDF nor from the source data.
   num_cells: 0
   num_cells_configured: false
   publish_cell_voltage: false
@@ -173,7 +173,7 @@ battery:
     internal_resistance_ohm: 0.0       # CALIBRATION_REQUIRED
 
 charging:
-  # The six simulation launches assign an explicit home charger to each robot.
+  # The launch files give each robot its own home charger.
   # Keep this true there so docking can enter physical charging automatically;
   # the enable_charging service remains the runtime safety gate.
   enabled_by_default: true

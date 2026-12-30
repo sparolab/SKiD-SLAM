@@ -1,4 +1,4 @@
-# SKiD-SLAM++ link relay (ROS 2, simulation side). Twin of exploration/ros1/skid_link_relay: the routing,
+# Link relay (ROS 2, simulation side). Twin of exploration/ros1/skid_link_relay: the routing,
 # the hold and the positions are the ROS-free headers of exploration/common/skid_link_relay, one copy for both, the
 # link decision is SKiD core's LinkModel (core/src/link/link_model.cpp), built here as a small static library.
 cmake_minimum_required(VERSION 3.16)

@@ -2,11 +2,30 @@
 
 [← exploration README](../README.md)
 
-One command judges a finished run by the 14 lines of [CLAUDE.md, section 5](../CLAUDE.md#5-how-a-run-was-judged), from the files of its folder and the ground truth:
+One command judges a finished run by 14 lines, from the files of its folder and the ground truth:
 
 ```bash
 python3 exploration/evaluation/judge_run.py <run folder>
 ```
+
+| Line | What it asks |
+|---|---|
+| 1 | Every pair of robots exchanged messages |
+| 2 | Every robot reached the anchor, or the team was whole before |
+| 3 | No registration between robots is wrong by 2 m or more |
+| 4 | At the first auction all hold the same team, and every teammate's place in every robot's frame is wrong by less than 2 m |
+| 5 | One first auction of the whole team, with all robots |
+| 6 | No robot leaves the anchor for a region before the whole team is joined |
+| 7 | No fall (45 deg), no dead program. HERCULES also: no lost simulator sample, ground truth read only by the allowed readers |
+| 8 | The stack is never 0.5 s (simulated) or more behind the simulator |
+| 9 | From the first auction to the end every teammate's place in every robot's frame is wrong by less than 2 m |
+| 10 | No contact with a wall, rock, building, car or object |
+| 11 | Every robot's corrected position, as published at that time, is wrong by less than 2 m at all times |
+| 12 | Standing with a region, or with a start or target refused: less than 20 s in all per robot |
+| 13 | No robot stands for good before the end while it still has targets, and none is sent home by its planner |
+| 14 | Campus: every robot stays inside the fence. City: the drone never crosses the border |
+
+The exact words are `LINES` in `common/records.py`.
 
 Type it in the exploration container (a host may lack numpy or scipy), where the runs lie in `/skidpp_outputs`. After town or city, whose container is gone, `bash docker/run.sh --exploration` with the same `SKID_OUTPUTS` opens one.
 
@@ -66,16 +85,16 @@ What stands below the 14 lines (robots, lost map parts, the drone) is a report a
 | 10 | the scene's mesh against the body's outline, truth at 2 Hz | the map's boxes against the body box, truth at 200 Hz: a gap of 5 mm or less is a contact |
 | 14 | campus only, every robot | city only, the drone |
 
-In mine and campus, lines 4 and 9 look the way the old program looked by which the runs so far were judged. When the look beside it disagrees, the line says so in words.
+In mine and campus, the frames named in the table decide lines 4 and 9. When the look beside it disagrees, the line says so in words.
 
 ## What it does not see
 
 - Contact of feet, wheels and the LiDAR mast. Gaps from 2 cm inside to 3 cm outside the body are named and not judged (Gazebo).
 - In town and city the body box is compared at 96 points round its sides: what lies on top of a body, or is thinner than their spacing, can be missed. The smallest gap printed counts only boxes near a body.
 - In the mine, contact with the six wall blocks `w1` to `w6`: they stand in the world file beside the mesh.
-- `indoor` and `tunnel` have no line 10: contacts were never judged there.
+- `indoor` and `tunnel` have no line 10: no mesh is set for them (`gazebo/mesh.py`).
 - A crash of a program while the run is being closed. To look for one, read the kernel log of that time (`journalctl -k`, words "segfault" or "invalid opcode") and compare its time with the file time of `exit_reason.txt`, which is written when the run is told to stop. `launch.log` names programs that died during the run.
-- Only runs of three robots have been judged with it so far.
+- It is tested with runs of three robots only.
 
 ## Files
 

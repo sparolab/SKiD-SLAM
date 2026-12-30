@@ -1,6 +1,6 @@
-"""coop_node (ROS 2): the parameters and inputs the ROS 1 node gained with the route recheck, the region fence and the
-drone's stuck word: no_route_giveback, ignore_empty_ok, no_motion_giveback, log_dropped, fence_area (with the start
-pose), stuck_word. Same names and defaults as ROS 1 (all off).
+"""coop_node (ROS 2): the parameters and inputs of the route recheck, the region fence and the drone's stuck word:
+no_route_giveback, ignore_empty_ok, no_motion_giveback, log_dropped, fence_area (with the start pose), stuck_word. Same
+names and defaults as ROS 1 (all off).
 
 Three nodes on simulated time, each with the teammate robot2:
   /robot1  all six set, a fence of four points

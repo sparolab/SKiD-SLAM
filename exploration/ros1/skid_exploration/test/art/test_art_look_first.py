@@ -153,7 +153,7 @@ def test_a_wall_the_map_does_not_have_ends_the_path_and_is_not_touched(wall):
 
 
 def test_a_wall_nearer_than_the_lidar_measures_is_not_free_space():
-    """Run 17OF6Y, 495 s: no return at all."""
+    """Such a wall gives no return at all."""
     log = run(view(), [(0, 0), (4, 0)], (0, 0, 0), walls=[((0.45, -3), (0.45, 3))])
     assert log[-1][1][0] == 'blocked' and walked(log) == 0.0
 
@@ -183,7 +183,7 @@ def test_the_turn_goes_past_the_place_and_keeps_its_side(bearing, side, aim):
 
 # ------------------------------------------------------------------------------- the robot's own body in the live check
 def test_a_wall_close_in_front_is_not_the_robot():
-    """Run 17OF6Y, 477 s: a wall 0.3 m in front of the LiDAR, 0.55 m ahead of the body centre."""
+    """A wall 0.3 m in front of the LiDAR, 0.55 m ahead of the body centre."""
     grid = core.Grid(np.zeros((100, 100)), 0.2, 0.0, 0.0)
     wall = [((0.55, -2), (0.55, 2))]
     found = {}

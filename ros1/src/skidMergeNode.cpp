@@ -9,7 +9,7 @@
 //   in   /sionna_observation/links (skid_rf_sim/SionnaLinkObservation; ~rf_config + "/links"), sim side: this
 //        robot's own radio measurement of the fixed anchor ~anchor_id (rx = this robot, VALID, a distance-only
 //        backend), the last one before each keyframe goes with it to the worker's RSSI gate (~rssi, default on),
-//        instantaneous simulated_rx_power_dbm as the central server used it; level at 1 m from the rf_sim params
+//        instantaneous simulated_rx_power_dbm; level at 1 m from the rf_sim params
 //   in   rf_arrival_sample, rf_arrival_sample_level (std_msgs/String, rf_arrival_sample_v1), only with ~arrival_level
 //        (SKID_MEET_DIRECT=on or SKID_MATE_ARRIVAL_LEVEL=on): the level this robot's own arrival rule reads -- rf_arrival_sample_level once one has
 //        come (a flying robot: rssi_aerial_arrival_level.py, the topic its judge is remapped to), else
@@ -28,7 +28,7 @@
 //        batches require both robots in gather in the same epoch; stale/out-of-meeting batches are rejected
 //   out  skid/out/{kf_pose_to_<b>, kf_pose_ack_to_<b>}; in skid/link/<mate>/{kf_pose_to_<robot>, kf_pose_ack_to_<robot>}
 //   out  skid/out/meet_state; in skid/link/<mate>/meet_state: 1 Hz phase evidence through the link, not a direct
-//        subscription to another robot's coop topic. All participating merge nodes and the relay must be rebuilt.
+//        subscription to another robot's coop topic. Every robot's merge node and the relay need it.
 // SKID_MEET_MATE_REGISTER (~meet_register, default off; no topic below exists when off):
 //   in   coop/meet_register (std_msgs/String {"mate","meeting"}, coop_node): its proximity meeting with a teammate
 //        -> RobotMerge::proximityMeeting (one meet_direct registration episode of the worker with that teammate)
@@ -155,14 +155,14 @@ public:
         o.worker.guided_reach_m = pnh.param<double>("guided_reach_m", o.worker.guided_reach_m);
         rf_config_ = pnh.param<std::string>("rf_config", "/sionna_observation");
         rssi_models_ = pnh.param<std::vector<std::string>>("rssi_models", {"distance_only"});
-        o.worker.rssi = pnh.param<bool>("rssi", true);  // the worker's RSSI gate (default on, as in M2)
+        o.worker.rssi = pnh.param<bool>("rssi", true);  // the worker's RSSI gate (default on)
         o.worker.rssi_sigma_db = pnh.param<double>("rssi_sigma_db", o.worker.rssi_sigma_db);
         o.worker.rssi_reach_m = pnh.param<double>("rssi_reach_m", o.worker.rssi_reach_m);
         o.worker.rssi_margin_m = pnh.param<double>("rssi_margin_m", o.worker.rssi_margin_m);
         o.worker.rssi_floor_dbm = pnh.param<double>("rssi_floor_dbm", o.worker.rssi_floor_dbm);
         o.anchor_id = pnh.param<std::string>("anchor_id", o.anchor_id);
         anchor_id_ = o.anchor_id;
-        // level at 1 m: free space at the rf_sim's frequency and the anchor's power (as the central server)
+        // level at 1 m: free space at the rf_sim's frequency and the anchor's power
         double frequency = 2.412e9, power = 12.0;
         nh_.getParam(rf_config_ + "/frequency_hz", frequency);
         nh_.getParam(rf_config_ + "/radios/" + o.anchor_id + "/tx_power_dbm", power);
@@ -423,8 +423,8 @@ private:
             done(nullptr);
             return;
         }
-        // every identity field the keyframe node matches, the origin source stamp included (without it every own
-        // scan came back unavailable and no guided check had points)
+        // every identity field the keyframe node matches, the origin source stamp included (without it every own scan
+        // comes back unavailable and no guided check has points)
         const auto q = skid_slam::ros1::ownScanRequest(*d->second, next_request_++, robot_, ros::Time::now());
         own_scans_[q.request_id] = {now(), std::move(done)};
         scan_req_.publish(q);

@@ -3,14 +3,14 @@
 
 Publishes  /clock                      every 5 ms step
            /robotN/imu/data            sensor_msgs/Imu, 200 Hz, frame robotN/imu_link; orientation is marked as not provided
-           /robotN/velodyne_points     sensor_msgs/PointCloud2, 10 Hz, layouts and frames of our Gazebo sensors (clouds.py)
+           /robotN/velodyne_points     sensor_msgs/PointCloud2, 10 Hz, layouts and frames of the Gazebo sensors (clouds.py)
            /robot3/odometry_lidar/points  the drone's LiDAR for odometry and map registration, see below
            /gazebo/model_states        GROUND TRUTH, 200 Hz, for radio simulation and scoring only
 The drone's LiDAR (~drone_down_view true): the simulator casts 70 channels, -52.4 .. 52 deg, from one point (DOWN_VIEW). Channels 30 .. 69
-are exactly the 40 channels, -7 .. 52 deg, of the odometry tests; only they go to odometry_lidar/points, unchanged. All 70 go to
-velodyne_points for the flight layer and the planner, turned by pi about x: those nodes expect the inverted lower LiDAR of our Gazebo drone
+are the 40 channels, -7 .. 52 deg, that the odometry uses; only they go to odometry_lidar/points, unchanged. All 70 go to
+velodyne_points for the flight layer and the planner, turned by pi about x: those nodes expect the inverted lower LiDAR of the Gazebo drone
 (frame robot3/mid360_optical) and turn it back. The lower channels stand for that second LiDAR under the body, here at the same point.
-~drone_down_view false: 40 channels as in the odometry tests, on odometry_lidar/points only (the drone then cannot fly by itself).
+~drone_down_view false: the 40 channels only, on odometry_lidar/points (the drone then cannot fly by itself).
 Subscribes /robotN/cmd_vel             geometry_msgs/Twist in body axes (forward, left, up; yaw rate counter-clockwise)
 Start: the robots are set down slightly above the ground. IMU and scans are published only from the moment all three TRUE poses have been still
 (StillCheck, not before stamp 6 s) - a start condition of the simulator; ground truth and clock run from the beginning.
@@ -37,7 +37,7 @@ from hercules_bridge.frames import flip, flip_quat, rotate
 from hercules_bridge.still import StillCheck
 
 STEP = 5000000
-DOWN_VIEW = dict(channels=70, columns=512, elev_min_deg=-7.0 - 30 * 59.0 / 39, elev_max_deg=52.0)     # launch: run_hercules.py
+DOWN_VIEW = dict(channels=70, columns=512, elev_min_deg=-7.0 - 30 * 59.0 / 39, elev_max_deg=52.0)     # as given to the simulator with --lidar-drone
 UPPER = 30                                                                                          # first channel of the 40 upper ones
 ROBOTS = [('robot1', 'Husky1', 'os1'), ('robot2', 'Go2', 'livox'), ('robot3', 'Drone1', 'livox_raw')]
 

@@ -9,7 +9,7 @@ namespace skid_energy {
 // Freezes the official TARE representation at its current keypose while an
 // energy mission is returning/docked/charging. Registered scans are the only
 // upstream trigger that appends keyposes and starts a new planning cycle in
-// the audited official TARE revision. The node never mutates TARE state and
+// TARE. The node never mutates TARE state and
 // resumes forwarding the same stream after recharge.
 class TareExplorationInputGate {
  public:

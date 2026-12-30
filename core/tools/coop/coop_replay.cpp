@@ -1,6 +1,5 @@
-// Check A of the cooperative exploration on a stored exploration run (DESIGN.md section 5 A and "Terrain layer between
-// robots"): every robot's regions, bids and CBBA agreement at the merge, with three sources for the ground only
-// teammates have seen:
+// Offline check of the cooperative exploration on a stored exploration run: every robot's regions, bids and CBBA
+// agreement at the merge, with three sources for the ground only teammates have seen:
 //   raw     the teammates' raw clouds, placed with the TRUE relative transforms, terrain computed per robot (reference)
 //   layer   the teammates' terrain layers (0.4 m, ground + step, quantised as on the wire), placed with the ESTIMATED
 //           transforms (the measured merge error applies)
@@ -288,8 +287,8 @@ int main(int argc, char** argv)
     // ---- the ANYmal's slope check: the edges that close its ways ----
     // Ways planned without the slope check; a region whose way with it is gone or > 1.2 x + 5 m is "closed"; every
     // edge of the slope-free way the check refuses is reported with (a) the layer plane used (5 x 5 cells of 0.4 m),
-    // (b) ART's plane over 0.75 m on the source robot's 0.2 m cells, (b4) the same on its 0.4 m layer cells; the true
-    // slope (c) is added offline from the world mesh (coop_slope_truth.py) at p_world.
+    // (b) ART's plane over 0.75 m on the source robot's 0.2 m cells, (b4) the same on its 0.4 m layer cells, and its
+    // position p_world, where the true slope can be read from the world mesh.
     std::string slope_json = "null";
     auto slopeAnalysis = [&](int r, const Snapshot& s, const RegionPlanner& pl, const RoundResult& res) -> std::string {
         RobotConfig flat = R[r].cfg;
@@ -515,7 +514,7 @@ int main(int argc, char** argv)
         for (const auto& k : ks) mo.winner[k] = ag[0]->winner(k);
     }
 
-    // ---- team judge (var.py judge, on each mode's own regions; a cell counts once for the team) ----
+    // ---- team judge (on each mode's own regions; a cell counts once for the team) ----
     auto judge = [&](ModeOut& mo, const std::map<std::string, std::vector<int>>& paths, std::map<std::string, double>& v,
                      double& gap) {
         struct Ev { double t, e; const std::set<std::int64_t>* S; };
@@ -574,10 +573,10 @@ int main(int argc, char** argv)
         std::map<std::string, double> v;
         double gap;
         judge(mo, mo.path, v, gap);
-        // rule 2 (today's behaviour), as var.py old(): a region is this robot's when it arrives there first (straight
-        // line / announced speed, teammates' positions through this robot's transforms); nearest of its own regions
-        // first, then nearest from there, up to bundle_max; none of its own: all it can reach. Same regions, ways,
-        // speeds and volume count as the CBBA plan.
+        // the default rule: a region is this robot's when it arrives there first (straight line / announced speed,
+        // teammates' positions through this robot's transforms); nearest of its own regions first, then nearest from
+        // there, up to bundle_max; none of its own: all it can reach. Same regions, ways, speeds and volume count as
+        // the CBBA plan.
         std::map<std::string, std::vector<int>> oldp;
         for (int r = 0; r < n; ++r) {
             const auto& rr = mo.res[R[r].name];
@@ -614,7 +613,7 @@ int main(int argc, char** argv)
         std::map<std::string, double> vo;
         double gapo;
         judge(mo, oldp, vo, gapo);
-        // old rule without the limit of 3 (ext.py oldx of the offline test): all its own regions, nearest first
+        // default rule without the limit of 3: all its own regions, nearest first
         std::map<std::string, std::vector<int>> olda;
         {
             Params Pa = P;
@@ -651,7 +650,7 @@ int main(int argc, char** argv)
             }
             (void)Pa;
         }
-        // continuation (ext.py ext of the offline test, the same for both rules): the robot that finishes first goes on to the
+        // continuation (the same for both rules): the robot that finishes first goes on to the
         // nearest region nobody holds, until 300 s. A region of robot r is held when half or more of its cells
         // (common frame) are in regions already on someone's list (robots' region lists differ; no keys here).
         auto extend = [&](std::map<std::string, std::vector<int>> p) {
@@ -717,7 +716,7 @@ int main(int argc, char** argv)
             for (const auto& kv : mo.winner) { o << (f ? "" : ",") << "\"" << kv.first << "\":\"" << kv.second << "\""; f = false; }
         }
         o << "}";
-        // the 120 s analysis: the team value with one robot on its old-rule list and the others on CBBA's
+        // the 120 s analysis: the team value with one robot on its default-rule list and the others on CBBA's
         o << ",\"swap_old\":{";
         for (int r = 0; r < n; ++r) {
             auto mix = mo.path;
@@ -738,7 +737,7 @@ int main(int argc, char** argv)
             o << (r ? "," : "") << "\"" << nm << "\":{\"plan_ms\":[";
             for (std::size_t i = 0; i < ms.size(); ++i) o << (i ? "," : "") << num(ms[i]);
             // the robot's own track after the merge (300 s): share of its path nodes judged from terrain that are
-            // passable / reached (ter.py's check)
+            // passable / reached
             {
                 int nt = 0, np_ = 0, nr = 0, na = 0;
                 std::set<int> seen;

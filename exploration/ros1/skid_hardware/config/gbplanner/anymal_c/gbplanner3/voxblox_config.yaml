@@ -1,5 +1,5 @@
-# ANYmal C, Livox Avia (70.4 x 77.2 deg, forward): voxblox (TSDF server inside gbplanner_node) for the the source stack stack.
-# Generated from CUTE-Planner gbplanner/config/ugv/cute_smb/voxblox_sim_config.yaml; every value that differs
+# ANYmal C, Livox Avia (70.4 x 77.2 deg, forward): voxblox (TSDF server inside gbplanner_node).
+# From CUTE-Planner gbplanner/config/ugv/cute_smb/voxblox_sim_config.yaml; every value that differs
 # from that file is marked "skid:". world_frame is set by gbplanner.launch.
 world_frame: world   # overridden by gbplanner.launch: <robot>/map
 use_tf_transforms: False   # skid: was True. The sensor pose of every scan comes on the "transform" topic
@@ -10,7 +10,7 @@ tsdf_voxel_size: 0.20
 # skid: was 50.0. The planner predicts what a vertex will see with the sensor model of gbplanner_config.yaml
 # (max_range 20 m) and counts the unknown voxels on those rays. In a map carved to 50 m everything a vertex can
 # see within 20 m is already known: the gain is close to zero everywhere and no vertex counts as a frontier.
-# Mine, one Scout, 50 m: "No positive gain" in 44 of 116 planning rounds, the robot waited in a side
+# One Scout in the mine, 50 m: "No positive gain" in 44 of 116 planning rounds, the robot waited in a side
 # tunnel from 268 s on; 20 m: 7 of 91 rounds, 258 m in 600 s. Keep this equal to the sensor's max_range.
 max_ray_length_m: 20.0
 truncation_distance: 0.6 #1.0

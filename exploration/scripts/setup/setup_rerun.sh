@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The Python environment of the Rerun logger (SKID_RERUN=true, exploration/ros1/skid_rerun):
-# rerun-sdk needs Python >= 3.10, Noetic's system Python is 3.8 and is not touched. A uv-managed CPython 3.12 with skid_rerun/requirements.txt (everything pinned). The logger imports
-# rospy and the message packages (pure Python) from the sourced workspace's PYTHONPATH.
+# a CPython 3.12 managed by uv, with the pinned packages of skid_rerun/requirements.txt. rerun-sdk needs Python >= 3.10;
+# Noetic's system Python is 3.8 and is not touched. The logger imports rospy and the message packages (pure Python) from
+# the sourced workspace's PYTHONPATH.
 #   SKID_RERUN_ENV   where the environment goes (default /opt/skid_rerun)
 # Give the runs <env>/python as SKID_RERUN_PYTHON: a wrapper that puts the environment's packages before ROS's
 # Python 3.8 paths.

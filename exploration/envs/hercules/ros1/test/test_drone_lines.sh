@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# test_drone_lines.sh REFERENCE_BRIDGE OUT   needs the built workspace, no simulator: the stand-in flies the drone along a fixed path twice,
-#   1. 40 lines, the bridge and the input gate exactly as in the odometry tests (REFERENCE_BRIDGE: that bridge's folder with scripts/ and src/)
-#   2. 70 lines, the launch of the runs with the drone's whole stack
-# and compare_drone_lines.py compares what odometry and registration got.
+# test_drone_lines.sh REFERENCE_BRIDGE OUT   needs the built workspace, no simulator. The stand-in flies the drone along a fixed path twice:
+#   1. 40 lines, with a bridge that publishes only them (REFERENCE_BRIDGE: the folder of that bridge, with scripts/ and src/)
+#   2. 70 lines, with the launch of the runs and the drone's whole stack
+# compare_drone_lines.py then compares what odometry and registration got.
 set -u
 HERC=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd); REF=$(readlink -f "$1"); mkdir -p "$2"; OUT=$(cd "$2" && pwd); SECONDS_REC=${SECONDS_REC:-20}
 export ROS_IP=127.0.0.1 ROS_LOG_DIR=$OUT/ros_logs PYTHONDONTWRITEBYTECODE=1 HERCULES_PORT=41461; pids=()

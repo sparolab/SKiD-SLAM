@@ -1,4 +1,4 @@
-"""SKID_DRONE_NEARBY_GROUND: off by default (then the flight layer gets no parameter and works as before), on only for the value on, and given
+"""SKID_DRONE_NEARBY_GROUND: off by default (then the flight layer gets no parameter), on only for the value on, and given
 in one place: the bridge and the arrival level follow what the flight layer says. SKID_AERIAL_BELOW_BAND_MAX_DEFICIT: empty unless set, so that the
 flight layer can choose the longest climb by its lower limit; a value given for a run wins. No ROS master.
 

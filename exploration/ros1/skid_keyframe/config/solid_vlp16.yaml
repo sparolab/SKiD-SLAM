@@ -1,8 +1,6 @@
-# Pinned upstream SOLiD VLP-16 sensor profile (slam/config/vlp16.yaml).
-# Gazebo: 16 rings, +/-15 deg, 350 azimuth samples, 5 Hz. Descriptor max_range
-# is an 80 m ROI, not the plugin's 130 m sensing limit. No selection thresholds
-# are changed by this profile. The previous 32-height/3 m profile is preserved
-# in git and in the original execution manifest / sensor-profile audit.
+# SOLiD's upstream VLP-16 sensor profile (its slam/config/vlp16.yaml). In Gazebo this LiDAR has 16 rings, +/-15 deg,
+# 350 azimuth samples, 5 Hz. max_range limits the descriptor to 80 m; the sensor itself reaches 130 m.
+# The profile changes no selection threshold.
 fov_up: 22.5
 fov_down: -22.5
 num_range: 40

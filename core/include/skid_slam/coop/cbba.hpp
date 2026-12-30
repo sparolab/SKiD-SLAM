@@ -1,5 +1,5 @@
 // Agreement on regions between robots: CBBA (Choi, Brunet, How, "Consensus-Based Decentralized Auctions for Robust
-// Task Allocation", IEEE T-RO 25(4), 2009), asynchronous over the existing link (ROS-free). DESIGN.md section 3.
+// Task Allocation", IEEE T-RO 25(4), 2009), asynchronous over the existing link (ROS-free).
 //
 // Every robot runs one Agent. Late and lost messages are normal: every message carries the sender's whole state
 // (its regions, bids, winners and time stamps), it is sent on change and as a heartbeat, and the receive rule of the
@@ -12,8 +12,8 @@
 // announced in the round (own and teammates', moved into this robot's frame) are paired closest first within
 // match_radius_m; two groups join only when they hold no region of the same robot, so a key holds at most one region
 // of each robot; the key is the group's largest-gain region. The robot bids on its own region of each key, with its
-// own valuation. The first rule (match_one_to_one false): keys by gain, more than match_radius_m apart, each own region
-// to the nearest key; pieces of one robot under one key are not bid on.
+// own valuation. With match_one_to_one false: keys by gain, more than match_radius_m apart, each own region to the
+// nearest key; pieces of one robot under one key are not bid on.
 //
 // Rounds: a round number, the highest wins. A new round starts on a join (unless the current round is younger than
 // start_after_s: it takes the newcomer in as it is), when the node reports that the robot's region has nothing left,
@@ -92,7 +92,7 @@ public:
     // The teammates this robot is merged with, and this robot's frame <- each teammate's frame. A new teammate starts
     // a new round (a join).
     // join_round false: a newcomer does not start a "join" round here, because the caller starts the meeting's one
-    // round right after (seen in a run: a join round and the fusion round 0.02 s apart).
+    // round right after (else a join round and the fusion round follow 0.02 s apart).
     void setTeam(double now, const std::map<std::string, Eigen::Matrix4d>& T_own_mate, bool join_round = true);
     // The node reports: region done, no progress, or way closed. New round; this robot is not busy.
     void trigger(double now, const std::string& reason);

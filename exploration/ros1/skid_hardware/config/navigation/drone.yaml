@@ -1,8 +1,7 @@
-# Existing kinematic fixed-altitude drone; this is still the ground-projected
-# AEDE/TARE adapter, NOT a collision-certified aerial navigation implementation.
-# drone.urdf.xacro: 0.50 x 0.50 m body collision box + 0.05 m on each side.
-# AEDE's precomputed path correspondences are unchanged: these dimensions alone
-# do not resize that lookup table (rotation checking is currently disabled).
+# The planar drone (SKID_DRONE_MODE=planar): it moves at a fixed altitude and navigates with the ground stack
+# (AEDE) projected to the plane. This is no collision-checked aerial navigation; that is SKID_DRONE_MODE=aerial.
+# Size: 0.50 x 0.50 m body box of drone.urdf.xacro + 0.05 m on each side. It does not resize AEDE's
+# precomputed path lookup table.
 localPlanner:
   vehicleLength: 0.60
   vehicleWidth: 0.60
@@ -17,6 +16,5 @@ pathFollower:
   maxSpeed: 0.5
   autonomySpeed: 0.5
 terrainAnalysisExt:
-  # Preserve the existing adapter until physical-altitude collision checking is
-  # separately validated. Do not claim this is the actual sensor-ground distance.
+  # A nominal value for AEDE, not the measured distance from the sensor to the ground.
   terrainUnderVehicle: -0.75

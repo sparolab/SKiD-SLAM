@@ -215,7 +215,7 @@ struct Logged
     Eigen::Isometry3d loop;
 };
 
-// in a recorded run, robot2 (ANYmal, Livox Avia): the two false loops, 677 <-> 510 and 678 <-> 509
+// From a recorded run, robot2 (ANYmal, Livox Avia): the two false loops, 677 <-> 510 and 678 <-> 509
 const Logged kFalse[2] = {
     {poseOf(97.17788387461961, -3.444130258244344, -0.2858387507577618, 0.03420093700898607, -0.007044297509557093,
             0.7436566065573597, 0.6676492532040282),
@@ -228,7 +228,7 @@ const Logged kFalse[2] = {
             -0.6707109089399226, 0.7410169314907545),
      0.0, loopAt(-0.1661248058, -0.2070503384, -0.01100154594)}};
 
-// the same run, robot1 (Scout, 360 deg LiDAR): a true revisit driven the other way, 680 <-> 339
+// robot1 of that run (Scout, 360 deg LiDAR): a true revisit driven the other way, 680 <-> 339
 const Logged kReverse = {
     poseOf(-43.892159209338494, 44.487484341033586, -0.038385239439035546, -0.02251567477157484, 0.021586373421127986,
            -0.05498458564601591, 0.9979998838744623),

@@ -1,4 +1,4 @@
-# Explicit legacy roster; SKID_FLEET=scouts keeps the original three-Scout setup.
+# Three Scouts, each with an OS1-64 (SKID_FLEET=scouts).
 SKID_R1_PLATFORM: scout
 SKID_R2_PLATFORM: scout
 SKID_R3_PLATFORM: scout

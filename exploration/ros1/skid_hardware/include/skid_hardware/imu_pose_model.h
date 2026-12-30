@@ -1,6 +1,6 @@
 // What an IMU at a link measures, from the link's pose at every physics step (scout_ros_imu_sensor.cpp, <imuModel>
 // pose_steps, SKID_IMU_MODEL). The engine's velocities are not used: at wheel contact they contain its contact corrections,
-// which the pose does not follow. Mine, Scout turning on the spot on uneven rock: summed over every step the engine's
+// which the pose does not follow. Measured with the Scout turning on the spot on uneven rock in the mine: summed over every step the engine's
 // angular velocity is up to 33 deg off the true rotation within 1 s, standing still 0.1 to 0.5 deg/s.
 //   gyro    the rotation between two samples / the interval, body axes: its integral is the true rotation
 //   force   the change of the one-step velocity over the interval / the interval = the mean of the true acceleration,

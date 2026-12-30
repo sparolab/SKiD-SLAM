@@ -1,5 +1,5 @@
-# AgileX Scout, Ouster OS1-64 (360 x 45 deg): GBPlanner 3 without CUTE (cute_enable: false) for the the source stack stack.
-# Generated from CUTE-Planner gbplanner/config/ugv/cute_smb/gbplanner_config.yaml; every value that differs
+# AgileX Scout, Ouster OS1-64 (360 x 45 deg): GBPlanner 3 without CUTE (cute_enable: false).
+# From CUTE-Planner gbplanner/config/ugv/cute_smb/gbplanner_config.yaml; every value that differs
 # from that file is marked "skid:". Frames, the travel map topic and the Global bounds are set by
 # skid_exploration/launch/include/gbplanner.launch (they depend on the robot name and the scene).
 RobotParams:
@@ -67,8 +67,8 @@ SensorParams:
     fov: [rad(2.0*pi), rad(45.0*pi/180)]
     resolution: [rad(5.0*pi/180), rad(5.0*pi/180)]
     # skid: was 0.05. A vertex is a frontier when this share of its total ray length is unknown (65 m of 12960);
-    # a 5 m tunnel seen from 10-20 m offers an estimated 60-150 m. With 0.05 no frontier was ever stored in Large
-    # Mine and the robot stayed at the first dead end ("No frontier exists"). README.md, "Frontier threshold".
+    # a 5 m tunnel seen from 10-20 m offers an estimated 60-150 m. With 0.05 no frontier was ever stored in the
+    # mine and the robot stayed at the first dead end ("No frontier exists"). README.md, "Frontier threshold".
     frontier_percentage_threshold: 0.005
 CameraAnnotationParams:
   sensor_list: [Cam]
@@ -150,8 +150,8 @@ PlanningParams:
   path_length_penalty: 0.01
   path_direction_penalty: 0.5
   # skid: turn cost of a local path (gbplanner turn_cost.h): achieved travel speed while moving and in-place
-  # turn rate, from GT over the campus runs (robot1).
-  # Measured, not tuned. Whether a turn counts follows pathFollower/twoWayDrive (true: reversible).
+  # turn rate, measured with the Scout on the campus (simulator ground truth).
+  # Whether a turn counts follows pathFollower/twoWayDrive (true: reversible).
   turn_cost_speed: 0.460
   turn_cost_yaw_rate: 0.178
   allow_sudden_dir_change: true

@@ -4,8 +4,8 @@
 
 Picks one keyframe pair of robot1 and robot2 at the same place (< 1.5 m in GT) and three pairs > 50 m apart, and
 writes those keyframes as kfdump records whose pose is the GT-placed world pose of the sensor (each robot's local map
-placed in the world by GT * inverse odometry at its first record with both, SE(2) + z offset, as skid_replay and
-the exploration framework's summarize.py do), so that a test gets the reference T_a_b = inv(T_w_a) T_w_b. Tokens/keypoints dropped.
+placed in the world by GT * inverse odometry at its first record with both, SE(2) + z offset, as skid_replay
+does), so that a test gets the reference T_a_b = inv(T_w_a) T_w_b. Tokens/keypoints dropped.
 Record order: near pair (a, b), then the far pairs (a, b) x 3."""
 import json
 import math

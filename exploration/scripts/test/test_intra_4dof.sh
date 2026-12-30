@@ -1,6 +1,6 @@
 #!/bin/bash
 # SKID_INTRA_4DOF (no ROS): run_scene.sh validates it (off | on | robot list, default off), and skid_merge.launch sets
-# skid_intra's ~four_dof only for the robots it names (off: the node's parameters are as before the option).
+# skid_intra's ~four_dof only for the robots it names (off: the parameter is not set).
 H=$(cd "$(dirname "$0")/.." && pwd); L="$H/../../ros1/launch/skid_merge.launch"
 fail=0
 BLOCK=$(sed -n '/^\[\[ "${SKID_INTRA_4DOF:=off}"/,/^export SKID_INTRA_4DOF/p' "$H/run_scene.sh")

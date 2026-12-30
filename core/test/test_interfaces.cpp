@@ -226,8 +226,8 @@ TEST(Commerge, RejectsDifferentPlaces)
 {
     synthetic::Pair pair;
     // two places of the same world 90 m apart (x -19.5 and 70.5; scans reach 40 m): no common structure, only the
-    // flat ground and the walls' direction. (Places 36 m apart, as this test had before, share 40 m of the road: they
-    // register correctly, to 3 mm of the true transform, and were accepted rightly.)
+    // flat ground and the walls' direction. (Places 36 m apart share 40 m of the road and register correctly, to 3 mm
+    // of the true transform.)
     const auto target = synthetic::scan(pair.world_points, synthetic::roadPose(-19.5f));
     const auto source = synthetic::scan(pair.world_points, synthetic::roadPose(70.5f));
     skid_slam::CommergeRegistrationConfig cfg;

@@ -162,7 +162,7 @@ class Adapter:
         self.command = None         # (time, |linear.x|) of the last command to the drive
         # A planning call that has not come back after planner_restart_s: art_planner's process is ended and
         # roslaunch starts it again (respawn), as after a crash. Seen once in Gazebo: the node stopped answering
-        # at 259 s of a run and the robot stood to the end. 0: never.
+        # and the robot stood to the end of the run. 0: never.
         self.restart_s = float(gp('~planner_restart_s', 12.0))
         self.planner_node = rospy.resolve_name(gp('~planner_node', 'art_planner'))
         self.planner_restarts = 0
@@ -186,7 +186,7 @@ class Adapter:
         self.log = None
         log_dir = gp('~log_dir', '')
         # logging only: the map round each target ART refuses (core.REFUSED), at most one per refusal_dump_period_s
-        # (sim s; 0 = none, the behaviour before), into <log_dir>/art_refusals/
+        # (sim s; 0 = none), into <log_dir>/art_refusals/
         self.refusal_dir = os.path.join(log_dir, 'art_refusals') if log_dir else ''
         self.refusal_limit = core.RateLimit(float(gp('~refusal_dump_period_s', 0.0)))
         # logging only (SKID_ART_FAILURE_DUMP_S, default 0 = none): at any call without a way, also "no_solution", the
@@ -213,12 +213,12 @@ class Adapter:
         self.map_path_pub = rospy.Publisher(ns + '/planner_adapter/path', Path, queue_size=2, latch=True)
         self.map_pub = rospy.Publisher('art_planner/elevation_map', GridMap, queue_size=1)
         self.plan_srv = rospy.ServiceProxy('art_planner/plan', GetPlan)
-        # SKID_ART_GOAL_FIX (default off = the behaviour before): before each plan, ART's own goal test
+        # SKID_ART_GOAL_FIX (default off): before each plan, ART's own goal test
         # (~valid_goal, art_planner.patch) on the target; the nearest valid pose within valid_goal_radius_m is
         # planned to, none at all is reported at once (core.NO_VALID_GOAL)
         self.goal_fix = bool(gp('~art_goal_fix', False))
         self.nav.cfg.goal_side_timer = self.goal_fix     # back-off paths do not restart the no-path time (core)
-        # SKID_ANYMAL_NAV_FIX (default off = the behaviour before; ANYmal C only): see core.Config.forward_stuck
+        # SKID_ANYMAL_NAV_FIX (default off; ANYmal C only): see core.Config.forward_stuck
         self.nav_fix = bool(gp('~anymal_nav_fix', False))
         self.nav.cfg.forward_stuck = self.nav_fix
         if self.nav_fix:
@@ -226,13 +226,13 @@ class Adapter:
             self.nav.cfg.look_start_rad, self.nav.cfg.look_stop_rad = core.look_band(
                 self.nav.cfg.look_start_rad, self.nav.cfg.look_stop_rad,
                 None if dir_diff is None else float(dir_diff))
-        # SKID_ART_MAP_STALE (default off = the behaviour before): the height map unchanged for map_stale_s while the
+        # SKID_ART_MAP_STALE (default off): the height map unchanged for map_stale_s while the
         # robot moved (core.MapStaleWatch): no known ground is reported as map_stale; map_stale / map_fresh events
         self.map_watch = core.MapStaleWatch(float(gp('~map_stale_s', 10.0)), float(gp('~map_stale_move_m', 0.5)),
                                             float(gp('~map_stale_turn_rad', 0.5))) \
             if bool(gp('~art_map_stale', False)) else None
         self.map_signature = None
-        # SKID_ART_LIVE_OBSTACLES (default off = the behaviour before): see the top of this file
+        # SKID_ART_LIVE_OBSTACLES (default off): see the top of this file
         if bool(gp('~live_obstacles', False)):
             self.live = core.LiveObstacles(**{key: gp('~live_' + key) for key in (
                 'height_m', 'top_m', 'flat_m', 'reach_m', 'window_s', 'hold_s', 'still_s', 'object_m',
@@ -241,14 +241,14 @@ class Adapter:
         self.live_close = float(gp('~live_close_m', 0.4))             # closed round each occupied cell
         self.live_ahead = float(gp('~live_stop_ahead_m', 1.0))
         self.live_block_s = float(gp('~live_block_s', 2.0))           # the place that stopped the robot
-        # SKID_ART_LOOK_FIRST (default off = the behaviour before): see the top of this file
+        # SKID_ART_LOOK_FIRST (default off): see the top of this file
         if bool(gp('~look_first', False)) and self.look_at_goal:
             self.view = core.PathView(self.sensor_height, self.offset_x, ahead_m=self.path_cut)
             if self.live is None:
                 rospy.logwarn('art adapter: look_first without live_obstacles: the view looks 0.4 m above the ground and '
                               'higher close to the robot; what is lower stops the robot only with live_obstacles')
         self.look_block_s = float(gp('~look_block_s', 20.0))          # a place on a path that could not be looked at
-        # SKID_ART_KEEP_WAY (default off = the behaviour before): see the top of this file
+        # SKID_ART_KEEP_WAY (default off): see the top of this file
         if bool(gp('~keep_way', False)):
             if self.live is None:
                 rospy.logerr('art adapter: keep_way needs live_obstacles (what the scans show says whether the way is still '
@@ -432,7 +432,7 @@ class Adapter:
 
     def ask_valid_goal(self, x, y, target, ground, heading):
         """ART's ~valid_goal for a target (SKID_ART_GOAL_FIX): ((x, y) or None, 'valid' | 'none' | 'unavailable').
-        Unavailable (no service, an error): the plan goes on as before."""
+        Unavailable (no service, an error): the target is planned to untested."""
         goal = self.pose_msg(target[0], target[1], ground, 0.0, 0.0, heading, rospy.Time(0))
         try:
             self.valid_srv.wait_for_service(timeout=1.0)
@@ -861,9 +861,9 @@ class Adapter:
             if choice is not None:
                 decision, had = choice['decision'], None      # decided, and done if the way is kept (judge_way)
             elif had is None and self.nav_fix and self.turned is not None:
-                # F2 (SKID_ANYMAL_NAV_FIX): the first path of a new goal is checked against the turn the robot was
-                # making for the previous one, as keep_turning does within a goal (9H8WLh 35-80 s: new goals behind
-                # the robot on alternating sides turned it left, then right)
+                # SKID_ANYMAL_NAV_FIX: the first path of a new goal is checked against the turn the robot was
+                # making for the previous one, as keep_turning does within a goal (else new goals behind
+                # the robot on alternating sides turn it left, then right)
                 had, self.turned = self.turned, None
             if had is not None and len(follow) >= 2:
                 # The path the follower has, seen from here.
@@ -876,7 +876,7 @@ class Adapter:
                 elif len(old) >= 2 and 0.0 <= age <= self.nav.cfg.path_keep_s and \
                         core.opposite_turn(core.path_bearing(old), bearing):
                     decision = 'keep_turning'     # the robot is turning round towards it: nothing is published
-                    if self.following is None:    # (F2) after the stop of a goal change: the turn goes on
+                    if self.following is None:    # after the stop of a goal change: the turn goes on
                         self.hand_over(old, had, request['stamp'], t1)
                 elif len(old) >= 2 and self.keep_corridor > 0.0 and 0.0 <= age <= self.keep_max:
                     deviation = core.path_deviation(follow, old, self.keep_ahead)
@@ -887,7 +887,7 @@ class Adapter:
                             self.publish_path(old, request['stamp'])
                         else:                     # step publishes it, with the new stamp
                             had['stamp'] = request['stamp']
-                            if self.following is None:    # (F2) after the stop of a goal change
+                            if self.following is None:    # after the stop of a goal change
                                 self.hand_over(old, had, request['stamp'], t1)
             row['decision'] = decision
             row['published'] = bool(len(follow) >= 2 and decision == 'new')

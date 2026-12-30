@@ -2,22 +2,23 @@
 """scan_volume.py: explored volume "E" of a run from the recorded scans only (python3 + numpy; no planner map).
 
   scan_volume.py RUN_DIR [--times 300 600 900] [--range-m [R | robotN=M ...]] [--fit sensor|body] [--out CSV]
-  scan_volume.py --reproduce-c RUN_DIR      C (the baseline framework's metrics.py) re-implemented here vs the original module
+  scan_volume.py --reproduce-c RUN_DIR      C, the volume of another framework's metrics.py (--metrics-dir), computed
+                                            here and by that module
 
-Inputs, recorded by our runs and the baseline runs alike:
+Inputs, the same for every planner:
   <run>/keyframes/<robot>.kfdump   official_keyframe_adapter.cpp, record "KFD1": stamp, the keyframe's LIO sensor
                                    pose T in the robot's own map, the scan points (0.5 m voxelised) in the sensor
-                                   frame; about 1 keyframe per s on both sides
+                                   frame; about 1 keyframe per s
   <run>/gt_lio_diag.jsonl          "gt": robot -> [x, y, z, roll, pitch, yaw (deg)], 2 Hz (robot3 from t = 8 s)
 
 Placement: one rigid world <- map fit per robot (Kabsch, no scale) of the keyframe sensor positions to GT:
   --fit sensor (E)  GT sensor positions = GT body position + R_body o; the lever arm o (body frame) is solved with
                     the fit by least squares (alternating, 20 iterations). It comes out as the URDF mount (ANYmal
                     0.25 m ahead); o and the residuals are reported.
-  --fit body        GT body positions (as the baseline framework's metrics.py, "C").
+  --fit body        GT body positions (as in C).
 Each keyframe is cast from its placed sensor origin into one world grid of 0.5 m voxels (the scans are stored
 voxelised at 0.5 m: nothing finer is recorded), keys floor(p / 0.5). A voxel counts if its centre lies in the campus
-box (campus.dae AABB in world, campus_volume.py of the baseline framework: x [-219.13, 131.91], y [-181.31, 162.90],
+box (bounds of campus.dae in the world: x [-219.13, 131.91], y [-181.31, 162.90],
 z [-19.86, 45.13]).
   E_surf   voxels holding a return within the range cap of the sensor
   E_known  E_surf plus the voxels a ray passes: samples every 0.25 m (half a voxel) from the origin to 0.5 m short
@@ -25,7 +26,7 @@ z [-19.86, 45.13]).
   m^3 = count x 0.125, per robot and as the team union, cumulative from sim 0 to each time (keyframes stamp <= t).
 Range cap: by default each sensor's own simulated max range (RANGE below, from the URDF); --range-m for the
 sensitivity (30 / 60 / 130 m).
-Not recorded, hence not counted on either side: rays without a return (sky, beyond max range) and the scans between
+Not recorded, hence not counted: rays without a return (sky, beyond max range) and the scans between
 keyframes."""
 import argparse, csv, json, math, os, struct, sys
 import numpy as np
@@ -37,8 +38,8 @@ ROBOTS = ('robot1', 'robot2', 'robot3')
 
 # Each robot's LiDAR max range in the simulation (skid_hardware/urdf): robot1 Scout OS1-64, max_range 130 m
 # (ouster_os1_64_sim.urdf.xacro:4); robot2 ANYmal C Livox Avia (anymal_c.launch lidar_type avia), max_range 200 m
-# (livox_sim.urdf.xacro:9); robot3 drone 2 x Mid-360, max_range 200 m (drone.urdf.xacro:99, 108). Same platforms in
-# the baseline runs; another platform or LiDAR needs its own entry (--range-m robotN=M).
+# (livox_sim.urdf.xacro:9); robot3 drone 2 x Mid-360, max_range 200 m (drone.urdf.xacro:99, 108). Another
+# platform or LiDAR needs its own entry (--range-m robotN=M).
 RANGE = {'robot1': 130.0, 'robot2': 200.0, 'robot3': 200.0}
 LIDAR_RANGE = {'os1': 130.0, 'avia': 200.0, 'mid360': 200.0}   # the same URDF values by LiDAR
 
@@ -188,7 +189,7 @@ def evaluate(run, times, mode='sensor', rng=None):
     return out, fits
 
 
-# ---------------------------------------------------------------- C (the baseline framework's metrics.py), re-implemented
+# ---------------------------------------------------------------- C (metrics.py of --metrics-dir), re-implemented
 def explored_c(run, times):
     """metrics.py explored(): body fit, 0.5 m keys of the returns, no range cap, no box; counts at times."""
     tracks = gt_tracks(run); res = {}; union = {T: [] for T in times}; fits = {}

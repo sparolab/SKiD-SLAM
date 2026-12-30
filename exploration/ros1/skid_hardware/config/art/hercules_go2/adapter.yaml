@@ -6,7 +6,7 @@ max_slope_deg: 0.0              # as the ANYmal C
 # seen from farther away stays unseen. Anything higher than 0.47 m is seen at every distance.
 footprint_radius_m: 4.0
 # A target must have measured ground within this radius (0.5 m on the other platforms). Inside the blind ring there is none, so with 0.5 m
-# the Go2 stood at its start with "no_known_ground" for every goal nearer than 3.3 m (seen in a test without the simulator). The nearest
+# the Go2 stood at its start with "no_known_ground" for every goal nearer than 3.3 m. The nearest
 # target is 0.8 m away (min_target_m): 3.8 + one cell 0.2 - 0.8 = 3.2 m reaches the measured ring from there. ART itself still refuses
 # ground that is neither measured nor inside the assumed plane.
 known_radius_m: 3.2
@@ -18,7 +18,7 @@ open_ahead_m: 0.7               # foot 0.19 + reach 0.1 + margin 0.2 + one cell 
 open_side_m: 0.65
 # Live obstacle check (SKID_ART_LIVE_OBSTACLES): two boxes about the body centre, half sizes. Without these lines the ANYmal's hold, 0.60 x 0.35 m.
 # Own points: what lies in this box is the robot itself and is left out of the scans. The body with its legs is 0.70 x 0.31 m: half of it
-# and 1 cm. A larger box deletes a wall close ahead: the ANYmal D walked into one that way (run 17OF6Y, 477 s).
+# and 1 cm. A larger box deletes a wall close ahead: the ANYmal D walked into one that way.
 live_own_half_length: 0.36
 live_own_half_width: 0.17
 # Kept clear: no occupied cell may lie in this box on the next metre of a path. Half the body + 0.14 m, half the diagonal of a 0.2 m cell (a

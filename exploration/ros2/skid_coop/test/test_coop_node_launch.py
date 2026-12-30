@@ -1,5 +1,5 @@
 """coop_node (ROS 2) on a scripted input: a teammate's team_known messages add up (the node's only run behaviour) or,
-with the TEST ONLY test_replace_mate_map:=true, each replaces the ones before (the ROS 1 node of 388f144).
+with the TEST ONLY test_replace_mate_map:=true, each replaces the ones before.
 
 Two nodes, /robot1 (as in a run) and /robot3 (test_replace_mate_map:=true), each with the teammate robot2, on
 simulated time. The launch file has no switch for it (checked below).
@@ -183,7 +183,7 @@ class CoopNodeTest(unittest.TestCase):
 
 class LaunchHasNoSwitch(unittest.TestCase):
     def test_no_mate_map_switch(self):
-        """coop_node.launch.py sets neither the test-only parameter nor the old switch, whatever the environment."""
+        """coop_node.launch.py sets no parameter that changes how the messages add up, whatever the environment."""
         import importlib.util
         from ament_index_python.packages import get_package_share_directory
         path = os.path.join(get_package_share_directory('skid_coop'), 'launch', 'coop_node.launch.py')

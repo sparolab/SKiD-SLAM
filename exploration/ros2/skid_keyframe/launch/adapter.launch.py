@@ -52,7 +52,7 @@ def _adapter(context):
         params = [yaml.safe_load(f)]
     # Optional headroom for an asynchronous selector: descriptors may be
     # evicted from a same-sized scan cache while the solver is working.
-    # When unset, retain the existing YAML limits and behavior exactly.
+    # When unset, the YAML file's limits apply.
     extra = {}
     if os.environ.get('SKID_COMMERGE_CACHE_KEYFRAMES', ''):
         extra['maximum_cached_keyframes'] = int(os.environ['SKID_COMMERGE_CACHE_KEYFRAMES'])
@@ -88,10 +88,9 @@ def _adapter(context):
                       'voxel_size': 0.4, 'descriptor_voxel_m': 0.5})
     params.append(extra)
 
-    # SKiD-SLAM++ interface contract (M3_PLAN.md): every adapter topic stays robot-local; nothing on /fleet.
-    # Scans are requested and served by this robot's skid_merge only. /<robot>/commergepp/uplink is already the
-    # contract name. The fleet descriptor stream has no reader in SKiD-SLAM++; it goes to an unused robot-local name
-    # (nothing subscribes, so nothing is serialized). The map-update stream goes to map_updates_topic.
+    # Every adapter topic stays robot-local; nothing goes to /fleet. Scans are requested and served by this robot's
+    # skid_merge only. Nothing reads the descriptor stream, so it goes to an unused robot-local name (no subscriber,
+    # nothing is serialized). The map-update stream goes to map_updates_topic.
     remappings = [
         ('/fleet/commerge_official/selected_scan_requests', f'/{robot}/skid/scan_req'),
         ('/fleet/commerge_official/selected_scan_responses', f'/{robot}/skid/scan_resp'),

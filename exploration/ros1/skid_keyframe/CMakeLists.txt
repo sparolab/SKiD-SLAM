@@ -1,7 +1,7 @@
-# Robot-side keyframe adapter of SKiD-SLAM++, from the source stack ros1/server/merge/skid_keyframe (adapter only).
-# Builds against SKiD-SLAM's thirdparty/: SOLiD (solid::core) and InLiER (inlier_core). SKiD pins Commerge's commergepp
-# branch, which has no C++ library, so Commerge is not linked: its two Eigen types are in commerge_types.hpp and the
-# InLiER++ uplink encoder is core/include/skid_slam/replay/inlierpp_uplink.hpp (the M2 replay's copy).
+# Robot-side keyframe adapter of SKiD-SLAM++. Builds against SKiD-SLAM's thirdparty/: SOLiD (solid::core) and InLiER
+# (inlier_core). SKiD pins Commerge's commergepp branch, which has no C++ library, so Commerge is not linked: its two
+# Eigen types are in commerge_types.hpp and the InLiER++ uplink encoder is
+# core/include/skid_slam/replay/inlierpp_uplink.hpp.
 cmake_minimum_required(VERSION 3.16)
 project(skid_keyframe LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -37,7 +37,7 @@ set_target_properties(inlier_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_executable(official_keyframe_adapter src/official_keyframe_adapter.cpp)
 target_include_directories(official_keyframe_adapter PRIVATE include "${SKID_COMMON}/include" "${SKID_REPO_ROOT}/core/include"
   ${catkin_INCLUDE_DIRS} ${EIGEN3_INCLUDE_DIR})
-# zlib by name (inlierpp_uplink.hpp's deflate), as in the source stack.
+# zlib by name (inlierpp_uplink.hpp's deflate).
 target_link_libraries(official_keyframe_adapter PRIVATE solid::core inlier_core z ${catkin_LIBRARIES})
 add_dependencies(official_keyframe_adapter ${catkin_EXPORTED_TARGETS})
 install(TARGETS official_keyframe_adapter RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})

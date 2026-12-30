@@ -30,7 +30,7 @@ P3="SKID_R1_PLANNER=cute SKID_R2_PLANNER=gbplanner SKID_R3_PLANNER=gbplanner"
 check 0 "$BLOCK" SKID_SCENE_FENCE=on SKID_COOP_REGION_FENCE=on $P3   # the region agreement knows the same area
 check 2 "$BLOCK" SKID_COOP_REGION_FENCE=on                           # ... and not without it
 check 2 "$BLOCK" SKID_SCENE_FENCE=on SKID_COOP_REGION_FENCE=yes $P3
-# only campus switches it on, both parts together; the other scenes are closed
+# of the Gazebo scenes only campus switches it on, both parts together; the others are closed
 for f in campus_basic:off,off campus:on,on mine:off,off indoor:off,off tunnel:off,off; do
   got=$(env -i PATH="$PATH" bash -c "source '$H/run/load_profile.sh'; load_profile '$H/../configs/${f%:*}.env'; echo \${SKID_SCENE_FENCE:-off},\${SKID_COOP_REGION_FENCE:-off}")
   [ "$got" = "${f#*:}" ] && echo "ok: ${f%:*} fence $got" || { echo "FAIL: ${f%:*} fence $got"; fail=1; }

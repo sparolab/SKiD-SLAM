@@ -1,4 +1,4 @@
-// Part C bid logging (bidlog.hpp): the line is valid JSON with every own region, and costs little.
+// Bid logging (bidlog.hpp): the line is valid JSON with every own region, and costs little.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>

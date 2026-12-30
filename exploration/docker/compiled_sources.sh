@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# compiled_sources.sh REPO   (Dockerfile.noetic, stage wssrc; changes REPO in place)  leaves only what the build of the workspace reads.
+# compiled_sources.sh REPO   (Dockerfile.noetic, stage wssrc)  Changes REPO in place: leaves only what the build of the workspace reads.
 #   gone     version control; every part without a package; in our own packages the files that nothing compiles, unless a CMakeLists.txt names them
 #   emptied  those a CMakeLists.txt names (catkin_install_python and add_rostest want them to exist; the devel space links to the real ones)
 # Third-party sources, C++, messages, package.xml, setup.py, __init__.py and CMakeLists.txt stay as they are.

@@ -10,7 +10,7 @@
 namespace skid_rendezvous {
 
 // Experimental measurement schedule, not a gradient/probe policy. All offsets
-// are fixed in the receiver's existing own-local axes; no RSSI/GT input exists.
+// are fixed in the receiver's own local axes; no RSSI/GT input exists.
 struct ControlledRouteConfig {
   bool enabled{false};
   double start_s{25.};
@@ -48,8 +48,8 @@ class ControlledMeasurementRoute {
     if (!started() || leg_ >= 4) throw std::logic_error("controlled route has no current target");
     return planned(anchor_).at(leg_ + 1);
   }
-  // Preserve the existing 2.5 m segment bound without ever clipping a fixed
-  // experimental corner. Vertical setpoint follows the existing local planner.
+  // Keeps every segment within 2.5 m without ever clipping a fixed corner. The
+  // vertical setpoint follows the local planner.
   bool cornerAdmissible(const Eigen::Vector3d& position) const {
     return started() && leg_ < 4 && position.allFinite() &&
       (target().head<2>() - position.head<2>()).norm() <= 2.5;

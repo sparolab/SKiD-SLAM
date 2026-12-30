@@ -18,7 +18,7 @@ to exactly this environment's packages:
 | `exploration/husky_description` | only Husky's description |
 | `exploration/{art_planner,art_planner_ros,art_planner_msgs,ode}` | ART Planner without the learned motion cost |
 | `cute_planner` | `CUTE-Planner/ros1/src` (GBPlanner 3 + CUTE) |
-| `exploration/envs_common_ros1`, `exploration/gazebo_ros1` | our ROS 1 packages in `exploration/ros1` and this folder |
+| `exploration/envs_common_ros1`, `exploration/gazebo_ros1` | this repository's ROS 1 packages in `exploration/ros1`, and this folder |
 | `tbai_ros_msgs` | tbai's messages, when `setup_tbai.sh` has been run |
 
 The workspace never links the repository root, and setup writes no marker files into the submodules.

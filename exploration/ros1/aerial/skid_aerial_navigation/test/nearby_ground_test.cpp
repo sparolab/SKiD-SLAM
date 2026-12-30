@@ -88,7 +88,7 @@ TEST(NearbyGround, OrdinaryGroundIsAsWithoutTheSwitch) {
   }
 }
 
-// A van 2.8 m high and a container 2.4 m high, as those above which two runs ended, and a plate of 0.6 m.
+// A van 2.8 m high, a container 2.4 m high and a plate of 0.6 m. Without the switch a drone can get stuck above the first two.
 TEST(NearbyGround, OverAVanAndAContainerHeightsCountFromTheRoad) {
   for(double height:{2.8,2.4,.6}) {
     const Scene scene=object(height);
@@ -105,7 +105,7 @@ TEST(NearbyGround, OverAVanAndAContainerHeightsCountFromTheRoad) {
     EXPECT_DOUBLE_EQ(on.heightReference(drone.body).z,range.low());              // the nominal height lies below the range here
     EXPECT_EQ(on.bodyState(drone.body),ObservedMap::FREE);
     EXPECT_EQ(on.bodyState(Vec(2.5,0,height+1.4)),ObservedMap::AGL_INVALID);     // nearer than min_agl to the top
-    if(height>1.)EXPECT_NEAR(off.ground(drone.body).z,height,.08);               // today the top is the ground
+    if(height>1.)EXPECT_NEAR(off.ground(drone.body).z,height,.08);               // without the switch the top is the ground
     // Behind it the road counts: what was a permitted height above the roof is too high there, and the drone comes down.
     drone.fly(Vec(9,0,height+1.9),checks);
     const auto behind=on.heightRange(drone.body);
@@ -225,7 +225,7 @@ TEST(NearbyGround, WithoutAnyGroundTheRuleForUnknownGroundHolds) {
 }
 
 TEST(NearbyGround, WhereNothingIsMeasuredTheGroundWithinSixMetresStandsIn) {
-  // From 4.5 m the hovering drone sees no ground within the reach of a fit: today's rule then allows 5 m up from the body.
+  // From 4.5 m the hovering drone sees no ground within the reach of a fit: the rule for unknown ground then allows 5 m up from the body.
   const Scene scene;
   ObservedMap off(config(false)),on(config());Drone drone{scene,{&off,&on}};
   drone.body=Vec(0,0,3.);drone.hover(20);drone.fly(Vec(0,0,4.5));drone.hover(45);

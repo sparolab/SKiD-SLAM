@@ -14,7 +14,7 @@ lio_odom_adapter.py, from the gated streams /<robot>/fastlio/points and /<robot>
 The refusals are those of run_scene.sh and load_scene_profile.py, made here because the ROS 2 side has no run script yet.
 use_sim_time goes to FAST-LIO and BIEVR-LIO only. The python nodes (KISS-IMU, the adapter, the relay) take every time from a
 message's stamp, and rclpy handles a fast /clock (1 kHz in simulation) in python: KISS-IMU, which shares the interpreter with
-it, fell behind real time (README.md, Results).
+it, falls behind real time (README.md, Real time).
 Every node is `required` in ROS 1: here its exit shuts the launch down.
 """
 import os

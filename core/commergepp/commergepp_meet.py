@@ -1,9 +1,9 @@
-# SKiD-SLAM++: direct registration at a meeting, SKID_MEET_DIRECT=on.
+# Direct registration at a meeting, SKID_MEET_DIRECT=on (default off).
 """At a meeting the two robots stand together near the anchor P and see the same area, so the overlap Commerge's
-affinity selection looks for is known.  This drops ONLY that selection for such a pair: hypotheses come from anchors
+affinity selection looks for is known.  This replaces ONLY that selection for such a pair: hypotheses come from anchors
 cut along the last ``path_m`` of the source robot's own keyframes, each registered against the target robot's
-recent keyframes by the branch's own ``_register`` (InLiER++, global, no initial guess).  Everything after is as
-today: a hypothesis below ``commerge.fit`` is dropped; the rest go through the guided two-way dense check
+recent keyframes by the branch's own ``_register`` (InLiER++, global, no initial guess).  Everything after that is the
+usual path: a hypothesis below ``commerge.fit`` is dropped; the rest go through the guided two-way dense check
 (commergepp_guided.dense_check, scans asked of the robots) and, if kept, into the pair's PCM pool
 (``Server._hypothesis``): min_clique, min_span, the join fit and the chi2 gate are the branch's.
 
@@ -16,8 +16,8 @@ Trigger, per pair, once per meeting episode:
   - exactly one robot of the pair already in this worker's map (as guided: otherwise nothing can join here).
 Re-armed once either robot's newest keyframe is more than ``rearm_m`` from where it stood at the episode.
 Anchors: the source robot's keyframes on the last ``path_m`` m of its path (standing ones thinned to one), cut every
-``step_m`` m of path; an anchor = its keyframes within ``half_m`` m of path.  ``path_m`` = 2 x min_span (the tile we
-use), so the anchors' keyframes can span the join's min_span without driving.  At most ``max_anchors``.
+``step_m`` m of path; an anchor = its keyframes within ``half_m`` m of path.  ``path_m`` = 2 x min_span (the affinity
+tile), so the anchors' keyframes can span the join's min_span without driving.  At most ``max_anchors``.
 Target side: the target robot's keyframes on its last ``path_m`` m, the same thinning, at most ``target_keyframes``,
 registered at its newest keyframe.  Every step is a "meet_direct" event.
 
@@ -44,10 +44,11 @@ class Params:
     level_dbm = -40.0           # SKID_ARRIVAL_DBM: the rendezvous hold level
     level_window_s = 10.0       # both levels this recent
     rearm_m = 2.0               # a new episode once a robot moved this far
-    # SKID_MEET_DIRECT_RETRY_S (default 0 = off): a pair still not joined this long after its episode gets another
-    # one without having moved, at most retry_max times in a row (ivZLNc: the one episode at 272 s failed the dense
-    # check at 0.54-0.57 against 0.5, the robots waited in place and the team never fused). The other conditions
-    # (both standing, both levels) are unchanged; while they keep an episode from starting, the reason is logged.
+    # SKID_MEET_DIRECT_RETRY_S (default 0 = off): a pair still not joined this long after its episode gets another one
+    # without having moved, at most retry_max times in a row. Without it a single episode that just fails the dense
+    # check (seen: 0.54-0.57 against 0.5) leaves the robots waiting in place and the team never fuses. The other
+    # conditions (both standing, both levels) still apply; while they keep an episode from starting, the reason is
+    # logged.
     retry_s = 0.0
     retry_max = 5
     waiting_log_s = 30.0

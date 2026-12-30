@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# town and city from one command on the host: the HERCULES simulator (its own image) and our stack (skid-slam:exploration) together.
+# town and city from one command on the host: the HERCULES simulator (its own image) together with the SLAM and
+# exploration stack (image skid-slam:exploration).
 # Called by docker/run.sh; can be called alone.
 #   run_hercules_host.sh town|city [stop:=<simulated s>] [seed:=<n>] [other run.launch arguments]
-#   --check         only the checks          --before-image   the checks without our image (docker/run.sh, before it builds one)
+#   --check         only the checks          --before-image   the checks without the stack's image (docker/run.sh, before it builds one)
 #   --dry-run       print the commands
 # Order: checks; simulator, until its READY file or its end; stack, the same roslaunch line as for the campus; at the end, at Ctrl-C or
 # when the simulator dies: first the stack, then the simulator. Only what was started here is ended.
@@ -73,7 +74,7 @@ d() { setsid -w docker "$@"; }
 say() { echo "[$(date +%T)] $*"; }
 alive() { [[ -n "$1" ]] && kill -0 "$1" 2> /dev/null; }
 gone() { for _ in $(seq "$2"); do alive "$1" || return 0; sleep 1; done; ! alive "$1"; }   # PID, seconds
-# The run is what goes on in the container: the run command, and the run script that may still write its last files after it. A docker client that is lost says nothing about it.
+# The run goes on as long as the run command, or the run script writing its last files, is alive in the container. A lost docker client does not mean that it ended.
 stack_alive() {
   local r=0; d exec "$name" bash -c 'kill -0 "$(cat /tmp/skid_run.pid)" 2> /dev/null || pgrep -f "[r]un_hercules\.sh" > /dev/null' > /dev/null 2>&1 || r=$?
   [[ $r != 0 ]] || return 0; [[ $r != 1 ]] || return 1; [[ "$(d inspect -f '{{.State.Running}}' "$name" 2> /dev/null)" == true ]]; }
@@ -83,7 +84,7 @@ finish() {
   if [[ -n "$stack" ]]; then
     if stack_alive; then say 'ending the stack (up to 2 minutes)'; d exec "$name" bash -c 'kill -INT "$(cat /tmp/skid_run.pid)"' > /dev/null 2>&1
       for _ in $(seq 120); do stack_alive || break; sleep 1; done; ! stack_alive || say "the stack did not end by itself; its container is stopped now"; fi
-    # the folder of THIS run, from the output of our own container: LAST_RUN_HERCULES would still name an earlier run when this one ended before it made its folder
+    # the folder of THIS run, from the output of its container: LAST_RUN_HERCULES still names an earlier run when this one ended before it made its folder
     run=$(d exec "$name" sed -n 's#^Run: \(/.*/hercules_run_[A-Za-z0-9]*\)$#\1#p' /tmp/skid_run.log 2> /dev/null | tail -n 1)
     ! alive "$V" || { sleep 1; kill "$V" 2> /dev/null; }
   fi
@@ -116,7 +117,7 @@ if [[ ! -e "$out/READY" ]]; then
 fi
 say 'the simulator is ready, starting the stack'
 stack=$(d run "${stackargs[@]}" ${SKID_DOCKER_ARGS:-} "$image") || { stack=; echo 'the container of the stack did not start' >&2; finish; }   # its id: only a container made here is ended here
-# detached, with its output in a file; what is shown here only follows that file. When the viewer is lost the run goes on.
+# Detached, with its output in a file that is only followed here: when the viewer is lost, the run goes on.
 d exec -d "${pass[@]}" "$name" bash -ic "echo \$\$ > /tmp/skid_run.pid; exec $line > /tmp/skid_run.log 2>&1" || { echo 'the run command did not start' >&2; finish; }
 for _ in $(seq 30); do d exec "$name" test -s /tmp/skid_run.pid 2> /dev/null && break; sleep 1; done
 setsid docker exec "$name" tail -n +1 -F /tmp/skid_run.log 2> /dev/null & V=$!; told=0

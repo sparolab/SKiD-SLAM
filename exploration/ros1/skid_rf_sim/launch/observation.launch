@@ -1,5 +1,5 @@
 <launch>
-  <!-- Default three Scouts is preserved; two means Robot1/2 only. -->
+  <!-- Number of robots; 2 means robot1 and robot2 only. -->
   <arg name="robot_count" default="3"/>
   <!-- one robot only (SKID_SOLO, campus_three.launch); empty: robot_count -->
   <arg name="solo" default=""/>

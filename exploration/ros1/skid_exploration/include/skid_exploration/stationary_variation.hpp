@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstddef>
 
-// Start check "variation" of fastlio_cloud_filter (parameter ~stationary_check, default "offset" = the check it always had).
+// Start check "variation" of fastlio_cloud_filter (parameter ~stationary_check, default "offset").
 // "offset" takes the mean turn rate for motion, so a robot that stands still is refused when its gyro has a large start bias.
 // "variation" judges motion by how much the turn rate varies in the window, allows a constant offset up to an upper limit of its
 // own, and looks for a slow constant roll or pitch with the accelerometer: the direction of the mean specific force must not

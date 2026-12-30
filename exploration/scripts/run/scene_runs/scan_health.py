@@ -2,7 +2,7 @@
 """Scan health of a run, per robot: the scans its merge asked for (own and each teammate's), how many came with
 points, without (unavailable / empty), or timed out, and per pair how many guided checks had points on both sides.
 
-Reads <run>/skid_merge/scan_health_<robot>.json (written by the merge node); for runs before it, falls back to the
+Reads <run>/skid_merge/scan_health_<robot>.json (written by the merge node). Without that file it falls back to the
 worker events (scans asked, guided checks and their assembled points; answers per owner are not there).
 Prints the table and a loud ALARM line when every scan came back empty or unavailable, or every guided check had
 no points. Exit code 0 either way (a report, not a gate).

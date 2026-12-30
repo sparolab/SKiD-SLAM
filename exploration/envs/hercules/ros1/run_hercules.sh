@@ -5,9 +5,9 @@
 #        config/rf_<name>.yaml and, when there is one, config/<name>.env. town and city: the runs; wiring: wiring and goal test
 # STOP   ends the run this many simulated seconds after the start signal; empty: until Ctrl-C
 # GOALS  1: goal test (scripts/goal_test.py) instead of exploration
-# HERCULES_DRONE_REGISTRATION_FULL_VIEW=on: the drone registers its map with all 70 rings (default off)
+# HERCULES_DRONE_REGISTRATION_FULL_VIEW=on: the drone registers its map with all 70 rings (default off: the upper 40)
 # SOLO   robot1 | robot2 | robot3: only that robot's stack
-# Writes $SKID_OUTPUTS/hercules_run_XXXXXX/ with the file names of scripts/run_scene.sh, so that the run checks of the campus read it.
+# Writes $SKID_OUTPUTS/hercules_run_XXXXXX/ with the file names of scripts/run_scene.sh, so that the run checks (scripts/run/scene_runs, evaluation/) read it.
 set -u
 HERC=$(cd "$(dirname "$(readlink -f "$0")")" && pwd); ROOT=$(cd "$HERC/../../.." && pwd)
 [[ ${STOP:-0} =~ ^[0-9]+$ ]] || { echo 'STOP: whole seconds' >&2; exit 2; }

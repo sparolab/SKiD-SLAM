@@ -1,12 +1,10 @@
-// The terrain layer a robot shares with its teammates (ROS-free). DESIGN.md, "Terrain layer between robots"
-// (approved 2026-12-17).
+// The terrain layer a robot shares with its teammates (ROS-free).
 //
 // Each robot computes, from its OWN scans on its own 0.2 m grid, per 0.4 m cell of its own frame:
 //   ground  the ground height (median of the 10th-percentile heights of its 0.2 m cells)
 //   step    the largest step inside the cell: per 0.2 m cell, the height above the lowest ground within 0.6 m that at
 //           least max(3, 40 %) of its points under 1.2 m exceed (so a cell is an obstacle for a body exactly when
-//           this step is above the body's obstacle height: the rule of the offline test, ter.py block()), the largest
-//           of its four 0.2 m cells.
+//           this step is above the body's obstacle height), the largest of its four 0.2 m cells.
 //   gx, gy  the ground gradient: ART's terrain plane (radius, outlier refit, minimum-cell rule of
 //           art_planner.patch estimateSlope) over its 0.2 m ground cells around the cell's centre; none where too
 //           few cells. The ANYmal's slope limits are defined on this plane.

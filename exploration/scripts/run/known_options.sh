@@ -3,12 +3,12 @@
 #   known_options.sh            write the list
 #   known_options.sh --check    exit 1 (with the difference) when the committed list is not what the sources give
 # run_scene.sh warns about every SKID_* variable in a run's environment that is not in the list ("unknown option
-# X, ignored"), so a switch that was removed or misspelt cannot change a run without a word.
+# X, ignored"), so that a misspelt name, or one that nothing reads, does not go unnoticed.
 # A name is known when it is written out anywhere in the code, configuration, launch files, patches or tests
-# below (not in the *.md documentation, and not in test_run_scene_removed_names.sh, which names what is gone). Added to those:
+# below (not in the *.md documentation, and not in test_run_scene_removed_names.sh, which names switches that no longer exist). Added to those:
 #   - per robot names: one written out for one robot (SKID_R2_NAV) holds for robots 1-4, and so does one the code
 #     builds from the robot's number (SKID_R%s_LASERS, SKID_R${i}_LIDAR, SKID_R<n>_MAX_SPEED);
-#   - EXTRA: switches of branches that are not merged yet, so a profile written for them gives no warning here.
+#   - EXTRA: names to accept although no file here has them (none now).
 set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 list=exploration/configs/known_options.txt

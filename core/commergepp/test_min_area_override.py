@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SKID_MERGE_MIN_AREA: min_area_override (commergepp_worker.py) sets the worker's min_area from the env only, leaves
-the config's default when unset, rejects values < 1; and a lower value lets the B10 shape (a 2 x 2 component among
-scattered cells) count as a region where 6 did not. Plain asserts; numpy + scipy. Run: python3 <this file>"""
+the config's default when unset, rejects values < 1; and a lower value lets a 2 x 2 component among scattered
+cells count as a region where 6 does not. Plain asserts; numpy + scipy. Run: python3 <this file>"""
 import os
 import sys
 from types import SimpleNamespace
@@ -43,7 +43,7 @@ def test_lower_min_area_finds_the_standing_component():
     assert regions(S, 0.30, 6) == []
     found = regions(S, 0.30, min_area_override(cfg(), "4").commergepp.commerge.min_area)
     assert [(g.a0, g.a1, g.b0, g.b1) for g in found] == [(7, 9, 7, 9)]
-    assert len(regions(S, 0.30, 1)) == 17  # every single cell (16) and the block: why the value needs the replay rule
+    assert len(regions(S, 0.30, 1)) == 17  # every single cell (16) and the block: 1 would accept noise
 
 
 if __name__ == "__main__":

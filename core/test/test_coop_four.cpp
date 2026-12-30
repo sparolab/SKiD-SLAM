@@ -2,7 +2,7 @@
 // clock (no threads), under the same regions, the same first three robots and the same draw for the n-th message of a
 // directed link, whatever the team size.
 //
-// These tests document what the code does now, weaknesses included; an expectation here is not a requirement. What
+// These tests document what the code does, weaknesses included; an expectation here is not a requirement. What
 // they read out per condition (one [four] line each):
 //   conflict-free   at the end: one winner per key in every view, no region in two bundles, first targets not within
 //                   15 m of each other (over the robots named by the test)

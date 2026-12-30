@@ -1,10 +1,9 @@
 // InLiER's ground height measured from the robot's own scans (inlier/ground_plane measured, SKID_INLIER_GROUND=measured).
-// No ROS: the adapter and the offline re-encoding of a keyframe dump
-// (core/tools/replay kfdump_reground) share it.
+// No ROS: the header is shared by the ROS 1 and the ROS 2 adapter.
 //
 // Why: InLiER's keypoints are centroids in 2 m height slices counted from each robot's own ground plane, so an
-// inter-robot transform inherits the difference of the two robots' ground errors (configured heights: Scout 0.03 m
-// low, ANYmal 0.13 m high, drone level_scan 0.16-0.31 m high on the Campus runs).
+// inter-robot transform inherits the difference of the two robots' ground errors (measured in simulated campus runs with
+// the configured heights: Scout 0.03 m low, ANYmal 0.13 m high, drone with level_scan 0.16-0.31 m high).
 //
 // Per keyframe (its voxelised points in the sensor frame and the sensor pose in the gravity-level local map):
 //   grid     1 m cells in the local map, each keyframe adding the 10th percentile of its points' z per cell (>= 2
@@ -19,7 +18,7 @@
 //            (the configured height until then and until one is gated).
 //   drone    per keyframe: the gated height ("measured" when most kept cells come from this keyframe, else "grid");
 //            else the last gated height carried by odometry (h + z_now - z_then) within 10 m horizontally; else the
-//            caller's fallback (level_scan, today's behaviour).
+//            caller's fallback (level_scan).
 #pragma once
 
 #include <algorithm>

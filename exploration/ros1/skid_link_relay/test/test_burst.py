@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # A burst of N messages on an outbox topic the relay has not seen before must all reach the teammate, in order.
-# Before the hold (new_topic_hold_s), the delivered topic was advertised on the first message and the burst was
-# published before the teammate's subscriber had connected: only the latched last message arrived (the first scan
-# requests of every robot pair were lost this way and timed out after scan_timeout_s).
+# Without the hold (new_topic_hold_s) the delivered topic is advertised on the first message and the burst is
+# published before the teammate's subscriber has connected, so that only the latched last message arrives. Scan
+# requests lost this way time out after scan_timeout_s.
 import time
 import unittest
 

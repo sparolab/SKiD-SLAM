@@ -415,7 +415,7 @@ def main():
         epoch['robot1'] += 1
         for _ in range(4):
             step()
-        # The history API isolates receiver contexts. The existing experiment
+        # The history API isolates receiver contexts. The
         # controller separately ends the whole run on any origin epoch reset;
         # preserve that operational safety policy in both source modes.
         assert all(not c['usable'] for c in latest.values()), latest

@@ -1,4 +1,6 @@
-# NOTE (2026-12-18): our runs use tbai; limits are 12 deg along, 10 deg across, swing 0.08 m; these CHAMP numbers don't apply.
+# These numbers are for CHAMP's gait. With the tbai controller (SKID_ANYMAL_CONTROLLER=tbai) robot.launch replaces the
+# slope limits (12 deg along, 10 deg across, plane radius 0.75 m) and the height of the feet (-0.55 m); tbai swings its feet
+# 0.08 m high.
 # ART Planner robot parameters: ANYmal C as simulated here (CHAMP gait controller, payload housings, Livox Avia).
 # Sources: skid_hardware/generated/anymal_c.urdf (torso, hips, feet), champ anymal_c_config gait.yaml
 # (nominal_height 0.43, swing_height 0.06), skid_hardware/config/anymal_c/gait.yaml (0.3 m/s, 0.15 m/s,
@@ -31,19 +33,19 @@ robot:
 # controller, and a controller passes its own (arguments slope_cross_deg, slope_along_deg, slope_fit_radius_m of
 # art_nav.launch; for one run SKID_ART_SLOPE_CROSS_DEG, SKID_ART_SLOPE_ALONG_DEG, SKID_ART_SLOPE_FIT_RADIUS_M, which
 # robot.launch gives to this platform only).
-# Here: 0 / 0 = no limit, the behaviour before.
+# Here: 0 / 0 = no limit.
 #
-# Measured for CHAMP's open-loop trot on Campus (ART notes NOTES_slope.md, crossing test and climb tables): 4 / 4.
+# Measured for CHAMP's open-loop trot on the campus: 4 / 4.
 # Walking across a slope the robot falls or slides from 4 degrees of cross slope on; walking up, 2 to 4 degrees
 # is the last band it climbs reliably (0.27 m/s, under 10 % of the samples below 0.10 m/s), on 4 to 6 degrees it
 # makes 0.20 m/s with 23 % below 0.10 m/s at the full command and 0.04 m/s once the command is reduced, from 6
 # degrees on it stalls. The along limit holds for the descent too: the roadmap is undirected and a descent that
 # cannot be climbed back is a one-way move.
-# Why 4 / 4 is not the default: enforced on the robot's own map the rule judges correctly (validation run h3: 95 %
-# of the refused straight lines are over 4 / 4 on the world ground, 89 % of the accepted ones within) and the
-# robot neither falls nor slides into the hollow of run ih1, but the exploration planner does not know the limits
-# (GBPlanner: max_inclination 25 degrees) and keeps choosing goals across faces of 5 to 7 degrees, so the robot
-# stands after about 100 s. 4 / 4 leaves 40.5 % of the ground this robot reaches on Campus without limits.
+# Why 4 / 4 is not the default: enforced on the robot's own map the rule judges correctly (95 % of the refused
+# straight lines are over 4 / 4 on the true ground, 89 % of the accepted ones within) and the robot does not fall,
+# but the exploration planner does not know the limits (GBPlanner: max_inclination 25 degrees) and keeps choosing
+# goals across faces of 5 to 7 degrees, so the robot stands after about 100 s. 4 / 4 leaves 40.5 % of the ground
+# this robot reaches on the campus without limits.
 planner:
     slope:
         max_cross_deg: 0.0      # CHAMP's trot, measured: 4.0
@@ -53,8 +55,8 @@ planner:
                                 # the forward LiDAR sees worst, says so) must be able to leave: one body length of
                                 # a motion from there is not judged, and the motion must end on ground it may walk
         fit_radius_m: 1.3       # the radius that goes with limits of 4 degrees. Slope error of the plane on the
-                                # robot's own map against the world ground, median / 90 % within 6 m of the
-                                # robot (seven maps of validation run h3, ART notes): 0.55 m (the footprint)
+                                # robot's own map against the true ground, median / 90 % within 6 m of the
+                                # robot, over seven maps: 0.55 m (the footprint)
                                 # 2.6 / 7.0, 0.75 m 1.7 / 4.6, 1.0 m 1.4 / 3.2, 1.3 m 1.1 / 2.5 degrees. Keep the
                                 # 90 % figure near half the smaller limit: 1.3 m for 4 degrees, 0.75 to 1.0 m for
                                 # 8 to 12. Slopes narrower than about twice the radius are smoothed by it.

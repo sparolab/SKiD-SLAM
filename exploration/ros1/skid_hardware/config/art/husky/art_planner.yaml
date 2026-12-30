@@ -1,5 +1,5 @@
 # ART Planner robot parameters: Clearpath Husky. ART is a planner for legged robots: here the four wheel contact
-# patches stand in for the feet and the chassis for the torso. Allowed (SKID_R<n>_NAV=art), not what ART is made for.
+# patches stand in for the feet and the chassis for the torso. SKID_R<n>_NAV=art allows it, but ART is not made for it.
 # Husky: 0.99 x 0.67 m, wheelbase 0.512 m, track 0.571 m, ground clearance 0.13 m.
 objectives:
     custom_path_length:

@@ -35,7 +35,7 @@ TEST(Matching, ParseAndSendPolicy)
     EXPECT_EQ(skid_slam::parseMatchingPolicy("symmetric"), MatchingPolicy::Symmetric);
     EXPECT_THROW(skid_slam::parseMatchingPolicy("both"), std::invalid_argument);
 
-    // asymmetric = the ROS nodes' rule before: send only to higher-numbered peers
+    // asymmetric = the ROS mapping nodes' rule: send only to higher-numbered peers
     EXPECT_TRUE(skid_slam::sendsKeyframesTo(MatchingPolicy::Asymmetric, "jackal0", "jackal1"));
     EXPECT_FALSE(skid_slam::sendsKeyframesTo(MatchingPolicy::Asymmetric, "jackal1", "jackal0"));
     EXPECT_FALSE(skid_slam::sendsKeyframesTo(MatchingPolicy::Asymmetric, "jackal2", "jackal2"));
@@ -168,7 +168,7 @@ TEST(Matching, InterRobotLoopsThroughPcm)
     EXPECT_THROW(fusion.addInterRobotLoop(skid_slam::MapFusion::InterRobotLoop{"jackal1"}), std::invalid_argument);
 
     // a first loop to a third robot (PCM not run yet: no factor for it), then a graph update from a received
-    // estimate: the third robot stays out of the graph and the transform to jackal0 is kept (it threw before)
+    // estimate: the third robot stays out of the graph and the transform to jackal0 is kept
     skid_slam::MapFusion::InterRobotLoop l2;
     l2.other = "jackal2";
     l2.own_index = 30;
@@ -228,7 +228,7 @@ TEST(Matching, CollinearLoopsKeepRotationWithSeparateSigmas)
 TEST(Matching, PcmFilePerInstance)
 {
     // two instances with the same robot id and pcm_matrix_dir, alive at once, PCM run in turns: each keeps its own
-    // graph file (before: one consistency_matrix_<robot>.clq.mtx for both), and both files go with the instances
+    // graph file, and both files go with the instances
     const std::string dir = synthetic::tempDir("pcm_per_instance");
     for (const auto& f : std::filesystem::directory_iterator(dir))
         std::filesystem::remove_all(f.path());  // left by an earlier, killed run

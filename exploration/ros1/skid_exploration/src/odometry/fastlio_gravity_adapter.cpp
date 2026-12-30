@@ -39,7 +39,7 @@ class Adapter {
     private_.param<std::string>("output_frame", config.output_frame, robot_ + "/fastlio_gravity_aligned");
     private_.param("maximum_source_age_s", config.maximum_source_age_s, .5);
     private_.param("maximum_receipt_age_s", config.maximum_receipt_age_s, .5);
-    // SKID_GRAVITY_LATCH_FIX (gravity_frame_transform.hpp): defaults = the behaviour before
+    // SKID_GRAVITY_LATCH_FIX (gravity_frame_transform.hpp); the defaults are its off state
     private_.param("future_tolerance_s", config.future_tolerance_s, 1e-6);
     private_.param("future_reset_triples", config.future_reset_triples, 0);
     // every change of status / reason, and every latch and reset, as a line of JSON in this file ("" = none): the

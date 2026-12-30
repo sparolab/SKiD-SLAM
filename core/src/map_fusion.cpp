@@ -178,9 +178,9 @@ struct MapFusion::Impl
         _pcm_thres = cfg.pcm_threshold;
         _pcm_max_rotation_rad = cfg.pcm_max_rotation_deg * M_PI / 180.0;
         _pcm_matrix_dir = cfg.pcm_matrix_dir;
-        // one file per MapFusion instance (process id + instance number): two instances with the same robot id,
-        // in one process or in several sharing pcm_matrix_dir, must not overwrite each other's graph. Removed in
-        // the destructor. (Before: consistency_matrix_<robot>.clq.mtx, shared by all of them.)
+        // one file per MapFusion instance (process id + instance number): two instances with the same robot id, in one
+        // process or in several sharing pcm_matrix_dir, must not overwrite each other's graph. Removed in the
+        // destructor.
         static std::atomic<unsigned> instances{0};
         _pcm_matrix_file = _pcm_matrix_dir + "/consistency_matrix_" + cfg.robot_id + "_" + std::to_string(::getpid())
             + "_" + std::to_string(instances++) + ".clq.mtx";
@@ -992,7 +992,7 @@ struct MapFusion::Impl
         if (ill_posed)
             return;
         // A robot known only from a loop that PCM has not accepted yet has no factor; a value without a factor
-        // makes the optimizer throw, so it is left out until it has one (a graph that ran before is unchanged).
+        // makes the optimizer throw, so it is left out until it has one.
         id_received.erase(std::remove_if(id_received.begin(), id_received.end(),
                                          [&](int id) { return !constrained.count(id); }),
                           id_received.end());

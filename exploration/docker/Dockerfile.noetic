@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# The ONE Dockerfile of SKiD-SLAM++ exploration (ROS 1 Noetic). Two targets:
+# Image of SKiD-SLAM++ exploration (ROS 1 Noetic). Three targets:
 #
 #   exploration (default, last stage)  everything a run needs, built in: the repository at /opt/skid-slam, its catkin
 #       workspace in /skidpp_ws, KISS-IMU's Python dependencies, the tbai
@@ -9,7 +9,7 @@
 #         docker build -f exploration/docker/Dockerfile.noetic -t skid-slam:exploration /tmp/ctx
 #       Without a bundle in the context the source is cloned from SKID_REPO at SKID_REF.
 #   env  the same without the repository and its built workspace, for runs of a checkout mounted at
-#       /opt/skid-slam (a behaviour branch under work): `docker run -v <checkout>:/opt/skid-slam ...`, then
+#       /opt/skid-slam: `docker run -v <checkout>:/opt/skid-slam ...`, then
 #       `skid-build-ws` inside. /opt/skid_env/MANIFEST.txt lists what the environment is made of.
 #   base  Gazebo and the fleet's build dependencies only, for
 #       development with the repository mounted and the workspace built by hand (exploration/scripts/setup.sh):
@@ -20,11 +20,10 @@
 # (kiss_pydeps38.txt = CPU torch, default; kiss_pydeps38_cu121.txt = CUDA 12.1 torch, 4 GB more), TBAI_PRUNE
 # (0 | 1).
 #
-# Size and GPU: exploration/README.md, "What the image holds". No GPU is needed for a run.
+# The image is about 17 GB. No GPU is needed for a run.
 #
-# The system packages of `base` follow the source stack's ros1/docker/Dockerfile (same base image and pinned
-# versions, so the planners build as they do there), without its desktop/VNC tools. Added: SKiD-SLAM's GTSAM 4.0,
-# FLANN, LZ4.
+# The system packages of `base` (the simulator, the navigation and planner packages of the fleet) are pinned by
+# version, except SKiD-SLAM's own GTSAM 4.0, FLANN and LZ4.
 
 # osrf/ros:noetic-desktop-full as of 2025-06-10 (ROS 1 Noetic final; apt source snapshots.ros.org/noetic/final).
 ARG BASE=osrf/ros:noetic-desktop-full@sha256:7dbfb9576d8e6d226c31e06129a82aaab8702695f38eca2116918cb9b9308797
@@ -42,9 +41,8 @@ ARG TZ=Asia/Seoul
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive DISABLE_ROS1_EOL_WARNINGS=1
 
-# 1. the source stack's build packages (versions as in skid-ros1, dpkg-query 2026-12-16): AEDE base (as for TARE), the
-#    navigation and Gazebo plugin packages of the fleet, GBPlanner 3 / CUTE + voxblox (protobuf, glog, gflags),
-#    OMPL for ART Planner, OpenMP / yaml-cpp / Eigen, bzip2 for tbai's micromamba.
+# 1. Build packages of the simulator and the planners: AEDE, the navigation and Gazebo plugin packages of the fleet, GBPlanner 3 / CUTE
+#    + voxblox (protobuf, glog, gflags), OMPL for ART Planner, OpenMP / yaml-cpp / Eigen, bzip2 for tbai's micromamba.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       curl=7.68.0-1ubuntu2.25 git=1:2.25.1-1ubuntu3.14 git-lfs=2.9.2-1 \
       libceres-dev=1.14.0-4ubuntu1.1 libopencv-dev=4.2.0+dfsg-5 libpcl-dev=1.10.0+dfsg-5ubuntu1 \
@@ -100,8 +98,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends software-proper
       libgtsam-dev libgtsam-unstable-dev libflann-dev liblz4-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# 3. CMake 3.30.9 in /usr/local (shadows focal's 3.16), as in the source stack's image, where the planners are built with it.
-#    (the source stack's pybind11 / PyRCH serve only the HEHA baseline and are left out.)
+# 3. CMake 3.30.9 in /usr/local (shadows focal's 3.16): the version the planners are built with.
 RUN pip3 install --no-cache-dir --no-deps cmake==3.30.9 && cmake --version | head -1
 
 # 4. User and workspace folder (the mounted repository keeps the host's owner, so builds run as this user).
@@ -163,10 +160,10 @@ ARG HOST_UID
 ARG HOST_GID
 ARG JOBS=4
 # 1: also remove what the two controller processes do not load (headers, static libraries, Qt, VTK, LLVM, ...;
-# exploration/docker/prune_tbai.sh, about 1.7 GB). Off until one build with it has driven the ANYmal.
+# exploration/docker/prune_tbai.sh, about 1.7 GB). Off by default: no image built with it has been tested yet.
 ARG TBAI_PRUNE=0
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam/exploration/scripts/setup_tbai.sh /opt/skid-slam/exploration/scripts/tbai_env.lock /opt/tbai_setup/scripts/
-# Only tbai's own patches (exploration/patches/tbai, none so far): a change to another patch must not rebuild this stage.
+# Only tbai's own patches (exploration/patches/tbai, may be empty): a change to another patch must not rebuild this stage.
 COPY --from=src --chown=${HOST_UID}:${HOST_GID} /tmp/skid_tbai_patches /opt/tbai_setup/patches/tbai
 # /opt/tbai: its activate.sh and workspace record this path, so it is the same in the final image.
 RUN SKIDPP_TBAI_ENV=/opt/tbai SKIDPP_TBAI_JOBS="${JOBS}" bash /opt/tbai_setup/scripts/setup_tbai.sh
@@ -199,9 +196,8 @@ ARG USERNAME
 ARG HOST_UID
 ARG HOST_GID
 ARG JOBS=4
-# kiss_pydeps38.txt (default): torch for the CPU (about 1 GB). The reference runs had no GPU in the container.
-# kiss_pydeps38_cu121.txt: the same versions with the CUDA 12.1 build of torch (about 5 GB), for a container
-# that is given a GPU.
+# kiss_pydeps38.txt (default): torch for the CPU (about 1 GB). kiss_pydeps38_cu121.txt: the same versions with the
+# CUDA 12.1 build of torch (about 5 GB), for a container that is given a GPU.
 ARG KISS_PYDEPS=kiss_pydeps38.txt
 USER root
 RUN install -d -o "${USERNAME}" -g "${USERNAME}" /opt/kiss_pydeps38
@@ -266,7 +262,7 @@ RUN cd /opt/skid-slam && python3 exploration/scripts/setup/setup_anymal_c.py --s
     && cp -r exploration/ros1/skid_hardware/generated/. /opt/anymal_c_generated/
 # Sources (patches, CUTE-Planner's ROS 1 tree, FAST-LIO; the scenes are linked from /opt/aede_mesh), the
 # workspace's links (they point into /opt/skid-slam, /opt/kiss and /opt/tbai) and its CMake arguments: setup.sh's
-# own plus those of the reference workspace (the intra-robot loop node, no tests/examples of third-party packages).
+# own plus the intra-robot loop node, without the tests and examples of third-party packages.
 RUN cd /opt/skid-slam && bash exploration/scripts/setup.sh --env campus-ros1 \
     && cd /skidpp_ws && source /opt/ros/noetic/setup.bash \
     && catkin config --append-args --cmake-args -DBUILD_TESTING=OFF -DBTCPP_EXAMPLES=OFF -DBUILD_GTEST=OFF \
@@ -275,8 +271,8 @@ RUN cd /opt/skid-slam && bash exploration/scripts/setup.sh --env campus-ros1 \
     && ls -l /skidpp_ws/src /skidpp_ws/src/exploration
 
 # --- wssrc: what the workspace is compiled from, and nothing else -----------------------------------------------------
-# Meant for later: when this stage has the same content as before, Docker takes the compiled workspace from its cache. Measured on 2026-12-27: it
-# does not yet, the prepared sources differ between two builds, so the workspace is compiled again.
+# When this stage has the same content in two builds, Docker can take the compiled workspace from its cache. The prepared sources still
+# differ between two builds, so for now the workspace is compiled again each time.
 FROM wsprep AS wssrc
 RUN bash /opt/skid-slam/exploration/docker/compiled_sources.sh /opt/skid-slam
 
@@ -301,8 +297,7 @@ USER root
 # msgpack: the calls to the HERCULES simulator (envs/hercules/ros1). Here and not in `base`, on which every expensive stage is built.
 RUN pip3 install --no-cache-dir --no-deps msgpack==1.0.8
 # /opt/skid-slam: where a checkout is mounted (or, in the exploration target, where the repository is).
-# /aede_mesh, /kiss: the names earlier containers mounted these parts at; checkouts that
-# were prepared there hold links to them.
+# /aede_mesh, /kiss: other mount points of these parts; checkouts prepared with them hold links to them.
 RUN install -d -o "${USERNAME}" -g "${USERNAME}" /skidpp_outputs /opt/skid-slam && chown "${USERNAME}:${USERNAME}" /opt/skid_env \
     && ln -s /opt/skid_env/skid-build-ws /usr/local/bin/skid-build-ws \
     && ln -s /opt/aede_mesh /aede_mesh && ln -s /opt/kiss /kiss && ln -s /opt/kiss_pydeps38 /opt/kiss/.pydeps38
@@ -328,7 +323,7 @@ ARG HOST_UID
 ARG HOST_GID
 ARG JOBS=4
 COPY --from=wssrc --chown=${HOST_UID}:${HOST_GID} /opt/skid-slam /opt/skid-slam
-# ccache in a cache of the builder: in a second build two of three objects came from it (measured on 2026-12-27).
+# ccache in a cache of the builder: in a second build about two of three objects come from it.
 RUN --mount=type=cache,id=skid-ccache-${HOST_UID},target=/ccache,uid=${HOST_UID},gid=${HOST_GID} \
     export CCACHE_DIR=/ccache CCACHE_MAXSIZE=5G PATH="/usr/lib/ccache:${PATH}" \
     && JOBS="${JOBS}" skid-build-ws && { ccache -s | head -12; } \

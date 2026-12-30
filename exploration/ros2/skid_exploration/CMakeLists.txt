@@ -1,5 +1,5 @@
-# skid_exploration (ROS 2), first part: the odometry backends (launch/include/lio_backend.launch.py) and our two nodes
-# around them. Twin of exploration/ros1/skid_exploration. The nodes' ROS-free logic is the ROS 1 package's Python
+# skid_exploration (ROS 2): the odometry backends (launch/include/lio_backend.launch.py) and the two nodes of this
+# repository around them. Twin of exploration/ros1/skid_exploration. The nodes' ROS-free logic is the ROS 1 package's Python
 # module (src/skid_exploration there: lio_odom_adapter.py, bievr_odom_relay.py and the rest of it), installed from that
 # directory, not copied.
 cmake_minimum_required(VERSION 3.16)

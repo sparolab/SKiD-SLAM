@@ -20,8 +20,8 @@ TEST(AerialSensorTiming, SlightlyNewerSecondaryScansWaitForRealPoseBrackets) {
   skid_aerial::PendingScans<std::shared_ptr<double>> pending;
   int old_slot_integrations=0,integrations=0;
   for(int cycle=0;cycle<40;++cycle) {
-    // Actual run04 cadence: secondary timestamps are about 7 ms after each
-    // 10 Hz registered scan/pose. Mapping runs after the newer scan arrives.
+    // The upper sensor's timestamps are about 7 ms after each 10 Hz registered scan and pose. Mapping runs after
+    // the newer scan arrives.
     const double latest_pose=10.+cycle*.1;
     auto newest=std::make_shared<double>(latest_pose+.007);
     pending.push(newest,*newest);
@@ -159,8 +159,8 @@ TEST(AerialRimEscape, RefusesDeepVoxelTrapAndNewContact) {
   EXPECT_FALSE(skid_aerial::PlanRimEscape(unseen,body,2.,.15,.8,.1).offered);
 }
 
-// SKID_AERIAL_ESCAPE_BY_TIME at places of recorded flights (data/blocked_hover_cases.txt): where the escape has a way it is offered at the first
-// attempt; where the blocked voxel is too deep it is refused every time, and after 10 s the drone is stuck.
+// SKID_AERIAL_ESCAPE_BY_TIME at places where the drone was blocked in simulation (data/blocked_hover_cases.txt): where the escape has a
+// way it is offered at the first attempt; where the blocked voxel is too deep it is refused every time, and after 10 s the drone is stuck.
 TEST(AerialEscapeByTime, PlacesOfRecordedFlights) {
   std::ifstream file(AERIAL_TEST_DATA "/blocked_hover_cases.txt"); std::string line; int ways=0,deep=0;
   while(std::getline(file,line)) {
@@ -228,11 +228,11 @@ TEST(AerialMinimumAglRecovery, RejectsUnknownSpaceAndMeasuredObstacle) {
   map.replaceSharedTerrain({}, {body+Vec(0,0,.48)}, 10.);
   EXPECT_FALSE(skid_aerial::AglRecoveryTarget(map,body,.1,.25,target));
 }
-// A recorded run, robot3 from 501 s. The numbers are the run's, with the measured ground moved to z 0 (in the
-// run: body z 0.584, ground 0.093, AGL 0.491; min_agl 0.8, max_agl 5.0, unknown ground allowed, 5 m vertical).
-// The backend's own checks, in the order the node applies them: the start is refused for its height alone, the
-// old recovery (deficit <= 0.10 m) does not apply, the below-band climb is offered, every step of it passes the
-// swept-body check, and at its end the body state is FREE (what the bridge's ready_to_fly needs).
+// A drone resting below its height band. The numbers come from a simulated flight, with the measured ground moved
+// to z 0 (there: body z 0.584, ground 0.093, AGL 0.491; min_agl 0.8, max_agl 5.0, unknown ground allowed, 5 m
+// vertical). The backend's own checks, in the order the node applies them: the start is refused for its height
+// alone, the minimum-AGL recovery (deficit <= 0.10 m) does not apply, the below-band climb is offered, every step
+// of it passes the swept-body check, and at its end the body state is FREE (what the bridge's ready_to_fly needs).
 skid_aerial::MapConfig hvnWslConfig() {
   skid_aerial::MapConfig cfg;cfg.min_agl=.8;cfg.nominal_agl=2.;cfg.max_agl=5.;
   cfg.allow_unknown_ground=true;cfg.allow_unknown_ground_vertical_motion=true;cfg.unknown_ground_max_vertical_change=5.;
@@ -251,12 +251,12 @@ TEST(AerialBelowBandClimb, RunHvnWslStartRefusedThenClimbOfferedAndBodyFreeAfter
   EXPECT_EQ(map.bodyCollisionState(body),ObservedMap::FREE);
   EXPECT_EQ(map.bodyCollisionDiagnostic(body),"local_hits=0;shared_hits=0;unknown=0");
   ASSERT_EQ(map.bodyState(body,map.center().z()),ObservedMap::AGL_INVALID);   // start_not_observed_body_free_or_agl
-  // A goal 1.34 m higher (the planner's 1.886 in the run) does not help: the start itself is refused.
+  // A goal 1.34 m higher (the planner's was 1.886) does not help: the start itself is refused.
   EXPECT_FALSE(map.segmentFree(body,body+Vec(0,0,.3),map.center().z()));
-  // 2. The existing recovery does not apply (deficit 0.31 > 0.10).
+  // 2. The minimum-AGL recovery does not apply (deficit 0.31 > 0.10).
   Vec old_target;
   EXPECT_FALSE(skid_aerial::AglRecoveryTarget(map,body,.10,.25,old_target));
-  // 3. The below-band climb is offered with the run's numbers.
+  // 3. The below-band climb is offered with these numbers.
   const auto plan=skid_aerial::PlanBelowBandClimb(map,body,.6,.25);
   ASSERT_TRUE(plan.offered)<<plan.why;
   EXPECT_NEAR(plan.agl,.491,.03);
@@ -279,7 +279,7 @@ TEST(AerialBelowBandClimb, RunHvnWslStartRefusedThenClimbOfferedAndBodyFreeAfter
     previous=next;
   }
   EXPECT_TRUE(legal);EXPECT_GT(below,0);
-  // The old limit refuses the first step of the same ascent.
+  // The limit of the minimum-AGL recovery refuses the first step of the same ascent.
   bool old_legal=false;
   EXPECT_FALSE(skid_aerial::AglRecoveryStep(map,body,body,body+Vec(0,0,.05),.10,old_legal));
   // 5. After the climb: FREE in the planning snapshot and in the map with the scan taken there.
@@ -354,9 +354,9 @@ TEST(AerialBelowBandClimb, OtherRefusalsNameTheirCondition) {
   ASSERT_EQ(legal.bodyState(high),ObservedMap::FREE);
   EXPECT_STREQ(skid_aerial::PlanBelowBandClimb(legal,high,.6,.25).why,"not_below_band");
 }
-// SKID_AERIAL_INFLIGHT_HEIGHT, the same run at 492.6 s: the ground under a flight planned over unknown ground
-// becomes measured, AGL 0.68. The occupancy-only recheck (as before) lets the flight go on; the height recheck
-// refuses the remaining trajectory, and the below-band climb is offered from where the body stops.
+// SKID_AERIAL_INFLIGHT_HEIGHT: the ground under a flight planned over unknown ground becomes measured, AGL 0.68
+// (numbers of the same simulated flight). The occupancy-only recheck (switch off) lets the flight go on; the height
+// recheck refuses the remaining trajectory, and the below-band climb is offered from where the body stops.
 TEST(AerialBelowBandClimb, InFlightHeightCheckStopsWhereTheOccupancyCheckDoesNotAndTheClimbFollows) {
   const auto cfg=hvnWslConfig();
   ObservedMap map(cfg);
@@ -522,7 +522,7 @@ TEST(AerialObservedMap, SharedSelfReturnUsesPhysicalBodyNotClearanceEnvelope) {
   tilted.replaceSharedTerrain({}, {rotated},20.);
   EXPECT_EQ(tilted.occupancy(rotated),ObservedMap::UNKNOWN);
   // A shared observation too old to correlate with the current body pose
-  // cannot be dismissed just because it intersects today's physical body.
+  // cannot be dismissed just because it intersects the present physical body.
   ObservedMap stale(config);scan.body_rotation=Eigen::Matrix3d::Identity();
   stale.integratePrepared(scan);
   stale.replaceSharedTerrain({}, {self},19.);
@@ -632,7 +632,7 @@ TEST(AerialSensorContract, DualMid360HousingAndRemovedSideSensorRegion) {
       {body+rotation*Vec(0,0,.165)},body,{1},rotation);
   EXPECT_TRUE(map.occupiedPoints().empty());
   EXPECT_EQ(map.occupancy(body+rotation*Vec(0,0,.4)),ObservedMap::UNKNOWN);
-  // The removed side sensor's location is now real environment, never masked.
+  // A return beside the body, outside both housings, is environment and never masked.
   const Vec outside(.4668,0,.1725);
   map.integrate(sensor,{body+rotation*outside},body,{1},rotation);
   ASSERT_EQ(map.occupiedPoints().size(),1u);
@@ -817,7 +817,7 @@ TEST(AerialGroundRecovery, FreshMeasuredFloorRingRefreshesRegardlessOfExistingCa
     const double radius=hit.head<2>().norm();
     if(radius>2.1&&radius<2.9)ring.push_back(hit);
   }
-  // Original lower Mid360 can see this ring while the 1.6 m local fit has no
+  // The lower Mid360 can see this ring while the 1.6 m local fit has no
   // nadir returns. Every accepted plane uses the real 3 m support and hull.
   for(int i=0;i<6;++i) {
     measuredFloor(map,body,ring,1.+.1*i);
@@ -1159,7 +1159,7 @@ TEST(AerialUnknownGround, NewPlanUsesCurrentHeightAfterSupportIsLost) {
   ASSERT_TRUE(map.ground(start).known);
   map.integrate(body+Vec(0,0,.12),{},body,{},Eigen::Matrix3d::Identity(),5.);
   ASSERT_FALSE(map.ground(body).known);
-  EXPECT_FALSE(map.segmentFree(body,goal,start.z())); // Old flight's pinned Z.
+  EXPECT_FALSE(map.segmentFree(body,goal,start.z())); // With the pinned Z of the flight.
   std::vector<Vec> path;skid_aerial::GroundFollowingProfile profile;
   ASSERT_TRUE(skid_aerial::groundFollowingPath(map,body,goal,path,profile));
   ASSERT_TRUE(profile.uses_current_height);

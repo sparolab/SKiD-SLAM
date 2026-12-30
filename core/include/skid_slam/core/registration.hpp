@@ -2,11 +2,11 @@
 //
 // Both clouds come in the target's odometry frame, the source already moved by the initial guess. A backend
 // returns the correction T (target <- moved source) and decides acceptance with its own checks.
-//   kiss_gicp (default; the behaviour before): voxelize, KISS-Matcher -> small_gicp, SKiD-SLAM's checks
+//   kiss_gicp (default): voxelize, KISS-Matcher -> small_gicp, SKiD-SLAM's checks
 //              (fitness_threshold, min_overlap, require_kiss_valid, min_kiss_inliers).
 //   commerge:  Commerge's register_submaps (KISS-Matcher + GICP; reproduced from Commerge main 9a9e354) + two-way
-//              small_gicp and the acceptance checks of the exploration framework's official_commerge_server (KISS inliers, GICP
-//              inliers both ways, inverse closure, error per inlier both ways).
+//              small_gicp and acceptance checks (KISS inliers, GICP inliers both ways, inverse closure, error per
+//              inlier both ways).
 #pragma once
 
 #include <functional>
@@ -80,7 +80,7 @@ struct KissGicpConfig
     int min_kiss_inliers = 0;
 };
 
-// the exploration framework's official_commerge_server defaults (config/pipeline.yaml).
+// The commerge backend's settings.
 struct CommergeRegistrationConfig
 {
     double voxel = 0.4;                     // registration_voxel

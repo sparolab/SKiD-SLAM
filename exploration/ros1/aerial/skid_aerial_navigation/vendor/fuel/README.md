@@ -16,17 +16,17 @@ Imported implementation:
 Local patches:
 
 - Ray traversal uses the actual floating-point segment direction and containing
-  cell boundary, rather than integer endpoint deltas and modulo. Near-negative
-  zero coordinates could previously skip a crossing, overshoot an endpoint axis,
-  and run indefinitely. Each axis now becomes inactive at its endpoint cell;
+  cell boundary, rather than integer endpoint deltas and modulo. In the upstream
+  code, coordinates just below zero can skip a crossing, overshoot an endpoint
+  axis, and run indefinitely. Here each axis becomes inactive at its endpoint cell;
   a Manhattan step budget and explicit completion state bound all traversals.
   Independent slab/plane-crossing regressions cover boundary ties, random rays,
-  and replayed campus rays. The observed map separately buffers free-cell updates
+  and replayed simulated rays. The observed map separately buffers free-cell updates
   until the complete measured segment has been traversed.
 - `plan_env/sdf_map.h` and `edt_environment.h` are **new minimal adapters**, not
   copies of the upstream camera map. They delegate to one shared observed sparse
-  occupancy and measured-ground map. TARE and FUEL use identical unknown/body/AGL
-  validity. An ESDF optimizer is unnecessary for this explicit swept-volume
+  occupancy and measured-ground map. The queries of the exploration planner and FUEL
+  use identical unknown/body/AGL validity. An ESDF optimizer is unnecessary for this explicit swept-volume
   validator; no parallel map with inconsistent free-space semantics is created.
 - A* initializes its pool count before construction completes, uses wall time for
   bounded search while simulation is paused, skips stale closed queue entries,
@@ -42,6 +42,6 @@ Local patches:
   the corner-stop fallback without importing another trajectory library.
 
 No frontier selector, exploration FSM, global TSP, planner-manager, external
-simulator, NLopt or trajectory optimizer was imported. TARE alone chooses goals
-and visit ordering. The backend publishes free/unknown boundary geometry for
-TARE; it does not rank it or create exploration targets.
+simulator, NLopt or trajectory optimizer was imported. The exploration planner alone
+chooses goals and their order. This package publishes the free/unknown boundary; it
+does not rank it or create exploration targets.

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Start-up look-around of a walking robot whose LiDAR looks forward only (SKID_ANYMAL_START_LOOK_AROUND=on, default off = the
-behaviour before; robot.launch starts it for the ANYmal C and D with the Avia, not for a robot that sees all round).
+"""Start-up look-around of a walking robot whose LiDAR looks forward only (SKID_ANYMAL_START_LOOK_AROUND=on, default
+off; robot.launch starts it for the ANYmal C and D with the Avia, not for a robot that sees all round).
 
 The ANYmal carries the forward Livox Avia (about 70 degrees across) with its sensor 1 m above the ground: at the
 start it has seen almost nothing around it, and a planner that starts then dithers (GBPlanner 3 formed graphs of 1 to 3
 vertices and paths below 1 m for about 100 s). This node turns the robot once in place before any planner may move
 it. It is a platform initialisation, below every planner (TARE, GBPlanner 3 / CUTE, HEHA), not part of a method:
 
-  1. Until the fleet controller first releases the robot (/<robot>/start_exploration true) and ~delay_s after it,
+  1. Until the RSSI controller first releases the robot (/<robot>/start_exploration true) and ~delay_s after it,
      every velocity command of the path follower is replaced by a stop (the robot stands; nothing it plans moves it).
   2. Then it turns in place at ~yaw_rate (the path follower's own in-place limit, 20 deg/s) until the odometry has
      turned ~turn_deg (360), or ~timeout_s has passed.
@@ -15,8 +15,8 @@ it. It is a platform initialisation, below every planner (TARE, GBPlanner 3 / CU
      (/<robot>/start_exploration_look_around, what TARE and the GBPlanner bridge read in place of start_exploration)
      follows the controller's start_exploration from then on. Before it, that signal is false.
 
-So the planners start after the turn, with the scans of the turn in their maps; GBPlanner's start_forward_m then runs
-as before. A planner that does not wait for a start signal (HEHA) plans during the turn, and its waypoints are
+So the planners start after the turn, with the scans of the turn in their maps; GBPlanner's start_forward_m follows
+after that. A planner that does not wait for a start signal (HEHA) plans during the turn, and its waypoints are
 followed after it. Events: <log_dir>/<robot>_start_look_around.jsonl (start_look_around, start_look_around_done).
 
   in:  /<robot>/start_exploration (std_msgs/Bool), /<robot>/state_estimation (nav_msgs/Odometry),

@@ -13,7 +13,7 @@
 #include <skid_msgs/CommergeDescriptor.h>
 #include <skid_msgs/CommergeScanRequest.h>
 #include <skid_msgs/CommergeScanResponse.h>
-#include "skid_keyframe/commerge_types.hpp"  // SKiD-SLAM++: Commerge++ (commergepp) has no C++ library
+#include "skid_keyframe/commerge_types.hpp"  // Commerge's commergepp branch has no C++ library
 
 namespace skid_keyframe {
 namespace msg = skid_msgs;
@@ -119,7 +119,7 @@ inline msg::CommergeScanRequest request(std::uint64_t id,const msg::CommergeDesc
     throw std::runtime_error("invalid_selected_cosine_similarity");
   r.descriptor_similarity=std::clamp(affinity,0.,1.);
   // This upstream pipeline has no three-callback confirmation count. Do not
-  // relabel the number of clique pairs as legacy sequence confirmations.
+  // relabel the number of clique pairs as sequence confirmations.
   r.sequence_confirmations=0;return r;
 }
 inline bool matches(const msg::CommergeScanResponse& r,const msg::CommergeDescriptor& d) {

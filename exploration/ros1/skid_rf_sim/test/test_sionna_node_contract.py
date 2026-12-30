@@ -38,7 +38,7 @@ class NodeCallbackTests(unittest.TestCase):
             spec.loader.exec_module(module)
         node = module.ObservationNode.__new__(module.ObservationNode)
         node.config = yaml.safe_load((PACKAGE / 'config/campus_fixed_anchor_three.yaml').read_text())
-        # Explicit synthetic flat fixture; the old flat config was retired.
+        # Synthetic flat fixture.
         node.config.update(scenario='flat_fixed_anchor', active_robot_ids=['robot1', 'robot2'],
                            scene_bounds=dict(minimum=[-200., -200., -1.],
                                              maximum=[200., 200., 20.], validation_margin_m=2.))
@@ -85,7 +85,7 @@ class NodeCallbackTests(unittest.TestCase):
         self.assertEqual(node._init_message()['propagation_model'], 'distance_only')
 
     def test_removed_rt_model_is_refused_by_name(self):
-        # sionna_rt selected ray tracing until it was removed; with every file there it is still refused.
+        # sionna_rt (ray tracing) does not exist; it is refused even when every file it would need is there.
         node = self.node()
         node.config.update(propagation_model='sionna_rt', scenario='flat_fixed_anchor',
                            scene_path=__file__, scene_metadata_path=__file__, worker_python=sys.executable,

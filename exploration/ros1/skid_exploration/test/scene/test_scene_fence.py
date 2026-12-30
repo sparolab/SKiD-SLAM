@@ -80,7 +80,7 @@ def test_areas_cover_exactly_the_outside(robot):
 
 
 def test_the_east_edge_is_closed_for_the_drone():
-    """The drone left the mesh to the east (mesh edge x = 131.9). With the fence, everything east of x = 120 .. 122 is in an area."""
+    """The mesh ends at x = 131.9, and a drone can fly off it. With the fence, everything east of x = 120 .. 122 is in an area."""
     spawn = SPAWNS['robot3']
     areas = [a if scene_fence.is_convex_ccw(a) else a[::-1] for a in scene_fence.fence_areas(KEEP_IN, spawn, 500.0)]
     for x, expected in ((119.0, False), (123.0, True), (131.9, True), (220.0, True)):
@@ -121,7 +121,7 @@ def test_launch_wiring_is_behind_the_switch():
             continue
         assert params == {'spawn_x': '$(arg robot%s_x)' % n, 'spawn_y': '$(arg robot%s_y)' % n,
                           'spawn_yaw': '$(arg robot%s_yaw)' % n, 'frame': 'robot%s/map' % n}
-    # the planners: the geofence check is switched on only by the same variable (or, as before, by SKID_NAV=art)
+    # the planners: the geofence check is switched on only by the same variable (or by SKID_NAV=art)
     for name in ('gbplanner.launch', 'gbplanner_aerial.launch'):
         root = ET.parse(os.path.join(PKG, 'launch', 'include', name)).getroot()
         conditions = [p.get('if') for p in root.iter('param') if p.get('name') == 'PlanningParams/geofence_checking_enable']

@@ -4,8 +4,8 @@ Release = the first falling edge of either signal the rendezvous inlet latches f
   /<robot>/rf_arrival_hold          the arrival hold before the join (true -> false: released at the anchor)
   /<robot>/rssi_post_join_guidance  guidance to the anchor after the join; under the whole-team rendezvous it ends at
                                     the whole-team release (rssi_planner_inlet_node.cpp Tick: WholeTeamStep false)
-A robot that joins without ever being held (0V4GS3 robot2: joined at 274.5 s, released by the whole team at 316.6 s)
-has only the second edge, so the hold alone never triggered the dump. Later edges are ignored.
+A robot that joins without ever being held (it joins on the way and the whole team releases it later) has only the
+second edge, so both signals are watched. Later edges are ignored.
 """
 
 

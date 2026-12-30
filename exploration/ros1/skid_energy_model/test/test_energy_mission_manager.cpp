@@ -172,9 +172,9 @@ TEST(EnergyMissionManagerTest,
   input.controller_stopped = true;
   ASSERT_EQ(manager.update(input).mode, EnergyMissionMode::CHARGING);
 
-  // Reproduce the exact class of endpoint seen in the 300 s Campus artifact:
-  // the physically clamped target is reported one representable double below
-  // the requested decimal target.
+  // A floating-point endpoint that occurs in simulation: the physically
+  // clamped target is reported one representable double below the requested
+  // decimal target.
   input.soc = std::nextafter(config.target_soc, 0.0);
   auto actions = manager.update(input);
   ASSERT_EQ(actions.mode, EnergyMissionMode::RESUMING_EXPLORATION);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# No script test may start a run: where the workspace is built (the image, a colleague's container) such a test starts the
+# No script test may start a run: where the workspace is built (in the image, for example) such a test starts the
 # simulator. Every call of a starter in scripts/test/test_*.sh has to be one that ends before anything starts: a syntax check
 # (bash -n), docker/run.sh with --dry-run, or run_profile.sh with a stop time that is no number.
 #   bash exploration/scripts/test/test_no_run_started.sh [folder]

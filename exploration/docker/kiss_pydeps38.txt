@@ -3,9 +3,8 @@
 # they must not replace the system numpy/scipy that ROS Noetic and the planners use. The image's default.
 # What kiss_imu imports: numpy, scipy, scikit-learn, small_gicp, yaml and torch. torch runs the IMU denoiser,
 # which is off unless SKID_KISSIMU_WARMSTART is set (kiss_imu_node ~warmstart_mode, default off in
-# lio_backend.launch; ~device = cuda when torch sees one, else cpu). torch is the CPU build: the reference runs
-# had no GPU in the container. Every other version is that of the folder those runs used
-# (kiss_pydeps38_cu121.txt: that folder's exact set, with the CUDA 12.1 build of torch).
+# lio_backend.launch; ~device = cuda when torch sees one, else cpu). torch is the CPU build, because a run needs no GPU.
+# Every other version is that of kiss_pydeps38_cu121.txt.
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.4.1+cpu
 numpy==1.24.4

@@ -2,7 +2,7 @@
 """Map-input dump of one robot around its release (SKID_COOP_MAPDUMP=on, default off; diagnosis only).
 
 rclpy twin of exploration/ros1/skid_coop/scripts/map_dump.py: the same parameters, topics, depths,
-release rule (the ROS 1 package's skid_coop.release_trigger) and file format. The 1 s timer runs on the node clock
+release rule (the common skid_coop.release_trigger) and file format. The 1 s timer runs on the node clock
 (use_sim_time); the scan subscription is destroyed at the end of the window as ROS 1 unregistered it.
 
 What the planner's map (voxblox) of this robot is fed with, near the robot, for a window after the robot's release
@@ -16,8 +16,8 @@ Subscribes to the scan only inside the window (no cost before or after it).
   ~window_s   window length after the release, simulated s (default 160)
   ~radius_m   crop radius around the sensor, m (default 5)
 Release = the first falling edge of /<robot>/rf_arrival_hold (the arrival hold) or /<robot>/rssi_post_join_guidance
-(ends at the whole-team release), skid_coop.release_trigger: a robot that joins without being held is released by
-the whole team (0V4GS3 robot2 had no dump because only the hold was watched).
+(ends at the whole-team release), skid_coop.release_trigger. Both are watched because a robot that joins without being
+held is released by the whole team and has only the second edge.
 
 File: records, little endian: f64 stamp | 7 f64 odometry pose (x y z qx qy qz qw, <robot>/map) | u32 N | N x 3 f32
 points (scan frame). Header line first: b'MDP1' then a u32 length and that many bytes of JSON (topic names, frames).

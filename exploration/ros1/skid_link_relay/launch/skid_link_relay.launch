@@ -2,7 +2,7 @@
   <!-- One per simulation. robots: the robot namespaces as a YAML list. -->
   <arg name="robots" default="[robot1, robot2, robot3]"/>
   <arg name="link_log" default="$(optenv SKID_RUN_DIR /tmp)/link_log.csv"/>
-  <!-- SKID_RELAY_LINK_MODE=ideal|rssi (default ideal = every message delivered at once, the behaviour before).
+  <!-- SKID_RELAY_LINK_MODE=ideal|rssi (default ideal = every message delivered at once).
        rssi: a directed link is up while the RF sim's distance_only RSSI is >= SKID_RELAY_THRESHOLD_DBM (default -70;
        12 dBm, 2.412 GHz: 124.6 m in free space); positions from /gazebo/model_states, radio settings from the RF sim's
        parameters; link_drops.csv and link_state.csv beside link_log.csv. -->

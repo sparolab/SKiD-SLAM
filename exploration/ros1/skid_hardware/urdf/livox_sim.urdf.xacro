@@ -2,7 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <!-- Livox LiDAR on the same link name and topic as the OS1-style sensor, so the
        rest of the stack is unchanged. Uses Livox-SDK/livox_laser_simulation (non-repetitive
-       scan pattern from its scan_mode/*.csv), patched in vendor/ to publish PointCloud2
+       scan pattern from its scan_mode/*.csv), patched (exploration/patches/) to publish PointCloud2
        in the link frame and not broadcast its own TF.
        model: avia (70.4 x 77.2 deg) | mid360 (CSV elevation -7.2123..52.164 deg).
        samples: rays per update (the real Avia/Mid-360 give 240k/200k points/s). -->

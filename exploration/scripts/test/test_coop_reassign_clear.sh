@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SKID_COOP_REASSIGN_CLEAR (no ROS): run_scene.sh validates it (on|off, default off; on needs SKID_COOP_AGREED_REGION),
-# both planner launch files turn it into PlanningParams/coop_reassign_clear for "on" only, both profiles leave it off.
+# both planner launch files turn it into PlanningParams/coop_reassign_clear for "on" only, every Gazebo profile leaves it off.
 #   bash exploration/scripts/test/test_coop_reassign_clear.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

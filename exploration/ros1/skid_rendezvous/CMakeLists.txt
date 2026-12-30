@@ -38,9 +38,8 @@ add_executable(rssi_gradient_exploration_node src/rssi_gradient_exploration_node
 add_dependencies(rssi_gradient_exploration_node ${catkin_EXPORTED_TARGETS})
 target_link_libraries(rssi_gradient_exploration_node rssi_gradient_policy ${catkin_LIBRARIES})
 
-# RSSI inlet of a GBPlanner 3 / CUTE robot (SKID_RSSI_GBPLANNER): TARE's arrival judge and cue contract, compiled
-# in unchanged. The two headers come from exploration/common/skid_rendezvous (taken unchanged out of the source
-# stack's TARE patch), not from a TARE tree.
+# RSSI inlet of a GBPlanner 3 / CUTE robot (SKID_RSSI_GBPLANNER): the arrival judge and the cue contract of TARE. Their
+# two headers are in exploration/common/skid_rendezvous; no TARE tree is needed.
 set(SKIDPP_RENDEZVOUS_INCLUDE "${SKID_COMMON}/include")
 if(NOT EXISTS "${SKIDPP_RENDEZVOUS_INCLUDE}/local_coverage_planner/rf_arrival_state.h")
   message(FATAL_ERROR "rendezvous headers not found in ${SKIDPP_RENDEZVOUS_INCLUDE}")

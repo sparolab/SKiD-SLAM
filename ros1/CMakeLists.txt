@@ -32,14 +32,14 @@ find_package(Eigen3 REQUIRED)
 ## Core ##
 ##########
 # ROS-independent fusion core and the third-party libraries (git submodules in ../thirdparty)
-# skid_merge node (SKiD-SLAM++ distributed merge, src/skidMergeNode.cpp): OFF (default) = the build before. ON needs
+# skid_merge node (SKiD-SLAM++ distributed merge, src/skidMergeNode.cpp): OFF by default. ON needs
 # the skid_msgs and skid_rf_sim packages, jsoncpp (core/merge) and, at run time, the Commerge++ environment of
 # core/commergepp/setup_env.sh. Also export SKID_MERGE_NODE=ON so catkin orders them first (package.xml).
 option(SKID_BUILD_MERGE_NODE "Build the skid_merge node" OFF)
 if(SKID_BUILD_MERGE_NODE)
   set(SKID_BUILD_MERGE ON CACHE BOOL "" FORCE)
 endif()
-# skid_intra node (SKID_INTRA_LOOP: intra-robot loop closing, src/skidIntraNode.cpp): OFF (default) = the build before.
+# skid_intra node (SKID_INTRA_LOOP: intra-robot loop closing, src/skidIntraNode.cpp): OFF by default.
 # ON builds core/intra with SOLiD's solid::backend (GICP + iSAM2) and the InLiER descriptor (SKID_WITH_INLIER).
 option(SKID_BUILD_INTRA_NODE "Build the skid_intra node" OFF)
 if(SKID_BUILD_INTRA_NODE)

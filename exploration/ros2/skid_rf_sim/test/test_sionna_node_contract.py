@@ -57,7 +57,7 @@ class NodeCallbackTests(unittest.TestCase):
         node = MODULE.ObservationNode.__new__(MODULE.ObservationNode)
         node.node = NS(get_clock=lambda: clock)
         node.config = yaml.safe_load((ROS1_PACKAGE / 'config/campus_fixed_anchor_three.yaml').read_text())
-        # Explicit synthetic flat fixture; the old flat config was retired.
+        # A synthetic flat scene, written out here: the package has no config for one.
         node.config.update(scenario='flat_fixed_anchor', active_robot_ids=['robot1', 'robot2'],
                            scene_bounds=dict(minimum=[-200., -200., -1.],
                                              maximum=[200., 200., 20.], validation_margin_m=2.))
@@ -116,7 +116,7 @@ class NodeCallbackTests(unittest.TestCase):
         self.assertIs(node.model_poses_class, TF_MESSAGE)
 
     def test_removed_rt_model_is_refused_by_name(self):
-        # sionna_rt selected ray tracing until it was removed; with every file there it is still refused.
+        # sionna_rt (ray tracing) is not a model of this package: refused by name even with every file there.
         node = self.node()
         node.config.update(propagation_model='sionna_rt', scenario='flat_fixed_anchor',
                            scene_path=__file__, scene_metadata_path=__file__, worker_python=sys.executable,

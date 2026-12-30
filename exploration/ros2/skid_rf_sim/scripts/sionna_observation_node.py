@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ROS 2 snapshot bridge for the distance-only RF model.
 
-The file, node, topic and message names keep "sionna" from the ray-tracing model that was removed; a rename
-would change the topics every consumer reads."""
+The file, node, topic and message names say "sionna" although the only model is distance-only path loss, not ray tracing:
+every consumer reads the topics by these names."""
 
 import array
 import importlib
@@ -166,7 +166,7 @@ class ObservationNode(object):
     def _validate_configuration(self):
         model = self.config.setdefault("propagation_model", "distance_only")
         if model != "distance_only":
-            # sionna_rt (ray tracing) was removed; the scene profile refuses it before a run starts.
+            # e.g. sionna_rt (ray tracing), which the scene profile refuses before a run starts
             raise ContractError("unsupported RF propagation_model: {}".format(model))
         # No RF mesh, materials or visibility queries.
         self.config["worker_python"] = sys.executable

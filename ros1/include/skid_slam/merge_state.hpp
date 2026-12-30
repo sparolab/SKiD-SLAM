@@ -1,7 +1,7 @@
 #pragma once
 // The per-robot merge state (/robotN/skid/map_merge/state) as skidMergeNode publishes it, header only so the
-// controller's acceptance test can build the same message. Rows as the central Commerge frame manager filled them:
-// one per aligned robot with its pose reference mode, origin epoch, origin stamp and local map frame. The own row
+// controller's acceptance test can build the same message. One row per
+// aligned robot with its pose reference mode, origin epoch, origin stamp and local map frame. The own row
 // carries this robot's origin from its latest keyframe descriptor (what the per-robot controller compares against);
 // teammate rows carry their map frame only (their origin identity does not cross the link).
 #include <Eigen/Geometry>

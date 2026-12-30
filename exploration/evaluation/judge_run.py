@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """judge_run.py RUN_FOLDER [--length SECONDS] [--mesh FILE] [--map FILE] [--fence FILE]
 
-Judges one finished run by the 14 lines of ../CLAUDE.md section 5, from the files of its folder; nothing is changed and no simulator is needed.
+Judges one finished run by the 14 lines of README.md (common/records.py, LINES), from the files of its folder; nothing is changed and no simulator is needed.
 Exit 0: no line failed and none is left open for want of a record. 1: a line failed. 2: none failed, but something is not shown.
 Exit 0 does NOT mean that all 14 lines passed: the last output line names what a person has to look at and what is not measured.
 --length: seconds the run must have (1000)."""

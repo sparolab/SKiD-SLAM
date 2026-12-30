@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Switch, default off (launch argument drone_registration_full_view): the drone's map registration gets all 70 LiDAR rings instead of the upper 40.
+"""The drone's map registration gets all 70 LiDAR rings instead of the upper 40. Off by default (launch argument drone_registration_full_view).
 
 Why: the keyframes' descriptor counts heights from the ground, and the drone finds the ground in its own scan. The upper 40 rings see
 almost none, so the height is wrong in most keyframes. On the campus the registration uses the LiDAR that looks down.

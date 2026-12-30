@@ -1,5 +1,5 @@
-// Reader of the exploration framework's keyframe dumps (<run>/keyframes/<robot>.kfdump), written by the merge server's
-// official_keyframe_adapter (Adapter::dump). One record, little endian, no padding:
+// Reader of keyframe dumps (<run>/keyframes/<robot>.kfdump), written by the exploration's keyframe adapter
+// (skid_keyframe official_keyframe_adapter, Adapter::dump). One record, little endian, no padding:
 //   u32 magic "KFD1" (0x3144464B) | u64 keyframe id | f64 source stamp (s) | u64 origin epoch
 //   | 16 f64 sensor pose in the robot's local map (row-major) | 16 f64 InLiER T_ground (row-major)
 //   | u32 K | K u64 tokens | K x 3 f64 keypoints (sensor frame)

@@ -2,7 +2,7 @@
   <!--
     A part of robot.launch: the odometry: the gate on the LiDAR and IMU streams, the ground-truth bridges or the estimating backend
     (lio_backend.launch), and the gravity adapter.
-    robot.launch includes it at the place these lines had there, inside the group of the robot's namespace, with all its arguments
+    robot.launch includes it inside the group of the robot's namespace, with all its arguments
     (pass_all_args); the ones read here are listed. Their meaning and defaults: robot.launch.
   -->
   <arg name="robot"/>
@@ -42,7 +42,7 @@
     <param name="require_beam_status" value="$(arg aerial_mode)"/>
     <param name="output_frame" value="$(arg robot)/velodyne"/>
   </node>
-  <!-- Odometry nodes keep the historical "fastlio" namespace and topic names. -->
+  <!-- Every backend, the ground-truth bridges too, uses the "fastlio" namespace and topic names. -->
   <group ns="fastlio">
     <node if="$(eval not arg('aerial_mode') and arg('lio_backend') == 'gt')" pkg="skid_exploration" type="gt_odom_bridge.py" name="gt_odom_bridge" output="screen" required="true">
       <param name="model_name" value="$(arg robot)"/>
@@ -103,8 +103,8 @@
     <param name="output_frame" value="$(arg robot)/fastlio_gravity_aligned"/>
     <param name="maximum_source_age_s" value="0.5"/>
     <param name="maximum_receipt_age_s" value="0.5"/>
-    <!-- SKID_GRAVITY_LATCH_FIX=on|off (default off = the behaviour before: 1 us clock tolerance, FAILED for ever):
-         on = a source stamp up to 0.05 s (half the 10 Hz sensor period) ahead of /clock or of a receipt counts as
+    <!-- SKID_GRAVITY_LATCH_FIX=on|off (default off: 1 us clock tolerance, FAILED for ever).
+         on: a source stamp up to 0.05 s (half the 10 Hz sensor period) ahead of /clock or of a receipt counts as
          equal, and a future_source_or_receipt latch clears after 10 consecutive consistent triples (one
          sensor-second). Other failures still latch. Every latch / reset is a ROS_ERROR; status changes go to
          <log_dir>/<robot>_gravity_adapter_status.jsonl either way. -->

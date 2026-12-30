@@ -70,8 +70,8 @@ def flat(d, prefix=''):
 
 
 def parameters(tree_xml, coop=True):
-    """The planner's parameters in the kept run anchor_run_wv6I2V (its scene_profile_env.txt through gbplanner.launch):
-    campus bounds, 0.5 m/s, ART navigation; the RSSI guidance and the cooperative stage are on, but nothing feeds them."""
+    """The planner's parameters as gbplanner.launch sets them for the ANYmal C on campus: campus bounds, 0.5 m/s, ART
+    navigation; the RSSI guidance and the cooperative stage are on, but nothing feeds them."""
     p = {}
     for name in ('gbplanner_config.yaml', 'voxblox_config.yaml'):
         with open(os.path.join(CONFIG, name)) as f:

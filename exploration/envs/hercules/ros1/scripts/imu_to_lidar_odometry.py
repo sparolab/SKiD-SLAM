@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Odometry of the IMU -> odometry of the LiDAR, for robots whose IMU does not sit at the LiDAR.
 
-In our Gazebo models both share one point (<robot>/velodyne), and everything after the odometry takes its pose as the LiDAR's. Here the
+In the Gazebo models both share one point (<robot>/velodyne), and everything after the odometry takes its pose as the LiDAR's. Here the
 backends estimate the IMU's pose relative to its first pose; with parallel axes and the LiDAR at t in the IMU frame:
 p_lidar = p + R t - t, the rotation and the stamp stay. ~lidar_in_imu: [x, y, z] m (forward, left, up)."""
 import numpy as np

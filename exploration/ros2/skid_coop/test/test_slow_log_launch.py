@@ -6,8 +6,8 @@ its own (LineWriter), so its callbacks, the tick and mu_ never wait for the file
 service call (served by the same two executor threads) while the pipe is full. Then the test reads the pipe: every
 state line is there, in order, one per simulated second, as the node wrote them.
 
-With the log written inside the callbacks (the ROS 1 way, and this node before), the callback that writes blocks
-while holding mu_, the other executor thread blocks on mu_ in the next tick, and the parameter call times out.
+If the log were written inside the callbacks (the ROS 1 way), the callback that writes would block while holding mu_,
+the other executor thread would block on mu_ in the next tick, and the parameter call would time out.
 """
 import json
 import os

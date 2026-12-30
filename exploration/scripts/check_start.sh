@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# check_start.sh [--require NAME=VALUE] [RUN FOLDER]   in the container, while a run is going, about 5 minutes after its start: Gazebo scenes, town and city.
-# Without a folder: the newest run whose nodes answer here (town and city have a container of their own, perhaps with the same output folder).
-# Compares what the RUNNING nodes got, and the run's effective settings, with the decided values in run/start_check/. Reads parameters, /proc and
-# the run's files; subscribes to no topic and changes nothing. --require replaces one decided value. Exit 0: START OK.
+# check_start.sh [--require NAME=VALUE] [RUN FOLDER]
+# Checks a running simulation (Gazebo scenes, town and city): do the running nodes and the run's settings have the expected values of
+# run/start_check/?  Run it in the container of the run, about 5 minutes after the start. Without a folder it takes the newest
+# run whose nodes answer here (town and city have a container of their own, which may share the output folder).
+# It reads parameters, /proc and the run's files, subscribes to no topic and changes nothing. --require replaces one expected value.
+# Exit 0: START OK.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); strict=()
 while [ "${1:-}" = --require ]; do [ $# -gt 1 ] || { echo "check_start.sh: --require needs NAME=VALUE behind it" >&2; exit 2; }; strict+=("$2"); shift 2; done
 source "${SKID_ROS_SETUP:-/opt/ros/noetic/setup.bash}"; export ROS_IP=127.0.0.1
@@ -19,7 +21,7 @@ scene=$(sed -n 's/^SKID_SCENE=//p' "$R/scene_profile_env.txt"); P=${scene#hercul
 case "$scene" in campus|mine|indoor|tunnel) sim=gazebo ;; hercules_town|hercules_city) sim=hercules ;; *) echo "check_start.sh: no list for the scene '$scene'" >&2; exit 2 ;; esac
 # a line of the scene's list replaces the common one
 W=$(awk -F= '/^(SKID|HERCULES)_/ { if (!($1 in v)) o[++n] = $1; v[$1] = $0 } END { for (i = 1; i <= n; i++) print v[o[i]] }' "$here/run/start_check/common.env" "$here/run/start_check/$P.env")
-# run_scene.sh hands the word off on as 0 for SKID_MEET_DIRECT_RETRY_S, so that is what a run without it has in its settings
+# run_scene.sh turns SKID_MEET_DIRECT_RETRY_S=off into 0, so a run without the retry has 0 in its settings
 for x in "${strict[@]}"; do [ "$x" != SKID_MEET_DIRECT_RETRY_S=off ] || x=SKID_MEET_DIRECT_RETRY_S=0; W=$(grep -v "^${x%%=*}=" <<< "$W"; echo "$x"); done
 used(){ grep "^$1=" "$R/scene_profile_env.txt" | cut -d= -f2-; }
 echo "run $R, compared with scripts/run/start_check/common.env and $P.env"
@@ -37,20 +39,20 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; run $C; run 
   is "robot$r planner route_no_way_at_once" "$(par $G/PlanningParams/route_no_way_at_once false)" "$(tf SKID_ROUTE_NO_WAY_AT_ONCE)"
   is "robot$r numbers its map parts and asks for lost ones" "$(par /robot$r/coop_view/ask_missing false)" "$(tf SKID_COOP_ASK_MISSING)"
   is "robot$r coop_keep_homing" "$(par $G/PlanningParams/coop_keep_homing false)" "$(tf SKID_COOP_KEEP_HOMING)"
-  is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$([ "$(used SKID_R${r}_NAV)" = art ] && echo true || tf SKID_SCENE_FENCE)"   # with ART always on: it reports impassable ground the same way
-  # The fence itself: its node runs only with SKID_SCENE_FENCE=on and holds the polygon of the scene's file (the planner's switch above says nothing for an ART robot).
-  # In HERCULES only the drone has it: the border stops the others.
+  is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$([ "$(used SKID_R${r}_NAV)" = art ] && echo true || tf SKID_SCENE_FENCE)"   # always on with ART, which reports impassable ground the same way
+  # The fence node runs only with SKID_SCENE_FENCE=on and holds the polygon of the scene's file. In HERCULES only the drone has one:
+  # the border of the map stops the other robots.
   F=/robot$r/scene_fence; file=$E/gazebo/ros1/config/scene_fence.yaml; w=none; [ $sim = gazebo ] || file=$E/hercules/ros1/config/fence_$P.yaml
   [ "$(opt SKID_SCENE_FENCE)" != on ] || [ $sim$r = hercules1 ] || [ $sim$r = hercules2 ] || w="$(python3 -c "import yaml; print(yaml.safe_load(open('$file'))['keep_in'])" 2>/dev/null) by its node"
   is "robot$r fence given to its planner" "$([ "$(node $F)" = on ] && echo "$(par $F/keep_in none | flat) by its node" || echo none)" "$w"
   p=$(grep -m1 '"region_fence_points"' "$R/coop_cbba_robot$r.jsonl" | grep -oE '"region_fence_points": *[0-9]+' | grep -oE '[0-9]+$'); q=0; [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && q=$(par $C/fence_area '[]' | python3 -c "import sys,yaml; print(len(yaml.safe_load(sys.stdin)))"); [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && [ "$q" = 0 ] && q=missing
   is "robot$r corners of the auction's fence (its own log)" "${p:-0}" "$q"
   f=$(par /robot$r/fastlio/lio_odom_adapter/force_log ''); is "robot$r force log" "$([ -s "$f" ] && echo on || echo off)" "$(opt SKID_LIO_FORCE_LOG)"; done
-# all robots and the relay alike: with only some of them set, these share no map, and no node fails
+# The robots and the relay must be set alike: otherwise they share no map, and no node reports an error
 is 'the link relay passes numbered map parts on' "$(par /skid_link_relay/ask_missing false)" "$(tf SKID_COOP_ASK_MISSING)"
 H=$(grep -oE '^/robot1/.*node/lidar_topic$' <<< "$L" | head -1); is "robot1 scan of CUTE's height map" "$(par "$H" none)" "$([ "$(opt SKID_MASK_TEAMMATES_HEIGHT)" = on ] && echo /robot1/gbplanner/height_points || echo /robot1/fastlio/points)"
-# The functions that every scene has, each on the robot it is for: the body options on the one the local planner drives (robot2 drives with ART), looking first
-# and the start turn only behind a LiDAR that looks forward only (the ANYmal's Avia; the Go2 sees all round)
+# Functions of single robots. The body options are for robot1, which the local planner drives (robot2 drives with ART). Looking first and
+# the start turn are for a LiDAR that sees only forward (the ANYmal's Avia; the Go2's sees all round).
 body(){ local v; v=$(opt $1); case "$v" in ''|off) echo -1.0 ;; *) num "$v" ;; esac; }; [ "$(used SKID_R2_LIDAR)" = avia ] && ahead=on || ahead=off
 for kv in bodyCheckMargin:SKID_SCOUT_BODY_CHECK_M bodyCheckRoom:SKID_SCOUT_BODY_ROOM_M bodyCheckMateAhead:SKID_SCOUT_MATE_AHEAD_S; do
   is "robot1 local planner ${kv%:*} (-1: off)" "$(num $(par /robot1/localPlanner/${kv%:*} none))" "$(body ${kv#*:})"; done

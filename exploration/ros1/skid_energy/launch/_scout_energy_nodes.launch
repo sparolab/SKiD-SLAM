@@ -14,8 +14,8 @@
   <arg name="wheel_radius_m" default="0.16459"/>
   <arg name="effective_icr_half_width_m" default="0.42"/>
   <arg name="com_z_offset_m" default="-0.008218537"/>
-  <!-- Optional higher-level selector output.  The default preserves the
-       established direct TARE leg byte-for-byte. -->
+  <!-- Optional higher-level selector output.  The default connects
+       the exploration planner directly. -->
   <arg name="nominal_waypoint_topic" default="way_point_raw"/>
   <arg name="tare_scan_topic" default="registered_scan"/>
   <arg name="cooperative_enabled" default="false"/>

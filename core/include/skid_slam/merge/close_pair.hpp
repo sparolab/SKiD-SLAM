@@ -1,9 +1,9 @@
 // SKID_MEET_BEFORE_JOIN (default off): when two robots that are not in one map yet are close to each other, judged by
 // the level each one measures of the other's radio alone (never a position, a distance or the fixed anchor's level).
 // The one thing it starts is one direct registration episode with that teammate (RobotMerge::proximityMeeting, the
-// worker's meet_direct code); every check after it is as it is. Why: SKID_MEET_DIRECT asks for both robots standing at
-// the anchor's hold level; a robot that never gets there passes its teammates without a single attempt (mine,
-// seeds 104 and 106: 0.8 to 10 m apart for minutes, no attempt).
+// worker's meet_direct code); every check after it is the same. Why: SKID_MEET_DIRECT asks for both robots standing at
+// the anchor's hold level; a robot that never gets there passes its teammates without a single attempt (seen in the
+// mine: 0.8 to 10 m apart for minutes, no attempt).
 //   level     median of the last 5 samples of the teammate, >= level_dbm for hold_s without a gap of max_gap_s
 //   retry     while the teammate stays close and is not joined, another attempt every retry_s, if one of the two has moved
 //             new_ground_m since the last; none once it is joined.

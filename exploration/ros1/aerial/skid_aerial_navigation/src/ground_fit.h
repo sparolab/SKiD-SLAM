@@ -11,8 +11,9 @@ inline bool insideSupport(const std::vector<Eigen::Vector2d>& hull,const Eigen::
   for(size_t i=0;i<hull.size();++i)if(cross2(hull[i],hull[(i+1)%hull.size()],q)<-1e-7)return false;
   return true;
 }
-// The return that stands for each fine cell. It is the same for every fit of a map update, and the fits of neighbouring
-// places read almost the same cells: each cell is looked up once (that was four fifths of the time of a fit).
+// The return that stands for each fine cell. It is the same for every fit of a map update, and the fits of
+// neighbouring places read almost the same cells, so each cell is looked up once. Repeated lookups would take
+// about four fifths of the time of a fit.
 class ObservedMap::GroundSamples {
  public:
   explicit GroundSamples(const ObservedMap& map)

@@ -23,7 +23,7 @@
   <!-- robot-frame graph Betweens: constant (default: variance 1, every estimate so far) | marginal (latest estimate
        per pair and source, with the marginal covariance of its fit; sent with the shared estimate) -->
   <arg name="robot_graph_noise" default="$(optenv SKID_ROBOT_GRAPH_NOISE constant)"/>
-  <!-- SKID_INTRA_LOOP=on|off (default off = the behaviour before): intra-robot loop closing (skid_intra node:
+  <!-- SKID_INTRA_LOOP=on|off (default off): intra-robot loop closing (skid_intra node:
        InLiER candidates + SOLiD's LoopCloser, GICP + iSAM2) on the robots in SKID_INTRA_ROBOTS (comma list, default
        all); skid_merge sends this robot's keyframes with the correction and re-sends the moved ones as pose batches at
        meetings (SKID_INTRA_AT_MEETINGS=on, default; off = whenever the link is up). Needs -DSKID_BUILD_INTRA_NODE=ON. -->
@@ -48,28 +48,28 @@
     <param name="rf_config" value="/sionna_observation"/>
     <param name="anchor_id" value="$(arg anchor_id)"/>
     <param name="graph_log" value="$(arg graph_log)"/>
-    <!-- SKID_SCAN_TIMEOUT_FIX=on|off (default off = 0, the behaviour before): the requester of a teammate's scan
+    <!-- SKID_SCAN_TIMEOUT_FIX=on|off (default off = 0): the requester of a teammate's scan
          waits scan_timeout_s plus 2 x the relay's new_topic_hold_s (request and answer each held at most that long)
          plus one 1 s owner tick (robot_merge.hpp scanAnswerMargin), so the owner's late "unavailable" is not
-         dropped. scan_timeout_s itself is unchanged. -->
+         dropped. -->
     <param name="scan_answer_margin_s" value="$(eval 2.0 * float(optenv('SKID_RELAY_NEW_TOPIC_HOLD_S', '2.0')) + 1.0 if optenv('SKID_SCAN_TIMEOUT_FIX', 'off') == 'on' else 0.0)"/>
     <!-- SKID_MEET_DIRECT=on|off or SKID_MATE_ARRIVAL_LEVEL=on|off (both default off): each keyframe also carries the
          level this robot's own arrival rule reads (skidMergeNode.cpp arrivalSample); it is the meeting trigger's level
          (core/commergepp/commergepp_meet.py) and the level the teammates' waits see in skid/mate_anchor_level
-         (merge::mateArrivalLevel; off: the measured level, as before) -->
+         (merge::mateArrivalLevel; off: the measured level) -->
     <param name="arrival_level" value="$(eval optenv('SKID_MEET_DIRECT', 'off') == 'on' or optenv('SKID_MATE_ARRIVAL_LEVEL', 'off') == 'on')"/>
     <param name="loop_rot_sigma_rad" value="0.01"/>
     <param name="loop_trans_sigma_m" value="0.3"/>
     <param name="robot_graph_noise" value="$(arg robot_graph_noise)"/>
     <!-- PCM: two registrations agree only if their residual also turns less than this, deg (0 = off); the PCM limit of
-         5.0 on the mixed residual is unchanged -->
+         5.0 on the mixed residual applies too -->
     <param name="pcm_max_rotation_deg" value="3.3"/>
     <param name="intra" value="$(arg intra)"/>
     <param name="intra_at_meetings" value="$(eval optenv('SKID_INTRA_AT_MEETINGS', 'on') == 'on')"/>
     <param name="intra_natural" value="$(eval optenv('SKID_INTRA_NATURAL', 'off') == 'on')"/>
-    <!-- SKID_MEET_MATE_REGISTER=on|off (default off: the parameter is not set, the node and its topics as before):
+    <!-- SKID_MEET_MATE_REGISTER=on|off (default off: the parameter is not set):
          at a proximity meeting of the coop node (SKID_MEET_MATE_PROXIMITY_M) the worker runs one meet_direct
-         registration episode with that teammate; every acceptance check as it is. -->
+         registration episode with that teammate; every acceptance check applies. -->
     <param name="meet_register" value="true" if="$(eval optenv('SKID_MEET_MATE_REGISTER', 'off') == 'on')"/>
     <!-- SKID_MEET_BEFORE_JOIN=on|off (default off: no parameter is set): a direct registration episode every 30 s with a teammate
          that is not in the map yet and close by the radio level this robot measures of it (close_pair.hpp) -->
@@ -85,8 +85,8 @@
     <param name="descriptor" value="$(optenv SKID_INTRA_DESCRIPTOR inlier)"/>
     <param name="log_dir" value="$(arg log_dir)/skid_intra"/>
     <param name="solid_scans" type="int" value="$(arg intra_solid_scans)" if="$(eval int(arg('intra_solid_scans')) > 1)"/>
-    <!-- ZyEzh4 kfdump replay (core/tools/intra/intra_sweep.py): InLiER's default BEAM 0.30, SOLiD's LoopCloser GICP
-         fitness 0.3 and SOLiD's exclude_recent 50, plus LIO-SAM-style odometry radius 10 m -->
+    <!-- checked with core/tools/intra/intra_sweep.py on recorded keyframes: InLiER's default BEAM 0.30, SOLiD's
+         LoopCloser GICP fitness 0.3 and SOLiD's exclude_recent 50, plus LIO-SAM-style odometry radius 10 m -->
     <param name="min_score" value="0.30"/>
     <param name="exclude_recent" value="50"/>
     <param name="max_loop_dist" value="10.0"/>
@@ -106,11 +106,11 @@
     <param name="odom_sigma_trans" type="double" value="$(optenv SKID_INTRA_ODOM_SIGMA_M 0.1)" if="$(eval float(optenv('SKID_INTRA_ODOM_SIGMA_M', '0.1')) != 0.1)"/>
     <param name="odom_sigma_rot_deg" type="double" value="$(optenv SKID_INTRA_ODOM_SIGMA_DEG 1.0)" if="$(eval float(optenv('SKID_INTRA_ODOM_SIGMA_DEG', '1.0')) != 1.0)"/>
     <param name="own_thread" type="bool" value="true" if="$(eval {'off': False, 'on': True}[optenv('SKID_INTRA_OWN_THREAD', 'off')])"/>
-    <!-- SKID_INTRA_ODOM_CONSISTENCY=on|off (default off = the behaviour before: GICP fitness alone accepts): a
+    <!-- SKID_INTRA_ODOM_CONSISTENCY=on|off (default off: GICP fitness alone accepts): a
          candidate must agree with the relative pose of its two keyframes in the current estimate (the poses of the
          radius test): the descriptor's yaw, either sign, within 30 deg of their relative yaw (before GICP), and the
          loop's translation within 2.0 m of their relative translation (after GICP); a rejection is logged as
-         candidate_rejected (odom_yaw_inconsistent | odom_translation_inconsistent). in a recorded run, robot2 closed
+         candidate_rejected (odom_yaw_inconsistent | odom_translation_inconsistent). Without it one recorded robot closed
          two loops 8 m apart and facing opposite ways (fitness 0.26 / 0.25). -->
     <param name="odom_consistency" value="$(eval optenv('SKID_INTRA_ODOM_CONSISTENCY', 'off') == 'on')"/>
     <param name="odom_max_yaw_diff_deg" value="30.0"/>

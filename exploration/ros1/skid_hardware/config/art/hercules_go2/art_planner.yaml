@@ -22,8 +22,8 @@ robot:
             x: 0.1
             y: 0.1
             z: 0.10             # as the ANYmal C; the Go2 climbed 17 cm steps, so this is on the safe side
-# The campus limits of the walking robot. Measured for the Go2: up a 15 deg slope without a fall, 18 deg one fall in 6; a cross slope
-# was not measured. The first map is flat.
+# The limits of the ANYmal C under tbai. Measured for the Go2: up a 15 deg slope without a fall, 18 deg one fall in 6; a cross slope
+# was not measured.
 planner:
     slope:
         max_cross_deg: 10.0

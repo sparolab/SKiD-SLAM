@@ -319,7 +319,7 @@ TEST(RssiRawGrid, RFGapDoesNotEraseGridOrInventNewMeasurements) {
     EXPECT_EQ(result.diagnostics["raw_gradient_cue"]["vector_xy"],
               reference.diagnostics["raw_gradient_cue"]["vector_xy"]);
   }
-  // This is an explicit Raw policy change, not a relaxation of legacy modes.
+  // This applies to the Raw policy only; the other modes keep their age limit.
   EXPECT_EQ(sr::inferGridDirection(samples, 23.001).status, "STALE");
 }
 

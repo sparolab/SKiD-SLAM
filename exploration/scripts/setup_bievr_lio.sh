@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build BIEVR-LIO's library for the optional odometry backend SKID_R2_LIO_BACKEND=bievr (ANYmal, LiDAR + IMU).
+# Build BIEVR-LIO's library for the odometry backend SKID_R2_LIO_BACKEND=bievr (robot2, LiDAR + IMU).
 #   exploration/scripts/setup_bievr_lio.sh [--prefix /opt/bievr_lio] [--src <checkout of BIEVR-LIO>]
 #                                          [--build <scratch folder>] [--jobs 2]
-# OPTIONAL: nothing in the default stack needs it; without the prefix the package bievr_lio_ros1 is skipped at build
-# time and SKID_R2_LIO_BACKEND=bievr is refused by run_scene.sh.
+# The run profiles use this backend for robot2 (configs/flow.env); the exploration image has it built.
+# Without the prefix the package bievr_lio_ros1 is skipped at build time and run_scene.sh refuses the backend.
 # Third-party code, unmodified, none of it copied into this repository:
 #   BIEVR-LIO   ethz-asl/BIEVR-LIO c604b70c762ac160ea89296c74f870d0b2287bfe (BSD-3-Clause, Autonomous Systems Lab, ETH
 #               Zurich), the submodule exploration/thirdparty/BIEVR-LIO (fetched here unless --src names a checkout,

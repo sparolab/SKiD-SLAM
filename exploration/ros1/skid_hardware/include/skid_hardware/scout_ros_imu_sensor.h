@@ -97,14 +97,14 @@ namespace gazebo
     double update_rate;
     // Diagnosis option: mean of every physics-step sample in each output interval.
     bool average_samples{false};
-    // <imuModel>pose_steps</imuModel>: imu_pose_model.h instead of the engine's velocities (default: velocities, as before)
+    // <imuModel>pose_steps</imuModel>: imu_pose_model.h instead of the engine's velocities (the default)
     void PoseStep();
     void FillNoisyMessage();
     bool pose_steps{false}, pose_steps_told{false};
     skid_hardware::ImuPoseModel pose_model;
     physics::WorldPtr pose_world;
     physics::LinkPtr pose_link;
-    // Diagnosis option: IMU from finite differences of the sensor world pose (kinematic drive).
+    // <kinematicDerivatives>: IMU from finite differences of the sensor world pose. Do not use it: exploration/docs/KNOWN_ISSUES.md
     bool kinematic_derivatives{false};
     int kin_count{0};
     ignition::math::Pose3d kin_p1, kin_p2; double kin_t1{0}, kin_t2{0};

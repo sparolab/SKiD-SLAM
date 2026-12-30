@@ -77,8 +77,7 @@ def load_profile(scene, environment=None):
         profile.update({key: value for key, value in scene_settings.items()
                         if place.fullmatch(key) or key in ("SKID_INDEPENDENT_RSSI", "SKID_ROBOT_COUNT")})
     profile["SKID_REFERENCE_SCENE"] = reference
-    # RSSI settings are common across scenes; old scene-specific multipath
-    # assumptions must not override the shared Campus configuration.
+    # The RSSI settings are the same for every scene: they are read last and override what a scene file says.
     with (CONFIG / "rssi_common.yaml").open() as stream:
         profile.update(yaml.safe_load(stream) or {})
     independent = str(environment.get("SKID_INDEPENDENT_RSSI", profile.get("SKID_INDEPENDENT_RSSI", False))).lower() == "true"
@@ -97,7 +96,7 @@ def load_profile(scene, environment=None):
     # Odometry backend: gt (default, Gazebo-GT-derived), fastlio, kissicp or kissimu; per robot SKID_R<N>_LIO_BACKEND.
     backends = ("gt", "fastlio", "kissicp", "kissimu")
     odometry_backend = environment.get("SKID_LIO_BACKEND", profile.get("SKID_LIO_BACKEND", "gt"))
-    # Removed 2026-12-22: fastlio_hf (FAST-LIO + Holistic Fusion on the ANYmal), also when a profile still names it.
+    # fastlio_hf (FAST-LIO + Holistic Fusion) is not supported; a profile that names it is refused with its own message.
     for key in ["SKID_LIO_BACKEND"] + ["SKID_R%d_LIO_BACKEND" % n for n in robots]:
         if environment.get(key, profile.get(key)) == "fastlio_hf":
             raise ValueError("%s=fastlio_hf: removed 2026-12-22 (Holistic Fusion); use fastlio" % key)
@@ -161,8 +160,8 @@ def load_profile(scene, environment=None):
             heha_after_merge_only = (environment.get("SKID_HEHA_PREMERGE", "heha") == "rssi" and not independent)
             if "robot%d" % index in heha_robots and not heha_after_merge_only:
                 raise ValueError("robot%d is planned by HEHA (SKID_HEHA_ROBOTS) and cannot also run %s" % (index, planner))
-            # With SKID_PREMERGE_EXPLORE=ours the planner drives the robot only before the merge; TARE runs beside it
-            # for M-TARE's handoff (include/robot.launch, premerge_shadow_tare).
+            # SKID_PREMERGE_EXPLORE=ours means that the planner drives the robot only before the merge and TARE runs
+            # beside it for M-TARE's handoff, so SKID_MTARE_COOPERATIVE is allowed with it.
             shadow_tare = environment.get("SKID_PREMERGE_EXPLORE", "") == "ours" and not independent
             for flag in ("SKID_MTARE_COOPERATIVE", "SKID_MTARE_PREPARE", "SKID_MTARE_BRIDGE_SENSORS"):
                 if shadow_tare and flag == "SKID_MTARE_COOPERATIVE":
@@ -185,7 +184,7 @@ def load_profile(scene, environment=None):
         profile[key] = planner
     profile["SKID_PLANNER"] = fleet_planner
     # Navigation layer of each ground robot: the AEDE local planner (default) or ART Planner (art). Separate
-    # from the exploration planner. Nothing is exported for "default": that condition stays as it was.
+    # from the exploration planner. Nothing is exported for "default".
     navs = ("default", "art")
     fleet_nav = environment.get("SKID_NAV", "default")
     if fleet_nav not in navs:

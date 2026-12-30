@@ -2,7 +2,7 @@
 # The run profiles on their common base configs/flow.env (no ROS):
 #   the scene profiles set only what is listed here (what belongs to the place), so that a common setting or a function is never written in a
 #   scene file, also not in those of the HERCULES scenes;
-#   campus_basic is campus with the switches of the later flow and the functions of single robots off, and nothing else;
+#   campus_basic is campus with the switches in the list "later" below and the functions of single robots off, and nothing else;
 #   a profile's own line wins over the base, the caller's value over a ?= line of either.
 #   bash exploration/scripts/test/test_flow_profile.sh
 set -euo pipefail
@@ -54,7 +54,7 @@ grep -qxF SKID_R2_MAX_SPEED=0.5 /tmp/fp_$$_campus && grep -qxF SKID_R2_MAX_SPEED
 resolve campus SKID_MATCHER=inlier SKID_GB_BOUND_XY=80 SKID_MEET=off > /tmp/fp_$$_env
 grep -qxF SKID_MATCHER=inlier /tmp/fp_$$_env && grep -qxF SKID_GB_BOUND_XY=80 /tmp/fp_$$_env || bad "the caller's value does not win over a ?= line"
 grep -qxF SKID_MEET=periodic /tmp/fp_$$_env || bad "a fixed line of the base is overridden by the caller"
-# the former name campus_flow still works, with a notice (the wrong stop ends the script before anything can start)
+# the name campus_flow is accepted for campus, with a notice (the wrong stop ends the script before anything can start)
 said=$(bash "$here/run/run_profile.sh" x no-number "" campus_flow 2>&1 || true); grep -q 'campus_flow is now called campus' <<< "$said" || bad "no notice for the former name campus_flow"
 # the check of a running simulation has a list of its own (start_check/): the profiles give those values, and where a profile is silent the scene's
 # presets (skid_exploration/config/scenes/<scene>.yaml, read by run_scene.sh after it)

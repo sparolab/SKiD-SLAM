@@ -1,16 +1,16 @@
 <?xml version="1.0"?>
 <robot name="drone" xmlns:xacro="http://www.ros.org/wiki/xacro">
   <!-- Aerial: lower inverted MID360 for localization/mapping and planning;
-       upper upright MID360 for TARE and flight clearance only. -->
+       upper upright MID360 for planning and flight clearance only. -->
   <xacro:arg name="sensor_namespace" default="robot1"/>
   <xacro:arg name="lidar_type" default="mid360"/>
   <xacro:arg name="lidar_hz" default="10"/>
   <xacro:arg name="enable_lio_imu" default="true"/>
-  <!-- Opt-in 3D force/torque controlled simulator; original planar branch is unchanged.
-       This is a simplified fully-actuated body, not a rotor aerodynamic model. -->
+  <!-- true: a body controlled in 3D by force and torque (skid_aerial_control). false: planar motion at a fixed altitude.
+       The 3D body is simplified and fully actuated, not a rotor aerodynamic model. -->
   <xacro:arg name="aerial_mode" default="false"/>
-  <!-- Explicit GT pose source for the requested aerial GT-odometry mode.
-       Ground and occupancy remain measured LiDAR observations. -->
+  <!-- true: publishes the body's ground-truth pose, used as odometry (aerial mode with the gt odometry backend).
+       Ground and occupancy still come from the LiDARs. -->
   <xacro:arg name="gt_odometry" default="false"/>
   <link name="drone_body">
     <inertial>
@@ -25,8 +25,7 @@
       <geometry><box size="0.5 0.5 0.12"/></geometry>
     </collision>
     <xacro:if value="$(arg aerial_mode)">
-      <!-- Added simulator rotor-guard envelope. No propellers existed in the
-           legacy model. r=.40 physical guard; planning retains r=.55 margin. -->
+      <!-- Rotor guard, radius 0.40 m. The model has no propellers. The planners keep a radius of 0.55 m. -->
       <visual name="aerial_rotor_guard">
         <geometry><cylinder radius="0.40" length="0.12"/></geometry>
         <material name="aerial_guard"><color rgba="0.15 0.3 0.7 0.6"/></material>
@@ -101,8 +100,8 @@
         raw_beam_status="true" visual_body="true" housing_z_offset="-0.035">
       <origin xyz="0 0 0" rpy="${pi} 0 0"/>
     </xacro:livox-sim>
-    <!-- Independent acquisition. Never connected to the localization/map
-         registration chain; navigation transforms it at its own source time. -->
+    <!-- Upper sensor: for planning and flight clearance only, never for localization or map registration.
+         Navigation transforms each scan at its own time stamp. -->
     <xacro:livox-sim parent="drone_body" name="/$(arg sensor_namespace)/mid360_top_optical"
         topic="/$(arg sensor_namespace)/mid360_top/points" model="mid360"
         hz="$(arg lidar_hz)" samples="10000" min_range="0.1" max_range="200.0"

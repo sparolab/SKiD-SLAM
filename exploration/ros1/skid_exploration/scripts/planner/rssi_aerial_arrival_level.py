@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Arrival level of a flying robot (SKID_RSSI_GBPLANNER=true on a drone with SKID_R<n>_PLANNER=gbplanner).
 
-The arrival judge (tare_planner rf_arrival_state.h, unchanged, inside rssi_planner_inlet_node) compares the
+The arrival judge (rf_arrival_state.h, inside rssi_planner_inlet_node) compares the
 received level with two thresholds (SKID_ARRIVAL_DBM, SKID_TOUCH_DBM). A level is a 3D distance to the anchor's
 antenna; the thresholds were set for robots on the ground, for which they are two horizontal distances. A drone
 that flies higher above the anchor's antenna than the touch distance never reaches the touch level, and at any

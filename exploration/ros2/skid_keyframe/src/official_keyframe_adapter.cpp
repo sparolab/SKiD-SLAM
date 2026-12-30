@@ -1,5 +1,5 @@
 // ROS 2 port of the ROS 1 official_keyframe_adapter (exploration/ros1/skid_keyframe): same topics,
-// parameters (ROS 1 "a/b" is ROS 2 "a.b") and behaviour. The ROS-free headers come from the ROS 1 package;
+// parameters (ROS 1 "a/b" is ROS 2 "a.b") and behaviour. The ROS-free headers are those of exploration/common/skid_keyframe;
 // skid_keyframe/ros2/contract.hpp and scan_match.hpp are the ROS 1 contract.hpp and scan_match.hpp on ROS 2 types.
 // QoS (ROS 1 queue sizes as depths, all reliable): clouds 5, odometry 30, requests 100, pose reference status 3
 // transient local (latched on ROS 1), publishers volatile.
@@ -264,7 +264,7 @@ class Adapter : public rclcpp::Node {
         const inlier::Encoder& encoder=inlier_?*inlier_:*dump_encoder_;
         so::ground::Choice plane;
         if(measured_) {
-          // the drone's fallback is today's level_scan; a ground robot always gets a height (configured until measured)
+          // the drone's fallback is level_scan; a ground robot always gets a height (configured until measured)
           so::ground::Setting scan=ground_;scan.mode=so::ground::Mode::kLevelScan;
           so::ground::Choice fallback;double fallback_h=NAN;
           if(measured_->perKeyframe()){fallback=so::ground::choose(scan,encoder.config(),P,T);fallback_h=fallback.ransac_height_m;}

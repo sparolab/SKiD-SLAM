@@ -8,10 +8,10 @@
 
 namespace skid_aerial {
 
-// SKID_AERIAL_RIM_ESCAPE: a body at rest whose own volume touches a blocked voxel (occupied or not observed free)
-// at its rim is a refused start for every goal, and stays one for as long as it hovers there (a recorded run: one
-// occupied voxel, 150 s to the end). This is the way out: a short straight flight that never comes nearer to any
-// blocked voxel than the body already is, ends where the body is observed free, and is not offered at all when a
+// SKID_AERIAL_RIM_ESCAPE: when a body at rest touches a blocked voxel (occupied or not observed free) at the rim
+// of its volume, every start is refused for as long as it hovers there (in one simulated run a single occupied
+// voxel held the drone for 150 s). This is the way out: a short straight flight that never comes nearer to any
+// blocked voxel than the body already is and ends where the body is observed free. It is not offered when a
 // blocked voxel lies deeper in the body than `maximum_depth`. Nothing is classified as free that is not.
 struct VoxelGap { double horizontal = 0., vertical = 0.; };   // body centre to the nearest point of the voxel
 inline VoxelGap GapToVoxel(const Key& k, double res, const Vec& p) {

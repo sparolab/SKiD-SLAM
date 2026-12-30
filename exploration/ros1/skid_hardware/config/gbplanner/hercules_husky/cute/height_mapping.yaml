@@ -1,4 +1,4 @@
-# HERCULES Husky, 64 channels (360 x 45 deg), the values of scout/cute except those marked "hercules:": CUTE height mapping (height_mapping_node) for the the source stack stack.
+# HERCULES Husky, 64 channels (360 x 45 deg), the values of scout/cute except those marked "hercules:": CUTE height mapping (height_mapping_node).
 # CUTE-Planner height_mapping/config/height_mapping_node.yaml; values that differ are marked "skid:".
 # Topics and frames are set by skid_exploration/launch/include/gbplanner.launch.
 node:

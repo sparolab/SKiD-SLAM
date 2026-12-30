@@ -12,7 +12,7 @@ Launch arguments:
   params         parameter file (config/params/<config>.yaml)
   robot_initial  robot whose odom frame anchors the global map (mapfusion.robot_initial)
   use_sim_time, save_map, save_poses, save_scans, save_whole_map, save_dir
-  fusion         start skid_slam_mapFusion (set false until that executable exists)
+  fusion         start skid_slam_mapFusion (default true)
 """
 import os
 

@@ -26,12 +26,12 @@ u=$(id -u); has 'the user number is in the name' "--name skid-exploration-$u --l
 for p in anna bert; do o=$(run LABEL="$h" SKID_USER=$p); has "$p has a container of her or his own" "--name skid-exploration-$p --label skid.user=$p" "$o"; has "and a volume" "skid-exploration-outputs-$p:/skidpp_outputs" "$o"; hasnt 'SKID_USER does not go into the run' '-e SKID_USER' "$o"; done
 has "bert is kept out of anna's container" 'belongs to somebody else (anna)' "$(run LABEL="$h" OLD=1 OWNER=anna SKID_USER=bert SKID_CONTAINER=shared)"
 hasnt 'no command removes a container without a condition' 'docker rm' "$(for w in "OWNER=" "OWNER=$u" "OWNER=4242"; do run LABEL=0123abc OLD=1 "$w"; done | grep -v 'If it is yours' || true)"
-# a container made before SKID_USER existed (no label), with an explicit name: used as it was, also by somebody who sets SKID_USER now
+# a container without an owner label, with an explicit name: anybody can use it, with or without SKID_USER
 for p in "SKID_USER=" SKID_USER=anna; do o=$(run LABEL="$h" OLD=1 OWNER= SKID_CONTAINER=skid-colleague SKID_OUTPUTS="$t/o" SKID_ASSETS_DIR="$t/a" "$p"); x=$(grep '^+' <<< "$o")
 has "an explicit name goes on working ($p)" '+ docker exec skid-colleague bash -ic' "$x"; hasnt 'and no new container is made' 'docker run' "$x"; hasnt 'nor is it refused' 'somebody else' "$o"; done
 has 'an explicit name is taken as it is for a new one' '--name skid-colleague --label' "$(run LABEL="$h" SKID_CONTAINER=skid-colleague)"
 has 'a name with other signs is refused' 'letters, digits' "$(run SKID_USER='a b')"; fi
-# only when it matters for the scene: a small repository with two commits
+# the notice of an old image comes only when a changed file matters for the scene: a small repository with two commits
 r=$t/repo; mkdir -p "$r/docker" "$r/exploration/"{configs,scripts/run,scripts/test,envs/hercules/ros1,docs}; cp "$here/../../docker/run.sh" "$r/docker/"; cp "$here/../configs/known_options.txt" "$r/exploration/configs/"; cp "$here/run/host_settings.sh" "$r/exploration/scripts/run/"
 g() { git -C "$r" -c user.name=t -c user.email=t@localhost "$@"; }; g init -q; g add -A; g commit -qm 1; h=$(g rev-parse HEAD)
 notice() { local b; b=$(g rev-parse HEAD); : > "$r/$2"; g add -A; g commit -qm "$2"; env -i PATH="$t:$PATH" HOME="$t" LABEL="$b" bash "$r/docker/run.sh" $1 --dry-run 2>&1 | grep -E '^NOTE|^NOTICE: (changed|the image)' || true; }   # what the next commit alone makes it say

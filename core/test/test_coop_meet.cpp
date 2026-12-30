@@ -310,8 +310,8 @@ TEST(CoopMeet, NextMeetingWaitsForTheStandAtP)
 
 TEST(CoopMeet, NoReachableCandidateStaysAndMeetsAgainAtTMeetNotAtOnce)
 {
-    // the replay's re-meeting loop (dNyG2D, t = 517 s on): no candidate reachable -> the same P, and the robots,
-    // already at P, gathered again right after parting (every 27.5 s). Now: the stay, and the next gathering at t_meet.
+    // no candidate reachable -> the same P. The robots are already at P and must not gather again right after parting
+    // (an endless re-meeting loop): the next gathering is at t_meet.
     Team T;
     T.candidates = {{40, 0, 0}};
     T.blocked = {{40, 0, 0}};
@@ -345,7 +345,7 @@ TEST(CoopMeet, NoReachableCandidateStaysAndMeetsAgainAtTMeetNotAtOnce)
 
 TEST(CoopMeet, NoPlaceTheSlowestCannotReachInTime)
 {
-    // F9YENK meeting 3: the chosen P was 388 s away for the ANYmal (0.22 m/s) with t_meet 359 s ahead
+    // a P that the slowest robot cannot reach by t_meet is not chosen
     Team T;
     // robot2 (0.2 m/s): (70, 0) is 350 s away, + 60 s margin > 360 s; (40, 0) is 200 s away
     T.candidates = {{70, 0, 0}, {40, 0, 0}};
@@ -365,7 +365,7 @@ TEST(CoopMeet, NoPlaceTheSlowestCannotReachInTime)
 
 TEST(CoopMeet, UnplannedStayIsStillOneMeetingForTheTeam)
 {
-    // the proposer cannot plan to anything, not even its own position (the replay: off its passable grid)
+    // the proposer cannot plan to anything, not even its own position (e.g. off its passable grid)
     Team T;
     T.candidates = {{40, 0, 0}};
     T.blocked = {{40, 0, 0}, {0, 0, 0}};
@@ -661,7 +661,7 @@ TEST(CoopMeetSteer, GatherOwnsTheRobotAndOffChangesNothing)
 
 TEST(CoopMeetSteer, NoRegionGoIsReleasedByANewAssignmentTheDeadlineGoIsNot)
 {
-    // dNyG2D: robots went to P for want of a region and stayed on it although later rounds had regions for them
+    // a robot that goes to P for want of a region takes a region that a later round gives it
     Steer s(meetParams());
     SteerInput in = apartIn(0, 50, 1000);
     in.assigned = false;
@@ -776,7 +776,7 @@ TEST(CoopIdleRound, AssignedOrNotYetIdleLongEnoughOrOffNeverFires)
     for (double t = 0; t < 60; t += 1) EXPECT_FALSE(o.due(t, false, 1000 + int(t), inf)) << "off: old behaviour";
 }
 
-// ---- meeting rules R1-R4 (run 12 plan item 9; params.hpp) --------------------------------------------------------
+// ---- meeting rules R1-R4 (params.hpp) -------------------------------------------------------------------------------
 
 TEST(CoopMeetRules, R1WaysOnlyFeasibilityKeepsTheValue)
 {
@@ -904,8 +904,8 @@ TEST(CoopMeetRules, R4GatheringRobotFarFromPIsSteeredBack)
     EXPECT_FALSE(s.step(in).target);
 }
 
-// R5 meet_near (SKID_MEET_NEAR): ZyEzh4 189 s, every kept candidate was 62-80 m away and the ANYmal (0.19 m/s) could
-// reach none in time, so the meeting stayed at P. The helper adds the centres nearest to P that the cut left out.
+// R5 meet_near (SKID_MEET_NEAR): when every kept candidate is 62-80 m away, a robot of 0.19 m/s can reach none in time
+// and the meeting stays at P. The helper adds the centres nearest to P that the cut left out.
 TEST(CoopMeetNear, AddsTheNearestMissingCentresToP)
 {
     const Eigen::Vector2d P(0, 0);
@@ -941,7 +941,7 @@ TEST(CoopMeetNear, OffByDefault)
     EXPECT_EQ(p.meet_near_n, 2);
 }
 
-// ---- meeting co-presence (SKID_MEET_COPRESENCE, run12_plan row 20) -----------------------------------------------
+// ---- meeting co-presence (SKID_MEET_COPRESENCE) ---------------------------------------------------------------------
 
 namespace {
 // The team meets at P = (20, 0) (meeting 1), all arrive early; then robot1 wanders 12 m off while the next meeting is

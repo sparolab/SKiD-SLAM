@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure C++ contract/math used by the live TARE selector and its replay tests.
+// Pure C++ contract and math of the RSSI viewpoint cue.
 #include <algorithm>
 #include <cmath>
 #include <cstring>

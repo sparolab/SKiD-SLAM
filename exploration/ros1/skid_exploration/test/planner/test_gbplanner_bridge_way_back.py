@@ -1,5 +1,5 @@
 """The way back of gbplanner_robot_bridge.py for ground robots without ART navigation (SKID_GB_WAY_BACK, bridge
-parameter way_back_robots: all (default) or art, the behaviour before). Needs rospy to import the bridge; no ROS
+parameter way_back_robots: all (default) or art). Needs rospy to import the bridge; no ROS
 master.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/planner/test_gbplanner_bridge_way_back.py
@@ -43,7 +43,7 @@ def _bridge(monkeypatch, params):
 def test_parameter_turns_the_way_back_on_without_art_and_leaves_art_and_the_trap_as_they_were(monkeypatch):
     assert _bridge(monkeypatch, {}).way_back.back_m == 3.0                                   # default all
     assert _bridge(monkeypatch, {'~way_back_robots': 'all', '~way_back_m': 2.0}).way_back.back_m == 2.0
-    assert _bridge(monkeypatch, {'~way_back_robots': 'art'}).way_back.back_m == 0.0          # as before
+    assert _bridge(monkeypatch, {'~way_back_robots': 'art'}).way_back.back_m == 0.0          # no way back without ART
     for robots in ('all', 'art'):
         b = _bridge(monkeypatch, {'~way_back_robots': robots, '~art_navigation': True})
         assert b.way_back.back_m == 3.0 and b.trap.failures == 3
@@ -83,7 +83,7 @@ def _path(b, points, t):
 
 
 def _run_01on4k(monkeypatch, robots):
-    """A recorded run, robot1 (Scout, CUTE, no ART), shortened: the robot comes up to the obstacle along
+    """A simulated run of a Scout (CUTE, no ART), shortened: the robot comes up to the obstacle along
     y = x + 37.6 (the logged poses from 200.8 s), climbs it, backs off and stands at (-3.94, 35.84) from 224 s;
     from then on the planner's only answer is the stop's path of length 0 (start position not clear)."""
     b = _stepping_bridge(monkeypatch, robots)
@@ -122,7 +122,7 @@ def test_01on4k_with_art_only_the_scout_waits_where_it_stands_as_before(monkeypa
 
 
 def test_without_a_stall_nothing_changes(monkeypatch):
-    """dNyG2D / pGIppP (ours, ours_no_rssi): the Scout had paths all the way; no request, no way back."""
+    """The Scout has paths all the way: no request, no way back."""
     b = _stepping_bridge(monkeypatch, 'all')
     _path(b, [(0.0, 0.0, 0.0), (20.0, 0.0, 0.0)], 0.0)
     t, x = 0.0, 0.0
@@ -133,7 +133,7 @@ def test_without_a_stall_nothing_changes(monkeypatch):
 
 
 def test_short_track_takes_the_farthest_point_left_with_the_nav_fix():
-    """SKID_ANYMAL_NAV_FIX (F5): a recorded run, the whole track within 3 m of the robot gave way_back_no_track."""
+    """SKID_ANYMAL_NAV_FIX: the whole track lies within 3 m of the robot, which without the fix gives way_back_no_track."""
     for short in (False, True):
         w = bridge.WayBack(3.0, 30.0, 60.0, 10.0, no_repeat=True, short_track=short)
         for x in (0.0, 0.5, 1.0, 1.5, 2.0, 2.5):
@@ -149,11 +149,11 @@ def test_short_track_takes_the_farthest_point_left_with_the_nav_fix():
     for x in (0.0, 0.3, 0.6):
         w.record((x, 0.0))
     w.asked_again(0.0, (0.6, 0.0))
-    assert w.step(10.5, (0.6, 0.0)) == (None, 'no_track')      # nothing leave_m (1 m) away: as before
+    assert w.step(10.5, (0.6, 0.0)) == (None, 'no_track')      # nothing leave_m (1 m) away: no way back
 
 
 def test_refusal_loop_starts_the_way_back_after_stall_s_without_motion():
-    """SKID_ANYMAL_NAV_FIX (F6): a recorded run, motion last at 136 s, refusals at 156-232 s; with stall_s 40 the
+    """SKID_ANYMAL_NAV_FIX: motion last at 136 s, refusals at 156-232 s; with stall_s 40 the
     loop is found at 176.x s (the first refusal after the motion counts) and the way back starts at once."""
     assert not bridge.refusal_loop(170.0, 136.0, 156.4, 40.0)
     assert bridge.refusal_loop(176.5, 136.0, 156.4, 40.0)

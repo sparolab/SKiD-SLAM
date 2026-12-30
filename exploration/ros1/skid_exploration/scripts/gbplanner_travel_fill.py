@@ -6,9 +6,9 @@
    only right when the buffer starts at (0, 0). Otherwise the cells on the two sides of the storage seam (a
    line that stays where it is in the world, every map length) miss each other or read outside the matrix,
    and get a wrong slope, roughness and step: a line of high cost across the map. In a tunnel that line is a
-   wall (Mine: the planning graph never crossed x = 9.4 m, the seam was at 10.5 m). The layers are
-   therefore rolled to start index (0, 0) before heuristic_travel sees them. Not needed any more once
-   heuristic_travel does this itself (a fix in CUTE, not in this repository).
+   wall (in the mine the planning graph never crossed it). The layers are
+   therefore rolled to start index (0, 0) before heuristic_travel sees them. A
+   heuristic_travel that handles the circular buffer itself would not need this.
 
      gbplanner/height_map (height_mapping_node) -> gbplanner/height_map_unwrapped (heuristic_travel)
 

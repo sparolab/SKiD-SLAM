@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# What a run needs of this machine, checked before anything starts (run_profile.sh, with the profile's settings in the environment).
-# Every missing thing gets one line: what, and what gets it. Exit 2 when the run cannot start. Steps: docs/GUIDE_run_all.md
-#   SKID_MIN_DISK_GB (default 5) free where the results go; SKID_MIN_MEMORY_GB (default 24) available memory: too little is only a warning
+# What a run needs of this machine, checked before anything starts. Called by run_profile.sh with the profile's settings in the environment.
+# Prints one line for every missing thing: what it is and how to get it. Exit 2 when the run cannot start. Steps: docs/GUIDE_run_all.md
+#   SKID_MIN_DISK_GB (default 5)      free space needed where the results go
+#   SKID_MIN_MEMORY_GB (default 24)   available memory; less gives only a warning
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); bad=0; A=${SKID_ASSETS_DIR:-/opt/skid_assets}; O=${SKID_OUTPUTS:-/skidpp_outputs}; G=exploration/docs/GUIDE_run_all.md
 no() { echo "MISSING $1: $2" >&2; bad=1; }
@@ -23,7 +24,7 @@ if [ "${SKID_R2_ROBOT:-anymal_c}" != anymal_c ] && [ "${SKID_R2_PLATFORM:-anymal
   for f in anymal_d.urdf run.sh config_anymal_d_blind.yaml ws/devel/lib/tbai_ros_bob/simple_blind; do
     [ -e "$D/$f" ] || { no "the ANYmal D of robot2, $D/$f" "bash exploration/scripts/fetch_assets.sh anymal_d (2 minutes, once; $G, step 2)"; break; }; done
 fi
-# files of the ANYmal D that are there but cannot be started: the run would begin and robot2 would never stand
+# If the controller of the ANYmal D is there but cannot be executed, the run would start and robot2 would never stand up
 d=${SKID_ANYMAL_D_ENV:-$A/anymal_d}/ws/devel/lib/tbai_ros_bob/simple_blind
 [ "${SKID_R2_ROBOT:-auto}" = anymal_c ] || [ ! -e "$d" ] || [ -x "$d" ] ||
   no "a disk that lets programs start for the ANYmal D (noexec: $d)" "put SKID_ASSETS_DIR on another disk ($G, step 2)"

@@ -1,6 +1,6 @@
 """Team map placement from one robot's own merge state (no ROS, no Rerun).
 
-In SKiD-SLAM++ every robot runs its own merge; /<robot>/skid/map_merge/state (CommergeMapMergeState) has
+Every robot runs its own merge; /<robot>/skid/map_merge/state (CommergeMapMergeState) has
 anchor_robot = that robot and transforms_common_from_local[i] = T(<robot>/map <- aligned_robots[i]/map). The Team
 map draws each robot's map in its own local frame, placed by one robot's estimate (the logger's ~team_estimate,
 default robot1):

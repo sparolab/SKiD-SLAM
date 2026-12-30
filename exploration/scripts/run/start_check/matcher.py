@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""matcher.py MATCHER INTRA REGISTRATION CONTRADICTION   (inlier|solid, inlier|solid, gicp|kiss, on|off; check_start.sh; parameters and /proc only)  what the three merge nodes and their worker processes really use: the matcher, the 30 m rule and its level in
-dBm from the scene's radio, the close-pair trigger, one scan view for all robots with solid, the registration program;
-and that every robot's own loops can work: with inlier they need the tokens of the keyframe node, with solid nobody makes any."""
+"""Part of check_start.sh: what the three merge nodes and their worker processes really use. Reads parameters and /proc only.
+
+  matcher.py MATCHER INTRA REGISTRATION CONTRADICTION     (inlier|solid, inlier|solid, gicp|kiss, on|off)
+
+Checks the matcher, the 30 m rule and its level in dBm from the scene's radio, the close-pair trigger, one scan view for all
+robots with solid, and the registration program. Also checks that each robot's own loop closing can work: with inlier it needs
+the tokens of the keyframe node; with solid as matcher and for its own loops, no tokens are made."""
 import math, os, sys
 import rospy
 want, intra, reg, seen, bad = sys.argv[1], sys.argv[2], (sys.argv[3:] + [''])[0] or 'gicp', (sys.argv[4:] + [''])[0] or 'off', 0
@@ -26,7 +30,7 @@ for r in R:
     a, own = P[r]['official_keyframe_adapter'], [v for p, v in find(P[r], 'descriptor') if p.endswith('/skid_intra')]; say(own == [intra], '%s: own loop closing with %s' % (r, own or 'nothing: no loop node'))
     q = P[r].get('skid_intra', {}); say(q.get('registration', 'gicp') == reg, '%s: own loops registered by %s, own thread %s, odometry step %s m %s deg, kernel %s' % (r, q.get('registration', 'gicp (not set)'), q.get('own_thread', False), q.get('odom_sigma_trans', 0.1), q.get('odom_sigma_rot_deg', 1.0), q.get('odom_cauchy', 'none')))
     if intra == 'solid': say(q.get('solid_scans', 1) == a.get('accumulate_scans', 1), '%s: scans per keyframe of its own loops %s, as the keyframe node %s' % (r, q.get('solid_scans', '1 (not set)'), a.get('accumulate_scans', '1 (not set)')))
-    # with inlier the loop node takes its tokens from the keyframe node and drops every keyframe without them, silently: they must be made. With solid on both nobody needs them
+    # with inlier the loop node silently drops every keyframe without tokens, so the keyframe node must make them; with solid on both, nobody needs them
     tokens = 'inlier' if 'inlier' in (want, intra) else 'solid'
     say(a.get('descriptor') == tokens, '%s: the keyframe node makes %s (needed: %s)' % (r, 'InLiER tokens' if a.get('descriptor') == 'inlier' else 'no InLiER tokens', tokens)); say((int(a.get('inlierpp_uplink_bits', -1)) >= 0) != solid, '%s: InLiER sent to the teammates: %s' % (r, a.get('inlierpp_uplink_bits', 'no')))
 V = {r: {k: P[r]['official_keyframe_adapter'].get(k) for k in ('fov_up', 'fov_down', 'num_height', 'num_range', 'num_angle', 'min_range', 'max_range', 'voxel_size')} for r in R}

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """BIEVR-LIO (SKID_R2_LIO_BACKEND=bievr) <-> the streams every odometry backend shares with the lio_odom_adapter (rclpy).
 
-rclpy twin of the node in exploration/ros1/skid_exploration/scripts/bievr_odom_relay.py. The logic (class
+rclpy twin of the node in exploration/ros1/skid_exploration/scripts/odometry/bievr_odom_relay.py. The logic (class
 BievrRelay: the start check and the poses relative to the first pose; timed_cloud: the zero per-point time field) is
-that file's ROS-free part, installed as skid_exploration.bievr_odom_relay; its docstring describes the interface, the
+the ROS 1 package's ROS-free module, installed as skid_exploration.bievr_odom_relay; its docstring describes the interface, the
 EVENT lines and the exit code 3 of a failed start.
 Parameters (as ROS 1): robot, points_topic, timed_points_topic, imu_topic, input_topic, output_topic, window_s,
 standstill_gyro_std, standstill_acc_std, standstill_acc_norm_tol, gravity, max_gravity_mismatch_deg, init_timeout_s,

@@ -1,6 +1,6 @@
 # skid_coop (ROS 2): coop_node, the region agreement after the merge, on SKiD core's ROS-free coop library
 # (core/src/coop). Twin of exploration/ros1/skid_coop. The natural-meeting coordinator and the first-auction
-# gate are that package's ROS-free headers, and the wait at P is skid_rendezvous's WaitExcursion (header only): both are
+# gate are ROS-free headers of exploration/common/skid_coop, and the wait at P is skid_rendezvous's WaitExcursion (header only): both are
 # read through the include path, not copied.
 cmake_minimum_required(VERSION 3.16)
 project(skid_coop LANGUAGES CXX)

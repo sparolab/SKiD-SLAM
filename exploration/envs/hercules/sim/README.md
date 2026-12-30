@@ -1,13 +1,17 @@
 # The simulator: HERCULES with a Husky, a Go2 and a drone in lockstep
 
-[HERCULES](https://github.com/lunarlab-gatech/HERCULES) (Unreal Engine 5.2.1, AirSim) with our patches: one clock for all robots, buffered IMU, pose and LiDAR, a map from a JSON file,
-Husky and Go2 in MuJoCo. Headless. This folder has our code, patches and scripts; everything else is fetched at pinned versions ([LICENSES.md](LICENSES.md)). Calls and data: [INTERFACE.md](INTERFACE.md).
+[HERCULES](https://github.com/lunarlab-gatech/HERCULES) (Unreal Engine 5.2.1, AirSim) with patches: one clock for all robots, buffered IMU, pose and LiDAR, a map from a JSON file,
+Husky and Go2 in MuJoCo. Headless. This folder has the code, patches and scripts of this project; everything else is fetched at pinned versions ([LICENSES.md](LICENSES.md)).
+Calls and data: [INTERFACE.md](INTERFACE.md). What the patches change: [CHANGES.md](CHANGES.md).
 
-**State (2026-12-27): built from a clean copy of this folder with `build.sh`; the plugin library is bit-identical to the one of our experiments, and all of `checks/run_checks.sh` passed. With the final scripts the build ran in folders of user id 1001; the build for id 1000 ran just before the last change of `build_in_container.sh`, which only concerns other ids. One machine; step 1 below (Epic licence, login, pull) was not part of that test.**
+**Needs.** x86-64 Linux with Docker, the NVIDIA driver and container toolkit, git, curl, python3, ss.
 
-**Needs.** x86-64 Linux with Docker, the NVIDIA driver and container toolkit, git, curl, python3, ss. Tested machine: Core i9-10900X, RTX 3090, driver 580.196.07, Ubuntu 24.04, 188 GB RAM; the container
-had 8 cores and 48 GB. Disk: image 45.6 GB, fetched sources 2.3 GB (14 min on our line), whole build folder 4.0 GB; it must be on a disk that is not mounted `noexec`. RAM: build up to 5.5 GB, simulator up to 3.5 GB with the default LiDARs (peaks of the container, with file cache; smaller machines not tried). The simulator uses no GPU memory (`-nullrhi`), but
-the GPU and driver are still checked. Time: fetch 6 to 14 min, build 8 min (8 jobs on 10 threads of that processor, beside another build).
+- Disk: image 45.6 GB, fetched sources 2.3 GB, whole build folder 4.0 GB. The folder must be on a disk that is not mounted `noexec`.
+- RAM: build up to 5.5 GB, simulator up to 3.5 GB with the default LiDARs (peaks of the container, with file cache).
+- The simulator uses no GPU memory (`-nullrhi`), but the GPU and driver are still checked.
+- Time: fetch 6 to 14 min, build 8 min with 8 jobs.
+
+Tested on one machine: Core i9-10900X, RTX 3090, driver 580.196.07, Ubuntu 24.04, 188 GB RAM; the container had 8 cores and 48 GB. A clean build of this folder passed all of `checks/run_checks.sh`.
 
 ## From nothing to a running simulator
 
@@ -17,7 +21,7 @@ the GPU and driver are still checked. Time: fetch 6 to 14 min, build 8 min (8 jo
 ```bash
 docker login ghcr.io                                                   # GitHub user name, the token as password
 docker pull ghcr.io/epicgames/unreal-engine:dev-slim-5.2.1
-git clone https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM/exploration/envs/hercules/sim    # on the branch that has this folder
+git clone https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM/exploration/envs/hercules/sim
 ./build.sh                                                             # fetch, patch, build, offline checks; log in _sim/build.log
 ./launch.sh --version
 ./launch.sh --check --map maps/test_map.json                           # only the checks, starts nothing
@@ -27,9 +31,9 @@ git clone https://github.com/sparolab/SKiD-SLAM.git && cd SKiD-SLAM/exploration/
 4. Stop: Ctrl-C, or `kill -TERM` to `launch.sh` (a script that starts it with `&` must use TERM; bash ignores Ctrl-C there). Remove everything: delete `_sim/` and `runs/`, `docker rmi` the image. If your user id is not 1000, `_sim/` holds files of the image's user:
    `docker run --rm --user root --entrypoint rm -v "$PWD":/x ghcr.io/epicgames/unreal-engine:dev-slim-5.2.1 -rf /x/_sim`.
 
-A run like our experiments (scenes `town` and `city`; their maps and noise preset belong to the SLAM side, not to this folder):
+With the options of the scenes `town` and `city`, whose maps and noise preset are in [../ros1](../ros1/README.md):
 ```bash
-./launch.sh --map town.json --out runs/town1 --noise-preset noise.json --seed 1 --robot-bodies --max-rtf 0.15 --scan-buffer-s 30 \
+./launch.sh --map ../ros1/maps/town.json --out runs/town1 --noise-preset ../ros1/presets/noise_accbias0.json --seed 1 --robot-bodies --max-rtf 0.15 --scan-buffer-s 30 \
   --lidar-drone channels=70,elev_min_deg=-52.38461538,elev_max_deg=52
 ```
 
@@ -49,4 +53,4 @@ ready in time; checks: 20 image, 21 build, 22 GPU or driver, 23 disk, 24 map or 
 - **Robots do not collide with each other** and pass through; look at `robot_distances.json` after every run. Without `--robot-bodies` only the drone is visible to other robots' LiDARs.
 - Each scan is taken from one pose: no motion distortion, so do not deskew. No intensity, no dropouts. IMU and range noise only with a preset or the noise options.
 - Go2 sideways 0.12-0.51 m/s for 0.3-0.8 commanded, falls appear from 18 degrees slope; Husky climbs 7 cm steps and moves forward about 0.09 m/s while turning in place. Friction, tyre contact and track width of the Husky are model choices.
-- Not tested: rendering (cameras) with this version, a C++ client, a second machine. For users whose id is not 1000, build and start were tested in folders of another id, not from a second account.
+- Not tested: rendering (cameras), a C++ client, a second machine. For users whose id is not 1000, build and start were tested in folders of another id, not from a second account.

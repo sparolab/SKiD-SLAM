@@ -116,7 +116,7 @@ TEST(WholeTeamHold, MaxWaitCountsFromTheHoldNotFromTheJoin) {
 TEST(WholeTeamHold, KeepsItsDistanceFromAJoinedTeammateAtTheHold) {
   WholeTeamHold w(Config(2.0));
   w.Start(100, false);
-  std::vector<MatePose> mates{{"robot2", 0.6, 0.0, 0.0, 149.0}};   // 0.6 m away, as Scout and ANYmal in GBPhKj
+  std::vector<MatePose> mates{{"robot2", 0.6, 0.0, 0.0, 149.0}};   // 0.6 m away
   auto o = w.Step(150, -39, false, 0, 0, 0, mates);
   EXPECT_TRUE(Has(o, Event::kArrival));
   EXPECT_TRUE(Has(o, Event::kSpacingStart));

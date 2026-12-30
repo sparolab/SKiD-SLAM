@@ -22,7 +22,7 @@ tbai's two nodes (controller with whole-body control, MPC) come from an environm
              pose by the same procedure (used by the crossing test). Not counted as a fall.
 
 The state tbai reads is the simulator's base state (skid_tbai state plugin): its own estimator loses contact
-flags in Gazebo and diverges; the exploration stack takes its odometry from LiDAR-inertial odometry as before.
+flags in Gazebo and diverges; the robot's navigation does not use it but takes LiDAR-inertial odometry.
 """
 import hashlib
 import json
@@ -117,23 +117,17 @@ class CommandGate:
 
 
 # ---- SKID_TBAI_RESTART_TF_GUARD (~tf_guard, default off): the robot's fixed frames after a tbai (re)start
-# tbai's controller publishes every fixed transform of /robot_description (the robot's own URDF, write_config) on
-# /tf_static without a tf_prefix (QuadrupedTfPublisher::launchNode -> robot_state_publisher publishFixedTransforms("")).
-# Our URDF names the LiDAR link with an absolute name, "/<robot>/velodyne" (official_scout_os1_64.urdf.xacro), which
-# no prefix changes: tbai publishes base_link -> <robot>/velodyne, beside the robot's own robot_state_publisher's
-# <robot>/base_link -> <robot>/velodyne. tf2 keeps one parent per static child, the one received last, and /tf_static
-# is latched per publisher: a restarted tbai delivers its message to every listener at connection, after the robot's
-# own, and <robot>/velodyne leaves the robot's tree in every running listener (seen in a run: art_height_mapping, 624-900 s,
-# "not part of the same tree"; reproduced offline).
-# The fix at the source: tbai gets the URDF with absolute link names made plain (tbai_urdf: "/robot2/velodyne" ->
-# "robot2_velodyne"), so its unprefixed fixed transforms name none of the robot's frames (smoke12, run 12: the two
-# parents of robot2/velodyne are on /tf_static from the start, so even a listener started later may lose the link).
-# The guard stays as a backstop and should never act: the robot's own fixed transforms as its robot_state_publisher
-# publishes them (fixed_transforms); every
-# /tf_static message is watched (StaticTfGuard: the parent each of those children was given last); when one of them
-# has another parent, the whole set is published again on /tf_static from a latched publisher of this node (the whole
-# set in one message: a latched publisher keeps only its last message, so a message with part of the set would
-# leave the rest to the order of delivery), which every running listener receives after tbai's. One log line each time.
+# The problem: tbai's controller publishes every fixed transform of /robot_description on /tf_static without a
+# tf_prefix. The LiDAR link has an absolute name, "/<robot>/velodyne" (official_scout_os1_64.urdf.xacro), which no
+# prefix changes, so <robot>/velodyne gets two parents: tbai's base_link and the robot's own <robot>/base_link. tf2
+# keeps the parent it received last, and /tf_static is latched per publisher: a restarted tbai delivers its message
+# after the robot's own, and <robot>/velodyne leaves the robot's tree in every running listener.
+# The fix: tbai gets the URDF with absolute link names made plain (tbai_urdf: "/robot2/velodyne" ->
+# "robot2_velodyne"), so its fixed transforms name none of the robot's frames.
+# The backstop, which should never act: every /tf_static message is watched (StaticTfGuard), and when one of the
+# robot's fixed frames has another parent, the robot's whole fixed set (fixed_transforms) is published again from a
+# latched publisher of this node, with one log line. It is the whole set in one message because a latched publisher
+# keeps only its last message.
 
 def resolve_frame(prefix, name):
     """A URDF link name as robot_state_publisher names its frame with tf_prefix (tf::resolve): a name with a leading
@@ -266,7 +260,7 @@ class Supervisor:
         self.zero_log = bool(rospy.get_param('~zero_source_log', True))
         self.zero_logged, self.cmd_caller = -1e9, '?'
         self.lock = threading.Lock()
-        # SKID_TBAI_RESTART_TF_GUARD (~tf_guard, default false = as before): see TfGuardNode; checked after every
+        # SKID_TBAI_RESTART_TF_GUARD (~tf_guard, default false = no guard): see TfGuardNode; checked after every
         # (re)start of the tbai nodes and every tf_guard_period_s
         self.tf_guard = None
         if bool(rospy.get_param('~tf_guard', False)):

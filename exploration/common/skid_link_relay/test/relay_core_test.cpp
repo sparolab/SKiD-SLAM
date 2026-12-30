@@ -166,7 +166,7 @@ TEST(NewTopicHold, HeldMessagesGoFirst)
     EXPECT_EQ(h.push(3, 0.01, true), (std::vector<int>{1, 2, 3}));
 }
 
-// Nobody subscribes: after hold_s the messages go out anyway (as before: latched, the last one kept).
+// Nobody subscribes: after hold_s the messages go out anyway (latched, the last one kept).
 TEST(NewTopicHold, ReleasedAfterTheHold)
 {
     NewTopicHold<int> h(0.0, 2.0);
@@ -186,7 +186,7 @@ TEST(NewTopicHold, ConnectedReleaseIsNotCountedAsUnconnected)
     EXPECT_EQ(h.releasedUnconnected(), 0u);
 }
 
-// hold_s = 0: everything at once (the behaviour before).
+// hold_s = 0: everything at once.
 TEST(NewTopicHold, ZeroHoldIsTheBehaviourBefore)
 {
     NewTopicHold<int> h(0.0, 0.0);

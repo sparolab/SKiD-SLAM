@@ -87,7 +87,7 @@ class Ros1Adapter(object):
                 '_log_dir:=' + log_dir]
         for k, v in params.items():
             if k == 'test_replace_mate_map':
-                continue  # the ROS 2 node's test-only switch: the ROS 1 node of 388f144 always replaces
+                continue  # the ROS 2 node's test-only switch, which the ROS 1 node does not have
             if isinstance(v, bool):
                 v = 'true' if v else 'false'
             argv.append('_%s:=%s' % (k, v))

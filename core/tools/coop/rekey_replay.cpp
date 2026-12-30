@@ -107,7 +107,7 @@ int main(int argc, char** argv)
     const double t0 = std::atof(argv[1]), t_end = std::atof(argv[2]);
     const Eigen::Vector2d agreed(std::atof(argv[4]), std::atof(argv[5]));
     const std::string dir = argv[6];
-    Params P;  // run 13 (start line of coop_cbba_robot3.jsonl)
+    Params P;  // the recorded run's options (start line of coop_cbba_<robot>.jsonl)
     P.terrain_fit = readRobotConfig(dir + "/anymal_c.yaml").fit;
     P.keep_while_progressing = P.way_progress = P.continue_deadline = P.agreed_region = true;
     P.consumed_confirm_plans = 3;
@@ -116,7 +116,7 @@ int main(int argc, char** argv)
     P.meet_ways_only = P.meet_timebox = P.meet_window = true;
     if (const char* e = std::getenv("SKID_COOP_GAIN_ENVELOPE")) P.gain_envelope = std::string(e) == "on";
     const RobotConfig cfg = readRobotConfig(dir + "/" + std::string(argv[7]) + ".yaml");
-    if (cfg.body.air) P.air_band_top_m = 5.0;  // SKID_COOP_AIR_BAND=on in run 13
+    if (cfg.body.air) P.air_band_top_m = 5.0;  // SKID_COOP_AIR_BAND=on
     std::vector<Row> rows;
     {
         std::ifstream f(argv[3]);

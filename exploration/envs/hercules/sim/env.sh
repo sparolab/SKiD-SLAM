@@ -6,7 +6,7 @@ D=${HERC_OUT:-$S/runs}                     # run folders (= /out in the containe
 C=${HERC_CONTAINER:-hercules-sim}          # container; launch.sh creates it if it does not exist and removes it again
 IMAGE=${HERC_IMAGE:-ghcr.io/epicgames/unreal-engine:dev-slim-5.2.1}
 GPU=${HERC_GPU:-0}                         # index as in nvidia-smi
-CORES=$(nproc); CPUS=${HERC_CPUS:-$((CORES < 8 ? CORES : 8))}; MEM=${HERC_MEM:-48g}   # limits of the container; the measurements were made with 8 and 48g
+CORES=$(nproc); CPUS=${HERC_CPUS:-$((CORES < 8 ? CORES : 8))}; MEM=${HERC_MEM:-48g}   # limits of the container; the figures in checks/EXPECTED.md were measured with 8 and 48g
 export HERC_BIND=${HERC_BIND:-127.0.0.1}      # address the three RPC servers listen on; 0.0.0.0 = reachable from other machines, without a password
 MIN_FREE_GB=${HERC_MIN_FREE_GB:-5}         # free disk needed to start
 SIM_VERSION=3

@@ -1,5 +1,5 @@
 #pragma once
-// Does a cached keyframe scan answer a scan request? The adapter's check, unchanged, as a function a test can call:
+// Does a cached keyframe scan answer a scan request? The adapter's check, as a function a test can call:
 // the request's side (target or source, by robot id) must name the cached keyframe with the same origin epoch,
 // source stamp, origin source stamp, local map frame and sensor frame, pose reference "local_origin".
 #include <string>

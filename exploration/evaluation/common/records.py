@@ -2,7 +2,7 @@
 
 The interface of the evaluation
   judge(run, options) -> a list of rows, made with row(line, answer, value, limit, note)
-    line     1 to 14, the lines of ../CLAUDE.md section 5; a name instead of a number is a report beside them
+    line     1 to 14, the lines of LINES below; a name instead of a number is a report beside them
     answer   'yes' | 'no' | 'not shown' (a record, a mesh or the length is missing) | 'by hand' (a person has to look)
              | 'not measured' (this simulator does not give it; it does not count) | '' (a report, no answer)
   A line may have several rows, one per robot or pair. The line is 'no' if one row is no; else the worst of the others.
@@ -17,7 +17,7 @@ import re
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-LINES = {      # the words of ../CLAUDE.md section 5; where the simulators differ: (Gazebo, HERCULES)
+LINES = {      # what a run is judged by; where the simulators differ: (Gazebo, HERCULES)
     1: 'Every pair of robots exchanged messages',
     2: 'Every robot reached the anchor, or the team was whole before',
     3: ('No accepted registration between robots is wrong by 2 m or more', 'No registration in any robot\'s graph is wrong by 2 m or more'),

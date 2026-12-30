@@ -11,11 +11,11 @@
 //     with use_sim_time); the 0.2 s timer runs on that clock; one thread as ros::spin();
 //   - a publish on a publisher the ROS 1 node never advertised did nothing there and does nothing here (send()).
 // The merge messages and the active-merge policy are this package's ROS 2 copies (active_merge_policy.hpp/.cpp,
-// own_merge_check.hpp); every other skid_rendezvous header is the ROS 1 package's, read in place.
+// own_merge_check.hpp); fleet_merge_evidence.hpp is the ROS 1 package's, and every other
+// skid_rendezvous header is the common one (exploration/common/skid_rendezvous), read in place.
 //
-// ROS 1 header comment:
-// Opt-in C++ policy owner. RF sensor simulation and transport are external;
-// no Python controller, absolute RSSI range model or ground truth is used here.
+// The node owns the exploration policy of the RSSI rendezvous and ends it once the maps are merged. RF sensor simulation and transport are external;
+// it uses no absolute RSSI range model and no ground truth.
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -117,7 +117,7 @@ struct Robot {
   rssi::ViewpointCueCache viewpoint_cue_cache;
   Json::Value viewpoint_cue;
   Json::Value radio_map_patch;
-  // Independent mission accounting; the estimator and its cue cache are shared with Mine/Campus.
+  // Independent mission accounting; the estimator and its cue cache are shared with the fleet mode.
   std::ofstream receiver_log;
   std::deque<double> recent_power;
   double last_power_stamp{0}, progress_reference_m{3.}, signal_span_db{0}, spatial_excitation_ratio{0};
@@ -153,11 +153,12 @@ class GradientExplorationNode : public rclcpp::Node {
     descriptor_cache_per_robot_=std::size_t(std::max(1,descriptor_cache_per_robot));
     param("log_dir",log_dir_,"");
     if (log_dir_.empty()) throw std::invalid_argument("log_dir is required");
-    // SKiD-SLAM++ per-robot mode (~robot_id set): one instance per robot, deciding only for that robot, with the
-    // same logic as the fleet controller. Every fleet-wide input is replaced by this robot's own view: the roster is
-    // this robot alone (so the start readiness, the RF source check and every stop concern only it), and the
-    // post-merge transition follows this robot's own merge state (~merge_state_topic, CommergeMapMergeState,
-    // default /<robot>/skid/map_merge/state, published by its own skid_merge) instead of the server's fleet map evidence (/fleet/*). Empty = the fleet controller.
+    // Per-robot mode (~robot_id set): one instance per robot, deciding only for that robot, with the same logic as the
+    // fleet controller. Every fleet-wide input is replaced by this robot's own view: the roster is this robot alone (so
+    // the start readiness, the RF source check and every stop concern only it), and the post-merge transition follows
+    // this robot's own merge state (~merge_state_topic, CommergeMapMergeState, default /<robot>/skid/map_merge/state,
+    // published by its own skid_merge) instead of the server's fleet map evidence (/fleet/*). Empty = the fleet
+    // controller.
     param("robot_id",per_robot_id_,"");
     const std::string log_suffix=per_robot_id_.empty()?"":"_"+per_robot_id_;
     if(controls_.run_until_merged) {
@@ -205,8 +206,8 @@ class GradientExplorationNode : public rclcpp::Node {
     if(skid_wait_for_cooperative_plan_ && (!controls_.gradient_only_premerge ||
         controls_.stop_on_first_merged_map || controls_.run_until_merged))
       throw std::invalid_argument("Cooperative plan preparation requires continuing gradient-only exploration");
-    // Per-robot mode (SKiD-SLAM++): after the merge this robot's own local planner explores with the coop rules
-    // of its own merge; the central mode that hands motion to a cooperative fleet plan is not run.
+    // Per-robot mode: after the merge this robot's own local planner explores with the coop rules of its own merge; the
+    // central mode that hands motion to a cooperative fleet plan is not run.
     if(!per_robot_id_.empty() && skid_wait_for_cooperative_plan_)
       throw std::invalid_argument("per-robot mode runs no cooperative fleet plan");
     param("gradient_estimator",controls_.gradient_estimator,"gls");
@@ -283,8 +284,8 @@ class GradientExplorationNode : public rclcpp::Node {
     if(rssi_viewpoint_cue_enabled_) {
       if(!raw_gradient_guidance_ || controls_.gradient_estimator!="grid")
         throw std::invalid_argument("local planner viewpoint cue requires the existing C++ Raw grid computation");
-      // Both comparison arms publish identical cues. Neither may apply the
-      // obsolete external Raw waypoint scorer, irrespective of launch errors.
+      // Both comparison arms publish identical cues; neither applies the external
+      // raw waypoint scorer, whatever the launch arguments say.
       controls_.gradient_guidance_enabled=false;
       if(external_guidance_requested)
         RCLCPP_WARN(get_logger(),"local planner viewpoint cue mode disables external gradient waypoint override");
@@ -427,7 +428,7 @@ class GradientExplorationNode : public rclcpp::Node {
     subscribe<skid_rf_sim::msg::SionnaLinkObservation>("/sionna_observation/links",100,
       [this](const skid_rf_sim::msg::SionnaLinkObservation::ConstSharedPtr& m){rf(*m);});
     if(!independent_rssi_ && !per_robot_id_.empty()) {
-      // This robot's own merge state (skid_merge, M3_PLAN.md interface contract) replaces the fleet map evidence:
+      // This robot's own merge state (from skid_merge) replaces the fleet map evidence:
       // the fleet controller's "verified joint map of all robots" becomes "this robot's own merge holds every
       // teammate of the configured team in this robot's frame, with this robot's current origin".
       std::string topic;param("merge_state_topic",topic,"/"+per_robot_id_+"/skid/map_merge/state");
@@ -650,8 +651,8 @@ class GradientExplorationNode : public rclcpp::Node {
     if(!per_robot_id_.empty())return own_merge_complete_;
     return fleet_?fleet_->complete():policy_.complete();
   }
-  // No cooperative commit is connected yet. In preparation mode retain the
-  // existing gradient planner after verification until a real plan is ready.
+  // No cooperative commit is connected yet. In preparation mode the
+  // gradient planner goes on after the verification until a real plan is ready.
   bool mergeComplete() const {return mergedMapVerified() && (!skid_wait_for_cooperative_plan_ || skid_gradient_retired_);}
   bool retainInFlightFleetEvidence() const {return skid_wait_for_cooperative_plan_ && bool(fleet_);}
   std::string explorationPhase() const {
@@ -821,9 +822,9 @@ class GradientExplorationNode : public rclcpp::Node {
         m.origin_epoch!=s.origin.origin_epoch || stampSec(m.origin_source_stamp)!=s.origin.origin_source_stamp_s ||
         stampSec(m.source_stamp)>now() || stampBefore(m.source_stamp,m.origin_source_stamp) || !m.point_count || !m.cached_scan_bytes) return;
     descriptors_[am::descriptorKey(m)]=m;
-    // The cache is bounded per robot, oldest first within that robot. One bound over all robots dropped the
-    // keyframes of a robot held at the anchor (few, old keyframes) while the others kept mapping, and a later
-    // accepted registration that refers to one of them was not admitted (a recorded run, robot1 <- robot3).
+    // The cache is bounded per robot, oldest first within that robot. One bound over all robots would drop the few, old
+    // keyframes of a robot held at the anchor while the others keep mapping, and a later accepted registration that
+    // refers to one of them would not be admitted.
     std::size_t own_count=0;
     for(const auto& item:descriptors_)if(item.second.robot_id==id)++own_count;
     while(own_count>descriptor_cache_per_robot_) {
@@ -1008,7 +1009,7 @@ class GradientExplorationNode : public rclcpp::Node {
       s.direction=rssi::inferGridDirection(s.direction,grid_config,
         freshPose(s,t)?std::optional<Eigen::Vector2d>(s.position.head<2>()):std::nullopt);
     }
-    // Capture the existing Raw vector BEFORE legacy current-RF gating. The
+    // Capture the raw vector BEFORE the gating on the current RF below. The
     // separate viewpoint cache may retain its last usable direction for 10 s
     // on NO_PATH, while current sensor status stays RF_UNAVAILABLE below.
     if(rssi_viewpoint_cue_enabled_) {
@@ -1023,7 +1024,7 @@ class GradientExplorationNode : public rclcpp::Node {
       s.viewpoint_cue=s.viewpoint_cue_cache.update(guarded,s.direction,context,t);
       if(independent_rssi_ || rssi_cue_mix_premerge_) {
         // Only cost metadata is appended. The direction, RF identity, timestamp
-        // and NO_PATH lifetime belong entirely to the existing grid cue cache.
+        // and NO_PATH lifetime belong entirely to the grid cue cache.
         if(context.current_rf_valid) {
           const auto bounds=std::minmax_element(guarded.history.begin(),guarded.history.end(),
             [](const auto& a,const auto& b){return a.rssi_dbm<b.rssi_dbm;});
@@ -1063,8 +1064,8 @@ class GradientExplorationNode : public rclcpp::Node {
       sourceFields(s.viewpoint_cue);
       std_msgs::msg::String message;message.data=encoded(s.viewpoint_cue);send(s.viewpoint_cue_publisher,message);
     }
-    // Preserve old modes exactly: their current-RF failure still invalidates
-    // external guidance. No synthetic RSSI is ever inserted into history.
+    // Without valid current RF the external guidance is invalid, although the
+    // viewpoint cue above may be held. No synthetic RSSI is ever inserted into history.
     if((moving_peer_cue_enabled_ || raw_gradient_guidance_) && !s.latest_rf_valid) {
       s.direction.cue_weight=0.;
       s.direction.diagnostics["moving_peer_cue"]["weight"]=0.;
@@ -1159,7 +1160,7 @@ class GradientExplorationNode : public rclcpp::Node {
     return out;
   }
   void native(const std_msgs::msg::String& m) {
-    if(fleet_)return; // Three-Scout routing is official AC only, never legacy pair state.
+    if(fleet_)return; // Three-Scout routing is official AC only, never the pair policy.
     Json::Value v;Json::CharReaderBuilder builder;std::string error;
     auto reader=std::unique_ptr<Json::CharReader>(builder.newCharReader());
     if(!reader->parse(m.data.data(),m.data.data()+m.data.size(),&v,&error)) return;
@@ -1545,7 +1546,7 @@ class GradientExplorationNode : public rclcpp::Node {
       s.cooperative_observation_receipt>=0 && t>=s.cooperative_observation_receipt &&
       t-s.cooperative_observation_receipt<=0.5;
     // Observation permits yaw only. Stale observations, stale pose, terminal
-    // state, and every upstream stop still fail closed as before.
+    // state, and every upstream stop still fail closed.
     const int own_stop=terminal_ || !freshPose(s,t) ? 2 : observe ? 1 : drive ? 0 : 2;
     std_msgs::msg::Int8 stop;stop.data=std::max(base_fresh?s.base_stop:2,own_stop);send(s.final_stop,stop);
   }
@@ -1722,7 +1723,7 @@ class GradientExplorationNode : public rclcpp::Node {
             v["waypoint"]=pointValue(gp::Point(s.local_waypoint.point.x,s.local_waypoint.point.y,s.local_waypoint.point.z));v["direction_status"]=s.direction.status;emit("local_planner_waypoint_forwarded",v);}
         }
       } else {s.display_mode=decision.mode;publishHold(s,t);}
-      // Preserve ALL upstream battery/operator/existing-stop contributions.
+      // Preserve ALL upstream battery/operator/other stop contributions.
       // The base arbiter sends an unchanged level every 1 s; 2 s permits one
       // publication interval but fails closed if that safety producer dies.
       const bool base_fresh=s.base_stop_receipt>=0 && t>=s.base_stop_receipt && t-s.base_stop_receipt<=2.;

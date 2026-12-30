@@ -19,7 +19,7 @@
 //   latch       latch the delivered topics (default true): a delivered topic is advertised when its first message
 //               arrives, and latching hands that first message to subscribers that connect right after.
 //   new_topic_hold_s  wall seconds a just-advertised delivered topic keeps its messages until it has a subscriber
-//               (default 2.0; 0 = publish at once, the behaviour before, which lost all but the last message of a
+//               (default 2.0; 0 = publish at once, which loses all but the last message of a
 //               burst on a new topic: include/skid_link_relay/hold.hpp)
 #include <cmath>
 #include <fstream>

@@ -396,9 +396,8 @@ class EnergySystemNode {
       battery_config_.voltage_model = BatteryVoltageModel::TREMBLAY_LI_ION;
       battery_config_.parameterization = BatteryParameterization::DIRECT;
       auto& direct = battery_config_.direct;
-      // The lower-case names are emitted by fit_tremblay_parameters.py and
-      // used by the shipped YAML. Keep the original prototype names as
-      // read-only fallbacks so older experiment files remain usable.
+      // The shipped YAML uses the first name of each pair; the second one is
+      // read as a fallback.
       ParamWithLegacyName("battery/direct/e0_v", "battery/direct/E0_v",
                           &direct.e0_v);
       ParamWithLegacyName("battery/direct/polarization_k",
@@ -611,8 +610,8 @@ class EnergySystemNode {
 
   void GlobalPathCallback(const nav_msgs::Path::ConstPtr& message) {
     active_path_ = *message;
-    // Pinned official TARE leaves embedded PoseStamped headers empty in its
-    // legacy global-known output.  Preserve that public message contract, but
+    // Official TARE leaves embedded PoseStamped headers empty in its
+    // global-known output.  Preserve that public message contract, but
     // normalize the private energy copy before applying the stricter framed
     // path check.  Local-origin paths pass through frame_contract_relay and
     // must already carry explicit, matching per-pose frame IDs.
@@ -1031,7 +1030,7 @@ class EnergySystemNode {
             EnergyMissionMode::RESUMING_EXPLORATION) {
           // A plan observed before a clock discontinuity cannot release a
           // post-charge hold in the new epoch. Registered scans remain open,
-          // so unchanged TARE can immediately produce another plan.
+          // so TARE can immediately produce another plan.
           ArmResumePlanBarrier(now, "simulation time reset/jump");
         }
         ROS_WARN_STREAM_THROTTLE(
@@ -1129,7 +1128,7 @@ class EnergySystemNode {
         active_prediction.total_energy_wh;
     feasibility_input.energy_task_execution_wh =
         next_task_execution_energy_wh_;
-    // Phase 1 has a planner-produced current->task TARE path and a
+    // There is a planner-produced current->task TARE path and a
     // graph-connected current->charger route, but no exposed TARE API for a
     // direct task->charger query. Use the conservative, executable fallback
     // task->current (reverse active path) + current->charger. This avoids the

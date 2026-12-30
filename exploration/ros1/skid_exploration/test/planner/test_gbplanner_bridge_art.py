@@ -152,7 +152,7 @@ def test_closed_place_as_a_rectangle_for_the_planner():
     assert bridge.untraversable_rectangle([(1.0, 0.0, 0.3)], (0.0, 0.0), 1.2) is None      # nothing left beyond 1.2 m
 
 
-# ---- after the three-robot run ih1: the robot in a hollow it does not climb out of
+# ---- the robot in a hollow it does not climb out of
 
 def test_way_back_is_not_given_the_point_it_failed_to_reach_again():
     r = bridge.WayBack(back_m=3.0, after_s=30.0, timeout_s=60.0, no_path_s=10.0, no_repeat=True)
@@ -165,7 +165,7 @@ def test_way_back_is_not_given_the_point_it_failed_to_reach_again():
         assert w.step(10.5, pose) == ((17.0, 0.0), 'start')
         assert w.step(71.0, pose) == (None, 'timeout')          # the robot did not move
         # the bridge asks the planner again; still no path
-    assert old.step(82.0, pose) == ((17.0, 0.0), 'start')       # before: the same point
+    assert old.step(82.0, pose) == ((17.0, 0.0), 'start')       # without no_repeat: the same point
     target, what = r.step(82.0, pose)
     assert what == 'start' and target == (14.0, 0.0)            # back_m beyond the failed one
     assert r.step(143.0, pose) == (None, 'timeout')
@@ -274,7 +274,7 @@ def test_failures_in_different_places_do_not_add_up_and_zero_is_off():
 
 
 def test_the_ih1_sequence_is_called_trapped_at_the_third_failure():
-    # stuck 353.9 s and 377.4 s, way back given up 444.2 s, all within 2 m (map frame of that run)
+    # stuck at 353.9 s and 377.4 s, way back given up at 444.2 s, all within 2 m
     w = bridge.TrapWatch(failures=3, radius_m=3.0, retry_s=120.0)
     w.failure((49.31, 15.74), 'stuck')
     assert w.step(354.0, (49.31, 15.74)) is None
@@ -392,13 +392,13 @@ def test_bridge_reports_a_refused_goal_once_unless_walked_on():
                                                            {'wp': [6.0, 0.0], 'why': 'walked', 'reason': 'invalid_goal'})
     b.walked, b.report_refused = [], False
     b.report_refused_goal(rospy.Time(30.0), pose, status, (6.0, 0.0, 0.4))
-    assert len(b.area_pub.sent) == 1 and len(b.events) == 2    # off: nothing, as before
+    assert len(b.area_pub.sent) == 1 and len(b.events) == 2    # off: nothing
 
 
 
 def test_refused_goal_reported_while_a_stuck_place_is_closed_with_the_goal_fix():
-    """SKID_ART_GOAL_FIX (report_refused_while_closed): run 9H8WLh's refusal at 156.4 s, robot at (3.29, -1.69)
-    heading 1.225 rad, goal (3.904, -0.421), the place closed after the stuck event at 135.7 s."""
+    """SKID_ART_GOAL_FIX (report_refused_while_closed): a refusal with the robot at (3.29, -1.69)
+    heading 1.225 rad, goal (3.904, -0.421), while a place is closed after a stuck event."""
     pose = (3.291, -1.692, 0.395, 0.0, 0.0, 1.225)
     status = {'state': 'UNREACHABLE', 'unreachable': True, 'goal': [3.904, -0.421, 0.004], 'reason': 'no_known_ground',
               'blocks': [[4.97, -1.74, 0.7, 2, 'stuck']]}
@@ -411,13 +411,13 @@ def test_no_valid_goal_is_a_goal_refusal():
     assert 'no_valid_goal' in bridge.GOAL_REFUSALS
 
 
-# ------------------------------------------------------------- SKID_ANYMAL_NAV_FIX: GoalCommit (F1)
+# ------------------------------------------------------------- SKID_ANYMAL_NAV_FIX: GoalCommit
 def _commit():
     return bridge.GoalCommit(0.232, 0.299, 10.0)
 
 
 def test_kept_goal_holds_newer_path_ends_until_it_is_reached():
-    """A recorded run 42.4-50.4 s: goal 11 (4.18, -0.57) 1.07 m behind-right of the robot at (4.20, 0.49) heading
+    """Numbers of a simulated run: goal 11 (4.18, -0.57) 1.07 m behind-right of the robot at (4.20, 0.49) heading
     0.77 rad; the next ends came at once on the other side. They are held until the robot is within reach_m."""
     c = _commit()
     pose = (4.20, 0.49, 0.4, 0.77)
@@ -483,7 +483,7 @@ def test_the_bridge_reads_the_switch():
         bridge.rospy.get_param = lambda name, default=None: values.get(name, default)
         bridge.rospy.Publisher = bridge.rospy.ServiceProxy = lambda *a, **k: _Pub()
         bridge.rospy.Subscriber = bridge.rospy.Timer = lambda *a, **k: None
-        assert bridge.Bridge().commit is None                          # default off: as before
+        assert bridge.Bridge().commit is None                          # default off
         values['~anymal_nav_fix'] = True
         b = bridge.Bridge()
         assert isinstance(b.commit, bridge.GoalCommit) and b.commit.speed == pytest.approx(0.232)

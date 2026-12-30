@@ -1,4 +1,4 @@
-"""SKID_ANYMAL_NAV_FIX in art_nav_adapter.py (F2: the turn for the previous goal is kept over a goal change). Needs
+"""SKID_ANYMAL_NAV_FIX in art_nav_adapter.py (the turn for the previous goal is kept over a goal change). Needs
 rospy and nav_msgs to import the adapter; no ROS master.
 
     python3 -m pytest -p no:cacheprovider exploration/ros1/skid_exploration/test/art/test_art_nav_adapter_fix.py
@@ -93,7 +93,7 @@ def test_a_new_goal_behind_on_the_other_side_does_not_reverse_the_turn(sim_time,
         sent = a.path_pub.sent[-1].poses
         assert math.atan2(sent[-1].pose.position.y, sent[-1].pose.position.x) > 0.0
     else:
-        assert decision == 'new' and a.following['goal_id'] == 12            # as before: turned round to the right
+        assert decision == 'new' and a.following['goal_id'] == 12            # without the fix: turned round to the right
 
 
 def test_a_new_goal_ahead_is_taken_at_once_with_the_fix(sim_time):

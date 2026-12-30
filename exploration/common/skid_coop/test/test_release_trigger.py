@@ -15,7 +15,7 @@ def test_hold_release_as_before():
 
 
 def test_whole_team_release_without_a_hold():
-    # 0V4GS3 robot2: never held; post-join guidance from the join (274.5 s) to the whole-team release (316.6 s)
+    # never held: post-join guidance from the join (274.5 s) to the whole-team release (316.6 s)
     t = ReleaseTrigger()
     assert not t.feed('hold', False, 0.0)
     assert not t.feed('post_join_guidance', False, 0.0)

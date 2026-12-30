@@ -2,7 +2,7 @@
   <!-- Crossing test of the simulated ANYmal C: the robot alone in a world with its gait controller, no LiDAR
        processing, no planner. anymal_crossing_driver.py sets it on each line, lets it walk the line at a fixed
        heading and speed, records roll, pitch, sideways drift and joint efforts, puts it back and repeats.
-       Used to measure the fall rate of a gait setting on known ground (test/anymal_crossing.sh). -->
+       Used to measure the fall rate of a gait setting on known ground. -->
   <arg name="lines"/>        <!-- "NAME,x,y,z_ground,yaw_deg,length_m[,passes[,first]];..." in the world frame -->
   <arg name="out"/>          <!-- result file (JSON lines) -->
   <arg name="passes" default="10"/>
@@ -25,7 +25,7 @@
   <arg name="tilt_slow_end_deg" default="0.0"/>
   <arg name="tilt_slow_scale" default="0.5"/>
   <arg name="tilt_slow_hold_s" default="1.0"/>
-  <arg name="first" default=""/>         <!-- "x y z yaw_rad" of the spawn; set by anymal_crossing.sh from the first line -->
+  <arg name="first" default=""/>         <!-- "x y z yaw_rad" of the spawn: the start of the first line -->
 
   <group>
     <env name="GAZEBO_MODEL_PATH" value="$(find skid_exploration)/../../assets/aede_models::$(optenv GAZEBO_MODEL_PATH)"/>

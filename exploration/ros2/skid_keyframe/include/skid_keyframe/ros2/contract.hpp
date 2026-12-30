@@ -21,7 +21,7 @@
 #include <skid_msgs/msg/commerge_scan_request.hpp>
 #include <skid_msgs/msg/commerge_scan_response.hpp>
 #include <std_msgs/msg/header.hpp>
-#include "skid_keyframe/commerge_types.hpp"  // from the ROS 1 package (ROS-free)
+#include "skid_keyframe/commerge_types.hpp"  // from exploration/common (ROS-free)
 
 namespace skid_keyframe {
 namespace msg = skid_msgs::msg;
@@ -154,7 +154,7 @@ inline msg::CommergeScanRequest request(std::uint64_t id,const msg::CommergeDesc
     throw std::runtime_error("invalid_selected_cosine_similarity");
   r.descriptor_similarity=std::clamp(affinity,0.,1.);
   // This upstream pipeline has no three-callback confirmation count. Do not
-  // relabel the number of clique pairs as legacy sequence confirmations.
+  // report the number of clique pairs as sequence confirmations.
   r.sequence_confirmations=0;return r;
 }
 inline bool matches(const msg::CommergeScanResponse& r,const msg::CommergeDescriptor& d) {

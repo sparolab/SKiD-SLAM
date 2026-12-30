@@ -7,7 +7,7 @@ namespace controller_log {
 
 constexpr std::streamoff kSizeStopBytes = 128 * 1024 * 1024;
 
-// Called after the existing write and flush. The opt-in disables only the size
+// Called after a write and flush. The opt-in disables only the size
 // stop; an actual stream failure remains terminal regardless of this switch.
 inline bool stopRequired(std::ostream& stream, bool size_stop_enabled = true) {
   if (!stream) return true;

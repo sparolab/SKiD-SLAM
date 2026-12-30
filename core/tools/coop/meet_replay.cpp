@@ -188,7 +188,7 @@ int main(int argc, char** argv)
     P.meet_window = on("SKID_MEET_WINDOW");
     P.meet_copresence = on("SKID_MEET_COPRESENCE");
     P.meet_near = on("SKID_MEET_NEAR");
-    // coop-fixes switches, as the launch sets them (defaults off = as before)
+    // coop switches, as the launch sets them (all default off)
     if (const char* e = std::getenv("SKID_COOP_AIR_BAND")) P.air_band_top_m = std::string(e) == "on" ? 5.0 : 0.0;
     if (const char* e = std::getenv("SKID_COOP_CONSUMED_CONFIRM")) P.consumed_confirm_plans = std::string(e) == "on" ? 3 : 1;
     P.gain_envelope = on("SKID_COOP_GAIN_ENVELOPE");
@@ -366,8 +366,8 @@ int main(int argc, char** argv)
         for (const auto& x : I) team.push_back(x.name);
         Meeting::Hooks h;
         h.candidates = [&, r]() {
-            // as coop_node: the team's region centres away from the current P, the 8 nearest (structure test left
-            // out: the replay has no surface count per candidate worth the time; logged as such)
+            // as coop_node: the team's region centres away from the current P, the 8 nearest (the structure test is
+            // left out, because the replay has no surface count per candidate; logged as such)
             std::vector<Eigen::Vector3d> c;
             const bool have = R[r].meet->record().valid();
             for (const auto& k : R[r].agent->keys())

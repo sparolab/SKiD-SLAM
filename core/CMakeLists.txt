@@ -20,7 +20,7 @@ endforeach()
 # SOLiD: place recognition descriptor (sparolab/SOLiD, branch `test`)
 set(BUILD_SOLID_VERIFY OFF CACHE BOOL "" FORCE)
 # Intra-robot loop closing (src/intra + SOLiD's solid::backend LoopCloser: GICP + iSAM2; skid_intra_node, intra_replay).
-# OFF (default) = the build before. With SKID_WITH_INLIER the descriptor "inlier" is available (else solid only).
+# OFF by default. With SKID_WITH_INLIER the descriptor "inlier" is available (else solid only).
 option(SKID_BUILD_INTRA "Build the intra-robot loop closing library (needs solid::backend: PCL, GTSAM, yaml-cpp)" OFF)
 if(SKID_BUILD_INTRA)
   set(SOLID_BUILD_BACKEND ON CACHE BOOL "" FORCE)
@@ -33,7 +33,7 @@ set(USE_SYSTEM_TBB ON CACHE BOOL "" FORCE)
 add_subdirectory(${SKID_THIRDPARTY}/KISS-Matcher/cpp/kiss_matcher ${CMAKE_CURRENT_BINARY_DIR}/kiss_matcher EXCLUDE_FROM_ALL)
 # Build kiss_matcher_core with the Eigen definitions PCL gives its users (PCL_DEFINITIONS, e.g.
 # EIGEN_HAS_CXX17_OVERALIGN=0) so that Eigen's aligned new/delete agree between it and skid_core, which inlines
-# ~KISSMatcher. (A precaution: the map-fusion crashes were caused by a stale PCM graph file, see map_fusion.cpp.)
+# ~KISSMatcher.
 find_package(PCL REQUIRED QUIET)
 string(REGEX MATCHALL "EIGEN_[A-Z0-9_]+=[0-9]+" _eigen_defs "${PCL_DEFINITIONS}")
 foreach(_d ${_eigen_defs})
@@ -71,7 +71,7 @@ target_link_libraries(skid_core
 # Cooperative exploration after the merge (regions, bids, CBBA; Eigen only). Tests: -DSKID_COOP_BUILD_TESTS=ON
 add_subdirectory(src/coop)
 
-# InLiER descriptor (descriptor: inlier). OFF (default) = the build before: SOLiD only.
+# InLiER descriptor (descriptor: inlier). OFF (default): SOLiD only.
 option(SKID_WITH_INLIER "Build the InLiER descriptor and token database (thirdparty/InLiER)" OFF)
 if(SKID_WITH_INLIER)
   if(NOT EXISTS ${SKID_THIRDPARTY}/InLiER/README.md)
@@ -92,12 +92,12 @@ if(SKID_BUILD_INTRA)
   target_link_libraries(intra_replay PRIVATE skid_intra)
 endif()
 
-# Replay tool (M2, tools/replay/skid_replay.cpp): distributed Commerge++ merge replayed from an exploration run's keyframe
-# dumps through the link model. OFF (default) = the build before. Needs SKID_WITH_INLIER, jsoncpp and zlib; at run
-# time the Commerge++ environment of commergepp/setup_env.sh.
+# Replay tool (tools/replay/skid_replay.cpp): the distributed Commerge++ merge replayed from an exploration run's
+# keyframe dumps through the link model. OFF by default. Needs SKID_WITH_INLIER, jsoncpp and zlib; at run time the
+# Commerge++ environment of commergepp/setup_env.sh.
 option(SKID_BUILD_REPLAY "Build the skid_replay tool" OFF)
 # Per-robot distributed merge library (src/merge: Commerge++ worker process + SKiD back end glue), shared by the replay
-# and the ROS nodes. OFF (default) = the build before (no skid_merge library); ON with SKID_BUILD_REPLAY. Needs jsoncpp.
+# and the ROS nodes. OFF by default (no skid_merge library); ON with SKID_BUILD_REPLAY. Needs jsoncpp.
 option(SKID_BUILD_MERGE "Build the skid_merge library" OFF)
 if(SKID_BUILD_MERGE OR SKID_BUILD_REPLAY)
   find_package(PkgConfig REQUIRED)
@@ -147,7 +147,7 @@ if(SKID_CORE_BUILD_TESTS)
     target_link_libraries(skid_core_tests PRIVATE skid_merge)
   endif()
   # One process per test (ctest -j1): KISS-Matcher v1.0.2 leaks memory on every registration (~23 MB per call on a
-  # 53k-point scan pair; ~7.6 GB over one synthetic pair run, on SKiD-SLAM main too), so tests in one process add up.
+  # 53k-point scan pair; ~7.6 GB over one synthetic pair run), so tests in one process add up.
   enable_testing()
   # Every test (and the discovery) runs under prlimit --as=SKID_TEST_MEMORY_LIMIT bytes (default 16 GiB; "" = none).
   set(SKID_TEST_MEMORY_LIMIT "17179869184" CACHE STRING "Address-space cap per test process in bytes (empty: none)")

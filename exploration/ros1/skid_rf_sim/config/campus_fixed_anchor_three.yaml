@@ -1,7 +1,6 @@
 # Campus radio: one fixed anchor and three robots. Only the distance_only model exists; of this file it reads the
 # radios, the frequency, the rates, the scene bounds and the logging names.
-# The scene, material, backend and solver entries below are left from the removed ray-tracing model and are read by
-# nothing; they stay so that the node's resolved parameters are the same as before.
+# The scene, material, backend and solver entries below have no effect (README.md, The names with "sionna").
 scenario: campus
 scene_id: campus_aede_bf0cba7_fence_mid_surfaces_v1
 config_id: campus_fixed_anchor_three_fence_mid_surfaces_depth8_20261116_v1

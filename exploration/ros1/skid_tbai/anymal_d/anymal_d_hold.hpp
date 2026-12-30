@@ -4,7 +4,7 @@
 // Included by tbai_ros_bob/src/simple_blind.cpp after its own headers (exploration/scripts/fetch_assets.sh puts it there).
 #include <pinocchio/algorithm/center-of-mass.hpp>
 
-// Added for the SKiD-SLAM++ stack (not upstream): "HOLD", standing still where the policy is. After HOLD is asked for, the policy
+// "HOLD" (not in upstream tbai): standing still where the policy is. After HOLD is asked for, the policy
 // goes on (it steps on the spot) until its clock is between two swings (all planned foot heights below 0.03 m), all four feet touch
 // the ground and the centre of mass lies MARGIN inside the four feet; then the joints are held where they are, with the static
 // controller's gains and at first the torque the policy's last command gave. No foot is moved. The gait clock stands meanwhile.

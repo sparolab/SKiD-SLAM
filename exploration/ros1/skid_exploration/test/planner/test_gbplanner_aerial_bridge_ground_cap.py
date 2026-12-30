@@ -98,7 +98,7 @@ def test_over_unmeasured_ground_the_last_measured_ground_stands_in():
 
 
 def test_the_climb_over_unknown_ground_stops_at_the_cap():
-    """Run 8 (4eTueu): each goal up to 5 m above the body over unknown ground; with the cap the height stays."""
+    """Without the cap each goal may be up to 5 m above the body over unknown ground, so the drone climbs; with the cap the height stays."""
     for cap, expect_top in ((False, None), (True, TOP)):
         global BODY_Z
         b, z = make(cap=cap), 2.4
@@ -134,7 +134,7 @@ def test_a_capped_goal_that_is_not_free_below_is_not_flown_at_its_height():
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# SKID_DRONE_GROUND_CAP_STALE and the start-blocked log line: a recorded run, robot3 (its own map frame).
+# SKID_DRONE_GROUND_CAP_STALE and the start-blocked log line, with the numbers of a simulated flight (the drone's own map frame).
 #   423.6 s  last measured ground: body (70.362, -7.455, 0.414), AGL 3.2 -> ground -2.786
 #   424-491.6 s  ground unknown (no plane in the fit); the body flies at the cap, -2.786 + 3.38 = 0.59
 #   488.4 s  goal seq 62: body (61.755, -15.067, 0.586); the planner's path end (60.879, -20.828, 1.886); ground
@@ -240,7 +240,7 @@ def test_over_measured_ground_the_switch_changes_nothing(monkeypatch):
 
 
 def test_the_cost_of_the_switch_the_climb_over_unknown_ground_is_no_longer_stopped_once_the_ground_is_stale(monkeypatch):
-    """Run 8 (4eTueu) again: with a stale ground each goal may again be up to 5 m above the body, as without the cap."""
+    """With a stale ground each goal may again be up to 5 m above the body, as without the cap."""
     global BODY_Z
     at(monkeypatch, 100.0)
     b, z = make(cap=True), 2.4
@@ -261,8 +261,8 @@ def status_message(body_state, stamp_s, agl=0.491):
 
 
 def test_run_hvnwsl_the_blocked_planner_start_is_logged_once_per_ten_seconds():
-    """530.8 s: stalled -> planner_restart -> started False; ready_to_fly needs body_state FREE, the body is
-    AGL_INVALID: nothing was logged from then on. Now one line per 10 s; none when the body is FREE."""
+    """After stalled -> planner_restart -> started False the planner cannot start: ready_to_fly needs body_state FREE, the
+    body is AGL_INVALID. That gives one line per 10 s, and none when the body is FREE."""
     b = make(cap=True)
     b.events = []
     b.event = lambda name, **fields: b.events.append((name, fields))
@@ -284,8 +284,8 @@ def test_run_hvnwsl_the_blocked_planner_start_is_logged_once_per_ten_seconds():
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# SKID_DRONE_FLOOR_RANGE_M (unknown_ground_range) and the lower limit. A recorded goal in city, robot3, 313.56 s: 7.9 m away over
-# ground nobody had measured yet, 1.13 m above the road. It was flown, and the drone passed the Go2 at the height of the Go2's ground map.
+# SKID_DRONE_FLOOR_RANGE_M (unknown_ground_range) and the lower limit. A goal of a simulated run in city: 7.9 m away over
+# ground nobody had measured yet, 1.13 m above the road. Flown like that, the drone passes the Go2 at the height of the Go2's ground map.
 CITY_BODY, CITY_GROUND, CITY_GOAL = (117.695, -1.236, 1.748), 0.085, (125.366, 0.530, 1.213)
 
 
@@ -326,7 +326,7 @@ def test_with_a_range_of_10_m_the_recorded_low_goal_is_lifted(monkeypatch):
         assert moved and why == 'free_above_height_floor' and goal[:2] == CITY_GOAL[:2]
         assert goal[2] - CITY_GROUND == pytest.approx(height)
     b = make_city(1.7, 10.0)
-    high = CITY_GOAL[:2] + (4.5,)                                            # only the lower end: no cap beyond 5 m, as before
+    high = CITY_GOAL[:2] + (4.5,)                                            # only the lower end: no cap beyond 5 m
     assert b.flyable([high]) == ((high, 0, False), 'free')
     beyond = (CITY_BODY[0] + 10.5, CITY_BODY[1], 1.213)
     assert b.flyable([beyond]) == ((beyond, 0, False), 'free')

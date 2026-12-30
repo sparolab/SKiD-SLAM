@@ -1,5 +1,6 @@
 # Loaded in /<robot>, not in a fleet-wide namespace.
-# Existing Scout v2 AEDE values; generic path/collision policy remains in robot.launch.
+# AEDE values of the Scout v2; the path and collision settings common to all robots are in
+# skid_exploration/launch/include/robot/local_nav.launch.
 localPlanner:
   vehicleLength: 0.925
   vehicleWidth: 0.700

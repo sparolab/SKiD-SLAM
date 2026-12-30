@@ -2,9 +2,10 @@
 
 ROS 2 Jazzy port of `exploration/ros1/skid_link_relay`: one relay per simulation forwards every
 `/<a>/skid/out/<name>` to `/<b>/skid/link/<a>/<name>` through SKiD core's `LinkModel` and writes `link_log.csv`
-(and, with `link_mode:=rssi`, `link_drops.csv` and `link_state.csv` beside it). Routing, the hold of new topics and
-the log rows are ROS-free headers (`exploration/common/skid_link_relay/include/skid_link_relay/{relay,hold,positions}.hpp`), one copy for ROS 1 and ROS 2, read
-from that directory.
+(and, with `SKID_RELAY_LINK_MODE=rssi`, `link_drops.csv` and `link_state.csv` beside it). Routing, the hold of new topics
+and the log rows are ROS-free headers in `exploration/common/skid_link_relay/include/skid_link_relay/`
+(`relay.hpp`, `hold.hpp`, `positions.hpp`), one copy for ROS 1 and ROS 2. The node's parameters are listed at the head of
+`src/skid_link_relay_node.cpp`.
 
 ```bash
 ros2 launch skid_link_relay skid_link_relay.launch.py robots:="[robot1, robot2, robot3]"

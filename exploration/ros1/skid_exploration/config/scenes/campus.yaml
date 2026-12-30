@@ -16,9 +16,7 @@ SKID_GB_BOUND_XY: 460
 SKID_GB_BOUND_Z: 65
 SKID_GB_AERIAL_Z_MIN: -6
 SKID_GB_AERIAL_Z_MAX: 8
-# Start poses near the anchor (x, y, z, yaw): the ones the Campus runs use, the same values as configs/skidpp.env.
-# (Before, this file gave robot2 the pose that skidpp.env gives robot3, -22.17 / -4.58, and nothing for robots 1
-# and 3; skidpp.env overrode it in every run.)
+# Start poses near the anchor (x, y, z, yaw), the same values as in configs/skidpp.env.
 SKID_R1_X: 4.9
 SKID_R1_Y: -45.3
 SKID_R1_Z: 1.9

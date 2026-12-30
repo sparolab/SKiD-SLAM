@@ -170,7 +170,7 @@ LocalCueChoice chooseLocalCue(const std::vector<Route>& routes,
 LocalCueChoice chooseLocalRaw(const std::vector<Route>& routes,const Eigen::Vector2d& native,
                           const Eigen::Vector2d& raw,double weight) {
   LocalCueChoice out;out.reason="LOCAL_PLANNER_FALLBACK_no_usable_raw_gradient";
-  // Fixed before experiments; not a tunable confidence or success probability.
+  // The weight is the fixed value 2, not a tunable confidence or success probability.
   if(!native.allFinite() || !std::isfinite(native.norm()) || native.norm()<.25 || !raw.allFinite() ||
      !std::isfinite(raw.norm()) || raw.norm()<=1e-12 || !std::isfinite(weight) || weight!=2.) return out;
   const Eigen::Vector2d direction=raw.normalized();out.cue_weight=weight;

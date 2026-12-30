@@ -1,12 +1,12 @@
-// Who steers the robot after the merge, the rendezvous or the region agreement (ROS-free). Part C of the cooperative
-// exploration (DESIGN.md). The coop node calls Steer::step() every tick; the planner only
-// obeys its outputs (gbplanner/coop_target, gbplanner/coop_assign), so the priority lives here, in one place.
+// Who steers the robot after the merge, the rendezvous or the region agreement (ROS-free).
+// The coop node calls Steer::step() every tick; the planner only obeys its outputs (gbplanner/coop_target,
+// gbplanner/coop_assign), so the priority lives here, in one place.
 //
 // Priority (the forced global step has two users, never both at once):
 //   1. The rendezvous: a robot guided to the anchor (RSSI guidance before its join, or after it under the whole-team
 //      rendezvous), held there (rf_arrival_hold), or waiting by the anchor (WaitExcursion phases dwell, out, ring,
 //      back, group, release goal, revisit, revisit dwell). The agreement may go on meanwhile, but coop does not steer
-//      and newly opened space follows rule 2.
+//      and newly opened space follows the default rule (the robot that arrives sooner takes it).
 //   2. Coop, from the release on (WaitExcursion kReleased / kDone, or no wait at all), once the robot is joined and
 //      its region is agreed (or start_after_s passed): the target is the point target_ahead_m (15 m) along the
 //      planned way to its region (chosen by the node) until that way is within near_region_m (10 m); then normal
@@ -19,15 +19,15 @@
 // way_progress (option, default off): before arrival progress is the way falling by a path cell below its last value
 // (a longer replanned way is the new reference), and the region is also given back ("past_predicted_arrival") when the
 // robot is not near it by the predicted arrival (way / speed at assignment, as the node logs it) + no_progress_s.
-// Region exhausted (no longer among the robot's regions): give back at once; rule 2 until the new round settles.
+// Region exhausted (no longer among the robot's regions): give back at once; the default rule until the new round settles.
 // agreed_region (option, default off): arrival is the straight distance to the agreed centre, the region is done when
-// the unseen rest of its predicted gain is below min_gain_m3, and consumed when a plan made after the assignment has
-// no region near it (with consumed_confirm_plans > 1: that many such plans in a row; params.hpp); "exhausted" is then
-// not used.
+// the unseen rest of its predicted gain is below min_gain_m3, and consumed when a plan made after the assignment has no
+// region near it (with consumed_confirm_plans > 1: that many such plans in a row; params.hpp); "exhausted" is then not
+// used.
 // unreachable_giveback (option, default off): with the robot within R = the held region's extent + unreachable_margin_m
 // of its centre, unreachable_k ART goals that became UNREACHABLE, or more than unreachable_no_path_s of planner
-// no-path: give back ("unreachable"), with avoid_xy = that centre and avoid_radius_m = R for the agent. The count is kept across "continued" and starts again
-// at "assigned" / "changed".
+// no-path: give back ("unreachable"), with avoid_xy = that centre and avoid_radius_m = R for the agent. The count is
+// kept across "continued" and starts again at "assigned" / "changed".
 // continue_rekey (option, default off; params.hpp): the held region keeps its assignment's gain cells and gain across
 // "continued"; once the robot has been near it, it is given back as "low_remaining" (held gain - seen < min_gain_m3)
 // or "stalled_near" (seen not up by a coop cell for no_progress_s; the re-planned gain number is no progress), with
@@ -43,7 +43,7 @@
 //            region for 2 x start_after_s ("no_region": nothing it can cover and still be back in time): the target
 //            is the point target_ahead_m along the way to P, until the way is within near_region_m. Latched until
 //            the next meeting. The region held is interrupted (not given back: no new round is started).
-//   Rules R1-R4 (params.hpp, default off): R2 drops the "no_region" reason (only the deadline sends the robot to P);
+//   Rules R2 and R4 (params.hpp, default off): R2 drops the "no_region" reason (only the deadline sends the robot to P);
 //   R4 steers a gathering robot whose way to P exceeds match_radius_m back toward P ("gather_pull_back").
 #pragma once
 
@@ -62,7 +62,8 @@
 namespace skid_slam {
 namespace coop {
 
-// skid_rendezvous::WaitExcursion::Phase (wait_excursion.hpp, branch m3-wait) by name; kNone: no wait (kIdle).
+// skid_rendezvous::WaitExcursion::Phase (exploration/common/skid_rendezvous, wait_excursion.hpp) by name; kNone: no
+// wait (kIdle).
 enum class WaitPhase { kNone, kDwell, kOut, kRing, kBack, kGroup, kReleaseGoal, kReleased, kRevisit, kRevisitDwell, kDone };
 // "dwell", "out", ... as the inlet names them (kIdle / "" / unknown: kNone)
 WaitPhase waitPhaseOf(const std::string& name);
@@ -128,7 +129,7 @@ struct SteerOutput
     Owner owner = Owner::kNone;
     bool target = false;            // publish the target (else: clear it)
     Eigen::Vector2d target_xy = Eigen::Vector2d::Zero();
-    bool assigned_rule = false;     // newly opened space: nearest assigned region (else rule 2)
+    bool assigned_rule = false;     // newly opened space: nearest assigned region (else the default rule)
     bool give_back = false;         // the node triggers a new round (reason)
     std::string reason;
     bool avoid = false;             // unreachable_giveback, continue_rekey: keep the robot off regions near avoid_xy

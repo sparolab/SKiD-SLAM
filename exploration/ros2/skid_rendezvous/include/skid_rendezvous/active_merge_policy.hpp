@@ -49,8 +49,8 @@ struct NativeEvidence {
   bool native_candidate_emitted{false};
   std::string reason, session_key, progress_key, instance_key;
   double source_stamp_s{0}, receipt_stamp_s{0};
-  // Actual native matcher request gate. Zero disables only the historical
-  // displacement prerequisite; it does not bypass LiDAR or geometry checks.
+  // Actual native matcher request gate. Zero disables only the minimum-travel
+  // prerequisite; it does not bypass LiDAR or geometry checks.
   double minimum_sequence_travel_m{3.0};
   std::uint64_t sequence{0};
   std::map<std::string, MatchedObservation> anchors, retained;
@@ -86,8 +86,7 @@ struct Decision {
   bool success_not_guaranteed{true};
 };
 struct PolicyConfig {
-  // The official backend's scene-specific KISS threshold; the legacy policy
-  // keeps its original default of ten when no official setting is supplied.
+  // The backend's scene-specific KISS threshold; ten when no setting is supplied.
   int minimum_kiss_inliers{10};
   double stall_s{10};
   std::size_t stall_new_descriptors{3};
@@ -97,7 +96,7 @@ struct PolicyConfig {
   double rejection_yaw_change_rad{0.39269908169872414};
 };
 
-// Empty string means valid. These functions validate existing evidence only.
+// Empty string means valid. These functions only check the evidence they are given.
 std::string validateAcceptedRelation(const CommergeMapMergeState& state,
     const CommergeRegistrationResult& approved, const OwnStates& robots, int minimum_kiss_inliers = 10);
 std::string validateActualJointMap(const CommergeMapDisplaySnapshot& snapshot,
@@ -111,7 +110,7 @@ class ActiveMergePolicy {
       const OwnStates& states, const DescriptorCache& descriptors, double now);
   // Only actual received native requests/results enter these callbacks.
   bool observeRequest(const CommergeScanRequest& request, double now);
-  // Official AC has no legacy three-confirmation/anchor-travel gate. Only the
+  // The official backend has no three-confirmation/anchor-travel gate. Only the
   // explicitly selected backend may use this exact-origin descriptor contract.
   bool observeOfficialRequest(const CommergeScanRequest& request,
       const OwnStates& states, const DescriptorCache& descriptors, double now);

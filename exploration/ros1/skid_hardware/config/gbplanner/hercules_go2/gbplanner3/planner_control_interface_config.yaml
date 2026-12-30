@@ -1,5 +1,5 @@
-# HERCULES Go2, 40 channels (360 deg, -7 .. 52 deg), the values of scout/gbplanner3 except those marked "hercules:": planner_control_interface (pci_general) for the the source stack stack.
-# Generated from CUTE-Planner gbplanner/config/ugv/cute_smb/planner_control_interface_sim_config.yaml;
+# HERCULES Go2, 40 channels (360 deg, -7 .. 52 deg), the values of scout/gbplanner3 except those marked "hercules:": planner_control_interface (pci_general).
+# From CUTE-Planner gbplanner/config/ugv/cute_smb/planner_control_interface_sim_config.yaml;
 # every value that differs from that file is marked "skid:". world_frame_id is set by gbplanner.launch.
 run_mode: kReal   # skid: kSim calls the global /gazebo/unpause_physics at start
 trigger_mode: kManual
@@ -17,10 +17,10 @@ smooth_heading_enable: true
 # "on the path" for ever and PCI never asks for the next one. The threshold is the progression threshold, but
 # path_end_dist_thr at the last point and at every point that is followed by a point at the same place. PCI's
 # own interpolation (0.125 m steps) repeats the planner's vertex whenever a segment is a multiple of the step,
-# which the planner's paths are: 6 to 10 repeated points in a 7 m path (measured, pci_watch.py). The robot then
+# which the planner's paths are: 6 to 10 repeated points in a 7 m path (measured). The robot then
 # has to pass within 1 m of each of them. It does not when AEDE swings out, or when it is already past: the
 # next path is requested 1 m before the end and planned from the pose at that moment, and at 2 m/s the robot
-# is 2 m further when the path arrives (Mine: 3 such paths in 300 s, each ended by the bridge's 40 s
+# is 2 m further when the path arrives (in the mine: 3 such paths in 300 s, each ended by the bridge's 40 s
 # stall timer).
 #   interpolate_traj false            PCI executes the planner's own vertices (no repeated points); the bridge
 #                                     interpolates the trajectory for its look-ahead point

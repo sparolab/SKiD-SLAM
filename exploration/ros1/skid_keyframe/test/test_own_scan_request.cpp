@@ -1,7 +1,7 @@
 // The keyframe node answers the merge node's own-scan request: the request is built by skidMergeNode's builder
 // (skid_slam/own_scan_request.hpp) from a descriptor as this adapter fills it, and checked by the adapter's match
-// (skid_keyframe/scan_match.hpp) against the cached scan of that keyframe. In GBPhKj, LFIdW2, CMh7V0 and aFG0YA every
-// guided check failed with points [0, 0]: the request had no origin source stamp, so every own scan was unavailable.
+// (skid_keyframe/scan_match.hpp) against the cached scan of that keyframe. A request without an origin source stamp
+// finds no scan, and every guided check then fails with points [0, 0].
 #include <gtest/gtest.h>
 #include "skid_keyframe/scan_match.hpp"
 #include "skid_slam/own_scan_request.hpp"
@@ -51,7 +51,7 @@ TEST(OwnScanRequest, WithoutTheOriginSourceStampTheScanIsUnavailable)
 {
   const auto d = descriptor();
   auto q = skid_slam::ros1::ownScanRequest(d, 7, "robot1", ros::Time(230));
-  q.target_origin_source_stamp = ros::Time();  // the request before the fix
+  q.target_origin_source_stamp = ros::Time();  // a request without the origin source stamp
   EXPECT_FALSE(skid_keyframe::scanMatches(cached(d), q, true));
 }
 

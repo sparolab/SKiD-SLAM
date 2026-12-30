@@ -14,7 +14,7 @@ through float seconds can be 1 ns off (KISS-IMU: rospy.Time.from_sec truncates; 
 come back 1 ns early), and aerial_sensor_bridge pairs scan and odometry by the exact nanosecond. So the adapter keeps
 the stamps of the recent gated scans (header only) and snaps an odometry stamp within stamp_snap_s (1 ms, a hundredth
 of the scan period) to that scan's stamp; one with no scan that close passes unchanged.
-Re-level (relevel_tau_s > 0; SKID_R2_RELEVEL=on, default off = the pose passes unchanged): a backend's world frame
+Re-level (relevel_tau_s > 0; SKID_R2_RELEVEL=on, default off: the pose passes unchanged): a backend's world frame
 is not exactly the IMU frame of the standstill the gravity vector was measured in (FAST-LIO's first poses are already
 rotated 0.2-0.6 deg against it, and its world tilts further in the first minutes of walking), so the level frame built
 from that gravity vector is off by a constant 0.3-1.0 deg. Relevel takes that out with the accelerometer (see the
@@ -279,8 +279,8 @@ class TiltLine:
     and pitch are right.  One report when the angle passes LIMIT_DEG, one when it is back under BACK_DEG.  Nothing reads it back:
     no pose, topic or timing of the odometry depends on it.
 
-    LIMIT_DEG was fixed on 30 December 2026 from five runs of the ANYmal only: one jump of BIEVR-LIO (30.6 deg) and four runs
-    without one (at most 2.4 deg).  It cannot see a jump of the position or of the heading alone."""
+    LIMIT_DEG was chosen from five simulated runs of the ANYmal: one with a jump of BIEVR-LIO (30.6 deg) and four without
+    (at most 2.4 deg).  It cannot see a jump of the position or of the heading alone."""
 
     WINDOW_S, LIMIT_DEG, BACK_DEG = 2.0, 5.0, 2.5
 

@@ -61,7 +61,7 @@ def test_rule1_buffer_then_flush_then_forward():
     known = kinds(out, C.TeamKnown)
     assert len(known) == 1 and known[0].frame == 'robot2/map'
     assert np.array_equal(known[0].points, np.concatenate([a, b]))  # all before the join, once, as announced
-    assert [type(o) for o in out][-2:] == [C.MateFrame, C.TeamKnown]  # frame first, as the central relay
+    assert [type(o) for o in out][-2:] == [C.MateFrame, C.TeamKnown]  # the frame first
     assert kinds(v.tick(20.5), C.TeamKnown) == []                    # not again
     later = v.on_mate_known('robot2', cells((4, 4, 0)), 'robot2/map', 22.0)
     assert len(later) == 1 and later[0].frame == 'robot2/map'        # after the join: as it comes

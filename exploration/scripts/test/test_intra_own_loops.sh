@@ -1,6 +1,6 @@
 #!/bin/bash
 # A robot's own loops (no ROS): run_scene.sh validates the options, skid_merge.launch sets skid_intra's parameters only where they differ from
-# the node's defaults, and every profile gives the decided values.
+# the node's defaults, and every profile gives the expected values.
 H=$(cd "$(dirname "$0")/.." && pwd); fail=0; bad() { echo "FAIL: $*"; fail=1; }
 BLOCK=$(sed -n '/^case "${SKID_INTRA_REGISTRATION:=gicp}" in/,/^done$/p' "$H/run_scene.sh"); [ -n "$BLOCK" ] || { echo "FAIL: run_scene block not found"; exit 1; }
 N='$SKID_INTRA_REGISTRATION $SKID_INTRA_ODOM_EDGE $SKID_INTRA_OWN_THREAD $SKID_INTRA_KEYFRAME_S $SKID_INTRA_ODOM_SIGMA_M $SKID_INTRA_ODOM_SIGMA_DEG'

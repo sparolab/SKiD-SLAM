@@ -1,5 +1,5 @@
 # Common roster for every scene. Names stay robot1/2/3 for topic compatibility.
-# These are existing upstream models/sensors, not new robot controllers.
+# A Scout with an OS1-64, an ANYmal C with a forward Livox Avia and a drone with a Livox Mid-360.
 SKID_R1_PLATFORM: scout
 SKID_R1_LIDAR: os1
 SKID_R1_LASERS: 64

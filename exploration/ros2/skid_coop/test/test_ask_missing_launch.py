@@ -1,7 +1,7 @@
 """SKID_COOP_ASK_MISSING in ROS 2: coop_view's numbered announcements through the link relay, wall time.
 
 Started: coop_view of robot1 through coop_view.launch.py, teammate robot9, and the link relay through its launch file,
-both with SKID_COOP_ASK_MISSING=on, for robot1 and robot9. robot9 is this test: the ROS 1 package's skid_coop.coop_parts.Parts,
+both with SKID_COOP_ASK_MISSING=on, for robot1 and robot9. robot9 is this test: the common skid_coop.coop_parts.Parts,
 the same class the node uses, speaking on robot9's outbox and listening on robot9's delivered topics. So every message
 goes through the relay's routes coop_parts, coop_ask_to_<b> and coop_piece_to_<b>.
 
@@ -12,7 +12,7 @@ goes through the relay's routes coop_parts, coop_ask_to_<b> and coop_piece_to_<b
     gets every cell of the three on gbplanner/coop/team_known. The log has `asks` and `gaps_closed`.
   - robot9's terrain comes out of robot1's coop_view on skid/link/robot9/coop_terrain, where coop_node reads it.
   - coop_node.launch.py moves coop_node's skid/out/coop_terrain to coop/terrain_out only with the variable on.
-The rules themselves (what is asked, when, in which pieces) are tested without ROS by the ROS 1 package's
+The rules themselves (what is asked, when, in which pieces) are tested without ROS by the common
 test_coop_parts.py, which this package runs in place.
 """
 import array

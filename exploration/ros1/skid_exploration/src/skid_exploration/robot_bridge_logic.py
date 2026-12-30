@@ -74,13 +74,12 @@ class WayBack:
     and at that point, or after timeout_s, the planner is asked again; from there the same rules apply, with the
     point back_m farther back. Times are seconds (floats), poses (x, y, ...). No ROS in here.
 
-    no_repeat (three-robot run ih1: the robot had slid into a hollow and never moved back_m, so the newest track
-    point back_m away stayed the same one, up a rise it does not climb; it was given three times, 60 s each): a
-    point the robot did not reach within timeout_s is not given again, nor any track point within back_m of it,
-    so the next way back leads to the newest point beyond it. False: as before.
+    no_repeat: a point the robot did not reach within timeout_s is not given again, nor any track point within back_m of it,
+    so the next way back leads to the newest point beyond it. False: a robot that never moved back_m, for example
+    in a hollow, is sent to the same point again and again.
 
-    short_track (SKID_ANYMAL_NAV_FIX, F5; False: as before): no track point back_m away (a recorded run: the whole track
-    of the robot since its start lay within 3 m, way_back_no_track twice) is not the end of it: the farthest track
+    short_track (SKID_ANYMAL_NAV_FIX): with no track point back_m away (the robot has not been farther than that since
+    its start) the way back is not given up (False: it is, event no_track): the farthest track
     point at least leave_m away is taken (the ground the robot walked on is ground it can walk on, and leave_m is
     what this class itself takes as having got away)."""
 
@@ -116,7 +115,7 @@ class WayBack:
             self.waiting = [t, pose[0], pose[1], False]
 
     def force(self, t, pose):
-        """Start the way back with the next step(), as after_s at the place would (F6, refusal_loop)."""
+        """Start the way back with the next step(), as after_s at the place would (refusal_loop)."""
         if self.back_m > 0.0 and self.target is None:
             self.waiting = [t - max(self.after_s, self.no_path_s) - 1.0, pose[0], pose[1], True]
 
@@ -175,10 +174,10 @@ class WayBack:
 
 
 def refusal_loop(now_s, moved_s, refused_s, stall_s):
-    """SKID_ANYMAL_NAV_FIX (F6): True when ART has refused waypoints (the last at refused_s) and the robot has not
+    """SKID_ANYMAL_NAV_FIX: True when ART has refused waypoints (the last at refused_s) and the robot has not
     moved 0.3 m (the stall watchdog's motion) for stall_s since moved_s. Each refusal asks the planner again and its
-    new path counted as activity, so the stall watchdog never fired in such a loop (9H8WLh 136-240 s: eight
-    refusals, 104 s without motion, ended by chance). The caller starts the way back."""
+    new path counts as activity, so the stall watchdog does not fire in such a loop (seen: eight
+    refusals, 104 s without motion). The caller starts the way back."""
     return moved_s is not None and refused_s is not None and refused_s >= moved_s and now_s - moved_s > stall_s
 
 
@@ -216,9 +215,9 @@ def refused_goal_rectangle(status, goal, pose, half_m, clear_m, while_closed=Fal
     stays clear_m from the robot), to be given to the exploration planner as an untraversable area. Only when the
     refusal is about the goal (GOAL_REFUSALS; not 'invalid_start', which is the robot's own place) and the
     adapter holds no place closed after a stuck event: such a place is reported itself, and a refusal while it
-    is closed may be its doing, not the goal's. while_closed (SKID_ART_GOAL_FIX; default False = the behaviour
-    before): report it also while such a place is closed. A recorded run: with the place closed after a stuck event,
-    five refusals in 40 s (156-196 s) were never reported, and the planner kept sending goals in the same spot."""
+    is closed may be its doing, not the goal's. while_closed (SKID_ART_GOAL_FIX; default False):
+    report it also while such a place is closed. Without it five refusals in 40 s went unreported after a stuck
+    event, and the planner kept sending goals to the same spot."""
     reason = status.get('reason') if isinstance(status, dict) else None
     if reason not in GOAL_REFUSALS:
         return None, 'reason'
@@ -231,10 +230,10 @@ def refused_goal_rectangle(status, goal, pose, half_m, clear_m, while_closed=Fal
 class TrapWatch:
     """With ART navigation: when to stop trying to leave a place.
 
-    Three-robot run ih1 (ANYmal C, GBPlanner 3 + ART): the robot slid into a hollow whose every open side rises
+    Seen in simulation (ANYmal C, GBPlanner 3 + ART): the robot slid into a hollow whose every open side rises
     more than its gait climbs. For 270 s it was sent to nine goals in five directions and three times on its way
     back; five times the adapter found it walking on the spot. Nothing in planning gets a robot out of such a
-    place, and the fleet did not know. In the 33 earlier single-robot records no place saw more than two stuck
+    place, so the robot is announced as trapped. In 33 other single-robot runs no place saw more than two stuck
     events, and none where the robot then went on saw more than one.
 
     A failure is a stuck event of the adapter (10 s of commanded walking with under 1 m of progress), a way
@@ -247,12 +246,12 @@ class TrapWatch:
     planner chooses is refused. Only refusals in a row count: when the robot is more than progress_m (1 m, the
     adapter's measure of getting on) from where the last waypoint was refused, it has walked to a goal in
     between and the refusals before are dropped. Stuck events and failed ways back stay. Off by default, because
-    three refused goals do not show that the robot is enclosed: in the validation run of the slope limits (ART
-    notes, run h3) the planner chose three goals in a row across a face over the limits while 219 m2 of the
+    three refused goals do not show that the robot is enclosed: in a test of the slope limits
+    the planner once chose three goals in a row across a face over the limits while 219 m2 of the
     robot's own map, the way it came included, were within them.
     Every retry_s after that (the adapter's closed places have expired by then and the map may have grown) one
     more attempt is made; the next failure ends it. The robot stays `trapped` until it is radius_m away from
-    the place. failures 0: never (as before). Times in seconds, poses (x, y, ...). No ROS in here."""
+    the place. failures 0: never. Times in seconds, poses (x, y, ...). No ROS in here."""
 
     def __init__(self, failures, radius_m, retry_s, refusals=False, progress_m=1.0):
         self.failures, self.radius_m, self.retry_s = int(failures), float(radius_m), float(retry_s)
@@ -320,8 +319,8 @@ class TrapWatch:
 class VerificationDrive:
     """The merge server's active verification as this robot sees it: a latched flag and a stream of goals.
 
-    The server sends one of a pair's robots along the other's track to get further hypotheses (its rules:
-    skid_keyframe/scripts/commergepp_verification.py). While the flag is set AND a goal no older than
+    The server sends one of a pair's robots along the other's track to get further
+    hypotheses. While the flag is set AND a goal no older than
     ``fresh_s`` is there, the goal replaces the planner's waypoint. A flag without goals (the server has gone, or
     has not sent the first goal yet) changes nothing: the robot does what it did. ``step`` says what to drive to
     and when a drive starts and ends, so that the caller stops the planner once and takes it up again once."""
@@ -363,7 +362,7 @@ class VerificationDrive:
 
 
 class GoalCommit:
-    """SKID_ANYMAL_NAV_FIX (F1): with ART navigation the waypoint is the end of PCI's path, and PCI plans again as soon
+    """SKID_ANYMAL_NAV_FIX: with ART navigation the waypoint is the end of PCI's path, and PCI plans again as soon
     as the robot is within its path_end_dist_thr (1.0 m) of that end. A path shorter than that is finished the moment
     it arrives, so new ends came every 0.2 to 2 s, often behind the robot: it turned 6 to 9 s in place to face one, walked
     a few tenths of a metre and got the next (seen in two runs).

@@ -27,8 +27,8 @@ from skid_energy.srv import (
 def polyline_points():
     """Return a folded then 1 m-spaced U-shaped marker topology."""
     # The first three edges travel more than the 1.5 m nominal graph
-    # lookahead while folding back within 0.6 m of (10, 0). This models the
-    # dense/folded real TARE graph regression where an arc-length carrot can
+    # lookahead while folding back within 0.6 m of (10, 0). This models a
+    # dense or folded TARE graph, where an arc-length carrot can
     # still fall inside AEDE localPlanner's goal-clear radius.
     points = [
         (10.0, 0.0, 0.0),

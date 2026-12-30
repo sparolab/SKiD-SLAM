@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""meet_replay / coop_replay prep from a SKiD-SLAM++ run (skid_merge + coop_node).
+"""meet_replay / coop_replay prep file from an exploration run (skid_merge + coop_node).
 
   meet_replay_prep_skid.py <run dir> <out.txt>
 

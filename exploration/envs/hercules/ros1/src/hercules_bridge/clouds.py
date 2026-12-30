@@ -1,4 +1,4 @@
-"""Point clouds with the byte layouts our Gazebo sensors publish (no ROS types here: plain field tables and numpy buffers).
+"""Point clouds with the byte layouts the Gazebo sensors publish (no ROS types here: plain field tables and numpy buffers).
 
 os1        velodyne_gazebo_plugins (Scout, Husky): x y z intensity ring time, 22 bytes; column after column (azimuth -pi .. pi),
            ring 0 = lowest beam first; rays without a return are left out; time = 0 for every point.

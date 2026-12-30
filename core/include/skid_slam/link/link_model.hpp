@@ -5,7 +5,7 @@
 //        least threshold_dbm. Formula and radio settings of skid_rf_sim (distance_only model,
 //        README): d = max(3D antenna distance, distance_min_m), gain = min(1, (c / (4 pi f d))^2),
 //        RSSI = tx_power_dbm + 10 log10(gain); 2.412 GHz, 12 dBm, antenna 0.8 m above the base.
-//   mode "ideal": every link is always up, no byte limit, no delay (the central merge's assumption).
+//   mode "ideal": every link is always up, no byte limit, no delay.
 //
 // Per directed link: messages are sent one after another (FIFO) at bytes_per_second (0 = no limit), plus a fixed
 // latency. A message waits in the link's queue while the link is down or busy; it is dropped when its wait would

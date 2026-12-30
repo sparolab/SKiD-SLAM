@@ -2,7 +2,7 @@
 # `pip install --no-deps --target <folder> -r` into a folder of their own (SKID_KISSIMU_PYTHONPATH, default
 # /kiss/.pydeps312), so that they do not replace Ubuntu's numpy/scipy.
 # The versions are those of kiss_pydeps38.txt, except numpy and scipy, whose pinned releases have no Python 3.12 wheel:
-# numpy 1.26.4 (Ubuntu 24.04's version, the one rclpy uses) and scipy 1.11.4; setuptools is new (Python 3.12 has none).
+# numpy 1.26.4 (Ubuntu 24.04's version, the one rclpy uses) and scipy 1.11.4; setuptools is added (Python 3.12 has none).
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.4.1+cpu
 numpy==1.26.4

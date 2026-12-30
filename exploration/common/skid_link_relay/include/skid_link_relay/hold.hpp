@@ -3,11 +3,10 @@
 // The relay advertises /<b>/skid/link/<a>/<name> when the first message of that outbox arrives (it only learns the
 // message type then). The teammate's subscriber connects to the new publisher a few milliseconds later, and every
 // message published before that is lost; latching keeps only the last one. A burst on a new topic (the first scan
-// requests of a robot pair: 8-41 at once) thus arrived as one message, and the others timed out at the requester.
+// requests of a robot pair: 8-41 at once) would thus arrive as one message, and the others would time out at the requester.
 //
 // NewTopicHold keeps a new topic's messages, in order, until the topic has a subscriber or hold_s has passed, then
-// lets them through; after that every message goes through at once. hold_s <= 0 lets everything through at once
-// (the behaviour before).
+// lets them through; after that every message goes through at once. hold_s <= 0: nothing is held.
 //
 // The hold sits after the link model: the relay node feeds it from LinkModel's deliver callback
 // (src/skid_link_relay_node.cpp, deliverMessage), so only messages the model has delivered, at the model's (sim) time,

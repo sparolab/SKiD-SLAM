@@ -18,8 +18,8 @@ namespace skid_coop {
 // An accepted map relation is the event that matters. The arrival/guidance signal closes the
 // current meeting episode so optimization updates cannot retrigger CBBA in that same episode.
 //
-// SKID_MEET_MATE_PROXIMITY_M = R > 0 (setMateProximity; default 0 = off, everything below as before): after the join
-// a natural meeting is two joined robots coming near each other again, judged on board:
+// SKID_MEET_MATE_PROXIMITY_M = R > 0 (setMateProximity; default 0 = off: meetings start as described above): after the
+// join a natural meeting is two joined robots coming near each other again, judged on board:
 //   position   the teammate's own pose (its planner odometry), received over the robot-robot link and expressed in
 //              this robot's frame through the merge's frame transform (matePosition; the node's gbplanner/coop/mate).
 //              Never ground truth, never the link model's distance. A position older than max_age_s (the teammate's
@@ -37,11 +37,11 @@ namespace skid_coop {
 //              without a new map revision. Robots that stay inside R + leave_margin_m meet once.
 //   arming     ONLY from this source: proximity() (the anchor's arrival hold / post-join guidance, which end at the
 //              join) is ignored, and a same-topology map revision alone starts nothing.
-//   mate       of a join event: the robot new in the aligned set (off: the first other name, as before).
+//   mate       of a join event: the robot new in the aligned set (switch off: the first other name).
 // No registration is asked for and no acceptance check is touched.
 //
-// SKID_MEET_MATE_REGISTER = on (setMateRegister; default off = everything above; needs R > 0): the proximity meeting
-// becomes ONE ordered episode, per robot, of which the auction is the last step:
+// SKID_MEET_MATE_REGISTER = on (setMateRegister; default off: the meeting above fires at once; needs R > 0): the
+// proximity meeting becomes ONE ordered episode, per robot, of which the auction is the last step:
 //   1 open      where the meeting above would fire (armed teammate in range, the pair's 8 m gate, no hold):
 //               "mate_meeting_open" instead of fusion_complete. The episodes are used up as by a fusion.
 //   2 register  per teammate of the meeting ONE request ("mate_register_request": the node asks its merge node for a
@@ -59,9 +59,8 @@ namespace skid_coop {
 // A join (new robot in the aligned set) during an open meeting closes it (superseded): the join's fusion follows.
 // No approach behaviour: the robots are not steered.
 //
-// SKID_MEET_MATE_REGISTER_AT = distance | rssi (setMateRegisterAt; default closest = everything above, that code is not
-// touched): WHEN step 2 asks. The meeting opens as above (pose-based, R); its one request per teammate waits for the
-// first of
+// SKID_MEET_MATE_REGISTER_AT = distance | rssi (setMateRegisterAt; default closest = step 2 as described above): WHEN
+// step 2 asks. The meeting opens as above (pose-based, R); its one request per teammate waits for the first of
 //   within_distance  (distance) the teammate is within register_m (SKID_MEET_MATE_REGISTER_M, horizontal, the
 //                    same on-board positions as the range),
 //   within_rssi      (rssi) this robot's own radio level of the teammate (mateRssi; the node's link observations
@@ -128,7 +127,7 @@ public:
         timeout_s_ = std::isfinite(timeout_s) && timeout_s > 0 ? timeout_s : 60.0;
     }
     bool mateRegister() const { return register_ && mateProximity(); }
-    // SKID_MEET_MATE_REGISTER_AT: "distance" / "rssi", anything else = closest (as before). register_m
+    // SKID_MEET_MATE_REGISTER_AT: "distance" / "rssi", anything else = closest. register_m
     // (SKID_MEET_MATE_REGISTER_M), register_dbm (SKID_MEET_MATE_REGISTER_DBM), max_wait_s
     // (SKID_MEET_MATE_REGISTER_MAX_WAIT_S): a value that is not usable gives the default
     void setMateRegisterAt(const std::string& at, double register_m = 5.0, double register_dbm = -40.0,

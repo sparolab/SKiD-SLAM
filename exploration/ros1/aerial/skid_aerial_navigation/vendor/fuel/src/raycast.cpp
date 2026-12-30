@@ -24,7 +24,7 @@ double mod(double value, double modulus) { return std::fmod(std::fmod(value, mod
 double intbound(double s, double ds) {
   if (!std::isfinite(s) || !std::isfinite(ds) || ds == 0) return inf;
   // Use the actual containing cell boundary. Modulo rounds small negative
-  // coordinates to zero and used to skip a boundary near the own-frame origin.
+  // coordinates to zero and would skip a boundary near the own-frame origin.
   const double cell = std::floor(s);
   return ds > 0 ? (cell + 1. - s) / ds : (s - cell) / -ds;
 }
@@ -112,7 +112,7 @@ void Raycast(const Eigen::Vector3d& start, const Eigen::Vector3d& end, const Eig
   if (!ray.setInput(start, end)) return;
   Eigen::Vector3d cell;
   while (ray.step(cell)) if (within(cell, min, max)) output[output_points_cnt++] = cell;
-  // The historical free functions include the endpoint, unlike step().
+  // The free functions include the endpoint, unlike step().
   if (ray.reachedEnd() && within(cell, min, max)) output[output_points_cnt++] = cell;
 }
 void Raycast(const Eigen::Vector3d& start, const Eigen::Vector3d& end, const Eigen::Vector3d& min,
