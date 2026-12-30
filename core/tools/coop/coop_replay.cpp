@@ -10,7 +10,7 @@
 // The announced cells (coop_known) are placed with the estimated transforms in every mode.
 //
 //   coop_replay <prep.txt> <run dir> <coop config dir> <out.json>
-// prep.txt: coop_replay_prep.py. Output: one JSON object (regions, ways, assignments, bytes, times).
+// prep.txt: meet_replay_prep_skid.py. Output: one JSON object (regions, ways, assignments, bytes, times).
 #include <algorithm>
 #include <chrono>
 #include <cmath>

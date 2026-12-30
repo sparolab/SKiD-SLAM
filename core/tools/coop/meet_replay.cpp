@@ -13,7 +13,7 @@
 // (t_meet - now - the bundle's return time), arrivals and the next agreement. Not what the simulator would explore.
 //
 //   meet_replay <prep.txt> <run dir> <coop config dir> <out.jsonl> [max_gap_s=360] [duration_s=900] [threshold_dbm=-70]
-// Output lines: {"type":"state"|"event"|"map"|"setup", ...}; tools/coop/meet_figure.py draws them.
+// Output lines: {"type":"state"|"event"|"map"|"setup", ...}
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
