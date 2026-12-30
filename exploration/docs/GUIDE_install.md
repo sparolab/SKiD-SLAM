@@ -145,7 +145,7 @@ The image build and `./skid setup` fetch all of them at fixed versions. The repo
 ./skid test                  # start scripts, settings and patches
 ./skid test scripts fence    # only the tests whose name contains "fence"
 ./skid test eval             # the evaluation programs and the cooperative logic
-./skid test core             # builds the ROS-free C++ library with its tests, and runs them
+./skid test core             # builds the ROS-free C++ library with its tests, and runs them (10 GB of free memory)
 ./skid test all              # all three
 ```
 

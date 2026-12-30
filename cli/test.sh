@@ -4,6 +4,7 @@
 #   scripts   start scripts, settings and patches (default). PATTERN: only the tests whose name contains it
 #   eval      the evaluation programs
 #   core      the ROS-free C++ library: builds it with all its tests in a temporary folder, then runs them
+#             (needs 10 GB of free memory)
 #   all       all three
 #
 # On the host the tests run in a new container of the exploration image, on the code in that image: after a change,
@@ -19,7 +20,11 @@ evaluation() { in_stack python3 -m pytest -q -p no:cacheprovider "$root/explorat
 core() {
   in_stack bash -c 'set -e; b=$(mktemp -d); trap "rm -rf $b" EXIT
     cmake -S "$0/core" -B "$b" -DCMAKE_BUILD_TYPE=Release -DSKID_CORE_BUILD_TESTS=ON -DSKID_COOP_BUILD_TESTS=ON -DSKID_BUILD_MERGE=ON -DSKID_BUILD_INTRA=ON > "$b/cmake.log" || { cat "$b/cmake.log"; exit 1; }
-    cmake --build "$b" -j "${SKID_JOBS:-4}"; ctest --test-dir "$b" --output-on-failure -j 2' "$root"
+    cmake --build "$b" -j "${SKID_JOBS:-4}"
+    # These two groups match whole maps and need up to 10 GB each: one at a time. The others are small
+    big="^(DefaultPath|Matching)\\."; status=0
+    ctest --test-dir "$b" --output-on-failure -j 1 -R "$big" || status=1
+    ctest --test-dir "$b" --output-on-failure -j 2 -E "$big" || status=1; exit $status' "$root"
 }
 case "$group" in
   scripts) scripts ;; eval) evaluation ;; core) core ;;
