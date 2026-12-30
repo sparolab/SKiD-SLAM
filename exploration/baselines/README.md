@@ -2,8 +2,9 @@
 
 Other exploration planners in this environment's place for a planner, to compare with: the same robots, sensors,
 odometry, navigation, link, scene fence and evaluation, with the baseline in the place of our planner and without
-our cooperative stage. Nothing here runs, and no run changes, unless a robot's planner is a baseline
-(`SKID_R<n>_PLANNER=mgg|heha|tare`).
+our cooperative stage. Nothing here runs, and no run changes, unless `--method` or a robot's planner asks for it
+(`SKID_R<n>_PLANNER=mgg|heha|tare`). `tare` means the planner of the two TARE teams: it needs
+`SKID_BASELINE_TEAM=mtare` or `muitare`. TARE without a team is not offered.
 
 | Method | Package | Source, pinned commit | What is patched | What differs from the method as published | Profile |
 |---|---|---|---|---|---|

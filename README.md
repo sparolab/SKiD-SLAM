@@ -61,6 +61,15 @@ cd SKiD-SLAM
 
 The run has no window. Its results, with a recording for the [Rerun](https://rerun.io) viewer, go to a new folder in `~/skid_slam_data/outputs` ([what is in it](exploration/docs/GUIDE_outputs.md)). The simulation runs at a fifth of real time or slower: 1000 simulated seconds take two to three hours. After a run shorter than 1000 s, `./skid eval` leaves some criteria open ("not shown").
 
+**Explore with another planner**, for comparison:
+
+```bash
+./skid setup baselines           # after ./skid setup campus, once: fetch and build the four planners
+./skid run campus --method mgg   # mgg, heha, mtare or mui_tare; without --method our own, skidpp
+```
+
+What each method is, how it was connected and in which scenes it starts: [methods to compare with](exploration/baselines/README.md).
+
 **Map a bag of three robots:**
 
 ```bash
@@ -93,7 +102,7 @@ xhost +local:docker              # let RViz in the container use your display
 | `town` | HERCULES | Husky, Go2, drone | complete runs, some with a failed criterion |
 | `city` | HERCULES | Husky, Go2, drone | complete runs, some with a failed criterion: the team may meet late or not at all |
 
-The criteria are the [14 lines](exploration/evaluation/README.md) that `./skid eval` prints. There are few runs of each scene, so they do not show how often a run succeeds. They were made with earlier states of this code; no scene has been run with the files exactly as they are here. What is known to go wrong: [known issues](exploration/docs/KNOWN_ISSUES.md).
+The criteria are the [14 lines](exploration/evaluation/README.md) that `./skid eval` prints. There are few runs of each scene, so they do not show how often a run succeeds. They were made with earlier states of this code; no scene has been run with the files exactly as they are here. One default has changed since: with `SKID_RSSI_ADAPTIVE=on` a robot adapts how strongly the radio signal guides it to the others. It has run a few times in HERCULES and in no Gazebo scene yet; `SKID_RSSI_ADAPTIVE=off` gives the former behaviour. What is known to go wrong: [known issues](exploration/docs/KNOWN_ISSUES.md).
 
 The exploration packages for ROS 2 are [incomplete](exploration/ros2/README.md): no scene runs with them.
 
