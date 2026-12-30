@@ -16,3 +16,7 @@ art_nav_adapter:
   # it: 0 of 4782 scans of three runs have a point inside; the points between the two boxes were all a wall's.
   live_own_half_length: 0.45
   live_own_half_width: 0.30
+  # The box of the walking legs from the body centre (above), for a turn in place (SKID_ART_TURN_ROOM).
+  legs_front_m: 0.543
+  legs_back_m: 0.576
+  legs_half_width_m: 0.336

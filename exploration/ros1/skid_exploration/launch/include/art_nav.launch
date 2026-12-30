@@ -136,6 +136,9 @@
          robot stands and turns its body until the LiDAR has looked along it, and walks only as far as it has looked
          (art_nav_adapter.py, look first) -->
     <param name="look_first" value="$(eval optenv('SKID_ART_LOOK_FIRST', 'off') == 'on')"/>
+    <!-- SKID_ART_TURN_ROOM=on|off (default off = the behaviour before), only with SKID_ART_LOOK_FIRST: a turn in place only where the
+         walking legs have room for it (art_nav_adapter.py, room to turn; art_nav_core.TurnRoom) -->
+    <param name="turn_room" value="$(eval optenv('SKID_ART_TURN_ROOM', 'off') == 'on')"/>
     <!-- SKID_ART_KEEP_WAY=on|off (default off = the behaviour before), only with SKID_ART_LIVE_OBSTACLES: a robot that has a way
          does not take each new one of ART: it stays on its way while that is good, unless it arrives sooner on the new one
          (art_nav_adapter.py, keep the way; art_nav_core.KeepWay) -->

@@ -36,6 +36,11 @@ the AEDE pathFollower still drives. This node stands where the AEDE localPlanner
   - look first (SKID_ART_LOOK_FIRST, off by default, only for a LiDAR that looks forward only): the follower gets a path only
     as far as the LiDAR has looked along it since there is a path there. Where it has not, the robot stands, turns its body
     there and looks before it walks on (core.PathView; events look_start, look_end, look_blocked);
+  - room to turn (SKID_ART_TURN_ROOM, off by default, needs SKID_ART_LOOK_FIRST): before and during every turn in place that this
+    node or the path follower would make (to look along a path, to look at a goal without a path, towards a path that begins
+    off the heading) the box of the walking legs is swept over the turn in the measured map. If something stands in it the
+    robot turns the other way round, else walks a short piece straight on over measured free ground and tries again, else
+    stands, and the goal becomes UNREACHABLE as any goal without a path (core.TurnRoom; events turn_room);
   - keep the way (SKID_ART_KEEP_WAY, off by default, only with live obstacles): in place of "same route" above. A robot that has a way
     leaves it when it is no longer good (something the scans show anywhere on the rest of it, ground that is not what ART was given, the
     robot itself off it, another goal, 10 s old, nearly used up), and a good way only for one on which it arrives sooner (core.KeepWay).
@@ -126,6 +131,8 @@ def cloud_xyz(msg):
 class Adapter:
     live, live_seen, live_stops = None, False, 0      # SKID_ART_LIVE_OBSTACLES: core.LiveObstacles, or None (off)
     view, looks, looking, turn_side, sent = None, 0, None, 0.0, (None, None, 0.0)   # SKID_ART_LOOK_FIRST: core.PathView, or None
+    room, room_was = None, None                       # SKID_ART_TURN_ROOM: core.TurnRoom, or None; what it said last (for the log)
+    dir_diff = 0.25                                   # rad; the path follower turns in place above this
     keep_way, measured = None, None                   # SKID_ART_KEEP_WAY: core.KeepWay, or None; the measured cells of the map
 
     def __init__(self):
@@ -248,6 +255,15 @@ class Adapter:
                 rospy.logwarn('art adapter: look_first without live_obstacles: the view looks 0.4 m above the ground and '
                               'higher close to the robot; what is lower stops the robot only with live_obstacles')
         self.look_block_s = float(gp('~look_block_s', 20.0))          # a place on a path that could not be looked at
+        # SKID_ART_TURN_ROOM (default off = the behaviour before): see the top of this file
+        if bool(gp('~turn_room', False)):
+            if self.view is None:
+                rospy.logerr('art adapter: turn_room needs look_first: not used')
+            elif not rospy.has_param('~legs_front_m'):
+                rospy.logerr('art adapter: turn_room needs the box of the walking legs (legs_front_m, ...): not used')
+            else:
+                self.room = core.TurnRoom(float(gp('~legs_front_m')), float(gp('~legs_back_m')), float(gp('~legs_half_width_m')))
+                self.dir_diff = float(rospy.get_param('/%s/pathFollower/dirDiffThre' % self.robot, 0.25))
         # SKID_ART_KEEP_WAY (default off = the behaviour before): see the top of this file
         if bool(gp('~keep_way', False)):
             if self.live is None:
@@ -281,6 +297,7 @@ class Adapter:
         self.event('adapter_started', map_frame=self.map_frame, sensor_offset_x=self.offset_x,
                    look_at_goal=self.look_at_goal, look_first=self.view is not None,
                    own_body=None if self.live is None else [self.live.own_half_length, self.live.own_half_width],
+                   turn_room=None if self.room is None else [self.room.front, self.room.back, self.room.half_width],
                    keep_way=None if self.keep_way is None else dict(
                        half_length=self.keep_way.half_length, half_width=round(self.keep_way.half_width, 3), **vars(self.keep_way.follower)),
                    keep_corridor_m=self.keep_corridor, keep_ahead_m=self.keep_ahead,
@@ -546,9 +563,40 @@ class Adapter:
         elif what == 'turn':
             aim, self.turn_side = core.look_aim(value, self.turn_side)
             self.publish_path(core.look_path(aim, self.look_length), now)
+        elif what == 'side':                     # SKID_ART_TURN_ROOM: a turn to the side that has room
+            self.publish_path(core.look_path(value, self.look_length), now)
+        elif what == 'ahead':                    # SKID_ART_TURN_ROOM: a short piece straight on
+            self.publish_path([(0.0, 0.0), (value, 0.0)], now)
         else:
             self.publish_path([(0.0, 0.0)], now)
         self.sent = (what, self.following, now.to_sec())
+
+    def turn_asked(self, act, pose):
+        """The turn in place (rad, signed) that act leads to: the look's own, or the one that the path follower makes when the
+        path begins more than its dirDiffThre off the heading; None if the robot walks on or stands."""
+        if act[0] == 'turn':
+            return act[1]
+        if act[0] == 'walk':
+            points, _, _ = core.follower_path(self.following['points'], (pose[0], pose[1], pose[5]),
+                                              min(self.path_cut, act[1]), self.path_step)
+            bearing = core.path_bearing(points) if len(points) >= 2 else None
+            if bearing is not None and abs(bearing) > self.dir_diff:
+                return bearing
+        return None
+
+    def with_room(self, turn, pose, why):
+        """SKID_ART_TURN_ROOM: what the robot does for a turn that is asked for: ('side', direction for the follower),
+        ('ahead', metres) or ('none', None). Called with the lock held."""
+        live = self.live.places() if self.live is not None else ()
+        what, side, log = self.room.decide((pose[0], pose[1], pose[5]), turn, self.measured, live)
+        if (what, why) != self.room_was:
+            if what != 'turn' or self.room_was is not None:
+                self.event('turn_room', what=what, why=why, turn_deg=round(math.degrees(turn), 1), side=side,
+                           at=[round(pose[0], 2), round(pose[1], 2)], yaw_deg=round(math.degrees(pose[5]), 1), **log)
+            self.room_was = (what, why)
+        if what in ('turn', 'round'):
+            return 'side', core.side_aim(turn, side)
+        return ('ahead', self.room.ahead + 0.2) if what == 'ahead' else ('none', None)   # the follower stops 0.2 m before the end
 
     def keeps_look(self, had, goal_id, t):
         """True while the robot looks along the path it has (had) for this goal: that look is finished first, for at most the
@@ -647,11 +695,37 @@ class Adapter:
                 if self.looking is not None and pose is not None:
                     self.note_look(('held' if held else 'no_path', None), pose, t, 0.0, nav.goal_id)
             look = nav.look_bearing(t, (pose[0], pose[1], pose[5]) if fresh else None) if self.look_at_goal else None
+            asked = None
+            if self.room is not None and pose is not None:      # SKID_ART_TURN_ROOM
+                if valid and act is not None:
+                    turn = self.turn_asked(act, pose)
+                    if turn is not None:
+                        asked = self.with_room(turn, pose, 'look' if act[0] == 'turn' else 'follower')
+                        if asked[0] == 'none':
+                            nav.no_room(t, (pose[0], pose[1]))
+                            self.view.pause()
+                            valid = False
+                        else:
+                            act = asked
+                elif not valid and look is not None:
+                    asked = self.with_room(look, pose, 'goal')
+                if asked is None:
+                    self.room.end()
+                    self.room_was = None
             status = nav.status(t, robot)
             status['look_first'] = act[0] if act is not None else None
             if valid and act is not None:
                 self.follow_seen(act, pose, now)
-        if not valid and look is not None:
+        if not valid and asked is not None:
+            if asked[0] == 'none':
+                if self.following is not None or self.last_stop_path is None or (now - self.last_stop_path).to_sec() >= 1.0 \
+                        or now < self.last_stop_path:
+                    self.publish_stop(now)
+            elif self.last_look is None or (now - self.last_look).to_sec() >= 0.5 or now < self.last_look:
+                self.publish_path(core.look_path(asked[1], self.look_length) if asked[0] == 'side' else
+                                  [(0.0, 0.0), (asked[1], 0.0)], now)
+                self.last_look, self.last_stop_path, self.following, self.sent = now, None, None, (None, None, 0.0)
+        elif not valid and look is not None:
             if self.last_look is None or (now - self.last_look).to_sec() >= 0.5 or now < self.last_look:
                 self.publish_look(look, now)
         elif not valid and (self.following is not None or self.last_stop_path is None or
