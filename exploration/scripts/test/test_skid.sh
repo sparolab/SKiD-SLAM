@@ -2,8 +2,8 @@
 # ./skid on the host: the docker commands it would run, with a stand-in for docker (nothing is started).
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd); t=$(mktemp -d); trap 'rm -r "$t"' EXIT; fail=0
-cp -r "$root/skid" "$root/cli" "$t/" ; mkdir -p "$t/exploration/scripts/run" "$t/exploration/configs" "$t/ros1/config" "$t/home"
-cp -r "$root/ros1/config/params" "$t/ros1/config/"; cp "$root"/exploration/configs/* "$t/exploration/configs/" 2>/dev/null || true
+cp -r "$root/skid" "$root/cli" "$t/" ; mkdir -p "$t/exploration/scripts/run" "$t/exploration/configs" "$t/ros1/config" "$t/ros2/config" "$t/home"
+for v in ros1 ros2; do cp -r "$root/$v/config/params" "$t/$v/config/"; done; cp "$root"/exploration/configs/* "$t/exploration/configs/" 2>/dev/null || true
 cp "$root/exploration/scripts/run/host_settings.sh" "$t/exploration/scripts/run/"
 printf '#!/bin/bash\necho "stand-in for the simulator: $*"\n' > "$t/exploration/scripts/run/hercules_host.sh"
 g() { git -C "$t" -c user.name=t -c user.email=t@localhost "$@"; }

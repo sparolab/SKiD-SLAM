@@ -2,7 +2,7 @@
 # skid test [scripts | eval | core | all] [PATTERN]     run the tests; the exit status is 0 when all pass
 #
 #   scripts   start scripts, settings and patches (default). PATTERN: only the tests whose name contains it
-#   eval      the evaluation programs
+#   eval      the evaluation programs, the cooperative logic and the merge
 #   core      the ROS-free C++ library: builds it with all its tests in a temporary folder, then runs them
 #             (needs 10 GB of free memory)
 #   all       all three
@@ -16,7 +16,13 @@ group=${1:-scripts}; pattern=${2:-}
 [[ $in_container == 1 ]] || { host_folders; need_docker; }
 root=/opt/skid-slam; [[ $in_container == 0 ]] || root=$skid_root
 scripts() { in_stack bash "$root/exploration/scripts/test/run_all.sh" "$pattern"; }
-evaluation() { in_stack python3 -m pytest -q -p no:cacheprovider "$root/exploration/evaluation/test" "$root/exploration/common/skid_coop/test"; }
+evaluation() {
+  local status=0
+  in_stack python3 -m pytest -q -p no:cacheprovider "$root/exploration/evaluation/test" "$root/exploration/common/skid_coop/test" || status=1
+  # the merge has a Python environment of its own, and each file sets the options it tests: one process per file
+  in_stack bash -c 's=0; for f in "$0"/core/commergepp/test_*.py; do echo "$(basename "$f")"; "$SKID_COMMERGEPP_PYTHON" -m pytest -q -p no:cacheprovider "$f" || s=1; done; exit $s' "$root" || status=1
+  return $status
+}
 core() {
   in_stack bash -c 'set -e; b=$(mktemp -d); trap "rm -rf $b" EXIT
     cmake -S "$0/core" -B "$b" -DCMAKE_BUILD_TYPE=Release -DSKID_CORE_BUILD_TESTS=ON -DSKID_COOP_BUILD_TESTS=ON -DSKID_BUILD_MERGE=ON -DSKID_BUILD_INTRA=ON > "$b/cmake.log" || { cat "$b/cmake.log"; exit 1; }

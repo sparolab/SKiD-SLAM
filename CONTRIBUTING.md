@@ -7,7 +7,7 @@ The exploration and the command `./skid` are on this branch only; `main` holds t
 ```bash
 ./skid test                  # start scripts, settings and patches
 ./skid test scripts fence    # only the script tests whose name contains "fence"
-./skid test eval             # programs that judge a run, and the Python part of the region agreement
+./skid test eval             # programs that judge a run, the Python part of the region agreement, the merge
 ./skid test core             # C++ library: built with all its tests in a temporary folder, then run
 ./skid test all              # all three groups
 ```
