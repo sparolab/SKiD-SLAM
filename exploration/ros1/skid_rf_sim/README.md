@@ -54,7 +54,6 @@ default log folder `/tmp/skid_rf_sionna`.
 | `indoor_far_anchor_three.yaml`, `tunnel_far_anchor_three.yaml` | indoor, tunnel |
 | `radio_robot4.yaml` | added for a team of four |
 | `garage.yaml` | default of `observation.launch`, and `test/sionna_observation_fault.test` |
-| `indoor_fixed_anchor_three.yaml`, `tunnel_fixed_anchor_three.yaml` | no launch file |
 
 Town and city load their own files from `envs/hercules/ros1/config/`.
 
