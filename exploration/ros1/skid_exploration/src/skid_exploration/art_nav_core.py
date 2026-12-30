@@ -753,6 +753,124 @@ def look_path(bearing, length_m):
     return [(0.0, 0.0), (length_m * math.cos(bearing), length_m * math.sin(bearing))]
 
 
+# ------------------------------------------------------------------------------------------------ room to turn
+class TurnRoom:
+    """SKID_ART_TURN_ROOM: whether the walking legs keep clear of what stands beside the robot while it turns in place.
+
+    The box of the walking legs (front, back, half_width from the body centre) is swept over the turn in the map of measured
+    cells. A cell stands out when it is more than high_m above or below the plane the robot stands on (a wall, a fence, a
+    drop), or when the live scans show something there. A turn is refused when at least min_cells such cells (one: the map is a mean over many scans, and a post is one cell) come deeper
+    into the box than they were where the first turn in this place began (0 for those outside it) by more than tol, a quarter of a map cell: as much
+    as the body sways and the odometry wavers in a turn. A robot that already touches a fence may so turn away from it.
+    Cells never measured do not refuse a turn: a LiDAR that looks forward only has never seen much of the ground beside and
+    behind the robot, and the robot must be able to look. They are counted (unseen) for the log.
+
+    The shorter way round is tried first, then the other. If neither is free, a short piece straight ahead is allowed when
+    the box, pushed ahead_m forward, meets nothing and every cell it gets to has been measured; the turn is tried again there,
+    at most pieces times within 1.5 m (about the length of the legs' box: enough to get past the end of a fence). The path follower does not walk backwards or sideways (twoWayDrive is off for a
+    LiDAR that looks forward only), so a step back is not possible here. Else there is no room ('none')."""
+
+    def __init__(self, front, back, half_width, res=0.2, high_m=0.25, min_cells=1, ahead_m=0.4, pieces=3, step_deg=5.0):
+        self.front, self.back, self.half_width = front, back, half_width
+        self.high, self.min_cells, self.ahead, self.pieces = high_m, int(min_cells), ahead_m, int(pieces)
+        self.tol, self.step = 0.25 * res, math.radians(step_deg)
+        self.reach = math.hypot(max(front, back), half_width)
+        self.start = None           # pose where the first turn in this place began
+        self.side = 0.0             # the side of the present turn (0: none)
+        self.walked = []            # places from which a piece ahead was allowed
+        self.ahead_from = None
+
+    def end(self):
+        """The robot does not turn now. Where its turns began is kept until it has moved 0.2 m (decide): several turns one after
+        another in one place must not each come a little deeper."""
+        self.side = 0.0
+
+    def around(self, grid, pose, live=()):
+        """(cells that stand out N x 2, cells never measured M x 2) near the robot; (None, None) without ground to compare with."""
+        far = self.reach + self.ahead + grid.res
+        ground, roll, pitch = grid.ground_pose(pose[0], pose[1], 0.0, 1.0)     # heading 0: the gradient along x and y
+        if not math.isfinite(ground):
+            return None, None
+        i, j = int(math.floor((pose[0] - grid.x0) / grid.res)), int(math.floor((pose[1] - grid.y0) / grid.res))
+        k = int(math.ceil(far / grid.res))
+        a0, a1, b0, b1 = max(i - k, 0), min(i + k + 1, grid.nx), max(j - k, 0), min(j + k + 1, grid.ny)
+        if a0 >= a1 or b0 >= b1:
+            return None, None
+        x = np.repeat(grid.x0 + (np.arange(a0, a1) + 0.5) * grid.res, b1 - b0)
+        y = np.tile(grid.y0 + (np.arange(b0, b1) + 0.5) * grid.res, a1 - a0)
+        z = grid.z[a0:a1, b0:b1].ravel()
+        off = z - (ground - math.tan(pitch) * (x - pose[0]) + math.tan(roll) * (y - pose[1]))
+        cells = np.column_stack([x, y])
+        high = cells[np.isfinite(z) & (np.abs(np.where(np.isfinite(z), off, 0.0)) > self.high)]
+        live = np.asarray(live, dtype=float).reshape(-1, 2)
+        live = live[np.hypot(live[:, 0] - pose[0], live[:, 1] - pose[1]) <= far]
+        return np.vstack([high, live]), cells[~np.isfinite(z)]
+
+    def depth(self, cells, pose):
+        """How deep each cell lies inside the box at the pose (x, y, yaw); 0 outside."""
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        dx, dy = cells[:, 0] - pose[0], cells[:, 1] - pose[1]
+        a, b = c * dx + s * dy, c * dy - s * dx
+        return np.maximum(np.minimum(np.minimum(self.front - a, self.back + a), self.half_width - np.abs(b)), 0.0)
+
+    def sweep(self, cells, pose, turn):
+        """The largest depth of each cell over a turn (rad, signed) in place."""
+        n = max(1, int(math.ceil(abs(turn) / self.step)))
+        out = np.zeros(len(cells))
+        for k in range(n + 1):
+            out = np.maximum(out, self.depth(cells, (pose[0], pose[1], pose[2] + turn * k / n)))
+        return out
+
+    def meets(self, cells, before, most):
+        return int((most - before > self.tol).sum()) >= self.min_cells
+
+    def decide(self, pose, turn, grid, live=()):
+        """turn: what is asked for (rad, signed, the shorter way). Returns (what, side, log): 'turn' = as asked, 'round' = to the
+        side given (+1 left), the longer way, 'ahead' = a short piece straight on, 'none' = no room."""
+        if grid is None:
+            return 'turn', math.copysign(1.0, turn), dict(room='no_map')
+        cells, unseen = self.around(grid, pose, live)
+        if cells is None:
+            return 'turn', math.copysign(1.0, turn), dict(room='no_ground')
+        if self.start is None or _dist(self.start, pose) > 0.2:
+            self.start, self.side = (pose[0], pose[1], pose[2]), 0.0
+        before = self.depth(cells, self.start)
+        shorter = math.copysign(1.0, turn)
+        if self.side != shorter and abs(turn) < 0.5:
+            self.side = 0.0        # just past where it should look: back the short way, not round once more
+        sides = (shorter, -shorter) if self.side == 0.0 or self.side == shorter else (self.side, -self.side)
+        for side in sides:         # a turn that has begun goes on to its side while that is free
+            way = side * (abs(turn) if side == shorter else 2.0 * math.pi - abs(turn))
+            if not self.meets(cells, before, self.sweep(cells, pose, way)):
+                self.side = side
+                n = int((self.sweep(unseen, pose, way) > 0.0).sum()) if len(unseen) else 0
+                return 'turn' if side == shorter else 'round', side, dict(unseen=n, touching=int((before > 0.0).sum()))
+        self.side = 0.0
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        here = self.depth(cells, pose)
+        steps = [(pose[0] + d * c, pose[1] + d * s, pose[2]) for d in np.linspace(0.1, self.ahead, 4)]
+        ahead = np.max([self.depth(cells, q) for q in steps], axis=0) if len(cells) else here
+        blind = sum(1 for q in unseen if any(self.depth(q[None], p)[0] > 0.0 for p in steps) and self.depth(q[None], pose)[0] <= 0.0)
+        if self.ahead_from is not None and _dist(self.ahead_from, pose) < self.ahead - 0.1:
+            tried = False          # still on the piece allowed before
+        else:
+            tried = sum(1 for q in self.walked if _dist(q, pose) <= 1.5) >= self.pieces
+        log = dict(cells=int((self.sweep(cells, pose, turn) - before > self.tol).sum()), unseen_ahead=int(blind))
+        if not tried and not blind and not self.meets(cells, here, ahead):
+            if self.ahead_from is None or _dist(self.ahead_from, pose) >= self.ahead - 0.1:
+                self.ahead_from = (pose[0], pose[1])
+                self.walked = (self.walked + [self.ahead_from])[-20:]
+            return 'ahead', shorter, log
+        return 'none', shorter, log
+
+
+def side_aim(turn, side, over=0.35):
+    """The direction handed to the path follower so that it turns to the given side (+1 left) until turn (rad, signed, the
+    shorter way) is reached: at most 175 deg away, so that it does not take the other side."""
+    rest = abs(turn) if side * turn >= 0.0 else 2.0 * math.pi - abs(turn)
+    return side * min(rest + over, math.radians(175.0))
+
+
 # ------------------------------------------------------------------------------------------------ keep the way
 def planner_margin(foot_y, reach_y, close_m):
     """How far (m) to the side of a new path ART itself keeps the marks of LiveObstacles, from its own parameters robot/feet and the
@@ -1305,6 +1423,13 @@ class Navigator:
         if first[3] >= 3:
             self.no_path_since, self.fails = first[2], max(self.fails, first[3] - 1)
             self.goal_side_t = first[2] if self.goal_side_t is None else min(self.goal_side_t, first[2])
+
+    def no_room(self, t, robot):
+        """SKID_ART_TURN_ROOM: the robot has no room to turn to where it should go. As a path that cannot be looked at (not_seen):
+        when it happens again and again in one place the goal becomes UNREACHABLE after unreachable_s, and whoever sent
+        the goal hears of it as of any other goal without a path."""
+        self.not_seen(t, robot)
+        self.reason = self.last_fail = 'no_turn_room'
 
     def open_blocks(self, t):
         return [b[:3] for b in self.blocks if b[3] > t]

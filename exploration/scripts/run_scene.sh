@@ -1350,6 +1350,12 @@ case "${SKID_ART_LOOK_FIRST:=off}" in
 esac
 [[ "$SKID_ART_LOOK_FIRST" == off || "$SKID_ART_LIVE_OBSTACLES" == on ]] || {
   echo 'SKID_ART_LOOK_FIRST=on needs SKID_ART_LIVE_OBSTACLES=on (the look passes over what is lower than 0.4 m).' >&2; exit 2; }
+case "${SKID_ART_TURN_ROOM:=off}" in
+  on|off) export SKID_ART_TURN_ROOM ;;
+  *) echo 'SKID_ART_TURN_ROOM must be on or off.' >&2; exit 2 ;;
+esac
+[[ "$SKID_ART_TURN_ROOM" == off || "$SKID_ART_LOOK_FIRST" == on ]] || {
+  echo 'SKID_ART_TURN_ROOM=on needs SKID_ART_LOOK_FIRST=on.' >&2; exit 2; }
 # >>> body options (test: scripts/test/test_run_scene_body_options.sh runs this block alone)
 # off is the empty value; a profile's NAME?=VALUE line puts its default in the place of an empty value, but not of off
 for v in SKID_SCOUT_BODY_CHECK_M SKID_SCOUT_BODY_ROOM_M SKID_SCOUT_MATE_AHEAD_S; do [[ "${!v:-}" != off ]] || export "$v="; done

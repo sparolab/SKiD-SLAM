@@ -347,17 +347,20 @@ These act on what one robot sees, looks at and drives. All are on in every scene
 | `SKID_AERIAL_COMMAND_LOG` | drone | write every command to `robot3_aerial_commands.jsonl`; changes nothing else |
 | `SKID_DRONE_NEARBY_GROUND` | drone | count heights over a car or a roof from the ground beside it ([how](#heights-of-the-drone-over-objects)) |
 
+One more is off in every scene, because it has not run in a simulator yet: with `SKID_ART_TURN_ROOM=on` the ANYmal turns in place only where its walking legs have room. Else it turns the other way round, walks up to 0.4 m on and tries again, or stands; after 8 s its goal counts as unreachable. It does not check the turn at the start or curves while walking.
+
 To run without one, give it as `off`; `SKID_MEET_DIRECT_RETRY_S` takes `0`:
 
 ```bash
 ./skid run campus SKID_LOCAL_NAV_FOLLOW_PATH=off
 ```
 
-Four functions need another one. Switch them off together:
+Some functions need another one. Switch them off together:
 
 | Without | also switch off |
 |---|---|
 | `SKID_ART_LIVE_OBSTACLES` | `SKID_ART_LOOK_FIRST`, `SKID_ART_KEEP_WAY` |
+| `SKID_ART_LOOK_FIRST` | `SKID_ART_TURN_ROOM`, if you switched it on |
 | `SKID_SCOUT_BODY_CHECK_M` | `SKID_SCOUT_BODY_ROOM_M` |
 | `SKID_AERIAL_RIM_ESCAPE` | `SKID_AERIAL_ESCAPE_BY_TIME` |
 
@@ -458,6 +461,7 @@ The run stops at the start, with one line that names the setting. These are the 
 | `SKID_MEET_MATE_REGISTER=on` | `SKID_MEET_MATE_PROXIMITY_M` above 0 |
 | `SKID_MEET_MATE_REGISTER_AT=distance` or `rssi`, `SKID_MEET_APPROACH=on` | `SKID_MEET_MATE_REGISTER=on` |
 | `SKID_ART_LOOK_FIRST`, `SKID_ART_KEEP_WAY` | `SKID_ART_LIVE_OBSTACLES=on` |
+| `SKID_ART_TURN_ROOM=on` | `SKID_ART_LOOK_FIRST=on` |
 | `SKID_SCOUT_BODY_CHECK_M` | 0 to 0.3 m |
 | `SKID_SCOUT_BODY_ROOM_M` | larger than `SKID_SCOUT_BODY_CHECK_M`, at most 1 m |
 | `SKID_SCOUT_MATE_AHEAD_S` | above 0, at most 10 s |

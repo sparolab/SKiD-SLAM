@@ -35,3 +35,8 @@ footprint_half_length_m: 0.45   # the feet of the ANYmal C stand 0.9 x 0.6 m apa
 footprint_half_width_m: 0.30
 # SKID_ART_LIVE_OBSTACLES: the defaults of the check are this robot's walking legs and housings, half 0.60 x 0.35 m
 # (skid_exploration/src/skid_exploration/art_nav_core.py, LiveObstacles). The ANYmal D has a smaller own box (config/anymal_d/geometry.yaml).
+
+# The box of the walking legs from the body centre, for a turn in place (SKID_ART_TURN_ROOM); the ANYmal D's own: config/anymal_d/geometry.yaml
+legs_front_m: 0.60
+legs_back_m: 0.60
+legs_half_width_m: 0.327

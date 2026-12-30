@@ -86,6 +86,18 @@ def test_only_a_robot_that_never_drives_backward_is_turned_to_look(monkeypatch, 
         assert not (turned and params['/robot2/pathFollower/twoWayDrive'])
 
 
+def test_room_to_turn_is_off_unless_asked_for_and_knows_the_legs_of_the_robot(monkeypatch):
+    own = lambda env: load(monkeypatch, 'robot2', 'anymal_c', 'avia', dict(WALKER, **env))[0]
+    legs = lambda p: [p['/robot2/art_nav_adapter/legs_' + k] for k in ('front_m', 'back_m', 'half_width_m')]
+    assert own({})['/robot2/art_nav_adapter/turn_room'] is False
+    assert own({'SKID_ART_TURN_ROOM': 'on'})['/robot2/art_nav_adapter/turn_room'] is True
+    assert legs(own({})) in ([0.60, 0.60, 0.327], [0.543, 0.576, 0.336])
+    assert legs(own({'SKID_R2_ROBOT': 'anymal_d'})) == [0.543, 0.576, 0.336]
+    # the Go2 has a LiDAR that sees all round and no box here: the adapter does not use the option there, with a line in the log
+    go2 = load(monkeypatch, 'robot2', 'hercules_go2', 'mid360', dict(WALKER, SKID_ART_TURN_ROOM='on'))[0]
+    assert '/robot2/art_nav_adapter/legs_front_m' not in go2 and go2['/robot2/art_nav_adapter/look_at_goal'] is False
+
+
 def limits(params):
     return [params.get('/robot2/art_planner/planner/slope/' + k) for k in ('max_cross_deg', 'max_along_deg', 'fit_radius_m', 'start_free_max_deg')]
 

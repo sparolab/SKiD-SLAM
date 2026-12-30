@@ -47,6 +47,7 @@ SKID_ART_TARE_BLOCK	internal	on	on|off	Checked at the start of a run; acts only 
 SKID_ART_TARE_BLOCK_RADIUS_M	internal	1.5	m	Radius that goes with SKID_ART_TARE_BLOCK; acts only on a robot that TARE drives.
 SKID_ART_TARE_RESET	internal	off	on|off	Checked at the start of a run; acts only on a robot that TARE drives, a planner this repository does not have.
 SKID_ART_TBAI_GEOMETRY	advanced	measured	measured|config	ART on the ANYmal C with tbai: heights of LiDAR and feet measured with tbai, or those of the platform's files (CHAMP).
+SKID_ART_TURN_ROOM	user	off	on|off	ANYmal with a forward LiDAR: turn in place only where the walking legs have room. Needs SKID_ART_LOOK_FIRST=on.
 SKID_ASSETS_DIR	user	~/skid_slam_data/assets	folder	Host folder of the downloaded files (ANYmal D, map of the mine); /opt/skid_assets in the container.
 SKID_BASELINE_MASK_TEAMMATES	advanced	on	on|off	With a comparison method: take the teammates out of the scans its planner gets, as for our own planner.
 SKID_BASELINE_MIRROR	internal		folder	Folder with clones of the comparison methods' sources, used by setup_baselines.sh instead of the network.

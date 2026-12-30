@@ -213,6 +213,14 @@ A way back starts after 40 s without motion, and both were free after 11 and 50 
 - **Do:** leave `SKID_ART_KEEP_WAY` on with it. Without it the ANYmal stood for 36 to 40 s on the campus (calculated), more than
   the 20 s that the evaluation allows. `SKID_ART_LOOK_FIRST=off` switches the looks off.
 
+### The ANYmal turns beside a fence or a wall without room for its legs
+
+- **You see:** once on the campus, with another method's planner (the ANYmal's way finding is the same for all): beside a wooden fence two
+  turns to look along a path moved the fence up to 0.19 m into the box of the walking legs, and 25 s later the robot fell.
+- **Cause:** a turn in place does not ask whether the legs have room. The robot cannot step back.
+- **Do:** `SKID_ART_TURN_ROOM=on` (default off) refuses such a turn; the robot then stands until it gets another goal. It has not run in a
+  simulator yet. In calculated galleries 1.0 and 1.2 m wide it also refused 4 of 21 free ways, in wider ones none.
+
 ### What is low and close to the ANYmal stays unseen
 
 Its LiDAR sees nothing nearer than 0.6 m to the body centre, and the ground only from about 1.3 m on. Its legs reach 0.34 m to
@@ -244,6 +252,15 @@ in the meantime.
 ### mine: the Scout's wheels are held although the way is free
 
 Seen for 59 s at one place in one run. The cause is not known, and no function acts on it.
+
+### CUTE can send a robot over an edge that it cannot see behind
+
+- **You see:** once in the mine the Scout drove over the edge of a ditch 0.5 m deep and tilted by up to 66 deg.
+- **Cause:** ground that was never seen counted as free within 1.5 m of the robot. Now it does so only until the robot has driven 2 m,
+  afterwards only where its body has stood (unit tests, no simulation yet).
+- **Not covered:** the first 2 m, and an odometry that starts anew; the height map of `gbplanner_elevation_map.py`, which still fills a circle
+  round the robot and is the only map of a robot with GBPlanner 3 alone; the local planner, which takes unseen ground as free
+  (`SKID_TERRAIN_NO_DATA_OBSTACLE`, default false); the path follower, which goes on commanding a tilted robot.
 
 ### CUTE's height map loses scans with a slow odometry
 
