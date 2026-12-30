@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "${1:?folder}"; [ -f ros1/package.xml ] && [ -d exploration/envs ] || { echo "compiled_sources.sh: $1 is not the repository" >&2; exit 2; }
 find . -name .git -prune -exec rm -rf {} +
-rm -rf docs docker scripts viewer assets ros2 exploration/{docs,configs,scripts,docker,patches,artifacts} exploration/envs/hercules/sim
+rm -rf docs docker scripts viewer assets ros2 exploration/{docs,configs,scripts,docker,patches,baselines,evaluation} exploration/envs/hercules/sim
 find . -maxdepth 1 -type f -delete; find core exploration -maxdepth 1 -type f ! -name CMakeLists.txt ! -name CATKIN_IGNORE -delete
 for d in core ros1 exploration/envs exploration/ros1 exploration/common; do
   find "$d" -type f \( -name '*.py' -o -name '*.sh' -o -name '*.launch' -o -name '*.test' -o -name '*.md' -o -name '*.env' -o -name '*.json' -o -name '*.jsonl' -o -name '*.kfdump' -o -name '*.yaml' -o -name '*.txt' \

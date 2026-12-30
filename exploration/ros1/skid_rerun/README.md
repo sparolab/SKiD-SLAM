@@ -22,7 +22,7 @@ row below; `tabs` = Team map and robot maps as tabs on the left, chase views rig
 
 rerun-sdk needs Python >= 3.10 (Noetic has 3.8). `exploration/scripts/setup/setup_rerun.sh` makes a uv-managed CPython 3.12
 environment with `requirements.txt` (rerun-sdk 0.46.1, all pinned); rospy and the messages come from the sourced
-workspace's `PYTHONPATH`. The exploration image (`docker/run.sh --exploration`) has it at `/opt/skid_rerun`.
+workspace's `PYTHONPATH`. The exploration image (`./skid shell`) has it at `/opt/skid_rerun`.
 
 ```bash
 SKID_RERUN_ENV=/opt/skid_rerun bash exploration/scripts/setup/setup_rerun.sh

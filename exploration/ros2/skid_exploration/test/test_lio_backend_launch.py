@@ -155,7 +155,7 @@ def test_the_backend_comes_from_the_environment(lio, monkeypatch, env, expected)
     ('robot1', {}, {}, 'gt .the default.: .* not ported'),
     ('robot1', {'backend': 'gt'}, {}, 'not ported'),
     ('robot1', {'backend': 'kissicp'}, {}, 'kissicp: KISS-ICP .* not ported to ROS 2'),
-    ('robot2', {'backend': 'fastlio_hf'}, {}, r'removed 2026-12-22 \(Holistic Fusion\); use fastlio'),
+    ('robot2', {'backend': 'fastlio_hf'}, {}, r'removed \(Holistic Fusion\); use fastlio'),
     ('robot2', {'backend': 'bievrx'}, {}, 'an ANYmal C also bievr'),
     ('robot1', {'backend': 'orbslam'}, {}, 'must be gt, fastlio, kissicp or kissimu$'),
     ('robot1', {'backend': 'bievr'}, {}, 'ANYmal C only'),

@@ -347,7 +347,7 @@ height of the LiDAR, which the flight backend would fly to in a straight line.
 
 The return to the RSSI arrival point (`/<robot>/rf_arrival_retreat`) comes before a drive, as in the ground bridge.
 
-Measured offline (`skid_exploration/test/test_gbplanner_aerial_bridge_verification.py`: the bridge, the server's own path follower, a
+Measured offline (the bridge, the server's own path follower, a
 backend that flies straight; a track with a right angle and a U-turn of 1.5 m radius, the drone 2.6 m above it): body
 at most 0.41 m from the path in both flight modes, height unchanged, back at the hover point and held. Measured in the simulator
 (drone alone on the campus, continuous, a stand-in for the server with the server's follower; 20.5 m back along the

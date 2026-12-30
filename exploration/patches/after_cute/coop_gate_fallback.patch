@@ -200,7 +200,7 @@ index 93aae78..c0d58e4 100644
 +  EXPECT_FALSE(coop_team::NearestFrontierByRoute(true, false, 13.8, 33.4, FallbackFrontiers()).fire)
 +      << "gate did not refuse: the planner's own choice";
 +  EXPECT_FALSE(coop_team::NearestFrontierByRoute(false, true, 13.8, 33.4, FallbackFrontiers()).fire)
-+      << "option off: the behaviour before";
++      << "option off: no fallback";
 +  std::vector<coop_team::RoutePlace> none(1);
 +  none[0].id = 13; none[0].x = 13.5; none[0].y = 33.4;
 +  EXPECT_FALSE(coop_team::NearestFrontierByRoute(true, true, 13.8, 33.4, none).fire) << "no reachable frontier";

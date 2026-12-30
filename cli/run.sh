@@ -51,6 +51,7 @@ run_dataset() {
   if [[ -n "$bag" ]]; then line="$line & sleep 5; $play $(printf %q "/data/$(basename "$bag")"); wait"; fi
   if [[ $in_container == 1 ]]; then die "run: a dataset is mapped in the mapping image: type this on the host"; fi
   image=$(mapping_image $distro)
+  [[ " ${words[*]:-}" != *" save_"* ]] || echo "skid: note: what is saved goes with the container. To keep it, use ./skid shell (ros1/launch/GUIDE.md)" >&2
   [[ $dry == 1 ]] || { need_docker; need_image "$image" "$target"; }
   arguments=(--rm --net=host -e "DISPLAY=${DISPLAY:-}" -v /tmp/.X11-unix:/tmp/.X11-unix)
   [[ ! -t 0 || ! -t 1 ]] || arguments+=(-it)
@@ -90,5 +91,5 @@ run_scene() {
 }
 
 if is_scene "$what"; then [[ -z "$bag" && $ros2 == 0 ]] || die "run: --bag and --ros2 belong to a dataset, $what is a scene"; run_scene
-elif [[ -f "$skid_root/ros1/config/params/$what.yaml" ]]; then [[ -z "$method" ]] || die "run: --method belongs to a scene, $what is a dataset"; run_dataset
+elif [[ -f "$skid_root/ros$((ros2 + 1))/config/params/$what.yaml" ]]; then [[ -z "$method" ]] || die "run: --method belongs to a scene, $what is a dataset"; run_dataset
 else die "run: unknown scene or dataset '$what'. Scenes: ${scenes[*]}. Datasets: $(basename -a -s .yaml "$skid_root"/ros1/config/params/*.yaml | xargs)"; fi

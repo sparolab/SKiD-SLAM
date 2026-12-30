@@ -3,7 +3,7 @@
 # exploration stack (image skid-slam:exploration).
 # Called by ./skid run town | city.
 #   hercules_host.sh town|city [stop:=<simulated s>] [seed:=<n>] [other run.launch arguments]
-#   --check         only the checks          --before-image   the checks without the stack's image (before one is built)
+#   --check         only the checks
 #   --dry-run       print the commands
 # Order: checks; simulator, until its READY file or its end; stack, the same roslaunch line as for the campus; at the end, at Ctrl-C or
 # when the simulator dies: first the stack, then the simulator. Only what was started here is ended.
@@ -18,9 +18,9 @@
 set -uo pipefail
 trap 'exit 130' INT; trap 'exit 143' TERM HUP   # during the checks nothing is running yet
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); root=$(cd "$here/../.." && pwd); G=exploration/docs/GUIDE_run_all.md
-scene=; stop=; seed=; words=(); check=0; image_too=1; dry=0
+scene=; stop=; seed=; words=(); check=0; dry=0
 while [[ $# -gt 0 ]]; do case "$1" in
-  --check) check=1 ;; --before-image) check=1; image_too=0 ;; --dry-run) dry=1 ;;
+  --check) check=1 ;; --dry-run) dry=1 ;;
   stop:=*) stop=${1#stop:=} ;; seed:=*) seed=${1#seed:=} ;; [a-z]*:=*) words+=("$1") ;;
   -h|--help) sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
   [a-z]*) [[ -z "$scene" ]] || { echo "one scene at a time: $scene, $1" >&2; exit 2; }; scene=$1 ;;
@@ -37,7 +37,7 @@ image=${SKID_IMAGE:-skid-slam:exploration}; name=$hercules_name; sim=${HERC_LAUN
 map=$H/maps/$HERCULES_SCENE_MAP.json; preset=$H/presets/$HERCULES_PRESET.json; export HERC_OUT=${HERC_OUT:-$HOME/.cache/skid-hercules/$SKID_USER} HERC_CONTAINER=${HERC_CONTAINER:-hercules-sim-$SKID_USER}
 out=$HERC_OUT/${scene}_$(date +%Y%m%d_%H%M%S)_$$
 simargs=(--map "$map" --out "$out" --noise-preset "$preset" --seed "$SKID_SEED" --robot-bodies --max-rtf "$HERCULES_MAX_RTF" --scan-buffer-s "$HERCULES_SCAN_BUFFER_S" --lidar-drone "$HERCULES_LIDAR_DRONE")
-stackargs=(-d --rm --name "$name" --label "skid.user=$SKID_USER" --init --shm-size 2g --network host -e "TZ=${TZ:-Asia/Seoul}" -e HERCULES_STARTED_BY_HOST=1)
+stackargs=(-d --rm --name "$name" --label "skid.user=$SKID_USER" --init --shm-size 2g --network host -e "TZ=${TZ:-UTC}" -e HERCULES_STARTED_BY_HOST=1)
 if [[ -n "${SKID_OUTPUTS:-}" ]]; then stackargs+=(-v "$(realpath -m "$SKID_OUTPUTS"):/skidpp_outputs"); else stackargs+=(-v "$outputs_volume:/skidpp_outputs"); fi
 line="roslaunch skid_slam run.launch mode:=exploration config:=$scene stop:=$SKID_STOP_S seed:=$SKID_SEED ${words[*]:-}"
 
@@ -46,8 +46,7 @@ bad=0; no() { echo "MISSING $1: $2" >&2; bad=1; }
 if ! command -v docker > /dev/null; then no docker "install Docker ($G)"
 elif ! docker info > /dev/null 2>&1; then no "access to docker" "the daemon does not answer this user ($G)"
 else
-  if [[ $image_too == 0 ]]; then :
-  elif ! docker image inspect "$image" > /dev/null 2>&1; then no "the image $image" "./skid setup $scene"
+  if ! docker image inspect "$image" > /dev/null 2>&1; then no "the image $image" "./skid setup $scene"
   elif ! docker run --rm --entrypoint test "$image" -s "/opt/skid-slam/exploration/configs/$scene.env"; then no "the scene $scene in the image $image" "it was built before this version: ./skid setup --rebuild"
   elif [[ -n "${SKID_OUTPUTS:-}" ]] && ! { mkdir -p "$SKID_OUTPUTS" && docker run --rm -v "$(realpath -m "$SKID_OUTPUTS"):/o" --entrypoint test "$image" -w /o; }; then   # an image built by another user of this machine
     no "write access to $SKID_OUTPUTS" "the image's user (uid $(docker run --rm --entrypoint id "$image" -u 2> /dev/null)) cannot write there, you are uid $(id -u): build the image yourself under another name (SKID_IMAGE=<name>), or use a folder it can write to"; fi

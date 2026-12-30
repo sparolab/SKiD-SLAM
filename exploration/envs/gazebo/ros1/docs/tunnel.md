@@ -7,7 +7,7 @@ this world and `skid_rf_sim/config/tunnel_far_anchor_three.yaml` (distance-only 
 ## Run
 
 ```bash
-roslaunch skid_slam run.launch mode:=exploration config:=tunnel
+./skid run tunnel
 ```
 
 `configs/tunnel.env` is the common flow (`configs/flow.env`) with the robots far from the anchor and from each other. World
