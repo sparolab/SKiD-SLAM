@@ -179,7 +179,7 @@ SKID_HEHA_BOX	advanced	file	file|fence	HEHA: its mapping box, from config/<scene
 SKID_HEHA_CONFIG	advanced	config/<scene>.yaml of skid_heha	file	Parameter file of HEHA.
 SKID_HEHA_FRAMES	advanced	merge	see run_scene.sh	HEHA: where the poses of the robots in the common frame come from; merge is the robots' own map merge.
 SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
-SKID_HEHA_LINK	advanced		relay|ideal	HEHA: its messages travel through the simulated radio link (relay) or always arrive (ideal); must be given.
+SKID_HEHA_LINK	advanced		relay|ideal	HEHA: its messages travel through the simulated radio link (relay) or always arrive (ideal). The method's profiles set relay.
 SKID_HEHA_LOCAL_PERIOD	advanced	10.0	s, or config	HEHA: period of its local planning; config takes the value of its file.
 SKID_HEHA_MASK_TEAMMATES	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
 SKID_HEHA_PREMERGE	internal	heha	heha|rssi	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.

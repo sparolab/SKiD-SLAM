@@ -20,7 +20,7 @@ print(s)
 PY
 is() { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAIL: $1: '$2', want '$3'"; fail=1; fi; }
 # settings <profile> [<overlay>]: every SKID_ name after the loader and the block, or "rc=<n> <last message>" when refused
-# CALLER: settings of the calling shell. HEHA's profile leaves its link to the caller (relay or ideal must be given).
+# CALLER: settings of the calling shell.
 settings() {
   env -i ${CALLER:-} PATH="$PATH" ROOT="$ROOT" SKID_WS="$t/ws" KISS_IMU_ROOT="$t/kiss" SKID_KISSIMU_PYTHONPATH="$t/py" SKID_RERUN_PYTHON=/bin/true \
     bash --norc -uc 'source "$ROOT/scripts/run/load_profile.sh"; load_profile "$@" || exit 9; cd "$ROOT"; source "$0" > /dev/null; env | grep "^SKID_" | LC_ALL=C sort' \
@@ -28,12 +28,10 @@ settings() {
 }
 value() { echo "$1" | sed -n "s/^$2=//p"; }
 for m in mgg heha mtare muitare; do
-  CALLER=; [ $m != heha ] || CALLER=SKID_HEHA_LINK=relay
   a=$(settings "$C/campus_$m.env"); b=$(settings "$C/campus.env" "$M/$m.env")
   case "$a" in rc=*|'') is "campus_$m.env is accepted" "$a" "settings" ;; *) is "$m on campus: the scene under the overlay ends in the settings of campus_$m.env ($(echo "$a" | wc -l) names)" "$(echo "$b" | md5sum)" "$(echo "$a" | md5sum)" ;; esac
 done
-CALLER=
-is "heha on campus without a link named: refused, as with its own profile" "$(settings "$C/campus.env" "$M/heha.env" | cut -c1-55)" "$(settings "$C/campus_heha.env" | cut -c1-55)"
+is "heha on campus: the link is the relay unless another is named" "$(value "$(settings "$C/campus.env" "$M/heha.env")" SKID_HEHA_LINK)/$(value "$(CALLER=SKID_HEHA_LINK=ideal settings "$C/campus.env" "$M/heha.env")" SKID_HEHA_LINK)" relay/ideal
 for scene in mine indoor tunnel; do
   ours=$(settings "$C/$scene.env")
   s=$(settings "$C/$scene.env" "$M/mgg.env")
@@ -44,7 +42,7 @@ for scene in mine indoor tunnel; do
   is "mui_tare in $scene: accepted, team and server" "$(value "$s" SKID_BASELINE_TEAM)/$(value "$s" SKID_BASELINE_TEAM_ROBOTS)/$(value "$s" SKID_BASELINE_TEAM_SERVER)/$(value "$s" SKID_BASELINE_TEAM_LINK)" "muitare/robot1,robot2/robot1/relay"
   is "mui_tare in $scene: the environment file" "$(value "$s" SKID_TARE_ENVIRONMENT)" "$([ $scene = mine ] && echo tunnel)"
   # the pairs baselines/scenes.txt refuses are refused by the run's own checks as well
-  s=$(CALLER=SKID_HEHA_LINK=relay settings "$C/$scene.env" "$M/heha.env")
+  s=$(settings "$C/$scene.env" "$M/heha.env")
   if [ $scene = mine ]; then is "heha in mine: refused by the run's check, no parameter file" "$(echo "$s" | grep -c "^rc=2 .*no HEHA parameter file for the scene 'mine'")" 1
   else is "heha in $scene: accepted, the team, its server and the box of the scene's file" "$(value "$s" SKID_HEHA_TEAM)/$(value "$s" SKID_HEHA_SERVER)/$(value "$s" SKID_HEHA_BOX)" "robot1,robot2/robot1/file"; fi
   s=$(settings "$C/$scene.env" "$M/mtare.env")

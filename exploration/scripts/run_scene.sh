@@ -196,7 +196,7 @@
 #                            the robots with heha (SKID_HEHA_TEAM is derived from them), on the same odometry, navigation
 #                            and waypoint chain. Not together with mgg. The scene fence is not given to it (its area is the
 #                            box of its parameter file).
-# SKID_HEHA_LINK=relay|ideal  no default, must be given: how the other robots reach the robot the team HEHA runs on.
+# SKID_HEHA_LINK=relay|ideal  the profiles give relay; without a profile it must be given: how the other robots reach the robot the team HEHA runs on.
 #                            relay: through skid_link_relay under SKID_RELAY_LINK_MODE (names heha_odom_to_<b>,
 #                            heha_scan_to_<b>, heha_wp_to_<b>; bytes in link_log.csv). ideal: every message arrives at
 #                            once, HEHA's own assumption (bytes in heha_link_log.csv)
