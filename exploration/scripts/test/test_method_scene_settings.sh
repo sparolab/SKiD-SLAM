@@ -41,11 +41,10 @@ for scene in mine indoor tunnel; do
   s=$(settings "$C/$scene.env" "$M/muitare.env")
   is "mui_tare in $scene: accepted, team and server" "$(value "$s" SKID_BASELINE_TEAM)/$(value "$s" SKID_BASELINE_TEAM_ROBOTS)/$(value "$s" SKID_BASELINE_TEAM_SERVER)/$(value "$s" SKID_BASELINE_TEAM_LINK)" "muitare/robot1,robot2/robot1/relay"
   is "mui_tare in $scene: the environment file" "$(value "$s" SKID_TARE_ENVIRONMENT)" "$([ $scene = mine ] && echo tunnel)"
-  # the pairs baselines/scenes.txt refuses are refused by the run's own checks as well
   s=$(settings "$C/$scene.env" "$M/heha.env")
-  if [ $scene = mine ]; then is "heha in mine: refused by the run's check, no parameter file" "$(echo "$s" | grep -c "^rc=2 .*no HEHA parameter file for the scene 'mine'")" 1
-  else is "heha in $scene: accepted, the team, its server and the box of the scene's file" "$(value "$s" SKID_HEHA_TEAM)/$(value "$s" SKID_HEHA_SERVER)/$(value "$s" SKID_HEHA_BOX)" "robot1,robot2/robot1/file"; fi
+  is "heha in $scene: accepted, the team, its server and the box of the scene's file" "$(value "$s" SKID_HEHA_TEAM)/$(value "$s" SKID_HEHA_SERVER)/$(value "$s" SKID_HEHA_BOX)" "robot1,robot2/robot1/file"
   s=$(settings "$C/$scene.env" "$M/mtare.env")
+  # a pair baselines/scenes.txt refuses is refused by the run's own checks as well
   if [ $scene = mine ]; then
     is "mtare in mine: refused by the run's check, no environment file" "$(echo "$s" | grep -c "^rc=2 SKID_BASELINE_TEAM=mtare: upstream M-TARE has no environment file for the mine")" 1
   else   # no fence there: the team by the profile's start poses, no boundary

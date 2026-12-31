@@ -50,14 +50,13 @@ Where the settings of a method in a scene come from:
 | | campus | mine | indoor | tunnel | town, city |
 |---|---|---|---|---|---|
 | `mgg` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
-| `heha` | ran on an earlier version | refused | not yet run | not yet run | refused |
+| `heha` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
 | `mtare` | ran on an earlier version | refused | not yet run | not yet run | refused |
 | `mui_tare` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
 
 "Not yet run": the run starts with one warning line; nothing but the settings and the launch files' expansion has
-been checked for the pair. "Refused": before anything starts, with the reason (HEHA has no parameter file for the
-mine, M-TARE has no environment file for the mine and its robots start there on ground of different heights, and the baselines are not
-connected to the HERCULES scenes' robots and launch path; there a baseline planner given by `SKID_R<n>_PLANNER` is
+been checked for the pair. "Refused": before anything starts, with the reason (M-TARE has no environment file
+for the mine and its robots start there on ground of different heights, and the baselines are not connected to the HERCULES scenes' robots and launch path; there a baseline planner given by `SKID_R<n>_PLANNER` is
 refused by name as well, `envs/hercules/ros1/settings.sh`).
 
 Scene values of ours, not the authors': MUI-TARE reads upstream's environment file of the scene's name

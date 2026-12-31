@@ -83,19 +83,25 @@ scene's mesh without a check of the robot's width.
 | `campus.yaml` (default) | -210 .. 130 | -155 .. 160 | -21 .. 15 | 143 (162 with the 2 m) | inside the fence, the ground south of y -155 is outside the box, and about a tenth of the ground lies above its top (up to z 22, in the west) |
 | `campus_fence.yaml` (`SKID_HEHA_BOX=fence`) | -209 .. 122 | -171 .. 140 | -20.4 .. 23 | 166 (no 2 m) | holds all the ground inside the fence |
 | `indoor.yaml` | -2.1 .. 127.6 | -29.2 .. 70.1 | -1.25 .. 3.8 | 2 (5) | the scene's whole mesh |
+| `mine.yaml` | -32.8 .. 149.5 | -73.7 .. 9.9 | -2.7 .. 15.3 | 10 (13) | the mine's whole mesh; the grass plane outside its closed openings is not in it |
 | `tunnel.yaml` | -22.0 .. 230.3 | -234.8 .. 92.5 | -1.25 .. 2.8 | 13 (26) | the scene's whole mesh |
 
 A map message holds 1 byte per cell and 5 more per occupied cell, and roscpp refuses one over 1e9 bytes. `run_scene.sh`
 refuses a box of more than 1e9 / 6 = 167 million cells, counted in the frames the run uses, before anything starts. On a
 made-up scene (one robot, 40 s, no simulator) the two campus files cost the same: map message 162 and 166 MB, one every
 0.8 to 0.9 s of wall time, up to 2.9 GB in the mapping node and 3.8 GB in the planner node. No run has used
-`SKID_HEHA_BOX=fence`, `indoor.yaml` or `tunnel.yaml` yet.
+`SKID_HEHA_BOX=fence`, `indoor.yaml`, `mine.yaml` or `tunnel.yaml` yet.
+
+**The Scout in the mine.** HEHA lets a robot without `stairs` walk only where the ground is flatter than `stairs_slope`,
+0.17 rad (9.7 deg). Both are upstream's values for a wheeled robot, and they are the same here in every scene; nothing is
+set for the mine. The mine's side galleries begin with steeper ramps. By HEHA's slope and step rules on the scene's mesh
+the Scout can reach about 300 m2, the main gallery, and the ANYmal about 3240 m2, the whole mine (a mesh estimate: HEHA
+judges the ground from its scans, and the robots' width is not in it). A comparison in the mine has to say so.
 
 ## Not done yet
 
 - Which conditions a comparison uses (frames given or merged, the link, the odometry, where the server is) is not
   decided here: `configs/campus_heha.env` holds one choice of them; the others are options.
 - Our rendezvous before the merge with the team HEHA after it (`premerge=rssi` in the bridge) is not connected: `run_scene.sh` refuses `SKID_HEHA_PREMERGE=rssi`.
-- The mine has no parameter file (campus, indoor and tunnel have one): `run_scene.sh` refuses HEHA there.
 - A robot whose transform to the server changes after its join (the merging node improves it) sends its later
   scans with the new transform; what HEHA already mapped stays where it was put.

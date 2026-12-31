@@ -11,7 +11,6 @@ mgg       campus  earlier  short starts and 1000 s runs with the profile campus_
 heha      campus  earlier  short starts and 1000 s runs with the profile campus_heha, on an earlier version of this code
 mtare     campus  earlier  short starts and 1000 s runs with the profile campus_mtare, on an earlier version of this code
 mui_tare  campus  earlier  short starts with the profile campus_muitare, on an earlier version of this code
-heha      mine    refused  HEHA has no parameter file for the scene (baselines/skid_heha/config: its mapping box)
 mtare     mine    refused  upstream M-TARE has no environment file for the mine, and its two ground robots start on ground of different heights, which the shared frame does not yet take
 mgg       town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
 heha      town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)

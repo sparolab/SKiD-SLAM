@@ -26,7 +26,7 @@ def path(name):
 class ConfigFiles(unittest.TestCase):
     def test_only_the_box_differs(self):
         names = sorted(os.path.basename(p)[:-5] for p in glob.glob(path('*')))
-        self.assertEqual(names, ['campus', 'campus_fence', 'indoor', 'tunnel'])
+        self.assertEqual(names, ['campus', 'campus_fence', 'indoor', 'mine', 'tunnel'])
         rest = []
         for name in names:
             d = load(name)
@@ -54,7 +54,7 @@ class ConfigFiles(unittest.TestCase):
         self.assertEqual(heha_instance.cells(path('tunnel'), math.pi), heha_instance.cells(path('tunnel'), 0.0))
 
     def test_the_limit(self):
-        for name in ('campus', 'campus_fence', 'indoor', 'tunnel'):
+        for name in ('campus', 'campus_fence', 'indoor', 'mine', 'tunnel'):
             self.assertEqual(heha_instance.check(path(name), [0.0, math.pi]), 0, name)
         self.assertEqual(heha_instance.check(path('campus_fence'), [0.0, math.pi / 4]), 1)
 
