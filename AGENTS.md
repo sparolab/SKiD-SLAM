@@ -161,7 +161,7 @@ In RViz each robot has its own colour. The robots first map in their own frames;
 - `./skid eval` counts a run as whole from 1000 s on. After a shorter one it leaves lines "not shown" and exits with 2; that is not an error.
 - Stop a run with Ctrl-C (SIGINT) and wait for its end. One run at a time on a machine.
 - Report the lines of `./skid eval` as they are. Do not change a setting or a limit to turn a "NO" into a "yes".
-- Start with `campus`. `indoor` and `tunnel` have never finished a complete run. `town` and `city` need an NVIDIA GPU and the user's own Epic Games account; the user does the licence step ([how](exploration/envs/hercules/sim/README.md)).
+- Start with `campus`. `indoor` and `tunnel` have never finished a complete run, and the ANYmal's position can jump there: do not use them for comparisons. `town` and `city` need an NVIDIA GPU and the user's own Epic Games account; the user does the licence step ([how](exploration/envs/hercules/sim/README.md)).
 
 More: [run guide](exploration/docs/GUIDE_run_all.md), [known issues](exploration/docs/KNOWN_ISSUES.md).
 

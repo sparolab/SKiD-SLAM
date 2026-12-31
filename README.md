@@ -97,8 +97,8 @@ xhost +local:docker              # let RViz in the container use your display
 | --- | --- | --- | --- |
 | `campus` | Gazebo | Scout, ANYmal D, drone | no criterion failed in the last complete runs of 1000 s |
 | `mine` | Gazebo | Scout, ANYmal D, drone | no criterion failed in the last complete runs of 1000 s |
-| `indoor` | Gazebo | Scout, ANYmal D, drone | only starts of 100 s; no complete run |
-| `tunnel` | Gazebo | Scout, ANYmal D, drone | only starts of 100 s; no complete run |
+| `indoor` | Gazebo | Scout, ANYmal D, drone | only starts of 100 s; not for comparisons, the ANYmal's position can jump ([more](exploration/docs/KNOWN_ISSUES.md#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)) |
+| `tunnel` | Gazebo | Scout, ANYmal D, drone | only starts of 100 s; not for comparisons, the ANYmal's position can jump ([more](exploration/docs/KNOWN_ISSUES.md#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)) |
 | `town` | HERCULES | Husky, Go2, drone | complete runs, some with a failed criterion |
 | `city` | HERCULES | Husky, Go2, drone | complete runs, some with a failed criterion: the team may meet late or not at all |
 

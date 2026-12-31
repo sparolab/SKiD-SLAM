@@ -15,7 +15,7 @@ A wheeled, a legged and a flying robot start at poses that they do not know of e
 
 SKiD-SLAM++ is the exploration part of this repository. It builds on the map fusion of [SKiD-SLAM](../README.md), which also runs alone on recorded LiDAR and IMU data.
 
-**State.** Unpublished work in progress, in simulation only, on ROS 1 Noetic. `campus`, `mine`, `town` and `city` have finished runs of 1000 simulated seconds; for `indoor` and `tunnel` only the start is checked. In `town` and `city` some functions of single robots that are on there have not been tried yet. The [ROS 2 port](ros2/README.md) has run no scene.
+**State.** Unpublished work in progress, in simulation only, on ROS 1 Noetic. `campus`, `mine`, `town` and `city` have finished runs of 1000 simulated seconds; for `indoor` and `tunnel` only the start is checked, and the ANYmal's position can jump there ([more](docs/KNOWN_ISSUES.md#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)). In `town` and `city` some functions of single robots that are on there have not been tried yet. The [ROS 2 port](ros2/README.md) has run no scene.
 What does not work yet is in the [known issues](docs/KNOWN_ISSUES.md).
 
 ## Quick start

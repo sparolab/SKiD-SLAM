@@ -4,6 +4,9 @@ The indoor mesh of the AEDE scenes (`scripts/setup/setup_workspace.sh` puts it i
 fleet of the campus scene and its whole stack: `indoor_three.launch` includes `campus_three.launch` with
 this world and `skid_rf_sim/config/indoor_far_anchor_three.yaml` (distance-only RF).
 
+The ANYmal's position can jump here while it turns at the start: do not count or compare runs of this scene
+([more](../../../../docs/KNOWN_ISSUES.md#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)).
+
 ## Run
 
 ```bash

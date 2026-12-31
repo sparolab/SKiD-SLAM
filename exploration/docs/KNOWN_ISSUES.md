@@ -23,7 +23,7 @@ robots' own programs on recorded or made-up input, not in a simulator run. Setti
 |---|---|
 | campus, mine | runs of 1000 simulated seconds finished and judged, with all functions of single robots on |
 | town, city | runs of 1000 s finished and judged, but before some functions were switched on there ([list](#functions-that-have-not-run-in-town-and-city)) |
-| indoor, tunnel | only the start (100 s) is checked; a full run is not verified |
+| indoor, tunnel | only the start (100 s) is checked; the ANYmal's position can jump there, so do not count or compare runs of them ([more](#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)) |
 | four robots (`SKID_FLEET=heterogeneous_four`) | one campus run, with other settings than the present ones |
 
 There are only a few runs of each scene, so nothing here says how often a run goes well. Two runs with the same scene
@@ -82,14 +82,21 @@ space its LiDAR has nothing to hold on to. Keep the robots over the area of inte
 
 ### indoor, tunnel: the ANYmal's position jumps during its turn at the start
 
-- **You see:** a jump along the corridor between about 22 and 39 s. An error of 0.01 to 2.4 m stays, and it differs
-  between runs with the same seed.
-- **Cause:** partly known. Most jumps come with scans in which a flat surface fills the narrow view of the forward LiDAR,
-  so that nothing holds the position in one direction. BIEVR-LIO alone gives the same jump on the recorded input. The
-  large jump in the tunnel is not explained.
-- **Do:** read the ANYmal's error in the result of `./skid eval`; its limit of 2 m can hide a jump. FAST-LIO
-  (`SKID_R2_LIO_BACKEND=fastlio`) left 0.02 m or less on the same indoor and tunnel input, but drifted more in the mine
-  (0.37 m and 3.5 deg during the turn, BIEVR-LIO 0.04 m).
+- **You see:** a jump of up to about 3 m along or across the corridor, between about 22 and 39 s, while the robot turns on the
+  spot. In the tunnel most of it usually stays (2.7 m at most), in indoor sometimes (1.4 m). It differs between runs with the
+  same seed. In the start turns recorded in the mine it did not happen.
+- **Cause:** shown on recordings. A scan that sees one flat surface does not hold the position in one direction at all, and
+  nothing in BIEVR-LIO holds it there either. The registration slips, and the map takes the shifted scans in.
+- **Do:** do not use these two scenes for runs that you count or compare. Read the ANYmal's error in the result of
+  `./skid eval`; its limit of 2 m can hide a jump. FAST-LIO (`SKID_R2_LIO_BACKEND=fastlio`) left 0.02 m or less on the same
+  indoor and tunnel input, but drifted more in the mine (0.37 m and 3.5 deg during the turn, BIEVR-LIO 0.04 m).
+- **Tried, not in the code:** two repairs, offline on recordings with the fault. The limits were fixed before: at most 0.20 m in
+  the turn and 0.10 m after it, no step of 0.15 m or more, heading at most 1 deg.
+  - Keep the predicted position in every direction in which the scan's information is under a fixed limit: 5 of 7 recordings
+    within the limits.
+  - Add the IMU's prediction, weighted by its covariance, to the registration: 8 of 10 within the limits, tunnel 5 of 5 and
+    indoor 3 of 5 (0.25 and 0.34 m during the turn, once with a step of 0.19 m). After the turn at most 0.02 m was left in all
+    ten. Why indoor differs is not known.
 
 ### campus, mine: the ANYmal's odometry can tilt while it turns close to something
 
@@ -261,6 +268,19 @@ Seen for 59 s at one place in one run. The cause is not known, and no function a
 - **Not covered:** the first 2 m, and an odometry that starts anew; the height map of `gbplanner_elevation_map.py`, which still fills a circle
   round the robot and is the only map of a robot with GBPlanner 3 alone; the local planner, which takes unseen ground as free
   (`SKID_TERRAIN_NO_DATA_OBSTACLE`, default false); the path follower, which goes on commanding a tilted robot.
+
+### mine: the ANYmal can be sent with its front feet over the edge of a ditch
+
+- **You see:** not seen in a run. Calculated with the real height mapping, adapter and ART on scans made from the scene's mesh, at
+  a ditch 0.5 m deep: for a goal just over the edge, 104 of 225 paths had a foot over the ditch (12 of 45 from 0.8 m before the
+  edge, 52 of 120 from 1.2 m, 40 of 60 from 2.9 m). In two of them the middle of the body was over it. A goal beyond the ditch
+  was refused every time.
+- **Cause:** the height map closes gaps up to 0.8 m wide with the mean of the cells around them (`condition_map` in
+  `art_nav_core.py`). For a robot that looks along the ground a ditch is such a gap.
+- **Tried, not in the code:** leave a gap empty when the measured cells within 0.6 m of it do not lie on one walkable plane. From
+  0.8 and 1.2 m no path had a foot over the ditch any more; from 2.9 m it was still 40 of 60, because the ground beyond the gap
+  is 0.8 to 1.0 m away from its near side, so beside the edge the rule sees level ground only. Not written: comparing the ground
+  at both ends of the gap.
 
 ### CUTE's height map loses scans with a slow odometry
 

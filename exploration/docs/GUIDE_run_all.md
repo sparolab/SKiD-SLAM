@@ -18,7 +18,7 @@ Begin with `campus`. `town` and `city` need a second simulator: [HERCULES](#herc
 |---|---|---|
 | `campus` | the files of the ANYmal D; `./skid setup` fetches them | runs of 1000 s finished |
 | `mine` | the same, and the map of the mine; `./skid setup` fetches both | runs of 1000 s finished |
-| `indoor`, `tunnel` | the files of the ANYmal D | start checked, a full run is not verified |
+| `indoor`, `tunnel` | the files of the ANYmal D | start checked, a full run is not verified; not for comparisons ([why](KNOWN_ISSUES.md#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)) |
 | `town`, `city` | an NVIDIA GPU, an Epic account of your own, the HERCULES simulator | runs of 1000 s finished |
 
 What a machine needs:
