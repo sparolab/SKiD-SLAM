@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """A small stand-in for the HERCULES simulator, for tests of the ROS side without Unreal, MuJoCo or a GPU. NOT a physics simulation: the
-robots follow their commands exactly (with an acceleration limit), pass through everything, and sensors have no noise. Same calls, axes,
+robots follow their commands exactly (with an acceleration limit), pass through everything, and the IMU has no noise. Same calls, axes,
 stamps and buffers as the interface the bridge uses; LiDAR rays are cast against the boxes and the ground of the map file. The other robots
 are not visible in the scans.
 
-  stand_in_simulator.py --map maps/wiring.json --port 41461 --rtf 0.2 --drone-channels 70 [--scripted]
+  stand_in_simulator.py --map maps/wiring.json --port 41461 --rtf 0.2 --drone-channels 70 [--noise-preset presets/noise_accbias0.json] [--seed 1] [--scripted]
+--noise-preset: the LiDARs' range noise of the file (range_noise_m), as the simulator adds it with the same option; the file's IMU noise is left out.
+  Without it every scan of a standing robot is the same, and what a map built by voxblox's fast integrator leaves open then stays open: it casts
+  a ray only up to a voxel that another ray of the scan has seen. A planner can stand at its start here for that reason alone.
 --scripted: the robots ignore commands; the drone climbs and flies a fixed path, so that two runs give identical samples."""
 import argparse
 import collections
@@ -29,6 +32,8 @@ SPACING = 59.0 / 39                                  # deg between two rings of 
 ROBOTS = {'Husky1': ('robot1', 0.124, (0.19, 0.0, 0.149), 0.45, (64, 1024, -22.5, 22.5)),
           'Go2': ('robot2', 0.317, (-0.02557, 0.0, 0.04232), 0.15, (40, 512, -7.0, 52.0)),
           'Drone1': ('robot3', 0.193, (0.0, 0.0, 0.0), 0.15, (40, 512, -7.0, 52.0))}
+
+PRESET_NAME = {'Husky1': 'husky', 'Go2': 'go2', 'Drone1': 'drone'}
 
 
 class World:
@@ -97,6 +102,9 @@ class Simulator:
     def __init__(self, a):
         m = json.load(open(a.map))
         self.world, self.lock, self.now, self.rtf, self.scripted = World(m['boxes']), threading.Lock(), 10 ** 9, a.rtf, a.scripted
+        noise = json.load(open(a.noise_preset))['robots'] if a.noise_preset else {}
+        self.noise = {v: noise[k]['lidar']['range_noise_m'] for v, k in PRESET_NAME.items()} if noise else {}
+        self.random = np.random.default_rng(a.seed)
         self.robots = {}
         for v, (r, h, imu, z, lidar) in ROBOTS.items():
             if v == 'Drone1' and a.drone_channels > 40:
@@ -129,6 +137,8 @@ class Simulator:
                     world = rays @ np.array([[math.cos(r.yaw), math.sin(r.yaw), 0], [-math.sin(r.yaw), math.cos(r.yaw), 0], [0, 0, 1]], 'f4')
                     d = self.world.cast(o, world, 60.0)
                     hit = np.flatnonzero(np.isfinite(d))
+                    if self.noise:
+                        d = (d + self.random.normal(0.0, self.noise[r.vehicle], len(d))).astype('f4')
                     xyz = flip(rays[hit] * d[hit][:, None]).astype('<f4')
                     with self.lock:
                         r.add('scan', t, dict(t=t, n=len(hit), pose=[float(x) for x in np.r_[flip(r.p), flip_quat(q)]], xyz=xyz.tobytes(),
@@ -174,6 +184,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--map', required=True); p.add_argument('--port', type=int, default=41461); p.add_argument('--rtf', type=float, default=0.2)
     p.add_argument('--drone-channels', type=int, default=70); p.add_argument('--scripted', action='store_true')
+    p.add_argument('--noise-preset'); p.add_argument('--seed', type=int, default=1)
     simulator = Simulator(p.parse_args())
 
     class Handler(socketserver.BaseRequestHandler):

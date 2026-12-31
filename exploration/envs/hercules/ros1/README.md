@@ -43,11 +43,12 @@ leave the stack enough time.
 `bash exploration/envs/hercules/ros1/test/test_settings.sh` checks the settings of a run against those of the campus; it needs no ROS.
 
 `test/stand_in_simulator.py` gives the bridge the same calls as the simulator, with robots that just follow their commands and rays cast against the map file. It is no physics
-simulation. In the exploration container, the whole stack against it for 60 s:
+simulation. `--noise-preset` adds the range noise of a run (`HERCULES_PRESET` in `configs/<map>.env`: 0.03 m Husky, 0.02 m Go2 and drone); without it a standing robot's scans are all
+the same and holes in a voxblox map near it never close, which can keep a planner at its start. In the exploration container, the whole stack against it for 60 s:
 
 ```bash
 M=/opt/skid-slam/exploration/envs/hercules/ros1
-python3 $M/test/stand_in_simulator.py --map $M/maps/town.json --port 41461 --rtf 0.2 --drone-channels 70 &
+python3 $M/test/stand_in_simulator.py --map $M/maps/town.json --port 41461 --rtf 0.2 --drone-channels 70 --noise-preset $M/presets/noise_accbias0.json &
 HERCULES_PORT=41461 STOP=60 HERCULES_DRONE_REGISTRATION_FULL_VIEW=on MAP=town.json bash $M/run_hercules.sh
 ```
 
