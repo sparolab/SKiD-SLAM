@@ -50,9 +50,10 @@ colcon test --base-paths /repo/exploration/ros2 --packages-skip skid_exploration
 What to expect from the tests in that image:
 
 - tests that need recordings which are not in the repository are skipped;
-- `skid_rerun`'s `test_smoke_launch.py` needs the Rerun SDK, which is not in the image;
+- `skid_rerun`'s `test_smoke_launch.py` needs the Rerun SDK, which is not in the image: it skips itself, and
+  `colcon test-result` counts that as 3 failures;
 - `skid_coop`'s `test_slow_log_launch.py` and `test_coop_node_launch.py` step the clock without waiting for the node and
-  have missed their time limits on a heavily loaded machine; they have not been checked on a quiet one.
+  can miss their time limits on a heavily loaded machine.
 
 `colcon test` does not run the script test of the planner's setup: `bash exploration/scripts/test/test_planner_ros2_pin.sh`
 (on the host, no ROS needed) compares the pinned commit and the patch order of `setup_planner_ros2.sh` with the

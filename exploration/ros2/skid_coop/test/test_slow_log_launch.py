@@ -140,7 +140,10 @@ class SlowLog(unittest.TestCase):
         states = [e['stamp_s'] for e in lines if e['event'] == 'state']
         self.assertGreaterEqual(states[-1], t_blocked_end - 1.0, (states[-5:], t_blocked_end))
         gaps = [round(b - a, 3) for a, b in zip(states, states[1:])]
-        self.assertTrue(all(0.9 <= g <= 1.1 for g in gaps), gaps)
+        # The node writes at its first tick (every 0.2 s) that is 1.0 s after the last line. Where a time cannot be told
+        # apart from 1.0 s by rounding (at 128 s and 256 s here), that is one tick later.
+        self.assertTrue(all(0.9 <= g <= 1.3 for g in gaps), gaps)
+        self.assertLessEqual(sum(g > 1.1 for g in gaps), 3, gaps)
 
 
 @launch_testing.post_shutdown_test()
