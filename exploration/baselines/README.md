@@ -49,11 +49,12 @@ Where the settings of a method in a scene come from:
 
 | | campus | mine | indoor | tunnel | town, city |
 |---|---|---|---|---|---|
-| `mgg` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
-| `heha` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
-| `mtare` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
-| `mui_tare` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
+| `mgg` | ran on an earlier version | start passed | not yet run | not yet run | not yet run |
+| `heha` | start passed | not yet run | not yet run | not yet run | not yet run |
+| `mtare` | start passed | not yet run | not yet run | not yet run | not yet run |
+| `mui_tare` | start passed | not yet run | not yet run | not yet run | not yet run |
 
+"Start passed": a start of 100 s of simulation passed its start check and every robot moved (`run` in the file).
 "Not yet run": the run starts with one warning line; nothing but the settings and the launch files' expansion has
 been checked for the pair. A pair that cannot run has a line `refused` with its reason and is refused before anything starts; none has one now.
 

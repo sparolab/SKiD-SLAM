@@ -17,22 +17,38 @@ Placement: one rigid world <- map fit per robot (Kabsch, no scale) of the keyfra
                     0.25 m ahead); o and the residuals are reported.
   --fit body        GT body positions (as in C).
 Each keyframe is cast from its placed sensor origin into one world grid of 0.5 m voxels (the scans are stored
-voxelised at 0.5 m: nothing finer is recorded), keys floor(p / 0.5). A voxel counts if its centre lies in the campus
-box (bounds of campus.dae in the world: x [-219.13, 131.91], y [-181.31, 162.90],
-z [-19.86, 45.13]).
+voxelised at 0.5 m: nothing finer is recorded), keys floor(p / 0.5). A voxel counts if its centre lies in the space
+of the scene (space()), the same for every method. The scene is the run's own (scene_profile_env.txt) or --scene; an unknown one is refused.
+  campus                 the bounds of campus.dae in the world: x [-219.13, 131.91], y [-181.31, 162.90], z [-19.86, 45.13]
+  indoor, tunnel, mine   the bounds of the scene's mesh in the world, widened by 0.5 m on every side, downward by 1.5 m
+  hercules_town          inside the outer walls (bounds of the run's map.json), widened by 0.5 m so that the walls count
+  hercules_city          inside the border (fence_area of envs/hercules/ros1/config/fence_city.yaml) or at most 0.5 m outside it
+  height in the last two: from 1.5 m below the ground to 0.5 m above the highest box of the run's map.json
+  1.5 m downward: on level ground the fit below cannot see how high a sensor sits over its robot's body (o has no height there), so all a
+  robot saw lies too low by that height, up to 0.5 m (Scout, Husky). With 0.5 m their floor fell out. Nothing real lies below the ground.
   E_surf   voxels holding a return within the range cap of the sensor
   E_known  E_surf plus the voxels a ray passes: samples every 0.25 m (half a voxel) from the origin to 0.5 m short
            of the return; a return beyond the cap is a free ray up to the cap and no surface
   m^3 = count x 0.125, per robot and as the team union, cumulative from sim 0 to each time (keyframes stamp <= t).
-Range cap: by default each sensor's own simulated max range (RANGE below, from the URDF); --range-m for the
+Range cap: by default each sensor's own simulated max range (RANGE below, from the URDF; with HERCULES what the simulator
+reported to the bridge, launch.log); --range-m for the
 sensitivity (30 / 60 / 130 m).
 Not recorded, hence not counted: rays without a return (sky, beyond max range) and the scans between
 keyframes."""
-import argparse, csv, json, math, os, struct, sys
+import argparse, csv, json, math, os, re, struct, sys
 import numpy as np
 
 VOX, STEP = 0.5, 0.25
-LO = np.array([-219.13, -181.31, -19.86]); HI = np.array([131.91, 162.90, 45.13])
+MARGIN = 0.5                                     # one voxel: the walls that bound a place lie on its edge
+BELOW = 1.5                                      # downward: a voxel, and what the placement sets the floor too low (docstring)
+CAMPUS = [-219.13, -181.31, -19.86], [131.91, 162.90, 45.13]
+# Bounds of all vertices a face of the scene's mesh uses, at the pose its world file gives it (envs/gazebo/ros1/worlds/
+# <scene>_fixed_anchor_three.world), rounded outward to 0.01 m. x and y are those of baselines/skid_mtare/config/places.yaml.
+MESH = {'indoor': ([-2.06, -29.18, -0.11], [127.64, 70.11, 3.80]),
+        'tunnel': ([-22.01, -234.75, -0.54], [230.33, 92.51, 2.82]),
+        'mine': ([-32.85, -73.69, -1.61], [149.51, 9.90, 15.32])}
+FENCE_CITY = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'envs', 'hercules', 'ros1', 'config', 'fence_city.yaml')
+VEHICLE = {'robot1': 'Husky1', 'robot2': 'Go2', 'robot3': 'Drone1'}   # names in the HERCULES simulator
 ROBOTS = ('robot1', 'robot2', 'robot3')
 
 
@@ -44,12 +60,76 @@ RANGE = {'robot1': 130.0, 'robot2': 200.0, 'robot3': 200.0}
 LIDAR_RANGE = {'os1': 130.0, 'avia': 200.0, 'mid360': 200.0}   # the same URDF values by LiDAR
 
 
-def team(run):
+def profile(run):
+    path = os.path.join(run, 'scene_profile_env.txt')
+    return dict(l.rstrip('\n').split('=', 1) for l in open(path) if '=' in l) if os.path.exists(path) else {}
+
+
+def scene_of(run):
+    """The scene of a run. With HERCULES the profile's SKID_REFERENCE_SCENE is campus (its settings start from there): SKID_SCENE decides."""
+    env = profile(run)
+    scene = env.get('SKID_SCENE') or env.get('SKID_REFERENCE_SCENE')
+    if not scene:
+        raise ValueError('%s: no scene in scene_profile_env.txt; name it with --scene' % run)
+    return scene
+
+
+def top(box):
+    """height of the highest corner of a box of map.json"""
+    p, r = (math.radians(box.get(k, 0.0)) for k in ('pitch_deg', 'roll_deg')); x, y, z = box['size']
+    return box['center'][2] + (x * abs(math.sin(p)) + abs(math.cos(p)) * (y * abs(math.sin(r)) + z * abs(math.cos(r)))) / 2
+
+
+def space(run, scene=None):
+    """(lower corner, upper corner, outline or None) of what counts in the run's scene; an outline bounds x and y instead of the corners"""
+    scene = scene or scene_of(run)
+    if scene == 'campus':
+        return np.array(CAMPUS[0]), np.array(CAMPUS[1]), None
+    if scene in MESH:
+        return np.array(MESH[scene][0]) - [MARGIN, MARGIN, BELOW], np.array(MESH[scene][1]) + MARGIN, None
+    if scene not in ('hercules_town', 'hercules_city'):
+        raise ValueError('%s: the space of the scene %s is not known here' % (run, scene))
+    m = json.load(open(os.path.join(run, 'map.json')))
+    if 'hercules_' + m['name'] != scene:
+        raise ValueError('%s: scene %s, but map.json is %s' % (run, scene, m['name']))
+    low, high, outline = m['ground']['z'], max(top(b) for b in m['boxes']), None
+    x0, y0, x1, y1 = m['bounds']
+    if scene == 'hercules_city':
+        import yaml
+        outline = np.array(yaml.safe_load(open(FENCE_CITY))['fence_area'], float)
+        (x0, y0), (x1, y1) = outline.min(0), outline.max(0)
+    return np.array([x0, y0, low]) - [MARGIN, MARGIN, BELOW], np.array([x1, y1, high]) + MARGIN, outline
+
+
+def near(p, outline):
+    """which points (x, y) lie inside the outline or at most MARGIN outside it"""
+    odd, least = np.zeros(len(p), bool), np.full(len(p), np.inf)
+    for a, b in zip(outline, np.roll(outline, -1, 0)):
+        e, w = b - a, p - a
+        u = np.clip((w @ e) / max(1e-12, e @ e), 0, 1)
+        least = np.minimum(least, np.hypot(*(w - u[:, None] * e).T))
+        if a[1] != b[1]:
+            odd ^= ((a[1] > p[:, 1]) != (b[1] > p[:, 1])) & (p[:, 0] < a[0] + w[:, 1] / e[1] * e[0])
+    return odd | (least <= MARGIN)
+
+
+def simulator_ranges(run):
+    """HERCULES: the LiDAR range of each robot as the simulator reported it to the bridge at the start"""
+    path = os.path.join(run, 'launch.log')
+    found = re.search(r'simulator vehicles: (\{.*\})', open(path, errors='replace').read()) if os.path.exists(path) else None
+    if not found:
+        raise ValueError('%s: the simulator\'s LiDAR ranges are not in launch.log; give them with --range-m' % run)
+    vehicles = json.loads(found.group(1))
+    return {r: float(vehicles[v]['lidar']['range_m']) for r, v in VEHICLE.items()}
+
+
+def team(run, ranges=True):
     """(robots, their default range caps) of a run. A team larger than three is read from the run's
-    scene_profile_env.txt: SKID_ROBOT_COUNT and, for the robots after robot3, SKID_R<n>_LIDAR."""
-    env, path = {}, os.path.join(run, 'scene_profile_env.txt')
-    if os.path.exists(path):
-        env = dict(l.rstrip('\n').split('=', 1) for l in open(path) if '=' in l)
+    scene_profile_env.txt: SKID_ROBOT_COUNT and, for the robots after robot3, SKID_R<n>_LIDAR. ranges=False: the caps are given
+    by the caller, a HERCULES run is not asked for its own."""
+    env, path = profile(run), os.path.join(run, 'scene_profile_env.txt')
+    if env.get('SKID_SCENE', '').startswith('hercules_'):
+        return list(ROBOTS), simulator_ranges(run) if ranges else {}
     robots, caps = list(ROBOTS), dict(RANGE)
     for n in range(4, int(env.get('SKID_ROBOT_COUNT', 3)) + 1):
         lidar = env.get('SKID_R%d_LIDAR' % n)
@@ -57,6 +137,11 @@ def team(run):
             raise ValueError('%s: SKID_R%d_LIDAR=%s, no range known for it' % (path, n, lidar))
         robots.append('robot%d' % n); caps['robot%d' % n] = LIDAR_RANGE[lidar]
     return robots, caps
+
+
+def covers(rng):
+    """the caller's caps leave no robot to its sensor's own range"""
+    return rng is not None and (not isinstance(rng, dict) or all(r in rng for r in ROBOTS))
 
 
 def cap_for(robot, rng, caps=RANGE):
@@ -135,10 +220,15 @@ def pack(c):
     return (c[:, 0] << 42) | (c[:, 1] << 21) | c[:, 2]
 
 
-def in_box(keys):
+def in_space(keys, where):
+    lo, hi, outline = where
     m = (1 << 21) - 1
     c = (np.stack([(keys >> 42) & m, (keys >> 21) & m, keys & m], 1) - (1 << 20) + 0.5) * VOX
-    return keys[np.all((c >= LO) & (c <= HI), 1)]
+    ok = np.all((c >= lo) & (c <= hi), 1)
+    if outline is not None and ok.any():
+        cells, back = np.unique(c[ok][:, :2], axis=0, return_inverse=True)
+        ok[ok] = near(cells, outline)[back.reshape(-1)]
+    return keys[ok]
 
 
 def cast(origin, W, rng):
@@ -160,9 +250,11 @@ def cast(origin, W, rng):
     return surf, np.unique(np.concatenate(free))
 
 
-def evaluate(run, times, mode='sensor', rng=None):
-    """rng: one range cap (m) for every robot, a dict robot -> cap, or None = each sensor's own max range (RANGE)."""
-    tracks = gt_tracks(run); out = {}; fits = {}; robots, caps = team(run)
+def evaluate(run, times, mode='sensor', rng=None, scene=None):
+    """rng: one range cap (m) for every robot, a dict robot -> cap, or None = each sensor's own max range (RANGE).
+    scene: its name, None = the run's own."""
+    where = space(run, scene)
+    tracks = gt_tracks(run); out = {}; fits = {}; robots, caps = team(run, not covers(rng))
     for rb in robots:
         path = os.path.join(run, 'keyframes', rb + '.kfdump')
         if rb not in tracks or not os.path.exists(path): continue
@@ -185,7 +277,7 @@ def evaluate(run, times, mode='sensor', rng=None):
             if len(pend_k) >= 20:
                 surf = np.union1d(surf, np.concatenate(pend_s)); known = np.union1d(known, np.concatenate(pend_k))
                 pend_s, pend_k = [], []
-        out[rb] = {T: (in_box(a), in_box(b)) for T, (a, b) in snap.items()}
+        out[rb] = {T: (in_space(a, where), in_space(b, where)) for T, (a, b) in snap.items()}
     return out, fits
 
 
@@ -193,7 +285,7 @@ def evaluate(run, times, mode='sensor', rng=None):
 def explored_c(run, times):
     """metrics.py explored(): body fit, 0.5 m keys of the returns, no range cap, no box; counts at times."""
     tracks = gt_tracks(run); res = {}; union = {T: [] for T in times}; fits = {}
-    for rb in team(run)[0]:
+    for rb in team(run, False)[0]:
         path = os.path.join(run, 'keyframes', rb + '.kfdump')
         if rb not in tracks or not os.path.exists(path): continue
         ks = list(kf_records(path))
@@ -225,6 +317,7 @@ def main():
     ap.add_argument('--fit', default='sensor', choices=('sensor', 'body'))
     ap.add_argument('--range-m', nargs='*', default=None,
                     help='cap for all robots (one number) or robotN=M entries; default: each sensor max range')
+    ap.add_argument('--scene', help='campus, indoor, tunnel, mine, hercules_town or hercules_city; default: the run\'s own')
     ap.add_argument('--out', help='append rows to this CSV'); ap.add_argument('--label', default='')
     ap.add_argument('--reproduce-c', action='store_true', help='compare with metrics.py of the baseline framework on RUN')
     ap.add_argument('--metrics-dir', help='with --reproduce-c: the folder that holds metrics.py and kfdump.py '
@@ -243,7 +336,7 @@ def main():
         mine, fits = explored_c(a.run, times)
         for T in times:
             i = grid.index(T)
-            for k in team(a.run)[0] + ['team']:
+            for k in team(a.run, False)[0] + ['team']:
                 if k in ex:
                     print(json.dumps({'t': T, 'who': k, 'metrics_py': ex[k][i], 'here': mine.get(k, {}).get(T)}))
         print(json.dumps({'fit_metrics_py': ex['lio_to_gt_fit'], 'fit_here': fits}))
@@ -253,14 +346,18 @@ def main():
         if len(a.range_m) == 1 and '=' not in a.range_m[0]: rng = float(a.range_m[0])
         else: rng = {k: float(v) for k, v in (e.split('=') for e in a.range_m)}
     times = sorted(a.times)
-    res, fits = evaluate(a.run, times, a.fit, rng)
-    rows = []
+    res, fits = evaluate(a.run, times, a.fit, rng, a.scene)
+    robots, caps = team(a.run, not covers(rng)); rows, lost = [], [r for r in robots if r not in res]
+    if not res:
+        sys.exit('%s: no robot has keyframes and ground truth, nothing to count' % a.run)
+    if lost:
+        print('NOT COUNTED, no keyframes or no ground truth: ' + ', '.join(lost), file=sys.stderr)
     for who in list(res) + ['team']:
         for T in times:
             n = team_counts(res, T) if who == 'team' else [len(res[who][T][0]), len(res[who][T][1])]
             row = dict(run=a.label or os.path.basename(a.run), who=who, t_s=T, E_surf_m3=n[0] * VOX ** 3,
                        E_known_m3=n[1] * VOX ** 3, fit=a.fit,
-                       range_m=('team' if who == 'team' else cap_for(who, rng, team(a.run)[1])),
+                       range_m=('team' if who == 'team' else cap_for(who, rng, caps)),
                        fit_residual=json.dumps(fits.get(who, {})))
             rows.append(row); print(json.dumps(row))
     if a.out:
