@@ -58,7 +58,10 @@ class MethodProfile(unittest.TestCase):
             for config in ('campus', profile):     # the scene and the method, or the profile named as well
                 got = selected(config, method)
                 self.assertEqual(got[:2], (profile, ''), (config, method))
-                self.assertIn('has run on an earlier version of the environment, not yet on this one', got[2])
+                if method == 'mgg':
+                    self.assertIn('has run on an earlier version of the environment, not yet on this one', got[2])
+                else:
+                    self.assertEqual(got[2], '', (config, method))
 
     def test_a_baseline_in_another_gazebo_scene_is_the_scene_under_the_overlay(self):
         for method in ('mgg', 'mui_tare', 'mtare', 'heha'):
@@ -66,7 +69,10 @@ class MethodProfile(unittest.TestCase):
                 profile, overlay, warning = selected(scene, method)
                 self.assertEqual((profile, overlay), (scene, OVERLAY[method]), (scene, method))
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, 'baselines', 'methods', overlay + '.env')))
-                self.assertIn('has not yet been run in config:=%s' % scene, warning)
+                if (method, scene) == ('mgg', 'mine'):
+                    self.assertEqual(warning, '')
+                else:
+                    self.assertIn('has not yet been run in config:=%s' % scene, warning)
 
     def test_refused_pairs_say_why(self):
         for method in OVERLAY:
@@ -88,9 +94,10 @@ class MethodProfile(unittest.TestCase):
                 self.assertNotIn((method, scene), seen, line)
                 seen.add((method, scene))
                 self.assertEqual(run_mode.pair_status(ROOT, method, scene), (status, reason.strip()))
-        self.assertEqual(run_mode.pair_status(ROOT, 'mgg', 'mine'), ('', ''))
-        # no pair is called run before a start of it has passed on this version: none has
-        self.assertEqual([p for p in seen if run_mode.pair_status(ROOT, *p)[0] == 'run'], [])
+        self.assertEqual(run_mode.pair_status(ROOT, 'mgg', 'indoor'), ('', ''))
+        # a pair is called run only after a start of it has passed on this version: add it here with that run
+        self.assertEqual(sorted(p for p in seen if run_mode.pair_status(ROOT, *p)[0] == 'run'),
+                         [('heha', 'campus'), ('mgg', 'mine'), ('mtare', 'campus'), ('mui_tare', 'campus')])
 
     def test_a_run_pair_has_no_warning(self):
         with tempfile.TemporaryDirectory() as root:

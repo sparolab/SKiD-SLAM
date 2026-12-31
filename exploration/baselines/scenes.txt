@@ -8,9 +8,10 @@
 #   no line  the pair is expected to run but no start of it has been checked: the run starts with one warning line
 # A line is changed to run only with the run that showed it (its folder, in the commit message).
 mgg       campus  earlier  short starts and 1000 s runs with the profile campus_mgg, on an earlier version of this code
-heha      campus  earlier  short starts and 1000 s runs with the profile campus_heha, on an earlier version of this code
-mtare     campus  earlier  short starts and 1000 s runs with the profile campus_mtare, on an earlier version of this code
-mui_tare  campus  earlier  short starts with the profile campus_muitare, on an earlier version of this code
+mgg       mine    run      a start of 100 s passed its start check, and every robot moved
+heha      campus  run      a start of 100 s passed its start check, and every robot moved
+mtare     campus  run      a start of 100 s passed its start check, and every robot moved
+mui_tare  campus  run      a start of 100 s passed its start check, and every robot moved
 mgg       town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
 heha      town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
 mtare     town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)

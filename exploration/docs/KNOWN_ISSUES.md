@@ -150,7 +150,8 @@ With `SKID_RSSI_ADAPTIVE=on`, the default:
 - While only part of the team has joined, a robot can go from frontier to frontier when a known place nearer to the
   anchor cannot be reached.
 
-Both are calculated in made-up worlds and were not seen in a run. The setting has not run in a Gazebo scene yet.
+Both are calculated in made-up worlds and were not seen in a run. In the Gazebo scenes the setting has only had one
+start of 100 s in the campus and one in the mine.
 `SKID_RSSI_ADAPTIVE=off` goes back to fixed weights.
 
 ### A robot loses its region when a meeting ends

@@ -93,4 +93,7 @@ result is given here.
 | M-TARE | 2 starts of 600 s |
 | MUI-TARE (re-implemented) | 1 start of 600 s; 1 start of 400 s with `SKID_TARE_EXTEND_WAYPOINT=auto` and `SKID_BASELINE_TEAM_CELL_BLOCK=on` |
 
-The present version is built and tested without a simulator; it has not run in one yet.
+The present version has only had starts of 100 s, one for each pair: HEHA, M-TARE and MUI-TARE in the campus, MGGPlanner in
+the mine. Every start check passed and every robot moved. MUI-TARE passed with its present end rule `guard`; with TARE's own
+rule, tried before, its Scout's planner declared the exploration complete after 13 s. A start of 100 s shows that a method
+runs, not how it explores.
