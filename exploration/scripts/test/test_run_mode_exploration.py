@@ -69,7 +69,7 @@ class MethodProfile(unittest.TestCase):
                 profile, overlay, warning = selected(scene, method)
                 self.assertEqual((profile, overlay), (scene, OVERLAY[method]), (scene, method))
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, 'baselines', 'methods', overlay + '.env')))
-                if (method, scene) == ('mgg', 'mine'):
+                if scene in ('mine', 'town', 'city'):
                     self.assertEqual(warning, '')
                 else:
                     self.assertIn('has not yet been run in config:=%s' % scene, warning)
@@ -102,7 +102,7 @@ class MethodProfile(unittest.TestCase):
         self.assertEqual(run_mode.pair_status(ROOT, 'mgg', 'indoor'), ('', ''))
         # a pair is called run only after a start of it has passed on this version: add it here with that run
         self.assertEqual(sorted(p for p in seen if run_mode.pair_status(ROOT, *p)[0] == 'run'),
-                         [('heha', 'campus'), ('mgg', 'mine'), ('mtare', 'campus'), ('mui_tare', 'campus')])
+                         sorted([(m, 'campus') for m in ('heha', 'mtare', 'mui_tare')] + [(m, s) for m in OVERLAY for s in ('mine', 'town', 'city')]))
 
     def test_a_run_pair_has_no_warning(self):
         with tempfile.TemporaryDirectory() as root:

@@ -49,12 +49,23 @@ Where the settings of a method in a scene come from:
 
 | | campus | mine | indoor | tunnel | town, city |
 |---|---|---|---|---|---|
-| `mgg` | ran on an earlier version | start passed | not yet run | not yet run | not yet run |
-| `heha` | start passed | not yet run | not yet run | not yet run | not yet run |
-| `mtare` | start passed | not yet run | not yet run | not yet run | not yet run |
-| `mui_tare` | start passed | not yet run | not yet run | not yet run | not yet run |
+| `mgg` | ran on an earlier version | start passed | not yet run | not yet run | start passed in both |
+| `heha` | start passed | start passed | not yet run | not yet run | start passed in both |
+| `mtare` | start passed | start passed | not yet run | not yet run | start passed in both |
+| `mui_tare` | start passed | start passed | not yet run | not yet run | start passed in both |
 
 "Start passed": a start of 100 s of simulation passed its start check and every robot moved (`run` in the file).
+It says nothing about how well a method explores. Nor does it show cooperation in town and city: the Husky and the Go2 had no
+link in that time (M-TARE in town: for the last two seconds). In the mine the Scout and the ANYmal had one from 32 to 36 s on;
+MUI-TARE merged no maps there.
+What was seen in the mine:
+
+- `heha`: the ANYmal was not blocked, but its goal changed sides again and again and it turned in place for much of the time.
+  This is the method's own behaviour: HEHA plans a new tour every 2.5 s and does not count the time to turn.
+- `mtare`: with `tunnel.yaml` as it is the Scout turned back after 12 m; with the height value below it drove 45 m without turning back.
+- `mui_tare`: the way to a goal in a side passage led the Scout over a mound of about 0.4 m, where it tilted by up to 36 deg
+  (45 deg counts as a fall). It drove 39 m and got 25 m from its start.
+
 "Not yet run": the run starts with one warning line; nothing but the settings and the launch files' expansion has
 been checked for the pair. A pair that cannot run has a line `refused` with its reason and is refused before anything starts; none has one now.
 
