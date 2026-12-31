@@ -1,0 +1,14 @@
+<launch>
+  <!-- heha_team_link.py with park: robot2's parking pose until its first message is delivered, robot3's all along -->
+  <rosparam ns="heha/mapping_node">{bounds: {min: [-10.0, -20.0, -3.0]}}</rosparam>
+  <param name="heha/mapping_node/params_file" value="$(find skid_heha)/config/campus.yaml"/>
+  <param name="robot3/heha_robot_bridge/sensor_height" value="0.5"/>
+  <node pkg="skid_heha" type="heha_team_link.py" name="heha_team_link" output="screen">
+    <param name="prefix" value="/heha"/>
+    <param name="robots" value="robot1,robot2,robot3"/>
+    <param name="server_robot" value="robot1"/>
+    <param name="link" value="relay"/>
+    <param name="park" value="true"/>
+  </node>
+  <test test-name="team_park" pkg="skid_heha" type="test_team_park.py" time-limit="60"/>
+</launch>

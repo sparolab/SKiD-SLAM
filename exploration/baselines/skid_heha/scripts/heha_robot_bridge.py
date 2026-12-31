@@ -14,6 +14,7 @@ The robot runs in its own frame <robot>/map (origin where its odometry settled).
       robot saw before, and then drives the robot with the team HEHA. HEHA plans only once every
       robot of its list has a pose, so until then the bridge gives the team HEHA a parking pose for
       this robot in the margin of the team map, outside the environment box (unreachable, no frontier).
+      (heha_team_link.py gives the server the same pose while no message of this robot has reached it.)
       premerge=rssi (not connected, run_scene.sh refuses it): before
       the merge the robot has no HEHA of its own, a rendezvous planner drives it and the bridge passes that
       waypoint on. The robot joins the team HEHA as above, with the keyframes of its rendezvous; the
@@ -286,7 +287,7 @@ class Bridge:
                         low = rospy.get_param(TEAM + '/mapping_node/bounds/min')
                     except KeyError:
                         time.sleep(0.5)
-                self.parking = np.array(low, dtype=float) + np.array([1.0, 1.0, 1.0 + self.ground_below])
+                self.parking = np.array(heha_link.parking(low, self.ground_below), dtype=float)
                 rospy.Timer(rospy.Duration(1.0), self.park)
             from skid_msgs.msg import CommergeMapMergeState
             rospy.Subscriber(rospy.get_param('~merge_state_topic', '/%s/skid/map_merge/state' % self.robot),

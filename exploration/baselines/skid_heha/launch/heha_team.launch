@@ -52,6 +52,7 @@
     <param name="robots" value="$(arg robots)"/>
     <param name="server_robot" value="$(arg server)"/>
     <param name="link" value="$(arg link)"/>
+    <param name="park" type="bool" value="$(arg merge)"/>
     <param name="log_dir" value="$(arg log_dir)"/>
   </node>
 </launch>

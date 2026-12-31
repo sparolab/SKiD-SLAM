@@ -62,6 +62,7 @@ class TeamLinkTest(unittest.TestCase):
         if MODE == 'relay':  # the outboxes belong to the relay
             for p in outbox.values():
                 self.assertEqual(p.get_num_connections(), 0, p.name)
+        time.sleep(1.0)   # on a loaded machine the first message sent right after the connection was lost once
         for i in range(N):
             odom = Odometry()
             odom.header.stamp, odom.header.frame_id, odom.child_frame_id = rospy.Time(100 + i), 'map', 'robot2/heha_sensor'

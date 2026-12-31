@@ -14,6 +14,11 @@
 3. A record of the team HEHA's load, with a log_dir: <log_dir>/heha_planner_status.csv, one row per planning cycle from the
    planner's own status message: t (s, run time), perception_ms (wall time it took for its last map message), planning_ms
    (wall time of this cycle), map_age_s (run time since that map).
+4. ~park (relative poses unknown, SKID_HEHA_FRAMES=merge): the team HEHA plans only once every robot of its list has a pose.
+   While no odometry of a robot has reached the server, this node gives the team HEHA that robot's parking pose, once a
+   second, the one its own bridge sends before the merge (heha_link.parking). It is made of the team map's box alone and says
+   nothing about the robot. Without it the server robot stands until the first message of every other one comes over the
+   link: in a scene whose robots start out of reach of each other, until they happen to come near.
 """
 import os
 import struct
@@ -21,6 +26,7 @@ import sys
 import threading
 
 import rospy
+import yaml
 from geometry_msgs.msg import PointStamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2
@@ -63,6 +69,43 @@ def record_status(topic, path):
     return rospy.Subscriber(topic, rospy.AnyMsg, write, queue_size=50)
 
 
+class Park:
+    """The parking pose of every robot the server has not heard yet."""
+
+    def __init__(self, prefix, copies):
+        self.prefix, self.waiting, self.low, self.height = prefix, {}, None, {}
+        for copy, r in copies:
+            self.waiting[r] = copy.pub
+            copy.on_message = lambda _, r=r: self.waiting.pop(r, None)
+        rospy.Timer(rospy.Duration(1.0), self.park)
+
+    def ready(self):
+        """the box and the sensor heights are parameters the team's mapping node sets when it starts"""
+        if self.low is None:
+            low = rospy.get_param(self.prefix + '/mapping_node/bounds/min', None)
+            path = rospy.get_param(self.prefix + '/mapping_node/params_file', None)
+            if low is None or path is None:
+                return False
+            with open(path) as f:
+                config = yaml.safe_load(f)['/**']['ros__parameters']
+            for r in self.waiting:
+                given = rospy.get_param('/%s/heha_robot_bridge/sensor_height' % r, None)   # as its bridge reads it
+                self.height[r] = float(config[r]['sensor_height'] if given is None else given)
+            self.low = low
+        return True
+
+    def park(self, _):
+        if not self.waiting or not self.ready():
+            return
+        for r, pub in list(self.waiting.items()):
+            msg = Odometry()
+            msg.header.stamp, msg.header.frame_id, msg.child_frame_id = rospy.Time.now(), 'map', r + '/heha_sensor'
+            p = msg.pose.pose
+            p.position.x, p.position.y, p.position.z = heha_link.parking(self.low, self.height[r])
+            p.orientation.w = 1.0
+            pub.publish(msg)
+
+
 def main():
     rospy.init_node('heha_team_link')
     prefix = rospy.get_param('~prefix', '/heha')
@@ -72,6 +115,9 @@ def main():
     if link not in ('ideal', 'relay'):
         raise ValueError('link must be ideal or relay')
     copies = [Copy(kind, src, dst) for kind, src, dst in heha_link.server_adapters(prefix, members, server)]
+    if rospy.get_param('~park', False):
+        odometry = [c for c in copies if c.kind == 'odom']
+        park = Park(prefix, zip(odometry, [r for r in members if r != server]))  # noqa: F841
     log_dir = rospy.get_param('~log_dir', '')
     if log_dir:
         os.makedirs(log_dir, exist_ok=True)

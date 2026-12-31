@@ -77,8 +77,8 @@ the campus robots'. The drone keeps our planner, as in every scene. What is set 
 
 - HEHA's step of 0.15 m for the Husky is the obstacle height of this stack's local planner, not what the robot can climb (0.07 m,
   measured). It has no effect on these two maps, which have no low step; it must be lowered for a map that has one.
-- MGG in town: on the stand-in simulator the Husky did not leave its start in 60 s (every edge from it was refused as too steep or
-  unknown; the Go2 and the drone moved). In the city, alone, it left after 24 s. The cause is being looked for.
+- MGG on the stand-in simulator: without range noise the Husky does not leave its start in town. That is the stand-in's doing
+  (`envs/hercules/ros1/README.md`); with the noise of a run it left after 22 s in town and 31 s in the city. Not yet shown in the simulator.
 - The city's border is a wall that the ground robots cannot cross, so no ground robot has a fence there, our own planner's
   included; only the drone has one. MGG, M-TARE and MUI-TARE therefore know no border. HEHA always needs a box, and its box
   ends at the border: it knows the extent of the place, the others do not.

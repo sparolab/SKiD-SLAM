@@ -29,6 +29,12 @@ def inbox(dst, src, name):
     return '/%s/skid/link/%s/%s' % (dst, src, name)
 
 
+def parking(low, sensor_height):
+    """The place a robot has for the team HEHA until it is aligned with the server: in the margin of the team map (low:
+    the lower corner of its box), outside the environment box, so nothing there is a frontier or can be reached."""
+    return [low[0] + 1.0, low[1] + 1.0, low[2] + 1.0 + sensor_height]
+
+
 def names(value):
     """Robot names of a comma separated list, in order, without empty entries."""
     return [r for r in str(value or '').split(',') if r]

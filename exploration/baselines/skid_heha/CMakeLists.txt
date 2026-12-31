@@ -65,6 +65,7 @@ if(CATKIN_ENABLE_TESTING)
   find_package(rostest REQUIRED)
   add_rostest(test/team_link.test)
   add_rostest(test/team_link_relay.test)
+  add_rostest(test/team_park.test)
   # heha_robot_bridge.py as a node: a robot that is not the server, before and after its merge, over the link
   add_rostest(test/bridge_merge.test)
   # HEHA's start cells (patches/heha.patch, SKID_HEHA_START_HEIGHT): HEHA's core files, no ROS
