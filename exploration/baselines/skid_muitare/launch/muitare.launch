@@ -41,10 +41,12 @@
   <arg name="planner_ns" value="/$(arg robot)/sensor_coverage_planner"/>
 
   <!-- the environment's parts every planner gets: the scene fence and the teammate crop (scripts/tare_inputs.py) -->
-  <arg name="scene_fence" value="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
+  <!-- SKID_SCENE_FENCE=on, and this robot has a scene_fence node: every robot, unless the run names the ones that have
+       one (SKID_SCENE_FENCE_ROBOTS, derived by run_scene.sh; HERCULES city: the drone alone) -->
+  <arg name="scene_fence" value="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on' and arg('robot') in optenv('SKID_SCENE_FENCE_ROBOTS', arg('robot')).split(','))"/>
   <arg name="mask_teammates" value="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and optenv('SKID_BASELINE_MASK_TEAMMATES', 'off') == 'on')"/>
 
-  <node if="$(eval arg('scene_fence') or arg('mask_teammates'))" pkg="skid_tare" type="tare_inputs.py" name="tare_inputs" output="screen">
+  <node if="$(eval arg('scene_fence') or arg('mask_teammates'))" pkg="skid_tare" type="tare_inputs.py" name="tare_inputs" output="screen" required="$(arg scene_fence)">
     <param name="frame" value="$(arg map_frame)"/>
     <param name="fence" value="$(arg scene_fence)"/>
     <param name="fence_parameters" value="/$(arg robot)/scene_fence"/>

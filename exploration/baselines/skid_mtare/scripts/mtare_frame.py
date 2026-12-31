@@ -145,9 +145,11 @@ def main():
     planner = str(rospy.get_param('~planner')).rstrip('/')
     scene = str(rospy.get_param('~scene', ''))
     if source:
-        while not rospy.is_shutdown() and not rospy.has_param(source + '/spawn_yaw'):
-            rospy.logwarn_throttle(10.0, 'mtare_frame: waiting for the start pose under %s', rospy.resolve_name(source))
-            rospy.sleep(0.2)
+        # roslaunch sets every parameter before it starts a node: a scene_fence without them is not there
+        if not rospy.has_param(source + '/spawn_yaw'):
+            rospy.logfatal('mtare_frame: the run has a scene fence for this robot, but there is no scene_fence node with its polygon '
+                           'and start pose under %s: stopped, not run without the border', rospy.resolve_name(source))
+            sys.exit(1)
         spawn = tuple(float(rospy.get_param(source + '/' + k)) for k in ('spawn_x', 'spawn_y', 'spawn_yaw'))
         keep_in = [(float(p[0]), float(p[1])) for p in rospy.get_param(source + '/keep_in')]
         held, what = keep_in, 'the scene fence'

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""baseline_results.py RUN_FOLDER [--evaluation DIR] [--length SECONDS] [--mesh FILE] [--fence FILE] [--json FILE] [--lines]
+"""baseline_results.py RUN_FOLDER [--evaluation DIR] [--length SECONDS] [--mesh FILE] [--map FILE] [--fence FILE] [--json FILE] [--lines]
 
-The results of one finished Gazebo run, of our method or of a baseline planner (exploration/baselines), from the files of
+The results of one finished run in Gazebo or in the HERCULES town or city, of our method or of a baseline planner (exploration/baselines), from the files of
 its folder. Nothing is changed, no simulator and no ROS is needed.
 
 The 14 pass lines of exploration/evaluation (judge_run.py) are the pass lines of OUR method. They are not the comparison:
@@ -16,6 +16,9 @@ a baseline that does not meet one is not left out and not run again. So this pro
 Contacts, falls, dead programs, corrected position, registrations, frames, the border and the standing seconds are computed
 by the functions of exploration/evaluation, so both programs give the same numbers. That folder is in the repository from
 3929accd on (read with 26e8e000); --evaluation (or SKID_EVALUATION_DIR) names it when this tree does not have it.
+
+Town and city: contacts, the drone's border and what belongs to that simulator (its delay, lost samples, readers of the ground
+truth) are computed by exploration/evaluation/hercules. A delay of 0.5 s or more makes a run not usable, for every method.
 
 Standing is counted here in one way for every method, because a baseline has no auction and no region:
   from the robot's first goal to the end, the standing seconds of evaluation/common/standing.py (10 s within 0.25 m, real
@@ -51,17 +54,25 @@ OWN_NAMES = {'mgg': ('mgg_graph',), 'heha': ('heha_odom_to_', 'heha_scan_to_', '
              'mtare': ('mtare_exploration_info', 'mtare_position'), 'muitare': ('muitare_state_to_', 'muitare_active_to_', 'muitare_plan_to_')}
 
 
-def evaluation(folder):
-    """the modules of exploration/evaluation, by name"""
+def evaluation(folder, simulator='gazebo'):
+    """the modules of exploration/evaluation for the runs of one simulator, by name"""
     folder = folder or os.environ.get('SKID_EVALUATION_DIR') or os.path.join(HERE, '..', '..', 'evaluation')
     if not os.path.exists(os.path.join(folder, 'common', 'records.py')):
         raise SystemExit('exploration/evaluation is not at %s: it is in the repository from 3929accd on. Name it with --evaluation or '
                          'SKID_EVALUATION_DIR.' % os.path.abspath(folder))
-    sys.path[:0] = [os.path.join(folder, d) for d in ('common', 'gazebo', '')]
+    sys.path[:0] = [os.path.join(folder, d) for d in ('common', simulator, '')]
+    sys.modules.pop('judge', None)      # each simulator has a module of this name
     sys.dont_write_bytecode = True
-    import contacts, corrected, frames, health, judge, judge_run, records, registrations, standing, team   # noqa: E401
-    return dict(contacts=contacts, corrected=corrected, frames=frames, health=health, judge=judge, judge_run=judge_run, records=records,
-                registrations=registrations, standing=standing, team=team)
+    import corrected, frames, health, judge, judge_run, records, registrations, standing, team   # noqa: E401
+    E = dict(corrected=corrected, frames=frames, health=health, judge=judge, judge_run=judge_run, records=records,
+             registrations=registrations, standing=standing, team=team)
+    if simulator == 'hercules':
+        import border, contact, simulator as hercules   # noqa: E401
+        E.update(contact=contact.contact, border=border.border, hercules=hercules)
+    else:
+        import contacts
+        E.update(contact=contacts.judge, border=judge.border)
+    return E
 
 
 def method_of(env, robots):
@@ -245,14 +256,17 @@ def collect(E, run, options):
     environment, of_method, closing = died(E, run)
     check = run.text('check_start.txt') if run.has('check_start.txt') else None
     out['valid'] = dict(
-        ended=run.exit.get('reason', 'not recorded'), speed=tried(8, E['judge'].speed, run, options)[0]['value'], speed_cap=run.exit.get('sim_rtf_cap', ''),
+        ended=run.exit.get('reason', 'not recorded'), speed='' if 'hercules' in E else tried(8, E['judge'].speed, run, options)[0]['value'], speed_cap=run.exit.get('sim_rtf_cap', ''),
         start_check=None if check is None else dict(ok='START OK' in check, fails=len(re.findall(r'^FAIL', check, re.M))),
         environment_programs_died=environment, died_while_closing=closing, machine=machine(run))
+    if 'hercules' in E:     # its simulator does not wait for the stack
+        out['valid']['simulator'] = [x for line, part in ((8, E['hercules'].delay), (7, E['hercules'].samples), (7, E['hercules'].readers),
+                                                          (7, E['hercules'].floor)) for x in tried(line, part, run, options)]
     # 2. results
     out['method_programs_died'] = of_method
     out['distance_m'] = {r: distance_travelled(run, r) for r in run.robots}
-    out['rows'] = dict(contacts=tried(10, E['contacts'].judge, run, options), falls=tried(7, E['health'].falls, run, options, DROP_S),
-                       corrected=tried(11, E['corrected'].judge, run, options), border=tried(14, E['judge'].border, run, options),
+    out['rows'] = dict(contacts=tried(10, E['contact'], run, options), falls=tried(7, E['health'].falls, run, options, DROP_S),
+                       corrected=tried(11, E['corrected'].judge, run, options), border=[R.row(14, '', note='no border in this scene')] if run.scene == 'town' else tried(14, E['border'], run, options),
                        registrations=[] if frames != 'merge' else tried(3, E['registrations'].judge, run, options))
     out['standing'] = {}
     for r in run.robots:
@@ -289,7 +303,10 @@ def say(E, run, A, out=print):
     v = A['valid']
     out('   ended: %s' % v['ended'])
     out('   length: %.0f s simulated from the start at %.0f s%s' % (A['length_s'], A['start_s'], '' if A['as_long_as_needed'] else '  SHORTER THAN ASKED'))
-    out('   speed: %s%s' % (v['speed'] or 'not known', '; %s' % v['speed_cap'] if v['speed_cap'] else ''))
+    if 'simulator' not in v:
+        out('   speed: %s%s' % (v['speed'] or 'not known', '; %s' % v['speed_cap'] if v['speed_cap'] else ''))
+    for x in v.get('simulator', ()):
+        out('   %s%s' % ('NOT USABLE, ' if x['line'] == 8 and x['answer'] == 'no' else '' if x['answer'] in ('yes', '') else '[%s] ' % x['answer'], E['judge_run'].text(x)))
     out('   start check: %s' % ('no record' if v['start_check'] is None else 'ok' if v['start_check']['ok'] and not v['start_check']['fails'] else
                                 '%d FAIL lines%s' % (v['start_check']['fails'], '' if v['start_check']['ok'] else ', no START OK')))
     out('   programs of the environment that died: %s' % (', '.join(v['environment_programs_died']) or 'none'))
@@ -301,7 +318,7 @@ def say(E, run, A, out=print):
     out('   programs of the method that died: %s' % (', '.join(A['method_programs_died']) or 'none'))
     out('   distance: %s' % ', '.join('%s %.0f m' % (name[r], A['distance_m'][r]) for r in run.robots))
     out('   explored space: not computed here; exploration/evaluation/explored_volume/scan_volume.py gives it from keyframes/ (E_surf, some minutes)')
-    for title, key in (('contacts (the scene\'s mesh against the body)', 'contacts'), ('falls', 'falls'), ('corrected position against the truth', 'corrected')):
+    for title, key in (('contacts (the scene\'s %s against the body)' % ('boxes' if run.simulator == 'hercules' else 'mesh'), 'contacts'), ('falls', 'falls'), ('corrected position against the truth', 'corrected')):
         out('   %s' % title)
         for line in rows(key):
             out(line)
@@ -387,6 +404,7 @@ def main(argv=None):
     p.add_argument('--evaluation', help='exploration/evaluation, when it is not in this tree')
     p.add_argument('--length', type=float, default=1000.)
     p.add_argument('--mesh', help='the mesh of the scene, when it lies elsewhere')
+    p.add_argument('--map', help='the map of a HERCULES scene (default: map.json of the run)')
     p.add_argument('--fence', help='the border, when another than the scene\'s own counts')
     p.add_argument('--json', help='write the numbers to this file too')
     p.add_argument('--lines', action='store_true', help='for a run of our method: its 14 lines, as judge_run.py prints them')
@@ -403,11 +421,11 @@ def main(argv=None):
         print('nothing can be read in %s: %s' % (a.run, missing(e)))
         return 2
     if run.simulator != 'gazebo':
-        print('only Gazebo runs are read here')
-        return 2
-    # the scene fence is the campus scene's (one file for the Gazebo package); the other scenes have no border
+        E = evaluation(a.evaluation, run.simulator)
+    # the scene fence is the campus scene's (one file for the Gazebo package). The other Gazebo scenes have no border; the city's is a wall that
+    # the ground robots cannot cross, and evaluation/hercules/border.py reads its own file for the drone
     fence = a.fence or (os.path.join(HERE, '..', '..', 'envs', 'gazebo', 'ros1', 'config', 'scene_fence.yaml') if run.scene == 'campus' else '')
-    options = dict(length_s=a.length, mesh=a.mesh, map=None, fence=fence if os.path.exists(fence) else None)
+    options = dict(length_s=a.length, mesh=a.mesh, map=a.map, fence=fence if os.path.exists(fence) else None)
     if a.lines:
         if method_of(run.env, run.robots)[0] != 'ours':
             print('--lines is for a run of our method: the 14 lines are its pass lines, not a baseline\'s')

@@ -482,6 +482,7 @@ else
   # shellcheck disable=SC2086
   python3 "$HERE/runtime_guard.py" fresh-master "$ROS_MASTER_URI" ${SKID_MASTER_ALLOW:-} || exit 2
 fi
+unset SIMULATOR_SCENE   # only envs/hercules/ros1/settings.sh names one (the baselines' part below)
 # >>> scene environment: from here to the closing marker, what a run means in the environment (defaults,
 # switches that set other switches, checks of values, the scene profile). No ROS command is in it and its files
 # are named relative to ROOT (exploration/, the working directory): envs/hercules/ros1/settings.sh runs these
@@ -614,6 +615,11 @@ given_broadcast=${SKID_RELAY_EXTRA_BROADCAST:-}; given_directed=${SKID_RELAY_EXT
 given_team_robots=${SKID_BASELINE_TEAM_ROBOTS:-}
 unset SKID_MGG_ROBOTS SKID_HEHA_TEAM SKID_HEHA_BEACONS SKID_RELAY_EXTRA_BROADCAST SKID_RELAY_EXTRA_DIRECTED SKID_BASELINE_TEAM_ROBOTS
 mgg_robots=; heha_team=; heha_others=; tare_robots=
+# The scene whose files a baseline gets, and whether the ground robots have a fence node. SIMULATOR_SCENE, a shell variable of
+# envs/hercules/ros1/settings.sh, names the HERCULES map there: SKID_SCENE is the campus these settings start from, and the fence
+# is the drone's alone. SKID_SCENE_FENCE_ROBOTS (derived, only there) tells the baselines' launch files which robot has a fence node.
+bl_scene=${SIMULATOR_SCENE:-${SKID_SCENE:-campus}}; bl_fence=$SKID_SCENE_FENCE; given_fence_robots=${SKID_SCENE_FENCE_ROBOTS:-}; unset SKID_SCENE_FENCE_ROBOTS
+if [ -n "${SIMULATOR_SCENE:-}" ]; then bl_fence=off; export SKID_SCENE_FENCE_ROBOTS=robot3; fi
 for n in 1 2 3 4; do
   [ "$n" -le "${SKID_ROBOT_COUNT:-3}" ] || continue
   v=SKID_R${n}_PLANNER; v=${!v:-${SKID_PLANNER:-tare}}
@@ -634,15 +640,16 @@ if [ -n "$tare_robots" ]; then
   if [ "${SKID_MTARE_COOPERATIVE:-false}" != false ] || [ "${SKID_MTARE_PREPARE:-false}" != false ] || [ "${SKID_TEAM_PLANNER:-mtare}" != mtare ] || [ "${SKID_ACTIVE_MERGE:-off}" != off ]; then
     echo 'SKID_R<n>_PLANNER=tare (M-TARE, MUI-TARE): SKID_MTARE_COOPERATIVE, SKID_MTARE_PREPARE, SKID_TEAM_PLANNER and SKID_ACTIVE_MERGE are not connected to it in this stack (baselines/skid_tare/README.md).' >&2; exit 2
   fi
-  case "${SKID_SCENE:-campus}" in campus|indoor|tunnel|mine) ;; *)
-    echo "SKID_R<n>_PLANNER=tare: TARE has no environment file for the scene '${SKID_SCENE:-campus}' (campus, indoor, tunnel; mine: tunnel)." >&2; exit 2 ;; esac
+  case "$bl_scene" in campus|indoor|tunnel|mine|hercules_town|hercules_city) ;; *)
+    echo "SKID_R<n>_PLANNER=tare: TARE has no environment file for the scene '$bl_scene' (campus, indoor, tunnel; mine: tunnel; town and city: campus)." >&2; exit 2 ;; esac
   # the environment file of upstream's planner (its config/<name>.yaml, as it is): the scene's name where upstream has a file of
-  # that name. It has none for a mine: tunnel is read, the nearest by kind, our choice and not the authors' setting.
+  # that name. It has none for a mine and for the HERCULES town and city: tunnel and campus are read, the nearest by kind, our choice and
+  # not the authors' setting.
   case "${SKID_TARE_ENVIRONMENT:-}" in
-    '') if [ "${SKID_SCENE:-campus}" = mine ]; then export SKID_TARE_ENVIRONMENT=tunnel; fi ;;
+    '') case "$bl_scene" in mine) export SKID_TARE_ENVIRONMENT=tunnel ;; hercules_*) export SKID_TARE_ENVIRONMENT=campus ;; esac ;;
     campus|forest|garage|indoor|matterport|tunnel)
       export SKID_TARE_ENVIRONMENT ;;
-    *) echo "SKID_TARE_ENVIRONMENT must be a file of upstream's config: campus, forest, garage, indoor, matterport or tunnel (unset = the scene's name; mine: tunnel)." >&2; exit 2 ;;
+    *) echo "SKID_TARE_ENVIRONMENT must be a file of upstream's config: campus, forest, garage, indoor, matterport or tunnel (unset = the scene's name; mine: tunnel; town and city: campus)." >&2; exit 2 ;;
   esac
   case "${SKID_TARE_VIEWPOINT_HEIGHT:=auto}" in auto|config) export SKID_TARE_VIEWPOINT_HEIGHT ;; *) echo 'SKID_TARE_VIEWPOINT_HEIGHT must be auto or config.' >&2; exit 2 ;; esac
   case "${SKID_TARE_EXTEND_WAYPOINT:-}" in '') ;; auto|true|false) export SKID_TARE_EXTEND_WAYPOINT ;; *) echo "SKID_TARE_EXTEND_WAYPOINT must be auto, true or false (unset = the planner's file)." >&2; exit 2 ;; esac
@@ -657,10 +664,10 @@ if [ -n "$tare_robots" ]; then
       fi
       case "${SKID_TARE_END:-}" in guard|never) echo "SKID_BASELINE_TEAM=mtare: M-TARE ends by its own rule (not before 300 s, taken back), SKID_TARE_END=$SKID_TARE_END does not reach it: unset it." >&2; exit 2 ;; esac
       [ "${SKID_ART_TARE_RESET:-off}" = off ] || { echo 'SKID_BASELINE_TEAM=mtare: SKID_ART_TARE_RESET=on uses TARE'"'"'s reset input, upstream M-TARE has none: set it off.' >&2; exit 2; }
-      if [ "$SKID_SCENE_FENCE" != on ]; then   # no fence: no viewpoint boundary (as upstream in its indoor and tunnel), the frame from the start poses
-        case "${SKID_SCENE:-campus}" in
-          indoor|tunnel|mine) ;;
-          *) echo 'SKID_BASELINE_TEAM=mtare without SKID_SCENE_FENCE=on runs in the indoor, tunnel and mine scenes only (the extent of their place: baselines/skid_mtare/config/places.yaml). The campus scene has a fence, which gives the planners their frame and boundary: set SKID_SCENE_FENCE=on.' >&2; exit 2 ;;
+      if [ "$bl_fence" != on ]; then   # no fence: no viewpoint boundary (as upstream in its indoor and tunnel), the frame from the start poses
+        case "$bl_scene" in
+          indoor|tunnel|mine|hercules_town|hercules_city) ;;
+          *) echo 'SKID_BASELINE_TEAM=mtare without SKID_SCENE_FENCE=on runs in the indoor, tunnel, mine, town and city scenes only (the extent of their place: baselines/skid_mtare/config/places.yaml). The campus scene has a fence, which gives the planners their frame and boundary: set SKID_SCENE_FENCE=on.' >&2; exit 2 ;;
         esac
         for mtare_robot in ${tare_robots//,/ }; do
           for mtare_pose in X Y YAW; do
@@ -723,15 +730,15 @@ fi
 if [ -n "$heha_team" ]; then
   export SKID_HEHA_TEAM=$heha_team
   case "${SKID_HEHA_BOX:=file}" in
-    file) heha_file=${SKID_SCENE:-campus} ;;
-    fence) heha_file=${SKID_SCENE:-campus}_fence
+    file) heha_file=$bl_scene ;;
+    fence) heha_file=${bl_scene}_fence
       [ -z "${SKID_HEHA_CONFIG:-}" ] || { echo 'SKID_HEHA_BOX=fence and SKID_HEHA_CONFIG both name a parameter file: set one.' >&2; exit 2; }
-      [ -f "${ROOT:-.}/baselines/skid_heha/config/$heha_file.yaml" ] || { echo "SKID_HEHA_BOX=fence: no box of the fenced ground for the scene '${SKID_SCENE:-campus}'." >&2; exit 2; } ;;
+      [ -f "${ROOT:-.}/baselines/skid_heha/config/$heha_file.yaml" ] || { echo "SKID_HEHA_BOX=fence: no box of the fenced ground for the scene '$bl_scene'." >&2; exit 2; } ;;
     *) echo 'SKID_HEHA_BOX must be file or fence.' >&2; exit 2 ;;
   esac
   export SKID_HEHA_BOX
   [ -n "${SKID_HEHA_CONFIG:-}" ] || [ -f "${ROOT:-.}/baselines/skid_heha/config/$heha_file.yaml" ] || {
-    echo "SKID_R<n>_PLANNER=heha: no HEHA parameter file for the scene '${SKID_SCENE:-campus}' (baselines/skid_heha/config; SKID_HEHA_CONFIG names another)." >&2; exit 2; }
+    echo "SKID_R<n>_PLANNER=heha: no HEHA parameter file for the scene '$bl_scene' (baselines/skid_heha/config; SKID_HEHA_CONFIG names another)." >&2; exit 2; }
   case "${SKID_HEHA_LINK:-}" in relay|ideal) export SKID_HEHA_LINK ;; *) echo 'SKID_R<n>_PLANNER=heha: SKID_HEHA_LINK must be given, relay (through the link relay) or ideal (every message arrives, HEHA'"'"'s own assumption).' >&2; exit 2 ;; esac
   case "${SKID_HEHA_FRAMES:=merge}" in merge|gt) export SKID_HEHA_FRAMES ;; *) echo 'SKID_HEHA_FRAMES must be merge or gt.' >&2; exit 2 ;; esac
   heha_yaws=()
@@ -767,7 +774,7 @@ elif [ -n "${SKID_BASELINE_MASK_TEAMMATES:-}" ]; then
 fi
 [ -z "${SKID_RELAY_EXTRA_BROADCAST:-}" ] || export SKID_RELAY_EXTRA_BROADCAST
 [ -z "${SKID_RELAY_EXTRA_DIRECTED:-}" ] || export SKID_RELAY_EXTRA_DIRECTED
-for kv in "SKID_MGG_ROBOTS=$given_mgg" "SKID_HEHA_TEAM=$given_team" "SKID_HEHA_BEACONS=$given_beacons" \
+for kv in "SKID_SCENE_FENCE_ROBOTS=$given_fence_robots" "SKID_MGG_ROBOTS=$given_mgg" "SKID_HEHA_TEAM=$given_team" "SKID_HEHA_BEACONS=$given_beacons" \
     "SKID_RELAY_EXTRA_BROADCAST=$given_broadcast" "SKID_RELAY_EXTRA_DIRECTED=$given_directed" \
     "SKID_BASELINE_TEAM_ROBOTS=$given_team_robots"; do
   k=${kv%%=*}; g=${kv#*=}

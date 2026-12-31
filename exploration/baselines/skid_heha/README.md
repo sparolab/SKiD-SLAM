@@ -74,7 +74,7 @@ central merge server, every message delivered). Runs here: `../README.md`.
 ## The box
 
 HEHA is given the extent of the place. It has no other limit of the area, and its map is dense: the box sets the
-memory. The files' boxes are this stack's numbers (upstream publishes only `hall.yaml`); every other value is the same
+memory. The files' boxes are this stack's numbers (upstream publishes only `hall.yaml`); every other value but the robots of town and city is the same
 in all of them (`test/test_config_files.py`). Ground below is what a robot can reach by slope and step, computed from the
 scene's mesh without a check of the robot's width.
 
@@ -84,13 +84,16 @@ scene's mesh without a check of the robot's width.
 | `campus_fence.yaml` (`SKID_HEHA_BOX=fence`) | -209 .. 122 | -171 .. 140 | -20.4 .. 23 | 166 (no 2 m) | holds all the ground inside the fence |
 | `indoor.yaml` | -2.1 .. 127.6 | -29.2 .. 70.1 | -1.25 .. 3.8 | 2 (5) | the scene's whole mesh |
 | `mine.yaml` | -32.8 .. 149.5 | -73.7 .. 9.9 | -2.7 .. 15.3 | 10 (13) | the mine's whole mesh; the grass plane outside its closed openings is not in it |
+| `hercules_town.yaml` | -100.5 .. 100.5 | -100.5 .. 100.5 | -1.1 .. 13.7 | 22 (29) | the whole map, walls round it |
+| `hercules_city.yaml` | -220.7 .. 19.2 | -50.4 .. 109.4 | -1.2 .. 15.6 | 24 (36) | inside the border, a wall no ground robot crosses; buildings reach 70 m, a scan ends 15 m from the LiDAR |
 | `tunnel.yaml` | -22.0 .. 230.3 | -234.8 .. 92.5 | -1.25 .. 2.8 | 13 (26) | the scene's whole mesh |
 
 A map message holds 1 byte per cell and 5 more per occupied cell, and roscpp refuses one over 1e9 bytes. `run_scene.sh`
 refuses a box of more than 1e9 / 6 = 167 million cells, counted in the frames the run uses, before anything starts. On a
 made-up scene (one robot, 40 s, no simulator) the two campus files cost the same: map message 162 and 166 MB, one every
 0.8 to 0.9 s of wall time, up to 2.9 GB in the mapping node and 3.8 GB in the planner node. No run has used
-`SKID_HEHA_BOX=fence`, `indoor.yaml`, `mine.yaml` or `tunnel.yaml` yet.
+`SKID_HEHA_BOX=fence`, `indoor.yaml`, `mine.yaml`, `tunnel.yaml` or the two of HERCULES yet. These two also hold the bodies of the Husky
+and the Go2 (radius, sensor height, speed, step), in place of the Scout's and the ANYmal's; the reasons stand in the files.
 
 **The Scout in the mine.** HEHA lets a robot without `stairs` walk only where the ground is flatter than `stairs_slope`,
 0.17 rad (9.7 deg). Both are upstream's values for a wheeled robot, and they are the same here in every scene; nothing is

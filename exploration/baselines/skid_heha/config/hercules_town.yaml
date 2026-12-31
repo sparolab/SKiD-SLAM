@@ -1,0 +1,71 @@
+# HEHA in the town of the HERCULES simulator. Box: the extent of the map's boxes (envs/hercules/ros1/maps/town.json: x and y -100.5 .. 100.5,
+# up to 13.62 m), in height from 1.1 m below the ground (z = 0), as campus.yaml has it.
+# Robots: robot1 = Husky (0.99 x 0.67 m), robot2 = Go2 (0.70 x 0.45 m with its legs), both 0.5 m/s, both LiDARs all round.
+#   sensor_height  the LiDAR above the ground: body origin 0.124 + 0.45 m, 0.317 + 0.15 m (envs/hercules/ros1/README.md)
+#   radius         half the body's length, as the Scout's in campus.yaml
+#   max_step       Husky: the obstacle height of this stack's local planner for it (config/navigation/hercules_husky.yaml), which is not
+#                  what it can climb (0.07 m, measured); without effect here, neither map has a low step. Go2: 0.17 m, measured
+#   stairs         wheels: no; legs: yes (upstream's rule)
+# Every other value: campus.yaml's (test/test_config_files.py holds them equal).
+/**:
+  ros__parameters:
+    robots: [robot1, robot2]
+    robot1:
+      sensor_height: 0.574
+      radius: 0.50
+    robot2:
+      sensor_height: 0.467
+      radius: 0.35
+
+mapping_node:
+  ros__parameters:
+    bounds:
+      min: [-100.5, -100.5, -1.1]
+      max: [100.5, 100.5, 13.7]
+    resolution: 0.3
+    max_range: 15.0
+
+planner_node:
+  ros__parameters:
+    solver_time: 0.3
+    terrain:
+      radius: 0.6
+      min_points: 10
+      min_spread: 0.05
+      stairs_slope: 0.17
+      max_slope: 0.8
+      min_stairs_rise: 0.3
+      max_step: 0.3
+      headroom: 0.5
+      obstacle_low: 0.1
+      obstacle_high: 0.6
+    frontiers:
+      min_cells: 4
+      max_size: 2.5
+      max_number: 40
+    local:
+      size: 12.0
+      height: 1.0
+      period: 2.5
+      alpha: 0.6
+      hetero_radius: 2.0
+      hetero_count: 25.0
+      max_frontiers: 12
+      min_frontiers: 1
+    robot1:
+      priority: 1
+      stairs: false
+      speed: 0.5
+      max_step: 0.15
+    robot2:
+      priority: 2
+      stairs: true
+      speed: 0.5
+      max_step: 0.17
+
+waypoint_converter:
+  ros__parameters:
+    reached: 0.5
+    lookahead: 1.5
+    renew: 1.0
+    moved: 0.5

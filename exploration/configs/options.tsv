@@ -428,6 +428,7 @@ SKID_RVIZ	internal	false	false	A window of RViz; true is refused, runs have no w
 SKID_SCAN_TIMEOUT_FIX	advanced	on	on|off, fixed by the profile	A robot that asked for a teammate's scan waits long enough to hear that it is not available.
 SKID_SCENE	internal	campus	campus|mine|indoor|tunnel	The scene; set by the profile. Choose it with ./skid run <scene>.
 SKID_SCENE_FENCE	user	on	on|off	Keep the robots inside the fence of the scene. Only campus and city have one.
+SKID_SCENE_FENCE_ROBOTS	internal		robot names	Robots with a fence node, for a baseline planner in town and city (the drone alone); run_scene.sh derives it.
 SKID_SCENE_OVERLAY_SETUP	internal		file	A set-up file to source instead of that of the workspace SKID_WS.
 SKID_SCENE_RUN_ID	internal	<run folder>	folder	Marks the processes of a run, so that only they are stopped at its end.
 SKID_SCOUT_BODY_CHECK_M	user	0.10	m, 0 to 0.3, or off	Scout, Husky: distance that the body itself, turned to a path and moved 1 m along it, keeps from what the scan shows.

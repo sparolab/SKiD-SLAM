@@ -58,6 +58,12 @@
     <arg name="link_log" value="$(arg log_dir)/link_log.csv"/>
   </include>
 
+  <!-- Baseline HEHA: its team planner and the server side of its link, once, as in envs/gazebo/ros1/launch/campus_three.launch.
+       SKID_HEHA_TEAM is set only when a robot's planner is heha. -->
+  <include if="$(eval optenv('SKID_HEHA_TEAM', '') != '')" file="$(find skid_heha)/launch/heha_team.launch">
+    <arg name="scenario" value="$(arg scenario)"/><arg name="log_dir" value="$(arg log_dir)"/>
+  </include>
+
   <!-- Each robot's radio guidance and its merge side, as on the campus -->
   <include if="$(arg run1)" file="$(find skid_exploration)/launch/include/rssi_gradient_exploration.launch">
     <arg name="robot" value="robot1"/><arg name="log_dir" value="$(arg log_dir)"/><arg name="startup_hold_s" value="$(arg startup_hold_s)"/>

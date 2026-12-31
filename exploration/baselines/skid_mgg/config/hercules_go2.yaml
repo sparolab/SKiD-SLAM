@@ -1,0 +1,26 @@
+# Go2 of the HERCULES simulator (robot2, in the ANYmal's role), 40 rings from -7 to 52 deg, all round: the values of
+# skid_hardware/config/gbplanner/hercules_go2/gbplanner3/gbplanner_config.yaml (the robot box, the sensor model and its frontier
+# threshold, the speed, the LiDAR height) on top of mggplanner_config.yaml. The Go2 plans as a ground robot, as with GBPlanner 3.
+# Every key here replaces MGGPlanner's SMB value.
+RobotParams:
+  size: [0.70, 0.70, 0.2]   # SMB 0.8: vehicle length 0.70 m; the box check has no yaw, so square
+SensorParams:
+  sensor_list: [OS1]   # SMB [VLP16]
+  OS1:
+    type: kLidar
+    max_range: 20.0
+    center_offset: [0.0, 0.0, 0.0]
+    rotations: [0.0, 0.0, 0.0]
+    fov: [rad(2.0*pi), rad(45.0*pi/180)]
+    resolution: [rad(5.0*pi/180), rad(5.0*pi/180)]
+    frontier_percentage_threshold: 0.005   # SMB 0.05; as GBPlanner 3 here (gbplanner/README.md, "Frontier threshold")
+PlanningParams:
+  exp_sensor_list: [OS1]   # SMB [VLP16]
+  v_max: 0.5   # SMB file: none (MGGPlanner's default 0.2); AEDE maxSpeed of this platform
+  v_homing_max: 0.5
+  robot_height: 0.467   # SMB 0.6: the odometry frame (LiDAR) above the ground, body origin 0.317 + LiDAR 0.15
+  # MGGPlanner.patch (upstream 0 = off): footprint_radius_m of GBPlanner 3's elevation map here
+  footprint_ground_radius: 4.0   # its LiDAR sees no ground nearer than 3.8 m
+  # with SKID_MGG_FILL_START_ONLY: the body that has stood on the ground (vehicleLength, vehicleWidth of config/navigation)
+  footprint_body_length: 0.70
+  footprint_body_width: 0.45

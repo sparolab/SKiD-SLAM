@@ -44,7 +44,7 @@ On top of that, and **not given to our method**:
   CHAMP, any other platform) stops the run.
 
 - **The height of the ground under the start points, where it differs** (`config/places.yaml`, `start_ground`). Campus,
-  indoor and tunnel are not in it: their ground is taken as level under the start points, z = 0. In the mine the two
+  indoor, tunnel, town and city are not in it: their ground is taken as level under the start points, z = 0. In the mine the two
   robots start on ground 1.47 m apart (Scout -0.734 m, ANYmal 0.739 m in the scene's frame, read from the scene's mesh
   below the start points of `configs/mine.env`), and the shared z is the scene's own. Without it the ANYmal's map would
   lie half a cell too low for the Scout's planner. The heights hold for these start points only: the frame node stops
@@ -75,10 +75,10 @@ from `<robot>_mtare_cycle.jsonl` (the planner's own flags, each planning cycle) 
 | Robots | a Scout and an ANYmal (legged, slower); the planners are told nothing of that: `kHeterogeneous` false and `kRobotSpeed` as in upstream's file (the routing does not know the ANYmal is slower) | identical wheeled robots |
 | Third robot | the drone flies GBPlanner 3 alone; M-TARE does not know what it has covered, and the drone is no hop for M-TARE's messages | every robot runs M-TARE |
 | Link | `relay` (above) or `ideal` | within a distance, over several hops (`kTestID`) |
-| Scenes | upstream's files: campus, forest, garage, indoor, matterport, tunnel. Upstream has none for a mine: `tunnel.yaml` is read there as it is, as for MUI-TARE (`SKID_TARE_ENVIRONMENT`). It is the nearest by kind: long, narrow passages under a ceiling, with the same short sensor range and small cells; our choice, not the authors' setting for a mine | its own |
+| Scenes | upstream's files: campus, forest, garage, indoor, matterport, tunnel. Upstream has none for a mine, a town or a city: `tunnel.yaml` is read in the mine and `campus.yaml` in the town and city of HERCULES as they are, as for MUI-TARE (`SKID_TARE_ENVIRONMENT`). It is the nearest by kind: long, narrow passages under a ceiling, with the same short sensor range and small cells; our choice, not the authors' setting for a mine | its own |
 | Middle of the cell grid (`kGridWorldCenterX/Y/Z`, patch) | one given point for all robots (`SKID_BASELINE_TEAM_GRID_CENTER`, default 0,0,0); `mtare_frame.py` stops the run when the grid (121 x 121 cells of 9.6 m on Campus) does not hold the scene fence | each robot's own first position: the same grid only for robots that start together |
-| Viewpoint boundary | Campus: the scene's keep-in polygon. A scene without a fence (indoor, tunnel, mine): none, as in upstream's own `explore_indoor.launch` and `explore_tunnel.launch`; `mtare_frame.py` then stops the run when the cell grid does not hold the place (`config/places.yaml`: the extent of the scene's mesh). The other baselines have no boundary there either; our planner has its GBPlanner box, which reaches past the walls on every side | none on Campus |
-| Viewpoint height (`kViewPointHeightFromTerrain`) | the file's 0.75 m; for an ANYmal under tbai the height of its LiDAR (`SKID_TARE_VIEWPOINT_HEIGHT=auto`: ANYmal D 1.04 m from `skid_hardware/config/anymal_d/geometry.yaml`; `config` = the file) | 0.75 m |
+| Viewpoint boundary | Campus: the scene's keep-in polygon. A scene without a fence for the ground robots (indoor, tunnel, mine, town, city): none, as in upstream's own `explore_indoor.launch` and `explore_tunnel.launch`; `mtare_frame.py` then stops the run when the cell grid does not hold the place (`config/places.yaml`: the extent of the scene's mesh). The other baselines have no boundary there either; our planner has its GBPlanner box, which reaches past the walls on every side | none on Campus |
+| Viewpoint height (`kViewPointHeightFromTerrain`) | the file's 0.75 m; for an ANYmal under tbai and the Husky and Go2 of HERCULES the height of the LiDAR (`SKID_TARE_VIEWPOINT_HEIGHT=auto`: ANYmal D 1.04 m from `skid_hardware/config/anymal_d/geometry.yaml`, Husky 0.574 m, Go2 0.467 m; `config` = the file) | 0.75 m |
 | Topic names | each planner's names stay inside its robot (upstream runs one ROS master per robot) | global names |
 | Log (patch) | one line per planning cycle: the planner's communication flags and the positions it holds | none |
 

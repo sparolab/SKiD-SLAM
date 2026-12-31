@@ -3,11 +3,11 @@
 # nothing is started): the baseline's nodes are asked for in our planner's place, the lines about our planner and auction
 # are not printed for that robot, and a robot on our planner is checked as before.
 set -uo pipefail
-# Six parts that do not depend on each other, at the same time
+# Seven parts that do not depend on each other, at the same time
 part=${1:-}
 if [ -z "$part" ]; then
   o=$(mktemp -d); trap 'rm -r "$o"' EXIT; fail=0; pids=()
-  for part in 1 2 3 4 5 6; do bash "$0" "$part" > "$o/$part" 2>&1 & pids+=($!); done
+  for part in 1 2 3 4 5 6 7; do bash "$0" "$part" > "$o/$part" 2>&1 & pids+=($!); done
   for p in "${pids[@]}"; do wait "$p" || fail=1; done
   cat "$o"/?; [ "$fail" = 0 ] && echo PASSED || { grep -h '^FAIL:' "$o"/?; echo FAILED; }; exit "$fail"
 fi
@@ -20,7 +20,7 @@ MGG="mggplanner_node pci_general_ros_node gbplanner_robot_bridge mgg_graph_relay
 state() {
   python3 - "$t" "$MGG" "$@" <<'P'
 import os,shutil,sys,yaml
-t,mgg,planners,link,change=sys.argv[1:]; planners=planners.split(); N=[]; P={}; T={}; extra=[]   # T: topic -> [publishers, subscribers]
+t,mgg,planners,link,change=sys.argv[1:]; planners=planners.split(); N=[]; P={}; T={}; extra=[]; scene='campus'   # T: topic -> [publishers, subscribers]
 team=','.join('robot%d'%(i+1) for i,p in enumerate(planners) if p=='mgg')
 tare='tare' in planners
 heha=','.join('robot%d'%(i+1) for i,p in enumerate(planners) if p=='heha'); others=','.join('robot%d'%(i+1) for i,p in enumerate(planners) if p!='heha')
@@ -56,7 +56,7 @@ exec(change)
 shutil.rmtree(t+'/ros',ignore_errors=True); os.mkdir(t+'/ros'); open(t+'/ros/nodes','w').write('\n'.join(N)+'\n'); open(t+'/ros/params','w').write('\n'.join(P)+'\n')
 for k,v in P.items(): open(t+'/ros/'+k.replace('/','~'),'w').write(yaml.safe_dump(v).replace('\n...',''))
 for k,(pub,sub) in T.items(): open(t+'/ros/topic'+k.replace('/','~'),'w').write('Type: nav_msgs/Odometry\n\nPublishers: \n'+''.join(' * %s (http://x:1/)\n'%n for n in pub)+'\nSubscribers: \n'+''.join(' * %s (http://x:1/)\n'%n for n in sub)+'\n')
-env=['SKID_SCENE=campus','SKID_R2_NAV=art','SKID_R2_ROBOT=anymal_d']+['SKID_R%d_PLANNER=%s'%(r,p) for r,p in enumerate(planners,1)]
+env=['SKID_SCENE='+scene,'SKID_R2_NAV=art','SKID_R2_ROBOT=anymal_d']+['SKID_R%d_PLANNER=%s'%(r,p) for r,p in enumerate(planners,1)]
 env+=extra
 if team or heha or tare: env+=['SKID_BASELINE_MASK_TEAMMATES=on','SKID_MASK_TEAMMATES=on','SKID_GB_COOP=off','SKID_RSSI_GBPLANNER=false','SKID_INDEPENDENT_RSSI=false']+['SKID_COOP_%s=off'%k for k in 'RELEASE_ON_ARRIVAL GIVEBACK_ZONE MEETING_JOIN TARGET_SPACING HEARD_ONLY CONSUMED_SEEN REGION_FENCE'.split()]
 if team: env+=['SKID_MGG_ROBOTS='+team,'SKID_MGG_LINK='+link,'SKID_MGG_FRAMES=merge']
@@ -95,6 +95,46 @@ P['/robot2/sensor_coverage_planner/tare_planner_node/kViewPointHeightFromTerrain
 P['/skid_link_relay/extra_directed']=['muitare_state_to_','muitare_plan_to_','muitare_active_to_']
 extra+=['SKID_BASELINE_TEAM=muitare','SKID_BASELINE_TEAM_ROBOTS=robot1,robot2','SKID_BASELINE_TEAM_LINK=relay','SKID_BASELINE_TEAM_SERVER=robot1','SKID_MATCHER=solid','SKID_TARE_VIEWPOINT_HEIGHT=auto','SKID_ANYMAL_CONTROLLER=tbai','SKID_R2_PLATFORM=anymal_c']
 "
+# town and city: the Husky and the Go2, each with its own LiDAR heights, and a fence node for the drone alone
+if [ "$part" = 7 ]; then
+H="
+scene='hercules_city'; extra+=['SKID_R1_PLATFORM=hercules_husky','SKID_R2_PLATFORM=hercules_go2','SKID_R3_PLATFORM=drone']
+for k in list(P):
+    if k.endswith('geofence_checking_enable') and 'robot3' not in k: P[k]=False
+N.append('/robot3/scene_fence')
+"
+MG="$H
+extra.append('SKID_MGG_FILL_START_ONLY=scout'); P['/robot1/mggplanner_node/PlanningParams/footprint_ground_start_m']=2.0
+for r,z,h in ((1,0.45,0.574),(2,0.15,0.467)): P['/robot%d/mgg_frames_bridge/sensor_offset_z'%r]=z; P['/robot%d/mggplanner_node/PlanningParams/robot_height'%r]=h"
+state "mgg mgg gbplanner" relay "$MG"; o=$(out); L="MGG: LiDAR above the body origin / above the ground"
+has "city, MGG: the Husky's LiDAR heights" "^ok   robot1 $L = 0.45 0.574"; has "city, MGG: the Go2's LiDAR heights" "^ok   robot2 $L = 0.15 0.467"
+for r in 1 2; do has "city, MGG: robot$r has no fence" "^ok   robot$r planner checks the fence = false"; has "city, MGG: no fence node for robot$r" "^ok   robot$r fence given to its planner = none"; done
+has "city, MGG: the drone checks its fence" "^ok   robot3 planner checks the fence = true"
+has "city, MGG: the Husky fills only at the start, as the Scout" "^ok   robot1 baseline fills never-seen ground.*= 2.0"; has "city, MGG: the Go2 fills all run long" "^ok   robot2 baseline fills never-seen ground.*= 0"
+state "mgg mgg gbplanner" relay "$MG
+P['/robot1/mgg_frames_bridge/sensor_offset_z']=0.4877"; o=$(out); has "city, MGG: the Scout's LiDAR height on the Husky is named" "^FAIL robot1 $L"
+state "mgg mgg gbplanner" relay "$MG
+P['/robot2/mggplanner_node/PlanningParams/geofence_checking_enable']=True"; o=$(out); has "city, MGG: a ground robot that waits for a fence is named" "^FAIL robot2 planner checks the fence"
+HH="$H
+P['/heha/mapping_node/params_file']='/x/config/hercules_city.yaml'
+for r,z in ((1,0.45),(2,0.15),(3,0.15)): P['/robot%d/heha_robot_bridge/sensor_offset_z'%r]=z"
+state "heha heha gbplanner" relay "$HH"; o=$(out); L="HEHA: LiDAR above the body origin"
+has "city, HEHA: its parameter file" "^ok   HEHA's parameter file = hercules_city.yaml"
+for w in "1 = 0.45" "2 = 0.15" "3 = 0.15"; do has "city, HEHA: LiDAR of robot${w% = *}" "^ok   robot${w%% *} $L = ${w#* = }"; done
+state "heha heha gbplanner" relay "$HH
+P['/heha/mapping_node/params_file']='/x/config/campus.yaml'"; o=$(out); has "city, HEHA: the campus' file is named" "^FAIL HEHA's parameter file"
+state "heha heha gbplanner" relay "$HH
+del P['/robot3/heha_robot_bridge/sensor_offset_z']"; o=$(out); has "city, HEHA: a drone without its height is named" "^FAIL robot3 $L"
+T7="$H
+for r,h in ((1,0.574),(2,0.467)): P['/robot%d/sensor_coverage_planner/tare_planner_node/kViewPointHeightFromTerrain'%r]=h; P['/robot%d/sensor_coverage_planner/tare_planner_node/sub_viewpoint_boundary_topic_'%r]='/robot%d/navigation_boundary'%r"
+MU7="${MU/SKID_R2_PLATFORM=anymal_c/SKID_TARE_ENVIRONMENT=campus}"; MU7=${MU7/\'SKID_ANYMAL_CONTROLLER=tbai\',/}
+state "tare tare gbplanner" relay "$MU7$T7"; o=$(out); L="viewpoint height = the LiDAR's height above the ground"
+has "city, MUI-TARE: the Husky's viewpoint height" "^ok   robot1 $L = 0.574"; has "city, MUI-TARE: the Go2's viewpoint height" "^ok   robot2 $L = 0.467"
+has "city, MUI-TARE: upstream's campus file" "^ok   robot1 MUI-TARE planner: source, environment file, package = upstream campus 1"
+has "city, MUI-TARE: no boundary from a fence" "^ok   robot1 MUI-TARE's viewpoint boundary = /robot1/navigation_boundary"
+state "tare tare gbplanner" relay "$MU7$T7
+P['/robot1/sensor_coverage_planner/tare_planner_node/kViewPointHeightFromTerrain']=0.75"; o=$(out); has "city, MUI-TARE: the file's height is named" "^FAIL robot1 $L"
+fi
 if [ "$part" = 1 ]; then
 state "mgg mgg gbplanner" relay ''; o=$(out)
 for r in 1 2; do

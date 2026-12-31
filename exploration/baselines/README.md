@@ -49,18 +49,43 @@ Where the settings of a method in a scene come from:
 
 | | campus | mine | indoor | tunnel | town, city |
 |---|---|---|---|---|---|
-| `mgg` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
-| `heha` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
-| `mtare` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
-| `mui_tare` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
+| `mgg` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
+| `heha` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
+| `mtare` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
+| `mui_tare` | ran on an earlier version | not yet run | not yet run | not yet run | not yet run |
 
 "Not yet run": the run starts with one warning line; nothing but the settings and the launch files' expansion has
-been checked for the pair. "Refused": before anything starts, with the reason (the baselines are not connected to the HERCULES scenes' robots and launch path; there a baseline planner given by `SKID_R<n>_PLANNER` is
-refused by name as well, `envs/hercules/ros1/settings.sh`).
+been checked for the pair. A pair that cannot run has a line `refused` with its reason and is refused before anything starts; none has one now.
 
 Scene values of ours, not the authors': M-TARE and MUI-TARE read upstream's environment file of the scene's name
-(`campus`, `indoor`, `tunnel`). Upstream has none for a mine; there `tunnel.yaml` is read, the nearest by kind
-(`SKID_TARE_ENVIRONMENT`, which can name another of upstream's files).
+(`campus`, `indoor`, `tunnel`). Upstream has none for a mine, a town or a city; `tunnel.yaml` is read in the mine and
+`campus.yaml` in town and city, the nearest by kind (`SKID_TARE_ENVIRONMENT`, which can name another of upstream's files).
+
+### Town and city
+
+In the HERCULES simulator the baselines plan a Husky (robot1) and a Go2 (robot2), whose bodies, LiDARs and speeds differ from
+the campus robots'. The drone keeps our planner, as in every scene. What is set for these two robots, and where:
+
+| | Husky | Go2 | in |
+|---|---|---|---|
+| LiDAR above the ground / above the body origin | 0.574 / 0.45 m | 0.467 / 0.15 m | `envs/hercules/ros1/launch/hercules_robot.launch`; `robot_height` (MGG), `sensor_height` (HEHA) |
+| speed | 0.5 m/s | 0.5 m/s | as our own planners |
+| MGG: body, sensor model | 0.99 x 0.67 m, 360 x 45 deg | 0.70 x 0.45 m, 360 x 45 deg | `skid_mgg/config/hercules_husky.yaml`, `hercules_go2.yaml`: the values of our own planners' files |
+| MGG: ground under the start that no ray can reach | filled in the first 2 m only, as for the Scout | filled all run long, as for the ANYmal | `SKID_MGG_FILL_START_ONLY` |
+| HEHA: radius, step, stairs | 0.50 m, 0.15 m, no | 0.35 m, 0.17 m, yes | `skid_heha/config/hercules_town.yaml`, `hercules_city.yaml` |
+| M-TARE, MUI-TARE: viewpoint height | 0.574 m | 0.467 m | `SKID_TARE_VIEWPOINT_HEIGHT=auto` |
+
+- HEHA's step of 0.15 m for the Husky is the obstacle height of this stack's local planner, not what the robot can climb (0.07 m,
+  measured). It has no effect on these two maps, which have no low step; it must be lowered for a map that has one.
+- MGG in town: on the stand-in simulator the Husky did not leave its start in 60 s (every edge from it was refused as too steep or
+  unknown; the Go2 and the drone moved). In the city, alone, it left after 24 s. The cause is being looked for.
+- The city's border is a wall that the ground robots cannot cross, so no ground robot has a fence there, our own planner's
+  included; only the drone has one. MGG, M-TARE and MUI-TARE therefore know no border. HEHA always needs a box, and its box
+  ends at the border: it knows the extent of the place, the others do not.
+- The simulator does not wait for the programs. A run in which they were 0.5 s (simulated) or more behind it is not usable,
+  for every method. The speed is the same for all (`SKID_SIM_RTF_MAX`), and no method gets a lower one.
+- What limits our own runs there limits these too: robots pass through each other in this simulator, the Go2 sees no ground
+  nearer than 3.8 m, and the city is rebuilt from boxes ([`../envs/hercules/ros1/README.md`](../envs/hercules/ros1/README.md)).
 
 HEHA needs two Python packages (`pybind11` 2.13.6, `pyrch` 0.2.1); `./skid setup baselines` installs them by their hashes.
 

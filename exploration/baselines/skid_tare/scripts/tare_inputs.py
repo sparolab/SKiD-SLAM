@@ -49,10 +49,11 @@ def main():
         rospy.spin()
         return
     source = rospy.get_param('~fence_parameters', 'scene_fence')
-    rate = rospy.Rate(1.0)
-    while not rospy.is_shutdown() and not rospy.has_param(source + '/spawn_yaw'):
-        rospy.logwarn_throttle(10.0, 'tare_inputs: waiting for the fence parameters under %s', rospy.resolve_name(source))
-        rate.sleep()
+    # roslaunch sets every parameter before it starts a node: a scene_fence without them is not there
+    if not rospy.has_param(source + '/spawn_yaw'):
+        rospy.logfatal('tare_inputs: the run has a scene fence for this robot, but there is no scene_fence node with its polygon and '
+                       'start pose under %s: stopped, not run without the border', rospy.resolve_name(source))
+        raise SystemExit(2)
     if rospy.get_param(source + '/keep_out', []):
         rospy.logfatal('tare_inputs: the scene fence has keep_out areas, which are not connected to TARE')
         raise SystemExit(2)

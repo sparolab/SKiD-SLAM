@@ -50,6 +50,10 @@ class Launch(unittest.TestCase):
             params, files = frame(scene, poses)
             self.assertNotIn('fence_parameters', params)
             self.assertEqual((params.get('start_pose'), params.get('scene'), files), ('74.0,-6.8,3.141592653589793', scene, ['places.yaml']))
+        # HERCULES city: SKID_SCENE_FENCE=on is the drone's; this robot has no fence node and gets its start pose
+        params, _ = frame('hercules_city', dict(poses, SKID_SCENE_FENCE='on', SKID_SCENE_FENCE_ROBOTS='robot3'))
+        self.assertNotIn('fence_parameters', params)
+        self.assertEqual(params.get('start_pose'), '74.0,-6.8,3.141592653589793')
         self.assertEqual(frame('indoor', {})[0].get('start_pose'), ',,')     # not given: the frame node stops the run
 
     def test_the_places_fit_upstreams_grid(self):
@@ -60,13 +64,13 @@ class Launch(unittest.TestCase):
         frame = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(frame)
         places = yaml.safe_load(open(os.path.join(HERE, '..', 'config', 'places.yaml')))['places']
-        self.assertEqual(sorted(places), ['indoor', 'mine', 'tunnel'])
+        self.assertEqual(sorted(places), ['hercules_city', 'hercules_town', 'indoor', 'mine', 'tunnel'])
         upstream = os.path.join(HERE, '..', 'thirdparty', 'mtare_planner', 'src', 'tare_planner', 'config')
         for scene, (x0, y0, x1, y1) in places.items():
             self.assertTrue(x0 < x1 and y0 < y1, scene)
             cells, cell_m = (121, 121), 6.0
             if os.path.isdir(upstream):     # the fetched source, where it is there: its own numbers
-                cfg = yaml.safe_load(open(os.path.join(upstream, {'mine': 'tunnel'}.get(scene, scene) + '.yaml')))
+                cfg = yaml.safe_load(open(os.path.join(upstream, {'mine': 'tunnel', 'hercules_town': 'campus', 'hercules_city': 'campus'}.get(scene, scene) + '.yaml')))
                 cells = (int(cfg['kGridWorldXNum']), int(cfg['kGridWorldYNum']))
                 cell_m = int(cfg['viewpoint_manager/number_x']) * float(cfg['viewpoint_manager/resolution_x']) / 5.0
             self.assertTrue(frame.grid_holds([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], (0.0, 0.0), cells, cell_m), scene)

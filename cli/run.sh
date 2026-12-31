@@ -67,7 +67,6 @@ run_scene() {
   fi
   host_folders; image=$(exploration_image)
   if [[ -n "$method" && $method != skidpp ]]; then
-    ! is_hercules "$what" || die "run: --method $method runs in the Gazebo scenes only"
     image=$(baselines_image); [[ $dry == 1 ]] || need_image "$image" baselines
   fi
   if [[ $dry == 0 ]]; then   # what is missing is said now, with the command that brings it

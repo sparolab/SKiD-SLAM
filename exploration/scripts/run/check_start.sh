@@ -35,11 +35,16 @@ tfile(){ local f; f=$(used SKID_TARE_ENVIRONMENT); echo "${f:-$P}"; }
 start_ground(){ python3 -c "
 import sys, yaml
 scene = (yaml.safe_load(open(sys.argv[1])).get('start_ground') or {}).get(sys.argv[2])
-print(0.0 if scene is None else float(scene[sys.argv[3]][2]))" "$here/../../baselines/skid_mtare/config/places.yaml" "$P" "$1" 2>/dev/null || echo "no height in places.yaml"; }
+print(0.0 if scene is None else float(scene[sys.argv[3]][2]))" "$here/../../baselines/skid_mtare/config/places.yaml" "$scene" "$1" 2>/dev/null || echo "no height in places.yaml"; }
+# lidar_h ROBOT / lidar_z ROBOT: the LiDAR of a HERCULES robot above the ground / above its body origin (envs/hercules/ros1/README.md)
+lidar_h(){ case "$(used SKID_R${1}_PLATFORM)" in hercules_husky) echo 0.574 ;; hercules_go2) echo 0.467 ;; *) echo '?' ;; esac; }
+lidar_z(){ case "$(used SKID_R${1}_PLATFORM)" in hercules_husky) echo 0.45 ;; hercules_go2|drone) echo 0.15 ;; *) echo '?' ;; esac; }
 # SKID_TARE_END: the planner's skid_exploration_end (no parameter = upstream's own rule)
 endr(){ case "$(used SKID_TARE_END)" in guard|never) used SKID_TARE_END ;; *) echo upstream ;; esac; }
 par(){ rosparam get "$1" 2>/dev/null || echo "$2"; }; num(){ python3 -c "print(float('$1'))" 2>/dev/null || echo "$1"; }
 flat(){ python3 -c "import sys,yaml; print(yaml.safe_load(sys.stdin))"; }   # a list on one line
+# gfence ROBOT: does this robot have a fence node? In HERCULES only the drone has one: the border of the map stops the other robots
+gfence(){ [ "$(opt SKID_SCENE_FENCE)" = on ] && [ $sim$1 != hercules1 ] && [ $sim$1 != hercules2 ] && echo on || echo off; }
 run(){ grep -qx "$1" <<< "$N" || { echo "FAIL $1 is not running"; bad=1; }; }; node(){ grep -qx "$1" <<< "$N" && echo on || echo off; }
 # end_flag ROBOT TOPIC PLANNER: the planner's own end-of-exploration flag reaches that robot's log (exploration_end_log.py)
 end_flag(){ local i; i=$(timeout 20 rostopic info "$2" 2>/dev/null); is "robot$1 end-of-exploration flag: from the planner / to the log" "$(sed -n '/^Publishers/,/^Subscribers/p' <<< "$i" | grep -c " $3 ")/$(sed -n '/^Subscribers/,$p' <<< "$i" | grep -c " /robot$1/exploration_end ")" 1/1; }
@@ -64,8 +69,9 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     [ "$K" != tare ] || { grep -q '"event": "waypoint"' "$R/robot${r}_exploration_end.jsonl" 2>/dev/null && echo "ok   robot$r: a waypoint has arrived after the frame relay" || echo "WARN robot$r: no waypoint after the frame relay yet (robot${r}_exploration_end.jsonl)"; }
     if [ "$K" = mgg ]; then G=/robot$r/mggplanner_node
     is "robot$r baseline team" "$(par /robot$r/mgg_graph_relay/teammates none)" "$(used SKID_MGG_ROBOTS)"
+    [ $sim = gazebo ] || [ "$(used SKID_MGG_FRAMES)" = offsets ] || is "robot$r MGG: LiDAR above the body origin / above the ground" "$(num "$(par /robot$r/mgg_frames_bridge/sensor_offset_z none)") $(num "$(par $G/PlanningParams/robot_height none)")" "$(lidar_z $r) $(lidar_h $r)"
     is "robot$r baseline graphs travel by" "$(par /robot$r/mgg_graph_relay/mode none)" "$(used SKID_MGG_LINK)"
-    case ",$(used SKID_MGG_FILL_START_ONLY)," in *",robot$r,"*) FS=2.0 ;; ,scout,) [ "$(used SKID_R${r}_PLATFORM)" = scout ] && FS=2.0 || FS=0 ;; *) FS=0 ;; esac
+    case ",$(used SKID_MGG_FILL_START_ONLY)," in *",robot$r,"*) FS=2.0 ;; ,scout,) case "$(used SKID_R${r}_PLATFORM)" in scout|hercules_husky) FS=2.0 ;; *) FS=0 ;; esac ;; *) FS=0 ;; esac
     is "robot$r baseline fills never-seen ground only in the first (m; 0: all run long)" "$(par $G/PlanningParams/footprint_ground_start_m 0)" "$FS"
     [ "$(used SKID_MGG_LINK)" != relay ] || is "the link relay carries robot$r's graphs" "$(par /skid_link_relay/extra_broadcast '[]' | flat)" "['mgg_graph']"
     elif [ "$K" = tare ] && [ "$(used SKID_BASELINE_TEAM)" = mtare ]; then TN=/robot$r/mtare/sensor_coverage_planner/tare_planner_node   # M-TARE: one planner per robot of the team
@@ -83,11 +89,13 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     is "robot$r M-TARE: the waypoint is pushed out to 8 m (kExtendWayPoint; SKID_TARE_EXTEND_WAYPOINT=$(used SKID_TARE_EXTEND_WAYPOINT), navigation $(used SKID_R${r}_NAV))" "$(par $TN/kExtendWayPoint none)" "$(ext $r true)"
     is "robot$r shared frame: LiDAR above the model origin = what its odometry starts with" "$(num "$(par /robot$r/mtare/frame/sensor_above_origin none)")" "$(num "$(par /robot$r/sensor_above_base none)")"
     [ "$(used SKID_R${r}_PLATFORM)" != anymal_c ] || [ "$(used SKID_ANYMAL_CONTROLLER)" != tbai ] || is "robot$r shared frame: LiDAR above the ground = ART's sensor_height_m" "$(num "$(par /robot$r/mtare/frame/sensor_above_ground none)")" "$(num "$(par /robot$r/art_nav_adapter/sensor_height_m none)")"
+    [ $sim = gazebo ] || is "robot$r shared frame: LiDAR above the ground (body of this robot)" "$(num "$(par /robot$r/mtare/frame/sensor_above_ground none)")" "$(lidar_h $r)"
     is "robot$r shared frame: height of the ground under its start point = the scene's (skid_mtare/config/places.yaml)" "$(num "$(par /robot$r/mtare/frame/ground_under_start none)")" "$(start_ground robot$r)"
     [ "$TL" != relay ] || is "the link relay carries robot$r's M-TARE messages" "$(par /skid_link_relay/extra_broadcast '[]' | flat)" "['mtare_exploration_info', 'mtare_position']"
     cr=; [ "$(used SKID_BASELINE_MASK_TEAMMATES)" != on ] || [ "$(used SKID_MASK_TEAMMATES)" != on ] || cr=_crop
     [ -z "$cr" ] || { run /robot$r/tare_inputs; run /robot$r/teammate_crop; }
     # an ANYmal under tbai: the planner's viewpoint height is the height ART has for the same LiDAR (SKID_TARE_VIEWPOINT_HEIGHT=auto)
+    [ $sim = gazebo ] || [ "$(used SKID_TARE_VIEWPOINT_HEIGHT)" != auto ] || is "robot$r viewpoint height = the LiDAR's height above the ground" "$(num "$(par $TN/kViewPointHeightFromTerrain none)")" "$(lidar_h $r)"
     [ "$(used SKID_TARE_VIEWPOINT_HEIGHT)" != auto ] || [ "$(used SKID_R${r}_PLATFORM)" != anymal_c ] || [ "$(used SKID_ANYMAL_CONTROLLER)" != tbai ] || is "robot$r viewpoint height = the LiDAR's height above the ground (ART's sensor_height_m)" "$(num "$(par $TN/kViewPointHeightFromTerrain none)")" "$(num "$(par /robot$r/art_nav_adapter/sensor_height_m none)")"
     grep -qx "/robot$r/sensor_coverage_planner/tare_planner_node" <<< "$N" && { echo "FAIL /robot$r/sensor_coverage_planner/tare_planner_node (TARE alone) runs beside M-TARE"; bad=1; }
     # what the planners printed when they read kTestID (the run's launch.log): one line per planner of the team
@@ -104,13 +112,14 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     is "robot$r MUI-TARE: TARE's waypoint goes through the helper (ActiveMerge's can take its place)" "$(par $TN/pub_waypoint_topic_ none)" "/robot$r/muitare/explore_way_point"
     is "robot$r MUI-TARE helper: a cell the navigation gives up on is blocked for this robot (not in the paper; SKID_BASELINE_TEAM_CELL_BLOCK)" "$(par /robot$r/muitare_agent/block_cells none | tr 'A-Z' 'a-z')" "$([ "$(used SKID_BASELINE_TEAM_CELL_BLOCK)" = off ] && echo false || echo true)"
     is "robot$r MUI-TARE planner has no parameter of this stack's patch" "$(par $TN/skid_ground_shared_graph none) $(par $TN/kNoCandidateRecovery none) $(par $TN/disable_exploration_completion none) $(par $TN/rssi_viewpoint_guidance_enabled none) $(par $TN/navigation_sensor_offset_x none)" "none none none none none"
-    is "robot$r MUI-TARE's viewpoint boundary" "$(par $TN/sub_viewpoint_boundary_topic_ none)" "/robot$r/$([ "$(opt SKID_SCENE_FENCE)" = on ] && echo tare/viewpoint_boundary || echo navigation_boundary)"
+    is "robot$r MUI-TARE's viewpoint boundary" "$(par $TN/sub_viewpoint_boundary_topic_ none)" "/robot$r/$([ "$(gfence $r)" = on ] && echo tare/viewpoint_boundary || echo navigation_boundary)"
     cr=; [ "$(used SKID_BASELINE_MASK_TEAMMATES)" != on ] || [ "$(used SKID_MASK_TEAMMATES)" != on ] || cr=_crop
     is "robot$r MUI-TARE's scan" "$(par $TN/sub_registered_scan_topic_ none)" "/robot$r/registered_scan_tare$cr"
-    [ "$(opt SKID_SCENE_FENCE)" != on ] && [ -z "$cr" ] || run /robot$r/tare_inputs
+    [ "$(gfence $r)" != on ] && [ -z "$cr" ] || run /robot$r/tare_inputs
     end_flag $r /robot$r/sensor_coverage_planner/exploration_finish $TN
     is "robot$r MUI-TARE: when its exploration is over (skid_exploration_end; SKID_TARE_END=$(used SKID_TARE_END))" "$(par $TN/skid_exploration_end upstream)" "$(endr)"
     is "robot$r MUI-TARE: the waypoint is pushed out to 8 m (kExtendWayPoint; SKID_TARE_EXTEND_WAYPOINT=$(used SKID_TARE_EXTEND_WAYPOINT), navigation $(used SKID_R${r}_NAV))" "$(par $TN/kExtendWayPoint none)" "$(ext $r true)"
+    [ $sim = gazebo ] || [ "$(used SKID_TARE_VIEWPOINT_HEIGHT)" != auto ] || is "robot$r viewpoint height = the LiDAR's height above the ground" "$(num "$(par $TN/kViewPointHeightFromTerrain none)")" "$(lidar_h $r)"
     [ "$(used SKID_TARE_VIEWPOINT_HEIGHT)" != auto ] || [ "$(used SKID_R${r}_PLATFORM)" != anymal_c ] || [ "$(used SKID_ANYMAL_CONTROLLER)" != tbai ] || is "robot$r viewpoint height = the LiDAR's height above the ground (ART's sensor_height_m)" "$(num "$(par $TN/kViewPointHeightFromTerrain none)")" "$(num "$(par /robot$r/art_nav_adapter/sensor_height_m none)")"
     [ "$(used SKID_R${r}_NAV)" != art ] || is "robot$r ART does not ask TARE for another waypoint (SKID_ART_TARE_RESET off)" "$(par /robot$r/art_nav_adapter/tare_reset_topic none | tr -d "'\"")" ""
     if [ "robot$r" = "$TS" ]; then
@@ -125,6 +134,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     fi
     grep -qx "/robot$r/mtare/sensor_coverage_planner/tare_planner_node" <<< "$N" && { echo "FAIL M-TARE's planner runs beside MUI-TARE on robot$r"; bad=1; }
     else HB=/robot$r/heha_robot_bridge   # HEHA: one central planner; the robot's side is its bridge
+    [ $sim = gazebo ] || is "robot$r HEHA: LiDAR above the body origin" "$(num "$(par $HB/sensor_offset_z none)")" "$(lidar_z $r)"
     is "robot$r HEHA role" "$(par $HB/role none)" member
     is "robot$r HEHA team" "$(par $HB/team_robots none)" "$(used SKID_HEHA_TEAM)"
     is "robot$r HEHA server" "$(par $HB/server_robot none)" "$(used SKID_HEHA_SERVER)"
@@ -162,11 +172,10 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
   [ -n "$BL" ] || is "robot$r numbers its map parts and asks for lost ones" "$(par /robot$r/coop_view/ask_missing false)" "$(tf SKID_COOP_ASK_MISSING)"
   is "robot$r coop_keep_homing" "$(par $G/PlanningParams/coop_keep_homing false)" "$(tf SKID_COOP_KEEP_HOMING)"
   fi
-  [ "$K" = heha ] || [ "$K" = tare ] || is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$([ -z "$B" ] && [ "$(used SKID_R${r}_NAV)" = art ] && echo true || tf SKID_SCENE_FENCE)"   # with ART always on: it reports impassable ground the same way (our planner; a baseline gets the fence only)
-  # The fence node runs only with SKID_SCENE_FENCE=on and holds the polygon of the scene's file. In HERCULES only the drone has one:
-  # the border of the map stops the other robots.
+  [ "$K" = heha ] || [ "$K" = tare ] || is "robot$r planner checks the fence" "$(par $G/PlanningParams/geofence_checking_enable false)" "$([ -z "$B" ] && [ "$(used SKID_R${r}_NAV)" = art ] && echo true || { [ -n "$B" ] && [ "$(gfence $r)" = off ] && echo false || tf SKID_SCENE_FENCE; })"   # with ART always on: it reports impassable ground the same way (our planner; a baseline gets the fence only)
+  # The fence node runs only with SKID_SCENE_FENCE=on and holds the polygon of the scene's file (gfence).
   F=/robot$r/scene_fence; file=$E/gazebo/ros1/config/scene_fence.yaml; w=none; [ $sim = gazebo ] || file=$E/hercules/ros1/config/fence_$P.yaml
-  [ "$(opt SKID_SCENE_FENCE)" != on ] || [ $sim$r = hercules1 ] || [ $sim$r = hercules2 ] || w="$(python3 -c "import yaml; print(yaml.safe_load(open('$file'))['keep_in'])" 2>/dev/null) by its node"
+  [ "$(gfence $r)" != on ] || w="$(python3 -c "import yaml; print(yaml.safe_load(open('$file'))['keep_in'])" 2>/dev/null) by its node"
   is "robot$r fence given to its planner" "$([ "$(node $F)" = on ] && echo "$(par $F/keep_in none | flat) by its node" || echo none)" "$w"
   if [ -z "$B" ] && [ -z "$BL" ]; then
   p=$(grep -m1 '"region_fence_points"' "$R/coop_cbba_robot$r.jsonl" | grep -oE '"region_fence_points": *[0-9]+' | grep -oE '[0-9]+$'); q=0; [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && q=$(par $C/fence_area '[]' | python3 -c "import sys,yaml; print(len(yaml.safe_load(sys.stdin)))"); [ "$(opt SKID_COOP_REGION_FENCE)" = on ] && [ "$q" = 0 ] && q=missing
@@ -182,7 +191,7 @@ if [ -n "$T" ]; then for n in /heha/mapping_node /heha/planner_node /heha/waypoi
   is "HEHA's link" "$(par /heha_team_link/link none)" "$(used SKID_HEHA_LINK)"; is "HEHA's server" "$(par /heha_team_link/server_robot none)" "$(used SKID_HEHA_SERVER)"
   is "the link relay carries HEHA's messages" "$(par /skid_link_relay/extra_directed '[]' | flat)" "$([ "$(used SKID_HEHA_LINK)" = relay ] && echo "['heha_odom_to_', 'heha_scan_to_', 'heha_wp_to_']" || echo '[]')"
   if [ "$(used SKID_HEHA_FRAMES)" = merge ]; then for x in ${T//,/ }; do [ "$x" = "$(used SKID_HEHA_SERVER)" ] || run /heha_solo/$x/planner_node; done; fi
-  for x in $(used SKID_HEHA_BEACONS | tr , ' '); do run /$x/heha_robot_bridge; is "$x sends its pose to the HEHA robots only" "$(par /$x/heha_robot_bridge/role none)" beacon; done
+  for x in $(used SKID_HEHA_BEACONS | tr , ' '); do run /$x/heha_robot_bridge; is "$x sends its pose to the HEHA robots only" "$(par /$x/heha_robot_bridge/role none)" beacon; [ $sim = gazebo ] || is "$x HEHA: LiDAR above the body origin" "$(num "$(par /$x/heha_robot_bridge/sensor_offset_z none)")" "$(lidar_z ${x#robot})"; done
 else for n in /heha/planner_node /heha_team_link; do grep -qx "$n" <<< "$N" && { echo "FAIL $n runs without a HEHA robot"; bad=1; }; done; fi
 # The robots and the relay must be set alike: otherwise they share no map, and no node reports an error
 is 'the link relay passes numbered map parts on' "$(par /skid_link_relay/ask_missing false)" "$(tf SKID_COOP_ASK_MISSING)"

@@ -7,6 +7,7 @@
 # GOALS  1: goal test (scripts/goal_test.py) instead of exploration
 # HERCULES_DRONE_REGISTRATION_FULL_VIEW=on: the drone registers its map with all 70 rings (default off: the upper 40)
 # SOLO   robot1 | robot2 | robot3: only that robot's stack
+# HERCULES_METHOD=mgg | heha | mtare | muitare: a baseline plans the Husky and the Go2 (exploration/baselines); town and city only
 # Writes $SKID_OUTPUTS/hercules_run_XXXXXX/ with the file names of scripts/run_scene.sh, so that the run checks (scripts/run/scene_runs, evaluation/) read it.
 set -u
 HERC=$(cd "$(dirname "$(readlink -f "$0")")" && pwd); ROOT=$(cd "$HERC/../../.." && pwd)
@@ -44,6 +45,8 @@ if [ "${SKID_SCENE_FENCE:-off}" = on ] || [ "${SKID_COOP_REGION_FENCE:-off}" = o
   [ -s "$FENCE" ] || { echo "no fence for this map: $FENCE" >&2; exit 2; }
   set -a; . "$RUN/start_poses.env"; set +a; cp "$FENCE" "$RUN/"
 fi
+# a baseline: HEHA's box and M-TARE's shared frame are placed by the start poses
+if [ -n "${SKID_HEHA_TEAM:-}${SKID_BASELINE_TEAM_ROBOTS:-}${SKID_MGG_ROBOTS:-}" ]; then set -a; . "$RUN/start_poses.env"; set +a; fi
 printf 'ROS_MASTER_URI=%s\nSTOP_SIM_TIME_S=%s\nSIMULATOR=HERCULES\n' "$ROS_MASTER_URI" "${STOP:-disabled}" > "$RUN/runtime_env.txt"
 reason='script exited'; now=unknown; start=; LAUNCH=0; WATCH=0
 cleanup() {

@@ -10,6 +10,7 @@ mode ideal | rssi: this node reads /<mate>/neighbour_graph_out directly and deci
      (mgg_link.LinkGate; rssi from /sionna_observation/links, skid_rf_sim/SionnaLinkObservation: tx <mate>, rx <robot>).
      ideal is upstream's assumption: every message arrives.
 Out  /<robot>/neighbour_graph_in
+~fence_parameters: '' or the scene_fence node of this robot; without its polygon the run is stopped.
 Log: <log_dir>/<robot>_mgg_graph_link.jsonl, one line per message (sender, bytes, vertices and edges, delivered,
 reason).
 """
@@ -71,5 +72,12 @@ class GraphRelay:
 
 if __name__ == '__main__':
     rospy.init_node('mgg_graph_relay')
+    # The planner takes the scene fence when it comes and says nothing when none does. roslaunch sets every parameter before it
+    # starts a node: a scene_fence without its polygon is not there.
+    fence = rospy.get_param('~fence_parameters', '')
+    if fence and not rospy.has_param(fence + '/keep_in'):
+        rospy.logfatal('mgg_graph_relay: the run has a scene fence for this robot, but there is no scene_fence node with its polygon '
+                       'under %s: stopped, not run without the border', fence)
+        sys.exit(1)
     GraphRelay()
     rospy.spin()

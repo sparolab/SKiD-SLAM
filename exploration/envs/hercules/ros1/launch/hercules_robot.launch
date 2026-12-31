@@ -53,6 +53,23 @@
     </node>
   </group>
 
+  <!-- A baseline planner of exploration/baselines (SKID_R<n>_PLANNER=mgg | heha | tare). robot.launch gives its nodes the LiDAR heights of
+       the Scout; these are this robot's: above the body origin (lidar_z) and above the ground it stands on. No parameter is set in
+       a run of our own method. -->
+  <arg name="planner" value="$(eval optenv('SKID_R' + str(arg('n')) + '_PLANNER', ''))"/>
+  <arg name="lidar_above_ground" value="$(eval 0.574 if arg('husky') else 0.467)"/>       <!-- body origin 0.124 m (Husky), 0.317 m (Go2) + lidar_z -->
+  <arg name="tare_team" value="$(eval optenv('SKID_BASELINE_TEAM', 'off') if arg('planner') == 'tare' and not arg('drone') else 'off')"/>
+  <arg name="tare_node" value="$(eval 'mtare/sensor_coverage_planner/tare_planner_node' if arg('tare_team') == 'mtare' else 'sensor_coverage_planner/tare_planner_node')"/>
+  <group ns="$(arg robot)">
+    <param if="$(eval arg('planner') == 'mgg')" name="mgg_frames_bridge/sensor_offset_z" type="double" value="$(arg lidar_z)"/>
+    <!-- HEHA's side of a robot it plans, and the drone's, which sends the HEHA robots its pose -->
+    <param if="$(eval arg('planner') == 'heha' or arg('robot') in optenv('SKID_HEHA_BEACONS', '').split(','))" name="heha_robot_bridge/sensor_offset_z" type="double" value="$(arg lidar_z)"/>
+    <param if="$(eval arg('tare_team') == 'mtare')" name="mtare/frame/sensor_above_origin" type="double" value="$(arg lidar_z)"/>
+    <param if="$(eval arg('tare_team') == 'mtare')" name="mtare/frame/sensor_above_ground" type="double" value="$(arg lidar_above_ground)"/>
+    <!-- SKID_TARE_VIEWPOINT_HEIGHT=auto (default): the real height, as for the ANYmal; config: the number of upstream's file (0.75) -->
+    <param if="$(eval arg('tare_team') != 'off' and optenv('SKID_TARE_VIEWPOINT_HEIGHT', 'auto') == 'auto')" name="$(arg tare_node)/kViewPointHeightFromTerrain" type="double" value="$(arg lidar_above_ground)"/>
+  </group>
+
   <!-- Husky in the Scout's role: robot.launch gives an unnamed platform the Scout's values, except this one -->
   <group if="$(arg husky)" ns="$(arg robot)">
     <param name="localPlanner/pathContinuityTime" type="double" value="$(optenv SKID_SCOUT_PATH_CONTINUITY_TIME 0.0)"/>

@@ -49,10 +49,25 @@ resolve "export SKID_SCOUT_BODY_CHECK_M=off SKID_SCOUT_BODY_ROOM_M=off SKID_SCOU
 for k in SKID_ART_SLOPE_CROSS_DEG SKID_ART_SLOPE_ALONG_DEG SKID_ART_SLOPE_FIT_RADIUS_M SKID_ART_SLOPE_START_FREE_MAX_DEG; do
   rc=0; said=$(clean "export $k=14; source '$HERC/settings.sh'; hercules_settings" 2>&1 > /dev/null) || rc=$?
   [ "$rc" = 2 ] && grep -q "$k=14.*ANYmal" <<< "$said" || { echo "FAIL: $k is not refused (code $rc): $said"; exit 1; }; done
-# a baseline planner is refused by name: these settings start from the campus profile, whose checks would pass for it
-refused() { env -i PATH="$PATH" ROOT="$ROOT" SKID_WS="$t/ws" KISS_IMU_ROOT="$t/kiss" SKID_KISSIMU_PYTHONPATH="$t/py" SKID_RERUN_PYTHON=/bin/true bash --norc -uc "export $1; source '$HERC/settings.sh'; hercules_settings" 2>&1 > /dev/null | tr '\n' ' '; echo "rc=${PIPESTATUS[0]}"; }
-for kv in SKID_R1_PLANNER=mgg SKID_R2_PLANNER=heha SKID_R1_PLANNER=tare SKID_PLANNER=mgg SKID_PLANNER=heha SKID_BASELINE_TEAM=mtare SKID_BASELINE_TEAM=muitare; do
-  said=$(refused "$kv"); [[ "$said" == "$kv: the baseline planners are not connected to the HERCULES scenes"*"rc=2" ]] || { echo "FAIL: $kv is not refused by name: $said"; exit 1; }; done
-[[ "$(refused SKID_BASELINE_TEAM=off)" == *"rc=0" ]] || { echo "FAIL: SKID_BASELINE_TEAM=off is refused: $(refused SKID_BASELINE_TEAM=off)"; exit 1; }
-echo "ok: a baseline planner is refused by name"
+# a baseline planner (HERCULES_METHOD): on town and city only, with the files of that map; nothing of it in our own run
+rc_of() { local r=0 o; o=$(clean "export $1; source '$HERC/settings.sh'; hercules_settings" 2>&1 > /dev/null) || r=$?; echo "$(tail -1 <<< "$o") rc=$r"; }
+for kv in SKID_R1_PLANNER=mgg SKID_R2_PLANNER=heha SKID_R1_PLANNER=tare SKID_PLANNER=mgg HERCULES_METHOD=mgg HERCULES_METHOD=mtare; do
+  [[ "$(rc_of "$kv")" == *"on the maps town and city"*"rc=2" ]] || { echo "FAIL: $kv on the map wiring is not refused: $(rc_of "$kv")"; exit 1; }; done
+[[ "$(rc_of HERCULES_METHOD=nothing)" == *"no method overlay"*"rc=2" ]] || { echo "FAIL: an unknown method: $(rc_of HERCULES_METHOD=nothing)"; exit 1; }
+for m in town city; do
+  ! grep -qE '^SKID_(SCENE_FENCE_ROBOTS|R1_X|MGG_ROBOTS|HEHA_TEAM|BASELINE_TEAM|TARE_ENVIRONMENT)=' "$t/$m" || { echo "FAIL: our own run of $m has a baseline's setting"; exit 1; }
+  for q in mgg:mgg heha:heha mtare:tare muitare:tare; do
+    k=${q%:*}; resolve "export HERCULES_MAP=$m HERCULES_METHOD=$k; source '$HERC/settings.sh'" > "$t/$m.$k"
+    w="SKID_SCENE=hercules_$m SKID_R1_PLANNER=${q#*:} SKID_R2_PLANNER=${q#*:} SKID_R3_PLANNER=gbplanner SKID_SCENE_FENCE_ROBOTS=robot3 SKID_GB_COOP=off SKID_COOP_REGION_FENCE=off SKID_RSSI_GBPLANNER=false SKID_INDEPENDENT_RSSI=false
+      SKID_R1_PLATFORM=hercules_husky SKID_R2_PLATFORM=hercules_go2 $(grep '^SKID_SCENE_FENCE=' "$t/$m") $(grep '^SKID_GB_BOUND_XY=' "$t/$m") $(grep '^SKID_DRONE_MIN_AGL=' "$t/$m")"
+    case $k in mgg) w+=" SKID_MGG_ROBOTS=robot1,robot2" ;; heha) w+=" SKID_HEHA_TEAM=robot1,robot2 SKID_HEHA_BEACONS=robot3" ;;
+      *) w+=" SKID_BASELINE_TEAM=$k SKID_BASELINE_TEAM_ROBOTS=robot1,robot2 SKID_TARE_ENVIRONMENT=campus" ;; esac
+    for kv in $w; do grep -qxF "$kv" "$t/$m.$k" || { echo "FAIL: $k in $m: not $kv"; exit 1; }; done
+    ! grep -q '^SIMULATOR_SCENE=' "$t/$m.$k" || { echo "FAIL: SIMULATOR_SCENE is exported"; exit 1; }
+  done
+  # the start poses do not stay in the settings: run_hercules.sh takes them from the map it starts
+  said=$(clean "export HERCULES_MAP=$m HERCULES_METHOD=mtare; source '$HERC/settings.sh'; hercules_settings 2>/dev/null; echo \${SKID_R2_X:-none}")
+  [ "$said" = none ] || { echo "FAIL: $m: the start poses stay in the settings ($said)"; exit 1; }
+done
+echo "ok: the four baselines are set up on town and city, and refused on another map"
 echo "ok: $(wc -l < "$t/hercules") settings, different from the campus: $(echo $got)"

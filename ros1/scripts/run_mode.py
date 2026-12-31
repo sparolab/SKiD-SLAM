@@ -201,7 +201,7 @@ def hercules_simulator_answers(port):
         return False
 
 
-def hercules_command(args, root, values, env):
+def hercules_command(args, root, values, env, overlay=''):
     """The run of a profile with SKID_SIMULATOR=hercules: its simulator runs outside this container, in an image of its
     own, and is started on the host (./skid run <scene>). Here the stack only connects to it."""
     port = int(os.environ.get('HERCULES_PORT') or 41451)
@@ -215,6 +215,9 @@ def hercules_command(args, root, values, env):
     env['MAP'] = os.path.join(home, 'maps', values['HERCULES_SCENE_MAP'] + '.json')
     env['STOP'] = args.stop or values['SKID_STOP_S']
     env['HERCULES_DRONE_REGISTRATION_FULL_VIEW'] = values['HERCULES_DRONE_REGISTRATION_FULL_VIEW']
+    env.pop('HERCULES_METHOD', None)   # a baseline comes with exploration:=<method> only
+    if overlay:
+        env['HERCULES_METHOD'] = overlay
     return ['bash', os.path.join(home, 'run_hercules.sh')], env['STOP']
 
 
@@ -280,7 +283,7 @@ def exploration(args):
         env.pop(name, None)
     values = profile_values(profile)   # stop:= and seed:= win over the scene's SKID_STOP_S and SKID_SEED
     if values.get('SKID_SIMULATOR') == 'hercules':
-        command, stop = hercules_command(args, root, values, env)
+        command, stop = hercules_command(args, root, values, env, overlay)
     else:
         stop = args.stop or values.get('SKID_STOP_S') or '1000'
         args.seed = args.seed or values.get('SKID_SEED', '')

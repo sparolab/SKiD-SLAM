@@ -53,7 +53,9 @@
   <arg name="grid_center" value="$(optenv SKID_BASELINE_TEAM_GRID_CENTER 0,0,0)"/>
   <arg name="mask_teammates" value="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and optenv('SKID_BASELINE_MASK_TEAMMATES', 'off') == 'on')"/>
   <arg name="planner_ns" value="/$(arg robot)/mtare/sensor_coverage_planner/tare_planner_node"/>
-  <arg name="fence" default="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
+  <!-- SKID_SCENE_FENCE=on, and this robot has a scene_fence node: every robot, unless the run names the ones that have
+       one (SKID_SCENE_FENCE_ROBOTS, derived by run_scene.sh; HERCULES city: the drone alone) -->
+  <arg name="fence" default="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on' and arg('robot') in optenv('SKID_SCENE_FENCE_ROBOTS', arg('robot')).split(','))"/>
   <arg name="pose_setting" value="$(eval 'SKID_' + arg('robot').replace('robot', 'R') + '_')"/>
   <arg name="start_pose" default="$(eval optenv(arg('pose_setting') + 'X', '') + ',' + optenv(arg('pose_setting') + 'Y', '') + ',' + optenv(arg('pose_setting') + 'YAW', ''))"/>   <!-- used without a fence -->
   <arg name="mate_prefix" value="$(eval '/' + arg('robot') + '/skid/link/' if arg('link') == 'relay' else '/')"/>

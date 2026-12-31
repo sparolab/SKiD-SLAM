@@ -26,7 +26,7 @@
 -->
 <launch>
   <arg name="robot"/>
-  <arg name="platform"/>                      <!-- scout | anymal_c (ground robots) -->
+  <arg name="platform"/>                      <!-- scout | anymal_c | hercules_husky | hercules_go2 (ground robots) -->
   <arg name="scenario"/>
   <!-- the robot's speed limit in m/s (SKID_R<n>_MAX_SPEED), as for GBPlanner 3; empty = the platform file's value -->
   <arg name="max_speed" default=""/>
@@ -49,9 +49,9 @@
   <arg name="seed_setting" default="$(optenv SKID_MGG_SEED run)"/>
   <arg name="seed" value="$(eval int(arg('gazebo_seed')) if str(arg('seed_setting')) == 'run' else -1 if str(arg('seed_setting')) == 'random' else int(arg('seed_setting')))"/>
   <!-- SKID_MGG_FILL_START_ONLY=scout|off|<robots, by comma> (default scout; off: never-seen ground
-       round every place the robot has been is filled all run long; a Scout, or a robot named here: only in the first 2 m it
+       round every place the robot has been is filled all run long; a Scout, the Husky in its role in HERCULES, or a robot named here: only in the first 2 m it
        drives, afterwards only ground its body has stood on) -->
-  <arg name="fill_start_only" value="$(eval (arg('platform') == 'scout' and optenv('SKID_MGG_FILL_START_ONLY', 'scout') == 'scout') or arg('robot') in optenv('SKID_MGG_FILL_START_ONLY', 'scout').split(','))"/>
+  <arg name="fill_start_only" value="$(eval (arg('platform') in ['scout', 'hercules_husky'] and optenv('SKID_MGG_FILL_START_ONLY', 'scout') == 'scout') or arg('robot') in optenv('SKID_MGG_FILL_START_ONLY', 'scout').split(','))"/>
   <!-- Global box around the start in <robot>/map, as for GBPlanner 3 (include/gbplanner.launch) -->
   <arg name="bound_xy" default="$(eval float(optenv('SKID_GB_BOUND_XY', 1000.0)))"/>
   <arg name="bound_z" default="$(eval float(optenv('SKID_GB_BOUND_Z', 30.0)))"/>
@@ -60,13 +60,18 @@
   <!-- SKID_MERGE_VERIFY=on with a central Commerge++ server: the bridge follows the server's verification drive for
        this robot, as for GBPlanner 3 robots (include/gbplanner.launch). Off with SKID_MERGE_SERVER=skid. -->
   <arg name="merge_verification" default="$(eval {'off': False, 'on': True}[optenv('SKID_MERGE_VERIFY', 'off')] and optenv('SKID_MERGE_SERVER', 'commerge') == 'commergepp_inlier' and optenv('SKID_INDEPENDENT_RSSI', 'false') != 'true')"/>
-  <arg name="scene_fence" value="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
+  <!-- SKID_SCENE_FENCE=on, and this robot has a scene_fence node: every robot, unless the run names the ones that have
+       one (SKID_SCENE_FENCE_ROBOTS, derived by run_scene.sh; HERCULES city: the drone alone) -->
+  <arg name="scene_fence" value="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on' and arg('robot') in optenv('SKID_SCENE_FENCE_ROBOTS', arg('robot')).split(','))"/>
   <!-- SKID_MGG_PLANNER_STATUS=on|off (default off: the bridge does not hear the control
        interface's planning result, which it publishes as mggplanner_status, so a failed planning call is asked
        again only by the bridge's 40 s stall restart; on: it hears it and asks again after planner_retry_s) -->
   <arg name="planner_status" value="$(eval {'off': False, 'on': True}[optenv('SKID_MGG_PLANNER_STATUS', 'off')])"/>
   <arg name="mask_teammates" value="$(eval optenv('SKID_MASK_TEAMMATES', 'off') == 'on' and optenv('SKID_BASELINE_MASK_TEAMMATES', 'off') == 'on')"/>
-  <arg name="gb_folder" value="$(find skid_hardware)/config/gbplanner/$(arg platform)/gbplanner3"/>
+  <!-- voxblox, control interface and bridge settings of GBPlanner 3 here; the Husky of HERCULES has the CUTE folder only (the Scout's
+       two folders hold the same three files) -->
+  <arg name="gb_set" value="$(eval 'cute' if arg('platform') == 'hercules_husky' else 'gbplanner3')"/>
+  <arg name="gb_folder" value="$(find skid_hardware)/config/gbplanner/$(arg platform)/$(arg gb_set)"/>
 
   <node pkg="mggplanner" type="mggplanner_node" name="mggplanner_node" output="screen" required="true">
     <rosparam command="load" file="$(find skid_mgg)/config/mggplanner_config.yaml"/>
@@ -153,6 +158,7 @@
     <param name="robot" value="$(arg robot)"/>
     <param name="teammates" value="$(arg team)"/>
     <param name="mode" value="$(arg link)"/>
+    <param if="$(arg scene_fence)" name="fence_parameters" value="/$(arg robot)/scene_fence"/>
     <param name="min_dbm" value="$(optenv SKID_MGG_LINK_MIN_DBM -70.0)"/>
     <param name="log_dir" value="$(arg log_dir)"/>
   </node>

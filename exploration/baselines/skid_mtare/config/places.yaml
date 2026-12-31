@@ -6,7 +6,11 @@
 #   indoor  model://indoor/meshes/indoor.dae at 0 0 0
 #   tunnel  model://tunnel/meshes/tunnel.dae at -22 92.5 0
 #   mine    model://lc_mine/untitled2.dae at -2 0 -1
+# The two maps of the HERCULES simulator: the extent of all boxes (town) and of the border's boxes (city) of
+# envs/hercules/ros1/maps/<map>.json. No robot of theirs is in start_ground: the ground is level (city: road at 0, floor beside it at -0.1).
 places:
+  hercules_city: [-220.62, -50.32, 19.13, 109.31]
+  hercules_town: [-100.5, -100.5, 100.5, 100.5]
   indoor: [-2.06, -29.18, 127.64, 70.11]
   mine: [-32.84, -73.69, 149.51, 9.90]
   tunnel: [-22.01, -234.75, 230.33, 92.51]

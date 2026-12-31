@@ -1,6 +1,6 @@
 # Results of a run, for every method
 
-`baseline_results.py` reads one finished Gazebo run, of our method or of a baseline planner, and prints its results
+`baseline_results.py` reads one finished run (Gazebo, town or city), of our method or of a baseline planner, and prints its results
 in the same way for all of them:
 
 ```bash
@@ -45,7 +45,11 @@ Goals are read from `<robot>_gbplanner_waypoints.jsonl` (our bridges, MGGPlanner
 `<robot>_heha_bridge.jsonl` (HEHA), and for TARE, M-TARE and MUI-TARE from `<robot>_lookahead.jsonl`: the planner's
 own waypoint, x and y, at most one a second.
 
-Not here: the explored space (the tool above), line 8 (not measured in Gazebo; the real-time factor is printed),
-HERCULES runs, and whether a planner sends its robot home at the end (read `launch.log`).
+In town and city part 1 also has the delay of the stack behind the simulator (0.5 s or more: `NOT USABLE`), lost samples, the readers of the ground
+truth and the distance from the floor; contacts are measured against the boxes of the map, and the border decides for the drone in the city.
+These are the functions of `exploration/evaluation/hercules`.
+
+Not here: the explored space (the tool above; it counts inside the campus' box and does not fit town and city), line 8 in
+Gazebo (not measured there; the real-time factor is printed), and whether a planner sends its robot home at the end (read `launch.log`).
 
 Tests: `SKID_EVALUATION_DIR=<exploration/evaluation> python3 -m pytest -p no:cacheprovider exploration/baselines/evaluation/test`

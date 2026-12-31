@@ -65,7 +65,7 @@ class MethodProfile(unittest.TestCase):
 
     def test_a_baseline_in_another_gazebo_scene_is_the_scene_under_the_overlay(self):
         for method in ('mgg', 'mui_tare', 'mtare', 'heha'):
-            for scene in ('mine', 'indoor', 'tunnel'):
+            for scene in ('mine', 'indoor', 'tunnel', 'town', 'city'):
                 profile, overlay, warning = selected(scene, method)
                 self.assertEqual((profile, overlay), (scene, OVERLAY[method]), (scene, method))
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, 'baselines', 'methods', overlay + '.env')))
@@ -75,9 +75,14 @@ class MethodProfile(unittest.TestCase):
                     self.assertIn('has not yet been run in config:=%s' % scene, warning)
 
     def test_refused_pairs_say_why(self):
-        for method in OVERLAY:
-            for scene in ('town', 'city'):
-                self.assertIn('not connected to the HERCULES scenes', refused(scene, method, ROOT) or '', (scene, method))
+        """No pair is refused now; a line of the status file still refuses one, with its reason."""
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, 'baselines', 'methods')); os.makedirs(os.path.join(root, 'configs'))
+            for name in ('configs/mine.env', 'baselines/methods/mgg.env'):
+                open(os.path.join(root, name), 'w').close()
+            with open(os.path.join(root, 'baselines', 'scenes.txt'), 'w') as f:
+                f.write('mgg mine refused no floor for it\n')
+            self.assertIn('no floor for it', refused('mine', 'mgg', root) or '')
 
     def test_the_status_file(self):
         """Every line names a method and a scene of the argument, with a known status and a reason; a pair once."""
@@ -198,6 +203,27 @@ class SameRun(unittest.TestCase):
                 self.assertEqual(ours['command'][-4:], [scene, ours['command'][-3], ours['command'][-2], scene])
                 self.assertEqual(with_method['command'][:2], ours['command'][:2])
                 self.assertEqual(with_method['command'][2:], [scene + '_' + OVERLAY[method], ours['command'][-3], ours['command'][-2], scene, OVERLAY[method]])
+
+
+class Hercules(unittest.TestCase):
+    def test_the_overlay_reaches_the_run_and_only_with_a_method(self):
+        keep = run_mode.hercules_simulator_answers, os.environ.get('HERCULES_METHOD')
+        run_mode.hercules_simulator_answers = lambda port: True
+        os.environ['HERCULES_METHOD'] = 'left_over'
+        try:
+            for scene in ('town', 'city'):
+                ours = started(scene, '')
+                self.assertNotIn('HERCULES_METHOD', ours['env'], scene)
+                for method, overlay in OVERLAY.items():
+                    run = started(scene, method)
+                    self.assertEqual(run['command'], ours['command'], (scene, method))
+                    self.assertEqual(run['env'], dict(ours['env'], HERCULES_METHOD=overlay), (scene, method))
+        finally:
+            run_mode.hercules_simulator_answers = keep[0]
+            if keep[1] is None:
+                del os.environ['HERCULES_METHOD']
+            else:
+                os.environ['HERCULES_METHOD'] = keep[1]
 
 
 class Launch(unittest.TestCase):

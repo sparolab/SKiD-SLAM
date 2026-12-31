@@ -12,11 +12,3 @@ mgg       mine    run      a start of 100 s passed its start check, and every ro
 heha      campus  run      a start of 100 s passed its start check, and every robot moved
 mtare     campus  run      a start of 100 s passed its start check, and every robot moved
 mui_tare  campus  run      a start of 100 s passed its start check, and every robot moved
-mgg       town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
-heha      town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
-mtare     town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
-mui_tare  town    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
-mgg       city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
-heha      city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
-mtare     city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
-mui_tare  city    refused  the baselines are not connected to the HERCULES scenes (their launch path, the Husky and the Go2)
