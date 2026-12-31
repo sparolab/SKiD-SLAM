@@ -172,7 +172,7 @@ Share of the rocks' true outline seen by any robot's lidar, mean of three runs (
   - `outline` and `distance`: +3.2, +4.2 and 0.0 points on routes 1, 2 and 3. No clear difference.
   - `outline` and `nearest`: +1.8, +6.9 and +1.9 points, ahead in the mean of three runs, but not confirmed by the two later runs alone (+1.9, +7.0, +0.8).
   - `distance` and `nearest`: no clear difference. After 500 s there is none for any pair.
-- **The humanoids got in each other's way.** They do not avoid each other while they walk, and in MARE they collide. `outline` and `distance` only choose view
+- **The humanoids got in each other's way.** In these runs they did not avoid each other while they walked (they do now, see the known limits), and in MARE they collide. `outline` and `distance` only choose view
   points at least 1.5 m from the other one's; `nearest` does not do that either. In 9 of the 27 runs their
   centres came closer than 0.7 m, down to 0.19 m: 7 of the 9 runs on route 2 (`outline` 1, `distance` 3, `nearest` 3) and 2 of `nearest` on route 3. That did
   not make a run invalid, because the rule names only falls and contacts with rocks. So these numbers, above all on route 2, also contain such collisions.
@@ -200,11 +200,21 @@ Share of the rocks' true outline seen by any robot's lidar, mean of three runs (
   5 to 11 degrees with nobody near, and it moved at most 0.1 m; their cause is not known yet. **Keep it below 12 degrees**, as `max_slope_deg` in MARE's `h1.yaml` does (MarsLab's paths allow 15): a first test on 13.1 degrees failed (0.112 m in 60 s, limit 0.05 m, no fall),
   and the tests were then moved to spots inside 12 degrees. In MuJoCo alone six falls remained on 0 to 15 degrees; five were one case in which
   the walking policy fell before the stand mode was ever on. The stand mode cannot take a step to catch a strong push. This version has not run in Isaac Sim yet.
-- **Two humanoids do not avoid each other on their way** unless `mate_keep` [m] is set under `nodes: goto` in the robot's file; it is off by default, and the
-  comparison above ran without it. With it, `goto.py` keeps that far from the place and the next metres of the other one, which each H1 sends with its claim. Where the two
-  ways cross, robot 2 goes first and robot 3 walks round it or waits. So far this has run in a test without a simulator (`python3 fleet/test/test_avoid.py`: two robots, messages 1.5 s old, places 0.3 m wrong)
-  and with the ROS 2 nodes in a made-up flat world, not yet in MARE or MarsLab. Two robots that are already 0.5 m apart can still touch: with 0.3 m of error neither knows
-  which way leads away from the other. Before the map fusion has placed an H1, it knows nothing of the others. The rover is not avoided.
+- **Humanoids keeping off each other** (`mate_keep` [m], `nodes: goto` in the robot's file). On with 1.5 m in MARE's `h1.yaml`, off in MarsLab, where it has not run. The comparison above
+  ran without it. `goto.py` keeps that far from the place and the next metres of the other H1, which each one sends with its claim. Where the ways cross, robot 2 goes first and robot 3 walks round it or waits.
+  - Test in MARE (31 December 2026, six runs of 500 s, limits set before: centres never below 0.7 m, no fall, no contact with a rock): all six passed. They were set up like the cells of the comparison in which the two had met.
+
+    | Route, way | Closest without it, earlier runs | Closest with it |
+    |---|---|---|
+    | 2, `nearest` | 0.23, 0.27, 0.19 m (and 0.34 m in the run with the fall) | 1.68, 1.17, 1.57 m |
+    | 2, `distance` | 0.20, 0.34, 0.31 m | 1.20 m |
+    | 2, `outline` | 0.19, 0.90, 5.88 m | 1.38 m |
+    | 3, `nearest` | 0.20, 1.41, 0.22 m | 3.33 m |
+
+  - The 1.5 m is what the planning aims at, not a guarantee: in three of the six runs they were nearer for 4 to 9 s. The mean share of the outline seen was not lower than in the earlier runs beyond the spread between equal runs
+    (one run each for three of the four rows). The share at the end was lower in the run with `distance` (82.0 %, earlier 88.6 to 93.6 %); one run does not show why. These runs are no further round of the comparison.
+  - Not covered: two that are already 0.5 m apart can still touch, because an error of 0.3 m between their maps hides which way leads apart (in MARE the error was at most 0.14 m); an H1 that the map fusion has not
+    placed yet knows nothing of the others; the rover is not avoided. Test without a simulator: `python3 fleet/test/test_avoid.py`.
 - **Mission rocks**: the table of conditions is from single runs. Its "unseen" is computed from where the robots stood; on rocks of 0.25 m the lidar
   did not always see what was counted. In MarsLab's run 2 the rover passed a rock with 1 cm to spare. The two map
   fusion fixes that these runs used are in this repository now. The fine-tuned walking policy is not, so the numbers cannot be reproduced exactly from here. The team pose graph changed little, because FAST-LIO was already accurate to centimetres.
