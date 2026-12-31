@@ -88,8 +88,10 @@ space its LiDAR has nothing to hold on to. Keep the robots over the area of inte
 - **Cause:** shown on recordings. A scan that sees one flat surface does not hold the position in one direction at all, and
   nothing in BIEVR-LIO holds it there either. The registration slips, and the map takes the shifted scans in.
 - **Do:** do not use these two scenes for runs that you count or compare. Read the ANYmal's error in the result of
-  `./skid eval`; its limit of 2 m can hide a jump. FAST-LIO (`SKID_R2_LIO_BACKEND=fastlio`) left 0.02 m or less on the same
-  indoor and tunnel input, but drifted more in the mine (0.37 m and 3.5 deg during the turn, BIEVR-LIO 0.04 m).
+  `./skid eval`; its limit of 2 m can hide a jump. FAST-LIO (`SKID_R2_LIO_BACKEND=fastlio`) left 0.02 m or less after the
+  turn on three of these recordings (two indoor, one tunnel), but was 0.18 to 0.30 m off during the turn in indoor, and it
+  drifted more in the mine (0.37 m and 3.5 deg during the turn, BIEVR-LIO 0.04 m). No long run of these two scenes was made
+  with it.
 - **Tried, not in the code:** two repairs, offline on recordings with the fault. The limits were fixed before: at most 0.20 m in
   the turn and 0.10 m after it, no step of 0.15 m or more, heading at most 1 deg.
   - Keep the predicted position in every direction in which the scan's information is under a fixed limit: 5 of 7 recordings
@@ -264,7 +266,8 @@ Seen for 59 s at one place in one run. The cause is not known, and no function a
 
 - **You see:** once in the mine the Scout drove over the edge of a ditch 0.5 m deep and tilted by up to 66 deg.
 - **Cause:** ground that was never seen counted as free within 1.5 m of the robot. Now it does so only until the robot has driven 2 m,
-  afterwards only where its body has stood (unit tests, no simulation yet).
+  afterwards only where its body has stood (unit tests; one run of 1000 s each in campus and mine went
+  well with it, but the Scout never came within 20 m of the ditch, so its effect there is not shown).
 - **Not covered:** the first 2 m, and an odometry that starts anew; the height map of `gbplanner_elevation_map.py`, which still fills a circle
   round the robot and is the only map of a robot with GBPlanner 3 alone; the local planner, which takes unseen ground as free
   (`SKID_TERRAIN_NO_DATA_OBSTACLE`, default false); the path follower, which goes on commanding a tilted robot.
