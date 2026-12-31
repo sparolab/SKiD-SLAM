@@ -152,6 +152,10 @@
 #                            MUI-TARE: which of upstream's environment files (config/<name>.yaml) the planner reads, as it
 #                            is (default unset = the file of the scene's name; in the mine scene, for which upstream has
 #                            none, tunnel: the nearest by kind, not the authors' setting for a mine.)
+# SKID_TARE_TERRAIN_HEIGHT=true|false  baselines M-TARE and MUI-TARE: TARE's kUseTerrainHeight, whether the viewpoints
+#                            follow the height of the ground (default unset = the value of the file that is read; in the
+#                            mine scene, when no SKID_TARE_ENVIRONMENT is named, true, where tunnel.yaml says false:
+#                            its floor is sloped. false there = upstream's file as it is, the behaviour before)
 # SKID_TARE_END=upstream|guard|never  baseline MUI-TARE (its profiles set guard; unset = upstream):
 #                            when the planner says its exploration is over. upstream: its
 #                            own rule: a cycle with no cell to explore and no selected viewpoint, 5 s after the
@@ -171,7 +175,7 @@
 #                            with its patch), one planner per robot from the start of the run, each solving the team's
 #                            routing for itself; no coordinator, no result of the map merge. The planners share the
 #                            scene's frame by the poses the robots are spawned at (needs SKID_SCENE_FENCE=on, whose
-#                            parameters hold them) and take upstream's files as they are (no SKID_TARE_* value).
+#                            parameters hold them) and take upstream's files as they are, but for the SKID_TARE_* values above.
 #                            muitare: MUI-TARE, re-implemented from the paper (exploration/baselines/skid_muitare; no
 #                            code of it is public): the same robots each run TARE from upstream's source with a team
 #                            interface and plan alone until their maps are merged; one of them carries the team's
@@ -646,12 +650,13 @@ if [ -n "$tare_robots" ]; then
   # that name. It has none for a mine and for the HERCULES town and city: tunnel and campus are read, the nearest by kind, our choice and
   # not the authors' setting.
   case "${SKID_TARE_ENVIRONMENT:-}" in
-    '') case "$bl_scene" in mine) export SKID_TARE_ENVIRONMENT=tunnel ;; hercules_*) export SKID_TARE_ENVIRONMENT=campus ;; esac ;;
+    '') case "$bl_scene" in mine) export SKID_TARE_ENVIRONMENT=tunnel; : "${SKID_TARE_TERRAIN_HEIGHT:=true}" ;; hercules_*) export SKID_TARE_ENVIRONMENT=campus ;; esac ;;
     campus|forest|garage|indoor|matterport|tunnel)
       export SKID_TARE_ENVIRONMENT ;;
     *) echo "SKID_TARE_ENVIRONMENT must be a file of upstream's config: campus, forest, garage, indoor, matterport or tunnel (unset = the scene's name; mine: tunnel; town and city: campus)." >&2; exit 2 ;;
   esac
   case "${SKID_TARE_VIEWPOINT_HEIGHT:=auto}" in auto|config) export SKID_TARE_VIEWPOINT_HEIGHT ;; *) echo 'SKID_TARE_VIEWPOINT_HEIGHT must be auto or config.' >&2; exit 2 ;; esac
+  case "${SKID_TARE_TERRAIN_HEIGHT:-}" in '') ;; true|false) export SKID_TARE_TERRAIN_HEIGHT ;; *) echo "SKID_TARE_TERRAIN_HEIGHT must be true or false (unset = the planner's file; mine: true)." >&2; exit 2 ;; esac
   case "${SKID_TARE_EXTEND_WAYPOINT:-}" in '') ;; auto|true|false) export SKID_TARE_EXTEND_WAYPOINT ;; *) echo "SKID_TARE_EXTEND_WAYPOINT must be auto, true or false (unset = the planner's file)." >&2; exit 2 ;; esac
   case "${SKID_TARE_END:-}" in '') ;; upstream|guard|never) export SKID_TARE_END ;; *) echo "SKID_TARE_END must be upstream, guard or never (unset = upstream)." >&2; exit 2 ;; esac
   case "${SKID_BASELINE_TEAM:=off}" in

@@ -30,8 +30,12 @@ is the height of the LiDAR of an ANYmal: 1.04 m for the ANYmal D (`skid_hardware
 for the ANYmal C. Other robots, and every robot with `config`, keep the 0.75 m of upstream's file.
 
 **`SKID_TARE_ENVIRONMENT`**: the planner reads one of upstream's files `config/<name>.yaml` (campus, forest, garage,
-indoor, matterport, tunnel) as it is, by default the one with the scene's name. Upstream has none for a mine. MUI-TARE
-reads `tunnel.yaml` there, the nearest by kind: our choice, not the authors'. M-TARE refuses the mine.
+indoor, matterport, tunnel), by default the one with the scene's name. Upstream has none for a mine: M-TARE and MUI-TARE
+read `tunnel.yaml` there, the nearest by kind: our choice, not the authors'.
+
+**`SKID_TARE_TERRAIN_HEIGHT=true|false`**: whether viewpoints follow the height of the ground (`kUseTerrainHeight`). Unset: the
+value of the file that is read. In the mine, when no file is named, it is true, where `tunnel.yaml` says false: the reason is in
+`../skid_mtare/README.md`, "Viewpoint height in the mine".
 
 **`SKID_TARE_EXTEND_WAYPOINT=auto|true|false`** (unset: the planner's file, which says true): upstream pushes its lookahead
 point out to 8 m along the line from the robot, because its own local planner takes a waypoint as a direction. ART plans

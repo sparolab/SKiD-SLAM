@@ -86,7 +86,7 @@ for r in (1,2):
     b='/robot%d/sensor_coverage_planner/tare_planner_node/'%r
     for k in ('rssi_viewpoint_guidance_enabled','rf_arrival_hold_dbm'): del P[b+k]
     P[b+'config_source']='upstream'; P[b+'config_environment_file']='/baseline_ws/src/baselines/skid_muitare/thirdparty/tare_team/config/campus.yaml'
-    P[b+'team_hold_s']=10.0; P[b+'pub_waypoint_topic_']='/robot%d/muitare/explore_way_point'%r; P[b+'kExtendWayPoint']=True
+    P[b+'team_hold_s']=10.0; P[b+'pub_waypoint_topic_']='/robot%d/muitare/explore_way_point'%r; P[b+'kExtendWayPoint']=True; P[b+'kUseTerrainHeight']=True
     N.append('/robot%d/muitare_agent'%r); P['/robot%d/muitare_agent/block_cells'%r]=True
 N+=['/robot1/muitare_server','/robot1/muitare_merge']
 for n in ('muitare_server','muitare_merge'): P['/robot1/%s/team'%n]='robot1,robot2'; P['/robot1/%s/link'%n]='relay'
@@ -224,7 +224,7 @@ for r in (1,2):
     for k in [k for k in P if k.startswith(b)]: del P[k]
     b='/robot%d/mtare/sensor_coverage_planner/tare_planner_node'%r; N+=[b,'/robot%d/mtare/frame'%r]
     del T['/robot%d/sensor_coverage_planner/exploration_finish'%r]; T['/robot%d/mtare/exploration_finish'%r]=[[b],['/robot%d/exploration_end'%r]]
-    P[b+'/robot_id']=r-1; P[b+'/kRobotNum']=2; P[b+'/kTestID']='1002124'; P[b+'/kRelayComms']=True; P[b+'/kRendezvous']=False; P[b+'/kUseTimeBudget']=False; P[b+'/kExtendWayPoint']=True
+    P[b+'/robot_id']=r-1; P[b+'/kRobotNum']=2; P[b+'/kTestID']='1002124'; P[b+'/kRelayComms']=True; P[b+'/kRendezvous']=False; P[b+'/kUseTimeBudget']=False; P[b+'/kExtendWayPoint']=True; P[b+'/kUseTerrainHeight']=True
     P[b+'/kGridWorldCenterX']=0.0; P[b+'/kGridWorldCenterY']=0.0; P[b+'/kGridWorldCenterZ']=0.0
     P[b+'/sub_state_estimation_topic_']='/robot%d/mtare/frame/odometry'%r; P[b+'/sub_registered_scan_topic_']='/robot%d/mtare/frame/scan'%r; P[b+'/sub_viewpoint_boundary_topic_']='/robot%d/mtare/frame/viewpoint_boundary'%r
     P[b+'/config_environment']='campus'; P['/robot%d/mtare/frame/ground_under_start'%r]=0.0
@@ -262,14 +262,21 @@ state "tare tare gbplanner" relay "$MT
 P['/robot2/mtare/frame/sensor_above_ground']=0.88"; log "$(both 124)"; o=$(out); has "M-TARE: another height of the ANYmal above the ground is named" "^FAIL robot2 shared frame: LiDAR above the ground"
 # SKID_TARE_EXTEND_WAYPOINT=auto: false for the robot on ART (robot2), the file's true for the other
 state "tare tare gbplanner" relay "$MT
-extra.append('SKID_TARE_ENVIRONMENT=tunnel')
+extra+=['SKID_TARE_ENVIRONMENT=tunnel','SKID_TARE_TERRAIN_HEIGHT=true']
 for r in (1,2): P['/robot%d/mtare/sensor_coverage_planner/tare_planner_node/config_environment'%r]='tunnel'; P['/robot%d/mtare/frame/ground_under_start'%r]=(-0.734,0.739)[r-1]"; sed -i 's/^SKID_SCENE=.*/SKID_SCENE=mine/' "$t/scene_profile_env.txt"; log "$(both 124)"; o=$(out)
 has "M-TARE in the mine: the file the run names" "^ok   robot1 M-TARE environment file = tunnel"
+has "M-TARE in the mine: viewpoints follow the ground" "^ok   robot1 M-TARE: viewpoints follow the height of the ground .* = true"
 has "M-TARE in the mine: the ground under the Scout's start" "^ok   robot1 shared frame: height of the ground under its start point .* = -0.734"
 has "M-TARE in the mine: the ground under the ANYmal's start" "^ok   robot2 shared frame: height of the ground under its start point .* = 0.739"
 state "tare tare gbplanner" relay "$MT"; sed -i 's/^SKID_SCENE=.*/SKID_SCENE=mine/' "$t/scene_profile_env.txt"; log "$(both 124)"; o=$(out)
 has "M-TARE in the mine: a frame that takes the ground as level is named" "^FAIL robot2 shared frame: height of the ground under its start point"
 has "M-TARE in the mine: another file is named" "^FAIL robot2 M-TARE environment file = 'campus'"
+state "tare tare gbplanner" relay "$MT
+extra+=['SKID_TARE_ENVIRONMENT=tunnel','SKID_TARE_TERRAIN_HEIGHT=true']; P['/robot2/mtare/sensor_coverage_planner/tare_planner_node/kUseTerrainHeight']=False"; log "$(both 124)"; o=$(out)
+has "M-TARE: a planner that kept the file's terrain height is named" "^FAIL robot2 M-TARE: viewpoints follow the height of the ground"
+state "tare tare gbplanner" relay "$MT
+extra.append('SKID_TARE_ENVIRONMENT=tunnel')"; log "$(both 124)"; o=$(out)
+has "M-TARE: a terrain height nobody set is named against the file's" "^FAIL robot1 M-TARE: viewpoints follow the height of the ground .* = 'true' (decided 'false')"
 state "tare tare gbplanner" relay "$MT
 $(printf "$AUTO" 'mtare/')"; log "$(both 124)"; o=$(out); has "M-TARE, push-out auto: off for the robot on ART" "^ok   robot2 M-TARE: the waypoint is pushed out to 8 m .* = false"; has "M-TARE, push-out auto: the file's for the Scout" "^ok   robot1 M-TARE: the waypoint is pushed out to 8 m .* = true"
 fi
@@ -324,9 +331,10 @@ state "tare tare gbplanner" relay "$MU
 N.append('/robot1/gbplanner_node')"; started; o=$(out); has "MUI-TARE: our planner beside it is named" "^FAIL /robot1/gbplanner_node runs beside the baseline planner"
 # the mine: upstream has no file of that name, run_scene.sh names tunnel's (SKID_TARE_ENVIRONMENT)
 mine() { state "tare tare gbplanner" relay "$1
-extra.append('SKID_TARE_ENVIRONMENT=tunnel')
+extra+=['SKID_TARE_ENVIRONMENT=tunnel','SKID_TARE_TERRAIN_HEIGHT=true']
 for r in (1,2): P['/robot%d/sensor_coverage_planner/tare_planner_node/config_environment'%r]='$2'"; sed -i 's/^SKID_SCENE=.*/SKID_SCENE=mine/' "$t/scene_profile_env.txt"; started; o=$(out); }
 mine "$MU" tunnel; has "MUI-TARE in the mine: the file the run names" "^ok   robot2 MUI-TARE planner: source, environment file, package = upstream tunnel 1"
+has "MUI-TARE in the mine: viewpoints follow the ground" "^ok   robot2 MUI-TARE: viewpoints follow the height of the ground .* = true"
 mine "$MU" campus; has "MUI-TARE in the mine: another file is named" "^FAIL robot2 MUI-TARE planner: source, environment file, package"
 # Every baseline planner: a waypoint the environment's frame relay refused (another frame name than its line takes) fails the
 # start; TARE family: the first waypoint after the relay is said, none yet is a warning; the merge stage's start line is read

@@ -31,6 +31,8 @@ is(){ [ "$2" = "$3" ] && echo "ok   $1 = $2" || { echo "FAIL $1 = '$2' (decided 
 ext(){ case "$(used SKID_TARE_EXTEND_WAYPOINT)" in true|false) used SKID_TARE_EXTEND_WAYPOINT ;; auto) [ "$(used SKID_R${1}_NAV)" = art ] && echo false || echo "$2" ;; *) echo "$2" ;; esac; }
 # the file of upstream's config that the planner reads: the one the run names (run_scene.sh names tunnel in the mine), else the scene's name
 tfile(){ local f; f=$(used SKID_TARE_ENVIRONMENT); echo "${f:-$P}"; }
+# TARE's kUseTerrainHeight: the run's setting, else what upstream's file of that name says
+terrain(){ local v; v=$(used SKID_TARE_TERRAIN_HEIGHT); [ -z "$v" ] || { echo "$v"; return; }; case "$(tfile)" in campus|garage|hercules_*) echo true ;; *) echo false ;; esac; }
 # start_ground ROBOT: the ground under its start point in M-TARE's shared frame (0.0: a scene without heights, taken as level)
 start_ground(){ python3 -c "
 import sys, yaml
@@ -87,6 +89,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     is "robot$r M-TARE link" "$(par /robot$r/mtare/frame/link none) $(par /robot$r/mtare/frame/range_m none)" "$TL $TM"
     end_flag $r /robot$r/mtare/exploration_finish $TN
     is "robot$r M-TARE: the waypoint is pushed out to 8 m (kExtendWayPoint; SKID_TARE_EXTEND_WAYPOINT=$(used SKID_TARE_EXTEND_WAYPOINT), navigation $(used SKID_R${r}_NAV))" "$(par $TN/kExtendWayPoint none)" "$(ext $r true)"
+    is "robot$r M-TARE: viewpoints follow the height of the ground (kUseTerrainHeight; SKID_TARE_TERRAIN_HEIGHT=$(used SKID_TARE_TERRAIN_HEIGHT), file $(tfile))" "$(par $TN/kUseTerrainHeight none)" "$(terrain)"
     is "robot$r shared frame: LiDAR above the model origin = what its odometry starts with" "$(num "$(par /robot$r/mtare/frame/sensor_above_origin none)")" "$(num "$(par /robot$r/sensor_above_base none)")"
     [ "$(used SKID_R${r}_PLATFORM)" != anymal_c ] || [ "$(used SKID_ANYMAL_CONTROLLER)" != tbai ] || is "robot$r shared frame: LiDAR above the ground = ART's sensor_height_m" "$(num "$(par /robot$r/mtare/frame/sensor_above_ground none)")" "$(num "$(par /robot$r/art_nav_adapter/sensor_height_m none)")"
     [ $sim = gazebo ] || is "robot$r shared frame: LiDAR above the ground (body of this robot)" "$(num "$(par /robot$r/mtare/frame/sensor_above_ground none)")" "$(lidar_h $r)"
@@ -119,6 +122,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     end_flag $r /robot$r/sensor_coverage_planner/exploration_finish $TN
     is "robot$r MUI-TARE: when its exploration is over (skid_exploration_end; SKID_TARE_END=$(used SKID_TARE_END))" "$(par $TN/skid_exploration_end upstream)" "$(endr)"
     is "robot$r MUI-TARE: the waypoint is pushed out to 8 m (kExtendWayPoint; SKID_TARE_EXTEND_WAYPOINT=$(used SKID_TARE_EXTEND_WAYPOINT), navigation $(used SKID_R${r}_NAV))" "$(par $TN/kExtendWayPoint none)" "$(ext $r true)"
+    is "robot$r MUI-TARE: viewpoints follow the height of the ground (kUseTerrainHeight; SKID_TARE_TERRAIN_HEIGHT=$(used SKID_TARE_TERRAIN_HEIGHT), file $(tfile))" "$(par $TN/kUseTerrainHeight none)" "$(terrain)"
     [ $sim = gazebo ] || [ "$(used SKID_TARE_VIEWPOINT_HEIGHT)" != auto ] || is "robot$r viewpoint height = the LiDAR's height above the ground" "$(num "$(par $TN/kViewPointHeightFromTerrain none)")" "$(lidar_h $r)"
     [ "$(used SKID_TARE_VIEWPOINT_HEIGHT)" != auto ] || [ "$(used SKID_R${r}_PLATFORM)" != anymal_c ] || [ "$(used SKID_ANYMAL_CONTROLLER)" != tbai ] || is "robot$r viewpoint height = the LiDAR's height above the ground (ART's sensor_height_m)" "$(num "$(par $TN/kViewPointHeightFromTerrain none)")" "$(num "$(par /robot$r/art_nav_adapter/sensor_height_m none)")"
     [ "$(used SKID_R${r}_NAV)" != art ] || is "robot$r ART does not ask TARE for another waypoint (SKID_ART_TARE_RESET off)" "$(par /robot$r/art_nav_adapter/tare_reset_topic none | tr -d "'\"")" ""

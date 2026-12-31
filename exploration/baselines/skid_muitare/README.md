@@ -264,6 +264,30 @@ on the server's robot, how a robot drives under ActiveMerge, whether it can visi
 120 s of Eq. 3 and get back inside 180 s, how many chance sequences there are and what their scans cost); the link
 relay with the three new names.
 
+## Viewpoint height in the mine: a value of ours
+
+In the mine the planner reads upstream's `tunnel.yaml` with one value changed: `kUseTerrainHeight: true`, the file says
+false (`SKID_TARE_TERRAIN_HEIGHT`; the file itself is not touched). This is a mixed setting, ours and not the authors'.
+
+- **Why.** With false a candidate viewpoint keeps the height the robot had when that part of the planner's grid came into
+  reach, and never follows the floor. The mine's floor rises: 13 to 19 m ahead of the Scout's start the viewpoints lie 0.1 to
+  0.3 m below it (computed from the scans of a run). With true each viewpoint stands above the terrain map, as in the authors' own
+  files `campus.yaml` and `garage.yaml`.
+- **Why not `garage.yaml` as it is.** Neighbouring viewpoints connect only when their heights differ by less than 0.25 m
+  (`kConnectivityHeightDiffThr`, the same in all three files). At its spacing of 1.2 m that is about 12 deg of slope, at the 0.6 m
+  of `tunnel.yaml` about 22 deg. Share of the mine's ground within 2 m of a viewpoint that is connected to the start:
+
+| Ground up to | `tunnel.yaml`, terrain height on (used) | `garage.yaml` |
+|---|---|---|
+| 15 deg | 100 % | 98 % |
+| 20 deg | 100 % | 75 % |
+| 30 deg | 73 % | 55 % |
+
+  Computed from the mine's mesh for a map that is seen completely, without a run. `tunnel.yaml` as it is has no such number:
+  its viewpoints do not follow the floor.
+- **Decided before any run with it**, and not changed by what the runs show. `SKID_TARE_TERRAIN_HEIGHT=false` is the file as
+  it is. Every other scene keeps its file's value.
+
 ## TARE's waypoint and a goal planner
 
 `SKID_TARE_EXTEND_WAYPOINT=auto|true|false` (unset = upstream's file, true) acts on MUI-TARE's

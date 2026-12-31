@@ -98,6 +98,13 @@ class Launch(unittest.TestCase):
             named = [a.get('value') for p, a in out if p.endswith('param[config_environment]')]
             self.assertEqual(named, [want], scene)              # what the start check compares
 
+    def test_the_viewpoints_follow_the_ground(self):
+        """SKID_TARE_TERRAIN_HEIGHT: no parameter leaves the file's kUseTerrainHeight; a value comes after the file."""
+        self.assertNotIn('kUseTerrainHeight', planner('robot1', TEAM)[0])
+        self.assertNotIn('kUseTerrainHeight', planner('robot1', dict(TEAM, SKID_TARE_TERRAIN_HEIGHT=''))[0])
+        for value in ('true', 'false'):
+            self.assertEqual(planner('robot2', dict(TEAM, SKID_TARE_TERRAIN_HEIGHT=value))[0].get('kUseTerrainHeight'), value)
+
     def test_relay(self):
         p, r, nodes = planner('robot2', TEAM)
         self.assertEqual((p['robot_id'], p['kRobotNum'], p['kTestID']), ('1', '2', '1002124'))

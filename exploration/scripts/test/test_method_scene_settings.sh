@@ -41,6 +41,7 @@ for scene in mine indoor tunnel; do
   s=$(settings "$C/$scene.env" "$M/muitare.env")
   is "mui_tare in $scene: accepted, team and server" "$(value "$s" SKID_BASELINE_TEAM)/$(value "$s" SKID_BASELINE_TEAM_ROBOTS)/$(value "$s" SKID_BASELINE_TEAM_SERVER)/$(value "$s" SKID_BASELINE_TEAM_LINK)" "muitare/robot1,robot2/robot1/relay"
   is "mui_tare in $scene: the environment file" "$(value "$s" SKID_TARE_ENVIRONMENT)" "$([ $scene = mine ] && echo tunnel)"
+  is "mui_tare in $scene: viewpoints follow the ground in the mine, else the file's value" "$(value "$s" SKID_TARE_TERRAIN_HEIGHT)" "$([ $scene = mine ] && echo true)"
   s=$(settings "$C/$scene.env" "$M/heha.env")
   is "heha in $scene: accepted, the team, its server and the box of the scene's file" "$(value "$s" SKID_HEHA_TEAM)/$(value "$s" SKID_HEHA_SERVER)/$(value "$s" SKID_HEHA_BOX)" "robot1,robot2/robot1/file"
   s=$(settings "$C/$scene.env" "$M/mtare.env")
@@ -49,6 +50,7 @@ for scene in mine indoor tunnel; do
   is "mtare in $scene: the start poses are the scene's" "$(echo "$s" | grep -E '^SKID_R[12]_(X|Y|YAW)=' | md5sum)" "$(echo "$ours" | grep -E '^SKID_R[12]_(X|Y|YAW)=' | md5sum)"
   is "mtare in $scene: the start poses are six numbers" "$(echo "$s" | grep -cE '^SKID_R[12]_(X|Y|YAW)=-?[0-9]+(\.[0-9]+)?$')" 6
   is "mtare in $scene: the environment file" "$(value "$s" SKID_TARE_ENVIRONMENT)" "$([ $scene = mine ] && echo tunnel)"
+  is "mtare in $scene: viewpoints follow the ground in the mine, else the file's value" "$(value "$s" SKID_TARE_TERRAIN_HEIGHT)" "$([ $scene = mine ] && echo true)"
   # every scene value of the run is the scene's: only names of the method differ from our own run there
   s=$(settings "$C/$scene.env" "$M/mgg.env")
   is "mgg in $scene: start poses, robots and drone settings equal our own run's" "$(echo "$s" | grep -E '^SKID_(R[0-9]_(X|Y|Z|YAW|ROLL|PITCH|ROBOT|LIDAR|PLATFORM|MAX_SPEED)|ANYMAL_D_SPAWN|DRONE_|GB_AERIAL|SCENE|ROBOT_COUNT)' | md5sum)" "$(echo "$ours" | grep -E '^SKID_(R[0-9]_(X|Y|Z|YAW|ROLL|PITCH|ROBOT|LIDAR|PLATFORM|MAX_SPEED)|ANYMAL_D_SPAWN|DRONE_|GB_AERIAL|SCENE|ROBOT_COUNT)' | md5sum)"

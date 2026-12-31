@@ -127,6 +127,8 @@
       <!-- inputs in the shared frame, from mtare_frame.py -->
       <!-- SKID_TARE_EXTEND_WAYPOINT (include/robot.launch): '' = the file's kExtendWayPoint -->
       <param if="$(eval str(arg('extend_waypoint')) != '')" name="kExtendWayPoint" type="bool" value="$(arg extend_waypoint)"/>
+      <!-- SKID_TARE_TERRAIN_HEIGHT (run_scene.sh; the mine: true): '' = the file's kUseTerrainHeight -->
+      <param if="$(eval optenv('SKID_TARE_TERRAIN_HEIGHT', '') != '')" name="kUseTerrainHeight" type="bool" value="$(optenv SKID_TARE_TERRAIN_HEIGHT)"/>
       <param name="sub_state_estimation_topic_" value="/$(arg robot)/mtare/frame/odometry"/>
       <param name="sub_registered_scan_topic_" value="/$(arg robot)/mtare/frame/scan"/>
       <param name="sub_terrain_map_topic_" value="/$(arg robot)/mtare/frame/terrain"/>

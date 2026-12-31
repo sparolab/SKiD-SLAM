@@ -459,6 +459,7 @@ SKID_TARE_NO_CANDIDATE_RECOVERY_CYCLES	internal	3	count	Checked at the start of 
 SKID_TARE_NO_CANDIDATE_RECOVERY_DIST_M	internal	1.5	m	Checked at the start of a run and then read by nothing in this repository.
 SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S	internal	20	s	Checked at the start of a run and then read by nothing in this repository.
 SKID_TARE_PREFIX	internal		command	roslaunch launch-prefix of the M-TARE and MUI-TARE planners, for a debugger.
+SKID_TARE_TERRAIN_HEIGHT	advanced	the planner's file, true in the mine	true|false	M-TARE, MUI-TARE: viewpoints follow the height of the ground (kUseTerrainHeight). false in the mine: upstream's tunnel file as it is.
 SKID_TARE_VIEWPOINT_HEIGHT	advanced	auto	auto|config	M-TARE, MUI-TARE: height of the viewpoints: the LiDAR height an ANYmal really has (auto), or the platform's file.
 SKID_TBAI_ENV	internal	/opt/tbai	folder	Where the environment of tbai is.
 SKID_TBAI_FALL_LOG	internal	<run folder>/tbai_falls.jsonl	file	Log of the falls of the ANYmal. A fall is recovered and stays in the log.

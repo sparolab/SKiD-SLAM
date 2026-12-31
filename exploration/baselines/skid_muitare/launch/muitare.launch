@@ -84,6 +84,8 @@
     <param if="$(eval optenv('SKID_TARE_END', '') in ('guard', 'never'))" name="skid_exploration_end" value="$(optenv SKID_TARE_END)"/>
     <!-- SKID_TARE_EXTEND_WAYPOINT (include/robot.launch): '' = the file's kExtendWayPoint -->
     <param if="$(eval str(arg('extend_waypoint')) != '')" name="kExtendWayPoint" type="bool" value="$(arg extend_waypoint)"/>
+    <!-- SKID_TARE_TERRAIN_HEIGHT (run_scene.sh; the mine: true): '' = the file's kUseTerrainHeight -->
+    <param if="$(eval optenv('SKID_TARE_TERRAIN_HEIGHT', '') != '')" name="kUseTerrainHeight" type="bool" value="$(optenv SKID_TARE_TERRAIN_HEIGHT)"/>
     <param name="sub_state_estimation_topic_" value="/$(arg robot)/state_estimation_at_scan"/>
     <param name="sub_registered_scan_topic_" value="$(eval '/' + arg('robot') + '/registered_scan_tare' + ('_crop' if arg('mask_teammates') else ''))"/>
     <param name="sub_terrain_map_topic_" value="/$(arg robot)/terrain_map"/>

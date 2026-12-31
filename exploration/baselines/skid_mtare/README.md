@@ -75,7 +75,7 @@ from `<robot>_mtare_cycle.jsonl` (the planner's own flags, each planning cycle) 
 | Robots | a Scout and an ANYmal (legged, slower); the planners are told nothing of that: `kHeterogeneous` false and `kRobotSpeed` as in upstream's file (the routing does not know the ANYmal is slower) | identical wheeled robots |
 | Third robot | the drone flies GBPlanner 3 alone; M-TARE does not know what it has covered, and the drone is no hop for M-TARE's messages | every robot runs M-TARE |
 | Link | `relay` (above) or `ideal` | within a distance, over several hops (`kTestID`) |
-| Scenes | upstream's files: campus, forest, garage, indoor, matterport, tunnel. Upstream has none for a mine, a town or a city: `tunnel.yaml` is read in the mine and `campus.yaml` in the town and city of HERCULES as they are, as for MUI-TARE (`SKID_TARE_ENVIRONMENT`). It is the nearest by kind: long, narrow passages under a ceiling, with the same short sensor range and small cells; our choice, not the authors' setting for a mine | its own |
+| Scenes | upstream's files: campus, forest, garage, indoor, matterport, tunnel. Upstream has none for a mine, a town or a city: `tunnel.yaml` is read in the mine, with one value of ours (`kUseTerrainHeight: true`, below), and `campus.yaml` in the town and city of HERCULES as it is, as for MUI-TARE (`SKID_TARE_ENVIRONMENT`). It is the nearest by kind: long, narrow passages under a ceiling, with the same short sensor range and small cells; our choice, not the authors' setting for a mine | its own |
 | Middle of the cell grid (`kGridWorldCenterX/Y/Z`, patch) | one given point for all robots (`SKID_BASELINE_TEAM_GRID_CENTER`, default 0,0,0); `mtare_frame.py` stops the run when the grid (121 x 121 cells of 9.6 m on Campus) does not hold the scene fence | each robot's own first position: the same grid only for robots that start together |
 | Viewpoint boundary | Campus: the scene's keep-in polygon. A scene without a fence for the ground robots (indoor, tunnel, mine, town, city): none, as in upstream's own `explore_indoor.launch` and `explore_tunnel.launch`; `mtare_frame.py` then stops the run when the cell grid does not hold the place (`config/places.yaml`: the extent of the scene's mesh). The other baselines have no boundary there either; our planner has its GBPlanner box, which reaches past the walls on every side | none on Campus |
 | Viewpoint height (`kViewPointHeightFromTerrain`) | the file's 0.75 m; for an ANYmal under tbai and the Husky and Go2 of HERCULES the height of the LiDAR (`SKID_TARE_VIEWPOINT_HEIGHT=auto`: ANYmal D 1.04 m from `skid_hardware/config/anymal_d/geometry.yaml`, Husky 0.574 m, Go2 0.467 m; `config` = the file) | 0.75 m |
@@ -84,7 +84,8 @@ from `<robot>_mtare_cycle.jsonl` (the planner's own flags, each planning cycle) 
 
 Not changed: `config/campus.yaml` and `config/coordination.yaml` as they are (candidate viewpoints, thresholds,
 `kAutoStart`, pursuit on, rendezvous off, no time budget), the routing solver (upstream's bundled or-tools), the
-exploration's end (upstream ends the exploration and sends the robot home). No `SKID_TARE_*` value of a profile reaches M-TARE.
+exploration's end (upstream ends the exploration and sends the robot home). Of the `SKID_TARE_*` settings only those named in
+this file reach M-TARE.
 
 For the first seconds of a run a planner takes every teammate to be in communication, whatever it has heard
 (upstream's start state, about 6 planning cycles in a two-planner check); in the count of planner belief against the
@@ -94,6 +95,30 @@ What the ANYmal's navigation (ART) tells the planner: its no-go discs (`../skid_
 MGG and HEHA get no message from ART. The route sampling of upstream draws from `std::random_device`: `SKID_GAZEBO_SEED` does not fix it.
 
 Safety fixes to upstream's code: none so far. Each one added later is listed here with how often it acted in a run.
+
+## Viewpoint height in the mine: a value of ours
+
+In the mine the planner reads upstream's `tunnel.yaml` with one value changed: `kUseTerrainHeight: true`, the file says
+false (`SKID_TARE_TERRAIN_HEIGHT`; the file itself is not touched). This is a mixed setting, ours and not the authors'.
+
+- **Why.** With false a candidate viewpoint keeps the height the robot had when that part of the planner's grid came into
+  reach, and never follows the floor. The mine's floor rises: 13 to 19 m ahead of the Scout's start the viewpoints lie 0.1 to
+  0.3 m below it (computed from the scans of a run). With true each viewpoint stands above the terrain map, as in the authors' own
+  files `campus.yaml` and `garage.yaml`.
+- **Why not `garage.yaml` as it is.** Neighbouring viewpoints connect only when their heights differ by less than 0.25 m
+  (`kConnectivityHeightDiffThr`, the same in all three files). At its spacing of 1.2 m that is about 12 deg of slope, at the 0.6 m
+  of `tunnel.yaml` about 22 deg. Share of the mine's ground within 2 m of a viewpoint that is connected to the start:
+
+| Ground up to | `tunnel.yaml`, terrain height on (used) | `garage.yaml` |
+|---|---|---|
+| 15 deg | 100 % | 98 % |
+| 20 deg | 100 % | 75 % |
+| 30 deg | 73 % | 55 % |
+
+  Computed from the mine's mesh for a map that is seen completely, without a run. `tunnel.yaml` as it is has no such number:
+  its viewpoints do not follow the floor.
+- **Decided before any run with it**, and not changed by what the runs show. `SKID_TARE_TERRAIN_HEIGHT=false` is the file as
+  it is. Every other scene keeps its file's value.
 
 ## When M-TARE ends its exploration
 

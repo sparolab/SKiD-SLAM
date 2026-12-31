@@ -61,6 +61,9 @@ been checked for the pair. A pair that cannot run has a line `refused` with its 
 Scene values of ours, not the authors': M-TARE and MUI-TARE read upstream's environment file of the scene's name
 (`campus`, `indoor`, `tunnel`). Upstream has none for a mine, a town or a city; `tunnel.yaml` is read in the mine and
 `campus.yaml` in town and city, the nearest by kind (`SKID_TARE_ENVIRONMENT`, which can name another of upstream's files).
+In the mine one value of `tunnel.yaml` is ours too: `kUseTerrainHeight: true` instead of false, for both methods
+(`SKID_TARE_TERRAIN_HEIGHT`), because the mine's floor is sloped and the viewpoints must follow it. The reason in full and what
+each of the files reaches there: `skid_mtare/README.md`, "Viewpoint height in the mine".
 
 ### Town and city
 

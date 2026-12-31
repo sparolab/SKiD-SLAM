@@ -132,6 +132,17 @@ is "MUI-TARE: another of upstream's files can be named" "$(tenv $MUI SKID_TARE_E
 is "MUI-TARE in the mine: a named file stands" "$(tenv $MUI SKID_SCENE=mine SKID_TARE_ENVIRONMENT=indoor)" "indoor 1 "
 for bad in large_mine mine bridge campus.yaml ../campus; do is "MUI-TARE: the environment name $bad is refused" "$(rc $MUI SKID_TARE_ENVIRONMENT=$bad)" 2; done
 is "our planners: no environment name is derived in the mine" "$(tenv $OURS SKID_SCENE=mine)" "unset 0 "
+# whether the viewpoints follow the ground: the file's value, and true in the mine while no file is named
+tth() { env -i "$@" bash -c "$BLOCK"$'\necho "${SKID_TARE_TERRAIN_HEIGHT-unset}"; export -p | grep -c "SKID_TARE_TERRAIN_HEIGHT"' 2>/dev/null | tr "\n" " "; }
+MT="$MTARE SKID_BASELINE_TEAM_LINK=relay"; MINE="SKID_SCENE=mine SKID_R1_X=6.0 SKID_R1_Y=1.0 SKID_R1_YAW=0.0 SKID_R2_X=140.0 SKID_R2_Y=3.0 SKID_R2_YAW=3.14"
+for scene in campus indoor tunnel hercules_town hercules_city; do is "MUI-TARE in $scene: the file's terrain height" "$(tth $MUI SKID_SCENE=$scene)" "unset 0 "; done
+is "MUI-TARE in the mine: viewpoints follow the ground" "$(tth $MUI SKID_SCENE=mine)" "true 1 "
+is "M-TARE in the mine: viewpoints follow the ground" "$(tth $MT $MINE)" "true 1 "
+is "M-TARE on campus: the file's terrain height" "$(tth $MT SKID_SCENE=campus)" "unset 0 "
+is "M-TARE in the mine: false is taken, upstream's file as it is" "$(tth $MT $MINE SKID_TARE_TERRAIN_HEIGHT=false)" "false 1 "
+is "MUI-TARE in the mine with a named file: that file's value" "$(tth $MUI SKID_SCENE=mine SKID_TARE_ENVIRONMENT=garage)" "unset 0 "
+is "MUI-TARE: another word for the terrain height is refused" "$(rc $MUI SKID_TARE_TERRAIN_HEIGHT=on)" 2
+is "our planners in the mine: no terrain height" "$(tth $OURS SKID_SCENE=mine)" "unset 0 "
 is "M-TARE: the campus as before" "$(rc $MTARE SKID_BASELINE_TEAM_LINK=relay SKID_SCENE=campus)" 0
 is "MUI-TARE: SKID_TARE_VIEWPOINT_HEIGHT=config stays selectable" "$(team $MUI SKID_TARE_VIEWPOINT_HEIGHT=config | grep -o 'SKID_TARE_VIEWPOINT_HEIGHT=[^ ]*')" "SKID_TARE_VIEWPOINT_HEIGHT=config"
 is "MUI-TARE: a number as the viewpoint height is refused" "$(rc $MUI SKID_TARE_VIEWPOINT_HEIGHT=1.04)" 2
