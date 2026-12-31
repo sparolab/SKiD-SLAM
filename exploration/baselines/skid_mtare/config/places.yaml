@@ -5,6 +5,19 @@
 # (envs/gazebo/ros1/worlds/<scene>_fixed_anchor_three.world), rounded outward to 0.01 m.
 #   indoor  model://indoor/meshes/indoor.dae at 0 0 0
 #   tunnel  model://tunnel/meshes/tunnel.dae at -22 92.5 0
+#   mine    model://lc_mine/untitled2.dae at -2 0 -1
 places:
   indoor: [-2.06, -29.18, 127.64, 70.11]
+  mine: [-32.84, -73.69, 149.51, 9.90]
   tunnel: [-22.01, -234.75, 230.33, 92.51]
+
+# Height of the ground under the robots' start points, [x, y, height] in metres, the scene's own frame: read by
+# scripts/mtare_frame.py in every scene, for the height of the frame the planners share. Only for a scene whose robots
+# start on ground of different heights; a scene not named here is taken as level under the start points.
+# x, y: the start poses of the scene's profile (configs/<scene>.env). Source of the height: the scene's mesh at the pose
+# its world file gives it, the surface straight below the start point. In a recorded run in the mine (robots at rest,
+# simulator's poses against their odometry) the heights this needs were -0.742 and 0.726.
+start_ground:
+  mine:
+    robot1: [6.0, 1.0, -0.734]
+    robot2: [140.0, 3.0, 0.739]

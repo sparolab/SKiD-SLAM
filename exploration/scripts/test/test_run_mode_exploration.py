@@ -63,19 +63,12 @@ class MethodProfile(unittest.TestCase):
     def test_a_baseline_in_another_gazebo_scene_is_the_scene_under_the_overlay(self):
         for method in ('mgg', 'mui_tare', 'mtare', 'heha'):
             for scene in ('mine', 'indoor', 'tunnel'):
-                if (method, scene) == ('mtare', 'mine'):
-                    continue
                 profile, overlay, warning = selected(scene, method)
                 self.assertEqual((profile, overlay), (scene, OVERLAY[method]), (scene, method))
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, 'baselines', 'methods', overlay + '.env')))
                 self.assertIn('has not yet been run in config:=%s' % scene, warning)
 
     def test_refused_pairs_say_why(self):
-        for method, scene, word in (('mtare', 'mine', 'no environment file for the mine'),):
-            said = refused(scene, method, ROOT)
-            self.assertTrue(said and said.startswith('2 |'), (scene, method, said))
-            self.assertIn('exploration:=%s does not run in config:=%s' % (method, scene), said)
-            self.assertIn(word, said)
         for method in OVERLAY:
             for scene in ('town', 'city'):
                 self.assertIn('not connected to the HERCULES scenes', refused(scene, method, ROOT) or '', (scene, method))

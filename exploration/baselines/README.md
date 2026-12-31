@@ -51,15 +51,14 @@ Where the settings of a method in a scene come from:
 |---|---|---|---|---|---|
 | `mgg` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
 | `heha` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
-| `mtare` | ran on an earlier version | refused | not yet run | not yet run | refused |
+| `mtare` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
 | `mui_tare` | ran on an earlier version | not yet run | not yet run | not yet run | refused |
 
 "Not yet run": the run starts with one warning line; nothing but the settings and the launch files' expansion has
-been checked for the pair. "Refused": before anything starts, with the reason (M-TARE has no environment file
-for the mine and its robots start there on ground of different heights, and the baselines are not connected to the HERCULES scenes' robots and launch path; there a baseline planner given by `SKID_R<n>_PLANNER` is
+been checked for the pair. "Refused": before anything starts, with the reason (the baselines are not connected to the HERCULES scenes' robots and launch path; there a baseline planner given by `SKID_R<n>_PLANNER` is
 refused by name as well, `envs/hercules/ros1/settings.sh`).
 
-Scene values of ours, not the authors': MUI-TARE reads upstream's environment file of the scene's name
+Scene values of ours, not the authors': M-TARE and MUI-TARE read upstream's environment file of the scene's name
 (`campus`, `indoor`, `tunnel`). Upstream has none for a mine; there `tunnel.yaml` is read, the nearest by kind
 (`SKID_TARE_ENVIRONMENT`, which can name another of upstream's files).
 

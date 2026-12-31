@@ -7,12 +7,12 @@ by the spawn yaw and moved by the spawn position (x, y), fixed for the run. In a
 the parameters of this robot's scene_fence node (spawn_x, spawn_y, spawn_yaw: the scene's launch file sets them); in a
 scene without one from ~start_pose, the run's own start-pose settings of this robot.
 
-Height: the shared frame's z is the height above the ground under the robot's own start point. A robot's odometry
-starts with its LiDAR at z = the LiDAR's height above the model origin (~sensor_above_origin), and the LiDAR of the
-standing robot is ~sensor_above_ground above the ground, both from the robot's model: shared z = own z -
-sensor_above_origin + sensor_above_ground. This takes the ground under the robots' start points as level (Campus:
-0.03 m apart). The scene's spawn heights are not used: a robot may be dropped from above where it comes to rest (the
-Scout on Campus by 0.5 m). A scene whose robots start on ground of different heights needs those heights as scene data.
+Height: a robot's odometry starts with its LiDAR at z = the LiDAR's height above the model origin (~sensor_above_origin),
+and the LiDAR of the standing robot is ~sensor_above_ground above the ground, both from the robot's model. With the height
+of the ground under the robot's start point in the scene (~start_ground, scene data): shared z = own z -
+sensor_above_origin + sensor_above_ground + that height, the scene's own z. A scene without such heights: the ground under
+the start points is taken as level and as z = 0 (Campus: 0.03 m apart). The scene's
+spawn heights are not used: a robot may be dropped from above where it comes to rest (the Scout on Campus by 0.5 m).
 
 No ground truth and no result of the map merge is read.
 
@@ -36,6 +36,10 @@ Parameters
   ~start_pose        "x,y,yaw" of this robot in the scene (m, rad): where the simulator spawns it
   ~places, ~scene    the extent of each scene's place in x and y, {scene: [x0, y0, x1, y1]} (m, the scene's frame;
                      config/places.yaml), and this run's scene
+  ~start_ground      height of the ground under the robots' start points, {scene: {robot: [x, y, height]}} (m, the scene's
+                     frame; config/places.yaml). A scene in it needs a line for this robot, for the place it starts at (to
+                     0.1 m): the node stops the run otherwise. A scene not in it: level, 0. The height used is written to
+                     ~ground_under_start
   ~planner           namespace of the planner's parameters; its cell grid (kGridWorldCenterX/Y, kGridWorldXNum/YNum,
                      viewpoint_manager/number_x x resolution_x / 5 per cell) must hold the whole polygon, or without a
                      fence the whole place: the node stops the run otherwise
@@ -108,6 +112,17 @@ def numbers(text, count):
     return values if len(values) == count and all(math.isfinite(v) for v in values) else None
 
 
+def ground_under_start(heights, scene, robot, spawn, reach=0.1):
+    """Height of the ground under the robot's start point: 0.0 in a scene without heights, None when the scene has heights
+    but none for this robot at this place (heights = {scene: {robot: [x, y, height]}})."""
+    if scene not in (heights or {}):
+        return 0.0
+    line = numbers(','.join(str(v) for v in (heights[scene] or {}).get(robot, [])), 3)
+    if line is None or math.hypot(line[0] - spawn[0], line[1] - spawn[1]) > reach:
+        return None
+    return line[2]
+
+
 def grid_holds(keep_in, center, cells_xy, cell_m):
     """True when every corner of the polygon lies inside the cell grid (cells_xy = (rows, columns)), one cell from its
     edge at least."""
@@ -128,6 +143,7 @@ def main():
     waypoint_frame = rospy.get_param('~waypoint_frame', 'map')
     source = rospy.get_param('~fence_parameters', '')
     planner = str(rospy.get_param('~planner')).rstrip('/')
+    scene = str(rospy.get_param('~scene', ''))
     if source:
         while not rospy.is_shutdown() and not rospy.has_param(source + '/spawn_yaw'):
             rospy.logwarn_throttle(10.0, 'mtare_frame: waiting for the start pose under %s', rospy.resolve_name(source))
@@ -136,7 +152,6 @@ def main():
         keep_in = [(float(p[0]), float(p[1])) for p in rospy.get_param(source + '/keep_in')]
         held, what = keep_in, 'the scene fence'
     else:
-        scene = str(rospy.get_param('~scene', ''))
         place = rospy.get_param('~places', {}).get(scene)
         spawn, place = numbers(rospy.get_param('~start_pose', ''), 3), numbers(','.join(str(v) for v in place or []), 4)
         if spawn is None or place is None or place[0] >= place[2] or place[1] >= place[3]:
@@ -152,7 +167,14 @@ def main():
                        'given (sensor_above_origin "%s", sensor_above_ground "%s"): the team\'s shared frame needs both',
                        above_origin, above_ground)
         sys.exit(1)
-    dz = float(above_ground) - float(above_origin)
+    ground = ground_under_start(rospy.get_param('~start_ground', {}), scene, str(rospy.get_param('~robot')), spawn)
+    if ground is None:
+        rospy.logfatal('mtare_frame: the robots of the scene %s start on ground of different heights, and %s is not given for '
+                       'this start point (x %.3f, y %.3f): add its ground to start_ground of config/places.yaml', scene,
+                       rospy.get_param('~robot'), spawn[0], spawn[1])
+        sys.exit(1)
+    rospy.set_param('~ground_under_start', ground)
+    dz = float(above_ground) - float(above_origin) + ground
     if source and rospy.get_param(source + '/keep_out', []):
         rospy.logfatal('mtare_frame: the scene fence has keep_out areas, which are not connected to M-TARE')
         sys.exit(1)
@@ -184,8 +206,9 @@ def main():
         rospy.loginfo('mtare_frame: planner range %d m = the link relay\'s free-space range %.3f m in whole metres',
                       int(rospy.get_param('~range_m')), relay_range)
     rospy.loginfo('mtare_frame: own frame %s -> shared frame by spawn x %.3f y %.3f yaw %.4f, z + %.4f (LiDAR %.4f m above '
-                  'the ground, %.4f m above the model origin); cell grid %d x %d of %.2f m about %.1f, %.1f holds %s%s',
-                  frame, spawn[0], spawn[1], spawn[2], dz, float(above_ground), float(above_origin),
+                  'the ground, %.4f m above the model origin; ground under the start point %.3f m); cell grid %d x %d of %.2f m '
+                  'about %.1f, %.1f holds %s%s',
+                  frame, spawn[0], spawn[1], spawn[2], dz, float(above_ground), float(above_origin), ground,
                   cells[0], cells[1], cell_m, center[0], center[1], what,
                   '' if keep_in else '; no scene fence: the planner gets no viewpoint boundary')
 

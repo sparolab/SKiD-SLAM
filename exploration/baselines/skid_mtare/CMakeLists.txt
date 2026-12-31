@@ -11,4 +11,5 @@ if(CATKIN_ENABLE_TESTING)
   catkin_add_nosetests(test/test_mtare_launch.py)
   # two planners as mtare.launch starts them, on stand-in inputs (no simulator)
   add_rostest(test/pair.test)
+  add_rostest(test/pair_mine.test)     # the same where the two start on ground of different heights
 endif()

@@ -5,6 +5,8 @@ import os
 import sys
 import unittest
 
+import yaml
+
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 COMMON = os.path.join(HERE, '..', '..', '..', 'ros1', 'skid_exploration')
@@ -28,8 +30,8 @@ def planner(robot, env, height=''):
 
 class Launch(unittest.TestCase):
     def test_frame_with_and_without_a_fence(self):
-        """With the scene fence the frame node reads the fence node's parameters, and nothing of the other path is set;
-        without one it gets this robot's start pose from the run's settings, the scene and the places' extents."""
+        """With the scene fence the frame node reads the fence node's parameters and gets no start pose of its own; without
+        one it gets this robot's start pose from the run's settings. In both it gets the scene and config/places.yaml."""
         args = {'robot': 'robot2', 'platform': 'anymal_c', 'log_dir': '/run', 'map_frame': 'robot2/map',
                 'start_topic': '/robot2/start_exploration', 'viewpoint_height': ''}
         poses = {'SKID_R1_X': '6.0', 'SKID_R1_Y': '43.0', 'SKID_R1_YAW': '0.0',
@@ -42,8 +44,9 @@ class Launch(unittest.TestCase):
             return params, files
         params, files = frame('campus', dict(poses, SKID_SCENE_FENCE='on'))
         self.assertEqual(params.get('fence_parameters'), '/robot2/scene_fence')
-        self.assertEqual([k for k in ('start_pose', 'scene') if k in params] + files, [])
-        for scene in ('indoor', 'tunnel'):
+        self.assertNotIn('start_pose', params)
+        self.assertEqual((params.get('scene'), files), ('campus', ['places.yaml']))
+        for scene in ('indoor', 'tunnel', 'mine'):
             params, files = frame(scene, poses)
             self.assertNotIn('fence_parameters', params)
             self.assertEqual((params.get('start_pose'), params.get('scene'), files), ('74.0,-6.8,3.141592653589793', scene, ['places.yaml']))
@@ -53,21 +56,32 @@ class Launch(unittest.TestCase):
         """config/places.yaml: each scene's extent lies inside the cell grid of upstream's file of that scene about the
         default middle 0, 0 (kGridWorldXNum x number_x x resolution_x / 5)."""
         import importlib.util
-        import yaml
         spec = importlib.util.spec_from_file_location('mtare_frame', os.path.join(HERE, '..', 'scripts', 'mtare_frame.py'))
         frame = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(frame)
         places = yaml.safe_load(open(os.path.join(HERE, '..', 'config', 'places.yaml')))['places']
-        self.assertEqual(sorted(places), ['indoor', 'tunnel'])
+        self.assertEqual(sorted(places), ['indoor', 'mine', 'tunnel'])
         upstream = os.path.join(HERE, '..', 'thirdparty', 'mtare_planner', 'src', 'tare_planner', 'config')
         for scene, (x0, y0, x1, y1) in places.items():
             self.assertTrue(x0 < x1 and y0 < y1, scene)
             cells, cell_m = (121, 121), 6.0
             if os.path.isdir(upstream):     # the fetched source, where it is there: its own numbers
-                cfg = yaml.safe_load(open(os.path.join(upstream, scene + '.yaml')))
+                cfg = yaml.safe_load(open(os.path.join(upstream, {'mine': 'tunnel'}.get(scene, scene) + '.yaml')))
                 cells = (int(cfg['kGridWorldXNum']), int(cfg['kGridWorldYNum']))
                 cell_m = int(cfg['viewpoint_manager/number_x']) * float(cfg['viewpoint_manager/resolution_x']) / 5.0
             self.assertTrue(frame.grid_holds([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], (0.0, 0.0), cells, cell_m), scene)
+
+    def test_the_ground_under_the_start_points(self):
+        """config/places.yaml, start_ground: only the mine has heights, and they are for the start poses of its profile."""
+        d = yaml.safe_load(open(os.path.join(HERE, '..', 'config', 'places.yaml')))
+        self.assertEqual(sorted(d['start_ground']), ['mine'])
+        with open(os.path.join(HERE, '..', '..', '..', 'configs', 'mine.env')) as f:
+            env = dict(line.strip().replace('?=', '=', 1).split('=', 1) for line in f if line.startswith('SKID_'))
+        self.assertEqual(sorted(d['start_ground']['mine']), ['robot1', 'robot2'])
+        for robot, (x, y, height) in d['start_ground']['mine'].items():
+            name = robot.replace('robot', 'SKID_R')
+            self.assertEqual((x, y), (float(env[name + '_X']), float(env[name + '_Y'])), robot)
+            self.assertTrue(-1.61 < height < 15.31, robot)      # inside the mine's mesh
 
     def test_the_environment_file(self):
         """Upstream's file of the scene's name, or the one SKID_TARE_ENVIRONMENT names; coordination.yaml beside it."""
@@ -77,6 +91,8 @@ class Launch(unittest.TestCase):
             out = launch_eval.elements(MTARE, dict(args, scenario=scene), dict(TEAM, **env))
             files = [os.path.basename(a['file']) for p, a in out if 'tare_planner_node' in p and p.endswith('/rosparam') and 'file' in a]
             self.assertEqual(sorted(files), sorted([want + '.yaml', 'coordination.yaml']), (scene, files))
+            named = [a.get('value') for p, a in out if p.endswith('param[config_environment]')]
+            self.assertEqual(named, [want], scene)              # what the start check compares
 
     def test_relay(self):
         p, r, nodes = planner('robot2', TEAM)

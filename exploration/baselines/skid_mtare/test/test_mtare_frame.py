@@ -58,6 +58,20 @@ class Frame(unittest.TestCase):
         np.testing.assert_allclose([r[2] for r in rows], (0.0, 1.04), atol=1e-6)
         np.testing.assert_allclose([r[3] for r in rows], (0.2, 0.0), atol=1e-6)
 
+    def test_ground_under_the_start_point(self):
+        """A scene without heights is level (0.0, as before there were any). A scene with heights gives the robot's own, and
+        nothing for a robot it does not name or for another start point: then the node stops the run."""
+        heights = {'mine': {'robot1': [6.0, 1.0, -0.734], 'robot2': [140.0, 3.0, 0.739]}}
+        for scene in ('campus', 'indoor', 'tunnel', ''):
+            self.assertEqual(m.ground_under_start(heights, scene, 'robot1', (6.0, 1.0, 0.0)), 0.0, scene)
+        self.assertEqual(m.ground_under_start({}, 'mine', 'robot1', (6.0, 1.0, 0.0)), 0.0)
+        self.assertEqual(m.ground_under_start(None, 'mine', 'robot1', (6.0, 1.0, 0.0)), 0.0)
+        self.assertEqual(m.ground_under_start(heights, 'mine', 'robot1', (6.0, 1.05, 0.0)), -0.734)
+        self.assertEqual(m.ground_under_start(heights, 'mine', 'robot2', (140.0, 3.0, math.pi)), 0.739)
+        self.assertIsNone(m.ground_under_start(heights, 'mine', 'robot2', (138.0, 3.0, math.pi)))
+        self.assertIsNone(m.ground_under_start(heights, 'mine', 'robot4', (6.0, 1.0, 0.0)))
+        self.assertIsNone(m.ground_under_start({'mine': {'robot1': [6.0, 1.0]}}, 'mine', 'robot1', (6.0, 1.0, 0.0)))
+
     def test_cloud_without_float_xyz_is_refused(self):
         self.assertIsNone(m.cloud_xyz_offsets([Field('x', 0, 8), Field('y', 8, 8), Field('z', 16, 8)]))
         self.assertIsNone(m.cloud_xyz_offsets([Field('x', 0, 7), Field('y', 4, 7)]))

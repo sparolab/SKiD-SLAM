@@ -33,17 +33,24 @@ On top of that, and **not given to our method**:
   `map` (`~waypoint_frame`): the environment's frame relay at the head of the waypoint chain takes that name only
   and gives the waypoint the robot's frame name. With the robot's frame name written here
   the relay dropped every waypoint and both robots stood for a whole 600 s start while every node ran.
-- **One height for the team: the ground under the start points taken as level.** The planners' cells are 3 m high,
+- **One height for the team.** The planners' cells are 3 m high,
   and each robot's own frame starts at the origin of its model where the robot stands (Campus: 0.33 m apart between
   the Scout and the ANYmal D). `mtare_frame.py` gives every robot z = height above the ground under its own start
-  point: own z - the LiDAR's height above the model origin (what its odometry starts with) + the LiDAR's height above
+  point, plus the height of that ground in the scene (next point): own z - the LiDAR's height above the model origin (what its odometry starts with) + the LiDAR's height above
   the ground when the robot stands, both from the robot's model (Scout 0.4877 and 0.7225 m; ANYmal D 0.45 and
   1.04 m, the second from `skid_hardware/config/anymal_d/geometry.yaml`; ANYmal C under tbai 1.00 m). On Campus the
   ground under the two start points differs by 0.03 m (heights the robots rest at in a recorded start, minus the
-  models). The scene's spawn heights are not used: the Scout is dropped from 0.5 m above where it rests. Before
-  M-TARE runs in another scene, that scene's ground difference between the start points has to be given; above
-  0.3 m the ground heights are needed as scene data. A robot whose two heights are not known (an ANYmal under
+  models). The scene's spawn heights are not used: the Scout is dropped from 0.5 m above where it rests. A robot whose two heights are not known (an ANYmal under
   CHAMP, any other platform) stops the run.
+
+- **The height of the ground under the start points, where it differs** (`config/places.yaml`, `start_ground`). Campus,
+  indoor and tunnel are not in it: their ground is taken as level under the start points, z = 0. In the mine the two
+  robots start on ground 1.47 m apart (Scout -0.734 m, ANYmal 0.739 m in the scene's frame, read from the scene's mesh
+  below the start points of `configs/mine.env`), and the shared z is the scene's own. Without it the ANYmal's map would
+  lie half a cell too low for the Scout's planner. The heights hold for these start points only: the frame node stops
+  a run in the mine whose robots start elsewhere (more than 0.1 m), until the ground there is given. A recorded mine run
+  of another method (simulator's poses against the odometry, at rest) needs -0.742 and 0.726 m. For a new scene: the
+  start points' ground by the same reading, or no line when they are level.
 
 The team's messages (`tare_msgs/ExplorationInfo`, a position) travel as our method's do:
 
@@ -62,15 +69,15 @@ from `<robot>_mtare_cycle.jsonl` (the planner's own flags, each planning cycle) 
 
 | What | Here | Upstream |
 |---|---|---|
-| World frame | the scene's in x, y and heading, from the given start poses; in z the height above the ground under the start points, taken as level (above) | one frame from its own simulator |
+| World frame | the scene's in x, y and heading, from the given start poses; in z the scene's too, from the given ground under the start points (mine), or the height above it where it is taken as level (campus, indoor, tunnel) | one frame from its own simulator |
 | Odometry | this stack's LIO of each robot | its simulator's state estimation |
 | LiDAR | the Scout's looks all round (OS1, 360 x 45 deg), the ANYmal's only forward (Avia, 70.4 x 77.2 deg), the same for every method. M-TARE takes what no scan has shown as free: it can set the ANYmal a goal inside a building that it has seen from one side only. In two Campus runs of 400 and 294 s 4 of 63 and 3 of 37 of the ANYmal's goals lay in one. Replayed with a 360 deg scan the planner had no such viewpoint, except once the robot stood at the wall: there upstream's own heights and terrain memory gave them too (one of two replays). Nothing is changed for it | made for a LiDAR that looks all round |
 | Robots | a Scout and an ANYmal (legged, slower); the planners are told nothing of that: `kHeterogeneous` false and `kRobotSpeed` as in upstream's file (the routing does not know the ANYmal is slower) | identical wheeled robots |
 | Third robot | the drone flies GBPlanner 3 alone; M-TARE does not know what it has covered, and the drone is no hop for M-TARE's messages | every robot runs M-TARE |
 | Link | `relay` (above) or `ideal` | within a distance, over several hops (`kTestID`) |
-| Scenes | upstream's files: campus, forest, garage, indoor, matterport, tunnel. The mine scene has no file and is refused (`run_scene.sh`), as for TARE from upstream's source | its own |
+| Scenes | upstream's files: campus, forest, garage, indoor, matterport, tunnel. Upstream has none for a mine: `tunnel.yaml` is read there as it is, as for MUI-TARE (`SKID_TARE_ENVIRONMENT`). It is the nearest by kind: long, narrow passages under a ceiling, with the same short sensor range and small cells; our choice, not the authors' setting for a mine | its own |
 | Middle of the cell grid (`kGridWorldCenterX/Y/Z`, patch) | one given point for all robots (`SKID_BASELINE_TEAM_GRID_CENTER`, default 0,0,0); `mtare_frame.py` stops the run when the grid (121 x 121 cells of 9.6 m on Campus) does not hold the scene fence | each robot's own first position: the same grid only for robots that start together |
-| Viewpoint boundary | Campus: the scene's keep-in polygon. A scene without a fence (indoor, tunnel): none, as in upstream's own `explore_indoor.launch` and `explore_tunnel.launch`; `mtare_frame.py` then stops the run when the cell grid does not hold the place (`config/places.yaml`: the extent of the scene's mesh). The other baselines have no boundary there either; our planner has its GBPlanner box, which reaches past the walls on every side | none on Campus |
+| Viewpoint boundary | Campus: the scene's keep-in polygon. A scene without a fence (indoor, tunnel, mine): none, as in upstream's own `explore_indoor.launch` and `explore_tunnel.launch`; `mtare_frame.py` then stops the run when the cell grid does not hold the place (`config/places.yaml`: the extent of the scene's mesh). The other baselines have no boundary there either; our planner has its GBPlanner box, which reaches past the walls on every side | none on Campus |
 | Viewpoint height (`kViewPointHeightFromTerrain`) | the file's 0.75 m; for an ANYmal under tbai the height of its LiDAR (`SKID_TARE_VIEWPOINT_HEIGHT=auto`: ANYmal D 1.04 m from `skid_hardware/config/anymal_d/geometry.yaml`; `config` = the file) | 0.75 m |
 | Topic names | each planner's names stay inside its robot (upstream runs one ROS master per robot) | global names |
 | Log (patch) | one line per planning cycle: the planner's communication flags and the positions it holds | none |
@@ -105,8 +112,8 @@ the planner's uncovered surface and frontier points, of its selected-viewpoint c
 
 ## Checks
 
-- `test/test_mtare_frame.py` (frame change there and back, clouds and their height, grid against the fence, the
-  relay's range), `test/test_mtare_launch.py` (team numbers, `kTestID`, whose messages a planner reads, viewpoint
+- `test/test_mtare_frame.py` (frame change there and back, clouds and their height, the ground under the start
+  points, grid against the fence, the relay's range), `test/test_mtare_launch.py` (team numbers, `kTestID`, whose messages a planner reads, viewpoint
   height, the two heights of the shared frame per robot),
   `exploration/scripts/test/test_run_scene_baselines.sh` (the switch, its refusals, what is derived).
 - The start check (`exploration/scripts/run/check_start.sh`) compares each planner's number, team size, `kTestID`, grid
@@ -116,6 +123,7 @@ the planner's uncovered surface and frontier points, of its selected-viewpoint c
   TARE family it says whether the first waypoint after the relay has arrived (`<robot>_exploration_end.jsonl`).
 - `test/pair.test` sends both planners' waypoints through the environment's frame relay, started with the waypoint
   line of `include/robot.launch` itself (`skid_tare/test/waypoint_relay.launch`), and asks for them after it.
+- `test/pair_mine.test`: the same two planners started as in the mine, on ground of different heights.
 - After or during a run: `python3 exploration/scripts/check_moved.py <run folder>` says for each robot when it was
   1 m from its first position (the simulator's poses) and warns about one that was not by 60 s of simulation.
 

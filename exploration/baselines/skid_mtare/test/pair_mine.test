@@ -1,0 +1,11 @@
+<launch>
+  <!-- pair.test in the mine: no fence, upstream's tunnel file, and two start points on ground 1.47 m apart in height
+       (config/places.yaml): each planner's position in the shared frame is its LiDAR above the scene's own ground there. -->
+  <include file="$(find skid_mtare)/test/pair.test">
+    <arg name="fence" value="false"/>
+    <arg name="scenario" value="mine"/>
+    <arg name="environment" value="tunnel"/>
+    <arg name="start1" value="6.0,1.0,0.0"/>
+    <arg name="start2" value="140.0,3.0,3.141592653589793"/>
+  </include>
+</launch>

@@ -656,12 +656,11 @@ if [ -n "$tare_robots" ]; then
         echo 'SKID_BASELINE_TEAM_LINK=relay needs a link relay that cuts by RSSI (SKID_RELAY_LINK_MODE=rssi); with every message delivered use SKID_BASELINE_TEAM_LINK=ideal.' >&2; exit 2
       fi
       case "${SKID_TARE_END:-}" in guard|never) echo "SKID_BASELINE_TEAM=mtare: M-TARE ends by its own rule (not before 300 s, taken back), SKID_TARE_END=$SKID_TARE_END does not reach it: unset it." >&2; exit 2 ;; esac
-      [ "${SKID_SCENE:-campus}" != mine ] || { echo 'SKID_BASELINE_TEAM=mtare: upstream M-TARE has no environment file for the mine scene (its config: campus, forest, garage, indoor, matterport, tunnel).' >&2; exit 2; }
       [ "${SKID_ART_TARE_RESET:-off}" = off ] || { echo 'SKID_BASELINE_TEAM=mtare: SKID_ART_TARE_RESET=on uses TARE'"'"'s reset input, upstream M-TARE has none: set it off.' >&2; exit 2; }
       if [ "$SKID_SCENE_FENCE" != on ]; then   # no fence: no viewpoint boundary (as upstream in its indoor and tunnel), the frame from the start poses
         case "${SKID_SCENE:-campus}" in
-          indoor|tunnel) ;;
-          *) echo 'SKID_BASELINE_TEAM=mtare without SKID_SCENE_FENCE=on runs in the indoor and tunnel scenes only (the extent of their place: baselines/skid_mtare/config/places.yaml). The campus scene has a fence, which gives the planners their frame and boundary: set SKID_SCENE_FENCE=on.' >&2; exit 2 ;;
+          indoor|tunnel|mine) ;;
+          *) echo 'SKID_BASELINE_TEAM=mtare without SKID_SCENE_FENCE=on runs in the indoor, tunnel and mine scenes only (the extent of their place: baselines/skid_mtare/config/places.yaml). The campus scene has a fence, which gives the planners their frame and boundary: set SKID_SCENE_FENCE=on.' >&2; exit 2 ;;
         esac
         for mtare_robot in ${tare_robots//,/ }; do
           for mtare_pose in X Y YAW; do

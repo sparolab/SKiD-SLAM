@@ -31,6 +31,11 @@ is(){ [ "$2" = "$3" ] && echo "ok   $1 = $2" || { echo "FAIL $1 = '$2' (decided 
 ext(){ case "$(used SKID_TARE_EXTEND_WAYPOINT)" in true|false) used SKID_TARE_EXTEND_WAYPOINT ;; auto) [ "$(used SKID_R${1}_NAV)" = art ] && echo false || echo "$2" ;; *) echo "$2" ;; esac; }
 # the file of upstream's config that the planner reads: the one the run names (run_scene.sh names tunnel in the mine), else the scene's name
 tfile(){ local f; f=$(used SKID_TARE_ENVIRONMENT); echo "${f:-$P}"; }
+# start_ground ROBOT: the ground under its start point in M-TARE's shared frame (0.0: a scene without heights, taken as level)
+start_ground(){ python3 -c "
+import sys, yaml
+scene = (yaml.safe_load(open(sys.argv[1])).get('start_ground') or {}).get(sys.argv[2])
+print(0.0 if scene is None else float(scene[sys.argv[3]][2]))" "$here/../../baselines/skid_mtare/config/places.yaml" "$P" "$1" 2>/dev/null || echo "no height in places.yaml"; }
 # SKID_TARE_END: the planner's skid_exploration_end (no parameter = upstream's own rule)
 endr(){ case "$(used SKID_TARE_END)" in guard|never) used SKID_TARE_END ;; *) echo upstream ;; esac; }
 par(){ rosparam get "$1" 2>/dev/null || echo "$2"; }; num(){ python3 -c "print(float('$1'))" 2>/dev/null || echo "$1"; }
@@ -70,6 +75,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     is "robot$r M-TARE team size" "$(par $TN/kRobotNum none)" "$TC"
     is "robot$r M-TARE kTestID (method 1 = pursuit, robots, range m)" "$(par $TN/kTestID none | tr -d "'\"")" "$TI"
     is "robot$r M-TARE pursuit (kRelayComms) / rendezvous / time budget in the file" "$(par $TN/kRelayComms none) $(par $TN/kRendezvous none) $(par $TN/kUseTimeBudget none)" "true false false"
+    is "robot$r M-TARE environment file" "$(par $TN/config_environment none)" "$(tfile)"
     is "robot$r M-TARE cell grid middle" "$(par $TN/kGridWorldCenterX none),$(par $TN/kGridWorldCenterY none),$(par $TN/kGridWorldCenterZ none)" "$(python3 -c "print(','.join(str(float(v)) for v in '$(used SKID_BASELINE_TEAM_GRID_CENTER)'.split(',')))")"
     is "robot$r M-TARE's odometry, scan and boundary come from the shared frame" "$(par $TN/sub_state_estimation_topic_ none) $(par $TN/sub_registered_scan_topic_ none) $(par $TN/sub_viewpoint_boundary_topic_ none)" "/robot$r/mtare/frame/odometry /robot$r/mtare/frame/scan /robot$r/mtare/frame/viewpoint_boundary"
     is "robot$r M-TARE link" "$(par /robot$r/mtare/frame/link none) $(par /robot$r/mtare/frame/range_m none)" "$TL $TM"
@@ -77,6 +83,7 @@ for r in 1 2 3; do C=/robot$r/coop_node; G=/robot$r/gbplanner_node; B=$(bl_nodes
     is "robot$r M-TARE: the waypoint is pushed out to 8 m (kExtendWayPoint; SKID_TARE_EXTEND_WAYPOINT=$(used SKID_TARE_EXTEND_WAYPOINT), navigation $(used SKID_R${r}_NAV))" "$(par $TN/kExtendWayPoint none)" "$(ext $r true)"
     is "robot$r shared frame: LiDAR above the model origin = what its odometry starts with" "$(num "$(par /robot$r/mtare/frame/sensor_above_origin none)")" "$(num "$(par /robot$r/sensor_above_base none)")"
     [ "$(used SKID_R${r}_PLATFORM)" != anymal_c ] || [ "$(used SKID_ANYMAL_CONTROLLER)" != tbai ] || is "robot$r shared frame: LiDAR above the ground = ART's sensor_height_m" "$(num "$(par /robot$r/mtare/frame/sensor_above_ground none)")" "$(num "$(par /robot$r/art_nav_adapter/sensor_height_m none)")"
+    is "robot$r shared frame: height of the ground under its start point = the scene's (skid_mtare/config/places.yaml)" "$(num "$(par /robot$r/mtare/frame/ground_under_start none)")" "$(start_ground robot$r)"
     [ "$TL" != relay ] || is "the link relay carries robot$r's M-TARE messages" "$(par /skid_link_relay/extra_broadcast '[]' | flat)" "['mtare_exploration_info', 'mtare_position']"
     cr=; [ "$(used SKID_BASELINE_MASK_TEAMMATES)" != on ] || [ "$(used SKID_MASK_TEAMMATES)" != on ] || cr=_crop
     [ -z "$cr" ] || { run /robot$r/tare_inputs; run /robot$r/teammate_crop; }

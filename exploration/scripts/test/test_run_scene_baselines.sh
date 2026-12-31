@@ -73,7 +73,7 @@ is "HEHA: with gt frames the box is not turned" "$(rc SKID_R1_PLANNER=heha SKID_
 rm -f "$big"
 is "HEHA: gt frames without the per-robot merge" "$(rc SKID_R1_PLANNER=heha SKID_R2_PLANNER=heha SKID_HEHA_FRAMES=gt SKID_HEHA_LINK=ideal ROOT=$H/.. $ALONE)" 0
 is "HEHA: merge frames need SKID_MERGE_SERVER=skid" "$(rc SKID_R1_PLANNER=heha SKID_R2_PLANNER=heha SKID_HEHA_LINK=ideal ROOT=$H/.. $ALONE)" 2
-for bad in SKID_HEHA_LINK=rssi SKID_HEHA_FRAMES=commerge SKID_HEHA_PREMERGE=rssi SKID_HEHA_TIMERS=fast SKID_HEHA_LOCAL_PERIOD=x SKID_HEHA_TBAI_SENSOR_HEIGHT=tall SKID_HEHA_SPEED=fast SKID_SCENE=mine; do
+for bad in SKID_HEHA_LINK=rssi SKID_HEHA_FRAMES=commerge SKID_HEHA_PREMERGE=rssi SKID_HEHA_TIMERS=fast SKID_HEHA_LOCAL_PERIOD=x SKID_HEHA_TBAI_SENSOR_HEIGHT=tall SKID_HEHA_SPEED=fast SKID_SCENE=forest; do
   is "HEHA: $bad is refused" "$(rc $HEHA SKID_HEHA_LINK=relay $bad)" 2
 done
 is "HEHA: our cooperative stage beside it is refused" "$(rc $HEHA SKID_HEHA_LINK=relay SKID_GB_COOP=on)" 2
@@ -132,7 +132,6 @@ is "MUI-TARE: another of upstream's files can be named" "$(tenv $MUI SKID_TARE_E
 is "MUI-TARE in the mine: a named file stands" "$(tenv $MUI SKID_SCENE=mine SKID_TARE_ENVIRONMENT=indoor)" "indoor 1 "
 for bad in large_mine mine bridge campus.yaml ../campus; do is "MUI-TARE: the environment name $bad is refused" "$(rc $MUI SKID_TARE_ENVIRONMENT=$bad)" 2; done
 is "our planners: no environment name is derived in the mine" "$(tenv $OURS SKID_SCENE=mine)" "unset 0 "
-is "M-TARE: no file for the mine scene" "$(rc $MTARE SKID_BASELINE_TEAM_LINK=relay SKID_SCENE=mine)" 2
 is "M-TARE: the campus as before" "$(rc $MTARE SKID_BASELINE_TEAM_LINK=relay SKID_SCENE=campus)" 0
 is "MUI-TARE: SKID_TARE_VIEWPOINT_HEIGHT=config stays selectable" "$(team $MUI SKID_TARE_VIEWPOINT_HEIGHT=config | grep -o 'SKID_TARE_VIEWPOINT_HEIGHT=[^ ]*')" "SKID_TARE_VIEWPOINT_HEIGHT=config"
 is "MUI-TARE: a number as the viewpoint height is refused" "$(rc $MUI SKID_TARE_VIEWPOINT_HEIGHT=1.04)" 2
@@ -145,13 +144,14 @@ is "M-TARE on campus needs the scene fence (frame and boundary)" "$(rc $TARE SKI
 # a scene without a fence (indoor, tunnel): the frame from the run's start poses, no boundary
 NOFENCE="$TARE SKID_BASELINE_TEAM=mtare SKID_SCENE_FENCE=off SKID_BASELINE_TEAM_LINK=ideal"
 POSES="SKID_R1_X=6.0 SKID_R1_Y=43.0 SKID_R1_YAW=0.0 SKID_R2_X=74.0 SKID_R2_Y=-6.8 SKID_R2_YAW=3.141592653589793"
-for scene in indoor tunnel; do
+for scene in indoor tunnel mine; do
   is "M-TARE in $scene without a fence: accepted with the start poses" "$(rc $NOFENCE SKID_SCENE=$scene $POSES)" 0
 done
 is "M-TARE without a fence: a start pose not given is refused" "$(rc $NOFENCE SKID_SCENE=indoor ${POSES/SKID_R2_YAW=3.141592653589793/})" 2
 is "M-TARE without a fence: a start pose that is no number is refused" "$(rc $NOFENCE SKID_SCENE=indoor ${POSES/SKID_R1_X=6.0/SKID_R1_X=left})" 2
 is "M-TARE without a fence: the drone's start pose is not asked for" "$(rc $NOFENCE SKID_SCENE=tunnel $POSES SKID_R3_X=)" 0
-is "M-TARE in the mine: refused" "$(rc $NOFENCE SKID_SCENE=mine $POSES)" 2
+is "M-TARE in the mine: upstream's tunnel file, exported" "$(tenv $NOFENCE SKID_SCENE=mine $POSES)" "tunnel 1 "
+is "M-TARE in the tunnel: no environment name" "$(tenv $NOFENCE SKID_SCENE=tunnel $POSES)" "unset 0 "
 is "M-TARE without a fence in a scene whose place is not known: refused" "$(rc $NOFENCE SKID_SCENE=forest $POSES)" 2
 is "M-TARE needs two robots with tare" "$(rc SKID_R1_PLANNER=tare SKID_R2_PLANNER=gbplanner SKID_R3_PLANNER=gbplanner SKID_MERGE_SERVER=skid $ALONE SKID_BASELINE_TEAM=mtare SKID_SCENE_FENCE=on SKID_BASELINE_TEAM_LINK=ideal)" 2
 for bad in SKID_BASELINE_TEAM=team SKID_BASELINE_TEAM_LINK=rssi SKID_BASELINE_TEAM_RANGE_M=124.5 SKID_BASELINE_TEAM_RANGE_M=0 SKID_BASELINE_TEAM_RANGE_M=1000 SKID_BASELINE_TEAM_GRID_CENTER=0,0 SKID_BASELINE_TEAM_ROBOTS=robot1,robot3 SKID_GB_COOP=on SKID_MTARE_COOPERATIVE=true SKID_ART_TARE_RESET=on; do

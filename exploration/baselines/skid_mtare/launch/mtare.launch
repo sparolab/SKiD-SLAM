@@ -14,6 +14,8 @@
                  fence (indoor, tunnel): no viewpoint boundary, as in upstream's own explore_indoor.launch and
                  explore_tunnel.launch; the start poses then come from the run's SKID_R<n>_X, _Y, _YAW, and the frame
                  node checks that the planner's cell grid holds the place (config/places.yaml).
+         height  where the robots start on ground of different heights (mine), those heights are scene data
+                 (config/places.yaml, start_ground); elsewhere the ground under the start points is taken as level.
          crop    the environment's teammate crop runs on the scan before the frame change.
        Parameters: upstream's config/<scene>.yaml and config/coordination.yaml as they are; below only the topic names,
        the robot's number, the team's size and kTestID, which upstream reads the method and the range from. -->
@@ -53,6 +55,7 @@
   <arg name="planner_ns" value="/$(arg robot)/mtare/sensor_coverage_planner/tare_planner_node"/>
   <arg name="fence" default="$(eval optenv('SKID_SCENE_FENCE', 'off') == 'on')"/>
   <arg name="pose_setting" value="$(eval 'SKID_' + arg('robot').replace('robot', 'R') + '_')"/>
+  <arg name="start_pose" default="$(eval optenv(arg('pose_setting') + 'X', '') + ',' + optenv(arg('pose_setting') + 'Y', '') + ',' + optenv(arg('pose_setting') + 'YAW', ''))"/>   <!-- used without a fence -->
   <arg name="mate_prefix" value="$(eval '/' + arg('robot') + '/skid/link/' if arg('link') == 'relay' else '/')"/>
   <arg name="mate_suffix" value="$(eval '/' if arg('link') == 'relay' else '/skid/out/')"/>
 
@@ -77,9 +80,9 @@
     <node pkg="skid_mtare" type="mtare_frame.py" name="frame" output="screen" required="true">
       <param name="frame" value="$(arg map_frame)"/>
       <param if="$(arg fence)" name="fence_parameters" value="/$(arg robot)/scene_fence"/>
-      <param unless="$(arg fence)" name="start_pose" type="str" value="$(eval optenv(arg('pose_setting') + 'X', '') + ',' + optenv(arg('pose_setting') + 'Y', '') + ',' + optenv(arg('pose_setting') + 'YAW', ''))"/>
-      <param unless="$(arg fence)" name="scene" type="str" value="$(arg scenario)"/>
-      <rosparam unless="$(arg fence)" command="load" file="$(find skid_mtare)/config/places.yaml"/>
+      <param unless="$(arg fence)" name="start_pose" type="str" value="$(arg start_pose)"/>
+      <param name="scene" type="str" value="$(arg scenario)"/>
+      <rosparam command="load" file="$(find skid_mtare)/config/places.yaml"/>
       <param name="planner" value="$(arg planner_ns)"/>
       <param name="robot" value="$(arg robot)"/>
       <param name="link" value="$(arg link)"/>
@@ -106,6 +109,7 @@
           ns="sensor_coverage_planner" output="screen" required="true">
       <rosparam command="load" file="$(find mtare_planner)/config/$(arg environment).yaml"/>
       <rosparam command="load" file="$(find mtare_planner)/config/coordination.yaml"/>
+      <param name="config_environment" type="str" value="$(arg environment)"/>   <!-- for the start check only: the name of the file above -->
       <param name="robot_id" type="int" value="$(arg robot_id)"/>
       <param name="kRobotNum" type="int" value="$(arg robot_num)"/>
       <param name="kTestID" type="str" value="$(arg test_id)"/>

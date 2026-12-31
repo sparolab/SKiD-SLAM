@@ -187,6 +187,7 @@ for r in (1,2):
     P[b+'/robot_id']=r-1; P[b+'/kRobotNum']=2; P[b+'/kTestID']='1002124'; P[b+'/kRelayComms']=True; P[b+'/kRendezvous']=False; P[b+'/kUseTimeBudget']=False; P[b+'/kExtendWayPoint']=True
     P[b+'/kGridWorldCenterX']=0.0; P[b+'/kGridWorldCenterY']=0.0; P[b+'/kGridWorldCenterZ']=0.0
     P[b+'/sub_state_estimation_topic_']='/robot%d/mtare/frame/odometry'%r; P[b+'/sub_registered_scan_topic_']='/robot%d/mtare/frame/scan'%r; P[b+'/sub_viewpoint_boundary_topic_']='/robot%d/mtare/frame/viewpoint_boundary'%r
+    P[b+'/config_environment']='campus'; P['/robot%d/mtare/frame/ground_under_start'%r]=0.0
     P['/robot%d/mtare/frame/link'%r]='relay'; P['/robot%d/mtare/frame/range_m'%r]=124
     P['/robot%d/mtare/frame/sensor_above_origin'%r]=(0.4877,0.45)[r-1]; P['/robot%d/sensor_above_base'%r]=(0.4877,0.45)[r-1]; P['/robot%d/mtare/frame/sensor_above_ground'%r]=(0.72249,1.04)[r-1]
 P['/robot2/mtare/sensor_coverage_planner/tare_planner_node/kViewPointHeightFromTerrain']=1.04; P['/robot2/art_nav_adapter/sensor_height_m']=1.04
@@ -202,6 +203,8 @@ has "M-TARE: the relay carries the messages" "^ok   the link relay carries robot
 has "M-TARE: the planners' own range lines are counted" "^ok   M-TARE planners that printed 'Comms Range: 124' = 2"
 has "M-TARE: the team manager's range is counted" "^ok   M-TARE planners whose team manager printed 'kCommsRange: 124'"
 has "M-TARE: the frame's height starts where the odometry starts" "^ok   robot1 shared frame: LiDAR above the model origin = what its odometry starts with = 0.4877"
+has "M-TARE: the environment file is the scene's" "^ok   robot2 M-TARE environment file = campus"
+has "M-TARE: campus is level under the start points" "^ok   robot2 shared frame: height of the ground under its start point .* = 0.0"
 has "M-TARE: the ANYmal's height above the ground is ART's" "^ok   robot2 shared frame: LiDAR above the ground = ART's sensor_height_m = 1.04"
 has "M-TARE: the ANYmal's viewpoint height is its LiDAR's" "^ok   robot2 viewpoint height = the LiDAR's height above the ground (ART's sensor_height_m) = 1.04"
 state "tare tare gbplanner" relay "$MT"; log "$(both 30)"; o=$(out); has "M-TARE: planners that printed another range are named" "^FAIL M-TARE planners that printed 'Comms Range: 124' = '0'"
@@ -218,6 +221,15 @@ P['/robot2/mtare/sensor_coverage_planner/tare_planner_node/kViewPointHeightFromT
 state "tare tare gbplanner" relay "$MT
 P['/robot2/mtare/frame/sensor_above_ground']=0.88"; log "$(both 124)"; o=$(out); has "M-TARE: another height of the ANYmal above the ground is named" "^FAIL robot2 shared frame: LiDAR above the ground"
 # SKID_TARE_EXTEND_WAYPOINT=auto: false for the robot on ART (robot2), the file's true for the other
+state "tare tare gbplanner" relay "$MT
+extra.append('SKID_TARE_ENVIRONMENT=tunnel')
+for r in (1,2): P['/robot%d/mtare/sensor_coverage_planner/tare_planner_node/config_environment'%r]='tunnel'; P['/robot%d/mtare/frame/ground_under_start'%r]=(-0.734,0.739)[r-1]"; sed -i 's/^SKID_SCENE=.*/SKID_SCENE=mine/' "$t/scene_profile_env.txt"; log "$(both 124)"; o=$(out)
+has "M-TARE in the mine: the file the run names" "^ok   robot1 M-TARE environment file = tunnel"
+has "M-TARE in the mine: the ground under the Scout's start" "^ok   robot1 shared frame: height of the ground under its start point .* = -0.734"
+has "M-TARE in the mine: the ground under the ANYmal's start" "^ok   robot2 shared frame: height of the ground under its start point .* = 0.739"
+state "tare tare gbplanner" relay "$MT"; sed -i 's/^SKID_SCENE=.*/SKID_SCENE=mine/' "$t/scene_profile_env.txt"; log "$(both 124)"; o=$(out)
+has "M-TARE in the mine: a frame that takes the ground as level is named" "^FAIL robot2 shared frame: height of the ground under its start point"
+has "M-TARE in the mine: another file is named" "^FAIL robot2 M-TARE environment file = 'campus'"
 state "tare tare gbplanner" relay "$MT
 $(printf "$AUTO" 'mtare/')"; log "$(both 124)"; o=$(out); has "M-TARE, push-out auto: off for the robot on ART" "^ok   robot2 M-TARE: the waypoint is pushed out to 8 m .* = false"; has "M-TARE, push-out auto: the file's for the Scout" "^ok   robot1 M-TARE: the waypoint is pushed out to 8 m .* = true"
 fi
