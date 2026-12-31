@@ -14,6 +14,7 @@ robots' own programs on recorded or made-up input, not in a simulator run. Setti
 - [Navigation of the drone](#navigation-of-the-drone)
 - [Merging, meetings and loops](#merging-meetings-and-loops)
 - [HERCULES (town, city)](#hercules-town-city)
+- [Methods to compare with](#methods-to-compare-with)
 - [Recording and evaluation](#recording-and-evaluation)
 - [ROS 2 port](#ros-2-port)
 
@@ -439,6 +440,18 @@ threshold before you use a map with kerbs.
 
 See also: [the Go2's tilted map](#town-city-the-go2s-map-is-slightly-tilted-from-its-first-steps),
 [the memory of its planner](#the-go2s-planner-keeps-taking-memory) and [late meetings](#the-team-meets-late-or-never).
+
+## Methods to compare with
+
+### MUI-TARE with TARE's own end rule: the Scout stops after 5 s
+
+- **You see:** with `SKID_TARE_END=upstream`, `exploration completed at t = 13.0 s` for robot1 in `launch.log`, and the Scout stays
+  within a metre of its start for the rest of the run. On the campus this came in 8 of 11 starts (MUI-TARE 2 of 3, TARE alone 6
+  of 8), each time in the first cycle 5 s after the planner's first odometry.
+- **Cause:** partly known. TARE may end its exploration from 5 s after its start on, and never takes it back. In that cycle the
+  planner reports nothing left to cover, though it did a second before. Why is not known.
+- **Do:** nothing with the default. MUI-TARE's profiles set `SKID_TARE_END=guard`, the rule of M-TARE by the same authors as TARE:
+  not before 300 s, and taken back. With it, one start of 400 s had no early end. Do not set `upstream` for a comparison.
 
 ## Recording and evaluation
 

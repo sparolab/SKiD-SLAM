@@ -43,9 +43,12 @@ is a difference to name in a comparison.
 
 | Value | When the planner says that its exploration is over |
 |---|---|
-| unset, `upstream` | upstream's rule: no cell left to explore and no viewpoint selected, 5 s after the start at the earliest. It is never taken back, and the robot drives home and stops |
-| `guard` | M-TARE's rule: the same two conditions, 300 s after the start at the earliest, and taken back when they no longer hold. The first condition is TARE's `IsReturningHome()`, because this TARE does not have M-TARE's `NoExploringCells()` |
+| `upstream`, or unset | upstream's rule: no cell left to explore and no viewpoint selected, 5 s after the start at the earliest. It is never taken back, and the robot drives home and stops |
+| `guard`: MUI-TARE's default, set by its profiles | M-TARE's rule: the same two conditions, 300 s after the start at the earliest, and taken back when they no longer hold. The first condition is TARE's `IsReturningHome()`, because this TARE does not have M-TARE's `NoExploringCells()` |
 | `never` | never |
+
+`guard` is our choice, not a setting of MUI-TARE's or TARE's authors: with TARE's own rule the Scout's planner often ends its
+exploration 5 s after its start ([known issue](../../docs/KNOWN_ISSUES.md#mui-tare-with-tares-own-end-rule-the-scout-stops-after-5-s)). Name it in a comparison.
 
 ## Records of a run
 

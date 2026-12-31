@@ -39,7 +39,7 @@ Where the settings of a method in a scene come from:
   `config:=campus exploration:=mgg` starts the command and environment of `config:=campus_mgg`
   (`scripts/test/test_run_mode_exploration.py`).
 - **another scene**: the scene's own profile (`configs/mine.env`) read under the method's overlay
-  [`methods/<method>.env`](methods): the 25 to 27 lines by which the method's campus profile differs from `campus.env`
+  [`methods/<method>.env`](methods): the 27 to 29 lines by which the method's campus profile differs from `campus.env`
   (our cooperative stage, meeting and RSSI guidance off; the planner, its team, frames and link). An overlay holds no
   scene value: start poses, the planning box, the drone's heights and the robots are the scene's.
   `scripts/test/test_method_overlays.sh` holds campus.env under an overlay equal to the campus profile of the method,

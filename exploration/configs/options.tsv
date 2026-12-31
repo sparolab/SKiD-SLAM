@@ -450,7 +450,7 @@ SKID_STEER_CONTINUE_DEADLINE	advanced	on	on|off, fixed by the profile	A region k
 SKID_STOP_S	advanced	1000	s of simulated time	Length of a run in the profiles of town and city; give --stop instead.
 SKID_TARE_AERIAL_FOLLOW	internal	continuous	continuous|hop	How a drone driven by TARE would fly. The drone runs GBPlanner 3 with every method.
 SKID_TARE_AERIAL_SNAPSHOT_EXPIRED	internal	repin	repin|fail	Checked at the start of a run and then read by nothing in this repository.
-SKID_TARE_END	advanced	upstream	upstream|guard|never	MUI-TARE: when a planner says its exploration is over: by TARE's rule, by M-TARE's rule, or never.
+SKID_TARE_END	advanced	upstream	upstream|guard|never	MUI-TARE: when a planner says its exploration is over: by TARE's rule (upstream), by M-TARE's (guard), or never. The method's profiles set guard.
 SKID_TARE_ENVIRONMENT	advanced	the scene's name, tunnel in the mine	campus|forest|garage|indoor|matterport|tunnel	M-TARE, MUI-TARE: which of upstream's environment files the planner reads.
 SKID_TARE_EXTEND_WAYPOINT	advanced	the planner's file	auto|true|false	M-TARE, MUI-TARE: push the waypoint out to 8 m; auto: not for a robot whose navigation plans to the waypoint itself.
 SKID_TARE_NO_CANDIDATE_RECOVERY	internal	true	true|false	Checked at the start of a run and then read by nothing in this repository.

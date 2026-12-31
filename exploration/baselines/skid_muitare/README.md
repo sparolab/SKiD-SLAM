@@ -273,7 +273,9 @@ planners: `auto` gives a robot on ART the lookahead point itself instead of the 
 
 ## When a planner of the team ends its exploration
 
-Each robot's planner keeps upstream TARE's rule (no cell to explore and no selected viewpoint in a cycle, more than
-5 s after its start, never taken back) for the time it plans alone; a route of the server with the word "hold" keeps
-it from going home. `SKID_TARE_END=guard|never` (unset = `upstream`) changes the rule (`../skid_tare/README.md`), with the
-same block in `patches/tare_team.patch`: `../skid_tare/README.md`, "When a planner ends its exploration".
+For the time it plans alone, each robot's planner ends its exploration by M-TARE's rule: no cell to explore and no selected
+viewpoint in a cycle, 300 s after its start at the earliest, and taken back when this no longer holds. The method's profiles set
+this with `SKID_TARE_END=guard`; it is our choice and to be named in a comparison. TARE's own rule, `SKID_TARE_END=upstream`, may
+end 5 s after the start and is never taken back; with it the Scout often stays at its start ([known issue](../../docs/KNOWN_ISSUES.md#mui-tare-with-tares-own-end-rule-the-scout-stops-after-5-s)). A route
+of the server with the word "hold" keeps a planner from going home. The values, and the block in `patches/tare_team.patch`:
+`../skid_tare/README.md`, `SKID_TARE_END`.

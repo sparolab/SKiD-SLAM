@@ -152,7 +152,7 @@
 #                            MUI-TARE: which of upstream's environment files (config/<name>.yaml) the planner reads, as it
 #                            is (default unset = the file of the scene's name; in the mine scene, for which upstream has
 #                            none, tunnel: the nearest by kind, not the authors' setting for a mine.)
-# SKID_TARE_END=upstream|guard|never  baseline MUI-TARE (default unset = upstream):
+# SKID_TARE_END=upstream|guard|never  baseline MUI-TARE (its profiles set guard; unset = upstream):
 #                            when the planner says its exploration is over. upstream: its
 #                            own rule: a cycle with no cell to explore and no selected viewpoint, 5 s after the
 #                            start at the earliest, and never taken back (the robot then drives home and stops).
