@@ -6,7 +6,8 @@ through the elevations within the footprint. route() is one shortest path over t
   - open cells of another robot's driven track cost least and may be unknown: something wider has been there. So the path joins
     the track, follows it and leaves it where that is cheapest;
   - other unknown cells cost most. The path may be planned across them, but Route.ready ends before the first one: the robot
-    goes that far, sees more, and the route is planned again."""
+    goes that far, sees more, and the route is planned again.
+With mate_keep > 0 the ground within mate_keep m of the other walking robots (Ground.mates) is closed too, see Walk.step."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -15,8 +16,11 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
-DEFAULTS = dict(radius=0.5, max_slope_deg=15.0, max_cost=0.4, track_half_width=0.7, goal_tolerance=0.5, margin=8.0, hole_cells=4, trust=5.0)
+DEFAULTS = dict(radius=0.5, max_slope_deg=15.0, max_cost=0.4, track_half_width=0.7, goal_tolerance=0.5, margin=8.0, hole_cells=4, trust=5.0,
+                mate_keep=0.0, mate_reach=5.0)
 TRACK, KNOWN, UNKNOWN, COST = 1.0, 1.5, 4.0, 2.0     # weight of a metre: on the track, beside it, unknown; COST x cost / max_cost on top
+NEAR = 20.0                                          # on top, beside another robot
+MATE = 'another robot in the way'
 
 
 @dataclass
@@ -53,6 +57,7 @@ class Ground:
         self.cost = self.slope = self.z = np.full((1, 1), np.nan)
         self.free = np.zeros((1, 1), bool)              # may be entered unknown (free_around)
         self.shut = np.zeros((1, 1), bool)              # unknown and never came into view (shut_around)
+        self.mates = np.zeros((0, 2))                   # places to keep mate_keep m away from: other robots and the ways they are about to walk
 
     def cell(self, p):
         return np.floor(np.asarray(p, float) / self.res + 1e-6).astype(int)
@@ -97,6 +102,9 @@ class Ground:
         """Unknown ground that does not come into view from here: closed until it is seen."""
         self.disk('shut', p, r)
 
+    def near_mate(self, p):
+        return bool(len(self.mates)) and float(np.hypot(*(self.mates - p).T).min()) < self.P['mate_keep']
+
     def disk(self, name, p, r):
         k = int(np.ceil(r / self.res))
         c = self.cell(p)
@@ -139,6 +147,11 @@ class Ground:
         open_now = on | here | ~near(dark, P['radius'])
         w = np.where(on, TRACK, np.where(open_now, KNOWN, UNKNOWN)) + COST * np.where(known, np.clip(cost, 0, P['max_cost']), 0.0) / P['max_cost']
         w[closed | (shut & ~known & ~on)] = np.inf
+        for q in self.mates:
+            now, d = float(np.hypot(*(q - pts[0]))), np.hypot(*(X - q).transpose(2, 0, 1))
+            if now < P['mate_reach']:                   # one farther away will be elsewhere when this robot gets there
+                w[d < min(P['mate_keep'], now - res)] = np.inf
+                w += NEAR * np.clip(1 - d / P['mate_keep'], 0, None)      # too near already: straight away from it, not round it
         w[c0] = min(w[c0], UNKNOWN)
         return lo, w, open_now
 
@@ -218,6 +231,17 @@ class Ground:
         return float((step * (v[1:] + v[:-1]) / 2).sum()) if len(points) > 1 else 0.0, int(dark.argmax()) if dark.any() else len(points)
 
 
+def keep_off(mates):
+    """Places to keep away from, see Walk.step."""
+    out = [np.zeros((0, 2))]
+    for at, ahead, first in mates:
+        at, ahead = np.asarray(at, float).reshape(1, 2), np.asarray(ahead, float).reshape(-1, 2)
+        way = resample(np.r_[at, ahead], 0.5) if len(ahead) else at
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(way, axis=0).T))]
+        out.append(way if first else way[s <= 1.0])
+    return np.concatenate(out)
+
+
 def resample(p, step):
     """Points at most `step` apart along the polyline p, corners kept."""
     p = np.asarray(p, float)
@@ -231,16 +255,43 @@ def resample(p, step):
 class Walk:
     """When to plan, what to send and when it is over: step() per tick -> (points to send or None, state, reason)."""
 
-    def __init__(self, ground, goal, yaw, arrive_m=1.0, arrive_rad=0.3, still_s=20.0, still_m=0.3, better=0.8, sure_s=5.0, detour=2.5, detour_m=10.0):
+    def __init__(self, ground, goal, yaw, arrive_m=1.0, arrive_rad=0.3, still_s=20.0, still_m=0.3, better=0.8, sure_s=5.0, detour=2.5, detour_m=10.0,
+                 mate_wait_s=30.0):
         self.G, self.goal, self.yaw = ground, np.asarray(goal, float), yaw
         self.ARRIVE, self.RAD, self.STILL_S, self.STILL_M, self.BETTER = arrive_m, arrive_rad, still_s, still_m, better
         self.route, self.sent, self.way, self.last, self.mark, self.tries = None, None, 0.0, None, None, 0
         self.DETOUR, self.limit = (detour, detour_m), None        # longest way, set by the straight distance at the start
         self.SURE, self.refused = sure_s, None                    # since when there is no route
         self.tried = 0.0                                          # way walked at the last try
+        self.here = False                                         # the last path was turn_here's
         self.left = float(np.inf)
+        self.WAIT, self.waiting = mate_wait_s, None               # since when another robot is in the way
 
-    def step(self, t, pose, track=None):
+    def ahead(self, p, way=4.0):
+        """The next `way` m this robot is about to walk, for the others; empty when it stands."""
+        if self.route is None or self.sent is None or self.waiting is not None:
+            return np.zeros((0, 2))
+        pts = self.route.points[:self.route.ready]
+        if not len(pts):
+            return pts
+        pts = pts[int(np.hypot(*(pts - p).T).argmin()):]
+        return pts[np.r_[0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))] <= way]
+
+    def in_the_way(self, t, pose, p):
+        """There is a route, but another robot is on it or at the goal: stand and look again every step."""
+        first, self.waiting = self.waiting is None, t if self.waiting is None else self.waiting
+        self.mark, self.refused = (t, p, pose[2]), None           # standing is no lack of progress here
+        self.route = self.sent = None
+        if t - self.waiting >= self.WAIT:
+            return None, 'failed', MATE
+        return np.zeros((0, 2)) if first else None, 'driving', 'waiting: ' + MATE
+
+    def step(self, t, pose, track=None, mates=()):
+        """mates: [(x, y), way ahead (n, 2), it goes first] of the other robots, in this robot's frame. Both keep off the place where the
+        other one is and off the first metre of its way; the one that does not go first keeps off the whole way it was told. Where
+        that leaves no route it stands until the other one has passed, at most mate_wait_s."""
+        if self.G.P['mate_keep'] > 0:
+            self.G.mates = keep_off(mates)
         p, th = np.asarray(pose[:2], float), pose[2]
         self.way += 0.0 if self.last is None else float(np.hypot(*(p - self.last)))
         self.last = p
@@ -257,6 +308,8 @@ class Walk:
                 return None, 'arrived', ''
             if not whole and still >= 3.0:
                 return self.turn_here(p)
+        if off <= self.ARRIVE and self.G.near_mate(self.goal) and not (whole and self.here):
+            return self.turn_here(p)                              # near enough; the last metre belongs to the other robot
         if whole and off <= self.ARRIVE and still < self.STILL_S:
             return None, 'driving', ''                            # the follower ends the path and turns; a new path would disturb it
         if still >= self.STILL_S:
@@ -280,6 +333,13 @@ class Walk:
             new, why = None, 'no route: detour of %.0f m' % (self.way + new.length)
         if new is None and off <= self.ARRIVE:
             return self.turn_here(p)
+        if new is None and len(self.G.mates):                     # is it the other robot, or the ground?
+            mates, self.G.mates = self.G.mates, np.zeros((0, 2))
+            alone, _ = self.G.route(p, self.goal, track)
+            self.G.mates = mates
+            if alone is not None and self.way + alone.length <= self.limit:
+                return self.in_the_way(t, pose, p)
+        self.waiting = None
         if new is None:                                           # stop; final when it holds for sure_s: single maps show closed cells that are open
             first, self.refused = self.refused is None, t if self.refused is None else self.refused
             if t - self.refused >= self.SURE:
@@ -296,10 +356,10 @@ class Walk:
         end, full = r.points[r.ready - 1], r.ready == len(r.points)
         if keep and self.sent is not None and full == self.sent[1] and np.hypot(*(end - self.sent[0])) < 0.5:
             return None, 'driving', ''
-        self.sent = (end, full)
+        self.sent, self.here = (end, full), False
         return r.points[:r.ready], 'driving', ''
 
     def turn_here(self, p):
         """The robot stays where it is and turns to the goal's heading."""
-        self.sent = (p, True)
+        self.sent, self.here, self.waiting = (p, True), True, None
         return p[None], 'driving', ''

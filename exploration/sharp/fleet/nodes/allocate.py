@@ -29,13 +29,14 @@ import numpy as np
 
 from rocks import SIDES, sides_from
 
-DEFAULTS = dict(method='outline', offset=3.0, min_new=3, spare=2.0, apart=1.5, hold_s=5.0, settle_s=2.0, silent_s=10.0, retry_s=120.0, switch=1.3, keep=6.0, unconfirmed=2,
+DEFAULTS = dict(method='outline', offset=3.0, min_new=3, spare=2.0, apart=1.5, hold_s=5.0, settle_s=2.0, silent_s=10.0, retry_s=120.0, mate_retry_s=20.0, switch=1.3, keep=6.0, unconfirmed=2,
                 use_track=True, detour=1.5, gate=1.5, robot_radius=2.0, sure=3.0, max_way=40.0, speed=0.2,
                 late='walk')
 DIRS = 8
 ANGLE = np.arange(DIRS) * 2 * np.pi / DIRS
 UNIT = np.stack([np.cos(ANGLE), np.sin(ANGLE)], -1)
 SHOWS = np.array([[sides_from(*u) >> k & 1 for k in range(SIDES)] for u in UNIT], bool)     # direction x side
+MATE = 'another robot in the way'                       # route.py: says nothing about the ground
 FOR_GOOD = ('goal on closed ground', 'too steep')      # refusals that a second try does not change, when they come from nearby
 
 
@@ -103,6 +104,7 @@ class Auction:
         self.me, self.P, self.log = me, {**DEFAULTS, **params}, log or (lambda **k: None)
         self.rocks, self.own, self.track = [], [], Track([])
         self.pose, self.been, self.way = None, [], 0.0
+        self.ahead = []                              # the next metres this robot is about to walk (goto.py)
         self.mates, self.agreed = {}, set()          # name -> [message, time it came]; claims already compared
         self.claim, self.phase, self.n, self.since = None, 'wait', 0, None     # wait | free | going | holding
         self.until = 0.0
@@ -151,9 +153,16 @@ class Auction:
         """Can view points this far away still be reached and looked at?"""
         return np.full(np.shape(way), True) if self.end is None else way / pace + self.P['hold_s'] + 5.0 <= self.end - t
 
+    def others(self, t):
+        """[name, place, next metres, it goes first] of the robots heard so far; one that went silent is taken to stand where it was last.
+        The first name goes first: both know that without asking."""
+        return [(k, m['pose'], m.get('ahead', []) if t - got <= self.P['silent_s'] else [], k < self.me)
+                for k, (m, got) in self.mates.items() if m['pose']]
+
     def message(self, t):
         c = self.claim
-        return dict(robot=self.me, t=round(t, 3), pose=self.pose and [round(v, 2) for v in self.pose], phase=self.phase, pace=round(self.pace(), 3),
+        return dict(robot=self.me, t=round(t, 3), pose=self.pose and [round(v, 2) for v in self.pose],
+                    ahead=[[round(v, 2) for v in p] for p in self.ahead], phase=self.phase, pace=round(self.pace(), 3),
                     claim=c and {k: c[k] for k in ('id', 'x', 'y', 'width', 'dir', 'view', 'bid', 'given')},
                     seen=[[round(r['x'], 2), round(r['y'], 2), round(r['width'], 2), r['seen']] for r in self.own if r['seen']],
                     looked=[[round(x, 2), round(y, 2), b, own] for x, y, b, own in self.looked],
@@ -323,11 +332,12 @@ class Auction:
             return
         c = self.claim
         old = next((r for r in self.refused if r[2] == c['dir'] and math.hypot(r[0] - c['x'], r[1] - c['y']) < self.P['gate']), None)
-        times = old[4] + 1 if old else 1
+        mate = reason == MATE
+        times = (old[4] if old else 0) + (not mate)
         if old:
             self.refused.remove(old)
-        good = reason in FOR_GOOD and distance < self.P['sure'] or times >= 2
-        self.refused.append([c['x'], c['y'], c['dir'], 1e12 if good else t + self.P['retry_s'], times])
+        good = not mate and (reason in FOR_GOOD and distance < self.P['sure'] or times >= 2)
+        self.refused.append([c['x'], c['y'], c['dir'], 1e12 if good else t + self.P['mate_retry_s' if mate else 'retry_s'], times])
         self.drop(t, 'refused', reason=reason, again=not good)
         i = self.find(self.rocks, c['x'], c['y'], c['width'])
         if i is not None:

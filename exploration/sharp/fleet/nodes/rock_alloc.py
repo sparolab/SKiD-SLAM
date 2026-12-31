@@ -6,7 +6,8 @@ In this robot's namespace: odom, `skid_odom` (the odometry the map fusion reads)
 From the rover (`rover`: its namespace): rock_map, odom, `skid_odom`. From the map fusion: /<fusion>/<topic>/trans_map of this
 robot and the rover. With the other inspecting robots (`mates`: namespaces, comma-separated): rock_state (JSON, see
 allocate.Auction.message), sent on every change and every second.
--> goal and track (where the rover has driven, latched), both in this robot's odom frame.
+-> goal, track (where the rover has driven, latched) and mates (JSON: where the other inspecting robots are and the next metres they
+are about to walk, for goto.py), all in this robot's odom frame.
 
 Frames: every robot plans in its own level world frame W (odom); the fusion works between the odometry frames S (skid_odom) and the
 team's frame M = the rover's S. W<-S is odom x skid_odom^-1 of the same stamp, so loop closures in S are followed. Bids, claims and
@@ -151,6 +152,7 @@ class RockAlloc(Node):
         self.goal = self.create_publisher(PoseStamped, 'goal', 1)
         self.track = self.create_publisher(Path, 'track', latched)
         self.state = self.create_publisher(String, 'rock_state', 10)
+        self.mates, self.ahead = self.create_publisher(String, 'mates', 1), []
         for r, ns in ((self.robot, ''), (self.rover, rover + '/')):
             for k, name in enumerate(('odom', skid)):
                 self.create_subscription(Odometry, ns + name, lambda m, r=r, k=k: self.on_odom(r, k, m), qos_profile_sensor_data)
@@ -202,6 +204,7 @@ class RockAlloc(Node):
 
     def on_status(self, m):
         s = json.loads(m.data)
+        self.ahead = s.get('ahead', [])
         if self.sent is None or s.get('goal') is None or None in s['goal'][:2] or math.dist(s['goal'][:2], self.sent[:2]) > 0.05:
             return                                          # about another goal
         self.heard = True
@@ -266,6 +269,9 @@ class RockAlloc(Node):
         claim = A.step(t)
         self.send_goal(t, claim)
         self.send_track()
+        A.ahead = [move(self.here(x, y), x, y)[:2] for x, y in self.ahead]
+        self.mates.publish(String(data=json.dumps([dict(name=k, at=self.there(*at)[:2], ahead=[self.there(*p)[:2] for p in ahead], first=first)
+                                                   for k, at, ahead, first in A.others(t)])))
         if t - self.beat >= 1.0 or before != (A.phase, A.claim and A.claim['id']):
             self.beat = t
             self.state.publish(String(data=json.dumps(A.message(t))))

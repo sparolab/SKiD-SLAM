@@ -200,7 +200,11 @@ Share of the rocks' true outline seen by any robot's lidar, mean of three runs (
   5 to 11 degrees with nobody near, and it moved at most 0.1 m; their cause is not known yet. **Keep it below 12 degrees**, as `max_slope_deg` in MARE's `h1.yaml` does (MarsLab's paths allow 15): a first test on 13.1 degrees failed (0.112 m in 60 s, limit 0.05 m, no fall),
   and the tests were then moved to spots inside 12 degrees. In MuJoCo alone six falls remained on 0 to 15 degrees; five were one case in which
   the walking policy fell before the stand mode was ever on. The stand mode cannot take a step to catch a strong push. This version has not run in Isaac Sim yet.
-- **Two humanoids do not avoid each other on their way.** `goto.py` does not look at where the other one stands or walks (see the comparison above).
+- **Two humanoids do not avoid each other on their way** unless `mate_keep` [m] is set under `nodes: goto` in the robot's file; it is off by default, and the
+  comparison above ran without it. With it, `goto.py` keeps that far from the place and the next metres of the other one, which each H1 sends with its claim. Where the two
+  ways cross, robot 2 goes first and robot 3 walks round it or waits. So far this has run in a test without a simulator (`python3 fleet/test/test_avoid.py`: two robots, messages 1.5 s old, places 0.3 m wrong)
+  and with the ROS 2 nodes in a made-up flat world, not yet in MARE or MarsLab. Two robots that are already 0.5 m apart can still touch: with 0.3 m of error neither knows
+  which way leads away from the other. Before the map fusion has placed an H1, it knows nothing of the others. The rover is not avoided.
 - **Mission rocks**: the table of conditions is from single runs. Its "unseen" is computed from where the robots stood; on rocks of 0.25 m the lidar
   did not always see what was counted. In MarsLab's run 2 the rover passed a rock with 1 cm to spare. The two map
   fusion fixes that these runs used are in this repository now. The fine-tuned walking policy is not, so the numbers cannot be reproduced exactly from here. The team pose graph changed little, because FAST-LIO was already accurate to centimetres.

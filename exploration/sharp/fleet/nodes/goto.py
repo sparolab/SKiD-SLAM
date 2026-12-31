@@ -4,12 +4,14 @@
 goal (PoseStamped: position, and the heading at the end), odom, travel_map (CUTE's cost with its elevation layer) and, optional,
 track (Path, latched: where another robot has driven, in this frame) -> gbp/trajectory as PCI publishes it (follower.py drives it
 and turns to the last heading), goto_status (JSON, latched): state driving | arrived | failed | stopped, reason, goal, distance
-to it [m], length of the route left [m]. A new goal replaces the old one; a goal with NaN as position stops the robot.
+to it [m], length of the route left [m], ahead: the points of the next 4 m it is about to walk. A new goal replaces the old one; a goal with NaN as position stops the robot.
 
 Limits of the robot (config/robots/<robot>.yaml, nodes: goto): radius [m], max_slope_deg, max_cost (CUTE's cost), trust (the map
 counts within this distance of the robot [m]), track_half_width
 [m] = half the width of the robot that drove the track - radius - error between the two maps. start_radius: ground around the
-place of the first goal that the lidar cannot see and that may be walked on (PCI's initial motion makes the same assumption)."""
+place of the first goal that the lidar cannot see and that may be walked on (PCI's initial motion makes the same assumption).
+mate_keep [m] (0: off): keep this far from the other walking robots, whose places and next metres rock_alloc.py sends on `mates` (JSON);
+one that finds no way round them stands, and gives the goal back after mate_wait_s."""
 import json
 import math
 import os
@@ -47,7 +49,8 @@ class Goto(Node):
         gp = lambda n, d: self.declare_parameter(n, d).value
         self.P = {k: gp(k, v) for k, v in DEFAULTS.items()}
         self.start_radius = gp('start_radius', 2.0)
-        self.walk_params = {k: gp(k, v) for k, v in dict(arrive_m=1.0, arrive_rad=0.3, still_s=20.0, sure_s=5.0, detour=2.5, detour_m=10.0).items()}
+        self.walk_params = {k: gp(k, v) for k, v in dict(arrive_m=1.0, arrive_rad=0.3, still_s=20.0, sure_s=5.0, detour=2.5, detour_m=10.0, mate_wait_s=30.0).items()}
+        self.mates = []
         self.ground, self.walk, self.pose, self.track, self.frame, self.warned = None, None, None, None, '', False
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub = self.create_publisher(MultiDOFJointTrajectory, 'gbp/trajectory', 1)
@@ -56,6 +59,7 @@ class Goto(Node):
         self.create_subscription(GridMap, 'travel_map', self.on_map, 1)
         self.create_subscription(Path, 'track', self.on_track, latched)
         self.create_subscription(PoseStamped, 'goal', self.on_goal, 1)
+        self.create_subscription(String, 'mates', self.on_mates, 1)
         self.create_timer(gp('period', 1.0), self.step)
 
     def on_odom(self, m):
@@ -78,6 +82,9 @@ class Goto(Node):
         if self.wrong(m.header.frame_id):
             self.get_logger().error('track in frame %s, the map is in %s: not used' % (m.header.frame_id, self.frame))
             self.track = None
+
+    def on_mates(self, m):
+        self.mates = [(q['at'], q['ahead'], q['first']) for q in json.loads(m.data)]
 
     def wrong(self, frame):
         return bool(frame and self.frame and frame != self.frame)
@@ -103,7 +110,7 @@ class Goto(Node):
             self.walk = Walk(self.ground, self.goal[:2], self.goal[2], **self.walk_params)
             if not self.ground.free.any():
                 self.ground.free_around(self.pose[:2], self.start_radius)
-        points, state, why = self.walk.step(self.get_clock().now().nanoseconds * 1e-9, self.pose, self.track)
+        points, state, why = self.walk.step(self.get_clock().now().nanoseconds * 1e-9, self.pose, self.track, self.mates)
         if state == 'arrived':                                    # the follower has ended the path itself and stands
             self.report(state, why)
             self.walk = None
@@ -140,7 +147,8 @@ class Goto(Node):
         num = lambda v: round(float(v), 2) if math.isfinite(v) else None
         off = math.hypot(self.pose[0] - self.goal[0], self.pose[1] - self.goal[1]) if self.pose else math.inf
         self.status.publish(String(data=json.dumps(dict(state=state, reason=why, goal=[num(v) for v in self.goal], distance=num(off),
-                                                        left=num(w.left) if w else None))))
+                                                        left=num(w.left) if w else None,
+                                                        ahead=[[num(v) for v in q] for q in w.ahead(self.pose[:2])[::2]] if w and state == 'driving' and self.pose else []))))
         if state in ('arrived', 'failed'):
             self.get_logger().info('%s %s, %.2f m from the goal' % (state, why, off))
 
