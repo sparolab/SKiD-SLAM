@@ -93,6 +93,6 @@ result is given here.
 | MGGPlanner | 3 runs of 1000 s (seeds 103, 105, 107) |
 | HEHA | 3 runs of 1000 s (the same seeds) |
 | M-TARE | 2 starts of 600 s |
-| MUI-TARE (re-implemented) | 1 start of 600 s; `SKID_TARE_EXTEND_WAYPOINT` and `SKID_BASELINE_TEAM_CELL_BLOCK` were added after it and have not run in a simulator yet |
+| MUI-TARE (re-implemented) | 1 start of 600 s; 1 start of 400 s with `SKID_TARE_EXTEND_WAYPOINT=auto` and `SKID_BASELINE_TEAM_CELL_BLOCK=on` |
 
 The present version is built and tested without a simulator; it has not run in one yet.

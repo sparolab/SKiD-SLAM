@@ -43,9 +43,9 @@ SKID_ART_SLOPE_CROSS_DEG	user	10	deg	ANYmal with ART: steepest ground across its
 SKID_ART_SLOPE_FIT	advanced	all	all|footprint	ART: fit the ground to all cells round the robot, or only to those connected with the ones under it, which leaves out walls.
 SKID_ART_SLOPE_FIT_RADIUS_M	advanced	0.75	m	ANYmal with ART: radius of the ground plane that the slope limits are judged on; refused in town and city.
 SKID_ART_SLOPE_START_FREE_MAX_DEG	advanced	15	deg	ANYmal with ART: steepest ground it may cross while it leaves ground over a slope limit; refused in town and city.
-SKID_ART_TARE_BLOCK	internal	on	on|off	Checked at the start of a run; acts only on a robot that TARE drives, a planner this repository does not have.
+SKID_ART_TARE_BLOCK	advanced	on	on|off	M-TARE, MUI-TARE: when the ANYmal's navigation finds no way to a waypoint, the planner keeps a disc around that place out of its search.
 SKID_ART_TARE_BLOCK_RADIUS_M	internal	1.5	m	Radius that goes with SKID_ART_TARE_BLOCK; acts only on a robot that TARE drives.
-SKID_ART_TARE_RESET	internal	off	on|off	Checked at the start of a run; acts only on a robot that TARE drives, a planner this repository does not have.
+SKID_ART_TARE_RESET	internal	off	on|off	Must stay off with M-TARE and MUI-TARE, which have no input for it; acts on no other planner.
 SKID_ART_TBAI_GEOMETRY	advanced	measured	measured|config	ART on the ANYmal C with tbai: heights of LiDAR and feet measured with tbai, or those of the platform's files (CHAMP).
 SKID_ART_TURN_ROOM	user	off	on|off	ANYmal with a forward LiDAR: turn in place only where the walking legs have room. Needs SKID_ART_LOOK_FIRST=on.
 SKID_ASSETS_DIR	user	~/skid_slam_data/assets	folder	Host folder of the downloaded files (ANYmal D, map of the mine); /opt/skid_assets in the container.
@@ -179,15 +179,15 @@ SKID_HEHA_BEACONS	internal		robot names	Robots that HEHA does not plan and that 
 SKID_HEHA_BOX	advanced	file	file|fence	HEHA: its mapping box, from config/<scene>.yaml (file) or the ground inside the scene fence, campus only (fence).
 SKID_HEHA_CONFIG	advanced	config/<scene>.yaml of skid_heha	file	Parameter file of HEHA.
 SKID_HEHA_FRAMES	advanced	merge	see run_scene.sh	HEHA: where the poses of the robots in the common frame come from; merge is the robots' own map merge.
-SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_GUIDE_UNTIL_TEAM_JOINED	internal	on	on|off	Checked at the start of a run; belongs to SKID_HEHA_PREMERGE=rssi, which is refused.
 SKID_HEHA_LINK	advanced		relay|ideal	HEHA: its messages travel through the simulated radio link (relay) or always arrive (ideal). The method's profiles set relay.
 SKID_HEHA_LOCAL_PERIOD	advanced	10.0	s, or config	HEHA: period of its local planning; config takes the value of its file.
-SKID_HEHA_MASK_TEAMMATES	internal	on	on|off	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
-SKID_HEHA_PREMERGE	internal	heha	heha|rssi	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
-SKID_HEHA_ROBOTS	internal	robot1,robot2	list	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_MASK_TEAMMATES	advanced	on	on|off	HEHA: scan points on teammates are dropped before its map is made.
+SKID_HEHA_PREMERGE	internal	heha	heha|rssi	HEHA: what drives its robots before the merge. Only heha runs; rssi is refused.
+SKID_HEHA_ROBOTS	internal	robot1,robot2	list	Read only with SKID_TEAM_PLANNER=heha. The method heha takes its robots from SKID_R<n>_PLANNER.
 SKID_HEHA_SERVER	advanced	first robot of the team	robot<n>	HEHA: the robot that carries the central planner.
 SKID_HEHA_SPEED	advanced	env	env|config	HEHA: speed it assumes of a robot, from SKID_R<n>_MAX_SPEED (env) or its file (config).
-SKID_HEHA_START_HEIGHT	internal	0.35	m	Checked at the start of a run; belongs to the planner HEHA, which this repository does not have.
+SKID_HEHA_START_HEIGHT	advanced	0.35	m	HEHA: ground at most this far above or below a robot's floor gives its free start cells (upstream: 0.2 m).
 SKID_HEHA_TBAI_SENSOR_HEIGHT	advanced	auto	auto|config|m	HEHA: LiDAR height of an ANYmal on the tbai controller, as the robot has it (auto), as in the file, or a number.
 SKID_HEHA_TEAM	internal		robot names	Robots that HEHA plans; run_scene.sh derives it from SKID_R<n>_PLANNER=heha.
 SKID_HEHA_TIMERS	advanced	sim	sim|wall	HEHA: its timers count simulated or wall time.
@@ -274,14 +274,14 @@ SKID_MGG_ROBOTS	internal		robot names	Robots of MGGPlanner's team; run_scene.sh 
 SKID_MGG_SEED	advanced	run	run|random|number	MGGPlanner: seed of its samplers; run takes the seed of the simulator.
 SKID_MIN_DISK_GB	advanced	5	GB	Free space a run asks for where its results go; 10 in town and city.
 SKID_MIN_MEMORY_GB	advanced	24	GB	Free memory below which a run warns; it starts all the same.
-SKID_MTARE_BRIDGE_SENSORS	internal		true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
-SKID_MTARE_CELL_FRONTIER_MIN	internal	tare	tare, or a number	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
-SKID_MTARE_COOPERATIVE	internal	false	true|false	Belongs to the planner MTARE, which this repository does not have.
-SKID_MTARE_DEFER_BLACKLIST_COUNT	internal	3	count	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
-SKID_MTARE_DEFER_BLACKLIST_GUARD	internal	true	true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
-SKID_MTARE_KEEP_DRIVEN_EDGES	internal	on	on|off	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
-SKID_MTARE_PREPARE	internal		true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
-SKID_MTARE_UNASSIGNED_FALLBACK	internal	true	true|false	Checked at the start of a run; belongs to the planner MTARE, which this repository does not have.
+SKID_MTARE_BRIDGE_SENSORS	internal		true|false	true is refused in a run with independent exploration or with a planner other than TARE; read by nothing else.
+SKID_MTARE_CELL_FRONTIER_MIN	internal	tare	tare, or a number	Checked at the start of a run and then read by nothing in this repository.
+SKID_MTARE_COOPERATIVE	internal	false	true|false	Must stay false: true belongs to a cooperative planner that is not in this repository. The method mtare does not use it.
+SKID_MTARE_DEFER_BLACKLIST_COUNT	internal	3	count	Checked at the start of a run and then read by nothing in this repository.
+SKID_MTARE_DEFER_BLACKLIST_GUARD	internal	true	true|false	Checked at the start of a run and then read by nothing in this repository.
+SKID_MTARE_KEEP_DRIVEN_EDGES	internal	on	on|off	Checked at the start of a run and then read by nothing in this repository.
+SKID_MTARE_PREPARE	internal		true|false	Must stay false: true belongs to a cooperative planner that is not in this repository. The method mtare does not use it.
+SKID_MTARE_UNASSIGNED_FALLBACK	internal	true	true|false	Checked at the start of a run and then read by nothing in this repository.
 SKID_NAV	advanced	default	default|art	Navigation of ground robots without a setting of their own: the AEDE local planner, or ART Planner.
 SKID_NODECAY_DIS	advanced	0.0	m	Terrain analysis: points nearer than this do not age.
 SKID_ORIGIN_INIT_TIMEOUT_S	advanced	300	s of real time	How long a robot may take to find its origin at the start.
@@ -448,15 +448,15 @@ SKID_SOLO	user		robot<n>	Start only this robot of the team. Empty: all.
 SKID_START_LAYOUT	internal	default	default	Other values are refused; start poses are SKID_R<n>_X, _Y, _Z and _YAW.
 SKID_STEER_CONTINUE_DEADLINE	advanced	on	on|off, fixed by the profile	A region kept through a new auction gets a new time by which the robot has to arrive.
 SKID_STOP_S	advanced	1000	s of simulated time	Length of a run in the profiles of town and city; give --stop instead.
-SKID_TARE_AERIAL_FOLLOW	internal	continuous	continuous|hop	How a drone that TARE drives would fly; this repository does not have that planner.
-SKID_TARE_AERIAL_SNAPSHOT_EXPIRED	internal	repin	repin|fail	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_AERIAL_FOLLOW	internal	continuous	continuous|hop	How a drone driven by TARE would fly. The drone runs GBPlanner 3 with every method.
+SKID_TARE_AERIAL_SNAPSHOT_EXPIRED	internal	repin	repin|fail	Checked at the start of a run and then read by nothing in this repository.
 SKID_TARE_END	advanced	upstream	upstream|guard|never	MUI-TARE: when a planner says its exploration is over: by TARE's rule, by M-TARE's rule, or never.
 SKID_TARE_ENVIRONMENT	advanced	the scene's name, tunnel in the mine	campus|forest|garage|indoor|matterport|tunnel	M-TARE, MUI-TARE: which of upstream's environment files the planner reads.
 SKID_TARE_EXTEND_WAYPOINT	advanced	the planner's file	auto|true|false	M-TARE, MUI-TARE: push the waypoint out to 8 m; auto: not for a robot whose navigation plans to the waypoint itself.
-SKID_TARE_NO_CANDIDATE_RECOVERY	internal	true	true|false	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
-SKID_TARE_NO_CANDIDATE_RECOVERY_CYCLES	internal	3	count	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
-SKID_TARE_NO_CANDIDATE_RECOVERY_DIST_M	internal	1.5	m	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
-SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S	internal	20	s	Checked at the start of a run; belongs to the planner TARE, which this repository does not have.
+SKID_TARE_NO_CANDIDATE_RECOVERY	internal	true	true|false	Checked at the start of a run and then read by nothing in this repository.
+SKID_TARE_NO_CANDIDATE_RECOVERY_CYCLES	internal	3	count	Checked at the start of a run and then read by nothing in this repository.
+SKID_TARE_NO_CANDIDATE_RECOVERY_DIST_M	internal	1.5	m	Checked at the start of a run and then read by nothing in this repository.
+SKID_TARE_NO_CANDIDATE_RECOVERY_TIMEOUT_S	internal	20	s	Checked at the start of a run and then read by nothing in this repository.
 SKID_TARE_PREFIX	internal		command	roslaunch launch-prefix of the M-TARE and MUI-TARE planners, for a debugger.
 SKID_TARE_VIEWPOINT_HEIGHT	advanced	auto	auto|config	M-TARE, MUI-TARE: height of the viewpoints: the LiDAR height an ANYmal really has (auto), or the platform's file.
 SKID_TBAI_ENV	internal	/opt/tbai	folder	Where the environment of tbai is.
@@ -464,7 +464,7 @@ SKID_TBAI_FALL_LOG	internal	<run folder>/tbai_falls.jsonl	file	Log of the falls 
 SKID_TBAI_RESTART_TF_GUARD	advanced	on	on|off, fixed by the profile	The frames of the ANYmal stay complete when tbai restarts after a fall.
 SKID_TBAI_TWIST	advanced	on	on|off, fixed by the profile	Log only: commanded and measured speed of the ANYmal, five times a second.
 SKID_TBAI_TWIST_LOG	internal	<run folder>/tbai_twist.jsonl	file	File of SKID_TBAI_TWIST.
-SKID_TEAM_PLANNER	internal	mtare	name	Checked at the start of a run; names a team planner, and this repository has none of them.
+SKID_TEAM_PLANNER	internal	mtare	name	Must stay mtare, whatever the method: it names a team planner of an earlier version. A method to compare with is chosen with --method.
 SKID_TERRAIN_NO_DATA_OBSTACLE	advanced	false	true|false	Terrain analysis: ground without data counts as an obstacle.
 SKID_TERRAIN_NO_DATA_SKIP	advanced	0	cells	Terrain analysis: with SKID_TERRAIN_NO_DATA_OBSTACLE: how many cells at the edge of unmeasured ground do not count as obstacles.
 SKID_TEST_DATA_DIR	internal		folder	CMake: data folder for the tests of the folder core.

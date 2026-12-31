@@ -96,8 +96,8 @@ repository (ground-truth odometry, an ideal link). Runs here: `../README.md`.
   this repository's, not upstream's: upstream has no filling at all. Reason: MGG has no second map that would stop a way
   over filled ground, and the Scout's local planner takes unseen ground as free (`SKID_TERRAIN_NO_DATA_OBSTACLE=false`);
   at the edge of a ditch that ground is not there. An ANYmal keeps the filling all run long. So the sentence for the paper
-  above holds for the ANYmal, and for the Scout in its first 2 m. gtest `test_footprint_ground`. Not run in a simulator yet:
-  recorded scans of one campus run were played to the planner (first path at the same place as before).
+  above holds for the ANYmal, and for the Scout in its first 2 m. gtest `test_footprint_ground`. It has run on an
+  earlier version of this code: two short starts of 400 s, one on the campus and one in the mine.
 
   | MGG parameter (ours) | MGG upstream (SMB) | Value here (Scout / ANYmal C) | GBPlanner 3 source |
   |---|---|---|---|
