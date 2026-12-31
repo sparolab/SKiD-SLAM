@@ -20,8 +20,9 @@ skid_mgg/
   patches/adaptive_obb_ros.patch  the whole change to adaptive_obb_ros (the rename; the < 3 points guard)
   patches/rename_packages.sh  the rename part of the patches, from the pinned commits
   launch/mgg.launch         one robot (included by skid_exploration/launch/include/robot.launch)
-  config/                   mggplanner_config.yaml (MGGPlanner's mgg_simple.yaml with "changed:" changes), scout.yaml,
-                            anymal_c.yaml (the values of our GBPlanner 3 configuration of the platform)
+  config/                   mggplanner_config.yaml (MGGPlanner's mgg_simple.yaml with "changed:" changes); per robot, with the
+                            values of our GBPlanner 3 configuration of the platform: scout.yaml, anymal_c.yaml,
+                            hercules_husky.yaml, hercules_go2.yaml
   scripts/                  mgg_frames_bridge.py + mgg_frames.py (teammate transforms), mgg_graph_relay.py +
                             mgg_link.py (graph delivery)
 ```
