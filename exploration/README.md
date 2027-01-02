@@ -139,6 +139,7 @@ The map fusion itself is in [`core/`](../core), without ROS, and in [`ros1/`](..
 | [Configuration](docs/GUIDE_config.md) | profiles and settings; `./skid options` lists the settings |
 | [Outputs](docs/GUIDE_outputs.md) | every file of a run folder, and the viewer |
 | [Judging a run](evaluation/README.md) | the 14 lines |
+| [Runs](docs/RUNS.md) | what was run, and what it shows |
 | [Methods to compare with](baselines/README.md) | MGGPlanner, HEHA, M-TARE, MUI-TARE |
 | [Known issues](docs/KNOWN_ISSUES.md) | what fails, and what is not tested |
 | [Glossary](docs/GLOSSARY.md) | the names in this code |

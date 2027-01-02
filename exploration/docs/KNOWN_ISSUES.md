@@ -23,11 +23,13 @@ robots' own programs on recorded or made-up input, not in a simulator run. Setti
 | Scene | State |
 |---|---|
 | campus, mine | runs of 1000 simulated seconds finished and judged, with all functions of single robots on |
-| town, city | runs of 1000 s finished and judged, but before some functions were switched on there ([list](#functions-that-have-not-run-in-town-and-city)) |
+| town, city | one run of 1000 s each with all functions on finished and judged, and 24 runs of up to 640 s in city; some functions [never had to act](#functions-that-never-had-to-act-in-town-and-city) |
 | indoor, tunnel | only the start (100 s) is checked; the ANYmal's position can jump there, so do not count or compare runs of them ([more](#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)) |
 | four robots (`SKID_FLEET=heterogeneous_four`) | one campus run, with other settings than the present ones |
 
-There are only a few runs of each scene, so nothing here says how often a run goes well. Two runs with the same scene
+All of them are from before the last changes of this branch: [runs and what they show](RUNS.md).
+
+There are only a few runs of each scene, so but for the meeting in city nothing here says how often a run goes well. Two runs with the same scene
 and seed are not identical. Do not conclude from one run that a setting is better.
 
 ## Starting and ending a run
@@ -52,8 +54,7 @@ The walking controller (tbai) supports one robot per ROS master.
 ### `./skid check` reports a setting that you changed yourself
 
 It compares the run with the settings of the scene. Name each changed value:
-`./skid check --require SKID_ART_LOOK_FIRST=off`. Its lists for town and city have not been tried beside a running
-simulator. A fourth robot is not compared.
+`./skid check --require SKID_ART_LOOK_FIRST=off`. A fourth robot is not compared.
 
 ### `gzserver` or `coop_node` ends with a segmentation fault at the end of a run
 
@@ -111,8 +112,16 @@ space its LiDAR has nothing to hold on to. Keep the robots over the area of inte
 
 ### town, city: the Go2's map is slightly tilted from its first steps
 
-- **You see:** 0.1 to 0.4 deg of tilt; 0.4 deg is 0.7 m of height over 100 m.
-- **Cause:** not known. The map is level while the robot stands.
+- **You see:** mostly 0.2 to 0.6 deg of tilt; 0.4 deg is 0.7 m of height over 100 m. In 2 of 24 runs in city it was 1.0 and 2.2 deg. Then
+  the level gate (`SKID_CROSS_LEVEL_GATE`, 1 deg) refused all 543 registrations with the Go2, although every one was right by
+  the true poses, and the team never became whole (`level_rejected` in `skid_merge/events_robot<n>.jsonl`).
+- **Cause:** not known. The map is level while the robot stands; the tilt comes with the first steps (18 to 30 s) and stays.
+- **Do:** nothing yet. Do not switch the gate off: it takes both maps for level, and only it stops some
+  registrations that are tens of metres off.
+- **Calculated, not in the code:** the robot can measure the tilt itself. The mean of its accelerometer over the last 60 s gave
+  2.2 and 1.0 deg in these two runs. With the gate comparing the verticals that the two robots measure, at the same limit of
+  1 deg, all 543 would have passed, the 1372 accepted registrations of 42 runs as well, and the two wrong ones that it had stopped
+  would still be refused.
 
 ### The simulated IMU can report rotations that did not happen
 
@@ -134,13 +143,14 @@ runs, 3.6 % in one with other work on the machine; the Scout's position was as g
 
 ### The team meets late or never
 
-- **You see:** in city the first auction came between about 350 and 960 s, or not at all within 1000 s. One robot goes to
-  and fro beside a building.
+- **You see:** in city with `SKID_RSSI_ADAPTIVE=off` the whole team was joined within 600 s in 1 of 12 runs. The Husky goes to
+  and fro beside a building and comes late or not at all.
 - **Cause:** the simulated radio knows no walls (`SKID_RF_MODEL=distance_only`), so the signal points straight through the
   building. A rule that sends a robot back to a known place nearer to the anchor after 96 s without progress (drone: 80 s)
   can turn it around on a road that leads out.
-- **State:** `SKID_RSSI_ADAPTIVE=on`, the default, changes the weights and replaces that rule. In city the whole team was joined after 423 to 486 s
-  in three runs with it. That is too few to call it better.
+- **State:** `SKID_RSSI_ADAPTIVE=on`, the default, changes the weights and replaces that rule. With it the team was joined within 600 s in 10 of
+  12 runs, after 301 to 547 s ([comparison](RUNS.md#does-skid_rssi_adaptive-bring-the-team-together-city-24-runs)). The other two failed
+  because of the [tilt of the Go2's map](#town-city-the-go2s-map-is-slightly-tilted-from-its-first-steps).
 
 ### On the way to the anchor a robot may wait or wander
 
@@ -150,9 +160,45 @@ With `SKID_RSSI_ADAPTIVE=on`, the default:
 - While only part of the team has joined, a robot can go from frontier to frontier when a known place nearer to the
   anchor cannot be reached.
 
-Both are calculated in made-up worlds and were not seen in a run. In the Gazebo scenes the setting has only had one
-start of 100 s in the campus and one in the mine.
+Both are calculated in made-up worlds and were not seen in a run. In the Gazebo scenes the setting has had one run of
+1000 s in the campus and one in the mine; no criterion failed.
 `SKID_RSSI_ADAPTIVE=off` goes back to fixed weights.
+
+### Two robots that are near each other join late
+
+- **You see:** in town Go2 and drone were within 30 m of each other for about 35 s before the first right pair of places was proposed.
+- **Cause:** the search tries one place for each new keyframe, and places of the robot's own map and old places of the teammate
+  compete with the right ones. Direct registration of the last ways starts only at about 10 m.
+- **Calculated, not in the code:** tried from 30 m on, direct registration would have given 141 right registrations in three town runs;
+  218 wrong ones would all have been refused. Other scenes, where places look more alike, were not looked at.
+
+### A robot that waits at the anchor hardly explores
+
+Its trips led no farther than 13 m from the anchor in town and city, because the radio guidance turns it back. In one run Husky and drone waited
+132 s each and were the first to see 193 and 23 m².
+
+### The first auction comes up to 30 s late
+
+- **You see:** `fusion_wait_timeout` in `coop_cbba_robot<n>.jsonl`. The team is whole, but the auction comes only 30 s later. On the campus this
+  happened in one of four runs, and it also happens after a meeting.
+- **Cause:** the robots wait for a correction of the poses that comes after the join. When the correction that made the join was the last one,
+  only the time limit ends the wait.
+- **Do:** nothing; not repaired.
+
+### A robot wins a region and does not set out for it
+
+- **You see:** it stays in the phase `auction_pending` without a target, and its claim keeps the region from the others. Seen three times, for 15,
+  62 and 137 s. Once the Scout stood for 39.5 s of that; line 12 does not count it, because no target had been given.
+- **Cause:** after a wait of more than about 3 s the robot's win is agreed in the same step in which the auction begins, and the robot
+  takes it for the win of the round before.
+- **Do:** nothing; the next auction or meeting ends it. Not repaired.
+
+### A robot with a new region first finishes its way out from the anchor
+
+- **You see:** it begins with its region 1 to 25 s after it was given.
+- **Cause:** when the wait at the anchor ends, a robot is first sent to the farthest point of its trips, and the planner starts with the region
+  only after that.
+- **Do:** nothing; not repaired.
 
 ### A robot loses its region when a meeting ends
 
@@ -168,8 +214,8 @@ the mine the Scout had no task for 296 s. Whether the auction should have offere
 
 ### The ANYmal walks back to the place where it was stopped
 
-- **You see:** after it gets a new region it goes on for a step, turns, walks back and turns again: 9 to 19 s. The Go2 uses
-  the same program; it was not looked at there.
+- **You see:** after it gets a new region it goes on for a step, turns, walks back and turns again: 9 to 21 s. The Go2 does the same in
+  town and city.
 - **Cause:** the planner answers a stop with a path of length zero at the place of the stop, and
   `gbplanner_robot_bridge.py` follows it before the real path.
 - **Do:** nothing; not repaired.
@@ -203,8 +249,8 @@ plans again at once: 63 times in one run of the mine, about 43 s of computing. N
 
 ### Two robots touch when they pass or meet
 
-- **You see:** in the mine the outlines of Scout and ANYmal overlapped once for 5 s, by 0.13 m at most. In city the Go2
-  walked through the Husky, which had stopped in front of it; that run did not have `SKID_ART_LIVE_OBSTACLES` on.
+- **You see:** in the mine the outlines of Scout and ANYmal overlapped once for 5 s, by 0.13 m at most, and came within 0.14 m in another
+  run. In city the Go2 walked through the Husky, which had stopped in front of it; that run did not have `SKID_ART_LIVE_OBSTACLES` on.
 - **Cause:** ART does not know where a teammate is. The ANYmal's LiDAR looks 35 deg to either side, and what still moves when it leaves
   that view is forgotten after 1 s.
 - **Do:** keep `SKID_ART_LIVE_OBSTACLES`, `SKID_ART_KEEP_WAY`, `SKID_SCOUT_BODY_CHECK_M` and `SKID_SCOUT_MATE_AHEAD_S`
@@ -315,12 +361,13 @@ with poses 0.25 s late, and none with poses more than 0.5 s late. Check its rate
 - **You see:** all goals are refused (`goal_rejected` in `robot3_aerial_events.jsonl`) because the drone is too low above what it takes for the ground.
 - **Cause:** without `SKID_DRONE_NEARBY_GROUND` its heights count from the roof below it.
 - **Do:** keep `SKID_DRONE_NEARBY_GROUND=on` (on in every scene). It takes the drone over things up to 3.3 m high in
-  calculations; over a car or a roof it has not been seen in a simulator. It does not help while a wall touches the
+  calculations. In one city run the drone crossed ten cars and other things up to 2.4 m high and came down behind each; over a
+  container or a roof it has not been seen in a simulator. It does not help while a wall touches the
   drone's body volume, or when its map was started anew above the object.
 
 ### The drone flies higher than its limit of 5 m
 
-- **You see:** on the campus it was more than 5.0 m above the ground for 20 to 94 s of a run, 7.1 m at most.
+- **You see:** on the campus it was more than 5.0 m above the ground for 15 to 94 s of a run, 7.1 m at most.
 - **Cause:** behind a rock, a crest or a wide roof it knows no ground, because its LiDAR measures the ground straight below only
   from less than about 3.7 m (3.3 m in HERCULES). Without a ground no upper limit holds.
 - **Do:** check the heights yourself when they matter; no line of `./skid eval` looks at them.
@@ -339,6 +386,14 @@ checked for free space before it is flown, so it costs time, not safety.
 
 When the last point of a path was lowered by more than 2.4 m, the planner does not see that the drone has arrived. The path is taken back
 after 4 s and planned anew; it stands for about 6 s.
+
+### The drone waits for a path because a planner that was computing is stopped
+
+- **You see:** it stands for 8 to 9 s at the end of a path or with a new region. Two such stands made one run in city fail line 12
+  (21 s, limit 20 s).
+- **Cause:** 4 s after the end of a path, or at once for a new region, `gbplanner_aerial_bridge.py` restarts the planner. The planner
+  answers the stop only when it is done, and the path that it has just found is thrown away.
+- **Do:** nothing; not repaired.
 
 ### The drone may not fly again when its map is started anew in the air
 
@@ -378,7 +433,8 @@ KISS-Matcher's first guess is not the same in every call on the same input. For 
 ### Scans asked for at a meeting get lost
 
 The queues between the keyframe node and the merge node hold 20 to 50 messages. When a meeting asks for many scans at once, some answers are
-dropped (3 to 6 in most long runs), the meeting stays open for 15 s more, and registrations that need them fail.
+dropped, the meeting stays open for 15 s more, and registrations that need them fail. In 14 runs looked at, 13 answers were lost in three of
+them, none in town or city.
 
 ### Old scans cannot be registered
 
@@ -410,11 +466,11 @@ Four pairs were lost this way in two runs of 1000 s in the mine.
 
 ## HERCULES (town, city)
 
-### Functions that have not run in town and city
+### Functions that never had to act in town and city
 
-They are on there, but no full run in this simulator has had them: `SKID_ART_LIVE_OBSTACLES`, `SKID_ART_KEEP_WAY`,
-`SKID_GB_EDGE_ENDS_ON_MAP`, `SKID_LOCAL_NAV_FOLLOW_PATH`, `SKID_SCOUT_BODY_CHECK_M`, `SKID_SCOUT_BODY_ROOM_M`,
-`SKID_SCOUT_MATE_AHEAD_S`, `SKID_MEET_DIRECT_RETRY_S`, `SKID_DRONE_NEARBY_GROUND` and `SKID_CROSS_CONTRADICTION`.
+One run of 1000 s in each scene had all functions on. `SKID_LOCAL_NAV_FOLLOW_PATH` and `SKID_MEET_DIRECT_RETRY_S` never acted in them. The Husky came
+no nearer than 1.0 m to an object and 4.7 m to the Go2, so `SKID_ART_LIVE_OBSTACLES`, `SKID_SCOUT_BODY_CHECK_M`,
+`SKID_SCOUT_BODY_ROOM_M` and `SKID_SCOUT_MATE_AHEAD_S` had hardly an occasion either.
 
 ### The ground robots pass through each other
 

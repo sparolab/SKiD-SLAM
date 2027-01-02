@@ -100,9 +100,9 @@ xhost +local:docker              # let RViz in the container use your display
 | `indoor` | Gazebo | Scout, ANYmal D, drone | only starts of 100 s; not for comparisons, the ANYmal's position can jump ([more](exploration/docs/KNOWN_ISSUES.md#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)) |
 | `tunnel` | Gazebo | Scout, ANYmal D, drone | only starts of 100 s; not for comparisons, the ANYmal's position can jump ([more](exploration/docs/KNOWN_ISSUES.md#indoor-tunnel-the-anymals-position-jumps-during-its-turn-at-the-start)) |
 | `town` | HERCULES | Husky, Go2, drone | complete runs, some with a failed criterion |
-| `city` | HERCULES | Husky, Go2, drone | complete runs, some with a failed criterion: the team may meet late or not at all |
+| `city` | HERCULES | Husky, Go2, drone | complete runs, some with a failed criterion: the team may meet late or not at all ([24 runs](exploration/docs/RUNS.md)) |
 
-The criteria are the [14 lines](exploration/evaluation/README.md) that `./skid eval` prints. There are few runs of each scene, so they do not show how often a run succeeds. They were made with earlier states of this code; the present one has only had a start of 100 s in the campus and in the mine. One default has changed since: with `SKID_RSSI_ADAPTIVE=on` a robot adapts how strongly the radio signal guides it to the others. It has run a few times in HERCULES, and in the Gazebo scenes only in those two starts; `SKID_RSSI_ADAPTIVE=off` gives the former behaviour. What is known to go wrong: [known issues](exploration/docs/KNOWN_ISSUES.md).
+The criteria are the [14 lines](exploration/evaluation/README.md) that `./skid eval` prints. There are few runs of each scene, so they do not show how often a run succeeds. They were made with earlier states of this code; the present one has only had short starts ([runs](exploration/docs/RUNS.md)). One default has changed since: with `SKID_RSSI_ADAPTIVE=on` a robot adapts how strongly the radio signal guides it to the others. In city it brought the whole team together within 600 s in 10 of 12 runs, against 1 of 12 without it; `SKID_RSSI_ADAPTIVE=off` gives the former behaviour. What is known to go wrong: [known issues](exploration/docs/KNOWN_ISSUES.md).
 
 The exploration packages for ROS 2 are [incomplete](exploration/ros2/README.md): no scene runs with them.
 

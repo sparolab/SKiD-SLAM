@@ -247,7 +247,7 @@ U = w_E * exploration + (1 - w_E) * expected level - w_C * travel
 
 Every judgement is written to [`robot<n>_rssi_inlet.jsonl`](GUIDE_outputs.md#weights-of-the-radio-guidance).
 
-State: on in every scene, off in `campus_basic` and with a [method to compare with](#methods-to-compare-with). It ran in a few HERCULES runs and in no Gazebo run; these do not show how much it helps. `SKID_RSSI_ADAPTIVE=off` gives fixed weights. Two weak points are in the [known issues](KNOWN_ISSUES.md).
+State: on in every scene, off in `campus_basic` and with a [method to compare with](#methods-to-compare-with). In city the whole team was joined within 600 s in 10 of 12 runs with it and in 1 of 12 without it ([comparison](RUNS.md#does-skid_rssi_adaptive-bring-the-team-together-city-24-runs)). In campus and mine it had one run each, which do not show whether it helps there. `SKID_RSSI_ADAPTIVE=off` gives fixed weights. Two weak points are in the [known issues](KNOWN_ISSUES.md).
 
 ## Joining maps
 
@@ -364,7 +364,7 @@ Some functions need another one. Switch them off together:
 | `SKID_SCOUT_BODY_CHECK_M` | `SKID_SCOUT_BODY_ROOM_M` |
 | `SKID_AERIAL_RIM_ESCAPE` | `SKID_AERIAL_ESCAPE_BY_TIME` |
 
-State: runs of 1000 s with all of them on were judged on the campus and in the mine. Most of them have not run in town and city ([list](KNOWN_ISSUES.md#functions-that-have-not-run-in-town-and-city)). Indoor and tunnel have no full run.
+State: runs of 1000 s with all of them on were judged in campus, mine, town and city ([runs](RUNS.md)). In town and city some of them [never had to act](KNOWN_ISSUES.md#functions-that-never-had-to-act-in-town-and-city). Indoor and tunnel have no full run.
 What they did in a run is in `robot2_art_nav.jsonl`, `robot2_start_look_around.jsonl`, `coop_status_robot1.jsonl` (`follow`), `skid_merge/events_robot<n>.jsonl` (`retries`) and `robot3_aerial_events.jsonl`. The body checks of the Scout write no log.
 
 ### When a robot that ART guides changes its way
